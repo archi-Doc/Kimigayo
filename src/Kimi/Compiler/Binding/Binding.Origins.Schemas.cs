@@ -52,21 +52,20 @@ public sealed partial class Binding
                 if (container.Parent is not (GroupKoto or StructKoto) &&
                     container.Parent is not CodeBlockKoto { DeclarationContext: Lexing.TokenKind.Group or Lexing.TokenKind.Struct })
                 {
-                    this.Fail(node, BindingFailure.InvalidTypeFormation);
+                    this.RecordNumbered(node, BindingRequirement.InvalidTypeFormation, []);
                 }
 
                 if (container.HasIncompatibleBindingHeader)
                 {
-                    this.Fail(node, BindingFailure.Duplicate);
+                    this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
 
                 parameters = container.GenericParameterNodes;
                 if (LengthSlot(container) is { } slot)
                 {
-                    // The invalid header is kept for recovery; a slot the parser reported is the failure's input, and the node's part its
-                    // readers' Node-row walks follow.
+                    // The invalid header is kept for recovery; a slot the parser reported is the failure's input and the node's part.
                     this.AddPrerequisite(node, slot);
-                    this.Record(node, BindingFailure.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
+                    this.RecordNumbered(node, BindingRequirement.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
                 }
 
                 origins = container.OriginNames;
@@ -113,6 +112,13 @@ public sealed partial class Binding
                 symbol.Schema = schema = new(slots, bindings);
             }
 
+            if (node is ContractKoto)
+            {
+                // SPEC 8.6.1, 9.7.1 (PLAN G2646): a Contract symbol's Type is the bound reference the symbol stands for; the declaration's is
+                // its own one, applied to its and its enclosing declarations' parameters (`G<T>.K` for the K written in `struct G<T>`).
+                symbol.Type = schema!.GenericSlots.Count == 0 && schema.Origins.Count == 0 ? this.types.Intern(BoundTypeKind.Nominal, symbol, SemanticsKind.Owner, []) : this.SelfType(symbol);
+            }
+
             if (symbol.SelfSymbol is { } self)
             {
                 self.Type = this.DeclarationSelf(symbol); // SPEC 9.1: Self is the declaration applied to its own slots (DeclareSelf).
@@ -123,6 +129,8 @@ public sealed partial class Binding
                 schema.GenericSlots[i].OriginVariance = OriginVariance.Unused;
                 schema.GenericSlots[i].Position = StoragePosition.Unstored;
                 schema.GenericSlots[i].OuterPosition = StoragePosition.Unstored;
+                schema.GenericSlots[i].Layers = PositionLayers.None;
+                schema.GenericSlots[i].KeepsQuantification = false;
                 if (i >= parameters.Count)
                 {
                     continue;
@@ -140,16 +148,17 @@ public sealed partial class Binding
                 var origin = schema.Origins[i];
                 origin.Variance = OriginVariance.Unused;
                 origin.InStoredSignature = false;
+                origin.Layers = PositionLayers.None;
                 origin.ResetCases();
                 if (i < origins.Count && scope.Parent is { } enclosing && FindAbstractOrigin(origin.Name, enclosing) is not null)
                 {
-                    this.Fail(node, BindingFailure.Duplicate);
+                    this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
 
                 scope.Origins ??= new(StringComparer.Ordinal);
                 if (!scope.Origins.TryAdd(origin.Name, origin.Origin))
                 {
-                    this.Fail(node, BindingFailure.Duplicate);
+                    this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
             }
         }

@@ -86,6 +86,23 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // R7-D3 C (PLAN G348, DECISIONS BU-73, BU-135; the capability engine's guard): Owned through n captured Closures, an
+    // erasure's (ErasureOwnedDiagnosticTest.OwnChain), and through n Closure signatures, a Type's own (SignedChain), is judged on the
+    // engine's queue, a form one work read, never a frame, so its evaluations grow linearly with the links (100, 200, 400).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OwnedThroughClosuresIsLinearInTheLinks(bool signed)
+    {
+        var work = new[] { 100, 200, 400 }.Select(links =>
+        {
+            var c = CompilationTestHelper.ParseSuccess(signed ? ErasureOwnedDiagnosticTest.SignedChain(links, capture: true) : ErasureOwnedDiagnosticTest.OwnChain(links, capture: true));
+            Assert.False(c.Bind().IsComplete);
+            return (long)c.Binding.CapabilityEvaluationWork;
+        }).ToArray();
+        Assert.True(MirBorrowsTest.Grows(work, 2), string.Join(' ', work));
+    }
+
     // PLAN G348, DECISIONS BU-134: the recursive walks of a Type's components recurse once per level, so at most H deep, inside the
     // compile stack's margin. D13<i32>.Item has height H = 8,192 (TypeHeightLimitTest's doubling declarations) and D12<i32>.Item half
     // of it, which a borrow or a Function Type of it stays under: an annotated local (AddTypeClauseObligations), calls that take one by
@@ -116,14 +133,14 @@ public partial class TypeDagScalingTest
         Assert.Equal("D13<i32>.Item", source.Substring(span.Start, span.Length));
     }
 
-    // SPEC 15.6.4, PLAN G408 (G408B-9 R1, R2): the fits asked at the positions a callee's output walk names (Holds, Borrows) walk the
-    // storage's Type with the output walk's bound, which is none, entering each state once, so one call's contract is decided at any number
-    // of levels up to H. make's result is a Tuple chain over `ref/i32 during q` (D_n's chains: a written one is past the syntax depth),
-    // each level a position whose fit may walk down to the leaf. Holds keeps its answers for one output's positions (G408B-10), so each of
-    // the call's two hold walks enters each level once: at most 2n + 4 steps (the call's TermWalkWork, AssertOneCallsWork) at n = 0, 1,024
-    // and 8,190 levels (4, 2,052, 16,384; with the leaf's ref and i32, H = 8,192), with no stack failure. A fit walking the levels below
-    // each position anew reads (n + 1)(n + 2) + 2, 67.1 million at 8,190. The call's relation steps (RelationVisitWork) are at most 2n + 5
-    // (5, 2,053, 16,385): the call fit's walk enters the relation once at its root (R7-T3 R4; the owner's decision O-644 (A), 12-04).
+    // SPEC 15.6, 15.6.4 ("A value carries the Loans in the Origins of its Type"; PLAN G408, G408B-9 R1, R2): where a Loan can stand in a call's
+    // result is listed from its Type (Binding.Positions) at any number of levels up to H. make's result is a Tuple chain over `ref/i32 during q`
+    // (D_n's chains: a written one is past the syntax depth), and the call has two such Types, its result's and d's. Their lists take each part once:
+    // at most 2n + 4 steps (the call's PositionWork, AssertOneCallsWork) at n = 0, 1,024 and 8,190 levels (4, 2,052, 16,384; with the leaf's ref and
+    // i32, H = 8,192), with no stack failure. A list that walks down from each level anew takes about n^2 / 2, 33.6 million at 8,190 (measured on
+    // 3e0bff488d). The two are paired by a second walk, no part of that number: at most n + 3 pairs of parts (PairingWork: 3, 1,027, 8,193). The
+    // call's relation steps (RelationVisitWork) are at most 2n + 5 (5, 2,053, 16,385): the call fit's walk enters the relation once at its root (R7-T3
+    // R4; the owner's decision O-644 (A), 12-04). TermWalkWork, which counted a question for each position (Holds) up to 2n + 4, asks none: 2 at each n.
     [Fact]
     public void TheHoldFitsOfOneCallAreLinearInTheLevels()
         => AssertOneCallsWork(
@@ -135,12 +152,9 @@ public partial class TypeDagScalingTest
             4,
             5);
 
-    // SPEC 15.6.4, PLAN G408 (G408B-11, G408B-12): the same chain where x's own Type, `uniq/(i64, i32) during q`, fits no level, so each
-    // position's fit asks Borrows whether it is a borrow formed through x's layer: down to the leaf `ref/i32 during q`, whose referent i32
-    // is a part (i64, i32) holds by value. Borrows keeps its answers as Holds does, so each output's two walks enter each level once (Holds'
-    // no also the tuples' i32), with HoldsFrom's three entries in the referent and the two other entries: at most 4n + 14 steps (the call's,
-    // AssertOneCallsWork) at n = 0, 1,024 and 8,190 (14, 4,110, 32,774). A Borrows walk anew at each position reads n^2 + 5n + 12
-    // (67,117,062 at 8,190).
+    // SPEC 15.6, 15.6.4 (PLAN G408, G408B-11, G408B-12): the same chain where x's own Type, `uniq/(i64, i32) during q`, fits no level. Whether a level can be a
+    // borrow formed through x's layer is not asked (15.6: only the Origins say where Loans go), so the lists take what they take above, and x's three
+    // parts: 2n + 7 steps at n = 0, 1,024 and 8,190 (7, 2,055, 16,387), at most the row's 4n + 14, and the pairing is the same. TermWalkWork is 0.
     [Fact]
     public void TheBorrowFitsOfOneCallAreLinearInTheLevels()
         => AssertOneCallsWork(
@@ -152,12 +166,11 @@ public partial class TypeDagScalingTest
             14,
             14);
 
-    // SPEC 15.6.4, PLAN G408 (G408B-17; design section 4's s1, s2): a call's retention asks once, over all the subjects its walks left past
-    // their bounds, whether one can carry a Loan or an address (one MayCarry query, one visited set), so the question is linear in the Types
-    // reachable from them. f's input d is an n-level Tuple chain past StorageBound and HandedBound, beside r, whose Loan the result may
-    // hold: over i32 (s1) the query walks the n levels and answers no; over `ref/i32 during q` (s2) it answers yes at level n and the
-    // call's contract is the Limit. At n = 64, 128, 256 and 512 the Binding's work (TermWalkWork: the hold walks; MayCarry has no counter)
-    // grows linearly; the time, the query's measure, is printed.
+    // SPEC 15.6 ("A value carries the Loans in the Origins of its Type"), 15.6.4, PLAN G408 (G408B-17; design section 4's s1, s2): what a call's input
+    // can carry is read once from the list of its Type's positions, however many bodies and calls ask. f's input d is an n-level Tuple chain past
+    // HandedBound, beside r: over i32 (s1) its list is empty, and over `ref/i32 during q` (s2) it has the one position below n levels. At n = 64, 128,
+    // 256 and 512 the parts that the lists' walks take (PositionWork) and TermWalkWork, which over i32 is the same at every n, together grow linearly,
+    // and do grow; a list formed anew at each level grows with the square (134,427 parts for 1,548 at 512 on 3e0bff488d). The time is printed.
     [Theory]
     [InlineData("i32")]
     [InlineData("ref/i32 during q")]
@@ -168,14 +181,15 @@ public partial class TypeDagScalingTest
         for (var i = 0; i < levels.Length; i++)
         {
             var chain = TypeHeightLimitTest.Chain(levels[i], leaf);
-            (steps[i], _, times[i]) = RetentionWork(TypeHeightLimitTest.Doubling(9) +
+            (var work, _, var listed, _, times[i]) = RetentionWork(TypeHeightLimitTest.Doubling(9) +
                 $"func make(x: ref/i32 during q) -> {chain} => $abort(\"x\")\nfunc f(d: {chain}, r: ref/i32 during q) -> ref/i32 during q => $abort(\"x\")\n" +
                 "func g()\n    var x = 1\n    var d = make(x@ref)\n    var k = f(d@move, x@ref)\n" + LayerMain);
+            steps[i] = work + listed;
         }
 
         var text = $"leaf {leaf} n {string.Join(", ", levels)}: work {string.Join(", ", steps)}; ms {string.Join(", ", times)}";
         TestContext.Current.TestOutputHelper?.WriteLine(text);
-        Assert.True(MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), text);
+        Assert.True(steps[0] < steps[1] && MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), text);
     }
 
     // SPEC 15.6.4, PLAN G408 (G408B-17; design section 4's s3): a Handed frontier. f's input h refers to k structs S_j, each storing a
@@ -196,7 +210,7 @@ public partial class TypeDagScalingTest
             }
 
             var tuple = "(" + string.Join(", ", Enumerable.Range(1, counts[i]).Select(static j => $"S{j}")) + ")";
-            (steps[i], _, times[i]) = RetentionWork(structs.ToString() +
+            (steps[i], _, _, _, times[i]) = RetentionWork(structs.ToString() +
                 $"func f(h: uniq/{tuple} during q, r: ref/i32 during q) -> ref/i32 during q => $abort(\"x\")\n" +
                 $"func g(v: {tuple})\n    var x = 1\n    var t = v@move\n    var k = f(t@uniq, x@ref)\n" + LayerMain);
         }
@@ -379,33 +393,36 @@ public partial class TypeDagScalingTest
         return source.Append(end).Append(LayerMain).ToString();
     }
 
-    // The Binding's work (TermWalkWork), the relation's walks (RelationVisitWork) and the milliseconds of one compilation and its
-    // analysis, which records no internal failure.
-    private static (long Work, long Relation, long Ms) RetentionWork(string source)
+    // The Binding's work (TermWalkWork), the relation's walks (RelationVisitWork), the parts that the position lists' walks take (PositionWork), the
+    // pairs of parts that the pairings' take (PairingWork) and the milliseconds of one compilation and its analysis, which records no internal failure.
+    private static LayerWork RetentionWork(string source)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var c = MirBuildTest.Compile(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         c.Analyze();
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
-        return (c.Binding.TermWalkWork, c.Binding.RelationVisitWork, watch.ElapsedMilliseconds);
+        return new(c.Binding.TermWalkWork, c.Binding.RelationVisitWork, c.Binding.PositionWork, c.Binding.PairingWork, watch.ElapsedMilliseconds);
     }
 
-    // PLAN G408 (G408B-21): one call's steps are its program's TermWalkWork less its twin's, the same program without the call's
+    // PLAN G408 (G408B-21): one call's steps are its program's PositionWork less its twin's, the same program without the call's
     // statement, at n = 0, 1,024 and 8,190 levels. The twin holds the rest of the run, which is not the call's: the prelude's
     // declarations, among them the declaration judge's clause walk at each written Type's root (Q-823: 6 + 12 x 10 entries over
     // Doubling(12)). The twin's work is equal at every n, so no work that grows with n hides in it; the call's grows from n = 0 to 1,024
     // and is at most perLevel * n + fixedSteps. The call's relation steps (RelationVisitWork, the fits' walks) keep the same per-level
-    // bound, with their own fixed steps (relationFixedSteps).
+    // bound, with their own fixed steps (relationFixedSteps). Its pairs of parts (PairingWork) are at most n + 3, and its TermWalkWork is the same at every n:
+    // no question is asked at each level. PositionWork counts the walks that form a list, so a list that is there already costs none.
     private static void AssertOneCallsWork(Func<int, string, string> program, string call, long perLevel, long fixedSteps, long relationFixedSteps)
     {
         int[] levels = [0, 1024, 8190];
         var twins = levels.Select(n => RetentionWork(program(n, string.Empty))).ToArray();
         var runs = levels.Select(n => RetentionWork(program(n, call))).ToArray();
-        Check(static x => x.Work, fixedSteps);
-        Check(static x => x.Relation, relationFixedSteps);
+        Check(static x => x.Listed, perLevel, fixedSteps);
+        Check(static x => x.Relation, perLevel, relationFixedSteps);
+        Check(static x => x.Paired, 1, 3);
+        Assert.Single(runs.Select((x, i) => x.Work - twins[i].Work).Distinct());
 
-        void Check(Func<(long Work, long Relation, long Ms), long> counter, long bound)
+        void Check(Func<LayerWork, long> counter, long perLevel, long bound)
         {
             var steps = runs.Select((x, i) => counter(x) - counter(twins[i])).ToArray();
             var text = $"{string.Join(' ', steps)}; twin {string.Join(' ', twins.Select(counter))}";
@@ -414,4 +431,6 @@ public partial class TypeDagScalingTest
             Assert.True(steps[1] > steps[0] && steps.Zip(levels).All(x => x.First <= (perLevel * x.Second) + bound), text);
         }
     }
+
+    private readonly record struct LayerWork(long Work, long Relation, long Listed, long Paired, long Ms);
 }

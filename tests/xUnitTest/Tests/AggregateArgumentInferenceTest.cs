@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -36,7 +37,7 @@ public class AggregateArgumentInferenceTest
         var c = MinimalEmissionTest.Analyze(source);
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>());
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Equal(BindingFailure.Ambiguous, call.FailureOf());
+        Assert.Equal(BindingRequirement.Ambiguous, call.FailureOf());
         Assert.Null(call.CallOf());
         Assert.False(c.Generate(TextWriter.Null));
     }
@@ -67,7 +68,7 @@ public class AggregateArgumentInferenceTest
         var c = MinimalEmissionTest.Analyze(source);
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>());
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Equal(BindingFailure.NoApplicableCandidate, call.FailureOf());
+        Assert.Equal(BindingRequirement.NoApplicableCandidate, call.FailureOf());
         Assert.Null(call.CallOf());
         Assert.False(c.Generate(TextWriter.Null));
     }
@@ -104,7 +105,7 @@ public class AggregateArgumentInferenceTest
         var c = MinimalEmissionTest.Analyze(source);
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>(), x => x.Method!.ToString() == callee);
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Equal(BindingFailure.NoApplicableCandidate, call.FailureOf());
+        Assert.Equal(BindingRequirement.NoApplicableCandidate, call.FailureOf());
     }
 
     [Theory]
@@ -156,8 +157,8 @@ public class AggregateArgumentInferenceTest
         Assert.True(valid);
     }
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 12, 10.2, 4.3.1 (PLAN G361): each element fits the expected element Type on its own, so the record is the misfitting element's, whatever
     // precedes it.

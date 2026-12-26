@@ -1,5 +1,10 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi;
+using Kimi.Compiler;
+using Kimi.Compiler.Backend;
+using Kimi.Compiler.Mir;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -69,6 +74,52 @@ public partial class TypeDagScalingTest
                 "struct G0<T>\n    Self is DD\n    associate DD.Y is T\n" +
                 string.Concat(Enumerable.Range(1, n).Select(static k => $"struct G{k}<T>\n    Self is DD\n    associate DD.Y is Q<G{k - 1}<T>.(DD).Y, G{k - 1}<T>.(DD).Y>\n")) +
                 $"func h(p: G{n}<S.(K).Y>.(DD).Y) -> ()\n    let z: G{n}<S.(K).Y>.(DD).Y = p@move\n    return\npublic func main() => ()\n").Types.UnrestedWork;
+    }
+
+    // SPEC 8.2.3, IMPL A.4 (DECISIONS R7-M659): a body's Type at its instance is a diamond of 2^N paths whose every leaf is `U.(C).It` with U a
+    // Type whose Item passes the height limit, so no part of it settles: each distinct part is settled once in a query (TyCtxt.Settled), where
+    // without the query's memo the walk is a tree (N 16 did not end in 12 s).
+    [Fact]
+    public void AnUnsettledLeafUnderADiamondIsSettledOncePerPart()
+    {
+        var (w30, w60, w120) = (CompilerThread.Run(30, Work), CompilerThread.Run(60, Work), CompilerThread.Run(120, Work));
+        Assert.True(w30 < w60 && w120 - w60 <= 2 * (w60 - w30), $"{w30} at 30, {w60} at 60, {w120} at 120");
+
+        static int Work(int n)
+        {
+            var c = MirBuildTest.Compile(TypeHeightLimitTest.Doubling(12) + "contract DD\n    associate Y\nstruct Q<U, V>\nstruct G0<T>\n    Self is DD\n    associate DD.Y is T\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static k => $"struct G{k}<T>\n    Self is DD\n    associate DD.Y is Q<G{k - 1}<T>.(DD).Y, G{k - 1}<T>.(DD).Y>\n")) +
+                "contract C\n    associate It\nstruct H<T>\n    Self is C\n    associate C.It is D12<T>.Item\nstruct K<T>\n    public init() => ()\n" +
+                $"func u<U>()\n    U is C\n    let k = K<G{n}<U.(C).It>.(DD).Y>.init()\nfunc f() => u<H<(D12<i32>.Item, i32)>>()\n()");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            var program = c.BuildMir();
+            _ = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
+            Assert.Contains(program.Records(MirRecordClass.Collection).ToArray(), static x => x.Code == DiagnosticCode.TypeHeightLimit_Kd);
+            return c.Types.SettledWork;
+        }
+    }
+
+    // SPEC 3.3.1, 8.10: a diamond of 2^N paths of Function Types, each with a per-call Origin of its own: each distinct one is settled once
+    // (TyCtxt.Settled), where the walk is a tree if a part that keeps a per-call Origin has no memo.
+    [Fact]
+    public void ADiamondOfSignaturesIsSettledOncePerPart()
+    {
+        var (w30, w60, w120) = (Work(30), Work(60), Work(120));
+        Assert.True(w30 < w60 && w120 - w60 <= 2 * (w60 - w30), $"{w30} at 30, {w60} at 60, {w120} at 120");
+
+        static int Work(int n)
+        {
+            var c = MinimalEmissionTest.Analyze("func f(x: (ref/i32, i32, i32) -> ()) => ()\n()");
+            var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
+            var (input, result) = (type.Components[0].Components[0], type.Components[1]);
+            for (var i = 0; i < n; i++)
+            {
+                type = c.Types.Rebuild(type, [c.Types.Tuple([input, type, type]), result], null, []);
+            }
+
+            Assert.True(c.Types.Settled(type).HoldsPerCall);
+            return c.Types.SettledWork;
+        }
     }
 
     // R7-C2e2 e2-5b 3a (design-e25b-p0.md R3.1.1's cyclic row; DECISIONS BU-64): a diamond of depth N over c1-g's cycle, `C.Item` the

@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -54,7 +55,7 @@ public class UnresolvedConstraintBindingTest
         var marker = Container(c, "Marker");
         Assert.False(c.Binding.GetConformanceDefinition(reading.TypeOf()!, marker.SymbolOf()!)!.IsVerified);
         var use = c.Kotonoha.GeneratedFunction!.Body!.Items.OfType<FunctionKoto>().Single(x => x.Name == "use");
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, use) || ReferenceEquals(x.Node, use.ExpressionBody));
+        Assert.NotEqual(BindingState.Resolved, HirTables.State(use.ExpressionBody!)); // It rests on Reading's failed clause.
         c.Binding.ReportDiagnostics();
         var diagnostics = TestDiagnostics.Of(c, "Hello.kimi");
         Assert.Contains(diagnostics, x => x.Code == "UnresolvedBinding_Kd" && x.Text == "Missing");
@@ -155,16 +156,16 @@ public class UnresolvedConstraintBindingTest
     // contradiction is reported once, where its premises first meet, at Box. A member's view of it (encc, its order twin enccr, encoutc
     // with a valid Callable premise) or a conditional conformance's (enccond) met nothing new, so it neither records nor fails there,
     // whichever premise Box's judgment meets first (dev recorded it again at m's name, 5:10, and at the conditional). Its `Self` uses
-    // rest (FailedDeclarationUseTest; dev's 5:25, enccond's third 6:5, meet's 6:22). A member's own contradiction (encown) and its own
-    // premise meeting Box's (meet, beside Box's failed `T is Gone`; meet-v without it, whose `Self` reads m's own failure) keep their
+    // rest (FailedDeclarationUseTest; dev's 5:25, enccond's 6:5, meet's 6:22). A member's own contradiction (encown) and its own
+    // premise meeting Box's (meet, beside Box's failed `T is Gone`, on which Box rests; meet-v without it, whose `Self` reads m's own failure) keep their
     // records.
     [Theory]
     [InlineData("encc", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@1:1")]
     [InlineData("enccr", "struct Box<T>\n    T is not Copy\n    T is Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@1:1")]
     [InlineData("encoutc", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Callable<owner, (i32) -> i32>\n        return 0\n", "InvalidConstraint_Kd@1:1")]
-    [InlineData("enccond", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@6:5")]
+    [InlineData("enccond", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1")]
     [InlineData("encown", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        F is not Copy\n        return 0\n", "InvalidConstraint_Kd@1:1 | InvalidConstraint_Kd@5:10")]
-    [InlineData("meet", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\n    func m(self: ref/Self) -> i32\n        T is i32\n        return 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10 | InvalidConstraint_Kd@6:10")]
+    [InlineData("meet", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\n    func m(self: ref/Self) -> i32\n        T is i32\n        return 0\n", "UnresolvedBinding_Kd@3:10 | InvalidConstraint_Kd@6:10")]
     [InlineData("meet-v", "contract Marker\nstruct Box<T>\n    T is Marker\n    let value: T\n    func m(self: ref/Self) -> i32\n        T is i32\n        return 0\n", "InvalidConstraint_Kd@5:10 | InvalidConstraint_Kd@5:22")]
     public void AnEnclosingPremiseErrorIsReportedOnceWhereItsPremisesMeet(string form, string declarations, string sites)
         => Assert.Equal((form, sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations)));
@@ -242,7 +243,7 @@ public class UnresolvedConstraintBindingTest
         var c = Parse(source);
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() is BindingFailure.MissingType or BindingFailure.InvalidConstraint);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() is BindingRequirement.MissingType or BindingRequirement.InvalidConstraint);
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         Assert.False(CompilationTestHelper.Reload(c).Bind().IsComplete);
     }
@@ -272,7 +273,7 @@ public class UnresolvedConstraintBindingTest
     }
 
     // SPEC F.6.2 ConformanceRequirement, 8.8.1 (PB3, O1 (a)): a conformance condition joins its atoms with "and"; "or" and "not" are
-    // Parsing's record at the condition's requirement (ConformanceRequirement), so Binding judges none of its parts.
+    // Parsing's record at the condition's requirement (ConformanceRequirement).
     [Theory]
     [InlineData("public contract C\npublic struct Target<T>\n    Self is C when T is Future or Copy", "Future or Copy")]
     [InlineData("public contract C\npublic struct Target<T>\n    Self is C when T is not Future", "not Future")]
@@ -296,7 +297,6 @@ public class UnresolvedConstraintBindingTest
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var target = Container(c, "Target");
         Assert.Equal(BindingState.Unresolved, target.StateOf());
-        Assert.False(c.Binding.GetConformanceDefinition(target.TypeOf()!, Container(c, "Marker").SymbolOf()!)!.IsVerified);
         c.Kotonoha.AddSource(new SourceDocument("Generated.kimi", "public contract Future"));
         Assert.True(c.Bind().IsComplete, string.Join(", ", c.Binding.Issues.Select(x => $"{x.Node.Akind}:{x.Node.FailureOf()}:{x.Node.Span}")));
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);

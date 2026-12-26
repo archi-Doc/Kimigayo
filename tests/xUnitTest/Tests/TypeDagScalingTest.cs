@@ -50,6 +50,24 @@ public partial class TypeDagScalingTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 8.2.3 (Refuted), 8.3.2 (PLAN G3390): two diamonds of depth 40 over T and over U may be one Type, and i32 beside string is the known
+    // difference, so `is not` holds. The refutation judges each pair of parts once and reads each Type once for a proper part (IdentityClasses.
+    // Refuted, ProperPart); as a tree either walk meets 2^40 pairs, so the check has a deadline and fails, never hangs. The diamonds stand under
+    // a pair layer, where the walk over known heads (IdentityClasses.Distinct, a tree still) ends.
+    [Fact]
+    public async Task ARefutationJudgesEachPairOfSharedPartsOnce()
+    {
+        var source = "contract D\n    associate Y\nstruct L0<X>\n    Self is D\n    associate D.Y is X\n" +
+            string.Concat(Enumerable.Range(1, 40).Select(static k => $"struct L{k}<X>\n    Self is D\n    associate D.Y is (L{k - 1}<X>.(D).Y, L{k - 1}<X>.(D).Y)\n")) +
+            "func need<F, G>(f: ref/F)\n    F is not G\n    ()\nfunc f<s/A, T, U>(a: ref/(s/A), x: ref/(s/L40<T>.(D).Y, i32))\n    s is obj\n" +
+            "    need<(s/L40<T>.(D).Y, i32), (s/L40<U>.(D).Y, string)>(x)\nlet present = 1";
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        var c = await run;
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
     // R7-C2e2 e2-5a: a component summary lists only the constrained instances its own storage writes (never a component's, mapped), so
     // a family whose storage recurses through ever larger instance arguments, n levels deep and back to itself, is summarized once per
     // declaration; a list that grew with the mapping stalled here (prototype efda54a52), so the check has a deadline and fails, never hangs.
@@ -120,50 +138,6 @@ public partial class TypeDagScalingTest
         var high = (counts[2].Evaluations - counts[1].Evaluations) / 192.0;
         Assert.True(high <= low * 1.5, text);
         Assert.True(counts[0].Steps == counts[2].Steps, text);
-    }
-
-    // SPEC 11.6 (DECISIONS BU-267; G1220-1 C11): the header walk visits each Type once per request, so its visits per
-    // added declaration stay flat: an inferred Property requesting Owned and Copy of a chain of N stored declarations (chain), N
-    // Properties each requesting one 32-deep chain (fan), and N inferred Properties each typed through the next's header (nested, SPEC
-    // 11.6's demand of another header, f2's twin). Each program is valid: no request's Type contains its Property.
-    [Theory]
-    [InlineData("chain")]
-    [InlineData("fan")]
-    [InlineData("nested")]
-    public async Task AnInferredHeaderVisitsEachContainedPartOncePerRequest(string shape)
-    {
-        const string Tags = "group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n";
-        var cancel = TestContext.Current.CancellationToken;
-        var sizes = shape == "nested" ? new[] { 16, 32, 64 } : new[] { 16, 64, 256 };
-        var counts = new List<(int N, int Visits)>();
-        foreach (var n in sizes)
-        {
-            var source = Tags + shape switch
-            {
-                "chain" => Chain(n) + "struct Entry\n    var tag = Tags.tagOf<D0>()\n    var dup = Tags.dupOf<D0>()\n",
-                "fan" => Chain(32) + string.Concat(Enumerable.Range(0, n).Select(static j => $"struct E{j}\n    var tag = Tags.tagOf<D0>()\n")),
-                _ => string.Concat(Enumerable.Range(0, n).Select(i => i + 1 < n ? $"struct A{i}\n    var a = Tags.tagOf<A{i + 1}>()\n" : $"struct A{i}\n    var a = 0\n")),
-            };
-            var run = Task.Run(
-                () =>
-                {
-                    var c = CompilationTestHelper.ParseSuccess(source);
-                    Assert.True(c.Bind().IsComplete, string.Join('\n', c.Binding.Issues));
-                    return (n, c.Binding.HeaderWalkWork);
-                },
-                cancel);
-            Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
-            counts.Add(await run);
-        }
-
-        var text = string.Join(", ", counts.Select(static x => $"N {x.N}: {x.Visits} visits"));
-        TestContext.Current.TestOutputHelper?.WriteLine(text);
-        var low = (counts[1].Visits - counts[0].Visits) / (double)(counts[1].N - counts[0].N);
-        var high = (counts[2].Visits - counts[1].Visits) / (double)(counts[2].N - counts[1].N);
-        Assert.True(low > 0 && high <= low * 1.5, text);
-
-        static string Chain(int n) => string.Concat(Enumerable.Range(0, n).Select(static i => $"struct D{i}\n    Self is Copy\n    var next: D{i + 1}\n")) +
-            $"struct D{n}\n    Self is Copy\n    var x: i32\n";
     }
 
     // SPEC 8.15.2, 8.3.4 (the owner's O-417 (a); the Front's C-397 C1): the capability engine judges a pair layer once per case its own
@@ -267,9 +241,9 @@ public partial class TypeDagScalingTest
 
     // Binding's walks over a closed `Dup<…>.Item` chain (PLAN G140 U3), each shape sized so that a walk per path meets 2^40 visits, so the
     // check has a deadline and fails, never hangs; its asserts end at Binding, whose walks these are. SPEC 11.8, 15.2.3: proving a group
-    // stored Property Owned walks each distinct part of its Type once per container entry on its path, whether the shared parts lie below
-    // a declaration the walk re-enters through `rc` handles or in the Property's own Type (the instance collection then reports a settable
-    // non-scalar static as a capability gap, PLAN P42). SPEC 13.6.4: a runtime test asks whether its target or operand depends on an
+    // stored Property Owned walks each distinct part of its Type once, whether the shared parts lie below a declaration the walk re-enters
+    // through `rc` handles or in the Property's own Type (the instance collection then reports the static, past the destruction walk's
+    // bound, as a capability gap, PLAN P42). SPEC 13.6.4: a runtime test asks whether its target or operand depends on an
     // abstract part (runtimeTest). SPEC 10.8, 6.5.2: a call's positions name the callee's variables at their polarities, a closed
     // position none (slotFreeOption). SPEC 10.8 (DECISIONS BU-294 (b)): a generic callee's parameter met as the identical Type of its
     // argument holds where it names no slot of the call (identityArgument).
@@ -557,20 +531,23 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 8.6.2 (PLAN G602): a reversed chain of clauses through inherited conformances (L_i: S_i.(HasBase).Parent, S_i's Parent L_(i-1),
-    // declared from the far end) binds with no stack failure, and the InheritedConformances query's clause readings beyond those of the
-    // same chain written nominally are linear in its length.
+    // declared from the far end) binds with no stack failure in the runs of the same chain written nominally (two: D's own base is learned,
+    // DECISIONS Q38), and the last run takes that chain's clause readings of the InheritedConformances query, linear in its length.
     [Fact]
     public void InheritedConformanceDemandsAreLinearInTheChain()
     {
-        var work = new[] { 64, 128, 256 }.Select(static levels => Work(levels, true) - Work(levels, false)).ToArray();
-        Assert.True(work[0] > 0 && work[2] - work[1] <= (2 * (work[1] - work[0])) + 64, string.Join(' ', work));
+        var lengths = new[] { 64, 128, 256 };
+        var work = lengths.Select(static levels => Work(levels, true)).ToArray();
+        Assert.Equal(lengths.Select(static levels => Work(levels, false)), work);
+        Assert.All(work, static x => Assert.Equal(2, x.Runs));
+        Assert.True(work[0].Readings > 0 && work[2].Readings - work[1].Readings <= (2 * (work[1].Readings - work[0].Readings)) + 64, string.Join(' ', work));
 
-        static int Work(int levels, bool projected)
+        static (int Readings, int Runs) Work(int levels, bool projected)
         {
             var chain = string.Concat(Enumerable.Range(1, levels).Reverse().Select(i => (projected ? $"open struct L{i}: S{i}.(HasBase).Parent\n" : $"open struct L{i}: L{i - 1}\n") + $"    public init(): base() => ()\nstruct S{i}\n    Self is HasBase\n    associate HasBase.Parent is L{i - 1}\n"));
             var c = CompilationTestHelper.ParseSuccess($"contract HasBase\n    associate Parent\nopen struct Root\n    public func r(self) -> i32 => 1\n    public init() => ()\nstruct D: L{levels}.(HasBase).Parent\n    public init(): base() => ()\nfunc f(d: ref/D) -> i32 => d.r()\n{chain}open struct L0\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init() => ()\n");
             Assert.True(c.Bind().IsComplete);
-            return c.Binding.InheritedConformanceWork;
+            return (c.Binding.InheritedConformanceWork, BaseInputFormationBindingTest.Runs(c)); // The readings first: the runs bind again.
         }
     }
 
@@ -608,7 +585,7 @@ public partial class TypeDagScalingTest
             var chain = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"struct D{i} : B<Box<D{i - 1}>>\n"));
             var c = CompilationTestHelper.ParseSuccess($"contract C\nopen struct B<X>\n    Self is C\nstruct Box<T>\n    T is C\n    public var v: i32\nstruct D0 : B<i32>\n{chain}");
             Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
-            return (c.Binding.InheritedPremiseWork, c.Binding.ProofPartWork + c.Binding.ContractPartWork);
+            return (c.Binding.InheritedPremiseWork, c.Binding.ContractPartWork);
         }
     }
 
@@ -791,6 +768,49 @@ public partial class TypeDagScalingTest
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 15.6.4 (PLAN G3008): the positions of the DAGs above: each place holds the one Origin, or the one abstract part, so a list has one entry (a
+    // reference its layer's too), where one per path would be 2^26 or more; also the relation of a flow whose two ends list the parts apart.
+    [Theory]
+    [InlineData("use", 26)]
+    [InlineData("capture", 26)]
+    [InlineData("genericLets", 26)]
+    [InlineData("originLets", 28)]
+    public void ASharedPartsPlacesAreOnePosition(string shape, int size)
+    {
+        var c = MirBuildTest.Compile(shape is "use" or "capture" ? LetDagUse(shape, size) : Source(shape, size));
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var lists = c.BuildMir().Bodies.ToArray().SelectMany(static x => x.Locals.ToArray()).Select(x => c.Types.Positions(x.Type).Length).ToArray();
+        Assert.InRange(lists.Max(), 1, 2);
+        Assert.True(lists.Count(static x => x > 0) > size, $"{lists.Length}");
+    }
+
+    // Below an exclusive layer too, where the one position says that it stands at more than one place. Layers that state no Origin are the only ones
+    // apart at each place: past the limit there is no list, which is not an empty one.
+    [Fact]
+    public void ASharedPartBelowAnExclusiveLayerIsOnePosition()
+    {
+        var c = MirBuildTest.Compile("func f(p: ref/i32 during a) -> i32 => 0\npublic func main() => ()\n");
+        var given = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f").Locals[1].Type!;
+        var held = c.Types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [Dag(given, 26)], origin: given.Origin);
+        Assert.Equal([(false, false), (true, true)], c.Types.Positions(held).ToArray().Select(static x => (x.Exclusive, x.Many)));
+
+        var unstated = c.Types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [BoundType.I32]);
+        Assert.Equal(1 << 16, c.Types.Positions(Dag(unstated, 16)).Length);
+        Assert.False(c.Types.PastPositionLimit(Dag(unstated, 16)));
+        Assert.True(c.Types.PastPositionLimit(Dag(unstated, 17)));
+        Assert.Throws<InvalidOperationException>(() => _ = c.Types.Positions(Dag(unstated, 17)).Length);
+
+        BoundType Dag(BoundType leaf, int depth)
+        {
+            for (var i = 0; i < depth; i++)
+            {
+                leaf = c.Types.Tuple([leaf, leaf]);
+            }
+
+            return leaf;
+        }
+    }
+
     // R7-T3 R1 (DECISIONS BU-19): the relation's walks (RelationVisitWork, one step per pair past fittingParts and enteredParts) take the
     // same steps at each level the rows above add, on the shapes where they grow: BindingWalksAreLinearInDistinctParts' and
     // WalksAreLinearInDistinctParts' chains, structs and enums, AUsedLetDagIsLinearInDistinctParts' meet and
@@ -940,8 +960,8 @@ public partial class TypeDagScalingTest
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
 
-    // A warm rebind of a program whose Types share parts allocates nothing: the answer tables keep their capacity, RetainsBorrow's
-    // (staticHandles) included.
+    // A warm rebind of a program whose Types share parts allocates nothing: the answer tables keep their capacity, those of a
+    // static's Owned proof (staticHandles) included.
     [Theory]
     [InlineData("chainValues", 16)]
     [InlineData("staticHandles", 8)]
@@ -1027,8 +1047,8 @@ public partial class TypeDagScalingTest
                 var item = string.Concat(Enumerable.Repeat("Dup<", size)) + leaf + string.Concat(Enumerable.Repeat(">.Item", size));
                 return text.Append("contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n").Append(shape switch
                 {
-                    "staticHandles" => $"struct D\n    var f: Option<{item}> = .None\ngroup G\n    var s = D.init()\n",
-                    "mutualHandles" => $"struct D\n    var f: Option<{item}> = .None\nstruct E\n    var d: D = D.init()\ngroup G\n    var s = E.init()\n",
+                    "staticHandles" => $"struct D\n    var f: Option<{item}> = .None\ngroup G\n    var s: D = D.init()\n",
+                    "mutualHandles" => $"struct D\n    var f: Option<{item}> = .None\nstruct E\n    var d: D = D.init()\ngroup G\n    var s: E = E.init()\n",
                     "runtimeTest" => $"struct S<T>\n    public init() => ()\nfunc probe(o: rc/S<{item}>) -> bool\n    return o is S<{item}>\n",
                     "slotFreeOption" => $"func take(x: Option<{item}>, y: i32) -> ()\n    return\nfunc call() -> ()\n    take(.None, 1)\n    return\n",
                     "identityArgument" => $"func take<T>(x: {item}, y: T) -> ()\n    return\nfunc pass(c: {item}) -> ()\n    take(c, 1)\n    return\n",
@@ -1129,7 +1149,7 @@ public partial class TypeDagScalingTest
             text.Append($"struct S{i}\n    var a: S{i - 1} = S{i - 1}.init()\n");
         }
 
-        return text.Append($"group G\n    var s = S{depth}.init()\n").ToString();
+        return text.Append($"group G\n    var s: S{depth} = S{depth}.init()\n").ToString();
     }
 
     // A deep-heir chain of a conditional conformance (valid, SPEC 8.8.1, 8.8.2, 8.6.2): L0 conforms when X is Copy, L(k) : L(k-1), and a

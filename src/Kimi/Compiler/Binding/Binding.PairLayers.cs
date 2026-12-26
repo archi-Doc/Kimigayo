@@ -21,7 +21,7 @@ public sealed partial class Binding
 
     /// <summary>Decomposes a pair layer (SPEC 13.5.5): the original <c>s/T</c>, stored as the pair's whole Type, an annotated
     /// occurrence of it (<c>s/T during a</c>, SPEC 8.1.2), or an application <c>s/U</c> to another Type. The pair target <c>T</c>
-    /// alone is not a pair layer.</summary>
+    /// alone is not a pair layer. The layer's own Symbol is its binder, the key of a Semantics case and the scope of its premises.</summary>
     /// <param name="type">The normalized Type.</param>
     /// <param name="whole">The pair's whole Type, which carries the Semantics premises.</param>
     /// <param name="target">The direct target.</param>
@@ -112,6 +112,9 @@ public sealed partial class Binding
         _ => this.ObjectCases(stored, this.ConstraintScope(at), out _) != SemanticsMask.None ? SemanticsKind.ObjRef : null,
     };
 
+    // The pair, as PairBinder.Target names it, that `type` is an occurrence of over its own target (`t/X`, annotated or not); else null.
+    private static BindingSymbol? OwnLayer(BoundType? type) => type is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget } target } ? target : null;
+
     /// <summary>Gets the object Semantics a Type takes in every case and the View Target they share (SPEC 3.4.3, 8.1.1, 8.15.2): a
     /// concrete object handle's or borrow's own, and a pair layer's admitted set where it lies in the object family, each case an object
     /// form of its direct target; None for any other Type. Selection and receivers read an object layer by it alone.</summary>
@@ -177,12 +180,12 @@ public sealed partial class Binding
     {
         if (!lent.Exclusive)
         {
-            return (admitted & SemanticsMask.Owner) == 0 || this.LendsOwner(operand, lent, out _);
+            return (admitted & SemanticsMask.Owner) == 0 || this.LendsOwner(operand, lent);
         }
 
         return (admitted & SemanticsMask.Ref) == 0 &&
             ((admitted & SemanticsMask.Uniq) == 0 || lent.Path.Access != SemanticsKind.Ref) &&
-            ((admitted & SemanticsMask.Owner) == 0 || this.LendsOwner(operand, lent, out _));
+            ((admitted & SemanticsMask.Owner) == 0 || this.LendsOwner(operand, lent));
     }
 
     // SPEC 7.3, 13.5.5: a ref/Self or uniq/Self receiver selected through a pair layer is acquired as p@follow@ref or

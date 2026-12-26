@@ -18,9 +18,8 @@ namespace Kimi.Compiler;
 public sealed class CodeContext
 {
     // DIAGNOSTICS.md §4.3: synthesized syntax that parser recovery kept in place of a rejected form, with the key of the
-    // syntax error it stands for. It lives with the nodes it maps and exists only after a recovery.
-    private Dictionary<Koto, DiagnosticKey>? recoveries;
-    private object? sourceIdentity;
+    // syntax error it stands for, and whether its list broke off behind it. It lives with the nodes it maps and exists only after a recovery.
+    private Dictionary<Koto, (DiagnosticKey Cause, bool BreaksList)>? recoveries;
     private Kotonoha? sourceModule;
     private DiagnosticCollection? diagnosticCollection; // Null once the frozen library is detached (Detach).
 
@@ -166,22 +165,23 @@ public sealed class CodeContext
         }
     }
 
-    // A source-less parse entry has its own provenance identity. Only relocation needs a token that survives its owner.
     internal CodeContext ForModule(CodeContext destination)
         => new(destination.Kotonoha, destination.DiagnosticCollection, this.SourceDocument)
         {
-            sourceIdentity = this.SourceDocument is null ? this.sourceIdentity ??= new object() : null,
             sourceModule = this.SourceModule,
         };
-
-    internal bool HasSameSource(CodeContext other)
-        => ReferenceEquals(this.SourceDocument ?? this.sourceIdentity ?? this, other.SourceDocument ?? other.sourceIdentity ?? other);
 
     /// <summary>Gets the syntax error that a recovered node stands for; a check that depends on the node's guessed form rests on it.</summary>
     /// <param name="node">The node.</param>
     /// <returns>The key of the syntax error, or <see langword="null"/> when the node is not a recovery.</returns>
     internal DiagnosticKey? RecoveryCause(Koto node)
-        => this.recoveries is { } map && map.TryGetValue(node, out var cause) ? cause : null;
+        => this.recoveries is { } map && map.TryGetValue(node, out var recovery) ? recovery.Cause : null;
+
+    /// <summary>Gets a value indicating whether the parser lost the list behind a part of it, so further parts may have been written there.</summary>
+    /// <param name="node">The part.</param>
+    /// <returns><see langword="true"/> when the list broke off behind the part.</returns>
+    internal bool BreaksList(Koto node)
+        => this.recoveries is { } map && map.TryGetValue(node, out var recovery) && recovery.BreaksList;
 
     /// <summary>Gets a value indicating whether the parser recorded a recovery in this source; valid source records none.</summary>
     internal bool HasRecoveries => this.recoveries is not null;
@@ -195,8 +195,9 @@ public sealed class CodeContext
     /// <summary>Records that synthesized syntax stands for a syntax error.</summary>
     /// <param name="node">The synthesized node.</param>
     /// <param name="cause">The key of the syntax error.</param>
-    internal void RecordRecovery(Koto node, DiagnosticKey cause)
-        => (this.recoveries ??= new(ReferenceEqualityComparer.Instance))[node] = cause;
+    /// <param name="breaksList">Whether the node's list broke off behind it.</param>
+    internal void RecordRecovery(Koto node, DiagnosticKey cause, bool breaksList = false)
+        => (this.recoveries ??= new(ReferenceEqualityComparer.Instance))[node] = (cause, breaksList);
 
     /// <summary>Detaches a context of the frozen library (PLAN G949 Stage 2 U2b; design 5.2, D-C2): a later read of its diagnostic
     /// collection is the internal-invariant form.</summary>

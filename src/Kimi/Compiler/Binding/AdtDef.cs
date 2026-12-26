@@ -8,6 +8,7 @@
 // Binding fills the shape once per pass before bodies; field and case ordinals stay consistent.
 // Must not make MIR or Backend rediscover storage from declaration syntax.
 
+using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -119,7 +120,7 @@ internal sealed class AdtDef
 
     // A Field's storage position, its owning layer's own index after its bases' Fields (base first), and its stored Type in the instance:
     // false where no layer stores it in a stored slot (position -1) or Binding formed no stored Type for it.
-    internal static bool FindField(TyCtxt types, BoundType type, BindingSymbol? symbol, out BoundType? fieldType, out int position)
+    internal static bool FindField(TyCtxt types, BoundType type, BindingSymbol? symbol, [NotNullWhen(true)] out BoundType? fieldType, out int position)
     {
         if (FieldOwner(types, type, symbol) is not { Index: { } index } owner)
         {

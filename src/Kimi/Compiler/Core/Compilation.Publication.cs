@@ -37,7 +37,7 @@ public partial class Compilation
     private static readonly DiagnosticRequirement Defect = DiagnosticRequirement.Ownership(OwnershipRequirement.Internal);
 
     // The requirement of a refused library's own record (B's ruling 40 (i)): a broken build, Binding's internal failure.
-    private static readonly DiagnosticRequirement RefusedLibrary = DiagnosticRequirement.Binding(BindingFailure.Internal);
+    private static readonly DiagnosticRequirement RefusedLibrary = DiagnosticRequirement.Binding(BindingRequirement.Internal);
 
     private readonly List<PairBinder> caseBinders = []; // The binders the first member's case text names.
     private readonly List<PairBinder> memberBinders = []; // Another member's.
@@ -129,15 +129,21 @@ public partial class Compilation
         }
 
         var found = this.CaseFact(program, merged, out var single);
+        var note = Binding.CaseNote(null, found, single);
+        foreach (var fact in facts)
+        {
+            note = fact.Kind == ProblemFactKind.Relation && found is null ? this.CaseRelations(program, merged, problem, body, fact) ?? note : note;
+        }
+
         node.ReportIn(
             store,
             problem.Requirement,
             problem.Code,
             head,
             tail,
-            Binding.CaseNote(null, found, single),
+            note,
             evidence: evidence ?? Binding.CaseEvidence(problem.Code, null, found),
-            related: Binding.WithCaseDeclarations(related?.ToArray(), this.caseBinders, found),
+            related: Binding.WithCaseDeclarations(related?.ToArray(), this.caseBinders, note),
             condition: (ushort)problem.Ordinal,
             relatedSpans: spans);
     }
@@ -160,7 +166,7 @@ public partial class Compilation
 
     /// <summary>Gets Core's one store decision for a record of a node (PLAN G949 Stage 2 U2a; design 5.3, M-R2-B1; U3-3): a library node's
     /// record goes to this compilation's root collection, at the node's own span and document (the library's collections are the freeze's,
-    /// detached at U2b); any other node's to its own collection. Publish, Locate, KeyOf and Binding's per-record steps (ReportIssue, the
+    /// detached at U2b); any other node's to its own collection. Publish, Locate, KeyOf and Binding's per-record steps (ReportProblem, the
     /// derived records and their prerequisite keys) go through it; PublishRefusal publishes into the root collection directly. The other
     /// direct Report and ReportDerived callers (duplicate declarations, lints, startup, non-failing records, callable proofs, ...) report on
     /// program subjects only because a library with any record is refused (FreezeLibrary); a later caller whose subject may be a library
@@ -252,6 +258,35 @@ public partial class Compilation
         }
 
         return found;
+    }
+
+    // SPEC 23.1.2: the Note of an Origin problem whose use requires another relation in other Semantics cases: the cases of its first relation, then each other
+    // relation of its members with its cases; null where it has one relation or its members are of several bodies.
+    private string? CaseRelations(Mir.MirProgram program, int merged, in Mir.MirReport.MergedProblem problem, int body, ProblemFact fact)
+    {
+        string? note = null;
+        List<PairBinder> named = [];
+        foreach (var at in program.Problems.Members(merged))
+        {
+            var member = program.Problems.All[at];
+            if (member.Body != body || Binding.CaseFact(program.Body(body).Binders, member.Views, note is null ? named : this.memberBinders, out var single) is not { } found)
+            {
+                return null;
+            }
+
+            if (note is null)
+            {
+                note = Binding.CaseNote(null, found, single);
+                this.caseBinders.Clear();
+                this.caseBinders.AddRange(named);
+            }
+            else if (this.Relation(program, problem with { Reason = member.Reason }, body, fact) is { Evidence: [var operation, DiagnosticOrigin longer, DiagnosticOrigin shorter, ..] })
+            {
+                note += $"; where {found}, it requires {longer.Text} {operation} {shorter.Text}";
+            }
+        }
+
+        return program.Problems.Members(merged).Length > 1 ? note : null;
     }
 
     // The fact table's Relation row (design 3.3): an Origin problem's last edge through Binding.OriginRelationFacts, its site, clause,

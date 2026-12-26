@@ -13,7 +13,8 @@ namespace Kimi.Compiler;
 // - Outputs: Materialization, U, or null where the part is no such temporary; TemporaryBorrow, the Type of its one shared borrow;
 //   HoldsOwnerValue, whether a bound part is or holds an owner value (SPEC 3.4.1), which ThroughSources reads.
 // - Invariants: a value is an owner value of a literal form: a Tuple literal with elements, an array literal or fill, a mixed range or
-//   a Dictionary literal (IsAggregateArgument), an untyped literal or a literal-only expression (12.3); or a value join, an unbound
+//   a Dictionary literal (IsAggregateArgument), an untyped literal, a literal-only expression (12.3) or an operation whose operands all
+//   wait (BindOperands: they take U, whose value is its own; 12.3.1); or a value join, an unbound
 //   selection, `do` or `loop` with such a source at any depth (its survey's OneValue) or one its call classifies by its
 //   aggregate or waiting results (PartKind.Join), whose value is its selected source's, every source fitted to U (one temporary at the
 //   join's position; a temporary inside a source stays the source's, 14.2.1). At U a common Function Type, a join its call classifies is
@@ -41,7 +42,7 @@ public sealed partial class Binding
         => this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [temporary], origin: this.PlaceOrigin(part));
 
     // SPEC 10.2 row 2: the Type U of the owner temporary that a value at `type` is, U at `ref/U` where U is no borrow value
-    // (ExpectedTypeOf); null at any other Type. A literal's own value at its position (PartContribution) is this temporary.
+    // (ExpectedTypeOf); null at any other Type.
     private BoundType? TemporaryAt(BoundType? type) => this.ExpectedTypeOf(type) is { } referent && !ReferenceEquals(referent, type) ? referent : null;
 
     // The Type U of the owner temporary that `part` at `type` is (the contract above); null at any other Type or part.
@@ -53,7 +54,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (ControlFlowExpression(core) is { } join &&
+        return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (IsNumericOperation(core) && this.IsCheckedCall(core)) || (ControlFlowExpression(core) is { } join &&
             (this.KindOf(core) == PartKind.Join ? !this.HoldsErasedSource(join, referent) : HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue))
             ? referent : null;
     }

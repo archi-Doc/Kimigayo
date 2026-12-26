@@ -91,12 +91,12 @@ public class ClosedConformancePrerequisiteBindingTest
 
     // SPEC 8.3.1, 8.3.2, BU-22: a closed clause resting on an Error is an Error in every order: a conformance limited by OCC-X, checked
     // outside conformance verification, is an Error on its site (occ1); a Contract's closed clause reading another Contract's Error as a
-    // premise (n3d).
+    // premise rests on that Error's record and adds none (n3d; SPEC 23.1.2).
     [Theory]
     [InlineData("occ1", false, "Self is K", 1)]
     [InlineData("occ1", true, "Self is K", 1)]
-    [InlineData("n3d", false, "Self is R", 3)]
-    [InlineData("n3d", true, "Self is R", 3)]
+    [InlineData("n3d", false, "Self is R", 0)]
+    [InlineData("n3d", true, "Self is R", 0)]
     public void AClosedClauseRestingOnAnErrorIsInvalidInEveryOrder(string family, bool reverse, string clause, int count)
     {
         var records = Records(Program(family, reverse)).Where(x => x.Text!.StartsWith(clause, StringComparison.Ordinal)).ToArray();
@@ -217,9 +217,12 @@ public class ClosedConformancePrerequisiteBindingTest
         const string r2 = "public contract R2: Copy\n    H3 is Copy\n";
         const string c = "public contract C\n";
         const string a = "public struct A\n    B is C\n    Self is C\n";
-        const string tree = "public contract Tree\n    associate Child is Tree\npublic contract OTree: Tree, Owned\n    Self.(Tree).Child is OTree\n" +
-            "public struct TreeNode<T>\n    T is Tree\n    let v: T\n    let kids: Array<TreeNode<T.(Tree).Child>>\n" +
-            "public struct Nd\n    Self is OTree\n    associate Tree.Child is Nd\npublic struct Held\n    let node: TreeNode<Nd>\n" + k;
+        // TreeNode stores a projection past the summaries' bound of 64 steps; N70 is a Tree 70 levels deep.
+        var tree = ContractChain.Expand("public contract Tree[70]\n    associate Child is Tree\npublic contract OTree[70]: Tree, Owned\n    Self.(Tree).Child is OTree\n" +
+            "public struct TreeNode<T>\n    T is Tree\n    let v: T\n    let kids: Array<T" + string.Concat(Enumerable.Repeat(".(Tree).Child", 65)) + ">\n" +
+            "public struct N0\n    Self is OTree[0]\n    associate Tree.Child is i32\n" +
+            string.Concat(Enumerable.Range(1, 70).Select(static i => $"public struct N{i}\n    Self is OTree[{i}]\n    associate Tree.Child is N{i - 1}\n")) +
+            "public struct Held\n    let node: TreeNode<N70>\n") + k;
         const string limited = "public struct X\n    Held is Owned\n    Self is K\n";
         const string reader = "public struct Y\n    X is K\n    Self is K\n";
         return family switch

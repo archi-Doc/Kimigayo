@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -53,6 +54,7 @@ public sealed partial class Binding
 
         HirTables.WriteAccessor(function, accessor);
         HirTables.Symbol(function)!.Type = accessor.Result;
+        HirTables.Symbol(function)!.ConditionalDeclaration = accessor.Property.Symbol.ConditionalDeclaration; // SPEC 8.8.2: its Property's condition, which its calls' verdicts ask (ProveMemberConditions).
         HirTables.Symbol(function)!.ReceiverIndex = accessor.Receiver is null ? -1 : 0;
         function.IsRequirement = accessor.Property.Declaration.IsContractRequirement;
         HirTables.WriteState(function, BindingState.Resolved);
@@ -148,9 +150,8 @@ public sealed partial class Binding
     // the update's operation fits its result. A standard `get` reads and a standard `set` writes the Field's Place as the body reads it
     // (MemberRead), which also types the storage node; a custom accessor's Type is its call's. A side without a Type leaves the update
     // unresolved, as the read is. The storage is reached through the receiver the target names, located once as an exclusive borrow of
-    // the referent below its safe value-reference layer (LayerBelow; a pair layer followed as its accessor calls follow it, PLAN G1112):
-    // a bare static Property names none, so its update is the located Unsupported_Kd until P42 binds a static Property's update (the
-    // qualified form is the later phases' limit).
+    // the referent below its safe value-reference layer (LayerBelow; a pair layer followed as its accessor calls follow it, PLAN G1112);
+    // a static Property has no receiver (SPEC 11.3.1), so its bare and its qualified name update one Place, its slot.
     private BoundType? BindPropertyUpdate(Koto target, BindingScope scope)
     {
         var property = HirTables.Symbol(target)!.Property!;
@@ -159,15 +160,16 @@ public sealed partial class Binding
         var destination = StorageAccess(target, property.Setter) ? stored : this.AccessorUseType(target, property.Setter);
         if (result is null || destination is null)
         {
-            return Complete(target, null);
+            return this.CompleteUntyped(target, this.propertyCalls.GetValueOrDefault((target, PropertyAccessorKind.Get)), this.propertyCalls.GetValueOrDefault((target, PropertyAccessorKind.Set)), property.Symbol.Declaration);
         }
 
-        if (target is not MemberAccessKoto node)
+        this.propertyUpdateInputs[target] = destination;
+        if (IsStatic(property.Symbol))
         {
-            return this.Fail(target, BindingFailure.Unsupported);
+            return Complete(target, result);
         }
 
-        this.propertyUpdateInputs[node] = destination;
+        var node = (MemberAccessKoto)target;
         var owner = HirTables.TypeOf(node.Left)!;
         var referent = this.LayerBelow(owner, scope) ?? owner;
         var type = this.BorrowType(SemanticsKind.Uniq, referent, this.PlaceOrigin(node.Left));
@@ -212,209 +214,190 @@ public sealed partial class Binding
         }
 
         HirTables.WriteSymbol(projection.Left, self);
-        Complete(projection.Left, self.Type);
+        _ = self.Type is { } receiverType ? Complete(projection.Left, receiverType) : this.CompleteUntyped(projection.Left, TypeSource(self));
         HirTables.WriteSymbol(projection, accessor.Property.Symbol);
-        Complete(projection, accessor.Property.Type);
+        _ = accessor.Property.Type is { } stored ? Complete(projection, stored) : this.CompleteUntyped(projection, accessor.Property.Declaration);
     }
 
     private bool BindPropertyCall(Koto node, BoundAccessor accessor, BindingScope scope, Koto? input)
     {
-        // Accessors use the same complete declaring Type as methods, including nominal Types with only Origin slots.
+        // Accessors use the same complete declaring Type as methods (CallDeclaringType), including nominal Types with only Origin slots and a
+        // requirement's bound Contract reference; a static's bare name has it too (SPEC 9.5, 9.7.1: DeclaringOccurrence, for every spelling).
         var selection = node is MemberAccessKoto selected && this.memberSelections.TryGetValue(selected, out var memberSelection) ? memberSelection : default;
-        var declaringType = selection.DeclaringType;
-
         var receiver = accessor.Receiver is null ? null : (node as MemberAccessKoto)?.Left;
         var requirement = accessor.Property.Declaration.IsContractRequirement && node is MemberAccessKoto requirementUse &&
             this.requirementGroups.TryGetValue(requirementUse, out var requirementGroup) && requirementGroup.Properties.Count == 1 ? requirementGroup : null;
-        var previousContract = this.activeRequirementContract;
-        if (requirement is not null)
-        {
-            this.activeRequirementContract = requirement.PropertyContracts[0];
-        }
+        var declaringType = requirement is null ? this.DeclaringOccurrence(node, accessor.Property.Symbol, scope) : this.ContractType(requirement.PropertyContracts[0].Type!, scope);
 
-        try
+        // SPEC 11.3, 11.4, 23.1.2: a use of an accessor whose `get` result or stored `set` input is not its Property's Type (the
+        // declaration's TypeMismatch_Kd) takes the Type those rules fix, so what reads the use is judged against it; once validation
+        // has failed the declaration, the use rests on it (Check, CallPlan.Called).
+        var mistyped = this.AccessorTypeMismatch(accessor);
+        var inputType = accessor.Input is { } declaredInput ? Signature(mistyped ? accessor.Property.Type! : declaredInput) : null;
+        // Origin-bearing inputs retain their own execution milestone. An owning or object-form written receiver
+        // is the declaration error of SPEC 11.3, not a limit of this path. A receiver's Type comes from the declaring Type the
+        // member selection published (LookupMember), as a method call's does (CallDeclaringType): any struct, the compiler-managed
+        // Array, Dictionary and Slice included; a requirement member selected without one stays Unsupported.
+        var receiverUnsupported = requirement is null && accessor.Receiver is { } receiverType && (receiverType.SafeReferent is null || declaringType is null);
+        if ((requirement is null && accessor.Declaration?.Body is null) || accessor.Result is not { } declaredResult ||
+            Signature(mistyped && accessor.Kind == PropertyAccessorKind.Get ? accessor.Property.Type! : declaredResult) is not { } result ||
+            (accessor.Input is not null && inputType is null) || inputType is { CarriesAnyOrigin: true } ||
+            receiverUnsupported)
         {
-            return BindCall();
-        }
-        finally
-        {
-            this.activeRequirementContract = previousContract;
-        }
-
-        bool BindCall()
-        {
-            // SPEC 11.3, 11.4, 23.1.2: a use of an accessor whose `get` result or stored `set` input is not its Property's Type (the
-            // declaration's TypeMismatch_Kd) takes the Type those rules fix, so what reads the use is judged against it; once validation
-            // has failed the declaration, the use rests on it (Check, CallPlan.Called).
-            var mistyped = this.AccessorTypeMismatch(accessor);
-            var inputType = accessor.Input is { } declaredInput ? Signature(mistyped ? accessor.Property.Type! : declaredInput) : null;
-            // Origin-bearing inputs retain their own execution milestone. An owning or object-form written receiver
-            // is the declaration error of SPEC 11.3, not a limit of this path. A receiver's Type comes from the declaring Type the
-            // member selection published (LookupMember), as a method call's does (CallDeclaringType): any struct, the compiler-managed
-            // Array, Dictionary and Slice included; a requirement member selected without one stays Unsupported.
-            var receiverUnsupported = requirement is null && accessor.Receiver is { } receiverType && (receiverType.SafeReferent is null || declaringType is null);
-            if ((requirement is null && accessor.Declaration?.Body is null) || accessor.Result is not { } declaredResult ||
-                Signature(mistyped && accessor.Kind == PropertyAccessorKind.Get ? accessor.Property.Type! : declaredResult) is not { } result ||
-                (accessor.Input is not null && inputType is null) || inputType is { CarriesAnyOrigin: true } ||
-                receiverUnsupported)
+            if (!(receiverUnsupported && receiver is not null && HirTables.TypeOf(receiver) is { } shapedActual && this.ReceiverRestsOnAccessorShape(node, accessor, receiver, shapedActual, declaringType, null, scope, false)))
             {
-                if (!(receiverUnsupported && receiver is not null && HirTables.TypeOf(receiver) is { } shapedActual && this.ReceiverRestsOnAccessorShape(node, accessor, receiver, shapedActual, declaringType, null, scope, false)))
-                {
-                    this.Fail(node, BindingFailure.Unsupported, true);
-                }
+                this.RecordPending(node, BindingRequirement.Unsupported, this.FailedInput(accessor.Property.Declaration) is { } property ? [property] : []);
+            }
 
+            return false;
+        }
+
+        BoundArgumentOperation receiverOperation = default;
+        if (accessor.Receiver is { } declaredReceiver && Signature(declaredReceiver) is { } required)
+        {
+            if (receiver is null || HirTables.TypeOf(receiver) is not { } actual)
+            {
+                this.FailWrite(node, node);
                 return false;
             }
 
-            BoundArgumentOperation receiverOperation = default;
-            if (accessor.Receiver is { } declaredReceiver && Signature(declaredReceiver) is { } required)
+            // SPEC 7.3.3, 11.3, 23.1.2 (rule D): the call's receiver row records a denied acquisition once and the call is judged on;
+            // a use that only the accessor's wrongly shaped written receiver rejects rests on that declaration.
+            var enclosing = this.acquisitionFailure;
+            this.acquisitionFailure = null;
+            var adapts = this.AdaptInput(receiver, FixedPattern.Open(required), actual, scope, selection.Path, declaringType, out var adapted, out var quality, out var kind, receiver: true, deferAcquisition: true);
+            var refused = this.acquisitionFailure;
+            this.acquisitionFailure = enclosing;
+            if (!adapts || refused is not null)
             {
-                if (receiver is null || HirTables.TypeOf(receiver) is not { } actual)
+                if (this.ReceiverRestsOnAccessorShape(node, accessor, receiver, actual, declaringType, null, scope, false))
+                {
+                    return false;
+                }
+
+                if (!adapts)
                 {
                     this.FailWrite(node, node);
                     return false;
                 }
-
-                // SPEC 7.3.3, 11.3, 23.1.2 (rule D): the call's receiver row records a denied acquisition once and the call is judged on;
-                // a use that only the accessor's wrongly shaped written receiver rejects rests on that declaration.
-                var enclosing = this.acquisitionFailure;
-                this.acquisitionFailure = null;
-                var adapts = this.AdaptInput(receiver, FixedPattern.Open(required), actual, scope, selection.Path, declaringType, out var adapted, out var quality, out var kind, receiver: true, deferAcquisition: true);
-                var refused = this.acquisitionFailure;
-                this.acquisitionFailure = enclosing;
-                if (!adapts || refused is not null)
-                {
-                    if (this.ReceiverRestsOnAccessorShape(node, accessor, receiver, actual, declaringType, null, scope, false))
-                    {
-                        return false;
-                    }
-
-                    if (!adapts)
-                    {
-                        this.FailWrite(node, node);
-                        return false;
-                    }
-                }
-
-                var proof = selection.Path is null ? ConstraintProof.Proven : this.ProjectedReceiverProof(accessor.Property.Symbol, accessor);
-                if (refused is { } denial)
-                {
-                    this.FailAcquisition(node, denial.Kind, denial.Place, denial.Object); // R7-M95 E4a-4: its limits are not judged.
-                }
-                else if (proof != ConstraintProof.Proven)
-                {
-                    this.Fail(node, proof == ConstraintProof.Unknown ? BindingFailure.Unsupported : BindingFailure.UnprovenConstraint, proof == ConstraintProof.Unknown);
-                    return false;
-                }
-                else if (this.ObjectCases(this.LayersTerminal(actual, scope), scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)
-                {
-                    this.Fail(node, BindingFailure.Unsupported, true);
-                    return false;
-                }
-
-                receiverOperation = new(receiver, actual, adapted, kind, quality, selection.Path, 0, proof);
             }
 
-            // SPEC 13.7.1, 13.7.2 step 4: an update's set takes the result the update computed, which has no node: the operation at the
-            // call's Prepared position (0), Source null, which the expansion gives (MirBuilder.Expansions); a write's input is its source operand.
-            var evaluated = accessor.Kind == PropertyAccessorKind.Set && IsWriteTarget(node, out var write) && !write;
-            if (!this.propertyCalls.TryGetValue((node, accessor.Kind), out var call) ||
-                call.ArgumentNodes.Count != (input is null ? 0 : 1) + (receiver is null ? 0 : 1) ||
-                (input is not null && !ReferenceEquals(call.ArgumentNodes[0], input)) ||
-                (receiver is not null && !ReferenceEquals(call.ArgumentNodes[^1], receiver)))
+            var proof = selection.Path is null ? ConstraintProof.Proven : ProjectedReceiverProof(accessor.Property.Symbol, accessor);
+            if (refused is { } denial)
             {
-                var method = new IdentifierNameKoto(node, accessor.Property.Symbol.Name + "." + accessor.Kind);
-                Koto[] arguments = input is null ? receiver is null ? [] : [receiver] : receiver is null ? [input] : [input, receiver];
-                call = new(node, method, arguments);
-                HirTables.WriteCallStorage(call, new() { Prepared = evaluated ? 0 : -1 });
-                this.propertyCalls[(node, accessor.Kind)] = call;
+                this.FailAcquisition(node, denial.Kind, denial.Place, denial.Object); // R7-M95 E4a-4: its limits are not judged.
             }
-
-            var function = this.AccessorFunction(accessor);
-            HirTables.WriteSymbol(call.Method!, HirTables.Symbol(function)); // The accessor call's own name (above).
-            Complete(call.Method!, null);
-            var length = call.ArgumentNodes.Count + (evaluated ? 1 : 0); // The written operands and an update's prepared value (no node).
-            var operations = this.argumentOperationScratch.Rent(length + 1);
-            operations[length] = default; // Common call judgment's separate receiver slot.
-            Span<int> mapping = stackalloc int[2];
-            var count = 0;
-            if (inputType is not null)
+            else if ((proof != ConstraintProof.Proven ||
+                (this.ObjectCases(this.LayersTerminal(actual, scope), scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)) &&
+                this.InvalidDeclarationContextCause(accessor.Declaration ?? (Koto)accessor.Property.Declaration) is null)
             {
-                // The setter's value input: a write's source operand, or the update's checked Output (Source null), never the original RHS.
-                var slot = receiver is null ? 0 : 1;
-                mapping[count] = slot;
-                operations[count++] = new(input, inputType, inputType, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: slot);
+                // SPEC 23.1.2: a failed declaration silences this limit alone: the use goes on as its direct twin and rests on it at Check.
+                this.RecordPending(node, BindingRequirement.Unsupported, []);
+                return false;
             }
 
-            if (receiver is not null)
-            {
-                mapping[count] = 0;
-                operations[count++] = receiverOperation;
-            }
-
-            var originCount = accessor.Declaration!.Origins.Count;
-            var inputCount = InputOriginCount(accessor.Binder);
-            var origins = this.originScratch.Rent(originCount);
-            var inputs = this.originScratch.Rent(inputCount);
-            var rows = this.rowScratch.Rent(count);
-            Array.Clear(origins);
-            Array.Clear(inputs);
-            try
-            {
-                if (receiver is not null && accessor.Receiver is { } receiverPattern && receiverOperation.ParameterType is { } acquired)
-                {
-                    var receiverContract = Signature(receiverPattern)!;
-                    this.MatchInputOrigins(receiverContract, acquired, accessor.Binder, origins, inputs);
-                    operations[count - 1] = receiverOperation with
-                    {
-                        ParameterType = this.SubstituteStoredOrigins(receiverContract, accessor.Binder, origins.AsSpan(0, originCount), inputs.AsSpan(0, inputCount)),
-                        AdaptedType = acquired,
-                    };
-                }
-
-                if (this.LacksImage(result, accessor.Binder, origins.AsSpan(0, originCount), inputs.AsSpan(0, inputCount)))
-                {
-                    this.Fail(node, BindingFailure.Unsupported, true);
-                    return false;
-                }
-
-                result = this.SubstituteStoredOrigins(result, accessor.Binder, origins.AsSpan(0, originCount), inputs.AsSpan(0, inputCount));
-
-                var plan = HirTables.CallStorage(call)!;
-                plan.Set(this, HirTables.Symbol(function)!, result, null, mapping[..count], [], conformingType: requirement?.Self, declaringType: requirement is { } r ? this.ContractReferenceType(r.PropertyContracts[0]) : declaringType, origins: origins.AsSpan(0, originCount), inputOrigins: inputs.AsSpan(0, inputCount), operations: operations.AsSpan(0, count));
-                plan.RequirementContract = requirement?.PropertyContracts[0];
-                // A written value and the receiver are typed parts: Evidence rows at their operations' parameter Types. An update's computed
-                // value (Prepared 0) is no part: the update fits it to the destination (FitsUpdateResult), so the call judges the parts after it.
-                var judged = evaluated ? 1 : 0;
-                for (var i = judged; i < count; i++)
-                {
-                    rows[i] = new(i - judged, -1, 0, operations[i].Source!, operations[i].ParameterType, operations[i].ParameterType, Contribution.Evidence);
-                }
-
-                // The Signature is the accessor's header (FnSig): its executing function declares no parameter symbols (ParameterSymbol).
-                var solution = new SlotSolution
-                {
-                    Binding = this, Call = call, Binder = function, Signature = new(accessor), Origins = origins, Inputs = inputs, DeclaringType = declaringType,
-                    Rows = rows.AsSpan(judged, count - judged),
-                };
-                this.JudgeSelectedCall(call, solution, operations.AsSpan(judged, count + 1 - judged), []);
-                this.RequireResultPremises(function, result, null, call, SubstitutionOf(function, declaringType, default, default)); // SPEC 15.6.1, 15.6.4 step 3: the getter's result premises.
-                this.FixCallRegions(call, result, declaringType, operations.AsSpan(0, count), []);
-                this.OweMemberEvidence(accessor.Property.Symbol, declaringType, scope, node); // SPEC 8.8.2: a conditional Property's read or write.
-                this.AddSynthesizedCall(node, call); // SPEC 11.3, 15.6.4 step 3: its Types' formation, judged as every call's, at the use (Check).
-                Complete(call, result);
-                return true;
-            }
-            finally
-            {
-                this.rowScratch.Return(rows, clearArray: true);
-                this.originScratch.Return(inputs, clearArray: true);
-                this.originScratch.Return(origins, clearArray: true);
-                this.argumentOperationScratch.Return(operations, clearArray: true);
-            }
-
-            BoundType? Signature(BoundType type) => this.MemberType(type, declaringType) is { } member ? this.ContractType(member, scope, requirement?.Self) : null;
+            receiverOperation = new(receiver, actual, adapted, kind, quality, selection.Path, 0, proof);
         }
+
+        // SPEC 13.7.1, 13.7.2 step 4: an update's set takes the result the update computed, which has no node: the operation at the
+        // call's Prepared position (0), Source null, which the expansion gives (MirBuilder.Expansions); a write's input is its source operand.
+        var evaluated = accessor.Kind == PropertyAccessorKind.Set && IsWriteTarget(node, out var write) && !write;
+        if (!this.propertyCalls.TryGetValue((node, accessor.Kind), out var call) ||
+            call.ArgumentNodes.Count != (input is null ? 0 : 1) + (receiver is null ? 0 : 1) ||
+            (input is not null && !ReferenceEquals(call.ArgumentNodes[0], input)) ||
+            (receiver is not null && !ReferenceEquals(call.ArgumentNodes[^1], receiver)))
+        {
+            var method = new IdentifierNameKoto(node, accessor.Property.Symbol.Name + "." + accessor.Kind);
+            Koto[] arguments = input is null ? receiver is null ? [] : [receiver] : receiver is null ? [input] : [input, receiver];
+            call = new(node, method, arguments);
+            HirTables.WriteCallStorage(call, new() { Prepared = evaluated ? 0 : -1 });
+            this.propertyCalls[(node, accessor.Kind)] = call;
+        }
+
+        var function = this.AccessorFunction(accessor);
+        HirTables.WriteSymbol(call.Method!, HirTables.Symbol(function)); // The accessor call's own name (above).
+        this.CompleteUntyped(call.Method!);
+        var length = call.ArgumentNodes.Count + (evaluated ? 1 : 0); // The written operands and an update's prepared value (no node).
+        var operations = this.argumentOperationScratch.Rent(length + 1);
+        operations[length] = default; // Common call judgment's separate receiver slot.
+        Span<int> mapping = stackalloc int[2];
+        var count = 0;
+        if (inputType is not null)
+        {
+            // The setter's value input: a write's source operand, or the update's checked Output (Source null), never the original RHS.
+            var slot = receiver is null ? 0 : 1;
+            mapping[count] = slot;
+            operations[count++] = new(input, inputType, inputType, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: slot);
+        }
+
+        if (receiver is not null)
+        {
+            mapping[count] = 0;
+            operations[count++] = receiverOperation;
+        }
+
+        var originCount = accessor.Declaration!.Origins.Count;
+        var inputCount = InputOriginCount(accessor.Binder);
+        var origins = this.originScratch.Rent(originCount);
+        var inputs = this.originScratch.Rent(inputCount);
+        var rows = this.rowScratch.Rent(count);
+        Array.Clear(origins);
+        Array.Clear(inputs);
+        try
+        {
+            if (receiver is not null && accessor.Receiver is { } receiverPattern && receiverOperation.ParameterType is { } acquired)
+            {
+                var receiverContract = Signature(receiverPattern)!;
+                this.MatchInputOrigins(receiverContract, acquired, accessor.Binder, origins, inputs);
+                operations[count - 1] = receiverOperation with
+                {
+                    ParameterType = this.SubstituteStoredOrigins(receiverContract, accessor.Binder, origins.AsSpan(0, originCount), inputs.AsSpan(0, inputCount)),
+                    AdaptedType = acquired,
+                };
+            }
+
+            if (this.LacksImage(result, accessor.Binder, origins.AsSpan(0, originCount), inputs.AsSpan(0, inputCount)))
+            {
+                this.RecordPending(node, BindingRequirement.Unsupported, []);
+                return false;
+            }
+
+            result = this.SubstituteStoredOrigins(result, accessor.Binder, origins.AsSpan(0, originCount), inputs.AsSpan(0, inputCount));
+
+            var plan = HirTables.CallStorage(call)!;
+            plan.Set(this, HirTables.Symbol(function)!, result, null, mapping[..count], [], conformingType: requirement?.Self, declaringType: declaringType, origins: origins.AsSpan(0, originCount), inputOrigins: inputs.AsSpan(0, inputCount), operations: operations.AsSpan(0, count));
+            plan.RequirementContract = requirement?.PropertyContracts[0];
+            // A written value and the receiver are typed parts: Evidence rows at their operations' parameter Types. An update's computed
+            // value (Prepared 0) is no part: the update fits it to the destination (FitsUpdateResult), so the call judges the parts after it.
+            // The Signature is the accessor's header (FnSig): its executing function declares no parameter symbols (ParameterSymbol).
+            var (signature, judged) = (new FnSig(accessor), evaluated ? 1 : 0);
+            for (var i = judged; i < count; i++)
+            {
+                rows[i] = new(i - judged, -1, 0, operations[i].Source!, this.ParameterOf(signature, operations[i].ParameterIndex), operations[i].ParameterType, Contribution.Evidence);
+            }
+
+            var solution = new SlotSolution
+            {
+                Binding = this, Call = call, Binder = function, Signature = signature, Origins = origins, Inputs = inputs, DeclaringType = declaringType,
+                Rows = rows.AsSpan(judged, count - judged),
+            };
+            this.JudgeSelectedCall(call, solution, operations.AsSpan(judged, count + 1 - judged), []);
+            this.RequireResultPremises(function, result, call, SubstitutionOf(function, declaringType, default, default)); // SPEC 15.6.1, 15.6.4 step 3: the getter's result premises.
+            this.FixCallRegions(call, result, declaringType, operations.AsSpan(0, count), []);
+            this.OweMemberEvidence(accessor.Property.Symbol, default, declaringType, scope, node); // SPEC 8.8.2: a conditional Property's read or write.
+            this.AddSynthesizedCall(node, call); // SPEC 11.3, 15.6.4 step 3: its Types' formation, judged as every call's, at the use (Check).
+            Complete(call, result);
+            return true;
+        }
+        finally
+        {
+            this.rowScratch.Return(rows, clearArray: true);
+            this.originScratch.Return(inputs, clearArray: true);
+            this.originScratch.Return(origins, clearArray: true);
+            this.argumentOperationScratch.Return(operations, clearArray: true);
+        }
+
+        BoundType? Signature(BoundType type) => this.DeclaredImage(type, SubstitutionOf(accessor.Binder, declaringType, default, default), scope, requirement?.Self);
     }
 
     /// <summary>The `propertyCalls` family's one accessor (DECISIONS BU-220): a kept family, a property access's synthesized accessor calls

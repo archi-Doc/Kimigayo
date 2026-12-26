@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 //   storing an exclusive reference there, recorded as the node's one adaptation, exactly as an annotation of the same complete Type would
 //   record it: at once (StoredReborrow), or, at a position whose Type is decided later (AtClassifiedPosition), where the Place is only
 //   named (BareType), once its decider keeps the reference (RefusesReborrow); the Reborrow by the Place's per-case plan, a pair layer's
-//   included, is ReborrowedType's, which a nested capture entry and G721's interim row (1) read too (Binding.Captures).
+//   included, is ReborrowedType's, which a nested capture entry and G721's interim row read too (Binding.Captures).
 // - Inputs: the node, its bound Type, its Place (IsBarePlace), its position and Discard Context (IsValueContext), the common
 //   adaptation (ExpectedAdaptation), which names the Reborrow, and the reach of the Place (its containment walk under a case assignment).
 // - Outputs: the recorded adaptation and its Type, the Reborrow's Type or the stored Type, none where the acquisition is refused (a
@@ -128,12 +128,12 @@ public sealed partial class Binding
             return this.Shortened(stored, stored.Origin!, reach ?? this.ReachOf(node, cases));
         }
 
-        if (!TryAdaptationSelector(stored, out var whole))
+        if (!TryAdaptationSelector(stored, out _))
         {
             return null;
         }
 
-        var mask = PairCase.Cases(cases, whole.Symbol!, SemanticsMask.All);
+        var mask = PairCase.Cases(cases, stored.Symbol!, SemanticsMask.All);
         if ((this.BareAcquisition(stored, node, cases, out var reborrow) & mask) != SemanticsMask.None || (reborrow & mask) == SemanticsMask.None)
         {
             return null;
@@ -155,7 +155,7 @@ public sealed partial class Binding
         {
             var extended = scratch.AsSpan(0, cases.Length + 1);
             cases.CopyTo(extended);
-            extended[^1] = new(whole.Symbol!, SemanticsKind.Owner);
+            extended[^1] = new(stored.Symbol!, SemanticsKind.Owner);
             inner = this.ReborrowedType(target, node, reach, extended, out limit);
         }
         finally
@@ -164,7 +164,7 @@ public sealed partial class Binding
         }
 
         var outer = result ?? stored;
-        var invariant = inner is not null && PairCase.Of(cases, whole.Symbol!) is null && this.InvariantAdmitted(stored, node, default);
+        var invariant = inner is not null && PairCase.Of(cases, stored.Symbol!) is null && this.InvariantAdmitted(stored, node, default);
         if (inner is null || ReferenceEquals(inner, target))
         {
             limit = invariant && limit == ReborrowLimit.None ? ReborrowLimit.Possible : limit;
@@ -205,9 +205,10 @@ public sealed partial class Binding
     // SPEC 3.5.1: the bare acquisition of a Place storing an exclusive reference Reborrows it in its own Semantics, exactly as an
     // annotation of the same complete Type would. Returns the Type the node delivers: the Reborrow's, none where its acquisition is
     // refused (recorded at the Place), or its own where it is acquired otherwise. SPEC 10.2, 14.9.2 steps 2-3: at a position whose Type is
-    // decided later (AtClassifiedPosition) the Place's one operation is its decided Type's, so it is only named (BareType).
+    // decided later (AtClassifiedPosition) the Place's one operation is its decided Type's, so it is only named (BareType); a Place that is
+    // an operand has its own Type (SPEC 13.4).
     private BoundType? StoredReborrow(Koto node, BoundType? actual)
-        => this.ReborrowsBare(node, actual) && !this.AtClassifiedPosition(node) ? this.ExpectedAdaptation(node, actual, actual) : this.BareType(node, actual);
+        => this.ReborrowsBare(node, actual) && (this.IsAskedOperand(node) || !this.AtClassifiedPosition(node)) ? this.ExpectedAdaptation(node, actual, actual) : this.BareType(node, actual);
 
     // SPEC 14.9.2 step 2 (DECISIONS BU-27): the Type a node storing `stored` supplies before its operation is taken, with nothing recorded:
     // an erased node's Function Type, the Reborrow's (its stored Type where that is refused), which a join's common Type takes from each

@@ -11,7 +11,6 @@ namespace XunitTest;
 // conformance only a premise states (N, also read by a confined obligation: P1prem, P2prem), a formation past IMPL A.4's height
 // (H) and a requirement Item on a Self that is not abstract (X4, R7-P5b). Fail-before (dev 79934ae85): W1-W5, A1-A3, C3, C4 and P1-P4
 // were E7's located Unsupported_Kd at the conformance, beside W2's and A2's P42 record and P3's and P4's DefaultArgumentAccess_Kd.
-// W2 and A2 keep P42's independent Unsupported_Kd at the mutable static's declaration (R5-M82).
 public sealed partial class MirEffectsTest
 {
     private const string RowTupleI32 = """
@@ -730,12 +729,12 @@ public sealed partial class MirEffectsTest
     // only at the top: i32's and Key's equality are pure, Compared's reads a mutable static, and an unbounded K at the top is unknown.
     [Theory]
     [InlineData(RowTupleI32, "")]
-    [InlineData(RowTupleEnvironment, "Unsupported_Kd@5:12 | IncompatibleContractImplementation_Kd@16:5")]
+    [InlineData(RowTupleEnvironment, "IncompatibleContractImplementation_Kd@16:5")]
     [InlineData(RowTuplePureWitness, "")]
     [InlineData(RowTupleTopUnbounded, "IncompatibleContractImplementation_Kd@6:5")]
     [InlineData(RowTupleTopBounded, "")]
     [InlineData(AtomTupleI32, "")]
-    [InlineData(AtomTupleEnvironment, "Unsupported_Kd@5:12 | IncompatibleContractImplementation_Kd@19:5")]
+    [InlineData(AtomTupleEnvironment, "IncompatibleContractImplementation_Kd@19:5")]
     [InlineData(AtomTuplePureWitness, "")]
     public void ARowsRequirementOnATupleWithAnAbstractPartComposesAtTheCaller(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
@@ -775,12 +774,12 @@ public sealed partial class MirEffectsTest
 
     // SPEC 8.2.3, 8.3.2, 8.11.3: a conformance only an identity premise states has no known concrete callee, so the requirement takes the
     // premises' bound (N1'', S<A>'s conditional path not Refuted for an unbound A); where the closed world refutes it, the premise is
-    // contradictory evidence, Binding's records at f and at t's Type (Dictionary's `K is Equatable`), none of A4's (N1'). Under a confined
+    // contradictory evidence, Binding's record at f, on which t's Type rests (Dictionary's `K is Equatable`), none of A4's (N1'). Under a confined
     // obligation (P1prem, P2prem), tryGet's row on S<A> takes that bound: Equatable bounds no effect, a conflict at `Self is Sink`, and
     // Fixed's confined equals keeps put confined.
     [Theory]
     [InlineData(PremiseUnderCondition, "")]
-    [InlineData(PremiseContradicted, "InvalidConstraint_Kd@3:6 | InvalidConstraint_Kd@3:22")]
+    [InlineData(PremiseContradicted, "InvalidConstraint_Kd@3:6")]
     [InlineData(PremiseUnboundedUnderConfined, "IncompatibleContractImplementation_Kd@12:5")]
     [InlineData(PremiseBoundedUnderConfined, "")]
     public void APremiseOnlyConformanceTakesThePremisesBound(string source, string expected)
@@ -790,13 +789,12 @@ public sealed partial class MirEffectsTest
     // Self with an abstract part, or at T = Key, a closed Self, is a requirement Item on a Self that is not abstract, and runs what its
     // call runs (A4's Require) under the reading definition's premises (outer's `A is Equatable` proves S<A>'s conditional conformance),
     // so its effects reach put's confined obligation: a pure equals keeps put confined (X4-V, X4-Cv, V); one that reads a mutable static
-    // conflicts at `Self is Sink` beside P42's record at the static (X4-I, I), and one that writes the Console conflicts there alone
-    // (X4-Ee, X4-Ce, I). Labelled from SPEC before any run; fail-before: X4-V against dev, whose Item entered the requirement's
+    // conflicts at `Self is Sink` (X4-I, I), and so does one that writes the Console (X4-Ee, X4-Ce, I). Labelled from SPEC before any run; fail-before: X4-V against dev, whose Item entered the requirement's
     // declaration and was rejected at `Self is Sink`; X4-I, X4-Ee and X4-Ce against the arm that wrote the Item into Local's store
     // (`Item`), which no solve reads. Mutant: A4's Item arm removed rejects X4-V again.
     [Theory]
     [InlineData(ItemThroughDefaultCopy, "")]
-    [InlineData(ItemThroughDefaultCopyEnvironment, "Unsupported_Kd@5:12 | IncompatibleContractImplementation_Kd@23:5")]
+    [InlineData(ItemThroughDefaultCopyEnvironment, "IncompatibleContractImplementation_Kd@23:5")]
     [InlineData(ItemThroughDefaultCopyConsole, "IncompatibleContractImplementation_Kd@21:5")]
     [InlineData(ClosedItemThroughDefaultCopy, "")]
     [InlineData(ClosedItemThroughDefaultCopyConsole, "IncompatibleContractImplementation_Kd@18:5")]

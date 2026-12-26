@@ -59,6 +59,19 @@ public sealed class FailedDeclarationUseTest
     [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q] () -> i32\n        let inner = func (x: Option<ref/i32 during q>) -> i32 => 0\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
     [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q, p] () -> i32\n        let m: ref/i32 during q = p\n        let r = m\n        return r@follow\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
     [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc k(p: ref/i32) -> i32\n    let outer = func [q, p] () -> i32\n        let inner = func [p] () -> ref/i32 during q.s => p\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
+    // PLAN G3391 (SPEC 12.7, 23.1.2): a use through a base path rests on its failed declaration as its direct twin does. A Property whose
+    // declaration failed (an unknown Attribute) gives a read, an operand of `==` and a write its record alone, and a method whose group
+    // fails SPEC 7.3's shape keeps its signature, for a call and as a conformance's witness (each had an UnprovenConstraint_Kd at the use,
+    // the witness an IncompatibleContractImplementation_Kd at its clause).
+    [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()\nstruct Leaf: Base\n    public init(): base() => ()\nfunc f(l: ref/Leaf) -> i32 => l.v\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()\nstruct Leaf: Base\n    public init(): base() => ()\nfunc f(l: ref/Leaf) -> bool => l.v == 0\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()\nstruct Leaf: Base\n    public init(): base() => ()\nfunc f(l: uniq/Leaf) -> () => l.v = 1\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("contract C\n    func v(self: ref/Self) -> i32\nopen struct Base\n    public init() => ()\n    public func v(self) -> i32 => 1\n    public func v(self: uniq/Self) -> i32 => 1\nstruct Leaf: Base\n    Self is C\n    public init(): base() => ()\nfunc f(l: ref/Leaf) -> i32 => l.v()\npublic func main() => ()\n", nameof(DiagnosticCode.ReceiverShapeMismatch_Kd))]
+    // PLAN G1280: an operation whose operand fails after it was judged: a comparison's, a member's and a static's Property (each had a
+    // CheckFaulted_Kd), and a conversion's (an InternalInvariant_Kd).
+    [InlineData("group G\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\nfunc f() -> i64 => G.v@i64\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct Meter\n    var hits: i32\n    public init() => self.hits = 0\n    public computed reading: i32\n        get(self: uniq/Self) -> i32 => self.hits\npublic func main()\n    var meter = Meter.init()\n    let b = meter.reading == 0\n    let c = 0 < meter.reading\n", nameof(DiagnosticCode.AccessorReceiverShape_Kd))]
+    [InlineData("group G\n    #Foo\n    public computed text: string\n        get() -> string => \"a\"\npublic func main()\n    if G.text == \"x\"\n        ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     public void UsesOfAFailedDeclarationRestOnIt(string source, string code)
     {
         var records = DiagnosticCorpus.Check(source).Diagnostics;
@@ -66,17 +79,45 @@ public sealed class FailedDeclarationUseTest
         Assert.All(records, x => Assert.Equal(code, x.Code));
     }
 
+    // SPEC 23.1.2: a use's own failure is independent of its declaration's, through a base path as on the member itself, where the base's
+    // header failed and where the Property itself did.
+    [Theory]
+    [InlineData("open struct Base: Missing\n    public init() => ()\n    public computed v: i32\n        get() -> i32 => 1\nstruct Leaf: Base\n    public init(): base() => ()\n", "UnresolvedBinding_Kd: open struct Base: Missing")]
+    [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\nstruct Leaf: Base\n    public init(): base() => ()\n", "UnresolvedBinding_Kd: #Foo")]
+    public void AUseThroughABasePathKeepsItsOwnFailure(string declarations, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            record,
+            declarations + "func f(l: ref/Leaf) -> string => l.v\nfunc g(l: ref/Base) -> string => l.v\npublic func main() => ()\n",
+            "TypeMismatch_Kd: func f(l: ref/Leaf) -> string => l.v | TypeMismatch_Kd: func g(l: ref/Base) -> string => l.v | " + record);
+
+    // SPEC 23.1.2, 15.6.2 (PLAN G1280): an operator that rests on a failed operand reads its other one, so what that one conflicts with is reported.
+    [Theory]
+    [InlineData("G.v + n")]
+    [InlineData("n + G.v")]
+    [InlineData("G.v == n")]
+    [InlineData("n < G.v")]
+    public void AnOperatorOverAFailedOperandReadsItsOther(string operation)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            string.Empty,
+            $"group G\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\nfunc keep(x: uniq/i32) -> () => ()\nfunc f()\n    var n = 1\n    let r = n@uniq\n    let q = {operation}\n    keep(r)\npublic func main() => ()\n",
+            $"UnresolvedBinding_Kd: #Foo | ComparisonLoanConflict_Kd: let q = {operation}");
+
     // PLAN G2183: a written Origin whose nearest Origin owner is a named function keeps its own record for now, with dev's records. In
     // its header, which is bound again at the function's statement: a cycle through the header, its record at the header's first name
-    // (the owner's G230H-7 (b): cyc_init, through a further local cyc_two, through a local's annotation cyc_ann, whose `during a` rests),
+    // (the owner's G230H-7 (b): cyc_init, through a further local cyc_two, through a local's annotation cyc_ann, whose `during a` rests);
+    // cyc_init with a further header that names the local, in both orders (a1-i, a1r-i): the first starts the local's binding, whose
+    // re-entry records at the local (Binding.DeclQuery, Variable);
     // a parameter's Type naming itself (selfpar) or a sibling parameter whose Type failed (parf, a method's), and a nested header's
     // clause naming a failed local (clsf). In its body outside any local: a Type argument in a `return` (bexpr). A local's annotation
     // naming the local itself keeps its record beside the cycle's (selfloc), and a Closure parameter whose Type is inferred is selected
-    // (parinf, valid).
+    // (parinf, valid). A projection of such a value (`x.s`), of a set whose Type failed (`v.at`), and of a Closure parameter whose
+    // environment is not ready at the header's first binding (`x.a`, valid).
     [Theory]
     [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func pick(v: ref/i32 during r) -> ref/i32 during r => v\n    return r@follow\n", "InvalidOriginBinding_Kd@3:33 | InvalidOriginBinding_Kd@3:54")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    let s = r\n    func pick(v: ref/i32 during s) -> ref/i32 during s => v\n    return r@follow\n", "PrerequisiteUnavailable_Kd@2:5 | PrerequisiteUnavailable_Kd@3:5 | InvalidOriginBinding_Kd@4:33 | InvalidOriginBinding_Kd@4:54")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let a = pick(p)\n    let b: ref/i32 during a = p\n    func pick(v: ref/i32 during b) -> i32 => 0\n    return 0\n", "PrerequisiteUnavailable_Kd@2:5 | PrerequisiteUnavailable_Kd@3:5 | InvalidOriginBinding_Kd@4:33")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func h(v: ref/i32 during r) -> i32 => 0\n    func pick(v: ref/i32 during r) -> ref/i32 during r => v\n    return 0\n", "CyclicBinding_Kd@2:5 | InvalidOriginBinding_Kd@3:30 | InvalidOriginBinding_Kd@4:33 | InvalidOriginBinding_Kd@4:54")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func pick(v: ref/i32 during r) -> ref/i32 during r => v\n    func h(v: ref/i32 during r) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd@3:33 | InvalidOriginBinding_Kd@3:54 | InvalidOriginBinding_Kd@4:30")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    let s = r\n    func pick(v: ref/i32 during s) -> ref/i32 during s => v\n    return r@follow\n", "InvalidOriginBinding_Kd@4:33 | InvalidOriginBinding_Kd@4:54")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let a = pick(p)\n    let b: ref/i32 during a = p\n    func pick(v: ref/i32 during b) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd@4:33")]
     [InlineData("func k(n: ref/i32 during n) -> i32 => 0\n", "CyclicBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:26")]
     [InlineData("func k(x: Nosuch, n: ref/i32 during x) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:37")]
     [InlineData("struct S\n    var v: i64 = 0\n    public init() => ()\n    public computed item: i64\n        get(self: ref/Nosuch) -> i64 => 0\n    public func m(self: ref/Self, x: Nosuch, y: ref/i64 during x) -> i64 => 0\n", "UnresolvedBinding_Kd@5:23 | UnresolvedBinding_Kd@6:38 | InvalidOriginBinding_Kd@6:64")]
@@ -84,6 +125,9 @@ public sealed class FailedDeclarationUseTest
     [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    let m: ref/i32 during m = n\n    return m@follow\n", "CyclicBinding_Kd@2:12 | InvalidOriginBinding_Kd@2:27")]
     [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        func h(v: ref/i32 during x) -> i32 => v@follow\n        return h(x)\n    return c(p)\n", "")]
     [InlineData("func id<T>(x: T) -> T => x@move\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    return id<ref/i32 during r>(n)@follow\n", "UnresolvedBinding_Kd@4:13 | InvalidOriginBinding_Kd@6:30")]
+    [InlineData("func k(x: Nosuch, n: ref/i32 during x.s) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:37")]
+    [InlineData("struct U {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc f(p: U) -> i32\n    let c: (U) -> i32 = func [] (x) -> i32\n        func h(v: ref/i32 during x.a) -> i32 => v@follow\n        return h(x.x)\n    return c(p@move)\n", "")]
+    [InlineData("func f(y: ref/i32, x: Missing{v}) -> i32\n    origin v.at == y\n    return 0\n", "UnresolvedBinding_Kd@1:23 | InvalidOriginBinding_Kd@2:12")]
     public void AnOriginOwnedByANamedFunctionKeepsItsRecord(string declarations, string sites)
         => Assert.Equal(sites, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations));
 
@@ -140,24 +184,63 @@ public sealed class FailedDeclarationUseTest
     // or over Box's premise naming a failed Contract (rce), and `Self` in a conditional conformance beside the conditional's own meeting
     // (encmeet: its two records stay); dev recorded each use again. A use whose own clause fails beside the failed premise keeps its record:
     // Refuted (occind's `i32 is Marker`, unk-r's `bool is Marker`) or Unknown (unk-s, unk-d2: nothing in f proves `U is Marker`, whichever
-    // clause is first; unk-s-v without the failed clause). Where the use's own clause holds (unk-e: f's premise `U is Marker`), only the
+    // clause is first; unk-s-v without the failed clause), at a call (mix-call) and at a base clause, whose Type is judged before it fails
+    // its struct (mix-base). Where the use's own clause holds (unk-e: f's premise `U is Marker`), only the
     // failed read is left, and the use rests. The occurrence inside the failed declaration itself keeps its record (encconf's `Self`, a
-    // self-read: PLAN G1640), beside the conformance's own (R7-M63).
+    // self-read: PLAN G1640), beside the conformance's own (R7-M63). Evidence for both polarities is reported once, where the premises causing
+    // it first meet, a Contract for what its Constraints alone cause, never again at uses (8.2.3): P1 asks `N is Copy`, which N's declaration
+    // refutes, so S9's `Self is Copy` over `let a: N` (meet) and h's `B<N>` (meet-arg) rest on P1's record, beside the header whose premise
+    // failed; where S9 asks `T is Cvc<N>` itself, the record is S9's (meet-own).
     [Theory]
     [InlineData("occx", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@1:1")]
-    [InlineData("occm", "struct Box<T>\n    T is Nope\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@1:1 | UnresolvedBinding_Kd@2:10")]
+    [InlineData("occm", "struct Box<T>\n    T is Nope\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "UnresolvedBinding_Kd@2:10")]
     [InlineData("occself", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m(self: ref/Self) -> i32 => 0\n", "InvalidConstraint_Kd@1:1")]
-    [InlineData("rce", "contract Foo\n    Self is Nope\nstruct Box<T>\n    T is Foo\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@2:5 | UnresolvedBinding_Kd@2:13 | InvalidConstraint_Kd@3:1")]
-    [InlineData("encmeet", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is not Marker\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@7:5 | InvalidConstraint_Kd@7:5")]
+    [InlineData("rce", "contract Foo\n    Self is Nope\nstruct Box<T>\n    T is Foo\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@2:5 | UnresolvedBinding_Kd@2:13")]
+    [InlineData("encmeet", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is not Marker\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@7:5")]
     [InlineData("occind", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnsatisfiedConstraint_Kd@7:15")]
-    [InlineData("unk-r", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<bool>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10 | UnsatisfiedConstraint_Kd@6:15")]
-    [InlineData("unk-s", "contract Marker\nstruct Box<T, V>\n    V is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U, i32>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10 | InvalidConstraint_Kd@6:18")]
+    [InlineData("unk-r", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<bool>) -> i32 => 0\n", "UnresolvedBinding_Kd@3:10 | UnsatisfiedConstraint_Kd@6:15")]
+    [InlineData("unk-s", "contract Marker\nstruct Box<T, V>\n    V is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U, i32>) -> i32 => 0\n", "UnresolvedBinding_Kd@3:10 | UnprovenConstraint_Kd@6:18")]
     [InlineData("unk-s-v", "contract Marker\nstruct Box<T, V>\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U, i32>) -> i32 => 0\n", "UnprovenConstraint_Kd@5:18")]
-    [InlineData("unk-d2", "contract Marker\nstruct Box<T>\n    T is Marker\n    T is Gone\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@4:10 | InvalidConstraint_Kd@6:18")]
-    [InlineData("unk-e", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32\n    U is Marker\n    return 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10")]
-    [InlineData("encconf", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    Self is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@6:5 | InvalidConstraint_Kd@6:5")]
+    [InlineData("unk-d2", "contract Marker\nstruct Box<T>\n    T is Marker\n    T is Gone\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32 => 0\n", "UnresolvedBinding_Kd@4:10 | UnprovenConstraint_Kd@6:18")]
+    [InlineData("mix-call", "contract Marker\nfunc g<T, V>(x: ref/T, y: ref/V) -> i32\n    V is Gone\n    T is Marker\n    return 0\nfunc f<U>(u: ref/U) -> i32\n    let one: i32 = 1\n    return g(u, one@ref)\n", "UnresolvedBinding_Kd@3:10 | UnprovenConstraint_Kd@8:12 <- 2:6")]
+    [InlineData("mix-base", "contract Marker\nopen struct Box<T, V>\n    V is Gone\n    T is Marker\n    protected init() => ()\nstruct D<U>: Box<U, i32>\n    public init(): base() => ()\n", "UnresolvedBinding_Kd@3:10 | UnprovenConstraint_Kd@6:14")]
+    [InlineData("unk-e", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32\n    U is Marker\n    return 0\n", "UnresolvedBinding_Kd@3:10")]
+    [InlineData("encconf", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    Self is Marker\n", "InvalidConstraint_Kd@2:1")]
+    [InlineData("meet", "contract Cvc<T>\n    T is Copy\nstruct N\n    public init() => ()\ncontract P1: Cvc<N>\nstruct S9<T>\n    T is P1\n    Self is Copy\n    let a: N\n", "InvalidConstraint_Kd@5:1 | InvalidConstraint_Kd@6:1")]
+    [InlineData("meet-arg", "contract Cvc<T>\n    T is Copy\nstruct N\n    public init() => ()\ncontract P1: Cvc<N>\nstruct B<V>\n    V is Copy\nfunc h<T>(x: ref/B<N>) -> ()\n    T is P1\n", "InvalidConstraint_Kd@5:1 | InvalidConstraint_Kd@8:6")]
+    [InlineData("meet-own", "contract Cvc<T>\n    T is Copy\nstruct N\n    public init() => ()\nstruct S9<T>\n    T is Cvc<N>\n    Self is Copy\n    let a: N\n", "InvalidConstraint_Kd@5:1")]
     public void AUseOfAnotherDeclarationsFailedPremiseRestsUnlessItFailsOnItsOwn(string form, string declarations, string sites)
         => Assert.Equal((form, sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations)));
+
+    // SPEC 8.2.3, 8.3.2, 23.1.2: two valid premises that contradict each other fail their declaration by themselves, also beside a premise whose
+    // Contract failed (P1's `Self.Q9`): in any order, through a child Contract, at any declaration, in one clause, through an identity and
+    // where a member's premise meets its Type's. So does a clause that is refuted by itself (refuted), on whose record its Contract and the
+    // Contract's child rest. Without a contradiction (alone), or where it would need what the failed Contract states (needed), the
+    // declaration rests on that Contract's record.
+    [Theory]
+    [InlineData("last", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is not Copy\n    T is P1\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("first", "func g<T>(x: ref/T) -> ()\n    T is P1\n    T is Copy\n    T is not Copy\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("around", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is P1\n    T is not Copy\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("child", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is not Copy\n    T is D\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("type", "struct B<T>\n    T is Copy\n    T is not Copy\n    T is P1\n    public init() => ()\n", " | InvalidConstraint_Kd@7:1")]
+    [InlineData("type-first", "struct B<T>\n    T is P1\n    T is Copy\n    T is not Copy\n    public init() => ()\n", " | InvalidConstraint_Kd@7:1")]
+    [InlineData("method", "struct B<T>\n    T is Copy\n    T is P1\n    public init() => ()\n    func m(self: ref/Self) -> ()\n        T is not Copy\n", " | InvalidConstraint_Kd@11:10")]
+    [InlineData("enum", "enum V<T>\n    T is Copy\n    T is not Copy\n    T is P1\n    A(i32)\n", " | InvalidConstraint_Kd@7:1")]
+    [InlineData("contract", "contract K\n    associate Y\n    Self.Y is Copy\n    Self.Y is not Copy\n    Self.Y is P1\n", " | InvalidConstraint_Kd@7:1")]
+    [InlineData("parent", "contract K0\n    associate Y\n    Self.Y is Copy\ncontract K: K0\n    Self.Y is not Copy\n    Self.Y is P1\n", " | InvalidConstraint_Kd@10:1")]
+    [InlineData("one clause", "func g<T>(x: ref/T) -> ()\n    T is Copy and not Copy\n    T is P1\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("identity", "func g<T>(x: ref/T) -> ()\n    T is i32\n    T is not Copy\n    T is P1\n", " | InvalidConstraint_Kd@7:6")]
+    [InlineData("source", "contract H\n    func item(self: ref/Self) -> i32\nstruct S\n    Self is H\n    public init() => ()\ncontract P2\n    S is H\nfunc g<T>(x: ref/T) -> ()\n    T is P2\n    T is Copy\n    T is not Copy\n", " | MissingContractImplementation_Kd@10:5 | InvalidConstraint_Kd@14:6")]
+    [InlineData("source, identity", "contract H\n    func item(self: ref/Self) -> i32\nstruct S\n    Self is H\n    public init() => ()\ncontract P2\n    S is H\nfunc g<T>(x: ref/T) -> ()\n    T is i32\n    T is not Copy\n    T is P2\n", " | MissingContractImplementation_Kd@10:5 | InvalidConstraint_Kd@14:6")]
+    [InlineData("refuted", "struct N\n    public init() => ()\ncontract K: P1\n    N is Copy\ncontract E: K\n", " | UnsatisfiedConstraint_Kd@10:5")]
+    [InlineData("alone", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is P1\n", "")]
+    [InlineData("needed", "func g<T>(x: ref/T) -> ()\n    T is not Copy\n    T is Pc\n", "")]
+    public void ADeclarationsOwnContradictionStandsBesideAFailedContract(string form, string declaration, string sites)
+    {
+        const string Contracts = "contract P1\n    Self.Q9 is i32\ncontract D: P1\ncontract Pc\n    Self is Copy\n    Self.Q9 is i32\n";
+        var program = Contracts + declaration;
+        Assert.Equal((form, "UnresolvedBinding_Kd@2:5 | UnresolvedBinding_Kd@6:5" + sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(program + "public func main() => ()\n"), program)));
+    }
 
     // DECISIONS G52-1 (G449): a container's or a Property's verdict reads no binding result of the declarations it contains, so a member or
     // accessor resting on a syntax recovery (a guessed relation operator) leaves the container's own record: the form is its valid-clause twin
@@ -190,7 +273,7 @@ public sealed class FailedDeclarationUseTest
     // SPEC 23.1.2, 6.2.2, 6.3.3 (PLAN G651 a2-2b; F's C8 rulings 21, 26 and 31): an heir whose base clause failed (a sealed base, an
     // inheritance cycle) gives its instances no stored base part (AdtDef.BaseNotStored); a Field read, write or by-value read through it
     // rests on the clause's record (MIR's Field derives), a base call selects through the clause's kept Type and keeps an independent
-    // record (an arity mismatch; dev's `InvalidConstraint_Kd` dependent of a valid `: base()` stays as dev gives it), a base call with no
+    // record (an arity mismatch; a valid `: base()` adds none, R7-E5 c2-rw), a base call with no
     // base to select through (a cycle) rests, and a refuted step-5 clause of an inherited call is its own record beside the receiver's
     // failed declaration (dev's `InvalidConstraint_Kd` absorbed it). Named moves (DECISIONS Q13): the cycles' base calls (cycc-I, gcyc-c-I)
     // and `v.n` (cycf-I, dev's located `Unsupported_Kd` for a valid form) rest; bnopen-gn-I's refutation replaces dev's InvalidConstraint_Kd.
@@ -206,7 +289,7 @@ public sealed class FailedDeclarationUseTest
     [InlineData("open struct L0<X>\n    public var n: Missing\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "UnresolvedBinding_Kd")]
     [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(v: uniq/A<i32>)\n    v.n = 1\n", "InvalidTypeFormation_Kd")]
     [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(a: A<i32>) -> i32 => a.n\n", "InvalidTypeFormation_Kd")]
-    [InlineData("struct L0<X>\n    public var n: i32 = 0\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base() => ()\nfunc t() -> i32 => A<i32>.init().n\n", "InvalidConstraint_Kd InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public var n: i32 = 0\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base() => ()\nfunc t() -> i32 => A<i32>.init().n\n", "InvalidTypeFormation_Kd")]
     [InlineData("struct L0<X>\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base(1) => ()\n", "InvalidTypeFormation_Kd NoApplicableOverload_Kd")]
     [InlineData("contract Flag\nstruct L0<X>\n    public func need<T>(self: ref/Self, x: T) -> i32\n        T is Flag\n        return 0\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.need(1)\n", "InvalidTypeFormation_Kd UnsatisfiedConstraint_Kd")]
     [InlineData("open struct A : B\n    public init() : base() => ()\nopen struct B : A\n    public init() => ()\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd")]
@@ -322,16 +405,17 @@ public sealed class FailedDeclarationUseTest
         { "m.lay+gen+dflt+call", "#Layout(\"C\")\nfunc g<T>(t: T, m: i32 = 3) -> i32\n    var x = 1\n    let r = x@uniq\n    let k = x\n    r@follow = 2\n    return k + m\nfunc h() -> i32 => g<i32>(1)\n", "ComparisonLoanConflict_Kd: let k = x | InvalidLayoutAttribute_Kd: #Layout(\"C\")" },
         { "m.lay+gen+need", "func need<U>(u: U) -> i32\n    U is Copy\n    return 0\n#Layout(\"C\")\nfunc g<T>(t: T) -> i32\n    var y: Missing = 1\n    let q = need(y)\n    var x = 1\n    let r = x@uniq\n    let k = x\n    r@follow = 2\n    return k\nfunc h() -> i32 => g<i32>(1)\n", "ComparisonLoanConflict_Kd: let k = x | InvalidLayoutAttribute_Kd: #Layout(\"C\") | UnresolvedBinding_Kd: var y: Missing = 1" },
         { "m.prot+gen+call", "group G\n    protected func g<T>(t: T) -> i32\n        T is Copy\n        var y: Missing = 1\n        let z = y\n        let a = t\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n    func h() -> i32 => g<i32>(1)\n", "ComparisonLoanConflict_Kd: let k = x | ProtectedPlacement_Kd: protected func g<T>(t: T) -> i32 | UnresolvedBinding_Kd: var y: Missing = 1" },
+        // SPEC 9.4.1, 23.1.2 (PLAN G1390): a misplaced protected's record stands beside a syntax recovery.
+        { "tw3-f", "open struct L0<X>\n    public var n: i32 = 0\nopen struct B<X> : L0<i32\ngroup G\n    protected func f<T>(x: T) -> i32\n        T is B<i32>\n        return 0\n", "MissingSyntax_Kd: open struct B<X> : L0<i32 | ProtectedPlacement_Kd: protected func f<T>(x: T) -> i32" },
         // A Property initializer that does not fit the Property's Type (SPEC 11.6, 10.2) fails the initializer, the node that delivers the
         // value, as a body's delivering node does (F's C2 ruling 266, the Middle's C-413 B1): its value is the Error, so a constructor or a
         // static's initializer delivers no misfitting value (each failed before with InternalInvariant_Kd beside TypeMismatch_Kd), and
         // the Property keeps its Type: a use reads it (its own record where it misfits, 23.1.2), a misplaced protected and a conformance
-        // read through the Field are judged (11.9.2), and a mutable static is verified, so it is the static-storage Unsupported_Kd at its
-        // declaration (DECISIONS R5-M82), as with an initializer that names nothing. A misplaced protected is a parse record that fails
-        // nothing in Binding (SRCCHK SC-4), so that Unsupported_Kd stands beside it as an independent record (SPEC 23.1.2).
-        { "b.staticMis", "group G\n    var v: i32 = \"s\"\n", "TypeMismatch_Kd: var v: i32 = \"s\" | Unsupported_Kd: var v: i32 = \"s\"" },
+        // read through the Field are judged (11.9.2). A misplaced protected is a parse record that fails nothing in Binding (SRCCHK SC-4), so
+        // the misfit stands beside it as an independent record (SPEC 23.1.2).
+        { "b.staticMis", "group G\n    var v: i32 = \"s\"\n", "TypeMismatch_Kd: var v: i32 = \"s\"" },
         { "m.fieldMis", "struct S\n    var p: i32 = \"s\"\n    public init() => ()\n", "TypeMismatch_Kd: var p: i32 = \"s\"" },
-        { "m.prot+staticMis", "group G\n    protected var v: i32 = \"s\"\n", "ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\" | Unsupported_Kd: protected var v: i32 = \"s\"" },
+        { "m.prot+staticMis", "group G\n    protected var v: i32 = \"s\"\n", "ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\"" },
         { "b.structStaticMis", "struct S\n    public static let p: i32 = \"s\"\n", "MisplacedSyntax_Kd: public static let p: i32 = \"s\" | TypeMismatch_Kd: public static let p: i32 = \"s\"" },
         { "b.fieldMis+use", "struct S\n    public var p: i32 = \"s\"\n    public init() => ()\nfunc h() -> i32\n    let s = S.init()\n    return s.p\n", "TypeMismatch_Kd: public var p: i32 = \"s\"" },
         { "b.fieldMis2", "struct S\n    var p: (i32, i32) = (\"s\", 1)\n    public init() => ()\n", "TypeMismatch_Kd: var p: (i32, i32) = (\"s\", 1)" },
@@ -339,7 +423,7 @@ public sealed class FailedDeclarationUseTest
         { "u2.useMis", "group G\n    public let v: i32 = \"s\"\nfunc h()\n    let s: string = G.v\n", "TypeMismatch_Kd: let s: string = G.v | TypeMismatch_Kd: public let v: i32 = \"s\"" },
         { "u.fieldUseMis", "struct S\n    public var p: i32 = \"s\"\n    public init() => ()\nfunc h()\n    let s = S.init()\n    let t: string = s.p\n", "TypeMismatch_Kd: let t: string = s.p | TypeMismatch_Kd: public var p: i32 = \"s\"" },
         { "u2.staticInStatic", "group G\n    public let v: i32 = \"s\"\n    public let w: i32 = G.v + 1\n", "TypeMismatch_Kd: public let v: i32 = \"s\"" },
-        { "t.prot+staticMis+W", "group G\n    protected var v: i32 = \"s\"\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\" | Unsupported_Kd: protected var v: i32 = \"s\"" },
+        { "t.prot+staticMis+W", "group G\n    protected var v: i32 = \"s\"\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\"" },
         { "t.conf+fieldMis+W", "struct Box<T, U>\n    T is Option<U>\n    T is Array<U>\n    var p: i32 = \"s\"\n    public init() => ()\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | InvalidConstraint_Kd: T is Array<U> | TypeMismatch_Kd: var p: i32 = \"s\"" },
         { "t2.cfm+fieldMis+W", "contract HasCount\n    property count: i32 has get\nstruct S\n    Self is HasCount\n    public var count: i32 = \"s\"\n    public init() => ()\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | TypeMismatch_Kd: public var count: i32 = \"s\"" },
         { "t2.cfm+fieldMis+use", "contract HasCount\n    property count: i32 has get\nstruct S\n    Self is HasCount\n    public var count: i32 = \"s\"\n    public init() => ()\nfunc size<T>(t: ref/T) -> i32\n    T is HasCount\n    return t.count\nfunc h() -> i32\n    let s = S.init()\n    return size<S>(s@ref)\n", "TypeMismatch_Kd: public var count: i32 = \"s\"" },
@@ -383,11 +467,11 @@ public sealed class FailedDeclarationUseTest
         { "z.accSelfU+W", "struct S\n    public computed p: i32\n        get(self: ref/Missing) -> i32\n            var x = 1\n            let r = x@uniq\n            let k = x\n            r@follow = 2\n            return k\n", "ComparisonLoanConflict_Kd: let k = x | UnresolvedBinding_Kd: get(self: ref/Missing) -> i32" },
         { "w.accNoResPropU+W", "struct S\n    public computed p: Missing\n        get()\n            var x = 1\n            let r = x@uniq\n            let k = x\n            r@follow = 2\n            return k\n", "ComparisonLoanConflict_Kd: let k = x | MissingSyntax_Kd: get() | UnresolvedBinding_Kd: public computed p: Missing" },
         { "r2.fieldU", "struct S\n    var p: Missing = 1\n    public init() => ()\n", "UnresolvedBinding_Kd: var p: Missing = 1" },
-        // B1's guards (ruling 266): a generic Field's misfit; a Property with no header Type whose initializer failed (no Type: its use
+        // B1's guards (ruling 266): a generic Field's misfit; a Property without a Type whose initializer failed (two records; its use
         // rests); a Field beyond the case bound, whose initializer stays unpublished with a valid own Type, beside a written and an
         // implicit constructor, each beyond the bound too (they share the struct's binders), so no constructor builds it.
         { "b.fieldMisGen", "struct Box<T>\n    var p: T = 1\n    public init() => ()\n", "TypeMismatch_Kd: var p: T = 1" },
-        { "u2.noHeaderType", "group G\n    public let v = missing\nfunc h() -> i32 => G.v\n", "UnresolvedBinding_Kd: public let v = missing" },
+        { "u2.noHeaderType", "group G\n    public let v = missing\nfunc h() -> i32 => G.v\n", "ExpectedSyntax_Kd: public let v = missing | UnresolvedBinding_Kd: public let v = missing" },
         { "c.fieldCL", "struct Box<s/T, q/U>\n    var n: i32 = 1\n    public init() => ()\n", "OwnershipCaseLimit_Kd: public init() => () | OwnershipCaseLimit_Kd: var n: i32 = 1" },
         { "c.fieldCLimp", "struct Box<s/T, q/U>\n    var n: i32 = 1\n", "OwnershipCaseLimit_Kd: struct Box<s/T, q/U> | OwnershipCaseLimit_Kd: var n: i32 = 1" },
         // F's C2 ruling 311 (DECISIONS Q13, record selection; the cause goes to ruling 298's follow-up unit): R7-C3's premise
@@ -447,20 +531,24 @@ public sealed class FailedDeclarationUseTest
         { "tr.both", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (if b => x else => idt(1))\n        return (if b => w else => idt(2))\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
         { "tr.whole", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (if b => (x, 1) else => (2, 2))\n        return w\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
         { "tr.loop", "func idt<T>(v: T) -> T => v@move\nfunc f(x: i64, w: i32)\n    let q = func [x, w] (a: bool, b: bool)\n        if a => return (loop\n                if b => exit x\n                exit idt(1)\n        )\n        return w\n", "TypeMismatch_Kd: let q = func [x, w] (a: bool, b: bool)" },
+        // A transfer's result of no Type in transit into a Field whose own Type failed (SPEC 6.3.3, 16.2.2; PLAN G2915): a construct that
+        // leaves a scope with its result, a constructor's or a constructorless layer's initializer, itself or a part of another construct,
+        // beside the Field's record alone, or beside the body's own MovedPlace_Kd and Loan conflict, as in the typed twin. Each has an
+        // InternalInvariant_Kd at its construct before, and no record of its body.
+        { "fld.do", "struct S\n    public var a: Missing = label b: do\n        let m: i32 = 2\n        exit to b m\n    public init() => ()\n", "UnresolvedBinding_Kd: public var a: Missing = label b: do" },
+        { "fld.loop", "struct S {z}\n    public let p: ref/i32 during z\n    public var a: Missing = label b: loop\n        exit to b 3\n", "UnresolvedBinding_Kd: public var a: Missing = label b: loop" },
+        { "fld.inner", "struct S\n    public var a: Missing = if 1 == 1 => (label b: do\n        var t: Array<i32> = []\n        t.append(1)\n        exit to b t@move\n    ) else => []\n    public init() => ()\n", "UnresolvedBinding_Kd: public var a: Missing = if 1 == 1 => (label b: do" },
+        { "fld.do+M", "struct S\n    public var a: Missing = label b: do\n        let t: Array<i32> = []\n        let u = t@move\n        let v = t@move\n        exit to b 3\n    public init() => ()\n", "MovedPlace_Kd: let v = t@move | UnresolvedBinding_Kd: public var a: Missing = label b: do" },
+        { "fld.do+W", "struct S\n    public var a: Missing = label b: do\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        exit to b k\n    public init() => ()\n", "ComparisonLoanConflict_Kd: let k = x | UnresolvedBinding_Kd: public var a: Missing = label b: do" },
         // PLAN G1073 with A5's write slots (MirBorrows.Holders' Whole): a failed result delivered after a Scope Exit (a match arm's
         // return) beside a write through `uniq`; with gate 1's exclusion deleted its delivery reads a whole Place of no Type, no
         // reference (MirCases.KnownTypeOf): a guard (CheckFaulted_Kd there before the dev merge's conversion).
         { "wh.xchgArmU", "struct RS {s}\n    public let r: ref/u8 during s\n    public let n: u64\n    public init(r: ref/u8 during s, n: u64)\n        self.r = r\n        self.n = n\nfunc mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)\nfunc f() -> Missing\n    var kk: u8 = 1\n    let s = RS.init(r: kk@ref, n: 3)\n    var b: i32 = 0\n    var res: Result<uniq/i32, u64> = .Err(s.n)\n    let old = Kimi.Intrinsics.exchange(res@uniq, with: mk(b@uniq))\n    match old@move\n        .Ok(_) => return 0\n        .Err(let e)\n            let k = e\n            return 1\n", "UnresolvedBinding_Kd: func f() -> Missing" },
         { "r2.free+Tt", "func f<T, U>(t: T) -> i32\n    let u = t\n    let v = t\n    return 0\n", "TransferRequired_Kd: let u = t | TransferRequired_Kd: let v = t" },
-        // G812 rulings 174-181 at A5 (the Middle's RP17 C1 on the joint head; SPEC 10.5.4, 23.1.2): a literal's body that the header
-        // left (TypedByHeader, LeftBodies) is bound once by BindLeftBodies, so its own Loan conflict is reported beside the cycle through the
-        // header (the rests drain, f3Li) and on the Done path alone (f2Li); f2v is their valid twin. In f3Li the match under `a`, Dependent
-        // with x's candidate, is typed i32 (G103 C), and `a`'s failed header still publishes that Type (PLAN G1181), so `let b = a` adds
-        // its UnprovenConstraint_Kd: a dependent record over `a`'s reported cycle (DECISIONS Q13, counted). O-639 (e) A4-2's accessor rule
-        // (DECISIONS R7-M275; PLAN G1181 narrowed) removes it: the cycle and the Loan conflict stay.
-        { "f3Li", "group Tools\n    public func keep(x: ref/i32) -> ref/i32 during x => x\n    public func take(text: string) => ()\n    public func apply<R>(f: () -> R) -> R => f()\n    public func feed(f: (string) -> i32) -> i32 => f(\"x\")\n    public func two(a: string, b: string) -> i32 => 0\ngroup V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let g = func () -> i32\n                var c: i32 = 1\n                let r = Tools.keep(c@ref)\n                c = 2\n                return r@follow\n            yield g() + V.b\n    let b = a\n", "ComparisonLoanConflict_Kd: c = 2 | CyclicBinding_Kd: let a = match Option.Some(1)" },
-        { "f2Li", "group Tools\n    public func keep(x: ref/i32) -> ref/i32 during x => x\n    public func take(text: string) => ()\n    public func apply<R>(f: () -> R) -> R => f()\n    public func feed(f: (string) -> i32) -> i32 => f(\"x\")\n    public func two(a: string, b: string) -> i32 => 0\ngroup V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let g = func () -> i32\n                var c: i32 = 1\n                let r = Tools.keep(c@ref)\n                c = 2\n                return r@follow\n            yield g()\n", "ComparisonLoanConflict_Kd: c = 2" },
-        { "f2v", "group Tools\n    public func keep(x: ref/i32) -> ref/i32 during x => x\n    public func take(text: string) => ()\n    public func apply<R>(f: () -> R) -> R => f()\n    public func feed(f: (string) -> i32) -> i32 => f(\"x\")\n    public func two(a: string, b: string) -> i32 => 0\ngroup V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let g = func () -> i32\n                var c: i32 = 1\n                let r = Tools.keep(c@ref)\n                let n = r@follow\n                c = 2\n                return n\n            yield g()\n", string.Empty },
+        // SPEC 10.5.4, 23.1.2 (G812 rulings 174-181 at A5): the body of a literal in a stored Property's initializer is bound once, so its own Loan
+        // conflict is reported (f2Li); f2v is the valid twin.
+        { "f2Li", "group Tools\n    public func keep(x: ref/i32) -> ref/i32 during x => x\n    public func take(text: string) => ()\n    public func apply<R>(f: () -> R) -> R => f()\n    public func feed(f: (string) -> i32) -> i32 => f(\"x\")\n    public func two(a: string, b: string) -> i32 => 0\ngroup V\n    let a: i32 = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let g = func () -> i32\n                var c: i32 = 1\n                let r = Tools.keep(c@ref)\n                c = 2\n                return r@follow\n            yield g()\n", "ComparisonLoanConflict_Kd: c = 2" },
+        { "f2v", "group Tools\n    public func keep(x: ref/i32) -> ref/i32 during x => x\n    public func take(text: string) => ()\n    public func apply<R>(f: () -> R) -> R => f()\n    public func feed(f: (string) -> i32) -> i32 => f(\"x\")\n    public func two(a: string, b: string) -> i32 => 0\ngroup V\n    let a: i32 = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let g = func () -> i32\n                var c: i32 = 1\n                let r = Tools.keep(c@ref)\n                let n = r@follow\n                c = 2\n                return n\n            yield g()\n", string.Empty },
     };
 
     [Theory]

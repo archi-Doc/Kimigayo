@@ -83,10 +83,11 @@ public class ContextualCaptureTest
         const string Source = Counter + "    public func bump(self: uniq/Self) -> i32\n        var step = func [self] () => self.count += 1\n        step()\n        step()\n        return self.count\n\n" +
             "    public func peek(self: ref/Self) -> i32\n        let read = func [self] () => self.count\n        return read()\n\n" +
             "    public func outer(self: ref/Self) -> i32\n        let read = func [self] () => (func () => self.count)()\n        return read()\n\n" +
-            "var c = Counter.init(1)\nConsole.writeLine(\"\\(c.bump())\")\nConsole.writeLine(\"\\(c.peek())\")\nConsole.writeLine(\"\\(c.outer())\")\nlet value = 4\nlet add = func () => value + 1\nConsole.writeLine(\"\\(add())\")";
+            "var c = Counter.init(1)\nConsole.writeLine(\"\\(c.bump())\")\nConsole.writeLine(\"\\(c.peek())\")\nConsole.writeLine(\"\\(c.outer())\")\nlet value = 4\nlet add = func () => value + 1\nConsole.writeLine(\"\\(add())\")\n" +
+            "func plus(self: i32) -> i32 => (func () => self + 1)()\nConsole.writeLine(\"\\(plus(5))\")"; // SPEC 7.3.1: an ordinary parameter.
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete && c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
-        ScalarEmissionTest.EmitFixture("ContextualCaptureExplicit", Source, "3\n3\n3\n5\n");
+        ScalarEmissionTest.EmitFixture("ContextualCaptureExplicit", Source, "3\n3\n3\n5\n6\n");
     }
 
     // SPEC 16.3.1, 15.6, 15.6.5: a Closure created in a drop body captures neither the helper borrow self@ref nor a value that carries
@@ -286,20 +287,18 @@ public class ContextualCaptureTest
     }
 
     // SPEC 7.7.2 (DECISIONS R4-M117, item 11): a static Property's storage is static storage, so a Closure or a nested function in its
-    // accessor reads and writes it as a static access, never a capture, which Binding accepts (the old analysis's located Unsupported_Kd
-    // at the storage Place is the accessor's own, P42); a Borrow of it there has a static root, Binding's located Unsupported_Kd until P42
-    // (only the accessor's own Borrow binds, DECISIONS BU-25); an instance Property's storage is never captured.
+    // accessor reads, writes and borrows it as a static access, never a capture; an instance Property's storage is never captured.
     [Theory]
     [InlineData("group Totals\n    public let limit: i32 = 5\n        get() -> i32\n            let read = func () -> i32 => storage\n            return read()\n", null, null)]
     [InlineData("group Totals\n    public var level: i32 = 0\n        get() -> i32 => 1\n        set(value: i32) -> ()\n            var write = func [] () => storage = 3\n            write()\n", null, null)]
     [InlineData("group Totals\n    public var count: i32 = 0\n        get() -> i32\n            func helper() -> i32 => storage\n            return helper()\n", null, null)]
-    [InlineData("group Totals\n    public var count: i32 = 0\n        get() -> i32\n            let read = func () -> i32\n                let r = storage@ref\n                return r@follow\n            return read()\n", nameof(BindingFailure.Unsupported), "storage@ref")]
-    [InlineData("struct S\n    public init() => ()\n    public var w: i32 = 0\n        get() -> i32\n            let read = func () -> i32 => storage\n            return read()\n", nameof(BindingFailure.Capture), "storage")]
+    [InlineData("group Totals\n    public var count: i32 = 0\n        get() -> i32\n            let read = func () -> i32\n                let r = storage@ref\n                return r@follow\n            return read()\n", null, null)]
+    [InlineData("struct S\n    public init() => ()\n    public var w: i32 = 0\n        get() -> i32\n            let read = func () -> i32 => storage\n            return read()\n", nameof(BindingRequirement.Capture), "storage")]
     public void AStaticPropertysStorageIsAStaticAccessInsideItsAccessor(string declarations, string? failure, string? at)
     {
         var c = CompilationTestHelper.ParseSuccess(declarations + "public func main() => ()\n", "Hello.kimi");
         c.Bind();
-        Assert.Equal(failure is null ? [] : [(Enum.Parse<BindingFailure>(failure), at!)], c.Binding.Issues.Select(static x => (x.Node.FailureOf(), x.Node.ToString())));
+        Assert.Equal(failure is null ? [] : [(Enum.Parse<BindingRequirement>(failure), at!)], c.Binding.Issues.Select(static x => (x.Node.FailureOf(), x.Node.ToString())));
     }
 
     // The Binding and analysis records a program publishes, which records no internal fault; one compilation judges them (DECISIONS

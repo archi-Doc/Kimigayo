@@ -70,7 +70,7 @@ dotnet build tests/xUnitTest/xUnitTest.csproj --no-restore -c Release -warnaserr
 dotnet tests/xUnitTest/bin/Release/net10.0/xUnitTest.dll -method XunitTest.FunctionCodegenTest.OnlyRuntimeReachedBlocksAreGenerated -failSkips
 ```
 
-Choose an existing method from the test source or runner discovery (`-list methods`). For fast functional feedback within a class, use `-class <class> -trait- Purpose=Allocation`. Direct runner selections of a moved allocation method use `<outer-class>+AllocationTests.<method>`.
+Choose an existing method from the test source or runner discovery (`-list methods`). For fast functional feedback within a class, use `-class <class> -trait- Purpose=Allocation`. A direct runner selection of a class or method holds no nested class: name it too (`<outer-class>+<nested-class>`, `<outer-class>+AllocationTests.<method>`).
 
 At Unit completion, `scripts/verify.ps1` builds the test project and its Kimi dependency non-incrementally with warnings as errors. At Session completion it builds the entire solution, including Benchmark and Playground, then runs all managed regressions. Both modes retain the installed build analyzers and warnings-as-errors policy. Neither mode runs NativeAOT.
 
@@ -93,7 +93,7 @@ every required Unit check: native fixtures and milestones need explicit `-Fixtur
 required diagnostic snapshot or external check still runs. Record that the Session also satisfied the final Unit. A change
 to covered inputs invalidates their evidence.
 
-Verify accepts both `ClassName` / `ClassName.Method` and their fully qualified forms; short names use the repository's `XunitTest` namespace. A wildcard `*` may occur at the beginning or end. Invalid pattern syntax is rejected before building. Verify expands outer selections to include nested `AllocationTests`, so focused selections retain their allocation coverage.
+Verify accepts both `ClassName` / `ClassName.Method` and their fully qualified forms; short names use the repository's `XunitTest` namespace. A wildcard `*` may occur at the beginning or end. Invalid pattern syntax is rejected before building. Verify expands a class selection to every class nested in it, and a `Class.Method` selection to the method of that name in the nested `AllocationTests` alone; `*.<method>` reaches the method in every class.
 
 After the build, Unit verification discovers methods from that exact assembly, checks **every** requested class and method, and records the effective selection in `selected-methods.json` before running tests. A misspelled selector cannot be hidden by another selector that matches. Class selections are ORed, method selections are ORed, and those two groups intersect; the runner also applies the purpose filter. The common checks join each nonempty group, as `Class.*` among methods, so they add to the selection rather than narrowing it. Discovery never checks an older assembly against newly edited test sources. Both zero-method and zero-executed-test selections fail. After the run, every requested class and method must also match a test the run executed, read from its per-test results (`tests-*.xml`), even when the common checks or another selector execute tests: a selector fails when it matches only Explicit methods, which discovery lists and xUnit reports Not Run, or when the class/method intersection or the purpose filter leaves it no test.
 
@@ -146,12 +146,15 @@ Sessions working in parallel on one machine share its load and their full-suite 
 the main checkout's `artifacts/`, which is ignored and therefore separate in every worktree: a unit in `temp/worktrees/<name>`
 uses the main checkout's directories by absolute path.
 
-A heavy run is a full Session (on any pipeline or code generator), a full `-TestPurpose Functional` run, or a native
-fixture or milestone sweep; a Unit run of selected classes is not. At most three heavy
-runs execute at once across the sessions. Before starting one, list `temp/heavy-runs/*.run` and delete those older
-than four hours (stale); if three or more remain, do targeted work and check again later. Otherwise create
-`<R4|BU|R5>-<unit>-<yyyyMMdd-HHmmss>.run` there, one line naming the worktree and the command, start the run, and delete
-the file when the run ends, passed or failed. A script running several heavy runs in sequence keeps one file.
+Every build, test, probe and command-line batch runs through the main checkout's `artifacts/board/tools/quiet_guard.py`, whose
+header is the reference: `run <label> -- <command>` registers the run in `temp/runs/`, refuses while a timing slot is pending or
+started or shortly before a planned window opening, and removes the registration when the command ends. A heavy run takes
+`run --heavy <F|M|B|K> <label> -- <command>`: it waits instead of refusing, starts when fewer than four heavy runs are live on the
+machine and 16 GB of memory and of commit are free, and is registered as `temp/runs/H-<role>-<label>-<yyyyMMdd-HHmmss>-<pid>.run`. A
+heavy run is a full Session, a full `-TestPurpose Functional` run, a class set, a corpus
+check, or a native fixture or milestone sweep; a run of one class is not. A registration older than four hours, or whose guard process
+is gone, is stale. The Coordinator's window runs are registered in `temp/heavy-runs/` too, and a timing slot
+(`slot-begin T-<n>`, `slot-end T-<n>`) starts only when both folders hold no live run.
 
 Every worktree reaches the main checkout's `toolchain` root through a junction, and a build of `Kimi.dll` copies that
 toolchain's `tatara.dll`, the last setup's, beside it and beside the test output (`PreserveNewest`: build again after setup
@@ -270,6 +273,7 @@ Measurement commands and fixed conditions belong to their dedicated documents be
 | `Benchmark --origin-proof` | [OriginProof.md](../../src/Benchmark/OriginProof.md); each case in its own process with a time limit, censored cases recorded. |
 | `Benchmark --view-plans`; ExclusiveViews and SliceCopies native runs | [Views.md](../../src/Benchmark/Views.md); the native runs are its `milestone-harness.ps1 -Milestone 0 ... -Runs 7` commands. |
 | `Benchmark --associated-inference` | [AssociatedInference.md](../../src/Benchmark/AssociatedInference.md); shared explicit/inferred declaration workloads, cold/warm costs and retained capacities. |
+| `Benchmark --premises` | [Premises.md](../../src/Benchmark/Premises.md); seven axes at sizes 1, 8 and 24, inputs shared from `tests/Workloads/PremiseWorkloads.cs`. |
 | `Benchmark --constructor-inference` | [ConstructorInference.md](../../src/Benchmark/ConstructorInference.md) |
 | `Benchmark --inheritance-plans`, `--inheritance-lifecycle` | [Inheritance.md](../../src/Benchmark/Inheritance.md); lifecycle adds fresh/edited snapshots. |
 | `Benchmark --arithmetic-plans`, `benchmark-arithmetic.ps1` | [Arithmetic.md](../../src/Benchmark/Arithmetic.md) |

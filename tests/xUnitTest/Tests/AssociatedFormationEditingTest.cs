@@ -53,10 +53,11 @@ public class AssociatedFormationEditingTest
     }
 
     // SPEC 8.1.2, 8.5: editing a pair-layer family's admitted set or its specification revokes its formation, and restoring the
-    // clause restores it, without any state left from the edited pass.
+    // clause restores it, without any state left from the edited pass. The edited layer asks the family's own `a outlives static`, which nothing
+    // gives; `s/T during static` asks `T outlives static`, a condition that the conformance publishes and each use proves (8.5.4, 8.6.1).
     [Theory]
     [InlineData("s is owner or ref", "s is owner or obj")]
-    [InlineData("associate Peek.Item(a) is s/T during a", "associate Peek.Item(a) is s/T during static")]
+    [InlineData("associate Peek.Item(a) is s/T during a", "associate Peek.Item(a) is s/(ref/i32 during a) during static")] // `a outlives static` names the family's own Origin, so no conformance publishes it (SPEC 8.5.4, 8.6.1)
     public void PairLayerFamilyEditRevokesAndRestoresItsFormation(string original, string edited)
     {
         const string Source = "contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T>\n    s is owner or ref\n    T is Copy\n    Self is Peek\n" +

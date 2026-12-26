@@ -119,8 +119,8 @@ public sealed partial class FunctionCodegenTest
 
     // IMPL 21.3.1 (DECISIONS R5-M108 as G157 (25) amends it): an adapter's entry is its target Function Type's erased signature named, the
     // one computation every call of a value of that Type writes, so they share one parameter list (fail-before: two equal lists). A value
-    // called at a Callable signature other than its Type (a Never-result Function value at another result) is rejected by Binding (PLAN
-    // G159 (3)), so no program shows the call's half: the call reads its value's Type (FunctionCodegen.Closures' Erased).
+    // called at a Callable signature other than its Type (a Never-result Function value at another result: SPEC 10.7) is called by its own
+    // Type's signature (FunctionCodegen.Closures' Erased).
     [Fact]
     public void AnAdapterEntryIsItsTargetsErasedSignature()
     {
@@ -132,17 +132,18 @@ public sealed partial class FunctionCodegenTest
         Assert.All(adapters, x => Assert.Same(module.Erased(set.Items[x].Key.Function!).Parameters, module.Adapter(x).Parameters));
     }
 
-    // IMPL 21.3.1 (DECISIONS R5-M108 as G157 (25) amends it): a Function Type's erased signature is its Origin-erased Type's (Abi reads no
-    // Origin), the Type an adapter's key holds, so a call of a value whose Type states an Origin shares that entry's parameter list
-    // (fail-before: a list of its own).
+    // IMPL 21.3.1 (DECISIONS R5-M108 as G157 (25) amends it): a Function Type's erased signature is its settled Type's (Abi reads no Origin),
+    // the Type an adapter's key holds: declared Origins erased, per-call ones kept (SPEC 3.3.1). So a call of a value whose Type states an
+    // Origin shares that entry's parameter list (fail-before: a list of its own).
     [Fact]
-    public void AFunctionTypesErasedSignatureIsItsErasedTypes()
+    public void AFunctionTypesErasedSignatureIsItsSettledTypes()
     {
-        var c = Analyze("func apply(f: (ref/i32) -> ref/i32, x: ref/i32) -> ref/i32 => f(x)\n", OutputKind.Library);
+        var c = Analyze("func apply(f: (ref/i32) -> ref/i32 during x, x: ref/i32) -> ref/i32 during x => f(x)\n", OutputKind.Library);
         var (program, _, module, _) = WrittenModule(c);
         var function = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "apply").Locals[1].Type!;
-        Assert.NotSame(c.Types.Erase(function), function);
-        Assert.Same(module.Erased(c.Types.Erase(function)), module.Erased(function));
+        Assert.NotSame(c.Types.Settled(function), function);
+        Assert.NotSame(c.Types.Settled(function), c.Types.Erase(function));
+        Assert.Same(module.Erased(c.Types.Settled(function)), module.Erased(function));
     }
 
     // SPEC 22.5.1 (DECISIONS R5-M104): an erased Item whose function is a caller-location body (FromEnd.resolve) gives it the location its

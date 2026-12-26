@@ -100,18 +100,52 @@ public sealed partial class Binding
         return saved;
     }
 
-    // The one exit of an executable body that EnterBody entered (a function's, a Closure's, an accessor's, a stored Property's initializer):
-    // its relations are complete, so the `let` closes that wait for them run (CompletePendingCloses; SPEC 15.3.6, the owner's O-799 (P)),
-    // then the context it replaced returns. A declaration frame leaves by restoring the context alone.
+    // The one exit of an executable body that EnterBody entered (a function's, a default template's, a Closure's, an accessor's, a
+    // Property's initializer): its relations are complete, so the `let` closes that wait for them run (CompletePendingCloses; SPEC 15.3.6,
+    // the owner's O-799 (P)), then the context it replaced returns. A body entered from itself (a local's declaration, BindVariableCore)
+    // goes on, and its own exit closes them. A declaration frame, and a body entered for a demanded part, restore the context alone.
     private void LeaveBody(ExecutableBody saved)
     {
         try
         {
-            this.CompletePendingCloses();
+            if (this.formingBody != saved)
+            {
+                this.CompletePendingCloses();
+            }
         }
         finally
         {
             this.formingBody = saved;
+        }
+    }
+
+    // SPEC 10.5.4, 23.1.2 (O-799 (P)): once every binding of the pass has run, the end of each body that none entered: a Closure's whose expression failed first
+    // (BodyBound), and any body inside it. A header in it, bound before every body, may have named a local of it, whose `let` close, call or nested
+    // signature's rows wait for that end. It is the one exit (LeaveBody) with what was bound, an inner body before the one around it, so what such a
+    // local's Type owes is judged as any other's. A body that a binding entered has ended there, and nothing of it waits (CheckPendingCloses).
+    private void EndUnboundBodies()
+    {
+        if (!this.EntriesWait)
+        {
+            return;
+        }
+
+        var bodies = new HashSet<ExecutableBody>([.. this.signatureRows.Keys, .. this.waitedRegions.Keys, .. this.pendingCloses.Select(static x => x.Body)]);
+        foreach (var (body, _) in bodies.Select(static x => (Body: x, Around: Around(x))).Where(static x => x.Around.Unbound).OrderByDescending(static x => x.Around.Depth).ToArray())
+        {
+            this.LeaveBody(this.EnterBody(body));
+        }
+
+        // How many bodies are around `body`, and whether it or one of them is a Closure's that no binding bound.
+        static (int Depth, bool Unbound) Around(ExecutableBody body)
+        {
+            var (depth, unbound) = (0, false);
+            for (; body.IsBody; body = EvaluatingBody(body), depth++)
+            {
+                unbound |= body.Definition?.Declaration is FunctionKoto { IsAnonymous: true } literal && !BodyBound(literal);
+            }
+
+            return (depth, unbound);
         }
     }
 

@@ -445,6 +445,11 @@ conditional designs/estimates are planning inputs, not adopted representations. 
 - Revision 2026-10-17, at the owner's request after a readiness review: an opening target never resolves through a
   named alias; alias access is the ordinary §9.4.4 API-signature rule at every access level; A1–A2 form a unit of R7's
   resolver consolidation. The text was restructured and duplicated policy removed.
+- Revision 2026-12-26, by the owner's instruction: the separator is `=` (`alias Name = Target`); the start waits for the
+  owner's move to `docs/implementing`, after the As Naming plan, since R7 ended without this work; SPEC §9.5.1's resting
+  rule decides an opening target that reaches a named alias through a base clause; documentation comments and the owning
+  mark are covered; implementation units of at most one hour a phase. The owner answered its §6's three questions with (A) on 2026-12-26. Added to
+  the mapping: SPEC §§1.2, 2.3, 5.7, 9.5.1, 15.3.4, 22.1. Its landing A waits for PLAN G3309's closer.
 - Planned mapping: §2.1–2.2 → SPEC §§1, 6.1, 6.7, 9.1–9.3, 9.7.1, 18.2 and Appendix F; §2.3 → §§9.2, 9.5–9.6,
   18.1–18.2, 18.4.1; §2.4 → §§3.3.2, 8.1, 9.7.2, 15.3–15.4 and Appendix F; §2.5 → §§6.3.2, 6.5.2, 9.1, 9.7, 10.8;
   §2.6 → §§9.4, 18.2–18.3 and Appendix D; §2.7 → §§18.2.1, 19.1, 19.4; §3 → affected examples; §§4–5 → implementation,
@@ -813,6 +818,17 @@ to Obsolete as superseded."
   implementation plan, mapping) transfer to plan B, which revises them. Its §1 precedence over SPEC lapses with its
   closure.
 
+## 2026-10-20 — As naming syntax
+
+- [As Naming Syntax and Implementation Plan](../proposals/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md):
+  一部取り込み (open), registered 2026-12-26 with its revision. No section is integrated or frozen; implementation is
+  unverified, and no support claim follows from this registration.
+- Revision 2026-12-26, by the owner's instruction: `external as internal` stays for parameter names, and a named alias takes
+  `=` in place of `as`. Its precedence covers only its stated changes. Its "PLAN G173" is gone; the accepted
+  `func (x => x)` is PLAN G3543. The owner answered its §7's three questions with (A) on 2026-12-26.
+- Planned mapping: `as` → SPEC §§7.2.1, 7.2.2, 7.3.1, 7.7.1, 8.13.2, 10.1.1, 13.8, 15.7, F.3.1, F.6.1–F.6.3; `=` in an alias → §§1.2, 18.2.1,
+  22.1, F.6.1; Body-only `=>` → §§1.2, 2.1, F.4, F.10. Formal integration requires a later instruction.
+
 ## 2026-10-21 — Implementation-defect plans: M69, S3, premise supply and Transferable, G170 PlanB, G172 (R4's evaluation)
 
 The owner's commit `e307e9f9` added seven plans to the reset dev (DECISIONS R4-M86), and the owner instructed R4 at its
@@ -860,7 +876,7 @@ names, with the owner's package approval (R4-M74 OQ2) or under BU's planning.
   2a0-D (DECISIONS R4-M94) took S3's body-relative atom classes (an atom whose binder lies in an enclosing body is Fixed;
   environment bindings Finite until 2c-6) and modelled S3's `f` and `g` in its prototype; S3-0's gate R and S3-1 did not run
   there and stay in 2c-D's preparation.
-- [Canonical Premise Supply and Transferable](../proposals/2026-10-20%20Canonical%20Premise%20Supply%20and%20Transferable%20Plan.md)
+- [Canonical Premise Supply and Transferable](Changes/2026-10-20%20Canonical%20Premise%20Supply%20and%20Transferable%20Plan.md)
   — useful (R4's 2b; the Binding producer with BU's review). At dev no Transferable producer exists, `Core.kimi` lacks
   `contract Transferable` while SPEC 22.1 and LIBRARY declare it, and a written `T is Transferable` is `UnresolvedBinding_Kd` (a
   Language error for a valid form); `HoldsRaw` has one production reader (`StaticRoot`); `Register` falls through for an
@@ -869,14 +885,14 @@ names, with the owner's package approval (R4-M74 OQ2) or under BU's planning.
   T3 → 2b-8; PLAN G124's note and G174. 2b-4 and 2b-5 follow 2b-D (the step 2 plan's prerequisites), whose package needs the
   owner's approval, so neither starts before it; R4-M86's interim hold ends with this evaluation; whether they also wait for
   G170's supply (the rolled-back R4-M83) goes to the owner in that package. Its §§2–4 stay replaced by G170 PlanB.
-- [G170 PlanB](../proposals/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) — useful (BU; R4 reviews the
+- [G170 PlanB](../implementing/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) — useful (BU; R4 reviews the
   A1/A4 consumers). The defect is broader than dev's PLAN G170 said: Binding's `ProveCopy` is Unknown or false for the deep
   projection, so the default pipeline rejects `(value, value)` too (`TransferRequired_Kd`, `MovedPlace_Kd`); the unused stronger
   spelling makes both pipelines accept; a non-recursive Contract shows the same; §2's cause sites and the six callers exist as
   described (the causal explanation is the plan's C0 to confirm). `S5Probe.cs`'s helper chains are not G170's (no Copy-proof
   evidence; the Transferable plan §5.3). Use: PLAN G170 restated and STATUS's Types and Contracts row; the candidate plan for
   BU's planning (C0–C4).
-- [G172 Associated Value Inference](../proposals/2026-10-20%20G172%20Associated%20Value%20Inference%20Plan.md) — useful (BU).
+- [G172 Associated Value Inference](../implementing/2026-10-20%20G172%20Associated%20Value%20Inference%20Plan.md) — useful (BU).
   SPEC 8.5.5's PA/PB example is rejected in both declaration orders; requirement order has no effect today, so the plan's
   order-dependent step 2 of §1 is not needed to explain the failure (whole-batch withholding is consistent with it; untested);
   `alt` is accepted with E first (D.X = E.W = `i32`) and rejected with D first; the exclusion chains' diagnostics change with
@@ -1001,7 +1017,7 @@ The owner's instruction of 2026-10-21: 「この勢いで、先ほどの新し�
 planning sessions checked the facts; the independent review is `Sketches/R4 Proposals 2026-10-21/review-3.md`. Candidate 4 (raw
 pointer rules left open by G160) was not accepted in that review and was redone (round 2, reviewed in `review-rp2.md`).
 
-- [Static Slots for P42](../proposals/2026-10-22%20Static%20Slots%20for%20P42.md): 一部取り込み (open, intake only), candidate 2.
+- [Static Slots for P42](../implementing/2026-10-22%20Static%20Slots%20for%20P42.md): 一部取り込み (open, intake only), candidate 2.
   No SPEC change: SPEC §22.4 and §15.6 already state one model (the key for storage, state and destruction; the Field for Loans and
   effects). Proposes one static slot key, (Field, `TyCtxt.Erase` of the enclosing Subst), owned by `TyCtxt`, and one full-process
   P42 design package before P42's units; the A5 plan's two narrowings are not adopted. Adopted by the owner (OQ-S1 (a), OQ-S2 (a),
@@ -1252,7 +1268,7 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
 
 ## 2026-11-03 — R7, R8 and R9 implementation plan
 
-- [R7, R8 and R9 Implementation Plan](../proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md): 一部取り込み (open). The owner
+- [R7, R8 and R9 Implementation Plan](Changes/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md): 一部取り込み (open). The owner
   adopted it on 2026-11-03 as the formal plan for R7 (Binding consolidation), R8 (library algorithms in Kimigayo, 28 intrinsics) and R9
   (the front-end remainder, the Documentation and toolchain moves, the final documents), with its exit gates and its three-session
   arrangement, and answered its questions RQ1–RQ17 as recommended (verbatim 「RQ1〜RQ17 を推奨どおりで承認します」; its status line, §0 and
@@ -1644,6 +1660,20 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
 - Revision 165 (2026-12-08, plan §14; R7-I2 h closed empty, K's Q-h1 on B's 05:07, `artifacts/units/r7-i2f/step0.md` §3): §5.0's
   I2 row: h is closed empty with no seat (its re-judges went in 5162d66be, 5230ca579 and df40cb50f). §5.1's I2 row: Diagnostics'
   unifier leaves the deletion list. No SPEC or IMPL text. Nothing frozen.
+- Revision 166 (2026-12-12, plan §14; R7-I2 f2 landed, Q-1162, DECISIONS R7-M289): §5.1's I2 row: f is f2; f1 is dropped, f3 waits
+  for PLAN G1884. No SPEC or IMPL text. Nothing frozen.
+- Revision 167 (2026-12-12, plan §14; the owner's O-719, verbatim 「O-719 A」): §5.0's and §5.1's I2 rows and §10.1 item 4: part e2
+  is parked and its removals are postponed past R7's exit to its restart (PLAN G1947), no standing exception. No SPEC or IMPL text.
+  Nothing frozen.
+- Revision 168 (2026-12-12, plan §14; R7-I2 i's step 0 and i-1, Q-1170, DECISIONS R7-M296): §5.0's I2 row: i is the three commits
+  i-1 (landed), i-2 and i-3. No SPEC or IMPL text. Nothing frozen.
+- Revision 169 (2026-12-12, plan §14; R7-I2 g-1 and the narrowed g, Q-1171, DECISIONS R7-M297; the owner's O-723 (A)): §5.0's I2
+  row: g is g-1 (landed), g-1a, g-1b, g-0, g-2 and g-3. No SPEC or IMPL text. Nothing frozen.
+- Revision 170 (2026-12-24, plan §14; R7-Y4 k19 and z landed, Q-1526, W-645, DECISIONS R7-M37): §5.1's Y4 row: k19 and z are
+  landed. C9's saving of 1,500 lines and its part c do not exist (DECISIONS R7-M16). No SPEC or IMPL text. Nothing frozen.
+- Revision 171 (2026-12-25, plan §14; the owner's O-1172, O-1186 and O-1188, verbatim 「7つとも (A) でお願いします」; DECISIONS Q41):
+  §10.3 item 1 and §5.3's X1 row: R9's exit counts the `[Transitional]` marks of R0 to R9 alone. PLAN G886 (R) and G1842's last step
+  leave R7 for the phase of repairs. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
@@ -1787,6 +1817,19 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   - The old path in DECISIONS R5-M2, in `Proposals/2026-10-17 R5 and R6 Implementation Plan.md`, in `Proposals/2026-10-12
     Post-Reduction Work Items.md` and in `Sketches/R5 Step 0/deep-dives/q4-evidence-metrics.md` reads this file.
   - No SPEC or IMPL text came from it.
+
+## 2026-11-15 — Expected Types and argument temporaries (O-331)
+
+(Entered 2026-12-25; the intake was not recorded when it happened.)
+
+- `Proposals/2026-11-15 Expected Types and Argument Temporaries.md`: 一部取り込み. The owner's direction on O-331: (A) an argument is
+  checked against its parameter's Type as its expected Type, which flows by one rule into join sources, literal parts and generic call
+  results; (B) a value given at `ref/U` or `objref/U` is one temporary at its position, borrowed once. Readings R2 (a), R3 (a), R5 (a),
+  R6 (b) (O-333) and R9 (a) (O-339).
+  - Integrated with the units' landing (2026-11-18, SPEC revisions 10-12; DECISIONS BU-224): §1 and §6 into SPEC 3.4.1, 3.6, 4.3.1, 4.6.2,
+    6.5.2, 8.3.4, 10.1, 10.2, 10.2.2, 10.4, 10.5.1, 10.5.4, 10.8, 10.8.1, 12.3.1, 14.9.2 and 23.1.2. SPEC 10.5.1 was amended after it by
+    the owner's O-492 (a).
+  - Open 2026-12-25: ranges, fills that hold a reference, and parts of different reference depth (PLAN G3385 to G3387, G924). The integrated text is frozen.
 
 ## 2026-11-19 — R5 and R6 implementation plan closed
 
@@ -2160,3 +2203,122 @@ The owner's instruction (K's dialog, 2026-12-14, verbatim): 「G2179について
   or IMPL, never implemented and never a PLAN row; it is added here as 完了 for a later restart. The editor's behavior for
   library sources is unchanged. G2181 (the two internal errors a library file meets when checked as a user program) is a
   compiler defect of its own and stays a PLAN row.
+
+## 2026-12-25 — Canonical Premise Supply and Transferable closed
+
+- `Changes/2026-10-20 Canonical Premise Supply and Transferable Plan.md`: 取り込み済み. The owner's instruction on nine proposals (verbatim
+  「…について、完了したか調査してください。完了したら、docs\archive\Changes に移動してください。未完了の単位があったら、実装して、完了させてください。」, 2026-12-25);
+  of the nine it is the one that is complete. A reader judged every item on dev 50ab36d3f.
+  - The file gained a closing status paragraph, and its relative links follow the move; the G170 PlanB's link and the entry of the reviews
+    above read the new place. The whole file is now frozen.
+  - Dispositions:
+    - §1's chain is done: the verdict in Binding, a pure view in `TyCtxt`, read by the MIR; PLAN G124 closed.
+    - §§2-4, PS0 to PS5 and §7.1 were replaced by the G170 PlanB, as the file says; its four demands on that supply are met.
+    - T0 (§5.1), one summary per declaration, and the choice (b) for G174: DECISIONS BU-22. No depth cap and no growth guard.
+    - T1 (§5.2), `public contract Transferable` and its proof: Q-1567, 71d535c6f5. SPEC 8.7.1 was revised after the plan (O-142 (b)): a
+      Contract's own `Self is Transferable` is no requirement. A Closure that holds nothing inside a generic is PLAN G2986.
+    - T2 (§5.3), the MIR consumes the verdict: DECISIONS R7-M642, which rejects storing it in `MirStatic`. Statics that are no scalar: PLAN P42.
+    - T3, F5's closure: DECISIONS R4-M165; PLAN G396 and G124 closed.
+    - §7.2's groups are covered by `IntrinsicCapabilityTest`, `ComponentSummaryTest`, `TyCtxtTest` and `KimiLibraryShapeTest`.
+  - No SPEC or IMPL text came from it. Closure implies no support beyond STATUS.
+
+## 2026-12-26 — Single closure parameter without parentheses closed to Obsolete
+
+The owner's instruction (K's dialog, 2026-12-26, verbatim): 「2026-10-10 Optional Closure Parameter Parentheses.md は非採用なので、docs/archiveの適切なフォルダーに移動してください。」
+
+- `Obsolete/2026-10-10 Optional Closure Parameter Parentheses.md`: 完了, not adopted. Nothing of it was taken into SPEC, IMPL or
+  the compiler, and it had no PLAN row and no earlier entry here. SPEC 7.7.1 and F.9.1 (7.6.1 and F.4 when the file was written) stand: a function expression's parameter list
+  keeps its parentheses, with one parameter too. The file's status line calls the direction agreed; this entry supersedes it.
+
+## 2026-12-26 — Four plans moved to docs/implementing
+
+The owner's instruction (K's dialog, 2026-12-26, O-1237 (A), verbatim): 「「お勧めの形」でお願いします。ひとまず、2026-10-12 Post-Reduction Work Items.md
+2026-10-20 G170 Premise Dependencies and Inference PlanB.md 2026-10-20 G172 Associated Value Inference Plan.md 2026-10-22 Static Slots for P42.md
+をImplementingに移動してください。」 The rules are DECISIONS Q42 and [implementing/README](../implementing/README.md); each file stays 一部取り込み, only relative
+link targets changed, and its closing entry follows when it moves to `Changes`.
+
+## 2026-12-26 — The compiler reduction closed: the size reduction and single MIR plan, and the R7, R8 and R9 plan
+
+The owner's review of R9's exit (2026-12-25, 23:48, verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, DECISIONS R9-M42) ends the stages R0 to R9, and the owner's instruction of 2026-12-25 on nine
+proposals (recorded above) moves what is complete.
+
+- `Changes/2026-10-10 Compiler Size Reduction and Single MIR Plan.md`: 取り込み済み (closed 2026-12-26), moved from `proposals/` with its status
+  sentence replaced and its relative links following the move. The whole file is now frozen. Every item has a disposition:
+  - §§0 to 4, §14 rules 2 to 15 and §18: incorporated in AGENTS ("Implementation Design", "Performance and Compiler Structure") and
+    COMPILER_ARCHITECTURE. **Rejected** later by the owner: every size cap and the budget (§10, §14 rule 1, G-Budget, §16-1, §18 P5: DECISIONS Q5);
+    §18 P11 and §14 rule 8 were replaced by DECISIONS Q3. The target of 84,350 lines is not reached: `src/Kimi/Compiler` holds 243,060 lines of C#
+    at the exit.
+  - §5 (architecture), §8 (Binding) and §9 (the disposition of each area): done by R1 to R9 (DECISIONS R5-M148, R5-M167, R5-M194, R7-M669, R8-M60, R9-M42).
+    For R7, R8 and R9 the plan of 2026-11-03 replaced the lists of targets by its own gates (R7-M1, RQ2).
+    - **Replaced by those gates or by later decisions:** five kinds of an Origin (there are ten; BU-24 and BU-100 among those that added them);
+      `KimiDeclarationId` at 40 to 60 (151, each a `#Lang` name: RQ9, R8-M45); one adaptation vocabulary inside Binding (one is published,
+      `HirAdjust`: R2b-D7); the MIR's vocabulary sizes (COMPILER_ARCHITECTURE, "Closed vocabularies"); `Slot<K, V>` for Dictionary (R8-M8);
+      no `Subst` layer (RP1).
+    - **Rejected at the closing:** a signed literal as ONE node of the syntax (§5.1 P1, §5.2). The tree keeps what is written, a sign and a number,
+      and most readers ask one helper (`KotoHelper.SignedNumber`, twelve calls); three places decide the sign themselves. No behavior depends on it. The owner's O-1235 (A), 2026-12-25, 23:54, verbatim 「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」.
+    - **Moved:** the five read-only declaration-table views and `PairBinder`'s enumeration (PLAN section 3 item 10); the hover's node-keyed
+      tables (PLAN G1069); the trial copy behind a constructor's valid calls that are refused (PLAN G988); `formatInteger128` (PLAN G3290); general statics (PLAN P42).
+    - **Debug information** (§5.7, §17.3; the R5 and R6 plan's PD24): the design record is `Sketches/R5 Step 0/C-design-2.md` §7, adopted by
+      `C-package.md` 3.11; the build stays with the open `proposals/2026-10-09 Kimi Debug Adapter Plan.md`.
+  - §6 (one `Unsupported_Kd`) and §7 (diagnostics): incorporated in SPEC 23.3.6 (the R1a and R1b-1 lines of the first entry) and done in the
+    compiler. What the narrow implementations left: PLAN G10, G65, G121, G156, P42 and PLAN section 3 item 9. **Rejected:** the renames of
+    phases and categories (§7, §16-7: RQ15).
+  - §11, the revisions, closes the "Open" list of the 2026-10-10 entry: the Note half of D3 is R1b-2 (f2af0b113d); IMPL 21.3.5 and §21's
+    limits are IMPL 21.3.2, each a Resource diagnostic at the affected place; IMPL A.3's phase order went with the rewrite of 2026-10-15,
+    which specifies none; SPEC 14.10.3 states the assumed paths; a callee's effect summary is SPEC 15.6.4 with 8.11.4's table; SETTLED,
+    "Instance-evaluated generic defaults", describes the template and its inline copy; T1 to T4 are R7-SP1; the attributes, the
+    representation structs and the whole-value updates are R8-SP1 to R8-SP4; the link manifest is R9-B1 (DECISIONS R9-M11). **Moved:** the inherited
+    conformance's exclusive witness (SPEC 8.6.2; §16-2), PLAN G3289, for the owner.
+  - §§12 and 13 (stages, gates, tests, measurements): done (the exits' entries in DECISIONS; `artifacts/benchmarks/r5-exit-areas.md`,
+    `r6-gen-exit-areas.md`, `r7-exit-areas.md`, `r8-exit-areas.md`, `r9-exit-areas.md`). G-Diff: DECISIONS R4-M165.
+  - §15 (risks), §17 (other plans), Appendix A: background. §16's other questions were answered as recommended (§18). §18 P8: Semantic Tokens, LSP
+    Completion and the debug adapter waited for this end; PLAN section 3 item 7 orders them.
+  - Appendix B: C1 to C6 and T1 to T4 done; X1 to X3 done with R4 (R4-M165).
+  - Rows of PLAN that hold the rest of Binding's targets: G375, G382, G621, G886, G1200, G300, G1459, G1571, G1842, G1947, G2257, G3285.
+- `Changes/2026-11-03 R7 R8 R9 Implementation Plan.md`: 取り込み済み (closed 2026-12-26), moved from `proposals/` with its status paragraph replaced and
+  its relative links following the move. A working plan of 171 revisions; the whole file is now frozen. Every item has a disposition:
+  - §2.1: RP1 to RP3, RP6, RP9, RP10, RP12 to RP20 done or in force where AGENTS, WORKFLOW and COMPILER_ARCHITECTURE state them; RP4, RP5, RP7, RP21 ended;
+    RP8 (time as a stop rule) and RP11 replaced by DECISIONS Q34 and WORKFLOW, "Windows".
+  - §2.2: RQ1 to RQ17 as answered. **Moved:** RQ5 and RQ17 (milestones) to PLAN section 3 item 7; RQ14 ("propose at R9's exit"), postponed to
+    the phase of repairs by the Coordinator, 2026-12-24, PLAN G3289; RQ16 to PLAN G3290.
+  - §5.1, R7: done, item by item in DECISIONS R7-M669 and the entries that it names. **Moved to the phase of repairs by the owner:** C2 b3 (PLAN G375, G382;
+    Q37), C2's rest (G3285; Q39), G1459's second judge (Q39), G621's limit (Q37), I2 e2 (G1947; O-719 (A)), H7 (G121; Q35), G886 (R) and G1842's last step (Q41).
+    Smaller rests: PLAN G140, G207, G348, G379, G514, G563, G629, G1003, G1067, G1141, G1500, G1501, G1600, G1636.
+    **Not built, with their reasons:** D1b (BU-105); D2 d2 but for its Error part, BU-237 (no header infers a Type since R7-M580); D2 e (Q38); D2 g's rest (Q36);
+    D3 B and C (no program has them: R7-M638); V2b (withdrawn, revision 138; R7-M16); V3 (R7-M138); C9 c (it does not exist: revision 170, R7-M16);
+    E6 (empty: RQ15).
+    - Row C9's other fixed points and `normalizingAssociated` stay, each with its reason: DECISIONS R7-M679.
+    - Row D2 f: done. The slots' facts are solved once, before the bodies (R7-M678, W-670); the loop over the declarations' judgments is gone (R7-M682,
+      W-671; the owner's O-1218 (A)).
+    - The suspended test rows: 39 run again, 44 carry the place that they wait for (Q-1607, W-669).
+  - §5.2, R8: done (R8-M60).
+  - §5.3, R9: done (R9-M42). **Moved:** F6's rest, PLAN G594 and G618; F.5's rest with the second copy of the Type suffix loop, PLAN G489; a parameter's attribute, PLAN G557.
+  - §5.4, the defects beside the stages: closed in PLAN_HISTORY or open as rows of PLAN: G103, G157, G216, G254, G255, G264, G272, G289, G311, G349, G387, G397,
+    G400, G416.
+  - §0, §1, §5.0 and §13: background and records of adoption. §11: answered with RQ1 to RQ17.
+  - §3 (arrangement), §4 (order), §5.5, §5.6, §8, §9 and §12: used up; what stays in force is WORKFLOW's and DECISIONS' (R7-M2 to R7-M4, Q14, Q15).
+  - §6 (new representations and what they delete): done; `ArchitectureRulesTest` keeps each deletion at 0, but for I2 e2's (PLAN G1947).
+  - §7 (measurements) and §10 (gates): the exits' entries and area records.
+  - Specification work: R7-SP1 and R8-SP1 to R8-SP4, each recorded when it landed; §5.1's SP2 needed no text, its SP3 is PLAN G3289, its SP4 fell with RQ15.
+  - Revisions 1 to 171: recorded above.
+- Links: rewritten in the 13 files that link to the two plans. Two of them, frozen, had a link that was broken before this move and is repaired with it:
+  `Obsolete/2026-10-13 R4 Completion Plan and Budget.md` and `Obsolete/2026-10-16 Preserves Results by Receiver Place.md`; three more that were broken
+  (`Changes/2026-10-11 Code Rules Analyzer.md`, `Changes/2026-10-16 Loan Identity by Base.md`, and one in the R7, R8 and R9 plan) resolve by the move alone. Mentions without a link and this file's earlier entries keep the old path, read at the commit
+  before this move. Closure implies no support beyond STATUS.
+
+## 2026-12-26 — Four proposals set aside in archive/Pending; Expected Types and Argument Temporaries moved to docs/implementing
+
+The owner's instruction (K's dialog, 2026-12-26, verbatim): 「docs\proposalsの 2026-10-07 LSP Completion and Implementation Plan.md
+2026-10-09 Kimi Debug Adapter Plan.md 2026-10-10 Contract Conformance Redesign Options.md 2026-10-10 Contract Requirement Bodies and External
+Conformance.md を docs\archive\Pending に入れて 2026-11-15 Expected Types and Argument Temporaries.md の実装作業を開始して。」
+
+- `Pending/2026-10-07 LSP Completion and Implementation Plan.md`, `Pending/2026-10-09 Kimi Debug Adapter Plan.md`, `Pending/2026-10-10 Contract
+  Conformance Redesign Options.md` and `Pending/2026-10-10 Contract Requirement Bodies and External Conformance.md`: set aside, neither adopted nor
+  rejected. Nothing of them is in SPEC or IMPL, no unit is built from them, and each keeps its status line. The debug adapter's prototype
+  results (KD0) stand as recorded. Each goes back to `proposals/` or on to `implementing/` on the owner's instruction.
+- `implementing/2026-11-15 Expected Types and Argument Temporaries.md`: stays 一部取り込み (the entry of 2026-11-15); left are PLAN G3385 to
+  G3387. Its status line, "no section is integrated", is older than that entry, which holds.
+- Links: only relative targets changed, in the five files and in the two that link to them (`Changes/2026-10-10 Compiler Size Reduction and Single
+  MIR Plan.md`; `Obsolete/2026-10-16 Preserves Results by Receiver Place.md`, whose two links were broken before and are repaired with the move).
+  Two links of the Requirement Bodies proposal, to `spec/associated-type-inference.md` and `spec/virtual-dispatch.md`, were broken before the
+  move, since SPEC's renumbering of 2026-10-15 took those files in; they stay so. Mentions without a link keep the old path.

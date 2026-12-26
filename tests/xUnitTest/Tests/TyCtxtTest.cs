@@ -399,6 +399,24 @@ public sealed partial class TyCtxtTest
         Assert.Equal(["uniq/i32", "s/T", "s/i32"], [TyCtxt.Name(types.Reference(SemanticsKind.Uniq, BoundType.I32)), TyCtxt.Name(pair), TyCtxt.Name(application)]);
     }
 
+    // SPEC 8.11.2, 15.2.4 (DECISIONS R7-M642): the proof A4 asks for an immutable static is its Type's Transferable under its reader's
+    // premises, here its Container's: a premise of the Container proves an abstract part, which is unproven without it, a static whose Type
+    // Binding failed has no answer (its declaration's record stands), and a proof that met a component summary's limit says so.
+    [Theory]
+    [InlineData("group G\n    public let item: i32 = 1\n", ConstraintProof.Proven)]
+    [InlineData("group G\n    public let item: raw/i32 = null\n", ConstraintProof.Refuted)]
+    [InlineData("struct Cache<T>\n    T is Owned\n    public group G\n        public let item: Option<T> = .None\n", ConstraintProof.Unknown)]
+    [InlineData("struct Cache<T>\n    T is Owned and Transferable\n    public group G\n        public let item: Option<T> = .None\n", ConstraintProof.Proven)]
+    [InlineData("group G\n    public let item: Missing = 1\n", ConstraintProof.Error)]
+    [InlineData(MirEffectsTest.Undecided, ConstraintProof.Error, true)]
+    public void AStaticIsTransferableUnderItsContainersPremises(string source, ConstraintProof expected, bool limit = false)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.Equal(limit || expected != ConstraintProof.Error, c.Binding.Result.IsComplete);
+        var item = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Last().SymbolOf()!;
+        Assert.Equal((expected, limit), (c.Types.Transferable(item, item.Type, out var limited), limited));
+    }
+
     // SPEC 5.7 (design-final §15; DECISIONS BU-24, BU-41): a raw layer an instance stores has the step of its declared Field Type or Case
     // payload under the instance's substitution, the step Holdings publishes at it (StepOf): `self`, the only Origin a raw layer
     // states (S1-h44), the holder's own, also an inline Tuple's or fixed array's layer by its positions; AdtDef's stored Types state none.
@@ -676,68 +694,6 @@ public sealed partial class TyCtxtTest
         static string Initialized(Koto node) => node is VariableKoto variable ? variable.NameKoto.IdentifierName : Initialized(node.Parent!);
     }
 
-    // SPEC 6.1.3, 6.3.3 (DECISIONS BU-60, the owner's O-560 (a)): a Field initializer's Closure read through an owner holds the owner's
-    // instance with its Origins as its context's declaring Type (HeldContext): one Closure Type for every read of one instance, another for
-    // another instance, also for one that differs only in Origins (`static` is kept), whose erased instances are one. The Closure's
-    // substitution is that context (SubstOfClosure). The read keeps `static`, and the local it initializes opens it (SPEC 15.4.4; R7-P7b-2,
-    // design-b23-stop7 §1).
-    [Fact]
-    public void AFieldInitializersClosureHoldsItsOwnersInstance()
-    {
-        const string Source = "struct Box<T>\n    public var f = func [] () -> isize => 4\n    public init() => ()\n" +
-            "func reads(s: ref/i32 during static, x: ref/i32) -> isize\n    let a = Box<i32>.init().f\n    let b = Box<i64>.init().f\n" +
-            "    let c = Box<i32>.init().f\n    let d = Box<ref/i32 during static>.init().f\n    let e = Box<ref/i32>.init().f\n    return 0\n";
-        var c = MinimalEmissionTest.Analyze(Source);
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var variables = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().ToArray();
-        var types = "abcde".Select(name => variables.Single(x => x.NameKoto.IdentifierName == name.ToString()).InitializerKoto!.TypeOf()!).ToArray();
-        var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "reads");
-        var local = body.Locals[Enumerable.Range(0, body.Locals.Length).Single(x => body.Locals[x].Name == "d")].Type!;
-        Assert.Equal(OriginKind.Inference, TyCtxt.HeldType(local)!.Components[0].Origin!.Kind);
-        Assert.Same(types[0], types[2]);
-        Assert.NotSame(types[0], types[1]);
-        Assert.Equal(["Box<i32>", "Box<i64>"], types[..2].Select(x => TyCtxt.Name(x.InstanceContext!.Declaring!)));
-        Assert.NotSame(types[3], types[4]);
-        var held = TyCtxt.HeldType(types[3])!;
-        Assert.Same(BoundOrigin.Static, held.Components[0].Origin);
-        Assert.Equal("Box<ref/i32>", TyCtxt.Name(c.Types.Erase(held)));
-        Assert.Same(c.Types.Erase(held), c.Types.Erase(TyCtxt.HeldType(types[4])!));
-        Assert.Same(types[3].InstanceContext, c.Types.SubstOfClosure(types[3]));
-    }
-
-    // SPEC 8.13.3, 6.1.3 (R7-P7b-2, the owner's O-560 (a), design-b2a D): a Field initializer's Closure read in its own frame (no context)
-    // and through an instance that differs from it only in Origins (a held context) are two Types that erase to one whose context is null
-    // (TyCtxt.EraseParts), so their keys are one: key6's self.q and w.q (View during static). The locals they initialize are two Types
-    // too, as d's opens its held Origin (SPEC 15.4.4, design-b23-stop7 §1), and erase to the same one. Under a declared Origin equality
-    // the instance is the own frame's (SPEC 8.2.3): b1-selfjoin's `both` declares `origin a == source`, so other.f (Box2<T> during a)
-    // is read in the own frame, one Type with self.f and no context.
-    [Fact]
-    public void AnOwnFrameReadAndAnOriginOnlyInstanceReadEraseToOne()
-    {
-        const string SelfJoin = "struct Box2<T> {source}\n    T is Copy\n    public var v: T\n    public let d: ref/i32 during source\n" +
-            "    public var f = func [] (x: T) -> T => x\n    public init(v: T, d: ref/i32 during source)\n        self.v = v\n        self.d = d\n" +
-            "    public func both(self: ref/Self, other: ref/(Box2<T> during a), c: bool) -> i32\n        origin a == source\n" +
-            "        let p = self.f\n        let q = other.f\n        let g = if c => self.f else => other.f\n        return 1\nConsole.writeLine(\"ok\")\n";
-        var c = MirBuildTest.Compile(InstanceCollectorTest.ViewKey);
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var key6 = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().ToArray();
-        var (x, y) = (Read(key6, "c"), Read(key6, "d"));
-        Assert.NotSame(x, y);
-        Assert.Same(c.Types.Erase(x), c.Types.Erase(y));
-        Assert.Null(c.Types.Erase(x).InstanceContext);
-        Assert.Same(c.Types.Erase(Local(key6, "c")), c.Types.Erase(Local(key6, "d")));
-
-        var j = MirBuildTest.Compile(SelfJoin);
-        Assert.True(j.Binding.Result.IsComplete, MinimalEmissionTest.Describe(j));
-        var selfJoin = KotoTree.Walk(j.Kotonoha.RootKoto).OfType<VariableKoto>().ToArray();
-        Assert.Same(Read(selfJoin, "p"), Read(selfJoin, "q"));
-        Assert.Null(Read(selfJoin, "p").InstanceContext);
-
-        static BoundType Read(VariableKoto[] variables, string name) => variables.Single(v => v.NameKoto.IdentifierName == name).InitializerKoto!.TypeOf()!;
-
-        static BoundType Local(VariableKoto[] variables, string name) => variables.Single(v => v.NameKoto.IdentifierName == name).SymbolOf()!.Type!;
-    }
-
     // DECISIONS BU-71: a Type's height is 0 for a leaf (a Primitive, a struct without arguments, a Type parameter), else 1 + the greatest
     // height of its components: Type arguments, Tuple components, a fixed array's element (its length is no child), a referent or pointee,
     // a Function Type's inputs and result, a projection's self and Contract Type.
@@ -763,14 +719,14 @@ public sealed partial class TyCtxtTest
     }
 
     // DECISIONS BU-71: a Closure Type's height counts its whole context as one child: a capture-free Closure in g<T> has no components, yet
-    // its instances' heights follow T (an instance context, R5-M36), and a Field initializer's Closure stands one above the instance it holds
-    // (BU-60), above its signature. An obj/-recursive non-regular instance grows one level per step through its Field.
+    // its instances' heights follow T (an instance context, R5-M36). An obj/-recursive non-regular instance grows one level per step through
+    // its Field.
     [Fact]
     public void AClosuresHeightCountsItsContext()
     {
         const string Source = "func g<T>() -> isize\n    let c = func [] () -> isize => 1\n    return c()\n" +
-            "struct Box<T>\n    public var f = func [] () -> isize => 4\n    public init() => ()\nstruct N<X>\n    public var next: Option<obj/N<(X, X)>>\n" +
-            "func reads(n: N<i32>) -> isize\n    let a = Box<i32>.init().f\n    let b = Box<(i32, (i32, i64))>.init().f\n" +
+            "struct N<X>\n    public var next: Option<obj/N<(X, X)>>\n" +
+            "func reads(n: N<i32>) -> isize\n" +
             "    return g<i32>() + g<(i32, (i32, i64))>()\n";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -782,11 +738,6 @@ public sealed partial class TyCtxtTest
             .Select(x => c.Types.ReadableInstance(closure.EnvironmentType!, c.Types.SubstOf(x!)!)!).ToArray();
         Assert.All(instances, static x => Assert.True(x.Components.Count == 0 && x.Height == x.InstanceContext!.Height + 1));
         Assert.Equal([1, 3], instances.Select(static x => x.Height));
-        var reads = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "reads");
-        BoundType[] held = [Local(reads, "a"), Local(reads, "b")];
-        Assert.Equal([2, 4], held.Select(static x => x.Height));
-        Assert.All(held, static x => Assert.Equal(TyCtxt.HeldType(x)!.Height + 1, x.Height));
-        Assert.Equal(1, c.Binding.ClosureSignature(held[1])!.Height);
         var n = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "reads").Parameters[0].Type.TypeOf()!;
         var heights = new List<int> { n.Height };
         for (var step = 0; step < 3; step++)
@@ -798,8 +749,6 @@ public sealed partial class TyCtxtTest
         }
 
         Assert.Equal([1, 2, 3, 4], heights);
-
-        static BoundType Local(MirBody body, string name) => body.Locals.ToArray().Single(x => x.Name == name).Type!;
     }
 
     // DECISIONS BU-71: a function item's components are its Type arguments, and a substitution's height counts its Self.
@@ -814,8 +763,8 @@ public sealed partial class TyCtxtTest
         Assert.Equal((3, 2, tall, 2), (item.Height, tall.Height, subst.Self, subst.Height));
     }
 
-    // DECISIONS R5-M39 (K package 4.1), R4-M180: Erase makes every Origin static and binds none of a substitution's (view's call binds an
-    // input Origin), and keeps everything else; two calls whose substitutions differ in Origins only have one erased substitution, and
+    // DECISIONS R5-M39 (K package 4.1), R4-M180, R7-M659: Erase makes every Origin static, and a substitution's Key binds none (view's call
+    // binds an input Origin), and keeps everything else; two calls whose substitutions differ in Origins only have one key, and
     // every Type of the callee's body and closure, the closure's context included, erases alike in their instances; erasing is idempotent
     // and keeps a Type without Origins; a binder that does not instantiate has none.
     [Fact]
@@ -829,13 +778,13 @@ public sealed partial class TyCtxtTest
             .Select(x => types.SubstOf(x!)!).ToArray();
         Assert.Equal(2, calls.Length);
         Assert.NotSame(calls[0], calls[1]);
-        var erased = types.Erase(calls[0])!;
-        Assert.Same(erased, types.Erase(calls[1]));
-        Assert.Same(erased, types.Erase(erased));
+        var erased = types.Key(calls[0])!;
+        Assert.Same(erased, types.Key(calls[1]));
+        Assert.Same(erased, types.Key(erased));
         Assert.Equal((SemanticsKind.Ref, BoundOrigin.Static), (erased.Types[0]!.Semantics, erased.Types[0]!.Origin));
         var viewed = types.SubstOf(nodes.OfType<InvocationKoto>().Select(static x => x.CallOf()).Single(static x => x?.Target.Name == "view")!)!;
         Assert.NotEmpty(viewed.Inputs.ToArray());
-        Assert.All([erased, types.Erase(viewed)!], static x => Assert.True(x.Origins.IsEmpty && x.Inputs.IsEmpty));
+        Assert.All([erased, types.Key(viewed)!], static x => Assert.True(x.Origins.IsEmpty && x.Inputs.IsEmpty));
         var locals = c.BuildMir().Bodies.ToArray().Where(static x => x.Key.Decl?.Name == "keep" || (x.Key.Kind == MirBodyKind.Closure && x.Source.Module == 0))
             .SelectMany(static x => x.Locals.ToArray()).Select(static x => x.Type!).ToArray();
         Assert.True(locals.Length > 4);
@@ -850,11 +799,50 @@ public sealed partial class TyCtxtTest
         var closed = calls.Select(x => types.Apply(closure, x).Type!).ToArray();
         Assert.NotSame(closed[0], closed[1]);
         Assert.Same(types.Erase(closed[0]), types.Erase(closed[1]));
-        Assert.Same(types.Erase(closed[0].InstanceContext!), types.Erase(closed[0]).InstanceContext);
+        Assert.Same(types.Settled(closed[0].InstanceContext!), types.Erase(closed[0]).InstanceContext);
         Assert.Same(BoundType.I32, types.Erase(BoundType.I32));
         Assert.Same(types.Tuple([BoundType.I32, BoundType.Boolean]), types.Erase(types.Tuple([BoundType.I32, BoundType.Boolean])));
         var host = nodes.OfType<InvocationKoto>().Select(static x => x.CallOf()).Single(static x => x?.Target.Name == "host")!;
-        Assert.Null(types.Erase(types.SubstOf(host)!));
+        Assert.Null(types.Key(types.SubstOf(host)!));
+    }
+
+    // SPEC 3.3.1, 8.2.3, 8.10, 15.2.2 (the owner's O-1224, O-1226, O-1227): a settled Type, the runtime identity, keeps what is per call and no declared
+    // Origin. Two spellings are one Type; two are two that differ in an input's per-call Origin, in its place, inside an input or in a result, a
+    // meet's fixed operand aside; a projection is its Item. A settled Type settles to itself, as each of its closed parts does. A static of a holder of
+    // the Type has a slot per identity (22.4.4). Fail-before: all are one.
+    [Theory]
+    [InlineData("spelling", "(ref/i32) -> ()", "(ref/i32) -> ()", true)]
+    [InlineData("fixed", "(ref/i32) -> ()", "(ref/i32 during static) -> ()", false)]
+    [InlineData("declared", "(ref/i32 during k) -> ()", "(ref/i32 during static) -> ()", true)]
+    [InlineData("place", "(ref/i32, ref/i32 during static) -> ()", "(ref/i32 during static, ref/i32) -> ()", false)]
+    [InlineData("nested", "(i32, ((ref/i32) -> ())) -> ()", "(i32, ((ref/i32 during static) -> ())) -> ()", false)]
+    [InlineData("height", "(ref/i32, ((ref/i32) -> ())) -> ()", "(ref/i32, ((ref/i32) -> ())) -> ()", true)]
+    [InlineData("outer", "(ref/i32, ((ref/i32) -> ())) -> ()", "(ref/i32 during static, ((ref/i32) -> ())) -> ()", false)]
+    [InlineData("result", "(ref/i32) -> ref/i32", "(ref/i32) -> ref/i32 during static", false)]
+    [InlineData("meet", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32) -> ref/i32", true)]
+    [InlineData("meet-one", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32 during static) -> ref/i32", false)]
+    [InlineData("meet-fixed", "(ref/i32, ref/i32 during k) -> ref/i32", "(ref/i32, ref/i32 during static) -> ref/i32", true)]
+    [InlineData("argument", "Kp<(ref/i32) -> ()>", "Kp<(ref/i32 during static) -> ()>", false)]
+    [InlineData("item", "(ref/i32, D.(Sel<(ref/i32) -> i32>).Item) -> ()", "(ref/i32, i64) -> ()", true)]
+    [InlineData("item-function", "(ref/i32, D.(Sel<i32>).Item) -> ()", "(ref/i32, ((ref/i64) -> ())) -> ()", true)]
+    public void ASettledTypeKeepsWhatIsPerCall(string form, string a, string b, bool one)
+    {
+        var c = MinimalEmissionTest.Analyze("contract Sel<T>\n    associate Item\nstruct Kp<T>\nstruct D\n    Self is Sel<(ref/i32) -> i32>\n    Self is Sel<i32>\n" +
+            "    associate Sel<(ref/i32) -> i32>.Item is i64\n    associate Sel<i32>.Item is (ref/i64) -> ()\n" +
+            $"func g<T>() => ()\nfunc f(x: ref/i32 during k, y: Option<{a}>, z: Option<{b}>) => ()\n()");
+        Assert.True(c.Binding.Result.IsComplete, form + ": " + MinimalEmissionTest.Describe(c));
+        var types = c.Types;
+        var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().ToArray();
+        var written = functions.Single(static x => x.Name == "f").Parameters.Select(static x => x.Type.TypeOf()!).ToArray();
+        var inputs = Array.ConvertAll(written, x => types.Settled(x));
+        var member = functions.Single(static x => x.Name == "g").SymbolOf()!;
+        var slots = Array.ConvertAll(written, x => types.StaticSlot(member, x));
+        Assert.True(one == ReferenceEquals(inputs[1], inputs[2]), $"{form}: {inputs[1]}, {inputs[2]}");
+        Assert.Same(types.Erase(inputs[1]), types.Erase(inputs[2]));
+        Assert.Equal(one, ReferenceEquals(slots[1], slots[2]));
+        Assert.All(inputs.SelectMany(Parts).Where(static x => !x.HoldsPerCall || x.Kind == BoundTypeKind.Function), x => Assert.Same(x, types.Settled(x)));
+
+        static IEnumerable<BoundType> Parts(BoundType type) => type.Components.SelectMany(Parts).Prepend(type);
     }
 
     // K package 4.1: an erased struct or enum instance stores the erasure of what the instance stores, for every instance the MIR locals of

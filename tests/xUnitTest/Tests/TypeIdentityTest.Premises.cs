@@ -156,6 +156,96 @@ public partial class TypeIdentityTest
     public void AProjectionsPremiseErrorIsOneRecordAtItsDeclaration(string source, string records)
         => Assert.Equal(records, PremiseRecords(source));
 
+    // SPEC 6.3.2, 8.2.3, 8.3.3, 23.1.2 (PLAN G3389): a construction whose qualifier the premises make no structure has no constructor only where
+    // they are read whole: over contradictory ones it rests on their record, and over a cut reading on the limit's refusal. One that they make a
+    // structure without an `init` member has that structure's own answer: nothing beside its base's failed constructor, or its unproven premise.
+    [Theory]
+    [InlineData("struct R\n    public let n: i32 = 1\nfunc f<T>(v: ref/T) -> i32\n    T is R\n    return T.init().n\n", "")]
+    [InlineData("func f<T>(v: ref/T) -> i32\n    T is i32\n    let x = T.init()\n    return 1\n", "UnresolvedBinding_Kd@3")]
+    [InlineData("func f<T>(v: ref/T) -> i32\n    T is i32\n    T is string\n    let x = T.init()\n    return 1\n", "InvalidConstraint_Kd@3")]
+    [InlineData(CE + "func f<T>(v: ref/T) -> i32\n    T is C\n    T.(C).E is i32\n    T.(C).E is string\n    let x = T.(C).E.init()\n    return 1\n", "InvalidConstraint_Kd@6")]
+    [InlineData(LimChain + "func f<T>(v: ref/T) -> i32\n    T is " + PastLimit + "\n    let x = T.init()\n    return 1\n", "AnalysisLimit_Kd@12")]
+    [InlineData("open struct B\n    public init(y: Missing = 1) => ()\nstruct D : B\n    public let n: i32 = 1\nfunc f() -> i32\n    let e = D.init()\n    return 1\n", "UnresolvedBinding_Kd@2")]
+    [InlineData("open struct B\n    public init(y: Missing = 1) => ()\nstruct D : B\n    public let n: i32 = 1\nfunc f<T>() -> i32\n    T is D\n    let e = T.init()\n    return 1\n", "UnresolvedBinding_Kd@2")]
+    [InlineData("open struct B<Z>\n    public let x: i32\n    public init()\n        Z is Copy\n        self.x = 1\nstruct D<Z> : B<Z>\n    public let n: i32 = 1\nstruct R\n    public let n: i32 = 1\nfunc f() -> i32\n    let e = D<R>.init()\n    return 1\n", "UnprovenConstraint_Kd@11")]
+    [InlineData("open struct B<Z>\n    public let x: i32\n    public init()\n        Z is Copy\n        self.x = 1\nstruct D<Z> : B<Z>\n    public let n: i32 = 1\nstruct R\n    public let n: i32 = 1\nfunc f<T>() -> i32\n    T is D<R>\n    let e = T.init()\n    return 1\n", "UnprovenConstraint_Kd@12")]
+    public void AConstructionReadsItsQualifiersClassWhole(string source, string records)
+        => Assert.Equal(records, PremiseRecords(source));
+
+    // SPEC 8.2.3 (Function row, Refuted), 15.3.4: a per-call Origin belongs to the Function Type that quantifies it. One of a nested Function
+    // Type is no difference from an unbound input in its place; the outer signature's own there is (`(U) -> i32`, `(ref/i32) -> i32`). A
+    // Function Type nested in one of its own declaration (Fn's) pairs each level's Origins by itself.
+    [Theory]
+    [InlineData("(U) -> i32", "((ref/i32) -> i32) -> i32", "")]
+    [InlineData("(U) -> i32", "(((ref/i32) -> i32) -> i32) -> i32", "")]
+    [InlineData("((U) -> i32) -> i32", "(((ref/i32) -> i32) -> i32) -> i32", "")]
+    [InlineData("(ref/i32, U) -> i32", "(ref/i32, Option<(ref/i32) -> ref/i32>) -> i32", "")]
+    [InlineData("(ref/i32) -> U", "(ref/i32) -> ((ref/i32) -> i32)", "")]
+    [InlineData("(U) -> i32", "(ref/i32) -> i32", "InvalidConstraint_Kd@8")]
+    [InlineData("((U) -> i32) -> i32", "((ref/i32) -> i32) -> i32", "InvalidConstraint_Kd@8")]
+    [InlineData("(U) -> i32", "((ref/i32) -> i32) -> string", "InvalidConstraint_Kd@8")]
+    [InlineData("(ref/i32) -> U", "(ref/i32) -> ref/i32", "InvalidConstraint_Kd@8")]
+    [InlineData("Fn<Fn<U>.(K).A>.(K).A", "(ref/((ref/i32) -> i32)) -> i32", "")]
+    [InlineData("Fn<U>.(K).A", "(ref/((ref/i32) -> i32)) -> i32", "")]
+    [InlineData("Fn<Fn<U>.(K).A>.(K).A", "(ref/((ref/i32) -> string)) -> i32", "InvalidConstraint_Kd@8")]
+    [InlineData("Fn<Fn<U>.(K).A>.(K).A", "(ref/((ref/i32 during static) -> i32)) -> i32", "InvalidConstraint_Kd@8")]
+    public void ANestedFunctionTypeKeepsItsPerCallOrigins(string first, string second, string records)
+        => Assert.Equal(records, PremiseRecords("contract K\n    associate A\nstruct Fn<E>\n    Self is K\n    associate K.A is (ref/E) -> i32\n" +
+            $"func f<T, U>(x: ref/T)\n    T is {first}\n    T is {second}\n    ()\n"));
+
+    // SPEC 8.2.3 (Projections; PLAN G3452): two premises of one Function Type make the projections at its positions one Type and identify
+    // neither their subjects nor their Contract arguments. T read as U returned an i64 as a reference, an access violation in safe code;
+    // T.(Q).B is U.(Q).B, and premises whose subjects or arguments differ do not contradict.
+    [Theory]
+    [InlineData("func f<F, T, U>(f: ref/F, x: T) -> U\n    T is Q\n    U is Q\n    F is (i32) -> T.(Q).B\n    F is (i32) -> U.(Q).B\n    return x@move\n", "TypeMismatch_Kd@16")]
+    [InlineData("func f<F, T, U>(f: ref/F, x: T) -> U\n    T is Q\n    U is Q\n    F is (T.(Q).B) -> i32\n    F is (U.(Q).B) -> i32\n    return x@move\n", "TypeMismatch_Kd@16")]
+    [InlineData("func f<F, T, U>(f: ref/F, x: T.(Q).B) -> U.(Q).B\n    T is Q\n    U is Q\n    F is (i32) -> T.(Q).B\n    F is (i32) -> U.(Q).B\n    return x@move\n", "")]
+    [InlineData("func f<F, K, T, U>(f: ref/F, x: T) -> U\n    K is C2<T>\n    K is C2<U>\n    F is (i32) -> K.(C2<T>).B\n    F is (i32) -> K.(C2<U>).B\n    return x@move\n", "TypeMismatch_Kd@16")]
+    [InlineData("struct Pack<F, T, U>\n    T is Q\n    U is Q\n    F is (i32) -> T.(Q).B\n    F is (i32) -> U.(Q).B\n    public func conv(self: ref/Self, x: T) -> U => x@move\n", "TypeMismatch_Kd@16")]
+    [InlineData("func f<F, T, U, X>(f: ref/F, x: X) -> i32\n    T is Q\n    U is Q\n    T is Opt<X>\n    U is Arr<X>\n    F is (i32) -> T.(Q).B\n    F is (i32) -> U.(Q).B\n    return 1\n", "")]
+    [InlineData("func f<F, T>(f: ref/F) -> i32\n    T is C2<i32>\n    T is C2<string>\n    F is (i32) -> T.(C2<i32>).B\n    F is (i32) -> T.(C2<string>).B\n    return 1\n", "")]
+    public void ProjectionsOfAFunctionTypeIdentifyNoSubject(string declaration, string records)
+        => Assert.Equal(records, PremiseRecords(
+            "contract Q\n    associate B\ncontract C2<X>\n    associate B\nstruct Opt<A>\n    Self is Q\n    associate Q.B is i32\nstruct Arr<A>\n    Self is Q\n    associate Q.B is i32\n" + declaration));
+
+    // The same everyday form as a program: two event sources of one handler give one event Type, so either's event passes for the other's.
+    [Fact]
+    public void ProjectionsOfAFunctionTypeAreOneTypeAndExecute()
+    {
+        const string Source =
+            """
+            contract Source
+                associate Event
+            struct Clicks
+                Self is Source
+                associate Source.Event is i32
+            struct Names
+                Self is Source
+                associate Source.Event is i32
+            func pass<H, A, B>(handler: ref/H, event: A.(Source).Event) -> B.(Source).Event
+                A is Source
+                B is Source
+                H is (A.(Source).Event) -> ()
+                H is (B.(Source).Event) -> ()
+                return event@move
+            func on(event: i32) -> () => ()
+            let handler: (i32) -> () = on
+            Console.writeLine("\(pass<(i32) -> (), Clicks, Names>(handler, 4096))")
+            ()
+            """;
+        ScalarEmissionTest.EmitFixture("ProjectionsOfOneFunctionType", Source, "4096\n");
+    }
+
+    // SPEC 8.3.2: an open input that may make the conformance's reference the excluded one leaves `is not` unproven, whatever Origins the
+    // nested Function Type quantifies.
+    [Theory]
+    [InlineData("((ref/i32) -> i32) -> i32", "UnprovenConstraint_Kd")]
+    [InlineData("((i32) -> i32) -> i32", "UnprovenConstraint_Kd")]
+    [InlineData("((ref/i32) -> i32) -> string", "")]
+    public void AnOpenInputLeavesANegatedContractReferenceUnproven(string argument, string records)
+        => Assert.Equal(records.Length == 0 ? "clean" : "1*" + records, DiagnosticCorpus.RecordProfile("contract C<X>\nstruct S<U>\n    public init() => ()\n    Self is C<(U) -> i32>\n" +
+            $"func need<X>()\n    X is not C<{argument}>\n    ()\nfunc f<U>() => need<S<U>>()\n"));
+
     // PLAN G925 (SPEC 8.1.1, 8.1.2, 8.2.3): the original `s/T` is the pair row's application of `s` to its target, read as every pair
     // layer is: it meets every form by the pair row, its target is a proper part (Cycles), and its conditional slot is an Origin only
     // in its admitted borrow cases. The coverage table's premise rows and the design review's twins, each at its SPEC label: valid
@@ -322,21 +412,21 @@ public partial class TypeIdentityTest
     [InlineData("oc4-genq-v", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nstruct Box<X>\n    public var n: i32\nfunc g<s/A>()\n    s is obj\n    A is Leaf\n    needId<Box<s/A>, Box<obj/Leaf>>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")]
     [InlineData("oc4x-genq-same", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nstruct Box<X>\n    public var n: i32\nfunc g<s/A>()\n    s is obj\n    A is Leaf\n    needDiff<Box<s/A>, Box<obj/Leaf>>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "NoApplicableOverload_Kd: needDiff<Box<s/A>, Box<obj/Leaf>>()")]
     [InlineData("x1-qs-noA", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A>()\n    s is obj\n    needId<s/A, obj/Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: needId<s/A, obj/Leaf>()")]
-    [InlineData("x2-qs-A2", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A>()\n    s is obj\n    A is Leaf2\n    needId<s/A, obj/Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: needId<s/A, obj/Leaf>()")]
+    [InlineData("x2-qs-A2", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A>()\n    s is obj\n    A is Leaf2\n    needId<s/A, obj/Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "NoApplicableOverload_Kd: needId<s/A, obj/Leaf>()")]
     [InlineData("x3-qs-mix", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A>()\n    s is obj or rc\n    A is Leaf\n    needId<s/A, obj/Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: needId<s/A, obj/Leaf>()")]
     [InlineData("x4-qs-own", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A>()\n    s is owner\n    A is Leaf\n    needId<s/A, Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")]
     [InlineData("x5-qs-ownobj", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A>()\n    s is owner\n    A is Leaf\n    needId<s/A, obj/Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "NoApplicableOverload_Kd: needId<s/A, obj/Leaf>()")] // c2-4b: s/A is A (s is owner), A is Leaf, and Leaf is not obj/Leaf (disjoint outer Semantics), so the requirement is refuted at selection (8.2.3, 10.1)
     [InlineData("x11-qs-owner-noA", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A>()\n    s is owner\n    needId<s/A, Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: needId<s/A, Leaf>()")]
-    [InlineData("x6-qbox-rc", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nstruct Box<X>\n    public var n: i32\nfunc g<s/A>()\n    s is obj\n    A is Leaf\n    needId<Box<s/A>, Box<rc/Leaf>>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: needId<Box<s/A>, Box<rc/Leaf>>()")]
-    [InlineData("x9-qfn-rc", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A>()\n    s is obj\n    A is Leaf\n    needId<(s/A) -> i32, (rc/Leaf) -> i32>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: needId<(s/A) -> i32, (rc/Leaf) -> i32>()")]
+    [InlineData("x6-qbox-rc", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nstruct Box<X>\n    public var n: i32\nfunc g<s/A>()\n    s is obj\n    A is Leaf\n    needId<Box<s/A>, Box<rc/Leaf>>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "NoApplicableOverload_Kd: needId<Box<s/A>, Box<rc/Leaf>>()")]
+    [InlineData("x9-qfn-rc", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A>()\n    s is obj\n    A is Leaf\n    needId<(s/A) -> i32, (rc/Leaf) -> i32>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "NoApplicableOverload_Kd: needId<(s/A) -> i32, (rc/Leaf) -> i32>()")]
     [InlineData("x12-conv-pos", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\ncontract Conv<X>\nfunc needNotConv<V, X>(v: ref/V)\n    V is not Conv<X>\n    ()\nfunc needConv<V, X>(v: ref/V)\n    V is Conv<X>\n    ()\nstruct L\n    Self is Conv<(obj/Leaf) -> i32>\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc g<s/A>(x: ref/L)\n    s is obj\n    A is Leaf\n    needConv<L, (s/A) -> i32>(x)\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")]
     [InlineData("x12x-conv-pos-noA", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\ncontract Conv<X>\nfunc needNotConv<V, X>(v: ref/V)\n    V is not Conv<X>\n    ()\nfunc needConv<V, X>(v: ref/V)\n    V is Conv<X>\n    ()\nstruct L\n    Self is Conv<(obj/Leaf) -> i32>\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc g<s/A>(x: ref/L)\n    s is obj\n    needConv<L, (s/A) -> i32>(x)\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: needConv<L, (s/A) -> i32>(x)")]
     [InlineData("x13-use-T", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A, T>()\n    s is obj\n    T is () -> s/Leaf\n    T is () -> obj/Leaf\n    needId<T, () -> obj/Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")]
     [InlineData("x13x-use-T-rc", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A, T>()\n    s is obj\n    T is () -> s/Leaf\n    T is () -> obj/Leaf\n    needId<T, () -> rc/Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "NoApplicableOverload_Kd: needId<T, () -> rc/Leaf>()")] // c2-4a: T is `() -> obj/Leaf`, so the requirement is refuted at selection (8.2.3, 10.1)
     [InlineData("x14-use-T-app", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A, T>()\n    s is obj\n    T is () -> obj/Leaf\n    needId<T, () -> s/Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")]
-    [InlineData("x14x-use-T-app-rc", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A, T>()\n    s is obj\n    T is () -> rc/Leaf\n    needId<T, () -> s/Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: needId<T, () -> s/Leaf>()")]
+    [InlineData("x14x-use-T-app-rc", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc g<s/A, T>()\n    s is obj\n    T is () -> rc/Leaf\n    needId<T, () -> s/Leaf>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "NoApplicableOverload_Kd: needId<T, () -> s/Leaf>()")]
     [InlineData("x15-trans-q", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nfunc g<s/A, T, U>()\n    s is obj\n    A is Leaf\n    T is s/A\n    U is obj/Leaf\n    needId<T, U>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")]
-    [InlineData("x15x-trans-q-rc", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nfunc g<s/A, T, U>()\n    s is obj\n    A is Leaf\n    T is s/A\n    U is rc/Leaf\n    needId<T, U>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: needId<T, U>()")]
+    [InlineData("x15x-trans-q-rc", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nfunc g<s/A, T, U>()\n    s is obj\n    A is Leaf\n    T is s/A\n    U is rc/Leaf\n    needId<T, U>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "NoApplicableOverload_Kd: needId<T, U>()")]
     [InlineData("x15nx-trans-neg-same", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nfunc g<s/A, T, U>()\n    s is obj\n    A is Leaf\n    T is s/A\n    U is obj/Leaf\n    needDiff<T, U>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "NoApplicableOverload_Kd: needDiff<T, U>()")]
     [InlineData("x16-ref-o-q", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nfunc g<s/A, T, U>()\n    s is ref\n    A is Leaf\n    T is s/A\n    U is ref/Leaf during static\n    needId<T, U>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: needId<T, U>()")]
     // PLAN G925, C-365 C3 M5 (the Middle's consent rows, each at its SPEC label): an empty admitted set read by a query or a Contract argument: 8.3.4's Error at the declaration, whatever the query.
@@ -345,8 +435,8 @@ public partial class TypeIdentityTest
     [InlineData("ea5-conv", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\ncontract Conv<X>\nfunc needNotConv<V, X>(v: ref/V)\n    V is not Conv<X>\n    ()\nfunc needConv<V, X>(v: ref/V)\n    V is Conv<X>\n    ()\nstruct H<X>\n    Self is Conv<X>\n    public var n: i32\nfunc g<s/A>(x: ref/H<s/Leaf>)\n    s is obj\n    s is ref\n    needNotConv<H<s/Leaf>, obj/Leaf>(x)\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: func g<s/A>(x: ref/H<s/Leaf>)")]
     [InlineData("ea9-posq", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nfunc g<s/A>()\n    s is obj\n    s is ref\n    needId<(s/A) -> i32, (obj/Leaf) -> i32>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: func g<s/A>()")]
     [InlineData("ea11-alone-q", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nfunc g<s/A>()\n    s is obj\n    s is ref\n    needDiff<i32, bool>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: func g<s/A>()")]
-    // PLAN G925, C-365 C3 M6 (the Middle's consent rows, each at its SPEC label): C-365 C1 (a): valid, rejected by O2's body-fit open issue (a pair layer's application is not read as its one Type in a body fit), widened by G925 to any single-Semantics pair layer; the SPEC verdict, Explicit until O2 is fixed.
-    [InlineData("c3-call-obj", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A, T>(x: ref/T) -> i32\n    s is obj\n    T is () -> s/Leaf\n    T is () -> obj/Leaf\n    let o: obj/Leaf = x()\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "", Explicit = true)] // V; rejected today (O2)
+    // PLAN G925, C-365 C3 M6 (the Middle's consent rows, each at its SPEC label): C-365 C1 (a): valid, rejected by O2's body-fit open issue (a pair layer's application is not read as its one Type in a body fit), widened by G925 to any single-Semantics pair layer; the SPEC verdict. c5-one-app-obj and bf1-app-fit are Explicit until PLAN G1008 closes.
+    [InlineData("c3-call-obj", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A, T>(x: ref/T) -> i32\n    s is obj\n    T is () -> s/Leaf\n    T is () -> obj/Leaf\n    let o: obj/Leaf = x()\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")] // V
     [InlineData("c5-one-app-obj", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A, T>(x: ref/T) -> i32\n    s is obj\n    T is () -> s/Leaf\n    let o: obj/Leaf = x()\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "", Explicit = true)] // V; rejected today (O2)
     [InlineData("bf1-app-fit", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A>(x: s/Leaf) -> i32\n    s is obj\n    let o: obj/Leaf = x@move\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "", Explicit = true)] // V; rejected today (O2)
     public void AnOriginalMeetsAsItsPairApplication(string form, string program, string records)

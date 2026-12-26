@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -88,10 +89,11 @@ public sealed partial class Binding
             source.GetArgumentLabel(0) is not null || source.GetArgumentLabel(1) is not null ||
             source.ArgumentNodes[1] is not (StringLiteralKoto or InterpolatedStringKoto))
         {
-            return this.Fail(syntax, BindingFailure.Internal); // The parser reports any other operand as a recovery.
+            return this.Record(syntax, BindingRequirement.Internal, []); // The parser reports any other operand as a recovery.
         }
 
-        var actual = this.BindNode(source.ArgumentNodes[0], scope);
+        var destination = source.ArgumentNodes[0];
+        var actual = this.BindNode(destination, scope);
         var writerType = actual is { Semantics: not SemanticsKind.Owner, Components.Count: 1 } ? actual.Components[0] : actual;
         if (ReferenceEquals(actual, BoundType.Never))
         {
@@ -113,7 +115,7 @@ public sealed partial class Binding
 
         if (writerType?.Symbol?.LibraryDeclaration != KimiDeclarationId.Utf8Writer)
         {
-            return this.Fail(syntax, BindingFailure.TypeMismatch);
+            return this.Record(syntax, BindingRequirement.TypeMismatch, this.FailedInput(destination) is { } input ? [input] : []);
         }
 
         var plan = BoundFormatting.Begin(syntax);
@@ -121,7 +123,7 @@ public sealed partial class Binding
         if (this.CallOf(plan.Acquisition) is not { } acquired)
         {
             plan.Active = false;
-            return Complete(syntax, null);
+            return this.CompleteUntyped(syntax, plan.Acquisition);
         }
 
         var writer = this.PreparedBorrowType(source.ArgumentNodes[0], acquired.ArgumentOperations[0].ParameterType!);
@@ -151,8 +153,8 @@ public sealed partial class Binding
 
         plan.Outcome = this.FormattingCall(syntax, KimiDeclarationId.WriterStatus, [], 0, writer, [], scope, writerType);
         Complete(source.Method!, BoundType.Unit); // The written $tryWrite.
-        Complete(source, HirTables.TypeOf(plan.Outcome));
-        return Complete(syntax, valid ? HirTables.TypeOf(plan.Outcome) : null);
+        _ = HirTables.TypeOf(plan.Outcome) is { } status ? Complete(source, status) : this.CompleteUntyped(source, plan.Outcome);
+        return valid && HirTables.TypeOf(source) is { } outcome ? Complete(syntax, outcome) : this.CompleteUntyped(syntax, this.FailedWrite(plan), plan.Outcome);
     }
 
     private BoundType? BindInterpolation(InterpolatedStringKoto syntax, BindingScope scope)
@@ -161,14 +163,14 @@ public sealed partial class Binding
         plan.Heap = this.FormattingCall(syntax, KimiDeclarationId.TextHeap, [], 0, BoundType.ISize, [], scope);
         if (HirTables.TypeOf(plan.Heap) is not { } bufferType)
         {
-            return Complete(syntax, null);
+            return this.CompleteUntyped(syntax, plan.Heap);
         }
 
         var bufferBorrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [bufferType], origin: this.OriginAtom(plan.Heap, OriginKind.Projection, 0));
         plan.Adapter = this.FormattingCall(syntax, KimiDeclarationId.TextWriter, [], 0, bufferBorrow, [], scope);
         if (HirTables.TypeOf(plan.Adapter) is not { } writerType)
         {
-            return Complete(syntax, null);
+            return this.CompleteUntyped(syntax, plan.Adapter);
         }
 
         var writerBorrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [writerType], origin: this.OriginAtom(plan.Adapter, OriginKind.Projection, 0));
@@ -187,7 +189,21 @@ public sealed partial class Binding
             }
         }
 
-        return Complete(syntax, valid ? BoundType.String : null);
+        return valid ? Complete(syntax, BoundType.String) : this.CompleteUntyped(syntax, this.FailedWrite(plan));
+    }
+
+    // The first write of the plan that bound no call, which the formatting rests on (SPEC 23.1.2).
+    private Koto? FailedWrite(BoundFormatting plan)
+    {
+        foreach (var write in plan.Writes)
+        {
+            if (this.ReadFailed(write))
+            {
+                return write;
+            }
+        }
+
+        return null;
     }
 
     // A write of a value through the writer, the call's prepared input (`writer`, its Type).

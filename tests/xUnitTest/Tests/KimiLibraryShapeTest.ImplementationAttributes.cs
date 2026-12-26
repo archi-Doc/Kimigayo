@@ -40,7 +40,7 @@ public partial class KimiLibraryShapeTest
 
         Assert.Equal(sourced.Order(), declared.Keys.Order());
         Assert.Equal(declared.Count, declared.Values.Distinct().Count());
-        Assert.Equal((127, 144), (declared.Keys.Count(x => library.GetSymbol(x) is not null), declared.Count)); // R8-G1 G1-6: the members a C# reader names; G1-3b-2: Weak's; Platform's (SPEC 22.4.5); X86's frame and handler Contracts (OSF3b); Array.sort(by:)'s row (P3).
+        Assert.Equal((134, 151), (declared.Keys.Count(x => library.GetSymbol(x) is not null), declared.Count)); // R8-G1 G1-6: the members a C# reader names; G1-3b-2: Weak's; Platform's (SPEC 22.4.5); X86's frame and handler Contracts (OSF3b); Array.sort(by:)'s row (P3); Transferable and six iterators (G124).
     }
 
     // Row L3: `#Intrinsic("Name")` names an IntrinsicId member, the Definition the registration gives the declaration's symbol;
@@ -125,8 +125,8 @@ public partial class KimiLibraryShapeTest
         Assert.True(declared.SetEquals(flagged));
         // PLAN G71: 23 declarations (its commits' messages list them); the Time unit: Time.readCounterFrequency; O-412 (1):
         // Array.sort(by:), which destroys `by`, a Kimi destructor's owner, inside the operation (SPEC 22.5.1); R8-X1:
-        // Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share (PLAN G970).
-        Assert.Equal((108, 108), (declared.Count, flagged.Length));
+        // Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share (PLAN G970); Slice.index (PLAN G715).
+        Assert.Equal((109, 109), (declared.Count, flagged.Length));
     }
 
     // A bound library's Attributes of one kind, each with the declaration it is written on, in source order.

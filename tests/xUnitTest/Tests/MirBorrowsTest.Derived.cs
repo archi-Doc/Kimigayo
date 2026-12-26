@@ -4,14 +4,14 @@ using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
 
-/// <summary>A5 on values derived from Binding's errors (SPEC 23.1.2; docs/dev/DECISIONS.md R4-M109): an input Binding rejected after
-/// selection (a static Place's Borrow, the located limit) is its consumer's derived value, which carries no Loan, so A5 reports no
-/// conflict derived from it, while the independent records beside it stay; since R7-O1 b1 a call position's relation rejects no input
-/// (its row is A5's).</summary>
+/// <summary>A5 on values derived from Binding's errors (SPEC 23.1.2; docs/dev/DECISIONS.md R4-M109): an input Binding refuses is its
+/// consumer's derived value, which carries no Loan, so A5 reports no conflict derived from it, while the independent records beside it
+/// stay; since R7-O1 b1 a call position's relation rejects no input (its row is A5's).</summary>
 public sealed partial class MirBorrowsTest
 {
     // R4's m1: st's kept row stores x's borrow into c, whose Type argument gives Loan facts only (R4-M147), beside a Bad input, then y
@@ -43,10 +43,32 @@ public sealed partial class MirBorrowsTest
     // The codes PLAN G1022's write rows observe: A5's Loan conflicts and A1's MovedPlace_Kd and UninitializedPlace_Kd.
     private static DiagnosticCode[] WriteCodes => [.. LoanCodes, DiagnosticCode.MovedPlace_Kd, DiagnosticCode.UninitializedPlace_Kd];
 
-    // SPEC 23.1.2 (DECISIONS R4-M109; superseded for call positions only, ACallPositionsInputIsJudgedAsAValidOne): an argument Binding
-    // rejects after selection, here a static Place's Borrow (the located limit until P42, DECISIONS BU-25), is an Opaque of the reference
-    // the call takes, so a result kept past the statement carries no Loan on a temporary: no ComparisonLoanConflict_Kd beside Binding's
-    // record, also where the rejected argument keeps an index call that moves twice (A1's MovedPlace_Kd stays).
+    // SPEC 23.1.2, 13.7.2, 15.6.4: an update's receiver whose own call fails at its `T is Owned` clause is a value that ends with the update
+    // all the same, whichever accessors are custom: what its `drop` writes meets the Loan of `G.n`, a failure of its own beside the
+    // clause's, as it is alone where the clause holds (own(1)).
+    [Theory]
+    [InlineData("own(r).item += 1", "ComparisonLoanConflict_Kd, UnprovenConstraint_Kd")]
+    [InlineData("own(r).gonly += 1", "ComparisonLoanConflict_Kd, UnprovenConstraint_Kd")]
+    [InlineData("own(r).sonly += 1", "ComparisonLoanConflict_Kd, UnprovenConstraint_Kd")]
+    [InlineData("own(1).item += 1", "ComparisonLoanConflict_Kd")]
+    [InlineData("own(1).gonly += 1", "ComparisonLoanConflict_Kd")]
+    [InlineData("own(1).sonly += 1", "ComparisonLoanConflict_Kd")]
+    public void AFailedReceiversValueStillEnds(string update, string codes)
+    {
+        const string Get = "        get(self: ref/Self) -> i32 => storage\n";
+        const string Set = "        set(self: uniq/Self, value: i32) -> () => storage = value\n";
+        var source = "group G\n    public var n: i32 = 4\nstruct Loud\n    public var item: i32 = 0\n" + Get + Set + "    public var gonly: i32 = 0\n" + Get + "        set\n" +
+            "    public var sonly: i32 = 0\n        get\n" + Set + "    public init() => ()\n    drop => G.n = 9\nfunc use(value: ref/i32) => ()\n" +
+            "func own<T>(v: T) -> Loud\n    T is Owned\n    return Loud.init()\nfunc f()\n    let k = 1\n    let r = k@ref\n    match G.n\n        let q\n" +
+            $"            {update}\n            use(q)\npublic func main() => ()\n";
+        var errors = TestDiagnostics.Of(MinimalEmissionTest.Check(source)).Where(static x => x.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.Equal(codes, string.Join(", ", errors.Select(static x => x.Code).Order(StringComparer.Ordinal)));
+        Assert.All(errors, x => Assert.Equal(source.IndexOf(update, StringComparison.Ordinal), x.Span.Start));
+    }
+
+    // SPEC 23.1.2 (DECISIONS R4-M109): an input Binding refuses, here an exclusive Borrow a declared Type would need written, is an Opaque of
+    // the Type its consumer takes, so its local carries no Loan on the Place: no ComparisonLoanConflict_Kd at the later write beside
+    // Binding's record, also where the refused input keeps an index call that moves twice (A1's MovedPlace_Kd stays).
     [Fact]
     public void ARejectedInputFormsNoLoan()
     {
@@ -54,14 +76,17 @@ public sealed partial class MirBorrowsTest
             struct Tally
                 public var n: i32 = 0
                 public init() => ()
-            group State
-                public var tallies: [2 of Tally] = [Tally.init(), Tally.init()]
             func pick(a: string, b: string) -> isize => 0
             func kept(s: string)
-                let r = keep(State.tallies[pick(s@move, s@move)].n)
-                inspect(r)
+                var tallies: [2 of Tally] = [Tally.init(), Tally.init()]
+                let r: uniq/i32 = tallies[pick(s@move, s@move)].n
+                tallies[0].n = 1
+                r@follow = 2
             """);
-        var program = AnalyzeUnsupported(c, ["State.tallies[pick(s@move, s@move)].n"]);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.Equal(["ExclusiveBorrowRequired_Kd tallies[pick(s@move, s@move)].n"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
+        new Stratum(c.Types).Run(program);
         Assert.Equal(["kept: s MovedPlace_Kd"], Problems(c, program, [.. LoanCodes, DiagnosticCode.MovedPlace_Kd]));
     }
 
@@ -413,9 +438,9 @@ public sealed partial class MirBorrowsTest
     // states stays, also one whose value reaches its holder only through rows that hold whatever the failed part is (Selection: `result`
     // receives choose's result, which the contract's relation ties to pair and so to first's Loan, and the value-flow rule H makes it a
     // holder whatever its failed payload's Type; the check reads holder states, never which input failed: AGENTS Diagnostics, a record
-    // kept under DECISIONS Q13). An independent conflict stays (m1: y written while r lives, also in its repair). A genuine limit stays its record at the call, the depth limit (the
-    // owner's 「G272: (1)」, R4-M153), beside the failed part (a Field of height 66, a growing Field) and in its repair, and so do X and T,
-    // which reach T's Box^64 Field.
+    // kept under DECISIONS Q13). An independent conflict stays (m1: y written while r lives, also in its repair). A part past the
+    // bound gives no record at the call, beside the failed part (a Field of height 66, a growing Field; X and T, which reach T's Box^64
+    // Field) and in its repair: the Types name no Origin, so nothing is passed (SPEC 15.6.4).
     [Theory]
     [InlineData(RetentionTest.Keep2, "Missing", "i32", "g: v = 2")]
     [InlineData(RetentionTest.Stash, "Missing", "i32", "g: x = 3")]
@@ -425,9 +450,9 @@ public sealed partial class MirBorrowsTest
     [InlineData(Kept, "Missing", "i32", "g: y = 3")]
     [InlineData(RetentionTest.Fielded, "C{x}\n        origin x.s == zz", "C{x}\n        origin x.s == s", "")]
     [InlineData(RetentionTest.Fielded, "Missing", "C{x}\n        origin x.s == s", "")]
-    [InlineData(RetentionTest.Tall, "Missing", "i32", "g: f(b, null) OwnershipDepthLimit_Kd")]
-    [InlineData(RetentionTest.Growing, "Missing", "i32", "h: f(g, null) OwnershipDepthLimit_Kd")]
-    [InlineData(RetentionTest.Beyond + "func g(t: uniq/T, x: uniq/X)\n    fx(x, null)\n    ft(t, null)\n", "Missing", "i32", "g: fx(x, null) OwnershipDepthLimit_Kd | g: ft(t, null) OwnershipDepthLimit_Kd")]
+    [InlineData(RetentionTest.Tall, "Missing", "i32", "")]
+    [InlineData(RetentionTest.Growing, "Missing", "i32", "")]
+    [InlineData(RetentionTest.Beyond + "func g(t: uniq/T, x: uniq/X)\n    fx(x, null)\n    ft(t, null)\n", "Missing", "i32", "")]
     public void ACallOverRejectedStorageKeepsItsRows(string source, string failed, string repaired, string expected)
     {
         Assert.Equal(expected, CallRecords(source.Replace("MISSING", failed, StringComparison.Ordinal), complete: false));
@@ -438,8 +463,8 @@ public sealed partial class MirBorrowsTest
     // MIR built over them (a payload-free and a payload construction, a borrowed and a moved payload, inside an Option, as a default and as
     // a Field initializer, a generic instance's, a move out of a payload, a call's result, matches over B) has no validator finding and no
     // record of construction, and A5 and A1 report the valid twin's records (fail-before: an Arity or Projection finding, InternalInvariant_Kd,
-    // nothing analyzed). A conflict that rests on the failed Case is its dependent and goes (Sel's Loan of v is
-    // held only through the failed Found, its repair's conflict).
+    // nothing analyzed). Sel's conflict does not rest on the failed Found: s carries v's Loan at the slot of its Type, and what the
+    // declaration does with a slot is not asked (15.6; rule R, PLAN G3008).
     [Theory]
     [InlineData("enum E\n    A(MISSING)\n    B\nfunc g()\n" + Lent + "    let e: E = .B\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32)\nfunc g()\n" + Lent + "    let e: E = .B(1)\n" + Written, "Missing", "i32", "g: v = 2")]
@@ -450,24 +475,23 @@ public sealed partial class MirBorrowsTest
     [InlineData("enum E<T>\n    A(MISSING)\n    B(T)\nfunc g()\n" + Lent + "    let e: E<i32> = .B(1)\n    match e\n        .B(let y) => ()\n        _ => ()\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32, string)\nfunc take(s: string) => ()\nfunc g()\n" + Lent + "    let e: E = .B(1, \"a\")\n    match e@move\n        .B(_, let s) => take(s@move)\n        _ => ()\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData(Moved + "enum E\n    A(MISSING)\n    B(S)\nfunc g()\n    let s = S.init(1)\n    let e: E = .B(s@move)\n    let t = s@move\n", "Missing", "i32", "g: s MovedPlace_Kd")]
-    [InlineData("enum Sel {s}\n    Found(ref/i32 during MISSING)\n    None\nfunc pick(x: ref/i32) -> Sel during x => .None\nfunc g()\n    var v = 1\n    let s = pick(v@ref)\n    v = 2\n    inspect(s@ref)\n", "missing", "s", "", "g: v = 2")]
+    [InlineData("enum Sel {s}\n    Found(ref/i32 during MISSING)\n    None\nfunc pick(x: ref/i32) -> Sel during x => .None\nfunc g()\n    var v = 1\n    let s = pick(v@ref)\n    v = 2\n    inspect(s@ref)\n", "missing", "s", "g: v = 2")]
     [InlineData("enum Pick {s}\n    First(ref/i32 during MISSING)\n    Second(ref/i32 during s)\n    public func choose(self: ref/Self, useFirst: bool) -> i32 => 0\nfunc g(useFirst: bool) -> i32\n    var x = 1\n    let pair: Pick = .Second(x@ref)\n    return pair.choose(useFirst)\n", "missing", "s", "")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .B(let y) => y\n    _ => 0\n", "Missing", "i32", "")]
     [InlineData("enum E\n    A(MISSING)\n    B\nfunc g(e: E) -> i32 => match e\n    .B => 1\n    _ => 0\n", "Missing", "i32", "")]
     [InlineData("enum E {s}\n    A(ref/i32 during MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .B(let y) => y\n    _ => 0\n", "missing", "s", "")]
-    public void AnEnumsOtherCasesBuildBesideItsFailedCase(string source, string failed, string repaired, string expected, string? twin = null)
+    public void AnEnumsOtherCasesBuildBesideItsFailedCase(string source, string failed, string repaired, string expected)
     {
         Assert.Equal(expected, CallRecords(source.Replace("MISSING", failed, StringComparison.Ordinal), complete: false));
-        Assert.Equal(twin ?? expected, CallRecords(source.Replace("MISSING", repaired, StringComparison.Ordinal), complete: true));
+        Assert.Equal(expected, CallRecords(source.Replace("MISSING", repaired, StringComparison.Ordinal), complete: true));
     }
 
-    // SPEC 6.5.2, 14.8.1 (G242; DECISIONS BU-37): a form over the Case whose payload Binding did not bind stays Binding's record, a
-    // construction's TypeMismatch_Kd and, for a pattern, the payload Type's own record (the pattern rests on it, SPEC 23.1.2 rule W; G52,
-    // Q13 counted), and the MIR never projects that Case: no validator finding, and A5 reports the twin's conflict only where it does not
+    // SPEC 6.5.2, 14.8.1 (G242; DECISIONS BU-37): a form over the Case whose payload Binding did not bind, a construction or a pattern, rests on
+    // the payload Type's own record (SPEC 23.1.2 rule W; G52, Q13 counted; R7-E5 c2-rw), and the MIR never projects that Case: no validator finding, and A5 reports the twin's conflict only where it does not
     // rest on the failed construction (`.A(v@ref)`'s Loan is held only through it).
     [Theory]
-    [InlineData("enum E\n    A(MISSING)\n    B\nfunc g()\n" + Lent + "    let e: E = .A(1)\n" + Written, "Missing", "i32", "TypeMismatch_Kd .A(1)", "g: v = 2", "g: v = 2")]
-    [InlineData("enum E {s}\n    A(ref/i32 during MISSING)\n    B\nfunc g()\n    var v = 1\n    let e: E = .A(v@ref)\n    v = 2\n    inspect(e@ref)\n", "missing", "s", "TypeMismatch_Kd .A(v@ref)", "", "g: v = 2")]
+    [InlineData("enum E\n    A(MISSING)\n    B\nfunc g()\n" + Lent + "    let e: E = .A(1)\n" + Written, "Missing", "i32", "UnresolvedBinding_Kd Missing", "g: v = 2", "g: v = 2")]
+    [InlineData("enum E {s}\n    A(ref/i32 during MISSING)\n    B\nfunc g()\n    var v = 1\n    let e: E = .A(v@ref)\n    v = 2\n    inspect(e@ref)\n", "missing", "s", "MissingOriginBinding_Kd missing", "", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let x) => 1\n    .B(let y) => y\n", "Missing", "i32", "UnresolvedBinding_Kd Missing", "", "")]
     [InlineData("enum E {s}\n    A(ref/i32 during MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let r) => r@follow\n    .B(let y) => y\n", "missing", "s", "MissingOriginBinding_Kd missing", "", "")]
     public void AFormOverAFailedCaseStaysBindingsRecord(string source, string failed, string repaired, string record, string expected, string twin)

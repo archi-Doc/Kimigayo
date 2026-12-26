@@ -15,10 +15,8 @@ public class InlineLayoutTest
     private const string Box = "struct Box<T>\n    let value: T\n    public init(value: T) => self.value = value\n";
     private const string BindingCycle = "contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: T.(C).Item\nstruct S\n    Self is C\n";
     private const string BorrowSlot = "contract C\n    associate Item\nstruct Box<T> {s}\n    T is C\n";
-    private const string M2Records = "UnsatisfiedConstraint_Kd B<Box<D>> | InvalidConstraint_Kd B<Box<D>> | " +
-        "InvalidConstraint_Kd Box<D>";
-
-    private const string T08Records = "UnprovenConstraint_Kd B<Box<D>> | InvalidConstraint_Kd Box<D>";
+    private const string M2Records = "UnsatisfiedConstraint_Kd B<Box<D>>";
+    private const string T08Records = "UnprovenConstraint_Kd B<Box<D>>";
 
     private const string Heir = "contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\n" +
         "struct Box<T>\n    T is C\n    public var next: T.(C).Item\n";
@@ -61,13 +59,13 @@ public class InlineLayoutTest
     // fixed the split alone (LayoutAttributeBindingTest.ASplitCLayoutStructIsReportedBesideItsFieldsSyntaxError, r1). C-545 B2 (F's
     // twins rv3-f and rv3-s, labelled before any run by SPEC 6.2, 23.1.2): the cycle check reads the Field Types only, so a struct's cycle is reported beside a
     // syntax error in its conformance clause, which its walk reads after the cycle's record is held; with the clause well formed, the
-    // clause's InvalidConstraint_Kd rests on the struct's failure (a dependent record SPEC lets report).
+    // clause rests on the struct's failure and records nothing.
     [Theory]
     [InlineData("#Layout(\"C\")\nstruct P\n    var a: i32 = 0\n    var next: P\nstruct P\n    var b: i32 = 0\n", "InvalidInlineLayout_Kd|SplitCLayoutStorage_Kd")]
     [InlineData("#Layout(\"C\")\nstruct P\n    var a: i32 = 0\nstruct P\n    var b: i32 = 1 +\n    var next: P\n", "InvalidInlineLayout_Kd|MissingSyntax_Kd|SplitCLayoutStorage_Kd")]
     [InlineData("struct P\n    var a: i32 = 0\n    var next: P\n", "InvalidInlineLayout_Kd")]
     [InlineData("contract K<X>\n    func k(self: ref/Self) -> i32\nstruct R\n    Self is K<i32\n    var next: R\n    public func k(self: ref/Self) -> i32 => 0\npublic func main() => ()\n", "InvalidInlineLayout_Kd|MissingSyntax_Kd")]
-    [InlineData("contract K<X>\n    func k(self: ref/Self) -> i32\nstruct R\n    Self is K<i32>\n    var next: R\n    public func k(self: ref/Self) -> i32 => 0\npublic func main() => ()\n", "InvalidConstraint_Kd|InvalidInlineLayout_Kd")]
+    [InlineData("contract K<X>\n    func k(self: ref/Self) -> i32\nstruct R\n    Self is K<i32>\n    var next: R\n    public func k(self: ref/Self) -> i32 => 0\npublic func main() => ()\n", "InvalidInlineLayout_Kd")]
     public void ASplitStructsInlineCycleIsItsOwnRecord(string source, string records)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -85,7 +83,6 @@ public class InlineLayoutTest
     [InlineData("F3 Option")]
     [InlineData("F3 Box")]
     [InlineData("F4 growth")]
-    [InlineData("recursive Contract")]
     [InlineData("binding")]
     [InlineData("conditional binding")]
     [InlineData("conditional binding finite")]
@@ -96,7 +93,7 @@ public class InlineLayoutTest
     {
         var (declarations, cyclic) = OrderForms[form];
         int? first = null;
-        foreach (var order in Orders(declarations.Length))
+        foreach (var order in CompilationTestHelper.Orders(declarations.Length))
         {
             var c = MirBuildTest.Compile(string.Concat(order.Select(i => declarations[i])) + "public func main() => ()\n");
             var layouts = c.Binding.Issues.Where(static x => x.Code == DiagnosticCode.InvalidInlineLayout_Kd).ToArray();
@@ -161,28 +158,27 @@ public class InlineLayoutTest
     // store the projection in an Array): the record is written after them. R7-C2e2 e2-5b 5 (I; SPEC 8.6.2, 8.1.3, 8.3.3; Q13 class 4):
     // each base clause of a cycle below fails so too, as t08 does, since its argument Box<...> needs the heir's own `is C`, which the
     // heir's path reads open while it forms that base: its records are t08's, UnprovenConstraint_Kd at the base clause, in place of the
-    // cycle's. In m2 the base clause's own check (Unsatisfied) and the use walk's one judgment of the written B<Box<D>> (Invalid: it reads
-    // D's failed base) are two checks (R7-V1c). A later writer at an inherited path's Use (ValidateBoundConformanceAgreement, SPEC 8.9.2:
+    // cycle's. In m2 the written B<Box<D>>'s one judgment (Unsatisfied; R7-V1c) is the record, on which the base clause rests. A later writer at an inherited path's Use (ValidateBoundConformanceAgreement, SPEC 8.9.2:
     // G<Z> and G<i32> disagree at Z = i32) still reports there. G1141-in B1 (DECISIONS Q13 class 4; SPEC 6.2.2, 23.1.2): each heir's record
     // names its failed base clause and is derived (y3's form, InvalidTypeFormation_Kd at `struct` -1 per heir).
     [Theory]
     [InlineData(Heir + "struct D : B<i32>\nstruct U\n    public var b: Box<D>\n", "")]
     [InlineData(Heir + "struct D : B<Box<D>>\n", T08Records)]
-    [InlineData("contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\nstruct D : B<Box<D>>\nfunc use(x: ref/D.(C).Item, y: ref/Box<D>) -> i32 => 1\n", T08Records + " | InvalidConstraint_Kd D.(C).Item | InvalidConstraint_Kd Box<D>")]
-    [InlineData(Heir + "struct D : B<Option<(i32, Box<D>)>>\n", "UnprovenConstraint_Kd B<Option<(i32, Box<D>)>> | InvalidConstraint_Kd Box<D>")]
-    [InlineData(Heir + "open struct M<Y> : B<Y>\nstruct D : M<Box<D>>\n", "UnprovenConstraint_Kd M<Box<D>> | InvalidConstraint_Kd Box<D>")]
-    [InlineData(Heir + "struct E<Z> : B<Box<E<Z>>>\n", "UnprovenConstraint_Kd B<Box<E<Z>>> | InvalidConstraint_Kd Box<E<Z>>")]
-    [InlineData(Heir + "open struct M<Y> : B<Y>\nopen struct N<W> : M<W>\nstruct D : N<Box<D>>\n", "UnprovenConstraint_Kd N<Box<D>> | InvalidConstraint_Kd Box<D>")]
-    [InlineData(Heir + "open struct M<Y> : B<Option<Y>>\nstruct D : M<Box<D>>\n", "UnprovenConstraint_Kd M<Box<D>> | InvalidConstraint_Kd Box<D>")]
-    [InlineData(Heir + "open struct M<Y> : B<(i32, Y)>\nopen struct N<W> : M<Option<W>>\nstruct D : N<Box<D>>\n", "UnprovenConstraint_Kd N<Box<D>> | InvalidConstraint_Kd Box<D>")]
-    [InlineData(Heir + "struct D1 : B<Box<D2>>\nstruct D2 : B<Box<D1>>\n", "UnprovenConstraint_Kd B<Box<D2>> | InvalidConstraint_Kd Box<D2> | UnprovenConstraint_Kd B<Box<D1>> | InvalidConstraint_Kd Box<D1>")]
-    [InlineData(Heir + "struct E<Z> : B<Box<E<Option<Z>>>>\n", "UnprovenConstraint_Kd B<Box<E<Option<Z>>>> | InvalidConstraint_Kd Box<E<Option<Z>>>")]
+    [InlineData("contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\nstruct D : B<Box<D>>\nfunc use(x: ref/D.(C).Item, y: ref/Box<D>) -> i32 => 1\n", T08Records)] // The use's Box<D> rests on D.
+    [InlineData(Heir + "struct D : B<Option<(i32, Box<D>)>>\n", "UnprovenConstraint_Kd B<Option<(i32, Box<D>)>>")]
+    [InlineData(Heir + "open struct M<Y> : B<Y>\nstruct D : M<Box<D>>\n", "UnprovenConstraint_Kd M<Box<D>>")]
+    [InlineData(Heir + "struct E<Z> : B<Box<E<Z>>>\n", "UnprovenConstraint_Kd B<Box<E<Z>>>")]
+    [InlineData(Heir + "open struct M<Y> : B<Y>\nopen struct N<W> : M<W>\nstruct D : N<Box<D>>\n", "UnprovenConstraint_Kd N<Box<D>>")]
+    [InlineData(Heir + "open struct M<Y> : B<Option<Y>>\nstruct D : M<Box<D>>\n", "UnprovenConstraint_Kd M<Box<D>>")]
+    [InlineData(Heir + "open struct M<Y> : B<(i32, Y)>\nopen struct N<W> : M<Option<W>>\nstruct D : N<Box<D>>\n", "UnprovenConstraint_Kd N<Box<D>>")]
+    [InlineData(Heir + "struct D1 : B<Box<D2>>\nstruct D2 : B<Box<D1>>\n", "UnprovenConstraint_Kd B<Box<D2>> | UnprovenConstraint_Kd B<Box<D1>>")] // Each Box rests on the other heir's failed base clause.
+    [InlineData(Heir + "struct E<Z> : B<Box<E<Option<Z>>>>\n", "UnprovenConstraint_Kd B<Box<E<Option<Z>>>>")]
     [InlineData("contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: [1 of T.(C).Item]\nstruct D : B<Box<D>>\n", T08Records)]
     [InlineData("contract C\n    associate Item\ncontract C3: C\nopen struct B<X>\n    Self is C3\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: T.(C).Item\nstruct D : B<Box<D>>\n", T08Records)]
 
     // R7-C6 c (DECISIONS R7-M232; SPEC 8.6.2, 8.9.2): ih2, D's G<i32> path has two sources (C3<i32>'s G<T> and G<i32>), which agree on
     // Box<D>; the heir's node is the first source's under B<i32, Box<D>>, and its base clause keeps t08's records, as with one source.
-    [InlineData("contract G<T>\n    associate Item\ncontract C3<T>: G<T>, G<i32>\nopen struct B<X, Y>\n    Self is C3<X>\n    associate G<X>.Item is Y\n    associate G<i32>.Item is Y\nstruct Box<T>\n    T is G<i32>\n    public var next: T.(G<i32>).Item\nstruct D : B<i32, Box<D>>\n", "UnprovenConstraint_Kd B<i32, Box<D>> | InvalidConstraint_Kd Box<D>")]
+    [InlineData("contract G<T>\n    associate Item\ncontract C3<T>: G<T>, G<i32>\nopen struct B<X, Y>\n    Self is C3<X>\n    associate G<X>.Item is Y\n    associate G<i32>.Item is Y\nstruct Box<T>\n    T is G<i32>\n    public var next: T.(G<i32>).Item\nstruct D : B<i32, Box<D>>\n", "UnprovenConstraint_Kd B<i32, Box<D>>")]
 
     // R7-C2e2 e2-5b (design-e25b-p0.md R1.5, F's CC-44): hw is invalid by SPEC 6.2 and 8.6.2, since W stores D.(C).Item, which D inherits
     // from B<W> as W, so W stores itself; D is C holds through B<W> (forming it reads no storage of W), so the required record is the
@@ -190,7 +186,7 @@ public class InlineLayoutTest
     // and is derived (G1141-in B1, Q13 class 4: 11:1 -1); e2-5b commit 5 (I),
     // whose formation of B<W> holds, leaves them. Stored in an Array, the binding closes no cycle (hw-v). R7-P8b (DECISIONS R7-M194,
     // Q13): `var s` reports its own InvalidConstraint_Kd, no longer a PrerequisiteUnavailable_Kd resting on itself (rule W, Rest).
-    [InlineData(Heir + "struct W\n    public var s: D.(C).Item\nstruct D : B<W>\n", "InvalidInlineLayout_Kd struct | InvalidConstraint_Kd var s: D.(C).Item | InvalidConstraint_Kd D.(C).Item | InvalidConstraint_Kd B<W>")]
+    [InlineData(Heir + "struct W\n    public var s: D.(C).Item\nstruct D : B<W>\n", "InvalidInlineLayout_Kd struct")]
     [InlineData(Heir + "struct W\n    public var s: Array<D.(C).Item>\nstruct D : B<W>\n", "")]
     [InlineData("contract C\n    associate Item\ncontract K2\nopen struct B<X>\n    X is K2\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: T.(C).Item\nstruct D : B<Box<D>>\n", M2Records)]
     [InlineData("contract C\n    associate Item\ncontract K2\nopen struct B<X>\n    X is K2\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: Array<T.(C).Item>\nstruct D : B<Box<D>>\n", M2Records)]
@@ -316,10 +312,6 @@ public class InlineLayoutTest
         // D and G reach themselves through E's growth, D -> E<i32> -> E<G<i32>> -> G<i32> -> D (before BU-65 only E was reported).
         ["F4 growth"] = (["struct E<T>\n    let t: T\n    let x: E<G<T>>\n", "struct G<T>\n    let d: D\n", "struct D\n    let e: E<i32>\n"], "D,E,G"),
 
-        // SPEC 8.3.3: T.Item through a recursive Contract is no summary part, so the summaries stay finite.
-        ["recursive Contract"] = (["contract Src\n    associate Item is Src\n", "struct X<T>\n    T is Src\n    let a: T\n    let b: Y<T.Item>\n",
-            "struct Y<U>\n    U is Src\n    let c: X<U>\n"], "X,Y"),
-
         // A completed projection adds the edge to its binding's node: S's binding stores D.
         ["binding"] = ([Src, StoresItem, "struct S\n    Self is Src\n    associate Src.Item is E<D>\n", "struct D\n    let x: X<S>\n",
             "struct E<U>\n    let u: U\n"], "D"),
@@ -342,19 +334,4 @@ public class InlineLayoutTest
         ["pair target"] = ([Src, "struct W<s/T>\n    T is Src\n    let b: T.Item\n", "struct S\n    Self is Src\n    associate Src.Item is D\n",
             "struct D\n    let w: W<rc/S>\n"], "D"),
     };
-
-    // Every order of up to four declarations, else each rotation of the declarations and of their reverse.
-    private static IEnumerable<int[]> Orders(int count)
-    {
-        if (count <= 4)
-        {
-            return Permutations(Enumerable.Range(0, count).ToArray());
-        }
-
-        return Enumerable.Range(0, count).SelectMany(r => new[] { false, true }.Select(reverse =>
-            Enumerable.Range(0, count).Select(i => reverse ? count - 1 - ((i + r) % count) : (i + r) % count).ToArray()));
-    }
-
-    private static IEnumerable<int[]> Permutations(int[] items)
-        => items.Length <= 1 ? [items] : items.SelectMany((x, i) => Permutations([.. items.Where((_, j) => j != i)]).Select(rest => (int[])[x, .. rest]));
 }

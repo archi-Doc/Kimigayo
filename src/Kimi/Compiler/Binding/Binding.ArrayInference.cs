@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -62,7 +63,7 @@ public sealed partial class Binding
     {
         Span<ProblemFact> facts = [new(ProblemFactKind.Reason, SourceRef.Of(node), (long)reason), new(ProblemFactKind.Related, this.FactSite(related), 0), default, default];
         sides.CopyTo(facts[2..]);
-        this.Record(node, BindingFailure.ArrayAnnotationInference, facts[..(2 + sides.Length)]);
+        this.Record(node, BindingRequirement.ArrayAnnotationInference, facts[..(2 + sides.Length)]);
     }
 
     private Koto? MissingArrayElementCause(ArrayLiteralKoto literal)
@@ -87,7 +88,7 @@ public sealed partial class Binding
         var element = this.BindNode(fill.Elements[0], scope, expected?.Kind == BoundTypeKind.FixedArray ? expected.Components[0] : null);
         if (length is not null && element is null && this.Deferred(fill.Elements[0]))
         {
-            return Complete(fill, null); // SPEC 14.9.2 step 3 (DECISIONS BU-43): its element waits for its position's Type, and so does the fill.
+            return this.CompleteUntyped(fill); // SPEC 14.9.2 step 3 (DECISIONS BU-43): its element waits for its position's Type, and so does the fill.
         }
 
         if (length is null || element is null)
@@ -96,19 +97,20 @@ public sealed partial class Binding
             // the formation failure.
             var failed = element is null && HirTables.State(fill.Elements[0]) != BindingState.Resolved ? fill.Elements[0]
                 : length is null && HirTables.State(fill.FillLength!) != BindingState.Resolved ? fill.FillLength : null;
-            return failed is not null ? this.CompleteDependent(fill, failed) : this.Fail(fill, BindingFailure.InvalidTypeFormation);
+            return failed is not null ? this.CompleteDependent(fill, failed) : this.Record(fill, BindingRequirement.InvalidTypeFormation, []);
         }
 
-        if (this.ProveCopy(element, fill) is not ConstraintProof.Proven and var copyProof)
+        if (this.ProveCopy(element, this.ConstraintScope(fill), this.CopySite(fill, fill.Elements[0])) is not ConstraintProof.Proven and var copyProof)
         {
             if (!this.ProofRestsOnLimit(fill, copyProof))
             {
-                this.FailConstraint(fill);
+                this.FailConstraint(fill, copyProof == ConstraintProof.Error ? this.TakeFailedCause().Use : null);
             }
 
             return null;
         }
 
+        this.OweCopy(element, fill);
         var type = this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
         return Complete(fill, type);
     }
@@ -143,7 +145,7 @@ public sealed partial class Binding
                 else if (!ReferenceEquals(actual, BoundType.Never))
                 {
                     var failure = default(ComparisonFailure);
-                    var common = element is null ? actual : this.PlaceCommonType(element, actual, literal, out failure);
+                    var common = element is null ? actual : this.PlaceCommonType(element, actual, this.ChildOf(PlaceAt(literal), 1), out failure);
                     if (common is null)
                     {
                         this.FailMismatch(literal.Elements[i], literal.Elements[i], actual, element!, failure);
@@ -176,10 +178,10 @@ public sealed partial class Binding
 
         if (expected.Kind == BoundTypeKind.FixedArray && (expected.LengthExpression is not null || (expected.Length >= 0 && expected.Length != literal.Elements.Count)))
         {
-            return this.Fail(literal, BindingFailure.TypeMismatch);
+            return this.Record(literal, BindingRequirement.TypeMismatch, GuessedPart(literal, expected.Length) is { } guess ? [this.Cause(guess)] : []);
         }
 
-        return Complete(literal, complete ? this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length) : null);
+        return complete ? Complete(literal, this.EndPlace(literal, this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length))!) : this.CompleteUntyped(literal);
     }
 
     private void InferArrayAnnotation(Koto syntax, Koto initializer, BindingScope scope)
@@ -322,14 +324,15 @@ public sealed partial class Binding
 
         // SPEC 23.1.2: an element that fails at the formed Type leaves the literal no Type, as a Dictionary literal's part and a
         // contextual literal's element do (BindDictionaryLiteral, BindContextualArrayLiteral).
-        return Complete(literal, complete ? type : null);
+        return complete ? Complete(literal, this.EndPlace(literal, type)!) : this.CompleteUntyped(literal);
     }
 
     // SPEC 4.3.1 Places, 14.9.2 steps 2-3, 23.1.2 (R7-I2 e1): a collecting literal's root, an array or Dictionary literal no expected Type
     // and no decider reaches. Its parts are reached with the literal as their decider (collectingElements: its whole literals, unfitted
     // literals, joins and nested calls wait for it, DecidedLater), then its places form its Type (FormRoot), its waiting nested calls,
     // then its anonymous functions, taking their own Types where they form nothing (TakeOwnTypes), as at a join's root. Returns the
-    // formed Type, at which its caller binds each part (RequireAtPosition). A conflict among its places' typed parts or shapes, among
+    // formed Type over the waiting parts too, each bound at its place as a join's waited source is (PlaceWaited), at which its caller fits
+    // each part (RequireAtPosition). A conflict among its places' typed parts or shapes, among
     // their literal defaults or of a standing Type is the literal's own record (FailJoin), else a failed part is its cause
     // (CompleteDependent); either way its waiting parts are bound as a failed join's are (BindWithoutType), and null is
     // returned.
@@ -347,19 +350,36 @@ public sealed partial class Binding
         var own = this.ownTypeParts.Count;
         var kind = ComparisonFailureKind.None;
         Koto? cause = null;
-        var type = this.FormRoot(literal, ref kind, ref cause);
+        var type = this.FormRoot(PlaceAt(literal), literal, null, ref kind, ref cause);
         if (this.TakeOwnTypes(own))
         {
-            type = this.FormRoot(literal, ref kind, ref cause);
+            type = this.FormRoot(PlaceAt(literal), literal, null, ref kind, ref cause);
         }
 
         this.CloseOwnTypes(own);
         if (kind == ComparisonFailureKind.None && cause is null)
         {
-            // Transitional, R7-E5 (FailUnselected's reason): a part with no own Type (an empty literal or `null`, SPEC 4.3.1, 10.5.1:
-            // `[([], 1)]`) may leave a place formed by nothing; the parts stay unbound and the miss keeps the slot's Fail, a Record would
-            // publish a dependent miss beside it.
-            return type ?? this.Fail(literal, BindingFailure.MissingType, true);
+            // SPEC 4.3.1, 10.5.1, 23.1.2: a part with no own Type (an empty literal or `null`, `[([], 1)]`) may leave a place formed by
+            // nothing: the miss names the first such part, and rests on the record that part gets.
+            if (type is null)
+            {
+                Koto? untyped = null;
+                for (var i = 0; i < count && untyped is null; i++)
+                {
+                    untyped = LiteralPart(literal, i, out _) is var part && HirTables.TypeOf(part) is null ? part : null;
+                }
+
+                return this.RecordPending(literal, BindingRequirement.MissingType, this.FailedInput(untyped) is { } input ? [input] : []);
+            }
+
+            Span<BoundType> places = [type.Components[0], type.Components[type.Components.Count - 1]]; // An Array's one place, a Dictionary's two.
+            for (var i = 0; i < count; i++)
+            {
+                var part = LiteralPart(literal, i, out var place);
+                places[place] = (this.WaitsUnbound(part, out _) ? this.PlaceWaited(part, type.Components[place * (type.Components.Count - 1)], places[place], this.ChildOf(PlaceAt(literal), place + 1), out _) : null) ?? places[place];
+            }
+
+            return this.types.Rebuild(type, places[..type.Components.Count], type.Origin, (BoundOrigin[])type.OriginArguments);
         }
 
         var failure = kind != ComparisonFailureKind.None ? literal : cause!;
@@ -371,23 +391,30 @@ public sealed partial class Binding
         return kind != ComparisonFailureKind.None ? this.FailJoin(literal, kind) : this.CompleteDependent(literal, cause!);
     }
 
-    // SPEC 4.3.1 Places, 14.9.2 step 2 (DECISIONS BU-43): a collecting literal's root formation: the joins its parts hold are judged first
-    // (JudgeHeld, post-order, as a join's root's JudgeNested), then the literal's places form its Type (FormPlaces over the literal).
+    // SPEC 4.3.1 Places, 14.9.2 step 2, 13.4 (DECISIONS BU-43): the root formation of `site`: a collecting literal over itself (`first`), or
+    // an operation over its two operands, as two sources of a selection: the joins they hold are judged first
+    // (JudgeHeld, post-order, as a join's root's JudgeNested), then their places form the Type (FormPlaces).
     // `kind` is its own conflict's (its typed parts' or shapes', Shape for a conflict among literal defaults or of a standing Type,
     // which no outer constraint changes at a root), `cause` its first failed part; the Type is null with either.
-    private BoundType? FormRoot(Koto literal, ref ComparisonFailureKind kind, ref Koto? cause)
+    private BoundType? FormRoot(PlaceSite site, Koto first, Koto? second, ref ComparisonFailureKind kind, ref Koto? cause)
     {
-        for (int i = 0, count = LiteralPartCount(literal); i < count; i++)
+        this.JudgeHeld(first);
+        if (second is not null)
         {
-            this.JudgeHeld(LiteralPart(literal, i, out _));
+            this.JudgeHeld(second);
         }
 
         var start = this.positionParts.Count;
-        this.positionParts.Add(literal);
+        this.AddResultPart(first);
+        if (second is not null)
+        {
+            this.AddResultPart(second);
+        }
+
         var conflict = PartsConflict.None;
         kind = ComparisonFailureKind.None;
         cause = null;
-        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(literal), literal, ref conflict, ref kind, ref cause);
+        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(site.Site.Node!), site, ref conflict, ref kind, ref cause);
         this.ClosePosition(start);
         if ((conflict & (PartsConflict.Defaults | PartsConflict.Standing)) != 0)
         {

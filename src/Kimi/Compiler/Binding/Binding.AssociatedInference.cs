@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -24,7 +25,6 @@ public sealed partial class Binding
     // first filled: InvalidateAssociatedEvidence's order, and the lists ResetAssociatedInference empties.
     private readonly List<BoundConformancePath> inferenceSources = new();
     private readonly Queue<BoundConformancePath> inferenceInvalidation = new();
-    private AssociatedInference? collectingAssociated;
     private bool associatedInferenceReady;
 
     // The published fact "the pass's inferred bindings are stored" (PrepareAssociatedInference's, after its requests and its paths'
@@ -145,7 +145,6 @@ public sealed partial class Binding
     {
         this.associatedInferenceReady = false;
         this.inferredBindingsStored = false;
-        this.collectingAssociated = null;
         this.completeTypeIdentities.Clear();
         this.inferenceInvalidation.Clear();
         foreach (var source in this.inferenceSources)
@@ -162,7 +161,6 @@ public sealed partial class Binding
             batch.Published = false;
             batch.Active = false;
             batch.Paths.Clear();
-            batch.Normalized.Clear();
             batch.Holes.Clear();
             batch.Pairs.Clear();
             batch.ProblemTypes.Clear();
@@ -180,7 +178,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.3, 15.4.4, 23.1.2: the explicit specification of an associated identity in the conformance's declaration or its
     // conditional block that fixes its Type, or that did not bind. An identity so specified is never an inference hole, a missing
-    // binding rests on the clause, or on its specified Type when that fails instead (SettleSpecificationLinks), and a binding on an
+    // binding rests on the clause, or on its specified Type when that fails instead (RestOnSpecification names both), and a binding on an
     // inline cycle is reported there (SPEC 6.2, DECISIONS BU-128).
     private IsKoto? SpecificationPart(BoundConformancePath path, BoundRequirement identity)
     {
@@ -218,24 +216,10 @@ public sealed partial class Binding
         IsKoto? Failed(Koto item)
             => item is IsKoto { IsAssociatedConstraint: true } clause && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } named &&
                 this.AssociatedBindingOf(root, named) is { } binding && ReferenceEquals(binding, this.AssociatedBindingOf(root, identity)) &&
-                (clause.BindingFailure != BindingFailure.None || HirTables.State(clause) != BindingState.Resolved ||
+                (this.RecordedFailure(clause) != BindingRequirement.None || HirTables.State(clause) != BindingState.Resolved ||
                     HirTables.Constraint(clause) is null or { Kind: ConstraintKind.Error or ConstraintKind.Unresolved } ||
                     AssociatedIdentityType(HirTables.Constraint(clause)) is not null)
                 ? clause : null;
-    }
-
-    // SPEC 23.1.2: a conformance resting on a specification is derived from what has failed by publication: the clause, or its
-    // specified Type when only that failed or did not resolve, such as a formation proven at the Definition deadline or an unknown name
-    // (PLAN G1405); IsDerived reads whether that part's record, or the record it rests on, is reported.
-    private void SettleSpecificationLinks()
-    {
-        for (var i = 0; this.specificationLinks is { } links && i < links.Count; i++)
-        {
-            if (this.FirstRest(links[i]) is IsKoto { BindingFailure: BindingFailure.None } clause && HirTables.State(clause) != BindingState.Invalid && clause.Right is { } specified && HirTables.State(specified) != BindingState.Resolved)
-            {
-                this.Rest(links[i], RestRole.Part, specified);
-            }
-        }
     }
 
     // SPEC 8.5.5 Extraction (PLAN G1001): the one walk of an implementation's result, `actual` its normal form paired with the requirement's
@@ -266,6 +250,8 @@ public sealed partial class Binding
         {
             if (this.PendingAssociatedType(actual))
             {
+                this.inferenceReads.Add(new(this.inferenceBindingIndex[this.AssociatedBindingOf(path.RootPath, identity)!], this.PendingPart(actual), source, batch.ValueReads));
+                batch.ValueReads = this.inferenceReads.Count - 1;
                 this.RecordInferenceProblem(path, required, InferenceProblem.Dependency, source);
                 return;
             }
@@ -423,8 +409,8 @@ public sealed partial class Binding
     private BoundRequirement? InferenceHoleOf(BoundConformancePath path, BoundType type)
         => this.OwnIdentityOf(path, type) is { } identity && this.InferenceHole(path, identity) ? identity : null;
 
-    // SPEC 8.5.1 Qualification: the identity of `path` that `type` projects from the conforming Type itself, or none (InferenceHoleOf's
-    // and TypeHole's one lookup).
+    // SPEC 8.5.1 Qualification: the identity of `path` that `type` projects from the conforming Type itself, or none (InferenceHoleOf's,
+    // TypeHole's and PublishConformanceConditions' one lookup).
     private BoundRequirement? OwnIdentityOf(BoundConformancePath path, BoundType type)
         => type.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(type.Components[0].Symbol, path.Type)
             ? this.AssociatedInPath(path.RootPath, type.Components[0], type.Symbol!, type.Components.Count == 2 ? type.Components[1] : null, path.Scope, path.Use)
@@ -473,14 +459,29 @@ public sealed partial class Binding
         return true;
     }
 
+    // The first projection on a nominal declaration that leaves `type` without a complete Type (PendingAssociatedType).
+    private BoundType PendingPart(BoundType type)
+    {
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (this.PendingAssociatedType(type.Components[i]))
+            {
+                return this.PendingPart(type.Components[i]);
+            }
+        }
+
+        return type;
+    }
+
     private void RecordInferenceProblem(BoundConformancePath path, BoundType required, InferenceProblem problem, FunctionKoto source, Koto? detail = null)
     {
-        if (!this.collectingAssociated!.Records)
+        var run = this.inferenceOpen.Run!;
+        if (!run.Records)
         {
             return; // R7-C4: only the root's frozen run records (a held run's problems are its hold's).
         }
 
-        this.collectingAssociated.ProblemTypes.Clear();
+        run.ProblemTypes.Clear();
         this.RecordInferenceProblemCore(path, required, problem, source, detail);
     }
 
@@ -504,7 +505,7 @@ public sealed partial class Binding
 
     private void RecordInferenceProblemCore(BoundConformancePath path, BoundType required, InferenceProblem problem, FunctionKoto source, Koto? detail)
     {
-        if (!this.collectingAssociated!.ProblemTypes.Add(required))
+        if (!this.inferenceOpen.Run!.ProblemTypes.Add(required))
         {
             return;
         }
@@ -527,6 +528,121 @@ public sealed partial class Binding
         {
             this.RecordInferenceProblemCore(path, component, problem, source, detail);
         }
+    }
+
+    // SPEC 8.5.5, 23.3: for each binding of the definition that has no Type since its sources are excluded, the values on the way from it
+    // (ReadsBack over its sources in `run`, the root's frozen run) and the source the way begins with.
+    private void RecordProblemReads(AssociatedInference batch, AssociatedInference run)
+    {
+        for (var i = batch.FirstEntry; i < batch.EntryEnd; i++)
+        {
+            var binding = this.inferenceBindings[i].Binding;
+            if (binding.Problem == InferenceProblem.Dependency && this.inferenceValues[(binding, this.inferenceEmptyHold)].State == HeldState.Missing)
+            {
+                var failing = this.inferenceBindingIndex[binding];
+                this.problemStates.Clear();
+                this.ReadsBack(run.ValueReads, failing, run.Hold, failing, binding.ProblemReads ??= new());
+                binding.ProblemSource = binding.ProblemReads[0].Source;
+            }
+        }
+    }
+
+    // Whether a value with no Type that a source of the hole reads (`reads`, `hole`: a run's or a state's) leads back to a value of
+    // the definition of `failing`, the hole the way begins at (its hold index), by way of the values of other definitions, each through the
+    // held state it was read from (HeldAnswer.Reads): those states were evaluated under the same holds, so nothing is inferred here and each
+    // state is asked once. Appends that way to `way`, each value with its role (InferenceFacts); where no source leads back, the first
+    // one's, by declaration, as far as its values have reads of their own.
+    private bool ReadsBack(int reads, int hole, int hold, int failing, List<(BoundType Read, FunctionKoto Source, AssociatedBinding? Binding, byte Role)> way)
+    {
+        var start = way.Count;
+        var first = this.NextRead(reads, hole, -1);
+        for (var next = first; next >= 0; next = this.NextRead(reads, hole, next))
+        {
+            var read = this.inferenceReads[next];
+            var binding = this.BindingRead(read.Value);
+            var index = binding is not null && this.inferenceBindingIndex.TryGetValue(binding, out var entry) ? entry : -1; // -1: another request's
+            var held = index >= 0 && this.HoldContains(hold, index);
+            var back = held && ReferenceEquals(this.inferenceBindings[index].Batch, this.inferenceBindings[failing].Batch);
+            var from = way.Count;
+            if (back || !held)
+            {
+                // A held value of another definition, a cycle of theirs, is on the way already.
+                way.Add((read.Value, read.Source, binding, (byte)(!back ? 4 : index == failing ? 6 : 5)));
+            }
+
+            if (index >= 0 && !held)
+            {
+                var met = this.HoldMeet(hold, index);
+                back = this.problemStates.Add((binding!, met)) && this.inferenceValues.TryGetValue((binding!, met), out var answer) &&
+                    this.ReadsBack(answer.Reads, index, this.HoldWith(met, index, this.inferenceBindings[index].Batch), failing, way);
+            }
+
+            if (back)
+            {
+                way.RemoveRange(start, from - start);
+                return true;
+            }
+
+            if (next != first)
+            {
+                way.RemoveRange(from, way.Count - from);
+            }
+        }
+
+        return false;
+    }
+
+    // The hole's read after `last` in the list `reads` (-1: the first; -1: no more), by its source's declaration, then in the order read:
+    // never by the order of the Contract's requirements, in which a run collects.
+    private int NextRead(int reads, int hole, int last)
+    {
+        var next = -1;
+        for (var r = reads; r >= 0; r = this.inferenceReads[r].Next)
+        {
+            if (this.inferenceReads[r].Hole == hole && (last < 0 || Follows(r, last)) && (next < 0 || Follows(next, r)))
+            {
+                next = r;
+            }
+        }
+
+        return next;
+
+        bool Follows(int x, int y)
+            => SourceRef.Order(SourceRef.Of(this.inferenceReads[x].Source), SourceRef.Of(this.inferenceReads[y].Source)) is not 0 and var order ? order > 0 : x > y;
+    }
+
+    // The binding that a projection on a nominal Type names (OwnIdentityOf), an inherited path's through its sources (BindingSources), the
+    // open request's where it has one; null where no conformance gives one.
+    private AssociatedBinding? BindingRead(BoundType projection)
+    {
+        if (this.ConformancesOf(projection.Components[0].Symbol!) is not { } conformances)
+        {
+            return null;
+        }
+
+        AssociatedBinding? named = null;
+        var start = this.bindingSources.Count;
+        foreach (var conformance in conformances)
+        {
+            foreach (var path in this.impls.PathsOf(conformance))
+            {
+                if (this.OwnIdentityOf(path, projection) is { } identity)
+                {
+                    this.BindingSources(path, identity);
+                }
+            }
+        }
+
+        for (var s = start; s < this.bindingSources.Count; s++)
+        {
+            if (this.AssociatedBindingOf(this.bindingSources[s].Path.RootPath, this.bindingSources[s].Key) is { } binding && (named is null || this.inferenceBindingIndex.ContainsKey(binding)))
+            {
+                named = binding;
+            }
+        }
+
+        this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
+        return named;
     }
 
     private void InvalidateAssociatedEvidence()
@@ -570,8 +686,11 @@ public sealed partial class Binding
 
     // SPEC 8.6.4: an inference hole's problem: its reason (Reason, an InferenceProblem row), the associated Type's declaration (Related,
     // role 0) with the identity's Contract instance (Instance), the declaration result it read (role 1), the undetermined input or the
-    // binder outside the conformance scope (role 2) and another declaration result (role 3). The list is kept, and starts empty for each
-    // hole, so a warm pass allocates none and no earlier hole's facts stay in front.
+    // binder outside the conformance scope (role 2) and another declaration result (role 3); then each value on the way from an
+    // excluded source (ProblemReads), as its projection (Instance) at the declaration result that reads the next one, the last at its own,
+    // else at the associated Type: a value of another definition (role 4), the current definition's value reached (role 5) or the hole
+    // itself (role 6). The list is kept, and starts empty for each hole, so a warm pass allocates none and no earlier hole's facts stay in
+    // front.
     private ReadOnlySpan<ProblemFact> InferenceFacts(BoundRequirement identity, AssociatedBinding binding)
     {
         var facts = this.inferenceFacts;
@@ -596,10 +715,20 @@ public sealed partial class Binding
             facts.Add(new(ProblemFactKind.Related, this.FactSite(first.ReturnType ?? first), 3));
         }
 
+        for (var i = 0; binding.Problem == InferenceProblem.Dependency && i < binding.ProblemReads!.Count; i++)
+        {
+            var (read, _, value, role) = binding.ProblemReads[i];
+            var result = i + 1 < binding.ProblemReads.Count ? binding.ProblemReads[i + 1].Source : value?.InferenceSource ?? value?.ProblemSource;
+            var place = this.FactSite(result?.ReturnType ?? result ?? read.Symbol!.Declaration);
+            facts.Add(new(ProblemFactKind.Related, place, role));
+            facts.Add(new(ProblemFactKind.Instance, place, this.report.Keep(read)));
+        }
+
         return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(facts);
     }
 
-    // An inference hole's record from its facts: the associated Type's identity and the reason as evidence, its related locations by role.
+    // An inference hole's record from its facts: the associated Type's identity and the reason as evidence, its related locations by role
+    // (an excluded source's reason names the last value on the way: the definition's own, or one the way does not lead on from).
     private void ReportAssociatedInference(Koto use, Kimi.Diagnostics.DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
@@ -609,7 +738,12 @@ public sealed partial class Binding
             InferenceProblem.Input => "the implementation input key depends on an undetermined associated Type",
             InferenceProblem.Shape => "the declared results have no permitted structural correspondence",
             InferenceProblem.Scope => "the declared result contains a Type, length or Origin binder outside the conformance scope",
-            InferenceProblem.Dependency => "the declared result depends on an undetermined associated Type in this inference unit or a Type-value cycle",
+            InferenceProblem.Dependency => facts[^2].Value switch
+            {
+                6 => "the declared result depends on the value it would determine",
+                5 => $"the declared result depends on {ValueText(facts, facts.Length - 1)}, a value inferred for the same definition",
+                _ => $"the declared result depends on {ValueText(facts, facts.Length - 1)}, which has no Type here",
+            },
             InferenceProblem.Conflict => "declaration results supply conflicting complete Types",
             _ => "no eligible declaration result determines this associated Type",
         };
@@ -635,11 +769,14 @@ public sealed partial class Binding
             {
                 1 => ("result", at, "declared result of " + DeclaringFunction(at).Name),
                 2 => (kind == InferenceProblem.Input ? "input" : "binder", at, kind == InferenceProblem.Input ? "undetermined input Type" : "binder outside the conformance scope"),
-                _ => ("result", at, "other declaration result"),
+                3 => ("result", at, "other declaration result"),
+                _ => ("value", at, ValueText(facts, f + 1)),
             };
         }
 
         use.ReportIn(store, problem.Requirement, problem.Code, evidence: [name, reason], related: related, condition: problem.Condition);
+
+        string ValueText(ReadOnlySpan<ProblemFact> facts, int instance) => DiagnosticTypeName(this.report.Value(facts[instance]));
     }
 
     // The pass's identification of a requirement in a path, kept on the path (BoundConformancePath.RequirementMatches) until the pass
@@ -650,7 +787,7 @@ public sealed partial class Binding
     private RequirementMatch IdentifyRequirement(BoundConformancePath path, BoundRequirement identity)
     {
         var identified = path.RequirementMatches ??= new();
-        if (MatchIndex(identified, identity) is var known and >= 0 && identified[known].Match.State != RequirementMatchState.Pending)
+        if (MatchIndex(identified, identity) is var known and >= 0 && identified[known].Match.State is not (RequirementMatchState.Pending or RequirementMatchState.Failed))
         {
             return identified[known].Match;
         }
@@ -662,6 +799,7 @@ public sealed partial class Binding
         var matches = 0;
         var pending = selection.Pending;
         var unknown = false;
+        var failed = false;
         for (var candidate = selection.Member; candidate is not null; candidate = candidate.Next)
         {
             if (candidate.Declaration is not FunctionKoto implementation || !this.Accessible(candidate, path.Scope, receiverType: self))
@@ -671,13 +809,9 @@ public sealed partial class Binding
 
             this.BindHeader(candidate);
             var match = this.MatchesRequirement(requirement, implementation, self, path, selection, out var held);
-            if (match == ConstraintProof.Unknown && IncompleteSignature(implementation) is { } incomplete)
-            {
-                this.Consulted(incomplete); // SPEC 23.1.2: a pending match read the implementation's incomplete signature (IsDerived).
-            }
-
             pending |= match == ConstraintProof.Unknown && !held;
             unknown |= held;
+            failed |= match == ConstraintProof.Error;
             if (match == ConstraintProof.Proven)
             {
                 matches++;
@@ -686,7 +820,7 @@ public sealed partial class Binding
         }
 
         var state = selection.Ambiguous || matches > 1 ? RequirementMatchState.Ambiguous : pending ? RequirementMatchState.Pending
-            : unknown ? RequirementMatchState.Unknown : selected is null ? RequirementMatchState.Missing : RequirementMatchState.Unique;
+            : unknown ? RequirementMatchState.Unknown : failed ? RequirementMatchState.Failed : selected is null ? RequirementMatchState.Missing : RequirementMatchState.Unique;
         var result = new RequirementMatch(state, selected, selection);
         if (this.inferenceRequest >= 0 || state == RequirementMatchState.Unknown)
         {
@@ -718,9 +852,10 @@ public sealed partial class Binding
         }
     }
 
-    // An identification's state, by precedence Ambiguous > Pending > Unknown > Missing or Unique: Pending where a candidate's key is not
-    // decided yet (8.5.5: an associated Type not inferred yet), Unknown where it reads a held part (SPEC 8.6.3, 8.3.3 Finality; R7-C2e2
-    // e2-5b): no evidence, never kept, no inference problem, read as Pending by the conformance's check.
+    // An identification's state, by precedence Ambiguous > Pending > Unknown > Failed > Missing or Unique: Pending where a candidate's key is
+    // not decided yet (8.5.5: an associated Type not inferred yet), Unknown where it reads a held part (SPEC 8.6.3, 8.3.3 Finality; R7-C2e2
+    // e2-5b): no evidence, never kept, no inference problem, read as Pending by the conformance's check. Failed where a candidate's key names
+    // a failed input (SPEC 23.1.2): the check's Error, whose cause each reader's own identification joins, so it is made again as Pending is.
     internal enum RequirementMatchState : byte
     {
         Unique,
@@ -728,6 +863,7 @@ public sealed partial class Binding
         Ambiguous,
         Pending,
         Unknown,
+        Failed,
     }
 
     internal enum InferenceProblem : byte
@@ -735,6 +871,9 @@ public sealed partial class Binding
         None,
         Shape,
         Input,
+
+        // SPEC 8.5.5: a source's result reads a value that has no Type with the definition's values held: an excluded one, one that reads
+        // the hole itself (a cycle), or one its own definition leaves undetermined (AssociatedBinding.ProblemReads).
         Dependency,
         Scope,
         Conflict,
@@ -760,6 +899,10 @@ public sealed partial class Binding
     internal readonly record struct WrittenRead(Koto Member, InferenceNode Read, BindingSymbol? Associated, bool Dependent);
 
     internal readonly record struct RequirementMatch(RequirementMatchState State, BindingSymbol? Member, MemberSelection Selection);
+
+    // A value with no Type that a source of a hole reads at one extraction position (ExtractAssociatedEvidence): the hole's hold index, the
+    // value's projection, the source and the run's read before it (-1: none).
+    internal readonly record struct InferenceRead(int Hole, BoundType Value, FunctionKoto Source, int Next);
 
     // An inference source, one extraction position (ExtractAssociatedEvidence): the hole's normal part (Type) of Source's result, what Source
     // wrote at the position the evidence reads it from (Written: at the hole, or the written part of another shape the hole lies in) and
@@ -801,7 +944,7 @@ public sealed partial class Binding
         internal bool TryGetValue(BindingSymbol type, [NotNullWhen(true)] out AssociatedInference? batch)
             => (batch = Own(type.Declaration.SyntaxOwner is { } table ? HirTables.In(table).Families.AssociatedInference.Get(type.Declaration.SyntaxId) : null, type)) is not null;
 
-        // A declaration's row is its Type symbol's, the one a path names (a container's BoundSymbol): any other symbol of the declaration
+        // A declaration's row is its Type symbol's, the one a path names (a container's symbol row): any other symbol of the declaration
         // reaching it is a broken contract (DECISIONS BU-220's symbol rule).
         private static AssociatedInference? Own(AssociatedInference? batch, BindingSymbol type)
             => batch is null || ReferenceEquals(batch.Type, type) ? batch
@@ -848,8 +991,6 @@ public sealed partial class Binding
 
         internal Dictionary<BindingSymbol, List<AssociatedEvidence>> Evidence { get; } = new(ReferenceEqualityComparer.Instance);
 
-        internal Dictionary<(BoundType Type, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract, int Hold), (BoundType Image, uint Query)> Normalized { get; } = new();
-
         internal Dictionary<(BoundConformancePath Path, BoundType Type), bool> Holes { get; } = new();
 
         // The walk's visited positions (ExtractAssociatedEvidence): what each record keeps but the hole's normal part, the anchor included.
@@ -884,6 +1025,9 @@ public sealed partial class Binding
 
         internal AssociatedInference? Frozen { get; set; }
 
+        // The run's last read of a value with no Type under its hold, the head of its list (Binding's inferenceReads), or -1.
+        internal int ValueReads { get; set; } = -1;
+
         internal Dictionary<AssociatedBinding, List<(AssociatedEvidence Source, BoundType Type)>> Usable { get; } = new(ReferenceEqualityComparer.Instance);
 
         internal List<AssociatedInference> RunPool { get; } = new();
@@ -900,12 +1044,12 @@ public sealed partial class Binding
             }
 
             var run = this.RunPool[this.RunsRented++];
-            run.Normalized.Clear();
             run.Holes.Clear();
             run.Pairs.Clear();
             run.ProblemTypes.Clear();
             run.Source = null;
             run.Requirement = null;
+            run.ValueReads = -1;
             run.Component = this.Component;
             foreach (var evidence in run.Evidence.Values)
             {

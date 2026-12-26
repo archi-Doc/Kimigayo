@@ -131,12 +131,16 @@ public sealed partial class MirBorrowsTest
     // whose value names x.s as the relation itself would (the fx rows). Valid: another capture names it in every case, the relation is
     // required in the slot's cases alone, a declared Type's slot is in every case (nom-v; in a captured Closure's signature, the nom0 and
     // nomp rows), and a region reached in turn is read in the cases that reach it, at a meet's operand too (the long rows, im3-meet-v;
-    // im3-meet-i has one record, hy.s's: z.s, which x.s's value names where t is owner alone, is read in turn).
+    // im3-meet-i has one record, hy.s's: z.s, which x.s's value names where t is owner alone, is read in turn). A `let` region with a candidate
+    // is that candidate in every body (the owner's O-948 (3); PLAN G2514 B3, R7-M500), whatever a later layer names: own-let-v is valid, and
+    // own-later-i keeps its record at the later layer that asks more of it (own-later-v, with the premise); the CaseSlot rows (`var`) are not.
     [Theory]
     [InlineData("q15-abs-i", CaseD + CaseF + CaseSlot + "    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during p => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@8")]
     [InlineData("own-bor-i", CaseD + CaseF + CaseSlot + "    let d = func [b@ref] (w: ref/i32 during x.s) -> ref/i32 during p => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@8")]
     [InlineData("own-omit-i", CaseD + CaseF + CaseSlot + "    let d = func (w: ref/i32 during x.s) -> ref/i32 during p\n        let k = b@ref\n        return w\n" + CaseEnd, "UnprovenOriginRelation_Kd@10")]
-    [InlineData("own-let-i", CaseD + CaseF + "    let c: D{x} = D.init(v: p)\n    let b: Option<s/i32 during x.s> = .None\n    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during p => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@8")]
+    [InlineData("own-let-v", CaseD + CaseF + "    let c: D{x} = D.init(v: p)\n    let b: Option<s/i32 during x.s> = .None\n    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during p => w\n" + CaseEnd, "")] // PLAN G2514 B3: V by the owner's O-948 (3) (R7-M500): x.s is c's `let` region, its candidate p in every body
+    [InlineData("own-later-i", CaseD + "func f<s/T>(p: ref/i32, q: ref/i32) -> i32\n    s is owner or ref\n    let c: D{x} = D.init(v: p)\n    let e: Option<s/(ref/i32 during q) during x.s> = .None\n    let b: Option<s/i32 during x.s> = .None\n    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during p => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@7")] // the Middle's twin (12:34): e's layer asks q to outlive x.s, which is p: unproven at e; in d x.s is p
+    [InlineData("own-later-v", CaseD + "func f<s/T>(p: ref/i32, q: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives p\n    let c: D{x} = D.init(v: p)\n    let e: Option<s/(ref/i32 during q) during x.s> = .None\n    let b: Option<s/i32 during x.s> = .None\n    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during p => w\n" + CaseEnd, "")] // its valid twin: q outlives p
     [InlineData("own-short-i", CaseD + CaseF + CaseSlot + "    let d = func [b@move] (w: ref/i32 during p) -> ref/i32 during x.s => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@8")]
     [InlineData("own-meet-i", CaseD + "func f<s/T>(p: ref/i32, q: ref/i32) -> i32\n    s is owner or ref\n    var c: D{x} = D.init(v: p)\n    var k: D{y} = D.init(v: q)\n    var b: Option<s/i32 during (x.s and y.s)> = .None\n    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during p => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@9")]
     [InlineData("own-none-i", CaseD + "func f<s/T>(p: ref/i32) -> i32\n    s is owner\n" + CaseSlot + "    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during p => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@8")]
@@ -209,12 +213,16 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.2.3, 15.6.5, 8.15.2 (PLAN G1951): an Owned proof in a Closure's body or header reads a carried region as its value in the
     // cases that carry it alone: required in every case, it is unproven (each accepted before; own-both-i and own-both2-i ask the same
     // Type at the slot too, in either order; fxo-i through a call's region of the body, whose value names x.s). Valid: carried in every
-    // case, a region reached in turn in one case too (lo2-owned-v), and through a call's region at the slot alone (the fxo-slot rows).
+    // case, a region reached in turn in one case too (lo2-owned-v), and through a call's region at the slot alone (the fxo-slot rows), and a
+    // `let` region with a candidate, `static` here, in every body (owned-let-v, hdr-v; the owner's O-948 (3), PLAN G2514 B3).
+    // RS-7f c2 (R-7, landing L3; the LR:1623 sweep, landing L6): a `let` region with a value per case, carried, is read in each case: pc-own-v
+    // (p and (p and a), both static) Owned from L3, ua-own-v, ua-nest-v and ua-meet-v (a `var` region its value names there) from L6;
+    // pc-own-i, pc-nest-i, pc-meet-i and ua-own-i keep their records. Twins `artifacts/units/rs-7/c2/l6w/rows/`, labels `l6w/witnesses.md`.
     [Theory]
     [InlineData("owned-i", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let k: Option<ref/i32 during x.s> = .None\n        return need(k@ref)\n" + CaseEnd, "UnprovenConstraint_Kd@13")]
-    [InlineData("owned-let-i", CaseD + CaseNeed + CaseStatic + "    let c: D{x} = D.init(v: p)\n    let b: Option<s/i32 during x.s> = .None\n    let d = func [b@move] () -> i32\n        let k: Option<ref/i32 during x.s> = .None\n        return need(k@ref)\n" + CaseEnd, "UnprovenConstraint_Kd@13")]
+    [InlineData("owned-let-v", CaseD + CaseNeed + CaseStatic + "    let c: D{x} = D.init(v: p)\n    let b: Option<s/i32 during x.s> = .None\n    let d = func [b@move] () -> i32\n        let k: Option<ref/i32 during x.s> = .None\n        return need(k@ref)\n" + CaseEnd, "")] // PLAN G2514 B3: V by the owner's O-948 (3) (R7-M500): x.s is c's `let` region, its candidate p in every body, `static`
     [InlineData("owned-arg2-i", CaseD + CaseNeed + CaseStatic + "    let o = func [] (p1: ref/i32 during static) -> i32\n        var c: D{x} = D.init(v: p1)\n        let d = func [] (a: Option<s/i32 during x.s>) -> i32 => 0\n        let e = func [d@move] () -> i32\n            let k: Option<ref/i32 during x.s> = .None\n            return need(k@ref)\n        return 0\n" + CaseEnd, "UnprovenConstraint_Kd@14")]
-    [InlineData("hdr-i", CaseD + CaseW + CaseStatic + "    let c: D{x} = D.init(v: p)\n    let b: Option<s/i32 during x.s> = .None\n    let d = func [b@move] (o: Option<W<ref/i32 during x.s>>) -> i32 => 0\n" + CaseEnd, "UnprovenConstraint_Kd@11")]
+    [InlineData("hdr-v", CaseD + CaseW + CaseStatic + "    let c: D{x} = D.init(v: p)\n    let b: Option<s/i32 during x.s> = .None\n    let d = func [b@move] (o: Option<W<ref/i32 during x.s>>) -> i32 => 0\n" + CaseEnd, "")] // PLAN G2514 B3: V by the owner's O-948 (3) (R7-M500): x.s is c's `let` region, its candidate p in every body, `static`
     [InlineData("own-both-i", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let n = need(b@ref)\n        let k: Option<ref/i32 during x.s> = .None\n        return need(k@ref)\n" + CaseEnd, "UnprovenConstraint_Kd@14")]
     [InlineData("own-both2-i", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let k: Option<ref/i32 during x.s> = .None\n        let n = need(k@ref)\n        return need(b@ref)\n" + CaseEnd, "UnprovenConstraint_Kd@13")]
     [InlineData("fxo-i", CaseD + CaseCall + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] (w: ref/i32 during x.s) -> i32\n        let t = g4(.Some(w))\n        let k: Option<ref/i32 during t> = .None\n        return need(k@ref)\n" + CaseEnd, "UnprovenConstraint_Kd@16")]
@@ -223,6 +231,14 @@ public sealed partial class MirBorrowsTest
     [InlineData("lo2-owned-v", CaseC + CaseNeed + "func f<t/U>(hy: C) -> i32\n    t is owner or ref\n    origin hy.s outlives static\n    var cy: C{y} = hy@move\n    var b: Option<C{x}> = .None\n        origin x.s outlives y.s\n" + CaseAbove + "    let d = func [b@move] () -> i32\n        let k: Option<ref/i32 during x.s> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
     [InlineData("fxo-slot-v", CaseD + CaseCall + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] (w: ref/i32 during x.s) -> i32\n        let t = g4(.Some(w))\n        let k: Option<s/i32 during t> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
     [InlineData("fxo2-slot-v", CaseD + CaseCall + CaseNeed + CaseStatic + "    let c: D{x} = D.init(v: p)\n    let b: Option<s/i32 during x.s> = .None\n    let d = func [b@move] (w: ref/i32 during x.s) -> i32\n        let t = g4(.Some(w))\n        let k: Option<s/i32 during t> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
+    [InlineData("pc-own-v", CaseD + CaseOwned + "func f<s/T>(wp: ref/i32 during p, wa: s/i32 during a) -> i32\n    s is owner or ref\n    origin p outlives static\n    origin a outlives static\n    let b: (Option<D{y}>, Option<ref/i32 during y.s>, Option<s/i32 during y.s>) = (.None, .Some(wp), .Some(wa))\n    let k: Option<ref/i32 during y.s> = .None\n    let h = func [k] () -> () => need(k)\n" + CaseEnd, "")] // l6w twin rs-7/c2/impl-delta/p/lr-own-v
+    [InlineData("pc-own-i", CaseD + CaseOwned + "func f<s/T>(wp: ref/i32 during p, wa: s/i32 during a) -> i32\n    s is owner or ref\n    origin p outlives static\n    let b: (Option<D{y}>, Option<ref/i32 during y.s>, Option<s/i32 during y.s>) = (.None, .Some(wp), .Some(wa))\n    let k: Option<ref/i32 during y.s> = .None\n    let h = func [k] () -> () => need(k)\n" + CaseEnd, "UnprovenConstraint_Kd@11")] // l6w twin rs-7/c2/impl-delta/p/lr-own-i
+    [InlineData("pc-nest-i", CaseD + CaseOwned + "func f<s/T>(wp: ref/i32 during p, wa: s/i32 during a) -> i32\n    s is owner or ref\n    origin p outlives static\n    let b: (Option<D{y}>, Option<ref/i32 during y.s>, Option<s/i32 during y.s>) = (.None, .Some(wp), .Some(wa))\n    let k: Option<ref/i32 during y.s> = .None\n    let h = func [k] () -> i32\n        let h2 = func [k] () -> () => need(k)\n        return 0\n" + CaseEnd, "UnprovenConstraint_Kd@12")] // l6w twin rs-7/c2/l6w/p/lw-nest-i
+    [InlineData("pc-meet-i", CaseD + CaseOwned + "func f<s/T>(wp: ref/i32 during p, wa: s/i32 during a, wq: ref/i32 during q) -> i32\n    s is owner or ref\n    origin p outlives static\n    origin q outlives static\n    let b: (Option<D{y}>, Option<ref/i32 during y.s>, Option<s/i32 during y.s>) = (.None, .Some(wp), .Some(wa))\n    let k: Option<ref/i32 during y.s> = .None\n    let h = func [k] (kq: Option<ref/i32 during q>) -> i32\n        let b2: (Option<D{z}>, Option<ref/i32 during z.s>, Option<ref/i32 during z.s>) = (.None, k, kq)\n        let k2: Option<ref/i32 during z.s> = .None\n        need(k2)\n        return 0\n" + CaseEnd, "UnprovenConstraint_Kd@15")] // l6w twin rs-7/c2/l6w/p/lw-meet-i
+    [InlineData("ua-own-v", CaseD + CaseOwned + "func f<s/T>(wp: ref/i32 during p, wa: s/i32 during a) -> i32\n    s is owner or ref\n    origin p outlives static\n    origin a outlives static\n    var v: D{u} = D.init(v: wp)\n    let nu: Option<ref/i32 during u.s> = .None\n    let b: (Option<D{y}>, Option<ref/i32 during y.s>, Option<s/i32 during y.s>) = (.None, nu, .Some(wa))\n    let k: Option<ref/i32 during y.s> = .None\n    let h = func [k] () -> () => need(k)\n" + CaseEnd, "")] // l6w twin rs-7/c2/l6w/p/lw-ua-v
+    [InlineData("ua-own-i", CaseD + CaseOwned + "func f<s/T>(wp: ref/i32 during p, wa: s/i32 during a) -> i32\n    s is owner or ref\n    origin p outlives static\n    var v: D{u} = D.init(v: wp)\n    let nu: Option<ref/i32 during u.s> = .None\n    let b: (Option<D{y}>, Option<ref/i32 during y.s>, Option<s/i32 during y.s>) = (.None, nu, .Some(wa))\n    let k: Option<ref/i32 during y.s> = .None\n    let h = func [k] () -> () => need(k)\n" + CaseEnd, "UnprovenConstraint_Kd@13")] // l6w twin rs-7/c2/l6w/p/lw-ua-i
+    [InlineData("ua-nest-v", CaseD + CaseOwned + "func f<s/T>(wp: ref/i32 during p, wa: s/i32 during a) -> i32\n    s is owner or ref\n    origin p outlives static\n    origin a outlives static\n    var v: D{u} = D.init(v: wp)\n    let nu: Option<ref/i32 during u.s> = .None\n    let b: (Option<D{y}>, Option<ref/i32 during y.s>, Option<s/i32 during y.s>) = (.None, nu, .Some(wa))\n    let k: Option<ref/i32 during y.s> = .None\n    let h = func [k] () -> i32\n        let h2 = func [k] () -> () => need(k)\n        return 0\n" + CaseEnd, "")] // l6w twin rs-7/c2/l6w/p/lw-ua-nest-v
+    [InlineData("ua-meet-v", CaseD + CaseOwned + "func f<s/T>(wp: ref/i32 during p, wa: s/i32 during a, wq: ref/i32 during q) -> i32\n    s is owner or ref\n    origin p outlives static\n    origin q outlives static\n    origin a outlives static\n    var v: D{u} = D.init(v: wp)\n    let nu: Option<ref/i32 during u.s> = .None\n    let b: (Option<D{y}>, Option<ref/i32 during y.s>, Option<s/i32 during y.s>) = (.None, nu, .Some(wa))\n    let k: Option<ref/i32 during y.s> = .None\n    let h = func [k] (kq: Option<ref/i32 during q>) -> i32\n        let b2: (Option<D{z}>, Option<ref/i32 during z.s>, Option<ref/i32 during z.s>) = (.None, k, kq)\n        let k2: Option<ref/i32 during z.s> = .None\n        need(k2)\n        return 0\n" + CaseEnd, "")] // l6w twin rs-7/c2/l6w/p/lw-ua-meet-v
     public void AnOwnedProofReadsACarriedRegionInTheCasesThatCarryIt(string form, string program, string record)
         => AssertCaseRecord(form, program, record);
 
@@ -277,6 +293,47 @@ public sealed partial class MirBorrowsTest
     [InlineData("lr-cf-v", CaseC + "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc f<s/T>(p: ref/i32, z: s/i32 during m, w: ref/i32) -> i32\n    s is owner or ref\n    origin p outlives w\n    origin w outlives m\n    let t = g5<s/i32>(.Some(p), z@move)\n    var h: Option<C{x}> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let k3: Option<ref/(ref/i32 during x.s) during t> = .None\n    let d = func [h@move] (zz: ref/i32 during x.s) -> ref/i32 during w => zz\n" + CaseEnd, "")]
     public void AChainEndIsComparedAtTheCaseItsRequestReadsItIn(string form, string program, string records)
         => AssertCaseRecord(form, program, records);
+
+    // SPEC 15.6.3, 15.6.4, 8.15.2 (PLAN G3008, DECISIONS Q34): a pair's value that a nested body takes by case is contained in each borrow through which
+    // it is reached; the pair's own Origin, its parent's, gets nothing from it. So the call's Loan goes with the taken value and ends with it: a Closure
+    // that keeps the value (kept-v) and a nested function whose result is used last before the next call (last-v) leave none, where the join of the
+    // receiver with the parent's Origin held it to the end of `f`; a result used after the next call keeps it (closure-i, nested-i).
+    [Theory]
+    [InlineData("kept-v", "    var h = func [v] () -> ()\n        let x = at(v)@follow\n        look(x@ref)\n    h()\n    h()\n", "")]
+    [InlineData("closure-i", "    var h = func [v] () => at(v)@follow\n    let a = h()\n    let b = h()\n    look(a@ref)\n    look(b@ref)\n", "ComparisonLoanConflict_Kd@7")]
+    [InlineData("last-v", "    func g(q: uniq/(s/T)) -> s/T during q => q@follow\n    let a = g(v)\n    look(a@ref)\n    let b = g(v)\n    look(b@ref)\n", "")]
+    [InlineData("nested-i", "    func g(q: uniq/(s/T)) -> s/T during q => q@follow\n    let a = g(v)\n    let b = g(v)\n    look(a@ref)\n    look(b@ref)\n", "ComparisonLoanConflict_Kd@7")]
+    public void AChildTakenByCaseGivesItsParentNothing(string form, string body, string records)
+        => AssertCaseRecord(form, "func at<E>(p: uniq/E) -> uniq/E during p => p\nfunc look<E>(x: ref/E) => ()\nfunc f<s/T>(v: uniq/(s/T)) -> ()\n    s is uniq\n" + body + "public func main() => ()\n", records);
+
+    // SPEC 8.2.3, 8.15, 15.6.4 (PLAN G3367): a pair's target has the parts that an identity premise gives it, more positions than an abstract
+    // one, others or none, and a borrow of it is one of the pair's storage in the owner case and of its referent in the uniq case: a write to it while the borrow
+    // is used later is refused, one after the last use is not. Each row was a fault of the check. The storage is a local, a Field's pair slot, a Tuple's
+    // element, a Closure's capture; the borrow is written, given by a call or behind a base's Field.
+    [Theory]
+    [InlineData("<s/T>(x: s/T, v: i32)", "T is i32\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q@follow")]
+    [InlineData("<s/T, U>(x: s/T, v: U)", "T is U\n    U is i32\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q@follow")]
+    [InlineData("<s/T, P>(x: s/T, v: i32)", "P is Has\n    P.Item is i32\n    T is P.Item\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q@follow")]
+    [InlineData("<s/T, t/U>(x: s/T, v: i32)", "t is owner or uniq\n    T is t/U\n    U is i32\n    var own = x@move\n    let q = own@follow@follow@ref", "own@follow@follow = v", "q@follow")]
+    [InlineData("<s/T>(x: s/T, v: ref/i32 during w)", "T is ref/i32 during w\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q@follow@follow")]
+    [InlineData("<s/T>(x: s/T, v: (ref/i32 during w, i32))", "T is (ref/i32 during w, i32)\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q.0@follow")]
+    [InlineData("<s/T>(x: s/T, v: Holder<ref/i32 during w>)", "T is Holder<ref/i32 during w>\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v@move", "q.item@follow")]
+    [InlineData("<s/T>(x: s/T, v: Leaf<ref/i32 during w>)", "T is Leaf<ref/i32 during w>\n    var own = x@move\n    let q = own@follow.item@ref", "own@follow = v@move", "q@follow@follow")]
+    [InlineData("<s/T>(x: s/T, v: [2 of i32])", "T is [2 of i32]\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q[0]")]
+    [InlineData("<s/T>(x: s/T, v: Array<i32>)", "T is Array<i32>\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v@move", "q[0]")]
+    [InlineData("<s/T>(x: s/T, v: ref/i32 during w)", "T is ref/i32 during w\n    var c = Cup.init(x@move)\n    let q = c.item@follow@ref", "c.item@follow = v", "q@follow@follow")]
+    [InlineData("<s/T>(x: s/T, v: ref/i32 during w)", "T is Holder<ref/i32 during w>\n    var own = x@move\n    let q = lend(own@follow.item@ref)", "own@follow.item = v", "q@follow@follow")]
+    [InlineData("<s/T>(x: s/T, v: Holder<ref/i32 during w>)", "T is Holder<ref/i32 during w>\n    var t = (x@move, 1)\n    let q = t.0@follow@ref", "t.0@follow = v@move", "q.item@follow")]
+    [InlineData("<s/T>(x: s/T, v: i32)", "T is i32\n    var own = x@move\n    let q = func [own@ref] () => own@follow@follow", "own@follow = v", "q()")]
+    public void ABorrowOfAPremisedTargetIsOneOfItsStorage(string signature, string body, string write, string use)
+    {
+        const string Declarations = "struct Holder<A>\n    public var item: A\n    public init(item: A) => self.item = item@move\nstruct Cup<s/T>\n    public var item: s/T\n    public init(item: s/T) => self.item = item@move\n" +
+            "open struct Root<A>\n    public var item: A\n    public init(item: A) => self.item = item@move\nstruct Leaf<A>: Root<A>\n    public init(item: A): base(item@move) => ()\n" +
+            "contract Has\n    associate Item\nfunc lend<A>(p: ref/A) -> ref/A => p\n";
+        var head = $"{Declarations}func f{signature} -> i32\n    s is owner or uniq\n    {body}\n";
+        Assert.Equal($"ComparisonLoanConflict_Kd {write}", Records($"{head}    {write}\n    return {use}\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records($"{head}    let z = {use}\n    {write}\n    return z\npublic func main() => ()\n"));
+    }
 
     // `records`: each `Code@line`, separated by a space; none for a valid program.
     private static void AssertCaseRecord(string form, string program, string records)

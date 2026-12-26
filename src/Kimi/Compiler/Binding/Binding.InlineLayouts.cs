@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -11,8 +12,7 @@ namespace Kimi.Compiler;
 // itself the same way is invalid at the binding, used or not (SPEC 6.2, the owner's O-70 (a); DECISIONS BU-128).
 // - Inputs: the prepared storage (AdtDef.Types, after PrepareStorage), the conformance paths, their completed bindings and an inherited
 //   path's source (InheritedBindingSource), ProjectionReading's outcome (a Type the scope identifies a projection with, else
-//   ProjectionSpecification's: a binding with its Subject, conformance path and identity), the premise proof of a node's scope, and
-//   Binding.IsRecursive (SPEC 8.3.3).
+//   ProjectionSpecification's: a binding with its Subject, conformance path and identity), and the premise proof of a node's scope.
 // - Outputs: AdtDef.InlineCycle and one InvalidInlineLayout_Kd at each such declaration, in storageDeclarations order, and one at each
 //   such binding: its specification (SpecificationPart, SPEC 8.5.1), else its conformance clause, an inherited path's at the heir's
 //   base clause after that clause's own checks (ReportInheritedInlineCycles, SPEC 8.6.2); and AssociatedBinding.InlineCycle on a
@@ -32,16 +32,15 @@ namespace Kimi.Compiler;
 //   dependencies are edges), a cyclic component re-walked until no summary grows: the result is the cycles of the least-fixpoint edge
 //   graph, whatever the declaration order. Termination: nodes are finite, a walk visits the written DAG, its substituted subterms and
 //   the projections it resolves to nodes, and a summary holds a node's parameters, pair applications and their formable projections
-//   through non-recursive Contracts, finitely many (AddInlinePart). Each walk is one query of layoutParts (DECISIONS BU-19), so it is
+//   through proven conformances, finitely many (AddInlinePart). Each walk is one query of layoutParts (DECISIONS BU-19), so it is
 //   linear in the distinct parts of its storage. A warm pass reuses its nodes and allocates nothing.
 // - Prohibitions: no instance walk of a declaration's storage, no instance-level fact for Layout (a conformance resting on its failed
-//   binding names no Type after the failed Binding), no limit, no read of TyCtxt.RecursiveContracts' post-Bind memo inside Bind.
+//   binding names no Type after the failed Binding), no limit.
 public sealed partial class Binding
 {
     private readonly Dictionary<InlineNode, InlineSummary> inlineSummaries = new();
     private readonly List<InlineSummary> inlineSummaryPool = new();
     private readonly List<InlineSummary> inlineComponents = new(); // Tarjan's stack: the nodes whose component is open.
-    private readonly Dictionary<BindingSymbol, bool> inlineRecursive = new(ReferenceEqualityComparer.Instance);
     private readonly TypeMemo<BoundType, bool> layoutParts = new(); // The composite parts one node's storage walk met.
     private int inlineIndex;
     private long inlineGrowth;
@@ -49,7 +48,6 @@ public sealed partial class Binding
     private void ValidateInlineLayouts()
     {
         this.inlineSummaries.Clear();
-        this.inlineRecursive.Clear();
         this.inlineIndex = 0;
         foreach (var container in this.storageDeclarations)
         {
@@ -91,7 +89,7 @@ public sealed partial class Binding
             if (this.Summary(new(HirTables.Symbol(container), null, default), null, this.scopes[container]).Cyclic)
             {
                 HirTables.Symbol(container)!.Adt!.InlineCycle = true;
-                this.Record(container, BindingFailure.InvalidInlineLayout, []);
+                this.Record(container, BindingRequirement.InvalidInlineLayout, []);
             }
         }
 
@@ -99,7 +97,7 @@ public sealed partial class Binding
         {
             if (this.inlineSummaryPool[i] is { Path: { InheritedBase: null } path, Cyclic: true } node)
             {
-                this.Fail(this.BindingSite(path, node.Identity), BindingFailure.InvalidInlineLayout);
+                this.Record(this.BindingSite(path, node.Identity), BindingRequirement.InvalidInlineLayout, []);
                 if (this.AssociatedBindingOf(path.RootPath, node.Identity) is { } binding)
                 {
                     binding.InlineCycle = true;
@@ -128,17 +126,16 @@ public sealed partial class Binding
     }
 
     // SPEC 6.2, 8.6.2 (PLAN G631): an inherited binding on an inline cycle is invalid at its conformance, whose site is the heir's base
-    // clause (Use), written after that clause's own checks (ValidateBaseDeclarations), so their independent records keep its one slot
-    // (DIAGNOSTICS rule 4); a clause that failed by itself keeps it, the heir's binding being read from that clause's instance (rule W).
+    // clause (Use), written after that clause's own checks (ValidateBaseDeclarations); a clause that failed by itself keeps its first
+    // failure, the heir's binding being read from that clause's instance (rule W).
     // The judge decided the node (Cyclic); only the write waits, until the judge writes inherited paths' records with the declared ones.
-    [Transitional("R7", Reason = "Writes after the base clause's own checks while a node keeps one failure (PLAN G262), until it records with the clause as its named cause (R7-E2: E2-3's form, after D-834).")]
     private void ReportInheritedInlineCycles()
     {
         for (var i = 0; i < this.inlineSummaries.Count; i++)
         {
             if (this.inlineSummaryPool[i] is { Path: { InheritedBase: not null } path, Cyclic: true } node)
             {
-                this.Fail(this.BindingSite(path, node.Identity), BindingFailure.InvalidInlineLayout);
+                this.RecordFirst(this.BindingSite(path, node.Identity), BindingRequirement.InvalidInlineLayout);
             }
         }
     }
@@ -393,11 +390,11 @@ public sealed partial class Binding
     }
 
     // A summary part (SPEC 8.3.3): a pending projection is recorded only when each step's subject is a parameter, a pair target or a
-    // projection of one, proven in the node's scope to conform to the step's Contract, a non-recursive one. A recursive Contract's
-    // projection never completes for a concrete argument (none conforms), so it adds no edge; an unproven step, or a pending step over a
+    // projection of one, proven in the node's scope to conform to the step's Contract. An unproven step, or a pending step over a
     // constructed subject, is a dependent of the node's own requirement error (an instance's obligations make each substituted step
-    // formable). The parts left are finitely many: an unbounded formable path repeats a Contract that supplies a conformance of a
-    // projection of Self to itself, which makes it recursive.
+    // formable). The parts are finitely many: an unbounded formable path repeats a Contract that supplies a conformance of a projection
+    // of Self to itself, and such a Contract is refused at its declaration (SPEC 8.3.3; CheckRecursiveContracts), its context failed here:
+    // the premise error that would keep it (KeepsPremiseErrorContext) is found by a later step.
     private void AddInlinePart(InlineSummary summary, BoundType part)
     {
         if (summary.Parts.Contains(part))
@@ -408,10 +405,9 @@ public sealed partial class Binding
         for (var step = part; step.Kind == BoundTypeKind.AssociatedProjection; step = step.Components[0])
         {
             var subject = step.Components[0];
-            var contract = HirTables.Symbol(step.Symbol!.Scope.Owner)!;
+            var contract = this.AssociatedIdentity(step)!.Value.Contract; // the step's reference, never its declaration's own (PLAN G2646)
             if (!subject.IsProofDecided ||
-                this.RecursiveInStorage(contract) ||
-                this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, subject, contract: contract)), summary.Scope, summary.Site) != ConstraintProof.Proven)
+                this.ProveConstraint(subject, contract, summary.Scope, summary.Site) != ConstraintProof.Proven)
             {
                 return;
             }
@@ -421,22 +417,9 @@ public sealed partial class Binding
         this.inlineGrowth++;
     }
 
-    // Whether a Contract is recursive (SPEC 8.3.3) under the pass's premise supply as it stands, the supply AddInlinePart's proofs read;
-    // judged once per run, outside TyCtxt.RecursiveContracts' post-Bind memo, which a judgment inside Bind would fix before the source
-    // states are final.
-    private bool RecursiveInStorage(BindingSymbol contract)
-    {
-        if (!this.inlineRecursive.TryGetValue(contract, out var recursive))
-        {
-            this.inlineRecursive.Add(contract, recursive = contract.Contract is { } shape && this.IsRecursive(shape));
-        }
-
-        return recursive;
-    }
-
     // A node of one run (DECISIONS BU-220, R7-N5 B8): a struct or enum declaration by its symbol, or an associated binding by its
     // conformance path and identity. The walk reaches library declarations in a program pass, so a declaration is keyed by its symbol,
-    // its identity in inlineRecursive and MirDefKey, never its node.
+    // its identity in MirDefKey, never its node.
     private readonly record struct InlineNode(BindingSymbol? Declaration, BoundConformancePath? Path, BoundRequirement Identity);
 
     // A node's state in one run (ValidateInlineLayouts), pooled across runs.

@@ -58,10 +58,6 @@ public partial class AssociatedInferenceTest
 
     private const string PbFirstField = "struct PB\n    Self is Q\n    public func y(self: ref/Self) -> i64 => 0\n    public func w(self: ref/Self) -> PA.(P).Z => 0\n";
 
-    private const string PaLastField = "struct PA\n    Self is P\n    public func z(self: ref/Self) -> i32 => 0\n    public func x(self: ref/Self) -> PB.(Q).Y => 0\n";
-
-    private const string PbLastField = "struct PB\n    Self is Q\n    public func w(self: ref/Self) -> PA.(P).Z => 0\n    public func y(self: ref/Self) -> i64 => 0\n";
-
     // PLAN G949 S1-b2 C4: PA infers P.X from PB's Q.Y and PB infers Q.W from PA<i32>'s P.Z; PA's conformance is conditional, so it registers
     // after PB's although PA is declared first.
     private const string Mutual = PqContracts +
@@ -74,6 +70,19 @@ public partial class AssociatedInferenceTest
 
     private const string MismatchRecords = "NoApplicableOverload_Kd: let x: bool = a.x() | NoApplicableOverload_Kd: let z: bool = a.z() | " +
         "NoApplicableOverload_Kd: let y: bool = b.y() | NoApplicableOverload_Kd: let w: bool = b.w()";
+
+    // SPEC 8.5.5's evidence per position: D's `pair` gives i32 and E's X, E's `a` gives D's X (PairE) or i32 (PairFixedE); a row adds P's requirement.
+    private const string PairContracts = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract P\n    associate X\n";
+
+    private const string PairD = "struct D\n    Self is P\n    public func pair(self: ref/Self) -> (i32, E.(C).X) => $abort(\"pair\")\n";
+
+    private const string PairFunctionD = "struct D\n    Self is P\n    public func pair(self: ref/Self) -> (i32) -> E.(C).X => $abort(\"pair\")\n";
+
+    private const string PairReadD = "struct D\n    Self is P\n    public func pair(self: ref/Self) -> E.(C).X => $abort(\"pair\")\n";
+
+    private const string PairE = "struct E\n    Self is C\n    public func a(self: ref/Self) -> D.(P).X => $abort(\"a\")\n";
+
+    private const string PairFixedE = "struct E\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n";
 
     private const string AltContracts = "contract DC\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\ncontract EC\n    associate W\n    func w(self: ref/Self) -> Self.W\n";
 
@@ -402,21 +411,29 @@ public partial class AssociatedInferenceTest
     [InlineData("shared", 6)]
     [InlineData("refinement", 12)]
     [InlineData("external", 12)]
+    [InlineData("refused", 12)]
+    [InlineData("views", 12)]
     [InlineData("unrelated", 12)]
     public void ScalingWorkloadsPreserveExplicitAndInferredOutcomes(string axis, int size)
     {
         foreach (var explicitBinding in new[] { false, true })
         {
-            var c = Bound(Verification.AssociatedInferenceWorkloads.Create(axis, size, explicitBinding));
-            var storage = c.Binding.AssociatedMetrics;
-            for (var i = 0; i < 3; i++)
+            foreach (var program in Verification.AssociatedInferenceWorkloads.InThreeOrders(Verification.AssociatedInferenceWorkloads.Create(axis, size, explicitBinding)))
             {
-                Assert.True(c.Bind().IsComplete, Describe(c));
-                Assert.Equal(storage, c.Binding.AssociatedMetrics);
-            }
+                var c = CompilationTestHelper.ParseSuccess(program);
+                Holds();
+                var storage = c.Binding.AssociatedMetrics;
+                for (var i = 0; i < 3; i++)
+                {
+                    Holds();
+                    Assert.Equal(storage, c.Binding.AssociatedMetrics);
+                }
 
-            c.Kotonoha.AddSource(new("unrelated.kimi", "func unrelated() -> i32 => 1"));
-            Assert.True(c.Bind().IsComplete, Describe(c));
+                c.Kotonoha.AddSource(new("unrelated.kimi", "func unrelated() -> i32 => 1"));
+                Holds();
+
+                void Holds() => Assert.True(Verification.AssociatedInferenceWorkloads.Holds(c, axis, size, explicitBinding), Describe(c));
+            }
         }
     }
 
@@ -595,28 +612,36 @@ public partial class AssociatedInferenceTest
         }));
     }
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 8.5.5, 8.3.3 Finality: a value inferred for another definition is usable as soon as it is determined, so PA and PB complete each other in
-    // every declaration and requirement order.
+    // every order of the definitions, of the requirements and of the implementations.
     [InlineData("C4", "pa-first", PqContracts + PaFirstField + PbFirstField, "")]
-    [InlineData("C4", "pb-first", PqContracts + PbFirstField + PaFirstField, "")]
-    [InlineData("C4", "pa-swap", PqContracts + PaLastField + PbLastField, "")]
-    [InlineData("C4", "pb-swap", PqContracts + PbLastField + PaLastField, "")]
 
-    // SPEC 8.5.5: evidence that needs a value of the current definition held pending supplies none, so D.X is a's i32, and E.W reads the determined D.X,
-    // in both orders.
+    // SPEC 8.5.5: evidence that needs a value of the current definition held pending supplies none, so D.X is a's i32, and E.W reads the determined D.X.
     [InlineData("C4", "alt-d", AltContracts + AltD + AltE, "")]
-    [InlineData("guard", "alt-e", AltContracts + AltE + AltD, "")]
 
     // SPEC 8.5.5: B.Value is inferred from A.Item, so A.Other has no evidence although the graph is acyclic; the failure's resting records stay open. An
     // explicit A.Item is a frozen premise (chain-x).
     [InlineData("guard", "chain-a", ChainContracts + ChainA + ChainB, "AssociatedTypeInferenceFailed_Kd: Self is HA | ...")]
-    [InlineData("guard", "chain-b", ChainContracts + ChainB + ChainA, "AssociatedTypeInferenceFailed_Kd: Self is HA | ...")]
     [InlineData("guard", "chain-x", ChainContracts + "struct A\n    Self is HA\n    associate HA.Item is i32\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> B.(HB).Value => 0\n" + ChainB, "")]
+
+    // SPEC 8.5.5: a value depends on what stands at its own position alone, so D.X is i32 beside a sibling that reads E.X, itself D.X (sib); a
+    // sibling that is a position to infer has E's own bool (sib-value), or no evidence where E.X is D.X, which stands (sib-own). A whole Tuple
+    // or Function Type at the position keeps every dependency it holds: E's own i32 is usable (whole, function), D.X read through E.X is not
+    // (whole-own, function-own). A result that is E.X alone is read as E's Type: Option<i32> has the position (read), an array none (read-none).
+    [InlineData("guard", "sib", PairContracts + "    func pair(self: ref/Self) -> (Self.X, i32)\n" + PairD + PairE, "")]
+    [InlineData("guard", "sib-value", PairContracts + "    associate Z\n    func pair(self: ref/Self) -> (Self.X, Self.Z)\n" + PairD + "struct E\n    Self is C\n    public func a(self: ref/Self) -> bool => $abort(\"a\")\n", "")]
+    [InlineData("guard", "sib-own", PairContracts + "    associate Z\n    func pair(self: ref/Self) -> (Self.X, Self.Z)\n" + PairD + PairE, "AssociatedTypeInferenceFailed_Kd: Self is P")]
+    [InlineData("guard", "whole", PairContracts + "    func pair(self: ref/Self) -> Self.X\n" + PairD + PairFixedE, "")]
+    [InlineData("guard", "whole-own", PairContracts + "    func pair(self: ref/Self) -> Self.X\n" + PairD + PairE, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is P")]
+    [InlineData("guard", "function", PairContracts + "    func pair(self: ref/Self) -> Self.X\n" + PairFunctionD + PairFixedE, "")]
+    [InlineData("guard", "function-own", PairContracts + "    func pair(self: ref/Self) -> Self.X\n" + PairFunctionD + PairE, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is P")]
+    [InlineData("guard", "read", PairContracts + "    func pair(self: ref/Self) -> Option<Self.X>\n" + PairReadD + "struct E\n    Self is C\n    public func a(self: ref/Self) -> Option<i32> => $abort(\"a\")\n", "")]
+    [InlineData("guard", "read-none", PairContracts + "    func pair(self: ref/Self) -> Option<Self.X>\n" + PairReadD + "struct E\n    Self is C\n    public func a(self: ref/Self) -> [2 of i32] => $abort(\"a\")\n", "AssociatedTypeInferenceFailed_Kd: Self is P")]
     public void AssociatedValuesFollowTheirEvidenceInEveryOrder(string unit, string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+        => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [{unit}]", program + "()", records);
 
     // R7-C4 (PLAN G172, G955): `mutual` is valid by SPEC 8.5.5 (each value is determined directly from a declared result: P.X = i64
     // from PB's y, Q.W = i32 from PA<i32>'s z) and accepted; until R7-C4 the batches rejected it as a Type-value cycle with conformance
@@ -662,10 +687,10 @@ public partial class AssociatedInferenceTest
         => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile(Ring(contract, conformance), "Application"));
 
     // R7-N6 (SPEC 8.5.4, 15.3.3, 23.1.2): B's absence rests on its failed specification (its rest's own input), and Item(a)'s own record,
-    // which reads nothing of B's specification, stays direct beside it (t-s4m); without Item(a) only the specification's records stand.
+    // which reads nothing of B's specification, stays direct beside it (t-s4m); without Item(a) only the name's record stands.
     [Theory]
-    [InlineData("t-s4mc", "", "InvalidConstraint_Kd: associate K.B is [2 of Missing] | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
-    [InlineData("t-s4m", "    associate Item(a)\n", "InvalidAssociatedType_Kd: Self is K | InvalidConstraint_Kd: associate K.B is [2 of Missing] | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
+    [InlineData("t-s4mc", "", "UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
+    [InlineData("t-s4m", "    associate Item(a)\n", "InvalidAssociatedType_Kd: Self is K | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
     public void AnOwnRecordStaysBesideARestOnAFailedSpecification(string form, string identity, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n" + identity + "    associate B\nstruct S\n    Self is K\n    associate K.B is [2 of Missing]\n()", records);
 

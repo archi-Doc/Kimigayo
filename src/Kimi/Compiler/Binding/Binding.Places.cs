@@ -1,6 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -13,11 +16,11 @@ namespace Kimi.Compiler;
 //   above stands at here, met without adaptation and never materialized (SPEC 4.3.1; no whole is recorded at a slot the expected
 //   result filled, SlotSolution.Filled); and `late`, whether a literal-only place reads its parts' own Types.
 // - Outputs: the formed Type (FormPlaces), or none with what prevents it (the comparisons' ComparisonFailureKind, PartsConflict). A
-//   place's Type (PlaceType): its typed parts' common Type where one stands (a literal beside a typed part forms no binding yet: PLAN
-//   G378); else, where no place below is a hole, the Type its literals form, in the skeleton of a Type standing there (SPEC 4.3.1);
+//   place's Type (PlaceType): its typed parts' common Type and, where no place below is a hole, the Type its literals form, in the
+//   skeleton of the Type known there (SPEC 4.3.1), met as a slot's bindings are; the one of the two where only one stands;
 //   else the standing Type; else, at a place with no aggregate part in the late pass, the common Type of its parts' own Types
 //   (PlaceOwnType, SPEC 10.2.1); null for a hole; with its ComparisonFailureKind (Shape where its Types or skeletons disagree in
-//   structure; Position or Limit where they differ only in Origins, R7-P7b-2 C1). A position's typed parts' common Type, literals
+//   structure; Limit where they differ only in Origins at nobody's place, PlaceSite). A position's typed parts' common Type, literals
 //   beside it included (PositionType).
 // - Invariants: the typed parts and literals of a place meet as step 2 finds a common Type; a Type standing above agrees in structure
 //   and Semantics, never adapted (SameBinding); a failed part leaves the place no evidence; the walk binds nothing and closes each child
@@ -27,9 +30,19 @@ namespace Kimi.Compiler;
 //   FormPlaces, whose Standing its whole's root judges, or a decider where one judges the join's places: AtClassifiedPosition); a
 //   position's kind (PositionKind) and FormPlaces (PositionType); the evidence walk's places at a call (AddPartsAt: Positions'
 //   AddEvidencePlace; SPEC 10.5.1 ¶2, PLAN G1841).
-// - Prohibitions: no fit, materialization, relation, record or binding here.
+// - Prohibitions: no materialization, relation, record or binding here, and no fit but the query that chooses among its sources' own
+//   Types (OneSourceType).
 public sealed partial class Binding
 {
+    // The paths of a root's places (ChildOf): the number of each (root, the number of the path above, the part), from 1 in each root, and each root's count of
+    // them, with whether it has a region (PlaceRegion) and its end (EndPlace). Emptied with the regions' rows (ResetLocalRegions), so a number is a function
+    // of the questions asked of that root in the pass alone.
+    private readonly Dictionary<(SourceRef Root, int Above, int Part), int> placePaths = new();
+    private readonly Dictionary<SourceRef, PlaceRoot> placeRoots = new();
+    private readonly List<(Koto Root, BoundOrigin Region)> placeParts = new(); // The regions of a root's waited parts (PartRegion), until its end (EndPlace).
+    private readonly Dictionary<(int Tuple, OriginVariance Polarity), BoundType> placeTypes = new(); // One walk's (PlaceCommonType).
+    private int placeAsks; // PlaceEnd's answers so far, which PlaceWaited reads for its part.
+
     // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
     // among literal defaults; a standing Type's disagreement with a place below it (Standing: SPEC 4.3.1 Places, PlaceType's); or a failed
     // part (PartFailed), over which the formation still runs (SPEC 23.1.2: an independent conflict among the others is found). Defaults
@@ -44,15 +57,152 @@ public sealed partial class Binding
         Standing = 4,
     }
 
+    // SPEC 14.9.2 step 2, 15.4.4: whether `origin` is a place's region that its end valued by one of its lower bounds. The region of the whole statement could
+    // take one more, so where the value does not have a relation that asks one (AsksMore), the row keeps the region and the relation is not decided (A5's located limit).
+    // Temporary: goes when a place's region takes the bounds of its whole statement (PLAN G3326).
+    internal bool AsksPlace(BoundOrigin origin)
+        => IsPlaceRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call, Published: [{ Lower: true }, ..] };
+
+    // SPEC 14.9.2 step 2, 4.3.1 Places: the place that `root`, a join or a literal, forms its Type at. A function's inferred result is a contract
+    // (15.8.2), whose place nobody owns: `root` a function, or an expression whose value is its result.
+    private static PlaceSite PlaceAt(Koto root)
+    {
+        var end = root;
+        while (ResultTarget(end) is { } target)
+        {
+            end = target;
+        }
+
+        return end is FunctionKoto ? root : new PlaceSite(root, root, 0, null);
+    }
+
+    // The place of `part` in the place `site`: 0 its outer Origin, then PartsOf's one numbering, its Origin arguments and its components. Nobody's where
+    // `site` is, and past MaxPartRegions paths of one root. Below 0, a Type by its Id, the next of a tuple (PlaceCommonType).
+    private PlaceSite ChildOf(PlaceSite site, int part)
+    {
+        if (site.Root is not { } node)
+        {
+            return site;
+        }
+
+        var root = SourceRef.Of(node);
+        if (!this.placePaths.TryGetValue((root, site.At, part), out var at))
+        {
+            ref var row = ref CollectionsMarshal.GetValueRefOrAddDefault(this.placeRoots, root, out _);
+            if (row.Count == MaxPartRegions - 1)
+            {
+                return site.Site;
+            }
+
+            at = ++row.Count;
+            this.placePaths.Add((root, site.At, part), at);
+        }
+
+        return site with { At = at };
+    }
+
+    // SPEC 14.9.2 step 2, 15.3.6: whether `relation` asks the place's region `region` (AsksPlace) more than its end gave it: its value is not proven to outlive `shorter`, or an
+    // end that the body's relations lead to from that where it is a region without a value. Such a row keeps the region; any other reads its value, as a call's.
+    private bool AsksMore(BoundOrigin region, BoundOrigin shorter, in BindingObligation relation)
+    {
+        var (body, cases, ends, start) = (this.RegionBody(region), new RegionCases(relation.Cases.Fixed), this.valueAtoms, this.valueAtoms.Count);
+        var (value, read, more) = (this.ReadEnd(this.OriginAtUse(region, relation), region, body, cases.Fixed), this.OriginAtUse(shorter, relation), false);
+        if (RegionIn(read, region.Body))
+        {
+            this.EndsIn(read, body, cases.Fixed, ends);
+        }
+        else
+        {
+            ends.Add(new(read));
+        }
+
+        for (var i = start; !more && i < ends.Count; i++)
+        {
+            more = !this.EndOutlives(value, this.ReadEnd(ends[i].Origin, region, body, cases.Fixed), region, cases);
+        }
+
+        ends.RemoveRange(start, ends.Count - start);
+        return more;
+    }
+
+    // SPEC 15.3.6, 23.1.2: whether a part's fit, a row of its own, states that the place's region `longer` outlives an operand of the meet `shorter`, in every case: a relation of
+    // the two, which a Type's clause asks again, states nothing more, and one missing relation would be reported at each.
+    private bool StatedByParts(BoundOrigin longer, BoundOrigin shorter)
+    {
+        var place = shorter.Kind == OriginKind.Intersection && IsPlaceRegion(longer) ? this.Region(longer) : null;
+        for (var i = 0; i < place?.BelowCount; i++)
+        {
+            if (place.Below(i) is { Cases.IsEvery: true } end && end.Origin.Kind != OriginKind.Intersection && HoldsOrigin(shorter, end.Origin))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The one end of a root's place, for the member that formed the Type `type` at PlaceAt(root), once each part is fitted to it: the place's regions
+    // that it names are fixed as a call's are (FixCallRegions), and the relations it owes over them are stated at the root (FormInferredType). Then a waited part's
+    // region without a value (placeParts) is read as the Origin that all parts gave the place, to which its fit alone relates it (15.3.6, "No candidate"; O-1175 (A)).
+    // Where a waited part took the place's Origin before this end (PlaceRoot.Asked), a part whose own that Origin is not proven to outlive is the located limit.
+    private BoundType? EndPlace(Koto root, BoundType? type)
+    {
+        if (type is null)
+        {
+            return type;
+        }
+
+        var row = this.placeRoots.GetValueOrDefault(SourceRef.Written(root));
+        if (row.Minted)
+        {
+            this.placeRoots[SourceRef.Written(root)] = row with { Ended = true };
+            this.FixCallRegions(root, type, null, [], []);
+        }
+
+        for (var i = this.placeParts.Count - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(this.placeParts[i].Root, root))
+            {
+                var (region, part) = (this.placeParts[i].Region, this.WrittenRegion(this.placeParts[i].Region));
+                this.placeParts.RemoveAt(i);
+                if (part.FixedBy == RegionFixing.None && part.Parents.Count + part.BelowCount == 1)
+                {
+                    this.valueAtoms.Add((part.BelowCount == 0 ? part.Parents[0].Entry : part.Below(0)) with { Recorded = true });
+                    this.PublishCallValue(region, this.valueAtoms, this.valueAtoms.Count - 1, false);
+                    if (!part.Published.IsEmpty)
+                    {
+                        this.FixAtCall(region, part, RegionFixing.Call);
+                    }
+                }
+            }
+        }
+
+        foreach (var node in row.Asked ? this.SummaryOf(type).Nodes : [])
+        {
+            var place = IsPlaceRegion(node) && ReferenceEquals(node.Binder, root) ? this.Region(node)! : null;
+            var taken = !ReferenceEquals(place?.Place, node) ? place?.Place : this.StrongestEnd(node, this.BodyFunction(this.formingBody), default).End ?? node; // Its value may wait.
+            for (var i = 0; row.Asked && i < place?.BelowCount; i++)
+            {
+                var end = this.RegionValueAtUse(place.Below(i).Origin, root, RegionCases.Every);
+                if (!HasLocalRegion(end) && !this.ProvesOriginOutlives(taken!, end, root, this.formingBody, default))
+                {
+                    this.Record(root, BindingRequirement.Unsupported, []);
+                    row.Asked = false;
+                }
+            }
+        }
+
+        return row.Minted ? this.FormInferredType(type, root, root) : type;
+    }
+
     // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (FormPlaces, which
     // reads only `conflict`'s Shape) (the contract above); `standing` is the Type a part or the slot's binding at a place above stands
     // at here. It and the typed parts' common Type meet the place's Types without adaptation (SPEC 4.3.1, 10.8): no literal here is
-    // materialized. Its Type is its typed parts' common Type where one stands, else the Type its literals form in the skeleton of
-    // `standing`, else `standing`. Null for a hole. `conflict` joins (JoinFailure) what disagrees: Shape, with null, when the place's
-    // Types or skeletons disagree in structure (an aggregate literal at a `ref/U` Type included); Position or Limit when its Types differ
-    // only in Origins (SPEC 15.6.1), the place then taking its first source's structure (R7-P7b-2 C1), whose difference from `standing`
-    // still refuses.
-    private BoundType? PlaceType(int start, int end, BoundType? standing, bool late, ref ComparisonFailureKind conflict)
+    // materialized. Its Type is its typed parts' common Type and the Type its literals form in the skeleton of the Type known there, met;
+    // where only one of the two stands, that one; else `standing`. Null for a hole. `conflict` joins (JoinFailure) what disagrees: Shape,
+    // with null, when the place's Types or skeletons disagree in structure (an aggregate literal at a `ref/U` Type included); Limit,
+    // with null, when its Types differ only in Origins and nobody owns the place (PlaceCandidate), which is no disagreement (SPEC 15.6.1).
+    private BoundType? PlaceType(int start, int end, BoundType? standing, bool late, PlaceSite site, ref ComparisonFailureKind conflict)
     {
         if (start == end)
         {
@@ -73,23 +223,20 @@ public sealed partial class Binding
         }
 
         var scope = this.ConstraintScope(this.positionParts[start].Location);
-        var common = this.PositionType(start, end, scope, this.positionParts[start].Location, out var typed, out var failure, out var structure);
-        if (structure is not null)
-        {
-            common = structure; // SPEC 15.6.1 (P7-F14 2, C1): only the Origins are unknown; the structure stays evidence.
-            conflict = JoinFailure(conflict, failure);
-        }
-
+        var common = this.PositionType(start, end, scope, site, out var typed, out var failure);
         if ((typed && common is null) || (common is not null && standing is not null && !this.SameBinding(common, standing)))
         {
-            conflict = ComparisonFailureKind.Shape; // SPEC 10.8: two bindings of one place disagree in structure: refused.
+            // SPEC 10.8: two bindings of one place disagree in structure: refused.
+            conflict = JoinFailure(conflict, failure == ComparisonFailureKind.Limit ? failure : ComparisonFailureKind.Shape);
             return null;
         }
 
-        var known = standing ?? common;
+        // The typed parts' Origins first: a slot's standing binding may be a lower bound (SPEC 10.8), which an empty place must not make an
+        // upper one.
+        var known = common ?? standing;
         if (this.PartsShape(start, end) is not { } shape)
         {
-            return common ?? standing ?? (late ? this.PlaceOwnType(start, end, ref conflict) : null); // SPEC 4.3.1: a typed part's Type is the place's
+            return common ?? standing ?? (late ? this.PlaceOwnType(start, end, site) : null); // SPEC 4.3.1: a typed part's Type is the place's
         }
 
         if (!this.SkeletonsAgree(start, end, shape, known, out var fill))
@@ -107,7 +254,7 @@ public sealed partial class Binding
             {
                 var child = this.positionParts.Count;
                 this.AddPartsAt(start, end, i);
-                var type = this.PlaceType(child, this.positionParts.Count, known is null ? null : ExpectedChild(shape, i, known), late, ref conflict);
+                var type = this.PlaceType(child, this.positionParts.Count, known is null ? null : ExpectedChild(shape, i, known), late, this.ChildOf(site, i + 1), ref conflict);
                 this.ClosePosition(child);
                 if (conflict == ComparisonFailureKind.Shape)
                 {
@@ -118,14 +265,29 @@ public sealed partial class Binding
                 children[i] = type!;
             }
 
-            if (common is not null || hole)
+            if (hole)
             {
-                return common ?? standing; // N4: a literal beside a typed part forms no binding yet (PLAN G378)
+                return known;
             }
 
-            // SPEC 4.3.1: a Type standing here fixes the skeleton, a list literal's fixed-array kind included (R1).
+            // SPEC 4.3.1: a Type known here fixes the skeleton, a list literal's fixed-array kind included (R1).
             var parts = children.AsSpan(0, count);
-            return standing is null ? this.ShapeType(fill ?? shape, parts) : this.types.Rebuild(standing, parts, standing.Origin, (BoundOrigin[])standing.OriginArguments);
+            var formed = known is null ? this.ShapeType(fill ?? shape, parts) : this.types.Rebuild(known, parts, known.Origin, (BoundOrigin[])known.OriginArguments);
+            if (common is null)
+            {
+                return formed;
+            }
+
+            // SPEC 4.3.1 Places, 10.8: the Type the literals form meets the typed parts' as two bindings of a slot do; each child place has
+            // judged that they agree in structure.
+            var types = this.partTypes;
+            types.Clear();
+            types.Add(common);
+            types.Add(formed);
+            common = this.SelectCommonType(types, scope, site, out failure);
+            conflict = JoinFailure(conflict, failure);
+            types.Clear();
+            return common;
         }
         finally
         {
@@ -138,9 +300,8 @@ public sealed partial class Binding
     private bool SameBinding(BoundType a, BoundType b) => ReferenceEquals(a, b) || (this.SameStructuralPart(a, b) && this.SameStructuralPart(b, a));
 
     // SPEC 10.2.1 (O-341 (a)): a hole's own Type in the late pass: the common Type of its parts' own Types (DefaultOf), none when a part
-    // has none (an anonymous function, an empty literal's element) or they differ in structure (the place then unbound, as before);
-    // where they differ only in Origins (Position or Limit), the first source's, `conflict` joining that kind (R7-P7b-2 C1).
-    private BoundType? PlaceOwnType(int start, int end, ref ComparisonFailureKind conflict)
+    // has none (an anonymous function, an empty literal's element) or they differ in structure (the place then unbound, as before).
+    private BoundType? PlaceOwnType(int start, int end, PlaceSite site)
     {
         var types = this.partTypes;
         types.Clear();
@@ -155,23 +316,15 @@ public sealed partial class Binding
             types.Add(own);
         }
 
-        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start].Location), this.positionParts[start].Location, out var failure);
-        if (failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit)
-        {
-            common = FirstSource(types);
-            conflict = JoinFailure(conflict, failure);
-        }
-
+        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start].Location), site, out _);
         types.Clear();
         return common;
     }
 
     // SPEC 14.9.2 step 2: the common Type of the typed parts of [start, end), literals of it (BesideLiterals) and safe reference layers
     // over it included; `typed` tells whether there is one; null when there is none or they conflict, `failure` then SelectCommonType's
-    // (None otherwise). `structure` is the position's Type by structure where only Origins differ (Position or Limit, SPEC 15.6.1): the
-    // fold's first source (FirstSource), literals beside it as the common Type takes them; null otherwise (R7-P7b-2 C1).
-    private BoundType? PositionType(
-        int start, int end, BindingScope scope, QuerySite site, out bool typed, out ComparisonFailureKind failure, out BoundType? structure)
+    // (None otherwise).
+    private BoundType? PositionType(int start, int end, BindingScope scope, PlaceSite site, out bool typed, out ComparisonFailureKind failure)
     {
         var types = this.partTypes;
         types.Clear();
@@ -189,10 +342,8 @@ public sealed partial class Binding
         typed = types.Count > 0;
         failure = ComparisonFailureKind.None;
         var common = typed ? this.SelectCommonType(types, scope, site, out failure) : null;
-        structure = failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? FirstSource(types) : null;
         types.Clear();
-        structure = structure is null || !literal ? structure : this.BesideLiterals(structure, scope, site);
-        return literal ? this.BesideLiterals(common, scope, site) : common;
+        return literal ? this.BesideLiterals(common, scope, site.Site) : common;
     }
 
     // SPEC 14.9.2 step 2, 4.3.1 Places: the Type a root's places form part by part (a join's root, JudgeOwn; a collecting literal's
@@ -207,8 +358,9 @@ public sealed partial class Binding
     // (Standing), not judged, and the typed Type is still returned. Null when a conflict or a failed part prevents it, or a part is still
     // unbound without waiting.
     private BoundType? FormPlaces(
-        int start, int end, BindingScope scope, QuerySite site, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause)
+        int start, int end, BindingScope scope, PlaceSite site, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause)
     {
+        var own = this.ownTypeParts.Count;
         for (var i = start; i < end;)
         {
             if (this.PartFailed(this.positionParts[i]))
@@ -224,7 +376,7 @@ public sealed partial class Binding
             }
         }
 
-        var common = this.PositionType(start, end, scope, site, out var typed, out var kind, out _);
+        var common = this.PositionType(start, end, scope, site, out var typed, out var kind);
         if (typed)
         {
             // SPEC 4.3.1 Places (P1): the typed parts' Type stands at the places of an aggregate part beside them, met there without
@@ -233,7 +385,7 @@ public sealed partial class Binding
             if (common is not null && this.PartsShape(start, end) is not null)
             {
                 var places = ComparisonFailureKind.None;
-                _ = this.PlaceType(start, end, common, late: false, ref places);
+                _ = this.PlaceType(start, end, common, late: false, site, ref places);
                 conflict |= places == ComparisonFailureKind.Shape ? PartsConflict.Standing : PartsConflict.None;
             }
 
@@ -259,13 +411,13 @@ public sealed partial class Binding
                     {
                         var child = this.positionParts.Count;
                         this.AddPartsAt(start, end, i);
-                        var part = this.FormPlaces(child, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
+                        var part = this.FormPlaces(child, this.positionParts.Count, scope, this.ChildOf(site, i + 1), ref conflict, ref failure, ref cause);
                         this.ClosePosition(child);
                         formed &= part is not null;
                         children[i] = part!;
                     }
 
-                    return formed ? this.ShapeType(fill ?? shape, children.AsSpan(0, count)) : null;
+                    return this.OneSourceType(start, formed ? this.ShapeType(fill ?? shape, children.AsSpan(0, count)) : null, own);
                 }
                 finally
                 {
@@ -274,15 +426,76 @@ public sealed partial class Binding
             }
         }
 
-        common = this.DefaultsType(start, end, scope, site, out var conflicts);
+        common = this.DefaultsType(start, end, scope, site.Site, out var conflicts);
         conflict |= conflicts ? PartsConflict.Defaults : PartsConflict.None;
-        return common;
+        return this.OneSourceType(start, common, own);
+    }
+
+    // SPEC 14.9.2 step 3: the Type of a place without a typed part: the one its literals give (`formed`), where every other part checks
+    // there; else the one Type that a call there has alone (KindRecord.Alone) and at which every other part checks. Where more are, they
+    // are reference layers over one read Type, which meet as in step 2, or no one Type is: null is returned and their calls take their own
+    // Types (ownTypeParts from `own` on, TakeOwnTypes), which step 2 judges. A Type that names an Origin is returned as a structure and its
+    // calls are gathered so too, since only their own binding gives the Origin. Where no such Type is, `formed` stands and the misfit is
+    // its part's record. No part is queried where the calls' own Types are `formed`.
+    private BoundType? OneSourceType(int start, BoundType? formed, int own)
+    {
+        var agree = formed is not null;
+        for (var i = start; agree && i < this.positionParts.Count; i++)
+        {
+            var part = this.positionParts[i];
+            agree = this.RecordedPart(part.Node!).Alone is { } alone ? this.SameStructuralPart(alone, formed!) : !this.AwaitsCall(part);
+        }
+
+        if (agree || (formed is not null && this.ChecksAt(start, formed)))
+        {
+            return formed;
+        }
+
+        BoundType? one = null, other = null, tried = null;
+        for (var i = start; other is null && i < this.positionParts.Count; i++)
+        {
+            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && !this.SameAlone(alone, one) && !this.SameAlone(alone, tried))
+            {
+                var checks = this.ChecksAt(start, alone);
+                (one, other, tried) = !checks ? (one, null, alone) : one is null ? (alone, null, tried) : (one, alone, tried);
+            }
+        }
+
+        if (one is null)
+        {
+            return formed;
+        }
+
+        this.CloseOwnTypes(own);
+        for (var i = start; (other is not null || one.CarriesAnyOrigin) && i < this.positionParts.Count; i++)
+        {
+            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && (this.SameAlone(alone, one) || this.SameAlone(alone, other)))
+            {
+                this.ownTypeParts.Add(this.positionParts[i].Node!);
+            }
+        }
+
+        return other is null ? one : null;
+    }
+
+    private bool SameAlone(BoundType alone, BoundType? type) => type is not null && this.SameStructuralPart(alone, type);
+
+    // SPEC 14.9.2 step 3, 10.2.1: the Type the parts of the open place from `start` on take with no Type from outside it (FormPlaces); null
+    // where they conflict, one failed or only binding them tells. Binds nothing.
+    private BoundType? PlaceAlone(int start, BindingScope scope, QuerySite site)
+    {
+        var (own, conflict, failure) = (this.ownTypeParts.Count, PartsConflict.None, ComparisonFailureKind.None);
+        Koto? cause = null;
+        var type = this.FormPlaces(start, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
+        this.CloseOwnTypes(own);
+        return conflict == PartsConflict.None && failure == ComparisonFailureKind.None ? type : null;
     }
 
     // SPEC 14.9.2 step 3, 4.3.1 Places, 10.2, 10.5.1 (R7-M221; the owner's O-408 (a); the owner's O-679 (B)): the common Type of the own
     // Types of [start, end): its literals' defaults (at every place, a whole's included, they apply first and reach a nested call
     // checkable against them: SPEC 4.3.1 bullet 3, 14.9.2 step 3); with none, those of its waiting parts of the first row of
-    // JoinOwnTypeRows that holds one (its nested calls, else its anonymous functions), which only binding them alone gives, so the walk
+    // JoinOwnTypeRows that holds one (its nested calls typed by their literals' defaults, else its nested calls, else its anonymous
+    // functions), which only binding them alone gives, so the walk
     // gathers them (ownTypeParts) and forms none now, their root taking them (TakeOwnTypes). Never with no part; `conflicts` tells
     // whether the defaults conflict. A literal without a default (`null`), an empty literal, a waiting Case and a reference that needs S
     // have none: step 3 checks them.
@@ -306,7 +519,7 @@ public sealed partial class Binding
             {
                 for (var i = start; i < end; i++)
                 {
-                    if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row])
+                    if (this.AwaitsCall(this.positionParts[i]) && this.TakesOwnType(this.positionParts[i].Node!, JoinOwnTypeRows[row]))
                     {
                         this.ownTypeParts.Add(this.positionParts[i].Node!);
                     }
@@ -376,4 +589,28 @@ public sealed partial class Binding
         ArrayLiteralKoto => this.types.Intern(BoundTypeKind.Array, this.Library.DynamicArray, SemanticsKind.Owner, [children[0]]),
         _ => this.types.Intern(BoundTypeKind.Dictionary, this.Library.GetSymbol(KimiDeclarationId.Dictionary), SemanticsKind.Owner, [children[0], children[1]]),
     };
+
+    /// <summary>A place whose parts' common Type is asked (SPEC 14.9.2 step 2, 4.3.1), at the site of the judgment that needs the answer: who owns the
+    /// place's Origins, and which position of its Type is asked. A site or a node alone is a place that nobody owns.</summary>
+    /// <param name="Site">The site of the judgment.</param>
+    /// <param name="Root">The node that introduces the place, or null.</param>
+    /// <param name="At">The position's number among the root's paths (ChildOf), 0 at the root itself.</param>
+    /// <param name="Solve">The call's solve that takes the place's variables (PlaceEvidence); null for the root's own regions (PlaceRegion).</param>
+    internal readonly record struct PlaceSite(QuerySite Site, Koto? Root, int At, OriginInference? Solve)
+    {
+        /// <summary>A place that nobody owns, at a judgment's site.</summary>
+        /// <param name="site">The site.</param>
+        public static implicit operator PlaceSite(QuerySite site) => new(site, null, 0, null);
+
+        /// <summary>A place that nobody owns, at a judgment's node.</summary>
+        /// <param name="node">The node.</param>
+        public static implicit operator PlaceSite(Koto node) => new(node, null, 0, null);
+    }
+
+    /// <summary>A root's places in the pass (placeRoots).</summary>
+    /// <param name="Count">The count of its paths (ChildOf).</param>
+    /// <param name="Minted">Whether a position has a region (PlaceRegion).</param>
+    /// <param name="Ended">Whether its end has fixed them (EndPlace).</param>
+    /// <param name="Asked">Whether a waited part's candidate was formed with an Origin of the place before its end (PlaceEnd).</param>
+    private record struct PlaceRoot(int Count, bool Minted, bool Ended, bool Asked);
 }

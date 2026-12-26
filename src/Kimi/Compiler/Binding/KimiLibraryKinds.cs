@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Diagnostics;
+
 // Owns compiler/library identities, the vocabulary of how a call is served (IntrinsicDisposition, which a function's symbol publishes as
 // BindingSymbol.Definition) and the intrinsic Contract table.
 // Input: IntrinsicId; IntrinsicKind. Output: an intrinsic's written inputs; an intrinsic Contract's row; the categories of a function
@@ -22,6 +24,7 @@ public enum IntrinsicKind : byte
     Sealed,
     ObjectPayload,
     PrimitiveInteger,
+    Transferable,
 }
 
 // The intrinsic Contract table (SPEC 8.7.1; DECISIONS R4-M89, package 2b-D §3.4): how Binding decides each compiler-intrinsic Contract.
@@ -41,20 +44,30 @@ internal readonly record struct IntrinsicContract
     internal bool Judged { get; init; }
 
     /// <summary>Gets the failure of <c>Self is K</c> in a struct or enum declaration; None when it declares a conformance (SPEC 8.7.1).</summary>
-    internal BindingFailure Declaration { get; init; }
+    internal BindingRequirement Declaration { get; init; }
 
     /// <summary>Gets a value indicating whether a Contract's <c>Self is K</c> is a requirement and a premise (SPEC 8.7.1, 8.7.3).</summary>
     internal bool SelfRequirement { get; init; }
+
+    /// <summary>Gets a value indicating whether the capability engine judges K over the components whose OwnedOrigins a Type has (SPEC
+    /// 15.2.3): every Type argument and stored Type, a declaration's by its component summary, and a callable's captures, never an
+    /// argument that it binds or inherits; a cycle of such works alone is coinductive (SPEC 15.3.5).</summary>
+    internal bool Components { get; init; }
+
+    /// <summary>Gets a value indicating whether K also asks each Origin of those components to be <c>static</c>, and a
+    /// callable's call signature with it (SPEC 15.2.3).</summary>
+    internal bool StaticOrigins { get; init; }
 
     internal static IntrinsicContract Of(IntrinsicKind kind) => kind switch
     {
         IntrinsicKind.None => default,
         IntrinsicKind.Copy => new() { Judged = true, SelfRequirement = true }, // Derived Copy (SPEC 3.5.2).
-        IntrinsicKind.Owned => new() { Judged = true, SelfRequirement = true }, // A checked assertion.
-        IntrinsicKind.Callable => new() { Declaration = BindingFailure.InvalidConstraint }, // Bound as a Callable Constraint, never a Contract one.
-        IntrinsicKind.Sealed => new() { Judged = true, Declaration = BindingFailure.InvalidConstraint },
-        IntrinsicKind.ObjectPayload => new() { Judged = true, Declaration = BindingFailure.InvalidSelfClause, SelfRequirement = true }, // Never granted.
-        IntrinsicKind.PrimitiveInteger => new() { Judged = true, Declaration = BindingFailure.ClosedContractConformance }, // Twelve integer Types (8.7.4).
+        IntrinsicKind.Owned => new() { Judged = true, SelfRequirement = true, Components = true, StaticOrigins = true }, // A checked assertion.
+        IntrinsicKind.Callable => new() { Declaration = BindingRequirement.InvalidConstraint }, // Bound as a Callable Constraint, never a Contract one.
+        IntrinsicKind.Sealed => new() { Judged = true, Declaration = BindingRequirement.InvalidConstraint },
+        IntrinsicKind.ObjectPayload => new() { Judged = true, Declaration = BindingRequirement.InvalidSelfClause, SelfRequirement = true }, // Never granted.
+        IntrinsicKind.PrimitiveInteger => new() { Judged = true, Declaration = BindingRequirement.ClosedContractConformance }, // Twelve integer Types (8.7.4).
+        IntrinsicKind.Transferable => new() { Judged = true, Declaration = BindingRequirement.InvalidConstraint, Components = true }, // Owned's components, whatever their Origins (15.2.4).
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

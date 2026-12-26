@@ -19,7 +19,9 @@
 // 1. per judged program body, A3;
 // 2. per program body, per view A1, then A2, then A4's local facts;
 // 3. A4 over the program, in rounds;
-// 4. per judged body, a layer body's included (DECISIONS R7-M115), A5: the Origin stratum's judgment, which adds its problems, then the
+// 4. A5: the Origin stratum's judgment of each judged nested body, whose relations count in the bodies that name it (SPEC 15.6.4), all of them
+//    first, since a Closure in a parameter's default is copied into callers of any declaration; then per judged body, a layer body's included
+//    (DECISIONS R7-M115), any other body's judgment, the problems of either (a Debug build then checks its view, MirOrigins.Covered) and the
 //    Loan stratum per view;
 // 5. A6 inside MirReport.
 // Steps 1 and 2 have one path (Step): the version's bodies built since the last step, in build order, a body a lookup builds
@@ -34,7 +36,8 @@
 // validator finding (step 2 of a library body at the library step): A4 composes library callees' local facts and code generation reads
 // A2's tables. The library's own verdicts are MirAnalysisTest.TheLibraryHasNoAnalysisProblem's, the check every unit changing the
 // library, MIR construction, the validator or A1-A5 runs.
-// Owns one instance of each analysis and their shared scratch for the compilation's lifetime, arrays reset by counts; each analysis unit
+// Owns one instance of each analysis, one of the Origin stratum more per judged nested body, and their shared scratch for the compilation's
+// lifetime, arrays reset by counts; each analysis unit
 // adds its field and its pass row at its step: step 1 in Steps, step 2 in Body, steps 0, 3 and 4 in Run (A5 with its own loop over the
 // bodies after A4's, Borrows per body). A2's table (MirProgram.Drops) is per version, like the problems (MirProgram clears its program
 // store where a version starts, F18): its library store per library segment, which only the library step writes (MirDropTable.LibraryHolds;
@@ -59,7 +62,8 @@ internal sealed class MirAnalysis
     private readonly MirDrops drops;
     private readonly MirEffects effects;
     private readonly MirBorrows borrows;
-    private readonly MirOrigins origins;
+    private readonly MirOrigins origins; // A5's Origin stratum (2a0-D D13), of a body that is not nested.
+    private readonly List<MirOrigins> nested = []; // Of the judged nested bodies, one each in the bodies' order: judged first, read at the body's turn.
     private readonly TyCtxt types; // The after-run body sites' owner (PLAN G651 U2b R5).
     private readonly MirReport.Kept libraryProblems = new(); // The library step's problems, replayed in a version that keeps its facts.
     private ulong version; // The program version whose problems the program holds (0: none).
@@ -80,8 +84,8 @@ internal sealed class MirAnalysis
         this.drops = new(types, this.moves, this.cases);
         this.init = new(this.flow, this.moves, this.cases, this.drops);
         this.effects = new(types, this.cases, this.flow);
-        this.origins = new(types, this.cases); // A5's Origin stratum (2a0-D D13).
-        this.borrows = new(types, this.flow, this.moves, this.cases, this.effects, this.origins); // A4's keys (R4-M92), rule W's causes (R4-M132).
+        this.origins = new(types, this.cases);
+        this.borrows = new(types, this.flow, this.moves, this.cases, this.effects); // A4's keys (R4-M92).
     }
 
     /// <summary>Gets the judgments of the latest version: one per body step 1 (A3) judged and one per body step 4 (A5) judged; the library
@@ -173,6 +177,29 @@ internal sealed class MirAnalysis
         }
 
         program.Enter(MirProgram.Phase.Judging);
+        var strata = 0;
+        foreach (var body in program.Bodies)
+        {
+            if (Judged(body, rootModules) && !body.HasFinding && this.IsNested(body))
+            {
+                if (strata == this.nested.Count)
+                {
+                    this.nested.Add(new(this.types, this.cases));
+                }
+
+                var site = this.Open(body);
+                try
+                {
+                    Judge(this.nested[strata++], program, body).Publish(program); // 4. the Origin stratum per judged nested body.
+                }
+                finally
+                {
+                    this.Close(program, body, site);
+                }
+            }
+        }
+
+        strata = 0;
         foreach (var body in program.Bodies)
         {
             if (Judged(body, rootModules) && !body.HasFinding)
@@ -180,7 +207,7 @@ internal sealed class MirAnalysis
                 var site = this.Open(body);
                 try
                 {
-                    this.Borrows(program, body); // 4. per judged body.
+                    this.Borrows(program, body, this.IsNested(body) ? this.nested[strata++] : Judge(this.origins, program, body)); // 4. per judged body.
                 }
                 finally
                 {
@@ -213,6 +240,16 @@ internal sealed class MirAnalysis
 
     // Whether steps 1 and 4 judge a body: a root module's (DECISIONS R5-M168).
     private static bool Judged(MirBody body, int rootModules) => body.Source.Module < rootModules;
+
+    // The Origin stratum's judgment of a body, over the views A1 and A2 completed, which A2's table publishes (MirDropTable.ViewsOf).
+    private static MirOrigins Judge(MirOrigins origins, MirProgram program, MirBody body)
+    {
+        origins.Judge(body, program.Drops.ViewsOf(body.Ordinal));
+        return origins;
+    }
+
+    // Whether a body is a nested function's or a Closure's, whose relations count in the bodies that name it (SPEC 15.6.4).
+    private bool IsNested(MirBody body) => body.Key is { Kind: MirBodyKind.Fn or MirBodyKind.Closure, Decl: { } definition } && MirFormed.IsNested(this.types, definition);
 
     // Steps 1 and 2 of each body built since the last step, in build order (the version's: the library step steps the library list's);
     // a lookup in step 2 appends a body the loop reaches, so A2's table holds each body the loop has passed (MirDropTable.Holds).
@@ -278,19 +315,20 @@ internal sealed class MirAnalysis
         }
     }
 
-    // 4. A5 over the views of a body A1 and A2 completed, which A2's table publishes (MirDropTable.ViewsOf), after its block order and move
-    // paths are built again (design A3 6.1, DECISIONS R4-M57), reading A4's keys (R4-M92): the Origin stratum judges its classes of views
-    // and adds their problems, then the Loan stratum runs per view (2a0-D D13, DECISIONS R4-M132).
-    private void Borrows(MirProgram program, MirBody body)
+    // 4. A5 over the views of a body A1 and A2 completed, after its block order and move paths are built again (design A3 6.1, DECISIONS
+    // R4-M57), reading A4's keys (R4-M92): the Origin stratum that judged the body adds its problems, then the Loan stratum runs per view
+    // (2a0-D D13, DECISIONS R4-M132).
+    private void Borrows(MirProgram program, MirBody body, MirOrigins origins)
     {
         this.flow.Begin(body);
         this.moves.Build(body, this.flow);
+        origins.Record(program.Problems);
+        origins.Covered();
         var views = program.Drops.ViewsOf(body.Ordinal);
-        this.origins.Judge(body, views, program.Problems);
         for (var view = 0L; view < views; view++)
         {
             this.cases.Select(body, view);
-            this.borrows.Run(program, body, view);
+            this.borrows.Run(program, body, view, origins);
         }
     }
 }

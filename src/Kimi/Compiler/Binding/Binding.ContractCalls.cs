@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -10,10 +11,6 @@ public sealed partial class Binding
     private readonly RequirementGroupRows requirementGroups;
     private readonly List<RequirementGroup> requirementPool = new();
     private int requirementCursor; // The pool's next free group in this pass (ResetContracts rewinds it).
-
-    // SPEC 8.4.1, 8.6.4: the bound Contract reference whose requirement is the candidate under evaluation or the selected
-    // callee; its Type arguments substitute the requirement's signature (Key of Indexable<isize>) in ContractType.
-    private BindingSymbol? activeRequirementContract;
 
     // SPEC 8.6.4 (F's ruling N1-7 (1)): a requirement is reached through its subject Type: the requirement group a Constraint gave the
     // use's member lookup, or a pinned call's (CallTarget.Requirements), as the use's group carries it. A Name that selected one without
@@ -34,7 +31,55 @@ public sealed partial class Binding
 
         var group = this.requirementGroups.Ref(member) ??= this.RentRequirementGroup(); // One group per member access per pass.
         group.Begin(type);
-        var name = TypeSpelling(member.Right);
+        var classes = this.GatherRequirements(group, member, scope, type, TypeSpelling(member.Right), null);
+
+        // SPEC 9.6: requirements gathered from constraints must share one receiver shape; a mismatch is an error at the use.
+        SemanticsKind? expected = null;
+        for (var i = 0; i < group.Members.Count; i++)
+        {
+            if (ReceiverShape(group.Members[i]) is not { } current)
+            {
+                continue;
+            }
+
+            if (expected is null)
+            {
+                expected = current;
+            }
+            else if (expected != current)
+            {
+                this.Record(member, BindingRequirement.ReceiverShapeMismatch, []);
+                group.Active = false;
+                return null;
+            }
+        }
+
+        // SPEC 7.4, 9.6: nor may they acquire corresponding parameters of overlapping Types in different modes.
+        if (this.CheckGatheredParameterShapes(member, this.GroupOf(member, null)))
+        {
+            group.Active = false;
+            return null;
+        }
+
+        // A Property-only group gives its Property for either path, which judges it: SPEC 11.9's instance-only use is the Type path's
+        // verdict (TypePathFailure), several identities the value step's limit (ReceiverMember). The gather records no use.
+        if (group.Properties.Count != 0 && group.Members.Count == 0)
+        {
+            group.Active = false;
+            return group.Properties[0];
+        }
+
+        group.Active = group.Members.Count != 0;
+        group.Read = group.Active ? null : classes; // the miss's reading, which the member-miss record reads (RequirementRead)
+        return group.Active ? group.Members[0] : null;
+    }
+
+    // SPEC 9.6, 8.4.3: the requirements of `name` that the premises at `use` supply for `type`, each with the bound reference that supplied
+    // it, into `group`, and the premise rows' classes; with `contract`, those that it declares alone, or that one bound reference of it
+    // supplies (SPEC 4.7.1: an abstract Self calls index of its Indexable premises, whatever other Contracts name, then indexUniq of the
+    // same conformance).
+    private IdentityClasses? GatherRequirements(RequirementGroup group, Koto use, BindingScope scope, BoundType type, string? name, BindingSymbol? contract)
+    {
         if ((type.Symbol?.SelfOf ?? type.Symbol)?.Contract is { } own)
         {
             Add(Named(own));
@@ -68,7 +113,7 @@ public sealed partial class Binding
         // whose result cannot depend on it rests on no answer of it. Temporary: this clause names Position apart from
         // PrimitiveIntegerSupplies until PLAN G776 decides the member calls an entailed built-in conformance gives; it then reads that
         // list or goes.
-        if (this.Library.Position.Contract is { } position && Named(position) is { } positional && this.IsGenericInteger(type, scope, member))
+        if (this.Library.Position.Contract is { } position && Named(position) is { } positional && this.IsGenericInteger(type, scope, use))
         {
             Add(positional);
         }
@@ -77,52 +122,14 @@ public sealed partial class Binding
         // projection. Inherited signatures can depend on their refining contract's associated identities.
         for (var i = 0; i < group.Contracts.Count + group.PropertyContracts.Count; i++)
         {
-            var contract = i < group.Contracts.Count ? group.Contracts[i] : group.PropertyContracts[i - group.Contracts.Count];
-            if (this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract)), scope, member) == ConstraintProof.Proven)
+            var supplied = i < group.Contracts.Count ? group.Contracts[i] : group.PropertyContracts[i - group.Contracts.Count];
+            if (this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: supplied)), scope, use) == ConstraintProof.Proven)
             {
-                this.AddContractPremises(contract.Contract!, type, scope);
+                this.AddContractPremises(supplied.Contract!, type, scope);
             }
         }
 
-        // SPEC 9.6: requirements gathered from constraints must share one receiver shape; a mismatch is an error at the use.
-        SemanticsKind? expected = null;
-        for (var i = 0; i < group.Members.Count; i++)
-        {
-            if (ReceiverShape(group.Members[i]) is not { } current)
-            {
-                continue;
-            }
-
-            if (expected is null)
-            {
-                expected = current;
-            }
-            else if (expected != current)
-            {
-                this.Record(member, BindingFailure.ReceiverShapeMismatch, []);
-                group.Active = false;
-                return null;
-            }
-        }
-
-        // SPEC 7.4, 9.6: nor may they acquire corresponding parameters of overlapping Types in different modes.
-        if (this.CheckGatheredParameterShapes(member, this.GroupOf(member, null)))
-        {
-            group.Active = false;
-            return null;
-        }
-
-        // A Property-only group gives its Property for either path, which judges it: SPEC 11.9's instance-only use is the Type path's
-        // verdict (TypePathFailure), several identities the value step's limit (ReceiverMember). The gather records no use.
-        if (group.Properties.Count != 0 && group.Members.Count == 0)
-        {
-            group.Active = false;
-            return group.Properties[0];
-        }
-
-        group.Active = group.Members.Count != 0;
-        group.Read = group.Active ? null : classes; // the miss's reading, which the member-miss record reads (RequirementRead)
-        return group.Active ? group.Members[0] : null;
+        return classes;
 
         // The members of the name a Contract holds: the one reading of its member table, before any judgment adds them.
         List<BoundRequirement>? Named(BoundContract shape) => name is not null && shape.MembersByName.TryGetValue(name, out var members) ? members : null;
@@ -140,6 +147,12 @@ public sealed partial class Binding
         void Consider(BoundRequirement identity)
         {
             var requirement = identity.Symbol;
+            if (contract is not null && (IsBoundContractReference(contract) ? !this.SameConformanceType(identity.Contract.Type, contract.Type, scope, use)
+                : !ReferenceEquals(identity.Contract.Declaration, contract.Declaration)))
+            {
+                return;
+            }
+
             if (requirement.Declaration is FunctionKoto && group.Seen.Add(identity) && !Identified(group.Members, group.Contracts, identity))
             {
                 group.Members.Add(requirement);
@@ -163,7 +176,7 @@ public sealed partial class Binding
         {
             for (var j = 0; j < requirements.Count; j++)
             {
-                if (this.SameNormalizedRequirement(new(requirements[j], contracts[j]), identity, scope, member))
+                if (this.SameNormalizedRequirement(new(requirements[j], contracts[j]), identity, scope, use))
                 {
                     return true;
                 }
@@ -184,26 +197,21 @@ public sealed partial class Binding
         BoundType? declaringType = null,
         ReadOnlySpan<BoundLength?> lengths = default)
     {
-        if (self is not null)
-        {
-            type = this.ContractType(type, scope, self, normalize: false); // Self alone: the caller's terms come after the one pass.
-        }
-
         for (var i = 0; i < InputCount(binder) && i < inputs.Length; i++)
         {
             if (InputType(binder, i) is { } inputType && HirTables.TypeOf(inputType)?.Origin is { BorrowCondition: { } selector } &&
-                ContainerSlot(CallSlotOwner(binder), selector) is var slot && slot >= 0 && slot < arguments.Length &&
+                ContainerSlot(CallSlotOwner(binder), selector.Root) is var slot && slot >= 0 && slot < arguments.Length &&
                 arguments[slot] is { } binding && !this.HasOuterSlot(binding))
             {
                 inputs[i] = BoundOrigin.Static;
             }
         }
 
-        // PLAN G457, G707: the call's substitution in one pass over the callee's and its declaring Type's slots, so a Type argument naming
-        // either's own slot or Origin (a call in its own body, a call from another member) keeps the caller's; then normalized in the
+        // PLAN G457, G707, G2798: the call's substitution in one pass over the callee's and its declaring Type's slots and a requirement's
+        // conforming Self, so a Type argument naming either's own slot or Origin (a call in its own body, a call from another member) keeps
+        // the caller's, and so does Self's image (the caller's Type, never read through a slot of the callee); then normalized in the
         // caller's terms, never before (selfcall SF-18: a candidate's Types reach the caller's terms only as images of the one pass).
-        var result = this.Substitute(type, SubstitutionOf(binder, declaringType, arguments, lengths, origins, inputs));
-        return result is null ? null : this.ContractType(result, scope, self);
+        return this.DeclaredImage(type, SubstitutionOf(binder, declaringType, arguments, lengths, origins, inputs) with { Self = self }, scope);
     }
 
     // Rents a group from the pass-local pool: the first lookup of a member access in a pass takes the next one, each later lookup of it

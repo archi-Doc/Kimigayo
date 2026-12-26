@@ -20,7 +20,7 @@ public sealed partial class Binding
     private readonly List<WaitingPart> waitingParts = new();
 
     // Where the current fit's waiting parts start: those below are an enclosing fit's, which a query inside it keeps
-    // (BeginSelectionQuery sets it, EndSelectionQuery restores it).
+    // (SuspendJudge sets it, ResumeJudge restores it).
     private int waitingBase;
 
     // DECISIONS BU-240 (the owner's O-392 (c), G812 rulings 109, 111; temporary, removed with (R)): the components down to the part
@@ -80,8 +80,8 @@ public sealed partial class Binding
     // operation that adapts it (unset when it does not fit, but for a literal's range shape). A part that awaits its call as a Call or
     // Case is checked against the Type by its own resolution there, once per distinct Type (FitChecked; PLAN G924 AF-3b), and stays
     // Waiting for the selected candidate's completion, the fit publishing it (waitingParts); an anonymous function (Function) fits by
-    // its signature and a function group (Reference) by conversion (SPEC 7.7.4). An Aggregate or Join fits by its shape and parts; a
-    // Literal by its Type (SPEC 12.3), shared-borrowed at ref/T as an owner temporary; a typed part by erasure or the common
+    // its signature and a function group (Reference) by its own selection there (SelectReferenceAt). An Aggregate or Join fits by its
+    // shape and parts; a Literal by its Type (SPEC 12.3), shared-borrowed at ref/T as an owner temporary; a typed part by erasure or the common
     // adaptation, structurally (SPEC 15.6.1). Fitting publishes nothing else. Every site that decides whether an awaiting part fits a
     // closed Type calls this one (FitsPosition, ProbeRangeBoundary, LateType).
     private CandidateApplicability FitArgument(in ArgumentPart part, BoundType type, BindingScope scope, Koto use, out BoundArgumentOperation operation)
@@ -125,8 +125,14 @@ public sealed partial class Binding
                 operation = new(part.Node, null, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
                 return CandidateApplicability.Applicable;
             case PartKind.Reference:
-                if (type.Kind != BoundTypeKind.Function || !this.FunctionGroupFits(core.Node!, HirTables.Symbol(core.Node!)!, type, scope))
+                var selection = type.Kind == BoundTypeKind.Function ? this.SelectReferenceAt(core.Node!, HirTables.Symbol(core.Node!)!, type, scope) : CallSelection.NoneApplicable;
+                if (selection != CallSelection.Selected)
                 {
+                    if (selection == CallSelection.Ambiguous)
+                    {
+                        this.LeaveChecked(new(core.Node!, type, selection)); // SPEC 10.5.1: the candidate's reason.
+                    }
+
                     return CandidateApplicability.Inapplicable;
                 }
 
@@ -286,6 +292,39 @@ public sealed partial class Binding
         return fits;
     }
 
+    // SPEC 12.3.1, 13.3.1, 13.3.4, 14.9.2 step 3: whether an operand or a source without a Type of its own checks at `type`: the parts it
+    // delivers there, a selection's sources among them, as an argument's do; an untyped literal at `ref/U` is the temporary of U (10.2).
+    private bool FitsOperand(Koto operand, BoundType type)
+    {
+        if (IsUnfittedLiteral(operand))
+        {
+            return this.FitsInputLiteral(operand, this.ExpectedTypeOf(type), this.ConstraintScope(operand));
+        }
+
+        var (writes, adaptations) = (this.lateWrites.Count, this.lateAdaptations.Count);
+        var start = this.positionParts.Count;
+        this.AddResultPart(operand);
+        var least = ArgumentAdaptation.Exact;
+        var fits = this.FitsPosition(start, type, ref least);
+        this.ClosePosition(start);
+        this.TruncateLate(writes, adaptations);
+        return fits;
+    }
+
+    // Whether the parts of the open position from `start` on check at `type`, asked outside a candidate's trial: a query that writes nothing.
+    private bool ChecksAt(int start, BoundType type)
+    {
+        var query = this.BeginSelectionQuery();
+        var (fits, end) = (true, this.positionParts.Count);
+        for (var i = start; fits && i < end; i++)
+        {
+            fits = this.FitsOperand(this.positionParts[i].Node!, type);
+        }
+
+        this.EndSelectionQuery(query);
+        return fits;
+    }
+
     // SPEC 10.2 row 2, 4.3.1, 14.2.1: an aggregate position at `ref/U` is the owner temporary of U (Materialization, the one rule of a
     // value at `ref/U`, read at the part that stands for the position's shape, PartsShape, the part PlaceType and JudgeOwn take as the
     // place's shape), fitted at U with the paths below it within the layer's target, as FitComposite fits a literal argument there
@@ -297,7 +336,7 @@ public sealed partial class Binding
     {
         var end = this.positionParts.Count;
         var typed = false;
-        var kind = this.PositionKind(start, end, out var common, ref typed);
+        var kind = this.PositionKind(start, end, out var common, ref typed, out _);
         var shape = kind == PartKind.Aggregate ? this.PartsShape(start, end) : null;
         var inner = ArgumentAdaptation.Exact; // A value's parts: it ranks by its own fit.
         if (shape is not null && this.Materialization(shape, type, this.ConstraintScope(shape)) is { } value)

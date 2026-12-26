@@ -24,7 +24,7 @@ planning figures: the unit that uses a count re-measures it.
 
 Conventions:
 
-- PLAN10: [2026-10-10 Compiler Size Reduction and Single MIR Plan](../../proposals/2026-10-10%20Compiler%20Size%20Reduction%20and%20Single%20MIR%20Plan.md);
+- PLAN10: [2026-10-10 Compiler Size Reduction and Single MIR Plan](2026-10-10%20Compiler%20Size%20Reduction%20and%20Single%20MIR%20Plan.md);
   A5P: [2026-10-16 Complete Polonius A5 Plan](2026-10-16%20Complete%20Polonius%20A5%20Plan.md); PRE5:
   [2026-10-12 Pre-R5 Work Items](2026-10-12%20Pre-R5%20Work%20Items.md); DEC, ARCH, PLAN, STATUS, VERIFICATION: the
   documents in `docs/dev/` and `docs/`.

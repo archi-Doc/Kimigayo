@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -155,7 +156,7 @@ public sealed partial class Binding
         }
 
         HirTables.WriteSymbol(qualifier, symbol);
-        return Complete(qualifier, type);
+        return type is { } formed ? Complete(qualifier, formed) : this.CompleteUntyped(qualifier, this.UntypedPart(qualifier));
     }
 
     // SPEC 6.5.2 step 2, 9.7.1 (PLAN G924 AF-3b, design-casepath 1): the enum Type a qualified Case construction's qualifier fixes at an
@@ -208,7 +209,7 @@ public sealed partial class Binding
         // SPEC 10.2, 10.8.1: the expected enum of a contextual Case at `ref/U` is U's.
         if (this.CaseAt(reference, scope, this.ExpectedTypeOf(expected), out var missing) is not { } member)
         {
-            _ = missing == BindingFailure.MissingType ? this.RecordPending(reference, missing, []) : this.Record(reference, missing, []);
+            _ = missing == BindingRequirement.MissingType ? this.RecordPending(reference, missing, []) : this.Record(reference, missing, []);
             return null;
         }
 
@@ -222,15 +223,15 @@ public sealed partial class Binding
     // SPEC 6.5.2: the Case that a contextual `.Name` names in the expected Type, a lookup that writes no node (InferredCase publishes
     // it). Null with why there is none: MissingType when the expected Type is no owned enum Type, MissingName when that enum has no
     // such Case.
-    private BindingSymbol? CaseAt(SyntaxFormKoto reference, BindingScope scope, BoundType? expected, out BindingFailure missing)
+    private BindingSymbol? CaseAt(SyntaxFormKoto reference, BindingScope scope, BoundType? expected, out BindingRequirement missing)
     {
-        missing = BindingFailure.MissingType;
+        missing = BindingRequirement.MissingType;
         if (expected is not { Semantics: SemanticsKind.Owner, Symbol.Declaration: EnumKoto } || reference.Operands.Length != 1 || reference.Operands[0] is not IdentifierNameKoto name)
         {
             return null;
         }
 
-        missing = BindingFailure.MissingName;
+        missing = BindingRequirement.MissingName;
         return this.LookupMember(expected, name.IdentifierName, scope, LookupRole.EnumCase).Member;
     }
 
@@ -239,23 +240,41 @@ public sealed partial class Binding
     private ConstructionTarget PublishedTarget(Koto reference, BindingSymbol symbol, BoundType? expected)
         => new(symbol, reference is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType : this.ExpectedTypeOf(expected));
 
-    // SPEC 6.5.1, 6.5.2 (design-casepath 2.2 step 2): whether a referenced Case takes a construction's arguments: its arity, its and its
-    // enum's declarations not invalid, a qualified reference's member on the Type side, no labelled argument and every payload Type
-    // bound. E-free; the publisher's TypeMismatch otherwise.
-    private bool CaseTakes(Koto reference, BindingSymbol symbol, InvocationKoto? call)
+    // SPEC 6.5.1, 6.5.2 (design-casepath 2.2 step 2): whether a referenced Case takes a construction's arguments: no labelled argument, its
+    // arity, its and its enum's declarations not invalid, a qualified reference's member on the Type side and every payload Type
+    // bound. E-free; the publisher's TypeMismatch otherwise, whose input `failed` is where the test that refused read one (SPEC 23.1.2): an
+    // argument at which the parser lost the list (the arity is then its guess), an invalid declaration, a payload Type that did not form.
+    private bool CaseTakes(Koto reference, BindingSymbol symbol, InvocationKoto? call, out Koto? failed)
     {
         var enumeration = symbol.EnumCase!;
         var payload = enumeration.Payload;
-        if (!EnumArityMatches(payload.Length, call) || HirTables.State(symbol.Declaration) == BindingState.Invalid ||
-            HirTables.State(enumeration.Owner.Declaration) == BindingState.Invalid || (reference is MemberAccessKoto member && this.MemberSideOf(member) != MemberSide.Type))
+        failed = null;
+        for (var i = 0; call is not null && i < PartCount(call); i++)
+        {
+            if (call.GetArgumentLabel(i) is not null)
+            {
+                return false;
+            }
+        }
+
+        if (!EnumArityMatches(payload.Length, call))
+        {
+            failed = call is null || payload.Length == 0 ? null : GuessedPart(call, payload.Length); // A payload-free Case takes no parentheses.
+            return false;
+        }
+
+        failed = HirTables.State(symbol.Declaration) == BindingState.Invalid ? symbol.Declaration
+            : HirTables.State(enumeration.Owner.Declaration) == BindingState.Invalid ? enumeration.Owner.Declaration : null;
+        if (failed is not null || (reference is MemberAccessKoto member && this.MemberSideOf(member) != MemberSide.Type))
         {
             return false;
         }
 
         for (var i = 0; i < payload.Length; i++)
         {
-            if (call!.GetArgumentLabel(i) is not null || HirTables.TypeOf(payload[i]) is null)
+            if (HirTables.TypeOf(payload[i]) is null)
             {
+                failed = payload[i];
                 return false;
             }
         }
@@ -358,7 +377,7 @@ public sealed partial class Binding
         try
         {
             var misfit = ComponentPath.AtShape; // SPEC 6.5.2: the Case does not resolve in the Type's enum or take its arguments.
-            if (target is not { } found || !this.CaseTakes(reference, found.Case, call) || !this.FitsConstructionAt(found, call, result, scope, node, out misfit))
+            if (target is not { } found || !this.CaseTakes(reference, found.Case, call, out _) || !this.FitsConstructionAt(found, call, result, scope, node, out misfit))
             {
                 return new(CallSelection.NoneApplicable, default, Selection: CallSelection.NoneApplicable, Misfit: misfit);
             }
@@ -435,22 +454,22 @@ public sealed partial class Binding
         {
             // design-casepath B4: the query of this qualified construction at this expected Type fixed another enum Type than its
             // publisher reaches: a broken contract between the two, never a second answer.
-            return this.Fail(use, BindingFailure.Internal);
+            return this.Record(use, BindingRequirement.Internal, []);
         }
 
         expected = this.ExpectedTypeOf(expected); // SPEC 10.2, 10.8.1: a Case construction is an owner value; its expected result at `ref/U` is U.
         var declaration = (EnumKoto)enumeration.Owner.Declaration;
         var payload = enumeration.Payload;
         var count = call is null ? 0 : PartCount(call);
-        if (!this.CaseTakes(reference, symbol, call))
+        if (!this.CaseTakes(reference, symbol, call, out var failed))
         {
-            return this.Fail(use, BindingFailure.TypeMismatch);
+            return this.Record(use, BindingRequirement.TypeMismatch, this.FailedInput(failed) is { } input ? [input] : []);
         }
 
         var owner = target.Owner;
         var inferred = reference is MemberAccessKoto qualified && this.inferredConstructionTargets.Contains(qualified.Left);
         var slots = HirTables.Symbol(declaration)!.Schema!.GenericSlots.Count;
-        var originCount = HirTables.Symbol(declaration)!.Schema!.Origins.Count;
+        var originCount = CallOriginCount(declaration);
         var frame = this.infer.Rent(slots, use, scope);
         var origins = this.originScratch.Rent(originCount);
         var operations = this.argumentOperationScratch.Rent(count);
@@ -472,7 +491,7 @@ public sealed partial class Binding
         {
             if (!this.FixConstructionSlots(target, inferred, expected, frame, origins))
             {
-                return this.Fail(use, BindingFailure.TypeMismatch);
+                return this.Record(use, BindingRequirement.TypeMismatch, []);
             }
 
             // SPEC 6.5.2 step 2, 9.7.1, 10.8: the slots the qualifier and the expected Type fix before any evidence; each payload's adaptation
@@ -502,7 +521,7 @@ public sealed partial class Binding
                 forms |= origins[i] is null;
             }
 
-            var solution = this.Solution(call, enumeration, scope, frame, origins);
+            var solution = this.Solution(use, call, enumeration, scope, frame, origins);
             solution.Fixed = new(declaration, anyFixed ? frame.FixedTypes[..slots] : default, frame.FixedLengths[..slots]) { Open = frame.OpenMarks[..slots] };
             solution.Rows = rows.AsSpan(0, count);
             solution.Mapping = mapping.AsSpan(0, count);
@@ -521,7 +540,7 @@ public sealed partial class Binding
                     this.MarkWaitingHeaders(call);
                 }
 
-                return this.RecordPending(use, BindingFailure.MissingType, []);
+                return this.RecordPending(use, BindingRequirement.MissingType, call is not null && this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
             }
 
             // SPEC 15.6.4 steps 1, 3, 15.3.6 (F1, DECISIONS R4-M164 U4): a construction is a call. The Origins that its expected Type leaves
@@ -529,35 +548,23 @@ public sealed partial class Binding
             solution.OpenSlotVariables(); // G1128: before the rows read the slots.
             solution.Contribute();
             this.RetainChildRows(ref solution); // R3: the payloads' composition, before their completion.
-            var slotCount = solution.OriginInference?.SlotVariableCount ?? 0; // G1128 R1.3 (e) 2, as SolveLate's.
-            forms |= slotCount > 0;
-            var slotValues = this.originScratch.Rent(slotCount);
-            try
+            var slotted = solution.OriginInference?.SlotVariableCount > 0; // G1128 R1.3 (e) 2, as SolveLate's.
+            forms |= slotted;
+            if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotted)
             {
-                if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotCount > 0)
-                {
-                    this.SolveConstructionOrigins(ref solution, slotValues.AsSpan(0, slotCount));
-                }
-
-                // G1128: the solve's values replace the slot variables; the root rows read them.
-                if (solution.RestoreSlotValues(slotValues.AsSpan(0, slotCount)))
-                {
-                    solution.Contribute();
-                }
-            }
-            finally
-            {
-                this.originScratch.Return(slotValues, clearArray: true);
+                this.SolveConstructionOrigins(ref solution);
             }
 
-            for (var i = 0; i < originCount; i++)
-            {
-                if (origins[i] is null)
-                {
-                    return this.RecordPending(use, BindingFailure.MissingOrigin, []);
-                }
-            }
+            // SPEC 6.5.2, 15.3.6 (O-1054 (L)): as every call's, an Origin the solve leaves unsolved (neither the expected Type, a payload nor
+            // the enum's clauses determine it) is, in an executable body, the construction's own region, never static (OpenUnsolvedOrigins),
+            // keyed by the construction: the call that RecordOpenings and FixCallRegions read, or a payload-free Case's member or leading-dot
+            // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)).
+            this.OpenUnsolvedOrigins(use, origins.AsSpan(0, originCount), []);
 
+            // SPEC 15.6.4 steps 1, 3, 15.3.6 (J2; PLAN G2808 piece 3): as every call's judgment, the openings of its solve (SolveCallOrigins)
+            // become the region graph's records before its relations (RecordOpenings, JudgeSelectedCall's first step), and its regions are fixed
+            // after its last relation, its own clauses' (FixCallRegions, below).
+            this.RecordOpenings(use, solution);
             var result = this.FormConstruction(enumeration.Owner, frame, origins);
             if (expected is not null && !this.FitsType(result, expected))
             {
@@ -590,23 +597,34 @@ public sealed partial class Binding
                 this.ChildGroup(solution, done, out var childStart, out var childEnd);
                 if (childStart != childEnd)
                 {
-                    this.JudgePositionRows(source, rows[done] with { Type = operations[done].ParameterType }, solution, solution.OriginInference);
+                    this.JudgePositionRows(source, rows[done] with { Type = operations[done].ParameterType }, solution, solution.Pairs, solution.OriginInference);
                 }
                 else
                 {
-                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.OriginInference);
+                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.Binder, solution.OriginInference);
                 }
+
+                this.SupplyInput(HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, source, solution.Binder, solution.OriginInference); // The value holds it.
             }
 
             if (forms)
             {
-                this.RequireSlotSolutions(solution, use); // SPEC 15.6.4 step 3 (PLAN G2225).
-                this.FormOwnClauses(result, use); // SPEC 15.6.4 step 3: the Enum's own clauses, as a constructor's owner's (FormCallClauses).
+            this.FormOwnClauses(result, use, stated: true); // SPEC 15.6.4 step 3: the Enum's own clauses.
+            }
+
+            if (call is not null)
+            {
+                this.FixCallRegions(call, result, null, operations.AsSpan(0, done), []);
+            }
+
+            if (forms)
+            {
+                this.RequireSlotSolutions(solution, use); // SPEC 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution, as a call's.
             }
 
             // A construction that holds its own record (a payload's Type mismatch or acquisition) has no second one: R7-E1's one record
             // per node, whose removal removes this gate (PLAN G418).
-            if (!completed && use.BindingFailure != BindingFailure.None)
+            if (!completed && this.RecordedFailure(use) != BindingRequirement.None)
             {
                 return null;
             }
@@ -684,16 +702,18 @@ public sealed partial class Binding
             }
             else if (!this.PrepareArgument(PartAt(solution.Call, i), solution.Scope, default, callableContext: true))
             {
-                Complete(use, null); // The payload's own failure, on which the construction rests.
+                this.CompleteUntyped(use, PartAt(solution.Call, i).Node); // The payload's own failure, on which the construction rests.
                 return false;
             }
         }
 
         var unsolved = this.RentSlotSet(CallSlotCount(solution.Binder));
         var left = this.RentSlotSet(CallSlotCount(solution.Binder));
+        var sources = this.RentSlotSet(solution.First(5)); // The sources still open (SettleSources).
+        (solution.WholesFrom, solution.OwnTypesFrom) = (this.wholes.Count, this.ownTypes.Count);
         try
         {
-            if (!this.InferPayloads(use, payload, ref solution, settled, false))
+            if (!this.InferPayloads(use, payload, ref solution, settled, ref sources, false))
             {
                 return false;
             }
@@ -707,28 +727,28 @@ public sealed partial class Binding
 
             // SPEC 10.5.1 (D4): at a classified position a construction waits while its result, which holds all its slots, holds one
             // that neither evidence nor a waiting callable fixes, as a nested call does.
-            if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected))
+            if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected, solution.AloneType()))
             {
-                Complete(use, null);
+                this.CompleteUntyped(use, solution.Call);
                 return false;
             }
 
             solution.LeaveUnbound(ref left);
-            foreach (var kind in OwnTypeSteps)
+            foreach (var row in OwnTypeSteps)
             {
                 if (unsolved.IsEmpty)
                 {
                     break;
                 }
 
-                if (solution.DefaultArguments(kind, out _) is { } misfit)
+                if (solution.DefaultArguments(row, out _) is { } misfit)
                 {
                     this.CompleteDependent(use, misfit); // SPEC 12.3: the literals' own records, on which the construction rests.
                     return false;
                 }
 
                 // The late pass with the own Types applied so far, over the slots still unsolved.
-                if (!this.InferPayloads(use, payload, ref solution, settled, true))
+                if (!this.InferPayloads(use, payload, ref solution, settled, ref sources, true))
                 {
                     return false;
                 }
@@ -746,72 +766,73 @@ public sealed partial class Binding
                 var taken = this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, solution);
                 if (!taken)
                 {
-                    Complete(use, null); // The callable's own failure, on which the construction rests.
+                    this.CompleteUntyped(use, PartAt(solution.Call, i).Node); // The callable's own failure, on which the construction rests.
                     return false;
                 }
             }
 
-            return !unsolved.IsEmpty || this.InferPayloads(use, payload, ref solution, settled, false);
+            return !unsolved.IsEmpty || this.InferPayloads(use, payload, ref solution, settled, ref sources, false);
         }
         finally
         {
+            this.wholes.RemoveRange(solution.WholesFrom, this.wholes.Count - solution.WholesFrom);
+            this.ownTypes.RemoveRange(solution.OwnTypesFrom, this.ownTypes.Count - solution.OwnTypesFrom);
+            this.ReturnSlotSet(sources);
             this.ReturnSlotSet(left);
             this.ReturnSlotSet(unsolved);
         }
     }
 
-    // SPEC 15.6.4 steps 1, 3, 15.3.6 (Rule C): the call's solve of the construction's Origins (SolveOriginInference), which the enum's
-    // clauses and each leaf row's premises over its payload's instantiated sub-Type bound (CollectPositionPremises; PLAN G1115), as
-    // SolveLate's do a candidate's. Evidence that carries an Origin began the inference (InferAdapted); without it or a Signature row
-    // nothing bounds them.
-    private void SolveConstructionOrigins(ref SlotSolution solution, Span<BoundOrigin> slotValues)
+    // SPEC 15.6.4 steps 1, 3, 15.3.6 (Rule C; J2, PLAN G2808 piece 3): the call's solve of the construction's Origins, which the enum's
+    // clauses and each leaf row's premises over its payload's instantiated sub-Type bound (CollectPositionPremises; PLAN G1115), through
+    // the one step list of a call's solve, J2's opening included (SolveCallOrigins), as SolveLate's for a candidate. Evidence that
+    // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them.
+    private void SolveConstructionOrigins(ref SlotSolution solution)
     {
         this.CollectPositionPremises(ref solution);
-        this.ReturnSlotSet(solution.EvidenceNamed); // Read by the discoveries above only.
-        if (solution.OriginInference is not { } inference)
-        {
-            return;
-        }
-
-        // A selection's solve never fails (SolveOriginInference with `select`); the payload walk and the Type-formation check judge it.
-        this.CollectDeclaredRelations(inference, null);
-        _ = this.SolveOriginInference(inference, solution.Origins, solution.Inputs, slotValues, select: true);
+        solution.BeginDeclaredInference(); // The enum's clauses bound and close its Origins with no evidence too, as a callee's (SolveLate).
+        this.SolveCallOrigins(ref solution); // The payload walk and the Type-formation check judge what it gives.
     }
 
-    // SPEC 10.8: each payload but a settled one is evidence by its kind, in the early or the late pass, the nested calls' own Types the
-    // late pass gathers after every literal's default (SPEC 10.5.1 bullet 2); a payload that refutes the slots is the construction's Type
-    // mismatch.
-    private bool InferPayloads(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, SlotSet settled, bool late)
+    // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances
+    // that it uses as evidence, shortens the construction's own Origins, as a struct's does (JoinOwnerBounds); one on a Type parameter's
+    // Origins bounds none (O-831 (B)). The construction owes the same list (FormOwnClauses).
+    private void CollectFormationBounds(OriginInference inference, InvocationKoto call, in CallSubstitution pairs)
     {
-        var wholes = this.wholes.Count;
-        var ownTypes = this.ownTypes.Count;
-        var inferred = true;
+        var self = this.SelfType(HirTables.Symbol(inference.Binder)!);
+        for (var (i, rows) = (0, this.BoundingEvidence(self, inference.Binder, pairs, call, default)); i < rows?.Count; i++)
+        {
+            this.BoundOrigins(inference, (rows[i].Longer, false, rows[i].Shorter, false), rows[i].Equality, result: false, rows[i].Cases);
+        }
+
+        var cursor = ClausesOf(self);
+        while (this.NextClause(self, ref cursor, call, default, out var clause))
+        {
+            if (this.FormationOf(cursor) is not null && !BoundsNone(clause.Longer, clause.Shorter))
+            {
+                this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), clause.Equality, result: false, clause.Cases);
+            }
+        }
+    }
+
+    // SPEC 10.8: each payload but a settled one is evidence by its kind, in the early or the late pass, beside the payloads still open
+    // (SettleSources); a payload that refutes the slots is the construction's Type mismatch.
+    private bool InferPayloads(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, SlotSet settled, ref SlotSet sources, bool late)
+    {
+        solution.Late = late;
+        solution.OpenArguments(ref sources, late ? 2 : 0, settled);
+        var inferred = this.SettleSources(ref solution, ref sources, out _);
         for (var i = 0; inferred && i < payload.Length; i++)
         {
-            inferred = settled.Contains(i) || solution.InferArgument(HirTables.TypeOf(payload[i])!, PartAt(solution.Call, i), late);
+            inferred = settled.Contains(i) || this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, new WrittenHeaders(solution));
         }
 
-        for (var p = ownTypes; inferred && p < this.ownTypes.Count; p++)
-        {
-            inferred = solution.InferGathered(p, out _);
-        }
-
-        this.ownTypes.RemoveRange(ownTypes, this.ownTypes.Count - ownTypes);
         if (!inferred)
         {
-            this.wholes.RemoveRange(wholes, this.wholes.Count - wholes);
-            this.Fail(use, BindingFailure.TypeMismatch);
-            return false;
+            this.RecordNumbered(use, BindingRequirement.TypeMismatch, []); // Numbered, as a payload's below: the construction's own fit may have recorded a mismatch with its sides here.
         }
 
-        // A payload join that differs only in Origins (SlotSolution.OriginsAlone) keeps the Type mismatch: PLAN open issue (P7-F15 3).
-        if (!solution.BindWholes(wholes, late) || solution.OriginsAlone)
-        {
-            this.Fail(use, BindingFailure.TypeMismatch);
-            return false;
-        }
-
-        return true;
+        return inferred;
     }
 
     // SPEC 6.5.2, 10.5.1, 10.2: each payload in source order fits its decided payload Type as an argument does (a settled one is bound at
@@ -851,7 +872,7 @@ public sealed partial class Binding
 
             if (fit is CandidateApplicability.Inapplicable or CandidateApplicability.Pending)
             {
-                this.Fail(use, BindingFailure.TypeMismatch);
+                this.RecordNumbered(use, BindingRequirement.TypeMismatch, []);
                 return false;
             }
 
@@ -870,7 +891,7 @@ public sealed partial class Binding
                 (type.Kind == BoundTypeKind.Function && completed is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } &&
                 !this.ErasePart(source, completed, type)))
             {
-                Complete(use, null); // The payload's own failure, on which the construction rests.
+                this.CompleteUntyped(use, source); // The payload's own failure, on which the construction rests.
                 return false;
             }
 
@@ -879,9 +900,8 @@ public sealed partial class Binding
 
             // SPEC 7.3.3, 15.6.1 (R7-M95 E4a-4, superseding PLAN G262's fit beside it): an acquisition is deferred, and a refused one
             // whose structure fits fails the construction, as a candidate's does (TryCandidate): its lent Type is read for structure only,
-            // so neither its limits nor its fit are judged (rule W). Otherwise a payload's located limits are judged first
-            // (JudgeSelectedInput): a Borrow of a static root fails it, its relations waiting for P42, and a Shortened Reborrow is recorded
-            // beside it, its fit judged.
+            // so neither its limits nor its fit are judged (rule W). Otherwise a payload's located limits (JudgeSelectedInput) are recorded
+            // beside it and its fit is judged.
             var adapts = this.AdaptInput(source, FixedPattern.Open(type), actual, scope, null, null, out var adaptedType, out var quality, out var kind, deferAcquisition: true);
             if (adapts && this.acquisitionFailure is { } refused && this.FitsStructuralPartAt(adaptedType, type, source))
             {
@@ -889,7 +909,12 @@ public sealed partial class Binding
                 return false;
             }
 
-            var fits = adapts && (this.JudgeSelectedInput(source, kind, type.Semantics, actual, adaptedType) || this.FitsValueAt(adaptedType, type, source, out failure));
+            if (adapts)
+            {
+                this.JudgeSelectedInput(source, kind, type.Semantics, actual, adaptedType);
+            }
+
+            var fits = adapts && this.FitsValueAt(adaptedType, type, source, out failure);
             var acquisition = this.acquisitionFailure is { } deferred && (fits || this.FitsStructuralPartAt(adaptedType, type, source))
                 ? deferred : default(AcquisitionFailure?);
             if (acquisition is { } failed)
@@ -901,7 +926,7 @@ public sealed partial class Binding
             if (!fits && (failure.IsCondition || this.FitsStructurallyAt(adaptedType, type, source, out structural)))
             {
                 this.RecordMismatch(source, source, adaptedType, type, failure);
-                Complete(use, null);
+                this.CompleteUntyped(use, source);
             }
             else if (!fits)
             {
@@ -951,7 +976,7 @@ public sealed partial class Binding
                 : this.InvalidDeclarationContextCause(plan.Case.Owner.Declaration)) is { } failed)
             {
                 plan.IsValid = false;
-                this.Record(use, BindingFailure.InvalidTypeFormation, this.FailedInput(failed) is { } input ? [input] : []);
+                this.Record(use, BindingRequirement.InvalidTypeFormation, this.FailedInput(failed) is { } input ? [input] : []);
                 continue;
             }
 
@@ -980,14 +1005,14 @@ public sealed partial class Binding
                 if (this.ProveCopy(operation.ParameterType!, scope, payloadSource) == ConstraintProof.Error)
                 {
                     plan.IsValid = false;
-                    this.Fail(use, BindingFailure.InvalidConstraint);
+                    this.RequireConstraint(use, ConstraintProof.Error, this.capabilityMode);
                 }
                 else if (this.BareAcquire(operation.SourceType!, payloadSource, out _) == HirAcquire.Move)
                 {
                     // SPEC 6.5.2, 3.5, 8.14: a payload Place is acquired by its bare acquisition, by case for a pair layer; one without a
                     // plan never Moves into a payload; write value@move.
                     plan.IsValid = false;
-                    this.FailAcquisition(use, BindingFailure.TransferRequired, payloadSource);
+                    this.FailAcquisition(use, BindingRequirement.TransferRequired, payloadSource);
                 }
             }
         }

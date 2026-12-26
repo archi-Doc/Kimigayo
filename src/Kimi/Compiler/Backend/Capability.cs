@@ -4,8 +4,8 @@
 // generate on windows-x64, IMPL 21.3.3's operation rows and the decided D2 rows of the R5 plan's PD27 list, each with its removal condition;
 // the capability check of COMPILER_ARCHITECTURE's closed vocabularies, which the instance collector reads, at the definition stage (A3b) and
 // per instance.
-// Rows: the instance gaps of a Closure no instance closed (a generic container's group static, until P42; DECISIONS R5-M157, BU-60)
-// and of a requirement call whose inherited witness cannot preserve its receiver (OCC-X, DECISIONS R5-M67);
+// Rows: the instance gaps of a requirement call whose inherited witness cannot preserve its receiver (OCC-X, DECISIONS R5-M67) or whose
+// key has several witnesses (DECISIONS R7-M659);
 // the declaration row of a static whose storage P42 has not brought, a generic
 // container's included (DECISIONS R5-M82, superseding R5-M60's access row); the operation rows of IMPL
 // 21.3.3's 128-bit subset, division and remainder of i128 and u128 (a compound form builds as the same operation) and numeric conversions
@@ -22,21 +22,18 @@ namespace Kimi.Compiler.Backend;
 /// <summary>A row of the capability table: a form or instance the backend does not generate (IMPL 21.3.3).</summary>
 internal enum CapabilityGap : byte
 {
-    // A definition generic in its context whose substitution does not carry the enclosing instance, so no key holds the enclosing
-    // arguments (SPEC 8.13.3; DECISIONS R5-M40, R5-M43, R7-M153): a Closure that no instance closed, so its body is requested in its
-    // own identity (TyCtxt.SubstOfClosure; DECISIONS R5-M157, BU-60): one in a generic container's group static, whose group has no
-    // instance (R5-M82's static-storage row, X33 (a)), until P42 keys that storage. P7a's chain and the held row carry every other
-    // form (R7-M153, R7-M191; R5-M157's R7-P7d amendment).
-    [Transitional("P42", Reason = "P42: group statics.")]
-    EnclosingInstance,
-
     // A requirement call whose witness is inherited and takes a receiver, which lends only its base prefix and so preserves no exclusive
     // or owning requirement receiver (OCC-X, SPEC 12.7.1; Binding's refused witness, DECISIONS R5-M22, R5-M67).
     ExclusiveInheritedWitness,
 
-    // A static whose storage P42 has not brought (SPEC 22.4, 22.4.4; STATUS "Static members"): one a root module declares that can be set,
-    // whose Type is not a scalar, or in a generic container's group, whose storage the MIR keys by its symbol alone (X33 (a)), used or not,
-    // since code generation reaches only what the output requires (DECISIONS R5-M77, R5-M82).
+    // A requirement call at a key at which paths hold that map the requirement to different members (Binding.WitnessPath). SPEC 8.9.2 lets
+    // them, since their conditions exclude each other; but where an Origin tells the conditions' Types apart, a key may
+    // not: it has no declared one, and an identity that an Origin decides is Unknown there (Binding.KeyScope; DECISIONS R7-M659).
+    JoinedWitness,
+
+    // A static whose storage P42 has not brought (SPEC 22.4, 22.4.4; STATUS "Static members"): one a root module declares whose Type may need
+    // a drop, which shutdown would run, or in a generic container's group, whose storage the MIR keys by its symbol alone (X33 (a)), used or
+    // not, since code generation reaches only what the output requires (DECISIONS R5-M77, R5-M82).
     StaticStorage,
 
     WideDivision, // Division or remainder of i128 or u128 (IMPL 21.3.3).
@@ -51,8 +48,8 @@ internal static class Capability
     /// <returns>Its code.</returns>
     internal static DiagnosticCode Code(CapabilityGap gap) => gap switch
     {
-        CapabilityGap.EnclosingInstance => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.ExclusiveInheritedWitness => DiagnosticCode.Unsupported_Kd,
+        CapabilityGap.JoinedWitness => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.StaticStorage => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.WideDivision => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.WideFloatConversion => DiagnosticCode.Unsupported_Kd,

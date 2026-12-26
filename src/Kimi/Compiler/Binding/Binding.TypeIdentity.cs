@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -10,7 +11,7 @@ namespace Kimi.Compiler;
 //   of the chain's written projection facts and a head scope's Types (ConstraintEnvironment.HeadTypes; O-639 (e) A1a r1.5) seeded as
 //   nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
 //   under decomposition and congruence (a node keyed by its head, compared attributes and components' class ids); a class's state One,
-//   Unsupported, Unproven, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
+//   Unsupported, Unproven, Structure, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
 //   rule (Origins: OriginDeclaration's `==`, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
 //   Function Types: quantified Origins paired by position within the pair; pair heads: the admitted set, SPEC 8.3.4, an application
 //   admitting exactly `owner` being its target from its addition); cycles: the class graph's strongly connected components, its
@@ -22,7 +23,8 @@ namespace Kimi.Compiler;
 //   validation step over its own reading (RecordIdentityPremiseError, e2-7 R3.2);
 //   the identity proposition's Proven (IdentityProven; two complete Types by SameCompleteType, Binding.TypeIdentity.Complete, R7-C3
 //   C3c); whether some body of the view can make two Types one, read over its whole premises with every Origin set aside
-//   (OneButForOrigins, retention's question, which proves nothing; DECISIONS R7-M306); Proven in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading
+//   (OneButForOrigins, retention's question, which proves nothing; DECISIONS R7-M306); whether two Types of one structure agree in their
+//   per-call Origins, the free ones aside (OneButForFreeOrigins, the Type relation's question; PLAN G3474); Proven in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading
 //   (HeadIdentityReading), both over the head's one table read (HeadClasses; O-639 (e) A1a); the class domain, where a
 //   view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in the chain, R7-M248); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
@@ -36,7 +38,7 @@ namespace Kimi.Compiler;
 //   reads as a failed input (ContractRestRead; O-639 (e) A2, A4-2; the owner's O-690 (a) and O-691 (a); DECISIONS R7-M271, R7-M275).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
-//   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though
+//   reads of them are no prerequisites (ChecksOwnSite, read by VerifyConformance's conformance use alike), though
 //   its proofs read the error as their limit while its records stand at its clauses or its supplier (IdentityPremiseErrorRead); for a
 //   declaration resting on its records, their site (its identity rest, R7-E5 rest-0, the cause queries' one answer for it): a declaration
 //   rests on its own premise error only through that site, and only until it has a record of its own (R7-C3 C3d, F's rulings C3d-R1,
@@ -104,6 +106,7 @@ public sealed partial class Binding
     private readonly List<BoundType?> identitySides = new(); // OwnClasses' X, the own premises' sides, a stack of ranges
     private readonly List<BoundConstraint> suppliedPremises = new(); // AddSuppliedPremises' worklist, the Contract premises in the order met (call scratch emptied before it returns: PLAN G949 S1-e)
     private readonly HashSet<BoundConstraint> suppliedMet = new(ReferenceEqualityComparer.Instance); // the same, each once
+    private readonly List<BoundConstraint> suppliedConjuncts = new(); // what one of them supplies (Supplied), emptied after each
     private IdentityClasses? identityExtended; // R7-C2c2 c2-2: ExtendedClassesOf's one request-local table
 
     // The scaling rows' measures: the nodes the identity classes added in this compilation, ClassKey's steps, the class members
@@ -136,7 +139,7 @@ public sealed partial class Binding
     private readonly record struct IdentityClosure(BoundType Key, int Pair, int Start, int Count, int Spent, bool Limited, int Serial, ICheckCause? Limit);
 
     // SPEC 8.2.3: whether a Type-identity premise of any subject is available in `scope` or an enclosing scope (HasTypeIdentity).
-    private static bool HasTypeIdentity(BindingScope scope)
+    internal static bool HasTypeIdentity(BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
         {
@@ -197,6 +200,29 @@ public sealed partial class Binding
         return null;
     }
 
+    // SPEC 15.6.5, DECISIONS R8-M56 (PLAN G2790 A): the body that holds `scope`, at which its identity table reads its Origins, one per table
+    // (a function of the scope): a function's own scope, named or anonymous, its Body or ExpressionBody (as JudgedAt reads it; never the
+    // function, whose BodyOwner is the body around it), and an owner inside a body that owner; none for a declaration's frame (a Type, a
+    // Contract, a bodyless function, a conditional conformance, a clause of a declaration), which reads the declarations alone, a Type
+    // declared in a body included (a nested signature reads the region itself, SPEC 15.3.4).
+    private static Koto? ScopeBody(BindingScope scope)
+    {
+        if (scope.Owner is FunctionKoto function)
+        {
+            return (Koto?)function.Body ?? function.ExpressionBody;
+        }
+
+        for (var (child, node) = (scope.Owner, scope.Owner.Parent); child is not DeclarationKoto && node is not null; (child, node) = (node, node.Parent))
+        {
+            if (node is FunctionKoto holder)
+            {
+                return ReferenceEquals(child, holder.Body) || ReferenceEquals(child, holder.ExpressionBody) ? scope.Owner : null;
+            }
+        }
+
+        return null;
+    }
+
     // A publication starts (ContractSolver's ForgetKeptTables): every memoized table is rebuilt in place at its view's next read.
     private void ForgetIdentityClasses()
     {
@@ -248,12 +274,18 @@ public sealed partial class Binding
     // of A past the bound, or an asked part ContractTypes answered past the limit, CloseAsked), read by its judge alone (ReadIdentityLimit).
     // A re-entered build answers nothing (Provisional).
     private IdentityClasses? ClassesOf(BindingScope scope, ReadOnlySpan<BoundType?> asked, out Completion completion)
+        => this.ClassesOf(scope, asked, cut: false, out completion);
+
+    // The reading of a request whose walk was cut (LinkRowLimit; FirstRows): ClassesOf's with the Limited bit, whatever its closures.
+    private IdentityClasses? CutClasses(BindingScope scope, ReadOnlySpan<BoundType?> asked) => this.ClassesOf(scope, asked, cut: true, out _);
+
+    private IdentityClasses? ClassesOf(BindingScope scope, ReadOnlySpan<BoundType?> asked, bool cut, out Completion completion)
     {
         var (start, serial) = (this.identityAsked.Count, SerialOf(scope));
         try
         {
             var limited = this.enumerateDepth == 0 && this.enumerateWalking == 0 && this.identityBuilding.Count == 0 && this.CloseAsked(scope, serial, asked, start);
-            return this.ReadingOf(scope, serial, start, limited, out completion);
+            return this.ReadingOf(scope, serial, start, limited || cut, out completion);
         }
         finally
         {
@@ -345,6 +377,7 @@ public sealed partial class Binding
     // held (SPEC 8.3.3: the identities obtained before it are kept).
     private int FileClosure(BindingScope scope, BoundType entry, BoundType key, int spent, int serial, Completion completion, IdentityClasses? goals)
     {
+        this.scopeAnswers++;
         var known = this.identityRoots.TryGetValue((scope, key), out var closure);
         spent += known ? this.identityClosures[closure].Spent : 0;
         var limit = this.ScopeReads.Limit ?? (known ? this.identityClosures[closure].Limit : null);
@@ -448,7 +481,8 @@ public sealed partial class Binding
         }
     }
 
-    // E27-BOUND (P): a publication starts: the readings are forgotten, and every filing but one kept for the view its scope still
+    // E27-BOUND (P): a publication starts, or the document-local writers end (BindDocumentLocalDeclarations: a header's or an effect
+    // selector's supply moved its scope's view; G2588): the readings are forgotten, and every filing but one kept for the view its scope still
     // denotes (Keeps, as for tables): such a closure read only what is final in the publication and is a function of (root, G) for an
     // unchanged G, so the publication cannot change it. A kept filing's rows stay in identityClosed. Each other filing is removed as it
     // is met (Dictionary.Remove keeps the enumeration valid), so the step allocates nothing.
@@ -508,6 +542,7 @@ public sealed partial class Binding
         {
             var classes = kept.Classes is { } reused && this.identityBuilding.Count == 1 ? reused : this.RentClasses();
             var outer = this.SetAsideLimit(); // The build's own first limit is the table's (W6).
+            var cuts = this.LinkCuts;
             this.AddViewRows(scope);
             for (var a = start; a < this.identityAsked.Count; a++)
             {
@@ -529,7 +564,7 @@ public sealed partial class Binding
 
             var limit = this.TakeOwnLimit(outer);
             completion = classes.Completion;
-            var memo = classes.Final && Keeps(scope, serial) ? serial : -1; // -1: kept, not memoized
+            var memo = classes.Final && Keeps(scope, serial) && this.LinkCuts == cuts ? serial : -1; // -1: kept, not memoized
             if (based)
             {
                 this.identityClasses[scope] = (memo, classes, limit);
@@ -581,18 +616,21 @@ public sealed partial class Binding
 
     // The identity limit (SPEC 8.3.3, 23.1.1; DECISIONS R7-M38, BU-22; G1406-64). Owner: Binding.TypeIdentity, over Proofs' RefuseProof.
     // Input: the reading a judgment's own answer read (the IdentityClasses of IdentityRead, FirstRows, PremiseRows or
-    // SearchAssociated.Classes), Limited also where an asked part is an image ContractTypes' closed read left unresolved past
-    // PremiseClosureLimit (CloseAsked; its refusal the same one). Output: false, and nothing, unless the reading is Limited; then true,
-    // and the declaration's one refusal reached at `node` (RefuseProof; `node` rests on it where the refusal's node is another, rule W).
+    // SearchAssociatedUse.Classes), Limited also where an asked part is an image ContractTypes' closed read left unresolved past
+    // PremiseClosureLimit (CloseAsked; its refusal the same one) or the walk behind the rows was cut (LinkRowLimit, CutClasses).
+    // Output: false, and nothing, unless the reading is Limited; then true, and the declaration's one refusal reached at `node`
+    // (RefuseProof; `node` rests on it where the refusal's node is another, rule W).
     // Callers: a judgment's record writer, where its own answer is Refuted, Unknown or a miss (none, several), before its decided record,
     // which it then omits (RecordTypeMismatch's form); in the proof channel the judge itself with no node, whose answer joins as L and
     // settles as R7-M38 says; a requirement's own judge outside a proof (ContractAgreement's KeyRefused, O-639 (e) OE-189) with no node and
     // no frame open, so the refusal settles at once at the declaration as that requirement's record, which keeps its context (RefusedAt),
     // and the requirement's record writers rest their nodes by the first form where their answer reads it.
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
-    // Limited reading stands. Prohibited: a reader or search step refusing (FirstRows, PremiseRows, TryCallable, RequirementMember,
-    // FindAssociated), except the retention verdict's one, HandedSignatures' in-pass refusal over a cut walk (G1406-65 11b; the
-    // contract carries the cut as a part past the bound, G1406-70), and ContractTypeCore's Member arm and ProjectionSpecification's route
+    // Limited reading stands, and past the round bound nothing is recorded for it; past LinkRowLimit the walk itself has recorded the
+    // limit, whatever its reader answers (RefuseCut), so here a node only comes to rest on that record. Prohibited: a reader or search step
+    // refusing (FirstRows, PremiseRows, TryCallable, RequirementMember, FindAssociated), except the walk below them that is cut, the
+    // retention verdict's one, HandedSignatures' in-pass refusal over a Limited reading (G1406-65 11b; the contract carries the cut as a part
+    // past the bound, G1406-70), and ContractTypeCore's Member arm and ProjectionSpecification's route
     // over a closed table whose own-selection read passed PremiseClosureLimit (RefuseProof at the query's or reading scope; the owner's
     // O-652 (a); the route since O-639 (e) A4-2); a choice between valid alternatives
     // refusing (its later verdict refuses); a Language record beside the refusal for the same answer. ArchitectureRulesTest's "Callers
@@ -604,7 +642,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (this.RefuseProof(scope, BindingFailure.AnalysisLimit) is { } refused && node is not null && !ReferenceEquals(refused, node))
+        if (this.RefuseProof(scope, BindingRequirement.AnalysisLimit) is { } refused && node is not null && !ReferenceEquals(refused, node))
         {
             this.RestOnPart(node, refused);
         }
@@ -660,10 +698,10 @@ public sealed partial class Binding
 
         try
         {
-            var outer = this.SetAsideLimit();
+            var (outer, cuts) = (this.SetAsideLimit(), this.LinkCuts);
             var classes = this.ClassesOver(kept.Classes is { } reused && this.identityBuilding.Count == 1 ? reused : this.RentClasses(), scope, this.identityRows, this.identityRows.Count, this.identitySeeds.Count);
             var limit = this.TakeOwnLimit(outer);
-            this.identityGrounds[scope] = (classes.Final && Keeps(scope, serial) ? serial : -1, classes, limit);
+            this.identityGrounds[scope] = (classes.Final && Keeps(scope, serial) && this.LinkCuts == cuts ? serial : -1, classes, limit);
             return classes;
         }
         finally
@@ -811,14 +849,19 @@ public sealed partial class Binding
         => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(this.types, a, b)) ||
             this.IdentityPremiseErrorRead(scope, a, b) is not null ? null : classes;
 
-    // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading (ClassesOf over a and b)
-    // make them one (Verdict's Proven); an erroneous or provisional class proves nothing. `read` is the answer's reading for the limit
+    // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading make them one (Verdict's
+    // Proven); an erroneous or provisional class proves nothing. The reading is RequestClasses': over a and b where the view's chain can
+    // hold an identity; elsewhere no premise joins two Types, so only two that differ in Origins alone (one erased Type) can be one, each
+    // pair of Origins proven equal (15.6.5, OriginsAgree), and the base table answers. `read` is the answer's reading for the limit
     // (IdentityRead): a judge that leaves the judgment unproven passes it to ReadIdentityLimit (G1406-11 C-a). It never refuses, so a
-    // branch that reads it records nothing of its own (C3).
+    // branch that reads it records nothing of its own (C3). Each region of the scope's body with a value is read as it, as OriginsAgree reads one.
     private bool IdentityProven(BoundType a, BoundType b, BindingScope scope, out IdentityClasses? read)
     {
         read = null;
-        return this.SameCompleteType(a, b) || (HasTypeIdentity(scope) && this.ClassesOf(scope, [a, b], out _) is { } classes && this.ClassesProven(a, b, scope, classes, out read));
+        (a, b) = (this.RegionValuesAt(a, JudgedAt(scope)), this.RegionValuesAt(b, JudgedAt(scope)));
+        return this.SameCompleteType(a, b) ||
+            (HasTypeIdentity(scope) is var premised && (premised || ReferenceEquals(this.types.Erase(a), this.types.Erase(b))) &&
+            this.ClassesOf(scope, premised ? [a, b] : [], out _) is { } classes && this.ClassesProven(a, b, scope, classes, out read));
     }
 
     // SPEC 15.6.4 ("Storage of an abstract Type can hold such a value only where the premises make it one"; DECISIONS R7-M306): whether
@@ -828,6 +871,21 @@ public sealed partial class Binding
     // never read (PremiseClassesOf). It proves nothing and records nothing. Its readers are Identical and InForm (Binding.Retention.Rows.cs).
     private bool OneButForOrigins(BoundType a, BoundType b, BindingScope scope)
         => HasTypeIdentity(scope) && (this.PremiseClassesOf(a, b, scope) is not { } classes || classes.Same(this.types.Erase(a), this.types.Erase(b)));
+
+    // The same question as a proof (PLAN G2648, part 1): one Type as written, their Origins set aside, or one class of the view's whole premises;
+    // a table being built or Limited proves nothing. Its one reader is One (Binding.Retention.Handed.Filled.cs) and leaves with it.
+    private bool ProvenButForOrigins(BoundType a, BoundType b, BindingScope scope)
+        => this.SameCompleteType(this.types.Erase(a), this.types.Erase(b)) ||
+            (HasTypeIdentity(scope) && this.PremiseClassesOf(a, b, scope) is { } classes && classes.Same(this.types.Erase(a), this.types.Erase(b)));
+
+    // SPEC 15.3.5, Virtual slots (PLAN G3474): whether two Types of one structure are shown to be one whatever their free Origins, those that no
+    // Function Type in them quantifies: their quantification structures agree (8.2.3's Function row). Where neither has a per-call Origin there is
+    // nothing to compare, and no table is asked; one with a table being built is not shown. Its one reader is the Type relation (RelationWalk).
+    private bool OneButForFreeOrigins(BoundType a, BoundType b, BindingScope scope)
+        => (!this.HoldsQuantified(a) && !this.HoldsQuantified(b)) || this.ClassesOf(scope, [], out _)?.SameButForFreeOrigins(a, b) == true;
+
+    // Whether a Function Type in it quantifies an Origin; a rigid atom, which stands for one while two Types are compared, is none.
+    private bool HoldsQuantified(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static x => x is { Kind: not OriginKind.Intersection, IsRigid: false, IsPerCall: true });
 
     // The constructed forms, Origins erased, that a body of the view can give a value of a declared Type in the same classes, appended to
     // `into`; none where the classes answer every pair (OneButForOrigins). Its one reader is FormRun (Binding.Retention.Storage.cs).
@@ -871,16 +929,13 @@ public sealed partial class Binding
     // shape: a reading cut at it costs no more than about one read whole below it (TypeDagScalingTest.ASupplyPastTheBudgetIsReadToItOnce).
     // Sized so a finite supply that fans out is read whole to eight levels, 2^8 premises from eight Contracts (fan6-v and fan7-v with a
     // level to spare; nine levels are past it: artifacts/units/g1985/c10/fan<d>), the review's chains and wide supplies far below it; a
-    // clause refused at its Contract's declaration (an expanding supply) is not read.
+    // Constraint that forms a cycle (SPEC 8.3.3) supplies nothing.
     internal const int OriginsAsideBudget = 1 << 12;
 
     // SPEC 8.3.2: each identity that a Contract premise of the view's chain supplies, directly or through the Contract premises so
-    // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. A supplied holder whose associate
-    // already stands on its own chain (a recursive supply: `T.(C).Next.(C).Next`) is joined with that earlier projection and read as it:
-    // what the Contract supplies at one it supplies at the other, so the worklist ends and the classes hold every deeper identity (and
-    // join the levels past the first, the price). A clause its Contract's declaration refuses (an expanding supply, SPEC 8.3.3: the
-    // premise forming the growing set, FailPremise) supplies nothing, a dependent failure whose record is the Contract's. False past
-    // OriginsAsideBudget. Each supply's Completion is the table's.
+    // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. It ends, since a clause its Contract's
+    // declaration refuses supplies nothing, one that forms a cycle too (SPEC 8.3.3: FailRecursive), a dependent failure whose record is the
+    // Contract's. False past OriginsAsideBudget. Each supply's Completion is the table's.
     private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into)
     {
         for (var current = scope; current is not null; current = current.Parent)
@@ -902,50 +957,21 @@ public sealed partial class Binding
         var i = 0;
         for (; i < this.suppliedPremises.Count && into.Nodes + i <= OriginsAsideBudget; i++)
         {
-            if (this.suppliedPremises[i] is not { Subject: { } holder, Contract: { Contract: { } shape } contract })
-            {
-                continue;
-            }
-
-            var available = this.AvailableContractPremise(contract, out var read);
+            var read = this.Supplied(this.suppliedPremises[i], scope, this.suppliedConjuncts);
             into.Read(read);
-            var supply = new ContractSupply(this, shape, holder, scope);
-            while (supply.MoveNext())
+            foreach (var conjunct in this.suppliedConjuncts)
             {
-                var (_, _, premise, clause) = supply.Current;
-                if (!available || premise is not { } item || (clause is not null && HirTables.Constraint(clause) is { } origin && this.FailedClauseRead(clause, origin) is not null))
+                if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
                 {
-                    continue; // A clause refused in its Contract's view (FailedClauseRead) supplies nothing: its record is the Contract's.
+                    into.Premise(this.types.Erase(subject), this.types.Erase(required), read);
                 }
-
-                var first = this.conjuncts.Count;
-                AddConjuncts(this.conjuncts, item);
-                for (var c = first; c < this.conjuncts.Count; c++)
+                else if (conjunct.Kind == ConstraintKind.Contract && this.suppliedMet.Add(conjunct))
                 {
-                    var conjunct = this.conjuncts[c];
-                    if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
-                    {
-                        into.Premise(this.types.Erase(subject), this.types.Erase(required), read);
-                    }
-                    else if (conjunct is { Kind: ConstraintKind.Contract, Subject: { } supplied })
-                    {
-                        if (EarlierOnChain(supplied) is { } earlier)
-                        {
-                            into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), read);
-                            conjunct = this.InternConstraint(new(ConstraintKind.Contract, earlier, contract: conjunct.Contract));
-                        }
-
-                        if (this.suppliedMet.Add(conjunct))
-                        {
-                            this.suppliedPremises.Add(conjunct);
-                        }
-                    }
+                    this.suppliedPremises.Add(conjunct);
                 }
-
-                this.conjuncts.RemoveRange(first, this.conjuncts.Count - first);
             }
 
-            into.Read(supply.Completion);
+            this.suppliedConjuncts.Clear();
         }
 
         var whole = i == this.suppliedPremises.Count;
@@ -953,20 +979,6 @@ public sealed partial class Binding
         this.suppliedPremises.Clear();
         this.suppliedMet.Clear();
         return whole;
-
-        // The nearest projection of `type`'s associated Type on its own subject's chain, else none.
-        static BoundType? EarlierOnChain(BoundType type)
-        {
-            for (var link = type; link.Kind == BoundTypeKind.AssociatedProjection; link = link.Components[0])
-            {
-                if (!ReferenceEquals(link, type) && ReferenceEquals(link.Symbol, type.Symbol))
-                {
-                    return link;
-                }
-            }
-
-            return null;
-        }
     }
 
     // The verdict of `classes`, its caller's table over `a` and `b` in `scope` (ClassesOf), on `a is b`: Same (a class in state One);
@@ -1126,33 +1138,25 @@ public sealed partial class Binding
             var (worst, waiting, limited) = own.OwnError(scope.Parent is { } parent ? this.OwnClasses(parent) : null, this.identityGroups);
             var failure = worst switch
             {
-                IdentityClasses.One when waiting && mode == BindingMode.Final => BindingFailure.Unsupported,
-                IdentityClasses.One => BindingFailure.None,
-                IdentityClasses.Unproven => BindingFailure.UnprovenConstraint,
-                IdentityClasses.Unsupported => BindingFailure.Unsupported,
-                IdentityClasses.Limit => BindingFailure.AnalysisLimit, // R7-C2c2 c2-4: the binding grounds' closure limit (SPEC 8.3.3)
-                _ => BindingFailure.InvalidConstraint,
+                IdentityClasses.One when waiting && mode == BindingMode.Final => BindingRequirement.Unsupported,
+                IdentityClasses.One => BindingRequirement.None,
+                IdentityClasses.Unproven => BindingRequirement.UnprovenConstraint,
+                IdentityClasses.Unsupported => BindingRequirement.Unsupported,
+                IdentityClasses.Limit => BindingRequirement.AnalysisLimit, // R7-C2c2 c2-4: the binding grounds' closure limit (SPEC 8.3.3)
+                _ => BindingRequirement.InvalidConstraint,
             };
 
-            if (failure == BindingFailure.None)
+            if (failure == BindingRequirement.None)
             {
                 return false;
             }
 
-            var owned = scope.Owner.BindingFailure == BindingFailure.None;
+            var owned = this.RecordedFailure(scope.Owner) == BindingRequirement.None;
             var clauses = this.identityClauses.Count;
             this.identityRecorded.Add(scope, (owned, limited, null, (clauses, 0)));
-            if (ImplementationLimit(failure) is not null)
+            if (failure is BindingRequirement.AnalysisLimit or BindingRequirement.Unsupported)
             {
-                // A Resource record (SPEC 8.3.3 Limits, 23.1.1) is written as every limit writer writes it (RefuseProof's, TypeHeight's): the
-                // owner's failure, whose issue names its limit (ReportIssue); a problem carries no limit fact.
-                this.Fail(scope.Owner, failure);
-                return true;
-            }
-
-            if (failure == BindingFailure.Unsupported)
-            {
-                this.Record(scope.Owner, failure, []); // a problem of its own where the owner's first failure is another check's (SPEC 23.1.2)
+                this.RecordNumbered(scope.Owner, failure, []); // a problem of its own where the owner's first failure is another check's (SPEC 23.1.2)
                 return true;
             }
 
@@ -1170,7 +1174,7 @@ public sealed partial class Binding
     // site: at the last own premise clause reaching it (PremiseErrorClause), else at its supplier where the supplier holds it erroneous
     // (PremiseErrorSupplier: the supplier's own record stands, none here), else at the owner; RecordNumbered numbers the records at one
     // site. A group in a limit state beside a worse one stays behind the worst. Each clause site is published in the entry's clause range
-    // before its record, which Fail may read in an open frame (HoldsGroupRecord).
+    // before its record, which AddProblem may read in an open frame (HoldsGroupRecord).
     private void RecordErrorGroups(BindingScope scope, ConstraintEnvironment environment, IdentityClasses own, int start)
     {
         var (owned, limited, _, (clauses, _)) = this.identityRecorded[scope];
@@ -1200,13 +1204,13 @@ public sealed partial class Binding
             site ??= scope.Owner;
             first ??= site;
             atOwner |= ReferenceEquals(site, scope.Owner);
-            this.RecordNumbered(site, state == IdentityClasses.Unproven ? BindingFailure.UnprovenConstraint : BindingFailure.InvalidConstraint, []);
-
             // F's C2/C3 rulings 332, 333 (SPEC 8.3.4, 23.1.2, rule W): a group whose meets read a binder's emptied admitted set (PairHead's
             // 8.3.4 Error) read that failed input, so its record rests on the Error's, which the validation step's proof records after
-            // this one at the owner of the environment emptying the set (JudgeFacts): a pending prerequisite, read at publication
-            // (IsDerived). A group that reads no emptied set records at its site.
-            if (own.EmptiedPair(group) is { } whole && this.EmptyingOwner(scope, whole) is { } emptier && !ReferenceEquals(emptier, site))
+            // this one at the owner of the environment emptying the set (JudgeFacts), read at publication (IsDerived). A group that reads
+            // no emptied set is a problem of its own at its site, also where a dependent one stands there (PLAN G1400).
+            var emptier = own.EmptiedPair(group) is { } whole ? this.EmptyingOwner(scope, whole) : null;
+            this.RecordNumbered(site, state == IdentityClasses.Unproven ? BindingRequirement.UnprovenConstraint : BindingRequirement.InvalidConstraint, emptier is null || ReferenceEquals(emptier, site) ? [] : [this.Cause(emptier)]);
+            if (emptier is not null && !ReferenceEquals(emptier, site))
             {
                 this.AddPendingPrerequisite(site, emptier);
             }
@@ -1347,7 +1351,7 @@ public sealed partial class Binding
     private bool KeepsPremiseErrorContext(Koto declaration)
         => this.scopes.TryGetValue(declaration, out var scope) && scope.Constraints is { } environment &&
             ((this.identityRecorded.TryGetValue(scope, out var recorded) && recorded.Own) ||
-                ReferenceEquals(environment.FailedPremise?.Use, declaration) || this.RecordedFailure(declaration) == BindingFailure.ArithmeticDirection);
+                ReferenceEquals(environment.FailedPremise?.Use, declaration) || this.RecordedFailure(declaration) == BindingRequirement.ArithmeticDirection);
 
     // SPEC 8.3.3 Limits: whether a declaration's premise closure (its own premises or an enclosing declaration's) reached the limit,
     // whatever its first failure: a class past it is cut, so a judgment through it depends on the limited analysis. Binding.CaseLimits'
@@ -1398,7 +1402,7 @@ public sealed partial class Binding
     {
         if ((RestOf(a) ?? RestOf(b)) is { } rest)
         {
-            return new PremiseFailure(rest, null);
+            return this.ConstraintScope(rest).FailedCause(rest);
         }
 
         if (this.contractRests.Count == 0)
@@ -1428,19 +1432,63 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: the outlives judgment both ways (OriginOutlivesAt), so agreement is
-    // defined by the one-way rule, never a second copy of it.
-    private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, Koto owner, ref bool provisional)
-        => this.OriginOutlivesAt(a, b, owner, ref provisional) && this.OriginOutlivesAt(b, a, owner, ref provisional);
+    // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: the outlives judgment both ways (OriginOutlivesRead), so agreement is
+    // defined by the one-way rule, never a second copy of it, over ends read once at the table's scope (SPEC 15.6.5; DECISIONS R8-M56; PLAN
+    // G2790 A): at the body that holds it (ScopeBody) each end is the Origin at that use (OriginAtUse), a `let` region of the body its
+    // published value (its candidate, the Origin its declaration or an attached equality fixes, a call-fixed region read in turn), after the
+    // receiver resolution; in a declaration's frame the declarations alone (DeclaredAtUse). A `var` region, a region with no value and a
+    // region a nested body only names stay as they are. A read that took a value (OriginAtUse differs from SlotAtUse, the region kept)
+    // leaves the table and the walk not Complete, as an availability read that is not final in the publication does (the class header's
+    // Kept rows): the value is of a body still being bound, as every identity request in a body is made while it binds, so neither the
+    // table (ReadingOf) nor what the walk forms (KeepRows, CloseRoot) is kept, and tables reset per pass, so none outlives a value change.
+    private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, IdentityClasses classes, ref bool provisional)
+    {
+        var (scope, valued) = (classes.Scope!, false);
+        if (a is not null && b is not null && !ReferenceEquals(a, b))
+        {
+            var body = ScopeBody(scope);
+            (a, b) = (this.IdentityEnd(a, scope.Owner, body, ref valued), this.IdentityEnd(b, scope.Owner, body, ref valued));
+        }
 
-    // One way of OriginsAgree (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): OriginDeclaration's `==` (one
-    // Origin substituted by the other), then the outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's
-    // premises) at `owner`. It records no relation (SPEC 8.2.3: decomposition creates none), and no proof rests on a raw anchor's top reading
-    // (EntailsOrigin) or on what a body states of the anchor (OrderedInBody), which no solver rule of 15.3.6 gives (15.6.5; 15.2.3's example;
-    // the owner's O-851 (B)): two distinct raw Borrows never agree, nor one with `static` (PLAN G2377, G2477). Nor on any identity's own Origin
-    // image (OriginPremiseRule.Identity: SPEC 8.2.3 "never through that identity or what depends on it"; IdentityPremises). A "no" is
-    // final once the declarations it read are complete and the premise environment can be rented; a "yes" only grows with the premises.
+        if (valued)
+        {
+            classes.Read(Completion.Provisional);
+            this.WalkAvailable(true, Completion.Provisional);
+        }
+
+        return this.OriginOutlivesRead(a, b, scope.Owner, ref provisional) && this.OriginOutlivesRead(b, a, scope.Owner, ref provisional);
+    }
+
+    // An end of OriginsAgree as its scope reads it: OriginAtUse at `body`, else DeclaredAtUse at `owner`; `valued` is set where a value
+    // was read (regionValues: none published, none read).
+    private BoundOrigin IdentityEnd(BoundOrigin end, Koto owner, Koto? body, ref bool valued)
+    {
+        if (body is null)
+        {
+            return this.DeclaredAtUse(end, owner);
+        }
+
+        var read = this.OriginAtUse(end, body, RegionCases.Every);
+        valued |= this.regionValues != 0 && !ReferenceEquals(read, this.SlotAtUse(end, body));
+        return read;
+    }
+
+    // The path head's `origin` relation (AssociatedTypes.Specification's HeadConditions; O-639 (e) A2): one way of the judgment in a
+    // declaration's frame, its ends read through the declarations at `owner` (DeclaredAtUse: chains, meets and projections resolved).
     private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
+        => longer is null || shorter is null || ReferenceEquals(longer, shorter) ? ReferenceEquals(longer, shorter)
+            : this.OriginOutlivesRead(this.DeclaredAtUse(longer, owner), this.DeclaredAtUse(shorter, owner), owner, ref provisional);
+
+    // One way of OriginsAgree over ends already read (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): the
+    // outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's premises) at `owner`. It records no relation (SPEC
+    // 8.2.3: decomposition creates none), and no proof rests on a raw anchor's top reading (EntailsOrigin) or on what a body states of the
+    // anchor (OrderedInBody), which no solver rule of 15.3.6 gives (15.6.5; 15.2.3's example; the owner's O-851 (B)): two distinct raw
+    // Borrows never agree, nor one with `static` (PLAN G2377, G2477). Nor on any identity's own Origin image (OriginPremiseRule.Identity: SPEC
+    // 8.2.3 "never through that identity or what depends on it"; IdentityPremises), nor on what conformance evidence needs
+    // (OriginPremiseRule.Evidence: SPEC 8.6.1, these conditions take no part in identity or path selection). A "no" is final once the
+    // declarations around `owner` are complete, the premise environment can be rented and no read end names a region with no answer yet
+    // (NoAnswerYet); a "yes" only grows with the premises.
+    private bool OriginOutlivesRead(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
     {
         if (ReferenceEquals(longer, shorter))
         {
@@ -1452,34 +1500,47 @@ public sealed partial class Binding
             return false;
         }
 
-        var incomplete = false;
-        for (Koto? node = owner; node is not null; node = node.Parent)
-        {
-            if (!this.originDeclarations.TryGetValue(node, out var declaration))
-            {
-                continue;
-            }
-
-            incomplete |= !declaration.Completed;
-            if (declaration.Resolves)
-            {
-                (longer, shorter) = (declaration.Substitution(longer) ?? longer, declaration.Substitution(shorter) ?? shorter);
-            }
-        }
-
-        if (ReferenceEquals(longer, shorter))
-        {
-            return true;
-        }
-
         if (!this.OriginPremisesAvailable)
         {
             provisional = true; // The premise environment would depend on itself (PLAN G74): no answer yet.
             return false;
         }
 
-        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Identity)) == OriginEntailment.Proven;
-        provisional |= !holds && incomplete;
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, RegionCases.Every, OriginPremiseRules.Of(OriginPremiseRule.Identity).With(OriginPremiseRule.Evidence)) == OriginEntailment.Proven;
+        provisional |= !holds && (this.Incomplete(owner) || this.NoAnswerIn(longer) || this.NoAnswerIn(shorter));
         return holds;
+    }
+
+    // Whether an Origin declaration around `node` is not complete yet.
+    private bool Incomplete(Koto node)
+    {
+        for (Koto? current = node; current is not null; current = current.Parent)
+        {
+            if (this.originDeclarations.TryGetValue(current, out var declaration) && !declaration.Completed)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether `origin`, itself or a meet's operand, has no answer yet (NoAnswerYet).
+    private bool NoAnswerIn(BoundOrigin origin)
+    {
+        if (origin.Kind != OriginKind.Intersection)
+        {
+            return this.NoAnswerYet(origin);
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.NoAnswerYet(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

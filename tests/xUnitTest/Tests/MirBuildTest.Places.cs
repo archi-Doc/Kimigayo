@@ -164,7 +164,7 @@ public sealed partial class MirBuildTest
             var literal = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<NumberLiteralKoto>().Single(static x => x.ToString() == "1");
             if (rejected)
             {
-                HirTables.Of(literal).Failures[literal.SyntaxId] = BindingFailure.TypeMismatch;
+                HirTables.Of(literal).States[literal.SyntaxId] = BindingState.Invalid;
             }
 
             var program = c.BuildMir();
@@ -454,17 +454,9 @@ public sealed partial class MirBuildTest
     [InlineData("        get(self: ref/Self) -> i32 => storage + 1", "s.item += 1")]
     public void AParenthesizedPropertyTargetIsItsProperty(string accessors, string statement)
     {
-        Assert.Equal(Built(statement), Built(statement.Replace("s.item", "(s.item)")));
+        Assert.Equal(Update(statement), Update(statement.Replace("s.item", "(s.item)")));
 
-        string Built(string written)
-        {
-            var program = Compile($"struct S\n    public var item: i32 = 0\n{accessors}\n\nfunc f(s: uniq/S)\n    {written}\n").BuildMir();
-            Assert.Empty(program.Findings);
-            Assert.Empty(program.Records(MirRecordClass.Construction));
-            var text = new StringBuilder();
-            MirDump.Write(program, 0, text);
-            return string.Join('\n', text.ToString().Split('\n').Select(static x => x.Split(" @")[0]));
-        }
+        string Update(string written) => Built($"struct S\n    public var item: i32 = 0\n{accessors}\n\nfunc f(s: uniq/S)\n    {written}\n");
     }
 
     // SPEC 13.7.2: an in-place compound update reserves its located destination (TwoPhaseUniq) and reads and writes it through that
@@ -580,11 +572,11 @@ public sealed partial class MirBuildTest
         var refs = f.Statements.ToArray().Where(static x => x is { Kind: MirStatementKind.Assign, Rvalue.Kind: MirRvalueKind.Ref }).Select(static x => x.Rvalue.Type!)
             .Where(static x => x.Semantics == SemanticsKind.Uniq).ToArray();
         Assert.True(refs.Length >= reborrows);
-        Assert.All(refs, x => Assert.Equal(OriginKind.Intersection, (x.Origin is { Kind: OriginKind.Inference, Binder: { } local } region ? c.Binding.RegionValueAtUse(region, local, BorrowPattern.None) : x.Origin)?.Kind));
+        Assert.All(refs, x => Assert.Equal(OriginKind.Intersection, (x.Origin is { Kind: OriginKind.Inference, Binder: { } local } region ? c.Binding.RegionValueAtUse(region, local, RegionCases.Every) : x.Origin)?.Kind));
     }
 
     // SPEC 15.1.6 (DECISIONS BU-270): a bare stored `ref` Subject of a match or a `for` forms no borrow, so its Subject Place holds the
-    // Type its binding read (BoundMatch.SubjectType), the parameter's own with its named Origin, never the Type at the construct's region
+    // Type its binding read (PatternPlan.SubjectType), the parameter's own with its named Origin, never the Type at the construct's region
     // (tests/mir/iterations.mir's `sum`).
     [Theory]
     [InlineData("func f(r: ref/Option<i32>) -> i32\n    return match r\n        .Some(let n) => n\n        .None => 0\n", "r")]

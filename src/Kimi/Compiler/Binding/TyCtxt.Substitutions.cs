@@ -50,6 +50,7 @@ internal sealed partial class TyCtxt
 
     // A function item's Type arguments and lengths before interning, its own and its context's chain, reused.
     private BoundType?[] itemTypes = [];
+    private BoundType?[] viewTypes = []; // HeldCase's values.
     private BoundLength?[] itemLengths = [];
 
     // The lengths of a substitution whose binder has no length slot; never written, so every entry is null.
@@ -62,7 +63,7 @@ internal sealed partial class TyCtxt
         Formed,
 
         /// <summary>A step does not complete (BU-36's contract substitution that does not complete), or Binding.TypeHeight refused a
-        /// Type no formation of this query owns, recording it itself (the consultation's node during the run; after it, the innermost
+        /// Type no formation of this query owns, recording it itself (the site's node during the run; after it, the innermost
         /// after-run owner's: a site's mark, the collector frame's broken contract its run throws after the close (R7-T1), or with no owner
         /// the throw (PLAN G651 U2b R13.1)). A capability work's evaluation is such an owner too: a refusal in it is the work's Unknown,
         /// with no record (C8 ruling 30), so a formation whose normalization rests on it may be Incomplete with no record. Its readers read
@@ -91,12 +92,12 @@ internal sealed partial class TyCtxt
     // (Binding.PartsOf, SameContext, MapHeld's callers).
     internal BoundType? HeldInstance(BoundType nested) => HeldType(nested) ?? this.OwnFrame(nested.Kind, nested.Symbol, nested.InstanceContext);
 
-    // SPEC 6.1.3, 3.2.1 (R7-P7b-3): the own frame of a Closure or an Item with no context whose declaring Type is a Type: that Type's own
-    // instance (SelfType); null otherwise. A function of Intern's key, so Intern gives it to the constructor once (BoundType's
+    // SPEC 6.1.3, 3.2.1 (R7-P7b-3): the own frame of a Closure or an Item with no context whose container has an instance (HasInstance): its
+    // own (SelfType); null otherwise. A function of Intern's key, so Intern gives it to the constructor once (BoundType's
     // CarriesOriginOrSlot summarizes it) and HeldInstance reads it for PartsOf: one rule for both.
     internal BoundType? OwnFrame(BoundTypeKind kind, BindingSymbol? symbol, Subst? context)
         => context is null && kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && symbol is not null &&
-            this.EnclosingDeclaration(symbol) is { Kind: BindingSymbolKind.Type } declaration ? binding.SelfType(declaration) : null;
+            this.EnclosingDeclaration(symbol) is { } declaration && HasInstance(declaration) ? binding.SelfType(declaration) : null;
 
     // SPEC 6.1.3 (R7-P7b-2, O-560 (a)): the context of a Type-held definition whose held instance a rewrite mapped to `image`
     // (HeldInstance): the context itself where the image is the held instance; else HeldContext's, so an own-frame definition mapped into
@@ -141,7 +142,7 @@ internal sealed partial class TyCtxt
     }
 
     // DECISIONS R4-M139: a declared Type in the instance a substitution makes, as every reader of an instance's storage reads one
-    // (retention, Binding.CapabilityParts, Binding.ClosureInstances, A4, A5's call rows, MirCases): Instance, then Binding.Readable
+    // (retention, Binding.ClosureInstances, A4, A5's call rows, MirCases): Instance, then Binding.Readable
     // (Prepared or Rejected, not a Limit; Rejected in a complete compilation throws, a broken contract); null where it refuses (a Limit)
     // or the substitution does not complete, throwing where it throws.
     internal BoundType? ReadableInstance(BoundType type, Subst subst)
@@ -156,12 +157,11 @@ internal sealed partial class TyCtxt
 
     // SPEC 6.1.3, 8.1.3: a closure's substitution, the context of the instance that closed it (a held context keeps its instance's
     // Origins, O-560 (a)); a closure no instance closed is in the identity of the declaration whose instance it holds
-    // (EnclosingDeclaration), a function or a Type, else in its own, as a generic container's group static is, whose group has no
-    // instance (R5-M82, X33 (a)), so the instance collector reports it as the EnclosingInstance gap (R5-M157). The closure is the Type's
-    // definition (BoundClosure.Of; DECISIONS R5-M63, R4-M152).
+    // (EnclosingDeclaration), a function's or a container's (HasInstance), else in its own. The closure is the Type's definition
+    // (ClosureDef.Of; DECISIONS R5-M63, R4-M152).
     internal Subst? SubstOfClosure(BoundType closure)
     {
-        if (closure is not { Symbol: { Declaration: FunctionKoto literal } symbol } || BoundClosure.Of(literal) is null)
+        if (closure is not { Symbol: { Declaration: FunctionKoto literal } symbol } || ClosureDef.Of(literal) is null)
         {
             return null;
         }
@@ -172,7 +172,7 @@ internal sealed partial class TyCtxt
         }
 
         var frame = closure.InstanceContext is null &&
-            this.EnclosingDeclaration(symbol) is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Type } enclosing ? enclosing : symbol;
+            this.EnclosingDeclaration(symbol) is { } enclosing && (enclosing.Kind == BindingSymbolKind.Function || HasInstance(enclosing)) ? enclosing : symbol;
         return this.Identity(frame.Declaration);
     }
 
@@ -232,12 +232,30 @@ internal sealed partial class TyCtxt
     internal Subst InView(Subst call, BoundType self, BoundType? reference)
         => this.Intern(call.Target, self, reference, call.Types, call.Lengths, [], []);
 
+    // A call's substitution in a Semantics view (SPEC 8.15.2), as formed (DECISIONS R4-M246) but for a value with an adaptation family, which
+    // has a position and a witness in its case alone (Binding.HeldCase). The same substitution where no value has one; no allocation warm.
+    internal Subst HeldCase(Subst call, ReadOnlySpan<PairCase> cases)
+    {
+        var (count, changed) = (call.Types.Length, false);
+        var types = Fit(ref this.viewTypes, count + 2);
+        for (var i = 0; i < types.Length; i++)
+        {
+            var type = (i - count) switch { < 0 => call.Types[i], 0 => call.Self, _ => call.Declaring };
+            changed |= type is { ContainsFamily: true };
+            types[i] = type is null ? null : binding.HeldCase(type, cases);
+        }
+
+        var held = changed ? this.Intern(call.Target, types[count], types[count + 1], types[..count], call.Lengths, call.Origins, call.Inputs) : call;
+        types.Clear(); // No scratch holds a Type of another layer (KimiLibraryShapeTest).
+        return held;
+    }
+
     // SPEC 8.6.4, 9.7.1 (selfcall F1, SF-14, SF-15): a call of a requirement on a Self that no call plan holds, its declaring Type the
-    // Contract reference its caller has, as a call plan's is (ContractReferenceType), else null; its Origins are the analyses' to relate.
+    // Contract reference its caller has, as a call plan's is, else null; its Origins are the analyses' to relate.
     // The callers decide by what they have: an Item's call passes the Item's reference (Dispatch's Witness(item)); a comparison's
     // Requirement leaf (TyCtxt.Comparison) and the instance collector's witnesses (InstanceCollector.Witnesses, two) pass their
     // Contract's Type, a non-generic Contract's, where only the key moves; a premise's signatures (Retention.Calls' RequirementSignatures)
-    // pass the bound reference BoundContracts publishes, or a declaration's own reference (its SelfType), which the key's instance binds;
+    // pass the reference of the requirement's Contract, a bound one or the declaration's own, which the key's instance binds;
     // a call-less requirement (MirEffects.Solve) and a tuple operator (MirBuilder.Calls.Comparisons), each run by declaration, pass null.
     internal Subst Synthesized(BindingSymbol requirement, BoundType self, BoundType? reference)
         => this.Intern(requirement, self, reference, [], [], [], []);
@@ -275,35 +293,23 @@ internal sealed partial class TyCtxt
 
     internal void CloseSite((Binding.AfterRunOwner Kind, SourceRef Subject) site) => binding.CloseSite(site);
 
-    // R7-T1: Apply as a formation owning its refusals in the collector's answer frame, the collector's query, whose one reader of a cause
-    // (InstanceCollector.Formed) records it at its requesting site: a refusal of a Type above the height limit is answered as HeightLimit,
-    // and Binding records nothing; any other result is Apply's.
+    // R7-T1: Apply as a formation owning its refusals, the builder's query for a copied body (MirBuilder.Defaults.Copies; the collector's is
+    // Settled, whose one reader of a cause, InstanceCollector.Formed, records it at its requesting site): a refusal of a Type above the
+    // height limit is answered as HeightLimit, and Binding records nothing; any other result is Apply's.
     internal (BoundType? Type, Formation Cause) Answered(BoundType type, Subst subst)
     {
         var formation = binding.OpenFormation();
         var (instance, cause) = this.Apply(type, subst);
-        if (!binding.CloseAnswer(formation))
-        {
-            return (instance, cause);
-        }
-
-        binding.AnswerSite(null); // PLAN G651 U2b R3.2: the reader's site, else the collector's frame (its reader records).
-        return (null, Formation.HeightLimit);
+        return this.Answer(formation, instance, cause);
     }
 
-    // R7-T1: Compose as such a formation, the collector's query for a call's edge (as Answered for a Type): a refused height is HeightLimit
-    // with no Subst; any other result is Compose's.
+    // R7-T1: Compose as such a formation (as Answered for a Type): a refused height is HeightLimit with no Subst; any other result is
+    // Compose's.
     internal (Subst? Subst, Formation Cause) Answered(Subst inner, Subst outer)
     {
         var formation = binding.OpenFormation();
-        var composed = this.Compose(inner, outer);
-        if (!binding.CloseAnswer(formation))
-        {
-            return composed;
-        }
-
-        binding.AnswerSite(null); // PLAN G651 U2b R3.2.
-        return (null, Formation.HeightLimit);
+        var (composed, cause) = this.Compose(inner, outer);
+        return this.Answer(formation, composed, cause);
     }
 
     // A declared Type in the instance a substitution makes with its storage's verdict (DECISIONS BU-36): Apply, then the instance's
@@ -398,6 +404,19 @@ internal sealed partial class TyCtxt
         }
 
         return scratch.AsSpan(0, length);
+    }
+
+    // Closes the formation of a query that owns it (Answered, Settled): its instance and cause, or HeightLimit for a height refused inside it.
+    private (T? Instance, Formation Cause) Answer<T>((bool Open, bool Answered) formation, T? instance, Formation cause)
+        where T : class
+    {
+        if (!binding.CloseAnswer(formation))
+        {
+            return (instance, cause);
+        }
+
+        binding.AnswerSite(null); // PLAN G651 U2b R3.2: the reader's site, else the collector's frame (its reader records).
+        return (null, Formation.HeightLimit);
     }
 
     // SPEC 8.13.3: a substitution holds one length entry per slot, the selection key's form, as a CallPlan does. The lengths are empty (the
@@ -508,4 +527,8 @@ internal sealed class Subst(BindingSymbol target, BoundType? self, BoundType? de
 
     // Binds nothing: the binder's own body.
     internal bool IsIdentity => self is null && declaring is null && types.Length + origins.Length + inputs.Length == 0;
+
+    // Whether a Type it binds has the property.
+    internal bool Any(Predicate<BoundType> property)
+        => (self is not null && property(self)) || (declaring is not null && property(declaring)) || Array.Exists(types, x => x is not null && property(x));
 }

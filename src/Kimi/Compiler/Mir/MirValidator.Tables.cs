@@ -3,8 +3,9 @@
 namespace Kimi.Compiler.Mir;
 
 // A body's tables and the Places that index them (plan 5.4).
-// - Responsibility: the locals (local 0 the Return local, the Arg locals directly after it, each of a known kind and typed, a Result
-//   local a Temp of local 0's Type; of no Type only Binding's failed slot: _0 and an Arg exactly where the signature's slot is, a Var or
+// - Responsibility: each static's slot (its container's occurrence held exactly where the static has a slot per occurrence, and naming
+//   the container that declares it: TyCtxt.StaticSlot); the locals (local 0 the Return local, the Arg locals directly after it, each of a
+//   known kind and typed, a Result local a Temp of local 0's Type; of no Type only Binding's failed slot: _0 and an Arg exactly where the signature's slot is, a Var or
 //   Temp by the builder's contract, each accessed only whole as Bounded allows, PLAN G1073; a Field step of no Type, a stored Field whose
 //   slot failed, only written, PLAN G1184), the MustNotComplete rows, the scopes, the Opaque sites and the projection table, each in
 //   range and each projection step admitted by the Type of the step it extends (MirBody.Selects), a constant index only on an Index of a
@@ -12,7 +13,7 @@ namespace Kimi.Compiler.Mir;
 //   (IsValid) and its first step admitted by its root's Type, each Place MirUses reports (Place) and a diverging Call's destination,
 //   which it does not (MirValidator.Calls); and a Result local read only by the whole Move that delivers it into _0 (DECISIONS R4-M132).
 // - Inputs: the body's tables; each location's Places with their access, and a diverging Call's destination without one. Outputs:
-//   Local, TargetRange, Scope, Opaque, Projection, UnknownKind and Place findings; a written root's write bits for G131 and G136
+//   StaticSlot, Local, TargetRange, Scope, Opaque, Projection, UnknownKind and Place findings; a written root's write bits for G131 and G136
 //   (MirValidator.Diverged, MirValidator.Inputs); a valid Place for G191's rule of its static root (MirValidator.Statics) and for the
 //   shared layers it passes (MirValidator.SharedPaths).
 // - Invariants: Tables returns false exactly when a projection chain or an Opaque site cannot be walked, and Validate then stops; a
@@ -105,6 +106,14 @@ internal sealed partial class MirValidator
                 this.Report(MirViolation.Local);
             }
 
+            foreach (ref readonly var entry in body.Statics)
+            {
+                if (!ReferenceEquals(entry.Slot.Declaring?.Symbol, types.Instantiates(entry.Symbol) ? HirTables.Symbol(entry.Symbol.Scope.Owner) : null))
+                {
+                    this.Report(MirViolation.StaticSlot);
+                }
+            }
+
             var scopes = body.Scopes;
             for (var i = 0; i < scopes.Length; i++)
             {
@@ -178,11 +187,12 @@ internal sealed partial class MirValidator
         // PLAN G1073, G1184 (SPEC 23.1.2, rule W): the accesses of an admitted Place of no Type that judge nothing of its Type: a write and
         // its Kills (its storage's beginning or end, an EndBorrow); and of a whole slot of no Type (Binding's failed slot, MirLocal) also the
         // Return's Move of _0, the delivery into _0 of no Type (a Result local's included, R4-M132), the placing into a destination of no
-        // Type (placing) of a temp: a result in transit into a temp (handing; SPEC 16.2.2), a write's value in transit into any
-        // (MirLocalRole.Assigned); an Opaque site's undecided use (MirDescriptors.IsUndecided) and a read of a temp the Unknown mask names by
-        // an rvalue that takes its Type from its operands (Propagates, the mask's rule); a read, borrow, drop or case-dependent access other
-        // than these, which a case reader would judge (MirCases.TypeOf), is not one, so a Field step of no Type (a stored Field whose slot
-        // failed, Admitted) is only written. MirCases.KnownType names the case readers of each access admitted here.
+        // Type (placing) of a temp: a transfer's result in transit into a temp or a Field step, a stored Field whose slot failed (handing;
+        // SPEC 16.2.2, 6.3.3; PLAN G2915), a write's value in transit into any (MirLocalRole.Assigned); an Opaque site's undecided use
+        // (MirDescriptors.IsUndecided) and a read of a temp the Unknown mask names by an rvalue that takes its Type from its operands
+        // (Propagates, the mask's rule); a read, borrow, drop or case-dependent access other than these, which a case reader would judge
+        // (MirCases.TypeOf), is not one, so a Field step of no Type (a stored Field whose slot failed, Admitted) is only written.
+        // MirCases.KnownType names the case readers of each access admitted here.
         private readonly bool Bounded(MirPlace place, MirAccess access)
             => (access & (MirAccess.Reads | MirAccess.Moves | MirAccess.Borrows | MirAccess.DropUse | MirAccess.CaseDependent)) == 0 ||
                 (place.Projection == 0 && (MirDescriptors.IsUndecided(access) || (access == MirAccess.Moves && ((this.returning && place.Root == 0) ||

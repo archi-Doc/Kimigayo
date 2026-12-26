@@ -364,6 +364,7 @@ ContainerItem        := Declaration | ConstraintClause | OriginRelation
 EnumDeclaration      := Access? "enum" Name GenericParameters? OriginHeader?
                         IndentedList<EnumItem>
 EnumItem             := EnumCase | AttributedFunctionDefinition | SpecializationDeclaration
+                      | AttributePrefix? ComputedDeclaration
                       | ConstraintClause | OriginRelation | AssociatedTypeSpecification
                       | ConditionalConformance | Directive<EnumItem>
 EnumCase             := Name ("(" TrailingList<Type> ")")? OriginClauses?
@@ -427,7 +428,7 @@ ConditionalImplementationItem := AttributedFunctionDefinition | OverrideDeclarat
 ConstraintClause     := ConstraintSubject "is" IsRequirement CallableEffects?
 CallableEffects      := IndentedList<EffectClause>
 ConstraintSubject    := "::"? Name | "Self" | PrimitiveType | AssociatedTypeReference
-IsRequirement        := "not" Requirement | PositiveRequirement
+IsRequirement        := "not" RequirementUnary | PositiveRequirement
 PositiveRequirement  := RequirementAtom ("and" RequirementUnary)* ("or" RequirementAnd)*
 Requirement          := RequirementAnd ("or" RequirementAnd)*
 RequirementAnd       := RequirementUnary ("and" RequirementUnary)*
@@ -440,7 +441,7 @@ CallableRequirement  := "Callable" "<" (CallableReceiver ",")? FunctionType ">"
 CallableReceiver     := "ref" | "uniq" | "owner"
 ```
 
-- `is` in a requirement consumes its right side through `or`, and a `not` directly after `is` negates all of it: `T is not A or B` means `T is not (A or B)` ([§8.2](../08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions)). An outer `and` after a BorrowOrigin belongs to the requirement: `T is ref/U during a and Copy`.
+- `is` in a requirement consumes its right side through `or`, but `is not` only one RequirementUnary: `T is not A or B` is an error ([§8.2.2](../08-generics-constraints-and-contracts.md#822-requirement-expressions)). An outer `and` after a BorrowOrigin belongs to the requirement: `T is ref/U during a and Copy`.
 - Placement of Constraint Clauses, effect items and OriginRelations: [§7.5](../07-functions-and-callable-values.md#75-function-constraints), [§8.2](../08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions), [§8.11.1](../08-generics-constraints-and-contracts.md#8111-declarations). Associated Types: [§8.5](../08-generics-constraints-and-contracts.md#85-associated-types). Conditional conformance: [§8.8](../08-generics-constraints-and-contracts.md#88-conditional-conformance).
 
 ```kimi
@@ -508,7 +509,7 @@ func f(x: i32 = noinit) => x       // Error: noinit is only for a local var
 ## F.7. Properties
 
 ```ebnf
-StoredPropertyDeclaration := Access? ("let" | "var") Name (":" Type)? ("=" Initializer)?
+StoredPropertyDeclaration := Access? ("let" | "var") Name ":" Type ("=" Initializer)?
                              IndentedList<OriginRelation | StoredAccessor>?
 ComputedDeclaration  := Access? "computed" Name ":" Type
                         IndentedList<OriginRelation | CustomAccessor>
@@ -684,7 +685,7 @@ Earlier rows bind more tightly. The grammar of [§F.9.1](#f91-productions) encod
 In an expression, a `<` after a Name (in a postfix suffix, after `base.f`, or after the Type name of an adaptation target following `@`) begins Type arguments exactly when all of these hold:
 
 1. It directly follows a Name, `Self` or a primitive Type name, with no whitespace or comment between them.
-2. The tokens after it, on the same line, form a `TypeArguments` closed by a matching `>`; a token beginning with `>` is split as in the generic-closer rule of [§F.2.1](#f21-tokens-comments-and-punctuation).
+2. The tokens after it, on the same line, form a `TypeArguments` closed by a matching `>`; a token beginning with `>` is split as in the generic-closer rule of [§F.2.1](#f21-tokens-comments-and-punctuation). A `>=` that leaves a lone `=` closes no Type arguments here.
 3. The token after that `>` is `(` or `.`, or a token that cannot begin an expression (for example `)`, `,`, `]`, `==`, `@`, `=>` or the line end).
 
 Otherwise `<` is the less-than operator. The test uses tokens only, never name lookup, and a later failure never revises it. Everywhere else, including Type annotations, the operand of `is` and the Type argument of `@wrap` and `@bits`, a `<` after a Type name always begins Type arguments. After an open adaptation target, a following `(` or `[` is still a syntax error ([§F.9.4](#f94-adaptation-targets)).
@@ -694,6 +695,7 @@ let a = f<i32>(x)        // Type arguments
 let b = i<n              // Less-than: no matching >
 let c = (p<q, r>(s))     // The generic call p<q, r>(s)
 let d = (p < q, r > s)   // Two comparisons: the first < is preceded by a space
+let h = f(i<n, c>=d)     // Two comparisons: >= would leave a lone =
 let e = x@Box<i32> == y  // Type arguments: == cannot begin an expression
 let g = (x@Box<i32>) + 1 // Grouped: + could begin an operand
 ```

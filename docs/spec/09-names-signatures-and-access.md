@@ -169,7 +169,7 @@ func outside() -> Base => Base.init()    // Error: Base.init is protected.
 
 The **API signature** of a declaration is every Type and requirement it exposes. For each declaration `D` and each concrete Type or requirement `T` in it, `Access(D) ⊆ Access(T)` must hold ([§9.4.2](#942-domain-inclusion)), whether or not `D` is used. A direct base obeys this with the derived Type as `D`.
 
-It covers parameters, receivers and results; enum payloads (enum's domain); Field and Property Types (Property's domain); each accessor's own components (its domain; a restricted setter does not narrow the Property); and requirements, including Constraints written in a body. Inferred Types, such as an unannotated Field's, are checked like written ones. It is recursive after alias expansion; Semantics cannot hide an inaccessible Core. For an associated projection the qualifier, the requirement and any exposed binding are checked. Generic parameters are symbolic: their Constraints are checked, and a public generic declaration accepts private Type arguments.
+It covers parameters, receivers and results; enum payloads (enum's domain); Field and Property Types (Property's domain); each accessor's own components (its domain; a restricted setter does not narrow the Property); and requirements, including Constraints written in a body. It is recursive after alias expansion; Semantics cannot hide an inaccessible Core. For an associated projection the qualifier, the requirement and any exposed binding are checked. Generic parameters are symbolic: their Constraints are checked, and a public generic declaration accepts private Type arguments.
 
 ```kimi
 public group Api
@@ -225,7 +225,7 @@ Type parameters and contextual names are found at their declaring positions. A b
 
 At each stage, same-name declarations are collected, paths to one Symbol deduplicated, and candidates filtered by role and access. Lookup stops at the first stage with eligible declarations. Same-name functions form one **function group**; a function and another value kind at one stage conflict. After the stop, wrong Type arguments, labels, Constraints, argument Types or a non-callable value are errors; lookup never searches farther. A nearer group `X` does not stop Core lookup of `X` but does stop `X.member`, even without `member`.
 
-**No implicit receiver or inheritance.** An unqualified Name never selects an enum Case, a member that needs a receiver, or an inherited declaration. If the first stage with eligible declarations has only such Cases and members, lookup stops with an error: qualification required. When stage 2 or 3 searches a struct with no own eligible declaration, it examines the base layers in order (conditional members included, [§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)) and stops with the same error at the first layer with an accessible, role-compatible declaration of the Name. The examination needs no base arguments, ignores the protected receiver restriction and skips a base's generic parameters and `Self`. A struct's own base clause resolves without it; a cycle it still forms, as in `struct S : S.N` where `S.N` is a `public open struct N : S`, is an unresolvable dependency cycle. A projection `T.(C).X` in the clause forms such a cycle when `T` is the struct or derives from it, with any Type arguments, because `T`'s paths to `C` through the struct's base must agree with its others ([§8.6.2](08-generics-constraints-and-contracts.md#862-inherited-conformance), [§8.9.2](08-generics-constraints-and-contracts.md#892-merging-paths-and-cycles)): `open struct A : B.(HasBase).Parent` with `open struct B : A` forms one even when `B`'s `HasBase` is `A`'s own, inherited. The rule of no implicit receiver or inheritance does not apply to Origin or Label lookup ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)).
+**No implicit receiver or inheritance.** An unqualified Name never selects an enum Case, a member that needs a receiver, or an inherited declaration. If the first stage with eligible declarations has only such Cases and members, lookup stops with an error: qualification required. When stage 2 or 3 searches a struct with no own eligible declaration, it examines the base layers in order (conditional members included, [§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)) and stops with the same error at the first layer with an accessible, role-compatible declaration of the Name. The examination needs no base arguments, ignores the protected receiver restriction and skips a base's generic parameters and `Self`. A struct's base clause resolves without it, whatever structs enclose the struct; a cycle it still forms, as in `struct S : S.N` where `S.N` is a `public open struct N : S`, is an unresolvable dependency cycle. A projection `T.(C).X` in the clause forms such a cycle when `T` is the struct or derives from it, with any Type arguments, because `T`'s paths to `C` through the struct's base must agree with its others ([§8.6.2](08-generics-constraints-and-contracts.md#862-inherited-conformance), [§8.9.2](08-generics-constraints-and-contracts.md#892-merging-paths-and-cycles)): `open struct A : B.(HasBase).Parent` with `open struct B : A` forms one even when `B`'s `HasBase` is `A`'s own, inherited. The rule of no implicit receiver or inheritance does not apply to Origin or Label lookup ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)).
 
 ```kimi
 group Outer
@@ -245,6 +245,22 @@ group Outer
 ### 9.5.1. Aliases
 
 Named aliases join stage 5 in the Type namespace with their target's Qualifier role; they are not Cores. A selected alias lacking a later member never falls back. In one SourceDocument, two named aliases with one name must denote the same reference (normalized arguments included), even if unused.
+
+Resolving an alias's target may need a lookup that reaches stage 5, such as that of `D`'s base clause for `alias D.G` when `G` is inherited. The alias **rests on** that lookup and, in turn, on every lookup that an alias supplying its result rests on. The lookup is made without the aliases, explicit and default, that rest on it, and must find the same declarations with them. If it does not, or if several choices of targets satisfy this rule, the aliases form an unresolvable dependency cycle.
+
+```kimi
+alias D.G             // Valid: D's base is Names.Q with and without this alias.
+alias Names
+
+group Names
+    public open struct Q
+        public group G
+            public func one() -> i32 => 1
+
+struct D : Q          // Would be an error if G also contained a struct Q.
+
+let x = one()         // Valid: Names.Q.G.one.
+```
 
 Members opened by opening aliases ([§18.2.1](18-modules-and-dependencies.md#1821-forms-and-targets)) are checked for collisions at use. A function group gathered there from several sources must satisfy [§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape) and have one task-slot shape ([§24.2.3](24-suspension-and-asynchronous-tasks.md#2423-not-a-parameter-one-shape-per-function-group)); otherwise every use is an error, and `A.f` selects one source.
 
@@ -288,7 +304,7 @@ For `receiver.member`, when lookup selects an instance declaration of a base `B`
 
 For a declared `ref/B` or `uniq/B`, projection forms the shared or exclusive Borrow or Reborrow of the subobject with the original permission. It is part of implicit receiver acquisition ([§7.3](07-functions-and-callable-values.md#73-receivers)): a bare owned Place of Type `D` is projected exclusively when its lending point is exclusively writable ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)). The receiver is evaluated once, before the arguments. A method or custom accessor with a `ref/Self` or `uniq/Self` receiver borrows the whole subobject, a method with an `objref/Self` or `objuniq/Self` receiver the whole object ([§6.4.5](06-declarations-and-containers.md#645-receiver-safety)); standard Property access projects to the storage Place ([§11.2.2](11-properties.md#1122-field-paths-and-partial-moves)) and keeps the original receiver's owned, borrowed or object classification.
 
-Projection is no conversion and plays no part in Best Candidate comparison ([§10.4](10-overload-resolution-and-inference.md#104-best-candidate)). A borrowed-receiver implementation used through it requires ObjectCallCompatible Proven ([§12.7](12-expressions.md#127-object-receiver-compatibility)), checked after overload selection; NotProven is an error and never excludes a candidate. Projection never permits whole-base Move, Replacement or a sliced owner; receiver-derived results keep its Loan. On objects it keeps identity and Dynamic Type, creates no handle or count change, and needs Owned erasure evidence ([§6.4.5](06-declarations-and-containers.md#645-receiver-safety)). It never satisfies `owner/B`, `obj/B`, `rc/B` or `arc/B`.
+Projection is no conversion and plays no part in Best Candidate comparison ([§10.4](10-overload-resolution-and-inference.md#104-best-candidate)). A borrowed-receiver implementation used through it requires ObjectCallCompatible Proven ([§12.7](12-expressions.md#127-object-receiver-compatibility)), checked after overload selection; NotProven is an error and never excludes a candidate. Projection never permits whole-base Move, Replacement or a sliced owner; receiver-derived results keep its Loan. On objects it keeps identity and Dynamic Type and creates no handle or count change; to an `objref/Self` or `objuniq/Self` receiver it needs Owned erasure evidence ([§6.4.5](06-declarations-and-containers.md#645-receiver-safety)). It never satisfies `owner/B`, `obj/B`, `rc/B` or `arc/B`.
 
 ## 9.7. Type name selection
 

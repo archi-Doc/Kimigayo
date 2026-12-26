@@ -54,6 +54,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     [InlineData("regions", 5)]
     [InlineData("fixed-calls", 5)]
     [InlineData("fixed-roots", 5)]
+    [InlineData("fixed-inputs", 5)]
     [InlineData("fixed-joins", 5)]
     public void EachAxisScalesWithinItsBound(string axis, double factor)
         => WorkScales(output, Sizes(axis), factor);
@@ -235,8 +236,8 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
 
     // PLAN G1801 (14) (DECISIONS R7-M254): one callback input whose Origin is the meet of n `var` regions, at n = 16, 32, 64 (V: under
     // `origin o outlives static` each region is `static` in every case, so the meet is one Origin; g is unused). Each region's position is
-    // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n. MeetAt's
-    // n reads of the meet share one memoized PositionValue (positionReads: the meet and its weakest cases), but each first checks the n
+    // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n. Resolve's
+    // n reads of the meet share one memoized PositionValue (positionValues: the meet and its weakest cases), but each first checks the n
     // regions for an answer (NoAnswer, before the memo): O(n^2), which has no counter, so this row does not guard it.
     [Fact]
     public void AMeetOfManyRegionsIsWalkedOncePerRegion()
@@ -261,10 +262,9 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
 
     // PLAN G1801 (3) (DECISIONS R7-M280): a callback input naming a call's open region r of n sources, half under the binder s, during
     // b1..bh, and half under t, during d1..dh, at n = 8, 16, 32, 64 (V: each is `b1` by the clauses, so r is one Origin in every case that
-    // gives it a value; g is unused). r has no value in its weakest case, where neither borrows, so PositionValue reads the two cases above
-    // it (AboveCases), each proving the n/2 entries absent there once (OneValueAbove): k = 2 at every n, so the proof requests grow
-    // linearly in n. O-757 C1's owned atom adds a second conditional entry to r, so its `let` is the located limit (F-C's kind): a named
-    // loss, owner O-877 (4), regained by RegionSolution's per-case value; the counters are read beside it.
+    // gives it a value; g is unused). r has no value in its weakest case, where neither borrows, and one above it, so its `let` is the located
+    // limit (PLAN G2601); O-757 C1's owned atom made it one before (F-C's kind: a named loss, owner O-877 (4), regained by
+    // RegionSolution's per-case value). The proof requests, read beside it, grow linearly in n.
     [Fact]
     public void AValuelessCasesEntriesAreProvenOncePerCaseAbove()
     {
@@ -289,15 +289,13 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
 
     // PLAN G1801 (3) (DECISIONS R7-M280; design C1's meet axis): a callback input naming `(r1 and r2)`, two call regions whose sources lie
     // under disjoint binders, r1's under s1..sm during b and r2's under t1..tm during d, at m = 1, 2, 3 (2m binders, within CaseBound; V:
-    // w1 and w2 make `b == d`). Above expands only the part with no value at a case, so PositionValue reads
-    // k = (m + 1)^2 cases (the weakest, the m cases of each part above it, and the m^2 above those), each proving at most 2m entries absent
-    // once; SameIn runs at most k^2 times. So the proof requests grow at most as k^2 from one m to the next: within (16 / 9)^2 from m = 2
-    // to 3. From m = 2, O-757 C1's owned atom makes r1's and r2's `let` the located limit (F-C's kind): a named loss, owner O-877 (4),
-    // regained by RegionSolution's per-case value; the counters are read beside them.
+    // w1 and w2 make `b == d`). Each has a value in some cases alone, so its `let` is the located limit (PLAN G2601; from m = 2 on O-757
+    // C1's owned atom made it one before, F-C's kind: a named loss, owner O-877 (4), regained by RegionSolution's per-case value). The proof
+    // requests, read beside it, grow within (16 / 9)^2 from m = 2 to 3.
     [Fact]
     public void AMeetsValuelessPartsAreReadWithinTheirCases()
     {
-        var work = new[] { 1, 2, 3 }.Select(static m => Metrics(Source(m), m == 1 ? 0 : 2).Entries).ToArray();
+        var work = new[] { 1, 2, 3 }.Select(static m => Metrics(Source(m), 2).Entries).ToArray();
         var text = string.Join(' ', work);
         output.WriteLine(text);
         Assert.True(work[0] < work[1] && work[1] < work[2] && work[2] <= (16.0 / 9) * (16.0 / 9) * work[1], text);
@@ -332,7 +330,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
 
     // The cold Analyze of three sizes of a workload, each double the one before, bound with its startup checked outside the window:
     // each verifies, and the allocation grows within the factor (V16: a[2] - a[1] <= factor (a[1] - a[0]); 3 is linear).
-    internal static void ColdAnalysisScales(ITestOutputHelper output, string[] sources, double factor)
+    internal static long[] ColdAnalysisScales(ITestOutputHelper output, string[] sources, double factor)
     {
         var compilations = new Compilation[sources.Length];
         var allocated = AllocationMeasurement.MeasureSeries(sources.Length, i =>
@@ -343,6 +341,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         output.WriteLine($"cold analysis allocation {string.Join(", ", allocated)}");
         Assert.All(compilations, static c => Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c)));
         Assert.True(allocated[2] - allocated[1] <= factor * (allocated[1] - allocated[0]), $"cold analysis allocation {string.Join(", ", allocated)}");
+        return allocated;
     }
 
     // The valid workload: `var x1 = p`, `x1 = q`, `var x2 = x1`, `x2 = q`, ..., then m comparisons `(ref/i64 during xk) -> ref/i64 during p`
@@ -391,13 +390,20 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         public void TheColdAnalysisScalesWithinItsBound(string axis, double factor)
             => ColdAnalysisScales(output, Sizes(axis), factor);
 
-        // PLAN G768 (V16): N chained borrows (`let a_k = a_(k-1)@ref`) end each borrowed local's Loan at its StorageLive, write and
-        // StorageDead in every held slot (E8's, MirBorrows.Solve: each a_k holds a Loan, so all of them), whose sets all lie apart from it,
-        // so an apart Remove makes no memo entry (MirLoanSets.Remove) and the cold analysis allocates linearly in N (the memo held one entry
-        // per distinct holder set and ended set, N(N + 1)/2).
+        // PLAN G768 (V16): N borrows of N locals (`let a_k = x_k@ref`) end each borrowed local's Loan at its StorageLive, write and StorageDead in
+        // every held slot (E8's, MirBorrows.Solve: each a_k holds a Loan, so all of them), whose sets all lie apart from it, so an apart Remove
+        // makes no memo entry (MirLoanSets.Remove) and the cold analysis allocates linearly in N (the memo held one entry per distinct holder
+        // set and ended set, N(N + 1)/2).
         [Fact]
-        public void TheColdAnalysisOfABorrowChainAllocatesLinearly()
-            => ColdAnalysisScales(output, [.. new[] { 128, 256, 512 }.Select(BorrowChain)], 3);
+        public void TheColdAnalysisOfManyBorrowsAllocatesLinearly()
+            => ColdAnalysisScales(output, [.. new[] { 128, 256, 512 }.Select(Borrows)], 3);
+
+        // A borrow of a reference slot is a reference to it (SPEC 10.2), so a_k of N chained borrows (`let a_k = a_(k-1)@ref`) is ref^k/i32, with k Origins
+        // of its own. The owner's answer to O-1152 (PLAN G3207): each N is accepted, the bytes grow at most 4 times per doubling and are at most
+        // 64 MB at N = 512, a MB of 1024 * 1024 bytes.
+        [Fact]
+        public void TheColdAnalysisOfABorrowChainStaysWithinItsBound()
+            => Assert.InRange(ColdAnalysisScales(output, [.. new[] { 128, 256, 512 }.Select(BorrowChain)], 4)[2], 1, 64L * 1024 * 1024);
 
         // RP8 (PLAN G492-a (iii)): a warm rebind of comparisons over chained regions allocates nothing (the row sink is one reused list).
         [Fact]
@@ -410,10 +416,14 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
             Assert.True(valid, MinimalEmissionTest.Describe(c));
         }
 
-        // A body of N chained borrows, each a reference to the one before: a_k is ref^k/i32 (SPEC 10.2's explicit acquisition of a
-        // reference slot).
+        // A body of one local and N borrows, each of the borrow before it.
         private static string BorrowChain(int n)
             => "func f() -> i32\n    let a0: i32 = 1\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    let a{k} = a{k - 1}@ref\n")) +
+                "    return 0\npublic func main() => ()\n";
+
+        // A body of N locals and N borrows, each of its own local.
+        private static string Borrows(int n)
+            => "func f() -> i32\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    let x{k}: i32 = 1\n    let a{k} = x{k}@ref\n")) +
                 "    return 0\npublic func main() => ()\n";
     }
 }

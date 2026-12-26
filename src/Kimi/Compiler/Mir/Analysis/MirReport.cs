@@ -19,7 +19,7 @@
 // facts included, and ORs the views; merged problems name one requirement, and a disagreement is a recording rule's defect, reported as
 // one InternalInvariant_Kd problem at the subject, as is a Cause fact whose Value is neither -1 nor an index in All (H3-2 N2), which no
 // producer writes (rule W's causes are indices Add returned). Every analysis InternalInvariant_Kd names Ownership.Internal (these defects
-// and A5's broken contracts). Add is the one home of the derived-problem rules: a problem with Cause facts (its tail) is derived (rule
+// and A5's broken contracts). ProblemFact.MergeCauses is the one home of the derived-problem rule, for both reports, and Add calls it: a problem with Cause facts (its tail) is derived (rule
 // W, SPEC 15.6.5, R4-M132), and a merged problem is derived exactly when every report it groups is, its causes their union (a direct report drops the first's Cause tail; a derived one adds its new causes). Merged, the view
 // publication reads (MirReport.Merged.cs; R4-M11, R6-check H3-2), has one merged problem per code, subject, Reason and class, in the order
 // of its first member, with its members (indices in All), its facts (its first member's but their Cause tail, then by the rule above
@@ -109,7 +109,7 @@ internal sealed partial class MirReport
             }
 
             first = first with { Views = first.Views | problem.Views };
-            this.Merge(slot, facts);
+            this.spans[slot] = ProblemFact.MergeCauses(this.facts, this.spans[slot], facts);
             return slot;
         }
 
@@ -198,18 +198,6 @@ internal sealed partial class MirReport
         }
     }
 
-    // The number of a fact span's trailing Cause facts.
-    private static int Causes(ReadOnlySpan<ProblemFact> facts)
-    {
-        var count = 0;
-        while (count < facts.Length && facts[facts.Length - 1 - count].Kind == ProblemFactKind.Cause)
-        {
-            count++;
-        }
-
-        return count;
-    }
-
     // Closes the open round: a Commit or Drop without one is a broken contract (Rounds).
     private void End()
     {
@@ -228,48 +216,6 @@ internal sealed partial class MirReport
         var defect = DiagnosticRequirement.Ownership(OwnershipRequirement.Internal);
         this.Add(new(DiagnosticCode.InternalInvariant_Kd, defect, problem.Subject, problem.Body, problem.Views));
         return -1;
-    }
-
-    // Merges a report's derivedness into a problem (R4-M132, R4-M96's rule per report): a direct problem stays direct; a derived one meeting
-    // a direct report drops its Cause tail; meeting a derived report it adds the causes it lacks, moving its span to the end first.
-    private void Merge(int problem, ReadOnlySpan<ProblemFact> facts)
-    {
-        var (start, count) = this.spans[problem];
-        var held = Causes(this.Facts(problem));
-        if (held == 0)
-        {
-            return;
-        }
-
-        var arriving = Causes(facts);
-        if (arriving == 0)
-        {
-            this.spans[problem] = (start, count - held);
-            return;
-        }
-
-        foreach (var cause in facts[^arriving..])
-        {
-            if (this.Facts(problem)[^held..].IndexOf(cause) >= 0)
-            {
-                continue;
-            }
-
-            if (start + count != this.facts.Count)
-            {
-                var moved = this.facts.Count;
-                for (var i = 0; i < count; i++)
-                {
-                    this.facts.Add(this.facts[start + i]);
-                }
-
-                start = moved;
-            }
-
-            this.facts.Add(cause);
-            (count, held) = (count + 1, held + 1);
-            this.spans[problem] = (start, count);
-        }
     }
 
     /// <summary>Rows of a report kept as data, read in two ways: a library segment's rows (<see cref="Keep"/>), the problems with their facts

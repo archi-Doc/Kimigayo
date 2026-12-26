@@ -12,13 +12,25 @@ namespace XunitTest;
 
 public class StaticOriginElisionTest(ITestOutputHelper output)
 {
+    private const string KeptBody = "group G\n    public let kept: Option<ref/i32 during static> = label w: do\n        let n = 5\n";
+
+    private const string KeptMatch = "group G\n    public var kept: Option<ref/i32 during static> = .None\nfunc use<T>(value: ref/T) => ()\nfunc f()\n    match G.kept\n        .Some(let r)\n";
+
+    private const string KeptNest = "contract Sink\n    func put(self: uniq/Self) -> i32\n        effect confined\n" +
+        "struct Nest<T>\n    public let n: i32 = 1\n    public let v: Option<T> = .None\n    public let next: Option<ref/Nest<(T, T)> during static> = .None\n    public init() => ()\n" +
+        "struct S\n    Self is Sink\n    public init() => ()\n    public func put(self: uniq/Self) -> i32 => G.kept.n\n";
+
+    // SPEC 15.4.2, 15.4.3 rule 4, 11.8: an omitted shared Origin or slot of a static's Type is `static` whatever it stands for, a slot only a
+    // stored Function Type's `uniq` layer states included (SPEC 15.2.4: a signature stores nothing; PLAN G1456), and the static binds.
     [Theory]
     [InlineData("ref/i32", "")]
     [InlineData("(ref/i32)", "")]
     [InlineData("ref/i32 during static", "")]
     [InlineData("objref/Cell", "struct Cell\n")]
     [InlineData("View", "struct View {source}\n    public let value: ref/i32 during source\n")]
-    public void SharedStaticOriginsCompleteBeforeTheRuntimeSupportGate(string type, string declarations)
+    [InlineData("Empty", "struct Empty {source}\n")]
+    [InlineData("Sink", "struct Sink {source}\n    public let call: (uniq/i32 during source) -> i32\n")]
+    public void AnOmittedSharedOriginOfAStaticIsStatic(string type, string declarations)
     {
         var source = declarations + "group Values\n    public let view: " + type + " = make()\n    func make() -> " + type + " => $abort(\"unused\")\nlet present = 1";
         var c = MinimalEmissionTest.Analyze(source);
@@ -27,46 +39,42 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
         var origin = field.TypeOf()!.Origin ?? Assert.Single(field.TypeOf()!.OriginArguments);
         Assert.Same(BoundOrigin.Static, origin);
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveOwned(field.TypeOf()!, field));
-        c.Binding.ReportDiagnostics();
-        var record = Assert.Single(TestDiagnostics.Of(c));
-        Assert.Equal("Unsupported_Kd", record.Code);
-    }
-
-    // SPEC 15.4.2, 15.4.3 rule 3: a slot defaults to `static`, and a Type that stores no borrow behind it needs no support for one, a slot
-    // only a stored Function Type's `uniq` layer states included (SPEC 15.2.4: a signature stores nothing; PLAN G1456).
-    [Theory]
-    [InlineData("struct Empty {source}\n", "Empty")]
-    [InlineData("struct Sink {source}\n    public let call: (uniq/i32 during source) -> i32\n", "Sink")]
-    public void AStaticAggregateThatStoresNoBorrowIsSupported(string declaration, string type)
-    {
-        var source = declaration + "group Values\n    public let value: " + type + " = make()\n    func make() -> " + type + " => $abort(\"unused\")\nlet present = 1";
-        var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var field = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Single(static x => x.SymbolOf()?.Name == "value");
-        Assert.Same(BoundOrigin.Static, Assert.Single(field.TypeOf()!.OriginArguments));
     }
 
-    // SPEC 15.4.2: an omitted exclusive layer has no default in static storage; a slot's is `static` whatever its Type stores behind it, so
-    // such storage is the implementation's limit, as a shared borrow's.
+    // SPEC 11.8, 15.6.5, 13.4, 8.11.2 (PLAN G1765): a static that stores a Borrow is judged as every other static, in its initializer's body (a
+    // local's Borrow, given or through a call that elides it), at a write of the storage a Pattern's Borrow holds, and at a `confined` read of a
+    // Type that is not Transferable.
     [Theory]
-    [InlineData("uniq/i32", "", "MissingOriginBinding_Kd")]
-    [InlineData("View", "struct View {source}\n    public let value: uniq/i32 during source\n", "Unsupported_Kd")]
-    public void AStaticOverAnExclusiveBorrowIsRejected(string type, string declarations, string code)
+    [InlineData("body-v", KeptBody + "        exit to w .None\n", "")]
+    [InlineData("body-i", KeptBody + "        exit to w .Some(n@ref)\n", "UnsatisfiedOriginRelation_Kd: exit to w .Some(n@ref)")]
+    [InlineData("elided-i", KeptBody + "        exit to w wrap(n@ref)\n    func wrap(x: ref/i32) -> Option<ref/i32 during x> => .Some(x)\n", "UnsatisfiedOriginRelation_Kd: exit to w wrap(n@ref)")]
+    [InlineData("write-v", KeptMatch + "            use(r)\n            G.kept = .None\n        .None => ()\n", "")]
+    [InlineData("write-i", KeptMatch + "            G.kept = .None\n            use(r)\n        .None => ()\n", "ComparisonLoanConflict_Kd: G.kept = .None")]
+    [InlineData("confined-v", KeptNest + "group G\n    public let kept: Nest<i32> = Nest<i32>.init()\n", "")]
+    [InlineData("confined-i", KeptNest + "group G\n    public let kept: Nest<raw/i32> = Nest<raw/i32>.init()\n", "IncompatibleContractImplementation_Kd: Self is Sink")]
+    public void AStaticThatStoresABorrowIsJudgedInItsBodiesAndUses(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
+
+    // SPEC 15.4.2, 15.2.3: an omitted exclusive layer has no default in static storage; a slot's is `static` whatever its Type stores behind
+    // it. The missing initializer is a record of its own (SPEC 11.8, 23.1.2).
+    [Theory]
+    [InlineData("uniq/i32", "", "MissingOriginBinding_Kd", "MissingSyntax_Kd")]
+    [InlineData("View", "struct View {source}\n    public let value: uniq/i32 during source\n", "MissingSyntax_Kd")]
+    public void AnOmittedExclusiveLayerOfAStaticHasNoDefault(string type, string declarations, params string[] codes)
     {
         var c = MinimalEmissionTest.Analyze(declarations + "group Values\n    public var view: " + type + "\nlet present = 1");
         Assert.False(c.Binding.Result.IsComplete);
         c.Binding.ReportDiagnostics();
-
-        // The missing initializer is a record of its own (SPEC 11.8, 23.1.2).
-        Assert.Equal([code, "MissingSyntax_Kd"], TestDiagnostics.Of(c).Select(static x => x.Code));
+        Assert.Equal(codes, TestDiagnostics.Of(c).Select(static x => x.Code));
     }
 
     // SPEC 15.2.3 (the owner's O-724): no value of an exclusive layer at `static` exists, and its Type is an error only where the layer
     // itself spells `during static`, parentheses aside, at whatever place the Type is written; not where a name, a substitution or SPEC
-    // 15.4.3 rule 1 gives it `static`: there a value's fit is the guard (an exclusive borrow of a parameter or a local named at `static`).
+    // 15.4.3 rule 2 gives it `static`: there a value's fit is the guard (an exclusive borrow of a parameter or a local named at `static`).
     [Theory]
     [InlineData("func f(x: uniq/i32 during (static)) => ()", "InvalidOriginBinding_Kd: uniq/i32 during (static)")]
-    [InlineData("func f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    ()", "InvalidConstraint_Kd: f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    () | InvalidConstraint_Kd: Callable<(uniq/i32 during static) -> i32> | InvalidOriginBinding_Kd: uniq/i32 during static")]
+    [InlineData("func f<F>(g: F)\n    F is Callable<(uniq/i32 during static) -> i32>\n    ()", "InvalidOriginBinding_Kd: uniq/i32 during static")]
     [InlineData("struct S\n    public let n: i32\n    public func f(self: uniq/Self during static) => ()", "InvalidTypeFormation_Kd: f(self: uniq/Self during static) => () | InvalidOriginBinding_Kd: uniq/Self during static")]
     [InlineData("func g<T>(x: i32) -> i32 => 0\nspecialize func g<uniq/i32 during static>(x: i32) -> i32 => 1", "InvalidOriginBinding_Kd: uniq/i32 during static")]
     [InlineData("struct S\n    let x: Option<Loan<uniq/i32 during static>>", "InvalidOriginBinding_Kd: uniq/i32 during static")]
@@ -80,9 +88,34 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     public void AnExclusiveLayerAtStaticIsRejectedByItsSpellingAlone(string declarations, string records)
         => Assert.Equal(records, string.Join(" | ", RawPointerSyntaxTest.Records(declarations)));
 
+    private const string Table = "struct Table\n    public let item: i32\n    public init() => self.item = 5\n";
+
+    private const string View = "struct View {source}\n    public let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\n";
+
+    private const string Finder = "contract Finder\n    func find(self: ref/Self, key: ref/i32) -> ref/i32\n";
+
+    // SPEC 15.4.3 rule 1 (O-1113, question 2 (A)): a borrowed receiver, an object's too (object-v), at any position (last-v) gives every
+    // omitted layer and slot (slots-v) of a method's result its outer Origin alone, so the caller may change the other argument while it
+    // uses the result (find-v), the body may not give that argument back unless the result writes it (give), and a requirement's omission
+    // means the same (req). `self: Self` and `rc/Self` are no borrow: rule 2's meet, whose Loan the result carries. SPEC's place, an
+    // exclusive receiver, is in MirBorrowsTest (spec-heldplace), an accessor's result in AccessorReceiverBindingTest (acc_ok).
+    [Theory]
+    [InlineData("find-v", Table + "    public func find(self: ref/Self, name: ref/string) -> ref/i32 => self.item@ref\nfunc use() -> i32\n    let t = Table.init()\n    var name = \"a\"\n    let r = t.find(name@ref)\n    name = \"b\"\n    return r@follow\n", "")]
+    [InlineData("give-i", Table + "    public func give(self: ref/Self, other: ref/i32) -> ref/i32\n        return other\n", "UnprovenOriginRelation_Kd: return other")]
+    [InlineData("give-written-v", Table + "    public func give(self: ref/Self, other: ref/i32) -> ref/i32 during (self and other)\n        return other\n", "")]
+    [InlineData("last-v", Table + "    public func find(key: ref/i32, self) -> ref/i32 => self.item@ref\nfunc use() -> i32\n    let t = Table.init()\n    var key = 1\n    let r = t.find(key@ref)\n    key = 2\n    return r@follow\n", "")]
+    [InlineData("object-v", Table + "    public func find(self: objref/Self, key: ref/i32) -> ref/i32 => self.item@ref\nfunc use() -> i32\n    let t = Table.init()@obj\n    var key = 1\n    let r = t.find(key@ref)\n    key = 2\n    return r@follow\n", "")]
+    [InlineData("slots-v", View + Table + "    public func view(self: ref/Self, key: ref/i32) -> (View, Option<ref/i32>) => (View.init(self.item@ref), .Some(self.item@ref))\nfunc use() -> i32\n    let t = Table.init()\n    var key = 1\n    let r = t.view(key@ref)\n    key = 2\n    return r.0.value@follow\n", "")]
+    [InlineData("req-v", Finder + "struct Table\n    Self is Finder\n    public let item: i32\n    public init() => self.item = 5\n    public func find(self: ref/Self, key: ref/i32) -> ref/i32 => self.item@ref\nfunc use<T>(t: ref/T) -> i32\n    T is Finder\n    var key = 1\n    let r = t.find(key@ref)\n    key = 2\n    return r@follow\n", "")]
+    [InlineData("req-wide-i", Finder + "struct Table\n    Self is Finder\n    public init() => ()\n    public func find(self: ref/Self, key: ref/i32) -> ref/i32 during (self and key) => key\n", "IncompatibleContractImplementation_Kd: Self is Finder")]
+    [InlineData("own-i", Table + "    public func give(self: Self, other: ref/i32) -> ref/i32 => other\nfunc use() -> i32\n    let t = Table.init()\n    var n = 1\n    let r = t@move.give(n@ref)\n    n = 2\n    return r@follow\n", "ComparisonLoanConflict_Kd: n = 2")]
+    [InlineData("rc-i", Table + "    public func give(self: rc/Self, other: ref/i32) -> ref/i32 => other\nfunc use() -> i32\n    let t = Table.init()@rc\n    var n = 1\n    let r = t@move.give(n@ref)\n    n = 2\n    return r@follow\n", "ComparisonLoanConflict_Kd: n = 2")]
+    public void ABorrowedReceiverAloneGivesAnOmittedResultOrigin(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
+
     [Trait("Purpose", "Allocation")]
     [Theory]
-    [InlineData("ref", false)]
+    [InlineData("ref", true)]
     [InlineData("uniq", false)]
     [InlineData("raw", true)]
     public void WarmStaticOriginChecksReuseStorage(string semantics, bool valid)
@@ -100,9 +133,9 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     }
 
     [Fact]
-    public void ReplacingTheStoredTypeRemovesTheObsoleteSupportLimit()
+    public void ReplacingTheStoredTypeRemovesTheObsoleteFailure()
     {
-        const string Source = "group Values\n    public let view: ref/i32 = make()\n    func make() -> ref/i32 => $abort(\"unused\")\nlet present = 1";
+        const string Source = "group Values\n    public let view: uniq/i32 = $abort(\"unused\")\nlet present = 1";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.False(c.Binding.Result.IsComplete);
         var group = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<GroupKoto>().Single();
@@ -131,11 +164,12 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     [InlineData(true)]
     public void PublicDiagnosticsDistinguishTheLanguageRuleFromTheImplementationLimit(bool exclusive)
     {
-        var field = exclusive ? "public var view: uniq/i32 during static" : "public let view: ref/i32 = make()\n    func make() -> ref/i32 => $abort(\"unused\")";
-        var source = "group Values\n    " + field + "\nlet wrong: i32 = true";
+        var source = (exclusive ? "group Values\n    public var view: uniq/i32 during static"
+            : "struct C<T>\n    public group Values\n        public let view: ref/i32 = make()\n        func make() -> ref/i32 => $abort(\"unused\")") + "\nlet wrong: i32 = true"; // The limit: a generic container's static.
         var path = Path.GetFullPath("static-origin-elision.kimi");
         var c = MinimalEmissionTest.Analyze(source, path);
         c.Binding.ReportDiagnostics();
+        c.ReportAnalysis();
         c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
         var result = c.Diagnostics.Finalize(rejected: true);
         var code = exclusive ? "InvalidOriginBinding_Kd" : "Unsupported_Kd";

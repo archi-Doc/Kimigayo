@@ -15,9 +15,6 @@ public sealed partial class Binding
     private readonly List<ShapeContract> shapeContracts = [];
     private readonly List<int> shapeDependencies = [];
     private readonly List<int> shapeSharedSlots = [];
-    private Koto? collisionLeft;
-    private Koto? collisionRight;
-    private bool collisionShared;
     private long shapeJudgmentRuns;
 
     /// <summary>Gets the parameter-shape judgments run so far, one per pair and pass, read by the scaling tests.</summary>
@@ -90,7 +87,7 @@ public sealed partial class Binding
 
     private void CollectShapeDependencies(BoundType type, FunctionKoto function)
     {
-        if (type.Symbol is { } symbol && ReferenceEquals(symbol.Scope.Owner, CallSlotOwner(function)) &&
+        if (type.Symbol?.Root is { } symbol && ReferenceEquals(symbol.Scope.Owner, CallSlotOwner(function)) &&
             symbol.Slot >= 0 && symbol.Slot < CallOwnSlots(function).Count && !this.shapeSharedSlots.Contains(symbol.Slot))
         {
             this.shapeSharedSlots.Add(symbol.Slot);

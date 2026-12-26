@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace XunitTest;
 
@@ -21,13 +22,13 @@ internal static class SemanticQueryTestExtensions
 
     internal static BindingState StateOf(this Koto node) => Query(node).StateOf(node);
 
-    internal static BindingFailure FailureOf(this Koto node) => Query(node).FailureOf(node);
+    internal static BindingRequirement FailureOf(this Koto node) => Query(node).FailureOf(node);
 
     internal static BoundConstraint? ConstraintOf(this IsKoto node) => Query(node).ConstraintOf(node);
 
     internal static BoundRuntimeTypeTest? RuntimeTestOf(this IsKoto node) => Query(node).RuntimeTestOf(node);
 
-    internal static BoundClosure? ClosureOf(this FunctionKoto node) => Query(node).ClosureOf(node);
+    internal static ClosureDef? ClosureOf(this FunctionKoto node) => Query(node).ClosureOf(node);
 
     internal static (ConversionBinding Kind, InvocationKoto? Creation, ExplicitAdaptationPlan? Adaptation, Int128? Folded) ConversionOf(this ConversionKoto node) => Query(node).ConversionOf(node);
 
@@ -43,7 +44,7 @@ internal static class SemanticQueryTestExtensions
 
     internal static BindingState StateOf(this Koto node, Compilation reader) => reader.Semantics.StateOf(node);
 
-    internal static BindingFailure FailureOf(this Koto node, Compilation reader) => reader.Semantics.FailureOf(node);
+    internal static BindingRequirement FailureOf(this Koto node, Compilation reader) => reader.Semantics.FailureOf(node);
 
     internal static (ConversionBinding Kind, InvocationKoto? Creation, ExplicitAdaptationPlan? Adaptation, Int128? Folded) ConversionOf(this ConversionKoto node, Compilation reader)
         => reader.Semantics.ConversionOf(node);

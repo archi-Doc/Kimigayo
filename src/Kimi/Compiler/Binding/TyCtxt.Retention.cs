@@ -1,6 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// Owns call retention (SPEC 15.6.4; design A3 4.3, C1+C8): which outputs of a call may retain which arguments, as A5's Loan flow reads it.
+// Owns the old record of call retention (SPEC 15.6.4; design A3 4.3, C1+C8): which outputs of a call may retain which arguments. A5 follows
+// Loans by Binding.ContractFlow since rule R (DECISIONS R7-M634); until PLAN G3008 deletes the record, it is read by a Closure's receiver
+// independence, MirValidator.Calls (Clears) and, as a function's own (OwnRetains), the check of a specialization (SPEC 8.13.2).
 // Input: a callee with its call Subst, or a Value callee operand's Type (the callee's acquisition, CallPlan.ReceiverOperation's AdaptedType
 // where Binding publishes one, else CallPlan.CalleeType; read below its acquisition layers, Binding.CallableCore) with the
 // Callable signature it declares (CallPlan.DeclaredSignature, DECISIONS R4-M41), or a destroyed part whose `drop` is unknown; the calling
@@ -84,9 +86,10 @@
 // Files: this one (the contract and its records RetentionKind, RetentionUntie, StorageRetention, OutputRetention, CallRetention); TyCtxt.Retention.Calls.cs
 // (TyCtxt.Retains, RetainsErasedDestruction and their memo, the callables handed to a body); Binding.Retention.cs with .Atoms.cs,
 // .Storage.cs, .Sources.cs, .Rows.cs and .Transfers.cs (the computation).
-// Must not: read the call's solved Origins or its arguments, judge an Origin relation, cover unknown callees or the operands an intrinsic
-// takes beyond its library declaration (A5's; an intrinsic's declaration is a callee like any other, A3 E14), or expose its premise walk as
-// a view of its own (A3 9, item 9).
+// Must not: read the call's arguments, or of its solved Origins more than which of the callee's own are finite in the calling body
+// (Binding.SolvedOrigins: in the key, and only once they are solved; what is not known bars no row), judge an Origin relation but
+// 15.6.5's Refuted one (Binding.BarFinite), cover unknown callees or the operands an intrinsic takes beyond its library declaration (A5's;
+// an intrinsic's declaration is a callee like any other, A3 E14), or expose its premise walk as a view of its own (A3 9, item 9).
 
 using Kimi.Compiler.Parsing;
 

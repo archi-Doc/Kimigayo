@@ -29,7 +29,8 @@ public sealed partial class RetentionTest
     // by a captured holder's clause (`==`; a holder in a Tuple; one below a raw layer, whose regions no atom names), by a capture's borrow
     // layer with no clause (h.a outlives `h@ref`'s Origin, the result of `pick`), through a Closure the environment holds (`j` over k, by
     // value and over the borrow capture) and where a local that holds the Closure opened its Type again (a Tuple). A write follows the same
-    // premises (`var s` keeps z, 15.8.2). A converse relation still keeps nothing of z, nor does the result anything of another argument (m).
+    // premises (`var s` keeps z, 15.8.2). N's converse clause keeps z too: `N.init(p: .None, q: .None)` leaves a with the one bound b, so t.a is read as
+    // t.b, one Origin (15.3.6, No candidate; blind .85 to .94, 1225eh). The result keeps nothing of another argument (m).
     [Theory]
     [InlineData(OverD + "_ = k(y)", "result {0 Content, 1 Value}")]
     [InlineData(OverD + "let m = (k, 1)\n    _ = (m.0)(y)", "result {0 Content, 1 Value}")]
@@ -40,16 +41,17 @@ public sealed partial class RetentionTest
     [InlineData("var t = D.init(p: .None, q: .None)\n    let g = t@raw\n    let k = func [g] (z: ref/i32 during t.a) -> ref/i32 during t.b => z\n    _ = k(y)", "result {1 Value}")]
     [InlineData(OverH + "_ = k(y)", "result {0 Content, 1 Value}")]
     [InlineData(OverH + "let j = func [k] (z: ref/i32 during h.a) => k(z)\n    _ = j(y)", "result {0 Content, 1 Value} | result {0 Content, 1 Value}")]
-    [InlineData("let t = N.init(p: .None, q: .None)\n    let k = func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q\n    _ = k(y)", "result {0 Content}")]
-    [InlineData("let t = N.init(p: .None, q: .None)\n    let k = func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q\n    let j = func [k] (z: ref/i32 during t.a) => k(z)\n    _ = j(y)", "result {0 Content} | result {0 Content}")]
+    [InlineData("let t = N.init(p: .None, q: .None)\n    let k = func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q\n    _ = k(y)", "result {0 Content, 1 Value}")]
+    [InlineData("let t = N.init(p: .None, q: .None)\n    let k = func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q\n    let j = func [k] (z: ref/i32 during t.a) => k(z)\n    _ = j(y)", "result {0 Content, 1 Value} | result {0 Content, 1 Value}")]
     [InlineData(OverD + "let j = func [k] (z: ref/i32 during t.a, m: ref/i32) -> ref/i32 during t.b => k(z)\n    _ = j(y, y)", "result {0 Content, 1 Value} | result {0 Content, 1 Value}")]
     public void AClosuresReceiverGivesItsEnvironmentsRelations(string body, string expected)
         => Assert.Equal(expected, string.Join(" | ", ValueCalls(Bind(ReceiverHolders + $"func f(y: ref/i32)\n    {body}\n"))));
 
     // A Closure contract states the premises of its environment alone (SPEC 15.6.4): no edge over no capture and over scalars, as a named
-    // function's; for each captured holder, whose slots have no candidate, one receiver edge per slot and its clause's two, none to D.init's
-    // region, which is no slot's candidate (O-735 (A), DECISIONS R7-M305); and 2 more where the input names t0.a, which has no value and is
-    // read through its sources (AddRegionMeet), in one premise closure.
+    // function's; for each captured holder one receiver edge per slot, its clause's two, and each slot's pair with its value, which is what its
+    // row forms from D.init's regions (SPEC 15.3.6, No candidate): eight per holder, linear in the number of them, in one premise closure.
+    // The Closure's own Type counts the fixed Origins of its call signature too, t0.a and t0.b, and a borrow of it needs them to outlive it
+    // (SPEC 15.2.3, 15.6.1; DECISIONS R7-M595): one edge each, none for a scalar signature.
     [Fact]
     public void AClosureReceiversPremisesAreThoseOfItsEnvironment()
     {
@@ -57,7 +59,7 @@ public sealed partial class RetentionTest
         Assert.Equal((1, 0), Work(Scalars + "pass\n"));
         Assert.Equal((1, 0), Work(Scalars + "func (z: ref/i32) -> ref/i32 => z\n"));
         Assert.Equal((1, 0), Work(Scalars + "func [n] (z: ref/i32) -> ref/i32 => z\n"));
-        Assert.All([1, 2, 16], static size => Assert.Equal((1, (4 * size) + 2), Work(Over(size))));
+        Assert.All([1, 2, 16], static size => Assert.Equal((1, (8 * size) + 2), Work(Over(size))));
 
         static string Over(int size)
         {

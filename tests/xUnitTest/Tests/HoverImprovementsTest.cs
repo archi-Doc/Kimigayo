@@ -201,7 +201,7 @@ public sealed class HoverImprovementsTest
         Assert.True(c.Bind().IsComplete);
         HirTables.Publish(c);
         var rows = KotoTree.Walk(c.Kotonoha.RootKoto).Where(static x => x.ToString() is "x" or "let x" && HirTables.Op(x) == HirOp.Syntax)
-            .Select(static x => $"{HirTables.AdjustOf(x).Acquire} {HirTables.Failure(x)}");
+            .Select(x => $"{HirTables.AdjustOf(x).Acquire} {x.FailureOf(c)}");
         Assert.Contains("Move None", rows);
         Assert.DoesNotContain(rows, static x => !x.EndsWith(" None", StringComparison.Ordinal));
         Assert.NotNull(At(Hover(c), source.IndexOf(binding, StringComparison.Ordinal)).Info.Variable);
@@ -396,7 +396,7 @@ public sealed class HoverImprovementsTest
         Assert.False(new HoverAgreement().Equal(new(default, info), new(default, changed)));
     }
 
-    // SPEC 15.4.3 rule 3, 15.4.4 (R7-O2 O2-F, design §10.7's C1): a Closure header's result default judged under Finality is `static`;
+    // SPEC 15.4.3 rule 4, 15.4.4 (R7-O2 O2-F, design §10.7's C1): a Closure header's result default judged under Finality is `static`;
     // Hover prints the complete Type, so a local holding the literal (h3v over a `let` r, f4v over a `var` r) names `static` in its
     // signature's result, never the slot's provisional atom; a local bound from its call (f7v's b) names its own region.
     [Theory]

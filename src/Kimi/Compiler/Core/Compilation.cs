@@ -29,17 +29,18 @@ public partial class Compilation
     public const string CurrentLanguageVersion = "0.0.2";
 
     // The built-in Conditions (SPEC 19.2.1; os and arch by the triple's IMPL 20.2.1 families), one row per name: Prepare builds them
-    // from the target and the Debug setting, and checks each compile-time setting against their names, which no target changes.
-    private static readonly (string Name, Func<TargetTriple, IrTarget, bool, BasicValue> Value)[] Conditions =
+    // from the target and the Debug setting, and checks each compile-time setting against their names, which no target changes. A string
+    // Condition lists its values, which no target changes either.
+    private static readonly (string Name, Func<TargetTriple, IrTarget, bool, BasicValue> Value, IReadOnlyList<string>? Listed)[] Conditions =
     [
-        ("os", static (triple, _, _) => new(triple.OsFamily)),
-        ("arch", static (triple, _, _) => new(triple.ArchFamily)),
-        ("windows", static (triple, _, _) => new(triple.OsFamily == "windows")),
-        ("linux", static (triple, _, _) => new(triple.OsFamily == "linux")),
-        ("macos", static (triple, _, _) => new(triple.OsFamily == "macos")),
-        ("pointerWidth", static (_, target, _) => new(target.PointerWidth)),
-        ("debug", static (_, _, debug) => new(debug)),
-        ("release", static (_, _, debug) => new(!debug)),
+        ("os", static (triple, _, _) => new(triple.OsFamily), TargetTriple.OsValues),
+        ("arch", static (triple, _, _) => new(triple.ArchFamily), TargetTriple.ArchValues),
+        ("windows", static (triple, _, _) => new(triple.OsFamily == "windows"), null),
+        ("linux", static (triple, _, _) => new(triple.OsFamily == "linux"), null),
+        ("macos", static (triple, _, _) => new(triple.OsFamily == "macos"), null),
+        ("pointerWidth", static (_, target, _) => new(target.PointerWidth), null),
+        ("debug", static (_, _, debug) => new(debug), null),
+        ("release", static (_, _, debug) => new(!debug), null),
     ];
 
     // The Kimi library's Conditions in a compilation without a target (the Tatara plan's F1 (a), B7b6): windows-x64's built-in Conditions
@@ -200,7 +201,7 @@ public partial class Compilation
 
     // IMPL 20.2.2: a LangVersion, when present, names a supported version; the one predicate of a project's effective version (Prepare)
     // and a solution's own (Solution.ReadFile). This revision supports only the current version.
-    internal static bool SupportsLanguageVersion(string version) => version == CurrentLanguageVersion;
+    internal static bool IsSupportedLanguageVersion(string version) => version == CurrentLanguageVersion;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Compilation"/> class.
@@ -272,7 +273,7 @@ public partial class Compilation
         }
 
         var languageVersion = this.Project.LanguageVersion;
-        if (!SupportsLanguageVersion(languageVersion))
+        if (!IsSupportedLanguageVersion(languageVersion))
         {
             this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedLanguageVersion_Kd, this.Project.Input, languageVersion, CurrentLanguageVersion);
             failed = true;
@@ -344,6 +345,10 @@ public partial class Compilation
         return this.Binding.Bind(BindingMode.Final);
     }
 
+    // The values SPEC 19.2.1 lists for a built-in string Condition; null for any other Name.
+    internal static IReadOnlyList<string>? ListedValues(string name)
+        => Array.Find(Conditions, x => x.Name == name).Listed;
+
     internal bool TryGetIdentifier(ReadOnlySpan<char> text, [NotNullWhen(true)] out string? identifier)
         => this.identifiers.TryGetIdentifier(text, out identifier);
 
@@ -398,7 +403,7 @@ public partial class Compilation
     private static Dictionary<string, BasicValue> BuiltInConditions(TargetTriple triple, IrTarget target, bool debug)
     {
         var variables = new Dictionary<string, BasicValue>(StringComparer.Ordinal);
-        foreach (var (name, value) in Conditions)
+        foreach (var (name, value, _) in Conditions)
         {
             variables.Add(name, value(triple, target, debug));
         }
@@ -407,17 +412,7 @@ public partial class Compilation
     }
 
     private static bool IsCondition(string name)
-    {
-        foreach (var (condition, _) in Conditions)
-        {
-            if (condition == name)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => Array.Exists(Conditions, x => x.Name == name);
 
     // IMPL 20.2.1: a module's CompileTimeSettings entry is an identifier that reuses no built-in Condition Name, with one value. The
     // Names are fixed (SPEC 19.2.1), so the rule reads no target; the root's and each dependency's entries follow it, each failure its

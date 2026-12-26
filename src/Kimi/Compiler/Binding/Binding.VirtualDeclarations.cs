@@ -29,11 +29,11 @@ public sealed partial class Binding
             }
 
             this.virtualDeclarations.Add(function);
-            if (RestsOnSyntaxRecord(function, BindingFailure.VirtualDeclaration, out _))
+            if (RestsOnSyntaxRecord(function, BindingRequirement.VirtualDeclaration, out _))
             {
                 // A rejected header (Syntax.SecondModifier, Syntax.OverrideHeader) or admission (SPEC 6.4.1), the parser's record
                 // (RestsOnSyntaxRecord), rests the declaration's slot eligibility and the slot matching that reads it.
-                this.Fail(function, BindingFailure.VirtualDeclaration);
+                this.Record(function, BindingRequirement.VirtualDeclaration, []);
             }
         }
     }
@@ -45,16 +45,16 @@ public sealed partial class Binding
     {
         foreach (var function in this.virtualDeclarations)
         {
-            if (function.BindingFailure == BindingFailure.Unsupported)
+            if (this.RecordedFailure(function) == BindingRequirement.Unsupported)
             {
                 // Binding a body can complete its result Type without discharging the earlier subset gate. An override pending on a
                 // failed original (VirtualOverrides) holds a plain Unsupported, so its own limit stays unrecorded until it rests on that
-                // original without a failure of its own (PLAN's open issue; R7-E2-5 or E5).
+                // original without a failure of its own (PLAN G1131).
                 this.MarkUnresolved(function);
             }
             else if (ReceiverShape(HirTables.Symbol(function)!) == SemanticsKind.ObjUniq)
             {
-                this.RecordPending(function, BindingFailure.Unsupported, [LocatedFact(function, function.DispatchModifierSpan)]);
+                this.RecordPending(function, BindingRequirement.Unsupported, [LocatedFact(function, function.DispatchModifierSpan)]);
             }
         }
     }

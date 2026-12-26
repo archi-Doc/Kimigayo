@@ -27,7 +27,7 @@ Binary `+`, `-`, `*`, `/`, `%` and unary `-` use the built-in operation or an ar
 
 ### 13.3.1. Built-in numeric operators
 
-For built-in numeric operands ([§13.3.3](#1333-arithmetic-contracts)), `+`, `-`, `*` and `/` require one Type and return it; `%` accepts integer and wrapping integer Types only. Integer division truncates toward zero, and a nonzero remainder has the dividend's sign.
+For built-in numeric operands ([§13.3.3](#1333-arithmetic-contracts)), `+`, `-`, `*` and `/` require one Type and return it; `%` accepts integer and wrapping integer Types only. Integer division truncates toward zero, and a nonzero remainder has the dividend's sign. On the built-in route ([§13.3.4](#1334-route-selection)), an operand of these operators, `&`, `|` or `^` with no Type of its own ([§13.4](#134-comparison-and-logical-operators)) is checked against the other operand's terminal Type, on whichever side it stands. Where neither operand has one and no expected Type reaches them ([§12.3.1](12-expressions.md#1231-expected-types-and-defaults)), they take theirs as two sources of a selection without an expected Type do ([§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type)).
 
 **Integer results.** For the integer and wrapping integer Types ([§3.1.1](03-types-and-values.md#311-wrapping-integer-types)), arithmetic and compound assignment compute the mathematical result. When the Type cannot represent it, an integer Type Aborts and a wrapping integer Type **wraps** to the unique value congruent to the result modulo 2ᴺ, N being the bit width. Division or remainder by zero and a shift count outside `0 <= count < N` Abort for both kinds. Abort follows [§17.4](17-failure-handling.md#174-abort-termination), including its constant-evaluation rule.
 
@@ -49,6 +49,8 @@ let quotient = -7 / 3       // -2
 let remainder = -7 % 3      // -1
 let bits: u32 = 0b1010
 let masked = bits & 0b0110  // 0b0010
+let scale: i64 = 10
+let scaled = (if ready => 100 else => 10) * scale // Both literals are i64, as on the right of scale *.
 
 func lowestBit(value: u32) -> u32
     let w = value@Wrapping<u32>
@@ -130,7 +132,7 @@ func sumPair<T>(left: ref/T, right: ref/T) -> T
 
 ### 13.3.4. Route selection
 
-Selection is static. Operand Types come from syntax, explicit context and published premises; safe value-reference layers are followed to the terminal Type ([§3.4.3](03-types-and-values.md#343-reference-path-selection)), keeping their capabilities, Origins and Loans. An unknown Type parameter or associated Type is a terminal; object and raw payloads are not followed. The raw-pointer row takes the left operand's own Type, never a raw pointer reached through a layer, since a raw pointer is not a read Type ([§3.5.3](03-types-and-values.md#353-value-read)): for `r: ref/raw/T`, write `r@follow + n`. The route is chosen before any conformance is sought:
+Selection is static. Operand Types come from syntax, explicit context and published premises; safe value-reference layers are followed to the terminal Type ([§3.4.3](03-types-and-values.md#343-reference-path-selection)), keeping their capabilities, Origins and Loans. An unknown Type parameter or associated Type is a terminal; object and raw payloads are not followed. The raw-pointer row takes the left operand's complete Type, never a raw pointer reached through a layer, since a raw pointer is not a read Type ([§3.5.3](03-types-and-values.md#353-value-read)): for `r: ref/raw/T`, write `r@follow + n`. The route is chosen before any conformance is sought:
 
 | Terminal operand Types | Route |
 | --- | --- |
@@ -140,11 +142,11 @@ Selection is static. Operand Types come from syntax, explicit context and publis
 | Raw-pointer forms of [§5.3](05-raw-pointers-and-unsafe-memory.md#53-pointer-arithmetic-and-indexing) | The raw-pointer rules |
 | Otherwise | Error: no provider |
 
-When both terminal Types are built-in numeric, the built-in route applies even if an arithmetic Contract premise for the operation is stated. For other pairs, directly applicable evidence such as `L is Addable<R>` fixes the ordinary route without classifying `L`; one numeric operand is not enough, so under `S is PrimitiveInteger, V is LeftMultipliable<S>`, `s * v` uses the right provider. A right operand that is a nested call or function expression that is not independently typable ([§10.5.1](10-overload-resolution-and-inference.md#1051-argument-kinds)), such as a generic call that only its expected Type completes, has no terminal Type when the route is chosen. Beside a left operand whose terminal Type is built-in numeric, evidence such as `L is Addable<X>` whose counterpart `X` is not built-in numeric fixes the ordinary route before that right operand is typed, and the right operand is then guided as Literals (below) states; evidence whose counterpart is built-in numeric would make both operands built-in numeric, so it fixes no route and is no candidate, and where no evidence fixes the ordinary route, the built-in route applies and checks the right operand against the left's terminal Type. Premises `L is Addable<R>` and `R is LeftAddable<L>` for one operand pair are a contradiction and an error.
+When both terminal Types are built-in numeric, the built-in route applies even if an arithmetic Contract premise for the operation is stated. For other pairs, directly applicable evidence such as `L is Addable<R>` fixes the ordinary route without classifying `L`; one numeric operand is not enough, so under `S is PrimitiveInteger, V is LeftMultipliable<S>`, `s * v` uses the right provider. A right operand with no Type of its own ([§13.4](#134-comparison-and-logical-operators)) that is not literal-only ([§12.3.3](12-expressions.md#1233-literal-only-expressions)) has no terminal Type when the route is chosen. Beside a left operand whose terminal Type is built-in numeric, evidence such as `L is Addable<X>` whose counterpart `X` is not built-in numeric fixes the ordinary route before that right operand is typed, where it is a nested call or function expression, whether or not it checks at `X`, or any other such operand (a selection of nested calls too) that does, and the right operand is then guided as Literals (below) states; evidence whose counterpart is built-in numeric would make both operands built-in numeric, so it fixes no route and is no candidate. Where no evidence fixes the ordinary route, an operand with no Type of its own ([§13.4](#134-comparison-and-logical-operators)) counts in the table with the Type that it takes alone, its literals defaulting, where that is a user provider or raw-pointer Type (`Vec.init(1, 2)`, with `Vec<T>` a user provider) or the other operand is a user provider (`make(2.0) * v`). A left operand that is not literal-only keeps that Type, and so does a right operand that is the provider. Any other operand with no Type of its own takes the built-in route beside one whose terminal Type is built-in numeric, beside another such operand, or as the operand of a unary operator. Premises `L is Addable<R>` and `R is LeftAddable<L>` for one operand pair are a contradiction and an error.
 
 On the fixed provider, the applicable conformances are checked for eligibility and structurally fitted against `ref/Rhs` or `ref/Lhs`, without acquiring operands or retyping a typed operand. Paths to one conformance merge ([§8.9.2](08-generics-constraints-and-contracts.md#892-merging-paths-and-cycles)); an undecided conditional candidate is not discarded. More than one candidate is ambiguous: candidates are never ranked, and free functions, extensions, conversions and the opposite provider are never searched. An invalid conformance is an error, not a reason to choose another route. After selection, acquisition, Origins, Loans and effects are checked and the result is fitted; a failure never reselects, and an expected result Type never selects anything.
 
-**Literals.** Literal fitting follows [§12.3](12-expressions.md#123-literal-typing) and defaults follow [§10.2](10-overload-resolution-and-inference.md#102-common-adaptation). A literal-only operand is fitted against the fixed provider's counterpart Types; a user Type is never built from a literal. A numeric literal-only left operand establishes the numeric domain for a known right user provider. A counterpart Type shared by all remaining candidates may guide a nested call or function expression ([§10.5](10-overload-resolution-and-inference.md#105-inference-boundaries)). A `Never` operand proves no direction or counterpart.
+**Literals.** Literal fitting follows [§12.3](12-expressions.md#123-literal-typing) and defaults follow [§10.2](10-overload-resolution-and-inference.md#102-common-adaptation). A literal-only operand is fitted against the fixed provider's counterpart Types; a user Type is never built from a literal. A numeric literal-only left operand establishes the numeric domain for a known right user provider. A counterpart Type shared by all remaining candidates may guide a nested call or function expression ([§10.5](10-overload-resolution-and-inference.md#105-inference-boundaries)). A `Never` operand proves no direction or counterpart; it fits the other operand's Type, as in a comparison ([§13.4](#134-comparison-and-logical-operators)), and the other operand is typed as beside an operand with no Type of its own.
 
 **Generic stability.** Definition checking fixes the route, Contract, requirement, Output, followed layers and acquisition; instances never switch route. Following a reference grants the reference no conformance: for `value: ref/T`, require `T is Multipliable<f64>`, not `ref/T is Multipliable<f64>`.
 
@@ -177,7 +179,7 @@ The left operand is evaluated and acquired before the right; a right provider's 
 - For floating-point values, `+0.0 == -0.0` is true; with a NaN operand, `!=` is true and the other five are false.
 - Tuples whose corresponding elements all support the comparison compare elementwise for equality and lexicographically for ordering, left to right until the result is decided; an unordered pair makes all four ordering operators false.
 
-An operand of safe value-reference layers (`ref`, `uniq`, qualifying pair layers) denotes its terminal Place ([§3.4.3](03-types-and-values.md#343-reference-path-selection)); following acquires nothing. The terminal Types must be equal, or one operand is `Never`, and that Type's comparison applies; outer Origins need not match. Comparison operands have no expected Type ([§12.3](12-expressions.md#123-literal-typing)): only an untyped literal, a literal-only operand or `null` is fitted to the other operand's terminal Type, and an operand that needs an expected Type, such as an inferred Case `.Name` or an empty collection literal, is an error.
+An operand of safe value-reference layers (`ref`, `uniq`, qualifying pair layers) denotes its terminal Place ([§3.4.3](03-types-and-values.md#343-reference-path-selection)); following acquires nothing. The terminal Types must be equal, or one operand is `Never`, and that Type's comparison applies; outer Origins need not match. An operand with no Type of its own, such as an untyped literal, `null`, an inferred Case `.Name` or a generic call that only its expected Type completes, is checked against the other operand's terminal Type, Origins aside, on whichever side it stands. An operand not of Type `Never` has a Type of its own when it would be independently typable as an argument ([§10.5.1](10-overload-resolution-and-inference.md#1051-argument-kinds)) or is a selection, `do` or `loop` with a result source ([§14.9.1](14-control-flow.md#1491-result-sources)) that has one; a Tuple, array, fill or Dictionary literal has none. Where neither operand has one, they take theirs as two sources of a selection without an expected Type do ([§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type)).
 
 Object handle Types (`obj/T`, `rc/T`, `arc/T`, `objref/T`, `objuniq/T`) have no comparison operators; a payload's conformance is not forwarded to them. Payloads are compared explicitly through `@follow` where permitted ([§13.5.5](#1355-follow)); there is no object-identity comparison. Raw pointers compare under [§5.1](05-raw-pointers-and-unsafe-memory.md#51-null-and-equality). In a generic body, a comparison whose operands have Type `T` or `ref/T` under `T is Equatable` (or `Comparable`) uses `T`'s Contract mapping in every instance, even with `T = ref/f32`; for `T = f64` it keeps the NaN-reflexive `equals` of [§13.4.1](#1341-contract-comparison-mapping), never the built-in `==`.
 
@@ -198,8 +200,9 @@ Console.writeLine(text) // Allowed: the completed comparison's Loan has ended.
 
 ```kimi
 let found = i < n and matches(values[i]) // Indexes only when in range.
-if status == Status.Ready => start()
-// if status == .Ready => start()            // Error: a comparison operand has no expected Type.
+if status == .Ready => start()              // status: Status, which is Equatable; .Ready is checked against it.
+if .Ready == status => start()              // The same from the other side.
+// let same = .Ready == .Ready              // Error: neither operand gives a Type.
 // a, b: rc/Point, with Point Sealed and Equatable.
 let sameValue = a@follow == b@follow        // Compares payloads.
 // let bad = a == b                          // Error: object handles have no comparison.
@@ -353,7 +356,7 @@ func borrowPayload<T>(source: objref/T) -> ref/T during source
     return source@follow@ref
 ```
 
-**Pair layers.** A **pair layer** is a normalized Type whose outer Semantics is a pair binder `s` ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)): `s/T` with direct target `T`, or `s/U` with direct target `U`; the pair target `T` alone is not one. When the admitted set ([§8.3.4](08-generics-constraints-and-contracts.md#834-semantics-admitted-set)) of `s` is contained in `value or valueborrow`, a pair layer is one safe value-reference layer, present for `s = ref` or `uniq` and absent for `s = owner`, and `@follow` selects the Place storing the direct target; for any other admitted set it is an error. It is not the inverse of `x@s` ([§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects)), which for `s = owner` Copies into a temporary. Each operation applies the rule of each admitted Semantics, and the body must be valid for all of them ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)). For an operand Place `P` with path dependencies `p` and the mode `M` reached so far ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)):
+**Pair layers.** A **pair layer** is a normalized Type whose outer Semantics is a pair binder `s` ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)): `s/T` with direct target `T`, or `s/U` with direct target `U`; the pair target `T` alone is not one. Where the admitted set ([§8.3.4](08-generics-constraints-and-contracts.md#834-semantics-admitted-set)) of `s` is `owner` alone, `s/T` is `T` and `s/U` is `U` ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)): neither is a pair layer, and every rule reads that Type itself. A pair layer **qualifies** when its admitted set is contained in `value or valueborrow`: it is one safe value-reference layer, present for `s = ref` or `uniq` and absent for `s = owner`, and `@follow` selects the Place storing the direct target; on any other pair layer `@follow` is an error. It is not the inverse of `x@s` ([§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects)), which for `s = owner` Copies into a temporary. Each operation applies the rule of each admitted Semantics, and the body must be valid for all of them ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)). For an operand Place `P` with path dependencies `p` and the mode `M` reached so far ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)):
 
 | Aspect | `owner` | `ref` | `uniq` |
 | --- | --- | --- | --- |
@@ -366,6 +369,13 @@ func borrowPayload<T>(source: objref/T) -> ref/T during source
 | Mode past the layer | The weaker of `M` and Exclusive, only where the lending point can be exclusively acquired ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)) | Shared | As for `owner` |
 
 A generic body gets the weakest capability and mode of the admitted cases, so Write needs `s is owner or uniq` and, with `owner` admitted, an exclusively writable `P`. Each case is checked with its own dependencies, derived from its whole path; `o` is the outer Origin of the followed occurrence ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)). Overload ranking uses the worst admitted case ([§10.2.2](10-overload-resolution-and-inference.md#1022-inference-and-adaptation-classes)). Take is never offered, so a Pattern never binds by value past a qualifying pair layer ([§14.8.1](14-control-flow.md#1481-patterns)); a pair layer whose admitted set is not contained in `value or valueborrow`, such as one admitting Object Semantics, is not followed, and a Binding takes its slot by value. Instantiation does not change the selected Place or its legality. Following a pair layer adds no Copy, runtime branch or allocation. `@follow` on a concrete owned Place is an error.
+
+```kimi
+func read<s/T>(whole: s/T, part: s/i32) -> i32
+    s is owner
+    return part            // Valid: part has the Type i32.
+    // part@follow         // Error: s admits owner alone, so part has no layer to follow.
+```
 
 ```kimi
 func view<s/T>(c: ref/Collection<s/T>, i: isize) -> ref/T during c
@@ -506,7 +516,7 @@ In an ordinary expression, `value is T` and `value is not T` test the runtime ob
 
 The target is one named struct Core, optionally qualified, without Semantics, binding name or composition. Its Type arguments are complete Types; no Origin, `during` or binding set is written anywhere in it, also after alias expansion, and target completion ([§13.6.5](#1365-checked-casts-and-target-completion)) supplies its bindings. The target itself must not be a Type parameter, an associated Type or a non-struct Core; its Type arguments may contain enclosing Type parameters and associated Types (`value is Slot<T>`). The target's object form under the left side's Semantics must be formable ([§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload)).
 
-The left side has Type `obj/S`, `rc/S`, `arc/S`, `objref/S` or `objuniq/S` with a struct Core `S`. It is evaluated once, and the result is `Supports(D, T)` for the Dynamic Type `D` of `value`, or its negation, generic arguments included. The test Copies, Moves and acquires nothing and changes no count. A test with a statically known result is still valid and evaluates its operand. Refinement follows [§14.10](14-control-flow.md#1410-type-refinement).
+The left side has Type `obj/S`, `rc/S`, `arc/S`, `objref/S` or `objuniq/S` with a struct Core `S`. It is evaluated once, and the result is `Supports(D, T)` over runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) for the Dynamic Type `D` of `value`, or its negation, generic arguments included. The test Copies, Moves and acquires nothing and changes no count. A test with a statically known result is still valid and evaluates its operand. Refinement follows [§14.10](14-control-flow.md#1410-type-refinement).
 
 ```kimi
 require value is Dog and value.isHealthy() else => return
@@ -516,19 +526,19 @@ value.bark()
 
 ### 13.6.5. Checked casts and target completion
 
-A checked cast to `V` succeeds exactly when `Supports` holds on the original object's Dynamic Type; its validity includes forming the result Type, and failure is an absence or error value, never an Abort. This revision defines its meaning but no source spelling; view-support tests for Contract Views and exact-Type tests likewise have no source syntax ([§D](appendices/D-deferred-features.md#appendix-d-deferred-features)).
+A checked cast to `V` succeeds exactly when the test of [§13.6.4](#1364-runtime-is-tests) is true; its validity includes forming the result Type, and failure is an absence or error value, never an Abort. This revision defines its meaning but no source spelling; view-support tests for Contract Views and exact-Type tests likewise have no source syntax ([§D](appendices/D-deferred-features.md#appendix-d-deferred-features)).
 
 An `objref/A` source gives `Option<objref/B>` and stays usable; an `objuniq/A` source gives `Option<objuniq/B>` by a child Reborrow, and a failure keeps no child Loan; an `obj`, `rc` or `arc` source `s/A` is Moved once into `Result<s/B, s/A>`, a failure holding the original View.
 
-**Target completion.** Runtime `is` tests, refinement and checked casts complete the bindings of a target that writes no Origin. Let `S` be the operand's View Target (for a refined name, that of its Effective Type, [§14.10.1](14-control-flow.md#14101-refinable-bindings-and-effective-types)) and `D` the target. The relation is judged by `Supports` over runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)); a generic body judges it for every admitted binding.
+**Target completion.** Runtime `is` tests, refinement and checked casts complete the bindings of a target that writes no Origin. Let `S` be the operand's View Target (for a refined name, that of its Effective Type, [§14.10.1](14-control-flow.md#14101-refinable-bindings-and-effective-types)) and `D` the target. The relation is judged by `Supports` ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) with every Origin erased, per-call ones too, because a shared view may show a per-call Origin as a fixed one ([§3.8](03-types-and-values.md#38-type-relations-and-operations)); a generic body judges it for every admitted binding.
 
 | Relation of `S` and `D` | Bindings of `D` | `is` test | Checked cast |
 | --- | --- | --- | --- |
-| `D` is proven to be `S` or a base of `S` | Those `S` gives at that position | Always true; adds no fact | Always succeeds, as the upcast |
+| `D` is proven to be `S` or a base of `S` | Those `S` gives at that position | Adds no fact | As the upcast; succeeds always, unless `S` has a fixed Origin where `D` has a per-call one: then as the test |
 | `D` is proven to be neither | Every fixed Origin binding is `static`; the completed `D` must be Owned | Refines ([§14.10.2](14-control-flow.md#14102-condition-facts-and-joins)) | Success holds the completed `D` |
 | Undecided (only in a generic body) | None | Adds no fact | Error |
 
-The second row relies on single inheritance ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)): success requires a strictly more derived Dynamic Type, whose erasure proved the payload Owned ([§15.8.1](15-ownership-and-lifetime-analysis.md#1581-object-payload-erasure)). A generic body proves Owned from its Constraints. Non-static bindings and per-call callable Origins ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)) are never created, and the handle's Semantics, outer Origin and Loans are kept.
+The second row relies on single inheritance ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)): success requires a strictly more derived Dynamic Type, whose erasure proved the payload Owned ([§15.8.1](15-ownership-and-lifetime-analysis.md#1581-object-payload-erasure)). A generic body proves Owned from its Constraints. Non-static bindings are never created, and the handle's Semantics, outer Origin and Loans are kept. A Function Type in the target has the per-call Origins it has elsewhere ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)); its other Origins follow the table.
 
 ```kimi
 open struct Base
@@ -542,6 +552,10 @@ func readValue(view: objref/Base) -> ref/i32 during static
     require view is Slot<ref/i32> else => $abort("Not a slot")
     // require view is Slot<ref/i32 during static> else => $abort("Not a slot") // Error: a target writes no Origin.
     return view.value // view is objref/Slot<ref/i32 during static>.
+
+func callValue(view: objref/Base, x: ref/i32)
+    require view is Slot<(ref/i32) -> ()> else => return
+    view.value(x)     // Valid: x has a per-call Origin.
 ```
 
 ## 13.7. Assignment

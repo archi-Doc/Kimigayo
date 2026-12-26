@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -35,7 +36,7 @@ public sealed partial class Binding
         }
 
         var inherited = this.InheritsObjectErasure(operand, source, out var entry);
-        if (entry is { BindingFailure: not BindingFailure.None })
+        if (entry is not null && this.RecordedFailure(entry) != BindingRequirement.None)
         {
             this.CompleteDependent(use, entry);
             return false;
@@ -44,7 +45,7 @@ public sealed partial class Binding
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         var proof = inherited ? ConstraintProof.Proven : this.ProveOwned(source, use);
-        var deferred = this.formingBody.IsBody && (proof == ConstraintProof.Unknown ? this.readsUnboundedRegion : !inherited && source.CarriesAnyOrigin);
+        var deferred = this.formingBody.IsBody && (proof == ConstraintProof.Unknown ? this.readsUnboundedRegion : !inherited && source.MayNameOrigin);
         this.readsUnboundedRegion = held;
         if (proof == ConstraintProof.Proven || deferred)
         {
@@ -191,7 +192,7 @@ public sealed partial class Binding
         {
             if (parent.Symbol is { } symbol && HirTables.State(symbol.Declaration) == BindingState.Invalid)
             {
-                Complete(conversion, null);
+                this.CompleteUntyped(conversion, symbol.Declaration);
                 return false;
             }
 
@@ -226,12 +227,12 @@ public sealed partial class Binding
 
             if (HirTables.Symbol(KotoHelper.UnwrapParentheses(conversion.Left))?.Kind == BindingSymbolKind.PatternCandidate)
             {
-                return this.Record(conversion, BindingFailure.InvalidAssignment, []);
+                return this.Record(conversion, BindingRequirement.InvalidAssignment, []);
             }
 
             if (this.IsBarePlace(conversion.Left) && this.ProveCopy(actual, this.ConstraintScope(conversion), conversion) is not ConstraintProof.Proven and var copyProof)
             {
-                return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailAcquisition(conversion, BindingFailure.TransferRequired, conversion.Left);
+                return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailAcquisition(conversion, BindingRequirement.TransferRequired, conversion.Left);
             }
 
             result = target;
@@ -240,7 +241,7 @@ public sealed partial class Binding
         {
             if (!this.AdaptObjectBorrow(conversion.Left, target, actual, scope, true, out var borrowed, out _, out _))
             {
-                return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, scope, target.Semantics == SemanticsKind.ObjUniq), conversion.Left);
+                return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, target.Semantics == SemanticsKind.ObjUniq), conversion.Left);
             }
 
             result = this.types.Intern(BoundTypeKind.Semantics, null, target.Semantics, [target.Components[0]], origin: borrowed.Origin);
@@ -249,7 +250,7 @@ public sealed partial class Binding
                 if (!this.CheckTypeUse(result, target, conversion, OriginVariance.Covariant, out var failure))
                 {
                     return failure.IsCondition ? this.RecordMismatch(conversion, conversion, result, target, failure)
-                        : this.Record(conversion, BindingFailure.InvalidAssignment, []);
+                        : this.Record(conversion, BindingRequirement.InvalidAssignment, []);
                 }
 
                 result = target;

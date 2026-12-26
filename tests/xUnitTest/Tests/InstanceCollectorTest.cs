@@ -307,8 +307,6 @@ public sealed partial class InstanceCollectorTest
             const string HasItem = "contract HasItem\n    associate Item\nstruct HA<S>\n    S is HasItem\n    var x: S.Item\n";
             const string NoType = HasItem + "struct A\n    Self is HasItem\n    associate HasItem.Item is A.Item\n";
             const string BaseA = HasItem + "open struct BaseA\n    Self is HasItem\n    associate HasItem.Item is BaseA.Item\n";
-            const string Inherited = "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd " +
-                "InvalidConstraint_Kd";
             const string Holder = "contract Holder<K>\n    associate Item\nstruct HB<S>\n    S is Holder<i32>\n    var x: S.Item\n";
             const string Bindings = "    associate Holder<T>.Item is i32\n    associate Holder<U>.Item is u8\n";
             const string HAdd = "struct HAdd<S>\n    S is Addable<S>\n    public var x: S.Output\n";
@@ -333,7 +331,7 @@ public sealed partial class InstanceCollectorTest
                 { "replace", Bad + "func g(slot: uniq/Option<Bad>) => Kimi.Intrinsics.replace(slot, with: .None)\n", "UnresolvedBinding_Kd", string.Empty },
                 { "replaceGeneric", Bad + "func put<T>(slot: uniq/Option<T>) => Kimi.Intrinsics.replace(slot, with: .None)\nfunc g(slot: uniq/Option<Bad>) => put(slot)\n", "UnresolvedBinding_Kd", string.Empty },
                 { "row", Bad + "struct Sx\n    public var x: Array<Bad>\nfunc g(s: uniq/Sx) => s.x.reserve(1)\n", "UnresolvedBinding_Kd", string.Empty },
-                { "noType", NoType + "func g(b: HA<A>) => ()\n", "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd", string.Empty },
+                { "noType", NoType + "func g(b: HA<A>) => ()\n", "InvalidAssociatedType_Kd", string.Empty },
                 { "closedPrimitive", HasItem + "func g(h: HA<i32>) => ()\n", "UnsatisfiedConstraint_Kd", string.Empty },
                 { "closedTuple", HasItem + "func g(h: HA<(i32, u8)>) => ()\n", "UnprovenConstraint_Kd", string.Empty },
                 { "closedArray", HasItem + "func g(h: HA<[2 of i32]>) => ()\n", "UnprovenConstraint_Kd", string.Empty },
@@ -351,45 +349,44 @@ public sealed partial class InstanceCollectorTest
                     "closedPayload", HasItem + "enum EW<S>\n    S is HasItem\n    A(S.Item)\n    B\nfunc g(e: EW<i32>) => ()\n",
                     "UnsatisfiedConstraint_Kd", string.Empty
                 },
-                { "inherited", BaseA + "struct DerA : BaseA\n    var m: i32\nfunc g(b: HA<DerA>) => ()\n", Inherited, string.Empty },
+                { "inherited", BaseA + "struct DerA : BaseA\n    var m: i32\nfunc g(b: HA<DerA>) => ()\n", "InvalidAssociatedType_Kd", string.Empty },
                 {
                     "inheritedTwice", BaseA + "open struct DerA : BaseA\n    var m: i32\nstruct DerB : DerA\n    var n: i32\nfunc g(b: HA<DerB>) => ()\n",
-                    "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd " +
-                    "InvalidConstraint_Kd InvalidConstraint_Kd", string.Empty
+                    "InvalidAssociatedType_Kd", string.Empty
                 },
                 {
                     "inheritedGeneric", HasItem + "open struct BaseG<T>\n    Self is HasItem\n    associate HasItem.Item is BaseG<T>.Item\n    var t: T\n" +
-                    "struct DerG : BaseG<i32>\n    var m: i32\nfunc g(b: HA<DerG>) => ()\n", Inherited, string.Empty
+                    "struct DerG : BaseG<i32>\n    var m: i32\nfunc g(b: HA<DerG>) => ()\n", "InvalidAssociatedType_Kd", string.Empty
                 },
                 {
                     "sourcesDisagree", Holder + "contract Sub<A, B> : Holder<A>, Holder<B>\nopen struct BaseP<T, U>\n    Self is Sub<T, U>\n" + Bindings +
                     "struct DerP : BaseP<i32, i32>\n    var m: i32\nfunc g(h: HB<DerP>) => ()\n",
-                    "IncompatibleContractImplementation_Kd InvalidConstraint_Kd", string.Empty
+                    "IncompatibleContractImplementation_Kd", string.Empty
                 },
                 {
                     "pathsDisagree", Holder + "open struct BaseP<T, U>\n    Self is Holder<T>\n    Self is Holder<U>\n" + Bindings +
                     "struct DerP : BaseP<i32, i32>\n    var m: i32\nfunc g(h: HB<DerP>) => ()\n",
-                    "DuplicateBinding_Kd DuplicateBinding_Kd InvalidConstraint_Kd InvalidConstraint_Kd", string.Empty
+                    "DuplicateBinding_Kd", string.Empty // The group's one record; its first member's rests on it (SPEC 23.1.2).
                 },
                 {
                     "refinedDisagree", HasItem + "contract HasMore: HasItem\n    associate Elem\n    associate HasItem.Item is Elem\nstruct Src\n" +
                     "    Self is HasMore\n    associate HasMore.Elem is i32\nstruct WB<S>\n    S is HasItem\n    Self is HasItem\n    associate HasItem.Item is u8\n" +
                     "    Self is HasMore when S is HasMore\n        associate HasMore.Elem is i32\nfunc g(h: HA<WB<Src>>) => ()\n",
-                    "InvalidConstraint_Kd InvalidAssociatedType_Kd InvalidConstraint_Kd", string.Empty
+                    "InvalidAssociatedType_Kd", string.Empty
                 },
                 {
                     "noConformance", HasItem + "open struct BaseG<T>\n    Self is HasItem\n    associate HasItem.Item is T\n    var t: T\n" +
                     "struct DerX : BaseG\n    var m: i32\nfunc g(b: HA<DerX>) => ()\n",
-                    "InvalidTypeFormation_Kd InvalidConstraint_Kd", string.Empty
+                    "InvalidTypeFormation_Kd", string.Empty
                 },
                 {
                     "noConformanceArity", HasItem + "open struct BaseG<T>\n    Self is HasItem\n    associate HasItem.Item is T\n    var t: T\n" +
                     "struct DerX : BaseG<i32, u8>\n    var m: i32\nfunc g(b: HA<DerX>) => ()\n",
-                    "InvalidTypeFormation_Kd InvalidConstraint_Kd", string.Empty
+                    "InvalidTypeFormation_Kd", string.Empty
                 },
                 {
                     "virtualClause", VirtualBase + Slot + "\n        T is Missing\n        return value@follow\n" + Create,
-                    "InvalidConstraint_Kd UnresolvedBinding_Kd", string.Empty // R7-C3 C3-1b (F's C2 rulings 284 (3), 294; DECISIONS Q13, dependent): the virtual's record over the override's unresolved `T is Missing` goes. R7-C2c2 c2-5b2 (F's CC-27 (2), superseding C2 rulings 301/308 for this form; SPEC 8.3.3): TransferRequired_Kd at `value@follow` goes, a dependent (AGENTS rule W): the Copy proof's walk reads the failed premise `T is Missing` (reported), so its open answer rests; before, a walk kept past the limit answered it, depending on who asked first
+                    "UnresolvedBinding_Kd", string.Empty // R7-C3 C3-1b (F's C2 rulings 284 (3), 294; DECISIONS Q13, dependent): the virtual's record over the override's unresolved `T is Missing` goes. R7-C2c2 c2-5b2 (F's CC-27 (2), superseding C2 rulings 301/308 for this form; SPEC 8.3.3): TransferRequired_Kd at `value@follow` goes, a dependent (AGENTS rule W): the Copy proof's walk reads the failed premise `T is Missing` (reported), so its open answer rests; before, a walk kept past the limit answered it, depending on who asked first
                 },
                 {
                     "vclause-nomiss", VirtualBase + Slot + "\n        return value@follow\n" + Create,
@@ -397,7 +394,7 @@ public sealed partial class InstanceCollectorTest
                 },
                 {
                     "virtualBlock", "contract Marker\n" + VirtualBase + "    Self is Marker when T is Missing\n    " + Slot + " => value@follow\n" + Create,
-                    "InvalidConstraint_Kd InvalidConstraint_Kd UnresolvedBinding_Kd", string.Empty // R7-C3 C3-1b (F's C2 ruling 301, DECISIONS Q13): the two `Self` records go (dependents). R7-C2c2 c2-5b2 (F's CC-27 (2), as virtualClause): TransferRequired_Kd at `value@follow` goes, a dependent of the failed premise `T is Missing` the Copy proof's walk reads
+                    "UnresolvedBinding_Kd", string.Empty // R7-C3 C3-1b (F's C2 ruling 301, DECISIONS Q13): the two `Self` records go (dependents). R7-C2c2 c2-5b2 (F's CC-27 (2), as virtualClause): TransferRequired_Kd at `value@follow` goes, a dependent of the failed premise `T is Missing` the Copy proof's walk reads
                 },
                 { "limitBesideError", Inspect + Box + $"func h(b: ref/{b65}) => inspect(b)\nfunc other() -> i32 => missing\n", "UnresolvedBinding_Kd", string.Empty },
                 { "limitBesideField", Inspect + Box + $"struct Bad\n    public var m: Missing\n    public var big: {b65}\nfunc h(b: ref/Bad) => inspect(b)\n", "UnresolvedBinding_Kd", string.Empty },
@@ -550,7 +547,7 @@ public sealed partial class InstanceCollectorTest
     public void ABodyWithAFindingDropsOnlyWhatRestsOnIt()
     {
         var c = MirBuildTest.Compile(CLayoutP + "func h<T>(value: T) => ()\nfunc f(value: " + Huge + ") => h(value@move)\n" +
-            "group J\n    public var j: i32 = 0\ngroup K\n    public var k: i32 = P.init(1, ()).n\n");
+            "group J\n    public var j: (i32, string) = (0, \"\")\ngroup K\n    public var k: (i32, string) = (P.init(1, ()).n, \"\")\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1); // Uncollected: a version's records are reset only with its bodies (MirProgram.Clear).
         new MirAnalysis(c.Types).Run(program, 1); // The collector replays stepped bodies (its input contract, PLAN G951).
@@ -559,35 +556,12 @@ public sealed partial class InstanceCollectorTest
         Break(program, "j", MirBodyKind.StaticInit);
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal(
-            "InvalidCLayout_Kd P.init(1, ())|Unsupported_Kd public var j: i32 = 0|Unsupported_Kd public var k: i32 = P.init(1, ()).n",
+            "InvalidCLayout_Kd P.init(1, ())|Unsupported_Kd public var j: (i32, string) = (0, \"\")|Unsupported_Kd public var k: (i32, string) = (P.init(1, ()).n, \"\")",
             string.Join("|", program.Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject).ToString().Split('\n')[0]}").Order(StringComparer.Ordinal)));
     }
 
-    // DECISIONS R5-M183: Admit refuses a target with a finding only after the checks that read the request alone, so the EnclosingInstance
-    // gap at the call of a generic container's group static's Closure (P42's member of the row, AGroupStaticsClosureIsTheGap's program),
-    // whose body has one, stays, beside the static-storage gap at the declaration (the records rest on the request, not on the body);
-    // Binding's state is its one record at the access. Before R7-P7c the test used an Item formed in a specialization's body, which R7-P7c
-    // admits. Fail-before: the findings emptied the set.
-    [Fact]
-    public void ARequestsOwnGapAtABodyWithAFindingStays()
-    {
-        var c = MirBuildTest.Compile("struct Box<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let s = " + Four + GroupStaticCall);
-        Assert.Equal([(DiagnosticCode.Unsupported_Kd, "Box<i32>.G.s")], c.Binding.Issues.Select(static x => (x.Code, x.Node.ToString())));
-        var program = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1); // Uncollected: a version's records are reset only with its bodies (MirProgram.Clear).
-        new MirAnalysis(c.Types).Run(program, 1); // The collector replays stepped bodies (its input contract, PLAN G951).
-        var closure = program.Bodies.ToArray().Single(static x => x.Key.Kind == MirBodyKind.Closure); // Its Decl has no name for Break.
-        program.Findings.Add(new(MirViolation.Callee, closure.Source));
-        closure.HasFinding = true;
-        var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
-        Assert.Equal(
-            [(DiagnosticCode.Unsupported_Kd, "public let s = func []() -> isize => 4"), (DiagnosticCode.Unsupported_Kd, "Box<i32>.G.s()")],
-            program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
-        Assert.DoesNotContain(set.Items.ToArray(), static x => x.Key.Body.Def.Kind == MirBodyKind.Closure);
-    }
-
-    // KD1, KD3: a generic callee is an instance keyed by its definition and erased substitution, represented by the substitution that first
-    // admitted it, in the one view it selects; every item's key is erased exactly when its definition instantiates; Origin-only variants
-    // are one item.
+    // KD1, DECISIONS R7-M659: a generic callee is an instance keyed by its definition and erased substitution, which represents it, in the one
+    // view it selects; every item's key is erased exactly when its definition instantiates; Origin-only variants are one item.
     [Fact]
     public void AGenericCalleeIsAnInstanceOfItsErasedSubstitution()
     {
@@ -598,7 +572,7 @@ public sealed partial class InstanceCollectorTest
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Empty(program.Records(MirRecordClass.Collection));
         Assert.All(set.Items.ToArray(), x => Assert.Equal(x.Key.Body.Def.Decl is { } decl && c.Types.Instantiates(decl), x.Key.Body.Erased is not null));
-        Assert.All(set.Items.ToArray(), x => Assert.Same(x.Key.Body.Erased, x.Representative is null ? null : c.Types.Erase(x.Representative)));
+        Assert.All(set.Items.ToArray(), x => Assert.Same(x.Key.Body.Erased, x.Representative is null ? null : c.Types.Key(x.Representative)));
         Assert.Equal(["Fn keep [ref/i32]", "Fn pick [bool]", "Fn pick [i32]"], set.Items[set.RootCount..].ToArray().Select(x => Label(program, x)).Order(StringComparer.Ordinal));
         var keep = Item(program, set, "Fn keep [ref/i32]");
         Assert.Equal([keep, keep], set.Targets(Item(program, set, "Fn host")).ToArray().Select(static x => x.Item).Where(x => x == keep));
@@ -1202,18 +1176,18 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal((nameof(DiagnosticCode.OwnershipDepthLimit_Kd), "pick(v@move)"), (record.Code, record.Text));
     }
 
-    // R7-T1 (the Front's twins, c3de\labels.tsv; IMPL A.4, 21.3.2; SPEC 23.1.2): where a twin's body holds a Loan past Binding's bound, A5's
-    // own OwnershipDepthLimit_Kd stays (on dev too), and a Type past IMPL A.4's height is one TypeHeightLimit_Kd at its forming site beside
-    // it, never InternalInvariant_Kd: a called Closure's parameter (clo150, t2-clo-over: the argument `.None` forms 8,252; cloEarly500,
-    // t-clo-under: f18's Box^500 written, within the height, A5's record alone) and a generic struct's method holding a Closure (cap92,
+    // R7-T1 (the Front's twins, c3de\labels.tsv; IMPL A.4, 21.3.2; SPEC 15.6.4, 23.1.2): a Type past IMPL A.4's height is one TypeHeightLimit_Kd
+    // at its forming site, never InternalInvariant_Kd, beside A5's own OwnershipDepthLimit_Kd where a twin's body meets it: a called Closure's
+    // parameter (clo150, t2-clo-over: the argument `.None` forms 8,252; cloEarly500, t-clo-under: f18's Box^500 written, within the height;
+    // g's Types name no Origin, so its call passes nothing and has no limit) and a generic struct's method holding a Closure (cap92,
     // t2-cap-over: the local h's H<Box^8192<i32>> forms 8,193; cap91, t2-cap-under: the receiver h's ref/H<Box^8191<i32>> forms 8,193).
     // Each record as its code and its text up to the first '<'.
     [Theory]
-    [InlineData("clo150", "OwnershipDepthLimit_Kd g(.None)|TypeHeightLimit_Kd .None")]
-    [InlineData("cloEarly500", "OwnershipDepthLimit_Kd g(.None)")]
+    [InlineData("clo150", "TypeHeightLimit_Kd .None")]
+    [InlineData("cloEarly500", "")]
     [InlineData("cap92", "TypeHeightLimit_Kd let h = H|OwnershipDepthLimit_Kd H|OwnershipDepthLimit_Kd h.run()")]
     [InlineData("cap91", "OwnershipDepthLimit_Kd H|TypeHeightLimit_Kd h|OwnershipDepthLimit_Kd h.run()")]
-    public void ATwinMeetingA5sOwnLimitKeepsItsRecord(string shape, string records)
+    public void ATwinPastTheHeightHasOneRecordAtItsFormingSite(string shape, string records)
         => Assert.Equal(records, ErrorsUpToTheType(shape));
 
     // R7-T1 c4 (IMPL A.4, 21.3.2; SPEC 8.6.1, 8.8.2, 8.9.1; c4\labels.tsv, c4-fix\labels.tsv; the Front's design review C1a, C2 and its
@@ -1400,12 +1374,12 @@ public sealed partial class InstanceCollectorTest
         Assert.All(set.Items.ToArray(), x => Assert.True(Closed(c, program, x), Label(program, x)));
     }
 
-    // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (the owner's O-249 Q4 (a); PLAN G856): a Closure erased in `adder<T>` holds T in its instantiation,
-    // so `T is Copy` alone leaves the erasure invalid (AnErasureIsItsAdapterItem's program until G856, accepted then).
+    // SPEC 7.7.4 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595):
+    // a Closure erased in `adder<T>` holds no T, so `T is Copy` alone suffices (AnErasureIsItsAdapterItem's program without `T is Owned`).
     [Fact]
-    public void AnErasureInAGenericFunctionNeedsItsParameterOwned()
+    public void AnErasureInAGenericFunctionAsksNothingOfItsParameter()
         => Assert.Equal(
-            "UnprovenConstraint_Kd f",
+            string.Empty,
             CheckRecords("func adder<T>(x: T) -> T\n    T is Copy\n    let f = func [] (y: T) -> T => y\n    let e: (T) -> T = f\n    return e(x)\nrequire adder(1) == 1 else => $abort(\"erasure\")\n"));
 
     // K 4.5 row 13: an erasure of a Closure or function item to its Function Type is its ClosureErasure or ItemAdapter item, keyed by the
@@ -1796,6 +1770,61 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal(4, shims.Length);
         Assert.All(shims, x => Assert.Same(c.Types.Erase(x.RepresentativeType!), x.Key.Type));
         Assert.All(shims, static x => Assert.Equal(-1, x.BodyOrdinal));
+    }
+
+    // SPEC 8.3.3, 8.6.1, 8.8.2 (PLAN G2335, G2325; fail-before: InternalInvariant_Kd at the requirement call): an instance proves nothing again,
+    // so its conformance is the one the use proved whatever Origins its Self names: a body's region, whose value only that body reads, an
+    // Origin that a premise of the calling function relates to `static`, with no region, and the same through the Type's own Constraint, a
+    // requirement's Function Item, a property, a Tuple comparison and an operator whose witness a base declares.
+    [Theory]
+    [InlineData("var t = p\n    let r = via(Bc.init(t))\n    t = p", "Fn via [Bc<ref/i32>]", "Fn mk [Bc<ref/i32>]")]
+    [InlineData("let r = premised(p)", "Fn via [Bc<ref/i32>]", "Fn mk [Bc<ref/i32>]")]
+    [InlineData("var t = p\n    let r = via(Ow.init(t))\n    t = p", "Fn via [Ow<ref/i32>]", "Fn mk [Ow<ref/i32>]")]
+    [InlineData("var t = p\n    let r = item(Bc.init(t))\n    t = p", "Fn item [Bc<ref/i32>]", "Fn mk [Bc<ref/i32>]")]
+    [InlineData("var t = p\n    let r = count(Bc.init(t))\n    t = p", "Fn count [Bc<ref/i32>]", "Getter count.Get [Bc<ref/i32>]")]
+    [InlineData("var b = p\n    let t = pick(p, .Some(b))\n    let o = Bc.init(t)\n    let r = (o@ref, 1) == (o@ref, 1)\n    b = p", "Builtin ref/Bc<ref/i32> BuiltinEquals Operator", "Fn equals [Bc<ref/i32>]")]
+    [InlineData("var b = p\n    let t = pick(p, .Some(b))\n    let r = -Dv.init(t)\n    b = p", "Fn k", "Fn negated [Bs<ref/i32>]")]
+    public void AnInstancesConformanceIsTheUsesWhateverItsOrigins(string use, string item, string target)
+    {
+        var (program, set) = Collect(
+            "contract Shh\n    func mk(self: ref/Self) -> i32\ncontract Num\n    property count: i32 has get\n" +
+            "struct Bc<T>\n    Self is Shh when T is Owned\n        public func mk(self: ref/Self) -> i32 => 7\n    Self is Num when T is Owned\n        public computed count: i32\n            get() -> i32 => 7\n" +
+            "    Self is Equatable when T is Owned\n        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+            "struct Ow<T>\n    T is Owned\n    Self is Shh\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public func mk(self: ref/Self) -> i32 => 7\n" +
+            "open struct Bs<T>\n    Self is Negatable when T is Owned\n        associate Negatable.Output is i32\n        public func negated(self: ref/Self) -> i32 => 7\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+            "struct Dv<T> : Bs<T>\n    public init(v: T): base(v@move) => ()\n" +
+            "func via<X>(x: X) -> i32\n    X is Shh\n    return x.mk()\nfunc item<X>(x: X) -> i32\n    X is Shh\n    let f = X.mk\n    return f(x@ref)\nfunc count<X>(x: X) -> i32\n    X is Num\n    return x.count\n" +
+            "func premised(a: ref/i32 during q) -> i32\n    origin q outlives static\n    return via(Bc<ref/i32 during q>.init(a))\n" +
+            "func pick(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\n" +
+            $"func k(p: ref/i32 during static)\n    {use}\nfunc run(q: ref/i32 during static) => k(q)\n");
+        Assert.Empty(program.Records(MirRecordClass.Collection));
+        Assert.Contains(target, Targets(program, set, item));
+    }
+
+    // SPEC 8.6.3, 21.3.1 (`joint3/aw`; fail-before: InternalInvariant_Kd at `q.mk()` for every form but the first): an implementation's own Origin m,
+    // which its comparison solved to the conforming Type's a, is that Type's argument in the instance, so the body's requirement call finds the
+    // conformance that names a: by the Type's own member, a base's, one without a receiver, a requirement's Function Item and an operator.
+    [Theory]
+    [InlineData("a's own name", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during a>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
+    [InlineData("its own member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
+    [InlineData("a base's member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\nopen struct Ba<T>\n    public init() => ()\n    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "struct GG<T> {a} : Ba<T>\n", "", ": base()", "return w.g(q, y@move)")]
+    [InlineData("no receiver", "contract Go<A, Q>\n    func g(q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "", "return G.g(q, y@move)")]
+    [InlineData("a Function Item", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "", "let h = G.g\n    return h(w, q, y@move)")]
+    public void AnImplementationsOwnOriginIsItsTypesInTheInstance(string form, string contracts, string header, string member, string initializes, string call)
+    {
+        var source = $"{contracts}{header}    Self is Go<ref/i32 during a, T> when T is Kz<ref/i32 during a>\n    public let r: Option<ref/i32 during a>\n    public let t: Option<T>\n" +
+            $"    public init(x: ref/i32 during a, q: ref/T){initializes}\n        self.r = .None\n        self.t = .None\n{member}func ug<G, A, Q>(w: ref/G, q: ref/Q, y: A) -> i32\n    G is Go<A, Q>\n    {call}\n" +
+            "func go(x: ref/i32 during q) -> i32\n    let s: S during q = S.init(x)\n    let w = GG.init(x, s@ref)\n    return ug(w@ref, s@ref, x)\n";
+        AssertReads(form, source);
+    }
+
+    [Fact]
+    public void AnOperatorsOwnOriginIsItsTypesInTheInstance()
+    {
+        const string Source = "struct P {x}\n    public let r: ref/i32 during x\n    public init(r: ref/i32 during x) => self.r = r\nstruct GG<T> {a}\n    Self is Addable<P during a> when T is Kz<ref/i32 during a>\n        associate Output is i32\n" +
+            "    public let r: Option<ref/i32 during a>\n    public let t: T\n    public func added(self: ref/Self, right: ref/(P during m)) -> i32\n        T is Kz<ref/i32 during m>\n        return self.t@ref.mk()\n    public init(x: ref/i32 during a, t: T)\n        self.r = .None\n        self.t = t@move\n" +
+            "func ug<G, R>(w: ref/G, y: R) -> G.(Addable<R>).Output\n    G is Addable<R>\n    return w + y\nfunc go(x: ref/i32 during q) -> i32\n    let s: S during q = S.init(x)\n    let p: P during q = P.init(x)\n    let w = GG.init(x, s@move)\n    return ug(w@ref, p@move)\n";
+        AssertReads("an operator", Source);
     }
 
     // K 4.5 row 3, S2-S4 X14: a standard property witness's operations are items keyed by the Field, the erased Self and the operation, whose
@@ -2418,18 +2447,27 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal([(DiagnosticCode.Unsupported_Kd, "public let count: i32 = 0")], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
     }
 
-    // DECISIONS R5-M82: a root-module static of storage P42 has not brought (a var, a Type that is not a scalar, a static of a generic
-    // container's group, a literal one included) is the capability table's static-storage gap, Unsupported_Kd at its declaration, whether or
-    // not anything reads it (K11 generates only what an output requires); an immutable scalar of a closed group is none, also one with a
-    // first-access initializer.
+    // DECISIONS R5-M82: a root-module static of storage P42 has not brought (a Type that may need a drop, a part past the drop rule's bound
+    // included, a static of a generic container's group, a literal one included) is the capability table's static-storage gap, Unsupported_Kd
+    // at its declaration, whether or not anything reads it (K11 generates only what an output requires); one of a closed group whose Type
+    // needs no drop, `let` or `var` (SPEC 11.8, 22.4.3), is none, also one with a first-access initializer.
     [Theory]
-    [InlineData("group State\n    public var counter: i32 = 0\nlet x = 1\n", "public var counter: i32 = 0")]
-    [InlineData("group State\n    public var counter: i32 = 0\nlet x = State.counter\n", "public var counter: i32 = 0")]
-    [InlineData("group State\n    public let pair: (i32, i32) = (1, 2)\nlet x = 1\n", "public let pair: (i32, i32) = (1, 2)")]
+    [InlineData("group State\n    public var counter: i32 = 0\nlet x = 1\n", null)]
+    [InlineData("group State\n    public var counter: i32 = State.start()\n    public func start() -> i32 => 3\nState.counter = State.counter + 1\n", null)]
+    [InlineData("group State\n    public var pair: (i32, i32) = (1, 2)\nlet x = 1\n", null)]
+    [InlineData("group State\n    public let pair: (i32, i32) = (1, 2)\nlet x = State.pair.1\n", null)]
+    [InlineData("group State\n    public let unit: () = ()\n    public let never: Never = $abort(\"x\")\n    public let none: [0 of i32] = []\nlet x = 1\n", null)]
+    [InlineData("group State\n    public var pointer: Option<raw/i32> = .None\nlet x = 1\n", null)]
+    [InlineData("group State\n    public var pair: (string, i32) = (\"a\", 2)\nlet x = 1\n", "public var pair: (string, i32) = (\"a\", 2)")]
+    [InlineData("group State\n    public let text: Option<string> = .None\nlet x = 1\n", "public let text: Option<string> = .None")]
+    [InlineData("group State\n    public let act: () -> () = func [] () => ()\nlet x = 1\n", "public let act: () -> () = func []() => ()")]
+    [InlineData("open struct D\n    public init() => ()\n    drop => ()\nstruct E: D\n    public init() => ()\ngroup State\n    public let e: E = E.init()\nlet x = 1\n", "public let e: E = E.init()")]
+    [InlineData("struct Cache<T>\n    public group Statistics\n        public let pair: (i32, i32) = (1, 2)\nlet x = 1\n", "public let pair: (i32, i32) = (1, 2)")]
     [InlineData("group State\n    public let counter: i32 = 0\nlet x = State.counter\n", null)]
     [InlineData("group State\n    public let counter: i32 = 0\nlet x = 1\n", null)]
     [InlineData("group State\n    public let counter: i32 = State.start()\n    public func start() -> i32 => 3\nlet x = State.counter\n", null)]
     [InlineData("struct Cache<T>\n    public group Statistics\n        public let count: i32 = 0\nlet x = 1\n", "public let count: i32 = 0")]
+    [InlineData("struct Cache<T>\n    public group Statistics\n        public var count: i32 = 0\nlet x = 1\n", "public var count: i32 = 0")]
     public void UnsupportedStaticStorageIsAGapAtItsDeclaration(string source, string? declaration)
     {
         var c = MirBuildTest.Compile(source);
@@ -2908,8 +2946,8 @@ public sealed partial class InstanceCollectorTest
     }
 
     // K4b, K7: every milestone analyzed under MIR code generation has a checked set without a record, but Milestone 42 (P42's completion
-    // program, which the old analysis rejected at the same accesses), whose statics of P42's storage (vars, Resource lets, the unused one
-    // included, and the static of a generic container's group, X33 (a)) are the static-storage gap at their declarations (DECISIONS R5-M82).
+    // program), whose statics of P42's storage (the Resource ones, the unused one included, and the static of a generic container's group,
+    // X33 (a)) are the static-storage gap at their declarations (DECISIONS R5-M82).
     [Theory]
     [MemberData(nameof(HirColumnsTest.Corpus), MemberType = typeof(HirColumnsTest))]
     public void TheMilestonesHaveNoCollectorRecordUnderMirCodegen(string name)
@@ -2921,8 +2959,8 @@ public sealed partial class InstanceCollectorTest
 
         string[] statics =
         [
-            "public var count: i32 = Registry.initialCount()", "public let primary: Resource = Registry.makeResource(1)",
-            "public var replaced: Resource = Registry.makeResource(2)", "public let unused: Resource = Resource.init(9)", "public var hits: i32 = 0",
+            "public let primary: Resource = Registry.makeResource(1)", "public var replaced: Resource = Registry.makeResource(2)",
+            "public let unused: Resource = Resource.init(9)", "public var hits: i32 = 0",
         ];
         string[] expected = name != "milestone/Milestone42" ? [] : [.. statics.Select(static x => "Unsupported_Kd " + x)];
 
@@ -3146,6 +3184,14 @@ public sealed partial class InstanceCollectorTest
     private static bool Closes(TyCtxt types, MirBody body, Subst representative)
         => representative.Types.ToArray().Append(representative.Declaring).Append(representative.Self).All(static x => x is not { ContainsParameter: true }) &&
             body.Locals.ToArray().All(x => types.Apply(x.Type!, representative).Type is { ContainsParameter: false });
+
+    // Each requirement call of `source`, over a conformance of S to Kz at S's own Origin, has its target.
+    private static void AssertReads(string form, string source)
+    {
+        var (program, set) = Collect("contract Kz<E>\n    func mk(self: ref/Self) -> i32\nstruct S {a}\n    Self is Kz<ref/i32 during a>\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n    public func mk(self: ref/Self) -> i32 => self.r@follow\n" + source);
+        Assert.True(!program.Records(MirRecordClass.Collection).Any(), form);
+        Assert.Contains(set.Items.ToArray().Select(x => Label(program, x)), static x => x.StartsWith("Fn mk", StringComparison.Ordinal));
+    }
 
     private static (MirProgram Program, CheckedSet Set) Collect(string source)
     {

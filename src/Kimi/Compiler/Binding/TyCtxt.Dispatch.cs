@@ -6,8 +6,8 @@
 // the reading definition's (Binding.EffectPremises, as TyCtxt.Retains reads such an instance), and the Contract reference the call
 // selected as its Self conforms to it (Binding.InstanceContract), and a built-in target's Contract by its lang item (ShimContract), the
 // one read of what a shim runs, for A4's Require and the Backend's shim readers.
-// ResetDispatch discards the dispatch views' memos together at an edit: Witness's, Comparison's (TyCtxt.Comparison.cs) and Applies'
-// (TyCtxt.Virtuals.cs).
+// ResetDispatch discards the dispatch views' memos together at an edit: Witness's, Comparison's (TyCtxt.Comparison.cs), Applies'
+// (TyCtxt.Virtuals.cs) and Settled's (TyCtxt.Instances.cs).
 // Input: a requirement, the Contract reference its call recorded (MirCallee.Contract; null for none), the call's substitution
 // (TyCtxt.Compose with a representative; A4's in its view, TyCtxt.InView), whose Self is the conforming Type and whose declaring Type holds
 // the instantiated bound reference (TyCtxt.SubstOf), and the definition reading it (null: a closed reading or a module's top-level
@@ -21,7 +21,7 @@
 // witness's executing accessor under its implementing Type's instance, a library group's function under its own slots.
 // Builtin: a compiler function under the call's substitution, whose bound reference instantiates the requirement's signature. Storage: a
 // standard property witness's implementing Field under the call's substitution, Access its operation (Copy, Borrow or Set; AccessorCall for
-// every other kind). Refused: OCC-X. None: no answer, also for an abstract Self; for a Formed Self with an abstract part, a conformance
+// every other kind). Refused: OCC-X. Joined: the key has several witnesses (Binding.WitnessPath). None: no answer, also for an abstract Self; for a Formed Self with an abstract part, a conformance
 // only a premise states, with no known concrete callee (SPEC 8.2.3, 8.11.3), which A4 judges by the premises' bound; for a closed accepted
 // Self a broken contract that its reader records as InternalInvariant_Kd. What a call runs does not depend on its Self's storage, so Witness reads no storage verdict:
 // a Self whose storage rests on a part Binding rejected or nests past Binding's bound has its witness's target, and the instance the
@@ -36,8 +36,9 @@
 // 8.6.2, 9.6.1): Signature's receiver slot reads it, and a default copy's receiver is projected by it (MirBuilder.Inline), as Binding's
 // ProjectReceiver projects a selected call's from the core's path; code generation projects nothing, since a base subobject is a layout
 // prefix (Layout.Of, X1).
-// Must not: forward an abstract Self (SPEC 8.15), create a bridge or a CallPlan, write a diagnostic, HIR or pass state, or prove on an
-// erased value.
+// Must not: forward an abstract Self (SPEC 8.15), create a bridge or a CallPlan, or write a diagnostic, HIR or pass state. The instance
+// collector asks it with a settled substitution (TyCtxt.Settled), so a closed Self's conformance is found and its conditions are read at
+// the key (Binding.KeyScope), never by the declared Origins of the call's.
 
 using Kimi.Compiler.Parsing;
 
@@ -52,6 +53,7 @@ internal enum RequirementTargetKind : byte
     Builtin,
     Storage,
     Refused,
+    Joined,
 }
 
 /// <summary>What a requirement call runs: <see cref="Target"/> under <see cref="Subst"/>, the target's instance for Body and the call's own
@@ -89,7 +91,8 @@ internal sealed partial class TyCtxt
 
     // SPEC 8.6.1, 8.11.3, 11.9.2, 22.1; IMPL 21.3.1: what a requirement call with the recorded Contract reference runs under a
     // substitution read in `definition`. A Self with an abstract part that is not abstract is resolved as the definition's premises make
-    // it (SPEC 4.9.6, 8.11.3), so its key holds that premise scope, as TyCtxt.Retains' does; a closed Self reads alike in every definition.
+    // it (SPEC 4.9.6, 8.11.3), so its key holds that premise scope, as TyCtxt.Retains' does; a closed Self reads alike in every definition,
+    // whatever Origins it names, since the use proved its conformance and no scope proves it again (Binding.WitnessPath).
     internal RequirementTarget Witness(BindingSymbol requirement, BindingSymbol? contract, Subst subst, BindingSymbol? definition)
     {
         var scope = subst.Self is { HasAbstractPart: true, IsAbstract: false } ? binding.EffectPremises(definition) : null;
@@ -101,7 +104,7 @@ internal sealed partial class TyCtxt
             // or a conditional conformance's premise), whose refusal is the call's HeightLimit, recorded by its reader at the requesting
             // site; outside the frame it owns nothing.
             var formation = binding.OpenFormation();
-            target = this.Resolve(requirement, contract, subst, scope ?? binding.EffectPremises(null));
+            target = this.Resolve(requirement, contract, subst, scope ?? binding.KeyScope(subst.Self, subst.Declaring));
             if (binding.CloseAnswer(formation))
             {
                 target = new(RequirementTargetKind.None, null, null, default, Formation.HeightLimit);
@@ -159,6 +162,9 @@ internal sealed partial class TyCtxt
         this.witnesses.Clear();
         this.applicability.Clear();
         this.comparisons.Clear();
+        this.settledTypes.Clear();
+        this.settledSubsts.Clear();
+        this.binders.Clear();
     }
 
     private RequirementTarget Resolve(BindingSymbol requirement, BindingSymbol? contract, Subst subst, BindingScope premises)
@@ -168,29 +174,30 @@ internal sealed partial class TyCtxt
             return default;
         }
 
-        var instance = binding.InstanceContract(contract, self, subst.Declaring, Binding.QuerySite.AfterPass);
+        var instance = binding.InstanceContract(contract, self, subst.Declaring, self.HasAbstractPart ? null : premises, Binding.QuerySite.AfterPass);
         var witness = binding.ResolveRequirementWitness(requirement, self, instance, premises, Binding.QuerySite.AfterPass);
         return witness.Kind switch
         {
             Binding.RequirementWitnessKind.Builtin => new(RequirementTargetKind.Builtin, witness.Target, subst, default),
-            Binding.RequirementWitnessKind.Conformance => this.Conformance(requirement, witness, subst),
-            Binding.RequirementWitnessKind.Property => this.Property(requirement, witness, subst),
+            Binding.RequirementWitnessKind.Conformance => this.Conformance(witness, subst),
+            Binding.RequirementWitnessKind.Property => this.Property(witness, subst),
             Binding.RequirementWitnessKind.LibraryWitness => this.LibraryWitness(witness, self, subst),
             Binding.RequirementWitnessKind.Refused => new(RequirementTargetKind.Refused, null, null, default),
+            Binding.RequirementWitnessKind.Joined => new(RequirementTargetKind.Joined, null, null, default),
             _ => default,
         };
     }
 
     // SPEC 21.3.1, 8.6.2: the witness at the call's Types and lengths under its declaring instance, its Origins in the call's terms, with
     // its base path where it is inherited.
-    private RequirementTarget Conformance(BindingSymbol requirement, in Binding.RequirementWitness witness, Subst subst)
+    private RequirementTarget Conformance(in Binding.RequirementWitness witness, Subst subst)
     {
         var function = witness.Function!;
         var origins = Fit(ref this.witnessOrigins, function.Origins.Length + function.InputOrigins.Length);
         for (var i = 0; i < origins.Length; i++)
         {
             var origin = i < function.Origins.Length ? function.Origins[i] : function.InputOrigins[i - function.Origins.Length];
-            origins[i] = binding.WitnessOrigin(origin, requirement.Declaration, subst.Origins, subst.Inputs);
+            origins[i] = binding.WitnessOrigin(origin, subst);
         }
 
         var at = function.Origins.Length;
@@ -200,7 +207,7 @@ internal sealed partial class TyCtxt
 
     // SPEC 11.9.2: an accessor-call witness's executing accessor under its implementing Type's instance, its Origins in the call's terms;
     // a standard witness's implementing Field.
-    private RequirementTarget Property(BindingSymbol requirement, in Binding.RequirementWitness witness, Subst subst)
+    private RequirementTarget Property(in Binding.RequirementWitness witness, Subst subst)
     {
         var property = witness.Property;
         if (property.Kind != PropertyWitnessKind.AccessorCall)
@@ -208,12 +215,11 @@ internal sealed partial class TyCtxt
             return new(RequirementTargetKind.Storage, property.Implementation.Property.Symbol, subst, property.Kind);
         }
 
-        var binder = HirTables.Accessor((FunctionKoto)requirement.Declaration)!.Binder;
         var origins = Fit(ref this.witnessOrigins, property.Origins.Count + property.InputOrigins.Count);
         for (var i = 0; i < origins.Length; i++)
         {
             var origin = i < property.Origins.Count ? property.Origins[i] : property.InputOrigins[i - property.Origins.Count];
-            origins[i] = binding.WitnessOrigin(origin, binder, subst.Origins, subst.Inputs);
+            origins[i] = binding.WitnessOrigin(origin, subst);
         }
 
         var accessor = HirTables.Symbol(binding.AccessorFunction(property.Implementation))!;

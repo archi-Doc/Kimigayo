@@ -34,7 +34,8 @@ internal sealed partial class MirBorrows
         }
 
         var tags = found.Tags;
-        var live = taking <= Activating ? (tags.Flags & Based) != 0 && Activation(tags.Via) != taking : (tags.Flags & (Based | Stored)) != 0;
+        var live = taking <= Activating ? (tags.Flags & Based) != 0 && Activation(this.FirstSlot(this.holderLocals[Math.Max(tags.Via, Escaped)])) != taking
+            : (tags.Flags & (Based | Stored)) != 0;
         this.Found(code, this.loanBase + found.Loan, live ? tags.Via : Taken, at, reservation, effect);
     }
 

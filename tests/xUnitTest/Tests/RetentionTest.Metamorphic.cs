@@ -62,9 +62,11 @@ public sealed partial class RetentionTest
     // y, the storage's input. Below Binding.OriginsAsideBudget the supply is read whole and nothing keeps y (fan7-v, accepted); past it
     // the table is Limited and the call is the located Unsupported_Kd, no Language record (on 04958eee5: ComparisonLoanConflict_Kd at
     // `y = 3`).
+    // Rule R (SPEC 15.6.4; DECISIONS Q34) reads no supply: at X = SK the slot's projection and y's are both `ref/i32 during a`, so h keeps y at
+    // every size, and no budget is met.
     [Theory]
-    [InlineData(7, "")]
-    [InlineData(10, "Unsupported_Kd f(h@uniq, w@ref, st(), st(), gz@ref, gz@ref, y@ref)")]
+    [InlineData(7, "ComparisonLoanConflict_Kd y = 3")]
+    [InlineData(10, "ComparisonLoanConflict_Kd y = 3")]
     public void ASupplyPastTheBudgetIsUnsupportedAtTheCall(int n, string expected)
     {
         static string Each(int count, Func<int, string> part) => string.Concat(Enumerable.Range(0, count).Select(part));
@@ -78,7 +80,7 @@ public sealed partial class RetentionTest
         Assert.Equal(expected, MirBorrowsTest.Records(program));
     }
 
-    // PLAN G1985 (F's ruling 10.2 (c)): a clause its Contract's declaration refuses (an expanding supply, SPEC 8.3.3) is not read into f's
+    // PLAN G1985 (F's ruling 10.2 (c)): a recursive Contract (SPEC 8.3.3), which its declaration refuses, is not read into f's
     // table, a dependent failure: the program's one record is the Contract's own, none at the call, and f keeps no y
     // (artifacts/units/g1985/c1/exp-i, exp-c). Fail-before on 04958eee5: the table read the supply to its bound and kept y.
     [Fact]
@@ -90,7 +92,7 @@ public sealed partial class RetentionTest
             "    public init(q: ref/i32 during a) => self.q = q\nfunc st() -> ref/i32 during static => $abort(\"x\")\nfunc inspect<E>(v: ref/E) => ()\n" +
             "func g()\n    var x = 1\n    var y = 2\n    let z = 4\n    let w = SK.init(z@ref)\n    var h = x@ref\n    f(h@uniq, w@ref, st(), st(), y@ref)\n" +
             "    y = 3\n    inspect(h@ref)\npublic func main() => ()\n";
-        Assert.Equal("InvalidConstraint_Kd contract", MirBorrowsTest.Records(program)); // At `contract E<B>`'s keyword.
+        Assert.Equal("CyclicBinding_Kd contract", MirBorrowsTest.Records(program)); // At `contract E<B>`'s keyword.
         Assert.False(KeepsLast(MinimalEmissionTest.Analyze(program)));
     }
 

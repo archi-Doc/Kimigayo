@@ -25,6 +25,10 @@ public class RawAddressTest
     [InlineData("var point = Point.init(1, 2)\n    let p = point@raw\n    unsafe\n        let address = p[0].x@raw\n", "raw/i32")]
     [InlineData("var point = Point.init(1, 2)\n    let p = point@raw\n    unsafe\n        let address = (*p)@raw\n", "raw/Point")]
     [InlineData("var values: [3 of i32] = [1, 2, 3]\n    let p = values@raw\n    unsafe\n        let address = (*p)[1]@raw\n", "raw/i32")]
+    [InlineData("var range: Range<i32, i32> = 0..3\n    let address = range@raw\n", "raw/Range")]
+    [InlineData("var end: FromEnd<i32> = ^1\n    let address = end@raw\n", "raw/FromEnd")]
+    [InlineData("var unit: () = ()\n    let address = unit@raw\n", "raw/()")]
+    [InlineData("func none(value: Never) -> ()\n        let address = value@raw\n", "raw/Never")]
     public void TheAddressHasTheStoredTypeOfTheWrittenSlot(string body, string type)
     {
         var source = Point + "public func main()\n    " + body;
@@ -65,19 +69,19 @@ public class RawAddressTest
         const string Sink = "contract Sink\n    func put(self: uniq/Self, value: i32)\n        effect confined\ngroup Metrics\n    public var puts: i32 = 0\n" +
             "struct AddressSink\n    Self is Sink\n    var count: i32 = 0\n    public func put(self: uniq/Self, value: i32)\n    ";
         var c = MinimalEmissionTest.Analyze(Sink + body + "        unsafe => *slot = value\npublic func main() => ()\n");
-        Assert.True(valid == c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.True(valid || !c.Accepts, MinimalEmissionTest.Describe(c));
+        EffectBoundImplementationTest.AssertBound(c, valid, "Self is Sink");
+        Assert.Equal(valid, c.Accepts);
+    }
 
-        // R6-check H3b T40: the bound is A4's record at `Self is Sink` (EffectBoundImplementationTest.AssertBound), beside Binding's located
-        // Unsupported_Kd at the static's address (no static raw authority, DECISIONS BU-24), which keeps Binding incomplete. Since Binding
-        // is incomplete, its completeness cannot show a returning Binding effect record, so Binding's issues are counted: only the
-        // address's. Every row also has P42's StaticStorage record at the settable Metrics.puts (DECISIONS R5-M82; STATUS Static members),
-        // so a valid row is refused by it until P42 (group review tests-b N1).
-        Assert.Equal(valid ? 0 : 1, c.Binding.Issues.Count);
-        (DiagnosticCode, SyntaxLocation) storage = (DiagnosticCode.Unsupported_Kd, MirTargetSide.At(Sink, "var puts: i32 = 0"));
-        (DiagnosticCode, SyntaxLocation)[] records =
-            [(DiagnosticCode.Unsupported_Kd, new("Metrics.puts@raw")), (DiagnosticCode.IncompatibleContractImplementation_Kd, new("Self is Sink")), storage];
-        MirTargetSide.Check(c, valid ? [storage] : records);
+    // SPEC 5.4, 11.8, 15.6.2: the address of a `var` static is an ending Borrow of a root Place, as a local's is: accepted, and a conflict
+    // under a live exclusive Loan of the static.
+    [Theory]
+    [InlineData("    let slot = Metrics.puts@raw\n    unsafe => *slot = 7\n", "")]
+    [InlineData("    let r = Metrics.puts@uniq\n    let slot = Metrics.puts@raw\n    unsafe => *slot = 7\n    r@follow = 1\n", "ComparisonLoanConflict_Kd Metrics.puts@raw")]
+    public void TheAddressOfAStaticIsAnEndingBorrow(string body, string records)
+    {
+        var source = "group Metrics\n    public var puts: i32 = 0\npublic func main()\n" + body;
+        Assert.Equal(records, string.Join("; ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {(x.Span is { } span ? source.Substring(span.Start, span.Length) : string.Empty)}")));
     }
 
     // SPEC 13.5.6: a slot storing a raw pointer is borrowed like any other slot.

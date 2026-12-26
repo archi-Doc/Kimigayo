@@ -35,11 +35,23 @@ public sealed class ProtectedPlacementTest(ITestOutputHelper output)
         Assert.Equal(new SourceSpan(source.IndexOf("protected", StringComparison.Ordinal), "protected".Length), record.Span);
     }
 
+    // A requirement's accessor takes no access word in either form (SPEC 11.9, F.7): the word is the one record, though a Contract is no struct either.
+    [Theory]
+    [InlineData("contract C\n    property p: i32 has get, protected set\n")]
+    [InlineData("contract C\n    property p: i32\n        protected get() -> i32\n")]
+    public void AnAccessWordOnAnAccessorThatTakesNoneIsReportedByTheParserAlone(string declarations)
+    {
+        var record = Assert.Single(DiagnosticCorpus.Check(declarations + "public func main() => ()\n").Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.MisplacedSyntax_Kd), record.Code);
+    }
+
     [Theory]
     [InlineData("protected struct S\n", "the source root", null)]
     [InlineData("group G\n    protected func f() => ()\n", "group G", "f()")]
     [InlineData("group G\n    private protected struct Hidden\n", "group G", null)]
     [InlineData("enum E\n    A\n    protected func f(self: ref/Self) -> i32 => 1\n", "enum E", "f(self: ref/Self) -> i32")]
+    [InlineData("enum E\n    A\n    public computed p: i32\n        get() -> i32 => 1\n        protected set(value: i32) -> () => ()\n", "enum E", null)]
+    [InlineData("group G\n    public computed p: i32\n        private protected get() -> i32 => 1\n", "group G", null)]
     public void AProtectedFormOutsideAStructIsReportedOnce(string declarations, string container, string? at)
     {
         var source = declarations + "public func main() => ()\n";
@@ -57,6 +69,7 @@ public sealed class ProtectedPlacementTest(ITestOutputHelper output)
     [Theory]
     [InlineData("open struct B\n    protected func f(self: ref/Self) -> i32 => 1\n    protected struct Inner\n    private protected func g() => ()\n    protected internal func h() => ()\n")]
     [InlineData("contract C\nstruct S<T>\n    var v: T\n    Self is C when T is Copy\n        protected func g(self: ref/Self) -> i32 => 1\n")]
+    [InlineData("open struct B\n    public computed p: i32\n        get() -> i32 => 1\n        protected set(value: i32) -> () => ()\n")]
     public void StructMembersMayBeProtected(string declarations)
         => Assert.Empty(DiagnosticCorpus.Check(declarations + "public func main() => ()\n").Diagnostics);
 
@@ -87,7 +100,7 @@ public sealed class ProtectedPlacementTest(ITestOutputHelper output)
     [InlineData("group G\n    protected func h() -> i32 => 0\nfunc k() -> i32 => G.h()\n", "ProtectedPlacement_Kd 2:20 h() -> i32 | InaccessibleBinding_Kd 3:20 G.h, inaccessible declaration 'h'")]
     [InlineData("group G\n    protected func h() -> ()\n        let a: string = \"x\"\n        let b = a@move\n        let c = a@move\n", "ProtectedPlacement_Kd 2:20 h() -> () | MovedPlace_Kd 5:17 a")]
     [InlineData("group G\n    protected func f(x: Missing) -> i32 => 0\n", "ProtectedPlacement_Kd 2:20 f(x: Missing) -> i32 | UnresolvedBinding_Kd 2:25 Missing")]
-    [InlineData("group G\n    protected var x: i32 = 0\n    func g() -> i32\n        let s: string = x\n        return 0\n", "Unsupported_Kd 2:15 var x: i32 = 0 | ProtectedPlacement_Kd 2:19 x | TypeMismatch_Kd 4:25 x")]
+    [InlineData("group G\n    protected var x: i32 = 0\n    func g() -> i32\n        let s: string = x\n        return 0\n", "ProtectedPlacement_Kd 2:19 x | TypeMismatch_Kd 4:25 x")]
     [InlineData("group G\n    #Unknown\n    protected func f() => ()\n", "UnresolvedBinding_Kd 2:6 Unknown | ProtectedPlacement_Kd 3:20 f()")]
     public void ThePlacementIsJudgedFromTheDeclaringContainerAlone(string declarations, string expected)
         => Assert.Equal(expected, string.Join(" | ", DiagnosticCorpus.LocatedRecords(declarations + "public func main() => ()\n")));

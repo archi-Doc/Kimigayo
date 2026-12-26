@@ -142,6 +142,13 @@ internal sealed class MirProgram
     /// holds exactly the library list's bodies (<see cref="LibraryBodies"/>, MirDropTable.LibraryHolds).</summary>
     internal MirDropTable Drops { get; } = new();
 
+    /// <summary>Gets, by the ordinal of a nested body, the relations that its own judgment refuses, Refuted and Unknown ones, each with the views in
+    /// which it fails: such a relation passes no Loan (SPEC 15.6.5), so none in a body that names the nested one (15.6.4) either. A relation is its two
+    /// ends as it states them, atoms of the body's Origin table (<see cref="TyCtxt.OriginAtom"/>). MirOrigins writes the table before the first Loan is
+    /// asked, MirFormed alone reads it. Where the located limit stands in place of a record nothing is decided and nothing noted: that relation passes
+    /// its Loans on. A body without a failed relation has no entry, so the table of a valid program is empty and costs nothing.</summary>
+    internal Dictionary<int, Dictionary<(int Longer, int Shorter), ulong>> Failed { get; } = [];
+
     /// <summary>Gets or sets the work of the builder's layer walks in this version (PLAN G647): one per iteration of a walk (a layer's
     /// step and a targeted walk's agreement test together); the walks' scaling rows read it, and <see cref="Clear"/> and
     /// <see cref="ClearProgram"/> reset it.</summary>
@@ -199,6 +206,7 @@ internal sealed class MirProgram
         this.bodies.Clear();
         this.Problems.Clear();
         this.Drops.Clear(); // F18: no step fact of an earlier version reaches the next keep test.
+        this.Failed.Clear();
         this.Findings.Clear();
         this.count = this.library = this.next = this.LibraryCount = this.libraryFindings = 0;
         this.LibraryVersion = 0;
@@ -265,6 +273,7 @@ internal sealed class MirProgram
         this.Problems.Clear();
         this.Problems.Replay(this.libraryRecords);
         this.Drops.ClearProgram(); // F18: no step fact of this version reaches the next keep test.
+        this.Failed.Clear();
         this.LayerWalkWork = 0;
     }
 

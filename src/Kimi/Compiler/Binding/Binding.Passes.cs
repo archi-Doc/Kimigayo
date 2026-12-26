@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // frozen nor refused, then frozen (FreezeLibrary), and the program pass (the source modules, Binding's own part).
 // - Responsibility: the three levels of a Bind's state: per Bind (BeginBind: the SyntaxIds, the Result discarded with the later
 //   phases' facts, StartRuns), per run (BeginRun: the counter every stamp compares, the work counters, the local-region graph's
-//   version) and per pass (ResetPass); the runs, a new one whenever the program pass asks for it (VerifyEarlyReads); the library's
+//   version) and per pass (ResetPass); the runs, a new one whenever the program pass asks for it (LearnBases); the library's
 //   freeze (FreezeLibrary: verify, stamp, publish); each pass's steps in order
 //   over its module set (BindingPass); each pass's part of the per-pass collections (PassPart: the published lists, the local-region
 //   graph, the Contract shapes, the effect bounds, the import declarations, the prune steps' sets, the contract
@@ -22,7 +22,7 @@ namespace Kimi.Compiler;
 // - Inputs: the compilation's modules, the mode. Outputs: the parts (Binding's own, programPart; LibraryLayer.Part), the composed
 //   views, the Result.
 // - Invariants: one counter value per run; a restart starts a new run of the program pass, never a new Bind (StartRuns runs once per
-//   Bind, so a second run cannot ask again and the runs end); the library pass runs only while the compilation's library is neither
+//   Bind, and each run it asks for knows more, LearnBases, so the runs end); the library pass runs only while the compilation's library is neither
 //   frozen nor refused (the freeze compilation's), in the first run of a Bind, and its freeze seals the library last (Syntax.Freeze()),
 //   so a library pass that throws leaves no Frozen stamp and the next Bind runs it again; after the freeze the library's stamps are
 //   Frozen and its facts the library pass's, the same in every Bind of the compilation, and the library HIR identical in each (C-379,
@@ -63,7 +63,6 @@ public sealed partial class Binding
     private readonly LayerList<LibraryImport> libraryImportsView;
     private readonly LayerList<FunctionKoto> virtualDeclarationsView;
     private readonly LayerList<CallableEffectUse> callableEffectUsesView;
-    private readonly LayerList<BoundContract> contractShapesView;
     private readonly LayerList<BoundEffectBound> boundedRequirementsView;
     private readonly LayerList<BindingSymbol> importDeclarationsView;
 
@@ -98,7 +97,7 @@ public sealed partial class Binding
     // The one currency rule: a stamp is current when it equals its counter's value or is Frozen. A counter that could reach a Frozen
     // value skips it: the run counter's uint image (BeginRun) and the slot work counter (SolveSlotProperties); the edit counter
     // (ulong) and the region version (one run's bounds) stay far below theirs. Every stamp compared with a counter is read here: a
-    // declaration query's (BindingSymbol), a stamped column's (StampedColumn), an instance's ADT (Instance), a VTable (FillVTable) and a
+    // declaration query's (BindingSymbol), a stamped column's (StampedColumn), an instance's ADT (Instance), a bound Contract reference's shape (BoundContractReference), a VTable (FillVTable) and a
     // local region (LocalRegionSources). Not ImplTable's objects, current by their own store's Pass, and not an
     // slot property work, active only in its own call. Only S1-1's freeze writes Frozen; until then no stamp holds it.
     internal static bool Current(ulong stamp, ulong counter) => stamp == counter || stamp == Frozen;
@@ -200,9 +199,9 @@ public sealed partial class Binding
     // Verify (writes no library fact; a failure is a compiler-build defect, thrown as the internal-invariant form before any Frozen is
     // written): the library pass asked for no rerun (it is the same in every run, so a rerun would ask again); it publishes no record of
     // any kind through the per-record steps, which run on every library pass while its tables stand (ReportFailures: its issues, the
-    // Origin records outside them, its derived issues and a siteless height refusal; ReportNonFailingRecords: warnings and lints; no list
-    // is counted beside them. Each is the pass's: the program pass's reset empties the lists and clears the siteless flag, so a layer
-    // record would be dropped or explained by another pass's tables. A startup record is never the library pass's: CheckStartup runs
+    // Origin records outside them and its derived issues; ReportNonFailingRecords: warnings and lints; no list is counted beside them. Each
+    // is the pass's: the program pass's reset empties the lists, so a layer record would be dropped or explained by another pass's tables. A
+    // startup record is never the library pass's: CheckStartup runs
     // after a Final Bind, outside every pass, over the source modules only), and, from PLAN G949 Stage 2 U2a (C1 (x)), no record is in
     // the library module's syntax list; else it is refused: what the steps published is kept as typed facts in the layer's refusal
     // (LibraryLayer.Refusal; a syntax record stays its module's list's, which the refusal only notes: form (R)), false returned and
@@ -265,6 +264,8 @@ public sealed partial class Binding
             this.FreezeStorage(symbol.Adt);
         }
 
+        this.FreezeBoundContracts();
+
         this.Library.Layer.Impls.Freeze();
         HirTables.In(this.Library.Kotonoha.Syntax).Families.Freeze(this);
         this.FreezeLocalRegions();
@@ -275,7 +276,7 @@ public sealed partial class Binding
     }
 
     // One pass over its modules: its reset, indexing, declarations, bodies, the bound-declaration validations, Check and, in a Final
-    // pass, the lint walk (so the library pass's lints reach its freeze). False: its declarations asked for a rerun (VerifyEarlyReads).
+    // pass, the lint walk (so the library pass's lints reach its freeze). False: its declarations asked for a rerun (LearnBases).
     private bool RunPass(BindingPass pass, BindingMode mode)
     {
         this.producing = true; // Each pass produces its failures from its start until its Check has counted them (Binding.Check.cs).
@@ -287,6 +288,7 @@ public sealed partial class Binding
         }
 
         this.BindBodies();
+        this.EndUnboundBodies();
         this.ValidateBoundDeclarations(mode);
         this.Check(mode);
         this.retentionComplete = true; // RetentionState's complete value from here: the pass's bodies are bound and checked (Binding.Retention.cs).
@@ -380,8 +382,9 @@ public sealed partial class Binding
     // (selectableEffectClauses), so no pass reads another pass's part of the previous Bind. Two forms of access, by meaning: a composed
     // list, a collection found by the find and a per-pass memo (EnumerateIndex) are handed over as the fields their steps write or read
     // (EnterPass); a previous-run list (PreviousPatternNodes, PreviousCandidateScopes) is read through the running pass's part
-    // (this.pass.Part). ForeignFailures lists the nodes of a module the pass does not bind that it wrote, each with its state before
-    // and the state and failure the pass recorded in place of the node's columns (the recorder, Binding.Diagnostics.Prerequisites.cs):
+    // (this.pass.Part). ForeignFailures lists the nodes of a module the pass does not bind that it wrote or recorded a problem
+    // beside, each with its state before
+    // and the state the pass recorded in place of the node's column (the recorder, Binding.Diagnostics.Prerequisites.cs):
     // their records and counts are the failing pass's (CountStates). Counts is the pass's contribution to the Bind's Result
     // (ComposeResult), not a tally of the part's nodes, which only the views count: a program pass's own nodes plus each foreign node's
     // final state less its earlier one.
@@ -414,9 +417,9 @@ public sealed partial class Binding
         // The call regions of the part's bodies fixed at their calls, per body (Binding.LocalRegions.cs: FixAtCall, CallRegionsFixedIn).
         internal Dictionary<ExecutableBody, List<BoundOrigin>> CallFixedRegions { get; } = new();
 
-        // The bound Contract references by their reference Type (Binding.BoundContracts.cs): each made and reset (ResetContracts) by its
-        // pass, so the layer's part holds exactly the entries the library pass made, each filled from entries found first in the layer's
-        // part, and a program pass makes, resets and rebuilds its own (PLAN G949 S1-1, E3; census O15).
+        // The bound Contract references by their reference Type (Binding.BoundContracts.cs): each made by its
+        // pass and formed again where its stamp is stale (BoundContract.Version), so the layer's part holds exactly the entries the library pass made, each filled from entries found first in the layer's
+        // part, and a program pass makes and rebuilds its own (PLAN G949 S1-1, E3; census O15).
         internal Dictionary<BoundType, BindingSymbol> BoundContracts { get; } = new(ReferenceEqualityComparer.Instance);
 
         // The pass's Contract shapes and the effect bounds they declare (Binding.EffectDeclarations.cs).
@@ -439,13 +442,13 @@ public sealed partial class Binding
         // back to the free entries of the pass that formed it, so a pass reuses its own entries in its own order whichever pass runs
         // between (each list then settles at the largest view it meets in its pass), and no pass returns an entry to another pass's
         // part. A reader after the Bind (CheckStartup, Analyze) uses the program pass's, the running pass between Binds.
-        internal Dictionary<(EvidenceView View, BindingSymbol? Requirement), ViewIndex> EnumerateIndex { get; } = new();
+        internal Dictionary<EvidenceView, ViewIndex> EnumerateIndex { get; } = new();
 
         internal Stack<ViewIndex> EnumerateIndexPool { get; } = new();
 
         // e2-7 (i): each view's T(G) entry (Binding.ContractSolver.Rows.cs: GroundsEntry), a per-pass memo of EnumerateIndex's lifetime,
         // its entries lent by position from GroundsPool (the pass's k-th key takes the k-th), never from the free entries.
-        internal Dictionary<(EvidenceView View, BindingSymbol? Requirement), ViewIndex> GroundsIndex { get; } = new();
+        internal Dictionary<EvidenceView, ViewIndex> GroundsIndex { get; } = new();
 
         internal List<ViewIndex> GroundsPool { get; } = new();
 
@@ -455,8 +458,8 @@ public sealed partial class Binding
         internal Dictionary<SourceDocument, List<AliasImport>> AliasesByDocument { get; } = new();
 
         // The nodes outside the pass's modules that the pass wrote, in the order it first wrote them: each with its state before (its own
-        // pass's), and the state and failure the pass recorded, which the recorder reads in place of its columns (RecordedState).
-        internal List<(Koto Node, BindingState Before, BindingState State, BindingFailure Failure)> ForeignFailures { get; } = new();
+        // pass's), and the state the pass recorded, which the recorder reads in place of its column (RecordedState).
+        internal List<(Koto Node, BindingState Before, BindingState State)> ForeignFailures { get; } = new();
 
         // The facts the failures of ForeignFailures carry, at their entries' indexes: a pass family's row, stamped by the pass as every
         // pass family's (the list and these rows end with the pass).

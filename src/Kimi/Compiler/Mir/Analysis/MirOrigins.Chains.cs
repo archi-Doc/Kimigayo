@@ -12,14 +12,15 @@
 // no row classes in an incomplete compilation (rows 1 and 9, BU-102's placeholder), or an enclosing body's region with such a value
 // (row 6), related by its value's operands, is never a source or a judged target: it passes on
 // what reaches it, so a chain through it is judged between its ends and one ending at it records nothing (SPEC 23.1.2; DECISIONS
-// R4-M118). A failing chain with an end the view marks an enclosing body's call region is the located limit instead of its record
-// (NestedLimit). A failed fixed source with a value in the class (an enclosing body's local region the body carries, row 6, or one of its
+// R4-M118). A failing chain with an end the view marks an enclosing body's call region, or a `let` region whose reading in the class is not
+// published, is the located limit instead of its record (NestedLimit). A failed fixed source with a value in the class (an enclosing body's local region the body carries, row 6, or one of its
 // own regions fixed at its call, row 5) is judged as that value over the class's case set where the oracle reads it so (Split,
 // UniversalRelations.SplitValue; PLAN G492-a (ii), O-422 (a), G1667): that value's operands (TyCtxt.HeldOperand), or the source itself
 // where the class's case set has none. A Ref's own Finite atom is Inferred in a class reaching each of its Refs through a borrow layer where another
 // class does not (Promote; Z19's rule (A), staged).
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Mir;
@@ -41,14 +42,14 @@ internal sealed partial class MirOrigins
     private int classEdgeCount;
 
     // A class's judgment: its edges, then its chains; false when its arena is over the limit, so the stratum skips the body.
-    private bool JudgeClass(int c, MirReport report)
+    private bool JudgeClass(int c)
     {
         ref readonly var known = ref this.classes[c];
         (this.classViews, this.condition, this.lastDirect) = (known.Views, known.Borrows, (-1, -1, -1, -1));
         this.atStatic.Clear();
         if (!this.ClassEdges(c))
         {
-            this.StorageLimit(report, this.meetWords);
+            this.StorageLimit(this.meetWords);
             return false;
         }
 
@@ -58,17 +59,17 @@ internal sealed partial class MirOrigins
             var edge = this.classEdges[i];
             if (!this.chains.Joins(edge.Tail, this.ClassKind(edge.Tail, c), edge.Head, this.ClassKind(edge.Head, c), i))
             {
-                this.Direct(edge.Tail, edge.Head, edge.Site, edge.Row);
+                this.Direct(edge);
             }
         }
 
-        var judge = new ChainJudge(this, default, -1);
+        var judge = new ChainJudge(this, default, -1, back: false);
         if (this.chains.Chains(ref judge, atoms.Count))
         {
             return true;
         }
 
-        this.StorageLimit(report, this.arenaWords);
+        this.StorageLimit(this.arenaWords);
         return false;
     }
 
@@ -92,27 +93,40 @@ internal sealed partial class MirOrigins
             }
 
             var row = rows[r];
-            var judge = new ChainJudge(this, row.Site, r);
-            this.chains.Relate(ref judge, row.Longer, row.Shorter);
+            var judge = new ChainJudge(this, row.Site, r, back: false);
+            var longer = this.CaseRead(row.Longer, row.Site, known.Borrows);
+            var shorter = this.CaseRead(row.Shorter, row.Site, known.Borrows);
+            if (longer == shorter)
+            {
+                continue; // the case reads one Origin at both ends
+            }
+
+            this.chains.Relate(ref judge, longer, shorter);
             if (row.Equality)
             {
-                this.chains.Relate(ref judge, row.Shorter, row.Longer);
+                judge = new(this, row.Site, r, back: true);
+                this.chains.Relate(ref judge, shorter, longer);
             }
         }
 
         foreach (var edge in this.contained.AsSpan(known.Start, known.Count))
         {
-            var judge = new ChainJudge(this, this.refs[edge.Ref].Site, -1);
-            this.chains.Relate(ref judge, edge.Tail, edge.Head);
+            var judge = new ChainJudge(this, this.refs[edge.Ref].Site, -1, back: false);
+            var site = this.refs[edge.Ref].Site;
+            this.chains.Relate(ref judge, this.CaseRead(edge.Tail, site, known.Borrows), this.CaseRead(edge.Head, site, known.Borrows));
         }
 
         return this.MeetLaw(known.Borrows);
     }
 
-    private void Related(int tail, int head, SourceRef site, int row)
+    // SPEC 15.6.5, 8.15.2: an end that names a `let` region with a value per case is that value in the class; a place's region that a row keeps stays itself (NestedLimit).
+    private int CaseRead(int end, SourceRef site, BorrowPattern borrows)
+        => this.slice.Atoms[end].ByValue && !types.AsksPlace(this.slice.Atoms[end].Atom) ? types.ReadCase(this.key, end, borrows, site) : end;
+
+    private void Related(in ClassEdge edge)
     {
         MirDataflow.Grow(ref this.classEdges, this.classEdgeCount + 1);
-        this.classEdges[this.classEdgeCount++] = new(tail, head, site, row);
+        this.classEdges[this.classEdgeCount++] = edge;
     }
 
     // Once per Judge, before its classes are judged: per Ref, the classes reaching it through a borrow layer (with a containment edge of
@@ -209,8 +223,9 @@ internal sealed partial class MirOrigins
     // SPEC 15.6.5: a relation between two fixed Origins is Proven only when the premises derive it, one oracle test over the class's
     // case set; an Equality row failing in both directions is one problem with Equality set, the second direction failing right after the
     // first (2a0-D §6.3).
-    private void Direct(int tail, int head, SourceRef site, int row)
+    private void Direct(in ClassEdge edge)
     {
+        var (tail, head, _, row, _) = edge;
         var atoms = this.slice.Atoms;
         var oracle = this.Oracle(this.InLayer(tail, head, row));
         oracle.Close(atoms[head].Atom, this.condition, this.valueBinders);
@@ -224,6 +239,7 @@ internal sealed partial class MirOrigins
         {
             var first = this.pending[^1];
             this.pending[^1] = first with { Reason = first.Reason with { Equality = true } };
+            this.Fail(edge);
             this.lastDirect = (-1, -1, -1, -1);
             return;
         }
@@ -231,7 +247,7 @@ internal sealed partial class MirOrigins
         // An Equality row's edge relates the row's ends themselves, each the other direction's shorter end (BU-28): one problem (2a0-D
         // §6.3), never its value's operands; any other failed tail as Unproven(oracle, ...) splits it (the Middle's C-350 C2 (a)).
         var equality = row >= 0 && this.slice.Rows[row].Equality;
-        var unproven = equality ? this.Unproven(tail, head, site, row) : this.Unproven(oracle, tail, head, site, row);
+        var unproven = equality ? this.Unproven(tail, edge) : this.Unproven(oracle, tail, edge);
         this.lastDirect = unproven
             ? (tail, head, row, this.pending.Count - 1)
             : (-1, -1, -1, -1);
@@ -297,7 +313,7 @@ internal sealed partial class MirOrigins
             {
                 for (var word = carried[w] & failing[w]; word != 0; word &= word - 1)
                 {
-                    this.Unproven(oracle, this.chains.FixedNode((w << 6) + BitOperations.TrailingZeroCount(word)), g, edge.Site, edge.Row);
+                    this.Unproven(oracle, this.chains.FixedNode((w << 6) + BitOperations.TrailingZeroCount(word)), edge);
                 }
             }
         }
@@ -345,6 +361,7 @@ internal sealed partial class MirOrigins
                     continue;
                 }
 
+                this.Fail(edge);
                 var start = this.pendingFacts.Count;
                 this.pendingFacts.Add(new(ProblemFactKind.Relation, edge.Site, edge.Row));
                 if (source < this.anchorCount && this.anchors[source] >= 0)
@@ -370,31 +387,31 @@ internal sealed partial class MirOrigins
     // ends: one judgement visits each operand once per reading (splitNodes, Split's `inTurn`; the owner's O-426 (a)), so values that
     // share a region (a diamond of definitions) judge it once. False when no single problem stands for the source (a limit, or a split
     // region).
-    private bool Unproven(Binding.UniversalRelations oracle, int source, int target, SourceRef site, int row)
+    private bool Unproven(Binding.UniversalRelations oracle, int source, in ClassEdge edge)
     {
         this.splitNodes.Clear();
-        return this.Split(oracle, source, inTurn: false, target, site, row);
+        return this.Split(oracle, source, inTurn: false, edge);
     }
 
     // One failed source of a judgement (Unproven(oracle, ...)): with no value in the class (ClassRead), or one the oracle does not read it as
-    // (SplitValue), its own problem; else each operand of that value (TyCtxt.HeldOperand) the oracle does not derive, judged once per judgement and reading
-    // through this step (PLAN G1667): in turn (`inTurn`: SPEC 15.6.5, carried in the cases that reach it) where `source` was read as a
+    // (SplitValue), or a place's region (NestedLimit), its own problem; else each operand of that value (TyCtxt.HeldOperand) the oracle does not
+    // derive, judged once per judgement and reading through this step (PLAN G1667): in turn (`inTurn`: SPEC 15.6.5, carried in the cases that reach it) where `source` was read as a
     // carried region, and as `source` was reached where it is a call's region of this body (SplitValue).
-    private bool Split(Binding.UniversalRelations oracle, int source, bool inTurn, int target, SourceRef site, int row)
+    private bool Split(Binding.UniversalRelations oracle, int source, bool inTurn, in ClassEdge edge)
     {
-        if (this.ClassRead(source, this.formedClass).Value is not { } read || oracle.SplitValue(this.slice.Atoms[source].Atom, read, ref inTurn) is not { } value)
+        if (types.AsksPlace(this.slice.Atoms[source].Atom) || this.ClassRead(source, this.formedClass).Value is not { } read || oracle.SplitValue(this.slice.Atoms[source].Atom, read, ref inTurn) is not { } value)
         {
-            return this.Unproven(source, target, site, row);
+            return this.Unproven(source, edge);
         }
 
         var operands = TyCtxt.HeldOperands(value);
         this.work += operands;
         for (var i = 0; i < operands; i++)
         {
-            var operand = types.HeldAtom(this.key, TyCtxt.HeldOperand(value, i), site);
+            var operand = types.HeldAtom(this.key, TyCtxt.HeldOperand(value, i), edge.Site);
             if (this.splitNodes.Add((operand, inTurn)) && !this.Derives(oracle, operand, inTurn))
             {
-                _ = this.Split(oracle, operand, inTurn, target, site, row);
+                _ = this.Split(oracle, operand, inTurn, edge);
             }
         }
 
@@ -403,28 +420,41 @@ internal sealed partial class MirOrigins
 
     // A fixed source the target's premises do not derive, at the last edge's site with its row (SPEC 15.6.5, 23.1.2; 2a0-D D18); false
     // when it is the nested-body limit instead.
-    private bool Unproven(int source, int target, SourceRef site, int row)
+    private bool Unproven(int source, in ClassEdge edge)
     {
-        if (this.NestedLimit(source, target, site))
+        if (this.NestedLimit(source, edge.Head, edge.Site))
         {
             return false;
         }
 
+        this.Fail(edge);
         var atoms = this.slice.Atoms;
         var start = this.pendingFacts.Count;
-        this.pendingFacts.Add(new(ProblemFactKind.Relation, site, row));
-        var reason = new MirReason(atoms[source].Atom, atoms[target].Atom, Equality: false);
+        this.pendingFacts.Add(new(ProblemFactKind.Relation, edge.Site, edge.Row));
+        var reason = new MirReason(atoms[source].Atom, atoms[edge.Head].Atom, Equality: false);
         var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.UnprovenOrigin);
-        this.pending.Add(new(DiagnosticCode.UnprovenOriginRelation_Kd, requirement, site, reason, this.classViews, start, 1));
+        this.pending.Add(new(DiagnosticCode.UnprovenOriginRelation_Kd, requirement, edge.Site, reason, this.classViews, start, 1));
         return true;
     }
 
-    // The nested-body limit (U3-design twelfth amendment, N4): a failing chain with an end the view marks an enclosing body's call region,
-    // which only the enclosing body's rows decide, is the located limit at the chain's site, never a Language record.
+    // SPEC 15.6.5: the relation with a record, Refuted or Unknown, in the judged class's views (MirProgram.Failed): a row's by the ends that the row has,
+    // the other way round in the second direction of an equality; of a containment edge the two atoms. A meet outlives what each of its operands does
+    // (15.3.6), so at the longer end it is the operand that fails.
+    private void Fail(in ClassEdge edge)
+    {
+        var (longer, shorter) = edge.Row < 0 ? (edge.Tail, edge.Head) : (this.slice.Rows[edge.Row].Longer, this.slice.Rows[edge.Row].Shorter);
+        (longer, shorter) = edge.Back ? (shorter, longer) : (longer, shorter);
+        longer = this.slice.Atoms[longer].Atom.Kind == OriginKind.Intersection ? edge.Tail : longer;
+        CollectionsMarshal.GetValueRefOrAddDefault(this.failed, (longer, shorter), out _) |= this.classViews;
+    }
+
+    // The nested-body limit (U3-design twelfth amendment, N4): a failing chain with an end the view marks an enclosing body's region whose
+    // value only that body decides (EnclosingUnread), is the located limit at the chain's site, never a Language record. So is one with an end
+    // that is, or has in the class the value, a `let` region standing there without its reading (Binding.StandsUnread; SPEC 15.3.6), and one from a
+    // place's region, which that relation asks one more bound (Binding.AsksPlace).
     private bool NestedLimit(int source, int target, SourceRef site)
     {
-        var atoms = this.slice.Atoms;
-        if (!atoms[source].EnclosingCallRegion && !atoms[target].EnclosingCallRegion)
+        if (!types.AsksPlace(this.slice.Atoms[source].Atom) && !this.Unread(source) && !this.Unread(target))
         {
             return false;
         }
@@ -432,6 +462,9 @@ internal sealed partial class MirOrigins
         this.Limit(site);
         return true;
     }
+
+    private bool Unread(int node) => this.slice.Atoms[node] is var entry &&
+        (entry.EnclosingUnread || types.StandsUnread(this.ClassRead(node, this.formedClass).Value ?? entry.Atom, this.classes[this.formedClass].Borrows));
 
     // Whether the oracle derives a fixed source.
     private bool Derives(Binding.UniversalRelations oracle, int node, bool inTurn = false) => oracle.Outlives(this.slice.Atoms[node].Atom, inTurn);
@@ -445,17 +478,17 @@ internal sealed partial class MirOrigins
     }
 
     // D20 (R4-M15a): a class's arena over the analyses' byte limit is OwnershipStorageLimit_Kd once at the body in every view, with its
-    // arguments (MirDataflow.StorageLimit, G213), and the stratum skips the body, its other Origin problems dropped.
-    private void StorageLimit(MirReport report, long words)
+    // arguments (Record), and the stratum skips the body, its other Origin problems dropped.
+    private void StorageLimit(long words)
     {
         this.pending.Clear();
         this.pendingFacts.Clear();
-        MirDataflow.StorageLimit(report, this.body, this.allViews, MirStorageTable.Origins, words);
+        this.limitWords = words;
     }
 
     // A5's judge of a class's graph (OriginChains): the view's atoms as nodes, of the class's kinds (KindOf), a relation's edges into
     // classEdges at its site and row, and the class's verdicts.
-    private readonly struct ChainJudge(MirOrigins owner, SourceRef site, int row) : TyCtxt.IOriginChainRelation, TyCtxt.IOriginChainJudge
+    private readonly struct ChainJudge(MirOrigins owner, SourceRef site, int row, bool back) : TyCtxt.IOriginChainRelation, TyCtxt.IOriginChainJudge
     {
         public OriginAtomKind Kind(int node) => owner.KindOf(node);
 
@@ -463,7 +496,7 @@ internal sealed partial class MirOrigins
 
         public int Operand(int node, int index) => owner.MeetOperand(node, index, site);
 
-        public void Related(int tail, int head) => owner.Related(tail, head, site, row);
+        public void Related(int tail, int head) => owner.Related(new(tail, head, site, row, back));
 
         public bool Admits(long words) => owner.Admits(words);
 

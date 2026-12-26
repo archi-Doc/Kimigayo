@@ -131,14 +131,20 @@ public sealed class MirModelTest
         Assert.Equal(MirStatementKind.StorageDead, body.Statements[body.Blocks[next].Start].Kind);
     }
 
-    // A static is one root however often the body names it; an Opaque site keeps the roots its syntax touched.
+    // A static's slot is one root however often the body names it, one more for another slot, and every slot of a static has its first
+    // entry's root for Loans and effects (SPEC 15.6.2, 22.4.4); an Opaque site keeps the roots its syntax touched.
     [Fact]
     public void StaticsAndOpaqueSitesKeepTheirRoots()
     {
         var (c, types) = Fixture();
         var body = NewBody(c.Types, types);
-        var root = body.Static(new(types.Function, BoundType.I32, true, false));
-        Assert.Equal(root, body.Static(new(types.Function, BoundType.Boolean, false, true)));
+        MirPlace Slot(BindingSymbol symbol, BoundType? container) => body.Static(c.Types, new(c.Types.StaticSlot(symbol, container), BoundType.I32, true));
+        var root = Slot(types.Function, null);
+        var generic = types.Generic.SymbolOf()!;
+        var (first, second) = (Slot(generic, types.Base), Slot(generic, types.Point));
+        Assert.Equal((root, first, second), (Slot(types.Function, types.Base), Slot(generic, types.Base), Slot(generic, types.Point)));
+        Assert.Equal([0, 1, 1], body.Statics.ToArray().Select(static x => x.Field));
+        Assert.Equal((root.Root, first.Root, first.Root, 0), (body.FieldRoot(root.Root), body.FieldRoot(first.Root), body.FieldRoot(second.Root), body.FieldRoot(0)));
         Assert.True(root.IsStatic);
         Assert.Same(BoundType.I32, body.TypeOf(root));
         Assert.Equal(-1, root.Root);
@@ -268,7 +274,7 @@ public sealed class MirModelTest
             }
 
             body.AddOpaque(default, uses, 0, 0);
-            body.Static(new(types.Function, BoundType.I32, false, false));
+            body.Static(c.Types, new(c.Types.StaticSlot(types.Function, null), BoundType.I32, false));
             body.AddScope(0, MirScopeKind.Unsafe, default);
             program.End();
         }));

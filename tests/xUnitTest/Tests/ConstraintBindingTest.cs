@@ -182,23 +182,25 @@ public class ConstraintBindingTest
     // The owner's O-44: a conformance reads no signature's formation, so a declaration that fails after the bodies keeps its own record and fails
     // no conformance naming it. LateAssociated's goes through the binding's own formation (R7-V5's S3). DECISIONS Q13 for the removed records.
     // PLAN G464 (SPEC 15.6.4 step 3, 8.2.3, 23.1.2; DECISIONS Q13, dependent): a call no longer forms its instantiated inputs, so a failed
-    // declaration named only in a call's input gives the call no record (LateClause, LateAfterItsReaders, LateThroughAClosedClause); one
-    // named in its result keeps its dependent record through the result's formation (LateWithUses, LateAssociated).
+    // declaration named only in a call's input gives the call no record (LateClause, LateAfterItsReaders, LateThroughAClosedClause). Its one
+    // record is its failed clause's: the declaration's own outcome and a use that forms it (LateWithUses, LateAssociated) name that failure
+    // (R7-E5 c2-rw; Q13, dependent).
     [Theory]
-    [InlineData(LateClause, "2*UnsatisfiedConstraint_Kd")]
+    [InlineData(LateClause, "1*UnsatisfiedConstraint_Kd")]
     [InlineData(LateClauseValid, "clean")]
-    [InlineData(LateAfterItsReaders, "2*UnsatisfiedConstraint_Kd")]
-    [InlineData(LateThroughAClosedClause, "2*UnsatisfiedConstraint_Kd")]
-    [InlineData(LateWithUses, "2*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")]
-    [InlineData(LateAssociated, "1*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 287; DECISIONS Q13, dependent): the user's record reads S's failed closed clause and rests (SPEC 23.1.2)
+    [InlineData(LateAfterItsReaders, "1*UnsatisfiedConstraint_Kd")]
+    [InlineData(LateThroughAClosedClause, "1*UnsatisfiedConstraint_Kd")]
+    [InlineData(LateWithUses, "1*UnsatisfiedConstraint_Kd")]
+    [InlineData(LateAssociated, "1*UnsatisfiedConstraint_Kd")]
     public void ALateFailureStaysAtItsDeclaration(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
-    // PLAN G375: a requirement's call is proven under its reference, not as its declaration, so it neither reads nor writes the kept Proven: `P<i32>`'s
-    // call must not answer `P<string>`'s.
+    // SPEC 8.6.4, 23.1.2 (PLAN G2602): a requirement's call reads its declaration's signature verdict whatever Contract reference it goes through.
+    // Where `Box<E>` has no premise, its declaration's record is the cause, and P<string>'s call, whose `Box<string>` fails where the program writes
+    // it, restates neither.
     [Theory]
     [InlineData(BoundRequirement, "clean")]
-    [InlineData(BoundRequirementNoPremise, "1*NoApplicableOverload_Kd 1*UnprovenConstraint_Kd 2*UnsatisfiedConstraint_Kd")]
-    public void ARequirementsCallIsOutsideTheKeptProven(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
+    [InlineData(BoundRequirementNoPremise, "1*UnprovenConstraint_Kd 2*UnsatisfiedConstraint_Kd")]
+    public void ARequirementsCallReadsItsDeclarationsSignatureVerdict(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     // SPEC 8.6.4, 10.1 step 5 (PLAN G671): a requirement's clauses read the Contract's parameters at the reference the call goes through, as its
     // signature does, in the trial and in the selected call's obligation: under `C is Put<i32>`, put<U>'s `U is T` is `U is i32` (a direct,
@@ -410,8 +412,8 @@ public class ConstraintBindingTest
     [InlineData(NestedSubjects + "    public init() => ()\ncontract C2\n    W<Self>.Inner is K", "1*InvalidConstraint_Kd")] // a8, Contract-wide
     [InlineData(NestedSubjects + "    W<Z>.Inner is not K\n    public init() => ()", "1*InvalidConstraint_Kd")] // a5: the clause's record alone, none at S
     [InlineData(NestedSubjects + "    W<Z>.Inner is W<i32>.Inner\n    public init() => ()\nfunc use() => S<i64>.init()", "1*InvalidConstraint_Kd")] // s3use: the use rests on the clause
-    [InlineData("contract K\nstruct W<T>\n    Inner is K\n    public struct Inner\n        public init() => ()", "2*InvalidConstraint_Kd")] // v1: O-344 (a), Inner declares no K
-    [InlineData("contract K\nstruct W<T>\n    Self.Inner is K\n    public struct Inner\n        public init() => ()", "3*InvalidConstraint_Kd")] // v2: O-344 (a); the third record repeats a line: a duplicate pinned until its PLAN line (record selection, ruling 130) is fixed
+    [InlineData("contract K\nstruct W<T>\n    Inner is K\n    public struct Inner\n        public init() => ()", "1*InvalidConstraint_Kd")] // v1: O-344 (a), Inner declares no K
+    [InlineData("contract K\nstruct W<T>\n    Self.Inner is K\n    public struct Inner\n        public init() => ()", "1*InvalidConstraint_Kd")] // v2: O-344 (a)
     [InlineData(NestedSubjects + "    N.Inner is K\n    public init() => ()", "clean")] // v3
     [InlineData(NestedSubjects + "    D<i32>.Item is Copy\n    public init() => ()", "clean")] // p5, a projection whose value is known
     [InlineData(NestedSubjects + "    D<W<Z>.Inner>.Item is K\n    public init() => ()", "clean")] // p8
@@ -488,7 +490,7 @@ public class ConstraintBindingTest
     {
         var c = Parse("func f<T>(x: T)\n    T is i32\n    ()\nfunc f<U>(y: U)\n    U is string\n    ()");
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal(2, c.Binding.Issues.Count(x => x.Code == DiagnosticCode.DuplicateBinding_Kd));
+        Assert.Equal(2, c.Binding.Issues.Concat(c.Binding.DerivedIssues).Count(x => x.Code == DiagnosticCode.DuplicateBinding_Kd)); // The first's rests on the second's.
     }
 
     [Fact]
@@ -523,7 +525,7 @@ public class ConstraintBindingTest
     // SPEC 8.15: a composite clause that a caller's premises cannot prove reports the subject named by its operands.
     [Theory]
     [InlineData("s is ref or uniq", "s is borrow")]
-    [InlineData("s is not owner and not obj", "s is owner or borrow")]
+    [InlineData("s is not (owner and not obj)", "s is owner or borrow")]
     public void CompositeClausesReportTheirSubjectAtTheCall(string required, string premise)
     {
         var source = $"func need<s/T>(value: ref/(s/T))\n    {required}\n    ()\nfunc outer<s/T>(value: ref/(s/T))\n    {premise}\n    need(value)";
@@ -555,7 +557,7 @@ public class ConstraintBindingTest
     // SPEC 8.3, 10.5: a candidate refuted by a composite clause names the subject that its operands share.
     [Theory]
     [InlineData("func need<s/T>(value: ref/(s/T))\n    s is rc or arc\n    ()\nfunc outer<s/T>(value: ref/(s/T))\n    s is borrow\n    need(value)", "s is rc or arc", "s/T")]
-    [InlineData("func need<T>(value: ref/T)\n    T is not Copy or Owned\n    ()\nlet x = 1\nneed(x)", "T is not Copy or Owned", "i32")]
+    [InlineData("func need<T>(value: ref/T)\n    T is not (Copy or Owned)\n    ()\nlet x = 1\nneed(x)", "T is not (Copy or Owned)", "i32")]
     // SPEC 8.6: a refuted operand keeps its cause.
     [InlineData("contract Same\n    func same(self: ref/Self, other: ref/Self) -> bool\nopen struct Shape\n    Self is Same\n    public init() => ()\n    public func same(self: ref/Self, other: ref/Self) -> bool => true\nstruct Circle: Shape\n    public init() => ()\nfunc need<T>(value: ref/T)\n    T is Same and Owned\n    ()\nlet c = Circle.init()\nneed(c)", "T is Same and Owned", "Circle. The retained implementation Shape.same keeps Shape as Self")]
     public void RefutedCompositeCandidatesNameTheirSubject(string source, string clause, string subject)
@@ -769,70 +771,28 @@ public class ConstraintBindingTest
         Assert.Same(proposition, ((IsKoto)Function(c, "f").TypeConstraints[0]).ConstraintOf());
     }
 
-    // SPEC 11.6 (DECISIONS BU-267; G1220-1 C9, C10): an inferred Property whose initializer's typing needs a fact (Copy, Owned, layout)
-    // about a Type that contains it is CyclicBinding_Kd at its declaration: the request demands the headers of the stored Properties its
-    // Type contains, through a field, a Case payload, a Tuple component, a fixed-array element, an unused Type argument, a base, a
-    // conditional opt-in's premise under its own kind (c5, a5, k1, q2: SPEC 8.8.2) or Option, and through another inferred Property (p1,
-    // p1r). e1-e3 were DECISIONS BU-136's `Entry` and `entry-i-two`, labelled valid (SPEC 11.6's own example: a corrected label, Q13). A
-    // Type that does not contain it (n1, f1, f2, f7), a Type argument no premise names (v4, q1), a fact the leaf rule decides (f3, f4, n2,
-    // c4's unconditional opt-in), an annotation (e1a, r1), a callee's own declaration check (f6) and a body's request (n3) demand nothing;
-    // r2's annotated re-entry keeps its records. A Copy opt-in's proof and a Property reading the failed one record their own Unproven
-    // (c1, c5, q2, x6: PLAN G1181's remainder, readers of the Type only), and so do readers beyond the opt-in's own struct, Holder's opt-in
-    // through its Field (r3x-holder) and a call outside it (r3x-outer0), by NominalCopy's temporary arm (DECISIONS R7-M233's G2204 line).
-    // O-639 (e) A4-2's accessor rule (a standard accessor's signature is its Property's Type, read, never copied; DECISIONS R7-M275)
-    // removes p1r's fact-less UnprovenConstraint_Kd (G1181 narrowed; Q13).
+    // SPEC 11.6 (DECISIONS BU-267): a stored Property's Type is written, so a fact (Owned) about a Type that contains the Property asks for no
+    // initializer: its own initializer may ask it (e1a) and its Type may need it (r1). A Type that names the Property itself is a cycle in the
+    // header (r2).
     [Theory]
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Entry\n    var tag = Tags.tagOf<Entry>()\n", "CyclicBinding_Kd 6:5")] // e1
     [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Entry\n    var tag: i32 = Tags.tagOf<Entry>()\n", "")] // e1a
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func tagOf<T>(extra: i32 = 0) -> i64\n        return 0\nstruct Entry\n    var tag = Tags.tagOf<Entry>()\n", "CyclicBinding_Kd 8:5")] // e2
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Entry<T>\n    var tag = Tags.tagOf<Entry<T>>()\n    public let v: T\n", "CyclicBinding_Kd 6:5; UnprovenConstraint_Kd 6:15")] // e3
-    [InlineData("group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\nstruct Entry\n    Self is Copy\n    var tag = Tags.dupOf<Entry>()\n", "UnprovenConstraint_Kd 6:5; CyclicBinding_Kd 7:5; UnprovenConstraint_Kd 7:15")] // c1
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Tag<U>\n    Self is Copy\n    var n: i32 = 0\nstruct Entry\n    Self is Copy\n    var tag = Tags.dupOf<Tag<Entry>>()\n", "")] // c4
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Tag<U>\n    Self is Copy when U is Copy\n    var n: i32 = 0\nstruct Entry\n    Self is Copy\n    var tag = Tags.dupOf<Tag<Entry>>()\n", "UnprovenConstraint_Kd 15:5; CyclicBinding_Kd 16:5; UnprovenConstraint_Kd 16:15")] // c5
-    [InlineData("group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\nstruct Pair<A, B>\n    Self is Copy when A is Copy\n    var a: A\nstruct Entry\n    Self is Copy\n    var tag = Tags.dupOf<Pair<i32, Entry>>()\n", "")] // v4
-    [InlineData("group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\nstruct Pair<A, B>\n    Self is Copy when A is Copy\n    var a: A\nstruct Entry\n    Self is Copy\n    var tag = Tags.dupOf<Pair<Pair<i32, Entry>, i32>>()\n", "")] // q1
-    [InlineData("group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\nstruct Pair<A, B>\n    Self is Copy when A is Copy\n    var a: A\nstruct Entry\n    Self is Copy\n    var tag = Tags.dupOf<Pair<Pair<Entry, i32>, i32>>()\n", "UnprovenConstraint_Kd 9:5; CyclicBinding_Kd 10:5; UnprovenConstraint_Kd 10:15")] // q2
-    [InlineData("group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\nstruct Tag<U>\n    Self is Copy when U is Owned\n    var n: i32 = 0\nstruct Entry\n    var tag = Tags.dupOf<Tag<Entry>>()\n", "CyclicBinding_Kd 9:5")] // a5
-    [InlineData("group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\nstruct Tag<U>\n    Self is Copy when U is Owned\n    var n: i32 = 0\nstruct Outer\n    var e: Entry\nstruct Entry\n    var tag = Tags.dupOf<Tag<Outer>>()\n", "CyclicBinding_Kd 11:5")] // k1
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Outer\n    var e: Entry\nstruct Entry\n    var tag = Tags.tagOf<Outer>()\n", "CyclicBinding_Kd 8:5")] // t1
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Box<U>\n    var u: U\nstruct Entry\n    var tag = Tags.tagOf<Box<Entry>>()\n", "CyclicBinding_Kd 8:5")] // t2
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Entry\n    var tag = G2.k\ngroup G2\n    public let k = Tags.tagOf<Entry>()\n", "CyclicBinding_Kd 6:5")] // p1
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\ngroup G2\n    public let k = Tags.tagOf<Entry>()\nstruct Entry\n    var tag = G2.k\n", "CyclicBinding_Kd 12:12")] // p1r
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nenum Wrap\n    One(Entry)\n    None\nstruct Entry\n    var tag = Tags.tagOf<Wrap>()\n", "CyclicBinding_Kd 15:5")] // x1
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Entry\n    var tag = Tags.tagOf<(Entry, i32)>()\n", "CyclicBinding_Kd 12:5")] // x2
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Entry\n    var tag = Tags.tagOf<[2 of Entry]>()\n", "CyclicBinding_Kd 12:5")] // x3
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Tag<U>\n    var n: i32 = 0\nstruct Entry\n    var tag = Tags.tagOf<Tag<Entry>>()\n", "CyclicBinding_Kd 14:5")] // x4
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nopen struct Base\n    var tag = Tags.tagOf<Derived>()\nstruct Derived : Base\n    var z: i32 = 0\n", "CyclicBinding_Kd 12:5")] // x5
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Entry\n    Self is Copy\n    var tag = Tags.dupOf<(Entry, i32)>()\n", "UnprovenConstraint_Kd 12:5; CyclicBinding_Kd 13:5; UnprovenConstraint_Kd 13:15")] // x6
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Entry\n    var tag = Tags.tagOf<Entry?>()\n", "CyclicBinding_Kd 12:5")] // x7
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Other\n    var x: i32\nstruct Entry\n    var tag = Tags.tagOf<Other>()\n", "")] // n1
-    [InlineData("group Tags\n    public func sealedOf<T>() -> i32\n        T is Sealed\n        return 0\nstruct Entry\n    var tag = Tags.sealedOf<Entry>()\n", "")] // n2
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Entry\n    var tag = 0\n    public func make() -> i32\n        return Tags.tagOf<Entry>()\n", "")] // n3
     [InlineData("struct Holder<T>\n    T is Owned\n    var items: Array<T>\nstruct Entry\n    var h: Holder<Entry>\n", "")] // r1
     [InlineData("group G\n    public let n: [G.n of u8] = [0]\n", "CyclicBinding_Kd 2:12; InvalidTypeFormation_Kd 2:20")] // r2
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Other\n    var x = 0\nstruct Entry\n    var tag = Tags.tagOf<Other>()\n", "")] // f1
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct A\n    var a = Tags.tagOf<B>()\nstruct B\n    var b = Tags.tagOf<C>()\nstruct C\n    var c = 0\n", "")] // f2
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Entry\n    var tag = Tags.dupOf<raw/Entry>()\n", "")] // f3
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Entry\n    var tag = Tags.payOf<Entry>()\n", "")] // f4
-    [InlineData("struct Holder<T>\n    T is Owned\n    var items: Array<T>\ngroup G2\n    public func f(h: Holder<Entry>? = .None) -> i32 => 0\nstruct Entry\n    var tag = G2.f()\n", "")] // f6
-    [InlineData("group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\nstruct Entry\n    Self is Copy\n    var tag = Tags.dupOf<Entry>()\nstruct Holder\n    Self is Copy\n    var e: Entry\n    var n: i32 = Tags.dupOf<Holder>()\n", "UnprovenConstraint_Kd 6:5; CyclicBinding_Kd 7:5; UnprovenConstraint_Kd 7:15; UnprovenConstraint_Kd 9:5")] // r3x-holder
-    [InlineData("group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\nstruct Entry\n    Self is Copy\n    var tag = Tags.dupOf<Entry>()\nstruct Outer\n    Self is Copy\n    var e: Entry\nfunc f() -> i32 => Tags.dupOf<Entry>()\n", "UnprovenConstraint_Kd 6:5; CyclicBinding_Kd 7:5; UnprovenConstraint_Kd 7:15; UnprovenConstraint_Kd 9:5; UnprovenConstraint_Kd 11:20")] // r3x-outer0
-    [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func payOf<T>() -> i32\n        T is ObjectPayload\n        return 0\nstruct Holder<T>\n    T is Owned\n    var items: Array<T>\nstruct Entry2\n    var h: Holder<Entry2>\nstruct Entry\n    var tag = Tags.tagOf<Entry2>()\n", "")] // f7
-    public void AFactAboutATypeContainingAnInferredPropertyIsACycle(string source, string records)
+    public void AFactAboutATypeContainingAStoredPropertyReadsItsWrittenType(string source, string records)
     {
         var located = DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n");
         Assert.Equal(records, string.Join("; ", located.Select(static x => string.Join(' ', x.Split(' ', 3)[..2]))));
     }
 
     // SPEC 3.5.2 "only by opt-in", 10.1 (G1220-1 O2): Copy of a struct without a Copy declaration is Refuted from the declaration alone,
-    // also while an inferred Property's header types its initializer, so the refuted candidate is inapplicable: c3 selects the fallback
-    // (tag: i64; it was rejected, an acceptance mover), and c2's one candidate leaves the call's own record alone (no cycle: no Field read).
+    // so the refuted candidate is inapplicable: c3 selects the fallback, whose i64 the second local shows without an expected Type at the call,
+    // and c2's one candidate leaves the call's own record alone.
     [Theory]
     [InlineData("    public func dupOf<T>(extra: i32 = 0) -> i64\n        return 0\n", "")] // c3
-    [InlineData("", "NoApplicableOverload_Kd 6:15 Tags.dupOf<Entry>()")] // c2
+    [InlineData("", "NoApplicableOverload_Kd 8:13 Tags.dupOf<Entry>()")] // c2
     public void ACopyRequestWithoutTheOptInIsRefutedByTheDeclaration(string fallback, string records)
     {
-        var source = "group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n" + fallback + "struct Entry\n    var tag = Tags.dupOf<Entry>()\npublic func main() => ()\n";
+        var source = "group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n" + fallback + "struct Entry\n    var tag: i64 = 0\nfunc f() -> i32\n    let a = Tags.dupOf<Entry>()\n    let b: i64 = a\n    return 0\npublic func main() => ()\n";
         Assert.Equal(records, string.Join("; ", DiagnosticCorpus.LocatedRecords(source).Select(static x => x.Split(", ")[0])));
     }
 
@@ -852,7 +812,7 @@ public class ConstraintBindingTest
     // under every operator, and a qualified projection resolves in a conformance declaration too (q9: the qualifier's Contract is
     // searched). An unqualified projection over a declared Type in a conformance declaration takes its candidates from the conformance
     // table, which fills only at registration: an analysis limit, one located Unsupported_Kd (k9, u1), never a missing member. Each
-    // invalid twin keeps dev's records (k2-u1n).
+    // invalid twin has its missing name's record alone (k2-u1n; SPEC 23.1.2).
     [Theory]
     [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<(Cursor during y).Item>\n    return 0\n", "")] // k1
     [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Sink<(Cursor during y).Item>\n    return 0\n", "")] // k3
@@ -865,11 +825,11 @@ public class ConstraintBindingTest
     [InlineData("struct Window {w}\n    Self is Sink<(Cursor during w).(Source).Item>\n    public let p: ref/i32 during w\n", "")] // q9
     [InlineData("struct Window {w}\n    Self is Sink<(Cursor during w).Item>\n    public let p: ref/i32 during w\n", "Unsupported_Kd@(Cursor during w).Item")] // k9
     [InlineData("struct W\n    Self is Sink<Src.Item>\n", "Unsupported_Kd@Src.Item")] // u1
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<(Cursor during y).Nope>\n    return 0\n", "InvalidConstraint_Kd UnresolvedBinding_Kd@(Cursor during y).Nope")] // k2
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Sink<(Cursor during y).Nope>\n    return 0\n", "InvalidConstraint_Kd UnresolvedBinding_Kd@(Cursor during y).Nope")] // k4 // R7-C3 C3-1b (F's C2 rulings 284 (3), 287; DECISIONS Q13, dependent): the subject's record resting on the unresolved name goes
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<Nosuch>\n    return 0\n", "InvalidConstraint_Kd UnresolvedBinding_Kd@Nosuch")] // t6
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is not Zbox<(Cursor during y).Nope>\n    return 0\n", "InvalidConstraint_Kd InvalidConstraint_Kd@Zbox<(Cursor during y).Nope> UnresolvedBinding_Kd@(Cursor during y).Nope")] // n1 // R7-C3 C3-1b (F's C2 rulings 284 (3), 287; DECISIONS Q13, dependent): the subject's record resting on the unresolved name goes
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Zbox<(Cursor during y).Nope> or Marker\n    return 0\n", "InvalidConstraint_Kd InvalidConstraint_Kd@Zbox<(Cursor during y).Nope> UnresolvedBinding_Kd@(Cursor during y).Nope")] // n2 // R7-C3 C3-1b (F's C2 rulings 284 (3), 287; DECISIONS Q13, dependent): the subject's record resting on the unresolved name goes
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<(Cursor during y).Nope>\n    return 0\n", "UnresolvedBinding_Kd@(Cursor during y).Nope")] // k2
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Sink<(Cursor during y).Nope>\n    return 0\n", "UnresolvedBinding_Kd@(Cursor during y).Nope")] // k4
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<Nosuch>\n    return 0\n", "UnresolvedBinding_Kd@Nosuch")] // t6
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is not Zbox<(Cursor during y).Nope>\n    return 0\n", "UnresolvedBinding_Kd@(Cursor during y).Nope")] // n1
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Zbox<(Cursor during y).Nope> or Marker\n    return 0\n", "UnresolvedBinding_Kd@(Cursor during y).Nope")] // n2
     [InlineData("struct Window {w}\n    Self is Sink<(Cursor during w).Nope>\n    public let p: ref/i32 during w\n", "UnresolvedBinding_Kd@(Cursor during w).Nope")] // k9n
     [InlineData("struct W\n    Self is Sink<Src.Nope>\n", "UnresolvedBinding_Kd@Src.Nope")] // u1n
     public void AProjectionInARequirementWaitsUnlessItsClauseDeclaresConformance(string declaration, string expected)
@@ -900,7 +860,7 @@ public class ConstraintBindingTest
     [InlineData("struct W<U>\n    Box<Nope>.(C).X is Copy\n    U is D\n    public var item: i32\n", "UnresolvedBinding_Kd@Nope")]
     [InlineData("struct W<U>\n    Box<U>.(C).X is Copy\n    U is D\n    public var item: i32\n", "")]
     [InlineData("func f<U>(value: U)\n    S.(C).X is U.(C).X\n    ()\n", "InvalidConstraint_Kd@S.(C).X is U.(C).X UnprovenConstraint_Kd@U.(C).X")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 287; DECISIONS Q13, code): `U.(C).X`'s input `U is C` is unproven, its own record (ruling 255)
-    [InlineData("func f<U>(value: U)\n    S.(C).X is Box<U>.(C).X\n    ()\n", "InvalidConstraint_Kd@S.(C).X is Box<U>.(C).X InvalidConstraint_Kd@Box<U>.(C).X")]
+    [InlineData("func f<U>(value: U)\n    S.(C).X is Box<U>.(C).X\n    ()\n", "InvalidConstraint_Kd@S.(C).X is Box<U>.(C).X")] // the use reads the failed premise (SPEC 8.2.3; R7-E5 c2-rw)
     [InlineData("func f<U>(value: U)\n    (U, i32).(C).X is Copy\n    U is D\n    ()\n", "ExpectedSyntax_Kd@i32")] // G507: the expression parser's record (Q13)
     [InlineData("func f<U>(value: U)\n    ().(C).X is Copy\n    U is D\n    ()\n", "UnresolvedBinding_Kd@()")] // G507: Binding forms no Unit-head Type (Q13)
     public void OneInvalidSubjectIsOneRecord(string declaration, string expected)
@@ -910,7 +870,7 @@ public class ConstraintBindingTest
         Assert.Equal(expected, string.Join(' ', records.Select(static x => x.Text is { } text && !text.Contains('\n') ? x.Code + "@" + text : x.Code)));
     }
 
-    // G621: the limit's early reads belong to one pass (Binding.ResetPass clears them, as it clears the other early reads), so every Bind
+    // G621: the limit's early reads belong to one pass (Binding.ResetPass clears them), so every Bind
     // of k9, a Provisional one between, reports what a fresh Compilation reports.
     [Fact]
     public void EveryBindOfTheProjectionLimitReportsWhatAFreshBindReports()

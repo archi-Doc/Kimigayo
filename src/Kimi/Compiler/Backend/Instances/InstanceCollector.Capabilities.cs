@@ -49,7 +49,7 @@ internal sealed partial class InstanceCollector
     {
         if (statement is { Kind: MirStatementKind.Assign, Rvalue: { Kind: MirRvalueKind.BinaryOp or MirRvalueKind.Cast } rvalue } &&
             OperandType(body, body.Operands[rvalue.Start]) is { ContainsParameter: false } operand && rvalue.Type is not { ContainsParameter: true } &&
-            Capability.Of(rvalue, operand) is { } gap)
+            Capability.Of(rvalue with { Type = rvalue.Type is { } result ? this.types.Settled(result) : null }, this.types.Settled(operand)) is { } gap)
         {
             this.Report(Capability.Code(gap), this.Located(body, statement.Source));
         }
@@ -68,15 +68,16 @@ internal sealed partial class InstanceCollector
         }
     }
 
-    // A3b's declaration row (DECISIONS R5-M82): a verified root-module static that can be set (its setter present), whose Type is not a
-    // Scalar (BoundType.IsScalar) or whose definition instantiates (a generic container's group, TyCtxt.Instantiates) is the static-storage gap
-    // at its declaration, its StaticInit body's source, whether or not anything reads it; an unverified one is Binding's error. It reads
-    // the declaration and the body's identity (Key, Source) alone, which a finding leaves intact, so a body with one keeps it (R5-M183).
+    // A3b's declaration row (DECISIONS R5-M82): a verified root-module static whose Type may need a drop (MirTypes.MayNeedDrop, a part past
+    // the walk's bound included), which shutdown would run, or whose definition instantiates (a generic container's group,
+    // TyCtxt.Instantiates) is the static-storage gap at its declaration, its StaticInit body's source, whether or not anything reads it; an
+    // unverified one is Binding's error. It reads the declaration and the body's identity (Key, Source) alone, which a finding leaves
+    // intact, so a body with one keeps it (R5-M183).
     private void CheckStatic(MirBody body)
     {
         if (body.Source.Module < this.rootModules &&
-            body.Key is { Kind: MirBodyKind.StaticInit, Decl: { Property: { IsVerified: true } property } definition } &&
-            (property.Setter.IsPresent || definition.Type is not { IsScalar: true } || this.types.Instantiates(definition)))
+            body.Key is { Kind: MirBodyKind.StaticInit, Decl: { Property.IsVerified: true } definition } &&
+            (definition.Type is not { } type || this.types.Instantiates(definition) || MirTypes.MayNeedDrop(this.types, this.types.Settled(type), [], this.seen)))
         {
             this.Report(Capability.Code(CapabilityGap.StaticStorage), body.Source);
         }

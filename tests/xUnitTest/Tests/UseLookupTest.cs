@@ -13,6 +13,9 @@ namespace XunitTest;
 public class UseLookupTest
 {
     private const string BoundEffect = "contract P<T>\n    func value(self: ref/Self, x: T) -> T\n";
+    private const string ConditionalItem = "contract C\n    associate Item\ncontract K<X>\nstruct P\n    public init() => ()\nstruct S<T>\n" +
+        "    public init() => ()\n    Self is C when T is Copy\n        associate C.Item is P\n    public struct Item\n        public init() => ()\n";
+
     private const string CoreX = "struct X\n    public let n: i32 = 1\n";
     private const string NearerContract = "group G\n    contract X\n        func m(self: ref/Self) -> i32\n";
     private const string NearerTake = "contract Take\n    func take(self: ref/Self) -> i32\ngroup G\n    group Take\n        func z() -> i32 => 0\n    contract Q: ::Take\n";
@@ -73,7 +76,7 @@ public class UseLookupTest
     // the resolver's miss, SPEC 9.5; it was InvalidConstraint_Kd until R7-E2 E2-4b, PLAN G1207, B's ruling 7), at the generic's Name as a
     // Type use's miss is (C-405 C1, B's ruling 9; ContractBindingTest's x2g).
     [InlineData("contract C<T>\n    func m(self: ref/Self) -> i32\nfunc f(x: i32) -> i32\n    let y = x@C<i32>\n    return 0", "UnresolvedBinding_Kd C")]
-    [InlineData("contract D: Missing<i32>\n    func k(self: ref/Self) -> i32", "InvalidConstraint_Kd contract D|UnresolvedBinding_Kd Missing")]
+    [InlineData("contract D: Missing<i32>\n    func k(self: ref/Self) -> i32", "UnresolvedBinding_Kd Missing")]
     // An effect selector names its declaration and has the bound ancestor it designates as its Type (SPEC 8.11.1; review 3's v-e1, v-e2,
     // v-e5), below a root-name form too; one without its Type arguments names no reference (EffectBoundDeclarationTest).
     [InlineData(BoundEffect + "contract Q: P<i32>\n    effect ::P<i32>.value confined", "")]
@@ -110,12 +113,12 @@ public class UseLookupTest
     // an opened `Kimi` is selected (n10, n11); a Core declaration alone is not one (p24, p26, n02bx): at a parent, the resolver's miss,
     // as a Contract alone is in Core's row (SPEC 9.2, 9.5; it was InvalidConstraint_Kd until R7-E2 E2-4b, G1207's rule).
     [InlineData("contract P\n    func m(self: ref/Self) -> i32\ngroup G\n    group P\n        func z() -> i32 => 0\n    contract C: P\n        func k(self: ref/Self) -> i32", "")]
-    [InlineData("struct S\ncontract C: S\n    func k(self: ref/Self) -> i32", "InvalidConstraint_Kd contract C|UnresolvedBinding_Kd S")]
+    [InlineData("struct S\ncontract C: S\n    func k(self: ref/Self) -> i32", "UnresolvedBinding_Kd S")]
     [InlineData("contract C\n    associate Item\ngroup G\n    group C\n        func z() -> i32 => 0\n    func f<T>(x: T.(C).Item) -> i32\n        T is C\n        return 0", "")]
     [InlineData("contract C\n    associate Item\ngroup G\n    struct C\n    func f<T>(x: T.(C).Item) -> i32\n        T is ::C\n        return 0", "")]
     [InlineData("struct S\nfunc f<T>(x: T.(S).Item) -> i32 => 0", "UnresolvedBinding_Kd T.(S)")]
     [InlineData("contract C\ngroup G\n    struct C\n    public struct S<T>\n        Self is C when T is Copy\n" + Taker, "")]
-    [InlineData("group G\n    struct C\n    struct S<T>\n        Self is C when T is Copy", "InvalidConstraint_Kd Self is C|InvalidConstraint_Kd Self is C when T is Copy|InvalidConstraint_Kd struct S|UnresolvedBinding_Kd C")]
+    [InlineData("group G\n    struct C\n    struct S<T>\n        Self is C when T is Copy", "UnresolvedBinding_Kd C")]
     [InlineData("contract C\ngroup G\n    public struct S<C>\n        Self is C when C is Copy\n" + Taker, "")]
     [InlineData("contract P\n    func m(self: ref/Self) -> i32\ncontract C<P>: P\n    func k(self: ref/Self) -> P", "")]
     [InlineData("alias A\ngroup A\n    public contract Kimi\n        func m(self: ref/Self) -> i32\ncontract D: Kimi\n    func k(self: ref/Self) -> i32", "")]
@@ -123,7 +126,7 @@ public class UseLookupTest
     [InlineData(NearerTake + "        effect (Take).take confined", "")]
     [InlineData(NearerTake + "        effect Take.take confined", "InvalidEffectBound_Kd effect Take.take confined")]
     // Requirement (9.2, 8.2.1): never stage 4 (p08), and a nearer struct is the requirement's Type (n08).
-    [InlineData("func f<T>(x: ref/T) -> i32\n    T is Kimi\n    return 0", "InvalidConstraint_Kd func f<T>(x: ref/T) -> i32\n    T is Kimi\n    return 0|UnresolvedBinding_Kd Kimi")]
+    [InlineData("func f<T>(x: ref/T) -> i32\n    T is Kimi\n    return 0", "UnresolvedBinding_Kd Kimi")]
     [InlineData("contract C\n    func m(self: ref/Self) -> i32\ngroup G\n    struct C\n    struct S\n        Self is C\n        func m(self: ref/Self) -> i32 => 0", "UnsatisfiedConstraint_Kd Self is C")]
     // Object View Target (9.2): every Contract is eligible, so the nearer Contract is selected and Type legality rejects it (n06).
     [InlineData(CoreX + NearerContract + "    func f(v: obj/X) -> i32 => 0", "InvalidTypeFormation_Kd X")]
@@ -300,10 +303,10 @@ public class UseLookupTest
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is M\n    Self.(D0).X is M\ncontract C\n    associate Item is D\nfunc h(p: M, q: M) -> i32 => 1\nfunc g<T>(c: bool) -> i32\n    T is C\n    return h(T.(C).Item.(D0).X.A, T.(C).Item.(D).Z.A)\n", "")]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is M\n    Self.(D0).X is M\ncontract C\n    associate Item is D\nfunc h(p: M, q: M) -> i32 => 1\nfunc g<T>(c: bool) -> i32\n    T is C\n    return T.(C).Item.(D0).X.A.f()\n", "")]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is M\n    Self.(D0).X is M\ncontract C\n    associate Item is D\nfunc h(p: M, q: M) -> i32 => 1\nfunc g<T>(c: bool) -> i32\n    T is C\n    var s = 0\n    while c\n        s += T.(C).Item.(D0).X.A.f()\n        s += T.(C).Item.(D).Z.A.f()\n    return s\n", "")]
-    [InlineData(CaseM + "contract D\n    associate X\n    Self.(D).X is M\ncontract C\n    associate Item\nfunc g<T>() -> i32\n    T is C\n    return T.(C).Item.(D).X.A.f()\n", "UnprovenConstraint_Kd T.(C).Item.(D).X|UnprovenConstraint_Kd T.(C).Item.(D).X.A.f()|UnresolvedBinding_Kd T.(C).Item.(D).X.A.f")]
+    [InlineData(CaseM + "contract D\n    associate X\n    Self.(D).X is M\ncontract C\n    associate Item\nfunc g<T>() -> i32\n    T is C\n    return T.(C).Item.(D).X.A.f()\n", "UnprovenConstraint_Kd T.(C).Item.(D).X|UnprovenConstraint_Kd T.(C).Item.(D).X.A.f()")] // the member rests on the projection, whose conformance is unproven (SPEC 23.1.2, rule W)
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D1: D0\n    Self.(D0).X is M\ncontract D2: D1\ncontract C\n    associate Item is D2\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "")]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D1: D0\ncontract D2: D1\n    Self.(D0).X is M\ncontract C\n    associate Item is D2\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "")]
-    [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    Self.(D0).X is Missing\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "InvalidConstraint_Kd contract D|UnresolvedBinding_Kd Missing")]
+    [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    Self.(D0).X is Missing\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "UnresolvedBinding_Kd Missing")]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is M\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "UnresolvedBinding_Kd T.(C).Item.(D0).X.A")]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is M\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return T.(C).Item.(D0).X.A.f()\n", "UnresolvedBinding_Kd T.(C).Item.(D0).X.A.f")]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is M\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return T.(C).Item.(D0).X.make()\n", "UnresolvedBinding_Kd T.(C).Item.(D0).X.make")]
@@ -377,6 +380,10 @@ public class UseLookupTest
     // nested Type, a nested enum, two conditions, a requirement's result; inh2, inh3, an inherited conditional one; a member of the
     // conditional block, whose condition is its premise (SPEC 7.5, 8.8.1), and an opening alias's target). Each such row was accepted or
     // reported Unsupported_Kd (PLAN G728); a refuted condition stays no evidence, and a later Bind reports the same records.
+    // PLAN G2588: a document-local function's header and Constraints bind after the proofs answer; a clause's 9.7.3 judgment still waits
+    // until the function's clauses close (r2.4: ClausesOpen, before and after the proofs answer), so a clause naming the Type both ways is
+    // ambiguous and the function keeps no InvalidConstraint_Kd of its own, as a member function and dev; a header Type failed at its
+    // generic head and bound again keeps the head's record (a root and a nested function's `S<Q>.Item<i32>`).
     [Theory]
     [InlineData(BothWays + "func g(x: S.Item) -> i32 => 0", "AmbiguousBinding_Kd S.Item")]
     [InlineData(BothWays + "func g() -> i32\n    let x = S.Item.init()\n    return 0", "AmbiguousBinding_Kd S.Item")]
@@ -488,6 +495,7 @@ public class UseLookupTest
     [InlineData(Conditional + "struct Q\n    public init() => ()\ncontract K<X>\nstruct H\n    Self is K<::S<Q>.Item>", "")]
     [InlineData(ConditionalGeneric + "struct Q\n    Self is D\nfunc g(x: S<Q>.Item<i32>) -> i32\n    return 0", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(ConditionalGeneric + "struct Q\n    public init() => ()\nfunc g(x: S<Q>.Item<i32>) -> i32\n    return 0", "")]
+    [InlineData(ConditionalGeneric + "struct Q\n    Self is D\nfunc g() -> i32\n    func h(x: S<Q>.Item<i32>) -> i32\n        return 0\n    return 0", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(ConditionalGeneric + "struct Q\n    Self is D\nfunc g() -> i32\n    let v: Option<S<Q>.Item<i32>> = .None\n    return 0", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(ConditionalGeneric + "struct Q\n    Self is D\ncontract K<X>\nstruct H\n    Self is K<S<Q>.Item<i32>>", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(ConditionalGeneric + "struct Q\n    public init() => ()\ncontract K<X>\nstruct H\n    Self is K<S<Q>.Item<i32>>", "")]
@@ -529,6 +537,14 @@ public class UseLookupTest
         "contract D\nstruct Q\n    public init() => ()\n" + InheritedConformance + "open struct Base<T>\n    public init() => ()\n    Self is C when T is D\n        associate C.Item is P\n" +
             "struct S: Base<Q>\n    public struct Item\n        public init() => ()\n    public init(): base() => ()\nfunc g(x: S.Item) -> i32\n    return 0",
         "")]
+    // PLAN G2588 r2.4 (SPEC 8.3.2, 9.7.3): a Constraint region's premises hold for the whole declaration, so `T is Copy` makes
+    // `S<T>` C and `S<T>.Item` names both Items in every order: the clause's 9.7.3 judgment, read while the function's clauses are
+    // open, waits until they close (ClausesOpen), before and after the proof gate, in a root, a nested and a member function.
+    [InlineData(ConditionalItem + "func f<T, U>(a: ref/T, b: ref/U) -> ()\n    U is K<S<T>.Item>\n    T is Copy\n    ()", "AmbiguousBinding_Kd S<T>.Item")]
+    [InlineData(ConditionalItem + "func f<T, U>(a: ref/T, b: ref/U) -> ()\n    T is Copy\n    U is K<S<T>.Item>\n    ()", "AmbiguousBinding_Kd S<T>.Item")]
+    [InlineData(ConditionalItem + "func g() -> i32\n    func f<T, U>(a: ref/T, b: ref/U) -> ()\n        U is K<S<T>.Item>\n        T is Copy\n        ()\n    return 0", "AmbiguousBinding_Kd S<T>.Item")]
+    [InlineData(ConditionalItem + "func g() -> i32\n    func f<T, U>(a: ref/T, b: ref/U) -> ()\n        T is Copy\n        U is K<S<T>.Item>\n        ()\n    return 0", "AmbiguousBinding_Kd S<T>.Item")]
+    [InlineData(ConditionalItem + "group G9\n    public func f<T, U>(a: ref/T, b: ref/U) -> ()\n        U is K<S<T>.Item>\n        T is Copy\n        ()", "AmbiguousBinding_Kd S<T>.Item")]
     public void ANestedTypeNamedBothWaysIsAmbiguous(string source, string records)
     {
         var c = CompilationTestHelper.Parse(source);
@@ -554,14 +570,14 @@ public class UseLookupTest
     [InlineData("struct S\n    contract C\n        associate E\n        func get(self: ref/Self) -> Self.(C).E", "")]
     [InlineData("contract C\n    associate E\n    func get<U>(self: ref/Self, u: U)\n        U is C\n        U.(Self).E is i32", "UnresolvedBinding_Kd")] // G507: the clause rests on its failed subject (SPEC 23.1.2)
     [InlineData("contract C\n    associate E\n    func get<U>(self: ref/Self, u: U)\n        U is C\n        U.(C).E is i32", "")]
-    [InlineData("contract C: Self\n    func get(self: ref/Self) -> i32", "InvalidConstraint_Kd UnresolvedBinding_Kd")] // The parent's Contract Reference role selects no `Self` (SPEC 9.2, 9.5): the resolver's miss at `Self` (PLAN G1207), the Contract's own record at `contract`
+    [InlineData("contract C: Self\n    func get(self: ref/Self) -> i32", "UnresolvedBinding_Kd")] // The parent's Contract Reference role selects no `Self` (SPEC 9.2, 9.5): the resolver's miss at `Self` (PLAN G1207), the Contract's own record at `contract`
     [InlineData("contract B\ncontract A\n    func f(self: ref/Self)\n        Self is B", "InvalidConstraint_Kd")]
     [InlineData("contract A\n    func f(self: ref/Self)\n        Self is Copy", "InvalidConstraint_Kd")]
     [InlineData("contract A\n    func f(self: ref/Self)\n        Self is Self", "InvalidConstraint_Kd")]
     [InlineData("contract A\n    associate E\n    func f<U>(self: ref/Self, u: U)\n        U is Self.E", "")]
     [InlineData("contract A\n    Self is Copy\nstruct S\n    Self is Copy\n    Self is A\n    public var n: i32 = 0", "")]
-    [InlineData("contract Put<X>\n    func put<U>(self: uniq/Self, u: U)\n        U is Self<i32>", "InvalidConstraint_Kd InvalidTypeFormation_Kd")]
-    [InlineData("contract Put<X>\n    func put<U>(self: uniq/Self, u: U)\n        U is Self<X>", "InvalidConstraint_Kd InvalidTypeFormation_Kd")]
+    [InlineData("contract Put<X>\n    func put<U>(self: uniq/Self, u: U)\n        U is Self<i32>", "InvalidTypeFormation_Kd")]
+    [InlineData("contract Put<X>\n    func put<U>(self: uniq/Self, u: U)\n        U is Self<X>", "InvalidTypeFormation_Kd")]
     [InlineData("contract Put<X>\n    func put<U>(self: uniq/Self, u: U)\n        U is Self", "")]
     [InlineData("contract K<X>\n    associate E\n    func get(self: ref/Self) -> Self.(Self<X>).E", "UnresolvedBinding_Kd")]
     [InlineData("contract K<X>\n    associate E\n    func get(self: ref/Self) -> Self.(K<X>).E", "")]
@@ -572,7 +588,7 @@ public class UseLookupTest
     [InlineData("struct Box<T>\n    public func take(self: ref/Self, v: Self<T>) => ()", "InvalidTypeFormation_Kd")]
     [InlineData("struct Box<T>\n    public func take(self: ref/Self, v: Option<Self<i32>>) => ()", "InvalidTypeFormation_Kd")]
     [InlineData("struct Box<T>\n    public func take(self: ref/Self, v: Option<Self>) => ()", "")]
-    [InlineData("struct Box<T>\n    public func take<U>(self: ref/Self, u: U)\n        U is Self<i32>\n        return", "InvalidConstraint_Kd InvalidTypeFormation_Kd")]
+    [InlineData("struct Box<T>\n    public func take<U>(self: ref/Self, u: U)\n        U is Self<i32>\n        return", "InvalidTypeFormation_Kd")]
     [InlineData("struct Box<T>\n    public func take<U>(self: ref/Self, u: U)\n        U is Self\n        return", "")]
     [InlineData("enum E<T>\n    A(T)\n    B\n    public func take(self: ref/Self, v: Self<i32>) => ()", "InvalidTypeFormation_Kd")]
     [InlineData("enum E<T>\n    A(T)\n    B\n    public func take(self: ref/Self, v: Self) => ()", "")]

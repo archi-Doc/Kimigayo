@@ -52,7 +52,7 @@ public class LibraryEmissionTest
     [InlineData("func unused() => missing()")]
     [InlineData("func unused()\n    let text = \"moved\"\n    let taken = text@move\n    Console.writeLine(text)")]
     [InlineData("public group Api\n    public func keep<T>(value: T) -> T => value")]
-    [InlineData("group State\n    var value: i32 = 1")]
+    [InlineData("struct C<T>\n    public group G\n        public var pair: (i32, i32) = (1, 2)")]
     public void InvalidOrUnsupportedLibraryCannotWrite(string source)
     {
         var c = Analyze(source);

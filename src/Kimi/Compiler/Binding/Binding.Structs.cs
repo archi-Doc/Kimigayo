@@ -23,9 +23,9 @@ public sealed partial class Binding
     private readonly Dictionary<BoundType, (int Height, int Open, BoundType? Refused)> storageMarks = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> storageStack = new();
 
-    // JoinOwnerBounds' relations, `Longer outlives Shorter` in the cases of Condition, with whether Longer is a Type argument's, a value of
+    // JoinOwnerBounds' relations, `Longer outlives Shorter` in Cases (OriginInference.WellFormed's), with whether Longer is a Type argument's, a value of
     // the caller's and no slot; collected once per construction, a nested construction's stack above them.
-    private readonly List<(BoundOrigin Longer, bool Value, BoundOrigin Shorter, BorrowPattern Condition)> ownerBounds = new();
+    private readonly List<(BoundOrigin Longer, bool Value, BoundOrigin Shorter, RegionCases Cases)> ownerBounds = new();
     private BoundType? storageRefused; // The first instance whose HeightLimit refused the walk, which its refused marks keep (PLAN G651 U2b R3.5).
     private HelperCaptures? helperCaptures;
     private ulong storageVersion;
@@ -84,20 +84,11 @@ public sealed partial class Binding
         return height > StorageHeightLimit ? StorageOutcome.Limit : rejected ? StorageOutcome.Rejected : StorageOutcome.Prepared;
     }
 
-    // A declared Type in the instance a substitution makes: its binder's slots and stored Origins substituted in one pass (PLAN G457),
-    // normalized in the binder's Constraint scope (a Contract's Self the conforming Type), its closures closed in the substitution; null
+    // A declared Type in the instance a substitution makes: its image (DeclaredImage: its binder's slots and stored Origins in one pass, a
+    // Contract's Self the conforming Type), normalized in the binder's Constraint scope, its closures closed in the substitution; null
     // where one of these steps does not complete. Its storage is not prepared.
     internal BoundType? StorageInstance(BoundType type, Subst subst)
-    {
-        var binder = subst.Binder;
-        var result = this.Substitute(type, this.SubstitutionOf(subst));
-        if (result is not null)
-        {
-            result = this.ContractType(result, this.ConstraintScope(binder), subst.Self);
-        }
-
-        return result is null ? null : this.CloseNestedTypes(result, subst);
-    }
+        => this.DeclaredImage(type, this.SubstitutionOf(subst), this.ModuleScope(subst.Binder), subst.Self) is { } image ? this.CloseNestedTypes(image, subst) : null;
 
     // SPEC 6.3.4, 15.1.5, 16.3.1: what the receiver `self` of a constructor or destructor grants, the one decision the Place checks read
     // (DECISIONS BU-15); null for a node or symbol naming no such receiver. Every special receiver writes its own initialized Fields
@@ -105,7 +96,7 @@ public sealed partial class Binding
     // Parts: the authority its path gives every part (PathAuthority). Whole: whether a use of the whole receiver is judged by the
     // general rules under Parts (BindReference; a method call's Receiver Expression, BindCall), a borrow of the whole receiver then
     // being the helper borrow (HelperOrigin), which no Closure captures (JudgeHelperCaptures). LendsFields: whether its writable Fields
-    // are lent exclusively (BorrowablePlace); where SPEC lends them but Binding does not, the exclusive borrow is a located
+    // are lent exclusively (LendsPlace); where SPEC lends them but Binding does not, the exclusive borrow is a located
     // Unsupported_Kd (AccessFailure).
     // - Construction (6.3.4): an owner's path; the whole receiver is never named or acquired by a method call. Its Fields are not
     //   lent exclusively until PLAN G166 models the Loans A5 lacks (6.3.4's "Field borrows end before completion"); LendsFields
@@ -121,10 +112,6 @@ public sealed partial class Binding
             { IsDestructor: true } => new(SemanticsKind.Uniq, Whole: true, LendsFields: true),
             _ => null,
         } : null;
-
-    // A special receiver whose row refuses its whole use and which carries that record, BindCall's for a method call's Receiver
-    // Expression (SPEC 6.3.4): the failed input that the call's adaptations and verdict read without judging it again (rule W).
-    private static bool RefusedReceiver(Koto? node) => Receiver(node) is { Whole: false } && node!.BindingFailure != BindingFailure.None;
 
     // The special receiver at the root of an inline part's path (a Field, Tuple element or constant-index element below it).
     private ReceiverAuthority? ReceiverOfPart(Koto place)
@@ -147,6 +134,10 @@ public sealed partial class Binding
     // projection); null for any other expected Type. Structure and Case constructions both read it.
     private static IReadOnlyList<BoundOrigin>? ExpectedConstructionOrigins(BoundType? expected, BindingSymbol? declaration)
         => expected is { Semantics: SemanticsKind.Owner } && ReferenceEquals(expected.Symbol, declaration) ? expected.OriginArguments : null;
+
+    // A special receiver whose row refuses its whole use and which carries that record, BindCall's for a method call's Receiver
+    // Expression (SPEC 6.3.4): the failed input that the call's adaptations and verdict read without judging it again (rule W).
+    private bool RefusedReceiver(Koto? node) => Receiver(node) is { Whole: false } && this.RecordedFailure(node!) != BindingRequirement.None;
 
     // SPEC 16.3.1: the Origin of the helper borrow, a borrow of the whole receiver of a row with Whole (the destruction row): the
     // destructor's HelperSlot Projection (H), so every value that carries the helper borrow carries H (SPEC 15.6), while the receiver's
@@ -194,7 +185,7 @@ public sealed partial class Binding
     }
 
     // A captured binding that now carries the helper borrow, which only a region's later source can bring: that source fails.
-    private void JudgeHelperCapture(FunctionKoto closure, BoundClosure plan, BoundOrigin helper)
+    private void JudgeHelperCapture(FunctionKoto closure, ClosureDef plan, BoundOrigin helper)
     {
         for (var i = 0; i < plan.Storage.Count; i++)
         {
@@ -321,25 +312,26 @@ public sealed partial class Binding
         if (!scope.Values.TryAdd("self", receiver))
         {
             // SPEC 9.3: the written `self` repeats the implicit receiver, which declares at the function itself (no first node). Numbered:
-            // the function may also be a Signature group's first or later, whose record RecordDuplicateGroups numbers beside this one.
-            this.RecordNumbered(function, BindingFailure.Duplicate, []);
+            // the function may also be a Signature group's first or later, whose record is numbered beside this one (FailDuplicate).
+            this.RecordNumbered(function, BindingRequirement.Duplicate, []);
         }
     }
 
-    // `recorded` as Member's: the construction (not callable, absent), the qualifier's lookup or projection, or none (its miss).
+    // `recorded` as Member's: the construction (not callable, absent), what its absence rests on (FailConstructorAbsence), the qualifier's
+    // lookup or projection, or none (its miss).
     private BindingSymbol? ConstructorMember(MemberAccessKoto member, BindingScope scope, out Koto? recorded)
     {
         recorded = member;
         if (member.Parent is not InvocationKoto invocation || !ReferenceEquals(invocation.Method, member))
         {
-            this.Record(member, BindingFailure.NotCallable, []);
+            this.Record(member, BindingRequirement.NotCallable, []);
             return null;
         }
 
         var path = this.NamePath(member.Left, scope, arity: Omitted);
         var projection = path.End == PathEnd.Projection ? UseNode(member.Left) as MemberAccessKoto : null;
         Koto? projectionRecorded = null;
-        var projected = projection is not null ? this.BindAssociatedProjection(projection, scope, out projectionRecorded) : null;
+        var projected = projection is not null ? this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) : null;
         if (path.Symbol is null && projected is null)
         {
             // A qualifier that names no Type is reported by the call as missing or inaccessible (BindCall).
@@ -351,19 +343,20 @@ public sealed partial class Binding
         var type = projected is not null ? this.PublishType(member.Left, projected) : this.ConstructorQualifierType(member.Left, path.Symbol!, scope);
 
         // R7-C3 (F's C2 ruling 226, C-i; SPEC 6.3.2, 8.5.2, 8.2.3): the construction's declaring Type is the qualifier's class form in the
-        // use's view, published once by this selection (memberSelections); the qualifier keeps its Type as written, and a record names it.
+        // use's view, published once by this selection (memberSelections), and what an absence is judged on; the qualifier keeps its Type as written.
         var declaring = type is null ? null : this.ClassForm(type, scope, out _);
         if (declaring is not { Semantics: SemanticsKind.Owner, Symbol.Declaration: StructKoto declaration } ||
             !this.scopes[declaration].Values.TryGetValue("init", out var constructor))
         {
-            // DECISIONS BU-61, BU-184 (SPEC 23.1.2): a projection that stays one names no structure; its absence rests on the projection's
-            // use, the qualifier formed above.
-            if (projection is not null && projected is not null)
+            if (type is null)
             {
-                this.AddPendingPrerequisite(member, projection);
+                recorded = member.Left; // SPEC 23.1.2: a qualifier without a Type is the miss's input.
+                return null;
             }
 
-            this.FailConstructorAbsence(member, type);
+            // DECISIONS BU-61, BU-184 (SPEC 23.1.2): a projection that stays one names no structure; its absence names the projection's use,
+            // the qualifier formed above.
+            this.FailConstructorAbsence(member, declaring!, out recorded, projected is null ? null : projection);
             return null;
         }
 
@@ -408,7 +401,7 @@ public sealed partial class Binding
 
             if (parent is not null)
             {
-                return this.FailConstructorAbsence(node, parent);
+                return this.FailConstructorAbsence(node, parent, out _);
             }
 
             // SPEC 23.1.2 (PLAN G651 a2, B5): a clause that gives the selection no base (no Type, an inline cycle) has its record; the base
@@ -419,7 +412,7 @@ public sealed partial class Binding
             }
         }
 
-        return this.Fail(node, BindingFailure.InvalidTypeFormation);
+        return this.Record(node, BindingRequirement.InvalidTypeFormation, []);
     }
 
     // SPEC 6.3.3: the direct base's constructor group seen from a derived constructor, and the base Type it constructs.
@@ -431,40 +424,51 @@ public sealed partial class Binding
 
     // SPEC 6.3.6, 22.1: a Type without constructors is a located absence at its construction or base call. A derived structure whose
     // omitted base clause selects no base constructor has none either; an Unknown premise that can change that selection leaves it
-    // unproven, and a selection resting on another failure is derived from it. A Type parameter under an identity premise waits for
-    // its substitution and remains unsupported, as does a qualifier that did not bind.
-    private BoundType? FailConstructorAbsence(Koto node, BoundType? type)
+    // unproven, and a selection resting on another failure is derived from it. `type` is the constructed Type as the caller's class reading forms
+    // it (SPEC 8.2.3), so a structure that the premises give has the absence of its own name. One they leave without a structure has none (SPEC
+    // 6.3.2), but in contradictory ones it rests on their record, and in a Limited reading on the limit's refusal (SPEC 8.3.3). An explicit
+    // constructor and an eligible structure's undecided one are its `init` group's, so neither reaches here.
+    // `recorded` is where the failure is recorded: the node, or the input that a derived one rests on, which a later check may fail (the
+    // base clause).
+    private BoundType? FailConstructorAbsence(Koto node, BoundType type, out Koto? recorded, Koto? projection = null)
     {
+        recorded = node;
         var structure = type is { Semantics: SemanticsKind.Owner, Symbol.Declaration: StructKoto declaration } ? declaration : null;
-        if (structure is { ConstructorAvailability: ConstructorAvailability.Eligible } && this.implicitConstructorDecisions.TryGetValue(structure, out var decision))
+        if (structure is { ConstructorAvailability: ConstructorAvailability.Explicit or ConstructorAvailability.Eligible })
         {
+            this.implicitConstructorDecisions.TryGetValue(structure, out var decision); // None: Selected, the zero.
             return decision.Outcome switch
             {
                 OmittedBaseOutcome.NoBaseConstructor or OmittedBaseOutcome.NoneApplicable or OmittedBaseOutcome.Ambiguous =>
-                    this.RecordConstructorAbsence(node, BindingFailure.MissingName, type!, (ConstructorAbsence)decision.Outcome, null, structure.BaseClause),
-                OmittedBaseOutcome.Unproven => this.RecordConstructorAbsence(node, BindingFailure.UnprovenConstraint, type!, ConstructorAbsence.Unproven, decision.Cause, structure.BaseClause),
-                OmittedBaseOutcome.Dependent when decision.Cause is { } cause => this.CompleteDependent(node, cause),
-                _ => this.Fail(node, BindingFailure.Internal),
+                    this.RecordConstructorAbsence(node, BindingRequirement.MissingName, type, (ConstructorAbsence)decision.Outcome, null, structure.BaseClause),
+                OmittedBaseOutcome.Unproven => this.RecordConstructorAbsence(node, BindingRequirement.UnprovenConstraint, type, ConstructorAbsence.Unproven, decision.Cause, structure.BaseClause),
+                OmittedBaseOutcome.Dependent when decision.Cause is { } cause => this.CompleteDependent(node, recorded = cause),
+                _ => this.Record(node, BindingRequirement.Internal, []),
             };
         }
 
-        if (type is null || structure is { ConstructorAvailability: not (ConstructorAvailability.MissingInitializer or ConstructorAvailability.CompilerManaged) } ||
-            (type.Kind == BoundTypeKind.Parameter && HasTypeIdentity(this.ConstraintScope(node))))
+        var scope = this.ConstraintScope(node);
+        if (this.IdentityPremiseErrorRead(scope, type, null)?.Use is { } premise)
         {
-            return this.Fail(node, BindingFailure.Unsupported);
+            return this.CompleteDependent(node, recorded = premise);
+        }
+
+        if (HasTypeIdentity(scope) && this.ReadIdentityLimit(node, scope, this.ClassesOf(scope, [type], out _)))
+        {
+            return null;
         }
 
         var absence = structure is { ConstructorAvailability: ConstructorAvailability.MissingInitializer, UninitializedField: not null } ? ConstructorAbsence.MissingInitializer
             : type.IsWrappingInteger || structure is { ConstructorAvailability: ConstructorAvailability.CompilerManaged } ? ConstructorAbsence.CompilerManaged : ConstructorAbsence.NoConstructor;
-        return this.RecordConstructorAbsence(node, BindingFailure.MissingName, type, absence, null, absence == ConstructorAbsence.MissingInitializer ? structure!.UninitializedField!.NameKoto : null);
+        return this.RecordConstructorAbsence(node, BindingRequirement.MissingName, type, absence, null, absence == ConstructorAbsence.MissingInitializer ? structure!.UninitializedField!.NameKoto : null, projection);
     }
 
     // SPEC 6.3.6, 22.1: an absence's problem: its row (Reason), the construction or base call (Related, role 0) with the Type it constructs
     // (Instance), and the unproven premise (role 1) and the omitted base clause or the Field without an initializer (role 2) its row names.
-    private BoundType? RecordConstructorAbsence(Koto node, BindingFailure failure, BoundType type, ConstructorAbsence absence, Koto? premise, Koto? part)
+    private BoundType? RecordConstructorAbsence(Koto node, BindingRequirement failure, BoundType type, ConstructorAbsence absence, Koto? premise, Koto? part, Koto? projection = null)
     {
         var site = SourceRef.Of(node);
-        Span<ProblemFact> facts = [new(ProblemFactKind.Reason, site, (long)absence), new(ProblemFactKind.Related, site, 0), new(ProblemFactKind.Instance, site, this.report.Keep(type)), default, default];
+        Span<ProblemFact> facts = [new(ProblemFactKind.Reason, site, (long)absence), new(ProblemFactKind.Related, site, 0), new(ProblemFactKind.Instance, site, this.report.Keep(type)), default, default, default];
         var count = 3;
         if (premise is not null)
         {
@@ -476,11 +480,16 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(part), 2);
         }
 
+        if (projection is not null)
+        {
+            facts[count++] = this.Cause(projection); // Its conformance is judged after the bodies.
+        }
+
         return this.Record(node, failure, facts[..count]);
     }
 
-    // An absence's record from its facts: the related premise, base clause or Field and, until the owner rules on the reason's form
-    // (R7-E2 E2-5b O3: a CLI/LSP row pins it), the Note its row states, read from the kept Type and the related locations.
+    // An absence's record from its facts: the related premise, base clause or Field and the Note its row states, read from the kept
+    // Type and the related locations. The Note stays, since CLI and LSP rows pin it (DECISIONS R7-M62, E2-5b, Notes).
     private void ReportConstructorAbsence(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
@@ -626,7 +635,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < count; i++)
             {
-                origins[i] ??= i < supplied?.Count ? supplied[i] : this.ConstructionRegion(call, i);
+                origins[i] ??= i < supplied?.Count ? supplied[i] : this.DeclaringSlotRegion(call, i);
             }
 
             return this.WithOrigins(type, null, origins.AsSpan(0, count));
@@ -693,25 +702,33 @@ public sealed partial class Binding
             // slot apart in its binder's borrow cases, the only cases that store it (OwnedImage, as NextClause states the row at a use; SPEC
             // 8.1.1); as a static clause and an equality, the meet (OwnedMeet). A row of some Semantics cases is no bound and fixes no slot
             // (bounds are optional; FormOwnClauses judges it).
-            var cursor = ClausesOf(self);
-            while (this.NextClause(self, ref cursor, call, out var clause))
+            // A conformance's condition bounds the slots as a well-formedness does, in the cases that the arguments select, and fixes none; one on a
+            // Type parameter's Origins bounds none (BoundingEvidence; SPEC 15.6.4 step 3, O-831 (B); PLAN G2242).
+            var occurrence = OccurrenceOf(type, [BoundOrigin.Static]);
+            for (var (i, rows) = (0, this.BoundingEvidence(self, owner.Declaration, occurrence, call, default)); i < rows?.Count; i++)
             {
-                if (!clause.Condition.IsNone)
+                this.ownerBounds.Add((rows[i].Longer, false, rows[i].Shorter, rows[i].Cases));
+            }
+
+            var cursor = ClausesOf(self);
+            while (this.NextClause(self, ref cursor, call, default, out var clause))
+            {
+                if (!clause.Cases.Fixed.IsNone)
                 {
                     continue;
                 }
 
-                var (longer, shorter) = (this.OwnedMeet(clause.Longer, type, call), this.OwnedMeet(clause.Shorter, type, call));
+                var (longer, shorter) = (this.OwnedMeet(clause.Longer, occurrence, call, default), this.OwnedMeet(clause.Shorter, occurrence, call, default));
                 AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
                 var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.OwnedImage(clause.Longer, type, call, ref slots)) is { } image)
+                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.RowImage(clause, clause.Longer, occurrence, call, default, ref slots)) is { } image)
                 {
                     this.ownerBounds.Add((image, false, shorter, default));
                 }
 
                 for (var i = 0; i < (slots?.Count ?? 0); i++)
                 {
-                    this.ownerBounds.Add((slots![i].Slot, false, shorter, slots[i].Case));
+                    this.ownerBounds.Add((slots![i].Slot, false, shorter, new(slots[i].Case)));
                 }
 
                 if (clause.Equality && !OwnerAtom(shorter, owner.Declaration))
@@ -721,17 +738,20 @@ public sealed partial class Binding
             }
 
             // SPEC 15.3.6: the constructor's own relations are its call's, which fix the construction's slots as its Type's clauses do.
-            if (this.originDeclarations.TryGetValue(function, out var declared))
+            if (this.StatedClauses(function) is { } declared)
             {
                 foreach (var relation in declared.Relations)
                 {
-                    AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
+                    if (relation.Rule != OriginPremiseRule.Evidence)
+                    {
+                        AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
+                    }
                 }
             }
 
             for (var i = 0; i < origins.Length; i++)
             {
-                rented[i] = Written(i) ? type.OriginArguments[i] : this.ConstructionRegion(call, i); // Apart from a Type argument's Origin of the slot's name.
+                rented[i] = Written(i) ? type.OriginArguments[i] : this.DeclaringSlotRegion(call, i); // Apart from a Type argument's Origin of the slot's name.
             }
 
             var formed = this.WithOrigins(type, null, rented.AsSpan(0, origins.Length));
@@ -740,26 +760,26 @@ public sealed partial class Binding
             {
                 if (HirTables.TypeOf(function.Parameters[p].Type) is { } pattern && this.StoredType(pattern, formed) is { StoresOrigin: true } stored)
                 {
-                    foreach (var premise in new WellFormedPremises(this, pattern, arguments, stored, null, null, WellFormedSubject.Bounds, null, call, default))
+                    foreach (var premise in new WellFormedPremises(this, pattern, arguments, stored, null, WellFormedSubject.Bounds, null, call, default))
                     {
                         // SPEC 10.8: an Origin the constructor quantifies is no bound for the construction's (as CollectOriginInference's).
                         // A premise whose shorter end a Type argument gives (no Outer) bounds no slot.
                         // A value that a Type argument holds is the caller's (Longer none), in the same constructor's own body too, where the
                         // caller's and the constructor's own Origin are one object (PLAN G2271).
                         var longer = premise.Longer;
-                        if (premise.Clause is not null && premise.Condition.IsNone)
+                        if (premise.Clause is not null && premise.Cases.Fixed.IsNone)
                         {
                             AddStaticClause(this.staticClauses, WrittenEnd(longer, premise.Value), WrittenEnd(premise.Outer, premise.Substituted), premise.Equality, premise.Clause);
                         }
 
                         if (premise.Outer is { } outer && (longer is null || !QuantifiedBy(longer, function)) && !OwnerAtom(longer ?? premise.Value, owner.Declaration))
                         {
-                            this.ownerBounds.Add((longer ?? premise.Value, longer is null, outer, premise.Condition));
+                            this.ownerBounds.Add((longer ?? premise.Value, longer is null, outer, premise.Cases));
                         }
 
                         if (premise.Equality && premise.Outer is { } equal && premise.Longer is { } slot && !QuantifiedBy(equal, function) && !OwnerAtom(equal, owner.Declaration))
                         {
-                            this.ownerBounds.Add((equal, false, slot, premise.Condition));
+                            this.ownerBounds.Add((equal, false, slot, premise.Cases));
                         }
                     }
                 }
@@ -776,18 +796,18 @@ public sealed partial class Binding
             {
                 for (var r = start; r < this.ownerBounds.Count; r++)
                 {
-                    var (longer, value, shorter, condition) = this.ownerBounds[r];
+                    var (longer, value, shorter, cases) = this.ownerBounds[r];
                     for (var i = 0; i < bounds.Length; i++)
                     {
                         // SPEC 15.3.6: a value without a candidate proves no bound, and the meet leaves it out where it takes no part (CandidateMeet)
                         // beside a bound other than `static`: `bounds` holds `static` for a slot that nothing gives, standing for the slot's own region
-                        // (ConstructionRegion), which no bound reaches (ruling 8.2), so nothing remains beside the value. Temporary (PLAN G2267):
-                        // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Candidateless decide.
+                        // (DeclaringSlotRegion), which no bound reaches (ruling 8.2), so nothing remains beside the value. Temporary (PLAN G2267):
+                        // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Giving decide.
                         if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && !Written(i) &&
                             (value ? longer : this.SubstituteStoredOrigin(longer, owner.Declaration, bounds)) is var bound &&
-                            ((this.Candidateless(bounds[i], this.formingBody) && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, condition)))
+                            ((this.Giving(bounds[i], this.formingBody, null) is null && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, default(CallableInstance), cases)))
                         {
-                            bounds[i] = this.CandidateMeet(bounds[i], bound, call);
+                            bounds[i] = this.CandidateMeet(bounds[i], bound);
                         }
                     }
                 }
@@ -804,7 +824,7 @@ public sealed partial class Binding
                     origins[i] = equal ? BoundOrigin.Static : bounds[i];
                     if (clause is not null)
                     {
-                        this.WrittenRegion(this.CallRegion(call, owner.Schema.Origins[i].Origin)).StaticClause = clause; // Its fits relate it.
+                        this.WrittenRegion(this.DeclaringSlotRegion(call, i)).StaticClause = clause; // Its fits relate it.
                     }
                 }
             }
@@ -889,7 +909,7 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            if (node is FunctionKoto closure && BoundClosure.Of(closure) is { } plan)
+            if (node is FunctionKoto closure && ClosureDef.Of(closure) is { } plan)
             {
                 binding.JudgeHelperCapture(closure, plan, this.helper);
             }

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Kimi;
@@ -99,7 +100,8 @@ internal sealed record MutationCase(string Name, int Program, string Before, str
 /// example without runtime items (SPEC 22.4).</param>
 /// <param name="Variants">The block as written, and with one commented line uncommented.</param>
 /// <param name="Indent">The spaces before each line of the block, for a body fragment whose enclosing header ends the prelude.</param>
-/// <param name="Omitted">The commented error lines without a variant, by their text after <c>// </c>, each with the reason.</param>
+/// <param name="Omitted">The commented error lines without a variant, and the verdicts whose record stands at another line, by their text after
+/// <c>// </c>, each with the reason.</param>
 internal sealed record SpecCase(string Name, string Section, string Anchor, string Family, string Prelude, SpecVariant[] Variants, int Indent = 0, Dictionary<string, string>? Omitted = null);
 
 /// <summary>One variant of a SPEC example and the Error records the SPEC gives it, written from SPEC and DIAGNOSTICS independently of the
@@ -255,22 +257,16 @@ internal static class DiagnosticCorpus
     /// <returns>The check's output.</returns>
     internal static CheckOutput Check(string source, string outputKind, string settings)
     {
-        var folder = Path.Combine(Path.GetTempPath(), "kimi-check-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
-        try
+        // Nothing is written: the program exists only in the check's inputs, and the path names no file.
+        var project = Path.Combine(Path.GetTempPath(), "kimi-check", "Program.kimiproj");
+        var utf8 = new UTF8Encoding(false, true); // Text that has no encoding throws, as it does where a file is written.
+        var inputs = new MemoryInputSource(new(SourceIdentity.PathComparer)
         {
-            var project = Path.Combine(folder, "Program.kimiproj");
-            File.WriteAllText(project, $"OutputKind=\"{outputKind}\" Targets={{\"{TargetProfile.Windows.Target}\"}}\n{settings}");
-            File.WriteAllText(Path.Combine(folder, "Program.kimi"), source);
-            Assert.True(
-                Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures),
-                string.Join(", ", failures));
-            return CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Product, false, CheckInputSource.Disk, TestContext.Current.CancellationToken);
-        }
-        finally
-        {
-            Directory.Delete(folder, true);
-        }
+            [project] = utf8.GetBytes($"OutputKind=\"{outputKind}\" Targets={{\"{TargetProfile.Windows.Target}\"}}\n{settings}"),
+            [Path.ChangeExtension(project, ".kimi")] = utf8.GetBytes(source),
+        });
+        Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, project, inputs, out var loaded, out var failures), string.Join(", ", failures));
+        return CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Product, false, inputs, TestContext.Current.CancellationToken);
     }
 
     /// <summary>Gets a path in the repository.</summary>

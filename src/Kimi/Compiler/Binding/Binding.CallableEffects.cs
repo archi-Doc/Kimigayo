@@ -208,10 +208,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            var substituted = this.SubstituteConstraint(fact, substitution);
-
-            // SPEC 8.6.4: a selected requirement call's clause reads the Contract's parameters at its reference, as AvailableEffectBounds does.
-            substituted = this.ContractConstraint(substituted, scope, null, reference: call?.RequirementContract);
+            // SPEC 8.6.4: a selected requirement call's reference is its declaring Type, which the substitution holds.
+            var substituted = this.ContractConstraint(this.SubstituteConstraint(fact, substitution), scope, null);
             var subject = substituted.Subject!;
             var receiver = CallableReceiver(substituted.Mask);
             var at = use;
@@ -245,7 +243,7 @@ public sealed partial class Binding
             // every proof, so a negative answer over cut rows is refused at its use; the read decides no obligation (A4's, after the pass).
             var frame = this.BeginSite(at);
             this.CallableUseAnswer(found);
-            this.ResumeConsultation(frame);
+            this.EndSite(frame);
         }
     }
 

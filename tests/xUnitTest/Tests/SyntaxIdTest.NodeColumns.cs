@@ -164,12 +164,12 @@ public partial class SyntaxIdTest
     [InlineData("RangeCalls", "milestone:Milestone23")]
     [InlineData("ResolvedKeys", "milestone:Milestone27")]
     [InlineData("MatchPlans", "milestone:Milestone10")]
-    [InlineData("Refusals", "contract Inner\ncontract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nfunc pick<X>(x: ref/X) -> () => ()\nfunc pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\npublic func main() => ()\n")]
+    [InlineData("Refusals", "contract Inner\ncontract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nfunc pick<X>(x: ref/X) -> () => ()\nfunc pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\npublic func main() => ()\n")]
     [InlineData("GatheredGroups", "alias A\nalias B\ngroup A\n    public func pick(value: bool) -> i32 => 1\ngroup B\n    public func pick(value: i32) -> i32 => value\nlet n = pick(7)\n")]
     public void AKeptFamilyAlternatesItsArenasAcrossEdits(string family, string? program)
     {
         var c = MinimalEmissionTest.Analyze(program is null ? Source
-            : program.StartsWith("milestone:", StringComparison.Ordinal) ? Repository.ReadText("tests", "milestones", program["milestone:".Length..] + ".kimi") : program);
+            : program.StartsWith("milestone:", StringComparison.Ordinal) ? Repository.ReadText("tests", "milestones", program["milestone:".Length..] + ".kimi") : ContractChain.Expand(program));
         var field = typeof(NodeColumns).GetField(family, Members)!;
         var rows = Column().GetType().GetMethod("Enumerate", Members)!.Invoke(Column(), null)!;
         Assert.True((bool)rows.GetType().GetMethod("MoveNext")!.Invoke(rows, null)!, $"{family} holds no row of the program.");
@@ -183,8 +183,11 @@ public partial class SyntaxIdTest
         }
 
         Assert.Same(before, Read<Array>(Column(), "arena"));
-        Assert.Same(row, Column().GetType().GetMethod("Get", Members)!.Invoke(Column(), [node.SyntaxId]));
+        var kept = Column().GetType().GetMethod("Get", Members)!.Invoke(Column(), [node.SyntaxId]);
+        Assert.Equal(row, kept);
+        Assert.Same(Kept(row), Kept(kept));
 
+        static object? Kept(object? row) => row is ITuple known ? known[0] : row; // KnownBases' row holds its Type beside its state.
         object Column() => field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families)!;
     }
 
@@ -206,13 +209,14 @@ public partial class SyntaxIdTest
     // result checks' of a while loop's condition, the publisher's and the lint walk's of an `if`'s
     // result; the guess rule's is written only after a Bind, by the lint report and MIR:
     // CurrentControlFlowTest.AGuessQueryAskedAgainAnswersTheSameNodes; D-932's
-    // ReachedThroughBorrow, a member read below an owned Array's element; B5a's EarlyReads, j4's reads of a projected base not ready;
+    // ReachedThroughBorrow, a member read below an owned Array's element;
     // B2b-2's ResolvedSlices, a slice selected by a range value; R7-N5 E's Prerequisites (R7-E5's rest row), the read rests of
     // `s == missing`, which read the missed Name; PrerequisiteVisits, the walk of a
     // clause whose subject failed, which IsDerived takes in the Bind; DuplicateDeclarations, a repeated `let`; B1b-1's ResolvingTypes,
     // a written Type's BindType, whose rows are reset as it returns, so the column holds carved pages, not rows; SynthesizedCalls,
     // Milestone23's range calls; R7-O2 O2-F's DeferredDefaults, a Closure header's result default over an omitted list's own capture,
-    // judged at Final; R7-E3 E3e's JudgedOccurrences, a parameter's written `Box<i32>` judged once in each pass; P11d-3a's
+    // a `var` local, judged at Final (a `let` local's region is its value there, SPEC 15.6.5; PLAN G2514); R7-E3 E3e's
+    // JudgedOccurrences, a parameter's written `Box<i32>` judged once in each pass; P11d-3a's
     // PropertyUpdateInputs, a custom set's update; G2342's EvidenceVariables, a call whose argument's known signature quantifies an Origin).
     // Checked after each edit (N5-5's review C1):
     // a kept family's two arenas alternate, so after an even number of edits a kept column's arena is again its first.
@@ -253,11 +257,10 @@ public partial class SyntaxIdTest
     [InlineData("ResultCompletions", "func f(n: i32) -> i32\n    var s = 0\n    while s < n => s = s + 1\n    return s\n")]
     [InlineData("PublishedCompletions", "func f(b: bool) -> i32\n    let x = if b => 1 else => 2\n    return x\n")]
     [InlineData("LintCompletions", "func f(b: bool) -> i32\n    let x = if b => 1 else => 2\n    return x\n")]
-    [InlineData("EarlyReads", BaseInputFormationBindingTest.J4)]
     [InlineData("ResolvedSlices", "let values: [4 of i32] = [1, 2, 3, 4]\nlet inner = 1..^1\nlet part = values[inner]\n")]
     [InlineData("ResolvingTypes", "let x: i32 = 1\n")]
     [InlineData("SynthesizedCalls", "milestone:Milestone23")]
-    [InlineData("DeferredDefaults", "struct Box {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\npublic func main() => ()\nfunc f(p: ref/i32 during static) -> i32\n    let r = p\n    let c = func (k: Option<ref/i32 during r>) -> Box => Box.init(r)\n    return 0\n")]
+    [InlineData("DeferredDefaults", "struct Box {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\npublic func main() => ()\nfunc f(p: ref/i32 during static) -> i32\n    var r = p\n    let c = func (k: Option<ref/i32 during r>) -> Box => Box.init(r)\n    return 0\n")]
     [InlineData("PropertyUpdateInputs", "struct HY<S>\n    public var x: S\n        set(value: S) -> ()\n            storage = value@move\n    public init(x: S) => self.x = x@move\npublic func main()\n    var h = HY<i32>.init(x: 3)\n    h.x += 4\n")]
     [InlineData("EvidenceVariables", "func idf(n: ref/i32) -> ref/i32 => n\nfunc via<T>(g: (T) -> T, x: T) -> T => g(x@move)\nfunc use(k: ref/i32) -> i32\n    let z = via(idf, k)\n    return z@follow\n")]
     public void AStampedFamilyKeepsItsArenaAcrossEdits(string family, string program, DiagnosticCode? reported = null)

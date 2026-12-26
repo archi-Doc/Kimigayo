@@ -167,9 +167,10 @@ internal readonly record struct MirCallee(MirCalleeKind Kind, BindingSymbol? Sym
 /// <see cref="Place"/> a Call's destination or the dropped Place, <see cref="CheckTarget"/> the block only the checks reach
 /// (-1: none), and <see cref="Places"/> whether a Call is a construction's insertion, not a call of the program: each operand a Move of
 /// a whole temp it transfers into the construction, the first the construction's exclusive borrow, formed in the Call's block
-/// (<see cref="MirBody.Construction"/>; a Dictionary literal entry's placeEntry; PLAN G442). <see cref="Offset"/> is a Drop's location
-/// in its source's document where that is a written declaration's start, not its syntax's (a parameter destroyed at its function's
-/// exit, SPEC 22.5.1), else -1. A new block's terminator is a Goto without a target until it is terminated.</summary>
+/// (<see cref="MirBody.Construction"/>; a Dictionary literal entry's placeEntry; PLAN G442), and its one input
+/// (<see cref="MirUses.Inputs"/>). <see cref="Offset"/> is a Drop's location in its source's document where that is a written
+/// declaration's start, not its syntax's (a parameter destroyed at its function's exit, SPEC 22.5.1), else -1. A new block's terminator
+/// is a Goto without a target until it is terminated.</summary>
 internal readonly record struct MirTerminator(
     MirTerminatorKind Kind,
     SourceInfo Source,
@@ -248,9 +249,19 @@ internal readonly record struct MirProjection(int Prefix, MirProjectionKind Kind
 
 internal readonly record struct MirSwitchCase(long Value, int Target);
 
-/// <summary>A static the body's Places root at: its symbol and Type (none where Binding failed it, as a <see cref="MirLocal"/>'s), whether
-/// it is mutable and whether its value holds a raw pointer, an rc handle or a Weak of one at any depth (SPEC 8.11.2).</summary>
-internal readonly record struct MirStatic(BindingSymbol Symbol, BoundType? Type, bool Mutable, bool RawHolding);
+/// <summary>A static the body's Places root at: its slot (<see cref="TyCtxt.StaticSlot"/>), which its storage and its initialization are keyed
+/// by, its Type in the occurrence a name selects the slot in, with that occurrence's Origins, so one slot has an entry per Type (none where
+/// Binding failed it, as a <see cref="MirLocal"/>'s) and whether it is mutable. Whether its Type is Transferable is
+/// <see cref="TyCtxt.Transferable"/>'s answer, never kept here.</summary>
+internal readonly record struct MirStatic(Subst Slot, BoundType? Type, bool Mutable)
+{
+    /// <summary>Gets the static.</summary>
+    internal BindingSymbol Symbol => this.Slot.Target;
+
+    /// <summary>Gets the index of the body's first entry of the same static, which <see cref="MirBody.Static"/> sets: every slot of one static
+    /// is one root of Loans and effects (SPEC 15.6.2, 15.6.4; <see cref="MirBody.FieldRoot"/>).</summary>
+    internal int Field { get; init; }
+}
 
 /// <summary>The site of an Opaque value: the syntax it replaces and the uses of that syntax, <see cref="Count"/> Places of
 /// <see cref="MirBody.OpaqueUses"/> from <see cref="Start"/> (plan 5.4), each undecided (DECISIONS Z17): reported with the Opaque row's

@@ -7,8 +7,8 @@
 // a run stops before a body it does not hold, Round below), as code generation reads them; every A2 entry it reads is the
 // version's, since its runs follow the version's library step and MirProgram cleared the program store where the version started
 // (PLAN G951 U2-K-b, F18); the root range (Source.Module below it,
-// not a mode), every body of it built before the version's first run (the collector's range within the builder's); TyCtxt (Instantiates, Erase,
-// Answered, Apply, BindingComplete, Implementation, Witness, Comparison, OwnRequirement, Published, Bodyless, Signature,
+// not a mode), every body of it built before the version's first run (the collector's range within the builder's); TyCtxt (Instantiates, Settled,
+// Key, Apply, InstanceLength, BindingComplete, Implementation, Witness, Comparison, OwnRequirement, Published, Bodyless, Signature,
 // SubstOfClosure, SubstOfItem, Synthesized, Applies, Imports, SignatureSite); MirCases (Views, an item's view for a PairLayer's case,
 // an Adapt's AdaptSource and Operation); MirUses; MirTypes.MayNeedDrop; DropGlue.Destroyed, Level and Parts; AdtDef.FindField; VTableDef;
 // MirProgram.StaticInit; the Target and Need columns of the intrinsic rows; LayoutNeeds; the capability table; the
@@ -56,7 +56,7 @@
 // run causes Binding to form answers a refusal past IMPL A.4's height to the formation owning it, of three: a substitution at a site, an
 // instance's stored Types, and a requirement's witness resolution (TyCtxt.Witness: the Contract instance, the conformances it forms and
 // the selected conformance's premises, SPEC 8.6.1, 8.8.2, its target's Cause). Every row reads a Type of an instance at its site, a local of a new key's body and a call's composed
-// substitution through TyCtxt's formation query (TyCtxt.Answered), and a witness target where it calls Witness, whose cause the collector
+// substitution through TyCtxt's formation query (TyCtxt.Settled), and a witness target where it calls Witness, whose cause the collector
 // reads once, at its requesting site (Formed): Formed makes it; HeightLimit is TypeHeightLimit_Kd (Resource, IMPL 21.3.2) at the site (a local's at the local, the Type it writes
 // forming it), once per requesting declaration and forming site at its least use, as a Layout limit is (DECISIONS R5-M171); Incomplete is
 // a broken contract at the site (Report). An instance's stored Types past the height are its own cause (AdtDef.InstanceStorage.HeightLimit),
@@ -66,10 +66,11 @@
 // reads TyCtxt.Apply, the same substitution outside a formation, for code generation and a Type whose cause its site already read (Rest's
 // operand and environment, Agrees' signature under a witness's substitution whose Self the call's composition made, Bodyless's intrinsic
 // row's Type argument, a part of the Item Type its site made).
-// Admission (K 4.6, X19): a new key is admitted once; its representative is the first composed substitution or Type, erased only into the
-// key (KD3). A request of a definition generic in its context whose substitution does not carry the instance it instantiates in
-// (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153: a Closure no instance closed, in its own identity: a
-// generic container's group static, R5-M157, BU-60), OCC-X's refused witness and a requirement call's or requirement Item's witness without
+// Admission (K 4.6, X19): a new key is admitted once; its representative is its settled substitution, or the first Type that requests it.
+// What a body writes, a Type (TypeOf, In) or a callee's substitution (Edge), is held settled (TyCtxt.Settled; DECISIONS R7-M659), so one
+// value has one key however its Type was spelled and no Origin selects anything after Binding; a Type of an instance that still holds an
+// abstract part, a projection without an Item included, is open (Open). A request of a definition generic in its context carries the
+// instance it instantiates in (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153). OCC-X's refused witness and a requirement call's or requirement Item's witness without
 // a MIR body (Called) are the capability table's gaps (an access of a static of a generic container's group is none: its declaration is,
 // X33 (a), R5-M82); growth (DECISIONS R5-M170):
 // a 17th generation of an identity (a body's definition, a DropGlue's declaration) on an admission chain, its height grown
@@ -77,7 +78,7 @@
 // 128 is its erased Type's limit, recorded as a Layout limit is (DECISIONS R5-M171); a
 // representative that is open or leaves its body open, and a requirement call of a closed Self without a witness, are broken contracts.
 // A refused edge is dropped and collection continues.
-// Round (PLAN G951, G337 U2; DECISIONS R9-Bx): a version's runs replay its FIFO once. Its first run starts the set: it clears the set and
+// Round (PLAN G951, G337 U2; DECISIONS R9-M14): a version's runs replay its FIFO once. Its first run starts the set: it clears the set and
 // the admission state (counts, refused, glueKeys, declaring), opens the version's round in the report (MirReport.Begin with
 // MirRecordClass.Collection, the one commit A4's rounds share; a record made outside it is added at once), judges A3b in the root loop,
 // adds the roots and lays out the imports. Every run then templates the bodies built since the version's last walk (all of them at its
@@ -91,7 +92,7 @@
 // Templated sum the runs of the version of the latest run. Every run of a version takes its first run's root range (another is a broken
 // contract). A run that throws leaves nothing to resume: the version's next run drops the round it left open and starts the version
 // again, never resuming over a partially replayed item. A body a lookup built and the collector then refused (no item's) may end
-// unstepped, so the bodies unstepped at the end are neither the eager build's nor a rerun's (R9-Bx: MirProgram.Keeps and hover read it).
+// unstepped, so the bodies unstepped at the end are neither the eager build's nor a rerun's (R9-M14: MirProgram.Keeps and hover read it).
 // Records (DECISIONS R5-M151): every record goes through one path (Report). A broken contract is InternalInvariant_Kd where Binding is
 // complete; in an incomplete compilation a fact the collector reads may be undecided because it rests on a part Binding rejected, which the
 // collector cannot name, so the record is that error's dependent and is dropped (SPEC 23.1.2); the edge is refused all the same.
@@ -110,7 +111,7 @@
 // the library store grows once per body that joins the list, bounded by the library's range, once per library segment (PLAN G951 U2-K).
 // Must not: read syntax, HIR or plans; depend on the MIR analyses' problems (it reads A2's table only: DropTargets, Holds for its stops
 // and LibraryHolds for a body's template store) or edit their driver; decide acceptance or publish its records (Compilation does); prove
-// anything on an erased value; add an IntrinsicId or BindingFailure (PD21); make a limit use outside its round (MirReport.Limit); replay
+// on an erased value what Origins decide; add an IntrinsicId or BindingRequirement (PD21); make a limit use outside its round (MirReport.Limit); replay
 // a body A2's table does not hold.
 
 using Kimi.Compiler.Mir;
@@ -206,25 +207,28 @@ internal sealed partial class InstanceCollector
     }
 
     /// <summary>Gets a Type of an item's body in the item's instance (S2-S4 X2), the one instance rule of the collector's edges and layout
-    /// obligations and of code generation (R5 C0b1): the Type itself for a closed item, else its instance under the representative, the
-    /// substitution alone (TyCtxt.Apply; a site reads its cause, In); none for none.</summary>
+    /// obligations and of code generation (R5 C0b1): the Type settled (TyCtxt.Settled; DECISIONS R7-M659), for a closed item, else that
+    /// Type's instance under the representative, settled, the substitution alone (TyCtxt.Apply; a site reads its cause, In); none for
+    /// none.</summary>
     /// <param name="item">The item.</param>
     /// <param name="type">A Type of its body; none for a local of no Type (a slot Binding failed, PLAN G1073), which a body of a rejected
     /// program alone has, so code generation, which runs on an accepted one, never meets it.</param>
     /// <returns>The Type in the instance, or null where the substitution does not form it or it has no Type.</returns>
     internal BoundType? TypeOf(int item, BoundType? type)
-        => type is not null && this.Set.Items[item].Representative is { } representative ? this.types.Apply(type, representative).Type : type;
+        => type is null ? null : this.Set.Items[item].Representative is not { } representative ? this.types.Settled(type)
+            : this.types.Apply(this.types.Settled(type), representative).Type is { } formed ? this.types.Settled(formed) : null;
 
     /// <summary>Gets a length of an item's body in the item's instance (SPEC 4.4.1: a Length constant's value), TypeOf's rule for a length:
-    /// the length itself for a closed item, else its instance under the representative (TyCtxt.InstanceLength).</summary>
+    /// the length settled for a closed item, else its instance under the representative (TyCtxt.InstanceLength), settled.</summary>
     /// <param name="item">The item.</param>
     /// <param name="length">A length of its body.</param>
     /// <returns>The length in the instance, or null where the representative does not complete it.</returns>
     internal BoundLength? LengthOf(int item, BoundLength length)
-        => this.Set.Items[item].Representative is { } representative ? this.types.InstanceLength(length, representative) : length;
+        => this.Set.Items[item].Representative is not { } representative ? this.types.Settled(length)
+            : this.types.InstanceLength(this.types.Settled(length), representative) is { } formed ? this.types.Settled(formed) : null;
 
     /// <summary>Gets whether a substitution a site requests formed its instance, the collector's one reading of a cause (TyCtxt.Formation;
-    /// R7-T1; DECISIONS R5-M151, R5-M171), the cause of TyCtxt's answer-frame query (TyCtxt.Answered): Formed makes the instance;
+    /// R7-T1; DECISIONS R5-M151, R5-M171), the cause of TyCtxt's answer-frame query (TyCtxt.Settled): Formed makes the instance;
     /// HeightLimit (a Type past IMPL A.4's height, IMPL 21.3.2's Resource) is TypeHeightLimit_Kd at the site, a use of its forming site over
     /// a limit in the requesting item's declaration (MirReport.Limit), recorded once at its least use at the version's last run's end; Incomplete is a broken
     /// contract at the site (Report). The request is refused but for Formed.</summary>
@@ -316,18 +320,18 @@ internal sealed partial class InstanceCollector
         this.LayOutImports();
     }
 
-    // A Type of an item's body in the item's instance read at a site (TyCtxt.Answered, its cause read there, Formed): the Type itself for a
-    // closed item; null where it does not form. SPEC 23.1.2 (rule W, PLAN G1073): a local of no Type (a slot Binding failed, MirLocal) has
+    // A Type of an item's body in the item's instance read at a site (TyCtxt.Settled, its cause read there, Formed), as TypeOf gives it;
+    // null where it does not form. SPEC 23.1.2 (rule W, PLAN G1073): a local of no Type (a slot Binding failed, MirLocal) has
     // no instance and no obligation: none, never substituted; BuildMir collects every validated body at check (SPEC 8.15.3), a rejected
     // program's included.
     private BoundType? In(int item, SourceRef subject, BoundType? type)
     {
-        if (type is null || this.Set.Items[item].Representative is not { } representative)
+        if (type is null)
         {
-            return type;
+            return null;
         }
 
-        var (instance, cause) = this.types.Answered(type, representative);
+        var (instance, cause) = this.types.Settled(type, this.Set.Items[item].Representative);
         return this.Formed(cause, item, subject, subject) ? instance : null;
     }
 

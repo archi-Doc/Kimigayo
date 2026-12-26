@@ -88,7 +88,8 @@ internal sealed class MirCases(TyCtxt types)
     internal static ConversionBinding Operation(TyCtxt types, BoundType source, BoundType target, in MirRvalue adapt)
         => types.Adaptation(source, target, (adapt.Op & MirRvalue.AdaptShorthand) != 0);
 
-    /// <summary>Selects a view of a body: for each binder, the admitted Semantics its digit of <paramref name="index"/> picks.</summary>
+    /// <summary>Selects a view of a body: for each binder, the admitted Semantics its digit of <paramref name="index"/> picks, over its target as the
+    /// body's premises make it (<see cref="PairCase"/>), so the view's case Types and the Types of the body's Places are one Type.</summary>
     /// <param name="body">A validated body (<see cref="Count"/>).</param>
     /// <param name="index">The view, below <see cref="Count"/>.</param>
     /// <returns>The view: the case of each binder, by the binder's index.</returns>
@@ -101,7 +102,18 @@ internal sealed class MirCases(TyCtxt types)
         }
 
         (this.Body, this.width) = (body, binders.Count);
-        PairBinder.Case(binders, index, this.view.AsSpan(0, binders.Count)); // A validated body's every binder is resolved (Count).
+        var cases = this.view.AsSpan(0, binders.Count);
+        PairBinder.Case(binders, index, cases); // A validated body's every binder is resolved (Count).
+        foreach (ref var at in cases)
+        {
+            at = at with { Stored = MirTypes.Premised(types, body, at.Target.Type) };
+        }
+
+        foreach (ref var at in cases)
+        {
+            at = at with { Stored = types.CaseType(at.Stored!, cases) }; // `T is t/U`: its own layer in its binder's case, so a list of cases says all that it reads.
+        }
+
         return this.View;
     }
 
@@ -110,10 +122,10 @@ internal sealed class MirCases(TyCtxt types)
     internal void Deselect() => this.width = 0;
 
     /// <summary>Gets the binders the selected view makes borrows, in the body's binder order (<see cref="PairBinder.Borrows"/>, the one
-    /// decoder; a validated body's every binder is resolved): a row whose Condition (Binding's, in the one numbering, PairBinder.Bit) is present in them
+    /// decoder; a validated body's every binder is resolved): a row whose cases (Binding's, in the one numbering, PairBinder.Bit) have the view's
     /// is checked in the view (SPEC 15.6.5).</summary>
-    /// <returns>The view's borrow binders.</returns>
-    internal BorrowPattern Borrows() => PairBinder.Borrows(this.Body.Binders, this.View);
+    /// <returns>The view's borrow binders, and those that it makes neither a borrow nor <c>owner</c> (RegionCases.Absent).</returns>
+    internal BorrowPattern Borrows() => PairBinder.Borrows(this.Body.Binders, this.View) is var (borrows, others) ? borrows | others : default;
 
     /// <summary>Gets the views of a callee body that a call with a substitution selects under the selected view (SPEC 8.15): for each
     /// binder of the callee, the case of its whole Type in the substitution, the Semantics of that Type's case Type, or every
@@ -156,12 +168,19 @@ internal sealed class MirCases(TyCtxt types)
     /// <returns>The case Type.</returns>
     internal BoundType Type(BoundType type) => types.CaseType(type, this.View);
 
+    /// <summary>Gets whether a position of a case Type is there under the selected view: a Struct's or Enum's pair slot keeps its layer in every
+    /// case (<see cref="TyCtxt.CaseType"/>), whose own Origin only a borrow case has (SPEC 8.1.2, 8.15.2).</summary>
+    /// <param name="position">A position of a Type of the selected body.</param>
+    /// <returns>Whether the view has it; every case of a binder the view does not give one.</returns>
+    internal bool Has(in OriginPlace position)
+        => position.Pair is not { } pair || PairCase.Of(this.View, pair) is not { } at || Binding.IsBorrow(at.Semantics);
+
     /// <summary>Gets the case Type (<see cref="Type"/>) of a Type that may be unknown: none for none, a local or static of no Type (a slot
     /// Binding failed, <see cref="MirLocal"/>; PLAN G1073) and a temp of no Type derived from one, accessed only as MirValidator's Bounded
     /// admits. The case readers of each such access take it (rule W: a Type of no Type holds, points and encloses nothing): of every local,
     /// the holder test, the walk's guard and the raw-holding test of a body's inputs; of a whole write, a store's receiving part and the
-    /// pointer test of its destination; of the delivery into <c>_0</c> or into a temp of no Type (a result in transit, PLAN G2012) and of a
-    /// read by an rvalue that takes its Type from its operands, the enclosed-layer test of a read operand, the pointer test of a read input
+    /// pointer test of its destination; of the delivery into <c>_0</c> or into a temp or a Field of no Type (a result in transit, PLAN G2012,
+    /// G2915) and of a read by an rvalue that takes its Type from its operands, the enclosed-layer test of a read operand, the pointer test of a read input
     /// and the whole-value test of a Use (A5's Whole, the write slots), and of that rvalue's first operand the raw-displacement test (A5's Keeps). No case reader reads a storage's beginning or end,
     /// an EndBorrow, the Return's Move of <c>_0</c> or an Opaque site's root.</summary>
     /// <param name="type">The Type, or none.</param>

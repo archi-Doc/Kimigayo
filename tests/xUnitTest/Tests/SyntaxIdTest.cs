@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -15,6 +16,11 @@ public partial class SyntaxIdTest
         "struct Point\n    public var x: i32 = 1\n    public let y: i32 = 2\n" +
         "func source() -> i32? => .Some(1)\nfunc run() -> bool?\n    let n = try source()\n    return .Some(n == 1)\n" +
         "let p = Point.init()\nConsole.writeLine(\"\\(p.x) \\(p.y)\")\n_ = run()\n";
+
+    // A computed Property, each use of which calls an accessor through nodes outside the tree.
+    private const string Meter =
+        "struct Meter\n    public var n: i32 = 1\n    public init() => ()\n    public computed doubled: i32\n" +
+        "        get(self: ref/Self) -> i32 => self.n + self.n\n";
 
     [Fact]
     public void ReachableNodesAreNumberedDenselyInPreOrderAndDeterministically()
@@ -176,6 +182,46 @@ public partial class SyntaxIdTest
         Assert.All(nodes, x => Assert.Equal((default(BindingState), true), (HirTables.State(x), HirTables.PlanOf(x).Equals(default(PlanRow)))));
     }
 
+    // A numbering leaves room beside the tree for an eighth as many nodes, so the few that a Bind gives an id outside the tree (here a
+    // Property's accessor call) grow no column: each keeps the length the numbering gave it.
+    [Fact]
+    public void ANumberingLeavesRoomForAnEighthOfItsNodesOutsideTheTree()
+    {
+        var c = CompilationTestHelper.Parse(
+            Meter + "func read(m: ref/Meter) -> i32 => m.doubled\n" +
+            "func sum(a: i32, b: i32, c: i32) -> i32\n    let x = a + b\n    let y = b + c\n    let z = a + c\n    return x + y + z\n",
+            "Hello.kimi");
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        var table = c.Kotonoha.Syntax;
+        var room = table.ParsedCount >> 3;
+        Assert.InRange(table.Count - table.ParsedCount, 1, room);
+        Assert.Equal(table.ParsedCount + room + 1, table.Capacity);
+        Assert.Equal(table.Capacity, HirTables.In(table).States.Length);
+    }
+
+    // Nodes beyond that room grow the table and its columns by a quarter of the ids, here twice in one pass (each `m.doubled += 1`
+    // makes several); every id still names its node, and a warm rebind takes no id and allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void ABindThatOutgrowsItsRoomTwiceKeepsEveryId()
+    {
+        var c = CompilationTestHelper.Parse(
+            Meter + "        set(self: uniq/Self, value: i32) -> () => self.n = value\nfunc run()\n    var m = Meter.init()\n" +
+            string.Concat(Enumerable.Repeat("    m.doubled += 1\n", 24)),
+            "Hello.kimi");
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        var table = c.Kotonoha.Syntax;
+        var first = table.ParsedCount + (table.ParsedCount >> 3) + 1;
+        var second = first + (first >> 2);
+        Assert.InRange(table.Count, second, second + (second >> 2) - 1);
+        Assert.Equal(second + (second >> 2), table.Capacity);
+        Assert.Equal(table.Capacity, HirTables.In(table).States.Length);
+        AssertConsistent(table);
+        var count = table.Count;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+        Assert.Equal(count, table.Count);
+    }
+
     // Review B1 (R7-Y4 s2; F's Y4-3): a module's HIR store lives exactly as long as its SyntaxTable, and so do the table's ids: a
     // deserialized module starts an empty table and store, a node kept across it (as a configured alias is) loses its old id and
     // takes one in the new table with the default row, and the module binds as a fresh compilation of the same source.
@@ -248,7 +294,7 @@ public partial class SyntaxIdTest
         }
     }
 
-    private static (BindingState State, BindingFailure Failure, object? Meaning, BindingSymbol? Symbol, BoundType? Erased, PlanRow Plan) Facts(Koto node)
+    private static (BindingState State, BindingRequirement Failure, object? Meaning, BindingSymbol? Symbol, BoundType? Erased, PlanRow Plan) Facts(Koto node)
         => (node.StateOf(), node.FailureOf(), (object?)node.TypeOf() ?? node.OriginOf(), node.SymbolOf(), node.ErasedTypeOf(), HirTables.PlanOf(node));
 
     private static string[] Shape(SyntaxTable table)

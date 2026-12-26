@@ -12,7 +12,9 @@ public class NormalizedConstraintProofBindingTest
 
     private const string Takes = "group G\n    func take<T>()\n        T is Copy\n        ()\n";
 
-    private const string Trees = "contract Tree\n    associate Child is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\n" +
+    private const string CopyTrees = "contract Tree[9]\n    associate Child is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\n";
+
+    private const string Trees = CopyTrees +
         "contract K\n    associate X\n    Self.(K).X is i32\n";
 
     // R7-C2e2-1's valid twins: `Moved`, a projection's body use, whose fill writes its scope's premises between requests (the view's
@@ -47,7 +49,7 @@ public class NormalizedConstraintProofBindingTest
             var results = string.Join(", ", range.Select(static i => $"T{i}, T{i}"));
             var premises = string.Concat(range.Select(static i => $"    T{i} is CopyTree\n"));
             var copies = string.Join(", ", range.Select(static i => $"v{i}, v{i}"));
-            var c = MinimalEmissionTest.Analyze(Trees + $"func f<{parameters}>({values}) -> ({results})\n{premises}    return ({copies})\n" +
+            var c = MinimalEmissionTest.Analyze(ContractChain.Expand(Trees) + $"func f<{parameters}>({values}) -> ({results})\n{premises}    return ({copies})\n" +
                 "public func main() -> ()\n    return\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.ClosureIndexWork;
@@ -65,14 +67,14 @@ public class NormalizedConstraintProofBindingTest
     public void AViewsIndexIsTheViewsAtItsSerialAndCompletion(string function, string records)
     {
         var twin = records == "clean" ? function : function.Replace("T is CopyTree", "T is Tree", StringComparison.Ordinal);
-        Assert.Equal(records, DiagnosticCorpus.RecordProfile(Trees + twin + "public func main() => ()\n") == "clean" ? "clean" : "invalid");
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(ContractChain.Expand(Trees + twin + "public func main() => ()\n")) == "clean" ? "clean" : "invalid");
     }
 
     // DECISIONS R7-C2e2-1: the pairs the entries index for Moved (the fill moves its view: the entry is formed again at the new serial)
     // and Derived (an identity view with the derived identity fact of `T is K`: K's state is Proven, so the fact's availability is
     // Complete (W6, R7-C2e2 e2-3a), the table Final and the entry Kept; 1,416 while W6 kept every derived fact Provisional and each
     // request formed the entry again), less the library's: exact, over the publications that form the entries again. Every row counts.
-    // PLAN G949 S1-1c (dev: the certificate rounds judge the environments again only after a failure) leaves this count: the entry is
+    // PLAN G949 S1-1c (the environments are judged again only after a failure) leaves this count: the entry is
     // formed once and Kept (dev's count, W6 Provisional: 1,416 before S1-1c, 912 after it).
     // R7-C3 (C7, design §13.1): one outermost request per proof and the readings under the class key: 220 -> 172 (1,416 -> 736 before
     // e2-3a's W6 kept the entry).
@@ -88,9 +90,17 @@ public class NormalizedConstraintProofBindingTest
     // chains in T(G), and a later request at such a link reads the filed closure (identityRoots) instead of closing it again, so the
     // entries that closure's rounds formed are not formed. Only a view with a projection identity premise falls (Derived's
     // `T.(K).X is i32`, supplied by `T is K`): 358 -> 350 (inferred from which rows move, not traced pair by pair).
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
+    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
+    // publication / between it and ValidateConformances' / after; dev -> head): 298 + 33 + 19 -> 0 + 76 + 19: 350 -> 95. The
+    // document-local cut (E27-BOUND (P)) forgets the headers' filings before SettlePremiseFailures, so Check forms no reading keyed by a
+    // closure the final publication forgets (after it: 33 without the cut, 19 with it; artifacts/units/g2588/land/phases-*.txt).
+    // PLAN G2978 (SPEC 8.3.3): Trees' Contracts are finite chains, so the numbers above are history: 44, measured alike with this text on
+    // the compiler before G2978 and after it.
     [Fact]
     public void AViewsIndexIsFormedAtEachSerialUntilComplete()
-        => Assert.Equal(350, ClosureWork(Trees + Moved + Derived) - ClosureWork(Trees));
+        => Assert.Equal(44, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
 
     // R7-C2e2 e2-3a's coverage rows (`coverage-e23.md`): a published read's Completion (W8), W6 the meet of every source read, the
     // walk's Completion admitting its rows, every kept table for one publication. Each program's records, exact (equal under dev's
@@ -108,21 +118,21 @@ public class NormalizedConstraintProofBindingTest
     // record selected by the valid facts, DECISIONS Q13.
     [Theory]
     [InlineData("dv1", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    return v\n", "clean")]
-    [InlineData("dv1n", "public contract Origin\npublic struct Source\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    return v\n", "1*InvalidConstraint_Kd 1*TypeMismatch_Kd 2*UnprovenConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290): dev's record back: f's premise `T is K` names K, whose closed `Source is Origin` is Refuted (SPEC 8.3.1, 8.2.3)
+    [InlineData("dv1n", "public contract Origin\npublic struct Source\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    return v\n", "1*TypeMismatch_Kd 2*UnprovenConstraint_Kd 1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290): dev's record back: f's premise `T is K` names K, whose closed `Source is Origin` is Refuted (SPEC 8.3.1, 8.2.3)
     [InlineData("dv2", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc g<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\nfunc h<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\n", "clean")]
     [InlineData("dv2n", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Source is Origin\nfunc g<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\nfunc h<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\n", "4*TransferRequired_Kd")]
     [InlineData("m1v", "public contract Origin\npublic struct Source\n    Self is Origin\npublic contract A: Copy\n    Source is Origin\npublic contract B: Copy\n" + Takes + "    func caller<T>(value: T)\n        T is A\n        T is B\n        take<T>()\n", "clean")]
-    [InlineData("m1u", "public contract Origin\npublic struct Source\npublic contract A: Copy\n    Source is Origin\npublic contract B: Copy\n" + Takes + "    func caller<T>(value: T)\n        T is A\n        T is B\n        take<T>()\n", "2*UnsatisfiedConstraint_Kd")]
+    [InlineData("m1u", "public contract Origin\npublic struct Source\npublic contract A: Copy\n    Source is Origin\npublic contract B: Copy\n" + Takes + "    func caller<T>(value: T)\n        T is A\n        T is B\n        take<T>()\n", "1*UnsatisfiedConstraint_Kd")]
     [InlineData("m1e", "public struct Box<T>\n    T is Copy\npublic contract A: Copy\n    Box<string> is Copy\npublic contract B: Copy\n" + Takes + "    func caller<T>(value: T)\n        T is A\n        T is B\n        take<T>()\n", "1*ExpectedSyntax_Kd")]
-    [InlineData("m2", "public contract M: Copy\n    Self is not Copy\n" + Takes + "    func caller<T>(value: T)\n        T is M\n        take<T>()\n", "2*InvalidConstraint_Kd")]
-    [InlineData("m2r", Takes + "    func caller<T>(value: T)\n        T is M\n        take<T>()\npublic contract M: Copy\n    Self is not Copy\n", "2*InvalidConstraint_Kd")]
+    [InlineData("m2", "public contract M: Copy\n    Self is not Copy\n" + Takes + "    func caller<T>(value: T)\n        T is M\n        take<T>()\n", "1*InvalidConstraint_Kd")]
+    [InlineData("m2r", Takes + "    func caller<T>(value: T)\n        T is M\n        take<T>()\npublic contract M: Copy\n    Self is not Copy\n", "1*InvalidConstraint_Kd")]
     [InlineData("m2v", "public contract M: Copy\n" + Takes + "    func caller<T>(value: T)\n        T is M\n        take<T>()\n", "clean")]
-    [InlineData("m4", "public contract Origin\npublic struct Source\npublic contract Pending: Copy\n    Source is Origin\n" + Takes + "    func caller<T>(value: T)\n        T is Pending\n        take<T>()\n", "1*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290, DECISIONS Q13): `caller`'s premise error is back (SPEC 8.3.1, 8.2.3); dev's second record, at the call, is a dependent and rests ("never again at uses")
-    [InlineData("c12s", "public contract C\npublic contract Marker: Copy\n    string is Copy\npublic struct Target<T>\n    T is Marker\n    Self is C\n", "2*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
-    [InlineData("c12r", "public contract C\npublic struct Target<T>\n    T is Marker\n    Self is C\npublic contract Marker: Copy\n    string is Copy\n", "2*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
-    [InlineData("c12e", "public contract C\npublic contract Marker: Copy\n    string is Copy\npublic enum Target<T>\n    T is Marker\n    Self is C\n    A\n", "2*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
+    [InlineData("m4", "public contract Origin\npublic struct Source\npublic contract Pending: Copy\n    Source is Origin\n" + Takes + "    func caller<T>(value: T)\n        T is Pending\n        take<T>()\n", "1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290, DECISIONS Q13): `caller`'s premise error is back (SPEC 8.3.1, 8.2.3); dev's second record, at the call, is a dependent and rests ("never again at uses")
+    [InlineData("c12s", "public contract C\npublic contract Marker: Copy\n    string is Copy\npublic struct Target<T>\n    T is Marker\n    Self is C\n", "1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
+    [InlineData("c12r", "public contract C\npublic struct Target<T>\n    T is Marker\n    Self is C\npublic contract Marker: Copy\n    string is Copy\n", "1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
+    [InlineData("c12e", "public contract C\npublic contract Marker: Copy\n    string is Copy\npublic enum Target<T>\n    T is Marker\n    Self is C\n    A\n", "1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
     [InlineData("c12v", "public contract C\npublic contract Marker: Copy\n    i32 is Copy\npublic struct Target<T>\n    T is Marker\n    Self is C\n", "clean")]
-    [InlineData("c12c", "public contract Marker: Copy\n    string is Copy\n" + Takes + "    func caller<T>(value: T)\n        T is Marker\n        take<T>()\n", "1*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290, DECISIONS Q13): `caller`'s premise error is back (SPEC 8.3.1, 8.2.3); dev's second record, at the call, is a dependent and rests ("never again at uses")
+    [InlineData("c12c", "public contract Marker: Copy\n    string is Copy\n" + Takes + "    func caller<T>(value: T)\n        T is Marker\n        take<T>()\n", "1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290, DECISIONS Q13): `caller`'s premise error is back (SPEC 8.3.1, 8.2.3); dev's second record, at the call, is a dependent and rests ("never again at uses")
     public void APublishedReadIsKeptOnlyWhereItIsFinal(string row, string program, string records)
         => Assert.True(records == DiagnosticCorpus.RecordProfile(program), $"{row}: {DiagnosticCorpus.RecordProfile(program)}");
 
@@ -147,9 +157,18 @@ public class NormalizedConstraintProofBindingTest
     // per view per serial (GroundsEntry), 3 formations, 26 pairs and 4 readings: 134 -> 164.
     // O-639 (e) A4-2 (DECISIONS R7-M275; design-a4-2 §2, P1): the route proves no path conditions (PathConditions, PathEvidence,
     // InstanceFormation) inside the normalization's request: 164 -> 140.
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
+    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
+    // publication / between it and ValidateConformances' / after; dev -> head): 84 + 35 + 21 -> 0 + 53 + 21: 140 -> 74 (after it 33
+    // without the document-local cut, as AViewsIndexIsFormedAtEachSerialUntilComplete's).
+    // Q-1562 p3: a scope that states no fact reads the nearest stating scope's view (ContractSolver's Stating): the scope of Box over its
+    // conditional conformance's (`T is C`) formed that view's one pair again in each of two publications: 74 -> 72 (traced).
+    // PLAN G2978 (SPEC 8.3.3): CopyTrees' Contracts are finite chains, so the numbers above are history: 37 beside those Contracts, measured
+    // alike with this text on the compiler before G2978 and after it.
     [Fact]
     public void ARequestInsideANormalizationIndexesItsViewAgain()
-        => Assert.Equal(140, ClosureWork(Boxed("    U is C\n")) - ClosureWork(string.Empty)); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24
+        => Assert.Equal(35, ClosureWork(Boxed("    U is C\n")) - ClosureWork(ContractChain.Expand(CopyTrees))); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24; G2588 -66; p3 -2 (to 72); G2978: the Contracts beside
 
     // DECISIONS R7-C2e2-2: a closure validator's read forms its view's entry when it has a fact to pair, and the entry goes back when
     // the read ends. The agreement reads f's view (three identities of one projection through K<U>, K<V> and K<i32>, SPEC 8.9.2);
@@ -164,9 +183,20 @@ public class NormalizedConstraintProofBindingTest
     // R7-C2c2 c2-5b2 (F's CC-27 (1), CC-15 Q5 (a)): the rows reader's own requests for every atom proposition: 79 -> 133.
     // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (133), and the view's identity closure forms one T(G) entry
     // per view per serial (GroundsEntry), 15 formations, 52 pairs and 8 readings: 133 -> 193.
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
+    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
+    // publication / between it and ValidateConformances' / after; dev -> head): 162 + 20 + 11 -> 0 + 62 + 11: 193 -> 73 (re-traced with
+    // the document-local cut: unchanged).
+    // PLAN G2607 (f1d12270e4): the identification of a requirement reads both sides in their class's form in the conformance's scope (SPEC
+    // 8.8.2). In each of S's two conditional scopes the overload that is not the implementation asks whether U is i32 there, and the request
+    // forms that view's entry with its one written pair (as x41n's): 73 -> 75.
+    // R7-C9 F5 (R7-M644): S's two paths to P (P<i32>, P<U>) prove their conditions in the pair's two overlap scopes, each a view of its own,
+    // before disjointness answers (`T is i32` against `T is string`), which was asked first: 75 -> 82 (traced: 75 with it asked first).
+    // At most a fixed number of views for each pair of paths.
     [Fact]
     public void AValidatorsReadIndexesItsViewOncePerRead()
-        => Assert.Equal(193, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60
+        => Assert.Equal(82, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60; G2588 -120; G2607 +2; F5 +7
 
     // R7-C2c2 c2-3b at R7-C2e2-2's merge (merge review N1): a Callable fact is a row kind's fact, so a request's entry files it under its
     // subject and its class key, and a validator's read (no classes) under its subject alone. In f's view (`U is T`, whose class key is T)
@@ -182,10 +212,15 @@ public class NormalizedConstraintProofBindingTest
     // chains in T(G), and a later request at such a link reads the filed closure (identityRoots) instead of closing it again, so the
     // entries that closure's rounds formed are not formed. Only the rows with the projection identity premise `T.(K).E is i32`
     // (read) fall: 13, 7, 12 -> 11, 6, 12 (inferred from which rows move, not traced pair by pair).
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
+    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
+    // publication / between it and ValidateConformances' / after; dev -> head): 7 + 2 + 2 -> 0 + 4 + 2, 4 + 1 + 1 -> 0 + 2 + 1,
+    // 6 + 2 + 4 -> 0 + 4 + 4: 11, 6, 12 -> 6, 3, 8 (re-traced with the document-local cut: unchanged).
     [Theory]
-    [InlineData("U", true, 11)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
-    [InlineData("T", true, 6)]
-    [InlineData("U", false, 12)]
+    [InlineData("U", true, 6)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
+    [InlineData("T", true, 3)]
+    [InlineData("U", false, 8)]
     public void ACallableFactIsFiledUnderItsClassKeyOnlyInARequestsEntry(string subject, bool read, int pairs)
     {
         var head = "contract K\n    associate E\nfunc f<T, U>(a: U, b: T.(K).E) -> (U, U)\n    U is T\n    T is Copy\n    T is K\n" + (read ? "    T.(K).E is i32\n" : string.Empty);
@@ -212,9 +247,16 @@ public class NormalizedConstraintProofBindingTest
     // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (29, 26), and the views' identity closures form one T(G)
     // entry per view per serial (GroundsEntry), 6 formations, 18 pairs on t-q and 15 with the roles swapped, no reading:
     // 29 -> 47, 26 -> 41.
+    // R7-C9 F5 (R7-M644): each pair of paths proves its conditions in its two overlap scopes, each a view of its own over one path's scope,
+    // in place of the paths' own scopes, whose entries other readers form too, and asks the Type's inputs there: 47 -> 71, 41 -> 61 (traced:
+    // 47 and 41 with the paths' own scopes read and no input asked). At most a fixed number of views for each pair of paths.
+    // Q-1562 p3: the scope of L3's clause, which states nothing over its conformance's (`T is C`, the struct's `U is C`), formed that view's
+    // two pairs again twice: 71 -> 67, 61 -> 57 (traced; `read`'s scope now forms the struct's own entry, one pair as before).
+    // G3390: `T is string`, an identity that no premise states, asks the identity judge whether the two are known to differ (the Contract
+    // `T is C` may supply T an identity), so L2's overlap scope forms its view's T(G) entry, four pairs, once: 67 -> 71, 57 -> 61 (traced).
     [Theory]
-    [InlineData("T", "U", 47)]
-    [InlineData("U", "T", 41)]
+    [InlineData("T", "U", 71)]
+    [InlineData("U", "T", 61)]
     public void AValidatorsReadEntryGoesBackWhenTheReadEnds(string joined, string premised, int pairs)
     {
         var source = "struct Q\n    Self is C\n    public var v: i32\n    public init(v: i32) => self.v = v\n" +
@@ -229,7 +271,7 @@ public class NormalizedConstraintProofBindingTest
     [Fact]
     public void AWarmRebindThatRebuildsAViewsIndexAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze(Trees + Moved + Derived + "public func main() => ()\n");
+        var c = MinimalEmissionTest.Analyze(ContractChain.Expand(Trees + Moved + Derived + "public func main() => ()\n"));
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
@@ -290,15 +332,79 @@ public class NormalizedConstraintProofBindingTest
         AssertProof(c, expected);
     }
 
-    // Pins Binding's proof value Unknown for the [3 of i32] and i32 rows, which SPEC 8.2.3 refutes, pending PLAN G170's C2-C4 (R4-M115).
+    // SPEC 8.2.3, 8.3.2: two normalized Types are refuted where a head, a length or a component is known to differ, never by a rule of logic.
     [Theory]
     [InlineData("Source.(Origin).Item and Copy", "i32 and Copy", ConstraintProof.Proven)]
     [InlineData("not (Source.(Origin).Item and string)", "not i32", ConstraintProof.Unknown)]
     [InlineData("not (Source.(Origin).Item and string)", "not (i32 and string)", ConstraintProof.Proven)]
-    [InlineData("[2 of Source.(Origin).Item]", "[3 of i32]", ConstraintProof.Unknown)]
-    [InlineData("ref/Source.(Origin).Item during static", "i32", ConstraintProof.Unknown)]
+    [InlineData("[2 of Source.(Origin).Item]", "[3 of i32]", ConstraintProof.Refuted)]
+    [InlineData("[2 of Source.(Origin).Item]", "[2 of string]", ConstraintProof.Refuted)]
+    [InlineData("[2 of Source.(Origin).Item]", "[2 of i32]", ConstraintProof.Proven)]
+    [InlineData("ref/Source.(Origin).Item during static", "i32", ConstraintProof.Refuted)]
     public void NormalizationDoesNotAddLogicalRulesOrEraseTypeStructure(string evidence, string requirement, ConstraintProof expected)
         => this.EquivalentRequirementSpellingsUseTheSameEvidence(evidence, requirement, expected);
+
+    // SPEC 8.2.3 (Refuted), 8.3.2: a difference known at a corresponding position refutes the identity whatever the unbound inputs are, so
+    // its negation holds; inputs that may still make the two one Type leave it unproven, and identical Types refute the negation.
+    [Theory]
+    [InlineData("T is [2 of Source.(Origin).Item]", "[3 of i32]", "clean")]
+    [InlineData("T is Option<Source.(Origin).Item>", "Option<string>", "clean")]
+    [InlineData("T is Option<Source.(Origin).Item>", "Option<i32>", "1*NoApplicableOverload_Kd")]
+    [InlineData("U is Source\n    T is [2 of U.(Origin).Item]", "[2 of string]", "clean")]
+    [InlineData("U is Source\n    T is [2 of U.(Origin).Item]", "[2 of i32]", "1*NoApplicableOverload_Kd")]
+    [InlineData("U is Origin\n    T is [2 of U.(Origin).Item]", "[3 of i32]", "clean")]
+    [InlineData("U is Origin\n    T is [2 of U.(Origin).Item]", "[2 of i32]", "1*UnprovenConstraint_Kd")]
+    [InlineData("T is [2 of U]", "[3 of i32]", "clean")]
+    [InlineData("T is [2 of U]", "[2 of i32]", "1*UnprovenConstraint_Kd")]
+    [InlineData("T is (U, i32)", "(i32, string)", "clean")]
+    [InlineData("T is (U, i32)", "(string, i32)", "1*UnprovenConstraint_Kd")]
+    [InlineData("T is (U) -> i32", "(i32, i32) -> i32", "clean")]
+    [InlineData("T is ref/i32 during x", "ref/string during static", "clean")]
+    [InlineData("T is ref/i32 during x", "ref/i32 during static", "1*UnprovenConstraint_Kd")]
+    [InlineData("T is U", "i32", "1*UnprovenConstraint_Kd")]
+    public void AKnownDifferenceRefutesAnIdentityWithUnboundInputs(string premises, string other, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Head + "func need<X>()\n    X is not " + other + "\n    ()\nfunc f<T, U>(x: ref/i32)\n    " + premises + "\n    need<T>()\n"));
+
+    // SPEC 8.2.3 (Projections), 8.3.2 (PLAN G3390 over G3452): J is Opt<T> and K is Arr<T>, two subjects that differ, and at T = i64 both bind B
+    // to i32. So their projections may be one Type, at a position of a Function Type as anywhere else, and only what stands beside them differs.
+    [Theory]
+    [InlineData("(i32) -> J.(Q).B", "(i32) -> K.(Q).B", "1*UnprovenConstraint_Kd")]
+    [InlineData("(J.(Q).B) -> i32", "(K.(Q).B) -> i32", "1*UnprovenConstraint_Kd")]
+    [InlineData("Option<J.(Q).B>", "Option<K.(Q).B>", "1*UnprovenConstraint_Kd")]
+    [InlineData("(i32) -> (J.(Q).B, i32)", "(i32) -> (K.(Q).B, string)", "clean")]
+    public void ProjectionsOfTwoSubjectsAreNoKnownDifference(string first, string second, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract Q\n    associate B\nstruct Opt<A>\n    Self is Q when A is i64\n        associate Q.B is i32\n" +
+            "struct Arr<A>\n    Self is Q when A is i64\n        associate Q.B is i32\nfunc need<F, G>(f: ref/F) -> i32\n    F is not G\n    return 1\n" +
+            $"func f<J, K, T>(f: ref/({first})) -> i32\n    J is Q\n    J is Opt<T>\n    K is Q\n    K is Arr<T>\n    return need<{first}, {second}>(f)\n"));
+
+    // SPEC 15.3.4, 15.4.2: `Slot.(K).A` in a nested signature omits an Origin of that signature, so each Type is the one that the callee
+    // refuses, and the call is an error. Binding still completes the slot with an Origin from outside the signature (PLAN G2974, G3422), so a
+    // difference in Origins alone is left unproven until then; the last row, VALID, waits for it too.
+    [Theory]
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need<(Slot.(K).A) -> i32>(g)", "1*MissingOriginBinding_Kd")]
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need(g)", "1*UnprovenConstraint_Kd")]
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32, i32)) => need(g.0@ref)", "1*UnprovenConstraint_Kd")]
+    [InlineData("func make(x: ref/i32) -> ((Slot.(K).A) -> i32) => any\nfunc f(x: ref/i32)\n    let g = make(x)\n    need(g@ref)", "1*UnprovenConstraint_Kd")]
+    [InlineData("func f()\n    let g: (Slot.(K).A) -> i32 = any\n    need(g@ref)", "1*UnprovenConstraint_Kd")]
+    [InlineData("func f(g: ref/((ref/i32 during static) -> i32)) => need(g)", "1*UnprovenConstraint_Kd")]
+    public void ADifferenceInOriginsAloneIsLeftUnproven(string use, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract K\n    associate A\nstruct Slot {a}\n    Self is K\n    associate K.A is ref/i32 during a\n" +
+            "func any(x: ref/i32) -> i32 => 0\nfunc need<X>(v: ref/X)\n    X is not (ref/i32) -> i32\n    ()\n" + use + "\n"));
+
+    // SPEC 23.1.2: `a` and `b` name no T, and two Types whose only inputs are Origins differ whatever these are, so the premises' own error
+    // hides no record of the call.
+    [Fact]
+    public void AFailedPremiseHidesNoDifferenceOfTwoTypesWithoutItsInput()
+        => Assert.Equal("1*InvalidConstraint_Kd 1*NoApplicableOverload_Kd", DiagnosticCorpus.RecordProfile("func same<X, Y>(a: ref/X, b: ref/Y)\n    X is Y\n    ()\n" +
+            "func f<T>(p: ref/i32 during x, a: ref/(ref/i32 during x), b: ref/(ref/string during x))\n    T is ref/i32 during x\n    T is ref/bool during x\n    same(a, b)\n"));
+
+    // SPEC 10.1 (step 5): a candidate whose Constraint is refuted is not applicable, where an unproven one still takes part.
+    [Theory]
+    [InlineData("[2 of U]", "clean")]
+    [InlineData("[3 of U]", "1*AmbiguousBinding_Kd")]
+    public void ARefutedConstraintExcludesItsCandidate(string type, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("func pick<X, Y>(a: ref/X, b: Y) -> i32 => 1\nfunc pick<X>(a: ref/X, b: i32) -> i32\n    X is [3 of i32]\n    return 2\n" +
+            "func f<T, U>(a: ref/T) -> i32\n    T is " + type + "\n    return pick(a, 1@i32)\n"));
 
     [Fact]
     public void ReplacingAssociatedIdentityRebuildsProofEvidence()
@@ -334,13 +440,12 @@ public class NormalizedConstraintProofBindingTest
                 "contract K\n    associate X is Q\nfunc g<Z>()\n    Z is Marker\n    ()\nfunc f<T>(x: ref/T.(K).X)\n    T is K\n    T.(K).X.(Q).Y is Marker\n" +
                 "    g<T.(K).X.(Q).Y>()\n    " + uses));
 
-    // DECISIONS R7-C2e1 (F5):a requirement's signature is formed in its declaration's view under the call's reference (SPEC 8.6.4), so
-    // P's clause reads `A.(Src).Item is not Marker` under P<A> and `B.(Src).Item is not Marker` under P<B>, and each call's candidate is
-    // refuted under its own reference (SPEC 8.3.2): a reading is one per requirement Contract. Both orders.
+    // SPEC 8.6.4 (PLAN G2602): a requirement's signature is formed in its declaration's view, whatever Contract reference a call tries it
+    // under, so P's own clause refutes `read`'s `Box<E.(Src).Item>` once and each call's candidate with it. Both orders.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AReadingIsOnePerRequirementReference(bool reversed)
+    public void ARequirementsSignatureIsItsDeclarationsUnderEveryReference(bool reversed)
     {
         const string Declarations = "contract Marker\ncontract Src\n    associate Item\nstruct Box<T>\n    T is Marker\n    public init() => ()\n" +
             "contract P<E>\n    E is Src\n    E.(Src).Item is not Marker\n    func read(self: ref/Self) -> Box<E.(Src).Item>\n";
@@ -380,10 +485,10 @@ public class NormalizedConstraintProofBindingTest
     }
 
     private static string Boxed(string premise)
-        => "contract Tree\n    associate Child is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract C\n" +
+        => ContractChain.Expand(CopyTrees + "contract C\n" +
             "contract K\n    associate X\nstruct Box<T>\n    public let v: i32\n    Self is K when T is C\n        associate K.X is i32\n" +
             "func f<T, U>(a: U.(Tree).Child, b: i32) -> (U.(Tree).Child, U.(Tree).Child)\n    T is U\n    T is CopyTree\n" + premise +
-            "    let p = (a, a)\n    let y: Box<U>.(K).X = b\n    return p\n";
+            "    let p = (a, a)\n    let y: Box<U>.(K).X = b\n    return p\n");
 
     // Closure(view)'s pairs indexed by a compilation of `source` (the class's scaling measure).
     private static int ClosureWork(string source)

@@ -62,10 +62,18 @@ public sealed partial class OriginRowsTest
         "func put(slot: uniq/Array<ref/i32 during r>, v: ref/i32 during r) => slot@follow.append(v)\nvar other: Array<ref/i32> = []\nother.append(z@ref)\n" +
         "put(other@uniq, r)\n";
 
+    private const string AtU = "    let u = two(t, wo)\n    let g: Option<ref/i32 during u> = .Some(wy)\n    return 0\n";
+
+    // m0 of ring has the lower end x0 alone, so t gives u nothing and is read as what the call recorded.
+    private const string Ring = "func ring(wb: ref/i32 during x0) -> ref/i32 during m0\n    origin m0 outlives x0\n    return $abort(\"no\")\nfunc two(p: ref/i32 during w0, q: ref/i32 during w0) -> ref/i32 during w0 => p\nfunc f(wb: ref/i32 during b, wo: ref/i32 during o, wy: ref/i32 during y) -> i32\n#    let t = ring(wb)\n" +
+        AtU;
+
     // SPEC 15.6.1: in the library, the milestones, the goldens and the accepting SPEC variants, each Origin row lies once in the slice of the
     // body Binding formed it in; Binding's declaration judge consumes a declaration's rows (DECISIONS BU-26), so none remains; every
     // body's slice builds, so no contract breaks (the view throws, BU-102), and no row names another declaration's universal atom (+cen: I-1's
-    // shape, closed by G216 (a) U3a-r, and a Value call's `null`, closed by PLAN G584, were its producers; neither occurs in them).
+    // shape, closed by G216 (a) U3a-r, and a Value call's `null`, closed by PLAN G584, were its producers; neither occurs in them). A row's
+    // ends are read as the view reads them, at the row's Condition (Binding.RowEndAtomIn): where a `let` region has a value per Semantics case
+    // (RS-7f c1b-2), a row whose two ends read as one Origin there is no row (golden/cases' wPartial, `w outlives x.a` where s is uniq).
     [Fact]
     public void EachCensusRowLiesOnceInTheSliceOfItsBody()
     {
@@ -81,8 +89,8 @@ public sealed partial class OriginRowsTest
             {
                 Assert.True(o.Body.IsBody, $"{name}: the declaration row at {o.Use} remains");
                 var slice = c.Types.OriginRows(o.Body);
-                var longer = Atom(c, o.Body, o.Longer!, o.Use);
-                var shorter = Atom(c, o.Body, o.Shorter!, o.Use);
+                var longer = slice.Atoms[c.Binding.RowEndAtomIn(o, o.Longer!)]; // as the row's producer read it, at its Condition
+                var shorter = slice.Atoms[c.Binding.RowEndAtomIn(o, o.Shorter!)];
                 var count = slice.Rows.Take(slice.LayerStart).Count(x => x.Site == SourceRef.Of(o.Site ?? o.Use) && slice.Atoms[x.Longer] == longer &&
                     slice.Atoms[x.Shorter] == shorter && x.Equality == o.Equality && ReferenceEquals(x.Destination, o.Type));
                 Assert.True(count == (ReferenceEquals(longer.Atom, shorter.Atom) ? 0 : 1), $"{name}: {count} rows at {o.Use}");
@@ -215,8 +223,8 @@ public sealed partial class OriginRowsTest
         var row = Assert.Single(slice.Rows.Skip(slice.LayerStart));
         var (longer, shorter) = (slice.Atoms[row.Longer], slice.Atoms[row.Shorter]);
         Assert.Equal((OriginAtomKind.Fixed, OriginAtomKind.Fixed), (longer.Kind, shorter.Kind));
-        Assert.False(Entails(c, slice.Layer, longer.Atom, shorter.Atom, row.Condition));
-        Assert.True(Entails(c, slice.Body, longer.Atom, shorter.Atom, row.Condition));
+        Assert.False(Entails(c, slice.Layer, longer.Atom, shorter.Atom, row.Cases.Fixed));
+        Assert.True(Entails(c, slice.Body, longer.Atom, shorter.Atom, row.Cases.Fixed));
     }
 
     // M's o757 ruling 48 (SPEC 8.2.3, 8.15.2, 15.3.2): a layer's identity premise numbers its slots' binder in the struct's own scope, so the
@@ -286,16 +294,16 @@ public sealed partial class OriginRowsTest
         foreach (var body in c.BuildMir().Bodies)
         {
             var slice = c.Types.OriginRows(body.Key.Body);
-            foreach (var o in Rows(c, false).Where(x => x.Body == slice.Body && !x.Condition.IsNone))
+            foreach (var o in Rows(c, false).Where(x => x.Body == slice.Body && !x.Cases.Fixed.IsNone))
             {
                 var useBinders = new List<PairBinder>();
                 c.Binding.PairBinders(o.Use, useBinders);
-                foreach (var binder in useBinders.Where(x => !x.Bit.IsNone && x.Bit.PresentIn(o.Condition)))
+                foreach (var binder in useBinders.Where(x => !x.Bit.IsNone && x.Bit.PresentIn(o.Cases.Fixed)))
                 {
                     Assert.Contains(body.Binders, x => ReferenceEquals(x.Target, binder.Target) && x.Bit == binder.Bit);
                 }
 
-                Assert.Contains(slice.Rows, x => x.Site == SourceRef.Of(o.Use) && x.Condition == o.Condition);
+                Assert.Contains(slice.Rows, x => x.Site == SourceRef.Of(o.Use) && x.Cases.Fixed == o.Cases.Fixed);
                 masked++;
             }
         }
@@ -416,8 +424,8 @@ public sealed partial class OriginRowsTest
                 }
 
                 var row = slice.Rows.First(x => x.Site == SourceRef.Of(o.Use) && slice.Atoms[x.Longer] == longer && slice.Atoms[x.Shorter] == shorter);
-                var oracle = Entails(c, o.Body, longer.Atom, shorter.Atom, row.Condition) &&
-                    (!o.Equality || Entails(c, o.Body, shorter.Atom, longer.Atom, row.Condition));
+                var oracle = Entails(c, o.Body, longer.Atom, shorter.Atom, row.Cases.Fixed) &&
+                    (!o.Equality || Entails(c, o.Body, shorter.Atom, longer.Atom, row.Cases.Fixed));
                 Assert.True(oracle == c.Binding.IsVerifiedOriginObligation(o), $"{name}: {o.Use} {longer.Atom.Name} >= {shorter.Atom.Name}");
                 compared++;
             }
@@ -477,7 +485,7 @@ public sealed partial class OriginRowsTest
                 {
                     var row = slice.Rows[i];
                     using var oracle = c.Types.UniversalRelations(i < slice.LayerStart ? body : slice.Layer);
-                    oracle.Close(slice.Atoms[row.Shorter].Atom, row.Condition);
+                    oracle.Close(slice.Atoms[row.Shorter].Atom, row.Cases.Fixed);
                     rows += oracle.Outlives(slice.Atoms[row.Longer].Atom) ? 1 : 0;
                 }
             }
@@ -508,8 +516,8 @@ public sealed partial class OriginRowsTest
         var (x, z) = (Slot(c, outer, slice, "x"), Slot(c, outer, slice, "z"));
         Assert.Equal((OriginAtomKind.Inferred, OriginAtomKind.Inferred, OriginAtomKind.Fixed), (slice.Atoms[x.Region].Kind, slice.Atoms[z.Region].Kind, slice.Atoms[x.Value].Kind));
         var compared = Assert.Single(slice.Rows, r => r.Longer == z.Region && r.Shorter == x.Region);
-        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.Condition) == (x.Value, x.Region, compared.Site, compared.Condition));
-        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.Condition) == (z.Value, z.Region, compared.Site, compared.Condition));
+        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.Cases.Fixed) == (x.Value, x.Region, compared.Site, compared.Cases.Fixed));
+        Assert.Contains(slice.Rows, r => r is { Source: OriginRowSource.Fit, Equality: false } && (r.Longer, r.Shorter, r.Site, r.Cases.Fixed) == (z.Value, z.Region, compared.Site, compared.Cases.Fixed));
         Assert.DoesNotContain(slice.Rows, r => r.Site != compared.Site && (r.Longer == x.Region || r.Shorter == x.Region || r.Longer == z.Region || r.Shorter == z.Region));
     }
 
@@ -591,9 +599,26 @@ public sealed partial class OriginRowsTest
     public void ALibraryBodysCallFixedRegionsStayPublishedAfterTheProgramPass()
     {
         var part = MirBuildTest.Compile("public func main() => ()\n").Binding.Library.Layer.Part;
-        var fixedAtCall = part.Regions.Count(static x => x.Value.FixedBy is Binding.RegionFixing.Call or Binding.RegionFixing.CaseLimits);
+        var fixedAtCall = part.Regions.Count(static x => x.Value.FixedBy is Binding.RegionFixing.Call or Binding.RegionFixing.Valued);
         Assert.Equal(fixedAtCall, part.CallFixedRegions.Values.Sum(static x => x.Count));
     }
+
+    // SPEC 15.3.6 ("Where its row has bounds and none gives anything, it is read as what the row forms from them as recorded"; "To another variable's candidate it still gives nothing"), 15.6.5, 8.15.2:
+    // where s is an owner the call's region has no candidate and is the one its upper bound names, so wy's chain through it
+    // needs `y outlives c.s` (open: two's r.q is r.p, open-let: a `let`'s region), and the error stands at u, "the relation that leads into its last end".
+    // (The blind reader names g, the chain's first relation.) From a lower bound alone it is recorded as nothing: u is wo's o, neither wb's b nor less, and wy needs `y outlives o`.
+    // Labels, blind: .85 / .85, .85 (1225-m-rc), .78, .86, .87, .78 / .70 (1225-m-ru, recorded-both-v 1225ds).
+    [Theory]
+    [InlineData("open-v", CallOriginRelationTest.Takes + "struct Two {p, q}\n    public let u: Option<ref/i32 during p>\n    public let w: Option<ref/i32 during q>\nfunc two<s2/U>(wa: s2/U during a0) -> Two{r}\n    s2 is owner or ref\n    origin r.p == a0\n    origin a0 outlives r.q\n    return $abort(\"no\")\nfunc f<s/T>(wa: s/i32 during a, wy: ref/i32 during y, hc: C{c}, k: Option<ref/(s/i32 during a) during c.s>) -> i32\n    s is owner or ref\n    origin y outlives a\n#    let t: Two{h} = two(wa@move)\n    let z: Option<ref/i32 during h.p> = .None\n    let u: Option<ref/i32 during c.s> = z\n    let g: Option<ref/i32 during h.q> = .Some(wy)\n    return 0\n", "    origin y outlives c.s\n", "")]
+    [InlineData("open-i", CallOriginRelationTest.Takes + "struct Two {p, q}\n    public let u: Option<ref/i32 during p>\n    public let w: Option<ref/i32 during q>\nfunc two<s2/U>(wa: s2/U during a0) -> Two{r}\n    s2 is owner or ref\n    origin r.p == a0\n    origin a0 outlives r.q\n    return $abort(\"no\")\nfunc f<s/T>(wa: s/i32 during a, wy: ref/i32 during y, hc: C{c}, k: Option<ref/(s/i32 during a) during c.s>) -> i32\n    s is owner or ref\n    origin y outlives a\n#    let t: Two{h} = two(wa@move)\n    let z: Option<ref/i32 during h.p> = .None\n    let u: Option<ref/i32 during c.s> = z\n    let g: Option<ref/i32 during h.q> = .Some(wy)\n    return 0\n", "", "UnprovenOriginRelation_Kd: let u: Option<ref/i32 during c.s> = z")]
+    [InlineData("open-let-i", CallOriginRelationTest.Waits + CallOriginRelationTest.Takes + "func pick<s2/U>(wa: s2/U during a0, we: Option<ref/i32 during a0>) -> ref/i32 during x0\n    s2 is owner or ref\n    origin a0 outlives x0\n    return $abort(\"no\")\nfunc f<s/T>(wa: s/i32 during a, wy: ref/i32 during y, hc: C{c}) -> i32\n    s is owner or ref\n    origin y outlives a\n    let b: Option<D{q}> = .None\n    let e: Option<ref/i32 during q.s> = .None\n    let t = pick(wa@move, e)\n    let u: Option<ref/i32 during c.s> = e\n" + CallOriginRelationTest.SomeWy, "", "UnprovenOriginRelation_Kd: let u: Option<ref/i32 during c.s> = e")]
+    [InlineData("recorded-v", Ring, "    origin y outlives o\n", "")]
+    [InlineData("recorded-both-v", Ring, "    origin y outlives o\n    origin b outlives o\n", "")]
+    [InlineData("recorded-through-v", Ring, "    origin y outlives b\n    origin b outlives o\n", "")]
+    [InlineData("recorded-case-v", "func ring<s2/U>(wa: s2/U during x0, wb: ref/i32 during x0) -> ref/i32 during m0\n    s2 is owner or ref\n    origin m0 outlives x0\n    return $abort(\"no\")\nfunc two(p: ref/i32 during w0, q: ref/i32 during w0) -> ref/i32 during w0 => p\nfunc f<s/T>(wa: s/i32 during a, wb: ref/i32 during b, wo: ref/i32 during o, wy: ref/i32 during y) -> i32\n    s is owner or ref\n#    let t = ring(wa@move, wb)\n" + AtU, "    origin y outlives o\n", "")]
+    [InlineData("recorded-i", Ring, "    origin y outlives b\n", "UnprovenOriginRelation_Kd: let g: Option<ref/i32 during u> = .Some(wy)")]
+    public void ARegionWithoutACandidateIsReadAsRecordedInEachCase(string form, string program, string given, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
 
     // The census sets as MirCensusTest loads them (R4-M12): the library, the milestones, the goldens and the accepting SPEC variants.
     private static IEnumerable<(string Name, Compilation Compilation, bool Library)> Census()

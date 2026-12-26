@@ -275,11 +275,11 @@ internal sealed partial class MirBuilder
                     this.Add(symbol);
                     break;
                 case HirRes.Static when symbol is not null:
-                    builder.SiteUse(new(builder.StaticRoot(symbol).Root));
+                    builder.SiteUse(new(builder.StaticRoot(symbol, node).Root));
                     break;
             }
 
-            var captures = node is FunctionKoto function ? BoundClosure.Of(function)?.Captures : null; // A named function has no definition.
+            var captures = node is FunctionKoto function ? ClosureDef.Of(function)?.Captures : null; // A named function has no definition.
             for (var i = 0; i < captures?.Count; i++)
             {
                 this.Add(captures[i].Source);

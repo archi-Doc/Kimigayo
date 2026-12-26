@@ -9,8 +9,8 @@ namespace Kimi.Compiler.Backend;
 internal sealed partial class InstanceCollector
 {
     private const int GrowthLimit = 16; // Generations of one identity on an admission chain: its key's height grew 15 times.
-    private const int SetLimit = 1024; // Items of one identity.
-    private const int HeightLimit = 128; // A type-driven key's Type height (BoundType.Height).
+    private const int SetLimit = TyCtxt.KeyCountLimit; // Items of one identity.
+    private const int HeightLimit = TyCtxt.KeyHeightLimit; // A type-driven key's Type height (BoundType.Height).
     private const int Window = 1024; // Identity items searched for the nearest one of the same identity.
 
     /// <summary>Gets the subject of a record caused at a site of an item's body (K 4.9), the one location rule of the collector's records and
@@ -27,6 +27,10 @@ internal sealed partial class InstanceCollector
     // structural Type, whose parts are its subterms.
     private static BindingSymbol? Declaration(BoundType type)
         => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Closure ? type.Symbol : null;
+
+    // Whether a settled Type of an instance is open, which no instance's is: it names a parameter or keeps an abstract part, a projection for
+    // which its subject states no Item included (TyCtxt.Settled), so nothing it is in is a key.
+    private static bool Open(BoundType? type) => type is { ContainsParameter: true } or { HasAbstractPart: true };
 
     // The identity whose growth and breadth an item's admission counts (DECISIONS R5-M170): a body's definition, a DropGlue's
     // declaration (Declaration); null for every other item.
@@ -53,23 +57,15 @@ internal sealed partial class InstanceCollector
             (chain.Container is not { } container || !this.types.Instantiates(container) || ReferenceEquals(subst.Declaring?.Symbol, container))));
 
     // The checks of a body's request that read only the request, its definition and substitution, never its body (DECISIONS R5-M183);
-    // false when one refused it with its record. `erased` is the substitution's erased form, null for a definition that does not
-    // instantiate.
-    private bool Requested(SourceRef site, BindingSymbol? definition, Subst? subst, out Subst? erased)
+    // false when one refused it with its record. `key` is the substitution's settled form (TyCtxt.Key), null for a definition that does
+    // not instantiate.
+    private bool Requested(SourceRef site, BindingSymbol? definition, Subst? subst, out Subst? key)
     {
-        erased = null;
-        if (definition is not null && this.types.Instantiates(definition) && (subst is null || (erased = this.types.Erase(subst)) is null))
+        key = null;
+        if (definition is not null && this.types.Instantiates(definition) &&
+            (subst is null || (key = this.types.Key(subst)) is null || !this.CarriesInstance(subst, definition)))
         {
-            this.Report(DiagnosticCode.InternalInvariant_Kd, site); // An instance without its substitution.
-            return false;
-        }
-
-        // SPEC 6.1.3, 8.13.3: an instance of a definition generic in its context holds the instance it instantiates in; a substitution that
-        // does not carry it is the EnclosingInstance gap (Capability's row: a Closure in no instance, the closure's own identity, R5-M157,
-        // BU-60).
-        if (erased is not null && !this.CarriesInstance(subst!, definition!))
-        {
-            this.Report(Capability.Code(CapabilityGap.EnclosingInstance), site);
+            this.Report(DiagnosticCode.InternalInvariant_Kd, site); // An instance without its substitution, or without the one it instantiates in.
             return false;
         }
 
@@ -77,20 +73,20 @@ internal sealed partial class InstanceCollector
     }
 
     // The item of a callee body requested at a site of an item's body (its located subject), admitted once per key (KD1): keyed by its
-    // definition and, when it instantiates, its erased substitution, represented by the substitution itself (KD3). A definition whose
-    // substitution does not carry the instance it instantiates in (CarriesInstance) is a capability gap, and a new key's instance needs its
-    // local Types (Instantiable); one past a limit is GenerationResourceLimit_Kd; a representative that leaves its body open is a broken
+    // definition and, when it instantiates, its settled substitution, which represents it. A definition whose substitution does not carry the
+    // instance it instantiates in (CarriesInstance) is a broken contract, and a new key's instance needs its local Types (Instantiable); one
+    // past a limit is GenerationResourceLimit_Kd; a representative that leaves its body open is a broken
     // contract. A target with a finding is refused without a record after the checks that read only the request (Requested): what reads its
     // body rests on the finding (DECISIONS R5-M183). -1 when refused.
     private int Admit(int parent, SourceRef site, MirBody target, Subst? subst)
     {
         var set = this.Set;
-        if (!this.Requested(site, target.Key.Decl, subst, out var erased) || target.HasFinding)
+        if (!this.Requested(site, target.Key.Decl, subst, out var representative) || target.HasFinding)
         {
             return -1;
         }
 
-        var key = new MonoKey(MonoKind.Body, new(target.Key, erased), null, null, 0, null);
+        var key = new MonoKey(MonoKind.Body, new(target.Key, representative), null, null, 0, null);
         if (set.Find(key) is >= 0 and var found)
         {
             return found;
@@ -101,7 +97,6 @@ internal sealed partial class InstanceCollector
             return -1; // Refused once, with its one record (DECISIONS R5-M170).
         }
 
-        var representative = erased is null ? null : subst;
         if (representative is not null && !this.Instantiable(parent, target, representative, site))
         {
             return -1;
@@ -121,17 +116,18 @@ internal sealed partial class InstanceCollector
     }
 
     // K 4.3, 4.8: the item of a type-driven key (its kind, a property witness's Field and a shim's variant) requested at a site, admitted
-    // once per erased Type (the key's own when preset: a comparison item's node Type, DECISIONS R5-M166) whose layout verdict is Ok, a DropGlue's with its collection elements' (X34; a failure is the Type's record, or
-    // derived), and represented by the first unerased Type that requests it, which is closed (an open one is a broken contract,
+    // once per settled Type (the key's own when preset: a comparison item's node Type, DECISIONS R5-M166) whose layout verdict is Ok, a DropGlue's with its collection elements' (X34; a failure is the Type's record, or
+    // derived), and represented by the first Type that requests it, which is closed (an open one, Open, is a broken contract,
     // InternalInvariant_Kd), and by that request's substitution, a shim's: its admitting call's, whose formation the call's edge read
     // (Formed), so TypeOf gives the shim's signature in its instance (DECISIONS R5-M126); null for another kind. A Type higher than the
-    // height cap is, like a Layout limit, a use of its erased Type over a limit in the requesting declaration (MirReport.Limit, R5-M171),
+    // height cap is, like a Layout limit, a use of its settled Type over a limit in the requesting declaration (MirReport.Limit, R5-M171),
     // read again at each request, before its key is found (a handle glue's key is shared by Types of any height, GlueKey), not a refused
     // key. -1 when refused.
     private int AdmitType(int parent, SourceRef site, MonoKey key, BoundType type, Subst? representative)
     {
         var set = this.Set;
-        if (type.ContainsParameter)
+        type = this.types.Settled(type);
+        if (Open(type))
         {
             this.Report(DiagnosticCode.InternalInvariant_Kd, site);
             return -1;
@@ -139,11 +135,11 @@ internal sealed partial class InstanceCollector
 
         if (type.Height > HeightLimit)
         {
-            this.program!.Problems.Limit(DiagnosticCode.GenerationResourceLimit_Kd, this.types.Erase(type), default, this.Declaration(parent), site); // Not the key's Type: a comparison's may be a template's.
+            this.program!.Problems.Limit(DiagnosticCode.GenerationResourceLimit_Kd, type, default, this.Declaration(parent), site); // Not the key's Type: a comparison's may be a template's.
             return -1;
         }
 
-        key = key with { Type = key.Type ?? this.types.Erase(type) }; // A comparison item's is its node's (InstanceCollector.Compared).
+        key = key with { Type = key.Type ?? type }; // A comparison item's is its node's (InstanceCollector.Compared).
         if (set.Find(key) is >= 0 and var found)
         {
             return found;
@@ -174,7 +170,7 @@ internal sealed partial class InstanceCollector
     }
 
     // Whether a representative requested below an item at a site is closed and forms every local Type of its body in its instance, closed:
-    // each local's substitution (TyCtxt.Answered) read at the local (Formed: IMPL 21.3.2 places a height at the written Type forming it, as
+    // each local's substitution (TyCtxt.Settled) read at the local (Formed: IMPL 21.3.2 places a height at the written Type forming it, as
     // Layout's limits sit at the local, DECISIONS R5-M171), the first that does not form refusing the key; its storage is no reading of the
     // collector's (R7-T1). An open representative or local Type, which K 4.3's closed representatives exclude, is a broken
     // contract.
@@ -194,7 +190,7 @@ internal sealed partial class InstanceCollector
             }
 
             var source = body.Locals[i].Source;
-            var (instance, cause) = this.types.Answered(local, representative);
+            var (instance, cause) = this.types.Settled(local, representative);
             if (!this.Formed(cause, parent, body.Subject(source), this.Subject(site, body, source)))
             {
                 return false;
@@ -210,8 +206,6 @@ internal sealed partial class InstanceCollector
         }
 
         return true;
-
-        static bool Open(BoundType? type) => type is { ContainsParameter: true };
     }
 
     // The nearest item with an identity at or above an item: where a new child's search begins.

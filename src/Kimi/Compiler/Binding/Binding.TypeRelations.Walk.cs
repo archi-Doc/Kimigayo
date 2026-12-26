@@ -78,7 +78,7 @@ public sealed partial class Binding
         // region's sources, or finds it Unrepresentable; SPEC 15.6.5): the located limit until region-inference edges exist, recorded as
         // the plain position's search records it (design-r2 Amendment 1, A1); in a whole-contract comparison (OriginPart.Contract) only
         // an implementation's per-call Origin no bound of which reaches a fixed Origin, even through a representative
-        // SolveOriginInference holds (SPEC 15.3.6), or any condition over a region that ComparedRegionLimit names.
+        // SolveComparison holds (SPEC 15.3.6), or any condition over a region that ComparedRegionLimit names.
         Limit,
     }
 
@@ -552,7 +552,8 @@ public sealed partial class Binding
             // them (RelationPosition), whatever Origin bindings it compares (an Everywhere walk's are its reader's rows); a Function part
             // has none.
             var positions = instance.Expected is null && sub.Kind != BoundTypeKind.Function ? this.positions : null;
-            var condition = outer == OuterOriginFit.Relation && (!structural || positions is not null) ? SlotCondition(sub, this.binding, this.use, instance) : BorrowPattern.None;
+            var condition = outer == OuterOriginFit.Relation && (!structural || positions is not null) ? SlotCondition(sub, this.binding, this.use, instance) ??
+                throw new InvalidOperationException($"A related slot that no admitted case has at `{this.use}` (InternalInvariant; FitOuterOrigins relates only an active slot).") : BorrowPattern.None;
             if (outer == OuterOriginFit.Relation)
             {
                 positions?.Add(new(-1, longer, shorter, invariant, condition));
@@ -578,7 +579,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var argument = this.owner.OriginArgumentVariance(sub, i, this.binding);
+                var argument = this.owner.OriginArgumentVariance(sub, i);
                 var both = invariant || argument is OriginVariance.Invariant or OriginVariance.Unused;
                 var (x, y) = argument == OriginVariance.Contravariant && !both ? (b, a) : (a, b);
                 if (positions is not null)
@@ -649,6 +650,15 @@ public sealed partial class Binding
                 // `instance`), composed with this position's; an Open mark's parts are never walked (Relate stops on it) (B's rulings
                 // (m), (z15)).
                 var position = ComposeVariance(variance, this.owner.PartVariance(sub, i, this.binding, this.use, instance));
+                if (position != OriginVariance.Invariant && this.part != OriginPart.Everywhere && KeepsQuantification(sub, i) &&
+                    !this.owner.OneButForFreeOrigins(subParts.Types[i], supParts.Types[i], this.owner.RelationScope(this.use, instance) ?? this.owner.ModuleScope(sub.Symbol!.Declaration)))
+                {
+                    // SPEC 15.3.5, Virtual slots: an argument that has to keep its per-call Origins is compared as an invariant one where it is not
+                    // shown to, so its Function Types' two comparisons name what differs. A reader without a use (a join's sources, an equality's
+                    // operands) asks where no premise stands, the module's scope: the two Types' own parts show it.
+                    position = OriginVariance.Invariant;
+                }
+
                 var child = this.parts?.Count ?? 0;
                 var fits = this.Fits(actualParts.Types[i], expectedParts.Types[i], position, instance: instance);
                 if (this.parts is { } kept && kept.Count > child)
@@ -701,6 +711,11 @@ public sealed partial class Binding
                 var regional = this.part != OriginPart.Contract && (forward || Regional(judge, longer, shorter, at, condition, instance)) &&
                     (backward || Regional(judge, shorter, longer, at, condition, instance));
                 kind = regional || judge.ComparedRegionLimit(longer, shorter, equality, at, instance, condition) ? ComparisonFailureKind.Limit : kind;
+            }
+
+            if (kind == ComparisonFailureKind.None && instance.Supplies)
+            {
+                this.binding!.PublishSupply(longer, shorter, equality, this.use!, instance, condition);
             }
 
             failure = new(kind, forward ? shorter : longer, forward ? longer : shorter, equality, instance);
@@ -764,10 +779,10 @@ public sealed partial class Binding
                 : instance.Expected is not null ? this.binding.ComparedFit(a, b, this.use!, instance, condition, null) : this.binding.FitOrigin(a, b, this.use!, instance, condition);
 
         // The comparison with `required`, opened (OpenedSignature; as written where the walk compares no Origins), nested in the comparisons
-        // `outer` names and judged in the scope of `around`, the instance it is met in, whose literal it carries (CallableInstance.Literal),
+        // `outer` names and judged for the requirement of `around`, the instance it is met in, whose literal it carries (CallableInstance.Literal),
         // its region conjuncts taken by `rows` (CallableInstance.Rows).
         private readonly CallableInstance Comparison(BoundType required, ComparisonPremises? outer, in CallableInstance around, List<BindingObligation>? rows)
-            => new(this.part == OriginPart.Everywhere ? required : this.owner.OpenedSignature(required, outer), required.Binder, outer) { Scope = around.Scope, Literal = around.Literal, Rows = rows };
+            => new(this.part == OriginPart.Everywhere ? required : this.owner.OpenedSignature(required, outer), required.Binder, outer) { Requirement = around.Requirement, Literal = around.Literal, Rows = rows, Supplies = around.Rows is not null ? around.Supplies : this.binding?.Supplies(required, rows, null) == true };
 
         // SPEC 10.7, 15.3.7: an implementation fits a required signature when its inputs accept the required inputs and its result fits
         // the required result. Each input the implementation binds per call is instantiated at the required input in the same position,

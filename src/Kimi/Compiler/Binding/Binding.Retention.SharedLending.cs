@@ -2,10 +2,11 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
-// SPEC 15.5's one fact of a contract (TyCtxt.SharedLending, memoized beside TyCtxt.Retains under the same key; G2348 r4 R4.2, DECISIONS
+// SPEC 15.5's one fact of a contract (TyCtxt.SharedLending, memoized beside TyCtxt.Retains by its owner; G2348 r4 R4.2, DECISIONS
 // R7-M418), the rows the declaration check judges (Binding.Origins.SharedLending.cs).
 // Responsibility: per exclusive position of the result or of a storage an input's write reaches that the output gives write access to
 // (reads Exclusive, StorageAt.NoAccess false), each input that lends it only past a shared layer where no input lends it through no shared
@@ -74,11 +75,17 @@ public sealed partial class Binding
     // Place of the layer's Type (PLAN G2490), so a domain reaches the fact only by a Type that applies it outside every nested signature, as
     // before it was a relation (PLAN G2498, G2485). Temporary: Domain leaves this set when G2431 lands (its lender fit reads the Origins, so a
     // written clause excuses no such lender, `ms-lk-x`), and a domain is then read here as a clause is (g2485 `lv-dom-v`, refused until then).
-    private static OriginPremiseRules LendingLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Handed).With(OriginPremiseRule.Domain);
+    private static OriginPremiseRules LendingLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Handed).With(OriginPremiseRule.Domain).With(OriginPremiseRule.Evidence);
 
     // SPEC 15.5's lending position (the census's one predicate): an exclusive layer (reads Exclusive) that the output gives write access to
     // (StorageAt.NoAccess false), naming an Origin.
     private static bool Lending(int node, PositionReads reads, bool noAccess) => reads == PositionReads.Exclusive && !noAccess && node >= 0;
+
+    // An owning raw layer whose pointee states no Origin and has no abstract part shows Places of Owned Types alone (SPEC 15.5): it lends no
+    // referent that a row could refuse, one not proven Owned (JudgeLending). One whose pointee holds a library Loan, at any depth, lends any
+    // Type (Holds, asked for a Loan's argument); a raw layer in the pointee is a lender of its own.
+    private bool LendsOwned(in Hold entry) => RawStorage(entry) && entry.Part is { CarriesAnyOrigin: false, HasAbstractPart: false } pointee &&
+        !this.HoldsFrom(pointee, new(null, HoldStep.Loan, HoldContent.Owned, HoldFlags.None, null, null), this.retentionViews.Instantiated);
 
     // The fact's entry (the declaration's and the Closure literal's forms): Retains' entry, then the rows.
     private SharedLendingFact SharedLending(FunctionKoto callee, ReadOnlySpan<BoundType> inputs, BoundType result, RetentionView view, BoundType? held, SemanticsKind? receiver)
@@ -262,7 +269,7 @@ public sealed partial class Binding
     {
         var site = this.OpenRetentionSite(callee, output);
         var (at, refused) = this.RunningLimit();
-        var target = this.PositionReferent(layer);
+        var target = this.BorrowLayer(layer, this.retentionViews.Instantiated, out _);
         var limited = this.Limited(at, refused);
         this.Restore(site);
         if (limited || target is not { Part: { } referent } position)
@@ -337,7 +344,7 @@ public sealed partial class Binding
 
     // What a run of retentionLentLayers lends a position (`target`, its referent entry) on paths that last it (Lasts), past no Type
     // argument: through no shared layer (an own-authority lender with write authority, an undecided part, or an exclusive layer that can
-    // hold the referent, LayerHolds), past one (an own-authority lender without write authority), each also as met past a raw layer stating
+    // hold the referent, LayerHolds), past one (an own-authority lender without write authority, unless LendsOwned), each also as met past a raw layer stating
     // no Origin (RawThrough, RawShared: Lender.Raw), whether it met an exclusive layer with write authority (Punned's condition), and
     // whether it met a crossing no bound is read for (Unsupported, O-889 (A'), with no Lasts). A step (Past, Cross) is no lender.
     private (bool Through, bool Shared, bool Layered, bool RawThrough, bool RawShared, bool Unsupported) Lenders(OriginPremiseEnvironment environment, (int Start, int End) run, in Hold target, int[] marks, int stamp)
@@ -355,7 +362,8 @@ public sealed partial class Binding
             var own = lender.Kind is LenderKind.Exclusive or LenderKind.Own;
             var lends = lender.Kind is LenderKind.Authority or LenderKind.Undecided || (own && this.LayerHolds(target, lender.Layer));
             (through, rawThrough) = (through || lends, rawThrough || (lends && lender.Raw));
-            (shared, rawShared) = (shared || lender.Kind == LenderKind.Shared, rawShared || (lender.Kind == LenderKind.Shared && lender.Raw));
+            var counts = lender.Kind == LenderKind.Shared && !this.LendsOwned(lender.Layer);
+            (shared, rawShared) = (shared || counts, rawShared || (counts && lender.Raw));
             layered |= own;
         }
 
@@ -391,13 +399,13 @@ public sealed partial class Binding
     // The running site a retention step opened (OpenRetentionSite: the input's written Type during the check, else the check's query site),
     // and whether it had taken Binding's height limit before the step.
     private (Koto? At, bool Refused) RunningLimit()
-        => this.runningSite.Node is { } at ? (at, this.RecordedFailure(at) == BindingFailure.TypeHeightLimit) : (null, false);
+        => this.runningSite.Node is { } at ? (at, this.RecordedFailure(at) == BindingRequirement.TypeHeightLimit) : (null, false);
 
     // Whether the step at site `at` took Binding's height limit (its TypeHeightLimit_Kd, the record's one carrier; `refused`: taken before
     // the step), kept once as the fact's Limit there.
     private bool Limited(Koto? at, bool refused)
     {
-        if (at is null || refused || this.RecordedFailure(at) != BindingFailure.TypeHeightLimit)
+        if (at is null || refused || this.RecordedFailure(at) != BindingRequirement.TypeHeightLimit)
         {
             return false;
         }
@@ -416,7 +424,7 @@ public sealed partial class Binding
 
     /// <summary>SPEC 15.5's fact of one contract (TyCtxt.SharedLending): its rows, the sites where a walk a judgment needed took
     /// Binding's height limit (each judgment that read it rests, SPEC 23.1.2), which the declaration check fails again on a memo hit, so a
-    /// warm pass keeps the record (Fail is idempotent), and the inputs whose crossing no bound is read for (O-889 (A'), until PLAN
+    /// warm pass keeps the record (an equal problem is the one kept), and the inputs whose crossing no bound is read for (O-889 (A'), until PLAN
     /// G2415), each the check's located Unsupported_Kd. Immutable.</summary>
     internal sealed class SharedLendingFact(LendingRow[] rows, Koto[] limits, Koto[] unsupported)
     {

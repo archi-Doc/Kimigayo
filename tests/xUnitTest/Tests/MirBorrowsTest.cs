@@ -262,9 +262,9 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     };
 
     /// <summary>Gets the variants of the SPEC examples these rules decide: family F3's, SPEC 14.8.3's, 15.6.6's and 15.6.7's, and
-    /// 15.6.4's destruction retention (PLAN G264 U1).</summary>
+    /// 15.6.4's calls (family F1; rule R).</summary>
     public static TheoryData<string> SpecVariants => [.. DiagnosticCorpus.SpecCases
-        .Where(static x => x.Family == "F3" || x.Section is "14.8.3" or "15.6.6" or "15.6.7" || x.Name == "15.6.4-drop-retention")
+        .Where(static x => x.Family == "F3" || x.Section is "14.8.3" or "15.6.6" or "15.6.7" || x is { Section: "15.6.4", Family: "F1" })
         .SelectMany(static x => x.Variants.Select((_, i) => $"{x.Name}/{i}"))];
 
     // The codes of A5's Loan stratum (A3 5's A6 table, the rows its rules decide).
@@ -1496,14 +1496,13 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // SPEC 15.6, 15.6.4 (A3's transit, 25a, 25b, 29c): a value a location stores into a holder live after it is checked with its access,
     // so storing what borrows the destination into it is an error, unless the destination is dead; a write through a reference stores
-    // into the holders its Loans name (P10). `pin`'s result is `ref/i32 during slot`, which can hold neither its argument's own value nor
-    // a borrow formed through it (`**slot` lies past a second shared layer, SPEC 15.6.3), so it keeps only what a read through the
-    // argument carries, never the argument's Loan, and selfStore and partStore store nothing borrowing their destination (the owner's
-    // 「SPEC 15.6.4 の読み (iii) と (β)」, DECISIONS R4-M154; dev kept the Loan by the result's Origin).
+    // into the holders its Loans name (P10). `pin`'s result is `ref/i32 during slot`, so by rule R (SPEC 15.6.4, the signature alone;
+    // DECISIONS Q34, which replaces R4-M154's reading of what such a result can hold) it carries the argument's Loan, and selfStore and
+    // partStore store a borrow of their destination into it.
     [Fact]
     public void AStoredValueIsCheckedInTransit()
         => Assert.Equal(
-            ["throughStore: x = 3"],
+            ["selfStore: x = pin(x@ref)", "partStore: s.r = pin(s.r@ref)", "throughStore: x = 3"],
             Problems("""
                 func selfStore(y: ref/i32)
                     var x = y
@@ -1539,15 +1538,14 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     x = 3
                 """));
 
-    // SPEC 15.6 (Holders, DECISIONS R4-M76 (a)): storage the body does not own follows its holder as Loans do. A value read from a part of
-    // a holder that holds a parameter reference derives from it, whichever part holds it, so what a store through that part writes may be
-    // used after every point (tupleLocal, tupleOwned; tupleParameter stores through the parameter reference itself). A write through a part
-    // reaches every holder that the holder's Loans name (tupleSibling). A Borrow of a local holder writes into that holder (direct), and
-    // a holder whose parts are all body-owned keeps the store exact (tupleOwnedOnly).
+    // SPEC 15.6 (rule R, PLAN G3008): each Origin in a local's Type is one of its own, so what a store through one part of a holder brings
+    // enters the Origins behind that part alone: through t.1 into q, a fixed Origin, whose Loans live to the end of the body
+    // (tupleParameter); through t.0 into local, which no use follows, whatever t's other part reaches (tupleLocal, tupleSibling, tupleOwned,
+    // tupleOwnedOnly); a Borrow of a local holder writes into that holder (direct).
     [Fact]
     public void StorageTheBodyDoesNotOwnFollowsItsHolder()
         => Assert.Equal(
-            ["tupleLocal: v@follow = 9", "tupleParameter: v@follow = 9", "tupleSibling: v@follow = 9", "tupleOwned: v@follow = 9"],
+            ["tupleParameter: v@follow = 9"],
             Problems("""
                 func direct<s/T>(value: s/T, other: s/T, x: T)
                     s is owner or uniq
@@ -1690,14 +1688,15 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     inspect(e@ref)
                 """));
 
-    // SPEC 15.6, 15.6.2, 15.6.4 (A3 E16, DECISIONS R4-M73; PLAN G148): a call's store reaches every holder its argument reaches, past each
-    // exclusive layer, a struct's Field and a parameter's referent (E), as its direct twin's does, so a write of the stored borrow's Place
-    // while the route is used errs: through two or three layers, a Box2's Field, a moved parameter's route and one part's reference into
-    // another (acrossLayers); a callee that takes the layer-1 reference out and stores a borrow of its own storage into it (takenOut, the
-    // design review's s1) or stores nothing, as its contract lets it (keptOut, s1c); a depth-3 sibling copy (siblingCopy, s2e), a swap
-    // (swapped, n1) and a local's borrow stored through a parameter's route (escapes, v1: b's end). Each was accepted while a store reached
-    // only refs(val(a_j)). A route's own Loan the store returns to its holder errs at the holder's next use (inspect(w)), as SPEC 15.6.4
-    // decides per argument. Valid: a shared reborrow's parent past the guard (sharedParent), reads through the argument's own holder
+    // SPEC 15.6, 15.6.2, 15.6.4 (A3 E16; rule R, PLAN G3008): a call passes an argument's Loans along the relations of its signature, past each
+    // exclusive layer, a struct's Field and a parameter's referent (E), as its direct twin's store does, so a write of the stored borrow's
+    // Place while the route is used errs: through two or three layers, a Box2's Field, a moved parameter's route and one part's reference into
+    // another (acrossLayers); S's one Origin a, at which the layer-1 reference stands too, brings s's own Loan into s whether the callee
+    // stores through it (takenOut) or not (keptOut); a depth-3 sibling copy (siblingCopy, s2e) and a local's borrow stored through a
+    // parameter's route (escapes, v1: b's end). The route's own Loan stands at the Origin of its exclusive layer alone, which the route's
+    // holder does not name, so the holder's next use (inspect(w), w1@follow, and `w2 = x1@ref` in swapped) is valid once the route is dead,
+    // and s.r@follow reads through a shared reference stored in the holder that lends to itself (15.6.2). Valid too: a shared reborrow's
+    // parent (sharedParent), reads through the argument's own holder
     // (peeked, peekedGiven), a loop over an exclusive parameter or a Field then an append (bumped, bagged: their elements hold no Loan) and
     // Milestone24's writer, whose Loan<uniq/u8> refers to Loan-free storage (the guard stops at it). rawPointee's x end holds nothing: p, a
     // raw layer without an Origin that putRaw writes, retains nothing stored through it (S2-h2/h3; V, FIRST A2); V from B1a (S2-h2: a raw
@@ -1706,10 +1705,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     public void ACallStoresIntoEveryHolderItsArgumentReaches()
         => Assert.Equal(
             [
-                "twoLayers: b = 3", "twoLayers: inspect(w)", "threeLayers: b = 3", "threeLayers: inspect(w)", "hiddenLayer: b = 3",
-                "hiddenLayer: inspect(w)", "parameterRoute: b = 3", "acrossLayers: z = 5", "acrossLayers: inspect(w)", "takenOut: s.n = 5",
-                "takenOut: s.r@follow", "keptOut: s.n = 5", "keptOut: s.r@follow", "siblingCopy: x2 = 5", "siblingCopy: w1@follow",
-                "swapped: w2 = x1@ref", "swapped: w1@follow", "escapes: var b = 2",
+                "twoLayers: b = 3", "threeLayers: b = 3", "hiddenLayer: b = 3", "parameterRoute: b = 3", "acrossLayers: z = 5",
+                "takenOut: s.n = 5", "keptOut: s.n = 5", "siblingCopy: x2 = 5", "escapes: var b = 2",
             ],
             Problems(Stores + """
                 func twoLayers()
@@ -1835,10 +1832,9 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     _ = buffer.text()
                 """));
 
-    // SPEC 15.6.4, 15.6 (A3 E16, DECISIONS R4-M73): retention is decided per argument, never per Origin, and E may be used after every
-    // point, so a call's store reaches the holders of its argument's route with every Loan it stores, the route's own included; rustc
-    // accepts each of these (no loss; PLAN's G148-X precision candidate would recover the self-rows). SPEC's letter rejects the self-rows
-    // returning a route's own Loan to its holder, read twice (twoLayersRead, acrossLayersRead): each is a Language problem. An exclusive
+    // SPEC 15.6.4, 15.6 (A3 E16; rule R, PLAN G3008): where a call's Loans go is decided per Origin of its signature: the route's own Loan
+    // stands at the Origin of its exclusive layer, which its holder's Type does not name, so reading the holder twice after the route's
+    // last use is valid (twoLayersRead, acrossLayersRead), as rustc accepts it. An exclusive
     // iteration over a local collection of shared references, then reads (iterated), over exclusive elements, then a shared one
     // (exclusiveElements, MemberThroughLayersTest's program), or over an exclusive parameter's elements, then an append (bumpRefs), is
     // valid and accepted from raw-c C1d (SPEC 14.6.2: the iterator keeps the Subject Loan only while it or an escaped item needs it;
@@ -1916,7 +1912,6 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """);
         Assert.Equal(
             [
-                "twoLayersRead: w@follow@ref", "twoLayersRead: w@follow@ref", "acrossLayersRead: w@follow@ref", "acrossLayersRead: w@follow@ref",
                 "iteratedInLoop: refs@ref", "exclusiveB: b", "mtlNested: exclusive",
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
@@ -2498,11 +2493,13 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // SPEC 13.7.2, 15.6 (A3's writeback row; 109, 121): a compound assignment reserves its destination and activates it at the write, which
-    // conflicts with a live shared Loan of it, also one the holder's own state carries (E5).
+    // conflicts with a live shared Loan of it, also one the holder's own state carries (E5) where the holder is used after it (w109Used);
+    // where it is not, the write is its last use and no conflict (SPEC 15.6, "An operation is checked against each Loan that a value carries
+    // before it if the value is used after it"; rule R, DECISIONS Q34).
     [Fact]
     public void TheWritebackActivatesItsReservation()
         => Assert.Equal(
-            ["shared: x += 1 PlacementActivationConflict_Kd", "w109: s.n += 1 PlacementActivationConflict_Kd", "w121: r.n += 1 PlacementActivationConflict_Kd"],
+            ["shared: x += 1 PlacementActivationConflict_Kd", "w109Used: s.n += 1 PlacementActivationConflict_Kd"],
             Problems("""
                 func counter()
                     var x = 1
@@ -2521,6 +2518,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var s = S.init(r: z@ref)
                     s.r = s.n@ref
                     s.n += 1
+                func w109Used()
+                    var z = 0
+                    var s = S.init(r: z@ref)
+                    s.r = s.n@ref
+                    s.n += 1
+                    inspect(s)
                 func w121()
                     var z = 0
                     var s = S.init(r: z@ref)
@@ -2878,15 +2881,15 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // SPEC 8.15.2, 16.3.3, 15.6.6, 15.6 Holders (PLAN G1507): a Drop whose Type a case substitutes is judged in each case, also where view
     // 0's destroys nothing (ref). The obj case destroys the object and the rc case's release may be final, U's erased destruction that may
-    // observe a Loan: the old v's at `=` is an exclusive use of *v.1 while c is live, beside x's and y's storage ends, which it retains
-    // (reassignObjBad), and v's at its end uses the whole holder v, which carries x's Loan (liveObjOk, rcLiveBad, optionObjLiveBad's Case
-    // payload). Under ref and uniq no case's destruction observes (reassignUniqOk). Fail-before: the obj and rc views were never run.
+    // observe a Loan: the old v's at `=` is an exclusive use of *v.1 while c is live (reassignObjBad; `=` then ends that Loan, and c keeps
+    // x's, which no later operation meets), and v's at its end uses the whole holder v, which carries x's Loan (liveObjOk, rcLiveBad,
+    // optionObjLiveBad's Case payload). Under ref and uniq no case's destruction observes (reassignUniqOk). Fail-before: the obj and rc
+    // views were never run.
     [Fact]
     public void ADestructionACaseDecidesIsCheckedInEachCase()
         => Assert.Equal(
             [
-                "reassignObjBad: v = (w2@move, y@uniq)", "reassignObjBad: var y = 2", "reassignObjBad: var x = 1", "liveObjOk: x = 2",
-                "rcLiveBad: x = 2", "optionObjLiveBad: x = 2",
+                "reassignObjBad: v = (w2@move, y@uniq)", "liveObjOk: x = 2", "rcLiveBad: x = 2", "optionObjLiveBad: x = 2",
             ],
             Problems("""
                 func reassignObjBad<s/U>(w: s/U, w2: s/U)
@@ -3158,13 +3161,14 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     bump(value)
                 """));
 
-    // SPEC 15.6 (A3 E13 (1a) as superseded by (c2); prototype 140, u1-u2, c1): an operand's own value is used by its operation after its
-    // access where the operation keeps it, an rvalue's value operands and a call's inputs, so moving or reading a holder that carries a Loan
-    // on its own part errs where it is evaluated, whether the value is used later or not; a holder whose Loan is on another root does not.
+    // SPEC 15.6 (A3 E13 (1a) as superseded by (c2); rule R, PLAN G3008; prototype 140, u1-u2, c1): an operand's own value is used by its
+    // operation after its access where the operation keeps it, an rvalue's value operands and a call's inputs, so moving a holder that
+    // carries a Loan on its own part errs where it is evaluated, whether the value is used later or not; a holder whose Loan is on another root
+    // does not, nor does the Copy of a part whose own Type names no Origin, though the holder carries an exclusive Loan on it (u1, u2).
     [Fact]
     public void AnOperandIsCheckedWithItsOwnValue()
         => Assert.Equal(
-            ["o140a: s", "o140b: s", "o140c: s", "o140e: s", "o140f: s", "u1: give2(s.n, 1)", "u2: s.n", ": func [s@move]() => ()"],
+            ["o140a: s", "o140b: s", "o140c: s", "o140e: s", "o140f: s", ": func [s@move]() => ()"],
             Problems(Order + """
                 func o140a()
                     var z = 0
@@ -3222,17 +3226,16 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     let c = func [s@move] () => ()
                 """));
 
-    // SPEC 15.6 ((c2), superseding A3 E13 (1a)'s operand sentence): an operation that keeps none of its operands (a comparison, arithmetic)
-    // uses them at its point and gives a value that carries none, so its read of a holder carrying a Loan on its own Place is checked only
-    // against the values used after it and the values it stores; change3 may store amount, a Copy of item.1, in *target, so value carries
-    // the uniq Loan on itself. Valid: sibling, siblingReturn, u2eq, u2arith; invalid: siblingTwiceV (value, which carries the Loan, is used
-    // after its first read), siblingHolderBad (k), siblingStoredBad (w), u2eqUsed (s), u2call (a call keeps its input).
+    // SPEC 15.6 ((c2), superseding A3 E13 (1a)'s operand sentence; rule R, PLAN G3008): an operation that keeps none of its operands (a
+    // comparison, arithmetic) uses them at its point and gives a value that carries none, so its read of a holder carrying a Loan on its own
+    // Place is checked only against the values used after it and the values it stores: u2eqUsed errs, for s is used after. A value carries the
+    // Loans in the Origins of its Type, and an i32 has none, so change3 leaves the Loan on value in item alone and every later use of value is
+    // valid (sibling, siblingReturn, siblingTwice, siblingHolder, siblingStored), as is a call that keeps a Copy of s.n (u2call).
     [Fact]
     public void AnOperationKeepingNoOperandUsesItAtItsPoint()
         => Assert.Equal(
             [
-                "siblingTwiceV: value == 8", "siblingHolderBad: value", "siblingStoredBad: value", "siblingStoredBad: value = 3", "u2eqUsed: s.n == 1",
-                "u2eqUsed: s@ref", "u2call: giveN(s.n)",
+                "u2eqUsed: s.n == 1", "u2eqUsed: s@ref",
             ],
             Problems(Order + """
                 func change3(target: uniq/i32, amount: i32) => target@follow = amount + 1
@@ -3248,20 +3251,20 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     change3(item.0, item.1)
                     let b = value == 8
                     return 1
-                func siblingTwiceV() -> bool
+                func siblingTwice() -> bool
                     var value = 42
                     let item = (value@uniq, 7)
                     change3(item.0, item.1)
                     let b = value == 8
                     return b and value == 9
-                func siblingHolderBad() -> i32
+                func siblingHolder() -> i32
                     var value = 42
                     let item = (value@uniq, 7)
                     change3(item.0, item.1)
                     let k = item.1
                     let w = value
                     return k + w
-                func siblingStoredBad() -> i32
+                func siblingStored() -> i32
                     var value = 42
                     let item = (value@uniq, 7)
                     change3(item.0, item.1)
@@ -3294,16 +3297,47 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // SPEC 15.6, 15.6.3, 15.6.7 (A3 E13 (1b), (1c), (1d); prototype a1-a2, rf1-rf2, b1-b2, 41o, d1-d3): an activation takes the other
     // operands' values, not the holders live into its call, so a reference read before the call and not used after it does not conflict;
-    // a borrow takes its R2 parents within E3's bound, whatever its destination's liveness, and E5's seed; an observing destruction takes
-    // the value it destroys, so a holder that carries a Loan on its own part errs where it is destroyed.
+    // a borrow takes its R2 parents within E3's bound, whatever its destination's liveness, and E5's seed; a borrow past w.p's exclusive layer
+    // carries, at W5's one Origin, the exclusive Loan on w.p@follow.r. The value that stores r lends to itself, whatever leads to it (15.6.2; rule R,
+    // PLAN G3008): b1 and b5 are valid, for the borrow alone is used after and may write nothing; b8 too, whose c may hold an exclusive reference, but at
+    // no Origin that has the Loan; b2 and b6 use a holder that may write there, b3's borrow is exclusive, b4's w.p is a shared borrow of the s that
+    // is lent, and in b7 a fixed Origin has the Loan. An observing destruction takes the value it destroys, so a holder that carries a Loan on its
+    // own part errs where it is destroyed.
     [Fact]
     public void AnActivationABorrowAndADestructionTakeTheirValues()
         => Assert.Equal(
             [
-                "a2: give(y@uniq, r@follow) CallActivationConflict_Kd", "rf1: s.r@follow@uniq", "rf2: s.r@follow@uniq", "b2: w.p@follow.r@follow@ref",
+                "a2: give(y@uniq, r@follow) CallActivationConflict_Kd", "rf1: s.r@follow@uniq", "rf2: s.r@follow@uniq",
+                "b2: w.p@follow.r@follow@ref", "b3: w.p@follow.r@uniq", "b4: s.r@uniq", "b6: p@follow.r@follow@ref", "b7: v.p@follow.r@follow@ref",
                 "o41o: s@uniq", "d1: var q = Q2.init(r: z@uniq)", "d3: q = Q2.init(r: z2@uniq)",
             ],
             Problems(Order + """
+                struct W6 {a}
+                    public var p: ref/S5{b} during a
+                        origin b.a == a
+                    public var q: uniq/(ref/i32 during a) during a
+                    public init(p: ref/S5{b} during a, q: uniq/(ref/i32 during a) during a)
+                        origin b.a == a
+                        self.p = p
+                        self.q = q
+                struct S9 {a}
+                    public var r: ref/i32 during a
+                    public var q: uniq/(ref/i32 during a) during a
+                    public init(r: ref/i32 during a, q: uniq/(ref/i32 during a) during a)
+                        self.r = r
+                        self.q = q
+                struct WT<T> {a}
+                    public var k: ref/T during a
+                    public var q: uniq/(ref/T during a) during a
+                    public init(k: ref/T during a, q: uniq/(ref/T during a) during a)
+                        self.k = k
+                        self.q = q
+                struct C<T> {a}
+                    public var r: ref/T during a
+                    public var v: T
+                    public init(r: ref/T during a, v: T)
+                        self.r = r
+                        self.v = v@move
                 func a1()
                     var y = 1
                     let r = y@ref
@@ -3343,6 +3377,52 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     let t = w.p@follow.r@follow@ref
                     inspect(t)
                     inspect(w.q)
+                func b3()
+                    var y = 0
+                    var o = y@ref
+                    var s = S5.init(r: y@ref)
+                    var w = W5.init(p: s@uniq, q: o@uniq)
+                    w.q = w.p@follow.r@uniq
+                    let t = w.p@follow.r@uniq
+                    inspect(t)
+                func b4()
+                    var y = 0
+                    var o = y@ref
+                    var s = S5.init(r: y@ref)
+                    var w = W6.init(p: s@ref, q: o@uniq)
+                    w.q = s.r@uniq
+                    let t = w.p@follow.r@follow@ref
+                    inspect(t)
+                func b5()
+                    var y = 0
+                    var o = y@ref
+                    var s = S9.init(r: y@ref, q: o@uniq)
+                    let p = s@uniq
+                    p@follow.q = p@follow.r@uniq
+                    let t = p@follow.r@follow@ref
+                    inspect(t)
+                func b6()
+                    var y = 0
+                    var o = y@ref
+                    var s = S9.init(r: y@ref, q: o@uniq)
+                    let p = s@uniq
+                    p@follow.q = p@follow.r@uniq
+                    let t = p@follow.r@follow@ref
+                    inspect(t)
+                    inspect(p@follow.q)
+                func b7(w: W5{o})
+                    var v = w@move
+                    v.q = v.p@follow.r@uniq
+                    let t = v.p@follow.r@follow@ref
+                    inspect(t)
+                func b8<T>(x: T, y: T)
+                    var o = x@ref
+                    var w = WT<T>.init(k: x@ref, q: o@uniq)
+                    w.q = w.k@uniq
+                    let c = C<T>.init(r: w.k@follow@ref, v: y@move)
+                    let t = w.k@follow@ref
+                    inspect(c)
+                    inspect(t)
                 func o41o()
                     var z = 0
                     var s = S.init(r: z@ref)
@@ -3556,12 +3636,13 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // SPEC 4.8.2 (A3 E6, ret): a Slice handle is a borrow, so a call retaining it by its own Origin also carries what a read through it
-    // reaches, and one retaining only its elements' Origins (toArray) keeps their Loans but not the handle's (SliceToArrayTest's References);
-    // a view of a view keeps the outer view's own Loan beside its elements' (P4, Milestone27:100–101).
+    // reaches, and one retaining only its elements' Origins (toArray) keeps their Loans but not the handle's (SliceToArrayTest's References),
+    // also through a view of a view (m27): retained's Type names the elements' Origin alone (rule R, SPEC 15.6, "A value carries the Loans in
+    // the Origins of its Type"; DECISIONS Q34).
     [Fact]
     public void ASliceHandleIsABorrowForRetention()
         => Assert.Equal(
-            ["elementsKept: number = 5", "m27: references = [copied@ref]"],
+            ["elementsKept: number = 5"],
             Problems("""
                 func copiedThenWritten()
                     var first = 4
@@ -3727,7 +3808,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // The SPEC examples of the guard, reservation and destruction sections (tests/diagnostics/spec-cases.json: family F3, SPEC 14.8.3,
-    // 15.6.6, 15.6.7 and 15.6.4's drop retention) get exactly the Loan problems their records give, from A5 run on the MIR here;
+    // 15.6.6, 15.6.7 and 15.6.4's calls) get exactly the Loan problems their records give, from A5 run on the MIR here;
     // VerifiedSpecExampleTest checks the driver's records of the landed families (F1 and F3, unit 1b-5b-1).
     [Theory]
     [MemberData(nameof(SpecVariants))]
@@ -3750,8 +3831,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // A3 6.4, R4-M3a: a problem's facts are its Loan's or guard candidate's anchor and its witness: the holder's next use in its chain (for
     // an activation from its call on; past it the holder's declaration as a Store, as `saved` after the match), or the store that carries
-    // the Loan (TheWarningCarriesItsFacts's `Store b`); and an activation's reservation. selfStore is valid (AStoredValueIsCheckedInTransit;
-    // DECISIONS R4-M154).
+    // the Loan (selfStore, by rule R, AStoredValueIsCheckedInTransit; TheWarningCarriesItsFacts's `Store b`); and an activation's
+    // reservation.
     [Fact]
     public void AProblemNamesItsLoanAndWitness()
     {
@@ -3781,7 +3862,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         var problems = program.Problems.All.ToArray();
         Assert.Equal(
             [
-                "x = 2: Anchor x@ref, Use inspect(r)", "two(a@uniq, a@ref): Anchor a@ref, Use two(a@uniq, a@ref), Reservation a@uniq",
+                "x = 2: Anchor x@ref, Use inspect(r)", "x = pin(x@ref): Anchor x@ref, Store x = pin(x@ref)",
+                "two(a@uniq, a@ref): Anchor a@ref, Use two(a@uniq, a@ref), Reservation a@uniq",
                 "let d: Anchor let d, Store var saved = fallback@ref",
             ],
             problems.Select((x, i) => (x, i)).Where(static x => LoanCodes.Contains(x.x.Code)).Select(x =>
@@ -3834,20 +3916,20 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    var short = 2\n    p@follow = .Some(short@ref)\n    short = 3\n" +
         "    return 0\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    let short = 2\n    p@follow = .Some(short@ref)\n    return 0\n",
-        "let short = 2: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "let short = 2: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "func put7(slot: uniq/(ref/i32 during a), v: ref/i32 during b, w: (ref/i32 during b, Option<ref/(ref/i32 during b) during a>))\n" +
         "    slot@follow = v\nfunc bad(s: uniq/(ref/i32 during q)) -> i32\n    var short = 2\n" +
         "    put7(s, short@ref, (short@ref, .None))\n    short = 3\n    return 0\n",
-        "short = 3: Anchor short@ref, Store put7(s, short@ref, (short@ref, .None))")]
+        "short = 3: Anchor short@ref, Store put7(s, short@ref, (short@ref, .None)), Cause (short@ref, .None), Cause (short@ref, .None)")]
     [InlineData(
         "func put7(slot: uniq/(ref/i32 during a), v: ref/i32 during b, w: (ref/i32 during b, Option<ref/(ref/i32 during b) during a>))\n" +
         "    slot@follow = v\nfunc use(p: uniq/(ref/i32 during q)) -> i32\n    let f = func [] (s: uniq/(ref/i32 during q)) -> ()\n" +
         "        let short = 2\n        put7(s, short@ref, (short@ref, .None))\n    f(p)\n    return 0\n",
-        "let short = 2: Anchor short@ref, Store put7(s, short@ref, (short@ref, .None))")]
+        "let short = 2: Anchor short@ref, Store put7(s, short@ref, (short@ref, .None)), Cause (short@ref, .None), Cause (short@ref, .None)")]
     [InlineData(
         "func put(slot: uniq/(Option<ref/i32 during a>), v: ref/i32 during a) => slot@follow = .Some(v)\n" +
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    var short = 2\n    put(p, short@ref)\n    short = 3\n    return 0\n",
@@ -3855,7 +3937,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool) -> i32\n    var short = 2\n    while c\n        short = 3\n" +
         "        p@follow = .Some(short@ref)\n    return 0\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref) | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "struct Data\n    public var value: i32 = 0\n    public init() => ()\nenum Packet\n    Data(Data)\n    Empty\n" +
         "func save(slot: uniq/(ref/Data during s), value: ref/Data during s) -> bool => true\n" +
@@ -3867,12 +3949,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         "func save(slot: uniq/(ref/Data during s), value: ref/Data during s) -> bool => true\n" +
         "func escE(slot: uniq/(ref/Data during s))\n    let packet: Packet = .Data(Data.init())\n    match packet\n" +
         "        .Data(let d) if save(slot, d) and save(slot, d) => ()\n        _ => ()\n",
-        "let d: Anchor let d, Store save(slot, d) | let packet: Packet = .Data(Data.init()): Anchor packet, Store save(slot, d)")]
+        "let d: Anchor let d, Store save(slot, d), Cause d, Cause d | let packet: Packet = .Data(Data.init()): Anchor packet, Store save(slot, d), Cause d, Cause d")]
     [InlineData(
         "struct Meter\n    public var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\n" +
         "func bad(p: uniq/(Option<ref/Meter during q>)) -> i32\n    var m = Meter.init()\n    p@follow = .Some(m@ref)\n    m.bump()\n" +
         "    return 0\n",
-        "m.bump(): Anchor m@ref, Store p@follow = .Some(m@ref), Reservation m | var m = Meter.init(): Anchor m@ref, Store p@follow = .Some(m@ref)")]
+        "m.bump(): Anchor m@ref, Store p@follow = .Some(m@ref), Reservation m, Cause m@ref | var m = Meter.init(): Anchor m@ref, Store p@follow = .Some(m@ref), Cause m@ref")]
     [InlineData(
         "func bad(p: raw/(raw/i32)) -> i32\n    var short = 2\n    let r: ref/i32 = short@ref\n    unsafe => *p = r@follow@raw\n" +
         "    short = 3\n    return 0\n",
@@ -3887,11 +3969,11 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    var short = 2\n    p@follow = .Some(short@ref)\n    return 0\n" +
         "    short = 3\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref) | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    var short = 2\n    return 0\n    p@follow = .Some(short@ref)\n" +
         "    short = 3\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool) -> i32\n    var short = 2\n    if c\n        return 0\n" +
         "        p@follow = .Some(short@ref)\n    short = 3\n    return 1\n",
@@ -3899,11 +3981,11 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    var short = 2\n    p@follow = .Some(short@ref)\n    p@follow = .None\n" +
         "    short = 3\n    return 0\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool, d: bool) -> i32\n    var short = 2\n    while c\n        short = 3\n" +
         "        while d\n            p@follow = .Some(short@ref)\n    return 0\n",
-        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref) | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref)")]
+        "short = 3: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref | var short = 2: Anchor short@ref, Store p@follow = .Some(short@ref), Cause short@ref")]
     public void ALoanFoundInEIsWitnessedByItsStore(string source, string problems)
         => Assert.Equal(problems.Length == 0 ? [] : problems.Split(" | ").Order(StringComparer.Ordinal), Witnessed(source).Order(StringComparer.Ordinal));
 
@@ -3915,19 +3997,19 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool) -> i32\n    var short = 2\n    let r = short@ref\n    if c\n" +
         "        p@follow = .Some(r)\n        return 1\n    p@follow = .Some(r)\n    short = 3\n    return 0\n",
-        "8: Anchor short@ref, Store 7 | 2: Anchor short@ref, Store 5")]
+        "8: Anchor short@ref, Store 7, Cause r, Cause r | 2: Anchor short@ref, Store 5, Cause r, Cause r")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool) -> i32\n    var short = 2\n    let r = short@ref\n    if c\n" +
         "        p@follow = .Some(r)\n        short = 3\n        return 1\n    p@follow = .Some(r)\n    return 0\n",
-        "6: Anchor short@ref, Store 5 | 2: Anchor short@ref, Store 8")]
+        "6: Anchor short@ref, Store 5, Cause r, Cause r | 2: Anchor short@ref, Store 8, Cause r, Cause r")]
     [InlineData(
         "func bad(p: uniq/(Option<ref/i32 during q>), c: bool) -> i32\n    var short = 2\n    let r = short@ref\n    if c\n" +
         "        p@follow = .Some(r)\n        short = 4\n    else\n        p@follow = .Some(r)\n    short = 3\n    return 0\n",
-        "6: Anchor short@ref, Store 5 | 9: Anchor short@ref, Store 8")]
+        "6: Anchor short@ref, Store 5, Cause r, Cause r | 9: Anchor short@ref, Store 8, Cause r, Cause r")]
     [InlineData(
         "func bad(p: uniq/(Option<uniq/i32 during q>), c: bool) -> i32\n    var short = 2\n    p@follow = .Some(short@uniq)\n" +
         "    while c\n        let a = short\n        p@follow = .Some(short@uniq)\n        short = 4\n    return 0\n",
-        "5: Anchor short@uniq, Store 3 | 6: Anchor short@uniq, Store 3 | 7: Anchor short@uniq, Store 3 | 2: Anchor short@uniq, Store 3")]
+        "5: Anchor short@uniq, Store 3, Cause short@uniq | 6: Anchor short@uniq, Store 3, Cause short@uniq | 7: Anchor short@uniq, Store 3, Cause short@uniq, Cause short@uniq | 2: Anchor short@uniq, Store 3, Cause short@uniq")]
     public void ALoanFoundInEIsWitnessedByTheStoreOnItsPath(string source, string problems)
     {
         var c = MirBuildTest.Compile(source);
@@ -4309,16 +4391,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // The function a node lies in: the nearest enclosing declaration's name.
     private static string? Function(Koto node) => node is FunctionKoto function ? function.Name : node.Parent is { } parent ? Function(parent) : null;
 
-    private static MirProgram Analyze(Compilation c) => AnalyzeUnsupported(c, []);
-
-    // A5 over a program whose only Binding records are the located Unsupported_Kd of its Borrows of static Places, which Binding reports so
-    // until P42 (R4-M90 PQ-1, DECISIONS BU-25), at the Borrows (an implicit one's operand) whose texts the test lists once per Borrow.
-    private static MirProgram AnalyzeUnsupported(Compilation c, string[] borrows)
+    // A5 over a program Binding accepts.
+    private static MirProgram Analyze(Compilation c)
     {
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
-        Assert.All(c.Binding.Issues, static x => Assert.Equal(DiagnosticCode.Unsupported_Kd, x.Code));
-        Assert.Equal(borrows.Order(StringComparer.Ordinal), c.Binding.Issues.Select(static x => $"{x.Node}").Order(StringComparer.Ordinal));
+        Assert.Empty(c.Binding.Issues);
         new Stratum(c.Types).Run(program);
         return program;
     }
@@ -4398,7 +4476,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             this.flow = new(new MirReach(), this.cases);
             this.effects = new(types, this.cases, this.flow);
             this.origins = new(types, this.cases);
-            this.Borrows = new(types, this.flow, this.moves, this.cases, this.effects, this.origins);
+            this.Borrows = new(types, this.flow, this.moves, this.cases, this.effects);
         }
 
         internal MirBorrows Borrows { get; }
@@ -4417,15 +4495,21 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             }
         }
 
-        internal void Run(MirProgram program, MirBody body)
+        internal void Run(MirProgram program, MirBody body) => this.Run(program, body, static () => { });
+
+        // The views in order, each read after its run.
+        internal void Run(MirProgram program, MirBody body, Action read)
         {
             this.Begin(program, body);
             for (var view = 0L; view < MirCases.Count(body); view++)
             {
                 this.cases.Select(body, view);
-                this.Borrows.Run(program, body, view);
+                this.Borrows.Run(program, body, view, this.origins);
+                read();
             }
         }
+
+        internal BoundType? TypeOf(MirBody body, int local) => this.cases.KnownType(body.Locals[local].Type); // In the view read.
 
         // A4's summaries of the program version, then the body's dataflow, Moves and Origin stratum, before its views.
         private void Begin(MirProgram program, MirBody body)
@@ -4433,7 +4517,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             this.Summaries(program);
             this.flow.Begin(body);
             this.moves.Build(body, this.flow);
-            this.origins.Judge(body, MirCases.Count(body), program.Problems);
+            this.origins.Judge(body, MirCases.Count(body));
+            this.origins.Record(program.Problems);
         }
 
         // A4 over a program version it has not solved: each body's views' local facts, then the summaries and keys.

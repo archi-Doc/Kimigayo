@@ -1,12 +1,13 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
 // The Origin of a layer in a Type annotation (SPEC 15.3.1, 15.4.2, 15.4.4): its Type position (TypeContext), a written Origin
 // (BindOrigin, BindOriginName, through the candidate a name resolves to: OriginCandidate) or an omitted one (OmittedOrigin), and a
-// binder's inputs, whose atoms the omitted Origins of its signature are. A result slot's default (SPEC 15.4.3 rule 3) whose inputs'
+// binder's inputs, whose atoms the omitted Origins of its signature are. A result slot's default (SPEC 15.4.3 rule 4) whose inputs'
 // Owned read a region with no answer while a body is bound is judged at Final (R7-O2 O2-F: ProveDefaultOwned, the slot's
 // DeferredDefaults row and its obligation, JudgeDeferredDefault). Until then the slot's provisional Origin is its default's meet with
 // its own pending atom (the atom PendingOrigin forms; the atom alone over `static`: Provisional), which every reader names and a call
@@ -181,6 +182,34 @@ public sealed partial class Binding
         => scope.Owner is FunctionKoto { IsAnonymous: true } literal && CaptureEntryOf(literal, name) is not null &&
             scope.Values.GetValueOrDefault(name) is { Kind: BindingSymbolKind.Capture };
 
+    // SPEC 15.3.6 ("the declaration, call, contract comparison or other expression that introduces it"; PLAN G2771): the expression a body
+    // Type parameterizes or qualifies. Its path climbs the Type positions that hold it (TypeComponent: a Type argument, a generic head, a
+    // qualifier) and groupings; the call whose callee that path is (a call, a construction, a Case construction) introduces it, else the
+    // path's top does (a Case reference, a read through a qualifier, a function reference; a test's or a conversion's target itself).
+    private static Koto IntroducingExpression(Koto type)
+    {
+        var path = type;
+        while (path.Parent is { } parent && (parent is ParenthesizedKoto { Operand: var grouped } ? ReferenceEquals(grouped, path) : HoldsTypeComponent(parent, path)))
+        {
+            path = parent;
+        }
+
+        return path.Parent is InvocationKoto call && ReferenceEquals(call.Method, path) ? call : path;
+
+        static bool HoldsTypeComponent(Koto parent, Koto child)
+        {
+            for (var i = 0; i < parent.TypeComponentCount; i++)
+            {
+                if (ReferenceEquals(parent.TypeComponent(i), child))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     private BoundType? BoundInputType(Koto owner, int index)
         => ReferenceEquals(owner, this.closureHeader) && InputType(owner, index) is SyntaxFormKoto { Akind: KotoKind.InferredType }
             ? this.closureHeaderInputs!.Components[index]
@@ -188,16 +217,20 @@ public sealed partial class Binding
 
     private TypeBindingContext TypeContext(Koto syntax, BindingScope scope)
     {
-        // SPEC 15.4.2, 13.5.1: a conversion target in an Explicit, InstanceStorage or StaticStorage declaration row (a static initializer's
-        // target takes the operand's Origins, but an object target's omission, which is the row's located limit (PLAN G203)) reads
-        // AdaptationTarget; Local (R4-M112, SPEC 15.4.4), Result and Parameter keep their rows.
+        // SPEC 15.4.2, 13.5.1: a conversion target in an Explicit, Expression, InstanceStorage or StaticStorage declaration row (a static
+        // initializer's target takes the operand's Origins, but an object target's omission, which is the row's located limit (PLAN G203))
+        // reads AdaptationTarget; Local (R4-M112, SPEC 15.4.4), Result and Parameter keep their rows.
         var row = this.DeclarationContext(syntax, scope);
-        return row.Position is TypePosition.Explicit or TypePosition.InstanceStorage or TypePosition.StaticStorage && AdaptationTargetOf(syntax) is { } conversion
+        return row.Position is TypePosition.Explicit or TypePosition.Expression or TypePosition.InstanceStorage or TypePosition.StaticStorage && AdaptationTargetOf(syntax) is { } conversion
             ? new(TypePosition.AdaptationTarget, conversion) : row;
     }
 
+    // The one decision of a Type's declaration row (SPEC 15.4.2). A Type reached from a function's or an accessor's body, outside a local
+    // and a Pattern (SPEC 14.8.1; PLAN G2783), is in an expression of the body: Expression, owned by the expression that introduces it
+    // (PLAN G2771); every other child of a function, its clauses included (DECISIONS BU-100), is Explicit.
     private TypeBindingContext DeclarationContext(Koto syntax, BindingScope scope)
     {
+        var pattern = false;
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
             if (parent is PropertyAccessorKoto accessor)
@@ -205,6 +238,11 @@ public sealed partial class Binding
                 if (ReferenceEquals(accessor.ReturnType, current))
                 {
                     return new(TypePosition.Result, accessor);
+                }
+
+                if (ReferenceEquals(accessor.Body, current) && !pattern)
+                {
+                    return new(TypePosition.Expression, IntroducingExpression(syntax));
                 }
 
                 return ReferenceEquals(accessor.ReceiverType, current) || ReferenceEquals(accessor.ValueType, current)
@@ -227,6 +265,11 @@ public sealed partial class Binding
                     }
                 }
 
+                if ((ReferenceEquals(function.Body, current) || ReferenceEquals(function.ExpressionBody, current)) && !pattern)
+                {
+                    return new(TypePosition.Expression, IntroducingExpression(syntax));
+                }
+
                 // SPEC 8.13.2, 15.4.2 ("Accessor or specialization: the inherited contract first"): a specialization's Type argument
                 // is the original's T, whose Origins each call supplies: an omitted aggregate slot is the header's universal input
                 // Origin, which the restated contract then inherits (CompleteImplementationOrigins); none is written
@@ -243,18 +286,29 @@ public sealed partial class Binding
 
                 return new(variable is PropertyKoto ? scope.Owner is GroupKoto ? TypePosition.StaticStorage : TypePosition.InstanceStorage : TypePosition.Local, variable);
             }
+
+            pattern |= parent is MatchKoto && current.SelectionRole == SelectionRole.Pattern;
         }
 
         return new(TypePosition.Explicit, syntax);
     }
 
-    // SPEC 15.3.3 (PLAN G2134): a Type of a declaration's storage or specification outside every signature, body, local and formation (a
-    // conformance argument, a Field's nested Function Type; FormationOwner's Types publish their rows, O-757 (A), O-819 (B)), where an
-    // abstract Type's owned atom forms no declaration row (CollectDeclarationRows). Temporary: its removal condition is B's decision on a
-    // conformance argument's atom rows (o757/design.md §6).
+    // SPEC 15.3.3, 15.6.1 (PLAN G2134): a Type of a declaration's storage or specification outside every signature, body, local, formation
+    // root and Function Type (FormationEnd: a Type a Constraint names at a Contract's declaration or in a `when` condition, which the
+    // declaration assumes and its users prove, SPEC 8.4.3, 8.5.3, 8.5.4, 8.6.1, 8.8.1, 6.1.4), where an abstract Type's owned atom forms no
+    // declaration row (CollectDeclarationRows). A nested signature's result counts so in a Contract's own Type, whose conditions each conformance
+    // publishes (SPEC 8.6.1; PublishedTypes), and is else judged where it is written (SPEC 15.3.4).
     private bool StoredTypeSite(Koto syntax)
-        => FormationOwner(syntax) is null &&
-            this.TypeContext(syntax, this.ConstraintScope(syntax)) is { Position: TypePosition.InstanceStorage } or { Position: TypePosition.Explicit, Owner: not (FunctionKoto or PropertyAccessorKoto) };
+    {
+        var (scope, end) = (this.ConstraintScope(syntax), FormationEnd(syntax));
+        while (end.Parent is FunctionTypeKoto signature && scope.Owner is ContractKoto)
+        {
+            end = FormationEnd(signature);
+        }
+
+        return end.Parent is not FunctionTypeKoto && FormationRoot(end) is null &&
+            this.TypeContext(end, scope) is { Position: TypePosition.InstanceStorage } or { Position: TypePosition.Explicit, Owner: not (FunctionKoto or PropertyAccessorKoto) };
+    }
 
     // `resting` is the failed Type source the name's Origin rests on (FailedTypeSource), which BindOrigin completes the node on.
     private BoundOrigin? BindOriginName(string name, Koto use, BindingScope scope, out Koto? resting)
@@ -296,17 +350,13 @@ public sealed partial class Binding
             resting = this.FailedTypeSource(use, carrier);
             if (resting is null)
             {
-                this.Record(use, BindingFailure.InvalidOrigin, []);
-            }
-            else
-            {
-                this.Consulted(resting);
+                this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
 
             return null;
         }
 
-        this.RecordPending(use, BindingFailure.MissingOrigin, []);
+        this.RecordPending(use, BindingRequirement.MissingOrigin, []);
         return null;
     }
 
@@ -318,14 +368,14 @@ public sealed partial class Binding
     // (Binding.Problems' invariant). Only this binder's own checks record at a written Origin node while it can be bound again.
     private BoundOrigin? BindOrigin(Koto syntax, BindingScope scope)
     {
-        if (this.RecordedFailure(syntax) != BindingFailure.None)
+        if (this.RecordedFailure(syntax) != BindingRequirement.None)
         {
             this.ClearFailure(syntax);
         }
 
         if (IsRecovery(syntax, out _))
         {
-            this.Record(syntax, BindingFailure.InvalidOrigin, []);
+            this.Record(syntax, BindingRequirement.InvalidOrigin, []);
             return null;
         }
 
@@ -353,14 +403,10 @@ public sealed partial class Binding
         }
         else if (target is not null && first is { } input)
         {
-            if (this.OriginCandidate(read!, syntax, scope, out _, out var type, out var repeated) is true)
+            var found = this.OriginCandidate(read!, syntax, scope, out _, out var type, out var repeated);
+            if (found is true)
             {
                 failedOperand = this.FailedTypeSource(input, type);
-                if (failedOperand is not null)
-                {
-                    this.Consulted(failedOperand);
-                }
-
                 result = SelectedOrigin(syntax, ref type, out var slot);
                 var schema = type?.Symbol?.Schema;
                 var declared = slot >= 0;
@@ -381,28 +427,44 @@ public sealed partial class Binding
                         HirTables.WriteMeaning(target, result);
                     }
                 }
-                else if (type?.Symbol is { Schema: not null } symbol)
+                else if (failedOperand is null)
                 {
-                    // SPEC 15.3.2: a slot the Type does not declare, with the Type's declaration related (role 1, "header" or "type").
-                    this.Record(syntax, BindingFailure.InvalidOrigin, [new(ProblemFactKind.Related, this.FactSite(symbol.Declaration!), 1)]);
+                    // SPEC 15.2.1, 15.3.2: the projection's own failure: a slot the Type does not declare, with the Type's declaration
+                    // related (role 1, "header" or "type"), a Type without slots, a scalar Origin (`a.z`), which has no Type, or a value
+                    // without a Type whose source has no record to rest on (FailedTypeSource).
+                    this.Record(syntax, BindingRequirement.InvalidOrigin, type?.Symbol is { Schema: not null } symbol ? [new(ProblemFactKind.Related, this.FactSite(symbol.Declaration!), 1)] : []);
                 }
             }
+            else if (found is false)
+            {
+                this.Record(syntax, BindingRequirement.InvalidOrigin, []); // SPEC 15.3.4: `input` names no Origin, value or set.
+            }
+        }
+        else
+        {
+            // The parser builds no other form (ParseOriginAtom, AsConstraintSubject); an ErrorKoto is a recovery, answered above.
+            throw new InvalidOperationException("A written Origin has none of SPEC 15.3.1's forms (InternalInvariant).");
         }
 
         if (result is not null)
         {
-            result = this.SlotAtUse(result, syntax);
+            result = this.SlotAtUse(this.InitializerSlot(result), syntax);
             HirTables.WriteState(syntax, BindingState.Resolved);
             HirTables.WriteMeaning(syntax, result);
         }
 
         if (result is null || !OriginVisible(result, syntax))
         {
-            // A null result rests on a failed input (an operand, or a named value's failed Type source, FailedTypeSource). Otherwise,
-            // Transitional, R7-E5 (E4c, B1): it reads BindOriginName's, OriginCandidate's DuplicateBinding_Kd or the absent slot's record at
-            // this node, or the operand's (OriginCandidate's InvalidOrigin or DuplicateBinding_Kd, its MissingOrigin, an absent slot's), so
-            // it keeps `Fail`, which adds no record there, until R7-E5's per-problem inputs; only an invisible Origin is its own failure.
-            _ = failedOperand is null ? this.Fail(syntax, BindingFailure.InvalidOrigin) : this.CompleteDependent(syntax, failedOperand);
+            // SPEC 23.1.2 (rule W): a failed operand's record, or that of a named value's failed Type source, is the cause. Without one, a
+            // null result has the outcome its branch left at this node, and an Origin that is not visible here is the node's own failure.
+            if (failedOperand is not null)
+            {
+                this.CompleteDependent(syntax, failedOperand);
+            }
+            else if (result is not null)
+            {
+                this.Record(syntax, BindingRequirement.InvalidOrigin, []);
+            }
         }
 
         return result;
@@ -415,7 +477,7 @@ public sealed partial class Binding
     // written entry, a local's declaration), and rests (BindOrigin's CompleteDependent) on the record that part's failure is, its own or
     // the one it rests on (ReportedRecord, the test of dependence on an input), which stays failed when a header binds the part again
     // (a located limit leaves its Type Resolved, DIAGNOSTICS 4.3). Otherwise it keeps its own record, as a value whose Type has no borrow
-    // Origin does (SPEC 15.2.1). Its two callers make the read a value use makes (Consulted), so the running frame rests on the part
+    // Origin does (SPEC 15.2.1). Its two callers name it, so the record rests on the part
     // whatever the name's lookup read (PLAN G2190: a capture's reads nothing).
     // Temporary (PLAN G2183): an Origin whose nearest Origin owner is a named function (the owner test BindType's Signature demand
     // makes) keeps its own record: in its header, which is bound again at its function's statement (BindFunction), where an input its
@@ -476,7 +538,7 @@ public sealed partial class Binding
         var nameNode = use is MemberAccessKoto member ? member.Left : use;
         if (target.Kind == OriginTargetKind.Duplicate)
         {
-            this.Fail(use, BindingFailure.Duplicate);
+            this.Record(use, BindingRequirement.Duplicate, []);
             return null;
         }
 
@@ -488,7 +550,7 @@ public sealed partial class Binding
             }
 
             carrier = this.BindOriginSetType(target.Set!, current);
-            repeated = RepeatedSet(target.Set!) ? target.Set : null;
+            repeated = this.RepeatedSet(target.Set!) ? target.Set : null;
             return true;
         }
 
@@ -513,16 +575,47 @@ public sealed partial class Binding
         {
             var symbol = target.Symbol!;
             HirTables.WriteSymbol(nameNode, symbol);
-            if (!ReferenceEquals(symbol.Declaration, OriginOwner(use)))
+            if (!ReferenceEquals(symbol.Declaration, OriginOwner(use)) && !this.WrittenLocal(symbol))
             {
                 this.QueryValueType(symbol);
             }
 
-            carrier = symbol.Type ?? (symbol.Declaration is VariableKoto { TypeKoto: { } type } ? this.BindType(type, current) : null);
+            carrier = symbol.Type ?? (symbol.Declaration is VariableKoto { TypeKoto: { } written } ? this.WrittenLocalType(written, symbol.Scope) : null);
             return true; // An unsuitable nearest candidate never falls through.
         }
 
         return false;
+    }
+
+    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it has no set or clause, it is no array
+    // annotation (InferArrayAnnotation) and it omits none, so the initializer gives it nothing and a name of the local reads the Type alone. This
+    // binds that Type, since only its binding tells an omitted Origin (OmittedOrigin's atom at a part of the annotation: the local's row in
+    // originDeclarations is kept across passes, so it tells none); EntersBody, which binds nothing, takes every local as one whose declaration is
+    // demanded.
+    private bool WrittenLocal(BindingSymbol local)
+    {
+        if (local is not { Kind: BindingSymbolKind.Local, Type: null, Declaration: FieldKoto { TypeKoto: { } annotation } variable } ||
+            OriginClauses.Get(variable).Count != 0 || this.originDeclarations.GetValueOrDefault(variable) is { HasSets: true } || ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
+        {
+            return false;
+        }
+
+        this.StateAround(variable); // As BindVariable's demand.
+        return this.WrittenLocalType(annotation, local.Scope) is { } written && this.SummaryOf(written) is var origins &&
+            !Omits(origins.Nodes, annotation) && !Omits(origins.RawNodes, annotation);
+
+        static bool Omits(BoundOrigin[] origins, Koto annotation)
+        {
+            foreach (var origin in origins)
+            {
+                if (origin is { Kind: OriginKind.Inference, Open: false, Binder: { } use } && IsWithin(use, annotation))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     // FindOriginCandidate's lookup, which demands and writes nothing (one lookup, so a reader that asks only where a name leads reads the
@@ -672,7 +765,7 @@ public sealed partial class Binding
             // the inherited contract's, which the input row above cannot give (an input's nested layer is an error): a located limit
             // until a Type argument position of its own completes it. A restated input whose target is found inherits the layer
             // instead (CompleteImplementationOrigins rebinds it).
-            this.Fail(use, BindingFailure.Unsupported);
+            this.Record(use, BindingRequirement.Unsupported, []);
             return null;
         }
 
@@ -708,6 +801,13 @@ public sealed partial class Binding
                 this.deferredDefaults[use] = null; // This resolution is the slot's last so far (ProveDefaultOwned).
             }
 
+            // SPEC 15.4.3 rule 1: a borrowed receiver's outer Origin alone, for every layer and slot, whatever the other inputs borrow (an
+            // accessor's result has no other input: rule 2 gives the same).
+            if (HirTables.Symbol(context.Owner) is { ReceiverIndex: >= 0 and var receiver } && this.BoundInputType(context.Owner, receiver) is { Origin: { } lent } self && IsBorrow(self.Semantics))
+            {
+                return lent;
+            }
+
             BoundOrigin? meet = null;
             var guaranteedBorrow = false;
             var inputCount = InputCount(context.Owner);
@@ -725,9 +825,9 @@ public sealed partial class Binding
                 }
                 else if (cases == SlotPresence.Unsettled)
                 {
-                    // DECISIONS R7-M372 (removed at R7-D2 d3): an input whose cases clause binding has not settled (PairSlotCases) leaves
+                    // DECISIONS R7-M372, R7-M640 (kept): an input whose cases clause binding has not settled (PairSlotCases) leaves
                     // the default unknown: a located limit, as a specialization argument's below.
-                    this.Fail(use, BindingFailure.Unsupported);
+                    this.Record(use, BindingRequirement.Unsupported, []);
                     return null;
                 }
             }
@@ -736,7 +836,7 @@ public sealed partial class Binding
             {
                 if (!guaranteedBorrow && exclusive)
                 {
-                    this.Record(use, BindingFailure.MissingOrigin, []);
+                    this.Record(use, BindingRequirement.MissingOrigin, []);
                     return null;
                 }
 
@@ -750,7 +850,7 @@ public sealed partial class Binding
                 // gives is the call's T-Origin, not a default (the key excludes Origins): the borrow layer's located limit above. Removed
                 // with it when the Type argument has a TypePosition of its own (PLAN G863's remainder), which TypeContext decides once
                 // instead of this syntax walk (InSpecializationArgument).
-                this.Fail(use, BindingFailure.Unsupported);
+                this.Record(use, BindingRequirement.Unsupported, []);
                 return null;
             }
 
@@ -767,14 +867,15 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.Inference, aggregateSlot);
         }
 
-        if (aggregateSlot >= 0 && context.Position == TypePosition.Explicit && this.ConstraintSet(use) && use is TypeSemanticsKoto { BindingSetName: { } set })
+        if (aggregateSlot >= 0 && context.Position is TypePosition.Explicit or TypePosition.Expression && this.ConstraintSet(use) && use is TypeSemanticsKoto { BindingSetName: { } set })
         {
             // SPEC 15.3.4 (DECISIONS BU-100): a set named in a Constraint that no relation equates quantifies every choice of its
             // Origins, so its slot's omission is a fixed Origin no caller substitutes and nothing solves: the occurrence's own atom.
+            // ConstraintSet also holds for a set named in a body expression under a runtime `is` test (Expression), as before PLAN G2771.
             return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, set);
         }
 
-        if (use is TypeSemanticsKoto repeated && RepeatedSet(repeated))
+        if (use is TypeSemanticsKoto repeated && this.RepeatedSet(repeated))
         {
             return null; // SPEC 15.3.1, 23.1.2: a set that failed as a repeat declares nothing; its slot's omission rests on that DuplicateBinding_Kd (RestOnRepeatedSet's rule).
         }
@@ -789,18 +890,19 @@ public sealed partial class Binding
                 return this.OpenOrigin(use, aggregateSlot);
             }
 
-            _ = this.Fail(use, BindingFailure.Unsupported);
+            _ = this.Record(use, BindingRequirement.Unsupported, []);
             return null;
         }
 
-        this.Record(use, BindingFailure.MissingOrigin, []);
+        // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers.
+        this.Record(use, BindingRequirement.MissingOrigin, []);
         return null;
 
         // SPEC 15.4.4 (R7-O2 O2-F): the slot's provisional Origin over its default `basis` (static, or the borrowed inputs' meet): with a
         // deferred row, the meet with its pending atom, which Final reads as `static` once proven (CompletedOrigin).
         BoundOrigin Provisional(BoundOrigin basis) => this.deferredDefaults[use] is { } row ? this.Meet(basis, row.Atom) : basis;
 
-        // SPEC 15.4.3 rule 1, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the cases it is stored in, by
+        // SPEC 15.4.3 rule 2, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the cases it is stored in, by
         // PairCases.PairSlotCases (a borrow's in every case; a pair layer's, the original's o included, in its binder's borrow cases, which
         // needs no number), or null for any other input, a layer stored in no case and one whose cases are Unsettled.
         BoundOrigin? DirectBorrowSlot(BoundType type, out SlotPresence cases)
@@ -810,7 +912,7 @@ public sealed partial class Binding
             return cases is SlotPresence.Every or SlotPresence.Some ? this.OuterOrigin(type) : null;
         }
 
-        // SPEC 15.4.3 rule 3: every input Owned, rule 1's pair operands at their target (their borrow cases are rule 1's) and every other
+        // SPEC 15.4.3 rule 4: every input Owned, rule 2's pair operands at their target (their borrow cases are rule 2's) and every other
         // input whole, whose pair cases SymbolicCapability judges one by one.
         ConstraintProof OwnedWithoutConditionalBorrows()
         {
@@ -834,7 +936,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.4.3 rule 3, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. A proof that is not Proven and whose
+    // SPEC 15.4.3 rule 4, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. A Proven or Unknown whose
     // reading met ValueIn's deferral fact (a local region of a body being bound, or a deferred slot's atom not yet completed) while a body
     // is bound is no verdict: the slot's provisional Origin takes its own pending atom (Provisional), the input joins the slot's row and the slot's obligation (one per slot and body, Discharge ResultDefault) has JudgeObligations judge
     // the row at Final, in a candidate trial as at a commitment. Each resolution of the slot clears the row where it starts, so the
@@ -847,7 +949,7 @@ public sealed partial class Binding
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         var proof = this.ProveOwned(input, use);
-        var deferred = proof == ConstraintProof.Unknown && this.readsUnboundedRegion && this.formingBody.IsBody;
+        var deferred = proof is ConstraintProof.Unknown or ConstraintProof.Proven && this.readsUnboundedRegion && this.formingBody.IsBody;
         this.readsUnboundedRegion = held;
         if (!deferred)
         {
@@ -868,7 +970,7 @@ public sealed partial class Binding
     private void JudgeDeferredDefault(in BindingObligation obligation)
     {
         var slot = obligation.Use;
-        if (slot.BindingFailure != BindingFailure.None || this.deferredDefaults[slot] is not { } row)
+        if (this.RecordedFailure(slot) != BindingRequirement.None || this.deferredDefaults[slot] is not { } row)
         {
             return;
         }
@@ -953,7 +1055,7 @@ public sealed partial class Binding
         }
         else
         {
-            this.Record(use, BindingFailure.MissingOrigin, []);
+            this.Record(use, BindingRequirement.MissingOrigin, []);
         }
 
         return null;

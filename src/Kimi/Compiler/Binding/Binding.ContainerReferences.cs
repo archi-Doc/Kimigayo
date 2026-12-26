@@ -115,9 +115,11 @@ public sealed partial class Binding
         return null;
     }
 
-    // A lookup publishes the qualifier it selected. Its Resolved, without a Type, stands only where no binder has decided the node: a
-    // qualifier its binder failed, directly or by resting on a part, keeps that outcome (BindType replaces the lookup's Resolved), so
-    // its record is reported and a consumer rests on it (SPEC 23.1.2; PLAN G481).
+    // A lookup publishes the qualifier it selected, or an application's head (BindConstructedType, a Contract application's). Its Resolved,
+    // without a Type, stands only where no binder has decided the node: a qualifier or head its binder failed (BindContainerReference's
+    // 9.7.3 ambiguity at the head), directly or by resting on a part, keeps that outcome when a failed Type is bound again (BindType
+    // replaces the lookup's Resolved; AddProblem keeps a recorded failure), so its record is reported and a consumer rests on it (SPEC 23.1.2;
+    // PLAN G481, G2588).
     private static void PublishQualifier(Koto qualifier, BindingSymbol symbol)
     {
         HirTables.WriteSymbol(qualifier, symbol);
@@ -148,7 +150,7 @@ public sealed partial class Binding
     {
         if (FailedQualifierPart(member.Left) is { } failed)
         {
-            this.Consulted(failed);
+            this.CompleteDependent(member, failed);
             return true;
         }
 
@@ -161,7 +163,7 @@ public sealed partial class Binding
         {
             if (QualifierSlot(qualified, i) is { } origin && InferenceAtom(origin) is not null)
             {
-                this.Fail(member.Left, BindingFailure.Unsupported);
+                this.Record(member.Left, BindingRequirement.Unsupported, []);
                 return true;
             }
         }
@@ -170,98 +172,21 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.1: a binding set introduces a new set name and never applies an existing Origin or set. The later set is the location
-    // and the first declaration of the name is related.
-    private void ReportDuplicateBindingSet(TypeSemanticsKoto annotation, DiagnosticCollection? store, string name, DiagnosticRequirement requirement, DiagnosticCode code)
+    // and the binding its check hit is related, as its record names it (RecordReusedName): role 2, an Origin slot; role 1, the first
+    // declaration of the name in the declaration or scope where the check found it; at its part where the record has a Span fact.
+    private void ReportDuplicateBindingSet(TypeSemanticsKoto annotation, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact named)
     {
-        var earlier = this.EarlierBindingName(annotation, name);
+        var name = annotation.BindingSetName!;
         var note = $"A binding set introduces a new set name and never applies an existing Origin or set (SPEC 15.3.1); {name} is already declared in this scope";
-        if (earlier is not { } declaration)
+        var at = this.compilation.SyntaxOf(named.Site);
+        var label = named.Value == 2 ? "Origin slot" : "first declaration";
+        if (this.FactOf(index, ProblemFactKind.Span) is { } part)
         {
-            annotation.ReportIn(store, requirement, code, note: note, evidence: [name]);
-        }
-        else if (declaration.Span is { } span)
-        {
-            annotation.ReportIn(store, requirement, code, note: note, evidence: [name], relatedSpans: [("declaration", declaration.At, span, "Origin slot")]);
+            annotation.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [name], condition: problem.Condition, relatedSpans: [("declaration", at, LocatedPart(part), label)]);
         }
         else
         {
-            annotation.ReportIn(store, requirement, code, note: note, evidence: [name], related: [("declaration", declaration.At, "first declaration")]);
-        }
-    }
-
-    // The scope whose names a binding set's declaration sees: a local's own scope, or the scope of its declaration or, for one that
-    // has none, such as an enum Case, of the nearest enclosing declaration.
-    private BindingScope? NameScope(Koto node)
-    {
-        var owner = OriginOwner(node);
-        if (owner is VariableKoto variable && HirTables.Symbol(variable) is { } local)
-        {
-            return local.Scope;
-        }
-
-        for (var current = owner; current is not null; current = current.Parent)
-        {
-            if (this.scopes.TryGetValue(current, out var scope))
-            {
-                return scope;
-            }
-        }
-
-        return null;
-    }
-
-    // The first declaration, in source order, of a name that a binding set reuses: a set of the same declaration or of an enclosing
-    // scope, a visible value, or an Origin a declaration declares, such as a container's slot (Span, within At).
-    private (Koto At, SourceSpan? Span, TypeSemanticsKoto? Set, bool Scalar)? EarlierBindingName(TypeSemanticsKoto annotation, string name)
-    {
-        (Koto At, SourceSpan? Span, TypeSemanticsKoto? Set, bool Scalar)? earlier = null;
-        var owner = OriginOwner(annotation);
-        if (owner is null)
-        {
-            return null;
-        }
-
-        ConsiderSet(this.originDeclarations.GetValueOrDefault(owner)?.Set(name));
-        for (var current = this.NameScope(annotation); current is not null; current = current.Parent)
-        {
-            ConsiderSet(this.originDeclarations.GetValueOrDefault(current.Owner)?.Set(name));
-            ConsiderSet(current.OriginSets?.GetValueOrDefault(name));
-            if (current.Values.TryGetValue(name, out var value) && value.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture)
-            {
-                Consider(value.Declaration, null, null, false);
-            }
-
-            if (current.Origins?.TryGetValue(name, out var origin) == true && HirTables.Symbol(current.Owner)?.Schema is { } schema)
-            {
-                for (var i = 0; i < schema.Origins.Count; i++)
-                {
-                    if (ReferenceEquals(schema.Origins[i].Origin, origin))
-                    {
-                        Consider(current.Owner, schema.Origins[i].Span, null, true);
-                        break;
-                    }
-                }
-            }
-        }
-
-        return earlier;
-
-        void ConsiderSet(TypeSemanticsKoto? set)
-        {
-            if (set is not null)
-            {
-                Consider(set, null, set, false);
-            }
-        }
-
-        void Consider(Koto candidate, SourceSpan? span, TypeSemanticsKoto? set, bool scalar)
-        {
-            var start = span?.Start ?? candidate.Span.Start;
-            if (!ReferenceEquals(candidate, annotation) && candidate.CodeContext.HasSameSource(annotation.CodeContext) &&
-                start < annotation.Span.Start && (earlier is not { } found || start < (found.Span?.Start ?? found.At.Span.Start)))
-            {
-                earlier = (candidate, span, set, scalar);
-            }
+            annotation.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [name], condition: problem.Condition, related: [("declaration", at, label)]);
         }
     }
 
@@ -315,7 +240,7 @@ public sealed partial class Binding
 
                 if (IsCore(qualifier) && symbol.Kind == BindingSymbolKind.Type && this.AlsoAssociated(environment, symbol.Name, member, scope))
                 {
-                    return this.RecordPending(member, BindingFailure.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
+                    return this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
                 }
 
                 environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax);

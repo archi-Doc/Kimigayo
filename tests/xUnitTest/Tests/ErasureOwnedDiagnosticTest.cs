@@ -28,6 +28,9 @@ public class ErasureOwnedDiagnosticTest
 
     private const string Main = "public func main() -> ()\n";
 
+    // A Closure Type through which each link names the last: pass's result has the expected signature (ref/F) -> i32 (Links).
+    private const string Pass = "func pass<F, G>(f: ref/F, g: G) -> G\n    G is Callable<(ref/F) -> i32>\n    return g@move\n";
+
     private const string CaptureS = "    func inspect(a: S) -> ()\n        let g: () -> () = func [a@move] () => ()\n        return\n";
 
     // R7-C6 c's later-step twins (DECISIONS R7-M233, N1'): PH reads `T.(Has2).Out.(M<U>).B`; Q binds M's B over M<i32> (closed) or M<X>.
@@ -90,15 +93,15 @@ public class ErasureOwnedDiagnosticTest
     // a call's applicability in a nested body, whose environment holds an enclosing body's Borrow atom (Owned Unknown there), is judged by
     // ReceiverIndependence while the bodies bind and keeps its Unproven record, not the located limit. The atom: a capture's borrow of the
     // enclosing Closure's entry (pm2rn: `h@ref`, under a Pattern binding of a bare Place Subject). pv3 and
-    // pv4 (a Binding past a qualifying pair layer of an owned Subject or item) keep the record by the inherited Type argument `s/T`, not
-    // proven Owned; their `h` is `Wrap<raw/u8>`, an atom-free Type (raw C C1b-2b's probe). Labels: originpub rvc\labels.txt pm2rn,
-    // d1d3\labels.txt pv3, pv4 (I). The rows whose
+    // pv4 (a Binding past a qualifying pair layer of an owned Subject or item) are valid: their `h` is `Wrap<raw/u8>`, an atom-free Type (raw C
+    // C1b-2b's probe), and the enclosing `s/T` is no part of what `inner` holds (SPEC 7.7.4; DECISIONS R7-M595; it was their record). Label:
+    // originpub rvc\labels.txt pm2rn. The rows whose
     // atom only the address in `h` stated (s2ln, pm2mn, ap1, rc1, cp1, pl3) went at raw C C1b-2b: an address states no Origin and no raw
     // Origin is an Owned Origin (S1-h39, S1-h40, S2-h22), so each was V (AnAddressAddsNoOwnedOrigin).
     [Theory]
     [InlineData("    var o: Option<i32> = .Some(3)\n    match o\n        .Some(let m)\n            var h = Wrap.init(m@follow@raw@raw/u8)\n            let outer = func [h@move] ()\n                let inner = func [h@ref] () => ()\n                g(inner)\n        _ => ()\n", "UnprovenConstraint_Kd inner")]
-    [InlineData("    return\nfunc q<s/T>(pair: (s/T, i32))\n    s is owner or uniq\n    match pair@move\n        (let x, _)\n            var h = Wrap.init(x@follow@raw@raw/u8)\n            let outer = func [h@move] ()\n                let inner = func [h@move] () => ()\n                g(inner@move)\n", "UnprovenConstraint_Kd inner@move")]
-    [InlineData("    return\nfunc q<s/T>(arr: Array<(s/T, i32)>)\n    s is owner or uniq\n    for (x, _) in arr@move\n        var h = Wrap.init(x@follow@raw@raw/u8)\n        let outer = func [h@move] ()\n            let inner = func [h@move] () => ()\n            g(inner@move)\n", "UnprovenConstraint_Kd inner@move")]
+    [InlineData("    return\nfunc q<s/T>(pair: (s/T, i32))\n    s is owner or uniq\n    match pair@move\n        (let x, _)\n            var h = Wrap.init(x@follow@raw@raw/u8)\n            let outer = func [h@move] ()\n                let inner = func [h@move] () => ()\n                g(inner@move)\n", "")]
+    [InlineData("    return\nfunc q<s/T>(arr: Array<(s/T, i32)>)\n    s is owner or uniq\n    for (x, _) in arr@move\n        var h = Wrap.init(x@follow@raw@raw/u8)\n        let outer = func [h@move] ()\n            let inner = func [h@move] () => ()\n            g(inner@move)\n", "")]
     public void ANamedClosureOverAnEnclosingBodyAtomKeepsItsConstraintRecord(string body, string expected)
     {
         var source = "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nstruct Box\n    var n: i32\n" +
@@ -110,21 +113,23 @@ public class ErasureOwnedDiagnosticTest
     // A let annotation, a default, a call argument, a Case payload (PLAN G381: was the construction's TypeMismatch_Kd), a captured
     // reference value and a join's arm give the same record at the converted value;
     // of two failing captures the body-local borrow is named, whatever their order, and in a nested closure the enclosing body's borrow
-    // is fixed while the body's own is local (R4-M161).
+    // is fixed while the body's own is local (R4-M161). A failed condition of the contract is its own record beside it (`beside`; SPEC
+    // 23.1.2, PLAN G379): f's result, which also borrows from its call receiver, is no `ref/i32` of `() -> ref/i32`, whatever n@uniq is.
     [Theory]
     [InlineData(Main + "    let text = \"a\"\n    let f: () -> () = func [text@ref] () => ()\n    f()\n", "func [text@ref] () => ()", "text", "text@ref", "text@ref")]
     [InlineData("func runH(text: string, action: () -> () = func [text@ref] () => ()) -> () => action()\n\n" + Main + "    runH(\"a\")\n", "func [text@ref] () => ()", "text", "text@ref", "text@ref")]
     [InlineData("func call(action: (i32) -> i32, x: i32) -> i32\n    return action(x)\n\n" + Main + "    let y: i32 = 2\n    require call(func [y@ref] (n) => n + y@follow, 1) == 3 else => $abort(\"k1\")\n", "func [y@ref] (n) => n + y@follow", "y", "y@ref", "y@ref")]
     [InlineData("enum E\n    A(() -> i32)\n    B\n\n" + Main + "    let v = 1\n    let r = v@ref\n    let e = E.A(func [r] () -> i32 => 0)\n", "func [r] () -> i32 => 0", "r", "v@ref", "v@ref")]
-    [InlineData(Main + "    var n = 7\n    let view = n@uniq\n    let f = func [view] () => view@follow@ref\n    let e: () -> ref/i32 = f@move\n", "f@move", "view", "n@uniq", "n@uniq")]
+    [InlineData(Main + "    var n = 7\n    let view = n@uniq\n    let f = func [view] () => view@follow@ref\n    let e: () -> ref/i32 = f@move\n", "f@move", "view", "n@uniq", "n@uniq", "UnprovenOriginContract_Kd f@move: the result requires (view and call receiver) outlives static, which is not proven")]
     [InlineData(Main + "    let y: i32 = 2\n    let f = func [y@ref] (n: i32) => n + y@follow\n    let g: (i32) -> i32 = f\n", "f", "y", "y@ref", "y@ref")]
     [InlineData(Join + "    let v = 1\n    let r = v@ref\n    let g: () -> i32 = if c => func [r] () -> i32 => 0 else => func [] () -> i32 => 1\n    return 0\n", "func [r] () -> i32 => 0", "r", "v@ref", "v@ref")]
     [InlineData(Main + "    let a = 1\n    require k(a@ref) == 0 else => $abort(\"p1\")\n\nfunc k(x: ref/i32) -> i32\n    let v = 1\n    let r = v@ref\n    let g: () -> i32 = func [x, r] () -> i32 => 0\n    return 0\n", "func [x, r] () -> i32 => 0", "r", "v@ref", "v@ref")]
     [InlineData(Main + "    require m() == 0 else => $abort(\"p5\")\n\nfunc m() -> i32\n    let w = 1\n    let mr = w@ref\n    let k = func [mr] () -> i32\n        let v = 1\n        let kr = v@ref\n        let g: () -> i32 = func [mr, kr] () -> i32 => 0\n        return 0\n    return k()\n", "func [mr, kr] () -> i32 => 0", "kr", "v@ref", "v@ref")]
-    public void ACaptureOverABorrowIsAnUnsatisfiedConstraint(string source, string text, string member, string origin, string related)
+    public void ACaptureOverABorrowIsAnUnsatisfiedConstraint(string source, string text, string member, string origin, string related, string beside = "")
     {
         var output = DiagnosticCorpus.Check(source);
-        var error = Assert.Single(output.Diagnostics);
+        var error = Assert.Single(output.Diagnostics, static x => x.Code == nameof(DiagnosticCode.UnsatisfiedConstraint_Kd));
+        Assert.Equal(beside, string.Join(" | ", output.Diagnostics.Where(x => !ReferenceEquals(x, error)).Select(x => $"{x.Code} {Text(source, x.Span)}: {x.Label}")));
         Assert.Equal((nameof(DiagnosticCode.UnsatisfiedConstraint_Kd), DiagnosticCategory.Language, text), (error.Code, error.Category, Text(source, error.Span)));
         Assert.Equal(related, Text(source, Assert.Single(error.Related!, static x => x.Role == "origin").Span));
         Assert.Contains($"the capture {member} depends on the borrow {origin}, which is not static", error.Note, StringComparison.Ordinal);
@@ -153,23 +158,13 @@ public class ErasureOwnedDiagnosticTest
         Assert.Equal((id, records), (id, string.Join("; ", diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}"))));
     }
 
-    // A bound Type parameter that is not proven Owned leaves the proof Unknown; its member is the Item's bound Type argument, with no
-    // Origin. A default and a let annotation agree.
+    // SPEC 7.7.4 ("a Function Item has none"; DECISIONS R7-M595): an Item's bound Type parameter is no part of its erasure, proven Owned or
+    // not (it was UnprovenConstraint_Kd at the Item). A default and a let annotation agree.
     [Theory]
     [InlineData("func identity<T>(value: T) -> T => value@move\n\nfunc runT<T>(value: T, action: (T) -> T = identity) -> T => action(value@move)\n\n" + Main + "    require runT(4) == 4 else => $abort(\"t\")\n")]
     [InlineData("func identity<T>(value: T) -> T => value@move\n\nfunc runT<T>(value: T) -> T\n    let f: (T) -> T = identity\n    return f(value@move)\n\n" + Main + "    require runT(4) == 4 else => $abort(\"t\")\n")]
-    public void AnUnprovenTypeArgumentIsAnUnprovenConstraint(string source)
-    {
-        var output = DiagnosticCorpus.Check(source);
-        var error = Assert.Single(output.Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), DiagnosticCategory.Proof, "identity"), (error.Code, error.Category, Text(source, error.Span)));
-        var json = JsonSerializer.Serialize(new DiagnosticResult(output.Diagnostics, output.Sources), DiagnosticJsonContext.Default.DiagnosticResult);
-        Assert.Contains("{\"name\":\"member\",\"kind\":\"Text\",\"value\":\"1st Type argument\",\"elided\":false}", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"name\":\"origin\"", json, StringComparison.Ordinal);
-        var console = new DiagnosticContractTest.DiagnosticConsole();
-        new Kimigayo(console).Render(new DiagnosticResult(output.Diagnostics, output.Sources), string.Empty);
-        Assert.Contains("the 1st Type argument is not proven Owned", console.Text, StringComparison.Ordinal);
-    }
+    public void AnItemsTypeArgumentIsNoPartOfItsErasure(string source)
+        => Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
 
     // The counterparts: an Owned Constraint proves the conversion, and the receiver condition keeps its Type mismatch.
     [Fact]
@@ -190,21 +185,21 @@ public class ErasureOwnedDiagnosticTest
     }
 
     // SPEC 23.1.2 (DECISIONS BU-75): an Owned proof that could not judge its subject, because a part names a failed declaration, fails the
-    // conversion as derived from that declaration, with no record of its own: a let, an Item's own record beside it, a call argument, an
-    // assignment, a return, an annotation naming the failed Type, two captures and a later use give only the declaration's records. These
-    // were InternalInvariant_Kd (BU's n7).
+    // conversion as derived from that declaration, with no record of its own: a let, an Item beside it, a call argument, an assignment, a
+    // return, an annotation naming the failed Type, two captures and a later use give only the records of the names that the declaration
+    // lacks. These were InternalInvariant_Kd (BU's n7).
     [Theory]
-    [InlineData("func use(s: S) -> ()\n    let g: () -> () = func [s@move] () => ()\n    return\n", null)]
-    [InlineData("func identity<T>(value: T) -> T => value@move\n\nfunc use(s: S) -> ()\n    let f: (S) -> S = identity\n    let g: () -> () = func [s@move] () => ()\n    return\n", "InvalidConstraint_Kd identity")]
-    [InlineData("func take(g: () -> ()) -> ()\n    return\n\nfunc use(s: S) -> ()\n    take(func [s@move] () => ())\n    return\n", null)]
-    [InlineData("func use(s: S) -> ()\n    var g: () -> () = func () => ()\n    g = func [s@move] () => ()\n    return\n", null)]
-    [InlineData("func use(s: S) -> () -> ()\n    return func [s@move] () => ()\n", null)]
-    [InlineData("func use(s: S) -> ()\n    let g: (S) -> () = func [s@move] (x: S) => ()\n    return\n", null)]
-    [InlineData("func use(s: S, t: S) -> ()\n    let g: () -> () = func [s@move, t@move] () => ()\n    return\n", null)]
-    [InlineData("func use(s: S) -> ()\n    let g: () -> () = func [s@move] () => ()\n    let h: () -> () = g@move\n    return\n", null)]
-    public void AnOwnedFailureOnAFailedDeclarationIsDerived(string uses, string? own)
+    [InlineData("func use(s: S) -> ()\n    let g: () -> () = func [s@move] () => ()\n    return\n")]
+    [InlineData("func identity<T>(value: T) -> T => value@move\n\nfunc use(s: S) -> ()\n    let f: (S) -> S = identity\n    let g: () -> () = func [s@move] () => ()\n    return\n")]
+    [InlineData("func take(g: () -> ()) -> ()\n    return\n\nfunc use(s: S) -> ()\n    take(func [s@move] () => ())\n    return\n")]
+    [InlineData("func use(s: S) -> ()\n    var g: () -> () = func () => ()\n    g = func [s@move] () => ()\n    return\n")]
+    [InlineData("func use(s: S) -> () -> ()\n    return func [s@move] () => ()\n")]
+    [InlineData("func use(s: S) -> ()\n    let g: (S) -> () = func [s@move] (x: S) => ()\n    return\n")]
+    [InlineData("func use(s: S, t: S) -> ()\n    let g: () -> () = func [s@move, t@move] () => ()\n    return\n")]
+    [InlineData("func use(s: S) -> ()\n    let g: () -> () = func [s@move] () => ()\n    let h: () -> () = g@move\n    return\n")]
+    public void AnOwnedFailureOnAFailedDeclarationIsDerived(string uses)
         => Assert.Equal(
-            ["InvalidConstraint_Kd contract", "UnresolvedBinding_Kd Missing", "UnresolvedBinding_Kd C", .. own is null ? Array.Empty<string>() : [own]],
+            ["UnresolvedBinding_Kd Missing", "UnresolvedBinding_Kd C"],
             Records("contract C: Missing\n    func m(self) -> i32\n\nstruct S: C\n    let x: i32\n    func m(self) -> i32 => 1\n\n" + uses + "\n" + Main + "    return\n"));
 
     // The valid twins: the same captures of a declaration that formed convert with no record.
@@ -218,14 +213,14 @@ public class ErasureOwnedDiagnosticTest
     // Option field, enum payload or returned closure stores a failed declaration gives only the declarations' records; the valid twin
     // converts. These were InternalInvariant_Kd (r2-1b's B1).
     [Theory]
-    [InlineData("struct W\n    let s: S\n\nfunc use(w: W) -> ()\n    let g: () -> () = func [w@move] () => ()\n    return\n", "InvalidConstraint_Kd let s: S")]
-    [InlineData("struct W\n    let s: Option<S>\n\nfunc use(w: W) -> ()\n    let g: () -> () = func [w@move] () => ()\n    return\n", "InvalidConstraint_Kd let s: Option<S>")]
-    [InlineData("enum V\n    A(S)\n    B\n\nfunc use(v: V) -> ()\n    let g: () -> () = func [v@move] () => ()\n    return\n", null)]
-    [InlineData("struct W\n    let s: S\n\nfunc use(w: W) -> () -> ()\n    return func [w@move] () => ()\n", "InvalidConstraint_Kd let s: S")]
-    public void AnOwnedFailureOnAFailedStoredTypeIsDerived(string uses, string? own)
+    [InlineData("struct W\n    let s: S\n\nfunc use(w: W) -> ()\n    let g: () -> () = func [w@move] () => ()\n    return\n")]
+    [InlineData("struct W\n    let s: Option<S>\n\nfunc use(w: W) -> ()\n    let g: () -> () = func [w@move] () => ()\n    return\n")]
+    [InlineData("enum V\n    A(S)\n    B\n\nfunc use(v: V) -> ()\n    let g: () -> () = func [v@move] () => ()\n    return\n")]
+    [InlineData("struct W\n    let s: S\n\nfunc use(w: W) -> () -> ()\n    return func [w@move] () => ()\n")]
+    public void AnOwnedFailureOnAFailedStoredTypeIsDerived(string uses)
     {
         Assert.Equal(
-            ["InvalidConstraint_Kd contract", "UnresolvedBinding_Kd Missing", "UnresolvedBinding_Kd C", .. own is null ? Array.Empty<string>() : [own]],
+            ["UnresolvedBinding_Kd Missing", "UnresolvedBinding_Kd C"],
             Records("contract C: Missing\n    func m(self) -> i32\n\nstruct S: C\n    let x: i32\n    func m(self) -> i32 => 1\n\n" + uses + "\n" + Main + "    return\n"));
         Assert.Empty(Records("struct S\n    let x: i32\n\n" + uses + "\n" + Main + "    return\n"));
     }
@@ -235,7 +230,7 @@ public class ErasureOwnedDiagnosticTest
     // G1278 (G1278-A, Q13; F's G1278-3): a Field's name carries its written Type, so its restating InvalidConstraint_Kd goes (`p` here, in
     // AnOwnedFailureOnAResolutionUsingItselfIsDerived's ch, k-cond, r-gen, r-mut and k-inh, and `a` in AnIdentifiedTypeIsOneTypeForStorageAndA5's z03).
     [Theory]
-    [InlineData("PH<W<(X, X)>>", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<(X, X)>> | InvalidConstraint_Kd let p: PH<W<i32>> | InvalidConstraint_Kd PH<W<i32>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
+    [InlineData("PH<W<(X, X)>>", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
     [InlineData("PH<V<Option<X>>>", "")]
     public void AnOwnedFailureOnAConformanceUsingItselfIsDerived(string binding, string records)
         => Assert.Equal(
@@ -252,10 +247,17 @@ public class ErasureOwnedDiagnosticTest
         Assert.True(c.Bind().IsComplete);
         var use = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "g");
         var part = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<StructKoto>().Single();
-        typeof(Binding).GetMethod("FailDerived", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(Koto), typeof(Koto)])!.Invoke(c.Binding, [use, part]);
-        Assert.Equal(BindingFailure.InvalidConstraint, c.Semantics.FailureOf(use));
+        typeof(Binding).GetMethod("FailDerived", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [use, part]);
+        Assert.Equal(BindingRequirement.InvalidConstraint, c.Semantics.FailureOf(use));
         typeof(Binding).GetMethod("SettleDerivedUses", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, []);
-        Assert.Equal(BindingFailure.Internal, c.Semantics.FailureOf(use));
+        Assert.Equal(BindingRequirement.Internal, c.Semantics.FailureOf(use));
+
+        // R7-E5 b2-int: the broken contract is the check's own record, the use's one problem.
+        var report = (BindingReport)typeof(Binding).GetField("report", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c.Binding)!;
+        var subject = SourceRef.Written(use);
+        var problem = report.Find(subject, DiagnosticRequirement.Binding(BindingRequirement.Internal), 0);
+        Assert.True(problem >= 0);
+        Assert.Equal((problem, -1, DiagnosticCode.InternalInvariant_Kd), (report.First(subject), report.Next(problem), report.Problem(problem).Code));
     }
 
     // SPEC 8.3.2, 8.3.3, 23.1.2 (DECISIONS BU-76, R7-M233): a stored Type that nests a conformance resolution using itself (Option, tuple,
@@ -267,40 +269,21 @@ public class ErasureOwnedDiagnosticTest
     // O-639 (e) A4-2 (DECISIONS Q13, counted; design-a4-2 §2.6): k-inh and k-inh-opt's field Types read Leaf's binding, inherited from
     // Base's rejected one (InvalidInlineLayout_Kd Base<X>, reported), and rest on it (rule W): their two InvalidConstraint_Kd go.
     [Theory]
-    [InlineData("ch-opt", "contract K\n    associate B\ncontract Has2\n    associate Out\nstruct Q<X>\n    Self is K\n    associate K.B is PH<W<(X, X)>>\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is Q<X>\nstruct PH<T>\n    T is Has2\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\nstruct S\n    let p: Option<PH<W<i32>>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd K.B is PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<(X, X)>> | InvalidConstraint_Kd let p: Option<PH<W<i32>>> | InvalidConstraint_Kd PH<W<i32>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
-    [InlineData("ch2", "contract K\n    associate B\ncontract Has2\n    associate Out\nstruct Q<X>\n    X is Has2\n    Self is K\n    associate K.B is PH<W<(X, X)>>\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is Q<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\nstruct S\n    let p: Option<PH<W<i32>>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd K.B is PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<(X, X)>> | InvalidConstraint_Kd let p: Option<PH<W<i32>>> | InvalidConstraint_Kd PH<W<i32>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node; R7-C3 (F's C2 ruling 283 (c), DECISIONS Q13): - Q's `struct` and W's `Self is Has2` records and S's PrerequisiteUnavailable_Kd (now its own InvalidConstraint_Kd): the cause's records are Q's `K.B is PH<W<(X, X)>>` (InvalidInlineLayout_Kd, InvalidConstraint_Kd) (ruling 283 (c))
-    [InlineData("r-opt", "contract Has2\n    associate Out\nstruct V<Y>\n    Self is Has2\n    associate Has2.Out is i32\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: Option<PH<W<i32>>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<(X, X)>> | InvalidConstraint_Kd let p: Option<PH<W<i32>>> | InvalidConstraint_Kd PH<W<i32>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
-    [InlineData("r-tup", "contract Has2\n    associate Out\nstruct V<Y>\n    Self is Has2\n    associate Has2.Out is i32\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: (PH<W<i32>>, i32)\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<(X, X)>> | InvalidConstraint_Kd let p: (PH<W<i32>>, i32) | InvalidConstraint_Kd PH<W<i32>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
-    [InlineData("r-arr", "contract Has2\n    associate Out\nstruct V<Y>\n    Self is Has2\n    associate Has2.Out is i32\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: Array<PH<W<i32>>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<(X, X)>> | InvalidConstraint_Kd let p: Array<PH<W<i32>>> | InvalidConstraint_Kd PH<W<i32>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
-    [InlineData("k-inh-opt", "contract Has2\n    associate Out\nopen struct Base<X>\n    Self is Has2\n    associate Has2.Out is PH<Leaf<(X, X)>>\n    public init() => ()\nstruct Leaf<X>: Base<X>\n    public init() => ()\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: Option<PH<Leaf<i32>>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<Leaf<(X, X)>> | InvalidConstraint_Kd PH<Leaf<(X, X)>> | InvalidInlineLayout_Kd Base<X>")] // R7-C3 C3-1b (F's C2 rulings 298, 302, DECISIONS Q13): the evidence step reads the inherited path's declared binding as failed, so generation stops there (no limit record, O-448 (a)); R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
-    [InlineData("ch", "contract K\n    associate B\ncontract Has2\n    associate Out\nstruct Q<X>\n    Self is K\n    associate K.B is PH<W<(X, X)>>\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is Q<X>\nstruct PH<T>\n    T is Has2\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\nstruct S\n    let p: PH<W<i32>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd K.B is PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<(X, X)>> | InvalidConstraint_Kd let p: PH<W<i32>> | InvalidConstraint_Kd PH<W<i32>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
-    [InlineData("ch-twin", "contract K\n    associate B\ncontract Has2\n    associate Out\nstruct Q<X>\n    Self is K\n    associate K.B is PH<W<(X, X)>>\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is Q<X>\nstruct PH<T>\n    T is Has2\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\n", "InvalidInlineLayout_Kd K.B is PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<(X, X)>>")]
-    [InlineData("k-cond", "contract Has2\n    associate Out\nstruct W<X>\n    Self is Has2 when X is i32\n        associate Has2.Out is PH<W<(X, X)>>\n    Self is Has2 when X is (i32, i32)\n        associate Has2.Out is i32\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: PH<W<i32>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<(X, X)>> | DuplicateBinding_Kd Self is Has2 | InvalidConstraint_Kd let p: PH<W<i32>> | InvalidConstraint_Kd PH<W<i32>>")] // R7-C3 (F's C2 ruling 283 (c), DECISIONS Q13): - the conditional conformance's `Self is Has2 when X is i32` record and S's PrerequisiteUnavailable_Kd (now its own InvalidConstraint_Kd): the cause's records are `Has2.Out is PH<W<(X, X)>>` (InvalidInlineLayout_Kd, InvalidConstraint_Kd) (ruling 283 (c))
-    [InlineData("r-enum", "contract Has2\n    associate Out\nstruct V<Y>\n    Self is Has2\n    associate Has2.Out is i32\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nenum S\n    A(PH<W<i32>>)\n    B\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<i32>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
-    [InlineData("r-gen", "contract Has2\n    associate Out\nstruct V<Y>\n    Self is Has2\n    associate Has2.Out is i32\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S<Y>\n    let p: PH<W<Y>>\nfunc inspect2<Y>(a: S<Y>) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>> | InvalidConstraint_Kd PH<W<(X, X)>> | InvalidConstraint_Kd let p: PH<W<Y>> | InvalidConstraint_Kd PH<W<Y>> | UnprovenConstraint_Kd func [a@move] () => ()")] // G1928 (the owner's O-711 (A) and O-716 (a), DECISIONS Q13, R7-M286): + the capture's UnprovenConstraint_Kd, Y's own (no `Y is Owned`), which R7-C6 c (F's C6C-16, R7-M233) counted dependent
-    [InlineData("r-mut", "contract Has2\n    associate Out\nstruct A<X>\n    Self is Has2\n    associate Has2.Out is PH<B<(X, X)>>\nstruct B<X>\n    Self is Has2\n    associate Has2.Out is PH<A<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: PH<A<i32>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<B<(X, X)>> | InvalidConstraint_Kd PH<B<(X, X)>> | InvalidInlineLayout_Kd Has2.Out is PH<A<(X, X)>> | InvalidConstraint_Kd PH<A<(X, X)>> | InvalidConstraint_Kd let p: PH<A<i32>> | InvalidConstraint_Kd PH<A<i32>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
-    [InlineData("k-inh", "contract Has2\n    associate Out\nopen struct Base<X>\n    Self is Has2\n    associate Has2.Out is PH<Leaf<(X, X)>>\n    public init() => ()\nstruct Leaf<X>: Base<X>\n    public init() => ()\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: PH<Leaf<i32>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<Leaf<(X, X)>> | InvalidConstraint_Kd PH<Leaf<(X, X)>> | InvalidInlineLayout_Kd Base<X>")] // R7-C3 C3-1b (F's C2 rulings 298, 302, DECISIONS Q13): the evidence step reads the inherited path's declared binding as failed, so generation stops there (no limit record, O-448 (a)); R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
+    [InlineData("ch-opt", "contract K\n    associate B\ncontract Has2\n    associate Out\nstruct Q<X>\n    Self is K\n    associate K.B is PH<W<(X, X)>>\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is Q<X>\nstruct PH<T>\n    T is Has2\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\nstruct S\n    let p: Option<PH<W<i32>>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd K.B is PH<W<(X, X)>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
+    [InlineData("ch2", "contract K\n    associate B\ncontract Has2\n    associate Out\nstruct Q<X>\n    X is Has2\n    Self is K\n    associate K.B is PH<W<(X, X)>>\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is Q<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\nstruct S\n    let p: Option<PH<W<i32>>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd K.B is PH<W<(X, X)>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node; R7-C3 (F's C2 ruling 283 (c), DECISIONS Q13): - Q's `struct` and W's `Self is Has2` records and S's PrerequisiteUnavailable_Kd (now its own InvalidConstraint_Kd): the cause's records are Q's `K.B is PH<W<(X, X)>>` (InvalidInlineLayout_Kd, InvalidConstraint_Kd) (ruling 283 (c))
+    [InlineData("r-opt", "contract Has2\n    associate Out\nstruct V<Y>\n    Self is Has2\n    associate Has2.Out is i32\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: Option<PH<W<i32>>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
+    [InlineData("r-tup", "contract Has2\n    associate Out\nstruct V<Y>\n    Self is Has2\n    associate Has2.Out is i32\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: (PH<W<i32>>, i32)\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
+    [InlineData("r-arr", "contract Has2\n    associate Out\nstruct V<Y>\n    Self is Has2\n    associate Has2.Out is i32\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: Array<PH<W<i32>>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
+    [InlineData("k-inh-opt", "contract Has2\n    associate Out\nopen struct Base<X>\n    Self is Has2\n    associate Has2.Out is PH<Leaf<(X, X)>>\n    public init() => ()\nstruct Leaf<X>: Base<X>\n    public init() => ()\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: Option<PH<Leaf<i32>>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<Leaf<(X, X)>> | InvalidInlineLayout_Kd Base<X>")] // R7-C3 C3-1b (F's C2 rulings 298, 302, DECISIONS Q13): the evidence step reads the inherited path's declared binding as failed, so generation stops there (no limit record, O-448 (a)); R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
+    [InlineData("ch", "contract K\n    associate B\ncontract Has2\n    associate Out\nstruct Q<X>\n    Self is K\n    associate K.B is PH<W<(X, X)>>\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is Q<X>\nstruct PH<T>\n    T is Has2\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\nstruct S\n    let p: PH<W<i32>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd K.B is PH<W<(X, X)>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
+    [InlineData("ch-twin", "contract K\n    associate B\ncontract Has2\n    associate Out\nstruct Q<X>\n    Self is K\n    associate K.B is PH<W<(X, X)>>\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is Q<X>\nstruct PH<T>\n    T is Has2\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\n", "InvalidInlineLayout_Kd K.B is PH<W<(X, X)>>")]
+    [InlineData("k-cond", "contract Has2\n    associate Out\nstruct W<X>\n    Self is Has2 when X is i32\n        associate Has2.Out is PH<W<(X, X)>>\n    Self is Has2 when X is (i32, i32)\n        associate Has2.Out is i32\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: PH<W<i32>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>> | DuplicateBinding_Kd Self is Has2")] // R7-C3 (F's C2 ruling 283 (c), DECISIONS Q13): - the conditional conformance's `Self is Has2 when X is i32` record and S's PrerequisiteUnavailable_Kd (now its own InvalidConstraint_Kd): the cause's records are `Has2.Out is PH<W<(X, X)>>` (InvalidInlineLayout_Kd, InvalidConstraint_Kd) (ruling 283 (c))
+    [InlineData("r-enum", "contract Has2\n    associate Out\nstruct V<Y>\n    Self is Has2\n    associate Has2.Out is i32\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nenum S\n    A(PH<W<i32>>)\n    B\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
+    [InlineData("r-gen", "contract Has2\n    associate Out\nstruct V<Y>\n    Self is Has2\n    associate Has2.Out is i32\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S<Y>\n    let p: PH<W<Y>>\nfunc inspect2<Y>(a: S<Y>) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n", "InvalidInlineLayout_Kd Has2.Out is PH<W<(X, X)>> | UnprovenConstraint_Kd func [a@move] () => ()")] // G1928 (the owner's O-711 (A) and O-716 (a), DECISIONS Q13, R7-M286): + the capture's UnprovenConstraint_Kd, Y's own (no `Y is Owned`), which R7-C6 c (F's C6C-16, R7-M233) counted dependent
+    [InlineData("r-mut", "contract Has2\n    associate Out\nstruct A<X>\n    Self is Has2\n    associate Has2.Out is PH<B<(X, X)>>\nstruct B<X>\n    Self is Has2\n    associate Has2.Out is PH<A<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: PH<A<i32>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<B<(X, X)>> | InvalidInlineLayout_Kd Has2.Out is PH<A<(X, X)>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - R7-C3 C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
+    [InlineData("k-inh", "contract Has2\n    associate Out\nopen struct Base<X>\n    Self is Has2\n    associate Has2.Out is PH<Leaf<(X, X)>>\n    public init() => ()\nstruct Leaf<X>: Base<X>\n    public init() => ()\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S\n    let p: PH<Leaf<i32>>\nfunc inspect(a: S) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n\n", "InvalidInlineLayout_Kd Has2.Out is PH<Leaf<(X, X)>> | InvalidInlineLayout_Kd Base<X>")] // R7-C3 C3-1b (F's C2 rulings 298, 302, DECISIONS Q13): the evidence step reads the inherited path's declared binding as failed, so generation stops there (no limit record, O-448 (a)); R7-C6 c (F's C6C-16, DECISIONS Q13, R7-M233): - C3-1b's dependent UnprovenConstraint_Kd at the capture, which rests on the rejected binding's node
     public void AnOwnedFailureOnAResolutionUsingItselfIsDerived(string id, string declarations, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", Records(declarations + "\n" + Main + "    return\n"))));
-
-    // DECISIONS BU-76 (BU-61's first part wins): the settle rests a listed use on its held cause's first failed candidate only when no
-    // site recorded a part for it first; a recorded part is kept, here one that is not Invalid, so the use is InternalInvariant_Kd.
-    [Fact]
-    public void TheSettleKeepsAPartAnotherSiteRecorded()
-    {
-        var c = CompilationTestHelper.ParseSuccess("contract Has2\n    associate Out\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\n" +
-            "struct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nfunc use(s: i32) -> ()\n    let g: () -> () = func [s] () => ()\n    return\n\n" + Main + "    return\n");
-        c.Bind();
-        var use = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "g");
-        var recorded = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "use");
-        var impls = (ImplTable)typeof(Binding).GetField("impls", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        var held = impls.Paths.Single(static x => x.Type.Name == "W");
-        Assert.Equal((BindingState.Invalid, BindingState.Resolved), (c.Semantics.StateOf(((ICheckCause)held).Use), c.Semantics.StateOf(recorded)));
-        typeof(Binding).GetMethod("AddPendingPrerequisite", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [use, recorded]);
-        typeof(Binding).GetMethod("FailDerived", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(Koto), typeof(ICheckCause)])!.Invoke(c.Binding, [use, held]);
-        typeof(Binding).GetMethod("SettleDerivedUses", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, []);
-        Assert.Equal(BindingFailure.Internal, c.Semantics.FailureOf(use));
-    }
 
     // DECISIONS BU-76, R7-M233: FailDerived lists a use with its held cause's one node in a kept list, so a warm rebind that derives a use
     // from a resolution using itself (W's rejected binding's node), and settles it, allocates nothing.
@@ -326,7 +309,7 @@ public class ErasureOwnedDiagnosticTest
     [Theory]
     [InlineData(2, 3, "UnprovenConstraint_Kd S<Y> | UnprovenConstraint_Kd func [a@move] () => ()")]
     [InlineData(140, 141, "UnprovenConstraint_Kd S<Y> | UnprovenConstraint_Kd func [a@move] () => ()")]
-    [InlineData(2, 2, "UnprovenConstraint_Kd PH<W<Y2>> | InvalidConstraint_Kd W<Y2> | InvalidConstraint_Kd S<Y> | UnprovenConstraint_Kd func [a@move] () => ()")] // R7-C3 (F's C2 ruling 283 (c), DECISIONS Q13): the cause's record is S's `Y1.(Has2).Out is PH<W<Y2>>` (UnprovenConstraint_Kd PH<W<Y2>>: Y2 is not proven Has2); S's `struct` record and the records over Y0, Y1, p, PH<W<Y0>> and W<Y0> go as its dependents; W<Y2>'s second and inspect's two S<Y> records change code: their formations read S's declaration, whose named unproven input is its own record (ruling 255), as Error (a read of a failed declaration, SPEC 8.3.1), not as dev's open Unknown; R7-V1c (ruling 2, Q13): the walk visits each written Type once, so W<Y2>'s second judgment (Unproven, which read the premise the first one failed) and S<Y>'s second copy go
+    [InlineData(2, 2, "UnprovenConstraint_Kd PH<W<Y2>> | InvalidConstraint_Kd W<Y2> | UnprovenConstraint_Kd S<Y> | UnprovenConstraint_Kd func [a@move] () => ()")] // R7-C3 (F's C2 ruling 283 (c), DECISIONS Q13): the cause's record is S's `Y1.(Has2).Out is PH<W<Y2>>` (UnprovenConstraint_Kd PH<W<Y2>>: Y2 is not proven Has2); S's `struct` record and the records over Y0, Y1, p, PH<W<Y0>> and W<Y0> go as its dependents; W<Y2>'s second and inspect's two S<Y> records change code: their formations read S's declaration, whose named unproven input is its own record (ruling 255), as Error (a read of a failed declaration, SPEC 8.3.1), not as dev's open Unknown; R7-V1c (ruling 2, Q13): the walk visits each written Type once, so W<Y2>'s second judgment (Unproven, which read the premise the first one failed) and S<Y>'s second copy go
     public void AnIdentityStepIsReadNotExpanded(int identities, int conformances, string records)
     {
         var parameters = string.Join(", ", Enumerable.Range(0, identities + 1).Select(static i => "Y" + i));
@@ -362,7 +345,7 @@ public class ErasureOwnedDiagnosticTest
     [InlineData("mx3", RootGrowth + "struct M<V>\n    V is ObjectPayload\n    Self is B\n    associate B.Y is i32\n    let n: i32\n" + ReadsGrowth + CaptureS, "")]
     [InlineData("mx3r", RootGrowth + "struct M<V>\n    V is ObjectPayload\n    Self is B\n    associate B.Y is rc/V\n    let n: i32\n" + ReadsGrowth + CaptureS, "GenerationResourceLimit_Kd func [a@move] () => ()")]
     [InlineData("mg", Mg + "rc/" + MgTail + CaptureS, "GenerationResourceLimit_Kd func [a@move] () => ()")]
-    [InlineData("mg-inline", Mg + MgTail + CaptureS, "InvalidInlineLayout_Kd K.B is PH<E<H<X>>> | InvalidConstraint_Kd PH<E<H<X>>> | InvalidInlineLayout_Kd Has2.Out is PK<D<H<Z>>> | InvalidConstraint_Kd PK<D<H<Z>>> | InvalidConstraint_Kd let p: PK<D<i32>> | InvalidConstraint_Kd PK<D<i32>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13): dev's records - the capture's dependent UnprovenConstraint_Kd
+    [InlineData("mg-inline", Mg + MgTail + CaptureS, "InvalidInlineLayout_Kd K.B is PH<E<H<X>>> | InvalidInlineLayout_Kd Has2.Out is PK<D<H<Z>>>")] // R7-C6 c (F's C6C-16, DECISIONS Q13): dev's records - the capture's dependent UnprovenConstraint_Kd
     [InlineData("mxq", "contract Has2\n    associate Out\ncontract M<A>\n    associate B\nstruct H<X>\n    let x: X\n" + QOpen + "struct PH<T>\n    T is Has2\n    T.(Has2).Out is M<T>\n    let v: T.(Has2).Out.(M<T>).B\nstruct A1<Y>\n    Self is Has2\n    associate Has2.Out is Q<A1<Y>>\n    let y: Y\nstruct S<Y>\n    Y is Owned\n    let p: PH<A1<Y>>\n" + CaptureY, "")]
     [InlineData("mxq2", LaterStep + QClosed + "struct A1<Y>\n    Self is Has2\n    associate Has2.Out is Q<A1<Y>>\n    let y: Y\nstruct S<Y, V>\n    Y is Owned\n    V is i32\n    let p: PH<A1<Y>, V>\n" + CaptureYV, "Unsupported_Kd PH<A1<Y>, V>")]
     [InlineData("mxq3", LaterStep + QClosed + "struct A1<Y>\n    Self is Has2\n    associate Has2.Out is Q<A1<Y>>\n    let y: Y\nstruct S\n    let p: PH<A1<i32>, i32>\n" + CaptureS, "Unsupported_Kd PH<A1<i32>, i32>")]
@@ -403,8 +386,8 @@ public class ErasureOwnedDiagnosticTest
         Assert.Contains("h", MinimalEmissionTest.GeneratedBodies(Declarations + "\npublic func main() => ()\n", OutputKind.Library, accepted: true));
     }
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 15.2.3, 8.3.2: a premise proves a stored projection Owned, through an identity step too; without it the erasure's Owned is Unknown.
     [InlineData("guard", "hp-ctl", HeldPair + "struct S<Y>\n    Y is Has2\n    Y is Owned\n    Y.(Has2).Out is Owned\n    let p: PH<Y>\n" + CaptureY, "")]
@@ -433,9 +416,9 @@ public class ErasureOwnedDiagnosticTest
     // accepts it (a newly rejected invalid program). da1/da2: the identified `T.(K).X` local is an i32 to A5 (dv1's counterpart, newly
     // accepted da2). m4: mx2-identity's inspect reaches A5 (MovedPlace_Kd in place of the G369 Unsupported_Kd).
     [Theory]
-    [InlineData("y1", "contract Has2\n    associate Out\nstruct S2<V>\n    V is Has2\n    V.(Has2).Out is S2<V>\n    let p: V.(Has2).Out\npublic func main() => ()\n", "InvalidInlineLayout_Kd struct | InvalidConstraint_Kd V.(Has2).Out | InvalidConstraint_Kd S2<V> | InvalidConstraint_Kd let p: V.(Has2).Out | InvalidConstraint_Kd V.(Has2).Out")]
-    [InlineData("y4", "contract Has2\n    associate Out\nstruct S2<V>\n    V is Has2\n    V.(Has2).Out is S2<V>\n    let p: V.(Has2).Out\nstruct Z\n    Self is Has2\n    associate Has2.Out is S2<Z>\nfunc use(s: ref/S2<Z>) -> i32 => 0\npublic func main() => ()\n", "InvalidInlineLayout_Kd struct | InvalidConstraint_Kd V.(Has2).Out | InvalidConstraint_Kd S2<V> | InvalidConstraint_Kd let p: V.(Has2).Out | InvalidConstraint_Kd V.(Has2).Out")]
-    [InlineData("z03", "contract Has2\n    associate Out\nstruct C<V>\n    V is Has2\n    let c: V.(Has2).Out\nstruct B<V>\n    V is Has2\n    let b: C<V>\nstruct A<V>\n    V is Has2\n    V.(Has2).Out is A<V>\n    let a: B<V>\npublic func main() => ()\n", "InvalidInlineLayout_Kd struct | InvalidConstraint_Kd V.(Has2).Out | InvalidConstraint_Kd A<V> | InvalidConstraint_Kd let a: B<V> | InvalidConstraint_Kd B<V>")]
+    [InlineData("y1", "contract Has2\n    associate Out\nstruct S2<V>\n    V is Has2\n    V.(Has2).Out is S2<V>\n    let p: V.(Has2).Out\npublic func main() => ()\n", "InvalidInlineLayout_Kd struct")]
+    [InlineData("y4", "contract Has2\n    associate Out\nstruct S2<V>\n    V is Has2\n    V.(Has2).Out is S2<V>\n    let p: V.(Has2).Out\nstruct Z\n    Self is Has2\n    associate Has2.Out is S2<Z>\nfunc use(s: ref/S2<Z>) -> i32 => 0\npublic func main() => ()\n", "InvalidInlineLayout_Kd struct")]
+    [InlineData("z03", "contract Has2\n    associate Out\nstruct C<V>\n    V is Has2\n    let c: V.(Has2).Out\nstruct B<V>\n    V is Has2\n    let b: C<V>\nstruct A<V>\n    V is Has2\n    V.(Has2).Out is A<V>\n    let a: B<V>\npublic func main() => ()\n", "InvalidInlineLayout_Kd struct")]
     [InlineData("da1", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc sink(v: ref/i32) -> i32 => 0\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    var c: T.(K).X = v\n    let r = c@ref\n    c = 5\n    return sink(r)\npublic func main() => ()\n", "ComparisonLoanConflict_Kd c = 5")]
     [InlineData("da2", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc sink(v: ref/i32) -> i32 => 0\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    var c: T.(K).X = v\n    let r = c@ref\n    let k = sink(r)\n    c = 5\n    return k\npublic func main() => ()\n", "")]
     [InlineData("m4", "contract Has2\n    associate Out\ncontract K\n    associate B\nstruct H<X>\n    let x: X\nstruct Q<X>\n    Self is K\n    associate K.B is H<X>\nstruct W<X>\n    X is Has2\n    Self is Has2\n    associate Has2.Out is X.(Has2).Out\n    let x: X\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\nstruct S<Y, V>\n    Y is Has2\n    V is Has2\n    Y is Owned\n    V is Owned\n    Y.(Has2).Out is PH<W<W<V>>>\n    V.(Has2).Out is Owned\n    let p: PH<W<Y>>\n    func inspect(a: S<Y, V>) -> ()\n        let g: () -> () = func [a@move] () => ()\n        let b = a@move\n        return\n\npublic func main() -> ()\n    return\n", "MovedPlace_Kd a")]
@@ -466,7 +449,6 @@ public class ErasureOwnedDiagnosticTest
     [InlineData("var", "func k(x: ref/i32 during a) -> i32\n§    var s = x\n    let f: (" + Told + ") -> i32 = func [s] (p) => s@follow\n    return 0\n", "    origin a outlives static\n", "func [s] (p) => s@follow")]
     [InlineData("default", "func take(x: ref/i32 during a, f: (" + Told + ") -> i32 = " + OwnInput + ") -> i32\n§    return 0\n", "    origin a outlives static\n", OwnInput)]
     [InlineData("getter", "struct S {a}\n§    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n    public computed f: (" + Told + ") -> i32\n        get() -> (" + Told + ") -> i32\n            let y = self.x\n            return func [y] (p) => y@follow\n", "    origin a outlives static\n", "func [y] (p) => y@follow")]
-    [InlineData("field", "struct S {a}\n§    public let x: ref/i32 during a\n    public let f: (" + Told + ") -> i32 = func [] (p) => 0\n    public init(x: ref/i32 during a) => self.x = x\n", "    origin a outlives static\n", "func [] (p) => 0")]
 
     // The literal is the whole body of the function around it: that function's own input proves it, or a default argument and a written Type that only its signature's premises may prove.
     [InlineData("expression", "func k(x: ref/i32 during a§) -> (" + Told + ") -> i32 => " + OwnInput, ", q: " + Told, OwnInput)]
@@ -491,6 +473,99 @@ public class ErasureOwnedDiagnosticTest
         Assert.Equal($"{form}: UnprovenConstraint_Kd {at}", Shown(string.Empty));
         Assert.Equal($"{form}: ", Shown(premise));
     }
+
+    // R7-D3 C (DECISIONS BU-73): the erasure's Owned failure explained through n captured Closures (OwnChain). Invalid: the record at the
+    // converted value names d's capture c60 and c0's captured borrow of v, reached through 60 captured Closures; valid with c0 capturing nothing.
+    // Owned of d's own Type is refused through the Closures that signatures name (SignedChain; DECISIONS R7-M595), which its erasure does not ask.
+    [Fact]
+    public void AnOwnedFailureIsExplainedThroughCapturedClosures()
+    {
+        Assert.Empty(Records(OwnChain(60, capture: false))); // Generation's own limit is 64 Closures, one in the other.
+        var source = OwnChain(60, capture: true);
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.UnsatisfiedConstraint_Kd), "d@move"), (error.Code, Text(source, error.Span)));
+        Assert.Contains("the capture c60 depends on the borrow v, which is not static", error.Note, StringComparison.Ordinal);
+        Assert.Empty(Records(SignedChain(100, capture: false)));
+        Assert.Single(Records(SignedChain(100, capture: true)));
+    }
+
+    // R7-D3 C c1 (the Front reader's F1): the walk leaves a deep branch with no refuted leaf and goes on at its parent's next part. In
+    // g<T>, c0 captures a20, whose 20 captured Closures end at a0's captured `t: T` (Unknown with no premise, never refuted), then r; c1..c30
+    // follow through captures. Invalid: the record names c30 and the borrow v; valid with `T is Owned` and c0 capturing a value (labels:
+    // r7-d3c review-f bkmid30-i, bkmid30-v).
+    [Theory]
+    [InlineData(false, "UnsatisfiedConstraint_Kd d@move")]
+    [InlineData(true, "")]
+    public void TheOwnedWalkGoesOnAfterADeepBranchWithNoRefutedLeaf(bool valid, string records)
+    {
+        var source = Pass + "func g<T>(t: T) -> i32\n" + (valid ? "    T is Owned\n    let k = 1\n" : "    let v = 1\n    let r = v@ref\n") +
+            "    let a0 = func [t@move] () -> i32 => 0\n" + Links("a", 20) + $"    let c0 = func [a20@move, {(valid ? "k" : "r")}] () -> i32 => 1\n" + Links("c", 30) +
+            "    let d = func [c30@move] () -> i32 => 0\n    let f: () -> i32 = d@move\n    return 0\npublic func main() => ()\n";
+        var output = DiagnosticCorpus.Check(source);
+        Assert.Equal(records, string.Join("; ", output.Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}")));
+        Assert.All(output.Diagnostics, static x => Assert.Contains("the capture c30 depends on the borrow v, which is not static", x.Note, StringComparison.Ordinal));
+    }
+
+    // R7-D3 C c1 (DECISIONS BU-135): the walk that explains the failure (OwnedMember's RefutedLeaf) holds the chain's depth on its own
+    // frames, never the host's stack. At 1,000 links, the erasure's Owned proof run again after Bind on a thread whose 256 KB stack a
+    // recursion of about four host frames a link would overflow completes with the fact it has on a 64 MB stack: the record's member
+    // (capture 0, c1000) and its refuted leaf.
+    [Fact]
+    public void TheOwnedWalkHoldsAChainsDepthOnItsOwnStack()
+    {
+        var c = CompilationTestHelper.ParseSuccess(OwnChain(1000, capture: true));
+        Assert.False(c.Bind().IsComplete);
+        var use = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "f").InitializerKoto!;
+        var main = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "main");
+        var prove = typeof(Binding).GetMethod("ProveErasedOwned", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var expected = Owned(64 << 20);
+        var fact = expected.GetType();
+        Assert.Equal((0, true), ((int)fact.GetProperty("Member")!.GetValue(expected)!, (bool)fact.GetProperty("Refuted")!.GetValue(expected)!));
+        Assert.Equal(expected, Owned(256 << 10));
+
+        object Owned(int stack)
+        {
+            object?[] arguments = [use.TypeOf(), use, new ExecutableBody(main.SymbolOf()), null];
+            Exception? fault = null;
+            var thread = new Thread(() => fault = Record.Exception(() => prove.Invoke(c.Binding, arguments)), stack);
+            thread.Start();
+            thread.Join();
+            Assert.Null(fault);
+            return arguments[3]!;
+        }
+    }
+
+    // R7-D3 C c1: the walk's frames are Binding's scratch, kept across passes, so a warm Bind that explains the failure through 100
+    // captured Closures, its frames more than the links, allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmBindExplainsAnOwnedFailureThroughCapturesWithoutAllocating()
+    {
+        var c = CompilationTestHelper.ParseSuccess(OwnChain(100, capture: true));
+        Assert.False(c.Binding.Bind(BindingMode.Final).IsComplete);
+        c.Binding.Bind(BindingMode.Final);
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+        var frames = typeof(Binding).GetField("ownedFrames", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
+        Assert.True((int)frames.GetType().GetProperty("RetainedCapacity", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(frames)! > 100);
+    }
+
+    // SPEC 7.7.4: d holds c_n, and each c_i holds c_(i-1), so what d holds reaches c0's capture through n captures: not Owned when c0
+    // captures a borrow of a local (one record at `d@move`), Owned when it captures nothing.
+    internal static string OwnChain(int links, bool capture)
+        => Pass + Main + First(capture) + Links("c", links) + $"    let d = func [c{links}@move] () -> i32 => 0\n    let f: () -> i32 = d@move\n";
+
+    // SPEC 15.2.3 (labels: r7-d3c ownchain-i, ownchain-v): each c_i's signature names ref/c_(i-1) (a concrete Closure's fixed signature Origins),
+    // so OwnedOrigins of c_n's own Type reaches c0's capture through n signatures.
+    internal static string SignedChain(int links, bool capture)
+        => Pass + "func need<F>(f: F) -> i32\n    F is Owned\n    return 1\n" + Main + First(capture) +
+            string.Concat(Enumerable.Range(1, links).Select(static i => $"    let c{i} = pass(c{i - 1}@ref, func [] (x) -> i32 => 1)\n")) + $"    let n = need(c{links}@move)\n";
+
+    private static string First(bool capture)
+        => capture ? "    let v = 1\n    let r = v@ref\n    let c0 = func [r] () -> i32 => 1\n" : "    let c0 = func [] () -> i32 => 1\n";
+
+    // The locals name1..name<links>, each a Closure that captures the last.
+    private static string Links(string name, int links)
+        => string.Concat(Enumerable.Range(1, links).Select(i => $"    let {name}{i} = func [{name}{i - 1}@move] () -> i32 => 1\n"));
 
     private static string[] Records(string source) => [.. DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}")];
 

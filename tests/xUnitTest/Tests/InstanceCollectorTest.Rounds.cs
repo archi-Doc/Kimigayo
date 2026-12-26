@@ -9,7 +9,7 @@ using Xunit;
 
 namespace XunitTest;
 
-// PLAN G951 U1b (the Back's C-378 §3) and G337 U2 (DECISIONS R9-Bx): the collector's round rule. In a build whose root range is the
+// PLAN G951 U1b (the Back's C-378 §3) and G337 U2 (DECISIONS R9-M14): the collector's round rule. In a build whose root range is the
 // program's, a run stops before a body the analyses have not stepped (one a lookup built since the last step) and commits nothing;
 // Compilation.Collect steps the bodies built since and runs it again, resuming there, until a run reaches its end, and the version's runs
 // equal the one run over the eager build, its work included.
@@ -18,9 +18,9 @@ public sealed partial class InstanceCollectorTest
     private const string Hold = "public group Api\n    public func hold<T>(value: T) -> () => ()\n"; // Lib's generic function the rows erase.
 
     // X3 with a layout limit and A3b's static-storage gap: labels as AStoppedRunCommitsNothingAndTheNextResumes states.
-    private const string LimitAction = "func a(x: [2147483648 of u8]) -> i32 => 1\ngroup G\n    public var count: i32 = 0\n" + MirBuildTest.StopwatchAction;
+    private const string LimitAction = "func a(x: [2147483648 of u8]) -> i32 => 1\nstruct C<T>\n    public group G\n        public var pair: (i32, i32) = (1, 2)\n" + MirBuildTest.StopwatchAction;
 
-    // C-col and X3 (R9-Bx). Labels (SPEC): X3 valid (10.5.3, an erasure at a declared Function Type; 7.7.4); Hello valid (22.7);
+    // C-col and X3 (R9-M14). Labels (SPEC): X3 valid (10.5.3, an erasure at a declared Function Type; 7.7.4); Hello valid (22.7);
     // Utf8Formatting and Milestone31 valid; Generic 1 and 32 valid (CompilerPipelineBenchmark's Generic shape: Array, Dictionary, Option, a
     // generic struct and two generic functions under a Contract bound per item Type; 8.6.1, 13). The lazy build's checked set (each item in
     // order with its key, view, site and parent, so its generated names, which are item indices; its targets; its body's A2 table), its
@@ -67,9 +67,9 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal(before.Module, after.Module);
     }
 
-    // C-378 §3's limit row through a stopped run (DECISIONS R5-M171, R9-Bx). Labels: valid (SPEC 22.4.1, 7.7.4); IMPL 21.3.2: the 2 GiB
+    // C-378 §3's limit row through a stopped run (DECISIONS R5-M171, R9-M14). Labels: valid (SPEC 22.4.1, 7.7.4); IMPL 21.3.2: the 2 GiB
     // parameter Type is over the layout limit, one GenerationResourceLimit_Kd per declaration at its least use; DECISIONS R5-M82: the
-    // settable static is A3b's static-storage gap at its declaration. X3 with both, built lazily: the first run reaches both uses and stops
+    // static of a generic container's group is A3b's static-storage gap at its declaration. X3 with both, built lazily: the first run reaches both uses and stops
     // before Stopwatch.start's body; it commits nothing (no record, no end-of-run record, a set of no version) and keeps the items it
     // admitted; after the step the next run resumes there, its records are the eager compilation's, once each, and Work is one run's, a
     // fresh collector's run over the stepped program. Fail-before (957e3cf45's rule): the missed run kept no item, and Work summed the
@@ -88,7 +88,7 @@ public sealed partial class InstanceCollectorTest
         analysis.Step(program, c.SourceModules.Length);
         Assert.Equal(program.Version, collector.Run(program, c.SourceModules.Length).Version);
         Assert.Equal(2, collector.RunCount);
-        string[] records = ["GenerationResourceLimit_Kd [2147483648 of u8]", "Unsupported_Kd public var count: i32 = 0"];
+        string[] records = ["GenerationResourceLimit_Kd [2147483648 of u8]", "Unsupported_Kd public var pair: (i32, i32) = (1, 2)"];
         Assert.Equal(records, Records(c, program).Order(StringComparer.Ordinal));
         var eager = MirBuildTest.Compile(LimitAction);
         Assert.Equal(Records(eager, eager.BuildMir()), Records(c, program));
@@ -97,7 +97,7 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal((fresh.Work, 1), (collector.Work, fresh.RunCount));
     }
 
-    // The Middle's C-536 N2 and N3 (R9-Bx): a resumed run with another root range is a broken contract, and a run that throws leaves
+    // The Middle's C-536 N2 and N3 (R9-M14): a resumed run with another root range is a broken contract, and a run that throws leaves
     // nothing to resume: the version's next run drops the round it left open and starts the version again. The program above (labels
     // there), built lazily: the first run stops; after the step a run over the library's range throws; the next run, over the first range,
     // starts again and ends with the eager compilation's records, once each, its Work a fresh run's after the first run's.
@@ -168,7 +168,7 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal(eager.Rows, Rows(c, c.BuildMir())); // One clean run (Lib is a source module); Compilation.Collect's stop path is C-col's (ALazyCollectionEqualsTheEagerOne).
     }
 
-    // Its mirror across a stop (R9-Bx §4 row 4 (a)). Labels as above, g with two Type parameters: main's g<[2147483648 of u8], i32> reaches
+    // Its mirror across a stop (R9-M14, its design §4 row 4 (a)). Labels as above, g with two Type parameters: main's g<[2147483648 of u8], i32> reaches
     // a, the least use, before the first run stops at hold; the drop of hold's parameter's g<i32, [2147483648 of u8]> reaches b, a greater
     // use, after it. The version's last run records a once, as the eager build. Fail-before (a mutant dropping the round at a resume, so
     // the uses before the stop): the record at b.
@@ -188,7 +188,7 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal(eager.Items, lazy.Items);
     }
 
-    // A growth chain across a stop (R9-Bx §4 row 4 (b); DECISIONS R5-M170). Labels (SPEC): valid (8.6.1: Lib's grow instantiated at
+    // A growth chain across a stop (R9-M14, its design §4 row 4 (b); DECISIONS R5-M170). Labels (SPEC): valid (8.6.1: Lib's grow instantiated at
     // Box^n<i32>; 10.5.3 and 7.7.4: each instance erases Lib's sink to a declared Function Type); IMPL 21.3.2 with R5-M170: grow's
     // 17th generation on the chain is GenerationResourceLimit_Kd, once. Built lazily, sink is first demanded by grow<i32>'s erasure's
     // adapter, so the first run stops before sink after it admitted grow's first generations, and the version's runs count the chain's
@@ -271,7 +271,7 @@ public sealed partial class InstanceCollectorTest
         static string W(int n) => string.Concat(Enumerable.Repeat("W<", n)) + "T" + new string('>', n);
     }
 
-    // A Drop site's demand waits for its body's step (the Back's review N3, R9-Bx): a run stops before a body A2 does not hold, so a chain
+    // A Drop site's demand waits for its body's step (the Back's review N3, R9-M14): a run stops before a body A2 does not hold, so a chain
     // through its Drop takes a third run. Labels (SPEC): valid (10.5.3 and 7.7.4: hold's T bound from the declared Function Type, then
     // erased; 7.2.3 and 16.3: hold destroys its parameter, running Lib's Holder drop); no record. Built lazily, the first run stops before
     // hold (built by the erasure's adapter), the second, resuming there, before Holder's drop (first demanded by hold's Drop), and the third

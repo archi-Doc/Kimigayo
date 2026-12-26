@@ -28,16 +28,16 @@ public partial class LocalRegionInferenceTest
     [InlineData("e-v2mk-u", "C x, let D u, C v, C c, C k", "v.s > u.s; v.s > c.s; c.s > (k.s and a1); x.s > u.s", "x.s", "u.s", false)]
     [InlineData("e-mnck-z", "C x, let D u, C v, let D n, C c, C k", "v.s > u.s; c.s > (k.s and a1); v.s > (n.s and c.s); x.s > u.s; x.s > z", "x.s", "z", true)]
     [InlineData("e-mnck-u", "C x, let D u, C v, let D n, C c, C k", "v.s > u.s; c.s > (k.s and a1); v.s > (n.s and c.s); x.s > u.s", "x.s", "u.s", false)]
-    [InlineData("e-leta-z", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s; x.s > z", "x.s", "z", false)]
-    [InlineData("e-leta-u", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s", "x.s", "u.s", true)]
-    [InlineData("e-letm-z", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > (a1 and a2); x.s > u.s; x.s > z", "x.s", "z", false)]
-    [InlineData("e-letm-u", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > (a1 and a2); x.s > u.s", "x.s", "u.s", true)]
-    [InlineData("e-mnna-z", "C x, let D u, C v, let D n, let D n2", "v.s > u.s; v.s > (n.s and n2.s); n.s > a1; x.s > u.s; x.s > z", "x.s", "z", false)]
-    [InlineData("e-mnna-u", "C x, let D u, C v, let D n, let D n2", "v.s > u.s; v.s > (n.s and n2.s); n.s > a1; x.s > u.s", "x.s", "u.s", true)]
+    [InlineData("e-leta-z", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("e-leta-u", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("e-letm-z", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > (a1 and a2); x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("e-letm-u", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > (a1 and a2); x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("e-mnna-z", "C x, let D u, C v, let D n, let D n2", "v.s > u.s; v.s > (n.s and n2.s); n.s > a1; x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("e-mnna-u", "C x, let D u, C v, let D n, let D n2", "v.s > u.s; v.s > (n.s and n2.s); n.s > a1; x.s > u.s", "x.s", "u.s", false)]
     [InlineData("i-mkf-z", "C x, let D u, V v, C k", "v.s > u.s; v.s > (k.s and a1); x.s > u.s; x.s > z", "x.s", "z", true)]
     [InlineData("i-mkf-u", "C x, let D u, V v, C k", "v.s > u.s; v.s > (k.s and a1); x.s > u.s", "x.s", "u.s", false)]
-    [InlineData("i-leta-z", "C x, let D u, V v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s; x.s > z", "x.s", "z", false)]
-    [InlineData("i-leta-u", "C x, let D u, V v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s", "x.s", "u.s", true)]
+    [InlineData("i-leta-z", "C x, let D u, V v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("i-leta-u", "C x, let D u, V v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s", "x.s", "u.s", false)]
     [InlineData("xone-z", "C x, let D u, C v, D q, C k", "q.s > a1; v.s > (q.s and k.s); v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
     [InlineData("xone-u", "C x, let D u, C v, D q, C k", "q.s > a1; v.s > (q.s and k.s); v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
     [InlineData("xself-z", "C x, let D u, let D n, C v, D t", "v.s > n.s; v.s > t.s; v.s > (t.s and a1); v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
@@ -52,8 +52,8 @@ public partial class LocalRegionInferenceTest
     [InlineData("xchn-u", "C x, let D u, C v, C c, C k", "v.s > c.s; c.s > (k.s and a1); v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
     [InlineData("xnest-z", "C x, let D u, C v, D q, C k", "q.s > (k.s and a1); v.s > (q.s and z2); v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
     [InlineData("xnest-u", "C x, let D u, C v, D q, C k", "q.s > (k.s and a1); v.s > (q.s and z2); v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
-    [InlineData("bself-u-v", "C x, let D u, V v", "(v.s and a1) > v.s; v.s > u.s; x.s > u.s", "x.s", "u.s", true)]
-    [InlineData("bself-z-i", "C x, let D u, V v", "(v.s and a1) > v.s; v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", false)]
+    [InlineData("bself-u-i", "C x, let D u, V v", "(v.s and a1) > v.s; v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("bself-z-v", "C x, let D u, V v", "(v.s and a1) > v.s; v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
     [InlineData("blb-z-v", "C x, let D u, let D u0, V v", "u0.s > v.s; v.s > u0.s; v.s > a1; v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
     [InlineData("blb-u-i", "C x, let D u, let D u0, V v", "u0.s > v.s; v.s > u0.s; v.s > a1; v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
     public void AMeetBelowARegionIsAnEndWhereEveryOperandHasAChoice(string form, string locals, string relations, string region, string reader, bool valid)
@@ -73,7 +73,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("cf-v2mk-w", "C v, C c, C k", "v.s > c.s; c.s > (k.s and a1); v.s > z", "v.s", "z", true)]
     [InlineData("cf-mnck-a", "C v, let D n, C c, C k", "c.s > (k.s and a1); v.s > (n.s and c.s)", "v.s", "a1", false)]
     [InlineData("cf-mnck-w", "C v, let D n, C c, C k", "c.s > (k.s and a1); v.s > (n.s and c.s); v.s > z", "v.s", "z", true)]
-    [InlineData("cf-leta-a", "C v, let D n", "v.s > n.s; n.s > a1", "v.s", "a1", false)]
+    [InlineData("cf-leta-a", "C v, let D n", "v.s > n.s; n.s > a1", "v.s", "a1", true)]
     [InlineData("cf-mnna-a", "C v, let D n, let D n2", "v.s > (n.s and n2.s); n.s > a1", "v.s", "a1", false)]
     [InlineData("cf-xself", "C v, D t, let D n", "v.s > t.s; v.s > (t.s and a1); v.s > z", "v.s", "z", true)]
     [InlineData("cf-xlate", "C v, C k, let D n", "k.s > n.s; v.s > (k.s and a1); v.s > z", "v.s", "z", true)]
@@ -87,7 +87,7 @@ public partial class LocalRegionInferenceTest
     // variable without one (hop*, ustlh) or to a later `let` region that reaches nothing (ustl), an invariant one's (inu; inus: its lower
     // candidate, a `let` region), in one case only (hopb, ringb), or a `let` region that one case leaves out (bndz); one with a candidate gives
     // that (ust, usth, oringw), but its own ends too on x.s's reading cycle, in each case that gives it others (bndc2). The chain may lead back to x.s or v.s itself, whose bounds are being read: that gives nothing (oring*), and the
-    // reading ends. The same choices are the region's ceiling: k.s, above v.s in every case (folu; through v2.s, folu2) or in one (foluc), with two unordered
+    // reading ends, in a ring through a `let` region without a candidate as in any other, whichever region is asked first (oringl*; `region-solution/land1/front/crash/crash.md`). The same choices are the region's ceiling: k.s, above v.s in every case (folu; through v2.s, folu2) or in one (foluc), with two unordered
     // lower bounds, and the upper bounds of an open call's region without a source (cao; another one in one case, cav). A meet each operand of which is a
     // `let` region that takes no part takes none (all-ty), before x in declaration order it does (early2). Labels: `artifacts/units/rs-6a/c3-3/review-1219/labels_{a,b}.tsv`, `g2199/u1/chain/labels-ring.tsv`,
     // `g2199/u1/review-r7/c4/labels-c4.md`, `rs-6a/c3-3r/labels.md`.
@@ -100,10 +100,10 @@ public partial class LocalRegionInferenceTest
     [InlineData("hopb-v", "C x, D v, D w0", "w0.s > v.s; v.s > z; s: v.s > a1; x.s > (v.s and y); origin z outlives a1", "x.s", "z", true)]
     [InlineData("inu-v", "C x, V v, D q", "q.s > v.s; v.s > a1; x.s > (v.s and y)", "x.s", "a1", true)]
     [InlineData("inu-i", "C x, V v, D q", "q.s > v.s; v.s > a1; x.s > (v.s and y)", "x.s", "z", false)]
-    [InlineData("ust-v", "C x, let D u, D v", "u.s > v.s; x.s > (v.s and y)", "x.s", "y", true)]
+    [InlineData("ust-i", "C x, let D u, D v", "u.s > v.s; x.s > (v.s and y)", "x.s", "y", false)]
     [InlineData("ustl-i", "C x, D v, let D u", "u.s > v.s; x.s > (v.s and y)", "x.s", "y", false)]
     [InlineData("ustlh-i", "C x, D v, D w0, let D u", "w0.s > v.s; u.s > w0.s; x.s > (v.s and y)", "x.s", "y", false)]
-    [InlineData("usth-v", "C x, let D u, D w0, D v", "w0.s > v.s; u.s > w0.s; x.s > (v.s and y)", "x.s", "y", true)]
+    [InlineData("usth-i", "C x, let D u, D w0, D v", "w0.s > v.s; u.s > w0.s; x.s > (v.s and y)", "x.s", "y", false)]
     [InlineData("oring-i", "C x, D v, C p", "v.s > (p.s and a1); p.s > (x.s and z); x.s > (v.s and y)", "x.s", "y", false)]
     [InlineData("oring-v", "C x, D v, C p", "p.s > b1; v.s > (p.s and a1); p.s > (x.s and z); x.s > (v.s and y)", "x.s", "y", true)]
     [InlineData("oringh-i", "C x, D v, D w0, C p", "w0.s > v.s; v.s > (p.s and a1); p.s > (x.s and z); x.s > (v.s and y)", "x.s", "y", false)]
@@ -116,10 +116,10 @@ public partial class LocalRegionInferenceTest
     [InlineData("bndc2-i", "C x, D v, C p", "a1 > v.s; p.s > v.s; p.s > (x.s and a1); s: v.s > a2; x.s > (v.s and a2); x.s > z; origin a1 outlives a2", "x.s", "z", false)]
     [InlineData("bndc2-v", "C x, D v, C p", "a1 > v.s; p.s > v.s; p.s > (x.s and a1); s: v.s > a2; x.s > (v.s and a2); x.s > z; origin a1 outlives a2; origin z outlives a2", "x.s", "z", true)]
     [InlineData("all-ty-v", "C x, let D t, let D u", "x.s > (t.s and u.s); x.s > z", "x.s", "z", true)]
-    [InlineData("all-ty-i", "C x, let D t, let D u", "x.s > (t.s and u.s); x.s > z; u.s > a1", "x.s", "z", false)]
-    [InlineData("early2-i", "let D t, let D u, C x", "x.s > (t.s and u.s); x.s > z", "x.s", "z", false)]
+    [InlineData("all-ty2-v", "C x, let D t, let D u", "x.s > (t.s and u.s); x.s > z; u.s > a1", "x.s", "z", true)]
+    [InlineData("early2-v", "let D t, let D u, C x", "x.s > (t.s and u.s); x.s > z", "x.s", "z", true)]
     [InlineData("oringw-v", "C x, D v, D w0", "w0.s > v.s; a1 > w0.s; v.s > (x.s and b1); x.s > (v.s and y)", "x.s", "a1", true)]
-    [InlineData("inus-v", "C x, let D u, V v, D q", "q.s > v.s; v.s > u.s; x.s > (v.s and y)", "x.s", "y", true)]
+    [InlineData("inus2-i", "C x, let D u, V v, D q", "q.s > v.s; v.s > u.s; x.s > (v.s and y)", "x.s", "y", false)]
     [InlineData("inus-i", "C x, let D u, V v, D q", "q.s > v.s; v.s > u.s; x.s > (v.s and y)", "x.s", "z", false)]
     [InlineData("folu-v", "C x, D v, C k", "k.s > v.s; k.s > z; k.s > a1; x.s > (v.s and y)", "x.s", "y", true)]
     [InlineData("folu-i", "C x, D v, C k", "k.s > v.s; k.s > z; k.s > a1; x.s > (v.s and y)", "x.s", "z", false)]
@@ -127,6 +127,12 @@ public partial class LocalRegionInferenceTest
     [InlineData("folu2-i", "C x, D v, D v2, C k", "v2.s > v.s; k.s > v2.s; k.s > z; k.s > a1; x.s > (v.s and y)", "x.s", "z", false)]
     [InlineData("foluc-v", "C x, D v, C k", "s: k.s > v.s; k.s > z; k.s > a1; x.s > (v.s and y); x.s > y", "x.s", "y", true)]
     [InlineData("foluc-i", "C x, D v, C k", "s: k.s > v.s; k.s > z; k.s > a1; x.s > (v.s and y)", "x.s", "y", false)]
+    [InlineData("oringl-i", "let D l, C x, C v", "x.s > (z and l.s); v.s > (z and x.s); l.s > (z and v.s)", "x.s", "z", false)]
+    [InlineData("oringls-i", "let D l, C v, C x", "l.s > (z and v.s); v.s > (z and x.s); x.s > (z and l.s)", "x.s", "z", false)]
+    [InlineData("oringlo-v", "let D l, C x, C v", "v.s > b1; x.s > (z and l.s); v.s > (z and x.s); l.s > (z and v.s)", "x.s", "z", true)]
+    [InlineData("oringlo-i", "let D l, C x, C v", "v.s > b1; x.s > (z and l.s); v.s > (z and x.s); l.s > (z and v.s)", "x.s", "y", false)]
+    [InlineData("oringlos-v", "let D l, C v, C x", "l.s > (z and v.s); v.s > (z and x.s); x.s > (z and l.s); v.s > b1", "x.s", "z", true)]
+    [InlineData("oringlos-i", "let D l, C v, C x", "l.s > (z and v.s); v.s > (z and x.s); x.s > (z and l.s); v.s > b1", "x.s", "y", false)]
     [InlineData("cao-v", "C x, G t", "z > lt; x.s > (lt and y)", "x.s", "z", true)]
     [InlineData("cao-i", "C x, G t", "z > lt; x.s > (lt and y)", "x.s", "a1", false)]
     [InlineData("cav-v", "C x, G t", "z > lt; s: a1 > lt; x.s > (lt and y)", "x.s", "z", true)]
@@ -148,7 +154,7 @@ public partial class LocalRegionInferenceTest
 
     // SPEC 15.3.6, 8.15.2 (PLAN G2191; RS-6a c3-3): an upper meet of a larger case names an operand that has no candidate there. A request whose least case
     // has an end of its own is not exact then and has no other end, so no judgment asks for that meet as one Origin: the region outlives itself in every
-    // case (mr-none-v, mrc-v), and an Origin not proven to outlive it in some case keeps its own record (nomono-u, nomono2-i, mrc-i; nomono2-v is valid, and refused).
+    // case (mr-none-v, mrc-v), and an Origin not proven to outlive it in some case keeps its own record (nomono-u, nomono2-i, mrc-i; nomono2-v is its valid twin).
     // Labels: `artifacts/units/g2199/u1/chain/labels-ring.tsv`, `rawanchor/v13/s2b/p/mr-none-v`, `rs-6a/c3-3/review-1219/labels_g.tsv`.
     [Theory]
     [InlineData("nomono-u", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nstruct I {s}\n    public let v: (ref/i32 during s) -> ref/i32 during s\n    public init(v: (ref/i32 during s) -> ref/i32 during s) => self.v = v@move\nfunc g4(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f<s/T, t/U>(y: ref/i32, z: ref/i32, a1: ref/i32, b1: ref/i32, x0: s/T, x1: t/U) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin z outlives b1\n    var h: Option<C{x}> = .None\n    var m: Option<D{v}> = .None\n    var m2: Option<I{w0}> = .None\n    var q0: Option<D{q}> = .None\n    let r1: Option<ref/(ref/i32 during w0.s) during v.s> = .None\n    let r2: Option<ref/(ref/i32 during w0.s) during z> = .None\n    let g1: Option<s/(ref/i32 during q.s) during w0.s> = .None\n    let r3: Option<ref/(ref/i32 during v.s) during b1> = .None\n    let g2: Option<t/(ref/i32 during v.s) during a1> = .None\n    let r4: Option<ref/(ref/i32 during x.s) during (v.s and y)> = .None\n    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w")]
@@ -156,7 +162,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("mrc-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {a, b}\n    public let ca: (ref/i32 during a) -> i32\n    public let cb: (ref/i32 during b) -> i32\n    public init(ca: (ref/i32 during a) -> i32, cb: (ref/i32 during b) -> i32)\n        self.ca = ca@move\n        self.cb = cb@move\nstruct I {s}\n    public let call: (ref/i32 during s) -> i32\n    public let v: ref/i32 during s\n    public init(call: (ref/i32 during s) -> i32, v: ref/i32 during s)\n        self.call = call@move\n        self.v = v\nfunc f<s/T>(y: ref/i32, z: ref/i32, w1: ref/i32, x0: s/T) -> i32\n    s is owner or ref\n    var h: Option<I{x}> = .None\n    var m: Option<E{v}> = .None\n    var mq: Option<C{q}> = .None\n    let g1: Option<ref/(ref/i32 during v.a) during z> = .None\n    let g2: Option<ref/(ref/i32 during v.a) during w1> = .None\n    let g3: Option<ref/(ref/i32 during v.b) during z> = .None\n    let g4: Option<ref/(ref/i32 during v.b) during w1> = .None\n    let bm = m@ref\n    let e1: Option<ref/(ref/i32 during x.s) during bm> = .None\n    let u1: Option<s/(ref/i32 during (v.a and v.b)) during x.s> = .None\n    let d = func [h@move] (w: ref/i32 during x.s) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("mrc-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {a, b}\n    public let ca: (ref/i32 during a) -> i32\n    public let cb: (ref/i32 during b) -> i32\n    public init(ca: (ref/i32 during a) -> i32, cb: (ref/i32 during b) -> i32)\n        self.ca = ca@move\n        self.cb = cb@move\nstruct I {s}\n    public let call: (ref/i32 during s) -> i32\n    public let v: ref/i32 during s\n    public init(call: (ref/i32 during s) -> i32, v: ref/i32 during s)\n        self.call = call@move\n        self.v = v\nfunc f<s/T>(y: ref/i32, z: ref/i32, w1: ref/i32, x0: s/T) -> i32\n    s is owner or ref\n    var h: Option<I{x}> = .None\n    var m: Option<E{v}> = .None\n    var mq: Option<C{q}> = .None\n    let g1: Option<ref/(ref/i32 during v.a) during z> = .None\n    let g2: Option<ref/(ref/i32 during v.a) during w1> = .None\n    let g3: Option<ref/(ref/i32 during v.b) during z> = .None\n    let g4: Option<ref/(ref/i32 during v.b) during w1> = .None\n    let bm = m@ref\n    let e1: Option<ref/(ref/i32 during x.s) during bm> = .None\n    let u1: Option<s/(ref/i32 during (v.a and v.b)) during x.s> = .None\n    let d = func [h@move] (w: ref/i32 during y) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref/i32 during y) -> ref/i32 during x.s => w")]
     [InlineData("nomono2-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nstruct I {s}\n    public let v: (ref/i32 during s) -> ref/i32 during s\n    public init(v: (ref/i32 during s) -> ref/i32 during s) => self.v = v@move\nfunc g4(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f<s/T, t/U>(y: ref/i32, z: ref/i32, a1: ref/i32, b1: ref/i32, x0: s/T, x1: t/U) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin z outlives b1\n    origin z outlives a1\n    var h: Option<C{x}> = .None\n    var m: Option<D{v}> = .None\n    var m2: Option<I{w0}> = .None\n    var q0: Option<D{q}> = .None\n    let r1: Option<ref/(ref/i32 during w0.s) during v.s> = .None\n    let r2: Option<ref/(ref/i32 during w0.s) during z> = .None\n    let g1: Option<s/(ref/i32 during q.s) during w0.s> = .None\n    let r3: Option<ref/(ref/i32 during v.s) during b1> = .None\n    let g2: Option<t/(ref/i32 during v.s) during a1> = .None\n    let r4: Option<ref/(ref/i32 during x.s) during (v.s and y)> = .None\n    let d = func [h@move] (w: ref/i32 during b1) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref/i32 during b1) -> ref/i32 during x.s => w")]
-    [InlineData("nomono2-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nstruct I {s}\n    public let v: (ref/i32 during s) -> ref/i32 during s\n    public init(v: (ref/i32 during s) -> ref/i32 during s) => self.v = v@move\nfunc g4(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f<s/T, t/U>(y: ref/i32, z: ref/i32, a1: ref/i32, b1: ref/i32, x0: s/T, x1: t/U) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin z outlives b1\n    origin z outlives a1\n    var h: Option<C{x}> = .None\n    var m: Option<D{v}> = .None\n    var m2: Option<I{w0}> = .None\n    var q0: Option<D{q}> = .None\n    let r1: Option<ref/(ref/i32 during w0.s) during v.s> = .None\n    let r2: Option<ref/(ref/i32 during w0.s) during z> = .None\n    let g1: Option<s/(ref/i32 during q.s) during w0.s> = .None\n    let r3: Option<ref/(ref/i32 during v.s) during b1> = .None\n    let g2: Option<t/(ref/i32 during v.s) during a1> = .None\n    let r4: Option<ref/(ref/i32 during x.s) during (v.s and y)> = .None\n    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w")]
+    [InlineData("nomono2-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nstruct I {s}\n    public let v: (ref/i32 during s) -> ref/i32 during s\n    public init(v: (ref/i32 during s) -> ref/i32 during s) => self.v = v@move\nfunc g4(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f<s/T, t/U>(y: ref/i32, z: ref/i32, a1: ref/i32, b1: ref/i32, x0: s/T, x1: t/U) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin z outlives b1\n    origin z outlives a1\n    var h: Option<C{x}> = .None\n    var m: Option<D{v}> = .None\n    var m2: Option<I{w0}> = .None\n    var q0: Option<D{q}> = .None\n    let r1: Option<ref/(ref/i32 during w0.s) during v.s> = .None\n    let r2: Option<ref/(ref/i32 during w0.s) during z> = .None\n    let g1: Option<s/(ref/i32 during q.s) during w0.s> = .None\n    let r3: Option<ref/(ref/i32 during v.s) during b1> = .None\n    let g2: Option<t/(ref/i32 during v.s) during a1> = .None\n    let r4: Option<ref/(ref/i32 during x.s) during (v.s and y)> = .None\n    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n", "")]
     public void AMeetOfALargerCaseWithAnOperandWithoutACandidateIsNotAskedFor(string form, string program, string record)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, record);
 

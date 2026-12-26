@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -108,7 +109,7 @@ public class LengthCallBindingTest
     [InlineData("func f<length N>(a: [N of i32]) => ()\nfunc f<length M>(a: [M of i32]) => ()\nf<1>([1])", false)]
     [InlineData("func f<length N>() => ()\nlet N = 2\nf<N>()", true)]
     [InlineData("func f<length N>() => ()\nvar N = 2\nf<N>()", false)]
-    [InlineData("func f<length N>() => ()\ngroup Sizes\n    private let N = 2\nf<Sizes.N>()", false)]
+    [InlineData("func f<length N>() => ()\ngroup Sizes\n    private let N: isize = 2\nf<Sizes.N>()", false)]
     [InlineData("struct Size\nlet Size: isize = 2\nfunc f<T>() => ()\nf<Size>()", true)]
     [InlineData("struct Size\nlet Size: isize = 2\nfunc f<length N>() => ()\nf<Size>()", true)]
     [InlineData("struct Size\nlet Size: isize = 2\nfunc f<T>() => ()\nf<((Size))>()", true)]
@@ -126,7 +127,7 @@ public class LengthCallBindingTest
         Assert.False(c.Binding.Result.IsComplete);
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>());
         Assert.Null(call.CallOf());
-        Assert.Equal(BindingFailure.Unsupported, call.FailureOf());
+        Assert.Equal(BindingRequirement.Unsupported, call.FailureOf());
         Assert.False(c.Generate(TextWriter.Null));
     }
 

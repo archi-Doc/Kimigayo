@@ -101,6 +101,18 @@ public partial class OriginRelationDiagnosticTest
     private const string ClauseCall = "struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\n" +
         "func g(x: Option<T during q>, y: ref/i32 during q) -> i32\n    return 0\nfunc k(p: ref/i32) -> i32\n";
 
+    private const string FxArray = "func fx(x: Array<ref/i32 during a>) -> () => ()\n";
+
+    private const string LitHead = "func k(c: bool, n: ref/i32, m: ref/i32) -> ()\n";
+
+    private const string Tp = "func tp<T>(value: (T, T)) -> () => ()\n";
+
+    private const string Tp2 = "func tp2<T>(a: T, b: T) -> () => ()\n";
+
+    private const string Tp2r = "func tp2r<T>(a: T, b: T) -> T => $abort(\"no\")\n";
+
+    private const string Use = "func use(x: ref/i32) -> () => ()\n";
+
     private const string WeakPayloadHead = "func k(q: ref/i32, r: ref/i32, v: ref/(ref/i32 during q) during q) -> ref/i32 during r\n";
 
     // Nested generic calls (d3 §1): a generic call nested in an argument takes its Type from the outer call, which proves the instantiated
@@ -165,15 +177,13 @@ public partial class OriginRelationDiagnosticTest
     // through the same shapes: a Refuted relation. A Case whose expected Type the parameter fixes (r03_n, r04_n, r06_n) is judged by its own
     // fit, at the payload; only a position the call opens records at the argument (r05_n's `.None`; D-1's scope, decided 2026-10-29),
     // once for each of r05_n's two Borrows of short, each its own Origin (SPEC 15.6.5, 23.1.2; PLAN G922 tms, Q13 class 4).
-    // Each payload record is A5's one (R7-O1 H; the MIR's twin at the same span, H0b §5.4, R4-M108, went with Binding's record). Each
-    // also has A5's Loan conflict at `short`'s declaration: `*s` may retain `short`'s Loan through the aggregate argument, which is neither
-    // the borrow nor a Copy, so the record is shown by SPEC 15.6.5 rule W's letter (family F-b, class 4; R4's verdict, R6-check H5; r03_n,
-    // r04_n and r06_n since R7-O1 H built their payloads, F-H1-1's aggregate class).
+    // Each payload record is A5's one (R7-O1 H; the MIR's twin at the same span, H0b §5.4, R4-M108, went with Binding's record). It
+    // stands alone: the failed relation passes no Loan, so `*s` does not carry `short`'s (SPEC 15.6.5, `store`; rule R, PLAN G3008).
     [Theory]
-    [InlineData("r03_n", CaseStore + ClosureStore + "        g(.Some(short@ref), o)\n    f(p)\n    return 0\n", "ComparisonLoanConflict_Kd let short = 2; UnsatisfiedOriginRelation_Kd short@ref", null)]
-    [InlineData("r04_n", "func g4(x: Option<uniq/i32 during q>, s: uniq/(Option<uniq/i32 during q>)) -> ()\n    s@follow = x@move\nfunc use(p: uniq/(Option<uniq/i32 during q>)) -> i32\n    let f = func [] (o: uniq/(Option<uniq/i32 during q>)) -> ()\n        var short = 2\n        g4(.Some(short@uniq), o)\n    f(p)\n    return 0\n", "ComparisonLoanConflict_Kd var short = 2; UnsatisfiedOriginRelation_Kd short@uniq", null)]
-    [InlineData("r05_n", "func put7(slot: uniq/(ref/i32 during a), v: ref/i32 during b, w: (ref/i32 during b, Option<ref/(ref/i32 during b) during a>))\n    slot@follow = v\nfunc use(p: uniq/(ref/i32 during q)) -> i32\n    let f = func [] (s: uniq/(ref/i32 during q)) -> ()\n        let short = 2\n        put7(s, short@ref, (short@ref, .None))\n    f(p)\n    return 0\n", "ComparisonLoanConflict_Kd let short = 2; UnsatisfiedOriginRelation_Kd (short@ref, .None); UnsatisfiedOriginRelation_Kd (short@ref, .None)", null)]
-    [InlineData("r06_n", "func put8(x: [2 of Option<ref/i32 during q>], s: uniq/(Option<ref/i32 during q>)) => ()\n" + ClosureStore + "        put8([.Some(short@ref), .None], o)\n    f(p)\n    return 0\n", "ComparisonLoanConflict_Kd let short = 2; UnsatisfiedOriginRelation_Kd short@ref", null)]
+    [InlineData("r03_n", CaseStore + ClosureStore + "        g(.Some(short@ref), o)\n    f(p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
+    [InlineData("r04_n", "func g4(x: Option<uniq/i32 during q>, s: uniq/(Option<uniq/i32 during q>)) -> ()\n    s@follow = x@move\nfunc use(p: uniq/(Option<uniq/i32 during q>)) -> i32\n    let f = func [] (o: uniq/(Option<uniq/i32 during q>)) -> ()\n        var short = 2\n        g4(.Some(short@uniq), o)\n    f(p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@uniq", null)]
+    [InlineData("r05_n", "func put7(slot: uniq/(ref/i32 during a), v: ref/i32 during b, w: (ref/i32 during b, Option<ref/(ref/i32 during b) during a>))\n    slot@follow = v\nfunc use(p: uniq/(ref/i32 during q)) -> i32\n    let f = func [] (s: uniq/(ref/i32 during q)) -> ()\n        let short = 2\n        put7(s, short@ref, (short@ref, .None))\n    f(p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd (short@ref, .None); UnsatisfiedOriginRelation_Kd (short@ref, .None)", null)]
+    [InlineData("r06_n", "func put8(x: [2 of Option<ref/i32 during q>], s: uniq/(Option<ref/i32 during q>)) => ()\n" + ClosureStore + "        put8([.Some(short@ref), .None], o)\n    f(p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
     public void AContextualPartInsideAClosureIsJudged(string form, string body, string records, string? payload)
         => AssertRecordsRelating(form, body, records, payload);
 
@@ -197,8 +207,8 @@ public partial class OriginRelationDiagnosticTest
     // the argument; when an annotation settles the construction (cs1_ty), the annotation proves its contextual payload at its written Type,
     // as in ea1 (R4-M164 U1d; the payload's record waits for R7). cr5's Case takes a Type its parameter fixes, so the relation is the Case's own fit, recorded at the payload as cr6's
     // assignment and dev do; D-1 covers only relations the call judges at a position it opens (decided 2026-10-29). cp1 is cs1 (not repeated).
-    // cr5's and cr6's payload record is A5's one (R7-O1 H; the MIR's twin at the same span, H0b §5.4, R4-M108, went with Binding's), beside
-    // A5's Loan conflict at `let short = 2` that the stored payload derives (F-H1-1's aggregate class, SPEC 15.6.5 rule W).
+    // cr5's and cr6's payload record is A5's one (R7-O1 H; the MIR's twin at the same span, H0b §5.4, R4-M108, went with Binding's), alone:
+    // the failed relation passes no Loan, and `short`'s end conflicts with none (SPEC 15.6.5, `store`; rule R, PLAN G3008).
     [Theory]
     [InlineData("cv1", PayloadHead + NestedInner + "    return inner(Option.Some(v), q)\n", "", null)]
     [InlineData("cv1_n", WeakPayloadHead + NestedInner + "    return inner(Option.Some(v), q)\n", "UnprovenOriginRelation_Kd Option.Some(v)", null)]
@@ -209,9 +219,9 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("cs1", NestedHead + InnerNested + "    return inner(Option.Some(Option.None), q)\n", "UnprovenOriginRelation_Kd Option.Some(Option.None)", null)]
     [InlineData("cs1_ok", NestedHead + WithPremise + InnerNested + "    return inner(Option.Some(Option.None), q)\n", "", null)]
     [InlineData("cs1_ty", NestedHead + "    let t: Option<Option<ref/(ref/i32 during q) during r>> = Option.Some(Option.None)\n" + InnerNested + "    return inner(t, q)\n", "UnprovenOriginRelation_Kd ref/(ref/i32 during q) during r", null)]
-    [InlineData("cr5", CaseStore + "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    let short = 2\n    g(.Some(short@ref), p)\n    return 0\n", "ComparisonLoanConflict_Kd let short = 2; UnsatisfiedOriginRelation_Kd short@ref", null)]
+    [InlineData("cr5", CaseStore + "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    let short = 2\n    g(.Some(short@ref), p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
     [InlineData("cr5_ok", CaseStore + "func bad(p: uniq/(Option<ref/i32 during q>), v: ref/i32 during q) -> i32\n    g(.Some(v), p)\n    return 0\n", "", null)]
-    [InlineData("cr6", "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    let short = 2\n    p@follow = .Some(short@ref)\n    return 0\n", "ComparisonLoanConflict_Kd let short = 2; UnsatisfiedOriginRelation_Kd short@ref", null)]
+    [InlineData("cr6", "func bad(p: uniq/(Option<ref/i32 during q>)) -> i32\n    let short = 2\n    p@follow = .Some(short@ref)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
     [InlineData("cr6_ok", "func good(p: uniq/(Option<ref/i32 during q>), v: ref/i32 during q) -> i32\n    p@follow = .Some(v)\n    return 0\n", "", null)]
     public void AnArgumentsCaseIsJudgedAtTheArgument(string form, string body, string records, string? payload)
         => AssertRecordsRelating(form, body, records, payload);
@@ -261,7 +271,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("cxc2", "func mk(t: ref/i32 during a, x: ref/i32 during s, w: Option<ref/(ref/i32 during a) during s>) -> i32\n    return 0\nfunc ok(p: ref/i32) -> i32\n    let short = 2\n    return mk(short@ref, p, .None)\n", "", null)]
     [InlineData("cx2", "enum W<T>\n    Make(T, Option<ref/T during static>)\n    Empty\nfunc bad() -> i32\n    let short = 2\n    let w = W.Make(short@ref, .None)\n    return 0\n", "UnsatisfiedOriginRelation_Kd .None; UnsatisfiedOriginRelation_Kd W.Make(short@ref, .None)", null)]
     [InlineData("cx2_ok", "enum W<T>\n    Make(T, Option<ref/T during static>)\n    Empty\nfunc ok(p: ref/i32) -> i32\n    origin p outlives static\n    let w = W.Make(p, .None)\n    return 0\n", "", null)]
-    [InlineData("c3q", "enum W<T>\n    Make(T, Option<ref/T during static>)\n    Empty\nfunc bad(q: ref/i32) -> i32\n    let w = W<ref/i32 during q>.Make(q, .None)\n    return 0\n", "UnprovenOriginRelation_Kd .None", null)]
+    [InlineData("c3q", "enum W<T>\n    Make(T, Option<ref/T during static>)\n    Empty\nfunc bad(q: ref/i32) -> i32\n    let w = W<ref/i32 during q>.Make(q, .None)\n    return 0\n", "UnprovenOriginRelation_Kd .None; UnprovenOriginRelation_Kd W<ref/i32 during q>", null)]
     [InlineData("c3q_ok", "enum W<T>\n    Make(T, Option<ref/T during static>)\n    Empty\nfunc ok(q: ref/i32) -> i32\n    origin q outlives static\n    let w = W<ref/i32 during q>.Make(q, .None)\n    return 0\n", "", null)]
     [InlineData("c3a", "enum W<T>\n    Make(T, Option<ref/T during static>)\n    Empty\nfunc bad(q: ref/i32) -> i32\n    let w: W<ref/i32 during q> = W.Make(q, .None)\n    return 0\n", "UnprovenOriginRelation_Kd .None; UnprovenOriginRelation_Kd W<ref/i32 during q>", null)]
     [InlineData("c3a_ok", "enum W<T>\n    Make(T, Option<ref/T during static>)\n    Empty\nfunc ok(q: ref/i32) -> i32\n    origin q outlives static\n    let w: W<ref/i32 during q> = W.Make(q, .None)\n    return 0\n", "", null)]
@@ -281,8 +291,8 @@ public partial class OriginRelationDiagnosticTest
 
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
-    // guard: the row runs today and must keep passing. Any other unit is the plan's unit that makes the row pass: the row is Explicit
-    // until that unit lands and removes the marker. `dotnet xUnitTest.dll -class <class> -explicit only` runs those.
+    // guard: the row runs today and must keep passing. Any other marker names the unit or PLAN row that the row came with; an Explicit row
+    // is Explicit until its PLAN row closes and its unit removes the marker. `dotnet xUnitTest.dll -class <class> -explicit only` runs those.
     [Theory]
     // SPEC 15.6.1, 15.6.4 (PLAN G388, closed): a Signature position inside a Result-position aggregate (rb) and a layer around the slot the expected
     // result solves (mk2t) are judged; each with its valid twin. SPEC 10.2.2 item 2 (PLAN G924, K's revision; F's ruling 74): at an expected
@@ -359,6 +369,57 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("expl", "func id<T>(x: T) -> T => x@move\nfunc k(q: ref/i32, r: ref/i32) -> i32\n    let y = id<Option<ref/(ref/i32 during q) during r>>(Option.None)\n    return 0\n", "UnprovenOriginRelation_Kd ref/(ref/i32 during q) during r")]
     [InlineData("boxe", "struct Box<T>\n    public let item: T\n    public init(item: T) => self.item = item@move\nfunc k(q: ref/i32, r: ref/i32) -> i32\n    let y = Box<Option<ref/(ref/i32 during q) during r>>.init(item: Option.None)\n    return 0\n", "UnprovenOriginRelation_Kd ref/(ref/i32 during q) during r")]
     public void AnExplicitTypeArgumentsContextualArgumentRecordsAtTheArgument(string form, string body, string records)
+        => AssertRecords(form, body, records, null);
+
+    // SPEC 10.5.1 ¶2, 10.2 row 2, 3.6, 15.6.4, 15.3.6 (PLAN G2551o): a literal beside typed parts at one place is fitted to the Type they
+    // fix, and its temporary, an argument temporary through the call, bounds the call's per-call Origin as a lone literal's does (a06,
+    // b02 and b08's call result are its controls): `fx([n, 1])` solves `a` to the meet of n and the temporary, not n alone, in an
+    // Array, a fixed array, Dictionary values, a selection, beside two literals, in an aggregate beside a typed part, at an explicit Type
+    // argument and at a method. A result kept past the statement (a13_i) still meets the temporary's end; a local written `during n`
+    // (a17_i) has no per-call Origin.
+    [Theory]
+    [InlineData("a01", FxArray + LitHead + "    fx([n, 1])\n", "")]
+    [InlineData("y05", FxArray + LitHead + "    let r = fx([n, 1])\n", "")]
+    [InlineData("b04", "func ffa(x: [2 of ref/i32 during a]) -> () => ()\n" + LitHead + "    ffa([n, 1])\n", "")]
+    [InlineData("b05", "func fdi(x: Dictionary<string, ref/i32 during a>) -> () => ()\n" + LitHead + "    fdi([\"a\": n, \"b\": 1])\n", "")]
+    [InlineData("b07", FxArray + LitHead + "    fx([n, if c => 1 else => 2])\n", "")]
+    [InlineData("d01", FxArray + LitHead + "    fx([n, 1, 2])\n", "")]
+    [InlineData("d03", "func fxx(x: Array<Array<ref/i32 during a>>) -> () => ()\nfunc k(m: Array<ref/i32 during q>) -> ()\n    fxx([m@move, [1]])\n", "")]
+    [InlineData("a14", "func gr<T>(values: Array<ref/T during a>) -> () => ()\n" + LitHead + "    gr<i32>([n, 1])\n", "")]
+    [InlineData("a20", "struct M\n    public init() => ()\n    public func put(self: ref/Self, values: Array<ref/i32 during a>) -> () => ()\n" + LitHead + "    let mm = M.init()\n    mm.put([n, 1])\n", "")]
+    [InlineData("a13_i", "func fk(x: Array<ref/i32 during a>) -> ref/i32 during a => $abort(\"no\")\nfunc use(x: ref/i32) -> () => ()\n" + LitHead + "    let r = fk([n, 1])\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
+    [InlineData("a06", "func ft(x: (ref/i32 during a, ref/i32 during a)) -> () => ()\n" + LitHead + "    ft((n, 1))\n", "")]
+    [InlineData("b02", "func fd2(x: ref/i32 during a, y: ref/i32 during a) -> () => ()\n" + LitHead + "    fd2(n, 1)\n", "")]
+    [InlineData("b08", "func mk() -> i32 => 1\n" + FxArray + LitHead + "    fx([n, mk()])\n", "")]
+    [InlineData("a17_i", LitHead + "    let v: Array<ref/i32 during n> = [n, 1]\n", "UnsatisfiedOriginRelation_Kd 1")]
+    public void ALiteralBesideTypedPartsBoundsTheCallsOrigin(string form, string body, string records)
+        => AssertRecords(form, body, records, null);
+
+    // SPEC 10.8 Solving, 10.5.1, 15.3.6, 10.2 row 2, 3.6 (PLAN G2789; the owner's O-1038 (B)): a temporary at a slot's position (a literal,
+    // a Literal flow) is an argument checked against the expected Type, so its fit bounds the slot's solution as a binding does, as
+    // `idr(1)`'s does: `tp2(n, 1)` at `tp2<T>(a: T, b: T)` solves T's Origin to the meet of n and the temporary, at a Tuple place, nested,
+    // beside an Array binding, at a pair `s/U` (t02: a Constraint over s keeps J2's limit, PLAN G944, as for `idr(1)`), as a selection, in a
+    // loop and in a nested call's argument (r5, r7). A result read past the statement meets the temporary's end (f09, f35 the selection's,
+    // r1, r3, r4, r6), and one returned at `during n` does not outlive n (f12, r8: one record, at the call).
+    [Theory]
+    [InlineData("f01", Tp + LitHead + "    tp((n, 1))\n", "")]
+    [InlineData("f03", Tp2 + LitHead + "    tp2(n, 1)\n", "")]
+    [InlineData("f05", "func tq<T>(value: ((T, T), i32)) -> () => ()\n" + LitHead + "    tq(((n, 1), 0))\n", "")]
+    [InlineData("f07", Tp + LitHead + "    tp((n, if c => 1 else => 2))\n", "")]
+    [InlineData("f18", "func fa2<T>(value: (Array<T>, T)) -> () => ()\n" + LitHead + "    fa2(([n], 1))\n", "")]
+    [InlineData("t02", "func ps2<s/U>(a: s/U, b: s/U) -> () => ()\n" + LitHead + "    ps2(n, 1)\n", "")]
+    [InlineData("f32", Tp2 + LitHead + "    tp2(n, if c => 1 else => 2)\n", "")]
+    [InlineData("r5", Tp2r + Use + LitHead + "    use(tp2r(tp2r(n, 1), 2))\n", "")]
+    [InlineData("r7", Tp2r + Use + LitHead + "    while c\n        use(tp2r(n, 1))\n", "")]
+    [InlineData("f09_i", Tp2r + Use + LitHead + "    let r = tp2r(n, 1)\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
+    [InlineData("f35_i", Tp2r + Use + LitHead + "    let r = tp2r(n, if c => 1 else => 2)\n    use(r)\n", "ComparisonLoanConflict_Kd if c => 1 else => 2")]
+    [InlineData("r1_i", Tp2r + Use + LitHead + "    var r = n\n    while c\n        r = tp2r(n, 1)\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
+    [InlineData("r3_i", Tp2r + Use + LitHead + "    var r = n\n    r = tp2r(n, 1)\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
+    [InlineData("r4_i", Tp2r + Use + LitHead + "    let r = tp2r(tp2r(n, 1), n)\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
+    [InlineData("r6_i", Tp2r + Use + LitHead + "    var r = n\n    if c\n        let z = 5\n        r = tp2r(z@ref, 1)\n    use(r)\n", "ComparisonLoanConflict_Kd 1; ComparisonLoanConflict_Kd let z = 5")]
+    [InlineData("f12_i", Tp2r + "func k(n: ref/i32) -> ref/i32 during n\n    return tp2r(n, 1)\n", "UnsatisfiedOriginRelation_Kd tp2r(n, 1)")] // SPEC 15.3.6: the temporary bounds the call's own region, which the result gives to n: the one relation (blind .95, 1225ef)
+    [InlineData("r8_i", Tp2r + "func k(n: ref/i32) -> Option<ref/i32 during n>\n    return .Some(tp2r(n, 1))\n", "UnsatisfiedOriginRelation_Kd tp2r(n, 1)")] // SPEC 15.3.6: the temporary bounds the call's own region, which the result gives to n: the one relation (blind .94, 1225ef)
+    public void ATemporaryAtASlotBoundsItsSolutionAsABindingDoes(string form, string body, string records)
         => AssertRecords(form, body, records, null);
 
     // t7c (d3 §6; the planning session's decision, by D-3's reasoning): T's own clause in x's instantiated Type fails (`p outlives static`

@@ -9,9 +9,9 @@ namespace Kimi.Compiler;
 // an Origin application's target), its receiver and its Contract reference as written, as an associated specification's candidate keeps
 // them while Constraint Types are bound, and an associated Type named bare as its projection identity. Inputs: a bound Type syntax
 // node and its scope. Output: a Type, stored only for a signature's part, a requirement's or an implementation's (writtenParts and
-// programParts, WrittenSignaturePart: per signature and position, filled on its first read, kept across unchanged passes and revoked by every edit,
-// Binding.Invalidate), so a warm read walks and allocates nothing. Invariants: a node with no projection written below it is its
-// BoundType; a composed Type keeps its BoundType's kind, symbol and Origins and takes the
+// programParts, WrittenSignaturePart: per signature and position, filled on its first read, kept across unchanged passes and revoked by every edit
+// (Binding.Invalidate) and before the declarations run again, LearnBases), so a warm read walks and allocates nothing. Invariants: a node with no projection written below it is its
+// bound Type; a composed Type keeps its bound Type's kind, symbol and Origins and takes the
 // written parts in the binder's component order for the form: the Type list a form interns, a container reference's own arguments and
 // then its environment (ContainerPath and QualifierEnvironment, the binder's members: the lookup at the qualifier's declared Self, the
 // written qualifier's arguments substituted, StoredType), a Wrapping over a written projection the Constructed Wrapping TyCtxt interns.
@@ -25,7 +25,8 @@ public sealed partial class Binding
     // frozen layer's rule (DECISIONS BU-220, OriginAtomRows' form; CC-60): writtenParts holds the rows a module's own bind forms, the
     // library's included; from the freeze (PLAN G949 S1-1) a row a later step forms for a signature of the frozen library table (its
     // written node's SyntaxOwner) is a program fact, a row of programParts, found after writtenParts, so the frozen layer holds no row a
-    // later step made. Owner Binding.AsWritten; both emptied by Binding.Invalidate with the other facts kept across unchanged passes.
+    // later step made. Owner Binding.AsWritten; both emptied by Binding.Invalidate with the other facts kept across unchanged passes, and by
+    // LearnBases where the declarations run again: a part may hold a base that the next run reads otherwise.
     private readonly Dictionary<(BindingSymbol Signature, int Position), BoundType> writtenParts = [];
     private readonly Dictionary<(BindingSymbol Signature, int Position), BoundType> programParts = [];
 
@@ -88,7 +89,7 @@ public sealed partial class Binding
                 return target is MemberAccessKoto qualified ? this.WrittenProjection(qualified, applied, scope) : applied; // a bare target is bound as its identity
             case IdentifierNameKoto or TypeSemanticsKoto { Type: null } when HirTables.Symbol(syntax) is { Kind: BindingSymbolKind.AssociatedType } associated &&
                 this.EnclosingContractSelf(scope) is { Symbol.SelfOf: { } contract } self:
-                return this.ProjectionIdentity(self, associated, this.DeclaringReference(associated, this.SelfType(contract)), null); // SPEC 8.6.1 (B3)
+                return this.ProjectionIdentity(self, associated, this.DeclaringReference(associated, contract.Type!, self)); // SPEC 8.6.1 (B3)
             case SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } operand] } when HirTables.TypeOf(operand) is not null:
                 return this.Through(bound, operand, scope);
             case FunctionTypeKoto function when bound is { Kind: BoundTypeKind.Function, Components: [var inputs, _] }:
@@ -131,24 +132,22 @@ public sealed partial class Binding
             : TypeSpelling(written) is not null ? projection.Components[0]
             : throw new InvalidOperationException($"The receiver of `{projection}` has no Type (InternalInvariant; SPEC 8.5.5).");
         var contract = member.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto selector } && WrittenReference(selector) is { } reference && HirTables.TypeOf(reference) is { } type &&
-            !ReferenceEquals(type, BoundType.Unit) ? this.ProjectionContract(projection.Symbol!, this.DeclaringReference(projection.Symbol!, this.Written(reference, scope))) : projection.Components[1];
+            !ReferenceEquals(type, BoundType.Unit) ? this.DeclaringReference(projection.Symbol!, this.Written(reference, scope), receiver).Type! : projection.Components[1];
         return ReferenceEquals(receiver, projection.Components[0]) && ReferenceEquals(contract, projection.Components[1]) ? projection
             : this.types.Rebuild(projection, [receiver, contract], projection.Origin, (BoundOrigin[])projection.OriginArguments);
     }
 
-    // SPEC 8.4.3, 8.5.3, 8.6.1: the declaring Contract reference of `associated` as the Contract reference `reference` sees it: the
-    // identity's declaring reference in the bound reference's associated identities (BoundContractReference, their one former: the
-    // reference itself where its own declaration declares `associated`, else the declared identity's reference with the arguments
-    // substituted), as SearchAssociated reads it; the projection's Contract component is ProjectionContract's of it, as
-    // BindAssociatedProjection makes it.
-    private BindingSymbol DeclaringReference(BindingSymbol associated, BoundType reference)
+    // SPEC 8.4.3, 8.5.3, 8.6.1: the declaring Contract reference of `associated` as the Contract reference `reference` sees it for
+    // `receiver`: the declared identity's, at the reference (the reference itself where its own declaration declares `associated`) and the
+    // receiver (ReferenceAt), as SearchAssociatedUse reads it: the projection's Contract component, as BindAssociatedProjection makes it.
+    private BindingSymbol DeclaringReference(BindingSymbol associated, BoundType reference, BoundType receiver)
     {
-        var identities = this.BoundContractReference(reference).Contract!.AssociatedTypes;
+        var identities = HirTables.Symbol(reference.Symbol!.Declaration)!.Contract!.AssociatedTypes;
         for (var i = 0; i < identities.Count; i++)
         {
             if (ReferenceEquals(identities[i].Symbol, associated))
             {
-                return identities[i].Contract;
+                return this.ReferenceAt(identities[i].Contract, reference, receiver) ?? identities[i].Contract;
             }
         }
 

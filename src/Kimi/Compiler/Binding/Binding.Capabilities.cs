@@ -6,7 +6,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly Dictionary<(BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot), CapabilityWork> capabilityNodes = new();
+    private readonly Dictionary<(BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot, bool Signature), CapabilityWork> capabilityNodes = new();
 
     private readonly HashSet<(CapabilityWork Source, CapabilityWork Consumer)> capabilityEdges = new();
     private readonly Queue<CapabilityWork> capabilityQueue = new();
@@ -16,7 +16,7 @@ public sealed partial class Binding
     private bool assuming; // The coinductive step is evaluating (AssumeResidual).
     private bool assumptionVoid; // It read a work never evaluated.
     private int assumptionDepth; // ObligationDepth when its evaluation began: an assumption is not read through a newer obligation.
-    private int assumedReads; // The assumptions read in the running coinductive step (ProvisionalReads' temporary carrier; removal: R7-C2e2 e2-5b).
+    private int assumedReads; // The assumptions read in the running coinductive step (ProvisionalReads' temporary carrier; removal: PLAN G3284).
     private CapabilityWork? capabilityConsumer;
     private bool capabilitiesReady;
     private BindingMode capabilityMode;
@@ -40,32 +40,35 @@ public sealed partial class Binding
     /// <returns>The proof result; unresolved Origins remain Unknown.</returns>
     public ConstraintProof ProveOwned(BoundType type, Koto context) => this.ProveOwned(type, context, out _);
 
-    /// <summary>Queries compiler-intrinsic PrimitiveInteger (SPEC 8.7.4) under lexical Constraints. Its reader, WrappingIntegerTest,
-    /// observes through it that a wrapping integer Type satisfies no PrimitiveInteger (SPEC 3.1.1); no program of that class reaches
-    /// the Contract with one.</summary>
-    /// <param name="type">The complete Type.</param>
-    /// <param name="context">The use site providing assumptions.</param>
-    /// <returns>The proof result; a proven Type is an owner integer scalar in every instance.</returns>
-    public ConstraintProof ProvePrimitiveInteger(BoundType type, Koto context)
-        => this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.PrimitiveInteger)), this.ConstraintScope(context), context);
-
     /// <summary>Queries complete owner Core evidence without inspecting stored fields.</summary>
     /// <param name="type">The normalized complete Type.</param>
     /// <param name="context">The use site providing assumptions.</param>
     /// <returns>The four-valued Sealed proof.</returns>
     public ConstraintProof ProveSealed(BoundType type, Koto context) => this.ProveSealed(type, this.ConstraintScope(context), context);
 
-    // The Copy and Sealed queries under a scope's premises, such as a definition's effect premises (EffectPremises), from `site`
-    // (QuerySite): during the pass a judgment's query runs in its caller's consultation frame, or in a site frame at its node where none
+    // The Copy, Owned, Sealed and Transferable queries under a scope's premises, such as a definition's effect premises (EffectPremises), from `site`
+    // (QuerySite): during the pass a judgment's query runs in its caller's site, or in a site frame at its node where none
     // is open (BeginProof), so what its proof forms past the height limit is refused at that site (Binding.TypeHeight). MIR's query is
     // QuerySite.AfterPass: after the pass a capability work's evaluation is the innermost after-run owner of a height refusal in it
     // (OpenCapabilityOwner; PLAN G651 U2b, C8 ruling 30), which fails no node: the work answers Unknown with no record, as the round
     // bound's (R7-M38; a lint's, MIR's or the editor's question is no judgment); a formation opened inside it owns its own refusal, which
     // its readers outside the work answer to their own owners, and the instance collector's own formations keep R7-T1's answer.
-    internal ConstraintProof ProveCopy(BoundType type, BindingScope scope, QuerySite site)
-        => this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Copy)), scope, site);
+    internal ConstraintProof ProveCopy(BoundType type, BindingScope scope, QuerySite site) => this.ProveConstraint(type, this.Library.Copy, scope, site);
 
-    internal ConstraintProof ProveSealed(BoundType type, BindingScope scope, QuerySite site) => this.RequestCapability(type, this.Library.Sealed, scope, site);
+    internal ConstraintProof ProveOwned(BoundType type, BindingScope scope, QuerySite site) => this.ProveConstraint(type, this.Library.Owned, scope, site);
+
+    internal ConstraintProof ProveSealed(BoundType type, BindingScope scope, QuerySite site) => this.ProveConstraint(type, this.Library.Sealed, scope, site);
+
+    // SPEC 8.11.2, 8.3.3 Limits (DECISIONS R7-M642): the Transferable query, whose answer nothing combines, with whether its Unknown rests on a
+    // located limit (a component summary's site, BU-22), which the proof says while it is open: settled (EndProof), such an Unknown is an
+    // Error as a failed node's is.
+    internal ConstraintProof ProveTransferable(BoundType type, BindingScope scope, QuerySite site, out bool limited)
+    {
+        this.BeginProof(site);
+        var proof = this.ProveConstraint(type, this.Library.Transferable, scope, QuerySite.Nested);
+        limited = proof == ConstraintProof.Unknown && this.ScopeReads.Limit is not null;
+        return this.EndProof(proof);
+    }
 
     // SPEC 3.5.2, 8.7.2, 8.7.3: what a set of outer Semantics, other than owner alone, states of an intrinsic capability of a layer
     // whatever its target: a shared or raw layer Copies and an exclusive or object layer does not; a Sealed or ObjectPayload Type has
@@ -84,10 +87,11 @@ public sealed partial class Binding
         };
     }
 
-    // Whether a declaration (an atom's Declaration, or a Type parameter's declaration) is inherited by `function`, nested in `body`: it is
-    // outside the function and is no Container that the function is a member of below the body.
-    private static bool Inherited(Koto declaration, FunctionKoto function, Koto body)
-        => !IsWithin(declaration, function) && !(IsWithin(function, declaration) && !IsWithin(body, declaration));
+    // SPEC 15.2.4, 3.3.1: the View Target whose Sealed Transferable needs of an object layer beside the target's own Transferable, one
+    // rule for a concrete and an abstract target: only a Sealed one proves the payload complete, and a base-object view refutes. Null for
+    // every other Type and judgment.
+    private static BoundType? CompletePayload(BoundType type, IntrinsicKind kind)
+        => kind == IntrinsicKind.Transferable && type.Kind == BoundTypeKind.Semantics && IsObjectSemantics(type.Semantics) ? type.Components[0] : null;
 
     // The body a declaration is nested in: its nearest enclosing function or accessor, the execution scope's generated function for a root
     // function (which lies there with the top-level bindings, SPEC 6.1.1); null outside every body (a Container's member).
@@ -109,37 +113,6 @@ public sealed partial class Binding
     // never Non-Copy); null before the first case.
     private static ConstraintProof CommonVerdict(ConstraintProof? common, ConstraintProof next)
         => common is null || common == next ? next : ConstraintProof.Unknown;
-
-    // SPEC 15.2.3, 15.3.4 (DECISIONS BU-73): a callable's call signature as an Owned part, with the binder of its own per-call Origins: a
-    // Function Type that quantifies an input is its own, under its binder (BoundType.Binder), at every instance; a Closure's is its value's (ClosureSignature), under its literal,
-    // which every Closure Type names (ClosureType); a Function Item's, for a function nested in a body, root functions included
-    // (EnclosingBody), is what it inherits (InheritedEnvironment), read from its declaration, and none for any other function, whose bound
-    // arguments are its whole dependence.
-    // A signature is unreadable, none, where its header did not bind (an Item's function, the Type FormClosure starts with).
-    private (BoundType? Signature, Koto Binder)? CallSignature(BoundType type)
-    {
-        if (type.Kind == BoundTypeKind.Function)
-        {
-            return type.Binder is { } binder ? (type, binder) : null;
-        }
-
-        if (type.Kind is not (BoundTypeKind.Closure or BoundTypeKind.FunctionItem))
-        {
-            return null;
-        }
-
-        if (type.Symbol?.Declaration is not FunctionKoto definition)
-        {
-            throw new InvalidOperationException($"Callable Type `{type}` names no function (InternalInvariant; BU-73).");
-        }
-
-        if (type.Kind == BoundTypeKind.FunctionItem)
-        {
-            return EnclosingBody(definition) is { } body ? (this.InheritedEnvironment(definition, body), definition) : null;
-        }
-
-        return (this.ClosureSignature(type), definition);
-    }
 
     private bool TryLeafCapability(BoundType type, IntrinsicKind kind, out ConstraintProof result)
     {
@@ -171,7 +144,7 @@ public sealed partial class Binding
             }
 
             // The judgment is shallow: outer owner Semantics, a Core other than Never, and no inherited opt-out.
-            result = type.Semantics != SemanticsKind.Owner || ReferenceEquals(type, BoundType.Never) || this.ObjectPayloadOptOut(type.Symbol) is not null
+            result = type.Semantics != SemanticsKind.Owner || ReferenceEquals(type, BoundType.Never) || type.Symbol?.ObjectPayloadOptOut is not null
                 ? ConstraintProof.Refuted : ConstraintProof.Proven;
             return true;
         }
@@ -215,15 +188,22 @@ public sealed partial class Binding
 
         if (type.Kind == BoundTypeKind.FunctionItem && kind == IntrinsicKind.Copy)
         {
-            // SPEC 7.7.4: an Item stores nothing, so it is Copy; it is Owned when its bound arguments and its call signature are, which
-            // the structural proof decides (CallSignature).
+            // SPEC 7.7.4: an Item stores nothing, so it is Copy; it is Owned when its call signature is, which the structural proof
+            // decides (OwnedForm).
             result = ConstraintProof.Proven;
             return true;
         }
 
-        if (type.Kind == BoundTypeKind.Primitive || (type.Kind == BoundTypeKind.Function && kind == IntrinsicKind.Copy))
+        if (type.Kind == BoundTypeKind.Primitive || (type.Kind == BoundTypeKind.Function && kind != IntrinsicKind.Owned))
         {
-            result = kind == IntrinsicKind.Owned || (type.Kind == BoundTypeKind.Primitive && type.Name != "string") ? ConstraintProof.Proven : ConstraintProof.Refuted;
+            // A common Function Type hides what it holds: neither Copy (SPEC 3.5.2) nor Transferable (15.2.4).
+            result = type.Kind == BoundTypeKind.Function || (kind == IntrinsicKind.Copy && type.Name == "string") ? ConstraintProof.Refuted : ConstraintProof.Proven;
+            return true;
+        }
+
+        if (kind == IntrinsicKind.Transferable && type is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Rc or SemanticsKind.Raw })
+        {
+            result = ConstraintProof.Refuted; // SPEC 15.2.4: any reachable `rc` or raw pointer; a collection's own is exempt (StoredCount).
             return true;
         }
 
@@ -267,6 +247,7 @@ public sealed partial class Binding
         this.capabilityEdges.Clear();
         this.dependentCapabilities.Clear();
         this.capabilityEvaluated.Clear();
+        this.heldByCaptured.Clear();
         this.assumptionQueue.Clear();
         this.assuming = false;
         this.capabilityConsumer = null;
@@ -280,7 +261,7 @@ public sealed partial class Binding
     // (ProveProposition's normalization, J1), its subject read as its class's Member (RequestCapability). A reader of the work the judge
     // formed for a proposition it asked reads that key, never the proposition as written (rv.tp3-u: an anonymous function's header
     // under `U is W` forms the erasure subject). `slot` is the request's (CapabilityKey).
-    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot) JudgedCapabilityKey(BoundConstraint asked, BindingScope scope, BorrowPattern slot)
+    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot, bool Signature) JudgedCapabilityKey(BoundConstraint asked, BindingScope scope, BorrowPattern slot)
     {
         var judged = this.NormalizeProofConstraint(asked, scope, out _);
         return this.CapabilityKey(this.MemberOf(judged.Subject!, scope, out _, out _), judged.Contract!, scope, derivation: false, slot);
@@ -289,14 +270,15 @@ public sealed partial class Binding
     // The one key of capability works: the judged subject (its class's Member) and the intrinsic Contract in the view, and `slot`, the
     // Condition of the slot the subject's own Origin stands at (SPEC 8.1.2, 8.15.2): for Owned, a pair layer's borrow case judged by
     // SymbolicCapability, whose Origin is Owned where its value is `static` in the cases that have the slot; None, every case, otherwise. The
-    // same Type at another slot is another question.
-    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot) CapabilityKey(BoundType member, BindingSymbol intrinsic, BindingScope scope, bool derivation, BorrowPattern slot)
-        => (this.InternConstraint(new(ConstraintKind.Contract, member, contract: intrinsic)), scope, derivation, slot);
+    // same Type at another slot is another question. `signature`: the subject stands in a callable's call signature, where an unresolved
+    // projection has one more proof (SPEC 15.2.3; RequestCapability).
+    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot, bool Signature) CapabilityKey(BoundType member, BindingSymbol intrinsic, BindingScope scope, bool derivation, BorrowPattern slot, bool signature = false)
+        => (this.Proposition(member, intrinsic), scope, derivation, slot, signature);
 
     // A capability request from `site` (QuerySite; PLAN G651 a1): the outermost request drains the engine (a judgment's, or a
     // proposition's atom inside its proof, JudgeConstraintAtom: QuerySite.Nested), a request inside a work's evaluation is the work's
-    // read (QuerySite.Nested). `slot` is the slot the subject stands at (CapabilityKey).
-    private ConstraintProof RequestCapability(BoundType type, BindingSymbol intrinsic, BindingScope scope, QuerySite site, bool derivation = false, BorrowPattern slot = default)
+    // read (QuerySite.Nested). `slot` is the slot the subject stands at and `signature` whether that is in a call signature (CapabilityKey).
+    private ConstraintProof RequestCapability(BoundType type, BindingSymbol intrinsic, BindingScope scope, QuerySite site, bool derivation = false, BorrowPattern slot = default, bool signature = false)
     {
         var contexts = this.OperandContexts(type);
         if (contexts.Unresolved)
@@ -311,11 +293,6 @@ public sealed partial class Binding
             if (this.running && !derivation && this.TryLeafCapability(type, intrinsic.Intrinsic, out var concrete))
             {
                 return this.WithClassPremises(concrete, type, intrinsic, scope);
-            }
-
-            if (this.inferringHeader && !derivation)
-            {
-                this.DemandContainedHeaders(type, intrinsic.Intrinsic, scope); // SPEC 11.6: a fact about a Type containing the Property
             }
 
             return ConstraintProof.Unknown;
@@ -338,21 +315,29 @@ public sealed partial class Binding
             this.BeginProof(site);
             if (type.Kind == BoundTypeKind.RestedProjection)
             {
-                this.ScopeReads.Limit ??= new PremiseFailure(type.Rest!, null);
+                this.ScopeReads.Limit ??= this.ConstraintScope(type.Rest!).FailedCause(type.Rest!);
             }
 
-            return this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error
+            var proof = this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error
                 : this.PremiseRefines(type, intrinsic, scope) ? ConstraintProof.Proven : ConstraintProof.Unknown);
+
+            // SPEC 15.2.3, Unresolved projections (DECISIONS R7-M595): in a proof of `is Owned`, a projection `P.(C).A(o...)` in a call signature
+            // counts as Owned also when every Origin in OwnedOrigins(P) and every `o...` is `static` (those that the signature quantifies
+            // are closed to it, OwnedForm). A proof alone: no premise and no Origin relation comes of it.
+            return !signature || proof != ConstraintProof.Unknown || type.Kind != BoundTypeKind.AssociatedProjection ? proof
+                : CombineProof(proof, this.RequestCapability(this.EnvironmentTuple([type.Components[0]], (BoundOrigin[])type.OriginArguments), intrinsic, scope, site, signature: true), false);
         }
 
         // A proof can re-enter a declaration with ever larger arguments (Copy's conditional premise over a projection; Owned's projection
         // normalized at the use through a conformance binding that uses itself): each re-entry forms a higher Type, so the first one past
         // the height limit is refused where it is formed, the limit's one Resource record, which the proof rests on (SPEC 8.3.3 Limits,
         // Binding.TypeHeight; R7-C6 a, PLAN G200). No guard of the proof's own: whether the limit is reached depends on the Type alone.
-        var key = this.CapabilityKey(type, intrinsic, scope, derivation, slot);
+        signature &= type.HasAbstractPart; // A Type without one holds no projection: one question at every place.
+        var key = this.CapabilityKey(type, intrinsic, scope, derivation, slot, signature);
+        this.scopeAnswers++;
         if (!this.capabilityNodes.TryGetValue(key, out var work))
         {
-            work = new(type, intrinsic, scope, derivation, slot);
+            work = new(type, intrinsic, scope, derivation, slot, signature);
             this.capabilityNodes.Add(key, work);
         }
 
@@ -385,6 +370,7 @@ public sealed partial class Binding
 
             // The verdict alone: what the reader's own Cause rests on is settled after the verdicts (SettleCauses).
             this.ScopeReads.Origin ??= work.Result == ConstraintProof.Proven ? null : work.Origin;
+            this.readsUnboundedRegion |= work.ReadsBodyBinding && work.Result == ConstraintProof.Proven;
             return this.ReadVerdict(work.Result, null, work.Fact);
         }
 
@@ -432,7 +418,7 @@ public sealed partial class Binding
             var mark = this.BeginAnswer();
             this.CapabilityEvaluationWork++;
             var result = this.ComputeCapability(next);
-            var bodyBinding = this.dependence == BodyBinding;
+            var bodyBinding = this.dependence == BodyBinding || this.readsUnboundedRegion;
             next.Depends = this.EndAnswer(mark, result);
             next.ReadsBodyBinding = next.Depends && bodyBinding;
             if (next.Depends)
@@ -457,7 +443,7 @@ public sealed partial class Binding
 
     // The nominal obligations open (SPEC 8.3.3 Recursion's one table): an assumption is not read through one opened during the
     // evaluation that reads it (AssumeResidual). Its one reader compares two of its values within one evaluation, so the agreement
-    // window conformanceChecks also counts (entered only from ContractAgreement's VerifyAgreements, ValidateConformances' final run,
+    // window conformanceChecks also counts (entered only from ContractAgreement's VerifyAgreements, ValidateConformances' run,
     // never inside an evaluation) is not in it.
     private int ObligationDepth => this.openObligations.Count;
 
@@ -466,7 +452,7 @@ public sealed partial class Binding
     // answer's dependence: BeginAnswer, EndAnswer). An answer computed while the count grows, or that depends on an open obligation,
     // rests on one of them; any other rests on settled verdicts alone and holds at any deeper obligation (Formation's nested reads). A whole
     // request inside the computation leaves it unchanged: its step's reads end with the step. Temporary carrier with assumedReads;
-    // removal: R7-C2e2 e2-5b, with e2-3's Completion on the answer, which then says whether an answer rests on a provisional verdict
+    // removal: PLAN G3284, with Completion on the answer, which then says whether an answer rests on a provisional verdict
     // (Formation's Settled and unsettledReads go with it).
     private int ProvisionalReads => this.assuming ? this.assumedReads : 0;
 
@@ -607,7 +593,7 @@ public sealed partial class Binding
             this.CapabilityEvaluationWork++;
             var result = this.ComputeCapability(next);
             this.capabilityConsumer = null;
-            _ = this.EndAnswer(mark, result); // Restores the enclosing dependence; a dependent answer is Unknown, so not Proven either.
+            next.ReadsBodyBinding = this.EndAnswer(mark, result); // Of a Proven: by the bounds a region had so far, committed as such below.
             if (result != ConstraintProof.Proven)
             {
                 next.Assumed = false;
@@ -646,6 +632,12 @@ public sealed partial class Binding
                 work.Origin = null;
                 work.Fact = null;
                 committed = true;
+                if (work.ReadsBodyBinding)
+                {
+                    work.Depends = true; // Forgotten past the outermost request, and every work that read it (ForgetDependentCapabilities).
+                    this.dependentCapabilities.Add(work);
+                }
+
                 this.RequeueDependents(work);
                 continue;
             }
@@ -733,7 +725,7 @@ public sealed partial class Binding
             {
                 var saved = this.ScopeReads.Origin;
                 this.ScopeReads.Origin = null;
-                var child = this.RequestCapability(type.Components[i], work.Intrinsic, work.Scope, QuerySite.Nested);
+                var child = this.RequestCapability(type.Components[i], work.Intrinsic, work.Scope, QuerySite.Nested, signature: work.Signature);
                 this.ScopeReads.Origin = work.Part(i, child, this.ScopeReads.Origin, saved, type.Components[i]);
                 if (child == ConstraintProof.Error)
                 {
@@ -778,7 +770,7 @@ public sealed partial class Binding
             }
 
             // A layer's own Origin is its first Origin part (CapabilityPart), judged in the cases of the slot it stands at.
-            var own = type.Origin;
+            var own = work.Row.StaticOrigins ? type.Origin : null;
             var origin = own is null ? ConstraintProof.Proven : this.StaticOrigin(own, work.Scope, work.Slot);
             this.ScopeReads.Origin = work.Part(type.Components.Count, origin, own, this.ScopeReads.Origin, null);
             return this.InstanceCapability(work, CombineProof(origin, this.StructuralCapability(work), true));
@@ -799,10 +791,9 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        // Temporary (DECISIONS R7-M233's G2204 line), removed by G1181's fix and A1's trace: a stored node with no Type of its own that
-        // FailedStoredType does not take is Unknown with no cause before the opt-in is read, as before: an inferred Property its cycle
-        // left Unresolved with a published Type (PLAN G1181), a Provisional unresolved node, or an Unvisited stored syntax (A1: an
-        // arity-failed generic Field Type, untraced). Every other stored read is the derivation's (StoredCapability).
+        // Temporary (DECISIONS R7-M233's G2204 line), removed by G1181's fix: a stored node with no Type of its own that FailedStoredType
+        // does not take is Unknown with no cause before the opt-in is read, as before: a Provisional unresolved node. Every other stored read
+        // is the derivation's (StoredCapability).
         for (var i = 0; i < shape.Types.Count; i++)
         {
             if (HirTables.TypeOf(shape.Types[i]) is null && this.FailedStoredType(shape.Types[i], null) is null)
@@ -828,7 +819,7 @@ public sealed partial class Binding
             {
                 // SPEC 23.1.2 (R7-C6 a, F's C8 rulings 25 and 29): the failed opt-in keeps its own record, on which this Error rests (the
                 // proof channel's cause): a judgment reading the Type's Copy rests on a limit's record (ProofRestsOnLimit); after a
-                // Language failure its readers keep their records as before (RestsOnRecoveryOrLimit).
+                // Language failure its readers' records name the opt-in and are derived.
                 return this.ReadVerdict(ConstraintProof.Error, declaration.Failed, null);
             }
 
@@ -845,116 +836,82 @@ public sealed partial class Binding
         return result;
     }
 
+    // A judgment of a Type no declaration judges, the conjunction of its parts' (SPEC 15.2.3, 15.2.4, 3.2.1): the components of the form that
+    // the judgment reads (JudgedForm: Owned's holds a callable's call signature, Copy's and Transferable's a Closure's captures alone), and
+    // an environment Tuple's Origins. Owned records each part that is not Proven with its member and Origin (CapabilityWork.Parts, R4-M161).
+    // A signature that is not readable answers BU-22's limit with its definition as the site, on which a failed definition's use rests
+    // (DECISIONS BU-73).
     private ConstraintProof StructuralCapability(CapabilityWork work)
     {
-        // A Function Type is its call signature: only its own quantified Origins are closed, so querying a component separately still
-        // observes its free lifetime dependency.
-        var call = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.CallSignature(work.Type) : null;
-        if (call is { Signature: { } own, Binder: var binder } && ReferenceEquals(own, work.Type))
-        {
-            var closed = this.ClosedSignature(own, binder);
-            var saved = this.ScopeReads.Origin;
-            this.ScopeReads.Origin = null;
-            var signature = this.RequestCapability(closed, work.Intrinsic, work.Scope, QuerySite.Nested);
-            this.ScopeReads.Origin = work.Part(work.Type.Components.Count, signature, this.ScopeReads.Origin, saved, closed);
-            return signature;
-        }
-
-        if (work.Type.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary)
-        {
-            // SPEC 4.5: collection ownership follows every stored Type, even when empty.
-            if (work.Intrinsic.Intrinsic != IntrinsicKind.Owned)
-            {
-                return work.Intrinsic.Intrinsic == IntrinsicKind.Copy ? ConstraintProof.Refuted : ConstraintProof.Unknown;
-            }
-
-            var owned = ConstraintProof.Proven;
-            var elements = new CapabilityParts(work.Type, BoundType.Unit);
-            while (elements.MoveNext())
-            {
-                if (elements.Current.Part is { } element)
-                {
-                    var saved = this.ScopeReads.Origin;
-                    this.ScopeReads.Origin = null;
-                    var proof = this.RequestCapability(element, work.Intrinsic, work.Scope, QuerySite.Nested);
-                    owned = CombineProof(owned, proof, true);
-                    this.ScopeReads.Origin = work.Part(elements.Member, proof, this.ScopeReads.Origin, saved, element);
-                }
-            }
-
-            return owned;
-        }
-
         if (JudgedByDeclaration(work.Type))
         {
             return this.SummaryCapability(work, (DeclarationContainerKoto)work.Type.Symbol!.Declaration);
         }
 
-        // Owned records each part that is not Proven with its member and Origin (CapabilityWork.Parts, R4-M161).
+        if (this.JudgedForm(work.Type, work.Row) is not { } form)
+        {
+            var limit = this.ReadVerdict(ConstraintProof.Unknown, work.Site ??= new(this.neededSites) { Use = work.Type.Symbol!.Declaration }, null);
+            this.ScopeReads.Origin = work.Part(work.Type.Components.Count, limit, null, this.ScopeReads.Origin, null);
+            return limit;
+        }
+
         var result = ConstraintProof.Proven;
-        // A nested definition's inherited arguments are OwnedOrigins' parts (SPEC 15.2.3), so Owned reads them; Copy reads a Closure's
-        // captures only (SPEC 3.2.1). An unreadable instance (InheritedArguments) answers BU-22's limit with the definition as the site.
-        var inherited = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.InheritedArguments(work.Type) : BoundType.Unit;
-        if (inherited is null)
+        var signature = work.Signature || form.Kind == BoundTypeKind.Function;
+        for (var i = 0; i < form.Components.Count; i++)
         {
+            var part = form.Components[i];
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var proof = this.ReadVerdict(ConstraintProof.Unknown, work.Site ??= new(this.neededSites) { Use = work.Type.Symbol!.Declaration }, null);
+            var proof = this.SignatureCapability(work, part, this.ProveConstraint(part, work.Intrinsic, work.Scope, QuerySite.Nested), signature);
             result = CombineProof(result, proof, true);
-            this.ScopeReads.Origin = work.Part(work.Type.Components.Count, proof, this.ScopeReads.Origin, saved, null);
+            this.ScopeReads.Origin = work.Part(i, proof, this.ScopeReads.Origin, saved, part);
         }
 
-        var parts = new CapabilityParts(work.Type, inherited ?? BoundType.Unit);
-        while (parts.MoveNext())
+        if (CompletePayload(work.Type, work.Intrinsic.Intrinsic) is { } payload)
         {
-            var (part, origin, argument) = parts.Current;
-            var saved = this.ScopeReads.Origin;
-            this.ScopeReads.Origin = null;
-            var proof = part is null ? (work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.StaticOrigin(origin, work.Scope, work.Slot) : ConstraintProof.Proven)
-                : argument ? this.RequestCapability(part, work.Intrinsic, work.Scope, QuerySite.Nested)
-                : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, part, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
-            result = CombineProof(result, proof, true);
-            this.ScopeReads.Origin = work.Part(parts.Member, proof, this.ScopeReads.Origin, saved, part);
+            result = CombineProof(result, this.ProveSealed(payload, work.Scope, QuerySite.Nested), true);
         }
 
-        // A Closure's call signature, or what a Function Item inherits (InheritedEnvironment), is a part after its captures or bound
-        // arguments, member Components.Count; an unreadable one (CallSignature) answers BU-22's limit with its definition as the site, on
-        // which a failed definition's use rests (DECISIONS BU-73).
-        if (call is { } closure)
+        // An environment Tuple's Origin parts (EnvironmentTuple: the only Tuple that has some), of a judgment that asks Origins.
+        for (var i = 0; work.Row.StaticOrigins && form.Kind == BoundTypeKind.Tuple && i < form.OriginArguments.Count; i++)
         {
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var closed = closure.Signature is { } signature ? this.ClosedSignature(signature, closure.Binder) : null;
-            var proof = closed is not null ? this.RequestCapability(closed, work.Intrinsic, work.Scope, QuerySite.Nested)
-                : this.ReadVerdict(ConstraintProof.Unknown, work.Site ??= new(this.neededSites) { Use = closure.Binder }, null);
+            var proof = this.StaticOrigin(form.OriginArguments[i], work.Scope, work.Slot);
             result = CombineProof(result, proof, true);
-            this.ScopeReads.Origin = work.Part(work.Type.Components.Count, proof, this.ScopeReads.Origin, saved, closed);
+            this.ScopeReads.Origin = work.Part(form.Components.Count + i, proof, this.ScopeReads.Origin, saved, null);
         }
 
         return result;
     }
 
-    // SPEC 15.2.3, 15.6.1 (DECISIONS BU-73): a Type as a borrow layer stores it: a held Function Type is its closed call signature (its
-    // fixed Origins are stored, its per-call Origins never are: SPEC 15.3.4), every other Type is itself. The one reading of a held Function
-    // Type for the well-formedness walks of stored Origins: the stored walk (StoredOrigins), which the judged relations (RetainInnerOutlives)
-    // and the premises (InputPremises, AddStoredPremises) read, and a use's walk (WellFormedPremises.EnterStored; its contract names the one
-    // exception, a whole-contract comparison's).
-    private BoundType StoredSignature(BoundType type)
-        => type.Kind == BoundTypeKind.Function && type.Binder is { } binder ? this.ClosedSignature(type, binder) : type;
+    // SPEC 15.2.3, Unresolved projections (DECISIONS R7-M595): a part of a call signature whose own proof is Unknown is judged once more
+    // where its projections count by their subject and Origin arguments (RequestCapability); any other part keeps `proof`.
+    private ConstraintProof SignatureCapability(CapabilityWork work, BoundType part, ConstraintProof proof, bool signature)
+        => signature && proof == ConstraintProof.Unknown && part.HasAbstractPart
+            ? CombineProof(proof, this.RequestCapability(part, work.Intrinsic, work.Scope, QuerySite.Nested, signature: true), false) : proof;
 
-    // SPEC 15.2.3, 15.8.2 (DECISIONS BU-73): a callable signature is Owned when it is with its own per-call Origins closed to static: its
+    // SPEC 15.2.3, 15.6.1 (DECISIONS BU-73, R7-M595): a Type as a borrow layer stores it: a held callable is its own form, its per-call Origins
+    // closed to BoundOrigin.Closed (OwnedForm: the fixed Origins of its call signature are stored, its per-call Origins never are, SPEC
+    // 15.3.4, and no bound or inherited argument is), itself where its signature is not readable, whose failure is recorded; every other
+    // Type is itself. The one reading of a held callable for the well-formedness walks of stored Origins: the stored walk (StoredOrigins),
+    // which the judged relations (RetainInnerOutlives), the premises (InputPremises, AddStoredPremises) and the owned image (StoredMeet)
+    // read, and a use's walk (WellFormedPremises.EnterStored).
+    private BoundType StoredSignature(BoundType type) => this.OwnedForm(type, BoundOrigin.Closed) ?? type;
+
+    // SPEC 15.2.3, 15.8.2 (DECISIONS BU-73): a callable signature is Owned when it is with its own per-call Origins closed (to `static`): its
     // direct inputs, its receiver, its call result and the fixed Origin that its inferred result publishes (SPEC 15.8.2: "a per-call Origin of
     // the internal call contract"), also another literal's that it names, unless that literal encloses it (PerCallImages); every other Origin it
-    // names is fixed. The closed signature is the part Owned judges, and a held Function Type's part of a borrow layer's well-formedness
-    // (StoredSignature, SPEC 15.6.1). A signature nested in it is closed where its reader visits it as a part.
-    private BoundType ClosedSignature(BoundType signature, Koto binder)
+    // names is fixed. The closed signature is the part Owned judges, and, closed to BoundOrigin.Closed, a held Function Type's part of a borrow layer's
+    // well-formedness (StoredSignature, SPEC 15.6.1). A signature nested in it is closed where its reader visits it as a part.
+    private BoundType ClosedSignature(BoundType signature, Koto binder, BoundOrigin closed)
     {
         var count = InputOriginCount(binder);
         var inputs = this.originScratch.Rent(count);
         try
         {
-            inputs.AsSpan(0, count).Fill(BoundOrigin.Static);
-            var images = new PerCallImages(inputs.AsSpan(0, count), BoundOrigin.Static, BoundOrigin.Static, published: BoundOrigin.Static);
+            inputs.AsSpan(0, count).Fill(closed);
+            var images = new PerCallImages(inputs.AsSpan(0, count), closed, closed, published: closed);
             return this.SubstituteSignature(signature, binder, images);
         }
         finally
@@ -963,81 +920,19 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.4 (last bullet), 15.2.3: what a named function nested in a body (a root function in the execution scope's) depends on by
-    // naming it, beyond its inherited parameters (CapabilityParts' environment parts, SPEC 6.1.3), read from its declaration as its Item is
-    // formed: the Origins its declared signature names whose binder lies outside it and is no Container it is a member of below that body,
-    // an enclosing Container's Origin slot excepted (an inherited parameter), as one environment Tuple (EnvironmentTuple): an enclosing
-    // function's Origins (SPEC 15.3: no function Origin parameter list) and a local's. Atoms bound inside its declaration (its own Origins,
-    // a Constraint set's slot, a nested Function Type's inputs) are per-call, and a Type a projection or a bound argument derives from them
-    // is never judged itself (15.2.3 counts the arguments). Null when a declared Type did not bind.
-    private BoundType? InheritedEnvironment(FunctionKoto function, Koto body)
-    {
-        if (HirTables.Symbol(function)?.Type is not { } result)
-        {
-            return null;
-        }
-
-        var count = function.Parameters.Count;
-        var declared = this.RentTypes(count + 1);
-        try
-        {
-            for (var i = 0; i < count; i++)
-            {
-                if (HirTables.TypeOf(function.Parameters[i].Type) is not { } parameter)
-                {
-                    return null;
-                }
-
-                declared[i] = parameter;
-            }
-
-            declared[count] = result;
-            var signature = this.types.Tuple(declared.AsSpan(0, count + 1));
-            var summary = this.SummaryOf(signature);
-            var origins = this.originScratch.Rent(summary.Nodes.Length + summary.RawNodes.Length);
-            try
-            {
-                var o = InheritedOrigins(summary.Nodes, function, body, origins, 0);
-                o = InheritedOrigins(summary.RawNodes, function, body, origins, o);
-                return this.EnvironmentTuple([], origins.AsSpan(0, o));
-            }
-            finally
-            {
-                this.originScratch.Return(origins, clearArray: true);
-            }
-        }
-        finally
-        {
-            this.typeScratch.Return(declared, clearArray: true);
-        }
-
-        static int InheritedOrigins(BoundOrigin[] nodes, FunctionKoto function, Koto body, BoundOrigin[] into, int count)
-        {
-            for (var i = 0; i < nodes.Length; i++)
-            {
-                if (nodes[i] is { Kind: not (OriginKind.Static or OriginKind.Intersection), Declaration: { } declaration } atom && Inherited(declaration, function, body) &&
-                    !(atom.Kind == OriginKind.Parameter && declaration is DeclarationContainerKoto))
-                {
-                    into[count++] = atom;
-                }
-            }
-
-            return count;
-        }
-    }
-
-    // SPEC 3.5.2, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a capability walk's read of a stored Type rests on where that
-    // Type failed, the one test of Copy's derivation (StoredCapability) and Owned's summary walk (WalkStored): its syntax when Invalid,
-    // or when it is missing information (a missing name or Type, or Unsupported_Kd: IsMissingInformation, R7-M62's one test) the Final
-    // pass left Unresolved (an inferred Property its cycle left Unresolved holds none and is read as before); else the failed operand
-    // context its Type names (InvalidOperandContext, an Invalid node: DECISIONS BU-75). Null where it formed, or where a Provisional pass
-    // may still resolve it; a binding node's Type has no syntax.
+    // SPEC 3.5.2, 8.6.3, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a read of a written Type rests on where that Type failed, the
+    // one test of Copy's derivation (StoredCapability), a component summary's walk (WalkStored) and a requirement's match over an
+    // implementation's parameter (MatchesRequirement; no Type to read): its syntax when Invalid,
+    // or when it is missing information (a missing name or Type, Unsupported_Kd, or a rest on a reported record, `S<Missing>`:
+    // IsMissingInformation, R7-M62's one test) the Final pass left Unresolved; else the failed operand context its Type names
+    // (InvalidOperandContext, an Invalid node: DECISIONS BU-75). Null where it formed, or where a Provisional pass may still resolve it; a
+    // binding node's Type has no syntax.
     private Koto? FailedStoredType(Koto? syntax, BoundType? type)
         => syntax is not null && HirTables.State(syntax) is var state && (state == BindingState.Invalid ||
-            (state == BindingState.Unresolved && this.capabilityMode == BindingMode.Final && IsMissingInformation(syntax))) ? syntax
+            (state == BindingState.Unresolved && this.capabilityMode == BindingMode.Final && this.IsMissingInformation(syntax))) ? syntax
             : type is not null && this.OperandContexts(type).Invalid ? this.InvalidOperandContext(type) : null;
 
-    // Copy's derivation over the stored Types of a declaration's Self (SPEC 3.5.2); Owned reads component summaries. A stored Type that
+    // Copy's derivation over the stored Types of a declaration's Self (SPEC 3.5.2); Owned and Transferable read component summaries. A stored Type that
     // failed is Error resting on its node (FailedStoredType; its one cause, BindingScope.FailedCause), which the opt-in's record and a
     // use's rest on (SPEC 23.1.2).
     private ConstraintProof StoredCapability(CapabilityWork work, AdtDef shape)
@@ -1046,8 +941,8 @@ public sealed partial class Binding
         for (var i = 0; i < shape.Types.Count; i++)
         {
             var type = this.StoredType(shape.Types[i], work.Type);
-            var proof = this.FailedStoredType(shape.Types[i], type) is { } failed ? this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(failed).FailedCause(failed), null)
-                : type is null ? ConstraintProof.Unknown : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
+            var proof = this.FailedStoredType(shape.Types[i], type) is { } failed ? this.ErrorFrom(failed)
+                : type is null ? ConstraintProof.Unknown : this.ProveConstraint(type, work.Intrinsic, work.Scope, QuerySite.Nested);
             if (work.Intrinsic.Intrinsic == IntrinsicKind.Copy && type is not null && this.HoldsHolder(type))
             {
                 proof = ConstraintProof.Refuted; // SPEC 5.7: a `during self` layer makes its Type non-Copy.
@@ -1077,7 +972,7 @@ public sealed partial class Binding
             // A borrow case's own Origin stands at the layer's slot, so Owned asks of it with the slot's Condition (CapabilityKey); its
             // target, and any other case, is in every case of the layer.
             var use = new UseScope(JudgedAt(work.Scope));
-            var slot = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? RequiredCondition(this.PairSlotCondition(work.Type, ref use, default)) : BorrowPattern.None;
+            var slot = work.Row.StaticOrigins ? RequiredCondition(this.PairSlotCondition(work.Type, ref use, default)) : BorrowPattern.None;
             ConstraintProof? cases = null;
             for (var i = 0; i < SemanticsOrder.Length; i++)
             {
@@ -1091,7 +986,7 @@ public sealed partial class Binding
                 var saved = this.ScopeReads.Origin;
                 this.ScopeReads.Origin = null;
                 var at = IsBorrow(SemanticsOrder[i]) ? slot : BorrowPattern.None;
-                var proof = this.RequestCapability(type, work.Intrinsic, work.Scope, QuerySite.Nested, slot: at);
+                var proof = this.RequestCapability(type, work.Intrinsic, work.Scope, QuerySite.Nested, slot: at, signature: work.Signature);
                 this.ScopeReads.Origin = work.Part(i, proof, this.ScopeReads.Origin, saved, type, at);
                 if (proof == ConstraintProof.Error)
                 {

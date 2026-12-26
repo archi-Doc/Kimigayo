@@ -91,7 +91,7 @@ internal sealed partial class MirBorrows
         for (var l = first; l < end; l++)
         {
             ref var loan = ref this.loans[l];
-            loan.Destroying |= loan.Mode == MirRefKind.TwoPhaseUniq && loan.Holder == this.slots[local];
+            loan.Destroying |= loan.Mode == MirRefKind.TwoPhaseUniq && loan.Holder == this.FirstSlot(local);
         }
 
         this.Work += end - first;
@@ -126,7 +126,7 @@ internal sealed partial class MirBorrows
     {
         if (place.IsStatic)
         {
-            var group = moves.Paths.Length + ~place.Root;
+            var group = moves.Paths.Length + ~this.body.FieldRoot(place.Root);
             return (this.loanStart[group], this.loanStart[group + 1]);
         }
 

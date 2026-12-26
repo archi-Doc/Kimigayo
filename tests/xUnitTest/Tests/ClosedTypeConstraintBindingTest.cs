@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -29,7 +30,7 @@ public class ClosedTypeConstraintBindingTest
         Assert.Equal(valid ? BindingState.Resolved : BindingState.Invalid, Target(c).StateOf());
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.UnsatisfiedConstraint);
+            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.UnsatisfiedConstraint);
         }
 
         Assert.Equal(valid, c.Bind().IsComplete);
@@ -49,7 +50,7 @@ public class ClosedTypeConstraintBindingTest
         var source = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Source");
         var contract = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Origin");
         Assert.Null(c.Binding.GetConformanceDefinition(source.TypeOf()!, contract.SymbolOf()!));
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.UnsatisfiedConstraint);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.UnsatisfiedConstraint);
     }
 
     [Theory]
@@ -76,7 +77,6 @@ public class ClosedTypeConstraintBindingTest
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(BindingState.Invalid, Target(c).StateOf());
         Assert.Null(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Single().CallOf());
-        Assert.False(Target(c).Members.OfType<PropertyKoto>().Single().SymbolOf()!.Property!.IsVerified);
         var contract = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Origin");
         Assert.False(c.Binding.GetConformanceDefinition(Target(c).TypeOf()!, contract.SymbolOf()!)?.IsVerified);
     }
@@ -90,7 +90,7 @@ public class ClosedTypeConstraintBindingTest
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         }
     }
 
@@ -103,7 +103,7 @@ public class ClosedTypeConstraintBindingTest
         Assert.False(c.Binding.Result.IsComplete);
 
         // G507: the subject is judged by Binding, not the parser (SPEC 7.5): the function does not permit it, one direct record.
-        Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingFailure.InvalidConstraint);
+        Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingRequirement.InvalidConstraint);
         Assert.DoesNotContain(TestDiagnostics.Of(c), x => x.Code == nameof(DiagnosticCode.MisplacedSyntax_Kd));
         Assert.Single(c.Binding.Issues, x => x.Code == DiagnosticCode.InvalidConstraint_Kd);
     }

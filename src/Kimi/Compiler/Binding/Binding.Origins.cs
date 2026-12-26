@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Kimi.Compiler.Parsing;
@@ -36,6 +37,20 @@ public sealed partial class Binding
     internal long OriginRowWork => this.originRowProbes;
 
     internal static bool IsBorrow(SemanticsKind semantics) => semantics is SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq;
+
+    // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder.
+    internal BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null)
+    {
+        var key = (borrowRoot ?? binder, kind, slot, binder, borrowRoot is not null);
+        if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name))
+        {
+            // An edited declaration may reuse a slot with a different name. Keep old expressions immutable while rebuilding the current
+            // signature; unchanged passes retain the same interned atom.
+            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot };
+        }
+
+        return origin;
+    }
 
     private static bool IsExclusive(SemanticsKind semantics) => semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq;
 
@@ -77,7 +92,7 @@ public sealed partial class Binding
         return order != 0 || a.Binder is not { } x || b.Binder is not { } y ? order : CompareNodes(x, y);
     }
 
-    // Whether `origin`, where it is a meet, has its operands in Meet's order (CompareOrigins, kept stable), as every meet Meet forms has.
+    // Whether `origin`, where it is a meet, has its operands in Meet's order (CompareOrigins), as every meet Meet forms has.
     private static bool InMeetOrder(BoundOrigin origin)
     {
         for (var i = 1; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
@@ -91,8 +106,11 @@ public sealed partial class Binding
         return true;
     }
 
-    // A declaration node's place among every source: its module, its source path, its span and, for a source-less generated fragment,
-    // its immutable source snapshot. Never order by addresses.
+    // A node's place among every source: its module, its source path, its span, for a source-less generated fragment its immutable source
+    // snapshot, and last its id: nodes of one position (the calls a string interpolation synthesizes, a synthesized call and its source)
+    // stand in their module's numbering, whose relative order a renumbering keeps (SyntaxTable). An atom's owner has its id from the atom's
+    // own row (OriginAtoms), and a binder, a declaration, from its source's numbering or its own HIR row. So the order is total, and a meet
+    // of one set is one object whatever the order of its operands (Meet; PLAN G2872). Never order by addresses.
     private static int CompareNodes(Koto left, Koto right)
     {
         var order = StringComparer.Ordinal.Compare(left.CodeContext.Kotonoha.Name, right.CodeContext.Kotonoha.Name);
@@ -111,7 +129,12 @@ public sealed partial class Binding
             order = left.Span.End.CompareTo(right.Span.End);
         }
 
-        return order != 0 ? order : StringComparer.Ordinal.Compare(left.CodeContext.SourceDocument?.SourceText, right.CodeContext.SourceDocument?.SourceText);
+        if (order == 0)
+        {
+            order = StringComparer.Ordinal.Compare(left.CodeContext.SourceDocument?.SourceText, right.CodeContext.SourceDocument?.SourceText);
+        }
+
+        return order != 0 ? order : left.SyntaxId.CompareTo(right.SyntaxId);
     }
 
     /// <summary>Proves only context-independent outlives facts; lack of proof is not equality. `static` outlives every Origin, and so does the
@@ -157,8 +180,29 @@ public sealed partial class Binding
     // and a relation over it is a relation of the body, which relates what is put above it (SPEC 15.6.5; PLAN G1997, G2002). `static`
     // outlives every Origin, yet `static outlives v` is a variable v's upper bound, which SPEC 15.3.6 follows bounds to: its candidate
     // where it is the only one (PLAN G1944); so is a Closure result's fixed Origin (FixedByResult), which a meet keeps, as it is never `static`. A
-    // relation so formed between fixed Origins is Proven where it is judged.
-    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (!IsTop(a) && !HasAnchor(a) && OriginOutlives(a, b));
+    // meet keeps each, alone or as an operand (HasTop, HasAnchor), so a meet of one set is one whatever the order of its operands (PLAN G2748). A
+    // relation so formed between fixed Origins is Proven where it is judged. What a signature closes (BoundOrigin.Closed) is no Origin that a
+    // Type stores, so it is no bound either: an inference never takes it as a value (SPEC 15.2.3, 15.3.6; DECISIONS R7-M561).
+    private static bool HeldAlone(BoundOrigin a, BoundOrigin b)
+        => ReferenceEquals(a, b) || ReferenceEquals(a, BoundOrigin.Closed) || (!HasTop(a) && !HasAnchor(a) && OriginOutlives(a, b));
+
+    private static bool HasTop(BoundOrigin origin)
+    {
+        if (IsTop(origin))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (IsTop(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool HasAnchor(BoundOrigin origin)
     {
@@ -191,20 +235,6 @@ public sealed partial class Binding
     private BoundOrigin ProjectionAtom(BoundType type)
         => type.Kind == BoundTypeKind.AssociatedProjection && this.OwnedOrigin(type) is { } atom ? atom
             : throw new InvalidOperationException($"`{type}` is no unresolved projection, which alone has an atom for what it stores (InternalInvariant; PLAN G2264).");
-
-    // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder.
-    private BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null)
-    {
-        var key = (borrowRoot ?? binder, kind, slot, binder, borrowRoot is not null);
-        if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name))
-        {
-            // An edited declaration may reuse a slot with a different name. Keep old expressions immutable while rebuilding the current
-            // signature; unchanged passes retain the same interned atom.
-            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot };
-        }
-
-        return origin;
-    }
 
     // SPEC 5.2.2, 15.2.3: the Origin that a borrow this body forms, exclusive or shared, takes of a Place whose Origin is `origin`: an
     // exclusive one takes each raw anchor the body formed, alone or as a meet's operand, in the exclusive mode (BoundOrigin.Exclusive), any
@@ -253,14 +283,35 @@ public sealed partial class Binding
             return a;
         }
 
-        this.OriginProofMetrics?.Union();
-        var capacity = (a.Kind == OriginKind.Intersection ? a.Operands.Count : 1) + (b.Kind == OriginKind.Intersection ? b.Operands.Count : 1);
+        return this.MeetOf([a, b]);
+    }
+
+    // The meet of `origins`, the union of their operands without `static`, interned once: `static` where nothing is left, an atom alone where one
+    // is. The one union past Meet's shortcuts, for its two and for every operand's image of a meet (MeetImage).
+    private BoundOrigin MeetOf(ReadOnlySpan<BoundOrigin> origins)
+    {
+        var capacity = 0;
+        foreach (var origin in origins)
+        {
+            capacity += origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1;
+        }
+
         var scratch = this.originScratch.Rent(capacity);
         try
         {
             var count = 0;
-            Add(a);
-            Add(b);
+            foreach (var origin in origins)
+            {
+                Add(origin);
+            }
+
+            if (count <= 1)
+            {
+                return count == 0 ? BoundOrigin.Static : scratch[0];
+            }
+
+            this.OriginProofMetrics?.Union();
+
             // Small Origin sets: insertion sort avoids a comparison delegate or boxed enumerator.
             for (var i = 1; i < count; i++)
             {
@@ -272,6 +323,7 @@ public sealed partial class Binding
                     j--;
                 }
 
+                Debug.Assert(j == 0 || CompareOrigins(item, scratch[j - 1]) > 0, "Two atoms never share a place, so a set is interned once (InternalInvariant; PLAN G2872).");
                 scratch[j] = item;
             }
 
@@ -331,6 +383,11 @@ public sealed partial class Binding
                         Add(origin.Operands[i]);
                     }
 
+                    return;
+                }
+
+                if (origin.Kind == OriginKind.Static)
+                {
                     return;
                 }
 

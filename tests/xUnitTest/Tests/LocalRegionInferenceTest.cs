@@ -32,6 +32,16 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         "    origin c outlives b\n    let h0 = C.init(g@move)\n    let h: C{x} = h0@move\n        CLAUSES\n    let local: i32 = 5\n    return h.call(local@ref)\n" +
         "public func main() => ()\n";
 
+    // A list node, two nodes that each omit their argument's Origin, y's Borrow in the inner one.
+    private const string Node = "func see<T>(t: ref/T) => ()\nstruct B<T>\n    public let p: Option<obj/B<T>>\n    public let q: T\n    public init(p: Option<obj/B<T>>, q: T)\n" +
+        "        self.p = p@move\n        self.q = q@move\npublic func main()\n    let x: i32 = 7\n    var y: i32 = 7\n" +
+        "    let a = B<ref/i32>.init(.Some(B<ref/i32>.init(.None, y@ref)@obj), x@ref)\n";
+
+    // Three structs that hold their argument behind `obj/`, so at an invariant position.
+    private const string CyclicObject = "func see<T>(t: ref/T) => ()\nstruct B<T>\n    public let q: T\n    public init(q: T) => self.q = q@move\n" +
+        "struct A<T>\n    public let b: obj/B<T>\n    public init(b: obj/B<T>) => self.b = b@move\n" +
+        "struct C<T>\n    public let a: obj/A<T>\n    public let b: obj/B<T>\n    public init(a: obj/A<T>, b: obj/B<T>)\n        self.a = a@move\n        self.b = b@move\n";
+
     // A Closure appends a call-local borrow to the `var` capture of a local whose element Origin has no candidate.
     private const string Capture = "func leak() -> i32\n    LOCAL\n    var f = func [var arr@move] () -> i32\n        let local: i32 = 1\n        STORE\n        return 0\n" +
         "    return f@uniq()\npublic func main() => ()\n";
@@ -234,6 +244,35 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         Assert.True(verified, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"; PLAN G2654): the Origins that an initializer
+    // omits bound each other at an invariant position, so each is the meet of their other bounds, here x's Borrow, whose Loan the local then holds;
+    // the proof of a meet that named its own variable had no end. Each program has the records `code` names.
+    [Theory]
+    [InlineData(Node + "    see(a@ref)\n    y = 8\n", null)]
+    [InlineData(Node + "    y = 8\n    see(a@ref)\n", "ComparisonLoanConflict_Kd")]
+    [InlineData(CyclicObject + "public func main()\n    var x: i32 = 7\n    let a = A<ref/i32>.init(B<ref/i32>.init(x@ref)@obj)\n    see(a@ref)\n    x = 8\n", null)]
+    [InlineData(CyclicObject + "public func main()\n    var x: i32 = 7\n    let a = A<ref/i32>.init(B<ref/i32>.init(x@ref)@obj)\n    x = 8\n    see(a@ref)\n", "ComparisonLoanConflict_Kd")]
+    [InlineData(
+        CyclicObject + "public func main()\n    let x: i32 = 7\n    var y: i32 = 7\n    let a = C<ref/i32>.init(A<ref/i32>.init(B<ref/i32>.init(x@ref)@obj)@obj, B<ref/i32>.init(y@ref)@obj)\n    y = 8\n    see(a@ref)\n",
+        "ComparisonLoanConflict_Kd")]
+    [InlineData(
+        "struct A<T>\n    public let next: Option<obj/B<T>>\n    public init(next: Option<obj/B<T>>) => self.next = next@move\n" +
+        "struct B<T>\n    public let prev: Option<obj/A<T>>\n    public let q: T\n    public init(prev: Option<obj/A<T>>, q: T)\n        self.prev = prev@move\n        self.q = q@move\n" +
+        "public func main()\n    let x: i32 = 7\n    let a = A<ref/i32>.init(.Some(B<ref/i32>.init(.None, x@ref)@obj))\n",
+        null)]
+    [InlineData(
+        "func see<T>(t: ref/T) => ()\nstruct N<T>\n    public let p: Option<obj/N<T>>\n    public let q: Option<T>\n    public init(p: Option<obj/N<T>>, q: Option<T>)\n" +
+        "        self.p = p@move\n        self.q = q@move\npublic func main()\n    var y: i32 = 8\n    var a = N<ref/i32>.init(.Some(N<ref/i32>.init(.None, .None)@obj), .None)\n" +
+        "    let w = N<ref/i32>.init(.Some(N<ref/i32>.init(.None, .Some(y@ref))@obj), .None)\n    a = w@move\n    y = 9\n    see(a@ref)\n",
+        "ComparisonLoanConflict_Kd")]
+    [InlineData(
+        "func see<T>(t: ref/T) => ()\nstruct K<T> {c}\n    public let p: Option<obj/K<T>{n}>\n        origin n.c == c\n    public let q: T\n    public let cell: uniq/T during c\n" +
+        "    public init(p: Option<obj/K<T>{m}>, q: T, cell: uniq/T during c)\n        origin m.c == c\n        self.p = p@move\n        self.q = q@move\n        self.cell = cell@move\n" +
+        "func f(h: uniq/(ref/i32 during c), z: ref/i32 during c, w: ref/i32 during d) -> ()\n    let k = K<ref/i32>.init(.None, w, h)\n    see(k@ref)\npublic func main() => ()\n",
+        "UnprovenOriginRelation_Kd")]
+    public void OmittedOriginsThatBoundEachOtherAreSolvedAsOne(string source, string? code)
+        => Assert.Equal(code is null ? [] : [code], DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
+
     // SPEC 15.3.6, 15.4.4, 15.6.5 (BU's review of 2a0-3b, B1; PLAN G225; DECISIONS R4-M112, BU-28): a call-local borrow stored through a
     // `var` capture of a `let` local's region (an initializer qualifier's slot, a written slot bound only to itself, a store through a
     // call) is Refuted at the store, since the Closure body fixes its captures' Origins (G227); before G227 the region followed it past
@@ -269,20 +308,17 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
 
     // SPEC 15.6.5 (DECISIONS R4-M112, BU-28): PLAN G65's h2, a `let` local's region captured `[var o@move]` and assigned a call-local
     // borrow, is Refuted at the store whether or not a later call reads it (h2b), since the Closure body fixes its captures' Origins
-    // (G227); it was accepted, then pinned as a recorded difference, before G227. Since H5 A5 also publishes the Loan conflict at
-    // `local`'s declaration, since the captured `o` receives the Loan through the aggregate `.Some(inner@move)` (SPEC 15.6.5 rule W;
-    // H3b T51, R4's F-b ruling: class 4). It is pinned by code and location only: its `loan` related names the conflict's own site (R4's
-    // open issue E1).
+    // (G227); it was accepted, then pinned as a recorded difference, before G227. It is the one record: the failed relation passes no Loan,
+    // so `o` does not carry `local`'s (SPEC 15.6.5; rule R, PLAN G3008).
     [Theory]
     [InlineData("")]
     [InlineData(H2bRead)]
     public void ACallLocalBorrowStoredIntoACapturedRegionIsRefutedAtTheStore(string read)
     {
         var source = H2.Replace("READ", read, StringComparison.Ordinal);
-        var errors = DiagnosticCorpus.Check(source).Diagnostics;
-        Assert.Equal([nameof(DiagnosticCode.ComparisonLoanConflict_Kd), nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)], errors.Select(static x => x.Code));
-        Assert.Equal("let local: i32 = n", source.Substring(errors[0].Span!.Value.Start, errors[0].Span!.Value.Length));
-        Assert.StartsWith("inner@move", source[errors[1].Span!.Value.Start..], StringComparison.Ordinal);
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), error.Code);
+        Assert.StartsWith("inner@move", source[error.Span!.Value.Start..], StringComparison.Ordinal);
     }
 
     // SPEC 15.3.6: the principal lower bound is chosen after every bound is seen, whatever the clause order, so both orders keep the one
@@ -414,8 +450,8 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData("func f<s/T>(value: s/T) -> s/T\n    s is ref or uniq\n    var local = value\n    return local\n", "clean")] // k10-pru-var-return
     [InlineData("func f(value: uniq/i32 during b) -> uniq/i32 during b\n    var local = value\n    return local\n", "clean")] // k10c-concrete-var-return
     [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> s/T\n    s is ref or uniq\n    var local = value\n    local = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // k11-pru-reassign-return
-    [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> s/T\n    s is ref\n    var local = value\n    var g = func [local@uniq] (y: s/T during a) => local@follow = y\n    g(other)\n    return local\n", "2*ComparisonLoanConflict_Kd 1*UnprovenOriginRelation_Kd")] // e1-closure-store-escape
-    [InlineData("func f(value: ref/i32 during b, other: ref/i32 during a) -> ref/i32 during b\n    var local = value\n    var g = func [local@uniq] (y: ref/i32 during a) => local@follow = y\n    g(other)\n    return local\n", "2*ComparisonLoanConflict_Kd 1*UnprovenOriginRelation_Kd")] // e1c-concrete
+    [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> s/T\n    s is ref\n    var local = value\n    var g = func [local@uniq] (y: s/T during a) => local@follow = y\n    g(other)\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e1-closure-store-escape
+    [InlineData("func f(value: ref/i32 during b, other: ref/i32 during a) -> ref/i32 during b\n    var local = value\n    var g = func [local@uniq] (y: ref/i32 during a) => local@follow = y\n    g(other)\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e1c-concrete
     [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> s/T\n    s is ref\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e2-alias-write-escape
     [InlineData("func f(value: ref/i32 during b, other: ref/i32 during a) -> ref/i32 during b\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e2c-concrete
     [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> i32\n    s is ref\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    _ = local\n    return 0\n", "clean")] // e2v-alias-write-local
@@ -461,4 +497,12 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
+
+    // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"), 15.4.4: mk's p has h.input below it, so z is k.input. Where s is an owner, x0 has e, a copy of the `var`
+    // b0 whose region has no bound, and hc: e gives nothing, and x0 is c.s, which best keeps. Labels, blind: .92 (1225-m-xw) / .78 (-rc).
+    [Theory]
+    [InlineData("name-v", "struct Hook {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk(b: Hook{h}) -> ref/i32 during p\n    origin p outlives h.input\n    return $abort(\"no\")\nfunc f(g: Hook{k}, o: ref/i32) -> ref/i32 during o\n    origin k.input outlives o\n    let z = mk(g@move)\n    return z\n", "", "")]
+    [InlineData("name-i", CallOriginRelationTest.PickNewest + "    var b0: Option<ref/i32> = .None\n    let e = b0\n    let t = pick(wa@move, e, hc@move)\n" + CallOriginRelationTest.ReadNewest, "", "UnprovenOriginRelation_Kd: let u: Option<ref/i32 during r> = .Some(best)")]
+    public void ACallReadsALocalsRegionByItsName(string form, string program, string given, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + MainDeclaration, records);
 }

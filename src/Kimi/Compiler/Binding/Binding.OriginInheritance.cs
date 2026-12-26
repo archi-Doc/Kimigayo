@@ -9,30 +9,70 @@ public sealed partial class Binding
 {
     private readonly InheritedOriginTypeRows inheritedOriginTypes;
 
-    private static OriginContractFact? ImplementationOriginMismatch(Koto at, FunctionKoto definition, BoundType expected, BoundType actual, string member)
+    // SPEC 8.13.2, 6.4.1, 15.3.7 (Equality): whether a Type that `function`'s header restates is the inherited contract's, each compared in its form in
+    // `scope` (8.2.3); an Origin that differs is the header's first mismatch, named as the Types are written.
+    private bool RestatesContract(Koto at, FunctionKoto function, FunctionKoto definition, BindingScope scope, BoundType required, BoundType? written, int position, ref OriginContractFact? mismatch)
     {
-        if (expected.Origin is { } required && actual.Origin is { } written && !ReferenceEquals(required, written))
+        if (written is null)
         {
-            return new(at, member, required, written, true, Required: definition);
+            return false;
         }
 
-        for (var i = 0; i < Math.Min(expected.OriginArguments.Count, actual.OriginArguments.Count); i++)
+        (BoundOrigin Required, BoundOrigin Written)? differing = null;
+        if (this.RestatesType(this.ClassForm(required, scope, out _), this.ClassForm(written, scope, out _), function, ref differing))
         {
-            if (!ReferenceEquals(expected.OriginArguments[i], actual.OriginArguments[i]))
+            return true;
+        }
+
+        differing = null;
+        _ = this.RestatesType(required, written, function, ref differing);
+        if (differing is { } pair)
+        {
+            mismatch ??= new(at, new(ComparisonFailureKind.Position, position), pair.Required, pair.Written, true, Required: definition);
+        }
+
+        return false;
+    }
+
+    // One Type but for the names of its nested signatures' own per-call Origins (SPEC 8.2.3, the Function row): the written signature's are read as
+    // the required one's at the same inputs. Where `function`'s header itself quantifies the required signature, that is its Type argument's: a call
+    // may bind one that quantifies otherwise under the same key (8.13.3), so no written one restates it. `differing`: the first two Origins at one
+    // position that are not one, at which the comparison ends.
+    private bool RestatesType(BoundType required, BoundType written, FunctionKoto function, ref (BoundOrigin Required, BoundOrigin Written)? differing)
+    {
+        if (ReferenceEquals(required, written))
+        {
+            return true;
+        }
+
+        if (required.Binder is { } signature && written.Binder is not null && !IsWithin(signature, function))
+        {
+            written = this.RestatedSignature(written, signature, 0);
+        }
+
+        if (required.Origin is { } outer && written.Origin is { } other && !ReferenceEquals(outer, other))
+        {
+            differing = (outer, other);
+            return false;
+        }
+
+        var (a, b) = (this.PartsOf(required), this.PartsOf(written));
+        for (var i = 0; i < Math.Min(a.Origins.Count, b.Origins.Count); i++)
+        {
+            if (!ReferenceEquals(a.Origins[i], b.Origins[i]))
             {
-                return new(at, member, expected.OriginArguments[i], actual.OriginArguments[i], true, Required: definition);
+                differing = (a.Origins[i], b.Origins[i]);
+                return false;
             }
         }
 
-        for (var i = 0; i < Math.Min(expected.Components.Count, actual.Components.Count); i++)
+        var same = this.types.SameExceptOrigins(required, written) && ReferenceEquals(required.Origin, written.Origin);
+        for (var i = 0; differing is null && i < Math.Min(a.Types.Count, b.Types.Count); i++)
         {
-            if (ImplementationOriginMismatch(at, definition, expected.Components[i], actual.Components[i], member) is { } mismatch)
-            {
-                return mismatch;
-            }
+            same &= this.RestatesType(a.Types[i], b.Types[i], function, ref differing);
         }
 
-        return null;
+        return same;
     }
 
     // Supply omission defaults only. Normal Type binding and the owning feature's
@@ -293,27 +333,15 @@ public sealed partial class Binding
                 var pattern = this.inheritedOriginTypes[syntax];
                 var actual = this.BindType(syntax, scope);
                 this.ParameterSymbol(function, i).Type = actual;
-                // SPEC 15.3.7, 5.7: an input's Type is the required one (a raw layer states no Origin, so no two differ by one). R7-C3
-                // (design §3, J3; C-f2's third comparison): the two are compared in the implementation's view, each in its form there
-                // (8.2.3); the parameter keeps its Type as bound and a record names the Types as written.
-                var (required, bound) = (this.ClassForm(pattern, scope, out _), actual is null ? null : this.ClassForm(actual, scope, out _));
-                var fits = ReferenceEquals(required, bound);
-                valid &= fits;
-                if (actual is not null && !fits)
-                {
-                    incompatible ??= ImplementationOriginMismatch(syntax, definition, pattern, actual, "the input '" + function.Parameters[i].ExternalName + "'");
-                }
+                // SPEC 15.3.7, 5.7: an input's Type is the required one (a raw layer states no Origin, so no two differ by one). R7-C3 (design §3, J3;
+                // C-f2's third comparison): the parameter keeps its Type as bound.
+                valid &= this.RestatesContract(syntax, function, definition, scope, pattern, actual, i, ref incompatible);
             }
 
             var actualResult = function.ReturnType is null ? BoundType.Unit : this.BindType(function.ReturnType, scope);
 
             HirTables.Symbol(function)!.Type = actualResult;
-            var (requiredResult, boundResult) = (this.ClassForm(result, scope, out _), actualResult is null ? null : this.ClassForm(actualResult, scope, out _));
-            var resultFits = ReferenceEquals(requiredResult, boundResult);
-            if (actualResult is not null && !resultFits)
-            {
-                incompatible ??= ImplementationOriginMismatch(function.ReturnType ?? function, definition, result, actualResult, "the result");
-            }
+            var resultFits = this.RestatesContract(function.ReturnType ?? function, function, definition, scope, result, actualResult, -1, ref incompatible);
 
             var clauses = OriginClauses.Get(function);
             for (var i = 0; i < clauses.Count; i++)
@@ -331,7 +359,7 @@ public sealed partial class Binding
                 {
                     if (a is not null && b is not null)
                     {
-                        incompatible ??= new(clause, "the Origin clause", a, b, clause.IsEquality, Required: definition);
+                        incompatible ??= new(clause, new(ComparisonFailureKind.Clause), a, b, clause.IsEquality, Required: definition);
                     }
 
                     valid = false;

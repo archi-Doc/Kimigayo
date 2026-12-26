@@ -26,7 +26,7 @@ public sealed partial class Binding
     // DECISIONS R4-M133 (R7-O1 F-H1-3): the supplier of a row's record's longer end `resolved`: of the row's longer end as formed,
     // supplied at the record's site (SuppliedAtUse), the part whose receiver resolution holds `resolved`, a meet's first such operand; or
     // `resolved` itself when no part does (the record's end is another row's, or a reversed `==` row's shorter end).
-    internal BoundOrigin RowSupplier(BoundOrigin formed, BoundOrigin resolved, Koto at) => this.SuppliedPart(this.SuppliedAtUse(formed, at, BorrowPattern.None), resolved) ?? resolved;
+    internal BoundOrigin RowSupplier(BoundOrigin formed, BoundOrigin resolved, Koto at) => this.SuppliedPart(this.SuppliedAtUse(formed, at, RegionCases.Every), resolved) ?? resolved;
 
     // The Name of a struct or enum in its first declaration line, the related location of a Type without a header.
     private static SourceSpan TypeNameSpan(DeclarationContainerKoto type)
@@ -101,11 +101,6 @@ public sealed partial class Binding
                 }
 
                 return new("expression", "(" + string.Join(" and ", parts) + ")");
-            case OriginKind.Input or OriginKind.Inference when OmittedAt(origin) is { } occurrence:
-                return SlotProjection(occurrence, origin.Kind == OriginKind.Input ? origin.TargetSlot : origin.Slot) is { } projection
-                    ? new("expression", projection) : new("omitted", occurrence.ToString());
-            case OriginKind.Input when origin.Binder is { } binder && origin.InputIndex >= 0 && origin.InputIndex < InputCount(binder):
-                return new("expression", InputName(binder, origin.InputIndex));
             case OriginKind.Parameter when origin.Occurrence is GenericParameterKoto declaration:
                 return new("omitted", declaration.ToString()); // SPEC 8.1.1, 23.1: the outer Origin `o` of a pair binder.
             case OriginKind.Parameter:
@@ -114,20 +109,20 @@ public sealed partial class Binding
                 return new("closure", origin.Name); // SPEC 15.8.2: as the call result atom, an Origin of a Closure's inferred result.
             case OriginKind.ConstraintSet:
                 return new("expression", SetSlotName(origin)); // SPEC 15.3.4: the set's slot as written, `m.at`.
-            case OriginKind.Inference when SubjectOf(origin) is { } subject:
+            case OriginKind.Inference when origin.Occurrence is null && SubjectOf(origin) is { } subject:
                 // SPEC 15.1.6: a Subject Place's region (slot -1) by the Borrow of its Subject; a variable its held Subject forms (FormBindingTypes)
                 // as the Subject's omitted Origin.
                 return new(origin.Slot == -1 ? "borrow" : "omitted", subject.ToString());
-            case OriginKind.Inference when origin.Binder is { } local && IsRegionOwner(local):
+            case OriginKind.Inference when origin is { Occurrence: null, Binder: { } local } && IsRegionOwner(local):
                 // A local's region (LocalRegionSlot) by the local's name, as a Closure body names it. A VariableKoto's name is its
                 // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
                 // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
                 return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name);
-            case OriginKind.Inference when origin is { IsOpenStandIn: true, Binder: { } binder }:
-                // PLAN G239: an Open stand-in (a call's region, a call's evidence variable) is an unnamed Origin that occurs at a node, shown
-                // by that node's text as a local's region is by its local: the one its fact names (an evidence variable's occurrence),
-                // else its Binder.
-                return new("omitted", (node ?? binder).ToString());
+            case OriginKind.Input or OriginKind.Inference when OmittedAt(origin, node) is { } occurrence:
+                return SlotProjection(occurrence, origin.Kind == OriginKind.Input ? origin.TargetSlot : origin.Slot) is { } projection
+                    ? new("expression", projection) : new("omitted", occurrence.ToString());
+            case OriginKind.Input when origin.Binder is { } binder && origin.InputIndex >= 0 && origin.InputIndex < InputCount(binder):
+                return new("expression", InputName(binder, origin.InputIndex));
             case OriginKind.Holder:
                 return new("expression", "self"); // SPEC 5.7: `during self`.
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
@@ -201,7 +196,7 @@ public sealed partial class Binding
         var (requirement, code) = (problem.Requirement, problem.Code);
         if (node is not MemberAccessKoto { Right: IdentifierNameKoto slot } || HirTables.Symbol(typeDeclaration) is not { Schema: { } schema } symbol)
         {
-            node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
+            node.ReportIn(store, DiagnosticRequirement.Binding(BindingRequirement.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
             return;
         }
 
@@ -241,7 +236,7 @@ public sealed partial class Binding
     private Koto? BorrowSource(Koto value, BoundOrigin supplier)
     {
         var unwrapped = KotoHelper.UnwrapParentheses(value);
-        if (HirTables.TypeOf(unwrapped)?.Origin is { } written && this.RegionValueAtUse(written, unwrapped, BorrowPattern.None) is var region && IsLocalRegion(region) &&
+        if (HirTables.TypeOf(unwrapped)?.Origin is { } written && this.RegionValueAtUse(written, unwrapped, RegionCases.Every) is var region && IsLocalRegion(region) &&
             this.LocalRegionSourceUse(region, supplier) is { } bound && !ReferenceEquals(bound.Value, value))
         {
             return this.BorrowSource(bound.Value, bound.Parent);
@@ -322,7 +317,7 @@ public sealed partial class Binding
     // comparison (R4-M133).
     private bool Supplies(Koto at, BoundOrigin borrowed, BoundOrigin supplier)
     {
-        borrowed = this.RegionValueAtUse(borrowed, at, BorrowPattern.None);
+        borrowed = this.RegionValueAtUse(borrowed, at, RegionCases.Every);
         return OriginIncludes(borrowed, supplier) || OriginIncludes(supplier, borrowed);
     }
 
@@ -389,7 +384,7 @@ public sealed partial class Binding
         var (requirement, code) = (problem.Requirement, problem.Code);
         if (facts is not [_, { Kind: ProblemFactKind.Reason }, { Kind: ProblemFactKind.Reason }, { Kind: ProblemFactKind.Expected }] || this.compilation.SyntaxOf(facts[0].Site) is not FunctionKoto declaration)
         {
-            use.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
+            use.ReportIn(store, DiagnosticRequirement.Binding(BindingRequirement.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
             return;
         }
 

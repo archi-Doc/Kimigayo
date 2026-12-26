@@ -197,6 +197,7 @@ public sealed partial class MirBorrowsTest
                 "slot@follow.0@follow = .Some(y.value@ref)") +
             WkTwins("pa3Ok", "pa3Bad", "<T>() -> ()\n    T is Copy\n", WkPartLoan("(Option<ref/i32>.Some(z@ref), 1)", "(inner.0@uniq, Option<T>.None)", "sneak4"), "look(inner@ref)", "leaf.value = 5") +
             WkTwins("pa3ConcreteOk", "pa3ConcreteBad", "() -> ()\n", WkPartLoan("(Option<ref/i32>.Some(z@ref), 1)", "(inner.0@uniq, Option<i32>.None)", "sneak4"), "look(inner@ref)", "leaf.value = 5") +
+            WkForm("pa3UsedBad", "<T>() -> ()\n    T is Copy\n", WkPartLoan("(Option<ref/i32>.Some(z@ref), 1)", "(inner.0@uniq, Option<T>.None)", "sneak4") + "\nlook(inner@ref)\nlook(pair.0@ref)") +
             WkForm("pa3WholeBad", "<T>() -> ()\n    T is Copy\n", WkPartLoan("Option<ref/i32>.Some(z@ref)", "(inner@uniq, Option<T>.None)", "sneak4") + "\nleaf.value = 5\nlook(inner@ref)") +
             WkForm("pa5FirstBad", "<T>() -> ()\n    T is Copy\n", WkPartLoan(WkTwoParts, "(inner.0@uniq, inner.1@uniq, Option<T>.None)", "sneak5") + "\nleaf.value = 5\nlook(inner.0@ref)") +
             WkForm("pa5Second", "<T>() -> ()\n    T is Copy\n", WkPartLoan(WkTwoParts, "(inner.0@uniq, inner.1@uniq, Option<T>.None)", "sneak5") + "\nleaf.value = 5\nlook(inner.1@ref)"),
@@ -375,12 +376,12 @@ public sealed partial class MirBorrowsTest
             WkForm("makeRawOk", "<T>() -> ()\n    T is MakeW\n", WkRawMake + "consume(t@move)\ny = 5") +
             WkForm("fillRawBad", "<T>(x: T) -> ()\n    T is MakeW\n", WkRawFill("fillRaw") + "y = 5\nconsume(t@move)") +
             WkForm("fillBareLate", "<T>(x: T) -> ()\n", WkRawFill("fillBare") + "y = 5\nconsume(t@move)"),
-        ["rawDepth"] = "contract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\n" +
+        ["rawDepth"] = ContractChain.Expand("contract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\n" +
             "contract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\n" +
             "contract Outer\n    associate Next is Inner\n    func deep(self: ref/Self) -> ref/Self.(Outer).Next.(Inner).F\n" +
             "contract Outer0\n    associate Next is Inner0\ncontract Mid\n    associate Next is Inner\ncontract Outer3\n    associate Next is Mid\n" +
-            "contract Mk\n    associate Next is Mk\n    associate F\n    Self.(Mk).F is Callable<(raw/u8) -> Self>\n    func next(self: ref/Self) -> ref/Self.(Mk).Next\n" +
-            "contract Mk0\n    associate Next is Mk0\n    func next(self: ref/Self) -> ref/Self.(Mk0).Next\n" +
+            "contract Mk[9]\n    associate Next is Mk\n    associate F\n    Self.(Mk).F is Callable<(raw/u8) -> Self>\n    func next(self: ref/Self) -> ref/Self.(Mk).Next\n" +
+            "contract Mk0[9]\n    associate Next is Mk0\n    func next(self: ref/Self) -> ref/Self.(Mk0).Next\n" +
             WkDepth("r", "<T>", "T.(Mk).Next.(Mk).Next", "T is Mk") + WkDepth("rBare", "<T>", "T.(Mk0).Next.(Mk0).Next", "T is Mk0") +
             WkDepth("d1", "<T>", "T", "T is Inner") + WkDepth("h3", "<T>", "T.(Outer).Next", "T is Outer") +
             WkDepth("h3s", "<T>", "T.(Outer).Next", "T is Outer", ", z: ref/T.(Outer).Next.(Inner).F", ", z") +
@@ -392,7 +393,7 @@ public sealed partial class MirBorrowsTest
             WkForm("i3Bad", "<T>(x: T.(Outer).Next) -> ()\n    T is Outer\n", WkRawFill("filli3<T, T.(Outer).Next>") + "y = 5\nconsume(t@move)") +
             WkForm("i3oBad", "<T>(x: T.(Outer).Next) -> ()\n    T is Outer\n", WkRawFill("filli3o<T, T.(Outer).Next>") + "y = 5\nconsume(t@move)") +
             WkForm("i4Bad", "<T>(x: T.(Outer).Next, src: ref/T) -> ()\n    T is Outer\n", WkRawFill("filli4<T, T.(Outer).Next>", "u8", ", src") + "y = 5\nconsume(t@move)") +
-            WkDepth("h3Bare", "<T>", "T.(Outer0).Next", "T is Outer0"),
+            WkDepth("h3Bare", "<T>", "T.(Outer0).Next", "T is Outer0")),
         ["rawIdentity"] = "contract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\n" +
             "contract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\n" +
             "contract Mid\n    associate Next is Inner\ncontract Outer3\n    associate Next is Mid\ncontract Top\n    associate Next is Outer3\n" +
@@ -423,8 +424,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("D3", "concreteTwoBad: v@follow = x 1")]
     // Fails on fd4f56ae3: pa3Bad valid (the holder `inner`, reached through a Loan on its part, took the entry of its whole Type, which
     // none names: the Abstract one). pa5Second: both parts have one erased Type, whose entry joins the storages of both (Revision 2's
-    // pairs separate only a Subst's Origins).
-    [InlineData("partLoan", "pa3Bad: inner@ref 1|pa3Bad: leaf.value = 5 1|pa3ConcreteBad: inner@ref 1|pa3ConcreteBad: leaf.value = 5 1|pa3ConcreteOk: inner@ref 1|pa3Ok: inner@ref 1|pa3WholeBad: inner@ref 1|pa3WholeBad: leaf.value = 5 1|pa5FirstBad: inner.0@ref 1|pa5FirstBad: leaf.value = 5 1|pa5Second: inner.1@ref 1|pa5Second: leaf.value = 5 1")]
+    // pairs separate only a Subst's Origins). `inner`, a Copy value that stores shared references alone, is read past its own Loan (SPEC 15.6.2), but where `pair` is used later (pa3UsedBad).
+    [InlineData("partLoan", "pa3Bad: leaf.value = 5 1|pa3ConcreteBad: leaf.value = 5 1|pa3UsedBad: inner@ref 1|pa3WholeBad: leaf.value = 5 1|pa5FirstBad: leaf.value = 5 1|pa5Second: leaf.value = 5 1")]
     // An address names its Place as a Loan does (SPEC 5.2.1 condition 1, 15.6 Addresses; PLAN G667a): x holds the addresses of h.0 and
     // h.2, of two Types, and putPast writes v (r's Loan) through x's raw layers. x.0 and, through x.1, h.2 are raw layers without an
     // Origin, which retain nothing putPast stores through them (S2-h2/h3), so both twins are valid: twoTypesPastOk as on dev (V, FIRST
@@ -454,7 +455,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("viewHolds", "iterClearBad: d.clear() CallActivationConflict_Kd 1|iterUniqLengthBad: d.length 1|utf8MoveBad: text 1")]
     [InlineData("D4", "optEBad: v@follow = x 1")]
     [InlineData("E1", "concretePutBad: v@follow = x 1")] // Fails on dev by design: concretePutOk `v@follow = x` 1.
-    [InlineData("E3", "recurNodeBad: v.value = 5 1")]
+    [InlineData("E3", "")] // V by rule R (15.6): slot, a local, carries child's Loan in an Origin of its own and is not used after `_ = slot.value`.
     public void EachPartHoldsTheArgumentByItsType(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
 
@@ -495,15 +496,15 @@ public sealed partial class MirBorrowsTest
 
     // (iii), R5: a borrow formed through the argument (of its referent or of a part reached through its exclusive layers, before a shared
     // dereference) counts as its own value where it fits, Origins fitted: `Leaf during o`'s peer (E2) and `R during o`'s (putR) hold one,
-    // `Leaf during a`'s cannot (E2a: nothing proves `o` outlives `a`); x's referent `ref/i32 during q` holds no borrow formed through
-    // `.Some(x@uniq)` (use1, use2; BU-49's own-Origin row superseded), a Tuple's `ref/i32 during q` beside an `i32` does (use3Bad).
+    // `Leaf during a`'s cannot (E2a: nothing proves `o` outlives `a`). `.Some(x@uniq)` puts the Loan on x into x's own Origin (use1 to
+    // use3Bad); reading x is its last use, and nothing that it makes is used after, so nothing conflicts (15.6, rule R).
     [Theory]
-    [InlineData("E2", "recurLeafBad: v.value = 5 1|recurLeafOk: v.value = 5 1")]
+    [InlineData("E2", "recurLeafBad: v.value = 5 1")] // recurLeafOk: slot is not used after `_ = slot.value` (E3).
     [InlineData("E2a", "recurLeafDistinctBad: v.value = 5 1")] // Fails on dev by design: recurLeafDistinctOk `v.value = 5` 1.
-    [InlineData("putR", "putRUse: v.value = 5 1")]
+    [InlineData("putR", "")] // V as E3.
     // Fails on fd4f56ae3: opBad valid (the second exclusive layer over `Box2 during a` formed no source; poBad, the Tuple swapped, erred).
     [InlineData("twoLayers", "opBad: a2@follow.inner@follow = 5 1|poBad: a2@follow.inner@follow = 5 1")]
-    [InlineData("use", "use3Bad: x.1 1")] // Fails on dev by design: use2 `x@follow` 1 (BU-49's pin).
+    [InlineData("use", "")]
     public void TheBorrowsFormedThroughTheArgumentCountAsItsOwnValue(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
 
@@ -545,23 +546,28 @@ public sealed partial class MirBorrowsTest
     // (callableBound), and writers through a requirement or a Function value (writerReq, writerFn, each with the body's own call beside
     // it). A requirement whose borrow input's Origin is universal can hold nothing of it (reqBounded, SPEC 15.3.7). Each Ok twin ends the
     // abstract local's life before the write (WkEnded).
+    // Rule R (SPEC 15.6; DECISIONS Q34): `var slot = other@move` makes slot's T and the parameter's one, for "the Origins of an abstract Type
+    // stand at no such position", a covariant one, where the store passes the Loans of the moment alone, and a write through `slot@uniq` begins
+    // no Origin anew. So each Ok twin that fills slot so conflicts: T's Loans are live to the end of the body. The premise that names the body's
+    // own `o` passes none ("nor does one that a premise of the body gives a call by naming an Origin of the body"). virtual's `t` is a call's own
+    // and is not used after the write; reqBounded passes nothing.
     [Theory]
-    [InlineData("reqArg", "betaGBad: v@follow = 5 1")] // Fails on dev by design: betaGBad valid (G279's acceptance).
+    [InlineData("reqArg", "betaGBad: v@follow = 5 1|betaGOk: v@follow = 5 1")] // Fails on dev by design: betaGBad valid (G279's acceptance).
     [InlineData("resultG", "resultGBad: v@follow = 5 1")] // Fails on dev by design: resultGBad valid.
-    [InlineData("reqStatic", "reqStaticBad: v@follow = 5 1")] // Fails on dev by design: reqStaticBad valid.
-    [InlineData("reqContains", "reqContainsBad: v@follow = 5 1")] // Fails on dev by design: reqContainsBad valid.
-    [InlineData("reqOther", "reqOtherBad: v@follow = 5 1")] // Fails on dev by design: reqOtherBad valid.
-    [InlineData("reqAssoc", "reqAssocBad: v@follow = 5 1")] // Fails on dev by design: reqAssocOk `v@follow = 5` 1.
-    [InlineData("fnValue", "betaFBad: v@follow = 5 1")] // Fails on dev by design: betaFOk `v@follow = 5` 1.
+    [InlineData("reqStatic", "reqStaticBad: v@follow = 5 1|reqStaticOk: v@follow = 5 1")] // Fails on dev by design: reqStaticBad valid.
+    [InlineData("reqContains", "reqContainsBad: v@follow = 5 1|reqContainsOk: v@follow = 5 1")] // Fails on dev by design: reqContainsBad valid.
+    [InlineData("reqOther", "reqOtherBad: v@follow = 5 1|reqOtherOk: v@follow = 5 1")] // Fails on dev by design: reqOtherBad valid.
+    [InlineData("reqAssoc", "reqAssocBad: v@follow = 5 1|reqAssocOk: v@follow = 5 1")]
+    [InlineData("fnValue", "betaFBad: v@follow = 5 1|betaFOk: v@follow = 5 1")] // Fails on dev by design: betaFOk `v@follow = 5` 1.
     [InlineData("resultF", "resultFBad: v@follow = 5 1")]
-    [InlineData("fnInTuple", "fnInTupleBad: v@follow = 5 1")] // Fails on dev by design: fnInTupleOk `v@follow = 5` 1.
-    [InlineData("fnInOption", "fnInOptionBad: v@follow = 5 1")] // Fails on dev by design: fnInOptionOk `v@follow = 5` 1.
-    [InlineData("fnInStruct", "fnInStructBad: v@follow = 5 1")] // Fails on dev by design: fnInStructBad valid.
+    [InlineData("fnInTuple", "fnInTupleBad: v@follow = 5 1|fnInTupleOk: v@follow = 5 1")] // Fails on dev by design: fnInTupleOk `v@follow = 5` 1.
+    [InlineData("fnInOption", "fnInOptionBad: v@follow = 5 1|fnInOptionOk: v@follow = 5 1")] // Fails on dev by design: fnInOptionOk `v@follow = 5` 1.
+    [InlineData("fnInStruct", "fnInStructBad: v@follow = 5 1|fnInStructOk: v@follow = 5 1")] // Fails on dev by design: fnInStructBad valid.
     [InlineData("reqBounded", "")]
     // A writer stores the child into storage T's value refers to, which the body does not own (SPEC 15.6), so its Ok order conflicts too.
     [InlineData("writerReq", "writerReqBad: v@follow = 5 1|writerReqDirectBad: v@follow = 5 1|writerReqOk: v@follow = 5 1")] // Fails on dev by design: all valid.
     [InlineData("writerFn", "writerFnBad: v@follow = 5 1|writerFnDirectBad: v@follow = 5 1|writerFnOk: v@follow = 5 1")]
-    [InlineData("callableBound", "callableBad: v@follow = 5 1")] // Fails on dev by design: callableOk `v@follow = 5` 1.
+    [InlineData("callableBound", "callableBad: v@follow = 5 1|callableOk: v@follow = 5 1")]
     // Fails on fd4f56ae3: virtBad valid (a virtual callee on an abstract declaring Type read its base's contract, not as erased).
     [InlineData("virtual", "virtBad: v@follow = 5 1|virtConcreteBad: v@follow = 5 1")]
     // Revision 9: an erased signature's per-call Origins are its Binder's, the virtual's own as a requirement's (`x`, `y`, the receiver's):

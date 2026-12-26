@@ -1331,13 +1331,14 @@ public sealed partial class MirBorrowsTest
     // five levels deep around a raw layer stating no Origin. W's punned reading of w's Loan against that layer's referent reached
     // storage the body does not own and kept y's Loan whole (Unowned's written.All) until raw C A4 deleted the pun rule; now nothing
     // past the raw layer is retained. d5Ok (d's raw element `h.1@raw`) and d5NoAddr (a null local in its place) are V: w may hold y's
-    // Loan and is unused after `y = 5`; their three records each go, FIRST A4. d5Bad is I at 12:5 and 13:5 (st5 may store v through
-    // t.0 into h.0, 15.6.4's per-argument retention, and h is read after `y = 5`); its 8:5 and 9:5 go, FIRST A4. Whole programs, their
+    // Loan and is unused after `y = 5`; their three records each go, FIRST A4. d5Bad is I at 12:5 (v enters st5 at a, which is h.0's
+    // Origin, and h is read after `y = 5`, 15.6.4), and valid at 13:5: the Loan on h.0 stands at t's own Origin b, and t is not used after
+    // (15.6; rule R, PLAN G3008); its 8:5 and 9:5 go, FIRST A4. Whole programs, their
     // LABEL comment lines left out.
     [Theory]
     [InlineData("d5Ok", "")] // V (S2-h2), FIRST A4 (ruling 70).
     [InlineData("d5NoAddr", "")] // V (S2-h2), FIRST A4 (ruling 70).
-    [InlineData("d5Bad", "12:5; 13:5")] // I at 12:5 and 13:5 (15.6.4, 15.6 Live); 8:5 and 9:5 went, FIRST A4 (ruling 70).
+    [InlineData("d5Bad", "12:5")] // I at 12:5 (15.6.4, 15.6 Live); 8:5 and 9:5 went, FIRST A4 (ruling 70).
     public void APunAtADeepRawLayerAddsNoReach(string form, string expected)
         => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(DeepRawForms[form])}]");
 

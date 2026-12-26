@@ -20,7 +20,7 @@
 //   recorded, a nested Closure's published Storage; the Adjust rule (AdjustChildren, ChildAdjust, Discarded, Covers, OpOf, UseOf),
 //   IsBareAcquisitionPosition, HasFailureCauses and BareReborrows; each node's value identity (SourceRef), the key of what a Classify
 //   knows of it.
-// - Outputs: BoundClosure's receiver facts: Receiver, the strongest over every case, which every reader of a Closure's call
+// - Outputs: ClosureDef's receiver facts: Receiver, the strongest over every case, which every reader of a Closure's call
 //   receiver reads (value calls, candidate selection and Callable proofs, effects and the MIR builder);
 //   CaseFreeReceiver and the captures' BareReborrows, from which a view of one case reads that case's receiver; Classified;
 //   ExclusiveUse and ExclusiveReborrow, the Exclusive cause a write record names (Binding.Diagnostics.cs); Unlisted, which
@@ -55,7 +55,7 @@ public sealed partial class Binding
         // classification reuses its storage, which the nodes met size.
         private readonly Dictionary<SourceRef, Facts> met = new();
         private FunctionKoto function = null!;
-        private BoundClosure plan = null!;
+        private ClosureDef plan = null!;
 
         // The children's takes recorded over every Classify: a scaling check reads it (ClosureWork).
         public long Work { get; private set; }
@@ -63,7 +63,7 @@ public sealed partial class Binding
         // The uses of a capture that Reborrows in some admitted case that no consumer takes (TakenByCase is null): broken contracts.
         public List<Koto> Unlisted { get; } = new();
 
-        public void Classify(FunctionKoto function, BoundClosure plan)
+        public void Classify(FunctionKoto function, ClosureDef plan)
         {
             this.met.Clear();
             this.function = function;
@@ -89,7 +89,7 @@ public sealed partial class Binding
         {
             if (node is FunctionKoto nested)
             {
-                if (BoundClosure.Of(nested) is { } child)
+                if (ClosureDef.Of(nested) is { } child)
                 {
                     this.VisitEntries(nested, child);
                 }
@@ -166,7 +166,7 @@ public sealed partial class Binding
         // SPEC 7.7.2, 7.7.3: a nested Closure's entries of this binding's captures, each taken as the one place-use rule's Take takes its
         // acquisition (BoundCapture.Adjust) at the nested Closure: moving an outer environment value is Consuming; Reborrowing it or
         // borrowing its slot exclusively needs exclusive access to the outer environment, in the cases where it Reborrows for a bare entry.
-        private void VisitEntries(FunctionKoto nested, BoundClosure child)
+        private void VisitEntries(FunctionKoto nested, ClosureDef child)
         {
             // Indexed over the storage list: enumerating the read-only interface boxes its enumerator on every pass.
             for (var i = 0; i < child.Storage.Count; i++)
@@ -177,7 +177,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var use = binding.Take(capture.Source.Type, nested, capture.Adjust);
+                var use = binding.Take(capture.Acquired, nested, capture.Adjust);
                 if (use == PlaceUse.Consuming)
                 {
                     this.plan.CaseFreeReceiver = SemanticsKind.Owner;
@@ -290,7 +290,7 @@ public sealed partial class Binding
         // take it differently, which SPEC 4.7.1 excludes (both take the key by `ref/Key` and the receiver by a borrow).
         private bool? TakenByCase(Koto place)
         {
-            if (Rejected(place))
+            if (binding.Rejected(place))
             {
                 return false;
             }

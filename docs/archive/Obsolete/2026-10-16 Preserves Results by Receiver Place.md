@@ -282,9 +282,9 @@ Searches:
 - **SETTLED.** No entry covers `preserves results` or effect bounds.
 - **DECISIONS.** R4-M22 assigns `preserves results` to A5 (A4 decides `confined` only). R4-M25, superseded by Q5, had rejected cutting the `preserves results` witnesses from R4. This proposal keeps the bound complete and gives A5 a finite rule. A conformance that an implementation rejects goes to O3.
 - **[Loan Identity by Base](<2026-10-16 Loan Identity by Base.md>).** Receiver Places and invalidation use its access paths, Loans from callers have no path there, and H2 relies on its H1.
-- **[Contract Requirement Bodies and External Conformance](<2026-10-10 Contract Requirement Bodies and External Conformance.md>) §3.3.** That proposal checks a requirement body's bounds once under `Self is X`. Its `preserves results` check would be §2.2 of this proposal under that premise; the two are compatible.
-- **[Contract Conformance Redesign Options](<2026-10-10 Contract Conformance Redesign Options.md>).** Moves where bounds are declared, not how they are checked; no interaction.
-- **[Single MIR plan](<2026-10-10 Compiler Size Reduction and Single MIR Plan.md>).** A5's last step is "preserves results" (line 292); this proposal defines it over A5's own facts.
+- **[Contract Requirement Bodies and External Conformance](<../Pending/2026-10-10 Contract Requirement Bodies and External Conformance.md>) §3.3.** That proposal checks a requirement body's bounds once under `Self is X`. Its `preserves results` check would be §2.2 of this proposal under that premise; the two are compatible.
+- **[Contract Conformance Redesign Options](<../Pending/2026-10-10 Contract Conformance Redesign Options.md>).** Moves where bounds are declared, not how they are checked; no interaction.
+- **[Single MIR plan](<../Changes/2026-10-10 Compiler Size Reduction and Single MIR Plan.md>).** A5's last step is "preserves results" (line 292); this proposal defines it over A5's own facts.
 - **[Complete Polonius A5 Plan](<2026-10-16 Complete Polonius A5 Plan.md>)** (merged from `dev` at `e4457e24`) consumes this rule as its S2. This proposal differs from the plan's S2 row (line 481):
   - **Moves** carry the relation instead of invalidating it (keeping §22.2.3).
   - **Invalidation** is syntactic over access paths: writes, destruction and exclusive Borrows of the receiver, a part or an ancestor. The plan's "writes through a reference that may reach it" needs no aliasing judgment here (§2.1).

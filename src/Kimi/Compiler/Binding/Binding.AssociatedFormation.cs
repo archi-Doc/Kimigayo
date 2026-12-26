@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -58,13 +59,13 @@ public sealed partial class Binding
         if (declaration is IsKoto clause && AssociatedIdentityType(HirTables.Constraint(clause)) is not null)
         {
             // SPEC 8.5.4: a requirement that fixes its Type takes no formation Type; no other check judges it, so the record is its own.
-            this.Record(declaration, BindingFailure.InvalidAssociatedType, []);
+            this.Record(declaration, BindingRequirement.InvalidAssociatedType, []);
             return;
         }
 
         if (this.BindType(syntax, scope) is { } type && !this.HasSupportedAssociatedFormation(type))
         {
-            this.Fail(declaration, BindingFailure.Unsupported);
+            this.Record(declaration, BindingRequirement.Unsupported, []);
         }
     }
 
@@ -104,29 +105,20 @@ public sealed partial class Binding
 
         // Formation's own relation, at its use and in no comparison (default).
         var at = new UseScope(use);
-        if (this.StoredSlot(type, ref at, out var slot, default) is { } origin)
+        foreach (var stored in new StoredOrigins(this, type, ref at, default))
         {
-            least = Answer(origin, condition | RequiredCondition(slot));
-        }
+            if (stored.Origin is { } origin)
+            {
+                least = Least(least, this.AnswerOriginOutlives(origin, outer, use, body, default, new(condition | RequiredCondition(stored.Case)), default));
+            }
 
-        if (least != OriginEntailment.Unproven && this.OwnedOrigin(type) is { } owned)
-        {
-            least = Least(least, Answer(owned, condition));
-        }
-
-        for (var i = 0; i < type.OriginArguments.Count && least != OriginEntailment.Unproven; i++)
-        {
-            least = Least(least, Answer(type.OriginArguments[i], condition));
-        }
-
-        for (var i = 0; i < PartCount(type) && least != OriginEntailment.Unproven; i++)
-        {
-            least = Least(least, this.AssociatedOriginsOutlive(Part(type, i), outer, use, body, condition));
+            if (least == OriginEntailment.Unproven)
+            {
+                break;
+            }
         }
 
         return least;
-
-        OriginEntailment Answer(BoundOrigin longer, BorrowPattern cases) => this.AnswerOriginOutlives(longer, outer, use, body, default, cases, default);
     }
 
     private BoundType? InheritedAssociatedFormation(Koto node)

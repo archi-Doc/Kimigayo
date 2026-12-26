@@ -62,6 +62,8 @@ public partial class OriginRelationDiagnosticTest
 
     private const string StaticG = "group G\n    public let s1: i64 = 7\n    public let s2: i64 = 8\n";
 
+    private const string StaticV = "group G\n    public var s1: i64 = 7\n    public var s2: i64 = 8\n";
+
     private const string StaticF = "func f(a: bool) -> ref/i64 during static\n";
 
     private static readonly string[] FaultCodes = ["CheckFaulted_Kd", "InternalInvariant_Kd", "Unsupported_Kd"];
@@ -210,20 +212,24 @@ public partial class OriginRelationDiagnosticTest
     public void AJoinTakenThroughItsSourcesRelatesEachSourceAtItsPosition(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
-    // SPEC 14.9.2 step 3, 10.2 row 1, 11.8, 23.1.2 (PLAN P42, G2058): a join of static Places taken through its sources borrows each source
-    // at the position's Type, and that Borrow of a static root is P42's located Unsupported_Kd at the source, which fails it before its
-    // Origin fit (JudgeSelectedInput), so no relation records beside it: at a call (st-j), a Tuple's part (st-t) and a payload (st-o), as
-    // its explicit twin (st-x) and a `let` whose Type is known first (st-l). At `ref/i64` it is the same static-root limit (st-r, st-rn;
-    // accepted before G2058 as one value's temporary), which the no-join `rr(G.s1)` has too.
+    // SPEC 14.9.2 step 3, 10.2 row 1, 11.8, 23.1.2 (PLAN G197, P42, G2058): a join of static Places taken through its sources borrows each
+    // source at the position's Type. An immutable static's Borrow has Origin `static`: at a call (st-j), a Tuple's part (st-t) and a payload
+    // (st-o), as its explicit twin (st-x) and a `let` whose Type is known first (st-l), and at `ref/i64` (st-r, st-rn; accepted before G2058
+    // as one value's temporary); a local source beside it fails its own fit (st-j-i). A mutable one's is bounded by the body, so each source
+    // fails its fit to `static` (-m), and it is lent at `ref/i64` (st-r-m).
     [Theory]
-    [InlineData("st-j", StaticG + Kst + StaticF + "    return kst(if a => G.s1 else => G.s2)\n", "Unsupported_Kd: return kst(if a => G.s1 else => G.s2)")]
-    [InlineData("st-x", StaticG + Kst + StaticF + "    return kst(if a => G.s1@ref else => G.s2@ref)\n", "Unsupported_Kd: return kst(if a => G.s1@ref else => G.s2@ref)")]
-    [InlineData("st-l", StaticG + StaticF + "    let r: ref/i64 during static = if a => G.s1 else => G.s2\n    return r\n", "Unsupported_Kd: let r: ref/i64 during static = if a => G.s1 else => G.s2")]
-    [InlineData("st-t", StaticG + "func kt(t: (ref/i64 during static, i32)) -> ref/i64 during static => t.0\n" + StaticF + "    return kt((if a => G.s1 else => G.s2, 1))\n", "Unsupported_Kd: return kt((if a => G.s1 else => G.s2, 1))")]
-    [InlineData("st-o", StaticG + "func ko(o: Option<ref/i64 during static>) -> i64 => 0\nfunc f(a: bool) -> i64\n    return ko(.Some(if a => G.s1 else => G.s2))\n", "Unsupported_Kd: return ko(.Some(if a => G.s1 else => G.s2))")]
-    [InlineData("st-r", StaticG + Rr + "func f(a: bool) -> i64\n    return rr(if a => G.s1 else => G.s2)\n", "Unsupported_Kd: return rr(if a => G.s1 else => G.s2)")]
-    [InlineData("st-rn", StaticG + Rr + "func f(a: bool) -> i64\n    var n: i64 = 1\n    return rr(if a => G.s1 else => n)\n", "Unsupported_Kd: return rr(if a => G.s1 else => n)")]
-    public void AStaticPlaceSourceIsItsLocatedLimitAlone(string form, string program, string records)
+    [InlineData("st-j", StaticG + Kst + StaticF + "    return kst(if a => G.s1 else => G.s2)\n", "")]
+    [InlineData("st-x", StaticG + Kst + StaticF + "    return kst(if a => G.s1@ref else => G.s2@ref)\n", "")]
+    [InlineData("st-l", StaticG + StaticF + "    let r: ref/i64 during static = if a => G.s1 else => G.s2\n    return r\n", "")]
+    [InlineData("st-t", StaticG + "func kt(t: (ref/i64 during static, i32)) -> ref/i64 during static => t.0\n" + StaticF + "    return kt((if a => G.s1 else => G.s2, 1))\n", "")]
+    [InlineData("st-o", StaticG + "func ko(o: Option<ref/i64 during static>) -> i64 => 0\nfunc f(a: bool) -> i64\n    return ko(.Some(if a => G.s1 else => G.s2))\n", "")]
+    [InlineData("st-r", StaticG + Rr + "func f(a: bool) -> i64\n    return rr(if a => G.s1 else => G.s2)\n", "")]
+    [InlineData("st-rn", StaticG + Rr + "func f(a: bool) -> i64\n    var n: i64 = 1\n    return rr(if a => G.s1 else => n)\n", "")]
+    [InlineData("st-j-i", StaticG + Rr + Kst + "func f(a: bool) -> i64\n    var n: i64 = 1\n    return rr(kst(if a => G.s1 else => n))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => G.s1 else => n))")]
+    [InlineData("st-j-m", StaticV + Kst + StaticF + "    return kst(if a => G.s1 else => G.s2)\n", "UnsatisfiedOriginRelation_Kd: return kst(if a => G.s1 else => G.s2)")]
+    [InlineData("st-t-m", StaticV + "func kt(t: (ref/i64 during static, i32)) -> ref/i64 during static => t.0\n" + StaticF + "    return kt((if a => G.s1 else => G.s2, 1))\n", "UnsatisfiedOriginRelation_Kd: return kt((if a => G.s1 else => G.s2, 1))")]
+    [InlineData("st-r-m", StaticV + Rr + "func f(a: bool) -> i64\n    return rr(if a => G.s1 else => G.s2)\n", "")]
+    public void AStaticPlaceSourceIsLentByItsMutability(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     // The SPEC 23.1.2 check of an invalid form: the program parses without a record, and its Error records include each of `required`

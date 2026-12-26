@@ -458,9 +458,9 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // c2i (invalid, SPEC 15.2.3, 7.7.4): c2v at S<ref/i32 during c>: the environment holds the fixed c (the record names c, not the per-call input).
+        // c2c (valid, SPEC 7.7.4; the owner's O-1202 (A), O-1238 (A)): c2v at S<ref/i32 during c>: the captured Function value holds nothing at the fixed c.
         {
-            "c2i",
+            "c2c",
             """
             struct S<T>
                 public let call: (ref/i32, T) -> i32
@@ -472,7 +472,7 @@ public partial class TypeBindingTest
                 let call = s.call@move
                 return func [call@move] () -> i32 => 7
             """,
-            "UnprovenConstraint_Kd func [call@move] () -> i32 => 7"
+            string.Empty
         },
         // c4v (valid, SPEC 15.2.3, 8.15): Owned: a generic body's S<T>.call under the premise T is Owned.
         {
@@ -2336,7 +2336,8 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // fr-i (invalid, SPEC 10.5, 15.3.4; PLAN G2248): a generic reference whose slot would hold the nested signature's own per-call Origin.
+        // fr-i (invalid, SPEC 10.5, 15.3.4, 15.6.1; PLAN G2248, G379 (b)): a generic reference whose slot would hold the nested signature's own
+        // per-call Origin: it fits in structure, so it is selected and its contract fails.
         {
             "fr-i",
             """
@@ -2352,7 +2353,7 @@ public partial class TypeBindingTest
             func k()
                 let h: W<i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = pull
             """,
-            "TypeMismatch_Kd pull"
+            "UnprovenOriginContract_Kd pull"
         },
         // fr-v (valid, SPEC 10.5, 15.3.7; PLAN G2248): a generic reference whose slot is the nested signature.
         {

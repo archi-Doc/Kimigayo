@@ -11,7 +11,8 @@ namespace Kimi.Compiler;
 // Constraint clauses (SPEC 8.2, Appendix F.6): `subject is requirement` in a `when` list, a function's Constraint prefix and an associated
 // Type's specification, with the lookahead that tells a Constraint from an expression statement (SPEC 7.5).
 // Input: a reader at the subject, or at an item whose start the lookahead classifies. Output: an IsKoto; the lookahead consumes nothing.
-// Invariants: a Constraint a part of which failed stays a recovery, so Binding judges none of its parts (DIAGNOSTICS.md §4.3).
+// Invariants: a Constraint a part of which failed stays a recovery, so Binding judges none of its parts; a complete requirement
+// that its production does not admit is the recovery alone, so Binding checks the subject and each operand (DIAGNOSTICS.md §4.3).
 // Prohibitions: what a subject or a requirement means belongs to Binding; a requirement's Type parts to Parser.Types and Parser.Syntax.
 public static partial class Parser
 {
@@ -65,7 +66,7 @@ public static partial class Parser
             if (reader.CodeContext.RecoveryCause(condition) is null && !IsConformanceRequirement(condition.Right) &&
                 condition.Right.Expected(SyntaxForm.ConformanceRequirement) is { } cause)
             {
-                reader.CodeContext.RecordRecovery(condition, cause);
+                reader.CodeContext.RecordRecovery(condition.Right, cause);
             }
 
             conditions.Add(condition);
@@ -119,7 +120,32 @@ public static partial class Parser
             reader.CodeContext.RecordRecovery(name, rejected);
         }
 
-        return FinishConstraint(ref reader, name, lastError, finishLine: false);
+        return RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, name, lastError, finishLine: false));
+    }
+
+    /// <summary>Judges the IsRequirement of a ConstraintClause or an associated Type's item (SPEC 8.2.2, F.6.2): <c>is not</c> takes one
+    /// requirement, so an <c>and</c> or <c>or</c> after it at its level leaves two groupings open, and the record offers both. The parts of a
+    /// ConditionalConformance have productions of their own (<see cref="ParseConformanceConditions"/>).</summary>
+    /// <param name="reader">The token reader after the Constraint.</param>
+    /// <param name="constraint">The Constraint; its requirement is recorded as a recovery when it is ungrouped, so Binding checks the subject
+    /// and each operand on its own (DIAGNOSTICS.md §4.3).</param>
+    /// <returns><paramref name="constraint"/>.</returns>
+    internal static IsKoto RecoverUngroupedNegation(ref TokenReader reader, IsKoto constraint)
+    {
+        var requirement = constraint.Right;
+        var first = requirement;
+        while (first is BinaryKoto { Akind: KotoKind.And or KotoKind.Or } combination)
+        {
+            first = combination.Left;
+        }
+
+        if (first != requirement && first is UnaryKoto { Akind: KotoKind.Not } negation && reader.CodeContext.RecoveryCause(constraint) is null)
+        {
+            var repairs = reader.Group(requirement.Span, negation.Span, SourceSpan.FromBounds(negation.Operand.Span.Start, requirement.Span.End));
+            reader.CodeContext.RecordRecovery(requirement, reader.Unexpected(SyntaxForm.UngroupedNegation, requirement.Span, repairs));
+        }
+
+        return constraint;
     }
 
     /// <summary>Whether an associate item's head is F.6.2's <c>AssociatedTypeName := Name | ContractSelector "." Name</c>, with its Origin
@@ -187,7 +213,7 @@ public static partial class Parser
 
         var previousRequirement = reader.ConstraintRequirement;
         reader.ConstraintRequirement = true;
-        var condition = ParseCondition(ref reader);
+        var condition = ParseOr(ref reader);
         reader.ConstraintRequirement = previousRequirement;
         var constraint = new IsKoto(ref reader, SourceSpan.FromBounds(subject.Span.Start, Math.Max(isRange.End, condition.Span.End)), subject, condition);
         if (ReportedSince(ref reader, lastError, out var cause))
@@ -198,22 +224,12 @@ public static partial class Parser
 
         if (finishLine)
         {
+            RecoverUngroupedNegation(ref reader, constraint);
             reader.ExpectLineEnd();
             ParseCallableEffects(ref reader, constraint);
         }
 
         return constraint;
-
-        static Koto ParseCondition(ref TokenReader reader)
-        {
-            if (reader.CurrentTokenKind == TokenKind.Not)
-            {
-                var notToken = reader.Read();
-                return KotoHelper.NewUnaryKoto(ref reader, notToken, ParseOr(ref reader));
-            }
-
-            return ParseOr(ref reader);
-        }
 
         static Koto ParseOr(ref TokenReader reader)
         {
@@ -258,7 +274,7 @@ public static partial class Parser
                 var region = reader.EnterRegion();
                 var openRange = reader.CurrentTokenRange;
                 reader.Advance();
-                var operand = ParseCondition(ref reader);
+                var operand = ParseOr(ref reader);
                 reader.ExpectCloser(TokenKind.CloseParenthesis, out var closeRange);
                 reader.RestoreRegion(region);
                 return new ParenthesizedKoto(ref reader, SourceSpan.FromBounds(openRange.Start, Math.Max(operand.Span.End, closeRange.End)), operand);

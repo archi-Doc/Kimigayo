@@ -235,7 +235,8 @@ public enum BindingObligationKind : byte
 
     /// <summary>An erasure's Owned condition at <c>Use</c>, the converted value, whose proof read a region with no answer yet while a body
     /// is bound; <c>Type</c> is its subject, judged under Finality at the Final pass (SPEC 7.7.4, 15.8.1, 15.2.3, 8.3.3). With
-    /// <see cref="OriginDischarge.ResultDefault"/>, a result slot's default at <c>Use</c>, the slot, with no <c>Type</c>.</summary>
+    /// <see cref="OriginDischarge.ResultDefault"/>, a result slot's default at <c>Use</c>, the slot, with no <c>Type</c>; with
+    /// <see cref="OriginDischarge.Refutation"/>, the clause that dropped a candidate of the selection at <c>Use</c>.</summary>
     Owned,
 }
 
@@ -257,9 +258,13 @@ public enum OriginDischarge : byte
     /// instantiated input's well-formedness (SPEC 8.1.2, 15.6.4 step 3).</summary>
     CallBorrows,
 
-    /// <summary>A result slot's default (SPEC 15.4.3 rule 3) whose inputs' Owned its last resolution deferred while a body was bound: an
+    /// <summary>A result slot's default (SPEC 15.4.3 rule 4) whose inputs' Owned its last resolution deferred while a body was bound: an
     /// Owned obligation at the slot with no Type, judged at Final over the slot's deferred inputs (SPEC 15.4.4, 8.3.3).</summary>
     ResultDefault,
+
+    /// <summary>A clause that dropped a candidate of the selection at the use by the bounds a region had so far: an Owned obligation with
+    /// that clause (<c>Refuted</c>) and no Type, which must still be Refuted at Final (SPEC 10.1, 8.3.3).</summary>
+    Refutation,
 }
 
 /// <summary>The slot fixed point's walk state at a part of a declaration's stored Type (SlotPropertyPart; PLAN G1456, G1466),
@@ -286,6 +291,47 @@ public enum StoragePosition : byte
     Stored,
 }
 
+/// <summary>What else than shared layers stands at a position (SPEC 15.6.3, 15.6.4; PLAN G3008), of a Type or of a slot of a declaration: joined over
+/// every occurrence, so one only adds.</summary>
+[Flags]
+public enum PositionLayers : byte
+{
+    /// <summary>Shared layers alone, or none.</summary>
+    None = 0,
+
+    /// <summary>A layer that is written through: `uniq`, `objuniq`, a pair layer that some case of its binder makes no shared one, or an abstract part,
+    /// which may hold one; or what the declaration does not show, which may be one: a part behind a raw layer that the value owns (`raw/T during self`),
+    /// what an instance puts in a projection, or what a stored Closure holds.</summary>
+    Exclusive = 1,
+
+    /// <summary>The outermost layer above the position that lends or shares is a shared one (`ref`, `objref`, `rc`, `arc`, a Slice): nothing is written past
+    /// it. Of a slot: such a way leads to it through the storage that the declaration shows.</summary>
+    BelowShared = 2,
+
+    /// <summary>The same with an exclusive one: what stands past a shared layer below it is replaced with that layer's whole value.</summary>
+    BelowExclusive = 4,
+
+    /// <summary>A callable's signature in a Field names it. Without Named, that signature alone names it, and it stands where the value stands.</summary>
+    Signature = 8,
+
+    /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it that the declaration shows (then with Written), or, beside
+    /// Signature, anywhere else.</summary>
+    Named = 16,
+
+    /// <summary>Of a slot alone: a way leads to it with no layer above it that lends or shares; or no Field shows it to be stored, so it stands where the
+    /// value stands (SPEC 15.6).</summary>
+    Inline = 32,
+
+    /// <summary>Beside Signature: such a signature gives a value at an Origin that each call of it chooses, so a call that is given the callable may put a
+    /// Loan at what it names, whatever stands above (SPEC 15.6).</summary>
+    Gives = 64,
+
+    /// <summary>One way to it is written through and past no shared layer first, so a callable that is given the whole may write there (SPEC 15.6.4; PLAN
+    /// G3404): it has an Exclusive layer above it, or a raw layer that owns nothing, whose unsafe body the declaration does not show, so that Exclusive may
+    /// be missing beside it. Without it, every such layer above it stands past a shared one, whatever other ways lead to it.</summary>
+    Written = 128,
+}
+
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>
 public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, BindingSymbol? semantics)
 {
@@ -309,6 +355,15 @@ public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, Bind
     // an annotated original or a bare target keeps only the target. An argument bound to the slot has its outer Origin walked there.
     // The fixed point's, reset with Position.
     public StoragePosition OuterPosition { get; internal set; } = StoragePosition.Unstored;
+
+    // SPEC 15.6.4 (PLAN G3008): what else than shared layers stands above the parameter's occurrences in stored content (Binding.AccumulateLayers).
+    // The fixed point's, reset with OriginVariance.
+    public PositionLayers Layers { get; internal set; }
+
+    // SPEC 15.3.5, Virtual slots (PLAN G3474): whether each Function Type in an argument keeps its per-call Origins whatever OriginVariance
+    // says: a virtual's Constraint names the slot, here or in a declaration to which this one passes it on. The fixed point's, reset with
+    // OriginVariance.
+    public bool KeepsQuantification { get; internal set; }
 
     // SPEC 15.3.5, Phantom Origins: no chain of the declaration reaches the slot at a stored or signature position, so it is invariant
     // (the fixed point's phase 1).
@@ -343,6 +398,9 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
     // so a slot Phantom in every admitted case keeps its variance from storage (StoragePosition.Signature); the fixed point's, reset with
     // Variance.
     public bool InStoredSignature { get; internal set; }
+
+    // SPEC 15.6.4 (PLAN G3008): as GenericSlot.Layers, the layer whose own Origin the slot is included. The fixed point's, reset with Variance.
+    public PositionLayers Layers { get; internal set; }
 
     // SPEC 15.3.5, Phantom Origins: Phantom in every admitted case, with no chain in a stored signature, so a Type's slot is invariant
     // (the fixed point's phase 1).
@@ -395,6 +453,7 @@ public sealed class BoundOrigin
         this.Name = name ?? kind.ToString();
         this.Operands = operands ?? [];
         this.InputIndex = this.IsRigid ? slot % RigidLevel : slot;
+        this.IsPerCall = kind is OriginKind.Input or OriginKind.Parameter ? binder is FunctionTypeKoto : operands is not null && Array.Exists(operands, static x => x.IsPerCall);
     }
 
     /// <summary>The slot of a raw anchor whose borrow is exclusive (Exclusive); a shared one's is 0.</summary>
@@ -418,6 +477,22 @@ public sealed class BoundOrigin
     public int InputIndex { get; internal init; }
 
     internal static BoundOrigin Holder { get; } = new(OriginKind.Holder, name: "self");
+
+    // SPEC 15.2.3, 15.3.4 (DECISIONS BU-73, R7-M561): what a Type as a borrow layer stores it (Binding.StoredSignature, its one writer) holds in the
+    // place of each per-call Origin. It is `static` to every relation and every meet, which read the Kind, but no Origin that a Type stores:
+    // the stored walk (StoredOrigins) leaves it out and gives a written `static`, and it bounds no region (HeldAlone). An identity of Types
+    // compares the atom, so a Type closed to it is never one that a premise names: the question `is Owned` closes to `static` itself.
+    internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
+
+    // SPEC 8.2.3, 8.10, 15.3.4: whether a Function Type quantifies the Origin, or an operand of the meet that it is (a result's omitted Origin is the
+    // meet of the per-call inputs, 15.4.3): the quantification structure of 8.2.3's Function row.
+    internal bool IsPerCall { get; }
+
+    // SPEC 15.6.4: whether this is what a part of a callable's signature that a contract shows at some choice of the callable (Binding.ChoiceOf, its one asker)
+    // holds in the place of an Origin that a call of it chooses, by the number of that Origin in the part (TyCtxt.Choice), its slot. It is `static` to every
+    // relation and every meet, like Closed, but may be any Origin, the same one at each place in the part, so no part that names it is proven equal to one
+    // that does not: none of them, one at `static` included, outlives what it does (Binding.EqualOrigins).
+    internal bool IsChoice => this.Kind == OriginKind.Static && this.Slot > 0;
 
     internal Koto? Occurrence { get; init; }
 
@@ -453,11 +528,10 @@ public sealed class BoundOrigin
     internal bool Open { get; init; }
 
     // An open stand-in, which the body's solve values (a call's region, a call's variable for an evidence Origin): Open and not a local
-    // input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the display of an omitted
-    // Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the each-bound reading of a call's open region
+    // input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the node that shows an
+    // unnamed Origin (StandInNode), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the each-bound reading of a call's open region
     // (the body oracle's source arm, UniversalRelations.Outlives, and SolvedStatic; PLAN G1756), which a local input, a region
-    // variable (Binding.LocalRegions' RegionVariable), never takes. `HasOpenOrigin` asks about any open Origin (a pre-gate, an inferred
-    // value no identity refutes).
+    // variable (Binding.LocalRegions' RegionVariable), never takes.
     internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 
     internal BindingSymbol? BorrowCondition { get; set; }
@@ -486,21 +560,44 @@ public sealed class BoundOrigin
 /// <c>WellFormed</c> is the well-formedness of the Type occurrence <c>Use</c> (SPEC 15.6.1), a callee's result premise substituted at the
 /// call <c>Use</c>, the well-formedness of its result, or the intrinsic relation of an input's instantiated Type at that input (SPEC 15.3.7,
 /// 15.6.4 step 3); one with neither is a fit, the producer's statement every consumer reads for the
-/// record's source. <c>Discharge</c> names the check responsible for the obligation. <c>Condition</c> is the Semantics case
-/// the relation is required in (SPEC 15.6.5): the pair binders in scope of <c>Use</c> that must all be borrows, a <see cref="BorrowPattern"/> in their
-/// order there (<see cref="Binding.PairSlotCondition"/>); its proof may use the premises of exactly those cases. <c>Site</c> (H11b D5,
+/// record's source. <c>Discharge</c> names the check responsible for the obligation. <c>Cases</c> are the Semantics cases
+/// the relation is required in (SPEC 15.6.5), by the pair binders in scope of <c>Use</c>
+/// (<see cref="Binding.PairSlotCondition"/>): a debt says where it is owed as the premise it is owed for says where it holds; its proof may use the premises of exactly those cases. <c>Site</c> (H11b D5,
 /// DECISIONS R4-M113) is its record's location when that is not <c>Use</c>: a local annotation's fit at the local's initializer, a local
 /// clause at the initializer that supplies one of its ends (DIAGNOSTICS); <c>Use</c> still resolves the ends and gives the premises and the
 /// case mask. <c>Body</c> is the executable body Binding formed it in, none for a declaration's (Binding.ExecutableBodies.cs), part of its
 /// identity. <c>Domain</c>: the domain of an associated Type applied among a nested signature's inputs (SPEC 15.6.1; PLAN G2498, G2485), which a
 /// container's formation row keeps (OriginRelation.Domain); not in its key (ObligationKey).</summary>
-public readonly record struct BindingObligation(BindingObligationKind Kind, Koto Use, BindingDeadline Deadline, BoundType? Type = null, BoundOrigin? Longer = null, BoundOrigin? Shorter = null, BoundLength? Length = null, bool Equality = false, Koto? Clause = null, bool WellFormed = false, OriginDischarge Discharge = OriginDischarge.Judgment, BorrowPattern Condition = default, Koto? FixedBy = null, Koto? Site = null, bool Domain = false)
+public readonly record struct BindingObligation(BindingObligationKind Kind, Koto Use, BindingDeadline Deadline, BoundType? Type = null, BoundOrigin? Longer = null, BoundOrigin? Shorter = null, BoundLength? Length = null, bool Equality = false, Koto? Clause = null, bool WellFormed = false, OriginDischarge Discharge = OriginDischarge.Judgment, Koto? FixedBy = null, Koto? Site = null, bool Domain = false)
 {
     internal ExecutableBody Body { get; init; }
+
+    // The Semantics cases that require the relation (above). The region graph records it in the same cases (Binding.BoundOf).
+    internal RegionCases Cases { get; init; }
+
+    // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows).
+    internal bool OnOpenPath { get; init; }
+
+    // The clause of an OriginDischarge.Refutation, as the trial of the dropped candidate (Dropped) substituted it; none for any other.
+    internal Binding.ReferenceConstraintFailure? Refuted { get; init; }
+
+    internal BindingSymbol? Dropped { get; init; }
 
     // A Callable comparison's row (Binding.LeavesBodyRows, PLAN G492-a (ii)): its ends are read as the comparison reads them, a `let`
     // region of the use's body as the region (Binding.OriginAtUse with an obligation; the owner's O-363 (a)).
     internal bool Compared { get; init; }
+
+    // A clause's OriginRelation.Layer, which a holder's formation keeps.
+    internal BindingSymbol? Layer { get; init; }
+
+    // SPEC 15.8.2 ("a relation that a Type or an `origin` clause only states bounds the region and is no source"): the well-formedness or a clause of a Type
+    // where the body writes or infers it, a local's own clause, or a check over an Origin whose own equality failed in the call (OweOverMarks). Any other row may be what a value or a callee supplies "by its contract": a callee's
+    // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). In its key, so that a stated row never stands for a supply.
+    internal bool Stated { get; init; }
+
+    // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
+    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, SupplyCallable), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
+    internal bool SupplyOnly { get; init; }
 }
 
 internal enum TypePosition : byte
@@ -514,16 +611,51 @@ internal enum TypePosition : byte
 
     // SPEC 15.4.2 ("Adaptation Target: From the operand"), 13.5.1: a conversion's target outside a local's declaration; Owner is the conversion.
     AdaptationTarget,
+
+    // SPEC 15.3.6, 15.4.2 (PLAN G2771): a Type written in an expression of an executable body (a function's or an accessor's), outside a
+    // local and a Pattern; Owner is the expression it parameterizes or qualifies (Binding.IntroducingExpression). Every reader reads it as
+    // it read a body's Explicit (OmittedOrigin's MissingOrigin) until G2771 c2 gives it the expression's inferred Origins.
+    Expression,
 }
 
-// SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first. A proof request
-// made in a comparison assumes the well-formedness of its own required signature and of each enclosing one (ExtractOriginPremises);
-// no other request sees them.
-internal sealed class ComparisonPremises(BoundType required, ComparisonPremises? outer)
+// SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first, each with its
+// binder (CallableInstance.ExpectedBinder). A proof request made in a comparison assumes the well-formedness of its own required
+// signature and of each enclosing one (ExtractOriginPremises); no other request sees them.
+internal sealed class ComparisonPremises(BoundType required, Koto? binder, ComparisonPremises? outer)
 {
     internal BoundType Required { get; } = required;
 
+    internal Koto? Binder { get; } = binder;
+
     internal ComparisonPremises? Outer { get; } = outer;
+}
+
+// SPEC 8.4.3, 8.6.3, 8.8.2, 15.3.7 (PLAN G2607): the requirement that a conformance's comparison is made for, in the conforming
+// declaration's terms: the declaration that states it (Binder), the conformance's bound reference (Reference), at which each part and
+// premise of it is read (Binding.RequirementPart, AddRequirementPremises), the conformance itself (Conformance), whose published conditions
+// are premises too, and the scope of D, P and its premises (Scope), in which the comparison is judged. Every comparison nested in the root
+// carries it. The declaration itself is no place of the comparison, which is made
+// at the conformance: its frames, as written, speak of the Contract's own parameters and Origins and of its enclosing declarations', which
+// the conforming declaration can spell too (`Self is (G{z}).K` in G). Default: no conformance's comparison.
+internal readonly struct ComparedRequirement(Koto binder, BoundType declared, BoundConformancePath conformance, BoundType reference, BoundType self, BindingScope scope)
+{
+    internal Koto? Binder { get; } = binder;
+
+    // The requirement's signature as its declaration writes it, before the reference and Self: what its own text states, apart from what a
+    // binding, an argument of the reference or Self holds (Binding.AddRequirementPremises).
+    internal BoundType? Declared { get; } = declared;
+
+    internal BoundConformancePath? Conformance { get; } = conformance;
+
+    internal BoundType? Reference { get; } = reference;
+
+    // The conforming Type, the requirement's Self.
+    internal BoundType? Self { get; } = self;
+
+    internal BindingScope? Scope { get; } = scope;
+
+    // Whether `other` is this requirement of this conformance, which give its reference, Self and scope.
+    internal bool Same(in ComparedRequirement other) => ReferenceEquals(this.Binder, other.Binder) && ReferenceEquals(this.Conformance, other.Conformance);
 }
 
 // SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation with a required signature (Expected), nested in the
@@ -556,17 +688,23 @@ internal readonly struct CallableInstance
 
     internal ComparisonPremises? Outer => this.outer;
 
+    // The requirement whose implementation a conformance compares; default for any other comparison.
+    internal ComparedRequirement Requirement { get; init; }
+
     // SPEC 8.8.2: the scope the comparison is judged in when no syntax gives it, a conformance scope of D, P and the requirement's
     // premises; null: the scope of the use it is made at (Binding.RelationScope).
-    internal BindingScope? Scope { get; init; }
-
-    // SPEC 8.6.1, 8.6.3: the conformance whose Type's clauses and own bindings' conditions a request assumes too, beside the required
-    // signature's well-formedness (AddConformingPremises); null but for the result premises that ReadsConformingType names: one row's of a
-    // root comparison, which no comparison nested in it, exchanged or not, carries.
-    internal BoundConformancePath? Conforming { get; init; }
+    internal BindingScope? Scope => this.Requirement.Scope;
 
     // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
     internal List<BindingObligation>? Rows { get; init; }
+
+    // SPEC 15.3.6: whether the request tries one operand of a meet at the shorter end (Binding.ComparedFit): it leaves no row (Binding.LeavesBodyRows),
+    // since the row would be the whole meet's, and keeps the sink, whose rows are premises of each request of the comparison (Binding.AssumeOwed).
+    internal bool MeetOperand { get; init; }
+
+    // SPEC 15.8.2: whether the comparison publishes to Rows, marked, what holds too, a supply of the body that hands on or converts the callable (Binding.PublishSupply,
+    // Binding.MayStore); a nested comparison carries it.
+    internal bool Supplies { get; init; }
 
     // SPEC 8.3, 15.6.1: a whole-contract comparison that nothing continues, a Constraint's proof: it takes no row, and no later use of the
     // compared Type decides what it leaves open, so it decides each condition itself but what its body still infers (Binding.ComparedAtRegion).
@@ -583,16 +721,28 @@ internal readonly struct CallableInstance
     // false for it and it has no row sink, so it reads values as a request outside a comparison does.
     internal CallableInstance LiteralAlone => new() { Literal = this.Literal };
 
+    // SPEC 15.6.1 ("unless the requirement's own premises prove it"; DECISIONS R7-M516, PLAN G2819), the mirror of LiteralAlone: the same
+    // comparison without the place where it is made: its required sides (Expected, its binder, Outer, Requirement), no row sink and
+    // no literal. A request in it assumes what the comparison itself brings (Binding.Assume: the required signatures' own well-formedness,
+    // a required definition's result clauses, the conformance) with the solver's premise-free rules, and nothing of the place: no
+    // enclosing definition's premises and no relation of the body (R5, J1, the owed rows), which are no premises (15.6.1 Errors). Its
+    // readers are LeavesBodyRows' Row, a conjunct it proves is exempt, any other conjunct over a body region is the body's relation, and SupposesMore.
+    internal CallableInstance RequirementAlone => new(this.expected, this.expectedBinder, this.outer) { Requirement = this.Requirement, RequirementOnly = true };
+
+    // Whether the request is RequirementAlone's: the premise session keys its environment apart (OriginPremiseSession.Environment) and
+    // BeginRequest builds it from Assume alone.
+    internal bool RequirementOnly { get; private init; }
+
     // The enclosing premises of a comparison nested in this one: this comparison's required signature before its own enclosing ones.
     // A signature that carries no Origin has no well-formedness, so it adds no node.
-    internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.outer) : this.outer;
+    internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.expectedBinder, this.outer) : this.outer;
 
-    // Whether `other` is this comparison: the same required signature, binder, enclosing comparisons, scope, conformance, literal and row
-    // sink (without a boxing Equals).
+    // Whether `other` is this comparison: the same required signature, binder, enclosing comparisons, requirement, literal and row sink
+    // (without a boxing Equals).
     internal bool Same(in CallableInstance other)
         => ReferenceEquals(this.expected, other.expected) &&
-            ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && ReferenceEquals(this.Scope, other.Scope) &&
-            ReferenceEquals(this.Conforming, other.Conforming) && ReferenceEquals(this.Literal, other.Literal) && ReferenceEquals(this.Rows, other.Rows);
+            ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && this.Requirement.Same(other.Requirement) &&
+            ReferenceEquals(this.Literal, other.Literal) && ReferenceEquals(this.Rows, other.Rows);
 
     // SPEC 15.3.7: whether the comparison quantifies `origin`, or an operand of it: an Origin that its required signature declares, or a
     // required per-call Origin, this comparison's or an enclosing one's (BoundOrigin.IsRigid); the implementation's own are replaced by
@@ -624,7 +774,8 @@ internal readonly struct CallableInstance
 
 // CallQualifier: the Type expression qualifies a called member in an expression (SPEC 15.4.4), whose omitted Origin slots the call
 // infers; Member judges them once the member is known.
-internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false)
+// Projected: the Type stands in a projection's subject or Contract reference, which the projection's Type does not hold (SPEC 8.2.3).
+internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false)
 {
     internal TypeBindingContext Nested => this with { Direct = false, SuppressOuter = false };
 }
@@ -637,14 +788,16 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   inference, a function's inherited contract), made only through `Forming` in the formation's files (ArchitectureRulesTest). An
 //   occurrence of that name forms the declaration it names: it reads no other declaration and answers no other component.
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
-//   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`;
+//   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`; `PendingUse`;
 //   `Set`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
-//   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)). Each is the state as the formation left it, with no judgment.
+//   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)), and its `FormationEvidence`, the conditions of the conformances
+//   that their formation uses (SPEC 15.6.1; PublishEvidence; PLAN G2242). Each is the state as the formation left it, with no judgment.
 // - A failed clause's answers (SPEC 15.3.3, 23.1.2; H11b-0 B1): a clause that does not bind fails itself, never its owner or the
 //   declaration's other clauses. A failed clause's bound Origins (the formation's FailedClauses)
 //   are no premise or obligation anywhere and name only the slots it leaves Unbound (RestsOnFailedClause). Every other
 //   answer is the declaration's without the failed clauses: its bound clauses are `Relations`, its equalities make `Substitution`s
-//   (a local's slot by its region valued by the other end, FixedRegion: its clauses assume nothing, SPEC 15.3.3, 15.3.6),
+//   (a local's slot by its region valued by the other end, FixedRegion: its clauses assume nothing, SPEC 15.3.3, 15.3.6; the ends of a
+//   clause that is recorded at its use, ProvenAtUse, are its set's one Origin),
 //   it `Resolves` and is `Completed` as one with no failed clause, and only the pending slots a failed clause names (RestsOnFailedClause)
 //   stay Unbound, each resting on `PendingCause`: the first failed clause, or the Type, alias target or payload operand that failed
 //   before completion, or a local's initializer that gave no Type (RestPendingOn).
@@ -661,6 +814,7 @@ public sealed partial class Binding
         private readonly List<PendingOriginSlot> pending = new(2);
         private readonly List<OriginRelation> relations = new(2);
         private List<OriginRelation>? formation;
+        private List<OriginRelation>? evidence;
         private bool published;
         private BindingScope? scope;
 
@@ -679,6 +833,10 @@ public sealed partial class Binding
         // The bound Origins of each clause that failed, null where an operand is unavailable (FailOriginClause): it leaves Unbound only
         // the inference variables they name (RestsOnFailedClause; DECISIONS BU-68). Kept across binds.
         private List<(BoundOrigin? Left, BoundOrigin? Right)>? failedClauses;
+
+        // ProvenAtUse's sites, the first one CloseEqualities finds for each written clause (ProveAtUse), made at the first: the declaration's
+        // own rows, found by clause (R7-N5: no node-keyed table in Binding).
+        private List<(Koto Clause, Koto Use, Koto Condition)>? provenAtUse;
 
         internal Koto Owner { get; } = owner;
 
@@ -704,12 +862,19 @@ public sealed partial class Binding
         // region slots a local's declaration fixes (FixDeclaredRegions).
         internal SubstitutionList SubstitutionPairs => new(this.replacements);
 
-        // The clauses that bound, in order, each failed one aside: empty before completion, which adds them one by one.
+        // The clauses that bound, in order, each failed one aside: empty before completion, which adds them one by one. A signature's domains
+        // (StateDomains) and the conditions of the conformances that its Types use as evidence (StateEvidence) follow them, each under its rule.
         internal ReadOnlySpan<OriginRelation> Relations => CollectionsMarshal.AsSpan(this.relations);
 
         // A struct's or enum's published well-formedness beside its clauses, in its own terms (PublishFormations): empty for every other
         // owner and before the declaration judge publishes it.
         internal ReadOnlySpan<OriginRelation> FormationRows => CollectionsMarshal.AsSpan(this.formation);
+
+        // SPEC 15.3.2, 15.6.1, 8.6.1 (PLAN G2242): the Origin conditions of the conformances that the formation of its stored Types uses as
+        // evidence, in its own terms as its rows are (Binding.PublishEvidence, their one writer): owed where the Type is formed
+        // and assumed where it is assumed well formed, as every row of the one list (Binding.NextClause). A signature's are those of its Relations that
+        // its written projections use (Binding.StateProjections): no part of its resolved Types shows them to a solve (CollectDeclaredRelations).
+        internal ReadOnlySpan<OriginRelation> FormationEvidence => CollectionsMarshal.AsSpan(this.evidence);
 
         // Whether the declaration judge published its formation (PublishFormations ended, its one writer; false for every other owner):
         // before it the formation is no premise (rule W, DECISIONS R7-M422), which its two premise readers test (ExtractOriginPremises' own
@@ -722,12 +887,59 @@ public sealed partial class Binding
         // One step of ResolveOrigin: the Origin an equality, a completed pending slot or an inferred bound substitutes for `origin`.
         internal BoundOrigin? Substitution(BoundOrigin origin) => this.replacements.GetValueOrDefault(origin);
 
+        // Whether the declaration's own Types name a binding set (SPEC 15.3.4).
+        internal bool HasSets => this.sets.Count != 0;
+
         // The binding set the declaration holds under `label` (SPEC 15.3.4), whatever its completion's outcome.
         internal TypeSemanticsKoto? Set(string label) => this.sets.GetValueOrDefault(label);
+
+        // A local's open slots that its relations and its declared Types' clauses, taken together, make equal with no written equality (SPEC 15.3.6;
+        // CloseEqualities), which FixDeclaredRegions records as written ones.
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter)> Equal { get; } = new();
+
+        // A local's written clauses that its own relations alone satisfy while their slots take another value through a condition that a
+        // declared Type publishes (CloseEqualities): each one's record is at that Type's use, the condition related (SPEC 15.3.x "Published
+        // conditions": proven at each use), whatever value the slot takes (LocalClauseRow).
+        internal (Koto Use, Koto Condition)? ProvenAtUse(Koto clause)
+        {
+            foreach (var site in CollectionsMarshal.AsSpan(this.provenAtUse))
+            {
+                if (ReferenceEquals(site.Clause, clause))
+                {
+                    return (site.Use, site.Condition);
+                }
+            }
+
+            return null;
+        }
+
+        internal void ProveAtUse(Koto clause, Koto use, Koto condition)
+        {
+            if (this.ProvenAtUse(clause) is null)
+            {
+                (this.provenAtUse ??= new(2)).Add((clause, use, condition));
+            }
+        }
+
+        // The use of the pending slot `slot` in the declaration's own Type, none in a nested signature (CloseEqualities' site, UseOf).
+        internal Koto? PendingUse(BoundOrigin slot)
+        {
+            foreach (var pending in this.pending)
+            {
+                if (ReferenceEquals(pending.Origin, slot) && ReferenceEquals(pending.Context.Owner, this.Owner))
+                {
+                    return pending.Use;
+                }
+            }
+
+            return null;
+        }
 
         internal void Reset()
         {
             this.state = 0;
+            this.Equal.Clear();
+            this.provenAtUse?.Clear();
             this.pendingFailure = null;
             this.failedClauses?.Clear();
             this.scope = null;
@@ -737,6 +949,7 @@ public sealed partial class Binding
             this.pending.Clear();
             this.relations.Clear();
             this.formation?.Clear();
+            this.evidence?.Clear();
             this.published = false;
         }
 
@@ -762,6 +975,8 @@ public sealed partial class Binding
 
             internal List<OriginRelation> FormationRows => declaration.formation ??= new(2);
 
+            internal List<OriginRelation> FormationEvidence => declaration.evidence ??= new(2);
+
             internal ref bool Published => ref declaration.published;
         }
 
@@ -774,11 +989,23 @@ public sealed partial class Binding
 
     internal readonly record struct PendingOriginSlot(Koto Use, BindingScope Scope, TypeBindingContext Context, bool Exclusive, int Slot, BoundOrigin Origin, BindingSymbol? BorrowCondition);
 
-    // A clause (Syntax its OriginRelationKoto, every case) or a formation row (Syntax the stored Type's layer node, Condition its Semantics
+    // A clause (Syntax its OriginRelationKoto, every case) or a formation row (Syntax the stored Type's layer node, Cases its Semantics
     // cases in its declaration's pair binders, SPEC 15.6.5).
-    // `Domain`: a condition of an associated Type that a written Type applies (StateDomains: a signature's; a Field's among a nested signature's
-    // inputs, its container's formation row, MoveFormationRows), no clause of the declaration: every reader takes it as one, but a call's solve
-    // takes it as the well-formedness that it is (CollectDeclaredRelations), and every premise walk enters it under OriginPremiseRule.Domain
-    // (PremiseRule).
-    internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, bool Domain = false);
+    // `Rule`: the rule that every premise walk enters the row under, where the row has one of its own (null: the walk's). Domain: a condition of an
+    // associated Type that a written Type applies (StateDomains: a signature's; a Field's among a nested signature's inputs, its container's
+    // formation row, MoveFormationRows), no clause of the declaration: every reader takes it as one, but a call's solve takes it as the
+    // well-formedness that it is (CollectDeclaredRelations). Evidence: a condition of a conformance (a path's OriginConditions, FormationEvidence, a
+    // signature's StateEvidence), which bounds a solve with the part that uses the conformance (BoundingEvidence; a written projection's, with the
+    // clauses) and fixes no slot.
+    // `Cases`: where the row holds. One that a borrow layer stores needs the binder's borrow (PairSlotCondition), one of a binder's `owner` case excludes its
+    // numbers (AddCopyRows; never All). Every reader of a premise takes both (AddPremise), and so does a use that owes the row (BindingObligation.Cases), whose
+    // judge asks it in those cases alone.
+    // `Layer`: for the row of a pair's own layer `t/X during r` (OwnLayer), t: its longer end at a use is TargetImage's.
+    internal readonly record struct OriginRelation(
+        BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, RegionCases Cases = default, OriginPremiseRule? Rule = null,
+        BindingSymbol? Layer = null)
+    {
+        // Whether the row is a condition of a conformance whose path was open where the use owed it (AddEvidenceRows).
+        internal bool OnOpenPath { get; init; }
+    }
 }

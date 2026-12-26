@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -35,9 +36,6 @@ public sealed partial class Binding
     // The part's bound Type, as its node holds it (ArgumentTypeAt reads a `let` region over it as its value), or its prepared Type.
     private static BoundType? BoundTypeOf(in ArgumentPart part) => part.Node is { } node ? HirTables.TypeOf(node) : part.PreparedType;
 
-    // The part's own binding failure.
-    private static BindingFailure FailureOf(in ArgumentPart part) => part.Node is { } node ? node.BindingFailure : BindingFailure.None;
-
     // The Function Type the part was erased to at its position (rule E, DECISIONS BU-83), or null.
     private static BoundType? ErasedFunctionType(in ArgumentPart part) => part.Node is { } node ? HirTables.ErasedType(node) : null;
 
@@ -63,6 +61,9 @@ public sealed partial class Binding
 
     private static int PartCount(InvocationKoto call) => call.ArgumentNodes.Count + (HirTables.CallStorage(call) is { Prepared: >= 0 } ? 1 : 0);
 
+    // The part's own binding failure.
+    private BindingRequirement FailureOf(in ArgumentPart part) => part.Node is { } node ? this.RecordedFailure(node) : BindingRequirement.None;
+
     private bool PartFailed(in ArgumentPart part) => part.Node is { } node && this.PartFailed(node);
 
     private PartKind KindOf(in ArgumentPart part) => part.Node is { } node ? this.KindOf(node) : PartKind.Typed;
@@ -77,7 +78,7 @@ public sealed partial class Binding
     private PartKind? AwaitedKind(in ArgumentPart part)
     {
         var core = part.Node is { } node ? PartCore(node) : null;
-        return core is not null && HirTables.TypeOf(core) is null && this.RecordedPart(core) is var record && Awaits(core, record) ? record.Kind : null;
+        return core is not null && HirTables.TypeOf(core) is null && this.RecordedPart(core) is var record && this.Awaits(core, record) ? record.Kind : null;
     }
 
     private bool ReadsReferent(in ArgumentPart part) => part.Node is { } node && this.ReadsReferent(node);
@@ -91,8 +92,6 @@ public sealed partial class Binding
     // A prepared part is evidence: its Type is its creator's (SPEC 10.5.1).
     private Contribution OwnContribution(in ArgumentPart part) => part.Node is { } node ? this.OwnContribution(node) : Contribution.Evidence;
 
-    private Contribution PartContribution(in ArgumentPart part, BoundType? type) => part.Node is { } node ? this.PartContribution(node, type) : Contribution.Evidence;
-
     private BoundType? PartDefault(in ArgumentPart part) => part.Node is { } node ? this.PartDefault(node) : null;
 
     // Place and Origin facts. A prepared input is a Temporary Value (SPEC 3.6): no Place, reached through nothing.
@@ -102,8 +101,8 @@ public sealed partial class Binding
 
     // A prepared input is lent as a Temporary Value that has no syntax and is no receiver (BorrowableTemporary, unspelled; its Type is
     // never Never, the contract): shared; else nothing is lent.
-    private BindingFailure? OwnedLending(in ArgumentPart part, BindingScope scope, bool exclusive, bool explicitBorrow, bool receiver, bool fixedExpectation)
-        => part.Node is { } node ? this.OwnedLending(node, scope, exclusive, explicitBorrow, receiver, fixedExpectation) : exclusive ? null : BindingFailure.None;
+    private BindingRequirement? OwnedLending(in ArgumentPart part, BindingScope scope, bool exclusive, bool explicitBorrow, bool receiver, bool fixedExpectation)
+        => part.Node is { } node ? this.OwnedLending(node, scope, exclusive, explicitBorrow, receiver, fixedExpectation) : exclusive ? null : BindingRequirement.None;
 
     // A temporary's one path step is its Root, which adds no containment where a layer was dereferenced (ContainedOrigin).
     private BoundOrigin? PathReborrowOrigin(in ArgumentPart part, BoundOrigin? origin) => part.Node is { } node ? this.PathReborrowOrigin(node, origin) : origin;

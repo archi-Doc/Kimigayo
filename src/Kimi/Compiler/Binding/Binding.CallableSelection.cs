@@ -33,11 +33,7 @@ public sealed partial class Binding
     private OpenMarkRemover? openMarkRemover;
 
     // SPEC 8.2, 8.4: a Type as a scope's premises make it, its associated projections normalized and in its identity class's form (ClassForm).
-    internal BoundType CallableContractType(BoundType type, BindingScope scope) => this.CallableContractType(type, scope, out _);
-
-    // CallableContractType with the table its form was read in (ClassForm's `classes`), which a selected call's result premises read.
-    internal BoundType CallableContractType(BoundType type, BindingScope scope, out IdentityClasses? classes)
-        => this.ClassForm(this.ContractType(type, scope), scope, out _, out classes);
+    internal BoundType CallableContractType(BoundType type, BindingScope scope) => this.ClassForm(this.ContractType(type, scope), scope, out _);
 
     private static SemanticsKind CallableReceiver(SemanticsMask mask)
         => mask == SemanticsMask.Ref ? SemanticsKind.Ref : mask == SemanticsMask.Uniq ? SemanticsKind.Uniq : SemanticsKind.Owner;
@@ -61,7 +57,7 @@ public sealed partial class Binding
             return this.SameProofPremise(a.Left!, b.Left!);
         }
 
-        return a.Kind == ConstraintKind.Callable && b.Kind == ConstraintKind.Callable && a.Mask == b.Mask && ReferenceEquals(a.Subject, b.Subject) && this.SameCallableSignature(a.RequiredType!, b.RequiredType!);
+        return a is { Kind: ConstraintKind.Callable, RequiredType: { } x } && b is { Kind: ConstraintKind.Callable, RequiredType: { } y } && a.Mask == b.Mask && ReferenceEquals(a.Subject, b.Subject) && this.SameCallableSignature(x, y);
     }
 
     private BoundType? SelectValueCall(InvocationKoto call, BindingScope scope, BoundType type, BoundType? expected)
@@ -118,7 +114,7 @@ public sealed partial class Binding
                 {
                     if (candidates[a].Receiver != candidates[b].Receiver)
                     {
-                        return this.FailCallableCandidates(call, scope, choices, choiceRows, BindingFailure.ReceiverShapeMismatch);
+                        return this.FailCallableCandidates(call, scope, choices, choiceRows, BindingRequirement.ReceiverShapeMismatch);
                     }
 
                     var left = evaluated[a].Signature.FunctionType!.Components[0].Components;
@@ -129,7 +125,7 @@ public sealed partial class Binding
                         {
                             // The subject's fact first: the two modes, a byte each, and above them the position (ProblemFact.cs).
                             this.candidateFacts.Add(new(ProblemFactKind.Reason, this.FactSite(call), (long)mode | ((long)other << 8) | ((long)(p + 1) << 24)));
-                            return this.FailCallableCandidates(call, scope, choices, choiceRows, BindingFailure.ParameterShapeMismatch);
+                            return this.FailCallableCandidates(call, scope, choices, choiceRows, BindingRequirement.ParameterShapeMismatch);
                         }
                     }
                 }
@@ -137,7 +133,7 @@ public sealed partial class Binding
 
             if (call.Method is GenericsKoto)
             {
-                return this.FailCallableCandidates(call, scope, choices, choiceRows, BindingFailure.NoApplicableCandidate);
+                return this.FailCallableCandidates(call, scope, choices, choiceRows, BindingRequirement.NoApplicableCandidate);
             }
 
             var unknownArgument = !this.PrepareCallArguments(call, scope, callableContext: true);
@@ -160,13 +156,13 @@ public sealed partial class Binding
 
                 if (unknownArgument && AnyArgumentsMatch(evaluated.AsSpan(0, count), []))
                 {
-                    return Complete(call, null); // As at a named call (BindCallCore): only argument matching's NoApplicable is reported.
+                    return this.CompleteUntyped(call); // As at a named call (BindCallCore): only argument matching's NoApplicable is reported.
                 }
 
                 var selected = this.SelectBest(evaluated.AsSpan(0, count), operations, stride);
                 if (selected >= 0)
                 {
-                    return this.BindValueCall(call, scope, in evaluated[selected], candidates[selected].Receiver, expected, null, null);
+                    return this.BindValueCall(call, scope, in evaluated[selected], candidates[selected].Receiver, expected, null);
                 }
 
                 if (applicable != 0)
@@ -185,7 +181,7 @@ public sealed partial class Binding
                     choiceRows = evaluated.AsSpan(0, remaining);
                 }
 
-                return this.FailCallableCandidates(call, scope, choices, choiceRows, applicable == 0 ? BindingFailure.NoApplicableCandidate : BindingFailure.Ambiguous);
+                return this.FailCallableCandidates(call, scope, choices, choiceRows, applicable == 0 ? BindingRequirement.NoApplicableCandidate : BindingRequirement.Ambiguous);
             }
             finally
             {
@@ -221,7 +217,7 @@ public sealed partial class Binding
     {
         if (call.Method is GenericsKoto || this.CalledThrough(callee, scope) is not { Kind: BoundTypeKind.FunctionItem, Symbol.Declaration: FunctionKoto } item)
         {
-            return this.Fail(call, BindingFailure.Unsupported, true);
+            return this.RecordPending(call, BindingRequirement.Unsupported, []);
         }
 
         var count = PartCount(call);
@@ -272,8 +268,9 @@ public sealed partial class Binding
                 }
             }
 
-            return own || (!rests && !found) ? this.Record(call, BindingFailure.NoApplicableCandidate, [])
-                : failed is not null ? this.CompleteDependent(call, failed) : this.Fail(call, BindingFailure.Unsupported, true);
+            return own || (!rests && !found) ? this.Record(call, BindingRequirement.NoApplicableCandidate, [])
+                : failed is not null ? this.CompleteDependent(call, failed)
+                : this.RecordPending(call, BindingRequirement.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
         }
         finally
         {
@@ -300,12 +297,12 @@ public sealed partial class Binding
     // CompleteUnselected, no frame is open): whether it failed, by its own verdict (G812 ruling 151): its own record, or the record it
     // rests on, is reported (FailureReported, the one dependence test; G812 ruling 164). An input pending with no record (a join's arm
     // waiting for the call's solve) is no failure cause. A part that rests where a split binding decides its position
-    // (RestsAtOpenPosition) or below it (RestsBelowOpenPosition) is the split's own limit and fails nothing. Every node of the part the
+    // (RestsAtOpenPosition), or that formed no Type over such a part, is the split's own limit and fails nothing. Every node of the part the
     // split leaves open rests on `call` (OpenMarkRemover, G812 ruling 165): the call cannot be formed, so its located record, or the
     // record it rests on, is that node's cause, and a check reading the node derives from a reported record.
     private bool CompleteOnSplit(Koto part, BoundType parameter, BindingScope scope, InvocationKoto call)
     {
-        var consultation = this.SuspendConsultation();
+        var outer = this.SuspendSite();
         try
         {
             var failed = !RestsAtOpenPosition(part, parameter) && this.CompleteValueCallPart(part, parameter, scope) is null && this.FailureReported(part);
@@ -314,7 +311,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.ResumeConsultation(consultation);
+            this.EndSite(outer);
         }
     }
 
@@ -547,7 +544,7 @@ public sealed partial class Binding
     // its use (Related, role 5, "premise candidate", located once here: PremiseUse), the Callable signature the premise states (Instance,
     // reading 1), its receiver (Reason) and its checked part where its trial left one (Checked, SPEC 10.5.1: CheckedFact). Then it is a
     // failed selection (FailWaitingSelection): its omitted header Types wait.
-    private BoundType? FailCallableCandidates(InvocationKoto call, BindingScope scope, ReadOnlySpan<CallableCandidate> candidates, ReadOnlySpan<EvaluatedCandidate> rows, BindingFailure failure)
+    private BoundType? FailCallableCandidates(InvocationKoto call, BindingScope scope, ReadOnlySpan<CallableCandidate> candidates, ReadOnlySpan<EvaluatedCandidate> rows, BindingRequirement failure)
     {
         for (var i = 0; i < candidates.Length; i++)
         {

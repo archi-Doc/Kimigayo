@@ -53,9 +53,19 @@ public sealed partial class Binding
         return this.captureFacts;
     }
 
+    // SPEC 8.3.3, 23.1.2: the input of a capture whose Copy is not proven: the failed Type or the refused analysis that the proof rests on.
+    // A limit refused at the literal itself is one too: the capture's record is that limit's dependent.
+    private void AddCopyCause(List<ProblemFact> facts)
+    {
+        if (this.TakeFailedCause().Use is { } input)
+        {
+            facts.Add(this.Cause(input));
+        }
+    }
+
     // The one recorder of a failed capture check (R7-E4 E4b): the scratch's facts (CaptureFacts), numbered (RecordNumbered), so each repeat,
     // entry and use of one node is its own problem beside its node's other failures (SPEC 23.1.2) and an equal one found again its first's.
-    private void RecordCapture(Koto node, BindingFailure failure)
+    private void RecordCapture(Koto node, BindingRequirement failure)
         => this.RecordNumbered(node, failure, CollectionsMarshal.AsSpan(this.captureFacts));
 
     // SPEC 16.3.1, 23.1: a capture site (a written entry, `named`, or an omitted list's use, -1) that captures the helper borrow (H) through
@@ -70,7 +80,7 @@ public sealed partial class Binding
             facts.Add(new(ProblemFactKind.Related, this.FactSite(borrow), 1));
         }
 
-        this.RecordCapture(node, BindingFailure.Capture);
+        this.RecordCapture(node, BindingRequirement.Capture);
     }
 
     // SPEC 7.7.2, 16.3.1, 23.1: a capture record (RecordCapture) from its facts alone. A written entry initializes its environment binding as
@@ -109,7 +119,7 @@ public sealed partial class Binding
                 case ProblemFactKind.Actual:
                     type = this.report.Value(facts[i]);
                     break;
-                default:
+                case ProblemFactKind.Reason:
                     moving = (SemanticsMask)facts[i].Value; // The second Reason.
                     break;
             }
@@ -123,7 +133,7 @@ public sealed partial class Binding
         var (requirement, code, condition) = (problem.Requirement, problem.Code, problem.Condition);
         switch (kind)
         {
-            case CaptureProblem.Entry when (BindingFailure)requirement.Kind == BindingFailure.InvalidAssignment:
+            case CaptureProblem.Entry when (BindingRequirement)requirement.Kind == BindingRequirement.InvalidAssignment:
                 var exclusive = $"The capture entry {name}@uniq borrows the slot of the let binding {name} exclusively, as let {name} = {name}@uniq would";
                 node.ReportIn(store, requirement, code, note: prepared ? $"{exclusive}; {PreparedNote}" : exclusive, evidence: [name], span: at, condition: condition);
                 break;
@@ -214,14 +224,14 @@ public sealed partial class Binding
         {
             // The capture site judged every carrier but a region's later source, and CarrierOf found this one through the walk that finds
             // its use; the storage entry exists because of its entry or first occurrence. A broken contract, without recovery.
-            this.Fail(closure, BindingFailure.Internal);
+            this.Record(closure, BindingRequirement.Internal, []);
             return;
         }
 
         var facts = this.CaptureFacts(late, CaptureProblem.LateHelper, late.Span, entry, capture.Source);
         facts.Add(new(ProblemFactKind.Related, this.FactSite(capture.Source.Declaration), 0));
         facts.Add(new(ProblemFactKind.Related, this.FactSite(site), 2));
-        this.RecordCapture(late, BindingFailure.Capture);
+        this.RecordCapture(late, BindingRequirement.Capture);
     }
 
     // The first occurrence of an environment binding in its omitted-list Closure, in source order: a name that resolves to it, or, for

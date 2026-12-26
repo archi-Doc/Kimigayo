@@ -32,7 +32,7 @@ internal sealed partial class MirBorrows
     private SourceRef Site(int loan) => this.body.Subject(this.Source(this.loans[loan].Location));
 
     // A holder's declaration: its local's (MirBorrows.Holders' HolderLocal).
-    private SourceRef Declaration(int holder) => this.body.Subject(this.body.Locals[this.HolderLocal(holder)].Source);
+    private SourceRef Declaration(int holder) => this.body.Subject(this.body.Locals[this.holderLocals[holder]].Source);
 
     // A location's source: its statement's or terminator's.
     private SourceInfo Source(MirLocation at) => this.Source(this.Location(at.Block, at.Index));
@@ -46,7 +46,7 @@ internal sealed partial class MirBorrows
     private (Binding.AfterRunOwner Kind, SourceRef Subject) OpenAt(int location) => types.OpenSite(this.Source(location).Syntax);
 
     // The witness holder's first use at or after a location in its chain (A3 6.4), or null where it is used only in a later chain.
-    private SourceRef? NextUse(int slot, MirLocation from)
+    private SourceRef? NextUse(int holder, MirLocation from)
     {
         var (block, first) = (from.Block, from.Index);
         for (var visited = 0; visited < this.body.Blocks.Length; visited++)
@@ -57,7 +57,7 @@ internal sealed partial class MirBorrows
                 var (start, count) = this.touched[this.Location(block, i)];
                 for (var t = start; t < start + count; t++)
                 {
-                    if (this.touches[t].Slot == slot && (this.touches[t].Flags & Uses) != 0)
+                    if (this.touches[t].Holder == holder && (this.touches[t].Flags & Uses) != 0)
                     {
                         return this.Subject(new(block, i));
                     }
@@ -92,7 +92,7 @@ internal sealed partial class MirBorrows
         if (via > Escaped)
         {
             witness = this.NextUse(via, from);
-            if (witness is null && this.HolderLocal(via) != 0)
+            if (witness is null && this.holderLocals[via] != 0)
             {
                 (witness, kind) = (this.Declaration(via), ProblemFactKind.Store);
             }
@@ -139,10 +139,10 @@ internal sealed partial class MirBorrows
         };
 
     // E's store of what a check found in E (DIAGNOSTICS' `Store`): the nearest location, backward from the state before the access along
-    // the edges the forward solve carries a state on (MirDataflow.Carries), whose entries put the element into E (MirBorrows.Flow's
+    // the edges the forward solve carries a state on (MirDataflow.Carries), whose entries put the element into E (MirBorrows.Carrying's
     // eStores), never past one that ends it (a Loan's ending; a marker none), so its store carries it on a path to the access, a loop's
     // back edge to the access's own location included; -1 for none, a broken contract (E's state changes only through entries, its entry
-    // state holds no Loan or guard marker, and the transfer is monotone in E's stores, MirBorrows.Flow's eStores). Carries reads the
+    // state holds no Loan or guard marker, and the transfer is monotone in E's stores, MirBorrows.Carrying's eStores). Carries reads the
     // selected view's CaseSwitch sides, and the solve ran under the run's view; the effect rule's views loop selects each view of a run
     // that no view decides while it records (MirBorrows.Effects), so the search selects the run's view and the recording one after it.
     private int EStore(int found, MirLocation at)

@@ -22,6 +22,7 @@ edits files under `docs/`, except `examples/`, which belongs to the implementing
 | Current plan | [dev/PLAN](dev/PLAN.md) | Position, next actions and open issues; live holds are on the board (`artifacts/board/BOARD.md`, not in Git) |
 | Decisions | [dev/DECISIONS](dev/DECISIONS.md), [dev/decisions/](dev/decisions/) (completed stages) | Compiler decisions and rejected options |
 | Open proposals | [proposals/](proposals/) | Edited only on explicit instruction |
+| Plans being implemented | [implementing/](implementing/README.md) | Before PLAN's items (DECISIONS Q42); the list in its README is current, the plans' text changes only on explicit instruction |
 
 ## Archive (not read in ordinary work; frozen but for INTEGRATED and PLAN_HISTORY)
 
@@ -31,5 +32,6 @@ edits files under `docs/`, except `examples/`, which belongs to the implementing
 | Plan history (edited on explicit history maintenance) | [archive/PLAN_HISTORY](archive/PLAN_HISTORY.md) |
 | Closed proposals with integrated content; implementation records | [archive/Changes/](archive/Changes/) |
 | Closed proposals not integrated | [archive/Obsolete/](archive/Obsolete/) |
+| Proposals set aside by the owner, neither adopted nor rejected; nothing is built from them until the owner takes one up again | [archive/Pending/](archive/Pending/) |
 | Earlier designs and decision records | [archive/Design/](archive/Design/), [archive/Decisions/](archive/Decisions/) |
 | Earlier prototypes | [archive/Sketches/](archive/Sketches/) |

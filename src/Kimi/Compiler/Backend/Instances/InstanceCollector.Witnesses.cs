@@ -36,13 +36,13 @@ internal sealed partial class InstanceCollector
     }
 
     // K 4.5 rows 2, 3, 5, 6, 12 and 13: what a requirement's non-Body witness runs in the item's instance (Called's row for a Builtin,
-    // Storage, Refused or None target), TyCtxt.Witness of it with the Contract reference its call recorded and the call's closed
+    // Storage, Refused, Joined or None target), TyCtxt.Witness of it with the Contract reference its call recorded and the call's closed
     // substitution (X16): a requirement call's composed one, a compiler function's call on a Self or a requirement Item's call. A Builtin's
-    // shim item, keyed by its compiler function and the erased Self; a Storage witness's property-witness item, keyed by its Field, the
-    // erased Self and its operation (X14, X28), whose key's signature agrees with the requirement's in the instance; a shim item represented
+    // shim item, keyed by its compiler function and the settled Self; a Storage witness's property-witness item, keyed by its Field, the
+    // settled Self and its operation (X14, X28), whose key's signature agrees with the requirement's in the instance; a shim item represented
     // by the call's substitution, a Builtin's and a Storage witness's, whose bound reference instantiates the requirement's signature (one
     // Abi for every call of a key: its Self erases to one Type, references are pointers, SPEC 13.3.3 fixes a built-in numeric Type's
-    // counterpart and Output; DECISIONS R5-M126). OCC-X's refusal and an arithmetic shim whose operation the capability table refuses
+    // counterpart and Output; DECISIONS R5-M126). OCC-X's refusal, a key with several witnesses and an arithmetic shim whose operation the capability table refuses
     // (ArithmeticGap; IMPL 21.3.3) are capability gaps at the call, each requesting site's, and refuse the edge; None, no answer for the
     // closed Self of an accepted program, and a Storage witness whose signature disagrees are broken contracts; a kind without a row is a
     // fault. The target's resolution formed: its caller read its cause where it called Witness (Formed, R7-T1 c4).
@@ -55,6 +55,7 @@ internal sealed partial class InstanceCollector
             RequirementTargetKind.Storage when this.Agrees(requirement, target) => null,
             RequirementTargetKind.Storage or RequirementTargetKind.None => DiagnosticCode.InternalInvariant_Kd,
             RequirementTargetKind.Refused => Capability.Code(CapabilityGap.ExclusiveInheritedWitness),
+            RequirementTargetKind.Joined => Capability.Code(CapabilityGap.JoinedWitness),
             _ => throw new InvalidOperationException($"The witness kind {target.Kind} has no edge row."), // Body is Called's.
         };
 
@@ -123,11 +124,11 @@ internal sealed partial class InstanceCollector
             },
             _ => throw new InvalidOperationException($"A {access} witness has no slot {slot}."),
         };
-        return this.types.Erase(type);
+        return this.types.Settled(type);
     }
 
     // F 4.5: C3c writes a property-witness shim from its key alone (StorageSignature), so the requirement's signature in the call's instance
-    // (TyCtxt.Signature) must be the key's, Type for Type up to Origins (Erase).
+    // (TyCtxt.Signature) must be the key's, Type for Type but for Origins: a requirement and its witness may differ in them (SPEC 8.6.3, 11.9).
     private bool Agrees(BindingSymbol requirement, in RequirementTarget target)
     {
         var subst = target.Subst!;
@@ -142,7 +143,7 @@ internal sealed partial class InstanceCollector
 
         return agrees;
 
-        bool Same(BoundType? declared, BoundType? key) => declared is not null && key is not null && ReferenceEquals(this.types.Erase(declared), key);
+        bool Same(BoundType? declared, BoundType? key) => declared is not null && key is not null && ReferenceEquals(this.types.Erase(this.types.Settled(declared)), this.types.Erase(key));
     }
 
     // K 4.3: a shim's targets, at its default site, by its function's Contract (TyCtxt.ShimContract; Binding.PrepareBuiltinTargets): a
@@ -181,13 +182,13 @@ internal sealed partial class InstanceCollector
     }
 
     // SPEC 13.4 (DECISIONS R5-M166): a tuple operator's call runs the comparison item of its Self under its mode (the callee's Arg), the
-    // Builtin target its requirement selects for a composite Self, keyed by the erased Self at the template and, when that has a parameter,
-    // the calling item's erased instance (SPEC 13.4's generic rule: the template decides which leaves run a Contract mapping), represented
+    // Builtin target its requirement selects for a composite Self, keyed by the settled Self at the template and, when that has a parameter,
+    // the calling item's instance (SPEC 13.4's generic rule: the template decides which leaves run a Contract mapping), represented
     // by the target's substitution (one Abi per key, R5-M126); the call is a use of each Tuple it compares past its operands' storage
     // (Uses); any other target is a broken contract.
     private int Compared(int item, SourceRef subject, in MirCallee callee, in RequirementTarget target)
     {
-        var template = callee.Subst!.Self!;
+        var template = this.types.Settled(callee.Subst!.Self!);
         if (target.Kind == RequirementTargetKind.Builtin)
         {
             this.uses.Clear();
@@ -198,7 +199,7 @@ internal sealed partial class InstanceCollector
     }
 
     // DECISIONS R5-M166: the comparison item of a composite node's Type under a mode, requested at a site with the Builtin target its
-    // requirement selects on the instance Self: keyed by the target's compiler function, the mode and the node's erased Type, which is at
+    // requirement selects on the instance Self: keyed by the target's compiler function, the mode and the node's settled Type, which is at
     // the template, with the requesting instance, when it has a parameter; represented by the target's substitution and its Self. Any
     // other target is a broken contract. The target's resolution formed (its caller read the cause, Formed). -1 when refused.
     private int Comparing(int item, SourceRef subject, in RequirementTarget target, BoundType node, Instantiation instance, byte mode)
@@ -209,7 +210,7 @@ internal sealed partial class InstanceCollector
             return -1;
         }
 
-        var key = new MonoKey(MonoKind.Builtin, node.ContainsParameter ? instance : default, this.types.Erase(node), target.Target, mode, null);
+        var key = new MonoKey(MonoKind.Builtin, node.ContainsParameter ? instance : default, this.types.Settled(node), target.Target, mode, null);
         return this.AdmitType(item, subject, key, target.Subst!.Self!, target.Subst);
     }
 

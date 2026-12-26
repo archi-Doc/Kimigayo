@@ -73,6 +73,7 @@ public sealed partial class Binding
             }
 
             result.First ??= candidate;
+            this.NoteAnswer(import);
             if (member is not null && !result.CaseSeen)
             {
                 result.CaseSeen = this.CaseIn(candidate, member);

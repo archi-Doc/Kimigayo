@@ -92,7 +92,7 @@ public sealed partial class Binding
     {
         if (view.Premises is { } premises && type.HasAbstractPart)
         {
-            type = view.Whose != ShownTypes.Kept ? this.CalleeForm(this.CallableContractType(type, premises), view) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
+            type = view.Whose != ShownTypes.Kept ? this.CalleeForm(this.CallableContractType(this.KnownForm(type, premises), premises), view) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
         }
 
         return this.CaseType(type, view.Cases);
@@ -106,10 +106,11 @@ public sealed partial class Binding
     // or a requirement) under its call's Subst, an Item's function under SubstOfItem, a Closure under its context, its definition's Types being
     // `stated`. Null for one with no substitution, whose Types are its own (InView forms them in its own scope), and where those scopes identify
     // no Type. A Function value and an abstract F have no declaration; their signature is in the terms of the scope that hands them.
-    // Identities: each Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
-    // (CallableContractType), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
-    // it. A contract states its own Types (`stated`: its inputs, its result, the signatures of what it hands), the facts' sides, each part that
-    // one of them stores (to StorageBound, and none of a Type past its storage's Limit) and what a form shows, at any depth.
+    // Identities: each declared Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
+    // (StatedClasses), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
+    // it; never what a use in the body supplied (PLAN G3285). A contract states its own Types (`stated`: its inputs, its result, the
+    // signatures of what it hands), the facts' sides, each part that one of them stores (to StorageBound, and none of a Type past its
+    // storage's Limit) and what a form shows, at any depth.
     // The call proves an identity whatever Origins its solve fixes: the caller's `W.(Fam).View(c)` is another application than the instance's
     // `W.(Fam).View(o1)`, and no premise of the caller names o1. So each side is read in the callee's scope, where it is written, and its
     // image in `premises`. The images are one Type, so they are one at each same place below a common constructor too: an abstract part is
@@ -129,9 +130,9 @@ public sealed partial class Binding
         var met = new HashSet<(BoundType, BoundType)>();
         for (var scope = own; scope is not null; scope = scope.Parent)
         {
-            for (var i = 0; scope.Constraints is { } constraints && i < constraints.IdentityFacts.Count; i++)
+            for (var i = 0; scope.Constraints is { } constraints && i < constraints.DeclaredIdentityFacts.Count; i++)
             {
-                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.IdentityFacts[i].RequiredType!);
+                var (subject, required) = (constraints.DeclaredIdentityFacts[i].Subject!, constraints.DeclaredIdentityFacts[i].RequiredType!);
                 forms.Identities.Add((subject, required));
                 State(subject, 0);
                 State(required, 0);
@@ -143,16 +144,45 @@ public sealed partial class Binding
             State(type, 0);
         }
 
-        for (var i = 0; i < walk.Count; i++)
+        // Only the abstract ones are asked for: a constructed Type is what its parts make it, and a part of a Function Type may hold an Origin
+        // quantified there, which no table compares outside it (IdentityClasses.OriginMeet).
+        var (shown, asked) = (0, new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        IdentityClasses? classes;
+        do
         {
-            var (type, depth) = walk[i];
-            if (type.IsAbstractType && this.CallableContractType(type, own) is var form && !ReferenceEquals(form, type))
+            for (; shown < walk.Count; shown++)
+            {
+                Parts(walk[shown].Type, walk[shown].Depth);
+            }
+
+            asked.UnionWith(walk.Select(static x => x.Type).Where(static x => x.IsAbstractType));
+            classes = this.StatedClasses(own, asked);
+            for (var i = 0; classes is not null && i < shown; i++)
+            {
+                if (walk[i].Type.IsAbstractType)
+                {
+                    State(Form(walk[i].Type), walk[i].Depth);
+                }
+            }
+        }
+        while (walk.Count != shown); // What a form shows is stated too, and is asked for with the others.
+
+        forms.Cut = classes is null;
+        foreach (var type in classes is null ? [] : asked)
+        {
+            if (Form(type) is var form && !ReferenceEquals(form, type))
             {
                 forms.Identities.Add((type, form));
                 Bind(Image(type), Image(form));
-                State(form, depth);
             }
+        }
 
+        return forms;
+
+        BoundType Form(BoundType type) => this.ClassForm(this.ContractType(type, own), classes!);
+
+        void Parts(BoundType type, int depth)
+        {
             for (var k = 0; k < type.Components.Count; k++)
             {
                 State(type.Components[k], depth);
@@ -160,13 +190,13 @@ public sealed partial class Binding
 
             if (!AdtDef.IsStruct(type) && !AdtDef.IsEnum(type))
             {
-                continue;
+                return;
             }
 
             if (depth == StorageBound || !this.Readable(type, this.PrepareTypeStorage(type)))
             {
                 forms.Past.Add(type); // As HeldRun reads a struct's or enum's storage: none past its Limit.
-                continue;
+                return;
             }
 
             var start = this.retentionHeld.Count;
@@ -178,8 +208,6 @@ public sealed partial class Binding
 
             this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
         }
-
-        return forms;
 
         void State(BoundType? type, int depth)
         {
@@ -303,7 +331,7 @@ public sealed partial class Binding
     // no receiver Origin ρ, so SPEC 15.5's census walks an unformed receiver by it (ReceiverOutputWalk).
     private void ReceiverWalk(OriginPremiseEnvironment environment, FunctionKoto literal, bool exclusive, BoundType env)
     {
-        var (captures, bindings) = (BoundClosure.Of(literal)!.Captures, this.ClosureEnvironment(env));
+        var (captures, bindings) = (ClosureDef.Of(literal)!.Captures, this.ClosureEnvironment(env));
         if (exclusive)
         {
             this.retentionHolders.Add((bindings, this.retentionViews.Instantiated.Cases)); // The receiver's referent: its environment, an Own root.
@@ -378,7 +406,7 @@ public sealed partial class Binding
         // of its own (SPEC 15.6.4 route 2; PLAN G963, DECISIONS BU-225). So the Abstract storage's positions; at a position the hold above
         // fills it with what a value stored there brings, elsewhere the part takes rule 3's fill alone (storageHidden): its own value is
         // not written. A part that the use's premises make Copy hides none (CopyPart).
-        var hides = this.HiddenWritable(at) && Abstract(type) && !this.CopyPart(type);
+        var hides = this.HiddenWritable(at) && Abstract(type) && !this.CopyPart(type, this.retentionWriter!);
         if (hides)
         {
             this.AbstractPositions(environment, type);
@@ -416,11 +444,11 @@ public sealed partial class Binding
     // storage that a call may write; its own slot stays a position. Asked of the part itself, never of the Type that carries it (a carrier
     // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (FirstRows): no
     // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those of the scope that wrote the part
-    // (retentionWriter), so a callable gives one answer where it is called and where it is handed.
-    private bool CopyPart(BoundType part)
+    // (an instance's: retentionWriter), so a callable gives one answer where it is called and where it is handed.
+    private bool CopyPart(BoundType part, BindingScope scope)
     {
-        var classes = this.FirstRows(part, this.retentionWriter!, this.retentionCopyRows);
-        var copy = RowsRefine(this.retentionCopyRows, this.Library.Copy, classes);
+        var classes = this.FirstRows(part, scope, this.retentionCopyRows);
+        var copy = this.RowsRefine(this.retentionCopyRows, this.Library.Copy, scope, classes);
         this.retentionCopyRows.Clear();
         return copy;
     }
@@ -675,7 +703,7 @@ public sealed partial class Binding
         {
             // A top Origin (IsTop) is tied; an Unbound one states nothing, in both of its cases: a failed part's (R4-M118), which states no
             // Origin, so it has no untie (DECISIONS BU-36), and a deferred result-default slot's that Final proved (R7-M92), which SPEC
-            // 15.4.3 rule 3 completes to `static`, so it unties nothing either.
+            // 15.4.3 rule 4 completes to `static`, so it unties nothing either.
             var position = states && !(environment.Closure.Origin(node) is { } stated && (stated.Kind == OriginKind.Unbound || IsTop(stated))) ? untie : RetentionUntie.None;
             this.storagePositions.Add((at.Storage, node, type, at.Signature, position, reads, at.NoAccess));
             named = true;
@@ -1074,6 +1102,15 @@ public sealed partial class Binding
         return derived && referent is { } first ? first with { Holds = HoldContent.Owned } : referent;
     }
 
+    // Referent of a Type's own layer, read in `view`: null for a Type with no borrow layer and for a referent Binding did not bind.
+    private Hold? BorrowLayer(BoundType type, RetentionView view, out bool exclusive)
+    {
+        var run = this.BodyRun(type, null, null, view, out _);
+        var layer = this.Referent(run, out exclusive);
+        this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
+        return layer;
+    }
+
     // Whether a run's layer is of one step in every admitted case (SPEC 8.1.1, 15.5), the step EntryStep reads: Exclusive an exclusive
     // borrow; Shared a shared borrow or an rc or arc handle, past which only reads and shared borrows are possible (SPEC 15.6.2, 15.6.4).
     // A raw case is neither: a raw layer is no borrow here (SPEC 15.6.4) and no shared layer (15.6.2).
@@ -1192,12 +1229,69 @@ public sealed partial class Binding
         return forms[type] = form;
     }
 
+    // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3192): a Type of a contract's instance with each projection whose Self declares the conformance in the form that its associated Type has there.
+    // The call has proven `Self is reference` with the conditions of a path at its own Origins, while the instance names other ones (TyCtxt.NumberedInstance), so there no Origin
+    // decides which path it is: each counts whose conditions `premises`, the scope of the use, does not refute (KnownConformance, Unavailable). What the associated Type is, its
+    // declaration says where the path's conditions hold (FormedBinding), at the instance's arguments and Origins in one pass. An image may hold a projection of an argument,
+    // which is read in turn. Where the paths give no one Type the projection stays, and the graph of its contract is limited (FormContract).
+    private BoundType KnownForm(BoundType type, BindingScope premises)
+        => type.NamesAssociatedProjection ? new KnownRewrite(this, premises, new(ReferenceEqualityComparer.Instance)).Part(type, OriginVariance.Covariant) : type;
+
+    private BoundType KnownPart(BoundType type, BindingScope premises, KnownRewrite parts)
+    {
+        var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
+        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: not null } self, var reference] })
+        {
+            return form;
+        }
+
+        this.KnownConformance(self, reference, out var known);
+        BoundType? one = null;
+        foreach (var (identity, _) in known)
+        {
+            foreach (var path in this.impls.PathsOf(identity))
+            {
+                if (this.Unavailable(path, self, premises))
+                {
+                    continue;
+                }
+
+                var instance = this.FormedBinding(path, new(associated, path.Contract)) is { } binding ? this.StoredType(this.SubstituteStoredOrigins(binding, associated.Declaration, (BoundOrigin[])form.OriginArguments), self) : null;
+                if (instance is null || (one is not null && !this.SameCompleteType(one, instance)))
+                {
+                    return form;
+                }
+
+                one = instance;
+            }
+        }
+
+        return one is null ? form : parts.Part(one, OriginVariance.Covariant);
+    }
+
     // CalleeForm's rewrite of each part; an Origin stays as it is.
     private readonly struct CalleeRewrite(Binding binding, RetentionView view) : IPartRewrite
     {
-        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance) => origin;
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
 
-        public BoundType Part(BoundType part, OriginVariance variance) => binding.CalleeForm(part, view);
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default) => binding.CalleeForm(part, view);
+    }
+
+    // KnownForm's rewrite of each part, formed once (forms): a Type may hold one part on many paths.
+    private readonly struct KnownRewrite(Binding binding, BindingScope premises, Dictionary<BoundType, BoundType> forms) : IPartRewrite
+    {
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
+
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default)
+        {
+            if (!part.NamesAssociatedProjection)
+            {
+                return part;
+            }
+
+            // A binding that reaches itself ends here.
+            return forms.TryAdd(part, part) ? forms[part] = binding.KnownPart(part, premises, this) : forms[part];
+        }
     }
 
     // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type

@@ -44,7 +44,7 @@ public sealed partial class Binding
     private int[] retentionSourceFirst = [];
     private int[] retentionSourceNext = [];
     private int[] retentionMarks = [];
-    private int[] retentionWholeMarks = []; // Lends', StandingBound's and Proven's marks of a position's or place's closure, beside their caller's (retentionMarks).
+    private int[] retentionWholeMarks = []; // Lends' and StandingBound's marks of a position's or place's closure, beside their caller's (retentionMarks).
     private Holding[] retentionHolding = []; // What each storage's holds met (Hold), reused.
     private bool retentionParametric; // The computation reads its callee's kept abstract Types in the callee's terms (Parametric).
     private bool retentionFilled; // An erased callee's fill keeps a row in the Abstract storage of the walk made (Storages), whose entry Written then forms.
@@ -315,7 +315,7 @@ public sealed partial class Binding
     // The result walked as an Own root, the walk an input's output takes, for its Limit and `deep` reads alone; it publishes no record.
     // Two of its reads have no other walk (B1d §1.6): the kept Type of a binding root that only an Own result root lists (storageBound,
     // HiddenKinds: retentionPast and the Limit) and the Abstract holder of a fill written at a by-value root (AbstractHolder). A temporary
-    // structure (PLAN open issue, F's RC-F18 item 2): removal when the main result walk publishes every bound root of the result.
+    // structure (PLAN G1707): removal when the main result walk publishes every bound root of the result.
     private void ResultWrites(
         OriginPremiseEnvironment environment,
         (int[] First, int[] Next, int[] SourceFirst, int[] SourceNext, int[] Marks) links,
@@ -522,19 +522,14 @@ public sealed partial class Binding
     }
 
     // Joins what the values stored in each slot carry (StoredWalk) into the slot's storage, its kinds and its pairs. Of `output`, the input it is
-    // written through, the value alone: what a read through it gives is the storage's own content, which the slot's targets keep (Past). An
-    // erased callee's record leaves out one value, an input that is itself the borrow of this slot (`s: uniq/S`): it would keep that by a
-    // relation that the implementation only may have, and an abstract part holds any value, so each open slot would keep itself, also where
-    // the caller's region cannot outlive that part (SPEC 15.6.4's `lentPlace`: what `at` lends leaves z usable; PLAN G2692). A borrow inside an
-    // input held by value is not left out: one Type there may stand for several borrows, each another slot's, and x may stand beside it.
+    // written through, the value alone: what a read through it gives is the storage's own content, which the slot's targets keep (Past).
+    // Where the caller's region cannot outlive that part, the closure gives no such value (BarFinite; SPEC 15.6.4's `lentPlace`).
     private void JoinCarried(int output)
     {
         foreach (var (slot, carried) in this.storageCarried)
         {
-            var own = slot == OwnStorage && this.retentionErased && this.BorrowReferent(this.retentionArguments[output], out _, out _) is not null;
-            this.retentionKinds[carried][output] &= own ? RetentionKind.None : RetentionKind.Value;
+            this.retentionKinds[carried][output] &= RetentionKind.Value;
             Join(this.retentionKinds[slot], this.retentionKinds[carried]);
-            this.retentionPairs.RemoveAll(x => own && x.Storage == carried && x.Input == output);
             for (var p = 0; p < this.retentionPairs.Count; p++)
             {
                 this.retentionPairs[p] = this.retentionPairs[p].Storage == carried ? this.retentionPairs[p] with { Storage = slot } : this.retentionPairs[p];
@@ -1201,12 +1196,13 @@ public sealed partial class Binding
     // (OriginPremiseRule.Domain) among them, and the equal Origins of one Type read by its identity (Associated; PLAN G2515). They say what a
     // position may keep (the other closures follow them), never that its value is an argument's, which alone ties it. Nor does an abstract part's owned
     // atom (StatesOrigins): no premise makes a value one of such a part's, so Reaches counts no occurrence of one.
-    private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated).With(OriginPremiseRule.Domain);
+    private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated).With(OriginPremiseRule.Domain).With(OriginPremiseRule.Evidence);
 
     // The nodes the premise closure from a node reaches without the edges of `excluded`, once per computation and rule (OriginPremiseClosure.Close's
     // work, OriginProofMetrics measured; SPEC 15.6.4, PLAN G2301): the Own closure leaves out OriginPremiseRule.Handed, the relations of the
     // callables the contract hands its body, the Whole closure (the empty set: none left out) follows them; where the graph holds no edge
-    // of `excluded` both are one closure.
+    // of `excluded` both are one closure. A result may keep what a relation of any Semantics case lets it: the case of every borrow follows each edge that
+    // needs borrows, and an edge that needs a number absent (OwnerCases) is followed in the cases where it is, each with its own edges alone.
     private ReadOnlySpan<int> Closure(OriginPremiseEnvironment environment, int target, OriginPremiseRules excluded)
     {
         excluded = environment.Closure.HasEdges(excluded) ? excluded : default; // Nothing to leave out: one closure (F8).
@@ -1214,13 +1210,24 @@ public sealed partial class Binding
         {
             var closure = environment.Closure;
             var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
-            closure.Close(target, -1, CaseSet(BorrowPattern.All, BorrowPattern.None), excluded);
-            this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
-            run = (this.retentionClosureNodes.Count, closure.LastWork.Insertions);
-            for (var k = 0; k < run.Count; k++)
+            var (present, first, one) = (BorrowPattern.None, this.retentionClosureNodes.Count, true);
+            do
             {
-                this.retentionClosureNodes.Add(closure.ReachedNode(k));
+                present = present.Before(closure.OwnerCases);
+                closure.Close(target, -1, RegionCases.Exact(BorrowPattern.All.Less(closure.OwnerCases.Less(present)), BorrowPattern.All), excluded);
+                this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
+                for (var k = 0; k < closure.LastWork.Insertions; k++)
+                {
+                    if (one || this.retentionClosureNodes.IndexOf(closure.ReachedNode(k), first) < 0)
+                    {
+                        this.retentionClosureNodes.Add(closure.ReachedNode(k));
+                    }
+                }
+
+                one = false;
             }
+            while (!present.IsNone);
+            run = (first, this.retentionClosureNodes.Count - first);
 
             this.retentionClosures.Add((target, excluded), run);
         }
@@ -1363,7 +1370,7 @@ public sealed partial class Binding
         var below = held == HeldIn.Storage && output == CallRetention.ResultOutput && refers ? HeldIn.Lent : held;
         if (type.Symbol?.LibraryDeclaration == KimiDeclarationId.UniqSlice)
         {
-            this.retentionLimit |= !this.StoredRun(type, holder, this.retentionViews.Instantiated); // Its raw Field, until U3b reads entries.
+            this.retentionLimit |= !this.StoredRun(type, holder, this.retentionViews.Instantiated); // Its raw Field, until PLAN G416 U3b reads entries.
             run.End = this.retentionHeld.Count;
         }
 

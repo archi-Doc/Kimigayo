@@ -13,6 +13,12 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
 {
     private const string ContractC = "contract C\n    func c(self: ref/Self) -> i32\n";
 
+    private const string Getter = "struct Gauge\n    public var level: i32 = 4\n        get() -> i32\n";
+
+    private const string Setter = "struct Gauge\n    public var level: i32 = 4\n        set(value: i32) -> ()\n";
+
+    private const string Method = "struct Gauge\n    public func read(self, value: i32, storage: i32) -> i32\n";
+
     [Theory]
     [InlineData("let x = 1\nlet x = 2\nlet x = 3", "x", "x")]
     [InlineData("func f(x: i32) -> i32 => x\nfunc f(y: i32) -> i32 => y\nfunc f(z: i32) -> i32 => z", "f", "f(y: i32) -> i32")]
@@ -62,15 +68,29 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     // SPEC 6.1.2, 9.1, 18.4.1, 23.1.2 (R7-E2 E2-4b's gate, ruling 2): a declaration whose further Duplicate problem is recorded before the
     // group step keeps it beside the group's, each at its own key, never a compiler defect: a Semantics name repeating a Type parameter
     // beside a repeated target (d3c: M1, the Semantics name's record was lost), two Contracts named as an inherited Type member (d1c2) and
-    // two root Contracts named `Kimi` (d2c2). The Contract pair's later has no record of its own on dev and here alike (an open issue,
-    // not the group step's). Each record is its code and its related locations' labels, in result order.
+    // two root Contracts named `Kimi` (d2c2). A Contract pair has one record, at its first declaration (R7-E5 b2-else: beside that one's
+    // inherited Name too); its later has none (PLAN G1297). Each record is its code and its related locations' labels, in result order.
+    // A struct whose member has an inherited Name rests on the member's record and adds none (R7-E5 a1; SPEC 23.1.2: d1c2, inh2, gr3).
     [Theory]
     [InlineData("func f<T, T/U, U>() -> () => ()\n", "DuplicateBinding_Kd|DuplicateBinding_Kd, first declaration")] // d3c
     [InlineData("func f<T, U>() -> () => ()\n", "")] // d3t
     [InlineData("open struct B\n    public struct N\n    public init() => ()\nstruct D: B\n    contract N\n    contract N\n    public init(): base() => ()\n", "DuplicateBinding_Kd|DuplicateBinding_Kd, first declaration")] // d1c2
     [InlineData("contract Kimi\ncontract Kimi\n", "DuplicateBinding_Kd")] // d2c2
+    [InlineData("struct S {a, a}\n    public init() => ()\nstruct S {a}\n    public init() => ()\n", "DuplicateBinding_Kd|DuplicateBinding_Kd, first declaration")] // oo2: the header's repeated Origin beside its group's
+    [InlineData("struct S\n    public init() => ()\nstruct S\n    public init() => ()\nstruct S\n    public init() => ()\n", "DuplicateBinding_Kd, first declaration|DuplicateBinding_Kd, first declaration")] // 3s
+    [InlineData("open struct Base\n    public func f(self: ref/Self) -> i32 => 1\n    public init() => ()\nstruct S : Base\n    public func f(self: ref/Self) -> i32 => 2\n    public init() => ()\nstruct S\n    public init() => ()\n", "DuplicateBinding_Kd, first declaration|DuplicateBinding_Kd, first declaration")] // inh2
+    [InlineData("struct Early: D.N\n    public init(): base() => ()\nopen struct B\n    public init() => ()\n    public struct N\n        public init() => ()\nopen struct B2\n    public init() => ()\n    public func m(self: ref/Self) -> i32 => 1\nstruct D: B\n    public init(): base() => ()\n    public open struct N: B2\n        public init(): base() => ()\n        public func m(self: ref/Self) -> i32 => 2\n", "DuplicateBinding_Kd, first declaration|DuplicateBinding_Kd, first declaration")] // gr3: N's own over B.N, and m's over B2.m
     public void AFurtherDuplicateProblemKeepsItsOwnKey(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics.Select(static x => x.Code + string.Concat(x.Related?.Select(static r => ", " + r.Label) ?? []))));
+
+    // SPEC 9.1, 23.1.2 (R7-E5 a1): a function that repeats a parameter name records it at itself where the name is declared, so another
+    // failure that stands there first (a second `self`, 7.3; a repeated capture, 7.7.2) does not hide it, as none does at a plain function.
+    [Theory]
+    [InlineData("func f(x: i32, x: i32) -> i32 => 1\n", "1*DuplicateBinding_Kd 1*DuplicateExternalParameterName_Kd")]
+    [InlineData("struct S\n    func f(self: ref/Self, self: ref/Self) -> i32 => 1\n    public init() => ()\n", "1*DuplicateBinding_Kd 1*DuplicateExternalParameterName_Kd 1*InvalidTypeFormation_Kd")]
+    [InlineData("func h() -> i32\n    let k: i32 = 1\n    let g = func [k, k] (x: i32, x: i32) -> i32 => k\n    return g(1, 2)\n", "2*DuplicateBinding_Kd")]
+    public void ARepeatedParameterNameStandsBesideAnotherFailure(string source, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
 
     // SPEC 8.6.1, 8.6.3, 23.1.2 (G1141-B2): a duplicated conformance's first declaration is verified and reports its own failed
     // requirements; its later declarations are the group's (DuplicateBinding_Kd). The first is the group's earliest, so a conditional
@@ -90,8 +110,51 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     public void ADuplicatedConformancesFirstDeclarationReportsItsOwnRequirements(string form, string program, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "public func main() => ()\n"))}");
 
+    // SPEC 9.3, 7.3.1, 11.3 (PLAN G3376): a receiver `self`, a setter's `value` and a stored accessor's `storage` cannot be redeclared
+    // while active: in the body that has it, a block, a loop, an arm or an anonymous function inside it, by a local, a loop's or a
+    // Pattern's binding, a parameter or a local function. In an accessor `var storage` hid the Field, and the write was lost.
+    [Theory]
+    [InlineData(Getter + "            let storage = 5\n            return storage\n", "4:17 storage")]
+    [InlineData(Setter + "            var storage = 0\n            storage = value\n", "4:17 storage")]
+    [InlineData(Setter + "            let value = 3\n            storage = value\n", "4:17 value")]
+    [InlineData(Getter + "            let self = 5\n            return self\n", "4:17 self")]
+    [InlineData(Getter + "            if true\n                let storage = 5\n                return storage\n            return 0\n", "5:21 storage")]
+    [InlineData(Setter + "            for value in 0..3 => ()\n            storage = 1\n", "4:17 value")]
+    [InlineData(Getter + "            for (a, var storage) in [(1, 2)] => ()\n            return 1\n", "4:25 storage")]
+    [InlineData(Getter + "            match Option<i32>.Some(1)\n                .Some(let storage) if storage > 0 => return 1\n                _ => return 0\n", "5:23 let storage")] // Its guard's candidate is the same binding.
+    [InlineData(Getter + "            let f = func (storage: i32) => storage\n            return f(1)\n", "4:27 storage")]
+    [InlineData(Setter + "            let f = func (self: i32, value: i32) => self + value\n            storage = f(1, 2)\n", "4:27 self", "4:38 value")]
+    [InlineData(Getter + "            let f = func () => (func (storage: i32) => storage)(4)\n            return f()\n", "4:39 storage")]
+    [InlineData(Setter + "            let f = func [value] () -> i32\n                let value = 3\n                return value\n            storage = f()\n", "5:21 value")]
+    [InlineData(Getter + "            func storage() -> i32 => 4\n            func storage(x: i32) -> i32 => x\n            return storage()\n", "4:18 storage() -> i32", "5:18 storage(x: i32) -> i32")]
+    [InlineData("struct Gauge\n    public computed level: i32\n        get() -> i32 => 1\n        set(value: i32) -> ()\n            let value = 5\n", "5:17 value")]
+    [InlineData(Method + "        if true\n            let self = 5\n            return self\n        return 0\n", "4:17 self")]
+    [InlineData("struct Gauge\n    public var n: i32\n    public init(n: i32)\n        let f = func (self: i32) => self\n        self.n = f(n)\n", "4:23 self")]
+    [InlineData("struct Gauge\n    drop\n        if true\n            let self = 5\n            _ = self\n", "4:17 self")]
+    [InlineData("struct S\n    public func read(self, f: (i32) -> i32 = func (self: i32) => self) -> i32 => f(1)\n", "2:52 self")]
+    public void AnActiveContextualBindingIsNotRedeclared(string source, params string[] at)
+        => Assert.Equal(at.Select(static x => $"DuplicateBinding_Kd {x}, first declaration"), DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n"));
+
+    // SPEC 9.3, 7.3.1, 7.7.2, 9.2: the names are ordinary where they are not active (a local named function, a function without a receiver,
+    // a getter's `value`, a computed accessor's `storage`, a Field initializer), so an inner block may shadow them; a capture entry and a
+    // Label redeclare nothing. The redeclaring method did not fail itself, so its call's own error stands beside the record.
+    [Theory]
+    [InlineData(Getter + "            func helper(storage: i32) -> i32\n                let self = 2\n                let value = storage + self\n                return (func (storage: i32) => storage)(value)\n            return helper(4)\n", "clean")]
+    [InlineData(Getter + "            let value = storage\n            return value\n", "clean")]
+    [InlineData("struct Gauge\n    public computed level: i32\n        get() -> i32\n            let storage = 5\n            return storage\n", "clean")]
+    [InlineData(Setter + "            var f = func [var value] () -> i32\n                value += 1\n                return value\n            storage = f()\n", "clean")]
+    [InlineData(Getter + "            label storage: loop\n                exit to storage\n            return 1\n", "clean")]
+    [InlineData(Method + "        if true\n            let value = 5\n            let storage = 6\n            return value + storage\n        return (func (value: i32) => value)(storage)\n", "clean")]
+    [InlineData("struct Gauge\n    public var act: (i32) -> i32 = func (self) => self\n    public func make() -> i32\n        let self = 5\n        return (func (self: i32) => self)(self)\n", "clean")]
+    [InlineData("struct S\n    public func read(f: (i32) -> i32 = func (self: i32) => self, self) -> i32 => f(1)\n", "clean")] // SPEC 7.2.3: a default uses preceding parameters.
+    [InlineData("open struct B\n    public init(f: (i32) -> i32) => ()\nstruct D : B\n    public init() : base(func (self: i32) => self) => ()\n", "clean")] // SPEC 6.3.3.
+    [InlineData("group G\n    func f(self: i32) -> i32\n        if true\n            let self = 5\n            return self\n        return (func () => self)()\n", "clean")]
+    [InlineData("struct S\n    public init() => ()\n    public func read(self, k: i32) -> i32\n        if true\n            let self = 1\n        return k\nfunc use(s: S) -> i32 => s.read(true)\n", "1*DuplicateBinding_Kd 1*NoApplicableOverload_Kd")]
+    public void AnInactiveContextualNameIsAnOrdinaryName(string source, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
+
     // SPEC 6.1, 9.1, 23.1.2 (R7-E2 E2-3b, the Front's d4): the repeated Name is judged from the two declarations alone, so the later's
-    // initializer's syntax error, which its own binding consulted, does not derive it (the Duplicate row's Inputs, Declared): both are
+    // initializer's syntax error, which its own binding read, is no input of it: both are
     // reported, as dev's group walk did; the twin with another name reports the syntax error alone.
     [Theory]
     [InlineData("x", "1*DuplicateBinding_Kd 1*ExpectedSyntax_Kd")]
@@ -269,11 +332,16 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     [Trait("Purpose", "Allocation")]
     public sealed class AllocationTests
     {
-        [Fact]
-        public void WarmDuplicateChecksReuseTheirGroups()
+        // A warm rebind reuses a group's rows, its problems and their facts, a struct's that rests on its member's inherited Name included
+        // (R7-E5 a1), and a program without a duplicate, which joins none, allocates nothing for them.
+        [Theory]
+        [InlineData("func f(x: i32) -> i32 => x\nfunc f(y: i32) -> i32 => y\nfunc f(z: i32) -> i32 => z", false)]
+        [InlineData("open struct B\n    public func g(self: ref/Self) -> i32 => 0\n    public init() => ()\nstruct D: B\n    func g(self: ref/Self) -> i32 => 1\n    public init(): base() => ()\n", false)]
+        [InlineData("func f(x: i32) -> i32 => x\nfunc f(y: i64) -> i64 => y\nfunc f(z: bool) -> bool => z", true)]
+        public void WarmDuplicateChecksReuseTheirGroups(string source, bool complete)
         {
-            var c = CompilationTestHelper.ParseSuccess("func f(x: i32) -> i32 => x\nfunc f(y: i32) -> i32 => y\nfunc f(z: i32) -> i32 => z");
-            Assert.False(c.Bind().IsComplete);
+            var c = CompilationTestHelper.ParseSuccess(source);
+            Assert.Equal(complete, c.Bind().IsComplete);
             Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
         }
     }

@@ -53,7 +53,8 @@ internal enum MirViolation : byte
     // operand, of a Type Binding does not prove Copy under the body definition's premises (BU-88); a Places attribute other than on a Fn
     // Call each of whose operands is a Move of a whole Temp, the first the construction's exclusive borrow formed in its block (PLAN G442).
     StaticSlot, // A staticEnsure's operand other than an Integer constant indexing the body's statics, which MirProgram.StaticInit decodes (F10),
-    // or, over the program, its static without a StaticInit body (G191).
+    // or, over the program, its static without a StaticInit body (G191); or a static's slot without its container's occurrence, or with
+    // another's (Tables; SPEC 22.4.4).
     Unensured, // A static root of a Place a location accesses, other than an Opaque site's, that no staticEnsure of the body names, or, where a
     // runtime edge reaches the access, that a staticEnsure does not precede on every runtime path from the entry (G191 rule (3)).
     Lent, // A Temp a Call takes as an input that reserves (MirCases.Reserves), written by a Ref or an Adapt and by another write (G136).
@@ -195,7 +196,7 @@ internal sealed partial class MirValidator(TyCtxt types)
         private bool calling; // Whether they are a Call's, whose constant records it checks itself (ConstantRecords).
         private bool delivering; // Whether they are a Move's into _0's whole Place, a Result local's one read (MirValidator.Tables).
         private bool placing; // Whether they are a Use's into a destination of no Type, a write's value in transit placed (MirValidator.Tables' Bounded).
-        private bool handing; // Whether they are such a Use's into a whole temp, a transfer's result in transit (MirValidator.Tables' Bounded).
+        private bool handing; // Whether they are such a Use's into a whole temp or a Field step, a transfer's result in transit (MirValidator.Tables' Bounded).
         private bool returning; // Whether they are a Return's, _0's one Move (MirValidator.Tables' Bounded).
         private bool propagating; // Whether they are an rvalue's that takes its Type from them (Propagates; MirValidator.Tables' Bounded).
         private bool byCase; // Whether they are a case site's, which its views acquire (Views), the Copy rule's one exemption (BU-88).

@@ -3,6 +3,7 @@
 using System.Buffers;
 using System.Globalization;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -147,8 +148,8 @@ public sealed partial class Binding
             _ = this.BindConversionTarget(arguments[i], scope, this.TypeContext(arguments[i], scope));
         }
 
-        return IsRecovery(arguments[^1], out _) ? Complete(conversion, null)
-            : this.Record(conversion, operation == Constants.WrapOperation ? BindingFailure.InvalidWrapConversion : BindingFailure.InvalidBitConversion, []);
+        return IsRecovery(arguments[^1], out _) ? this.CompleteUntyped(conversion, arguments[^1])
+            : this.Record(conversion, operation == Constants.WrapOperation ? BindingRequirement.InvalidWrapConversion : BindingRequirement.InvalidBitConversion, []);
     }
 
     // SPEC 13.5.4: E@wrap<U> wraps an integer or wrapping integer value to the integer or wrapping integer Type U, concrete
@@ -160,14 +161,14 @@ public sealed partial class Binding
         var number = KotoHelper.SignedNumber(operand, out var negative);
         if (operation != Constants.WrapOperation)
         {
-            return this.BindBitConversion(conversion, scope, target, number, negative);
+            return this.BindBitConversion(conversion, scope, argument, target, number, negative);
         }
 
         if (target is not null && number is { IsInteger: true } && this.IsArithmeticInteger(target, scope, conversion))
         {
             if (!number.TryGetIntegerMagnitude(out var magnitude))
             {
-                return this.Record(conversion, BindingFailure.InvalidLiteral, []);
+                return this.Record(conversion, BindingRequirement.InvalidLiteral, []);
             }
 
             // The exact value modulo 2^N, stored as the sign-extended N-bit payload like every other constant; a U whose instance decides
@@ -180,7 +181,7 @@ public sealed partial class Binding
         var source = this.BindNode(conversion.Left, scope);
         if (source is null || target is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, argument, conversion.Left); // The target is bound first.
         }
 
         if (ReferenceEquals(source, BoundType.Never))
@@ -197,7 +198,7 @@ public sealed partial class Binding
         var sourceCause = this.HoldCause(); // The source proof's cause, not rested: taken only where the source alone fails, else dropped.
         if (sourceFails && sourceCause is null)
         {
-            return this.Record(conversion, BindingFailure.InvalidWrapConversion, []);
+            return this.Record(conversion, BindingRequirement.InvalidWrapConversion, []);
         }
 
         var targetFails = !this.IsArithmeticInteger(target, scope, conversion);
@@ -207,12 +208,12 @@ public sealed partial class Binding
             // an operand that fails without one is the wrap's own failure. A limit's record makes the wrap its dependent (SPEC 8.3.3).
             if (targetFails && this.failedCause is null)
             {
-                return this.Record(conversion, BindingFailure.InvalidWrapConversion, []);
+                return this.Record(conversion, BindingRequirement.InvalidWrapConversion, []);
             }
 
             this.failedCause = targetFails ? this.failedCause : sourceCause;
             return this.ProofRestsOnLimit(conversion, ConstraintProof.Error) ? null
-                : this.Record(conversion, BindingFailure.InvalidWrapConversion, this.FailedInput(this.TakeFailedCause().Use) is { } input ? [input] : []);
+                : this.Record(conversion, BindingRequirement.InvalidWrapConversion, this.FailedInput(this.TakeFailedCause().Use) is { } input ? [input] : []);
         }
 
         HirTables.WriteConversion(conversion, ConversionBinding.Wrap);
@@ -222,7 +223,7 @@ public sealed partial class Binding
 
     // SPEC 13.5.4: E@bits<U> reinterprets the bits between a floating-point Type and an integer or wrapping integer Type of
     // the same fixed width, in either direction, without a check; a direct literal is converted at compile time.
-    private BoundType? BindBitConversion(ConversionKoto conversion, BindingScope scope, BoundType? target, NumberLiteralKoto? number, bool negative)
+    private BoundType? BindBitConversion(ConversionKoto conversion, BindingScope scope, Koto argument, BoundType? target, NumberLiteralKoto? number, bool negative)
     {
         if (target is not null && number is not null)
         {
@@ -232,7 +233,7 @@ public sealed partial class Binding
                 // The integer literal is wrapped to the unsigned Type of the target's width, and those bits are read as the float.
                 if (!number.TryGetIntegerMagnitude(out var magnitude))
                 {
-                    return this.Record(conversion, BindingFailure.InvalidLiteral, []);
+                    return this.Record(conversion, BindingRequirement.InvalidLiteral, []);
                 }
 
                 var width = ReferenceEquals(target, BoundType.F32) ? 32 : 64;
@@ -244,7 +245,7 @@ public sealed partial class Binding
                 // The floating literal is rounded once to the floating-point Type of the target's width, and its bits are read as U.
                 if (!TryFloatLiteral(number.SourceSpelling, width == 32 ? BoundType.F32 : BoundType.F64, negative, out var bits))
                 {
-                    return this.Record(conversion, BindingFailure.InvalidLiteral, []);
+                    return this.Record(conversion, BindingRequirement.InvalidLiteral, []);
                 }
 
                 folded = TyCtxt.Normalize(bits, width);
@@ -252,7 +253,7 @@ public sealed partial class Binding
             else
             {
                 this.BindNode(conversion.Left, scope);
-                return this.Record(conversion, target.ContainsParameter ? BindingFailure.GenericBitConversion : BindingFailure.InvalidBitConversion, []);
+                return this.Record(conversion, target.ContainsParameter ? BindingRequirement.GenericBitConversion : BindingRequirement.InvalidBitConversion, []);
             }
 
             Complete(conversion.Right, target);
@@ -262,7 +263,7 @@ public sealed partial class Binding
         var source = this.BindNode(conversion.Left, scope);
         if (source is null || target is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, argument, conversion.Left); // The target is bound first.
         }
 
         if (ReferenceEquals(source, BoundType.Never))
@@ -274,14 +275,14 @@ public sealed partial class Binding
         source = this.ReadReferent(conversion.Left, source)!; // SPEC 13.5.2: a read position.
         if (source.ContainsParameter || target.ContainsParameter)
         {
-            return this.Record(conversion, BindingFailure.GenericBitConversion, []);
+            return this.Record(conversion, BindingRequirement.GenericBitConversion, []);
         }
 
         var sourceFloating = source.IsFloatingPoint;
         var targetFloating = target.IsFloatingPoint;
         if (sourceFloating == targetFloating || BitWidth(sourceFloating ? target : source) != (ReferenceEquals(sourceFloating ? source : target, BoundType.F32) ? 32 : 64))
         {
-            return this.Record(conversion, BindingFailure.InvalidBitConversion, []);
+            return this.Record(conversion, BindingRequirement.InvalidBitConversion, []);
         }
 
         HirTables.WriteConversion(conversion, ConversionBinding.Bits);
@@ -298,13 +299,13 @@ public sealed partial class Binding
         if (!number.TryGetTruncatedMagnitude(out var magnitude) ||
             !TryLiteral(target, magnitude, negative, out var bits))
         {
-            this.Record(operand, BindingFailure.InvalidLiteral, []);
+            this.Record(operand, BindingRequirement.InvalidLiteral, []);
             for (var node = conversion.Left; !ReferenceEquals(node, operand); node = ((UnaryKoto)node).Operand)
             {
-                Complete(node, null);
+                this.CompleteUntyped(node, operand);
             }
 
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, operand);
         }
 
         return CompleteFolded(conversion, number, target, bits, ConversionBinding.Literal);

@@ -42,6 +42,9 @@ public sealed partial class Binding
     // part's regions the first time the query meets it (a function of the part within its query).
     private readonly TypeMemo<BoundType, BoundType?> rewrittenParts = new();
 
+    // FormOfPlace's opened parts (PartForm), and a reference's Constraints' read ones (ReferenceSlots.Part), each keyed by the variance it stands at too, by which its Origins are regions or the place's own.
+    private readonly TypeMemo<(BoundType Part, OriginVariance At), BoundType> partForms = new();
+
     // Viewed's images of a declared Type's parts as its function's body sees them (PLAN G935 c3-2), each keyed by its depth too: the depth
     // bound's cut makes an answer a function of the depth where a premise chain is deeper than StorageBound.
     private readonly TypeMemo<(BoundType Declared, int Depth), BoundType?> viewedParts = new();
@@ -49,9 +52,9 @@ public sealed partial class Binding
     // The states in which a walk met a part, one bit per state (DECISIONS BU-63): the existence walks OperandContexts,
     // ContainsAssociatedProjection, TypeAccessCovers, ProveTypeLengths, HasLocalRegion, HasRegionBounds, CarrierOf, TypeHole,
     // InferenceTypeInScope, HasRuntimeTypeDependency and MentionsSlots, and the walks whose revisit only repeats what they add,
-    // CollectSlotEdges, StoredOrigins (a bit inside a held Function Type, one outside), StoredMeet, ClosureType's Collect, AbstractParts (a
+    // CollectSlotEdges, StoredOrigins (a bit inside a held Function Type, one outside), ClosureType's Collect, AbstractParts (a
     // leaf recorded too), LocalInputRows, LocalBorrowType's MarkMerged (one query per opening, begun at its first part met again),
-    // AccumulateSlots (a bit per polarity and StoragePosition), ScanPremises, ClosureArgumentOccurrence's Occurrences and the call
+    // AccumulateSlots (a bit per polarity and StoragePosition), ScanPremises, OccurrenceOf's Occurrences and the call
     // positions' AddNames (a bit per polarity), and AddTypeClauseObligations, whose clauses' proofs walk premise environments in frames
     // above its own (DECISIONS BU-19). HasRuntimeTypeDependency, MentionsSlots and AddNames begin one query per call, its inputs (the
     // call's slots or solution and target sets) fixed, and a query begun inside one writes only its own frame, so each entry such a walk
@@ -61,13 +64,6 @@ public sealed partial class Binding
     // The constructed parts OperandContexts found clear, whose query spans a capability request (R7-C6 a; Binding.ConstraintOperands'
     // ClearQuery): the one table whose query is not one walk's, its fixed inputs the declaration contexts' states during the request.
     private readonly TypeMemo<BoundType, byte> clearParts = new();
-
-    // RetainsBorrow's false answers (PLAN G140 U3), a walk whose visit also reads the declarations on its path, but only where it cuts at
-    // one already there: the value is the deepest path entry the false walk read (its path index and entry step; Entry 0 marks none), and
-    // a meet is a hit while that entry is still on the path. Its own table: StoredType's substitution begins other tables' queries, never
-    // this one, so its one query per Property is never nested, and each entry, read while its path entry is live, equals the answer
-    // recomputing it would give.
-    private readonly TypeMemo<BoundType, (int Index, uint Entry)> borrowParts = new();
 
     // The query number after a query's: the one step every query-stamped memo advances by (TypeMemo.Begin, StructuralCompletion.Clear;
     // R7-N5 B6b, the Front's C6), the HIR publisher's publication number (FormReads, DECISIONS D-986) and the prerequisite walks' number

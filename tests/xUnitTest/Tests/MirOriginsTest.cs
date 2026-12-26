@@ -460,15 +460,16 @@ public sealed partial class MirOriginsTest
         Assert.Equal([$"{nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)} {site}"], Origins(c));
     }
 
-    // Pinned (DECISIONS BU-25, PLAN P42): an explicit Borrow of static storage is Binding's located Unsupported_Kd until P42, so the MIR
-    // forms no Origin problem for it.
+    // SPEC 11.8, 15.6.4, 15.6.5: a Borrow of mutable static storage is bounded by the body, so a relation that carries it to a fixed Origin is
+    // Refuted, and used in the body it forms no problem; an immutable static's has Origin `static`.
     [Fact]
-    public void AnExplicitStaticBorrowIsBindingsLimitUntilP42()
+    public void AMutableStaticsBorrowStaysInItsBody()
     {
         var c = MirBuildTest.Compile("group State\n    public var count: i32 = 0\n    public let limit: i32 = 10\n    func reads() -> i32\n" +
-            "        let c = count@ref\n        let l = limit@ref\n        return c@follow + l@follow\n" + Main);
-        Assert.Equal([DiagnosticCode.Unsupported_Kd, DiagnosticCode.Unsupported_Kd], c.Binding.Issues.Select(static x => x.Code));
-        Assert.Empty(Origins(c));
+            "        let c = count@ref\n        let l = limit@ref\n        return c@follow + l@follow\n    func lent() -> ref/i32 during static => limit@ref\n" +
+            "    func escapes() -> ref/i32 during static => count@ref\n" + Main);
+        Assert.Empty(c.Binding.Issues);
+        Assert.Equal([$"{nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)} count@ref"], Origins(c));
     }
 
     // DECISIONS R4-M154 (Revision 4; MirOrigins.Outlives' contract): the walk from an end stops at a Fixed node, its own included, so
@@ -560,7 +561,7 @@ public sealed partial class MirOriginsTest
             var total = 0L;
             foreach (var body in c.BuildMir().Bodies.ToArray())
             {
-                origins.Judge(body, MirCases.Count(body), new MirReport());
+                origins.Judge(body, MirCases.Count(body));
                 total += origins.Work;
             }
 
@@ -620,7 +621,8 @@ public sealed partial class MirOriginsTest
             report.Clear();
             foreach (var body in bodies)
             {
-                origins.Judge(body, MirCases.Count(body), report);
+                origins.Judge(body, MirCases.Count(body));
+                origins.Record(report);
             }
         }
 
@@ -629,12 +631,44 @@ public sealed partial class MirOriginsTest
         Assert.Equal(0, AllocationMeasurement.Measure(Run));
     }
 
+    // SPEC 23.1.2 (DECISIONS R7-M634): the driver judges the relations of a nested body before those of the body around it, and the records
+    // stand in the order of the bodies all the same.
+    [Fact]
+    public void ANestedBodysRecordComesAfterThatOfTheBodyAroundIt()
+        => Assert.Equal(
+            ["UnprovenOriginRelation_Kd a", "UnprovenOriginRelation_Kd x"],
+            Origins(MirBuildTest.Compile("func f(a: ref/i32, b: ref/i32) -> i32\n    let r: ref/i32 during b = a\n" +
+                "    let g = func [] (x: ref/i32 during a) -> ref/i32 during b => x\n    return 0\n" + Main)));
+
     // The Origin stratum's problems of a program's own bodies, as code and subject.
     private static List<string> Origins(Compilation c)
     {
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         return [.. Found(program).Select(x => $"{x.Problem.Code} {Line(c, x.Problem.Subject)}")];
+    }
+
+    // Origins, each problem with the Semantics cases that have it: `x @ref`, a binder's Semantics after the other in the body's order, a problem of several cases with `+`.
+    private static List<string> OriginsByCase(Compilation c)
+    {
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var cases = new MirCases(c.Types);
+        return [.. Found(program).Select(x => $"{x.Problem.Code} {Line(c, x.Problem.Subject)} @{string.Join('+', Names(x.Problem))}")];
+
+        List<string> Names(MirProblem problem)
+        {
+            var (body, names) = (program.Bodies.ToArray().First(x => x.Ordinal == problem.Body), new List<string>());
+            for (var view = 0; view < MirCases.Count(body); view++)
+            {
+                if ((problem.Views >> view & 1) != 0)
+                {
+                    names.Add(string.Join(',', cases.Select(body, view).ToArray().Select(static x => x.Semantics.ToString().ToLowerInvariant())));
+                }
+            }
+
+            return names;
+        }
     }
 
     // The Origin stratum's problems of a program's own bodies with their facts: the subject, then each fact's kind, site and value.
@@ -663,7 +697,7 @@ public sealed partial class MirOriginsTest
         var program = c.BuildMir();
         var body = program.Bodies.ToArray().Single(x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == name);
         var origins = new MirOrigins(c.Types, new MirCases(c.Types));
-        origins.Judge(body, MirCases.Count(body), new MirReport());
+        origins.Judge(body, MirCases.Count(body));
         return (origins, body, c);
     }
 

@@ -11,7 +11,7 @@ using Kimi.Compiler.Parsing;
 //   the store decision: an identity or path is held by its Type symbol's module (SPEC 8.6.1: a conformance is declared only in its
 //   Type's own declaration), a library Type's in the base store (LibraryLayer.Impls), any other in the compilation's overlay, which is
 //   the one composition point; the pass stamps that replace the reset; the overlay's end-of-Bind sweep and pool; the built-in rows
-//   (Builtin, R7-V2c), the closed table of the conformances no declaration states, which ResolveConformance proves,
+//   (Builtin, R7-V2c), the closed table of the conformances no declaration states, which Binding.ConformanceEvidence proves,
 //   ResolveRequirementWitness selects and Binding.SelectedBindings reads as a projection's head (O-639 (e) A3).
 // - Inputs: Register's Type, Contract, root, declaration, scope and premises, from the two registrars (Self clauses and conditional
 //   blocks, Binding.Contracts.Registration; inherited paths, Binding.InheritedConformances); Begin's pass counter and the pass's modules
@@ -39,31 +39,21 @@ using Kimi.Compiler.Parsing;
 //   allocating. The lists are the table's own: no reader adds to or removes from them. A built-in row is a function of the Type and the
 //   Contract declaration's identity (its `#Lang` id), never of a bound reference's arguments, so the solver (a bound reference) and the
 //   witness core (the requirement's own Contract) read one row; the reference's argument SPEC fixes (13.3.3's `C<Self>` today) is the
-//   row's column FixedArgument, which Binding.BuiltinConformance judges before the row is read, once (until O-639 (e) A4), and
+//   row's column FixedArgument, which Binding.BuiltinConformance judges before the row is read, once (until PLAN G3325 (c)), and
 //   Binding.SelectedBindings matches in the view's classes (Binding.BuiltinReference, the row's head reference); a row whose
 //   Contract fixes another argument (PLAN G715 (b), the fixed array's `Indexable<isize>`) adds that argument to the column, not a
 //   second arm.
-// - Rule (a) (PLAN G949 S1-r1b; DECISIONS BU-220 as amended by BU-219): a pass that does not bind the library reads a base row as
-//   registered only from its own registrar step that registers it: a path and its identity from the Self-clause registrar
-//   (AdmissionPoint.SelfClauses) or the conditional registrar (ConditionalClauses), a path's associated bindings from
-//   PrepareAssociatedBindings (AssociatedBindings). The step is the overlay's (Begin resets it, Advance moves it); the base keeps each
-//   row's point, set by the pass that binds the library at the row's registration, and its lists' prefixes at each point. The lookups
-//   apply it (OfType, Find, TryPath, Path, PathsOf, the composed lists' base parts): a base row before its point is not found, a Type's
-//   base list is its list as it stood at the step, an identity's paths are its paths of the points reached. No base field refers to an
-//   overlay; a pass that does not bind the library neither begins nor resets the base. A pass that binds the library reads every row
-//   it registered (the library pass). Premise: the base keeps one earlier snapshot per identity (PointOnePaths) and per Type list
-//   (pointOneLists), exact while every base row registers at point 1 or 2. The inherited registrar (RegisterInheritedConformances)
-//   registers later (point 3, and again at the declarations' end), which no base row reaches while the library declares no struct
-//   with a base (KimiLibraryShapeTest.TheLibraryDeclaresNoStructWithABase, the tripwire; the unit that declares one builds per-point
-//   prefixes).
+// - The base in a pass that does not bind the library is frozen (Freeze): its paths, their associated bindings and its identities read as
+//   the library pass left them, from the pass's start (SPEC 8.3.3 Finality; DECISIONS R7-M640). Such a pass neither begins nor resets it,
+//   and no base field refers to an overlay.
 // - Prohibitions: no verification (Binding.ContractMatching, Binding.InheritedConformances), availability at a use
 //   (Binding.ResolveConformance), Self-clause rule or diagnostic here; no reader composes the two stores. A built-in row proves
-//   nothing (a Composed row's parts and an arithmetic reference's argument are ResolveConformance's, Binding.BuiltinConformance) and
-//   names no target symbol (Binding.BuiltinTarget, PrepareBuiltinTargets'); ResolveConformance and
+//   nothing (a Composed row's parts and an arithmetic reference's argument are Binding.ConformanceEvidence's and BuiltinConformance's) and
+//   names no target symbol (Binding.BuiltinTarget, PrepareBuiltinTargets'); ConformanceEvidence and
 //   ResolveRequirementWitness read no other statement of a built-in conformance. Outside the table stay the intrinsic Contracts (SPEC
-//   8.7.1: Copy, Owned, Callable, Sealed, ObjectPayload and PrimitiveInteger; IntrinsicContract.Of and the capability engine), SPEC
+//   8.7.1: Copy, Owned, Transferable, Callable, Sealed, ObjectPayload and PrimitiveInteger; IntrinsicContract.Of and the capability engine), SPEC
 //   8.7.4's premise supplies to an abstract Type (ProveConformance's PrimitiveIntegerSupplies, member lookup's Position; its arithmetic
-//   Contracts are PrimitiveInteger's refinement parents, its library header, so no row) and the primitive refutation (R7-C9's).
+//   Contracts are PrimitiveInteger's refinement parents, its library header, so no row) and a primitive's refutation (ConformanceEvidence).
 namespace Kimi.Compiler;
 
 /// <summary>The conformance declaration table: one identity per Type and Contract and one path per declaring clause and root.</summary>
@@ -82,17 +72,8 @@ internal sealed class ImplTable
     // the base).
     private readonly ImplTable? none;
 
-    // An identity's paths while it reads as unregistered (PathsOf), and a base Type's identities before point 1 (OfType); never written.
+    // An identity's paths while it reads as unregistered (PathsOf); never written.
     private readonly List<BoundConformancePath> noPaths = new();
-    private readonly List<BoundConformance> noIdentities = new();
-
-    // Rule (a), the base's (written only by the pass that binds the library): each list's length at each point that pass reached
-    // (Advance), and each Type list a later point extends, as it stood at point 1 (its lists reused).
-    private readonly int[] activeAt = new int[4];
-    private readonly int[] namedAt = new int[4];
-    private readonly int[] typeListsAt = new int[4];
-    private readonly Dictionary<BindingSymbol, List<BoundConformance>> pointOneLists = new(ReferenceEqualityComparer.Instance);
-    private readonly Stack<List<BoundConformance>> pointOnePool = new();
 
     private Stack<BoundConformance>? identityPool;
     private Stack<BoundConformancePath>? pathPool;
@@ -102,10 +83,6 @@ internal sealed class ImplTable
     // The running pass's view (Begin): each store when the pass binds a module it holds, else none.
     private ImplTable? passOverlay;
     private ImplTable? passBase;
-
-    // Rule (a), the overlay's: the running pass's registrar step (Advance) and whether the pass binds the library module.
-    private AdmissionPoint step;
-    private bool holdsBase;
 
     // The base store (LibraryLayer.Impls).
     internal ImplTable()
@@ -117,23 +94,6 @@ internal sealed class ImplTable
     {
         this.library = library;
         this.none = new();
-    }
-
-    /// <summary>The registrar steps of a pass, in order (rule (a)): a base row registered by the library pass's step is read by another pass
-    /// from the same step on.</summary>
-    internal enum AdmissionPoint : byte
-    {
-        /// <summary>The pass's start: no base row is admitted.</summary>
-        PassStart,
-
-        /// <summary>The Self-clause registrar ran (RegisterConformances): direct and refinement paths, their identities, the opt-outs.</summary>
-        SelfClauses,
-
-        /// <summary>The conditional registrar ran (BindConditionalDeclarations): conditional paths and the ancestors they register.</summary>
-        ConditionalClauses,
-
-        /// <summary>PrepareAssociatedBindings ran: the paths' associated bindings.</summary>
-        AssociatedBindings,
     }
 
     /// <summary>How a built-in row holds and what its Contract's requirement runs on the Type (<see cref="Builtin"/>).</summary>
@@ -149,12 +109,12 @@ internal sealed class ImplTable
         /// <summary>The table states it, and the requirement runs the library group's function (SPEC 22.1's witness table).</summary>
         Library,
 
-        /// <summary>A Tuple's or safe `ref` layer's comparison (SPEC 13.4.1): it holds by its parts, and the requirement runs the built-in
-        /// target.</summary>
+        /// <summary>A Tuple's or safe reference layer's (`ref`, `uniq`) comparison (SPEC 13.4.1): it holds by its parts, and the requirement
+        /// runs the built-in target.</summary>
         Composed,
 
-        /// <summary>A <c>Wrapping&lt;T&gt;</c>'s arithmetic over a Type parameter or projection T (SPEC 13.3.3): it holds by its head, since
-        /// <c>T is PrimitiveInteger</c> is its formation (SPEC 3.1.1), proven where it is written; an instance runs its own row.</summary>
+        /// <summary>A <c>Wrapping&lt;T&gt;</c>'s arithmetic or comparison over a Type parameter or projection T (SPEC 3.1.1, 13.3.3): it holds
+        /// by its head, since <c>T is PrimitiveInteger</c> is its formation, proven where it is written; an instance runs its own row.</summary>
         Entailed,
 
         /// <summary>The table states it does not hold: a scalar's or Unit's Comparable (SPEC 13.4.1).</summary>
@@ -172,14 +132,14 @@ internal sealed class ImplTable
     internal long PathScans { get; private set; }
 
     /// <summary>Gets the paths registered in this pass, the overlay's then the base's, each in registration order.</summary>
-    internal LayerList<BoundConformancePath> Paths => new(this.Fresh().active, this.library!.Fresh().active, this.Admitted(this.library.activeAt));
+    internal LayerList<BoundConformancePath> Paths => new(this.Fresh().active, this.library!.Fresh().active);
 
     /// <summary>Gets the identities this pass named, the overlay's then the base's, each in the order first named; one without paths is
     /// not registered.</summary>
-    internal LayerList<BoundConformance> Identities => new(this.Fresh().named, this.library!.Fresh().named, this.Admitted(this.library.namedAt));
+    internal LayerList<BoundConformance> Identities => new(this.Fresh().named, this.library!.Fresh().named);
 
     /// <summary>Gets each Type's identities registered in this pass, the overlay's Types then the base's, in registration order.</summary>
-    internal LayerList<List<BoundConformance>> ByType => new(this.Fresh().typeLists, this.library!.Fresh().typeLists, this.Admitted(this.library.typeListsAt));
+    internal LayerList<List<BoundConformance>> ByType => new(this.Fresh().typeLists, this.library!.Fresh().typeLists);
 
     /// <summary>Gets the running pass's view (PLAN G949 S1-r2): the paths, identities and Type lists of the stores of the pass's modules
     /// (Begin), each the overlay's then the base's, in registration order; a store outside the pass lists nothing.</summary>
@@ -188,11 +148,11 @@ internal sealed class ImplTable
     // SPEC 13.3.3, 13.4.1, 4.6.1, 8.7.5, 22.1, 22.10.2 (R7-V2c): the built-in rows, a closed table over a Type and a Contract
     // declaration's identity (the keying invariant in the contract above): a conformance no declaration states, one row per Type and
     // Contract. Arithmetic: each numeric Type to each arithmetic Contract it supports (TyCtxt.HasBuiltinArithmetic), whose bound
-    // reference is `C<Self>` (no Left row); a `Wrapping<T>`'s six over a Type parameter or projection T, by its head (`T is
-    // PrimitiveInteger` is its formation, SPEC 3.1.1; T's own five are PrimitiveInteger's refinement parents, SPEC 8.7.4). Comparison: by the one composition rule
-    // (Binding.ComparisonKindOf), the operator table's Types and the composed Tuple and safe `ref` layer, Absent under Comparable where
-    // only Equatable runs. Library: the witness table (Binding.WitnessGroup). The rows are disjoint. A new built-in conformance adds a row
-    // here, never an arm at a reader.
+    // reference is `C<Self>` (no Left row). Comparison: by the one composition rule (Binding.ComparisonKindOf), the operator table's Types
+    // and the composed Tuple and safe reference layer, Absent under Comparable where only Equatable runs. A `Wrapping<T>` over a Type
+    // parameter or projection T has its six arithmetic and its two comparison rows by its head: `T is PrimitiveInteger` is its formation
+    // (SPEC 3.1.1); T's own are PrimitiveInteger's refinement parents and supplies (SPEC 8.7.4). Library: the witness table
+    // (Binding.WitnessGroup). The rows are disjoint. A new built-in conformance adds a row here, never an arm at a reader.
     internal static BuiltinRow Builtin(BoundType? self, BindingSymbol? contract)
     {
         if (self is null || contract is null || HirTables.Symbol(contract.Declaration)?.LibraryDeclaration is not { } id)
@@ -200,12 +160,16 @@ internal sealed class ImplTable
             return default;
         }
 
+        if (self is { Kind: BoundTypeKind.Constructed, Components: [{ IsProofDecided: true }], Symbol.LibraryDeclaration: KimiDeclarationId.Wrapping } &&
+            !KimiLibraryCatalog.IsLeftContract(id) &&
+            (KimiLibraryCatalog.IsArithmeticContract(id) || id is KimiDeclarationId.Equatable or KimiDeclarationId.Comparable))
+        {
+            return new(BuiltinKind.Entailed, id);
+        }
+
         if (KimiLibraryCatalog.IsArithmeticContract(id))
         {
-            return TyCtxt.HasBuiltinArithmetic(self, id) ? new(BuiltinKind.Target, id)
-                : KimiLibraryCatalog.IsLeftContract(id) ? default
-                : self is { Kind: BoundTypeKind.Constructed, Components: [{ IsProofDecided: true }], Symbol.LibraryDeclaration: KimiDeclarationId.Wrapping }
-                    ? new(BuiltinKind.Entailed, id) : default;
+            return TyCtxt.HasBuiltinArithmetic(self, id) ? new(BuiltinKind.Target, id) : default;
         }
 
         if (id is KimiDeclarationId.Equatable or KimiDeclarationId.Comparable)
@@ -228,7 +192,7 @@ internal sealed class ImplTable
     // SPEC 13.3.3 (DECISIONS R7-M74's keying: where SPEC fixes the reference's argument, a row column, not a second arm): the reference
     // argument a built-in row fixes for `self`: an arithmetic Contract's counterpart, Self (`C<Self>`), except Negatable's (no argument)
     // and the Left Contracts' (no row); else none. Read by Binding.BuiltinConformance, which judges it before the row is read (until
-    // O-639 (e) A4), and Binding.BuiltinReference, the row's head reference SelectedBindings matches in the view's classes.
+    // PLAN G3325 (c)), and Binding.BuiltinReference, the row's head reference SelectedBindings matches in the view's classes.
     internal static BoundType? FixedArgument(KimiDeclarationId contract, BoundType self)
         => KimiLibraryCatalog.IsArithmeticContract(contract) && !KimiLibraryCatalog.IsLeftContract(contract) && contract != KimiDeclarationId.Negatable ? self : null;
 
@@ -252,61 +216,24 @@ internal sealed class ImplTable
             }
         }
 
-        // Rule (a): only the pass that binds the library begins the base (its stamps and its points); another pass reads it by its step.
-        this.holdsBase = ReferenceEquals(this.passBase, this.library);
-        this.step = AdmissionPoint.PassStart;
-        if (this.holdsBase)
+        if (ReferenceEquals(this.passBase, this.library))
         {
-            this.library!.EnsureWritable(nameof(this.Begin)); // Its Begin would clear the base's admission points (ruling 203 (3b)).
+            this.library!.EnsureWritable(nameof(this.Begin)); // Only the pass that binds the library begins the base.
             this.library.Pass = pass;
-            this.library.ClearPoints();
         }
     }
-
-    /// <summary>Records that the running pass's registrar step reached a point (rule (a)): from here a pass that does not bind the library
-    /// reads the base rows of that point; the pass that binds it records the base lists' lengths at the point.</summary>
-    /// <param name="point">The point reached.</param>
-    internal void Advance(AdmissionPoint point)
-    {
-        this.step = point;
-        if (this.holdsBase)
-        {
-            var store = this.library!.Fresh();
-            (store.activeAt[(int)point], store.namedAt[(int)point], store.typeListsAt[(int)point]) = (store.active.Count, store.named.Count, store.typeLists.Count);
-        }
-    }
-
-    /// <summary>Gets whether the running pass's registrar step reached a point (point 1: the pass's conformance declarations registered).</summary>
-    /// <param name="point">The point.</param>
-    /// <returns>Whether the step reached it.</returns>
-    internal bool Reached(AdmissionPoint point) => this.step >= point;
-
-    /// <summary>Gets whether the running pass reads a Type's rows of a point as registered (rule (a)): a program Type's always, a library
-    /// Type's in the pass that binds the library and in another pass from that point on (the ObjectPayload opt-out: point 1).</summary>
-    /// <param name="type">The Type declaration.</param>
-    /// <param name="point">The point of the rows.</param>
-    /// <returns>Whether they are admitted.</returns>
-    internal bool Admits(BindingSymbol type, AdmissionPoint point) => this.holdsBase || !ReferenceEquals(this.StoreOf(type), this.library) || this.step >= point;
 
     /// <summary>Gets a Type's identities registered in this pass, each with a path as the pass reads it (PathsOf), or null for a Type never
     /// registered.</summary>
     /// <param name="type">The conforming Type declaration.</param>
     /// <returns>The list, possibly empty.</returns>
-    internal List<BoundConformance>? OfType(BindingSymbol type)
-    {
-        var store = this.StoreOf(type);
-        var list = store.Fresh().byType.GetValueOrDefault(type);
-        return list is null || this.Admits(type, AdmissionPoint.ConditionalClauses) ? list
-            : this.step == AdmissionPoint.PassStart ? store.noIdentities : store.pointOneLists.GetValueOrDefault(type, list);
-    }
+    internal List<BoundConformance>? OfType(BindingSymbol type) => this.StoreOf(type).Fresh().byType.GetValueOrDefault(type);
 
     /// <summary>Gets an identity's paths as the running pass reads them: its paths while it is current, none while it is stale. Binding reads an
     /// identity's paths only here (the public Paths is for readers after the Bind).</summary>
     /// <param name="identity">An identity this table handed out.</param>
     /// <returns>The paths, in registration order; the list is the table's own, never written by a reader.</returns>
-    internal List<BoundConformancePath> PathsOf(BoundConformance identity)
-        => !identity.Current || !this.Admits(identity.Type, identity.Point) ? this.noPaths
-            : this.Admits(identity.Type, identity.LastPoint) ? identity.PathStorage : identity.PointOnePaths!;
+    internal List<BoundConformancePath> PathsOf(BoundConformance identity) => identity.Current ? identity.PathStorage : this.noPaths;
 
     /// <summary>Gets the identity of a Type and Contract registered in this pass, as the pass reads it (PathsOf), or null.</summary>
     /// <param name="type">The conforming Type declaration.</param>
@@ -315,7 +242,7 @@ internal sealed class ImplTable
     internal BoundConformance? Find(BindingSymbol type, BindingSymbol contract)
     {
         var store = this.StoreOf(type);
-        return store.identities.GetValueOrDefault((type, contract)) is { } identity && this.Read(store, identity) is { } read && this.PathsOf(read).Count != 0 ? read : null;
+        return store.identities.GetValueOrDefault((type, contract)) is { } identity && store.Read(identity) is { } read && this.PathsOf(read).Count != 0 ? read : null;
     }
 
     /// <summary>Gets a path named in a registration: an ancestor path of the same declaration and root.</summary>
@@ -327,8 +254,8 @@ internal sealed class ImplTable
     internal BoundConformancePath Path(BindingSymbol type, BindingSymbol contract, IsKoto declaration, BindingSymbol root)
     {
         var store = this.StoreOf(type);
-        return this.NamedPath(store.identities.GetValueOrDefault((type, contract)), declaration, root) is { } path && this.Read(store, path) is { } read ? read
-            : throw new InvalidOperationException($"A registration named the path of `{type.Name}` to `{contract.Name}` before its registrar step (InternalInvariant; PLAN G949 S1-r1b rule (a)).");
+        return this.NamedPath(store.identities.GetValueOrDefault((type, contract)), declaration, root) is { } path && store.Read(path) is { } read ? read
+            : throw new InvalidOperationException($"A registration named the path of `{type.Name}` to `{contract.Name}` before it was registered (InternalInvariant).");
     }
 
     /// <summary>Gets a path registered in this pass (Active), as the pass reads it, or null.</summary>
@@ -340,7 +267,7 @@ internal sealed class ImplTable
     internal BoundConformancePath? TryPath(BindingSymbol type, BindingSymbol contract, IsKoto declaration, BindingSymbol root)
     {
         var store = this.StoreOf(type);
-        return this.NamedPath(store.identities.GetValueOrDefault((type, contract)), declaration, root) is { } path && this.Read(store, path) is { Active: true } read ? read : null;
+        return this.NamedPath(store.identities.GetValueOrDefault((type, contract)), declaration, root) is { } path && store.Read(path) is { Active: true } read ? read : null;
     }
 
     /// <summary>Registers a path in this pass, in its Type's store: on its first registration it joins Paths and its identity's paths.</summary>
@@ -360,9 +287,7 @@ internal sealed class ImplTable
         if (!result.Active)
         {
             var identity = result.Identity;
-            var point = this.step + 1; // The registrar step that ends at the next point (rule (a)).
             result.Active = true;
-            result.Point = point;
             result.InheritedFrom = null;
             result.AdditionalInheritedSources?.Clear();
             result.InheritedBase = null;
@@ -387,15 +312,10 @@ internal sealed class ImplTable
                     store.typeLists.Add(list);
                 }
 
-                if (point > AdmissionPoint.SelfClauses && !ReferenceEquals(store, this))
-                {
-                    store.KeepPointOne(type, list);
-                }
-
                 list.Add(identity);
             }
 
-            identity.AddPath(result, point);
+            identity.PathStorage.Add(result);
         }
 
         return result;
@@ -527,39 +447,11 @@ internal sealed class ImplTable
         return this;
     }
 
-    // A row of `store` as the running pass reads it: the pass that holds the store resets a stale row at its first access in the pass
-    // (Touch); a pass that does not bind the library reads a base row as the library pass left it, from its point on (rule (a)).
-    private BoundConformance? Read(ImplTable store, BoundConformance identity)
-        => ReferenceEquals(store, this) || this.holdsBase ? store.Touch(identity) : this.step >= identity.Point && identity.Current ? identity : null;
+    // A row of this store as the running pass reads it: a frozen store's as the library pass left it, a row it left stale unread; any other
+    // reset at its first access in the pass (Touch).
+    private BoundConformance? Read(BoundConformance identity) => this.Pass != Binding.Frozen ? this.Touch(identity) : identity.Current ? identity : null;
 
-    private BoundConformancePath? Read(ImplTable store, BoundConformancePath path)
-        => ReferenceEquals(store, this) || this.holdsBase ? store.Touch(path) : this.step >= path.Point && path.Current ? path : null;
-
-    // The base keeps a Type's list as it stood at point 1 when a later point's registration extends it (rule (a): OfType at point 1).
-    private void KeepPointOne(BindingSymbol type, List<BoundConformance> list)
-    {
-        if (!this.pointOneLists.ContainsKey(type))
-        {
-            var kept = this.pointOnePool.Count != 0 ? this.pointOnePool.Pop() : new();
-            kept.AddRange(list);
-            this.pointOneLists.Add(type, kept);
-        }
-    }
-
-    // The base's points begin again with the pass that binds the library.
-    private void ClearPoints()
-    {
-        foreach (var list in this.pointOneLists.Values)
-        {
-            list.Clear();
-            this.pointOnePool.Push(list);
-        }
-
-        this.pointOneLists.Clear();
-    }
-
-    // The base part of a composed list the running pass reads: all of it in the pass that binds the library, else its prefix at the step.
-    private int Admitted(int[] at) => this.holdsBase ? int.MaxValue : at[(int)this.step];
+    private BoundConformancePath? Read(BoundConformancePath path) => this.Pass != Binding.Frozen ? this.Touch(path) : path.Current ? path : null;
 
     private BoundConformance Touch(BoundConformance identity)
     {

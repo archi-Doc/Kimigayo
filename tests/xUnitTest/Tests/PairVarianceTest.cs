@@ -124,9 +124,34 @@ public sealed class PairVarianceTest
 
     private const string VShortenA = "func f(h: objref/(Base during static)) -> objref/(Base during w) => h";
 
+    // An associated Type whose domain relates its arguments, S0 that binds it, and an open struct that names it by its Type parameter.
+    private const string VDomain = "contract KV\n    associate View(q, r)\n        origin q outlives r\ncontract KW: KV\n    associate KV.View(q, r) is i32\nstruct S0\n    Self is Copy\n    Self is KW\n    associate KV.View(q, r) is i32\n    public init() => ()\nopen struct Base<X> {a}\n    X is KW\n    public let t: Option<ref/i32 during a>\n    public init(t: Option<ref/i32 during a>) => self.t = t\n";
+
+    private const string VShortenX = "func f<X>(h: objref/(Base<X> during static)) -> objref/(Base<X> during w)\n    X is KW\n    return h";
+
+    // `pr` holds both views, so an invariant Origin gives o's what q's takes: n's Loan.
+    private const string VMeet = "func see(b: objref/Base<S0>) => ()\nfunc gone(b: obj/Base<S0>) => ()\nfunc run()\n    var n = 1\n    let o = Base<S0>.init(.None)@obj\n    let q = Base<S0>.init(.Some(n@ref))@obj\n    var pr = (o@objref, 1)\n    pr.0 = q@objref\n    gone(q@move)\n";
+
+    // A use in a virtual's body supplies the ancestor Contract's premise `T is C<ref/i32 during a>` to the original's scope; `pr` as VMeet's.
+    private const string VSupply = "contract C<E>\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\ncontract B<E>: C<E>\n    associate Other\n    func ot(self: ref/Self) -> Self.Other\nstruct W {s}\n    Self is B<ref/i32 during s>\n    public let p: Option<ref/i32 during s>\n    public init() => self.p = .None\n    public func mk(self: ref/Self) -> i32 => 0\n    public func ot(self: ref/Self) -> i32 => 0\nopen struct Base<T> {a}\n    T is B<ref/i32 during a>\n    public let t: Option<T>\n    public let q: Option<ref/i32 during a>\n    public init(q: Option<ref/i32 during a>)\n        self.t = .None\n        self.q = q\n    public virtual func see(self: objref/Self) -> i32\n        let x: Option<T.Other> = .None\n        return 0\nfunc look(b: objref/(Base<W during k> during k)) => ()\nfunc gone(b: obj/(Base<W during k> during k)) => ()\nfunc make(q: Option<ref/i32 during k>) -> obj/(Base<W during k> during k) => $abort(\"make\")\nfunc run()\n    var n = 1\n    let o = make(.None)\n    let q = make(.Some(n@ref))\n    var pr = (o@objref, 1)\n    pr.0 = q@objref\n    gone(q@move)\n    n = 2\n    look(o@objref)";
+
     private const string VContractC = "contract C<E>\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct W {s}\n    Self is C<ref/i32 during s>\n    public let p: Option<ref/i32 during s>\n    public init() => self.p = .None\n    public func mk(self: ref/Self) -> i32 => 0\n";
 
     private const string VShortenW = "func f(h: objref/Base<W during static>) -> objref/Base<W during w> => h";
+
+    // A projection of T whose Origins are T's own (VShortenW's W, whose Next stands between the two parts), or its argument's (View).
+    private const string VNext = "contract K\n    associate Next\nstruct W {s}\n    Self is K\n    associate K.Next is ";
+
+    private const string VNextEnd = "\n    public let p: Option<ref/i32 during s>\n    public init() => self.p = .None\n";
+
+    private const string VContractV = "contract V\n    associate View(q)\nstruct Fam\n    Self is V\n    associate V.View(q) is ref/i32 during q\nopen struct Base<T> {a}\n    public let t: Option<T>\n    public let q: Option<ref/i32 during a>\n    public init()\n        self.t = .None\n        self.q = .None\n";
+
+    private const string VKeepE = "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is K\n";
+
+    private const string VShortenV = "func f(h: objref/(Base<Fam> during static)) -> objref/(Base<Fam> during w) => h";
+
+    // Q stands contravariantly in its Origin, as S's T does (VSignatureT).
+    private const string VContractQ = "contract C<E>\n    associate Item\nstruct Q {s}\n    Self is C<ref/i32 during s>\n    associate C<ref/i32 during s>.Item is i32\n    public let f: Option<(ref/i32 during s) -> i32>\n    public init() => self.f = .None\n";
 
     private const string VSignatureT = "open struct S<T>\n    public let f: Option<(T) -> i32>\n    public init() => self.f = .None\n";
 
@@ -151,6 +176,38 @@ public sealed class PairVarianceTest
     private const string VOverrideTU = "struct D: Base<ref/i32 during static, ref/i32 during static>\n    public let n: i32\n    public init() => self.n = 1\n    override func keep(self: objref/Self, e: ref/i32 during static) -> Option<ref/i32 during static> => .Some(e)\n";
 
     private const string VTwo = "    public let t: Option<T>\n    public let u: Option<U>\n    public init()\n        self.t = .None\n        self.u = .None\n    public virtual func keep(self: objref/Self, e: T) -> Option<ref/i32 during static> => .None\n    public virtual func give(self: objref/Self) -> Option<U> => .None\n";
+
+    // A virtual whose Constraints follow, over T and b, and the ends of a view of it.
+    private const string VNamed = "contract C<A, B>\ncontract M1\ncontract Mk\ncontract V\n    associate View(a)\nstruct W {s}\n    public let p: Option<ref/i32 during s>\nopen struct Base<T> {b}\n    public let t: Option<T>\n    public let q: Option<ref/i32 during b>\n    public init()\n        self.t = .None\n        self.q = .None\n";
+
+    private const string VKeepX = "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n";
+
+    private const string VBoth = "objref/(Base<ref/i32 during static> during static)";
+
+    private const string VTypeW = "objref/(Base<ref/i32 during w> during static)";
+
+    private const string VOriginW = "objref/(Base<ref/i32 during static> during w)";
+
+    private const string VBothSet = "objref/(Base<W during static> during static)";
+
+    private const string VSetW = "objref/(Base<W during w> during static)";
+
+    // The same over a Function Type: Call is per call in its input, Fixed is not, and Short is Call with a shorter free Origin.
+    private const string VHas = "contract Has<G>\ncontract Mk\ncontract K\n    associate Next\nstruct Cell<F>\n    public let f: F\n";
+
+    private const string VStoredG = "open struct Base<T, V>\n    public let g: Option<T>\n    public init() => self.g = .None\n";
+
+    private const string VKeepV = "    public virtual func keep(self: objref/Self) -> i32\n";
+
+    private const string Call = "(ref/i32) -> ref/i32 during static";
+
+    private const string Fixed = "(ref/i32 during static) -> ref/i32 during static";
+
+    private const string Short = "(ref/i32) -> ref/i32 during w";
+
+    // The same beside a free Origin, W's, in an open struct that has an `==`.
+    private const string VJoined = VHas + "struct W {s}\n    public let p: Option<ref/i32 during s>\nstruct Pr<A, B>\n    public let a: A\n    public let b: B\n" +
+        "open struct Base<T, V>\n    Self is Equatable\n    public let g: Option<T>\n    public init() => self.g = .None\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    public func size(self: objref/Self) -> i32 => 5\n" + VKeepV + "        V is Has<T>\n        return 0\n";
 
     private const string VObject = "    let o = (D.init())@obj\n";
 
@@ -369,7 +426,6 @@ public sealed class PairVarianceTest
     [InlineData("field", FamilyS + HeadH + "    public let x: P.(K).X(a)\n" + ShortenH, true)]
     [InlineData("fn", FamilyS + HeadH + "    public let x: (P.(K).X(a)) -> i32\n" + ShortenH, true)]
     [InlineData("unstored", FamilyS + "struct Mk<T>\n    public let n: i32\n" + HeadH + "    public let x: Mk<P.(K).X(a)>\n" + ShortenH, true)]
-    [InlineData("closure", FamilyS + HeadH + "    public let c = func [] (x: P.(K).X(a)) -> i32 => 0\n" + ShortenH, true)]
     [InlineData("payload", FamilyS + "enum H<P> {a}\n    P is K\n    One(ref/i32 during a)\n    Two(P.(K).X(a))\n" + ShortenH, true)]
     [InlineData("base", FamilyS + "open struct B<P> {b}\n    P is K\n    public let v: ref/i32 during b\n    public let x: Option<P.(K).X(b)>\nstruct H<P> {a}: B<P> during a\n    P is K\n" + ShortenH, true)]
     [InlineData("nested", FamilyS + "struct H<P> {a}\n    P is K\n    public let i: In<P> during a\nstruct In<P> {b}\n    P is K\n    public let v: ref/i32 during b\n    public let x: Option<P.(K).X(b)>\n" + ShortenH, true)]
@@ -380,7 +436,7 @@ public sealed class PairVarianceTest
     [InlineData("two names", FamilyS + "contract K9\n    associate Y(step)\nstruct H<P> {a}\n    P is K and K9\n    P.(K).X(a) is P.(K9).Y(a)\n    public let v: ref/i32 during a\n    public let x: Option<P.(K9).Y(a)>\nfunc k<Q>(h: H<Q> during p) -> H<Q> during q\n    Q is K and K9\n    Q.(K).X(p) is Q.(K9).Y(p)\n    Q.(K).X(q) is Q.(K9).Y(q)\n    origin p outlives q\n    return h@move", true)]
     [InlineData("fixed, contravariant", FixedS + "struct H<P> {a}\n    P is KS\n    public let v: ref/i32 during a\n    public let x: Option<P.(KS).View(a)>\n" + ShortenH, true)]
     [InlineData("fixed, declared last", "contract KS\n    associate View(a) is Snk during a\nstruct S\n    Self is KS\nstruct H<P> {a}\n    P is KS\n    public let v: ref/i32 during a\n    public let x: Option<P.(KS).View(a)>\n" + Snk + ShortenH, true)]
-    [InlineData("fixed, a closure", FixedV + "struct H<P> {a}\n    P is KV\n    public let v: ref/i32 during a\n    public let c = func [] (x: P.(KV).View(a)) -> i32 => 0\n" + ShortenH, true)]
+    [InlineData("fixed, a function", FixedV + "struct H<P> {a}\n    P is KV\n    public let v: ref/i32 during a\n    public let c: (P.(KV).View(a)) -> i32\n" + ShortenH, true)]
     [InlineData("child, contravariant", FamilyK + Snk + "contract K1: K\n    associate K.X(b) is Snk during b\nstruct S\n    Self is K1\nstruct H<P> {a}\n    P is K1\n    public let v: ref/i32 during a\n    public let x: Option<P.(K).X(a)>\n" + ShortenH, true)]
     [InlineData("covariant instance", FamilyK + "struct S\n    Self is K\n    associate X(step) is ref/i32 during step\n" + HeadH + "    public let x: Option<P.(K).X(a)>\n" + ShortenH, true)]
     [InlineData("a Contract's argument", "contract K1<E>\n    associate X\nstruct S {z}\n    Self is K1<ref/i32 during z>\n    associate X is (ref/i32 during z) -> i32\n    public let r: ref/i32 during z\nstruct H<P> {a}\n    P is K1<ref/i32 during a>\n    public let v: ref/i32 during a\n    public let x: Option<P.(K1<ref/i32 during a>).X>\nfunc k(h: H<S during p> during p) -> H<S during q> during q\n    origin p outlives q\n    return h@move", true)]
@@ -393,7 +449,7 @@ public sealed class PairVarianceTest
     [InlineData("fixed, alone", FixedV + "struct H<P> {a}\n    P is KV\n    public let x: Option<P.(KV).View(a)>\n" + ShortenH, false)]
     [InlineData("fixed, contravariant, alone", FixedS + "struct H<P> {a}\n    P is KS\n    public let x: Option<P.(KS).View(a)>\n" + LengthenH, false)]
     [InlineData("fixed, nested", FixedV + "struct H<P> {a}\n    P is KV\n    public let i: In<P> during a\nstruct In<P> {b}\n    P is KV\n    public let x: Option<P.(KV).View(b)>\n" + ShortenH, false)]
-    [InlineData("fixed, a closure", FixedV + "struct H<P> {a}\n    P is KV\n    public let d: (ref/i32 during a) -> i32\n    public let c = func [] (x: P.(KV).View(a)) -> i32 => 0\n" + LengthenH, false)]
+    [InlineData("fixed, a function", FixedV + "struct H<P> {a}\n    P is KV\n    public let d: (ref/i32 during a) -> i32\n    public let c: (P.(KV).View(a)) -> i32\n" + LengthenH, false)]
     [InlineData("child", ChildV + "struct H<P> {a}\n    P is K1\n    public let x: Option<P.(K).X(a)>\n" + ShortenH, false)]
     [InlineData("no Origin", "struct Cur\n    Self is Iterator\n    associate Iterator.Item is i32\n    public func next(self: uniq/Self) -> Option<i32> => .None\nstruct H<P> {a}\n    P is Iterator\n    P is Owned\n    public let v: ref/i32 during a\n    public let x: Option<P.(LendingIterator).LentItem(a)>\nfunc k(h: H<Cur> during p) -> H<Cur> during q\n    origin p outlives q\n    return h@move", false)]
     [InlineData("identity", FamilyK + "struct S\n    Self is K\n    associate X(step) is ref/i32 during step\nstruct H<P> {a}\n    P is K\n    P.(K).X(a) is ref/i32 during a\n    public let v: ref/i32 during a\n    public let x: Option<P.(K).X(a)>\n" + ShortenH, false)]
@@ -407,7 +463,8 @@ public sealed class PairVarianceTest
     }
 
     // SPEC 15.3.5 (O-576 (a)), pairUniqLeak: in P's uniq case `write` stores `w` through `held`'s `uniq` layer into the caller's Rh, so
-    // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and its loan conflicts.
+    // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and the relation that fails passes no
+    // Loan (SPEC 15.6.5; DECISIONS Q34).
     [Fact]
     public void AnAppliedPairLayerAdmittingUniqKeepsItsTargetInvariant()
     {
@@ -417,7 +474,7 @@ public sealed class PairVarianceTest
             "func caller(keep: ref/i32) -> i32\n    var c = Rh<ref/i32 during keep>.init(keep)\n    leak(P<uniq/i32 during keep>.init(c@uniq), keep)\n    return c.r@follow\n" +
             "public func main() => ()\n";
         Assert.Equal(
-            ["ComparisonLoanConflict_Kd let gone = 2", "UnsatisfiedOriginRelation_Kd gone@ref"],
+            ["UnsatisfiedOriginRelation_Kd gone@ref"],
             DiagnosticCorpus.Check(source).Diagnostics.Select(static x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}").Order(StringComparer.Ordinal));
     }
 
@@ -459,8 +516,7 @@ public sealed class PairVarianceTest
     [InlineData(PremiseN + "func widen(s: N{e}, q: ref/i32) -> N{w}\n    origin e.o outlives q\n    origin w.r == e.r\n    origin w.o == q\n    return s@move", "")] // nest-v
     [InlineData(PremiseP + "    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // pair-i
     [InlineData(PremiseP + "    origin w.r == e.r\n    origin w.o == static\n    return s@move", "")] // pair-v
-    [InlineData("struct HookP {r, o}\n    let call = func [] (x: ref/(ref/i32 during r) during o) -> i32 => 0\nfunc widen(s: HookP{e}) -> HookP{w}\n    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // hookp-i
-    [InlineData("struct Hook {input}\n    let call = func [] (y: ref/i32 during input) -> i32 => 0\nfunc widen(s: Hook{e}) -> Hook{w}\n    origin w.input == static\n    return s@move", "")] // hook-v
+    [InlineData("struct HookP {r, o}\n    let call: (ref/(ref/i32 during r) during o) -> i32\nfunc widen(s: HookP{e}) -> HookP{w}\n    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // hookp-i
     [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc widen(s: Callback{e}) -> Callback{w}\n    origin w.input == static\n    return s@move", "")] // cb-v
     [InlineData(PremiseD + PremiseE + PremiseEFit + "    origin w.a == e.a\n    origin w.b == static\n    return s@move", "UnprovenOriginRelation_Kd 12:12")] // dcl-i
     [InlineData(PremiseD + PremiseE + PremiseEFit + "    origin w.a == static\n    origin w.b == e.b\n    return s@move", "")] // dcl-v
@@ -493,11 +549,19 @@ public sealed class PairVarianceTest
     [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] (y: ref/(ref/i32 during x)) -> i32 => 0\n    var k = outer(p)\n    k = outer(p)\n    return 0", "")] // clo-v
     [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(s, q)\n    return 0", "")] // clo-meet-v
     [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(p, s)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // clo-meet-i
-    [InlineData("struct HookP {r, o}\n    public let call = func [] (x: ref/(ref/i32 during r) during o) -> i32 => 0\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginRelation_Kd 5:13 | UnprovenOriginRelation_Kd 6:9")] // held-i
-    [InlineData("struct HookP {r, o}\n    public let call = func [] (x: ref/(ref/i32 during r) during o) -> i32 => 0\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // held-v
-    [InlineData("struct HG<T> {r}\n    public let call = func [] (x: ref/(ref/T during r)) -> i32 => 0\nfunc pick(p: ref/i32, q: ref/i32, s: ref/(HG<ref/i32 during p>{e}), t: ref/(HG<ref/i32 during q>{f})) -> i32\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginRelation_Kd 5:13 | UnprovenOriginRelation_Kd 6:9")] // heldg-i
-    [InlineData("struct HG<T> {r}\n    public let call = func [] (x: ref/(ref/T during r)) -> i32 => 0\nfunc pick(p: ref/i32, q: ref/i32, s: ref/(HG<ref/i32 during p>{e}), t: ref/(HG<ref/i32 during q>{f})) -> i32\n    origin e.r == f.r\n    origin p == q\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // heldg-v
-    [InlineData("struct PH<s/T> {r, o}\n    s is owner or ref\n    public let call = func [] (x: ref/(s/T during r) during o) -> i32 => 0\nfunc pick(s: ref/(PH<i32>{e}), t: ref/(PH<i32>{f})) -> i32\n    origin e.o == f.o\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginRelation_Kd 6:13 | UnprovenOriginRelation_Kd 7:9")] // pairh-i
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during x)) -> i32 => 0\n    var k = outer(p)\n    k = outer(p)\n    return 0", "")] // clo2-v
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during x)) -> i32 => 0\n    var k = outer(p)\n    k = outer(q)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // clo2-i
+    [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(s, q)\n    return 0", "")] // clo2m-v
+    [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(p, s)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // clo2m-i
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] (y: ref/i32 during x) -> Option<ref/i32 during x> => .None\n    var k = outer(p)\n    k = outer(q)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // m-clomix-i
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] () -> Option<ref/i32 during x> => .None\n    var k = outer(p)\n    k = outer(q)\n    return 0", "")] // m-clocov-v
+    [InlineData("func use<s/T>(c: bool, p: ref/i32, q: ref/i32, t: s/T) -> i32\n    s is ref or uniq\n    let outer = func (x: ref/i32) => func [] () -> Option<s/(ref/i32 during x) during x> => .None\n    let k = if c => outer(p) else => outer(p)\n    return 0", "")] // nb-v
+    [InlineData("func use<s/T>(c: bool, p: ref/i32, q: ref/i32, t: s/T) -> i32\n    s is ref or uniq\n    let outer = func (x: ref/i32) => func [] () -> Option<s/(ref/i32 during x) during x> => .None\n    let k = if c => outer(p) else => outer(q)\n    return 0", "UnprovenOriginRelation_Kd 4:13 | UnprovenOriginRelation_Kd 4:13")] // nb-i
+    [InlineData("func use<s/T>(c: bool, p: ref/i32, q: ref/i32, t: s/T) -> i32\n    s is ref\n    let outer = func (x: ref/i32) => func [] () -> Option<s/(ref/i32 during x) during x> => .None\n    let k = if c => outer(p) else => outer(q)\n    return 0", "")] // nb-cov-v
+    [InlineData("struct HookP {r, o}\n    public let call: (ref/(ref/i32 during r) during o) -> i32\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginContract_Kd 6:9")] // held-i
+    [InlineData("struct HookP {r, o}\n    public let call: (ref/(ref/i32 during r) during o) -> i32\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // held-v
+    [InlineData("struct HG<T> {r}\n    public let call: (ref/(ref/T during r)) -> i32\nfunc pick(p: ref/i32, q: ref/i32, s: ref/(HG<ref/i32 during p>{e}), t: ref/(HG<ref/i32 during q>{f})) -> i32\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginContract_Kd 6:9")] // heldg-i
+    [InlineData("struct HG<T> {r}\n    public let call: (ref/(ref/T during r)) -> i32\nfunc pick(p: ref/i32, q: ref/i32, s: ref/(HG<ref/i32 during p>{e}), t: ref/(HG<ref/i32 during q>{f})) -> i32\n    origin e.r == f.r\n    origin p == q\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // heldg-v
     [InlineData("struct L3 {r, q, o}\n    let call: (ref/(ref/(ref/i32 during r) during q) during o) -> i32\nfunc widen(s: L3{e}) -> L3{w}\n    origin w.r == static\n    origin w.q == e.q\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // chain-r-i
     [InlineData("struct L3 {r, q, o}\n    let call: (ref/(ref/(ref/i32 during r) during q) during o) -> i32\nfunc widen(s: L3{e}) -> L3{w}\n    origin w.r == e.r\n    origin w.q == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // chain-q-i
     [InlineData("struct L3 {r, q, o}\n    let call: (ref/(ref/(ref/i32 during r) during q) during o) -> i32\nfunc widen(s: L3{e}) -> L3{w}\n    origin w.r == e.r\n    origin w.q == e.q\n    origin w.o == static\n    return s@move", "")] // chain-o-v
@@ -512,10 +576,13 @@ public sealed class PairVarianceTest
     // SPEC 15.3.5, Virtual slots (the owner's O-839 (A); PLAN G2278): a struct's variance counts each virtual slot it declares as a stored
     // Function Type of the original's signature without its receiver (sink, slot, self: a non-receiver objref/Self; receiver, per-call,
     // give stay covariant), with the premises its body is given: its result's well-formedness (result), its clauses (clause, an equality
-    // both ways), its Constraints, 15.2.3's `x outlives the meet of OwnedOrigins(P)` with a Type at either end (constraint; `static` and
-    // an argument with no Origin give none) and `P is Owned`, through a refinement too, its own and its Block's, never the struct's (struct
-    // constraint). A virtual in a conditional Block counts (block); an inherited slot counts through the base, once or twice (inherited);
-    // an override adds no occurrence (override). A virtual slot is no storage for Phantom status (Phantom Origins' last sentence): a Phantom
+    // both ways), and what its Constraints name (constraint, identity; PLAN G3447): one that names an Origin which a call chooses fixes each Type
+    // parameter and Origin in it, below a projection and in its arguments too, in both directions (contravariant), one that names none fixes none
+    // (static, longer, no Origin, its own, owned), and so its Block's (block condition); the struct's own never counts (struct constraint). What
+    // the second kind keeps: AVirtualsConstraintKeepsPerCallOrigins. A virtual in a conditional Block counts (block); an inherited slot counts through the base, once or twice (inherited);
+    // an override adds no occurrence (override). The domain of an associated Type that its signature applies is a relation of it as a clause is
+    // (domain; 8.5.4, Q-1606), whatever the application resolves to at an instance (domain, met). A premise that a use in its body supplies to
+    // its scope is no Constraint of it (body's use; Q-1606). A virtual slot is no storage for Phantom status (Phantom Origins' last sentence): a Phantom
     // Origin slot or an unstored T keeps its invariance (phantom, unstored: no gain), while a slot a stored signature reaches takes the
     // virtual's occurrences (signature), as a slot stored in a pair's borrow case alone does at an owner instance (pair). A nested Type
     // invariant in T makes T invariant (marker); an input Function Type reverses twice (function input). A virtual whose declaration failed
@@ -531,16 +598,33 @@ public sealed class PairVarianceTest
     [InlineData("clause", VStoredA + "    public virtual func pick(self: objref/Self, e: ref/i32 during b) -> Option<ref/i32 during b>\n        origin a outlives b\n        return .None\n" + VShortenA, "")]
     [InlineData("clause, shorter", VStoredA + "    public virtual func pick(self: objref/Self, e: ref/i32 during b) -> i32\n        origin b outlives a\n        return 0\n" + VShortenA, "UnprovenOriginRelation_Kd 7:69")]
     [InlineData("equality", VStoredA + "    public virtual func pick(self: objref/Self, e: ref/i32 during b) -> i32\n        origin b == a\n        return 0\n" + VShortenA, "UnprovenOriginRelation_Kd 7:69")]
+    [InlineData("domain", VDomain + "    public virtual func pick(self: objref/Self, x: ref/i32 during b, e: Option<X.(KV).View(a, b)>) -> i32 => 0\n" + VShortenX, "")]
+    [InlineData("domain, shorter", VDomain + "    public virtual func pick(self: objref/Self, x: ref/i32 during b, e: Option<X.(KV).View(b, a)>) -> i32 => 0\n" + VShortenX, "UnprovenOriginRelation_Kd 18:12")]
+    [InlineData("domain, result", VDomain + "    public virtual func pick(self: objref/Self, x: ref/i32 during b) -> Option<X.(KV).View(b, a)> => .None\n" + VShortenX, "UnprovenOriginRelation_Kd 18:12")]
+    [InlineData("domain, met", VDomain + "    public virtual func pick(self: objref/Self, x: ref/i32 during b, e: Option<X.(KV).View(b, a)>) -> i32 => 0\n" + VMeet + "    n = 2\n    see(o@objref)", "ComparisonLoanConflict_Kd 25:5")]
+    [InlineData("domain, met before", VDomain + "    public virtual func pick(self: objref/Self, x: ref/i32 during b, e: Option<X.(KV).View(b, a)>) -> i32 => 0\n" + VMeet + "    see(o@objref)\n    gone(o@move)\n    n = 2", "")]
+    [InlineData("domain, met by none", VDomain + "    public virtual func pick(self: objref/Self, x: ref/i32 during b, e: Option<i32>) -> i32 => 0\n" + VMeet + "    n = 2\n    see(o@objref)", "")]
+    [InlineData("body's use", VSupply, "")]
     [InlineData("result", VStoredA + "    public virtual func pick(self: objref/Self, e: ref/i32 during b) -> Option<ref/(ref/i32 during a) during b> => .None\n" + VShortenA, "")]
     [InlineData("result, shorter", VStoredA + "    public virtual func pick(self: objref/Self, e: ref/i32 during b) -> Option<ref/(ref/i32 during b) during a> => .None\n" + VShortenA, "UnprovenOriginRelation_Kd 5:69")]
     [InlineData("constraint", VContractC + VStoredT + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is C<ref/i32 during e>\n        return 0\n" + VShortenW, "UnprovenOriginRelation_Kd 15:71")]
     [InlineData("constraint, static", VContractC + VStoredT + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is C<ref/i32 during static>\n        return 0\n" + VShortenW, "")]
-    [InlineData("constraint, longer", VContractC + VStoredTU + "    public virtual func see(self: objref/Self) -> i32\n        T is C<U>\n        return 0\n" + VLengthenTU, "UnprovenOriginRelation_Kd 18:100")]
+    [InlineData("constraint, longer", VContractC + VStoredTU + "    public virtual func see(self: objref/Self) -> i32\n        T is C<U>\n        return 0\n" + VLengthenTU, "")]
     [InlineData("constraint, no Origin", VContractC + VStoredTU + "    public virtual func see(self: objref/Self) -> i32\n        T is C<i32>\n        return 0\n" + VLengthenTU, "")]
+    [InlineData("constraint, contravariant", VContractQ + VSignatureT + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is C<ref/i32 during e>\n        return 0\nfunc f(h: objref/S<Q during static>) -> objref/S<Q during w> => h", "UnprovenOriginRelation_Kd 14:65")]
+    [InlineData("constraint, contravariant, lengthened", VContractQ + VSignatureT + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is C<ref/i32 during e>\n        return 0\nfunc f(h: objref/S<Q during w>) -> objref/S<Q during static> => h", "UnprovenOriginRelation_Kd 14:65")]
+    [InlineData("constraint, contravariant, static", VContractQ + VSignatureT + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is C<ref/i32 during static>\n        return 0\nfunc f(h: objref/S<Q during static>) -> objref/S<Q during w> => h", "")]
+    [InlineData("identity", VNext + "ref/i32 during s" + VNextEnd + VStoredT + VKeepE + "        T.(K).Next is ref/i32 during e\n        return 0\n" + VShortenW, "UnprovenOriginRelation_Kd 15:71")]
+    [InlineData("identity, no Origin", VNext + "i32" + VNextEnd + VStoredT + VKeepE + "        T.(K).Next is i32\n        return 0\n" + VShortenW, "")]
+    [InlineData("identity, its own", VNext + "ref/i32 during s" + VNextEnd + "open struct Base<T, U>\n    public let t: Option<T>\n    public let u: Option<U>\n    public init()\n        self.t = .None\n        self.u = .None\n    public virtual func see(self: objref/Self) -> i32\n        T is K\n        T.(K).Next is U\n        return 0\nfunc f(h: objref/Base<W during static, ref/i32 during static>) -> objref/Base<W during w, ref/i32 during w> => h", "")]
+    [InlineData("identity, supplied", VNext + "ref/i32 during s\n    Self is K1<ref/i32 during s, Self>" + VNextEnd + "contract K1<E, F>\n    F is K\n    F.(K).Next is E\n" + VStoredT + VKeepE + "        T is K1<ref/i32 during e, T>\n        return 0\n" + VShortenW, "UnprovenOriginRelation_Kd 19:71")]
+    [InlineData("identity, an argument", VContractV + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is V\n        T.(V).View(a) is ref/i32 during e\n        return 0\n" + VShortenV, "UnprovenOriginRelation_Kd 16:79")]
+    [InlineData("identity, longer", VContractV + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is V\n        T.(V).View(e) is ref/i32 during a\n        return 0\n" + VShortenV, "UnprovenOriginRelation_Kd 16:79")]
+    [InlineData("constraint, a projection", VNext + "N during s" + VNextEnd + "contract C<E>\n    associate Item\nstruct N {s}\n    Self is C<ref/i32 during s>\n    associate C<ref/i32 during s>.Item is i32\n    public let p: Option<ref/i32 during s>\n" + VStoredT + VKeepE + "        T.(K).Next is C<ref/i32 during e>\n        return 0\n" + VShortenW, "UnprovenOriginRelation_Kd 21:71")]
     [InlineData("struct constraint", VContractC + "open struct Base<T> {a}\n    T is C<ref/i32 during a>\n    public let t: Option<T>\n    public let q: Option<ref/i32 during a>\n    public init()\n        self.t = .None\n        self.q = .None\n    public virtual func see(self: objref/Self) -> i32 => 0\nfunc f(h: objref/(Base<W during static> during static)) -> objref/(Base<W during w> during w) => h", "")]
-    [InlineData("block condition", VContractC + "contract Mk\nopen struct Base<T> {a}\n    public let t: Option<T>\n    public let q: Option<ref/i32 during a>\n    public init()\n        self.t = .None\n        self.q = .None\n    Self is Mk when T is C<ref/i32 during a>\n        public virtual func see(self: objref/Self) -> i32 => 0\nfunc f(h: objref/(Base<W during static> during static)) -> objref/(Base<W during w> during w) => h", "UnprovenOriginRelation_Kd 18:98")]
-    [InlineData("owned", VSignatureT + "    public virtual func g(self: objref/Self) -> i32\n        T is Owned\n        return 0\n" + VLengthenS, "UnprovenOriginRelation_Kd 7:84")]
-    [InlineData("owned, refined", "contract K\n    Self is Owned\n" + VSignatureT + "    public virtual func g(self: objref/Self) -> i32\n        T is K\n        return 0\n" + VLengthenS, "UnprovenOriginRelation_Kd 9:84")]
+    [InlineData("block condition", VContractC + "contract Mk\nopen struct Base<T> {a}\n    public let t: Option<T>\n    public let q: Option<ref/i32 during a>\n    public init()\n        self.t = .None\n        self.q = .None\n    Self is Mk when T is C<ref/i32 during a>\n        public virtual func see(self: objref/Self) -> i32 => 0\nfunc f(h: objref/(Base<W during static> during static)) -> objref/(Base<W during w> during w) => h", "")]
+    [InlineData("owned", VSignatureT + "    public virtual func g(self: objref/Self) -> i32\n        T is Owned\n        return 0\n" + VLengthenS, "")]
+    [InlineData("owned, refined", "contract K\n    Self is Owned\n" + VSignatureT + "    public virtual func g(self: objref/Self) -> i32\n        T is K\n        return 0\n" + VLengthenS, "")]
     [InlineData("no constraint", VSignatureT + "    public virtual func g(self: objref/Self) -> i32 => 0\n" + VLengthenS, "")]
     [InlineData("block", "contract Mk\n" + VStoredT + "    Self is Mk when T is Copy\n    " + VKeepT + VShortenT, "UnprovenOriginRelation_Kd 7:83")]
     [InlineData("inherited", VStoredT + VKeepT + "open struct M0<T>: Base<T>\n    public init() => ()\nfunc f(h: objref/M0<ref/i32 during static>) -> objref/M0<ref/i32 during w> => h", "UnprovenOriginRelation_Kd 7:79")]
@@ -569,9 +653,74 @@ public sealed class PairVarianceTest
         Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(declarations + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
     }
 
+    // SPEC 15.3.5, Virtual slots, 15.3.4 (PLAN G3447; `g3443`): a Constraint of a virtual that names an Origin which each call chooses, written, omitted
+    // (omitted) or through a set that a clause ties to one (set), fixes every Type parameter and Origin that it names, at any depth (bound, projection),
+    // with Self written out (Self), an enclosing declaration's included (enclosing), also where the rest stands in a conditional Block's condition
+    // (Block). `kept`, its valid half, changes what the Constraint does not name, or nothing; a set that no clause ties fixes none (set,
+    // its own), nor does a set of the Block, which holds for every choice (set, a Block's).
+    [Theory]
+    [InlineData("Type", VNamed + VKeepX + "        T is C<ref/i32 during e, i32>\n        return 0\n", VBoth, VTypeW, VOriginW)]
+    [InlineData("Origin", VNamed + VKeepX + "        T is C<ref/i32 during e, ref/i32 during b>\n        return 0\n", VBoth, VOriginW, VBoth)]
+    [InlineData("omitted", VNamed + "    public virtual func keep(self: objref/Self, x: ref/i32) -> i32\n        T is C<ref/i32 during x, i32>\n        return 0\n", VBoth, VTypeW, VOriginW)]
+    [InlineData("bound", VNamed + VKeepX + "        T is C<ref/(ref/i32 during e) during b, i32>\n        return 0\n", VBoth, VOriginW, VBoth)]
+    [InlineData("projection", VNamed + VKeepX + "        T is V\n        T.(V).View(e) is M1\n        return 0\n", VBoth, VTypeW, VOriginW)]
+    [InlineData("Self", VNamed + VKeepX + "        T is V\n        T.(V).View(e) is Self\n        return 0\n", VBoth, VOriginW, VBoth)]
+    [InlineData("Block", VNamed + "    Self is Mk when T is V\n    " + VKeepX + "            T.(V).View(e) is M1\n            return 0\n", VBoth, VTypeW, VOriginW)]
+    [InlineData("set", VNamed + VKeepX + "        origin k.s == e\n        T is W{k}\n        return 0\n", VBothSet, VSetW, VBothSet)]
+    [InlineData("set, longer", VNamed + VKeepX + "        origin e outlives k.s\n        T is W{k}\n        return 0\n", VBothSet, VSetW, VBothSet)]
+    [InlineData("set, a Block's", VNamed + "    Self is Mk when T is W{k}\n    " + VKeepX + "            origin k.s == e\n            return 0\n", VBothSet, null, VSetW)]
+    [InlineData("set, its own", VNamed + VKeepX + "        T is W{k}\n        return 0\n", VBothSet, null, VSetW)]
+    [InlineData("enclosing Type", "contract C<A, B>\nstruct Outer<T>\n    public open struct Base<U>\n        public let q: Option<T>\n        public init() => self.q = .None\n    " + VKeepX + "            U is C<ref/i32 during e, T>\n            return 0\n", "objref/Outer<ref/i32 during static>.Base<i32>", "objref/Outer<ref/i32 during w>.Base<i32>", "objref/Outer<ref/i32 during static>.Base<i32>")]
+    [InlineData("enclosing Origin", "contract C<A, B>\nstruct Outer {b}\n    public open struct Base<T>\n        public let q: Option<ref/i32 during b>\n        public init() => self.q = .None\n    " + VKeepX + "            T is C<ref/i32 during e, ref/i32 during b>\n            return 0\n", "objref/(Outer during static).Base<i32>", "objref/(Outer during w).Base<i32>", "objref/(Outer during static).Base<i32>")]
+    public void AVirtualsConstraintFixesWhatItNames(string row, string declarations, string given, string? refused, string kept)
+        => AssertView(row, declarations, given, refused, kept, "UnprovenOriginRelation_Kd");
+
+    // SPEC 15.3.5, Virtual slots (PLAN G3474; `g3443/k`): a Constraint that names no Origin of a call, a virtual's or its conditional Block's, lets a
+    // view change every free Origin of the arguments that it names (kept), but not which Origins their Function Types leave to each call (refused),
+    // an input's or the result's (result), at any depth (Option, Cell, pair), whatever names the parameter (identity, Self), through a derived class or a holder that passes its own parameter on
+    // (between, held) and in a Function Type's input (input). Where no Constraint names the parameter the view may change that too (none, other).
+    [Theory]
+    [InlineData("argument", VHas + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "objref/Base<" + Call + ", i32>", "objref/Base<" + Fixed + ", i32>", "objref/Base<" + Short + ", i32>")]
+    [InlineData("result", VHas + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "objref/Base<" + Call + ", i32>", "objref/Base<(ref/i32) -> ref/i32, i32>", "objref/Base<" + Short + ", i32>")]
+    [InlineData("pair", VHas + "open struct Base<s/T, V>\n    s is owner or ref\n    public let g: Option<s/T>\n    public init() => self.g = .None\n" + VKeepV + "        V is Has<T>\n        return 0\n", "objref/Base<ref/(" + Call + ") during static, i32>", "objref/Base<ref/(" + Fixed + ") during static, i32>", "objref/Base<ref/(" + Short + ") during static, i32>")]
+    [InlineData("subject", VHas + VStoredG + VKeepV + "        T is Owned\n        return 0\n", "objref/Base<" + Call + ", i32>", "objref/Base<" + Fixed + ", i32>", "objref/Base<" + Short + ", i32>")]
+    [InlineData("none", VHas + VStoredG + VKeepV + "        return 0\n", "objref/Base<" + Call + ", i32>", null, "objref/Base<" + Fixed + ", i32>")]
+    [InlineData("other", VHas + VStoredG + VKeepV + "        V is Has<i32>\n        return 0\n", "objref/Base<" + Call + ", i32>", null, "objref/Base<" + Fixed + ", i32>")]
+    [InlineData("Option", VHas + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "objref/Base<Option<" + Call + ">, i32>", "objref/Base<Option<" + Fixed + ">, i32>", "objref/Base<Option<" + Short + ">, i32>")]
+    [InlineData("Cell", VHas + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "objref/Base<Cell<" + Call + ">, i32>", "objref/Base<Cell<" + Fixed + ">, i32>", "objref/Base<Cell<" + Short + ">, i32>")]
+    [InlineData("one of two", VHas + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "objref/Base<(ref/i32, ref/i32) -> i32, i32>", "objref/Base<(ref/i32 during static, ref/i32) -> i32, i32>", "objref/Base<(ref/i32, ref/i32) -> i32, i32>")]
+    [InlineData("identity", VHas + VStoredG + VKeepV + "        V is K\n        V.(K).Next is T\n        return 0\n", "objref/Base<" + Call + ", i32>", "objref/Base<" + Fixed + ", i32>", "objref/Base<" + Short + ", i32>")]
+    [InlineData("Self", VHas + VStoredG + VKeepV + "        V is Has<Self>\n        return 0\n", "objref/Base<" + Call + ", i32>", "objref/Base<" + Fixed + ", i32>", "objref/Base<" + Short + ", i32>")]
+    [InlineData("Block", VHas + VStoredG + "    Self is Mk when V is Has<T>\n    " + VKeepV + "            return 0\n", "objref/Base<" + Call + ", i32>", "objref/Base<" + Fixed + ", i32>", "objref/Base<" + Short + ", i32>")]
+    [InlineData("enclosing", VHas + "struct Outer<T>\n    public open struct Base<V>\n        public let g: Option<T>\n        public init() => self.g = .None\n    " + VKeepV + "            V is Has<T>\n            return 0\n", "objref/Outer<" + Call + ">.Base<i32>", "objref/Outer<" + Fixed + ">.Base<i32>", "objref/Outer<" + Short + ">.Base<i32>")]
+    [InlineData("between", VHas + "open struct Mid<T, V>: Base<T, V>\n    public init() => ()\n" + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "objref/Mid<" + Call + ", i32>", "objref/Mid<" + Fixed + ", i32>", "objref/Mid<" + Short + ", i32>")]
+    [InlineData("held", VHas + "struct Hold<T, V> {h}\n    public let o: objref/Base<T, V> during h\n" + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "ref/(Hold<" + Call + ", i32> during static)", "ref/(Hold<" + Fixed + ", i32> during static)", "ref/(Hold<" + Short + ", i32> during static)")]
+    [InlineData("input", VHas + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "(objref/Base<" + Fixed + ", i32>) -> i32", "(objref/Base<" + Call + ", i32>) -> i32", "(objref/Base<" + Fixed + ", i32>) -> i32")]
+    public void AVirtualsConstraintKeepsPerCallOrigins(string row, string declarations, string given, string? refused, string kept)
+        => AssertView(row, declarations, given, refused, kept, "UnprovenOriginContract_Kd");
+
+    // SPEC 15.3.5, Virtual slots, 14.9.2, 4.3.1, 13.4 (PLAN G3474; `g3443/rb/p` usrifx-v, usrarrx-v, joinmeet-v, `g3443/m/p` nj-eq-v): two views, `static`
+    // and `w` in a free Origin of their arguments, have a common Type where the Function Type beside it keeps its per-call Origins, also for a reader
+    // without a use: the arms of an `if`, an array's elements, a result's meet, an equality's operands. Two that leave other Origins to
+    // each call have none (other).
+    [Theory]
+    [InlineData("if", "objref", Call, Call, "let b = if c => o else => q\n    return b.size()", "")]
+    [InlineData("array", "objref", Call, Call, "let l = [o, q]\n    return l[0].size() + l[1].size()", "")]
+    [InlineData("meet", "objref", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32) -> ref/i32", "let b = if c => o else => q\n    return b.size()", "")]
+    [InlineData("equality", "ref", Call, Call, "return if q == o => 1 else => 0", "")]
+    [InlineData("if, other", "objref", Call, Fixed, "let b = if c => o else => q\n    return b.size()", "Unsupported_Kd 22:13")]
+    [InlineData("equality, other", "ref", Call, Fixed, "return if q == o => 1 else => 0", "Unsupported_Kd 22:15")]
+    public void ViewsJoinWhereTheirPerCallOriginsAgree(string row, string layer, string first, string second, string body, string records)
+    {
+        Assert.NotEmpty(row);
+        var source = $"{VJoined}func f(o: {layer}/Base<Pr<{first}, W during static>, i32> during w, q: {layer}/Base<Pr<{second}, W during w>, i32> during w, c: bool) -> i32\n    {body}\npublic func main() => ()\n";
+        Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+    }
+
     // SPEC 15.3.5, Virtual slots, 6.4.1 (PLAN G2278; `g2278/b2/r/p`): a view shortened where an override written for `static` may keep its
     // argument is an Error at the conversion, an Origin slot in either argument order, a clause's equality and the first or second Type slot
-    // alike (pc, pc-sw, cleq, two, two-sw: each read freed memory natively before); its valid half shortens what the virtuals only give or
+    // alike (pc, pc-sw, cleq, two, two-sw: each read freed memory natively before), a domain's
+    // relation too (dom; Q-1606); its valid half shortens what the virtuals only give or
     // name per call.
     [Theory]
     [InlineData("pc-i", VStoredA + "    public virtual func keep(self: objref/Self, e: ref/i32 during a) -> Option<ref/i32 during static> => .None\n" + VOverride + "    override func keep(self: objref/Self, e: ref/i32 during static) -> Option<ref/i32 during static> => .Some(e)\nfunc k(e: ref/i32 during w) -> Option<ref/i32 during static>\n" + VObject + "    let b: objref/(Base during w) = o@objref/(Base during static)\n    return b.keep(e)", "UnprovenOriginRelation_Kd 11:37")]
@@ -580,6 +729,7 @@ public sealed class PairVarianceTest
     [InlineData("pc-sw-v", VStoredA + "    public virtual func pass(self: objref/Self, d: i32, e: ref/i32 during q) -> Option<ref/i32 during q> => .Some(e)\n" + VOverride + "    override func pass(self: objref/Self, d: i32, e: ref/i32 during q) -> Option<ref/i32 during q> => .Some(e)\nfunc k(e: ref/i32 during w) -> Option<ref/i32 during w>\n" + VObject + "    let b: objref/(Base during w) = o@objref/(Base during static)\n    return b.pass(1, e)", "")]
     [InlineData("cleq-i", VStoredA + "    public virtual func pick(self: objref/Self, e: ref/i32 during b) -> Option<ref/i32 during static>\n        origin b == a\n        return .None\n" + VOverride + "    override func pick(self: objref/Self, e: ref/i32 during b) -> Option<ref/i32 during static> => .Some(e)\nfunc k(e: ref/i32 during w) -> Option<ref/i32 during static>\n" + VObject + "    let b: objref/(Base during w) = o@objref/(Base during static)\n    return b.pick(e)", "UnprovenOriginRelation_Kd 13:37")]
     [InlineData("cl-v", VStoredA + "    public virtual func pick(self: objref/Self, e: ref/i32 during b) -> Option<ref/i32 during b>\n        origin a outlives b\n        return self.t\n" + VOverride + "    override func pick(self: objref/Self, e: ref/i32 during b) -> Option<ref/i32 during b> => .Some(e)\nfunc k(e: ref/i32 during w) -> Option<ref/i32 during w>\n" + VObject + "    let b: objref/(Base during w) = o@objref/(Base during static)\n    return b.pick(e)", "")]
+    [InlineData("dom-i", VDomain + "    public virtual func pick(self: objref/Self, x: ref/i32 during b, e: Option<X.(KV).View(b, a)>) -> Option<ref/i32 during static> => .None\nstruct D: Base<S0> during static\n    public init() : base(.None) => ()\n    override func pick(self: objref/Self, x: ref/i32 during b, e: Option<i32>) -> Option<ref/i32 during static> => .Some(x)\nfunc k(e: ref/i32 during w) -> Option<ref/i32 during static>\n" + VObject + "    let b: objref/(Base<S0> during w) = o@objref/(Base<S0> during static)\n    return b.pick(e, .None)", "UnprovenOriginRelation_Kd 21:41")]
     [InlineData("two-i", "open struct Base<T, U>\n" + VTwo + VOverrideTU + "func k(e: ref/i32 during w) -> Option<ref/i32 during static>\n" + VObject + "    let b: objref/Base<ref/i32 during w, ref/i32 during static> = o@objref/Base<ref/i32 during static, ref/i32 during static>\n    return b.keep(e)", "UnprovenOriginRelation_Kd 15:67")]
     [InlineData("two-v", "open struct Base<T, U>\n" + VTwo + VOverrideTU + "func k(e: ref/i32 during w) -> Option<ref/i32 during w>\n" + VObject + "    let b: objref/Base<ref/i32 during static, ref/i32 during w> = o@objref/Base<ref/i32 during static, ref/i32 during static>\n    match b.give()\n        .None => return .Some(e)\n        .Some(let x) => return .Some(x)", "")]
     [InlineData("two-sw-i", "open struct Base<U, T>\n" + VTwo + VOverrideTU + "func k(e: ref/i32 during w) -> Option<ref/i32 during static>\n" + VObject + "    let b: objref/Base<ref/i32 during static, ref/i32 during w> = o@objref/Base<ref/i32 during static, ref/i32 during static>\n    return b.keep(e)", "UnprovenOriginRelation_Kd 15:67")]
@@ -588,6 +738,24 @@ public sealed class PairVarianceTest
     {
         Assert.NotEmpty(row);
         Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(declarations + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+    }
+
+    // A view of `given` as `kept` has no record; as `refused`, where there is one, `code` at the value that is returned.
+    private static void AssertView(string row, string declarations, string given, string? refused, string kept, string code)
+    {
+        Assert.NotEmpty(row);
+        Assert.Empty(Records(kept).Records);
+        if (refused is not null)
+        {
+            var (records, column) = Records(refused);
+            Assert.Equal($"{code} {declarations.Count(static x => x == '\n') + 1}:{column}", Assert.Single(records));
+        }
+
+        (string[] Records, int Column) Records(string view)
+        {
+            var fit = $"func f(x: ref/i32 during w, h: {given}) -> {view} => ";
+            return ([.. DiagnosticCorpus.LocatedRecords($"{declarations}{fit}h@move\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))], fit.Length + 1);
+        }
     }
 
     private static List<(string Relation, string Longer, string Shorter)> Relations(CheckOutput output)

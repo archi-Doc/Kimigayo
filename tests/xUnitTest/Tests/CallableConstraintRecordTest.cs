@@ -27,6 +27,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [InlineData("FixedInput", "func callIt<F>(f: uniq/F, x: ref/i32) -> i32\n    F is Callable<uniq, (ref/i32) -> ref/i32>\n    let r = f(x)\n    return r@follow\nfunc use(x: ref/i32) -> i32\n    let start: ref/i32 during x = x\n    var c = func [var start] (n: ref/i32 during x) -> ref/i32 during x\n        let old = start\n        start = n\n        return old\n    return callIt(c@uniq, x)\npublic func main() -> ()\n    let a: i32 = 3\n    Console.writeLine(\"\\(use(a@ref))\")\n", "c@uniq", "the 1st parameter", "omitted", "ref/i32", "x", "judged from the premises alone")]
     [InlineData("FixedParameter", "func apply<F>(f: ref/F, x: ref/i32) -> i32\n    F is Callable<(ref/i32) -> i32>\n    return f(x)\nfunc pick(x: ref/i32 during static) -> i32 => x@follow\npublic func main() -> ()\n    let m = 1\n    let v = apply(pick, m@ref)\n", "pick", "the 1st parameter", "omitted", "ref/i32", "static", "judged from the premises alone")]
     [InlineData("FixedResult", "func callIt<F>(f: ref/F, y: ref/i32) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    let r = f(y)\n    return r@follow\nfunc use(x: ref/i32) -> i32\n    let c = func (n: ref/i32) -> ref/i32 during x => x\n    let local: i32 = 4\n    return callIt(c@ref, local@ref)\npublic func main() -> ()\n    let a: i32 = 3\n    Console.writeLine(\"\\(use(a@ref))\")\n", "c@ref", "the result", "expression", "x", "ref/i32", "judged from the premises alone")]
+    [InlineData("Condition", "contract C\n    func go(self: ref/Self) -> i32\nstruct S<F>\n    public init() => ()\n    Self is C when F is Callable<() -> ref/i32>\n        public func go(self: ref/Self) -> i32 => 1\nfunc wrap<F>(f: ref/F) -> S<F> => S<F>.init()\npublic func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = wrap(f@ref).go()\n", "wrap(f@ref).go()", "the result", "closure", "call receiver", "static", "hidden environment receiver (SPEC 8.10)")]
     public void AnOriginOnlyCallableFailureIsTheConstraintRecord(string name, string source, string at, string member, string longerKind, string longer, string shorter, string note)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
@@ -48,8 +49,8 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     }
 
     // SPEC 8.3, 15.6.1 (PLAN G492-a (ii); the owner's O-363 (a), O-385 (a)): a captured `let` view's slot is its region, so a contract
-    // record names the comparison's end as held, the region, with no Borrow related (R4-M133's display is a relation record's), as its
-    // `var view` twin on dev does; CapturedBorrow above keeps the captured Borrow's record.
+    // record names the comparison's end as held, the region, related at the local's name (DIAGNOSTICS, Origin relations) with no Borrow
+    // related (R4-M133's display is a relation record's), as its `var view` twin does; CapturedBorrow above keeps the captured Borrow's record.
     [Fact]
     public void ACapturedLetViewIsNamedAsItsRegion()
     {
@@ -57,7 +58,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "f@ref"), (error.Code, Text(source, error.Span)));
         Assert.Contains("the result requires the omitted Origin of view outlives static", error.Note, StringComparison.Ordinal);
-        Assert.DoesNotContain(error.Related!, static x => x.Role == "origin");
+        Assert.Equal(new SourceSpan(source.IndexOf("view =", StringComparison.Ordinal), 4), Assert.Single(error.Related!, static x => x.Role == "origin").Span);
     }
 
     // SPEC 10.5, 8.3: an Unknown Constraint proves neither applicability nor its negation, so another applicable candidate is not selected;
@@ -68,6 +69,23 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         var source = Apply + "func apply<F>(f: ref/F, extra: i32 = 0) -> i32 => 0\npublic func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply(f@ref)\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "f@ref"), (error.Code, Text(source, error.Span)));
+    }
+
+    // SPEC 10.8, 10.1 (PLAN G2824): a part of S with no unbound slot is no evidence, so a lone candidate whose clause is Unknown there (U
+    // fixed to T, at the argument's B) is selected and its obligation unproven: the Constraint record at the call (dev refused the
+    // candidate, NoApplicableOverload_Kd). An open own slot is matched: V bound to T by `t` and to B by the signature is conflicting
+    // evidence, and the candidate stays inapplicable (10.8 Solving). A written header is judged the same (an1-i; dev dropped it). A header
+    // whose result leaves V unbound is refused for that slot alone (10.6, 10.8), with no header record of its own.
+    [Theory]
+    [InlineData("struct H<U>\n    public func each<F>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\nfunc go<T>() -> i32\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref)\n", "H<T>.each(g@ref)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData("func each<V, F>(v: ref/V, f: ref/F) -> i32\n    F is Callable<ref, (V) -> i32>\n    return 1\nfunc go<T>(t: ref/T) -> i32\n    let g = func (x: B) -> i32 => 1\n    return each(t, g@ref)\n", "each(t, g@ref)", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
+    [InlineData("struct H<U>\n    public func each<F>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\nfunc go<T>() -> i32\n    return H<T>.each(func (x: B) -> i32 => 1)\n", "H<T>.each(func (x: B) -> i32 => 1)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData("struct H<U>\n    public func each<F, V>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> V>\n        return 1\nfunc go<T>() -> i32\n    return H<T>.each(func (x: B) => 1)\n", "H<T>.each(func (x: B) => 1)", nameof(DiagnosticCode.UnboundTypeArgument_Kd))]
+    public void ALoneCandidatesUnknownPartIsItsObligation(string program, string at, string code)
+    {
+        var source = "struct B\n    public init() => ()\n" + program + "public func main() => ()\n";
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((code, at), (error.Code, Text(source, error.Span)));
     }
 
     // SPEC 10.5, 8.3: a Callable clause on an F that an independent argument binds waits on no argument, so its Unknown proof keeps the

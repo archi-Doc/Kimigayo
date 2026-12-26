@@ -190,7 +190,7 @@ public ref partial struct TokenReader
     internal readonly bool SameLine(int end, int start)
         => start >= end && !this.sourceText[end..start].ContainsAny('\r', '\n');
 
-    internal readonly int PreviousEnd => this.Position > 0 ? this.tokens[this.Position - 1].Span.End : 0;
+    internal readonly int PreviousEnd => this.IsRest ? this.currentToken.Span.Start : this.Position > 0 ? this.tokens[this.Position - 1].Span.End : 0;
 
     internal bool AllowArrayElementInference { get; set; }
 
@@ -251,6 +251,11 @@ public ref partial struct TokenReader
     {
         get
         {
+            if (this.IsRest)
+            {
+                return this.currentToken.Span.Start;
+            }
+
             for (var i = this.Position - 1; i >= 0; i--)
             {
                 if (!this.tokens[i].IsMissing && this.tokens[i].Kind is not (TokenKind.Separator or TokenKind.StartBlock or TokenKind.EndBlock))
@@ -761,30 +766,48 @@ public ref partial struct TokenReader
     }
 
     /// <summary>
-    /// Consumes the '&gt;' that closes Type arguments or parameters, splitting '&gt;&gt;' and '&gt;&gt;=' only here, in Type
-    /// context (SPEC 2.4); shift and comparison expressions keep their tokens, and the shared token buffer stays immutable.
+    /// Consumes the '&gt;' that closes Type arguments or parameters and lexes the source after it again (SPEC F.2.1): the rest of a
+    /// '&gt;&gt;', '&gt;=' or '&gt;&gt;=' joins the token directly after it where the two spell one, as '=&gt;' in '&gt;=&gt;'. Only here, in
+    /// Type context; shift and comparison expressions keep their tokens, and the shared token buffer stays immutable.
     /// </summary>
     /// <param name="range">The consumed '&gt;'.</param>
     /// <param name="report">Whether a missing closer is reported; a list whose last argument failed rests on that Error instead.</param>
     /// <returns><see langword="true"/> when a closer was consumed.</returns>
     internal bool TryConsumeTypeClose(out SourceSpan range, bool report = true)
     {
-        var remainingKind = this.currentToken.Kind switch
+        var rest = this.currentToken.Kind switch
         {
             TokenKind.GreaterThanGreaterThan => TokenKind.GreaterThan,
-            // Only the remainder of an original '>>=' can supply the second closer. A standalone '>=' is indivisible.
-            TokenKind.GreaterThanEquals when this.tokens[this.Position].Kind == TokenKind.GreaterThanGreaterThanEquals => TokenKind.Equals,
+            TokenKind.GreaterThanEquals => TokenKind.Equals,
             TokenKind.GreaterThanGreaterThanEquals => TokenKind.GreaterThanEquals,
             _ => TokenKind.Invalid,
         };
-        if (remainingKind == TokenKind.Invalid)
+        if (rest == TokenKind.Invalid)
         {
             range = this.currentToken.Span;
             return report ? this.Expect(TokenKind.GreaterThan) : this.TryConsume(TokenKind.GreaterThan);
         }
 
         range = new SourceSpan(this.currentToken.Span.Start, 1);
-        this.currentToken = new Token(remainingKind, SourceSpan.FromBounds(range.End, this.currentToken.Span.End));
+        var end = this.currentToken.Span.End;
+        if (this.Position + 1 < this.tokens.Length && this.tokens[this.Position + 1] is { IsMissing: false } next && next.Span.Start == end)
+        {
+            var joined = (rest, next.Kind) switch
+            {
+                (TokenKind.Equals, TokenKind.Equals) => TokenKind.EqualsEquals,
+                (TokenKind.Equals, TokenKind.GreaterThan) => TokenKind.EqualsGreaterThan,
+                (TokenKind.GreaterThan, TokenKind.GreaterThan) => TokenKind.GreaterThanGreaterThan,
+                (TokenKind.GreaterThan, TokenKind.GreaterThanEquals) => TokenKind.GreaterThanGreaterThanEquals,
+                _ => TokenKind.Invalid,
+            };
+            if (joined != TokenKind.Invalid)
+            {
+                (rest, end) = (joined, next.Span.End);
+                this.Position++;
+            }
+        }
+
+        this.currentToken = new Token(rest, SourceSpan.FromBounds(range.End, end));
         return true;
     }
 
@@ -909,13 +932,11 @@ public ref partial struct TokenReader
                     }
                     else
                     {
-                        // One '>' closes one open list, split off a packed '>>' as a closer is (TryConsumeTypeClose), so the rest stays
-                        // the next level's: the list's own closer at angles 0. An indivisible '>=' closes one and is skipped whole.
+                        // One '>' closes one open list, split off its token as a closer is (TryConsumeTypeClose), so the rest stays the
+                        // next level's: the list's own closer at angles 0.
                         angles--;
-                        if (this.TryConsumeTypeClose(out _, false))
-                        {
-                            continue;
-                        }
+                        this.TryConsumeTypeClose(out _);
+                        continue;
                     }
 
                     break;
@@ -987,6 +1008,9 @@ public ref partial struct TokenReader
         range = default;
         return false;
     }
+
+    // Whether the current token is the source after a generic closer, lexed again (TryConsumeTypeClose); the closer ends at its start.
+    private readonly bool IsRest => this.CanRead && this.currentToken.Span != this.tokens[this.Position].Span;
 
     // Whether the current token ends the content of the grouping that a recovery skips in: a closer, the end of a body that encloses
     // the grouping, or a line boundary that opens no nested body. The tokenizer closes a grouping before any of the last two.

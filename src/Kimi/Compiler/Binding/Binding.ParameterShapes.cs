@@ -102,17 +102,6 @@ public sealed partial class Binding
         => a.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.AssociatedProjection &&
             a.Kind == b.Kind && (ReferenceEquals(a, b) || (sameGenerics && PermittedSlotSharing(fa, fb) && SignatureEquals(a, b, CallSlotOwner(fa), CallSlotOwner(fb))));
 
-    // SPEC 7.3, 7.4: a shape violation is an error of the group, not of the declaration's own signature or conditions, so the
-    // declaration stays a candidate and the calls that select it are checked normally. SPEC 8.15, 23.1.1: a definition
-    // beyond the case bound keeps its signature, and its parts are bound but not verified per case (Binding.CaseLimits). SPEC 15.8.2,
-    // 23.1.2 (DECISIONS R5-M63 (1), R4-M152): a Closure literal whose creation failed after its definition was bound, such as a
-    // returned value P8 fails, keeps its definition and so its signature.
-    private static bool KeepsSignature(Koto declaration)
-        => declaration is DeclarationKoto declared && HirTables.State(declared) == BindingState.Invalid &&
-            (declaration.BindingFailure is BindingFailure.CaseLimit ||
-            declaration is FunctionKoto { BindingFailure: BindingFailure.ParameterShapeMismatch or BindingFailure.ReceiverShapeMismatch } ||
-            (declaration is FunctionKoto { IsAnonymous: true } literal && BoundClosure.Of(literal) is not null));
-
     // SPEC 7.4, 10.1, 10.8: explicit Type arguments reach only the declarations whose generic parameter lists have the same
     // length and the same kinds position by position; a length slot takes no explicit Type argument.
     private static bool SameExplicitArgumentShape(FunctionKoto a, FunctionKoto b)
@@ -200,6 +189,17 @@ public sealed partial class Binding
             return owner is not null && own != 0 ? own : CompareDeclarations(x.Declaration, y.Declaration);
         }
     }
+
+    // SPEC 7.3, 7.4: a shape violation is an error of the group, not of the declaration's own signature or conditions, so the
+    // declaration stays a candidate and the calls that select it are checked normally. SPEC 8.15, 23.1.1: a definition
+    // beyond the case bound keeps its signature, and its parts are bound but not verified per case (Binding.CaseLimits). SPEC 15.8.2,
+    // 23.1.2 (DECISIONS R5-M63 (1), R4-M152): a Closure literal whose creation failed after its definition was bound, such as a
+    // returned value P8 fails, keeps its definition and so its signature.
+    private bool KeepsSignature(Koto declaration)
+        => declaration is DeclarationKoto declared && HirTables.State(declared) == BindingState.Invalid &&
+            (this.RecordedFailure(declaration) is var failure && (failure == BindingRequirement.CaseLimit ||
+            (declaration is FunctionKoto && failure is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch) ||
+            (declaration is FunctionKoto { IsAnonymous: true } literal && ClosureDef.Of(literal) is not null)));
 
     // SPEC 7.4: the acquisition modes a parameter may require (one per admitted case) and its matching key.
     private ParameterShape ShapeOf(BoundType type, Koto function, bool sameGenerics)
@@ -425,7 +425,7 @@ public sealed partial class Binding
 
                 if (found)
                 {
-                    this.RecordNumbered(subject, BindingFailure.ParameterShapeMismatch, this.ParameterShapeFacts(subject, later.Parameters[j].Type, facts));
+                    this.RecordNumbered(subject, BindingRequirement.ParameterShapeMismatch, this.ParameterShapeFacts(subject, later.Parameters[j].Type, facts));
                 }
             }
         }
@@ -453,6 +453,48 @@ public sealed partial class Binding
         }
 
         scratch.Clear();
+    }
+
+    // SPEC 7.4.4 (PLAN G2628): a call reads the shape contracts its candidates' pairs form (JudgeParameterShapes, once per pair and pass),
+    // so it judges those pairs first, as ValidateParameterShapes walks them: its accessible candidates of the running pass's modules (another
+    // pass judged its own), in declaration order. A document-local group is judged here when a body its ranks demand calls it, before
+    // ValidateSignatures' walk over those ranks. It records nothing: that walk records each conflict.
+    private void JudgeCandidatePairs(ReadOnlySpan<EvaluatedCandidate> candidates)
+    {
+        if (candidates.Length < 2)
+        {
+            return;
+        }
+
+        var members = this.parameterShapeScratch; // No walk holds it: judging a pair binds nothing.
+        members.Clear();
+        for (var i = 0; i < candidates.Length; i++)
+        {
+            if (candidates[i].Accessible && candidates[i].Symbol is { Declaration: FunctionKoto { IsSpecialization: false } function } symbol &&
+                this.pass.Binds(function.SyntaxOwner) && !members.Contains(symbol))
+            {
+                members.Add(symbol);
+            }
+        }
+
+        OrderDeclarations(members, null);
+        for (var b = 1; b < members.Count; b++)
+        {
+            var later = (FunctionKoto)members[b].Declaration;
+            for (var j = 0; j < later.Parameters.Count; j++)
+            {
+                this.parameterShapeParties.Clear();
+                var facts = default(ParameterShapeConflict);
+                var found = false;
+                for (var a = 0; a < b; a++)
+                {
+                    this.CollectParameterShapeParties((FunctionKoto)members[a].Declaration, later, j, ref facts, ref found);
+                }
+            }
+        }
+
+        this.parameterShapeParties.Clear();
+        members.Clear();
     }
 
     // SPEC 8.4.3: a Contract's requirements with those inherited by refinement; an inherited one precedes the Contract's own,
@@ -517,7 +559,7 @@ public sealed partial class Binding
             return false;
         }
 
-        this.RecordNumberedPending(use, BindingFailure.ParameterShapeMismatch, this.ParameterShapeFacts(use, use is MemberAccessKoto access ? access.Right : use, facts));
+        this.RecordNumberedPending(use, BindingRequirement.ParameterShapeMismatch, this.ParameterShapeFacts(use, use is MemberAccessKoto access ? access.Right : use, facts));
         return true;
     }
 

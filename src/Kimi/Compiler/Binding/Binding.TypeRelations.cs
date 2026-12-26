@@ -60,6 +60,10 @@ public sealed partial class Binding
     // result R is compared as, Q where R is Never (Q stays a premise).
     private static BoundType CompatibleResult(BoundType result, BoundType required) => ReferenceEquals(result, BoundType.Never) ? required : result;
 
+    // SPEC 10.7, 10.8: the same rule from the required side, for a match that the later fit relates by 10.7: the required result a known
+    // result is matched against, Never where it is Never (CompatibleResult), which then names no slot and supplies no evidence.
+    private static BoundType RequiredResult(BoundType result, BoundType required) => ReferenceEquals(CompatibleResult(result, required), result) ? required : result;
+
     // SPEC 15.3.5, 15.8.1: the Semantics invariant in their target (uniq, obj, objuniq, raw), the one set both arms of IsInvariantLayer
     // read.
     private const SemanticsMask InvariantTargets = SemanticsMask.Uniq | SemanticsMask.Obj | SemanticsMask.ObjUniq | SemanticsMask.Raw;
@@ -116,8 +120,7 @@ public sealed partial class Binding
         return this.RestatedSignature(required, binder, level);
     }
 
-    // The required signature an implementation's is compared against: the required one, its result Never where the implementation's is
-    // (CompatibleResult).
+    // The required signature an implementation's is compared, or a known one matched, against: the required one, its result RequiredResult's.
     private BoundType CompatibleSignature(BoundType implementation, BoundType required)
     {
         if (implementation.Kind != BoundTypeKind.Function || required.Kind != BoundTypeKind.Function ||
@@ -126,9 +129,16 @@ public sealed partial class Binding
             return required;
         }
 
-        return ReferenceEquals(CompatibleResult(implementation.Components[1], required.Components[1]), implementation.Components[1]) ? required
-            : this.types.Rebuild(required, [required.Components[0], BoundType.Never], required.Origin, (BoundOrigin[])required.OriginArguments);
+        var result = RequiredResult(implementation.Components[1], required.Components[1]);
+        return ReferenceEquals(result, required.Components[1]) ? required
+            : this.types.Rebuild(required, [required.Components[0], result], required.Origin, (BoundOrigin[])required.OriginArguments);
     }
+
+    // SPEC 8.3.2, 8.2.3, 10.7: whether a call signature is known to differ from a required one as compatibility compares it: its
+    // structure alone (Origins erased; a Never result compared as the required result, CompatibleSignature), Refuted by the identity
+    // judge (IdentityRefuted, whose reading is `read`). The one refutation of 10.7's rule, read by the Callable judge (JudgeConstraintAtom).
+    private bool CallableSignatureRefuted(BoundType signature, BoundType required, BindingScope scope, out IdentityClasses? read)
+        => this.IdentityRefuted(this.types.Erase(this.CompatibleSignature(signature, required)), this.types.Erase(signature), scope, out read);
 
     // SPEC 8.1.1: the direct target of a pair binder's binding: a family's case by case, a layer's target, a Type parameter's or pair
     // original's projection, and a value Type or an owner-proven abstract Type itself; a binding that forms no Type has none represented
@@ -147,8 +157,7 @@ public sealed partial class Binding
 
         if (whole.Kind == BoundTypeKind.Parameter)
         {
-            return whole.Symbol!.Kind == BindingSymbolKind.SemanticsTarget ? whole.Symbol.Type!
-                : this.IsAbstractBinding(whole) ? this.types.Intern(BoundTypeKind.TargetProjection, whole.Symbol, SemanticsKind.Owner, []) : whole;
+            return this.IsAbstractBinding(whole) ? this.types.Selector(whole).Type! : whole;
         }
 
         return this.FormsUnder(whole) ? whole : this.Unformed();
@@ -168,10 +177,6 @@ public sealed partial class Binding
         PerCallImages images = default,
         Koto? originBinder = null)
         => this.Substitute(type, new CallSubstitution(originBinder ?? binder, arguments, lengths, origins) { SlotOwner = binder, Images = images });
-
-    // SubstituteType's binder slots and Origins alone, continuing the substitution query `query` (StoredType's part form).
-    private BoundType? SubstituteType(BoundType type, Koto binder, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundOrigin> origins, uint query)
-        => this.Substitute(type, new CallSubstitution(binder, arguments, default, origins) { SlotOwner = binder }, query);
 
     // An Origin of a declaration-terms Type under a substitution, each atom mapped once: its SlotImage under the Origin binder's images, else
     // a pair's `o` through its Type argument (PairOuterImage); a meet is rebuilt from its operands' images only when one of them changes.
@@ -236,15 +241,32 @@ public sealed partial class Binding
         return image;
     }
 
+    // SPEC 8.1.2 (PLAN G886): whether the substitution binds `symbol`, the parameter or the selector that a parameter, a target, a layer or a
+    // family names, and its binding: a declared symbol's is its slot's argument (null: not solved), a made selector's (TyCtxt.Selector) the
+    // image of the abstract Type that it stands for, in the same one pass.
+    private bool SelectorBinding(BindingSymbol symbol, in CallSubstitution substitution, uint query, out BoundType? binding)
+    {
+        var slot = substitution.Slot(symbol.Root, out var column);
+        binding = symbol.Selected is { } selected ? this.SubstitutePart(selected, substitution, query) : (uint)slot < (uint)column.Length ? column[slot] : null;
+        return slot >= 0 || !ReferenceEquals(binding, symbol.Selected);
+    }
+
     private BoundType? SubstituteTypeCore(BoundType type, in CallSubstitution substitution, uint query)
     {
         this.substitutedPartVisits++;
-        var slot = substitution.Slot(type.Symbol, out var slotArguments, out _);
-        if (type.Kind == BoundTypeKind.SemanticsAdaptation && slot >= 0 && slot < slotArguments.Length && slotArguments[slot] is { } selection)
+        if (substitution.Self is { } self && IsContractSelf(type))
+        {
+            return self;
+        }
+
+        BoundType? whole = null;
+        var bound = type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation &&
+            this.SelectorBinding(type.Symbol!, substitution, query, out whole);
+        if (bound && type.Kind == BoundTypeKind.SemanticsAdaptation && whole is { } selection)
         {
             if (selection.Kind == BoundTypeKind.SemanticsAdaptation)
             {
-                return this.SubstituteFamilyArgument(type, substitution, slot, selection);
+                return this.SubstituteFamilyArgument(type, substitution, selection);
             }
 
             if (!this.IsAbstractBinding(selection))
@@ -253,14 +275,8 @@ public sealed partial class Binding
             }
         }
 
-        if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection && slot >= 0)
+        if (bound && type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
-            if ((uint)slot >= (uint)slotArguments.Length)
-            {
-                return null;
-            }
-
-            var whole = slotArguments[slot];
             if (whole is null)
             {
                 return null;
@@ -327,14 +343,8 @@ public sealed partial class Binding
                 changed |= !ReferenceEquals(substituted, parts.Types[i]);
             }
 
-            if (type.Kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation && slot >= 0)
+            if (bound)
             {
-                if ((uint)slot >= (uint)slotArguments.Length)
-                {
-                    return null;
-                }
-
-                var whole = slotArguments[slot];
                 if (whole is null)
                 {
                     return null;

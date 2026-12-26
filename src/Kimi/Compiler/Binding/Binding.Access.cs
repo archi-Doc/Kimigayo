@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 9.4: enclosing declaration accessibility comes from functions and Containers. A Pattern scope's owner may
-    // bind a local in that same scope; following its BoundSymbol would revisit that local forever. Body/guard scopes
+    // bind a local in that same scope; following its symbol would revisit that local forever. Body/guard scopes
     // are lexical scopes, not declarations with their own accessibility.
     private static BindingSymbol? EnclosingAccessDeclaration(BindingSymbol symbol)
     {
@@ -38,6 +38,11 @@ public sealed partial class Binding
 
     private static bool IsOpenStruct(Koto owner) => owner is StructKoto { Modifier: var modifier } && (modifier & ModifierKind.Open) != 0;
 
+    // SPEC 9.4.4: whether a function's API signature is judged: a Container's function, or `public main`, the one public function of a
+    // document's scope (SPEC 6.1.1); no other function of a scope or body is seen outside its document.
+    private static bool HasApiSignature(FunctionKoto function)
+        => !function.IsGenerated && !function.IsAnonymous && (HirTables.Symbol(function)?.Scope.Owner is DeclarationContainerKoto || IsRootMain(function));
+
     private static FunctionKoto? FunctionSignatureOwner(Koto use)
     {
         for (var node = use; node.Parent is { } parent; node = parent)
@@ -47,7 +52,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (function.IsGenerated || function.IsAnonymous || HirTables.Symbol(function)?.Scope.Owner is not DeclarationContainerKoto)
+            if (!HasApiSignature(function))
             {
                 return null;
             }
@@ -192,13 +197,13 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 9.4.4: the first Contract or Type a requirement names whose accessibility does not cover the domain, or null, an And, Or or
-    // Not judged left side first; an Access record relates it (RecordAccess).
+    // SPEC 9.4.4: the first Contract or Type a requirement names whose accessibility does not cover the domain, or null, a combination
+    // (and the guess an Error stands for) judged left side first; an Access record relates it (RecordAccess).
     private BindingSymbol? InaccessibleConstraint(BoundConstraint constraint, BindingSymbol contract, BindingSymbol? intersection = null)
     {
-        if (constraint.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not)
+        if (constraint.Left is { } left)
         {
-            return this.InaccessibleConstraint(constraint.Left!, contract, intersection) ??
+            return this.InaccessibleConstraint(left, contract, intersection) ??
                 (constraint.Right is null ? null : this.InaccessibleConstraint(constraint.Right, contract, intersection));
         }
 
@@ -245,14 +250,21 @@ public sealed partial class Binding
             facts[1] = new(ProblemFactKind.Related, this.FactSite(part), 1);
         }
 
-        this.RecordNumbered(subject, BindingFailure.Access, part is null ? facts[..1] : facts);
+        this.RecordNumbered(subject, BindingRequirement.Access, part is null ? facts[..1] : facts);
     }
+
+    // SPEC 9.4.1-9.4.4, 23.1.2 (rule W): the owner of a clause, base clause or enum case whose access failed (`part`, its RecordAccess
+    // first) fails only because of it: its own Access record names that part as its cause, so it derives, and what reads the owner finds
+    // it failed. A Cause and no part of the owner (RestOnPart), which every other failure of the owner would read as its input too (a
+    // struct's contradicting clauses, a function's limit, beside an inaccessible clause).
+    private void RecordAccessOwner(Koto owner, Koto part)
+        => this.RecordNumbered(owner, BindingRequirement.Access, [new(ProblemFactKind.Cause, this.FactSite(part), -1)]);
 
     // An Access problem's role 0: the declaration whose accessibility does not cover the use (RecordAccess; ContractMatching's binding).
     private ProblemFact AccessFact(BindingSymbol inaccessible) => new(ProblemFactKind.Related, this.FactSite(inaccessible.Declaration), 0);
 
     // SPEC 9.4: an Access problem's record (RecordAccess), at the part that shows the inaccessible declaration when it has one, relating
-    // that declaration (a declared symbol's node, whose BoundSymbol names it).
+    // that declaration (a declared symbol's node, whose row names it).
     private void ReportInaccessible(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
@@ -268,10 +280,7 @@ public sealed partial class Binding
                 ? WitnessReceiver(members, type) : ReferenceEquals(EffectiveCore(type), this.DeclarationSelf(owner)));
 
     // SPEC 9.4.1-9.4.2, 23.1.2: a clause, base clause or enum case whose projection access fails records its own problem (Record), beside
-    // any earlier failure of that part. Its owner (here and in ValidateBaseProjections, ValidateEnumProjections, ValidateApiAccess) keeps
-    // a failure of its own: resting it on the part (RestOnPart) would derive the owner's other failure too, since IsDerived's
-    // requirement-blind arms judge the node's recorded inputs (y2: a struct's contradicting clauses beside an inaccessible one).
-    [Transitional("R7", Reason = "Each access owner keeps its own Access failure beside its part's record (y2), until R7-E5's per-problem inputs, when the owner rests on its part.")]
+    // any earlier failure of that part; its owner's derives from it (RecordAccessOwner).
     // The access of the Constraint clauses' projections recorded from `from` on (BindConstraints', then a body's functions', PLAN G2426).
     private void ValidateConstraintProjectionAccess(int from)
     {
@@ -303,8 +312,8 @@ public sealed partial class Binding
                         path.IsVerified = false;
                         path.Overridden();
                         this.RecordAccess(clause, inaccessible, null);
-                        this.Fail(conditional, BindingFailure.Access);
-                        this.Fail(path.Use, BindingFailure.Access);
+                        this.RecordAccessOwner(conditional, clause);
+                        this.RecordAccessOwner(path.Use, clause);
                     }
                 }
 
@@ -344,7 +353,7 @@ public sealed partial class Binding
                         path.IsVerified = false;
                         path.Overridden();
                         this.RecordAccess(clause, inaccessible, null);
-                        this.Fail(path.Use, BindingFailure.Access);
+                        this.RecordAccessOwner(path.Use, clause);
                     }
                 }
 
@@ -355,7 +364,7 @@ public sealed partial class Binding
             BindingSymbol domain;
             switch (owner)
             {
-                case FunctionKoto { IsGenerated: false, IsAnonymous: false } function when HirTables.Symbol(function) is { Scope.Owner: DeclarationContainerKoto } symbol:
+                case FunctionKoto function when HasApiSignature(function) && HirTables.Symbol(function) is { } symbol:
                     clauses = function.TypeConstraints;
                     domain = function.IsRequirement ? HirTables.Symbol(symbol.Scope.Owner)! : symbol;
                     break;
@@ -381,7 +390,7 @@ public sealed partial class Binding
                     if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, domain) is { } inaccessible)
                     {
                         this.RecordAccess(clause, inaccessible, null);
-                        this.Fail(owner, BindingFailure.Access);
+                        this.RecordAccessOwner(owner, clause);
                     }
 
                     break;
@@ -411,12 +420,12 @@ public sealed partial class Binding
                 if (mode is { } bindingMode)
                 {
                     // The normalized base may no longer contain its projection qualifier.
-                    this.RequireBaseClauseConstraints(node, use.Type, this.scopes[structure], bindingMode);
+                    this.RequireBaseClauseConstraints(node, use.Use, use.Type, this.scopes[structure], bindingMode);
                 }
                 else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(structure)!) is { } inaccessible)
                 {
                     this.RecordAccess(node, inaccessible, null);
-                    this.Fail(structure, BindingFailure.Access);
+                    this.RecordAccessOwner(structure, node);
                 }
             }
         }
@@ -438,13 +447,13 @@ public sealed partial class Binding
                 if (mode is { } bindingMode)
                 {
                     var proof = this.CheckTypeConstraints(use.Type, this.scopes[enumeration], node);
-                    this.RequireConstraint(node, proof, bindingMode);
-                    this.RequireConstraint(enumeration, proof, bindingMode);
+                    this.RequireOutcome(node, proof, bindingMode, use.Use); // The Case's outcome is its projection's, and the enum's its Case's.
+                    this.RequireOutcome(enumeration, proof, bindingMode, node);
                 }
                 else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(enumeration)!) is { } inaccessible)
                 {
                     this.RecordAccess(node, inaccessible, null);
-                    this.Fail(enumeration, BindingFailure.Access);
+                    this.RecordAccessOwner(enumeration, node);
                 }
             }
         }
@@ -471,7 +480,7 @@ public sealed partial class Binding
                 this.ValidateClauseExposure(container, domain);
             }
 
-            if (this.nodes[i] is not FunctionKoto { IsGenerated: false, IsAnonymous: false } function || HirTables.Symbol(function) is not { Scope.Owner: DeclarationContainerKoto } symbol)
+            if (this.nodes[i] is not FunctionKoto function || !HasApiSignature(function) || HirTables.Symbol(function) is not { } symbol)
             {
                 continue;
             }
@@ -516,14 +525,14 @@ public sealed partial class Binding
                 this.RecordAccess(function, inaccessible, use.Use);
             }
 
-            this.RequireConstraint(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode);
+            this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
         }
 
         this.ValidateEnumProjections(mode);
     }
 
     // SPEC 9.4.4: a struct's or enum's own clauses expose no Contract or Type less accessible than the declaration (`domain`, its
-    // symbol): each uncovered clause records its Access problem at the clause (RecordAccess) and fails the container. Validity's check
+    // symbol): each uncovered clause records its Access problem (RecordAccess), and the container's derives from it. Validity's check
     // for one declaration (R7-D2 R-a); ValidateApiAccess' walk calls it in its order. A Self conformance is not judged here: its
     // domain is the Type's and Contract's intersection, which its witness checks own.
     private void ValidateClauseExposure(DeclarationContainerKoto container, BindingSymbol domain)
@@ -535,7 +544,7 @@ public sealed partial class Binding
                 (this.InaccessibleConstraint(constraint, domain) ?? (HirTables.TypeOf(clause.Left) is { } subject ? this.InaccessibleType(subject, domain, domain) : null)) is { } inaccessible)
             {
                 this.RecordAccess(clause, inaccessible, null);
-                this.Fail(container, BindingFailure.Access);
+                this.RecordAccessOwner(container, clause);
             }
         }
     }

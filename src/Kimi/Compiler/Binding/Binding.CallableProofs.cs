@@ -14,8 +14,8 @@ internal readonly record struct CallableConstraintFact(IsKoto Clause, BoundConst
 public sealed partial class Binding
 {
     // SPEC 8.10, 8.3, 15.6.1, 23.1: the Reason names the Type bound to F, the clause, the failing member and the relation with both ends
-    // as Origin displays; the clause is related as `constraint`, an omitted end at its Type occurrence and a closure's call receiver at
-    // the anonymous function's header. The record's facts (RecordCallableConstraint): the clause, the judged proposition and the
+    // as Origin displays; the clause is related as `constraint`, an omitted end at the node that shows it and a closure's call receiver
+    // at the anonymous function's header. The record's facts (RecordCallableConstraint): the clause, the judged proposition and the
     // trial's contract, whose At is the record's location.
     private void ReportCallableConstraint(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
@@ -27,12 +27,12 @@ public sealed partial class Binding
         var longer = receiver is not null ? new DiagnosticOrigin("closure", "call receiver") : OriginDisplay(contract.Longer, null, node: contract.LongerNode);
         var shorter = OriginDisplay(contract.Shorter, null, node: contract.ShorterNode);
         var related = new List<(string Role, Koto At, string? Label)>(3) { ("constraint", clause, null) };
-        if (longer.Kind == "omitted" && OmittedAt(contract.Longer) is { } longerAt)
+        if (longer.Kind == "omitted" && OmittedAt(contract.Longer, contract.LongerNode) is { } longerAt)
         {
             related.Add(("origin", longerAt, null));
         }
 
-        if (shorter.Kind == "omitted" && OmittedAt(contract.Shorter) is { } shorterAt)
+        if (shorter.Kind == "omitted" && OmittedAt(contract.Shorter, contract.ShorterNode) is { } shorterAt)
         {
             related.Add(("origin", shorterAt, null));
         }
@@ -44,8 +44,9 @@ public sealed partial class Binding
 
         var text = clause.CodeContext.SourceDocument is { } document && clause.Span.Start + clause.Span.Length <= document.SourceText.Length
             ? document.SourceText.Substring(clause.Span.Start, clause.Span.Length) : "the Callable Constraint";
-        var evidence = new object?[] { DiagnosticTypeName(subject), DiagnosticText.Bound(text).Text, contract.Member, contract.Equality ? "==" : "outlives", longer, shorter };
-        var relation = $"{contract.Member} requires {Phrase(longer)} {(contract.Equality ? "==" : "outlives")} {Phrase(shorter)}";
+        var member = MemberText(node, contract.Member);
+        var evidence = new object?[] { DiagnosticTypeName(subject), DiagnosticText.Bound(text).Text, member, contract.Equality ? "==" : "outlives", longer, shorter };
+        var relation = $"{member} requires {Phrase(longer)} {(contract.Equality ? "==" : "outlives")} {Phrase(shorter)}";
 
         if (receiver is not null)
         {
@@ -129,6 +130,11 @@ public sealed partial class Binding
     // and the judged proposition (Constraint), then the trial's contract (OriginRecord, sited at its At).
     private BoundType? RecordCallableConstraint(Koto use, in CallableConstraintFact fact, BindingState state)
     {
+        if (this.HoldsJudgedProposition(use, fact.Proposition))
+        {
+            return null; // A clause judged again, as FailClauseRecord's.
+        }
+
         var site = this.FactSite(fact.Clause);
         ReadOnlySpan<ProblemFact> facts =
         [

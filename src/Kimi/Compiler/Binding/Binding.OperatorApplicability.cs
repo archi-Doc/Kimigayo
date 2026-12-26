@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -11,11 +12,11 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly record struct OperatorApplicability(
-        Koto? ExpectedOperand, BoundType? Counterpart, BindingFailure Failure, BoundConstraint? Requirement,
+        Koto? ExpectedOperand, BoundType? Counterpart, BindingRequirement Failure, BoundConstraint? Requirement,
         ConstraintProof? Proof, BoundType? Operand, BoundType? Terminal)
     {
         // The cause an Error proof left (TakeFailedCause), taken raw at the decision (OperatorRequirement); read only by FailOperator, whose
-        // RestOnCause rests the operation's record on it when it is a failed node other than the operation. None for a composite
+        // record names it. None for a composite
         // comparison's proof (ComparisonProof).
         internal Koto? Cause { get; init; }
     }
@@ -24,13 +25,13 @@ public sealed partial class Binding
         => operation.Akind is >= KotoKind.PlusEquals and <= KotoKind.GreaterThanGreaterThanEquals
             ? KotoHelper.CompoundOperation(operation.Akind) : operation.Akind;
 
-    private static BindingFailure OperatorProofFailure(ConstraintProof proof, BindingFailure refuted) => proof switch
+    private static BindingRequirement OperatorProofFailure(ConstraintProof proof, BindingRequirement refuted) => proof switch
     {
-        ConstraintProof.Proven => BindingFailure.None,
+        ConstraintProof.Proven => BindingRequirement.None,
         ConstraintProof.Refuted => refuted,
-        ConstraintProof.Unknown => BindingFailure.UnprovenConstraint,
-        ConstraintProof.Error => BindingFailure.InvalidConstraint,
-        _ => BindingFailure.Internal,
+        ConstraintProof.Unknown => BindingRequirement.UnprovenConstraint,
+        ConstraintProof.Error => BindingRequirement.InvalidConstraint,
+        _ => BindingRequirement.Internal,
     };
 
     // The string restriction applies equally to built-in and selected user arithmetic; it needs no conformance query.
@@ -39,11 +40,11 @@ public sealed partial class Binding
     {
         if (ReferenceEquals(ComparisonReferent(leftCore), BoundType.String))
         {
-            return new(null, null, BindingFailure.NonNumericOperand, null, null, left, leftCore);
+            return new(null, null, BindingRequirement.NonNumericOperand, null, null, left, leftCore);
         }
 
         return ReferenceEquals(ComparisonReferent(rightCore), BoundType.String)
-            ? new(null, null, BindingFailure.NonNumericOperand, null, null, right, rightCore) : default;
+            ? new(null, null, BindingRequirement.NonNumericOperand, null, null, right, rightCore) : default;
     }
 
     // Only successfully bound operands enter. A failed fit is not a Type fact, even if syntax retains an old Type slot.
@@ -76,7 +77,7 @@ public sealed partial class Binding
             var leftCore = left is null ? null : this.OperandTerminal(source, left);
             rightCore = right is null ? null : this.OperandTerminal(arithmetic.Right, right);
             var restriction = ArithmeticPairApplicability(operand, leftCore, right, rightCore);
-            if (restriction.Failure != BindingFailure.None)
+            if (restriction.Failure != BindingRequirement.None)
             {
                 return restriction;
             }
@@ -84,7 +85,7 @@ public sealed partial class Binding
             // SPEC 13.3.4, 5.3: the raw-pointer row takes the operand's own Type; a raw pointer reached through a layer has no provider.
             if (kind is KotoKind.Plus or KotoKind.Minus && leftCore is { IsPointer: true } && !ReferenceEquals(leftCore, operand))
             {
-                return new(null, null, BindingFailure.OperatorNotDefined, null, null, operand, leftCore);
+                return new(null, null, BindingRequirement.OperatorNotDefined, null, null, operand, leftCore);
             }
 
             left = leftCore;
@@ -103,8 +104,8 @@ public sealed partial class Binding
             left = this.OperandTerminal(source, left);
         }
 
-        var decision = this.LeftOperatorApplicability(left, kind, scope, operation);
-        if (decision.Failure != BindingFailure.None)
+        var decision = this.LeftOperatorApplicability(left, kind, scope, QuerySite.Owing(operation, operation));
+        if (decision.Failure != BindingRequirement.None)
         {
             return decision with { Operand = operand };
         }
@@ -120,7 +121,7 @@ public sealed partial class Binding
         if (!left.IsPointer && rightCore is not null && !ReferenceEquals(rightCore, BoundType.Never))
         {
             var counterpart = this.NumericApplicability(rightCore, scope, operation);
-            if (counterpart.Failure != BindingFailure.None)
+            if (counterpart.Failure != BindingRequirement.None)
             {
                 return counterpart with { Operand = right };
             }
@@ -132,14 +133,7 @@ public sealed partial class Binding
         }
 
         var expected = left;
-        if (Parser.IsComparison(kind))
-        {
-            if (expected.CarriesAnyOrigin && !IsUnfittedLiteral(pair.Right))
-            {
-                expected = null;
-            }
-        }
-        else if (left.IsPointer && kind is KotoKind.Plus or KotoKind.Minus)
+        if (left.IsPointer && kind is KotoKind.Plus or KotoKind.Minus)
         {
             expected = BoundType.ISize;
         }
@@ -162,7 +156,7 @@ public sealed partial class Binding
     {
         var kind = OperatorKind(binary);
         var arithmetic = kind is KotoKind.Asterisk or >= KotoKind.Slash and <= KotoKind.Minus;
-        if (ReferenceEquals(right, BoundType.Never) || !IsUnfittedLiteral(binary.Left) ||
+        if (ReferenceEquals(right, BoundType.Never) || !this.Deferred(binary.Left) ||
             kind is KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan)
         {
             return default;
@@ -174,13 +168,13 @@ public sealed partial class Binding
             right = this.OperandTerminal(binary.Right, right);
         }
 
-        var decision = this.LeftOperatorApplicability(right, kind, scope, binary);
+        var decision = this.LeftOperatorApplicability(right, kind, scope, QuerySite.Owing(binary, binary));
         if (arithmetic && !right.IsNumeric && !right.HasIntegerArithmetic && decision.Proof != ConstraintProof.Proven)
         {
             return default;
         }
 
-        if (decision.Failure != BindingFailure.None)
+        if (decision.Failure != BindingRequirement.None)
         {
             return decision with { Operand = operand };
         }
@@ -202,9 +196,9 @@ public sealed partial class Binding
             decision = kind switch
             {
                 KotoKind.Percent or KotoKind.Ampersand or KotoKind.Bar or KotoKind.Caret
-                    => this.IntegerApplicability(type, scope, site, BindingFailure.NonIntegerOperand),
+                    => this.IntegerApplicability(type, scope, site, BindingRequirement.NonIntegerOperand),
                 KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan
-                    => this.IntegerApplicability(type, scope, site, BindingFailure.NonIntegerOperand),
+                    => this.IntegerApplicability(type, scope, site, BindingRequirement.NonIntegerOperand),
                 KotoKind.PrefixMinus => this.NegationApplicability(type, scope, site),
                 KotoKind.Plus or KotoKind.Minus when type.IsPointer => default,
                 KotoKind.PrefixPlus or KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash
@@ -213,10 +207,10 @@ public sealed partial class Binding
             };
         }
 
-        return decision.Failure == BindingFailure.None ? decision : decision with { Operand = type, Terminal = terminal };
+        return decision.Failure == BindingRequirement.None ? decision : decision with { Operand = type, Terminal = terminal };
     }
 
-    private OperatorApplicability IntegerApplicability(BoundType type, BindingScope scope, QuerySite site, BindingFailure failure)
+    private OperatorApplicability IntegerApplicability(BoundType type, BindingScope scope, QuerySite site, BindingRequirement failure)
     {
         if (type.HasIntegerArithmetic)
         {
@@ -230,7 +224,7 @@ public sealed partial class Binding
             return this.OperatorRequirement(subject, this.Library.PrimitiveInteger, scope, site, failure);
         }
 
-        return new(null, null, NonNumericOperand(type) ? BindingFailure.NonNumericOperand : failure, null, null, type, type);
+        return new(null, null, NonNumericOperand(type) ? BindingRequirement.NonNumericOperand : failure, null, null, type, type);
     }
 
     private OperatorApplicability ShiftCountApplicability(BoundType type, BindingScope scope, QuerySite site)
@@ -241,31 +235,31 @@ public sealed partial class Binding
         }
 
         return type.IsProofDecided
-            ? this.OperatorRequirement(type, this.Library.PrimitiveInteger, scope, site, BindingFailure.InvalidShiftCount)
-            : new(null, null, BindingFailure.InvalidShiftCount, null, null, type, type);
+            ? this.OperatorRequirement(type, this.Library.PrimitiveInteger, scope, site, BindingRequirement.InvalidShiftCount)
+            : new(null, null, BindingRequirement.InvalidShiftCount, null, null, type, type);
     }
 
     // SPEC 13.3.3, 13.3.4: any other Type is built-in numeric only as a parameter with proven PrimitiveInteger; else no row applies (a
     // non-numeric primitive or a string NonNumericOperand, an unproven query UnprovenConstraint, a raw pointer, Tuple, fixed array or
     // Never no provider: a Never operand proves no direction, 3.1.3). A user provider's routes are TryArithmetic's, first.
     private OperatorApplicability NumericApplicability(BoundType type, BindingScope scope, QuerySite site)
-        => type.IsNumeric ? default : this.IntegerApplicability(type, scope, site, BindingFailure.OperatorNotDefined);
+        => type.IsNumeric ? default : this.IntegerApplicability(type, scope, site, BindingRequirement.OperatorNotDefined);
 
     private OperatorApplicability NegationApplicability(BoundType type, BindingScope scope, QuerySite site)
     {
         if (type.IsNumeric)
         {
-            return type.IsUnsignedInteger ? new(null, null, BindingFailure.OperatorNotDefined, null, null, type, type) : default;
+            return type.IsUnsignedInteger ? new(null, null, BindingRequirement.OperatorNotDefined, null, null, type, type) : default;
         }
 
         if (NonNumericOperand(type))
         {
-            return new(null, null, BindingFailure.NonNumericOperand, null, null, type, type);
+            return new(null, null, BindingRequirement.NonNumericOperand, null, null, type, type);
         }
 
         if (type.Symbol?.LibraryDeclaration == KimiDeclarationId.Wrapping)
         {
-            return this.IntegerApplicability(type, scope, site, BindingFailure.NonIntegerOperand);
+            return this.IntegerApplicability(type, scope, site, BindingRequirement.NonIntegerOperand);
         }
 
         // SPEC 13.2, 13.3.1, 8.7.4: built-in negation takes a signed integer, wrapping integer or floating-point Type. A Type parameter with
@@ -273,15 +267,15 @@ public sealed partial class Binding
         // (13.3.4 row 1; TryArithmetic leaves it here), as an unsigned integer Type has none.
         if (this.IsGenericInteger(type, scope, site))
         {
-            return new(null, null, BindingFailure.OperatorNotDefined, null, null, type, type);
+            return new(null, null, BindingRequirement.OperatorNotDefined, null, null, type, type);
         }
 
         if (type.IsProofDecided)
         {
-            return this.OperatorRequirement(type, this.Library.GetSymbol(KimiDeclarationId.Negatable)!, scope, site, BindingFailure.UnsatisfiedConstraint);
+            return this.OperatorRequirement(type, this.Library.GetSymbol(KimiDeclarationId.Negatable)!, scope, site, BindingRequirement.UnsatisfiedConstraint);
         }
 
-        return new(null, null, BindingFailure.OperatorNotDefined, null, null, type, type);
+        return new(null, null, BindingRequirement.OperatorNotDefined, null, null, type, type);
     }
 
     private OperatorApplicability ComparisonApplicability(BoundType type, KotoKind kind, BindingScope scope, QuerySite site)
@@ -295,10 +289,10 @@ public sealed partial class Binding
 
         if (type.Kind == BoundTypeKind.Primitive || type.IsPointer)
         {
-            return equality ? default : new(null, null, BindingFailure.OperatorNotDefined, null, null, type, type);
+            return equality ? default : new(null, null, BindingRequirement.OperatorNotDefined, null, null, type, type);
         }
 
-        var integer = this.IntegerApplicability(type, scope, site, BindingFailure.NonIntegerOperand);
+        var integer = this.IntegerApplicability(type, scope, site, BindingRequirement.NonIntegerOperand);
         if (integer.Proof == ConstraintProof.Proven)
         {
             return integer;
@@ -307,14 +301,14 @@ public sealed partial class Binding
         var contract = this.Library.GetSymbol(equality ? KimiDeclarationId.Equatable : KimiDeclarationId.Comparable)!;
         if (!TyCtxt.IsComposite(type))
         {
-            return this.OperatorRequirement(type, contract, scope, site, BindingFailure.UnsatisfiedConstraint);
+            return this.OperatorRequirement(type, contract, scope, site, BindingRequirement.UnsatisfiedConstraint);
         }
 
-        var proof = this.ComparisonProof(type, contract, scope, site, operators: true, out var witness);
+        var proof = this.RequirementPremise(type, contract, byParts: true, scope, site, out var witness);
         return new(
             null,
             null,
-            OperatorProofFailure(proof, BindingFailure.UnsatisfiedConstraint),
+            OperatorProofFailure(proof, BindingRequirement.UnsatisfiedConstraint),
             witness,
             proof,
             proof == ConstraintProof.Proven ? null : type,
@@ -323,13 +317,12 @@ public sealed partial class Binding
 
     // The one decision of every single-requirement operator (arithmetic, integer, shift count, negation, a non-composite comparison).
     // SPEC 8.2.3, 23.1.2 (rule W; PLAN G1356, B's ruling 7): an Error proof read a failed premise or Type context whose record is
-    // reported, so the decision takes the cause the proof left (TakeFailedCause) at once and carries it (Cause): FailOperator rests the
-    // record on it (RestOnCause, RequireClauses' rule, R7-C3 B1) and IsDerived's InvalidConstraint row derives it. A decision its caller
+    // reported, so the decision takes the cause the proof left (TakeFailedCause) at once and carries it (Cause): FailOperator's
+    // record names it, as RequireClauses' does (R7-C3 B1), and is derived. A decision its caller
     // discards (ComparisonApplicability's PrimitiveInteger probe) drops the cause it took, so none stays in the channel.
-    private OperatorApplicability OperatorRequirement(BoundType subject, BindingSymbol contract, BindingScope scope, QuerySite site, BindingFailure refuted)
+    private OperatorApplicability OperatorRequirement(BoundType subject, BindingSymbol contract, BindingScope scope, QuerySite site, BindingRequirement refuted)
     {
-        var requirement = this.InternConstraint(new(ConstraintKind.Contract, subject, contract: contract));
-        var proof = this.ProveConstraint(requirement, scope, site);
+        var proof = this.RequirementPremise(subject, contract, byParts: false, scope, site, out var requirement);
         return new(
             null,
             null,

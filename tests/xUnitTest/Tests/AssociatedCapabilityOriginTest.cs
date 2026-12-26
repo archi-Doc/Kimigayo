@@ -6,13 +6,13 @@ namespace XunitTest;
 
 public class AssociatedCapabilityOriginTest
 {
-    private const string Next = "contract Read<E>\n    func get(self: ref/Self) -> E\ncontract C\n    associate Next is C\n" +
+    private const string Next = "contract Read<E>\n    func get(self: ref/Self) -> E\ncontract C[9]\n    associate Next is C\n" +
         "    associate Item(step) is Read<ref/i32 during step>\n";
 
     private const string Pull = "func pull<R>(value: ref/R, other: ref/i32 during a) -> ref/i32 during a\n    R is Read<ref/i32 during a>\n" +
         "    return value.get()\n";
 
-    private const string Pair = "contract Read2<E, F>\n    func first(self: ref/Self) -> E\n    func second(self: ref/Self) -> F\ncontract C\n" +
+    private const string Pair = "contract Read2<E, F>\n    func first(self: ref/Self) -> E\n    func second(self: ref/Self) -> F\ncontract C[9]\n" +
         "    associate Next is C\n    associate Pair(x, y) is Read2<ref/i32 during x, ref/i32 during y>\n";
 
     private const string Concrete =
@@ -33,7 +33,7 @@ public class AssociatedCapabilityOriginTest
     // R7-C2c2 c2-2 row (2) (SPEC 8.5.1, 8.5.4: an associated Type's Origin arguments are applied positionally, per use): at depth 2 the
     // clause row of `I.(C).Next is C` is taken at the use's Origins, as row (1) takes a fact's: o2 (the use's `a` for the clause's
     // `step`), rv4 (the use's own Origin spelled `step`: by binder, not by name), rv5 (two Origins, `Pair(b, a)`, by position). Each
-    // with its invalid twin. Until C3 row (1) also reaches o2 through the eager derived facts (design-c22 §7.1).
+    // with its invalid twin. Until the phase of repairs row (1) also reaches o2 through the eager derived facts (design-c22 §7.1).
     [Theory]
     [InlineData("o2", Next + "func relay<I>(value: ref/I.(C).Next.(C).Item(a), other: ref/i32 during b) -> ref/i32 during a\n    I is C\n    return value.get()\n", "")]
     [InlineData("o2n", Next + "func relay<I>(value: ref/I.(C).Next.(C).Item(a), other: ref/i32 during b) -> ref/i32 during b\n    I is C\n    return value.get()\n", "MissingOriginBinding_Kd: func relay<I>(value: ref/I.(C).Next.(C).Item(a), other: ref/i32 during b) -> ref/i32 during b")]
@@ -42,7 +42,7 @@ public class AssociatedCapabilityOriginTest
     [InlineData("rv5", Pair + "func relay<I>(value: ref/I.(C).Next.(C).Pair(b, a), other: ref/i32 during b) -> ref/i32 during a\n    I is C\n    return value.second()\n", "")]
     [InlineData("rv5n", Pair + "func relay<I>(value: ref/I.(C).Next.(C).Pair(b, a), other: ref/i32 during b) -> ref/i32 during a\n    I is C\n    return value.first()\n", "UnprovenOriginRelation_Kd: return value.first()")]
     public void AClauseRowTakesTheUsesOriginArguments(string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
+        => CompilationTestHelper.AssertRecordsAtLines(form, ContractChain.Expand(program + "public func main() => ()\n"), records);
 
     // SPEC 15.2.3, Unresolved projections ("Neither implication holds in reverse"), 15.6.1 (PLAN G2264): a layer over `P.(K).X(y)` in a
     // signature is a premise of what the projection stores, whole, and none of `y`, nor of what its subject or its Contract reference
@@ -206,8 +206,8 @@ public class AssociatedCapabilityOriginTest
     [Fact]
     public void AWarmRebindOfADepthTwoClauseRowAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze(Next + "func relay<I>(value: ref/I.(C).Next.(C).Item(a), other: ref/i32 during b) -> ref/i32 during a\n    I is C\n" +
-            "    return value.get()\npublic func main() => ()\n");
+        var c = MinimalEmissionTest.Analyze(ContractChain.Expand(Next + "func relay<I>(value: ref/I.(C).Next.(C).Item(a), other: ref/i32 during b) -> ref/i32 during a\n    I is C\n" +
+            "    return value.get()\npublic func main() => ()\n"));
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

@@ -62,10 +62,10 @@ public sealed class HoverCollectionTest : IDisposable
         }
 
         files.Add(root, Encoding.UTF8.GetBytes($"OutputKind=\"Library\" {target} Dependencies={{{dependencies}}}"));
-        var inputs = new ProjectFiles(files);
         var cancellation = TestContext.Current.CancellationToken;
-        var resolution = DependencyResolver.Resolve(root, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, cancellation, null, false, inputs);
+        var resolution = DependencyResolver.Resolve(root, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, cancellation, null, false, new MemoryInputSource(files));
         files.Add(DependencyLock.PathForProject(root), DependencyLock.Serialize(resolution));
+        var inputs = new MemoryInputSource(files);
         var plain = Run(root, false, inputs);
         var hover = Run(root, true, inputs);
         Assert.Equal((CheckOutcome.Completed, false, TestPresence.Unknown, null), (hover.Outcome, hover.Accepted, hover.Presence, hover.HoverFault));
@@ -290,17 +290,5 @@ public sealed class HoverCollectionTest : IDisposable
             compilation.Library.Kotonoha.DocumentationSources.SelectMany(static source => source.Comments),
             static comment => comment.Source.Path.EndsWith("/Array.kimi", StringComparison.Ordinal) && comment.Declaration is FunctionKoto { IsConstructor: true, Parameters: [{ InternalName: "capacity" }] });
         Assert.Contains("zero allocates nothing", constructor.GetText().Text);
-    }
-
-    // Project and lock files from memory, and no source in any directory.
-    private sealed class ProjectFiles(Dictionary<string, byte[]> files) : CheckInputSource
-    {
-        public override bool Exists(string path) => files.ContainsKey(path);
-
-        public override byte[] ReadAllBytes(string path) => files.TryGetValue(path, out var bytes) ? bytes : throw new FileNotFoundException(path);
-
-        public override SourceContent ReadSource(string path) => throw new FileNotFoundException(path);
-
-        public override string[] GetFiles(string directory, string pattern) => [];
     }
 }

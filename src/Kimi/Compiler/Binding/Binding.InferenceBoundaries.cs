@@ -15,7 +15,7 @@ public sealed partial class Binding
     // identity with the slot.
     private static int OwnSlot(BoundType type, Koto function)
         => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation or BoundTypeKind.TargetProjection &&
-            type.Symbol is { } symbol ? ContainerSlot(function, symbol) : -1;
+            type.Symbol is { } symbol ? ContainerSlot(function, symbol.Root) : -1;
 
     // Whether a length names one of the callee's length slots in `slots`.
     private static bool MentionsLength(BoundLength length, Koto function, SlotSet slots)
@@ -101,9 +101,8 @@ public sealed partial class Binding
     }
 
     // FixedPattern.NamesOpenSlot (DECISIONS BU-294 (b)): whether `pattern`, as the callee declares it (MentionsSlots' input), names a slot
-    // that `fixedSlots` does not fix (FixedSlots.Fixes) and in which FittedPattern formed no layer (`formed`); a FixedSlots without an
-    // owner holds no call slot (a value call's). Its second reader is SlotSolution.InferParts: whether a position's pattern is one the
-    // candidate fixes (SPEC 10.5.1 ¶2).
+    // that `fixedSlots` leaves open (OpenSlots); a FixedSlots without an owner holds no call slot (a value call's). Its other readers are
+    // SlotSolution.InferParts and InferAdaptedParts: whether a position's pattern is one the candidate fixes (SPEC 10.5.1 ¶2).
     private bool NamesOpenSlot(BoundType pattern, in FixedSlots fixedSlots, in SlotSet formed)
     {
         if (fixedSlots.Owner is not { } owner)
@@ -111,24 +110,51 @@ public sealed partial class Binding
             return false;
         }
 
-        var count = CallSlotCount(owner);
-        var open = this.RentSlotSet(count);
+        var open = this.OpenSlots(owner, fixedSlots, formed);
         try
         {
-            for (var slot = 0; slot < count; slot++)
-            {
-                if (!fixedSlots.Fixes(slot) && !formed.Contains(slot))
-                {
-                    open.Add(slot);
-                }
-            }
-
             return this.MentionsSlots(pattern, owner, open);
         }
         finally
         {
             this.ReturnSlotSet(open);
         }
+    }
+
+    // SPEC 10.8 (PLAN G2824): the same question of a length part, a fixed array's length (MentionsLength): Infer's MisfitLength.
+    private bool NamesOpenSlot(BoundLength length, in FixedSlots fixedSlots)
+    {
+        if (fixedSlots.Owner is not { } owner)
+        {
+            return false;
+        }
+
+        var open = this.OpenSlots(owner, fixedSlots, default);
+        try
+        {
+            return MentionsLength(length, owner, open);
+        }
+        finally
+        {
+            this.ReturnSlotSet(open);
+        }
+    }
+
+    // The slots of `owner` (CallSlotCount) that `fixedSlots` does not fix (FixedSlots.Fixes) and in which FittedPattern formed no layer
+    // (`formed`), rented (ReturnSlotSet): the open slots NamesOpenSlot reads.
+    private SlotSet OpenSlots(Koto owner, in FixedSlots fixedSlots, in SlotSet formed)
+    {
+        var count = CallSlotCount(owner);
+        var open = this.RentSlotSet(count);
+        for (var slot = 0; slot < count; slot++)
+        {
+            if (!fixedSlots.Fixes(slot) && !formed.Contains(slot))
+            {
+                open.Add(slot);
+            }
+        }
+
+        return open;
     }
 
     // G1406-72, G1406-74 (SPEC 10.5.2, 10.8, 8.2.3, 8.3.3; it supersedes G1406-66's closure-key rule): whether the Limited S reading
@@ -325,14 +351,14 @@ public sealed partial class Binding
     // binding failed (RestSlots), the call rests on such a part instead (SPEC 23.1.2; DECISIONS U1.6h-1): its record is that part's.
     // Otherwise the record names the first slot that does not rest (`boundary`): a slot at a failed part's position is no independent fact.
     // The record is the selection's (RecordSelection), so a call that already failed keeps its first failure. Where the candidate's
-    // callable evidence missed a call signature over a Limited reading (its row's two, InferCallableSignatures), the slot that
+    // callable evidence missed a call signature over a Limited reading (its row's two, InferCallableSignature), the slot that
     // signature could bind is the limit's instead (ReadIdentityLimit; SPEC 8.3.3, G1406-65 12a (ii)): the argument's known call
     // signature's (`callableRead`, the call's scope, which crosses only the caller's Constraints), else S's (`requiredRead`, the
     // callee's scope) only where S could bind a slot of `boundary` (JudgedSignatureNames; G1406-72: p4-inferred, b-pfx, t1; G1406-74:
     // b-pfx-zp, t2; G1406-68: r2, a recursive call, reads the first).
     private BoundType? FailUnboundSlots(in SlotSolution solution, ReadOnlySpan<BoundArgumentOperation> operations, IdentityClasses? callableRead, IdentityClasses? requiredRead)
     {
-        var (call, selected, scope, self, declaringType) = (solution.Call, solution.Function, solution.Scope, solution.Self, solution.DeclaringType);
+        var (call, selected, scope) = (solution.Call, solution.Function, solution.Scope);
         var slots = solution.Types;
         var lengths = solution.Lengths;
         var mapping = solution.Mapping;
@@ -353,7 +379,7 @@ public sealed partial class Binding
 
             if (failed is not null && boundary.IsEmpty)
             {
-                return this.CompleteDependent(call, failed);
+                return this.CompleteDependent(call, this.RestInput(failed));
             }
 
             var first = boundary.First();
@@ -374,8 +400,8 @@ public sealed partial class Binding
 
                 if (kind == PartKind.Function && this.AwaitsCall(inner) && inner.Node! is FunctionKoto closure)
                 {
-                    var parameters = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } ? this.CallType(signature.Components[0], selected, slots, scope, self, solution.Origins, solution.Inputs, declaringType, lengths) : null;
-                    var result = parameters is null ? null : this.CallType(signature!.Components[1], selected, slots, scope, self, solution.Origins, solution.Inputs, declaringType, lengths);
+                    var parameters = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } ? solution.Type(signature.Components[0]) : null;
+                    var result = parameters is null ? null : solution.Type(signature!.Components[1]);
                     if (parameters is not null)
                     {
                         // SPEC 10.5: the closed parts of S guide the body; its inferred result is never evidence for the slot.
@@ -407,7 +433,7 @@ public sealed partial class Binding
                 this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(waiting), 1));
             }
 
-            return this.RecordSelection(call, BindingFailure.UnboundTypeArgument);
+            return this.RecordSelection(call, BindingRequirement.UnboundTypeArgument);
         }
         finally
         {
@@ -426,6 +452,10 @@ public sealed partial class Binding
             if (parameter.Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred)
             {
                 this.CompleteDependent(inferred, cause);
+                if (this.SlotProblem(inferred) is >= 0 and var missing)
+                {
+                    this.report.AddCause(missing, this.FactSite(cause)); // A probe without the expectation recorded it first.
+                }
             }
         }
     }

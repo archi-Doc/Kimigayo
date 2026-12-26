@@ -112,11 +112,11 @@ public class StartupBindingTest
         { WindowsX64, OutputKind.Application, [KernelSources.Hello, NestedBoard], string.Empty, string.Empty },
         {
             Freestanding, OutputKind.Application, [KernelSources.Hello, UnresolvedParentBoard], "Unsupported_Kd Console.writeLine(\"Hello\")",
-            "Unsupported_Kd Console.writeLine(\"Hello\") | InvalidConstraint_Kd contract | UnresolvedBinding_Kd Platfrom | InvalidConstraint_Kd struct | InvalidConstraint_Kd Self is Copy | InvalidConstraint_Kd Self is Machine"
+            "Unsupported_Kd Console.writeLine(\"Hello\") | UnresolvedBinding_Kd Platfrom"
         },
         {
             WindowsX64, OutputKind.Application, [KernelSources.Hello, UnresolvedParentBoard], string.Empty,
-            "InvalidConstraint_Kd contract | UnresolvedBinding_Kd Platfrom | InvalidConstraint_Kd struct | InvalidConstraint_Kd Self is Copy | InvalidConstraint_Kd Self is Machine"
+            "UnresolvedBinding_Kd Platfrom"
         },
 
         // A platform whose conformance failed (SPEC 8.6.3): a candidate still, and the hosted record beside the conformance's.
@@ -285,13 +285,28 @@ public class StartupBindingTest
     }
 
     [Fact]
-    public void SameSignaturePublicMainsAreSharedRootDuplicates()
+    public void PublicMainsOfTwoDocumentsAreTwoStartupFormsAndNoDuplicate()
     {
         var c = Parse(WindowsX64, "public func main() => ()", "public func main() => ()");
-        Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.False(c.Binding.CheckStartup(OutputKind.Application).IsComplete);
         Assert.Contains(c.Binding.StartupIssues, x => x.Code == DiagnosticCode.MultipleStartupMains_Kd);
+        Assert.True(c.Binding.CheckStartup(OutputKind.Library).IsComplete);
+    }
+
+    // SPEC 6.1.1, 9.1, 22.4.2 (PLAN G3491): a document's execution scope holds its root functions, `public main` among them; no other document and no Container body sees it.
+    [Theory]
+    [InlineData("func main() => ()\npublic func main() => ()", "", DiagnosticCode.DuplicateBinding_Kd)]
+    [InlineData("public func main() => ()\nfunc main() => ()", "", DiagnosticCode.DuplicateBinding_Kd)]
+    [InlineData("public func main() => ()", "func p() => main()", DiagnosticCode.UnresolvedBinding_Kd)]
+    [InlineData("group G\n    func f() => main()\npublic func main() => ()", "", DiagnosticCode.UnresolvedBinding_Kd)]
+    [InlineData("func main(x: i32) => ()\nfunc p() => main()\npublic func main() => ()", "", null)]
+    [InlineData("public func main() => ()", "func main() => ()\nfunc p() => main()", null)]
+    public void PublicMainStandsInItsDocumentsScope(string first, string second, DiagnosticCode? expected)
+    {
+        var c = Parse(WindowsX64, first, second);
+        Assert.Equal(expected is null, c.Bind().IsComplete);
+        Assert.Equal(expected is { } code ? [code] : [], c.Binding.Issues.Select(static x => x.Code));
     }
 
     [Theory]
@@ -318,12 +333,12 @@ public class StartupBindingTest
     }
 
     [Fact]
-    public void MainIsCallableAcrossSourcesAndKeepsItsDeclarationAlias()
+    public void MainIsCallableInItsSourceAndKeepsItsDeclarationAlias()
     {
         var c = Parse(
             WindowsX64,
-            "alias A\ngroup A\n    public func helper() => ()\npublic func main() => helper()",
-            "alias B\ngroup B\n    public func helper() -> i32 => 1\nfunc callMain() => main()");
+            "alias A\ngroup A\n    public func helper() => ()\npublic func main() => helper()\nfunc callMain() => main()",
+            "alias B\ngroup B\n    public func helper() -> i32 => 1");
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.True(c.Binding.CheckStartup(OutputKind.Application).IsComplete, Describe(c));
         var main = GetMain(c);

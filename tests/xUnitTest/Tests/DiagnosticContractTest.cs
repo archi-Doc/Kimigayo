@@ -115,7 +115,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
                 target.Register(document);
             }
 
-            var key = new DiagnosticKey(default, 0, 0, 1, DiagnosticRequirement.Binding(BindingFailure.NoApplicableCandidate));
+            var key = new DiagnosticKey(default, 0, 0, 1, DiagnosticRequirement.Binding(BindingRequirement.NoApplicableCandidate));
             foreach (var i in reverse ? Enumerable.Range(0, 10).Reverse() : Enumerable.Range(0, 10))
             {
                 var location = target.Relate("candidate", new(0, 1), documents[i], $"candidate {i}");
@@ -263,7 +263,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
         var document = new SourceDocument(path, "use\nfirst\nsecond\n");
         var target = c.Kotonoha.DiagnosticCollection.For(document);
         c.Diagnostics.AddInput(document, c.Kotonoha);
-        var key = target.KeyOf(new SourceRef(0, 1), new(0, 3), document, DiagnosticRequirement.Binding(BindingFailure.NoApplicableCandidate));
+        var key = target.KeyOf(new SourceRef(0, 1), new(0, 3), document, DiagnosticRequirement.Binding(BindingRequirement.NoApplicableCandidate));
         target.Report(DiagnosticPartition.Binding, key, new(0, 3), DiagnosticCode.NoApplicableOverload_Kd, null, null, null, null, document, [2], [target.Relate("candidate", new(10, 6), document, "second candidate")]);
         target.Report(DiagnosticPartition.Binding, key, new(0, 3), DiagnosticCode.NoApplicableOverload_Kd, null, null, null, null, document, [2], [target.Relate("candidate", new(4, 5), document, "first candidate")]);
         var result = c.Diagnostics.Finalize(rejected: true);
@@ -305,7 +305,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
         var owner = new DiagnosticOwner();
         var document = new SourceDocument("main.kimi", "let a = b\nconsume(resource)\n");
         var target = owner.GetOrAddCollection("main").For(document);
-        var key = new DiagnosticKey(default, 0, 18, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
+        var key = new DiagnosticKey(default, 0, 18, 8, DiagnosticRequirement.Binding(BindingRequirement.TransferRequired));
         DiagnosticRepairFact[] repairs =
         [
             new(RepairKind.ReplaceToken, ["b", "c"], [target.Edit(new(8, 1), "c")], RepairConditionSet.None),
@@ -371,7 +371,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
         var document = new SourceDocument("main.kimi", "consume(resource)");
         var builtIn = new SourceDocument("compiler://Kimi/Core.kimi", "struct Core");
         var target = owner.GetOrAddCollection("main").For(document);
-        var key = new DiagnosticKey(default, 0, 8, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
+        var key = new DiagnosticKey(default, 0, 8, 8, DiagnosticRequirement.Binding(BindingRequirement.TransferRequired));
         var exception = Assert.Throws<DiagnosticContractException>(() =>
         {
             DiagnosticRepairFact[] repairs = shape switch
@@ -407,7 +407,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
         var owner = new DiagnosticOwner();
         var document = new SourceDocument("main.kimi", "if a&&b => fire()\nconsume(resource)\n");
         var target = owner.GetOrAddCollection("main").For(document);
-        var key = new DiagnosticKey(default, 0, 26, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
+        var key = new DiagnosticKey(default, 0, 26, 8, DiagnosticRequirement.Binding(BindingRequirement.TransferRequired));
         target.Report(DiagnosticPartition.Binding, key, new(26, 8), DiagnosticCode.TransferRequired_Kd, null, null, "resource is a let binding of a Non-Copy Type", null, document, repairs:
             [new(RepairKind.Transfer, ["resource", "consume(value: Resource)"], [target.Edit(new(34, 0), "@move")], RepairConditionSet.Take, RepairConditionSet.UsageLegality)]);
         target.Report(DiagnosticPartition.Syntax, new(default, 0, 4, 2, DiagnosticRequirement.Syntax), new(4, 2), DiagnosticCode.IndentationLevelMismatch_Kd, null, null, null, null, document, repairs:

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -149,7 +150,7 @@ public sealed partial class Binding
             if (this.Dereference(step, source, next) is { } reached)
             {
                 // Read once at the Place (the owner's O-385 (a)): a `let` region of its body as its value (PLAN G492-a (ii)).
-                var origin = reached.Origin is { } layer ? this.RegionValueAtUse(layer, place, BorrowPattern.None) : null;
+                var origin = reached.Origin is { } layer ? this.RegionValueAtUse(layer, place, RegionCases.Every) : null;
                 return reached with { Origin = origin, Field = field, Stored = StoredPart((field is null ? null : HirTables.Symbol(field))?.Type, positions[..Math.Max(selected, 0)]) };
             }
 
@@ -161,8 +162,8 @@ public sealed partial class Binding
     // Place, a match position's for a `uniq` binding, PositionStored) is or holds an owning raw layer is OwningLayerBorrow, on every path
     // and in an unsafe context too: the one statement of J4. Null where it holds none. It records nothing (the borrow-final sites record
     // beside the borrow).
-    private BindingFailure? OwningLayerBorrow(BoundType? stored)
-        => stored is not null && this.HoldsHolder(stored) ? BindingFailure.OwningLayerBorrow : null;
+    private BindingRequirement? OwningLayerBorrow(BoundType? stored)
+        => stored is not null && this.HoldsHolder(stored) ? BindingRequirement.OwningLayerBorrow : null;
 
     // One step of PathOrigin: what a step that ends the walk reaches, null for one the walk continues past.
     private RawPath? Dereference(PathStep step, Koto source, Koto next)

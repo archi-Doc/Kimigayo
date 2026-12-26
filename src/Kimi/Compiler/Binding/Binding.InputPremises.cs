@@ -6,7 +6,8 @@ namespace Kimi.Compiler;
 
 // The one enumeration of what a definition is given of one input (InputPremises; SPEC 15.6.1, 15.3.3, 8.1.1, 15.6.5; G2213).
 // Responsibility: the premises a body assumes of a well-formed input Type: each of its Types' clauses after substitution, in the
-// Semantics cases each holds in (NextClause; an equality one item; a formation row once published, AwaitsPublication), and each Origin
+// Semantics cases each holds in (NextClause; an equality one item; a formation row once published, AwaitsPublication; the conditions of the
+// conformances that its formation uses as evidence, GivenEvidence), and each Origin
 // stored below a well-formedness layer (WellFormedLayer: a borrow or Slice layer in
 // every case, a pair layer in its binder's borrow cases, SPEC 15.6.5; StoredOrigins) outliving that layer's Origin; each Type slot stored
 // there is one item, `OwnedOrigins(T)` outliving the layer's Origin. A nested Function Type adds none: its inputs' well-formedness is that
@@ -18,8 +19,7 @@ namespace Kimi.Compiler;
 // Outputs: InputPremise items in the order the walk meets them: a relation (Longer, Shorter, Equality) or a slot (Slot, Shorter), with
 // the Semantics cases it holds in (Condition).
 // Consumers: AddTypePremises (a premise environment's edges; a slot names no Origin the premise graph holds) and the premise scan
-// (declaration variance, SPEC 15.3.5, Input premises; Binding.SlotProperties.Premises.cs). Beside it, what a Constraint gives a body
-// (PremiseOf: SPEC 15.2.3), read by the premise scan of a virtual slot (SPEC 15.3.5, Virtual slots).
+// (declaration variance, SPEC 15.3.5, Input premises; Binding.SlotProperties.Premises.cs).
 // Invariants: lazy: an item is formed when MoveNext reaches it, so a consumer's work between items is done before the next one. A relation
 // that holds by itself is an item too, and a stored part met again may repeat its items: each consumer applies its own contract to them,
 // its joins idempotent, and may leave out what a nested layer's own walk states (SkipNestedLayer). One stored walk at a time, begun at
@@ -31,29 +31,15 @@ public sealed partial class Binding
     // The enumerations' frame stacks: a consumer may begin another enumeration between the items of one.
     private readonly ScratchBuffers<InputFrame> inputFrames = new();
 
-    // SPEC 15.2.3, 8.3.1 (PLAN G2278): the Origin premise that a Constraint fact gives the body it is assumed in, or none: `P is Owned`
-    // gives (P, static); `P is C`, where C declares or inherits an associated Type, gives (C's reference, P): OwnedOrigins of each Type
-    // argument and each Origin argument of C, unused and inherited ones included, outlives the meet of OwnedOrigins(P). Any other fact gives
-    // none: a Callable bound and an identity premise relate no Origin (SPEC 8.2.3, 8.10). A refinement's supply is a fact of its own
-    // (SPEC 8.3.2). Its one reader is the variance of a virtual slot (JoinVirtualPremises); a body is not given it yet (PLAN G2278).
-    private static ConstraintPremise? PremiseOf(BoundConstraint fact)
-        => fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } ? null
-            : contract.Intrinsic == IntrinsicKind.Owned ? new(subject, null)
-            : contract.Type is { } reference && (reference.Symbol ?? contract).Contract is { AssociatedTypes.Count: > 0 } ? new(reference, subject)
-            : null;
-
     // A premise of an input: `Longer outlives Shorter` (both ways where Equality), or `OwnedOrigins(Slot) outlives Shorter` for a Type
-    // slot stored below a layer, in the Semantics cases Condition (None for every case); Domain: a clause that is a domain (OriginRelation.Domain).
-    private readonly record struct InputPremise(BoundOrigin? Longer, BoundType? Slot, BoundOrigin Shorter, bool Equality, BorrowPattern Condition, bool Domain = false);
-
-    // A premise a Constraint gives a body (SPEC 15.2.3): every Origin in OwnedOrigins(Longer) outlives the meet of OwnedOrigins(Shorter),
-    // `static` where Shorter is null. A Type at either end (PLAN G2278).
-    private readonly record struct ConstraintPremise(BoundType Longer, BoundType? Shorter);
+    // slot stored below a layer, in the Semantics cases Cases; Rule: a clause's own (OriginRelation).
+    private readonly record struct InputPremise(
+        BoundOrigin? Longer, BoundType? Slot, BoundOrigin Shorter, bool Equality, RegionCases Cases, OriginPremiseRule? Rule = null);
 
     // A part of the walk: the next of its Type's clauses (Clauses) and the step it resumes at.
     private record struct InputFrame(BoundType Type)
     {
-        internal (Koto? Declaration, int Next, int Slot) Clauses;
+        internal ClauseCursor Clauses;
 
         internal int Step { get; set; }
     }
@@ -97,7 +83,7 @@ public sealed partial class Binding
                     if (this.stored.MoveNext())
                     {
                         var item = this.stored.Current;
-                        this.Current = new(item.Origin, item.Origin is null ? item.Type : null, layer.Outer, Equality: false, layer.Condition | item.Case);
+                        this.Current = new(item.Origin, item.Origin is null ? item.Type : null, layer.Outer, Equality: false, new(layer.Condition | item.Case));
                         return true;
                     }
 
@@ -156,7 +142,7 @@ public sealed partial class Binding
                 frames.AsSpan(0, this.depth).CopyTo(this.frames);
             }
 
-            this.frames[this.depth++] = new(type) { Clauses = ClausesOf(type) };
+            this.frames[this.depth++] = new(type) { Clauses = this.binding.GivenClauses(type, this.at.Use, this.comparison) };
         }
 
         // One step of a part: its Type's next clause, then the stored walk of the layer it forms, then its parts (a pair layer's target,
@@ -164,11 +150,11 @@ public sealed partial class Binding
         private bool NextPart(ref InputFrame frame)
         {
             var type = frame.Type;
-            while (this.binding.NextClause(type, ref frame.Clauses, this.at.Use, out var clause))
+            while (this.binding.NextClause(type, ref frame.Clauses, this.at.Use, this.comparison, out var clause))
             {
                 if (!this.binding.AwaitsPublication(frame.Clauses))
                 {
-                    this.Current = new(clause.Longer, null, clause.Shorter, clause.Equality, clause.Condition, clause.Domain);
+                    this.Current = new(clause.Longer, null, clause.Shorter, clause.Equality, clause.Cases, clause.Rule);
                     return true;
                 }
             }

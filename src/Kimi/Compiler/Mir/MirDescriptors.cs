@@ -33,12 +33,11 @@ internal enum MirEffect : ushort
     StaticRead = 1 << 0, // A static read or shared-borrowed.
     StaticWrite = 1 << 1, // A static written, moved, destroyed or exclusively borrowed.
     StaticInit = 1 << 2, // staticEnsure: the static's first-access initialization, an edge to its StaticInit body.
-    RawStaticRead = 1 << 3, // An immutable static whose value holds a raw pointer, an rc handle or a Weak of one, read.
-    IntToPointer = 1 << 4,
-    Environment = 1 << 5, // State outside the program.
-    Abort = 1 << 6, // A failed check or an abort.
-    Allocation = 1 << 7,
-    Unknown = 1 << 8, // An Opaque value, caused by its site.
+    IntToPointer = 1 << 3,
+    Environment = 1 << 4, // State outside the program.
+    Abort = 1 << 5, // A failed check or an abort.
+    Allocation = 1 << 6,
+    Unknown = 1 << 7, // An Opaque value, caused by its site.
 }
 
 /// <summary>A row of the descriptor table: the access a kind makes, its effects, and for an intrinsic its arity (-1: the declaration
@@ -289,6 +288,32 @@ internal static class MirUses
             ? body.Cases[terminator.Start + index].Target : terminator.Target;
     }
 
+    /// <summary>Gets the number of a terminator's inputs, the operands a Call takes as an invocation takes its receiver and arguments
+    /// (SPEC 15.6.7; <see cref="Input"/> gives each): an invocation's Value callee operand, then its arguments; a construction's
+    /// insertion's (<see cref="MirTerminator.Places"/>) one, its first operand, the construction's exclusive borrow, as the temps it
+    /// transfers are values (no reservation passes through aggregate storage; a malformed one without operands has none, which the
+    /// validator's Placed reports); none for a terminator but a Call.</summary>
+    /// <param name="terminator">The terminator.</param>
+    /// <returns>The number of its inputs.</returns>
+    internal static int Inputs(in MirTerminator terminator) => terminator switch
+    {
+        { Kind: not MirTerminatorKind.Call } => 0,
+        { Places: true } => Math.Min(terminator.Count, 1),
+        { Callee.Kind: MirCalleeKind.Value } => terminator.Count + 1,
+        _ => terminator.Count,
+    };
+
+    /// <summary>Gets an input of a Call: a Value callee's operand first, then its operands in order.</summary>
+    /// <param name="body">The body.</param>
+    /// <param name="call">The Call.</param>
+    /// <param name="index">The input's index, below <see cref="Inputs"/>.</param>
+    /// <returns>The operand.</returns>
+    internal static MirOperand Input(MirBody body, in MirTerminator call, int index)
+    {
+        var argument = call.Callee.Kind == MirCalleeKind.Value ? index - 1 : index;
+        return argument < 0 ? call.Operand : body.Operands[call.Start + argument];
+    }
+
     private static void Walk<TVisitor>(MirBody body, MirCases? view, MirLocation location, ref TVisitor visitor)
         where TVisitor : struct, IMirUses
     {
@@ -431,20 +456,9 @@ internal static class MirUses
         visitor.Place(place, access, kind);
         if (place.IsStatic && ~place.Root < body.Statics.Length)
         {
-            ref readonly var entry = ref body.Statics[~place.Root];
             var writes = (access & (MirAccess.Writes | MirAccess.Moves | MirAccess.DropUse | MirAccess.Kills)) != 0 ||
                 ((access & MirAccess.Borrows) != 0 && kind is MirRefKind.Uniq or MirRefKind.TwoPhaseUniq);
-            MirEffect effect;
-            if (writes)
-            {
-                effect = MirEffect.StaticWrite;
-            }
-            else
-            {
-                effect = entry.RawHolding && !entry.Mutable ? MirEffect.StaticRead | MirEffect.RawStaticRead : MirEffect.StaticRead;
-            }
-
-            Effect(effect, ~place.Root, ref visitor);
+            Effect(writes ? MirEffect.StaticWrite : MirEffect.StaticRead, ~place.Root, ref visitor);
         }
     }
 

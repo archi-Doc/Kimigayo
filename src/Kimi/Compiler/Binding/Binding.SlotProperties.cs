@@ -2,22 +2,37 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    private const PositionLayers Signed = PositionLayers.Signature | PositionLayers.Gives;
+
+    // What a layer that is written through, or a part that may hold one, puts below it.
+    private const PositionLayers WrittenThrough = PositionLayers.Exclusive | PositionLayers.Written;
+
+    // What a raw layer that owns nothing puts at what stands behind it, whatever stands above the layer.
+    private const PositionLayers BehindRaw = PositionLayers.Named | PositionLayers.Written;
+
     private readonly List<SlotPropertyWork> activeSlotWorks = new();
     private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
     private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
     private readonly List<FunctionKoto> slotOriginals = new(); // VisitSlotTypes' virtual and override members of one struct (AddSlotMembers).
     private uint slotWorkPass;
     private uint slotWorkConsumer;
+    private bool slotsSolved; // Whether every fact of the slots but Gives is final (SolveSlotProperties' last phase).
+    private ulong positionsVersion = 1; // Of the slots' facts, which PositionsOf forms its rows on; 0 is a row's that is not formed.
+    private int slotVisits;
 
     // The words of one binder ordinal beyond 63 (SingleBinder), one array per ordinal, and the buffer NestedUse builds a use's binders
     // into, both reused across passes (OrdinalSet.Union).
     private ulong[]?[] binderSingles = [];
     private ulong[]? binderScratch;
+
+    /// <summary>Gets the declarations that the slots' fixed point visited in this compilation and the rows of positions formed in it, for the scaling tests.</summary>
+    internal (int Visits, int Rows) SlotWork => (this.slotVisits, this.rowsFormed);
 
     // The schema whose pair slots a slot's binders number (SlotCases): the one listing it, its declaring schema for its own slot and
     // the instance's for an inherited copy, which records the nested declaration's own uses (SPEC 6.1.3).
@@ -62,6 +77,19 @@ public sealed partial class Binding
 
         var at = (instance.Symbol?.Schema?.GenericSlots.Count ?? 0) - schema.GenericSlots.Count + k;
         return (uint)at < (uint)instance.Components.Count ? instance.Components[at] : schema.GenericSlots[k].Symbol.WholeType!;
+    }
+
+    // The argument at an occurrence of the pair whose own layer states the row (OriginRelation.Layer); null for any other row.
+    private static BoundType? LayerArgument(in OriginRelation row, in CallSubstitution occurrence)
+        => row.Layer is { } pair && occurrence.Slot(pair, out var column) is var slot && (uint)slot < (uint)column.Length ? column[slot] : null;
+
+    // SPEC 15.3.5, 15.6 (Phantom Origins; a slot no Field shows to be stored): an Origin slot once every way to it is known: a Phantom one, one
+    // that nothing reaches included, is invariant and stands where the value stands, any other where no way shows it (Unshown). Whether it changed.
+    private static bool CloseOrigin(OriginParameter origin)
+    {
+        var (variance, layers) = (origin.Variance, origin.Layers);
+        (origin.Variance, origin.Layers) = origin.Phantom ? (OriginVariance.Invariant, layers | WrittenThrough | PositionLayers.Inline) : (variance, Unshown(layers));
+        return origin.Variance != variance || origin.Layers != layers;
     }
 
     // Whether an argument of a pair slot takes a borrow in some Semantics case it selects (SPEC 8.15.2): a pair layer in its binder's
@@ -146,6 +174,7 @@ public sealed partial class Binding
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
                 schema.GenericSlots[0].Position = StoragePosition.Stored;
                 schema.GenericSlots[0].OuterPosition = StoragePosition.Stored;
+                schema.GenericSlots[0].Layers = PositionLayers.Inline;
             }
 
             if (!SlotPropertyRows.TryGetValue(node, out var work))
@@ -172,18 +201,18 @@ public sealed partial class Binding
         // every admitted case (SPEC 15.3.5; DECISIONS BU-44) unless a stored Function Type's signature reaches it (InStoredSignature). An
         // Origin slot no position has reached stays Unused through phase 1: a position behind a Type slot phase 1 closes (SPEC 15.3.5's
         // Tagged family) reaches it there at sign 0, so as invariant, as closing it first would; phase 2 closes the rest.
-        for (var phase = 0; phase < 3; phase++)
+        for (var phase = 0; phase < 4; phase++)
         {
+            this.slotsSolved = phase == 3;
             if (phase == 1)
             {
                 foreach (var item in this.activeSlotWorks)
                 {
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
-                        var origin = item.Schema.Origins[i];
-                        if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Phantom)
+                        if (item.Schema.Origins[i] is { Variance: not OriginVariance.Unused } origin)
                         {
-                            origin.Variance = OriginVariance.Invariant;
+                            CloseOrigin(origin);
                         }
                     }
 
@@ -193,7 +222,11 @@ public sealed partial class Binding
                         var slot = item.Schema.GenericSlots[i];
                         if (slot.Phantom)
                         {
-                            slot.OriginVariance = OriginVariance.Invariant;
+                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | WrittenThrough | PositionLayers.Inline);
+                        }
+                        else
+                        {
+                            slot.Layers = Unshown(slot.Layers);
                         }
                     }
 
@@ -207,18 +240,18 @@ public sealed partial class Binding
                 // position reaches. It is invariant and, being no pair layer's slot, an occurrence in every case, as
                 // OriginArgumentOccurrence reads it while pending; its consumers are visited again, so a slot named through it gets that
                 // through NestedUse. A slot a position reaches keeps that position's occurrence (R7-M265): at a pair layer's slot its
-                // binder's cases alone, and none where only an owner instance names it.
+                // binder's cases alone, and none where only an owner instance names it. One that phase 1 reached closes here too.
                 foreach (var item in this.activeSlotWorks)
                 {
                     var closed = false;
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
                         var origin = item.Schema.Origins[i];
-                        if (origin.Variance == OriginVariance.Unused)
+                        var unreached = origin.Variance == OriginVariance.Unused;
+                        closed |= CloseOrigin(origin);
+                        if (unreached)
                         {
-                            origin.Variance = OriginVariance.Invariant;
                             _ = origin.AbsorbOccurrence(new SlotCases(true, default));
-                            closed = true;
                         }
                     }
 
@@ -228,12 +261,28 @@ public sealed partial class Binding
                     }
                 }
             }
+            else if (phase == 3)
+            {
+                // SPEC 15.6: what a stored signature gives (Gives) rests on the other facts of the slots in it, so it is asked once they are final. It only
+                // adds marks, each of which can only make another signature give.
+                this.positionsVersion++;
+                foreach (var item in this.activeSlotWorks)
+                {
+                    if (item.Schema.Origins.Any(static x => (x.Layers & Signed) != 0) || item.Schema.GenericSlots.Any(static x => (x.Layers & Signed) != 0))
+                    {
+                        item.Queued = true;
+                        this.slotWorkQueue.Enqueue(item);
+                    }
+                }
+            }
 
             while (this.slotWorkQueue.TryDequeue(out var work))
             {
                 work.Queued = false;
+                this.slotVisits++;
                 if (this.VisitSlotTypes(work, collectEdges: false))
                 {
+                    this.positionsVersion++;
                     this.QueueDependents(work);
                 }
             }
@@ -279,7 +328,7 @@ public sealed partial class Binding
                 {
                     // SPEC 6.4.1, 23.1.2: a virtual whose declaration failed declares no slot: the eligibility ValidateVirtualDeclarations
                     // publishes, which slot selection and FillVTable read too.
-                    if (!original.IsVirtual || original.BindingFailure != BindingFailure.None)
+                    if (!original.IsVirtual || this.RecordedFailure(original) != BindingRequirement.None)
                     {
                         continue;
                     }
@@ -324,6 +373,10 @@ public sealed partial class Binding
             {
                 // SPEC 15.3.5, Input premises: the premises its Function Types' inputs supply join the same fields (the premise scan).
                 changed |= this.AccumulateSlots(type, work.Schema, polarity, position) | this.AccumulatePremises(type, work, polarity, position);
+                if (position == StoragePosition.Stored)
+                {
+                    changed |= this.AccumulateLayers(type, work.Schema);
+                }
             }
         }
     }
@@ -390,10 +443,6 @@ public sealed partial class Binding
         return formed;
     }
 
-    // A stored Closure's call signature as its literal's scope reads it (StoredForm); null for any other Type.
-    private BoundType? StoredClosureSignature(BoundType type)
-        => type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature ? this.StoredForm(signature, this.ConstraintScope(type.Symbol!.Declaration)) : null;
-
     // The edges from the declarations a Type names to their consumer, each distinct part visited once per call: a part's edge is added
     // once per consumer (its Consumer mark), so a part met again adds nothing (DECISIONS BU-55, BU-58).
     private void CollectSlotEdges(BoundType type, SlotPropertyWork consumer, uint query)
@@ -412,12 +461,6 @@ public sealed partial class Binding
             {
                 this.CollectSlotEdges(parts.Types[i], consumer, query);
             }
-        }
-
-        // SPEC 15:393 (R7-P7b-3): SlotPropertyPart walks a stored Closure's signature, so the declarations it names are sources too.
-        if (this.StoredClosureSignature(type) is { } signature && this.FirstVisit(signature, query))
-        {
-            this.CollectSlotEdges(signature, consumer, query);
         }
     }
 

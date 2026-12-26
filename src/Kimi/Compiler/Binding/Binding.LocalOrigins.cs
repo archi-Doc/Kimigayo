@@ -1,100 +1,221 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
 // A local's omitted Origins (SPEC 15.3.6, 15.4.4): the Origins its initializer infers while it binds, and the Origins its annotation
 // omits, each a region slot of the local.
-// - Responsibility: ResolveInitializerOrigins closes the initializer's acquisition (initializerOrigins, whose bounds the fits record in
-//   Binding.OriginProof.cs) and rewrites the initializer's Type; InferLocalOrigins matches the annotation against that Type, giving the
-//   local's omitted slots regions (LocalRegionSlot, each row its slot's variance in the Type), `let` or `var` alike, whose bounds the
-//   declaration records and whose `let` values FixDeclaredRegions fixes (Binding.LocalRegions.cs); once every omitted slot has its
-//   region, HandOmittedBounds hands each omitted Origin's own bounds to its slot's region, their ends as the declaration resolves them.
-// - Inputs: the local's declared and initializer Types, the bounds its initializer's fits recorded.
+// - Responsibility: ResolveInitializerOrigins closes the initializer's acquisition (initializerOrigins, whose bounds the fits record on
+//   each Origin's record, never met, in Binding.OriginProof.cs), making every Origin the initializer infers a region slot of the local
+//   (TakeInitializerRegion, the one formation), and rewrites the initializer's Type; InferLocalOrigins matches the annotation against that
+//   Type, giving the local's other omitted slots regions (LocalRegionSlot, each row its slot's variance in the Type). The regions of both,
+//   `let` or `var` alike, take the bounds the declaration records; once both declarations are resolved, HandOmittedBounds hands every
+//   omitted Origin's own bounds to its region, the one hand-over, before FixDeclaredRegions fixes a `let` local's regions in one close
+//   (Binding.LocalRegions.cs).
+// - Inputs: the local's declared and initializer Types, the bounds its initializer's fits recorded, and its declaration's rows (a nested
+//   body's published bounds; those over an Origin that the declaration replaced, which the one row writer records again on both ends).
 // - Outputs: the replacements of the local's two Origin declarations, the local's rewritten Types and annotation nodes, the discharged
-//   inference obligations of resolved Origins, and the region bounds that publish their resolutions.
+//   inference obligations of resolved Origins, the region bounds that publish their resolutions, and the rows of other regions
+//   that name an omitted Origin, each such end rewritten in place to the Origin's region (HandOmittedBounds).
 // - Invariants: a local's Origins are resolved once, when its initializer is bound, before any later use reads its Type; the
 //   initializer's declaration is closed (State 3) before the annotation's is matched. A local whose initializer failed or rests (no
 //   Type from it) gives each Origin its Type omits the Unbound image of the region it would have instead, keyed on the local
 //   (never on the occurrence, whose pending atom it would be), whose declaration's cause is then the initializer (RestPendingOn, after
 //   that declaration's own completion, begun or not): every Binding reader of the image rests on it through UnboundCause (RestingPart,
 //   the declaration rows), and A5's view classes it Dependent (DECISIONS R4-M118); its inference obligation stays unresolved (PLAN G2166).
-// - Prohibitions: no judgment of a relation (Binding.OriginClauses.cs and the proof judge them); no region value (Binding.LocalRegions.cs
-//   publishes it, and that a region has none); no message text.
+//   An Origin of a written Type that failed inside an initializer that keeps a Type (a join's other source gives it) rests on that Type
+//   in the same way (RestingSlot).
+// - Prohibitions: no judgment of a relation (Binding.OriginClauses.cs and the proof judge them); no region value or meet of bounds
+//   (Binding.LocalRegions.cs publishes a region's value, and that it has none); no message text.
 public sealed partial class Binding
 {
     // Origins omitted in a local initializer's own Type expressions (SPEC 15.4.4), inferred while that initializer binds. They
     // are kept apart from declared Origin contracts, which are completed before bodies bind; entries are reused across binds.
     private readonly InitializerOriginRows initializerOrigins;
 
-    // One bound of an Origin a local's initializer omits (SPEC 15.4.4), met with its earlier bounds that take part (CandidateMeet).
-    private void MeetInitializerBound(OriginDeclaration pending, BoundOrigin variable, BoundOrigin bound)
+    // The regions whose published value names an Origin that an open initializer infers (ValueNamesOmitted): added by KeepValue, taken by the hand-over
+    // of the local that resolves it (HandOmittedBounds).
+    private readonly List<BoundOrigin> omittedValues = new();
+
+    // PlaceInitializerOrigins' walk, made once.
+    private WrittenTypeWalk? writtenTypeWalk;
+
+    // SPEC 15.4.4, 15.3.6: `bound`, formed at `use`, as a bound of `variable`, an Origin a local's initializer infers: recorded on its record,
+    // never met, with `condition` clipped to the case of its binders (PairMask); HandOmittedBounds hands it to the Origin's region once both
+    // of the local's declarations are resolved, where the declaration's one solver reads it by its row. A bound that the graph takes moves the Origin
+    // state too: its row may be one that stands already, which moves nothing (PLAN G3371).
+    private void RecordInitializerBound(BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
     {
-        var replacements = pending.Forming.Replacements;
-        replacements[variable] = replacements.TryGetValue(variable, out var previous) ? this.CandidateMeet(previous, bound, variable.Binder!) : bound;
-        this.originStateVersion++;
+        var version = this.regionVersion;
+        this.RecordBound(bound, variable, use, condition & this.PairMask(variable), variable.Body, false);
+        this.originStateVersion += this.regionVersion - version;
     }
 
-    // SPEC 15.4.4, 15.3.6: `local`'s initializer has acquired every bound. An Origin its initializer omits whose bounds reach no Origin
-    // but its own variables (none, or a cycle among them) has no candidate and is a local region of `local` (DECISIONS R4-M112), a `let`
-    // one fixed so here (PublishRegionValue); each
-    // resolved Origin's inference obligation is discharged, and the resolutions are published as region bounds, kept as their producers
-    // read them at their uses (a fit's bound, a reference's binding; the owner's O-385 (a): never read again here). `slot` is the local's
-    // next region slot (BindVariableCore). A body inside the initializer bounds an Origin by its rows over it, read first: each with what
-    // that body, by now bound and classified, publishes of its longer end (PublishedBound; SPEC 15.8.2; PLAN G2269). `begin` is the
-    // obligations' count before the initializer bound.
+    // SPEC 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"): an Origin that a local's initializer
+    // omits, named after the declaration, is what the declaration resolved it to.
+    private BoundOrigin InitializerSlot(BoundOrigin origin)
+    {
+        for (var node = origin is { Kind: OriginKind.Inference } && !IsLocalRegion(origin) ? origin.Binder : null; node is not null; node = node.Parent)
+        {
+            if (node is VariableKoto { InitializerKoto: { } initializer } && IsWithin(origin.Binder!, initializer) && this.initializerOrigins.TryGetValue(node, out var declaration) && declaration.Resolves)
+            {
+                return this.ResolveOrigin(origin, declaration);
+            }
+        }
+
+        return origin;
+    }
+
+    // Whether `origin` is an Origin that `local`'s open initializer infers (OpenInitializer) at `use`, a variable no call opened.
+    private bool InitializerInfers(BoundOrigin origin, Koto use, VariableKoto local)
+        => origin is { Kind: OriginKind.Inference, Open: false } && ReferenceEquals(this.OpenInitializer(origin, use), local);
+
+    // Whether an open initializer, whichever local's, infers `origin`, an Origin written in it (OpenInitializer at its own binder): it still gives it bounds.
+    private bool InitializerForms(BoundOrigin origin)
+        => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder } && this.OpenInitializer(origin, binder) is not null;
+
+    // Whether `type`, `local`'s, names an Origin, a meet's operand included, that a resolved declaration of `local` replaced. An assertion asks it at
+    // every local, so it captures nothing: a warm bind allocates nothing in Debug either.
+    private bool NamesReplacedOrigin(BoundType type, VariableKoto local)
+    {
+        foreach (var origin in this.SummaryOf(type).Nodes)
+        {
+            if ((this.initializerOrigins.TryGetValue(local, out var inferred) && inferred.Resolves && inferred.Substitution(origin) is not null) ||
+                (this.originDeclarations.TryGetValue(local, out var declared) && declared.Resolves && declared.Substitution(origin) is not null))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // SPEC 15.4.4, 15.3.6, 15.6.5: `local`'s initializer has acquired every bound. Every Origin it infers, an annotation's atom that it fits
+    // included, is a region slot of `local` from here on (TakeInitializerRegion), `let` or `var` alike, whose value LocalRegions fixes: a `let`
+    // local's at its declaration with the annotation's slots (FixDeclaredRegions' one close), a `var` local's at its body's end. Each such Origin's
+    // inference obligation is discharged, its resolution published as a region bound (kept as its producers read it at their uses: a fit's
+    // bound, a reference's binding; the owner's O-385 (a): never read again here). The bounds recorded on it stay on its record until both
+    // of the local's declarations are resolved (HandOmittedBounds); the declaration's rows over them join them at its block
+    // (RecordReplacedRows). `slot` is the local's next region slot (BindVariableCore). A body inside the initializer bounds an Origin by its rows
+    // over it, read first: each with what that body, by now bound and classified, publishes of its longer end (PublishedBound; SPEC 15.8.2;
+    // PLAN G2269). `begin` is the obligations' count before the local's declaration bound: a set Type written in the initializer is bound
+    // with the declaration's sets (SPEC 15.4.4), before the initializer, and forms its published conditions there.
     private BoundType ResolveInitializerOrigins(BoundType type, OriginDeclaration declaration, VariableKoto local, BindingScope scope, int begin, ref int slot)
     {
         for (var i = begin; i < this.obligations.Count; i++)
         {
-            if (this.obligations[i] is { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { Kind: OriginKind.Inference, Open: false } omitted, Body.IsBody: true } row &&
-                row.Body != omitted.Body && ReferenceEquals(this.OpenInitializer(omitted, row.Use), local) && this.PublishedBound(longer, row.Body, omitted) is { } published)
+            if (this.obligations[i] is { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter, Body.IsBody: true } row &&
+                row.Body != shorter.Body && this.InitializerInfers(shorter, row.Use, local) && this.PublishedBound(longer, row.Body, shorter) is { } published)
             {
-                this.MeetInitializerBound(declaration, omitted, published);
+                this.RecordInitializerBound(shorter, published, row.Use, row.Cases.Fixed);
             }
         }
 
+        // Every Origin is a region before any bound is handed, so that each end resolves to its region and no order decides anything.
+        List<Koto>? failed = null;
         for (var i = this.obligations.Count - 1; i >= 0; i--)
         {
-            var obligation = this.obligations[i];
-            if (obligation is not { Kind: BindingObligationKind.OriginInference, Longer: { } pending })
+            if (this.obligations[i] is not { Kind: BindingObligationKind.OriginInference, Longer: { } pending } inference ||
+                !ReferenceEquals(this.OpenInitializer(pending, inference.Use), local))
             {
                 continue;
             }
 
-            var bound = declaration.Forming.Replacements.ContainsKey(pending);
-            if (!bound || declaration.Forming.Replacements.ContainsKey(this.ResolveOrigin(pending, declaration)))
-            {
-                if (IsWithin(pending.Binder!, local.InitializerKoto!) && ReferenceEquals(this.OpenInitializer(pending, obligation.Use), local))
-                {
-                    var region = this.LocalRegionSlot(local, slot--, this.RowOf(type, pending));
-                    declaration.Forming.Replacements[pending] = region;
-                    if (!IsMutableDeclaration(local))
-                    {
-                        this.PublishRegionValue(region, null, local);
-                    }
-                }
-                else if (!bound)
-                {
-                    continue;
-                }
-            }
-
-            this.obligationSet.Remove(new(obligation));
+            this.TakeInitializerRegion(failed ??= this.PlaceInitializerOrigins(type, local, scope), declaration, local, pending, slot--);
+            Debug.Assert(ReferenceEquals(this.originRowsType, type), "The local's rows are read before the next RowsOf, a call's included (InternalInvariant).");
+            this.obligationSet.Remove(new(inference));
             this.obligations.RemoveAt(i);
         }
 
         declaration.Forming.Scope = scope;
         declaration.Forming.State = 3;
         this.originStateVersion++;
+        // SPEC 15.3.6 ("a meet that then names the variable itself is none"): each replaced Origin is bounded by its region, never the region
+        // by the Origin, which is the region itself. The bound publishes the solved initializer alias: call plans keep their original atoms,
+        // while every stored value must reach the same checked source through them. An alias contributes no independent finite Loan anchor.
         foreach (var replacement in declaration.Forming.Replacements)
         {
-            this.RecordRegionBound(this.ResolveOrigin(replacement.Value, declaration), replacement.Key, local, BorrowPattern.None, this.formingBody);
+            this.RecordBound(this.ResolveOrigin(replacement.Value, declaration), replacement.Key, local, BorrowPattern.None, this.formingBody, false);
         }
 
         return this.RewriteOrigins(type, declaration);
+    }
+
+    // SPEC 15.3.6, 15.4.4: the rows of a local's declaration from `begin` on, of its declaring body, that were formed over an Origin that the
+    // declaration then replaced with a region of the local, recorded again over that region through the one row writer
+    // (RecordLocalRegionBound), which gives both ends their bound: at its formation the row bounded no other end, so without this
+    // `var y: Option<C{b}> = .Some(x@move)` leads from `b` to no region of x; a layer's or a declared Type's relation is an own relation of the
+    // local there (OwnRelation; the owner's O-1041 (B)). Read once both of its declarations are resolved (an annotation's set that the
+    // initializer names included, InferLocalOrigins) and before the declaration fixes its regions (BindVariableCore's declaration block).
+    private void RecordReplacedRows(int begin)
+    {
+        for (var i = begin; i < this.obligations.Count; i++)
+        {
+            if (this.obligations[i] is not { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter, Body.IsBody: true } row ||
+                row.Body != this.formingBody)
+            {
+                continue;
+            }
+
+            var taken = row with { Longer = this.DeclaredAtUse(longer, row.Use), Shorter = this.DeclaredAtUse(shorter, row.Use) };
+            if (!ReferenceEquals(taken.Longer, longer) || !ReferenceEquals(taken.Shorter, shorter))
+            {
+                this.RecordLocalRegionBound(taken);
+            }
+        }
+    }
+
+    // SPEC 15.3.6, 15.4.4: `variable`, which `local`'s initializer infers, is the region `slot` of `local`: the one formation of such an Origin
+    // as a region of the local, its row every position the declaration places it at (PlaceInitializerOrigins; the annotation's are joined where
+    // InferLocalOrigins takes the region). One whose written Type is among `failed` has no row to take and rests on that Type (SPEC 23.1.2).
+    private void TakeInitializerRegion(List<Koto> failed, OriginDeclaration declaration, VariableKoto local, BoundOrigin variable, int slot)
+    {
+        Koto? part = null;
+        foreach (var type in failed)
+        {
+            part ??= IsWithin(variable.Binder!, type) ? type : null;
+        }
+
+        declaration.Forming.Replacements[variable] = part is null ? this.DeclaredRegion(local, slot, this.originRows.GetValueOrDefault(variable), variable) : this.RestingSlot(local, slot, part);
+    }
+
+    // SPEC 15.3.6, 15.4.4: the region `slot` of `local`, with its row, that `variable`, an Origin its declaration leaves open, becomes: an
+    // Origin its initializer infers, a slot its annotation omits or one an equality fixes (FixedRegion). The one formation of such a region,
+    // which publishes whether a binding set names it (LocalRegion.Named).
+    private BoundOrigin DeclaredRegion(Koto local, int slot, RegionRow row, BoundOrigin variable)
+    {
+        var region = this.LocalRegionSlot(local, slot, row);
+        this.Region(region)!.Named = variable.Binder is TypeSemanticsKoto { BindingSetName: not null };
+        return region;
+    }
+
+    // SPEC 23.1.2 (PLAN G2166; DECISIONS R4-M118): the Unbound image of the region `slot` that `local` would have, resting on `part`, which failed
+    // or rests and so gave none: the one way in which an Origin of a local rests. The cause stands in the local's own Origin declaration, where
+    // UnboundCause reads it, whichever of its two declarations takes the image.
+    private BoundOrigin RestingSlot(VariableKoto local, int slot, Koto part)
+    {
+        RestPendingOn(this.OriginDeclarationFor(local), part);
+        return this.OriginAtom(local, OriginKind.Unbound, slot);
+    }
+
+    // SPEC 15.3.6 ("the declaration ... that introduces it places it"), 15.4.4 ("set names in an initializer's written Type expressions belong to
+    // the local declaration"): the rows (originRows) of the Origins that `local`'s declaration places in the local's Type `type` and in the
+    // outermost Type expressions written in its initializer that the position rule binds at the local (DeclarationContext: a construction's or
+    // a Case's qualifier, a literal's written Type, a call's Type argument; none of a nested signature), each position in the cases that
+    // have it, each Type walked once. Returns the written ones with no bound Type, which place nothing, in one reused list.
+    private List<Koto> PlaceInitializerOrigins(BoundType type, VariableKoto local, BindingScope scope)
+    {
+        _ = this.RowsOf(type, SlotScope.In(this.formingBody));
+        var walk = this.writtenTypeWalk ??= new(this);
+        walk.Failed.Clear();
+        (walk.Local, walk.Scope) = (local, scope);
+        walk.Visit(local.InitializerKoto!);
+        (walk.Local, walk.Scope) = (null, null);
+        return walk.Failed;
     }
 
     // SPEC 15.3.6, 15.4.4: every Origin the local's Type omits is a region slot of `owner`, `let` or `var` alike (Bind), numbered after the
@@ -104,14 +225,14 @@ public sealed partial class Binding
     // (FixDeclaredRegions). `slot` is the local's next region slot (BindVariableCore). The bounds that a fit within the initializer recorded on
     // an omitted slot through its expected Type (an `if`'s branch or an enum Case's payload takes the local's Type as its expected one; a
     // construction's clause and its call's solution, DECISIONS R7-M318), which no walk from the slot's region reaches, are handed to that
-    // region once every omitted slot has one, each end read as the declaration resolves it (ResolveOrigin, as a row's end is read at its
-    // use, DeclaredAtUse): a sibling slot such a bound names is that slot's region, never the omitted Origin, which no reader resolves.
+    // region after this (HandOmittedBounds), each end read as the declarations resolve it: a sibling slot such a bound names is that slot's
+    // region, never the omitted Origin, which no reader resolves.
     // `actual` is the input the rule reads, not a mode: with none (the initializer failed or rests), each omitted slot is the Unbound image
     // of its region, resting on the initializer, and its inference stays unresolved (IsVerifiedOriginObligation) with no record (IsUnjudged).
     private BoundType InferLocalOrigins(BoundType declared, BoundType? actual, VariableKoto owner, BindingScope scope, int slot)
     {
         OriginDeclaration? declaration = null;
-        var first = slot; // the first slot Bind gives a region
+        Dictionary<BoundOrigin, RegionRow>? rows = null; // `declared`'s, read at the first slot
         if (actual is not null && declared.CarriesOrigin && actual.CarriesOrigin)
         {
             Match(declared, actual);
@@ -153,15 +274,9 @@ public sealed partial class Binding
             return declared;
         }
 
-        if (actual is null)
-        {
-            RestPendingOn(declaration, owner.InitializerKoto!);
-        }
-
         declaration.Forming.Scope = scope;
         declaration.Forming.State = 3;
         this.originStateVersion++;
-        this.HandOmittedBounds(declaration, owner, first, slot);
         var visitor = this.originRewriteVisitor ??= new(this);
         visitor.Declaration = declaration;
         visitor.Visit(owner.TypeKoto!);
@@ -193,49 +308,167 @@ public sealed partial class Binding
             }
         }
 
-        // An omitted slot's region, its row the slot's positions in the local's Type (RowOf), its bounds handed once every slot has one
-        // (above); a slot matched again, or fixed by an equality (FixedRegion), keeps its region.
+        // An omitted slot's region, its row the slot's positions in the local's Type (read by one walk for every slot, RowsOf), its bounds
+        // handed after this (HandOmittedBounds); a slot matched again, or fixed by an equality (FixedRegion), keeps its region. An array hole's
+        // element Type may hold a meet of such Origins (its elements' common Type, SPEC 4.3.1): each operand is one.
         void Bind(BoundOrigin pending)
         {
+            for (var i = 0; i < pending.Operands.Count; i++)
+            {
+                Bind(pending.Operands[i]);
+            }
+
             if (pending.Kind == OriginKind.Inference && !IsLocalRegion(pending))
             {
                 declaration ??= this.OriginDeclarationFor(owner);
                 if (!declaration.Forming.Replacements.TryGetValue(pending, out var previous) || !IsLocalRegion(previous))
                 {
-                    declaration.Forming.Replacements[pending] = actual is null ? this.OriginAtom(owner, OriginKind.Unbound, slot--)
-                        : this.LocalRegionSlot(owner, slot--, this.RowOf(declared, pending));
+                    // The initializer's region of the same Origin, where it made one of this local (ResolveInitializerOrigins), or the image that
+                    // rests there, is taken whole: its declaration is completed by now, so its resolution is read as any reader's (Substitution).
+                    var taken = actual is not null && this.initializerOrigins.TryGetValue(owner, out var initializer) &&
+                        initializer.Substitution(pending) is { } made && ReferenceEquals(made.Binder, owner) ? made : null;
+                    var row = actual is null ? default : (rows ??= this.RowsOf(declared, SlotScope.In(this.formingBody))).GetValueOrDefault(pending);
+                    Debug.Assert(rows is null || ReferenceEquals(this.originRowsType, declared), "The declaration's rows are read before the next RowsOf (InternalInvariant).");
+                    declaration.Forming.Replacements[pending] = taken ?? (actual is null ? this.RestingSlot(owner, slot--, owner.InitializerKoto!) : this.DeclaredRegion(owner, slot--, row, pending));
+                    if (taken is not null && SlotRegion(taken))
+                    {
+                        this.JoinRow(taken, row);
+                    }
+
                     this.originStateVersion++;
                 }
             }
         }
     }
 
-    // InferLocalOrigins' hand-over, once every omitted slot of `declaration` has its region: an omitted slot that Bind gave a region (a
-    // slot of `owner` from `first` down to above `next`) and that has bounds of its own has each bound's end read as the declaration
-    // resolves it (ResolveOrigin), then hands them to that region (HandBounds); no reader asks an omitted Origin's own bounds after this.
-    private void HandOmittedBounds(OriginDeclaration declaration, VariableKoto owner, int first, int next)
+    // The one hand-over of the bounds recorded on the Origins that `owner`'s initializer infers and its annotation omits, once both of its
+    // declarations are resolved: each end read as they resolve it (DeclaredAtUse, as a row's end is read at its use), then handed to the
+    // Origin's region (HandBounds); no reader asks an omitted Origin's own bounds after this. The row at each of those other ends, a meet's at
+    // each of its operands (LocalRegion.MeetTargets), names the omitted Origin too, and is rewritten so: the candidate of a `var` that a branch borrows at the annotation's Type reads the slot there.
+    // So is each value published within the initializer, a call's or a declaration's, which names it by its own name (omittedValues; SPEC 15.6.4 step 3): a nested body reads the value alone.
+    private void HandOmittedBounds(VariableKoto owner)
     {
-        foreach (var (pending, region) in declaration.SubstitutionPairs)
+        this.initializerOrigins.TryGetValue(owner, out var initializer);
+        Hand(initializer, null);
+        Hand(this.originDeclarations.GetValueOrDefault(owner), initializer);
+
+        for (var i = this.omittedValues.Count - 1; i >= 0; i--)
         {
-            if (!SlotRegion(region) || !ReferenceEquals(region.Binder, owner) || region.Slot > first || region.Slot <= next ||
-                this.Region(pending) is not { } record)
+            HandValue(this.omittedValues[i]);
+            if (!this.ValueNamesOmitted(this.omittedValues[i]))
             {
-                continue;
+                this.omittedValues.RemoveAt(i);
             }
-
-            for (var i = 0; i < record.BelowCount; i++)
-            {
-                var (targets, at) = i < record.Targets.Count ? (record.Targets, i) : (record.MeetTargets!, i - record.Targets.Count);
-                targets[at] = targets[at] with { Origin = this.ResolveOrigin(targets[at].Origin, declaration) };
-            }
-
-            for (var i = 0; i < record.Parents.Count; i++)
-            {
-                record.Parents[i] = record.Parents[i] with { Origin = this.ResolveOrigin(record.Parents[i].Origin, declaration) };
-            }
-
-            this.HandBounds(pending, record, region);
         }
+
+        void Hand(OriginDeclaration? declaration, OriginDeclaration? handed)
+        {
+            if (declaration is not { Resolves: true })
+            {
+                return;
+            }
+
+            foreach (var (pending, region) in declaration.SubstitutionPairs)
+            {
+                if (!SlotRegion(region) || !ReferenceEquals(region.Binder, owner) || this.Region(region) is { FixedByEquality: true } ||
+                    handed?.Substitution(pending) is not null || this.Region(pending) is not { } record)
+                {
+                    continue;
+                }
+
+                Read(record);
+                for (var i = 0; i < record.BelowCount; i++)
+                {
+                    ReadAt(record.Below(i).Origin);
+                }
+
+                for (var i = 0; i < record.Parents.Count; i++)
+                {
+                    ReadAt(record.Parents[i].Origin);
+                }
+
+                this.regionVersion++;
+                this.HandBounds(pending, record, new RegionEntry(region));
+            }
+        }
+
+        // The value published for `region`, each entry's Origin as the two declarations resolve it.
+        void HandValue(BoundOrigin region)
+        {
+            var (row, entries, start) = (this.Region(region)!, this.valueAtoms, this.valueAtoms.Count);
+            var (givesNothing, unsettled) = (row.GivesNothing, row.Unsettled);
+            foreach (var entry in row.Published)
+            {
+                this.MeetEntry(entries, start, entry with { Origin = this.DeclaredAtUse(entry.Origin, owner) }, row.Body);
+            }
+
+            ReadOnlySpan<RegionEntry> published = CollectionsMarshal.AsSpan(entries)[start..];
+            row.Publish(published, this.MovingCases(region, row, this.EveryEntry(published)!));
+            (row.GivesNothing, row.Unsettled) = (givesNothing, unsettled);
+            this.regionVersion++;
+            entries.RemoveRange(start, entries.Count - start);
+        }
+
+        // The row at `end`, or at each operand of a meet.
+        void ReadAt(BoundOrigin end)
+        {
+            Read(this.Region(end));
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                ReadAt(end.Operands[i]);
+            }
+        }
+
+        // Each bound of `row`, its other end as the two declarations resolve it.
+        void Read(LocalRegion? row)
+        {
+            for (var i = 0; i < row?.BelowCount; i++)
+            {
+                var (targets, at) = i < row.Targets.Count ? (row.Targets, i) : (row.MeetTargets!, i - row.Targets.Count);
+                targets[at] = targets[at] with { Origin = this.DeclaredAtUse(targets[at].Origin, owner) };
+            }
+
+            for (var i = 0; i < row?.Parents.Count; i++)
+            {
+                row.Parents[i] = row.Parents[i] with { Origin = this.DeclaredAtUse(row.Parents[i].Origin, owner) };
+            }
+
+            for (var i = 0; i < row?.MeetParents?.Count; i++)
+            {
+                var bound = row.MeetParents[i];
+                row.MeetParents[i] = bound with { Origin = this.DeclaredAtUse(bound.Origin, owner), Beside = bound.Beside is null ? null : this.DeclaredAtUse(bound.Beside, owner) };
+            }
+        }
+    }
+
+    // A value published for `region`, a call's or a local's declared within the initializer: counted (regionValues), and kept for the hand-over where it names an omitted Origin.
+    private void KeepValue(BoundOrigin region)
+    {
+        this.regionValues++;
+        if (this.ValueNamesOmitted(region))
+        {
+            this.omittedValues.Add(region);
+        }
+    }
+
+    // SPEC 15.3.6, 15.4.4, 15.6.4: whether the value published for `region` names an Origin that an initializer still infers (InitializerForms).
+    private bool ValueNamesOmitted(BoundOrigin region)
+    {
+        foreach (var entry in this.Region(region)!.Published)
+        {
+            var (atoms, named) = (entry.Origin.Operands, this.InitializerForms(entry.Origin));
+            for (var i = 0; !named && i < atoms.Count; i++)
+            {
+                named = this.InitializerForms(atoms[i]);
+            }
+
+            if (named)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The `initializerOrigins` family's one accessor (DECISIONS BU-220): a kept family, the Origins a local's initializer omits
@@ -255,5 +488,36 @@ public sealed partial class Binding
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out OriginDeclaration? value)
             => (value = node.SyntaxOwner is { } table ? HirTables.In(table).Families.InitializerOrigins.Get(node.SyntaxId) : null) is not null;
+    }
+
+    // PlaceInitializerOrigins' walk: a written Type is the outermost one where it is the local's (its components are its own), and holds none
+    // of the local's where it is another declaration's.
+    private sealed class WrittenTypeWalk(Binding binding) : KotoVisitor
+    {
+        internal List<Koto> Failed { get; } = [];
+
+        internal VariableKoto? Local { get; set; }
+
+        internal BindingScope? Scope { get; set; }
+
+        public override void Visit(Koto node)
+        {
+            if (!IsWrittenType(node))
+            {
+                node.VisitChildren(this);
+            }
+            else if (binding.DeclarationContext(node, this.Scope!) is not { Position: TypePosition.Local } context || !ReferenceEquals(context.Owner, this.Local))
+            {
+                return;
+            }
+            else if (HirTables.TypeOf(node) is { } type)
+            {
+                binding.AddRows(type, SlotScope.In(binding.formingBody));
+            }
+            else
+            {
+                this.Failed.Add(node);
+            }
+        }
     }
 }
