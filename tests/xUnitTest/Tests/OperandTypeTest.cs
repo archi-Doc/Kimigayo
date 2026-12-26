@@ -363,7 +363,8 @@ public class OperandTypeTest
     [InlineData("choice(make(1)..)", "NoApplicableOverload_Kd choice(make(1)..)")]
     [InlineData("choice(if c => nope(5)..make(1) else => make(2)..n)", "UnresolvedBinding_Kd nope")]
     public void ARangeThatWaitsTakesItsOwnTypeWhereNothingGivesOne(string statement, params string[] records)
-        => Assert.Equal(records, Records(statement, """
+    {
+        const string Overloads = """
             func spread<S, E>(x: Range<S, E>) -> ()
                 S is Position
                 E is Position
@@ -372,7 +373,9 @@ public class OperandTypeTest
             func choice(x: Range<i64, i64>) -> () => ()
             func g(c: bool, n: i64)
 
-            """));
+            """;
+        Assert.Equal(records, Records(statement, Overloads));
+    }
 
     // Nested operations over operands without a Type take linear work in their number, on either side.
     [Theory]
