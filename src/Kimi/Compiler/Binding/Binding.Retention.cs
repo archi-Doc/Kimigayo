@@ -1313,7 +1313,7 @@ public sealed partial class Binding
     // The ways that give an atom: its parts, a conjunction's or a composed built-in row's; else each declared conformance that its reference
     // selects but for Origins (KnownConformance; those whose reference it is, where one's is: any other is another conformance, 8.6.1), with
     // the two references related at each same place (ConformanceArguments; 8.2.3: every use that took it proved the atom), what the reference
-    // supplies (SupplyPremises; its ancestors by the child's paths, PathWays) and the conformance's paths, one met again within its own supply
+    // supplies (SupplyPremises; an ancestor by the child's paths, PathWays, but a judged one, which their columns lack, by its atom) and the conformance's paths, one met again within its own supply
     // (EvidenceSupply) resting on itself; else its proof: none where it is Refuted, so no use has it. One that is neither Proven nor Refuted there is open,
     // a way that rests on itself: a use may prove it (`D is Owned` at an Origin that is `static` there), so it is neither free nor out. A
     // capability that the Type's structure decides (IntrinsicContract.Judged) holds by its proof whatever a clause declares (8.7.1): its
@@ -1393,9 +1393,9 @@ public sealed partial class Binding
                 AddOwed(way.Rows, b, a);
             }
 
-            foreach (var (supplied, ancestor, _) in new SupplyPremises(this, this.BoundContractReference(reference).Contract!, subject, owner))
+            foreach (var (supplied, ancestor, formed) in new SupplyPremises(this, this.BoundContractReference(reference).Contract!, subject, owner))
             {
-                if (!ancestor)
+                if (!ancestor || !formed)
                 {
                     way.Needs.Add(at(supplied, owner, new(identity, subject.Height, supplies)));
                 }
@@ -1408,17 +1408,13 @@ public sealed partial class Binding
     }
 
     // The ways that give a conformance: its available paths (8.9.2; Unavailable), each with its own conditions (PathConditions, in the
-    // scope of the declaration of `self`), those of the ancestors that its clause entails (8.8.3) and its `when` atoms. An ancestor is proven by the child's own clause
-    // (RootPath), never by one that names the ancestor itself, so its paths are sought under every identity of the Type: a reference with a
-    // projection has one for each clause that spells it, and two may differ by Origins alone. Their atoms are the clause's, read once. A
+    // scope of the declaration of `self`), which hold those of the parents that its clause rests on (8.8.3; ParentPaths), and its `when` atoms. A
     // path past the height limit has no content there: it rests on itself. On each path the clauses of `self`, and of the base that declares
     // an inherited one, hold (TypeClauses).
     private List<EvidenceWay> PathWays(EvidenceNode node, BoundConformance identity, BoundType self, Func<object, object, EvidenceNode> at)
     {
         List<EvidenceWay> ways = [];
         var scope = this.ConstraintScope(self.Symbol!.Declaration);
-        var ancestors = HirTables.Symbol(identity.Contract.Declaration)!.Contract!.Ancestors;
-        var entailed = this.ConformancesOf(self.Symbol)!.SelectMany(this.impls.PathsOf).Where(x => ancestors.Any(y => ReferenceEquals(y.Declaration, x.Contract.Declaration))).ToList();
         foreach (var path in this.impls.PathsOf(identity))
         {
             if (this.Unavailable(path, self, scope))
@@ -1437,8 +1433,7 @@ public sealed partial class Binding
                 Given = [this.TypeClauses(self, at), this.TypeClauses(declared, at)],
                 Path = new(stating.Scope, declared),
             };
-            List<OriginRelation> rows = [.. conditions.Rows, .. entailed.Where(x => ReferenceEquals(x.RootPath, path.RootPath)).SelectMany(x => this.PathConditions(x, self, new(scope, self.Symbol.Declaration))?.Rows ?? [])];
-            rows.ForEach(x => AddOwed(way.Rows, x.Longer, x.Shorter));
+            conditions.Rows.ForEach(x => AddOwed(way.Rows, x.Longer, x.Shorter));
             ways.Add(way);
         }
 
