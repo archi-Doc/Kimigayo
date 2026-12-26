@@ -102,10 +102,11 @@ public class ScalarTemporaryBorrowTest
     [InlineData("DropNest", Drops + "    let r = plus(use(if c => mk(\"a\") else => mk(\"d\")), use(mk(\"b\")))\n    Console.writeLine(\"after\")\nt(true)", "+\nuse\n+\nuse\nplus\nb\na\nafter\n")]
     [InlineData("DropMoved", Drops + "    let x = mk(\"x\")\n    let r = use(if c => x@move else => mk(\"b\"))\n    Console.writeLine(\"after\")\nt(true)", "+\nuse\nx\nafter\n")]
 
-    // SPEC 10.2 row 2, 14.9.2 step 3, 3.6 (Q-1684): the temporary that stores a handle is destroyed after the call's statement, one of a join
-    // and a moved Place alike; a join of Places and borrow values makes none.
+    // SPEC 10.2 row 2, 14.9.2 step 3, 3.6 (Q-1684): the temporary that stores a handle is destroyed once, after the call's statement or on the
+    // edge that leaves it, one of a join and a moved Place alike; a join of Places and borrow values makes none.
     [InlineData("DropHandle", Holds + Drops + "    let r = hold(mk(\"a\")@obj)\n    Console.writeLine(\"after\")\nt(true)", "+\nhold\na\nafter\n")]
     [InlineData("DropHandleJoin", Holds + Drops + "    let h = mk(\"h\")@obj\n    let r = hold(if c => h@move else => mk(\"b\")@obj)\n    Console.writeLine(\"after\")\nt(true)", "+\nhold\nh\nafter\n")]
+    [InlineData("DropHandleEdge", Holds + Drops + "    var i = 0\n    while i < 2\n        i = i + 1\n        let r = plus(hold(mk(\"t\")@obj), if i == 1 => continue else => i)\n        Console.writeLine(\"body\")\n    Console.writeLine(\"after\")\nt(true)", "+\nhold\nt\n+\nhold\nplus\nt\nbody\nafter\n")]
     [InlineData("NoDropSources", Holds + Drops + "    var x = mk(\"x\")\n    let y = mk(\"y\")\n    let u = x@uniq\n    let r = plus(use(if c => y else => u), use(if c => u else => y@ref))\n    Console.writeLine(\"after\")\nt(true)", "+\n+\nuse\nuse\nplus\nafter\ny\nx\n")]
     public void ExecutesScalarTemporaryBorrows(string name, string source, string output)
     {
