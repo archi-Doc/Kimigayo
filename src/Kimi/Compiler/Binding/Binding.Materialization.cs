@@ -59,46 +59,36 @@ public sealed partial class Binding
             ? referent : null;
     }
 
-    // SPEC 14.9.2 step 3, 3.4.1: whether a bound part is or, for a join, holds among its sources other than Never at any depth an owner
-    // value (neither a Place nor a borrow value, OwnerResult): such a join is one value; one of Places and borrow values only is none.
-    private bool HoldsOwnerValue(Koto part)
+    // SPEC 14.9.2 step 3, 3.4.1: whether a part at `position` is or, for a join, holds among its sources other than Never at any depth an
+    // owner value (neither a Place nor a borrow value, OwnerResult; of a part that waits, what its own check at the position gives:
+    // CheckedAt): such a join is one value; one of Places and borrow values only is none.
+    private bool HoldsOwnerValue(Koto part, BoundType position)
     {
         if (!DeliversResult(part) || !this.resultContexts.TryGetValue(part, out var context))
         {
-            return !this.IsBarePlace(part) && HirTables.TypeOf(part) is { } type && OwnerResult(type);
+            return HirTables.TypeOf(part) is { } type ? !this.IsBarePlace(part) && OwnerResult(type)
+                : this.KindOf(part) is var kind and (PartKind.Call or PartKind.Case) &&
+                    this.CheckedAt(part, kind, position, this.ConstraintScope(part)) is { Failure: null, Class: ArgumentAdaptation.CrossSemanticsBorrow };
         }
 
         var holds = false;
         for (var i = 0; !holds && i < context.Sources.Count; i++)
         {
-            holds = DeliveredSource(context, i) is { } source && this.HoldsOwnerValue(PartCore(source));
+            holds = DeliveredSource(context, i) is { } source && this.HoldsOwnerValue(PartCore(source), position);
         }
 
         return holds;
     }
 
-    // SPEC 14.9.2 step 3, 10.2: a selection, `do` or `loop` at a `ref/U` or `objref/U` that holds an owner value (HoldsOwnerValue, over its
-    // bound sources) is one value: its Target is U, at `objref/U` none (its sources' common Type, step 2), and each source is taken there in
-    // place of the operation it took at the position. The join's position then borrows the one value (BindAndAdaptNode). One of Places and
-    // borrow values only keeps its Target, source by source.
-    private void DecideOneValue(Koto join, ResultContext context)
-    {
-        var referent = this.TemporaryAt(context.Target);
-        if ((referent is null && context.Target is not { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.ObjRef }) || !DeliversResult(join) || !this.HoldsOwnerValue(join))
-        {
-            return;
-        }
+    // SPEC 14.9.2 step 3, 10.2: whether a join at this Type is decided over its sources: a `ref/U` where an owner value is a temporary
+    // (TemporaryAt), or an `objref/U`.
+    private bool BorrowsOneValue(BoundType? position) => position is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.ObjRef } || this.TemporaryAt(position) is not null;
 
-        context.SetTarget(referent);
-        for (var i = 0; i < context.Sources.Count; i++)
-        {
-            if (context.Sources[i] is not null && DeliveredSource(context, i) is { } source && (referent ?? HirTables.TypeOf(PartCore(source))) is { } type)
-            {
-                _ = this.TryPropagate(source, type, join, out _);
-                context.Sources[i] = this.SuppliedType(source);
-            }
-        }
-    }
+    // SPEC 14.9.2 step 3, 10.2: the Target Result Type a join takes at its position, once its sources that need no Type are bound: where it
+    // borrows one value (BorrowsOneValue) and a source is an owner value, U, at `objref/U` none (its sources' common Type, step 2), whose one
+    // value the common adaptation then borrows (BindAndAdaptNode); else the position's Type, source by source.
+    private BoundType? TargetAt(Koto join, BoundType? position)
+        => position is not null && this.BorrowsOneValue(position) && DeliversResult(join) && this.HoldsOwnerValue(join, position) ? this.TemporaryAt(position) : position;
 
     // SPEC 14.9.2 step 3, 7.7.4: whether a part of a join its call classifies is to be erased at U (`referent`), a common Function Type: a
     // Function Item or concrete Closure, typed or still waiting for its call, or, for a join, whether one of its sources other than Never is.

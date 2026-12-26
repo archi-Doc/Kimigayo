@@ -226,10 +226,12 @@ public sealed partial class Binding
     {
         expected = ResultExpectation(target, expected);
         var context = this.RentResult();
-        context.SetTarget(expected);
+        var position = expected ?? (this.PositionTarget(target, out _) is { } outer && this.resultContexts.TryGetValue(outer, out var above) ? above.Position : null);
+        context.Position = DeliversResult(target) && this.BorrowsOneValue(position) ? position : null;
+        context.SetTarget(context.Position is null ? expected : null);
         context.Inferred = expected is null;
         this.resultContexts[target] = context;
-        if (expected is null && !deferEvidence)
+        if (context.Target is null && !deferEvidence)
         {
             this.BeginSources(target, scope, context);
         }
@@ -287,7 +289,19 @@ public sealed partial class Binding
         }
 
         this.CollectResults(node, context);
-        return this.DecideResult(node, context);
+        if (context.Position is not { } position)
+        {
+            return this.DecideResult(node, context);
+        }
+
+        if (!context.Inferred)
+        {
+            return this.DecideWaiting(node, context, position);
+        }
+
+        // SPEC 14.9.2 step 3: "directly or through a nested selection, `do` or `loop`": a source of such a join is decided with it.
+        context.Wait();
+        return this.CompleteUntyped(node, context);
     }
 
     // SPEC 14.9.1: ends a result target's collection with the sources its transfers did not add: each body's value, and the Unit of a
@@ -337,7 +351,6 @@ public sealed partial class Binding
     // SPEC 14.9.2: the Target Result Type of the collected sources, each source checked against it, and the Expression Type.
     private BoundType? DecideResult(Koto node, ResultContext context)
     {
-        this.DecideOneValue(node, context);
         var (types, values) = (this.resultTypes, this.resultValues);
         types.Clear();
         values.Clear();

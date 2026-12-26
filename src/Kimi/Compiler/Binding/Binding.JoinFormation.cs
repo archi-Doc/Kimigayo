@@ -156,6 +156,10 @@ public sealed partial class Binding
         // J known before the sources bind (SPEC 14.9.2 step 1); the decided J is the node's Type row.
         internal BoundType? Target { get; private set; }
 
+        // The `ref/U` or `objref/U` at which the join, a selection, `do` or `loop`, is decided once its sources are collected, none of them
+        // bound at it (SPEC 14.9.2 step 3; TargetAt), and of a join that is a source of such a one, which waits for it; null for any other.
+        internal BoundType? Position { get; set; }
+
         // Whether no declaration, construct rule or caller's expected Type fixed the result, so Binding infers it.
         internal bool Inferred { get; set; }
 
@@ -232,6 +236,7 @@ public sealed partial class Binding
         {
             this.HasLiteral = this.HasValue = this.Whole = this.HasTyped = false;
             this.SetTarget(null);
+            this.Position = null;
             this.Inferred = true;
             this.Pending = this.Collecting = false;
             this.Outcome = JoinOutcome.Undecided;

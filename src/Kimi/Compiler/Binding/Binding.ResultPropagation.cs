@@ -451,7 +451,7 @@ public sealed partial class Binding
             }
         }
 
-        context.SetTarget(ResultExpectation(node, expected));
+        context.SetTarget(this.TargetAt(node, ResultExpectation(node, expected)));
         if (context.Target is { } type)
         {
             this.BindWaitedSources(node, context, type);
@@ -920,7 +920,6 @@ public sealed partial class Binding
             return this.ErasePart(part, actual, type);
         }
 
-        this.adaptations.Remove(part); // SPEC 10.2: one operation, formed from the part's own Type, in place of one an earlier decision took.
         var delivered = this.ExpectedAdaptation(part, actual, type); // The selected destination writes its own row.
         if (delivered is null || this.FitsValueAt(delivered, type, part, out var failure))
         {
@@ -937,7 +936,7 @@ public sealed partial class Binding
     // TryPropagate writes it, each source taking its use-site fit, AdaptAtPosition). At a call it ranks by its sources (FitTyped).
     private bool ThroughSources(Koto node, BoundType target)
         => PartCore(node) is var core && DeliversResult(core) && !this.PartFailed(core) && HirTables.TypeOf(core) is { } own &&
-            !this.FitsStructuralPart(own, target) && !this.HoldsOwnerValue(core);
+            !this.FitsStructuralPart(own, target) && !this.HoldsOwnerValue(core, target);
 
     // SPEC 14.9.2 steps 1 and 3: whether a bound part takes its position's Type instead of keeping its own: one that awaits its position,
     // or a clean join taken through its sources (ThroughSources). PropagateBound, which writes it, and a value call's wait for its solve
