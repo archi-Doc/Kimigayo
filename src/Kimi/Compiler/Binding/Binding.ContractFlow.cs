@@ -415,6 +415,26 @@ public sealed partial class Binding
     // Whether an Origin of a member's signature or clauses stands there for the member's own Type parameters alone (OwnParameter).
     internal bool Quantifies(Subst? member, BoundOrigin origin) => this.OwnParameter(member, origin) is not null;
 
+    // An Origin that a callee declares, as a call's Subst gives it.
+    internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
+
+    // The meet of two or more Origins that a Type stores: what an abstract subject's own atom is where the Type stands for it (OwnedAtomNode).
+    internal BoundOrigin? WholeMeet(BoundType type)
+    {
+        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
+        var meet = this.StoredMeet(type, this.Library.Kotonoha.RootKoto, default, ref slots);
+        slots?.ForEach(x => meet = meet is null ? x.Slot : this.Meet(meet, x.Slot));
+        return meet is { Operands.Count: > 1 } ? meet : null;
+    }
+
+    private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
+
+    // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
+    private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
+
+    // The Type that a clause requires: a Contract reference (WhereType), the other side of an identity, or a Callable bound's signature.
+    private static BoundType? RequiredBy(BoundConstraint fact) => fact.Kind == ConstraintKind.Callable ? fact.RequiredType : WhereType(fact);
+
     // The Origin of a member's own Type parameter that an Origin stands for: one in a Type that a call gives for a parameter; or that of a projection's subject, for
     // what a call gives for a parameter decides each projection of it too (`I.(Gen).Item`). Null for any other, and for one in the member's Self or its Contract's
     // arguments, where it is fixed. The signature may name `static` itself.
@@ -448,26 +468,6 @@ public sealed partial class Binding
             return false;
         }
     }
-
-    // An Origin that a callee declares, as a call's Subst gives it.
-    internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
-
-    // The meet of two or more Origins that a Type stores: what an abstract subject's own atom is where the Type stands for it (OwnedAtomNode).
-    internal BoundOrigin? WholeMeet(BoundType type)
-    {
-        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var meet = this.StoredMeet(type, this.Library.Kotonoha.RootKoto, default, ref slots);
-        slots?.ForEach(x => meet = meet is null ? x.Slot : this.Meet(meet, x.Slot));
-        return meet is { Operands.Count: > 1 } ? meet : null;
-    }
-
-    private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
-
-    // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
-    private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
-
-    // The Type that a clause requires: a Contract reference (WhereType), the other side of an identity, or a Callable bound's signature.
-    private static BoundType? RequiredBy(BoundConstraint fact) => fact.Kind == ConstraintKind.Callable ? fact.RequiredType : WhereType(fact);
 
     // The closure of the edges between the nodes `at`, into the graph's rows; and that of the premises alone, where an edge is none.
     private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow)
