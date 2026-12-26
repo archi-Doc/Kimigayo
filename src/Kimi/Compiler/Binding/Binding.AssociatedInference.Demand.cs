@@ -263,6 +263,7 @@ public sealed partial class Binding
                 end++;
             }
 
+            this.BindBeforeRequest(start, end);
             if (!this.RunComponent(component, start, end))
             {
                 this.RunComponent(component, start, end); // its entries alone, its bindings now published (their answers at ∅ are Final)
@@ -337,7 +338,6 @@ public sealed partial class Binding
             }
         }
 
-        this.BindBeforeRequest(start, end);
         this.DiscoverValues(component, start, end);
         this.inferenceRequest = component;
         for (var i = 0; i < this.InferenceEntryCount; i++)
@@ -742,7 +742,8 @@ public sealed partial class Binding
     // as dev's batch binds them (each path's function requirements and IdentifyRequirement's candidates): a header naming no value of the
     // component completes, one naming one is bound partially and abandoned (BindFunctionHeader), its projections kept for the runs to
     // normalize under their holds. No run binds a header (BindHeader) or keeps a formed binding (ResolveAssociated); the header loop and
-    // the reset loop after the requests bind and form them finally.
+    // the reset loop after the requests bind and form them finally. Once a component: before its second request (its entries') the Types formed
+    // here still name the values that the first has published, and an identification outside a request is kept.
     private void BindBeforeRequest(int start, int end)
     {
         for (var b = start; b < end; b++)
