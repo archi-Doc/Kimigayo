@@ -829,41 +829,6 @@ public sealed partial class Binding
             types.SameContext(x, y) && (x.Kind != BoundTypeKind.Primitive || ReferenceEquals(x, y)) &&
             x.OriginArguments.Count == y.OriginArguments.Count && LengthsAgree(x, y) != ConstraintProof.Refuted;
 
-        // Whether `part` is `type` up to structure or is reached from it by steps into components, a pair layer's target included; an
-        // abstract Type and a family end a route (ProperPart's walk).
-        private bool Reaches(BoundType part, BoundType type)
-        {
-            if (!this.groupSeen.Add(type))
-            {
-                return false; // read already in this query
-            }
-
-            if (this.SameStructure(part, type))
-            {
-                return true;
-            }
-
-            if (TryPairLayer(type, out _, out var target))
-            {
-                return this.Reaches(part, target);
-            }
-
-            if (type.IsAbstractType || type.Kind == BoundTypeKind.SemanticsAdaptation)
-            {
-                return false;
-            }
-
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                if (this.Reaches(part, type.Components[i]))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         // SPEC 8.2.3, 3.8: two Types of one structure, their Origins aside (SameExceptOrigins at every layer).
         private bool SameStructure(BoundType a, BoundType b)
         {
@@ -1744,26 +1709,36 @@ public sealed partial class Binding
             return this.ProperPart(a, b) || this.ProperPart(b, a);
         }
 
-        // SPEC 8.2.3 (Refuted, Cycles): whether `part` is a proper part of `whole` up to structure (Origins are never a known
-        // difference): a route of steps into constructors' components, a pair layer's target included, with one step that is no pair
-        // that may be its target (MayBeItsTarget), as the class graph's cycle edges count it (MarkCycleEdges); an abstract
-        // Type and a family end a route (Reaches).
+        // SPEC 8.2.3 (Refuted, Cycles; PLAN G3483): whether `part` is a proper part of `whole` up to identity: a route of steps into
+        // constructors' components, a pair layer's target included, with one step that is no pair that may be its target
+        // (MayBeItsTarget), as the class graph's cycle edges count it (MarkCycleEdges). Every Type of the route is read in its class form
+        // (Binding.ClassForm, one for identical Types), in which an abstract Type is left only where the view gives it no constructor, so
+        // it ends a route; Origins are set aside, as they are never a known difference (erased first, so that what SameStructure
+        // still walks is a pair layer's own slot, which a function's direct input has and another place has not).
         private bool ProperPart(BoundType part, BoundType whole)
         {
             this.groupSeen.Clear();
-            if (whole.IsAbstractType || whole.Kind == BoundTypeKind.SemanticsAdaptation)
+            return this.Reaches(binding.types.Erase(binding.ClassForm(part, this)), whole, false);
+        }
+
+        // ProperPart's walk at `type`: whether `part` is a Type of its form, `proper` steps in; each Type is read once.
+        private bool Reaches(BoundType part, BoundType type, bool proper)
+        {
+            type = binding.ClassForm(type, this);
+            if (proper && this.SameStructure(part, binding.types.Erase(type)))
+            {
+                return true;
+            }
+
+            if (type.IsAbstractType || type.Kind == BoundTypeKind.SemanticsAdaptation || !this.groupSeen.Add(type))
             {
                 return false;
             }
 
-            if (TryPairLayer(whole, out _, out var target))
+            proper |= !type.IsPairLayer || !MayBeItsTarget(this.Admitted(type));
+            for (var i = 0; i < Arity(type); i++)
             {
-                return MayBeItsTarget(this.Admitted(whole)) ? this.ProperPart(part, target) : this.Reaches(part, target);
-            }
-
-            for (var i = 0; i < whole.Components.Count; i++)
-            {
-                if (this.Reaches(part, whole.Components[i]))
+                if (this.Reaches(part, Component(type, i), proper))
                 {
                     return true;
                 }
