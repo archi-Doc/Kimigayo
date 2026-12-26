@@ -282,18 +282,16 @@ public sealed partial class Binding
                 }
             }
 
-            var proof = selection.Path is null ? ConstraintProof.Proven : this.ProjectedReceiverProof(accessor.Property.Symbol, accessor);
+            var proof = selection.Path is null ? ConstraintProof.Proven : ProjectedReceiverProof(accessor.Property.Symbol, accessor);
             if (refused is { } denial)
             {
                 this.FailAcquisition(node, denial.Kind, denial.Place, denial.Object); // R7-M95 E4a-4: its limits are not judged.
             }
-            else if (proof != ConstraintProof.Proven)
+            else if ((proof != ConstraintProof.Proven ||
+                (this.ObjectCases(this.LayersTerminal(actual, scope), scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)) &&
+                this.InvalidDeclarationContextCause(accessor.Declaration ?? (Koto)accessor.Property.Declaration) is null)
             {
-                _ = proof == ConstraintProof.Unknown ? this.RecordPending(node, BindingRequirement.Unsupported, []) : this.RecordConstraint(node, BindingRequirement.UnprovenConstraint, [], BindingState.Invalid);
-                return false;
-            }
-            else if (this.ObjectCases(this.LayersTerminal(actual, scope), scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)
-            {
+                // SPEC 23.1.2: a failed declaration silences this limit alone: the use goes on as its direct twin and rests on it at Check.
                 this.RecordPending(node, BindingRequirement.Unsupported, []);
                 return false;
             }

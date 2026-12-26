@@ -249,9 +249,19 @@ internal readonly record struct MirProjection(int Prefix, MirProjectionKind Kind
 
 internal readonly record struct MirSwitchCase(long Value, int Target);
 
-/// <summary>A static the body's Places root at: its symbol and Type (none where Binding failed it, as a <see cref="MirLocal"/>'s) and whether
-/// it is mutable. Whether its Type is Transferable is <see cref="TyCtxt.Transferable"/>'s answer, never kept here.</summary>
-internal readonly record struct MirStatic(BindingSymbol Symbol, BoundType? Type, bool Mutable);
+/// <summary>A static the body's Places root at: its slot (<see cref="TyCtxt.StaticSlot"/>), which its storage and its initialization are keyed
+/// by, its Type in the occurrence a name selects the slot in, with that occurrence's Origins, so one slot has an entry per Type (none where
+/// Binding failed it, as a <see cref="MirLocal"/>'s) and whether it is mutable. Whether its Type is Transferable is
+/// <see cref="TyCtxt.Transferable"/>'s answer, never kept here.</summary>
+internal readonly record struct MirStatic(Subst Slot, BoundType? Type, bool Mutable)
+{
+    /// <summary>Gets the static.</summary>
+    internal BindingSymbol Symbol => this.Slot.Target;
+
+    /// <summary>Gets the index of the body's first entry of the same static, which <see cref="MirBody.Static"/> sets: every slot of one static
+    /// is one root of Loans and effects (SPEC 15.6.2, 15.6.4; <see cref="MirBody.FieldRoot"/>).</summary>
+    internal int Field { get; init; }
+}
 
 /// <summary>The site of an Opaque value: the syntax it replaces and the uses of that syntax, <see cref="Count"/> Places of
 /// <see cref="MirBody.OpaqueUses"/> from <see cref="Start"/> (plan 5.4), each undecided (DECISIONS Z17): reported with the Opaque row's

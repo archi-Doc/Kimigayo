@@ -655,7 +655,7 @@
 
   + Name="StaticMovePathRequired_Kd"
     Category="Language"
-    Message="An element is moved only through a static Move Path: an integer-literal index within an owned fixed array"
+    Message="This Place has no Move Path: static storage and an element at anything but an integer-literal index of an owned fixed array are never moved out"
 
   + Name="ExclusiveBorrowRequired_Kd"
     Category="Language"
