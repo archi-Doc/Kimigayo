@@ -42,6 +42,22 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 15.4.1 (1), 15.3.1 (O-1260 (A)): an input's annotation that names a slot of the result fixes that slot, alone or in another input's Type, so the slot takes no meet of
+    // the inputs: a value of another input does not fill it (wrap-i), and the result lends what the annotated input lends (pairuse-i). Fail-before: CheckFaulted_Kd, wrap-i accepted.
+    [Theory]
+    [InlineData("pair-v", "func pair(p: ref/i32 during h.a, q: ref/i32 during h.b) -> Pair{h} => Pair.init(p, q)\npublic func main() => ()\n", "")]
+    [InlineData("pairuse-i", "func pair(p: ref/i32 during h.a, q: ref/i32 during h.b) -> Pair{h} => Pair.init(p, q)\npublic func main()\n    var m: i32 = 1\n    let n: i32 = 2\n    let r = pair(m@ref, n@ref)\n    m = 5\n    let s = r.x@follow + r.y@follow\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("oneuse-v", "func one(p: ref/i32 during h.a) -> One{h} => One.init(p)\npublic func main()\n    let n: i32 = 1\n    let o = one(n@ref)\n    let s = o.x@follow\n", "")]
+    [InlineData("through-v", "struct Maker\n    public init() => ()\n    public func make(self: ref/Self, p: ref/i32 during h.a) -> One{h} => One.init(p)\nfunc through(p: ref/i32) -> ref/i32 during p\n    let m = Maker.init()\n    return m.make(p).x\npublic func main() => ()\n", "")]
+    [InlineData("wrap-i", "func wrap(q: ref/i32, p: Option<ref/i32 during h.a>) -> One{h} => One.init(q)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: func wrap(q: ref/i32, p: Option<ref/i32 during h.a>) -> One{h} => One.init(q)")]
+    [InlineData("wrap-v", "func wrap(q: ref/i32, p: Option<ref/i32 during h.a>) -> One{h}\n    origin q outlives h.a\n    return One.init(q)\npublic func main() => ()\n", "")]
+    public void AnInputsAnnotationFixesTheResultsSlot(string form, string program, string records)
+    {
+        const string Structs = "struct One {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n" +
+            "struct Pair {a, b}\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Structs + program, records);
+    }
+
     // SPEC 11.8, 15.6.5, 13.4, 8.11.2 (PLAN G1765): a static that stores a Borrow is judged as every other static, in its initializer's body (a
     // local's Borrow, given or through a call that elides it), at a write of the storage a Pattern's Borrow holds, and at a `confined` read of a
     // Type that is not Transferable; the declaration has no record of its own.

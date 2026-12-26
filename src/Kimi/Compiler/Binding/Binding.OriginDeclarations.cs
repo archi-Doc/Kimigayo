@@ -1274,6 +1274,12 @@ public sealed partial class Binding
                         break;
                     }
                 }
+
+                // SPEC 15.4.1 (1), 15.3.1: a slot that an input's annotation names is that position's own Origin, so no default completes it.
+                for (var i = 0; !quantified && i < InputCount(declaration.Owner); i++)
+                {
+                    quantified = this.BoundInputType(declaration.Owner, i) is { } input && this.MentionsOrigin(this.RewriteOrigins(input, declaration), origin);
+                }
             }
 
             BoundOrigin? completed;
