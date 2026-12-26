@@ -232,12 +232,12 @@ public sealed partial class Binding
     // (CompleteOrigins): by its entries, a declaration, a slot's name or several; by its place, a path's segment or a Constraint's subject
     // (temporary: the units of the plan Origin Brace Notation that read each form, OB-N4 to OB-N11, take it out).
     private static bool IsUnread(TypeSemanticsKoto written)
-        => written.OriginEntries is { IsSingle: false } || (written.HasOrigin && written.Parent switch
-        {
-            MemberAccessKoto path => ReferenceEquals(path.Left, written),
-            IsKoto clause => ReferenceEquals(clause.Left, written),
-            _ => false,
-        });
+        => written.OriginEntries is { IsSingle: false } || IsBracedSegment(written) ||
+            (written is { HasOrigin: true, Parent: IsKoto clause } && ReferenceEquals(clause.Left, written));
+
+    // SPEC F.5: whether a node is a path's segment with Origin braces; an effect item's selector indexes these for the gate.
+    private static bool IsBracedSegment(Koto node)
+        => node is TypeSemanticsKoto { HasOrigin: true, Parent: MemberAccessKoto path } && ReferenceEquals(path.Left, node);
 
     // SPEC 15.3.1, 23.1.2: whether a Type whose braces declare or reference Origins failed at them, in the parser, in the pass's gate
     // (PrepareOriginDeclarations) or as a DuplicateBinding_Kd: a name that it declares, and what its Origins apply to, rest on it.

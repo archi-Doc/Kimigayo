@@ -290,7 +290,7 @@ public static partial class Parser
         }
 
         // A slash, after Origin braces too, starts a full Semantics form, and adjacent generic arguments are not a shorthand. Neither '?'
-        // nor braces can make an operation into a Type.
+        // nor braces make an operation into a Type; a "{" ends it, as it ends any expression (SPEC F.9.4).
         return KindAfterOrigins(ref reader, 1) switch
         {
             TokenKind.Slash => false,
@@ -302,27 +302,21 @@ public static partial class Parser
     private static Koto ParseBareOperationTarget(ref TokenReader reader)
     {
         var operation = reader.Read();
-        if (reader.CurrentTokenKind is not (TokenKind.Question or TokenKind.OpenBrace))
+        if (reader.CurrentTokenKind != TokenKind.Question)
         {
             return new TypeSemanticsKoto(ref reader, operation);
         }
 
-        // One rejected chain of '?' and Origin braces belongs to this operation; it names no Type for Binding to resolve.
+        // One rejected optional suffix chain belongs to this operation; it names no Type for Binding to resolve.
         var cause = reader.Unexpected(SyntaxForm.SemanticsShorthandSuffix);
+        Token question;
         do
         {
-            if (reader.CurrentTokenKind == TokenKind.OpenBrace)
-            {
-                _ = ParseOriginBraces(ref reader, out _);
-            }
-            else
-            {
-                reader.Advance();
-            }
+            question = reader.Read();
         }
-        while (reader.CurrentTokenKind is TokenKind.Question or TokenKind.OpenBrace);
+        while (reader.CurrentTokenKind == TokenKind.Question);
 
-        return new ErrorKoto(ref reader, SourceSpan.FromBounds(operation.Span.Start, reader.PreviousSyntaxEnd)) { Cause = cause };
+        return new ErrorKoto(ref reader, SourceSpan.FromBounds(operation.Span.Start, question.Span.End)) { Cause = cause };
     }
 
     /// <summary>Reads an expression's head, the part its operators continue: a chain of prefix operators and <c>try</c> over its

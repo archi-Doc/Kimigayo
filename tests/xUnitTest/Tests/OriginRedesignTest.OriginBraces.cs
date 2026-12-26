@@ -202,14 +202,26 @@ public partial class OriginRedesignTest
     public void AProblemBesideASegmentKeepsItsRecord(string source, string records)
         => Assert.Equal(records, Unplaced(Containers + Segments + source));
 
-    // SPEC 8.12.1, F.6.2: the segments before an effect item's Contract take Origins, which the item's own unit reads (OB-N10).
+    // SPEC 8.12.1, F.6.2, 15.3.1: the segments before an effect item's Contract take Origins, one record each, wherever the selector writes them
+    // and whether or not the Container has a slot; the item rests on it. The item's own fault keeps its record.
     [Theory]
-    [InlineData("Outer{static}.K", "Unsupported_Kd Unsupported_Kd")]
-    [InlineData("Outer{nosuch}.K", "Unsupported_Kd Unsupported_Kd")]
-    [InlineData("(Outer{static}.K)", "Unsupported_Kd Unsupported_Kd")]
-    [InlineData("Outer{static}.K{static}", "InvalidEffectBound_Kd Unsupported_Kd")]
-    public void AnEffectSelectorsSegmentIsUnsupportedOnce(string selector, string codes)
-        => Assert.Equal(codes, Codes(Containers + Segments + $"contract P: Outer{{static}}.K\n    effect {selector}.take confined")); // One of them is the parent's segment.
+    [InlineData("Outer{static}.K", "Outer{static}.K", "Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "Outer{nosuch}.K", "Unsupported_Kd Outer{nosuch}")]
+    [InlineData("Outer{static}.K", "(Outer{static}.K)", "Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "(::Outer{static}.K)", "Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "Outer{r s}.K", "ExpectedSyntax_Kd s")]
+    [InlineData("Outer{static}.K", "(::Outer{r s}.K)", "ExpectedSyntax_Kd s")]
+    [InlineData("Outer{static}.K", "Outer{static}.K{static}", "InvalidEffectBound_Kd effect Outer{static}.K{static}.take confined, the Contract K | Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "Outer{static}.K<i32>", "InvalidEffectBound_Kd effect Outer{static}.K<i32>.take confined, the Contract K | Unsupported_Kd Outer{static}")]
+    [InlineData("Plain.K", "Plain{static}.K", "Unsupported_Kd Plain{static}")]
+    [InlineData("Plain.K", "(::Plain{static}.K)", "Unsupported_Kd Plain{static}")]
+    [InlineData("Plain.K", "(::Plain{nosuch}.K)", "Unsupported_Kd Plain{nosuch}")]
+    public void AnEffectSelectorsSegmentIsUnsupportedOnce(string parent, string selector, string records)
+    {
+        const string plain = "struct Plain\n    public contract K\n        func take(self: ref/Self) -> i32\n";
+        var source = Containers + Segments + plain + $"contract P: {parent}\n    effect {selector}.take confined";
+        Assert.Equal((parent.StartsWith("Outer", StringComparison.Ordinal) ? "Unsupported_Kd Outer{static} | " : string.Empty) + records, Unplaced(source));
+    }
 
     // SPEC 23.1.2: the names of a malformed list are known too, and a problem beside a refused list keeps its record.
     [Theory]

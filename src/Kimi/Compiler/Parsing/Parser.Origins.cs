@@ -324,10 +324,11 @@ public static partial class Parser
         }
 
         var origins = ParseTypeBraces(ref reader, out var cause);
-        cause ??= RejectEntry(ref reader, origins, InType) ?? (type is ErrorKoto error ? error.Cause : reader.CodeContext.RecoveryCause(type));
+        var end = type is MemberAccessKoto { Right: ErrorKoto name } ? name : type; // A path whose last Name failed names nothing.
+        cause ??= RejectEntry(ref reader, origins, InType) ?? (end is ErrorKoto error ? error.Cause : reader.CodeContext.RecoveryCause(type));
         var annotated = type as TypeSemanticsKoto ?? new TypeSemanticsKoto(ref reader, type.Span, type);
         RecoverItem(ref reader, annotated, cause);
-        if (!IsRecoveredType(ref reader, type) && !EndsInName(type))
+        if (!IsRecoveredType(ref reader, end) && !EndsInName(type))
         {
             reader.Diagnostic.Add(origins.Span, DiagnosticCode.OriginBracesTarget_Kd);
             RecoverItem(ref reader, annotated, reader.Diagnostic.LastError);
