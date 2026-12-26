@@ -303,18 +303,19 @@ public sealed partial class FunctionCodegenTest
     }
 
     // SPEC 22.4.3, IMPL 21.4.2: every entry runs shutdown once, after its root's call and before it ends the process, where the module holds a
-    // slot shutdown concerns (Windows, Linux and its C path, whose main returns 0), and none otherwise; a Library with such a slot
+    // slot shutdown concerns (Windows, Linux and its C path, whose main returns 0, and a platform's), and none otherwise; a Library with such a slot
     // defines the part and calls it nowhere.
     [Fact]
     public void AnEntryRunsShutdownAfterItsRoot()
     {
         const string Native = "group Native\n    #LibraryImport(\"codec\", \"codec_add\")\n    public unsafe func add(value: i32) -> i32\n";
-        foreach (var (row, native, end) in new[]
+        foreach (var (row, source, end) in new[]
         {
-            (TargetProfile.Windows, string.Empty, "call"), (TargetProfile.Linux, string.Empty, "call"), (TargetProfile.Linux, Native, "ret"),
+            (TargetProfile.Windows, DestroyedMain, "call"), (TargetProfile.Linux, DestroyedMain, "call"),
+            (TargetProfile.Linux, Destroyed + Native + "public func main()\n    _ = Held.first.id\n    unsafe => _ = Native.add(1)\n", "ret"),
+            (TargetProfile.None, DestroyedMain + KernelSources.FieldlessBoard, "call"),
         })
         {
-            var source = native.Length == 0 ? DestroyedMain : Destroyed + Native + "public func main()\n    _ = Held.first.id\n    unsafe => _ = Native.add(1)\n";
             var c = ForeignEmissionTest.AnalyzeAs(row, source, "static", OutputKind.Application);
             var ir = GeneratedIr.Parse(CompilationTestHelper.WriteIr(c));
             var entry = Assert.Single(ir.Functions, x => CallsOf(x).Any(y => y.Callee == ir.Function("__kimi_statics_shutdown")));

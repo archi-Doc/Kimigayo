@@ -53,6 +53,9 @@
     {"Uncomment": null, "Expected": []}]},
   {"Name": "10.5.1-control-flow-positions", "Section": "10.5.1", "Anchor": "let both = identity(", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
+  {"Name": "11.8-static-anchors", "Section": "11.8", "Anchor": "func limitRef()", "Family": "Binding", "Prelude": "()\n", "Variants": [
+    {"Uncomment": null, "Expected": []},
+    {"Uncomment": "func nameRef() -> ref/string during static => Config.name@ref", "Family": "F4", "Expected": [{"Code": "UnsatisfiedOriginRelation_Kd", "Line": "func nameRef() -> ref/string during static => Config.name@ref"}]}]},
   {"Name": "13.4-comparison-inspection", "Section": "13.4", "Anchor": "let same = text == \"a\"", "Family": "F1", "Prelude": "", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "let invalid = text == take(text@move)", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let invalid = text == take(text@move)"}, {"Code": "MovedPlace_Kd", "Line": "Console.writeLine(text)"}]}]},
@@ -183,5 +186,13 @@
     {"Uncomment": "let moved = self.buffer@move", "Family": "Binding", "Expected": [{"Code": "ExclusivePathTake_Kd", "Line": "let moved = self.buffer@move", "Basis": "The destruction receiver's Fields are reached as through exclusive access (SPEC 16.3.1), whose Take this entry rejects."}]},
     {"Uncomment": "let later = func [whole] () => Audit.inspect(whole)", "Family": "Binding", "Expected": [{"Code": "InvalidCaptureBinding_Kd", "Line": "let later = func [whole] () => Audit.inspect(whole)", "Basis": "whole holds the helper borrow self@ref, which may be passed to helpers but cannot be captured (SPEC 16.3.1); the entry is judged where the capture is made (DECISIONS BU-17)."}]}]},
   {"Name": "16.3.3-erased-destruction", "Section": "16.3.3", "Anchor": "action = func [] () => ()", "Family": "F5", "Prelude": "group State\n    public var text: string = \"\"\nstruct Resource\n    public var value: i32 = 0\nfunc inspect<T>(value: ref/T) => ()\nlet resource = Resource.init()\n", "Variants": [
-    {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "action = func [] () => ()"}]}]}
+    {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "action = func [] () => ()"}]}]},
+  {"Name": "16.4-static-functions", "Section": "16.4", "Anchor": "group Events", "Family": "F5", "Prelude": "()\n", "Variants": [
+    {"Uncomment": null, "Expected": []},
+    {"Uncomment": "Events.onTick = func [] () => ()", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "Events.onTick = func [] () => ()"}]},
+    {"Uncomment": "Events.onTick()", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "Events.onTick()"}]}]},
+  {"Name": "22.4.3-shutdown-order", "Section": "22.4.3", "Anchor": "group Registry", "Family": "Binding", "Prelude": "()\nstruct Names\n    public var count: i32 = 0\n    public init() => ()\n    drop => Console.writeLine(\"names\")\nstruct Probe\n    public init() => ()\n    drop => _ = Registry.names.count\n", "Variants": [
+    {"Uncomment": null, "Expected": []}]},
+  {"Name": "22.5.1-static-cycle", "Section": "22.5.1", "Anchor": "group Values", "Family": "Binding", "Prelude": "", "Variants": [
+    {"Uncomment": null, "Expected": []}]}
 ]

@@ -25,6 +25,9 @@ public class ModuleEmissionTest
     [InlineData("Default", "require Lib.Api.add(40) == 42 else => $abort(\"default\")", "public group Api\n    public func add(value: i32, extra: i32 = 2) -> i32 => value + extra", "")]
     [InlineData("Main", "require Lib.Api.next(41) == 42 else => $abort(\"library main\")", "public func main(value: i32) -> i32 => value + 1\npublic group Api\n    public func next(value: i32) -> i32 => value + 1", "")]
     [InlineData("Static", "require Lib.Api.answer == 42 else => $abort(\"static\")", "public group Api\n    public let answer: i32 = 42", "")]
+    [InlineData("StaticVar", "Lib.State.n += 2\nLib.State.up()\nrequire Lib.State.n == 13 else => $abort(\"var\")", "public group State\n    public var n: i32 = 10\n    public func up() => n += 1", "")]
+    [InlineData("StaticText", "Console.writeLine(Lib.State.name@ref)", "public group State\n    public let name: string = \"owned\"", "owned\n")]
+    [InlineData("StaticKeys", "Lib.Cache<i32>.State.hits += 1\nrequire Lib.Cache<i32>.State.hits == 1 and Lib.Cache<bool>.State.hits == 0 else => $abort(\"keys\")", "public struct Cache<T>\n    public group State\n        public var hits: i32 = 0", "")]
     public void EmitsDependencyOperations(string name, string root, string library, string output)
     {
         var ir = Emit(ModuleBindingTest.Create(root, library));
