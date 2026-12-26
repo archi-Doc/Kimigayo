@@ -115,7 +115,7 @@ internal readonly record struct MirRvalue(
         Type: target);
 }
 
-/// <summary>A statement: an Assign of its rvalue to its Place, or StorageLive, StorageDead, FakeRead or EndBorrow of its Place.</summary>
+/// <summary>A statement: an Assign of its rvalue to its Place, or StorageLive, StorageDead, Deliver, FakeRead or EndBorrow of its Place.</summary>
 internal readonly record struct MirStatement(MirStatementKind Kind, MirPlace Place, MirRvalue Rvalue, SourceInfo Source)
 {
     internal static MirStatement Assign(MirPlace place, MirRvalue rvalue, SourceInfo source) => new(MirStatementKind.Assign, place, rvalue, source);

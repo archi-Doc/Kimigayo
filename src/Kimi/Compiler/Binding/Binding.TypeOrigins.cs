@@ -351,12 +351,26 @@ public sealed partial class Binding
         }
 
         // Transparent syntax must expose the same completed type as its normalized owner.
-        for (var node = use; TypeKoto.TransparentInner(node) is { } inner; node = inner)
+        var node = use;
+        for (; TypeKoto.TransparentInner(node) is { } inner; node = inner)
         {
             Complete(inner, type);
         }
 
+        this.CompleteRootedLevels(node, type);
         return type;
+    }
+
+    // SPEC 9.6: the levels between a root-name form and its application are the form, as an application without the root is: each forms the
+    // completed Type of a written Type or a Contract reference (FormedTypeRows) with the form's symbol.
+    private void CompleteRootedLevels(Koto form, BoundType type)
+    {
+        for (var level = form is SyntaxFormKoto && ContractApplication(form) is not null ? form.TypeComponent(0) : null; level is not null; level = level is GenericsKoto ? null : level.TypeComponent(0))
+        {
+            HirTables.WriteSymbol(level, HirTables.Symbol(form));
+            FormedTypeRows.Add(level, this.formingBody);
+            Complete(level, type);
+        }
     }
 
     // SPEC 15.6.1: the well-formedness of the completed layer `type` at `use` (WellFormedLayer), its outer Origin its own: each Origin its
