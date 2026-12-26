@@ -218,28 +218,28 @@ public sealed class FailedDeclarationUseTest
     // Contract's child rest. Without a contradiction (alone), or where it would need what the failed Contract states (needed), the
     // declaration rests on that Contract's record.
     [Theory]
-    [InlineData("last", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is not Copy\n    T is P1\n", " | InvalidConstraint_Kd@7:6")]
-    [InlineData("first", "func g<T>(x: ref/T) -> ()\n    T is P1\n    T is Copy\n    T is not Copy\n", " | InvalidConstraint_Kd@7:6")]
-    [InlineData("around", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is P1\n    T is not Copy\n", " | InvalidConstraint_Kd@7:6")]
-    [InlineData("child", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is not Copy\n    T is D\n", " | InvalidConstraint_Kd@7:6")]
-    [InlineData("type", "struct B<T>\n    T is Copy\n    T is not Copy\n    T is P1\n    public init() => ()\n", " | InvalidConstraint_Kd@7:1")]
-    [InlineData("type-first", "struct B<T>\n    T is P1\n    T is Copy\n    T is not Copy\n    public init() => ()\n", " | InvalidConstraint_Kd@7:1")]
-    [InlineData("method", "struct B<T>\n    T is Copy\n    T is P1\n    public init() => ()\n    func m(self: ref/Self) -> ()\n        T is not Copy\n", " | InvalidConstraint_Kd@11:10")]
-    [InlineData("enum", "enum V<T>\n    T is Copy\n    T is not Copy\n    T is P1\n    A(i32)\n", " | InvalidConstraint_Kd@7:1")]
-    [InlineData("contract", "contract K\n    associate Y\n    Self.Y is Copy\n    Self.Y is not Copy\n    Self.Y is P1\n", " | InvalidConstraint_Kd@7:1")]
-    [InlineData("parent", "contract K0\n    associate Y\n    Self.Y is Copy\ncontract K: K0\n    Self.Y is not Copy\n    Self.Y is P1\n", " | InvalidConstraint_Kd@10:1")]
-    [InlineData("one clause", "func g<T>(x: ref/T) -> ()\n    T is Copy and not Copy\n    T is P1\n", " | InvalidConstraint_Kd@7:6")]
-    [InlineData("identity", "func g<T>(x: ref/T) -> ()\n    T is i32\n    T is not Copy\n    T is P1\n", " | InvalidConstraint_Kd@7:6")]
-    [InlineData("source", "contract H\n    func item(self: ref/Self) -> i32\nstruct S\n    Self is H\n    public init() => ()\ncontract P2\n    S is H\nfunc g<T>(x: ref/T) -> ()\n    T is P2\n    T is Copy\n    T is not Copy\n", " | MissingContractImplementation_Kd@10:5 | InvalidConstraint_Kd@14:6")]
-    [InlineData("source, identity", "contract H\n    func item(self: ref/Self) -> i32\nstruct S\n    Self is H\n    public init() => ()\ncontract P2\n    S is H\nfunc g<T>(x: ref/T) -> ()\n    T is i32\n    T is not Copy\n    T is P2\n", " | MissingContractImplementation_Kd@10:5 | InvalidConstraint_Kd@14:6")]
-    [InlineData("refuted", "struct N\n    public init() => ()\ncontract K: P1\n    N is Copy\ncontract E: K\n", " | UnsatisfiedConstraint_Kd@10:5")]
+    [InlineData("last", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is not Copy\n    T is P1\n", " | InvalidConstraint_Kd@6:6")]
+    [InlineData("first", "func g<T>(x: ref/T) -> ()\n    T is P1\n    T is Copy\n    T is not Copy\n", " | InvalidConstraint_Kd@6:6")]
+    [InlineData("around", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is P1\n    T is not Copy\n", " | InvalidConstraint_Kd@6:6")]
+    [InlineData("child", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is not Copy\n    T is D\n", " | InvalidConstraint_Kd@6:6")]
+    [InlineData("type", "struct B<T>\n    T is Copy\n    T is not Copy\n    T is P1\n    public init() => ()\n", " | InvalidConstraint_Kd@6:1")]
+    [InlineData("type-first", "struct B<T>\n    T is P1\n    T is Copy\n    T is not Copy\n    public init() => ()\n", " | InvalidConstraint_Kd@6:1")]
+    [InlineData("method", "struct B<T>\n    T is Copy\n    T is P1\n    public init() => ()\n    func m(self: ref/Self) -> ()\n        T is not Copy\n", " | InvalidConstraint_Kd@10:10")]
+    [InlineData("enum", "enum V<T>\n    T is Copy\n    T is not Copy\n    T is P1\n    A(i32)\n", " | InvalidConstraint_Kd@6:1")]
+    [InlineData("contract", "contract K\n    associate Y\n    Self.Y is Copy\n    Self.Y is not Copy\n    Self.Y is P1\n", " | InvalidConstraint_Kd@6:1")]
+    [InlineData("parent", "contract K0\n    associate Y\n    Self.Y is Copy\ncontract K: K0\n    Self.Y is not Copy\n    Self.Y is P1\n", " | InvalidConstraint_Kd@9:1")]
+    [InlineData("one clause", "func g<T>(x: ref/T) -> ()\n    T is Copy and not Copy\n    T is P1\n", " | InvalidConstraint_Kd@6:6")]
+    [InlineData("identity", "func g<T>(x: ref/T) -> ()\n    T is i32\n    T is not Copy\n    T is P1\n", " | InvalidConstraint_Kd@6:6")]
+    [InlineData("source", "contract H\n    func item(self: ref/Self) -> i32\nstruct S\n    Self is H\n    public init() => ()\ncontract P2\n    S is H\nfunc g<T>(x: ref/T) -> ()\n    T is P2\n    T is Copy\n    T is not Copy\n", " | MissingContractImplementation_Kd@9:5 | InvalidConstraint_Kd@13:6")]
+    [InlineData("source, identity", "contract H\n    func item(self: ref/Self) -> i32\nstruct S\n    Self is H\n    public init() => ()\ncontract P2\n    S is H\nfunc g<T>(x: ref/T) -> ()\n    T is i32\n    T is not Copy\n    T is P2\n", " | MissingContractImplementation_Kd@9:5 | InvalidConstraint_Kd@13:6")]
+    [InlineData("refuted", "struct N\n    public init() => ()\ncontract K: P1\n    N is Copy\ncontract E: K\n", " | UnsatisfiedConstraint_Kd@9:5")]
     [InlineData("alone", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is P1\n", "")]
     [InlineData("needed", "func g<T>(x: ref/T) -> ()\n    T is not Copy\n    T is Pc\n", "")]
     public void ADeclarationsOwnContradictionStandsBesideAFailedContract(string form, string declaration, string sites)
     {
-        const string Contracts = "contract P1\n    Self.Q9 is i32\ncontract D: P1\ncontract Pc\n    Self is Copy\n    Self.Q9 is i32\n";
+        const string Contracts = "contract P1\n    Self.Q9 is i32\ncontract D: P1\ncontract Pc: Copy\n    Self.Q9 is i32\n";
         var program = Contracts + declaration;
-        Assert.Equal((form, "UnresolvedBinding_Kd@2:5 | UnresolvedBinding_Kd@6:5" + sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(program + "public func main() => ()\n"), program)));
+        Assert.Equal((form, "UnresolvedBinding_Kd@2:5 | UnresolvedBinding_Kd@5:5" + sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(program + "public func main() => ()\n"), program)));
     }
 
     // DECISIONS G52-1 (G449): a container's or a Property's verdict reads no binding result of the declarations it contains, so a member or
