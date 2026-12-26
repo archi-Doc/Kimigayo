@@ -4,7 +4,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public class SpecializationBindingTest
+public partial class SpecializationBindingTest
 {
     private const string Ordinary = "func weight<T>(value: ref/T) -> i32 => 1\n";
     private const string FailedPath = "struct Outer<T>\n    public contract C\n        associate X\nstruct S\nfunc g<T>(x: ref/T) -> i32 => 1\n";
@@ -306,15 +306,15 @@ public class SpecializationBindingTest
     [InlineData("C14 r12", "specialize func f<Box during x>(x: ref/Box) -> i32 => 1", "specialize func f<Box during x>(x: ref/Box) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C14 n09", "func first<T>(values: ref/[3 of T] during source) -> i32 => 0\nspecialize func first<Box during source>(values: ref/[3 of Box] during source) -> i32 => 1", "specialize func first<Box during source>(values: ref/[3 of Box] during source) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C14 n02", "func p<s/T>(x: s/T) -> i32 => 0\nspecialize func p<ref/Box during static>(x: ref/Box) -> i32 => 1", "specialize func p<ref/Box during static>(x: ref/Box) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
-    [InlineData("C14 i1", "specialize func f<Box during source>(x: ref/(Box during source)) -> i32 => 1", "specialize func f<Box during source>(x: ref/(Box during source)) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
+    [InlineData("C14 i1", "specialize func f<Box during source>(x: ref/(Box during source)) -> i32 => 1", "source|source", Kimi.DiagnosticCode.MissingOriginBinding_Kd)]
     [InlineData("C15 i7", "specialize func f<Box>(x: ref/(Box during static)) -> i32 => 1", "specialize func f<Box>(x: ref/(Box during static)) -> i32 => 1", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
     [InlineData("C16 s27", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(ref/i32) -> ref/i32 during static>(f: (ref/i32) -> ref/i32 during static) -> i32 => 1", "specialize func apply<(ref/i32) -> ref/i32 during static>(f: (ref/i32) -> ref/i32 during static) -> i32 => 1", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
     [InlineData("C18 n08", "func c<T>(x: ref/T) -> i32\n    T is Copy\n    return 0\nspecialize func c<W>(x: ref/W) -> i32 => 1", "specialize func c<W>(x: ref/W) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
     [InlineData("q1i C-331", "contract Marker\nfunc tr<T>(x: ref/T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<i32>(x: ref/i32) -> i32 => 1", "specialize func tr<i32>(x: ref/i32) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
     [InlineData("a2s C-331", "func g<T>(x: T) -> ref/i32 => g(x@move)\nspecialize func g<Box during static>(x: Box) -> ref/i32 => x.value", "specialize func g<Box during static>(x: Box) -> ref/i32 => x.value", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("m2 C-331", "struct Holder\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m<T>(self: ref/Self, x: ref/T) -> ref/i32 during x => self.m<T>(x)\n    specialize func m<Box during x>(self: ref/Self, x: ref/Box) -> ref/i32 => x.value", "specialize func m<Box during x>(self: ref/Self, x: ref/Box) -> ref/i32 => x.value", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
-    [InlineData("w1 C-331", "specialize func f<Box>(x: ref/(Box during q)) -> i32 => 1", "specialize func f<Box>(x: ref/(Box during q)) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
-    [InlineData("w2 C-331", "specialize func f<Box>(x: ref/Box during q) -> i32 => 1", "specialize func f<Box>(x: ref/Box during q) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
+    [InlineData("w1 C-331", "specialize func f<Box>(x: ref/(Box during q)) -> i32 => 1", "q", Kimi.DiagnosticCode.MissingOriginBinding_Kd)]
+    [InlineData("w2 C-331", "specialize func f<Box>(x: ref/Box during q) -> i32 => 1", "q", Kimi.DiagnosticCode.MissingOriginBinding_Kd)]
     [InlineData("w6 C-331", "func apply2<T>(x: ref/i32, f: T) -> i32 => 0\nspecialize func apply2<() -> ref/i32 during x>(x: ref/i32, f: () -> ref/i32 during x) -> i32 => 1", "specialize func apply2<() -> ref/i32 during x>(x: ref/i32, f: () -> ref/i32 during x) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C23 i4", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box during static>(x: ref/Box) -> i32 => 2", "specialize func f<Box during static>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C23 i6", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box>(x: ref/Box) -> i32 => 2", "specialize func f<Box>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.DuplicateBinding_Kd)]
@@ -505,6 +505,23 @@ public class SpecializationBindingTest
     public void InheritedOriginRelationsAreAvailableInTheSpecializedBody()
         => ScalarEmissionTest.EmitFixture("SpecializationInheritedRelations", "func choose<T>(a: ref/T, b: ref/T) -> ref/T during b\n    origin a outlives b\n    return a\nspecialize func choose<i32>(a: ref/i32, b: ref/i32) -> ref/i32 during b => a\nlet a = 7\nlet b = 9\nrequire choose(a@ref, b@ref) == 7 else => $abort(\"inherited relation\")", string.Empty);
 
+    // SPEC 8.13.2, 15.3.4: a nested function's header names a local of a root specialization's body, whose contract is inherited before anything in the
+    // body is bound: the local written with the inherited name, with an omitted Origin or without a Type, through a Closure, and through a call of
+    // another specialization that does the same.
+    [Theory]
+    [InlineData("specialize func pick<i32>(a: ref/i32 during x, b: ref/i32 during x) -> ref/i32\n    let q: ref/i32 during x = b\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q")]
+    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q: ref/i32 during x = b\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q")]
+    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q: ref/i32 = b\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q")]
+    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q = b\n    func inner<T>(z: ref/i32 during q, k: T) -> i32\n        T is Copy\n        return 0\n    return q")]
+    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let f = func [] (p: ref/i32) -> ref/i32 => p\n    let q = f(b)\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q")]
+    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q = two<i32>(a, b)\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q\nspecialize func two<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q = pick<i32>(a, a)\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q")]
+    public void ANestedHeaderReadsACompleteSpecialization(string specialization)
+    {
+        var c = MinimalEmissionTest.Analyze("func pick<T>(a: ref/T during x, b: ref/T during x) -> ref/T during x => a\nfunc two<T>(a: ref/T during x, b: ref/T during y) -> ref/T during x => a\n" + specialization + "\n()");
+        Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 8.13.2: "Origin relations are never written under a specialization": the clause belongs to no declaration (F.6.3).
     [Theory]
     [InlineData("origin a outlives b")]
     [InlineData("origin a == b")]
@@ -513,8 +530,9 @@ public class SpecializationBindingTest
     {
         var c = MinimalEmissionTest.Analyze("func choose<T>(a: ref/T, b: ref/T) -> i32 => 1\nspecialize func choose<i32>(a: ref/i32, b: ref/i32) -> i32\n    " + clause + "\n    return 2\n()");
         var implementation = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.FunctionKoto>().Single(x => x.IsSpecialization);
-        Assert.Single(Kimi.Compiler.Parsing.OriginClauses.Get(implementation));
-        Assert.Contains(c.Binding.Issues, x => x.Code == Kimi.DiagnosticCode.UnprovenOriginContract_Kd);
+        Assert.Empty(Kimi.Compiler.Parsing.OriginClauses.Get(implementation));
+        var record = Assert.Single(TestDiagnostics.Of(c));
+        Assert.Equal((nameof(Kimi.DiagnosticCode.MisplacedSyntax_Kd), clause), (record.Code, record.Text));
     }
 
     // A rejecting row's records as (node, code) pairs in source order.

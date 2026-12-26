@@ -10,7 +10,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public class VirtualOverrideContractTest(ITestOutputHelper output)
+public partial class VirtualOverrideContractTest(ITestOutputHelper output)
 {
     private const string Original = "open struct Base<T>\n    public virtual func choose(self: objref/Self, value: ref/T during source) -> ref/T during source => value\nstruct Derived : Base<i32>\n    ";
 
@@ -32,29 +32,25 @@ public class VirtualOverrideContractTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(" during other", " during other", DiagnosticCode.OverrideContractMismatch_Kd)]
+    [InlineData(" during other", " during other", DiagnosticCode.MissingOriginBinding_Kd)]
     [InlineData(" during static", " during static", DiagnosticCode.UnprovenOriginContract_Kd)]
     [InlineData(" during source", " during static", DiagnosticCode.UnprovenOriginContract_Kd)]
     public void RenamingOrNarrowingTheOriginalOriginsIsAContractError(string input, string result, DiagnosticCode expected)
     {
         var c = MinimalEmissionTest.Analyze(Original + "override func choose(self: objref/Self, value: ref/i32" + input + ") -> ref/i32" + result + " => value\n()");
         Assert.Contains(c.Binding.Issues, x => x.Code == expected);
-        if (expected == DiagnosticCode.OverrideContractMismatch_Kd)
+        if (expected == DiagnosticCode.MissingOriginBinding_Kd)
         {
-            c.Binding.ReportDiagnostics();
-            var record = Assert.Single(c.Diagnostics.Finalize().Diagnostics, x => x.Code == expected.ToString());
-            Assert.Equal(new DiagnosticValue("cause", DiagnosticValueKind.Enumeration, "OriginBinders"), Assert.Single(record.Reason!));
-            Assert.Null(record.Label);
-            Assert.Equal("override", Assert.Single(TestDiagnostics.Of(c), x => x.Code == record.Code).Text);
-            // D3, Q13 M3: the removed Note restated the cause OriginBinders; the record still relates the original slot whose binders it names.
-            Assert.Equal(("declaration", "original virtual slot"), (Assert.Single(record.Related!).Role, record.Related![0].Label));
-            Assert.Null(record.Note);
+            // SPEC 8.13.2, 15.3.4: a name that the original lacks is an unbound reference, one record at each use and none at the header.
+            Assert.Equal(["other", "other"], c.Binding.Issues.Select(static x => x.Node.ToString()));
         }
     }
 
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData(Original + "override func choose(self: objref/Self, value: ref/i32) -> ref/i32 => value\n()")]
+    [InlineData(Original + "override func choose(self: objref/Self, value: ref{source}/i32) -> ref/i32 => value\n()")]
+    [InlineData(Original + "override func choose(self: objref/Self, value: ref/i32) -> ref/i32\n        origin source outlives source\n        return value\n()")]
     [InlineData("open struct Base\n    public virtual func run(self: objref/Self, g: ((ref/i32) -> i32, ((ref/i32) -> i32) -> i32)) -> i32 => 1\nstruct Derived : Base\n    override func run(self: objref/Self, g: ((ref/i32) -> i32, ((ref/i32) -> i32) -> i32)) -> i32 => 2\n()")]
     public void RepeatedOriginInheritanceReusesStorage(string source)
     {

@@ -82,6 +82,10 @@ namespace Kimi.Compiler;
 //   (a missing parent in Provisional mode is HasUnresolvedParents, and the shape completes). Frozen: Done (the library pass builds every
 //   library Contract; LibraryQueryFault). A bound Contract reference's shape is no query: a derived instance, current by its pass stamp
 //   (BoundContract.Version).
+//   InheritedContract (Binding.OriginInheritance's CompleteImplementationOrigins; SPEC 8.13.2): output the original's Origin names in the
+//   header's scope of a specialization or an override, begun and completed where they enter. Read by a lookup, which demands nothing
+//   (AwaitsNames): before it a name of the header is a mark, and a name of the body rests on the header (UnboundOrigin). Error none; a header
+//   that never inherits stays NotStarted for the pass and has its record. Frozen: never asked (no program pass binds a library header).
 // - Interims (removal stages): SignatureVerdict's not-ready path and its exclusion of a requirement's call go at PLAN G375, where a failed
 //   answer is final.
 // - Prohibitions: no output, record or message here; no per-symbol reset; no second pass stamp; no mode or bool parameter; no
@@ -117,6 +121,9 @@ internal enum DeclQueryKind : byte
 
     /// <summary>A Contract declaration's shape with what its parents give it (Binding.BuildContract); a bound reference's is a stamped instance.</summary>
     Refinement,
+
+    /// <summary>The Origin names that a specialization or an override inherits, in its scope (Binding.CompleteImplementationOrigins).</summary>
+    InheritedContract,
 
     /// <summary>The number of kinds; BindingSymbol packs two bits per kind, so a seventeenth kind fails its compile-time check.</summary>
     Count,

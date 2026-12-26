@@ -50,7 +50,7 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
 
     [Theory]
     [InlineData(" during static", DiagnosticCode.UnprovenOriginContract_Kd)]
-    [InlineData(" during renamed", DiagnosticCode.IncompatibleContractImplementation_Kd)]
+    [InlineData(" during renamed", DiagnosticCode.MissingOriginBinding_Kd)]
     public void ImplementationsCannotFixOrRenameTheResultBinder(string annotation, DiagnosticCode expected)
     {
         var c = MinimalEmissionTest.Analyze(Empty + "specialize func empty<i32>() -> Option<ref/i32" + annotation + "> => .None\n()");
