@@ -14,7 +14,7 @@ fn init @6
       StorageDead(_4) @9
       StorageDead(_3) @8
       _2 = const () @8
-      FakeRead(_0) @6
+      Deliver(_0) @6
       StorageDead(_2) @8
       StorageDead(_1) @7
       return @8
@@ -38,7 +38,7 @@ fn init @18
       StorageDead(_5) @26 s1
       StorageDead(_4) @25 s1
       _3 = const () @24 s1
-      FakeRead(_0) @18 s1
+      Deliver(_0) @18 s1
       StorageDead(_3) @24
       StorageDead(_2) @23
       StorageDead(_1) @22
@@ -366,6 +366,6 @@ fn init @204
       StorageLive(_1) @205
     * _0.0 = const 7_i32 @39
     * _1 = const () @205 s1
-      FakeRead(_0) @204 s1
+      Deliver(_0) @204 s1
       StorageDead(_1) @205
       return @205

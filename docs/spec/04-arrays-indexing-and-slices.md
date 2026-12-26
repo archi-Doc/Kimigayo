@@ -210,9 +210,7 @@ Positions and ranges are Kimi Types ([§22.1](22-core-execution-and-foreign-func
 A **position** denotes a boundary of a target of length `L` and resolves to an integer in `[0, L]`; an **element position** also satisfies `q < L`. The Types satisfying the closed Contract `Kimi.Position` ([§8.7](08-generics-constraints-and-contracts.md#87-compiler-intrinsic-and-closed-contracts)) are exactly the twelve integer Types, `FromEnd<T>`, `Start` and `End`; `T is PrimitiveInteger` implies `T is Position`.
 
 ```kimi
-public contract Position: Equatable, Utf8Format
-    Self is Copy
-    Self is Owned
+public contract Position: Equatable, Utf8Format, Copy, Owned
     effect Utf8Format.format confined
     func tryResolve(self: Self, length: isize) -> Option<isize>
 ```
@@ -225,7 +223,7 @@ When `L < 0` every position fails. Otherwise, comparing mathematical values with
 | `FromEnd<T>` | `^x`, `T is PrimitiveInteger` | `0 <= offset <= L` | `L - offset` |
 | `Start` / `End` | An omitted range start / end | Always | `0` / `L` |
 
-`FromEnd<T>` has a read-only `offset: T`; `Start` and `End` are zero-sized. The three provide `tryResolve` and `resolve(self: Self, length: isize) -> isize` and have no public constructor. Integers gain no members: their `tryResolve` is reached only through `P is Position`, and they have no `resolve`. Construction checks nothing: `^(-1)` is valid and fails to resolve. `FromEnd<T>` compares offsets, all `Start` values are equal, and all `End` values are equal; they have no ordering, arithmetic or conversion, so `^n + 1` is a Type error (write `^(n + 1)`). A reference to a position is read as its value ([§3.5.3](03-types-and-values.md#353-value-read)), and a Type argument constrained to `Position` is inferred as the referent Type ([§10.2.2](10-overload-resolution-and-inference.md#1022-inference-and-adaptation-classes)).
+`FromEnd<T>` has a read-only `offset: T`; `Start` and `End` are zero-sized. The three provide `tryResolve` and `resolve(self: Self, length: isize) -> isize` and have no public constructor. Integers gain no members: their `tryResolve` is reached only through `P is Position`, and they have no `resolve`. Construction checks nothing: `^(-1)` is valid and fails to resolve. The operand of `^` takes its Type as a range boundary does ([§4.6.2](#462-ranges)), its expected Type being the `T` of an expected `FromEnd<T>`; an operand or a boundary of Type `Never` fits an expected Type and supplies none, so without an expected Type it is an error. `FromEnd<T>` compares offsets, all `Start` values are equal, and all `End` values are equal; they have no ordering, arithmetic or conversion, so `^n + 1` is a Type error (write `^(n + 1)`). A reference to a position is read as its value ([§3.5.3](03-types-and-values.md#353-value-read)), and a Type argument constrained to `Position` is inferred as the referent Type ([§10.2.2](10-overload-resolution-and-inference.md#1022-inference-and-adaptation-classes)).
 
 ```kimi
 let values: [4 of i32] = [10, 20, 30, 40]
@@ -248,7 +246,7 @@ A **range** is an interval of positions with the same meaning whether stored, pa
 | `..b` / `..=b` | `Range<Start, E>` / `ClosedRange<Start, E>` |
 | `..` | `Range<Start, End>` |
 
-Syntax alone fixes the shape. Construction checks nothing; a reversed range is a valid value. Each boundary is a value of a `Position` Type, read through references ([§3.5.3](03-types-and-values.md#353-value-read)), and the two boundary Types are independent. A boundary that is not literal-only ([§12.3](12-expressions.md#123-literal-typing)) is checked against the `S` or `E` of the range's expected Type ([§12.3.1](12-expressions.md#1231-expected-types-and-defaults); an expected `ref/U` gives those of `U`), and without one needs its own known Type. A literal-only boundary (`^a` is literal-only when `a` is) takes its Type from the first applicable rule, and a mismatch never retries a later one:
+Syntax alone fixes the shape. Construction checks nothing; a reversed range is a valid value. Each boundary is a value of a `Position` Type, read through references ([§3.5.3](03-types-and-values.md#353-value-read)), and the two boundary Types are independent. A boundary that is not literal-only ([§12.3](12-expressions.md#123-literal-typing)) is checked against the `S` or `E` of the range's expected Type ([§12.3.1](12-expressions.md#1231-expected-types-and-defaults); an expected `ref/U` gives those of `U`), and without one takes its own Type, its literals defaulting ([§10.2.1](10-overload-resolution-and-inference.md#1021-literals)); one that has none is an error. A literal-only boundary (`^a` is literal-only when `a` is) takes its Type from the first applicable rule, and a mismatch never retries a later one:
 
 1. The `S` or `E` of the range's expected Type.
 2. The established integer Type of the other boundary (`T` for `FromEnd<T>`).
@@ -274,9 +272,7 @@ inspectWideRange(identity(1)..3) // Both boundaries are checked against i64: ide
 ### 4.6.3. Resolution
 
 ```kimi
-public contract PositionRange: Equatable, Utf8Format
-    Self is Copy
-    Self is Owned
+public contract PositionRange: Equatable, Utf8Format, Copy, Owned
     effect Utf8Format.format confined
     func tryResolve(self: Self, length: isize) -> Option<ResolvedRange>
 ```

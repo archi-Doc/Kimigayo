@@ -794,12 +794,26 @@ public sealed partial class Binding
 
                     return binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late);
                 case PartKind.Call when binding.FirstLiteral(start, end) is { } literal && binding.DefaultOf(literal) is not null:
-                    return this.InferLiteral(pattern, literal, late);
+                    return this.InferMixedRanges(pattern, start, end, late) && this.InferLiteral(pattern, literal, late);
                 case PartKind.Call when !typed && !failed && binding.PartsShape(start, end) is not null:
                     return this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late);
+                case PartKind.Call when !failed:
+                    return this.InferMixedRanges(pattern, start, end, late);
                 default:
                     return true;
             }
+        }
+
+        // SPEC 4.6.2, 10.5.1: of the waiting parts of a position each mixed range is evidence as it is as a direct argument.
+        private bool InferMixedRanges(BoundType pattern, int start, int end, bool late)
+        {
+            var fits = true;
+            for (var i = start; i < end; i++)
+            {
+                fits &= this.Binding.MixedRangeOf(i) is null || this.InferComposite(this.Binding.ExpectedTypeOf(pattern), i, i + 1, late);
+            }
+
+            return fits;
         }
 
         // SPEC 10.2.1, 10.8 (the owner's O-343 (a), O-347 (a)): whether a Literal's default has anything to bind at `pattern`. A Literal
@@ -1087,21 +1101,21 @@ public sealed partial class Binding
                 return binding.TakesOwnType(source.Node!, row) ? this.Default(source.Node!, binding.OwnType(source.Node!, this.Scope), ref applied) : null;
             }
 
-            if (own == PartKind.Aggregate && source.Node! is RangeKoto range && IsMixedRange(range))
+            if (binding.MixedRangeOf(start) is { } range)
             {
-                // SPEC 4.6.2: a literal-only boundary is a Literal part; the other one is typed (a range with a waiting one is a Call).
-                if (row.Kind != PartKind.Literal)
-                {
-                    return null;
-                }
-
-                var ranged = pattern is { Kind: BoundTypeKind.Constructed, Components.Count: 2 };
-                var misfit = this.DefaultBoundary(range.Start, range.End, ranged ? pattern.Components[0] : pattern, binding.EndType, unsolved, ref applied);
-                return this.DefaultBoundary(
-                    range.End, range.Start, ranged ? pattern.Components[1] : pattern, binding.StartType, unsolved, ref applied) ?? misfit;
+                return row.Kind == PartKind.Literal ? this.DefaultRange(range, pattern, unsolved, ref applied) : null;
             }
 
             return this.DefaultChildren(start, end, pattern, unsolved, row, ref applied);
+        }
+
+        // SPEC 4.6.2: a mixed range's literal-only boundary is a Literal part; the other one is typed (a range with a waiting one is a Call).
+        private readonly Koto? DefaultRange(RangeKoto range, BoundType pattern, SlotSet unsolved, ref bool applied)
+        {
+            var ranged = pattern is { Kind: BoundTypeKind.Constructed, Components.Count: 2 };
+            var misfit = this.DefaultBoundary(range.Start, range.End, ranged ? pattern.Components[0] : pattern, this.Binding.EndType, unsolved, ref applied);
+            return this.DefaultBoundary(
+                range.End, range.Start, ranged ? pattern.Components[1] : pattern, this.Binding.StartType, unsolved, ref applied) ?? misfit;
         }
 
         // SPEC 10.5.1, 10.2.1 (the owner, 2026-10-26; O-341 (a), O-408 (a)): one join rule for literals: in the literal step a position's
@@ -1119,10 +1133,15 @@ public sealed partial class Binding
             switch (position)
             {
                 case PartKind.Literal or PartKind.Call when row.Kind == PartKind.Literal:
+                    for (var i = start; i < end; i++)
+                    {
+                        misfit = binding.MixedRangeOf(i) is { } range ? this.DefaultRange(range, pattern, unsolved, ref applied) ?? misfit : misfit;
+                    }
+
                     if (binding.FirstLiteral(start, end) is not { } first)
                     {
                         return places ? this.DefaultChildren(start, end, pattern, unsolved, row, ref applied) :
-                            position == PartKind.Call ? null : throw new InvalidOperationException("A Literal position holds a literal (InternalInvariant).");
+                            position == PartKind.Call ? misfit : throw new InvalidOperationException("A Literal position holds a literal (InternalInvariant).");
                     }
 
                     var type = binding.LiteralDefault(first);
