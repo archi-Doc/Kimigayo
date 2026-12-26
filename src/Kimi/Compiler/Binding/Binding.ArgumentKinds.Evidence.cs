@@ -634,11 +634,14 @@ public sealed partial class Binding
         // deferred) adapts at the pattern as an argument part does (AdaptPart), and the adapted parts' common Type (SelectCommonType,
         // 14.9.2 step 2) is evidence once (InferFrom): a borrow's Origin is the region covering every part's Loan, and an Origin in which
         // the parts differ at a contravariant position is a variable of the call's solve (PlaceEvidence). Where they have no
-        // common Type, there is none, and the candidate is inapplicable (SPEC 10.5.1 ¶2). At a slot the candidate does not fix (NamesOpenSlot),
-        // which takes the position's Type whole, a literal beside them makes it the read Type their references reach (BesideLiterals, as
-        // PositionType forms it; SPEC 4.3.1, 10.5.1: `consume([n, 1])` binds `T = i32`; PLAN G858's call form, G2551); a fixed slot, an
-        // explicit Type argument or the receiver's, keeps its Type and each part is fitted to it (10.8, 10.5.1 ¶2).
-        private bool InferAdaptedParts(BoundType pattern, int start, int end)
+        // common Type, there is none, and the candidate is inapplicable (SPEC 10.5.1 ¶2). At a `ref` over an open slot, a reference part
+        // whose position's Type `meet` (PositionType; null where it has none) is a read Type below its layers adapts at the reference to
+        // that Type, as it does where the candidate fixes it (SPEC 10.2, one shared reference through layers; 10.2.2 item 1; PLAN G3387).
+        // At a slot the candidate does not fix (NamesOpenSlot), which takes the position's Type whole, a literal beside them makes it the
+        // read Type their references reach (BesideLiterals, as PositionType forms it; SPEC 4.3.1, 10.5.1: `consume([n, 1])` binds
+        // `T = i32`; PLAN G858's call form, G2551); a fixed slot, an explicit Type argument or the receiver's, keeps its Type and each part
+        // is fitted to it (10.8, 10.5.1 ¶2).
+        private bool InferAdaptedParts(BoundType pattern, BoundType? meet, int start, int end)
         {
             var binding = this.Binding;
             if (this.AwaitsLayer(pattern))
@@ -650,13 +653,15 @@ public sealed partial class Binding
             var adapted = binding.adaptedPartTypes;
             adapted.Clear();
             var literal = false;
+            var read = meet is { SafeReferent: null } && this.AdaptationPattern(pattern, null) is { NamesOpenSlot: true, Type.Semantics: SemanticsKind.Ref }
+                ? binding.types.Reference(SemanticsKind.Ref, meet, null) : null;
             for (var i = start; i < end; i++)
             {
                 var part = binding.positionParts[i].Node!;
                 literal |= IsUnfittedLiteral(part);
                 if (binding.TypedPositionPart(part) is { } actual)
                 {
-                    if (this.AdaptPart(pattern, actual, part) is not { } type)
+                    if (this.AdaptPart(read is not null && actual.SafeReferent is not null ? read : pattern, actual, part) is not { } type)
                     {
                         adapted.Clear();
                         return false;
@@ -766,7 +771,7 @@ public sealed partial class Binding
                     return this.InferLiteral(pattern, binding.FirstLiteral(start, end) ?? throw new InvalidOperationException("A Literal position holds a literal (InternalInvariant)."), late);
                 case PartKind.Typed when type is not null && !late:
                 case PartKind.Call when typed && !late && binding.NamesOpenSlot(pattern, this.Fixed, default):
-                    return this.InferAdaptedParts(pattern, start, end) &&
+                    return this.InferAdaptedParts(pattern, type, start, end) &&
                         (binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late));
                 case PartKind.Call when typed && !late:
                     for (var i = start; i < end; i++)
