@@ -1079,8 +1079,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 8.15.2: the Semantics cases, in the binders of `use`, in which a condition that a callee states over its own binders bounds
     // the solve of a call under its binding `pairs`: those in which the call then owes it (RelationAt); null where the binding selects none.
     // Without a binding (a comparison's inputs) the condition is read at its own signature.
-    private RegionCases? BoundingCase(in OriginRelation row, CallSubstitution pairs, Koto use, in CallableInstance comparison)
-        => pairs.Binder is null ? row.Cases : this.FormationCase(ref pairs, row, use, comparison);
+    private RegionCases? BoundingCase(in OriginRelation row, in CallSubstitution pairs, Koto use, in CallableInstance comparison)
+        => pairs.Binder is null ? row.Cases : this.FormationCase(pairs, row, use, comparison);
 
     // SPEC 15.6.1, 15.3.2, 8.6.1 (the owner's O-826 (A); DECISIONS R7-M460): those that a use of `type` at `use` owes, as every use of a
     // conformance does; none for a Type that the definition there assumes, and none at a formation root of a declaration or at a conformance's
@@ -1330,13 +1330,13 @@ public sealed partial class Binding
             this.SupplyCallable(right, at);
         }
         else if (constraint is { Kind: ConstraintKind.Callable, RequiredType: { } required } &&
-            this.MemberOf(constraint.Subject!, at.Scope, out _, out _) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
+            this.ReadLayers(this.MemberOf(constraint.Subject!, at.Scope, out _, out _), at.Scope) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
             this.Supplies(required, this.comparisonRows, subject))
         {
             var start = this.comparisonRows.Count;
             if (subject.Kind == BoundTypeKind.Function)
             {
-                new RelationWalk(this, this, at.Use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, this.comparisonRows));
+                new RelationWalk(this, this, at.Use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, at.Use, this.comparisonRows));
             }
             else
             {

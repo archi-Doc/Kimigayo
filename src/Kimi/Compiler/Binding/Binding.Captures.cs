@@ -243,10 +243,10 @@ public sealed partial class Binding
     }
 
     // SPEC 7.7.2, 8.2.3: the Type of the value that an entry of `literal` acquires from `source`, null where the source's failed: as the
-    // initializer `x` of `let x = x` has it where the literal is created, in the class form that premises give there (ClassForm's reader (ii),
-    // the node publisher's reading; a rested form stays as written, TyCtxt.Unrested).
+    // initializer `x` of `let x = x` has it where the literal is created, in the form that premises give a value there (ValueForm: ClassForm's
+    // reader (ii), the node publisher's reading; a rested form stays as written, TyCtxt.Unrested).
     private BoundType? AcquiredType(BindingSymbol source, FunctionKoto literal)
-        => source.Type is { } type ? this.types.Unrested(this.CallableContractType(type, this.ConstraintScope(EvaluatedAt(literal)))) : null;
+        => source.Type is { } type ? this.types.Unrested(this.ValueForm(type, this.ConstraintScope(EvaluatedAt(literal)))) : null;
 
     // SPEC 15.6.5 (R7-O2 A1): the Closure's fact of the regions it carries (ClosureDef.Carried): each local region an entry's Type names
     // (the source's: an entry's binding holds it, by value or under a borrow of its slot) that the evaluating body reads as its value, a

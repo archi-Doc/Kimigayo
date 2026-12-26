@@ -259,9 +259,10 @@ public sealed partial class Binding
     // SPEC 15.1.6, 13.7.1, 13.3.4: the operand a compound assignment's or update's route reads. An update of a reference binding, whose mode
     // its destination check records (ReferenceBindingAssignment, the one predicate both read), computes in the read Type its layers reach,
     // a query that writes no adaptation (a raw pointer is no read Type, so its own Type stays); any other update reads its destination's
-    // Type, as the admitted path does.
+    // Type, as the admitted path does, an owner layer its target (8.2.3 Structure).
     private BoundType? UpdateOperand(BinaryKoto update, BoundType? type)
-        => ReferenceBindingAssignment(update, type) is not null && this.ReadTypeReferent(type, update.Left) is { } read ? read : type;
+        => ReferenceBindingAssignment(update, type) is not null && this.ReadTypeReferent(type, update.Left) is { } read ? read
+            : type is null ? null : this.ReadLayers(type, this.ConstraintScope(update));
 
     // SPEC 13.7.1, 13.7.2, 23.1.2: whether a write's target designates a destination, a Place (IsBarePlace) or a Property access, whose
     // destination and read Types stand whatever its permission, so a refused write's value fit and route are still judged in them. A

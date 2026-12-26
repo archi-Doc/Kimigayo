@@ -18,6 +18,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 {
     private const string Main = "public func main() => ()\n";
 
+    private const string PairField = "struct F<s/T> {a}\n    s is owner or ref\n    public let v: s/T during a\n    public init(v: s/T during a) => self.v = v@move\n";
+
     private const string NeedsStatic = "func needsStatic(x: ref/i32 during static) -> i32 => x@follow\n";
 
     private const string Refuted = "Return or store an owned value, or a borrow of an input, instead of a borrow of storage that ends with the body";
@@ -2907,6 +2909,42 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         var source = body + Main;
         var check = DiagnosticCorpus.Check(source);
         Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
+    }
+
+    // SPEC 8.1.1, 8.1.2, 15.6.4 (PLAN G2467): an owner layer has no outer Origin, so under the caller's `t is owner` the callee's
+    // `t/(ref/i64 during c) during b` at the caller's t is `ref/i64 during c`: c relates the argument and the result, b nothing.
+    [Theory]
+    [InlineData("lk-nx-v", "struct G<t/Y>\n    t is owner or ref\n    public let y: t/Y\n    public init(y: t/Y) => self.y = y@move\n    public func nx(self: ref/Self, x: t/(ref/i64 during c) during b) -> t/(ref/i64 during c) during b => x@move\n    public func go(self: ref/Self, h: ref/G<ref/i32 during q>, z: ref/i64 during d) -> ref/i64 during d\n        t is owner\n        let s: ref/i64 = z\n        return h.nx(s@ref)@follow\n", "clean")] // V: another instance's member, which borrows: the caller's `ref/(ref/i64)` is its two layers
+    [InlineData("lk-id-i", "struct G<t/Y>\n    t is owner or ref\n    public let y: t/Y\n    public init(y: t/Y) => self.y = y@move\n    public func id(self: ref/Self, x: t/i64 during b) -> t/i64 during b => x@move\n    public func go(self: ref/Self, h: ref/G<ref/i32 during q>, z: ref/i64 during d) -> ref/i64 during d\n        t is owner\n        let n: i64 = 7\n        return h.id(n@ref)\n", "1*UnsatisfiedOriginRelation_Kd")] // I: the result is n's
+    [InlineData("me-v", "struct S<t/Y>\n    t is owner or ref\n    public let y: t/Y\n    public init(y: t/Y) => self.y = y@move\n    public func inn(self: ref/Self, x: t/(ref/i64 during c) during b) -> t/(ref/i64 during c) during b => x@move\n    public func f(self: ref/Self, x: ref/i64 during p, z: ref/i64 during q) -> ref/i64 during p\n        t is owner\n        return self.inn(x)\n", "clean")] // V, fail-first: its own instance, where the layer is `ref/i64 during p`
+    [InlineData("me-i", "struct S<t/Y>\n    t is owner or ref\n    public let y: t/Y\n    public init(y: t/Y) => self.y = y@move\n    public func inn(self: ref/Self, x: t/(ref/i64 during c) during b) -> t/(ref/i64 during c) during b => x@move\n    public func f(self: ref/Self, x: ref/i64 during p, z: ref/i64 during q) -> ref/i64 during q\n        t is owner\n        return self.inn(x)\n", "1*UnprovenOriginRelation_Kd")] // I: p is not q
+    [InlineData("in-S-exp-v", "group M\n    public func g<s/T>(x: s/(ref/i32 during c) during b, k: s/T, y: ref/i32 during b) -> ref/i32 during c\n        s is owner or ref\n        return x@follow\nstruct S<t/Y>\n    t is owner or ref\n    public let y: t/Y\n    public init(y: t/Y) => self.y = y@move\n    public func f(self: ref/Self, x: ref/i32 during p, k: t/Y, y: ref/i32 during q) -> ref/i32 during p\n        t is owner\n        return M.g<t/Y>(x, k@move, y)\n", "clean")] // V, fail-first
+    [InlineData("in-S-exp-i", "group M\n    public func g<s/T>(x: s/(ref/i32 during c) during b, k: s/T, y: ref/i32 during b) -> ref/i32 during c\n        s is owner or ref\n        return x@follow\nstruct S<t/Y>\n    t is owner or ref\n    public let y: t/Y\n    public init(y: t/Y) => self.y = y@move\n    public func f(self: ref/Self, x: ref/i32 during p, k: t/Y, y: ref/i32 during q) -> ref/i32 during q\n        t is owner\n        return M.g<t/Y>(x, k@move, y)\n", "1*UnprovenOriginRelation_Kd")] // I
+    public void AnOwnerLayersOuterOriginRelatesNothing(string id, string program, string records)
+        => Assert.Equal((id, records), (id, DiagnosticCorpus.RecordProfile(program)));
+
+    // SPEC 8.1.1, 8.15.2 (PLAN G2467): under `t is owner` a pair slot's argument `t/V` is V, so the slot splits at V: `s/T during a` of
+    // `F<t/(ref/i32 during c)>` is `ref/i32 during a` and lends for a alone, wherever the part is read, `s/i64` borrows as V does, and T is
+    // V's own target in every relation that the Type's formation or its conformance states.
+    [Theory]
+    [InlineData("field", PairField + "func get<t/Y>(p: F<t/(ref/i32 during c)>{x}, k: t/Y) -> t/(ref/i32 during @@)\n    t is owner\n    return p.v@move\n", "x.a", "c", "p.v@move")]
+    [InlineData("uniq", "struct F<s/T> {a}\n    s is owner or uniq\n    public let v: s/T during a\n    public init(v: s/T during a) => self.v = v@move\nfunc get<t/Y>(p: F<t/(uniq/i32 during c)>{x}, k: t/Y) -> t/(uniq/i32 during @@)\n    t is owner\n    return p.v@move\n", "x.a", "c", "p.v@move")]
+    [InlineData("two", PairField + "func get<t/Y, u/Z>(p: F<t/(u/Z during c)>{x}, k: t/Y, j: u/Z during e) -> t/(u/Z during @@)\n    t is owner\n    u is ref\n    return p.v@move\n", "x.a", "c", "p.v@move")]
+    [InlineData("nested", PairField + "struct N<s/T> {a}\n    s is owner or ref\n    public let f: F<s/T>{n}\n        origin n.a == a\n    public init(f: F<s/T>{n})\n        origin n.a == a\n        self.f = f@move\nfunc get<t/Y>(p: N<t/(ref/i32 during c)>{x}, k: t/Y) -> t/(ref/i32 during @@)\n    t is owner\n    return p.f.v@move\n", "x.a", "c", "p.f.v@move")]
+    [InlineData("payload", "enum E<s/T> {a}\n    s is owner or ref\n    Some(s/T during a)\n    Empty\nfunc get<t/Y>(p: E<t/(ref/i32 during c)>{x}, w: t/(ref/i32 during @@), k: t/Y) -> t/(ref/i32 during @@)\n    t is owner\n    match p\n        .Some(let v) => return v@follow\n        .Empty => return w@move\n", "x.a", "c", "v@follow")]
+    [InlineData("call", PairField + "func opened<s/T>(p: F<s/T>{x}) -> s/T during x.a\n    s is owner or ref\n    return p.v@move\nfunc get<t/Y>(p: F<t/(ref/i32 during c)>{x}, k: t/Y) -> t/(ref/i32 during @@)\n    t is owner\n    return opened(p@move)\n", "x.a", "c", "opened(p@move)")]
+    [InlineData("lent", PairField + "func give<s/T>(p: ref/F<s/T>{x}) -> s/T during x.a\n    s is ref\n    return p.v\nfunc get<t/Y>(p: ref/F<t/(ref/i32 during c)>{x}, k: t/Y) -> ref/i32 during @@\n    t is owner\n    return give(p)\n", "x.a", "c", "give(p)")]
+    [InlineData("item", PairField + "func m<t/Y>(p: F<t/(ref/i32 during c)>{x}, k: t/Y) -> t/(ref/i32 during x.a)\n    t is owner\n    return p.v\nfunc get(p: F<ref/i32 during c>{x}) -> ref/i32 during @@\n    let f = m<i32>\n    return f(p@move, 5)\n", "x.a", "c", "f(p@move, 5)")]
+    [InlineData("write", PairField + "func put<t/Y>(p: F<t/(ref/i32 during c)>{x}, o: uniq/(ref/i32 during @@) during m, k: t/Y) -> ()\n    t is owner\n    o@follow = p.v@move\n", "x.a", "c", "p.v@move")]
+    [InlineData("member", PairField + "contract Get\n    func get(self: ref/Self) -> i32\nstruct G<t/Y>\n    t is owner or ref\n    public let y: t/Y\n    public init(y: t/Y) => self.y = y@move\n    Self is Get when t is owner\n        public func get(self: ref/Self) -> i32 => 5\n        public func far(self: ref/Self, p: F<t/(ref/i32 during c)>{x}) -> ref/i32 during @@ => p.v\n", "x.a", "c", "p.v")]
+    [InlineData("other-target", "struct M<s/T> {a}\n    s is ref\n    public let n: s/i64 during a\n    public let v: s/T during a\n    public init(n: s/i64 during a, v: s/T during a)\n        self.n = n@move\n        self.v = v@move\nfunc get<t/Y>(p: M<t/(ref/i32 during c)>{x}, k: t/Y) -> ref/i64 during @@\n    t is owner\n    return p.n\n", "x.a", "c", "p.n")]
+    [InlineData("formation", "struct H<t/X>\n    t is ref or uniq\n    public var y: Option<ref/X during static>\n    public init() => self.y = .None\nfunc mk<s/T>(z: s/T, w: ref/i32 during o) -> (Option<H<s/(ref/i32 during o)>>, ref/i32 during o) -> ref/i32 during @@\n    s is owner\n    T is Owned\n    return func [] (d, v) => v\n", "o", "static", "v")]
+    [InlineData("condition", "contract Peek\n    associate Item\nstruct H<t/X>\n    t is ref or uniq\n    Self is Peek\n    associate Peek.Item is Option<t/Option<X> during static>\n    public var y: Option<t/X>\n    public init() => self.y = .None\nstruct W<M>\n    M is Peek\n    public var m: Option<M>\n    public init() => self.m = .None\nfunc mk<s/T>(z: s/T, w: ref/i32 during o) -> (Option<W<H<s/(ref/i32 during o)>>>, ref/i32 during o) -> ref/i32 during @@\n    s is owner\n    T is Owned\n    return func [] (d, v) => v\n", "o", "static", "v")]
+    public void APairSlotSplitsAtAnOwnerLayersTarget(string id, string program, string lent, string claimed, string at)
+    {
+        Assert.Equal((id, "clean"), (id, DiagnosticCorpus.RecordProfile(program.Replace("@@", lent, StringComparison.Ordinal))));
+        var leak = program.Replace("@@", claimed, StringComparison.Ordinal) + Main;
+        Assert.Equal((id, "UnprovenOriginRelation_Kd " + at), (id, string.Join("; ", DiagnosticCorpus.Check(leak).Diagnostics.Select(x => $"{x.Code} {leak.Substring(x.Span!.Value.Start, x.Span.Value.Length)}"))));
     }
 
     private static string LiteralAt(string parameter, string call, string stored)

@@ -224,7 +224,7 @@ public sealed partial class Binding
 
         var scope = this.ConstraintScope(this.positionParts[start].Location);
         var common = this.PositionType(start, end, scope, site, out var typed, out var failure);
-        if ((typed && common is null) || (common is not null && standing is not null && !this.SameBinding(common, standing)))
+        if ((typed && common is null) || (common is not null && standing is not null && !this.SameBinding(common, standing, scope)))
         {
             // SPEC 10.8: two bindings of one place disagree in structure: refused.
             conflict = JoinFailure(conflict, failure == ComparisonFailureKind.Limit ? failure : ComparisonFailureKind.Shape);
@@ -297,7 +297,7 @@ public sealed partial class Binding
 
     // SPEC 10.8 Solving: two bindings of one place agree in structure and Semantics, without adaptation; Origins are judged after
     // selection (15.6.1), so they are aside here (SameStructuralPart both ways).
-    private bool SameBinding(BoundType a, BoundType b) => ReferenceEquals(a, b) || (this.SameStructuralPart(a, b) && this.SameStructuralPart(b, a));
+    private bool SameBinding(BoundType a, BoundType b, BindingScope scope) => ReferenceEquals(a, b) || (this.SameStructuralPart(a, b, scope) && this.SameStructuralPart(b, a, scope));
 
     // SPEC 10.2.1 (O-341 (a)): a hole's own Type in the late pass: the common Type of its parts' own Types (DefaultOf), none when a part
     // has none (an anonymous function, an empty literal's element) or they differ in structure (the place then unbound, as before).
@@ -417,7 +417,7 @@ public sealed partial class Binding
                         children[i] = part!;
                     }
 
-                    return this.OneSourceType(start, formed ? this.ShapeType(fill ?? shape, children.AsSpan(0, count)) : null, own);
+                    return this.OneSourceType(start, formed ? this.ShapeType(fill ?? shape, children.AsSpan(0, count)) : null, own, scope);
                 }
                 finally
                 {
@@ -428,7 +428,7 @@ public sealed partial class Binding
 
         common = this.DefaultsType(start, end, scope, site.Site, out var conflicts);
         conflict |= conflicts ? PartsConflict.Defaults : PartsConflict.None;
-        return this.OneSourceType(start, common, own);
+        return this.OneSourceType(start, common, own, scope);
     }
 
     // SPEC 14.9.2 step 3: the Type of a place without a typed part: the one its literals give (`formed`), where every other part checks
@@ -437,13 +437,13 @@ public sealed partial class Binding
     // Types (ownTypeParts from `own` on, TakeOwnTypes), which step 2 judges. A Type that names an Origin is returned as a structure and its
     // calls are gathered so too, since only their own binding gives the Origin. Where no such Type is, `formed` stands and the misfit is
     // its part's record. No part is queried where the calls' own Types are `formed`.
-    private BoundType? OneSourceType(int start, BoundType? formed, int own)
+    private BoundType? OneSourceType(int start, BoundType? formed, int own, BindingScope scope)
     {
         var agree = formed is not null;
         for (var i = start; agree && i < this.positionParts.Count; i++)
         {
             var part = this.positionParts[i];
-            agree = this.RecordedPart(part.Node!).Alone is { } alone ? this.SameStructuralPart(alone, formed!) : !this.AwaitsCall(part);
+            agree = this.RecordedPart(part.Node!).Alone is { } alone ? this.SameStructuralPart(alone, formed!, scope) : !this.AwaitsCall(part);
         }
 
         if (agree || (formed is not null && this.ChecksAt(start, formed)))
@@ -454,7 +454,7 @@ public sealed partial class Binding
         BoundType? one = null, other = null, tried = null;
         for (var i = start; other is null && i < this.positionParts.Count; i++)
         {
-            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && !this.SameAlone(alone, one) && !this.SameAlone(alone, tried))
+            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && !this.SameAlone(alone, one, scope) && !this.SameAlone(alone, tried, scope))
             {
                 var checks = this.ChecksAt(start, alone);
                 (one, other, tried) = !checks ? (one, null, alone) : one is null ? (alone, null, tried) : (one, alone, tried);
@@ -469,7 +469,7 @@ public sealed partial class Binding
         this.CloseOwnTypes(own);
         for (var i = start; (other is not null || one.CarriesAnyOrigin) && i < this.positionParts.Count; i++)
         {
-            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && (this.SameAlone(alone, one) || this.SameAlone(alone, other)))
+            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && (this.SameAlone(alone, one, scope) || this.SameAlone(alone, other, scope)))
             {
                 this.ownTypeParts.Add(this.positionParts[i].Node!);
             }
@@ -478,7 +478,7 @@ public sealed partial class Binding
         return other is null ? one : null;
     }
 
-    private bool SameAlone(BoundType alone, BoundType? type) => type is not null && this.SameStructuralPart(alone, type);
+    private bool SameAlone(BoundType alone, BoundType? type, BindingScope scope) => type is not null && this.SameStructuralPart(alone, type, scope);
 
     // SPEC 14.9.2 step 3, 10.2.1: the Type the parts of the open place from `start` on take with no Type from outside it (FormPlaces); null
     // where they conflict, one failed or only binding them tells. Binds nothing.

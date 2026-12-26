@@ -22,6 +22,7 @@ public sealed partial class Binding
         var written = this.RentTypes(requirement.InputCount);
         var instantiated = this.RentTypes(requirement.InputCount);
         var count = 0;
+        var owned = this.OwnerCorrespondence(requirement, implementation, arguments, scope);
         var session = this.OpenPremiseSession(); // PLAN G1082: the comparison's proof requests share its premise environment.
         try
         {
@@ -53,10 +54,11 @@ public sealed partial class Binding
 
                 // SPEC 8.6.3, 8.4.2, 8.8.2: the inputs that MatchesRequirement identified in the path's scope, each side under one
                 // correspondence of the slots, beside the requirement's premises (`scope`). One that no evidence decides rests on what does.
+                required = this.ReadLayers(required, scope); // SPEC 8.2.3 Structure: the part meets its correspondent, the projected receiver too.
                 var corresponded = Corresponding(actual);
                 actual = this.ProjectCallableType(actual, declaringType);
                 var identified = actual is null || corresponded is null ? ConstraintProof.Refuted
-                    : this.SignatureRelation(required, this.ContractType(corresponded, scope), requirement.Binder, implementation.Binder, scope, conformance.Use);
+                    : this.SignatureRelation(required, this.ComparedType(corresponded, scope), requirement.Binder, implementation.Binder, scope, conformance.Use);
                 if (identified != ConstraintProof.Proven)
                 {
                     return identified == ConstraintProof.Unknown ? OwedContract.Rests : OwedContract.Refused;
@@ -65,18 +67,18 @@ public sealed partial class Binding
                 // SPEC 8.6.3 (owner O-885): the input's Types under the correspondence (`pairs`), its one application, over which the solve
                 // reads its well-formedness (Bound). A Type it does not form (a slot it leaves unbound, or past the height limit with
                 // RefuseHeight's record) refuses the conformance, as `corresponded` above does.
-                written[count] = this.CallableContractType(actual!, scope);
-                if (this.Substitute(written[count], pairs) is not { } image)
+                if (Solvable(actual!) is not { } own || this.Substitute(own, pairs) is not { } image)
                 {
                     return OwedContract.Refused;
                 }
 
+                written[count] = own;
                 instantiated[count] = image;
                 demanded[count++] = this.ClassForm(required, scope, out _);
             }
 
             var output = this.WrittenSignaturePart(requirement, requirement.InputCount);
-            var expected = output is null ? null : this.ClassForm(this.RequirementPart(output, conformance, scope, self), scope, out _);
+            var expected = output is null ? null : this.ClassForm(this.ReadLayers(this.RequirementPart(output, conformance, scope, self), scope), scope, out _);
             var compared = this.Compared(requirement.Binder, declared.AsSpan(0, count), output, conformance, self, scope);
 
             // SPEC 15.3.7, 15.6.1, the owner's (a): a whole-contract comparison; each of its proofs, its solve's too, assumes the own
@@ -100,8 +102,8 @@ public sealed partial class Binding
             // the implementation's call Origins are solved (Bound), also under its result premises, read under Corresponding's binding
             // (SPEC 8.1.2) as the rows after the solve are, and its declared relations.
             var produced = this.WrittenSignaturePart(implementation, implementation.InputCount);
-            var projected = produced is not null && expected is not null && this.ProjectCallableType(produced, declaringType) is { } part ? this.CallableContractType(part, scope) : null;
-            var bound = produced is not null && Corresponding(produced) is { } corresponding ? this.ContractType(corresponding, scope, self) : null;
+            var projected = produced is not null && expected is not null && this.ProjectCallableType(produced, declaringType) is { } part ? Solvable(part) : null;
+            var bound = produced is not null && Corresponding(produced) is { } corresponding ? this.ComparedType(corresponding, scope, self) : null;
             if (!this.Bound(inference, written.AsSpan(0, count), instantiated.AsSpan(0, count), demanded.AsSpan(0, count), projected, expected, origins, inputs, declaringType, pairs, bound, conformance.Use, conformance.Use))
             {
                 // SPEC 15.3.6: no candidate or a conflict may rest on a skipped held pair. An early verdict (R7-C2e2 e2-5b R2.1): every
@@ -151,12 +153,23 @@ public sealed partial class Binding
         finally
         {
             session?.Close();
+            if (owned is not null)
+            {
+                this.typeScratch.Return(owned, clearArray: true);
+            }
+
             this.typeScratch.Return(instantiated, clearArray: true);
             this.typeScratch.Return(written, clearArray: true);
             this.typeScratch.Return(demanded, clearArray: true);
             this.typeScratch.Return(declared, clearArray: true);
             this.ReturnInference(inference);
         }
+
+        // An implementation's part as the solve relates it to the demanded one, position by position: with its own slots, whose binders are
+        // read at its own clauses (PLAN G801), but the requirement's for a binder that forms no layer here (OwnerCorrespondence), since the
+        // demanded part has the layer's target at that position.
+        BoundType? Solvable(BoundType part)
+            => (owned is null ? part : this.SubstituteType(part, implementation.Binder, owned.AsSpan(0, requirement.GenericCount))) is { } related ? this.CallableContractType(related, scope) : null;
 
         // An implementation Type with the requirement's slots for its own and its declaring Type's arguments projected.
         BoundType? Corresponding(BoundType type)
@@ -170,7 +183,7 @@ public sealed partial class Binding
             }
 
             substituted = this.SubstituteStoredOrigins(substituted, implementation.Binder, origins.AsSpan(0, implementation.OriginCount), inputs.AsSpan(0, InputOriginCount(implementation.Binder)), requirement.Binder);
-            return this.ContractType(substituted, scope, self);
+            return this.ComparedType(substituted, scope, self);
         }
     }
 
@@ -181,6 +194,32 @@ public sealed partial class Binding
 
     private BoundType SignatureType(ReadOnlySpan<BoundType> inputs, BoundType? result)
         => this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.Length == 0 ? BoundType.Unit : this.types.Tuple(inputs), result ?? BoundType.Unit]);
+
+    // SPEC 8.1.1, 8.6.3: the implementation's own slots as its comparison's solve reads them where the comparison's premises `scope` admit
+    // owner alone for some pair of the requirement (`arguments`, its slots): that pair's, whose occurrences have no outer Origin and no
+    // variance of their own, else the implementation's own; null where there is no such pair. Rented; its caller returns it.
+    private BoundType?[]? OwnerCorrespondence(FnSig requirement, FnSig implementation, BoundType?[] arguments, BindingScope scope)
+    {
+        BoundType?[]? slots = null;
+        for (var i = 0; i < requirement.GenericCount; i++)
+        {
+            if (arguments[i] is { Symbol: { Kind: BindingSymbolKind.SemanticsTarget } binder } pair && this.AdmitsOwnerAlone(binder, scope))
+            {
+                if (slots is null)
+                {
+                    slots = this.typeScratch.Rent(requirement.GenericCount);
+                    for (var own = 0; own < requirement.GenericCount; own++)
+                    {
+                        slots[own] = HirTables.Symbol(implementation.Binder)!.Schema!.GenericSlots[own].Symbol.WholeType;
+                    }
+                }
+
+                slots[i] = pair;
+            }
+        }
+
+        return slots;
+    }
 
     // SPEC 8.8.2, 15.3.7: the whole-contract comparison of one requirement as substituted, its required inputs `inputs` and result
     // `result`, judged in the conformance scope of `requirement`, of D, P and its premises, which gives its relations their

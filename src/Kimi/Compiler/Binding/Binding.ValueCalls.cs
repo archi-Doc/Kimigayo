@@ -321,8 +321,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            var currentSignature = this.CallableContractType(fact.RequiredType!, scope);
-            if (signature is not null && !this.SameCallableSignature(signature, currentSignature))
+            var currentSignature = this.ValueForm(fact.RequiredType!, scope);
+            if (signature is not null && !this.SameRowSignature(signature, currentSignature, scope))
             {
                 several = true;
                 break;
@@ -354,7 +354,7 @@ public sealed partial class Binding
     private CalleeOutcome FormPayloadReceiver(Koto handle, SemanticsKind receiver, BindingScope scope, out BoundArgumentOperation operation)
     {
         operation = default;
-        var handleType = this.ContractType(HirTables.TypeOf(handle)!, scope);
+        var handleType = this.ComparedType(HirTables.TypeOf(handle)!, scope);
         // The handle's or view's cases (ObjectCases; a pair layer's too) and the authority of its own layer and path (PlaceAuthority).
         var objects = this.ObjectCases(handleType, scope, out var payload);
         var shared = this.SharesOwnLayer(handle) || this.ReachedThroughShared(handle);

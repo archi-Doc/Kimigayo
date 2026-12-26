@@ -243,7 +243,7 @@ public sealed partial class Binding
     // (10.7, RequiredResult). Their Origins are the
     // conversion's, judged once by erasure (SPEC 7.7.4, ErasesToFunction) after the closure binds under its written header, and never
     // select a candidate. SPEC 10.8 (Binding.OpenSlots' rule): at a candidate's open Type it holds only at an atom: a written part whose
-    // expected part holds one is compared by the relation walk's structural fit (FitsStructuralPart, whose atom arm holds against any part
+    // expected part holds one is compared by the relation walk's structural fit (FitsStructuralPartAt, whose atom arm holds against any part
     // while every other sub-part is compared; 10.7's `Pi <: Ai` and `R <: Q`), any other by storage.
     private bool ClosureSignatureFits(FunctionKoto function, BoundType expected, OpenParts open = default)
     {
@@ -270,7 +270,7 @@ public sealed partial class Binding
             }
 
             var type = this.BindType(function.Parameters[i].Type, scope);
-            if (!(inputs.Components[i].ContainsOpenSlot ? type is not null && this.FitsStructuralPart(inputs.Components[i], type) : TyCtxt.StorageMatches(inputs.Components[i], type)))
+            if (!(inputs.Components[i].ContainsOpenSlot ? type is not null && this.FitsStructuralPartAt(inputs.Components[i], type, function) : this.StorageMeets(inputs.Components[i], type, scope)))
             {
                 return false;
             }
@@ -282,7 +282,7 @@ public sealed partial class Binding
         }
 
         return this.ClosureResultType(function, inputs, scope) is { } result && RequiredResult(result, expected.Components[1]) is var required &&
-            (required.ContainsOpenSlot ? this.FitsStructuralPart(result, required) : TyCtxt.StorageMatches(required, result));
+            (required.ContainsOpenSlot ? this.FitsStructuralPartAt(result, required, function) : this.StorageMeets(required, result, scope));
     }
 
     private BoundType? BindClosure(FunctionKoto function, BindingScope scope, BoundType? expected, OpenParts open = default)
