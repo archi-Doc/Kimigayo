@@ -460,6 +460,13 @@ public sealed partial class Binding
 
         if (this.QualifierReference(syntax, found, scope) is not { } formed)
         {
+            // SPEC 23.1.2: a segment that failed at its braces has the gate's record (PrepareOriginDeclarations), or their own Error.
+            if (this.RestHolding(syntax, static (binding, part) => IsBracedSegment(part) && binding.RefusedOrigins((TypeSemanticsKoto)part)) is { } segment)
+            {
+                this.CompleteDependent(effect, segment);
+                return null;
+            }
+
             if (this.RecordedFailure(syntax) == BindingRequirement.None && ContractApplication(syntax) is { } written)
             {
                 for (var i = 0; i < written.TypeArguments.Count; i++)
@@ -478,8 +485,7 @@ public sealed partial class Binding
         reference = formed;
         return null;
 
-        // SPEC 15.3.1: whether a level of the selector, down to the Contract's name, writes Origins, which a Contract has no slot for. Its nodes
-        // are not indexed, so the gate of the lists that Binding cannot read does not see them.
+        // SPEC 15.3.1: whether a level of the selector, down to the Contract's name, writes Origins, which a Contract has no slot for.
         static bool WritesOrigins(Koto? level) => level switch
         {
             TypeSemanticsKoto type => (type.HasOrigin && !IsRecovery(type, out _)) || WritesOrigins(type.Type),

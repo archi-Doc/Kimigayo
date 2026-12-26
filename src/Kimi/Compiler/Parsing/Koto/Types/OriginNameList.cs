@@ -19,15 +19,20 @@ internal sealed class OriginNameList : List<string>
     /// <summary>Gets or sets a value indicating whether the header writes its names without <c>origin</c> (temporary: OB-N16).</summary>
     internal bool Bare { get; set; }
 
-    /// <summary>Compares names and order, which fragments must repeat (SPEC 6.1.2, 15.3); a header with a refused entry differs from none.</summary>
+    /// <summary>Compares names and order, which fragments must repeat (SPEC 6.1.2, 15.3); a header with a refused entry agrees with one that has every name it writes, and with another such header.</summary>
     /// <param name="a">The first parameter list.</param>
     /// <param name="b">The second parameter list.</param>
     /// <returns>Whether both lists declare the same binders.</returns>
     internal static bool SameParameters(IReadOnlyList<string> a, IReadOnlyList<string> b)
     {
-        if (a is OriginNameList { Cause: not null } || b is OriginNameList { Cause: not null })
+        if (a is OriginNameList { Cause: not null })
         {
-            return true;
+            return b is OriginNameList { Cause: not null } || a.All(b.Contains);
+        }
+
+        if (b is OriginNameList { Cause: not null })
+        {
+            return b.All(a.Contains);
         }
 
         if (a.Count != b.Count)

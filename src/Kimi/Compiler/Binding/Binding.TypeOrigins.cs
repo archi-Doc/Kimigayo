@@ -83,8 +83,9 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 3.3.2, 15.3.1, 8.5.1: whether a slot binding has a target in the denoted Type: an unbound Slice, or an owner Type whose schema has
-    // one Origin, not yet bound. No other Type (a borrow, raw, pair or object layer, a Type parameter, a Tuple, a Function) has one.
+    // SPEC 3.3.2, 15.3.1 (temporary: OB-N16): whether an Origin after `during` has a slot in the denoted Type: an unbound Slice's, or that of an
+    // owner Type whose schema has one Origin, not yet bound. No other Type (a borrow, raw, pair or object layer, a Type parameter, a Tuple, a
+    // Function) has one.
     private static bool HasOpenSlot(BoundType type) => type.Kind == BoundTypeKind.Slice ? type.Origin is null
         : type is { Semantics: SemanticsKind.Owner, Symbol.Schema.Origins.Count: 1 } && (type.OriginArguments.Count == 0 || type.OriginArguments[0] is null);
 

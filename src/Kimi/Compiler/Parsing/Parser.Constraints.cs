@@ -87,8 +87,9 @@ public static partial class Parser
 
     /// <summary>Parses an associated Type's specification after its <c>associate</c>: <c>AssociatedTypeName OriginParameters? is requirement</c>.</summary>
     /// <param name="reader">The token reader positioned at the Name.</param>
+    /// <param name="container">The Container whose body holds the item.</param>
     /// <returns>The parsed specification, retained as a recovery when any required part is invalid.</returns>
-    internal static IsKoto ParseAssociatedConstraint(ref TokenReader reader)
+    internal static IsKoto ParseAssociatedConstraint(ref TokenReader reader, DeclarationContainerKoto container)
     {
         var lastError = reader.Diagnostic.LastError;
         // AssociatedTypeName := Name | ContractSelector "." Name (F.6.2), read so that its selector is one node: a dotted path that "is"
@@ -105,14 +106,14 @@ public static partial class Parser
             name = ParseContractSelectorPath(ref reader);
             if (reader.CurrentTokenKind == TokenKind.OpenBrace)
             {
-                // A malformed list fails its parameters (ParseAssociatedParameters), not the item, which still names its associated Type.
+                // A refused list fails its parameters, not the item, which still names its associated Type.
                 var failed = ReportedSince(ref reader, lastError, out _);
-                name = ParseAssociatedParameters(ref reader, name);
+                name = ParseAssociatedParameters(ref reader, name, DeclaresAssociatedType(container, name) ? InDeclaration : InSpecification);
                 lastError = failed ? lastError : reader.Diagnostic.LastError;
             }
-            else if (name is MemberAccessKoto)
+            else if (reader.CurrentTokenKind == TokenKind.OpenParenthesis && name is MemberAccessKoto)
             {
-                name = ParseAssociatedParameters(ref reader, name);
+                name = ParseOriginApplication(ref reader, name);
             }
         }
 
@@ -184,7 +185,7 @@ public static partial class Parser
         var rooted = false;
         while (true)
         {
-            if (type is TypeSemanticsKoto { IsTransparentWrapper: true, HasOrigin: false, Type: { } inner })
+            if (type is TypeSemanticsKoto { IsTransparentWrapper: true, WritesDuring: false, Type: { } inner } layer && (!layer.HasOrigin || inner is MemberAccessKoto))
             {
                 type = inner;
             }
@@ -451,6 +452,7 @@ public static partial class Parser
             // PathQualifier heads (F.5): Unit, a Tuple, a FixedArray `[N of T]`, and a BoundContainerQualifier the expression parser reads
             // as a Type. `(FunctionType)` has no expression node: its group fails as an expression and stays one (a named limit).
             UnitLiteralKoto or TupleLiteralKoto or ArrayLiteralKoto { FillLength: not null } or ParenthesizedTypeKoto or TupleTypeKoto => true,
+            TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } segment } => IsTypeQualifier(segment), // A segment with its braces.
             GenericsKoto { Identifier: var head } => IsTypeQualifier(head),
             MemberAccessKoto { Right: IdentifierNameKoto or ParenthesizedTypeKoto } member => IsTypeQualifier(member.Left),
             _ => false,

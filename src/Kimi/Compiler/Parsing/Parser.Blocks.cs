@@ -322,8 +322,9 @@ public static partial class Parser
             var start = reader.CurrentTokenRange;
             var lastError = reader.Diagnostic.LastError;
             var operand = ParseExpression(ref reader, ComparisonBindingPower + 1);
-            if (reader.CurrentTokenKind == TokenKind.Is && (!state.SeenExecutableItem || rooted) && AsConstraintSubject(ref reader, operand) is { } subject)
+            if (KindAfterOrigins(ref reader, 0) == TokenKind.Is && (!state.SeenExecutableItem || rooted) && AsConstraintSubject(ref reader, operand) is { } subject)
             {
+                subject = ParseTypeOrigin(ref reader, subject); // AssociatedTypeReference := .. OriginBraces? (SPEC F.6.2).
                 var misplaced = MisplacedConstraint(ref reader, state, function, start);
                 AddBodyConstraint(ref reader, function, FinishConstraint(ref reader, subject, lastError, finishLine: true), misplaced);
                 return;

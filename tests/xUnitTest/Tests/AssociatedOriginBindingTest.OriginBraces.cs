@@ -50,6 +50,18 @@ public partial class AssociatedOriginBindingTest
     public void ARefusedParameterIsOneRecord(string source, string beside)
         => Assert.Equal("ExpectedSyntax_Kd" + beside, Codes(BraceFamily + source));
 
+    // SPEC F.6.2, 8.5.4: Origin arguments of a Constraint's subject are read by their own unit (OB-N9): one record at the subject, for a family
+    // that takes them and for an associated Type that takes none.
+    [Theory]
+    [InlineData("func f<T>(t: ref/T, r: ref/i32)\n    T is L\n    T.(L).X{r} is Copy\n    return\n")]
+    [InlineData("func f<T>(t: ref/T, r: ref/i32)\n    T is L\n    T.X{r} is Copy\n    return\n")]
+    [InlineData("func f<T>(t: ref/T, r: ref/i32)\n    T is L\n    T.X{nosuch} is Copy\n    return\n")]
+    [InlineData("contract Source\n    associate Item\nfunc f<T>(t: ref/T, r: ref/i32)\n    T is Source\n    T.(Source).Item{r} is Copy\n    return\n")]
+    [InlineData("struct S<T> {s}\n    T is L\n    T.(L).X{s} is Copy\n    public let v: ref{s}/i32\n")]
+    [InlineData("struct S<T> {s}\n    T is L\n    Self is Copy when T.(L).X{s} is Copy\n    public let v: ref{s}/i32\n")]
+    public void ASubjectWithOriginArgumentsIsUnsupportedOnce(string source)
+        => Assert.Equal("Unsupported_Kd", Codes(BraceFamily + source));
+
     private static string Codes(string source)
         => string.Join(' ', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n").Select(static x => x.Split(' ')[0]).Order(StringComparer.Ordinal));
 }

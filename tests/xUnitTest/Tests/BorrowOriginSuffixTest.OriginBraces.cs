@@ -36,6 +36,13 @@ public partial class BorrowOriginSuffixTest
     [InlineData("Pair{a: origin x, b: static}")]
     [InlineData("(T{a}, [2 of ref{b}/U])")]
     [InlineData("(ref{a}/T) -> ref{a}/U")]
+    [InlineData("Outer{a}.Inner")]
+    [InlineData("Outer{a}.Inner{b}")]
+    [InlineData("::Outer{a}.Inner<i32>{b}")]
+    [InlineData("Outer<ref{a}/T>{b}.Inner.Leaf{c}?")]
+    [InlineData("ref{a}/Pair{a: x, b: y}.Inner")]
+    [InlineData("T.(Outer{a}.K).Item")]
+    [InlineData("Outer{a}.(K).Item{b}")]
     public void BracesSurviveWritingAndReload(string type) => this.AttachmentSurvivesWritingAndReload(type);
 
     [Theory]
@@ -79,6 +86,41 @@ public partial class BorrowOriginSuffixTest
         var written = ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess(source));
         Assert.Contains(item, written.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.Equal(written, ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess(written)));
+    }
+
+    // SPEC F.9.1, F.6.2: an expression's segments, an adaptation target's and a Constraint's subject.
+    [Theory]
+    [InlineData("let z = C{r}.init(r)")]
+    [InlineData("let z = C<i32>{r}.init(r)")]
+    [InlineData("let z = ::Outer{r}.C{a: r}.init(r)")]
+    [InlineData("let z = Self{r}.init(r)")]
+    [InlineData("let z = \"\\(C{r}.make())\"")]
+    [InlineData("let z = f(C{r}.make(), Outer{r}.E.Some(r))")]
+    [InlineData("let z = x@Outer{r}.In")]
+    [InlineData("let z = x@Outer{r}.In{r} / y")]
+    [InlineData("let z = x@V<i32>{r} / y")]
+    [InlineData("T.(L).X{r} is Copy")]
+    [InlineData("T.X{r and s} is Source")]
+    [InlineData("Pair{a: r}.Item is Copy")]
+    [InlineData("T is Outer{r}.K")]
+    public void SegmentsSurviveWriting(string item)
+    {
+        var written = ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess("func f<T>(r: ref/i32)\n    " + item + "\n    return"));
+        Assert.Contains(item, written, StringComparison.Ordinal);
+        Assert.Equal(written, ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess(written)));
+    }
+
+    [Fact]
+    public void AnEntryOfASegmentIsReplacedInItsList()
+    {
+        var path = Assert.IsType<MemberAccessKoto>(Assert.IsType<TypeSemanticsKoto>(Parameter("Outer{a}.Inner{b}")).Type);
+        var segment = Assert.IsType<TypeSemanticsKoto>(path.Left);
+        var other = Assert.IsType<TypeSemanticsKoto>(Parameter("ref{c}/T"));
+        var name = other.OriginExpression!;
+        name.Parent = null;
+        Assert.True(segment.ReplaceChild(segment.OriginExpression!, name));
+        Assert.Equal("Outer{c}.Inner", path.ToString());
+        Assert.Same(segment, name.Parent);
     }
 
     // SPEC F.5: a Name without Type arguments before braces and "/" is a Semantics; any other Type ends with its braces.
