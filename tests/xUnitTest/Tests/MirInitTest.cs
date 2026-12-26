@@ -329,7 +329,7 @@ public sealed class MirInitTest
     // spelling (every one ends in the one MIR operand, as a runtime element's), an accessor's `storage`, a default and dead code
     // included, nor has one of a part or of a value with a destructor, which the local and the slot would both destroy. A raw Place
     // behind a static is a raw Place (SPEC 5.2.3), its parts too, but an Array's element there; and a read of a Copy value and a
-    // replacement take nothing out. The declarations' own limit (StaticStorage) is left out: a Move does not rest on it. Each record
+    // replacement take nothing out. Each record
     // is its subject, its views and how many places spell it.
     [Theory]
     [InlineData(
@@ -361,7 +361,7 @@ public sealed class MirInitTest
         "")]
     public void StaticStorageHasNoMovePath(string source, string expected)
     {
-        var records = Problems(source).Where(static x => !x.StartsWith("Unsupported_Kd public ", StringComparison.Ordinal))
+        var records = Problems(source)
             .GroupBy(static x => x.Replace("StaticMovePathRequired_Kd ", string.Empty)).OrderBy(static x => x.Key, StringComparer.Ordinal);
         Assert.Equal(expected, string.Join('|', records.Select(static x => $"{x.Key} {x.Count()}")));
     }
@@ -1124,9 +1124,8 @@ public sealed class MirInitTest
     // entry (its construction's own Unplaced bit) reaches the write through the assignment's temp, also as a Tuple's part or on an
     // assumed path only (acd, gd2-gd6). Through a PairLayer (SPEC 13.5.5) the owner view writes a Move Path (the record at the whole
     // use) and a reference view a referent (the record at the write, and the location's facts do not reach the binder: none at the
-    // use), also below a Field and through nested layers (plp, nC). The static rows keep the static initializer's Unsupported_Kd. Rows
-    // by name in the trailing comments. Fail-before: the redesign's unit 2 (step 2) accepted every invalid row of a destination
-    // without a Move Path.
+    // use), also below a Field and through nested layers (plp, nC). Rows by name in the trailing comments. Fail-before: the redesign's
+    // unit 2 (step 2) accepted every invalid row of a destination without a Move Path.
     [Theory]
     [InlineData("var s: Array<(i32, i32)> = [(y, y)]\n    s[0] = (y, fail())\n    takeAT(s@move)", "UninitializedPlace_Kd s[0] = (y, fail()) 1")] // act
     [InlineData("var s: Array<(i32, i32)> = [(y, y)]\n    s[0] = (y, fail())", "UninitializedPlace_Kd s[0] = (y, fail()) 1")] // actu
@@ -1235,8 +1234,8 @@ public sealed class MirInitTest
     [InlineData("var s: Array<Dictionary<i32, i32>> = [[1: y]]\n    return\n    s[0] = if c => [1: y] else => fail()\n    takeAD(s@move)", "")] // gd5
     [InlineData("var s: Array<(i32, Dictionary<i32, i32>)> = [(y, [1: y])]\n    s[0] = (y, [1: fail()])\n    takeTD(s@move)", "UninitializedPlace_Kd s[0] = (y, [1: fail()]) 1")] // gd6
     [InlineData("var s: Array<(i32, Dictionary<i32, i32>)> = [(y, [1: y])]\n    s[0] = (y, [1: y])\n    takeTD(s@move)", "")] // gd6v
-    [InlineData("G.d = [1: y, 2: fail()]\ngroup G\n    public var d: Dictionary<i32, i32> = [1: 2]", "UninitializedPlace_Kd G.d = [1: y, 2: fail()] 1 | Unsupported_Kd public var d: Dictionary<i32, i32> = [1: 2] 18446744073709551615")] // gs1
-    [InlineData("G.d = [1: y, 2: y]\ngroup G\n    public var d: Dictionary<i32, i32> = [1: 2]", "Unsupported_Kd public var d: Dictionary<i32, i32> = [1: 2] 18446744073709551615")] // gs1v
+    [InlineData("G.d = [1: y, 2: fail()]\ngroup G\n    public var d: Dictionary<i32, i32> = [1: 2]", "UninitializedPlace_Kd G.d = [1: y, 2: fail()] 1")] // gs1
+    [InlineData("G.d = [1: y, 2: y]\ngroup G\n    public var d: Dictionary<i32, i32> = [1: 2]", "")] // gs1v
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, T), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow = (x, fail())\n    let w = v@follow", "UninitializedPlace_Kd v@follow 1 | UninitializedPlace_Kd v@follow = (x, fail()) 2")] // pl1
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, T), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow = (x, fail())", "UninitializedPlace_Kd v@follow = (x, fail()) 2")] // pl1u
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, T), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow = (x, x)\n    let w = v@follow", "")] // pl1v

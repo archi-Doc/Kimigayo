@@ -35,8 +35,7 @@
 // comparison item's direct parts' items and witnesses (Comparison, DECISIONS R5-M166), a property-witness setter's Field glue;
 // InstanceCollector.Objects.cs: a created payload's descriptor's glue and VTable, a VTable's slot bodies by VTableDef and Applies).
 // Capability (K 4.7, InstanceCollector.Capabilities.cs): the definition-stage check (A3b) of every operation of a root-module body whose
-// Types are closed, every block included, once per definition and location, and of a root-module static's declaration (static storage
-// P42 has not brought, a generic container's included, DECISIONS R5-M82), judged in the root loop of every version's first run before
+// Types are closed, every block included, once per definition and location, judged in the root loop of every version's first run before
 // LayOutImports (PLAN G950: never kept with a template); Binding's refusals are Opaque values, so it never repeats them.
 // An operation whose Types depend on slots is a template site, checked in each instance with its Types there, once per location.
 // Layout obligations (K 4.8, InstanceCollector.Layouts.cs): each item's by-value uses (its body's locals but drop flags and a constructor's
@@ -71,8 +70,7 @@
 // value has one key however its Type was spelled and no Origin selects anything after Binding; a Type of an instance that still holds an
 // abstract part, a projection without an Item included, is open (Open). A request of a definition generic in its context carries the
 // instance it instantiates in (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153). OCC-X's refused witness and a requirement call's or requirement Item's witness without
-// a MIR body (Called) are the capability table's gaps (an access of a static of a generic container's group is none: its declaration is,
-// X33 (a), R5-M82); growth (DECISIONS R5-M170):
+// a MIR body (Called) are the capability table's gaps; growth (DECISIONS R5-M170):
 // a 17th generation of an identity (a body's definition, a DropGlue's declaration) on an admission chain, its height grown
 // at each, and a 1,025th item of an identity are GenerationResourceLimit_Kd, once per key; a type-driven key whose Type is higher than
 // 128 is its erased Type's limit, recorded as a Layout limit is (DECISIONS R5-M171); a
@@ -304,7 +302,6 @@ internal sealed partial class InstanceCollector
         program.Problems.Begin((int)MirRecordClass.Collection);
         foreach (var body in program.Bodies)
         {
-            this.CheckStatic(body); // A3b, judged once per version (PLAN G950, G337 U2), in body order: a static's declaration row first.
             if (!body.HasFinding && body.Source.Module < rootModules)
             {
                 this.CheckOperations(body);

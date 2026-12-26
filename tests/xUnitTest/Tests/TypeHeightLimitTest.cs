@@ -249,16 +249,13 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
 
     // PLAN G651 a3' (SPEC 8.3.3 Limits, 11.8, 23.1.2; IMPL 21.3.2): Binding forms no stored Field Type of a group stored Property (its Owned
     // proof reads S's summary), so S's Field past a limit is the instance collector's record at the Property: at the height limit its layout's
-    // GenerationResourceLimit_Kd, as above, one layer past it TypeHeightLimit_Kd, never a site-less InternalInvariant_Kd (gstat-13). At the
-    // limit the Type is past the destruction walk's bound, so the static may need a drop: the collection's static-storage gap beside it,
-    // Unsupported_Kd at its declaration (IMPL 21.3.3, DECISIONS R5-M82). Past it the Field has no Type, so what a drop of it needs rests on
-    // TypeHeightLimit_Kd, the one record.
+    // GenerationResourceLimit_Kd, as above, one layer past it TypeHeightLimit_Kd, never a site-less InternalInvariant_Kd (gstat-13).
     [Fact]
     public void AGroupStoredPropertyPastTheLimitIsRecordedAtIt()
     {
         const string form = "struct S<T>\n    var w: D12<T>.Item\ngroup Gs\n    let g: S<{0}> = $abort(\"u\")\n";
         var within = this.Compile(Doubling(12) + form.Replace("{0}", "D12<i32>.Item", StringComparison.Ordinal) + Main).Records;
-        Assert.Equal([nameof(DiagnosticCode.GenerationResourceLimit_Kd), nameof(DiagnosticCode.Unsupported_Kd)], within.Select(static x => x.Code));
+        Assert.Equal([nameof(DiagnosticCode.GenerationResourceLimit_Kd)], within.Select(static x => x.Code));
 
         var source = Doubling(12) + form.Replace("{0}", "(D12<i32>.Item, i32)", StringComparison.Ordinal) + Main;
         AssertHeightRecord(Assert.Single(this.Compile(source).Records), source, "let g");
