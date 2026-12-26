@@ -191,11 +191,15 @@ public sealed partial class Binding
         => written.SemanticsKind != SemanticsKind.Raw && OriginOwner(written) is { } owner &&
             owner is PropertyAccessorKoto or FunctionKoto { IsAnonymous: false, IsSpecialization: false, IsOverride: false } && InSignature(written, owner) ? owner : null;
 
-    // SPEC 15.3.4: whether Binding does not read a written list of Origins: a declaration that is no signature's.
+    // SPEC 15.3.4: whether a written Type stands in storage, which declares no Origin: a Field, a payload or a base clause (StorageType), or a
+    // Property's Type. Each Name that it declares is its own Error.
+    private static bool InStorage(TypeSemanticsKoto written) => StorageType(written) is not null || OriginOwner(written) is PropertyKoto;
+
+    // SPEC 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's nor in storage.
     // PrepareOriginDeclarations records it and no Type is formed with it (temporary but for a raw layer's: the plan Origin Brace Notation,
-    // OB-N7 to OB-N12, whose units read each position or give it its Error).
+    // OB-N8 to OB-N12, whose units read each position or give it its Error).
     private static bool Unread(TypeSemanticsKoto written)
-        => written.DeclaredOrigin is not null && DeclaringSignature(written) is null;
+        => written.DeclaredOrigin is not null && DeclaringSignature(written) is null && (written.SemanticsKind == SemanticsKind.Raw || !InStorage(written));
 
     // The regions a local's equalities fixed at its completion (SubstituteOriginEqualities, FixedRegion), numbered first: BindVariableCore
     // numbers the local's other regions after them.
@@ -677,14 +681,18 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (refused)
-                {
-                    this.DeclareRefused(name, declarer);
-                }
-                else
+                if (!refused && !InStorage(annotation))
                 {
                     this.Introduce(name, declarer);
+                    continue;
                 }
+
+                if (!refused)
+                {
+                    this.Record(name, BindingRequirement.InvalidOrigin, []);
+                }
+
+                this.DeclareRefused(name, declarer);
             }
 
             // Braces declare with `origin` alone; `during` introduces the names that nothing binds (SPEC 15.3.4). SPEC 5.7 (design-final §0, bu19): a raw
