@@ -337,6 +337,7 @@ public sealed partial class Binding
     // SPEC 14.9.2: the Target Result Type of the collected sources, each source checked against it, and the Expression Type.
     private BoundType? DecideResult(Koto node, ResultContext context)
     {
+        this.DecideOneValue(node, context);
         var (types, values) = (this.resultTypes, this.resultValues);
         types.Clear();
         values.Clear();

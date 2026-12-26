@@ -920,6 +920,7 @@ public sealed partial class Binding
             return this.ErasePart(part, actual, type);
         }
 
+        this.adaptations.Remove(part); // SPEC 10.2: one operation, formed from the part's own Type, in place of one an earlier decision took.
         var delivered = this.ExpectedAdaptation(part, actual, type); // The selected destination writes its own row.
         if (delivered is null || this.FitsValueAt(delivered, type, part, out var failure))
         {
