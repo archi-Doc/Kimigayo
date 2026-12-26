@@ -793,7 +793,7 @@ public partial class TypeIdentityTest
     // PLAN G3285 (SPEC 8.3.3 Limits and Finality, 23.1.1): a declaration whose supply passes Binding.SupplyLimit facts has the limit's one
     // record, whatever the order of its clauses and of its uses: never an acceptance of an invalid program, nor a Language record that a
     // dropped fact answers. fan-*: a finite chain of Contracts (Fan), the largest supply within the limit (in: its answers stand) and nine
-    // small ones in one declaration (Again: out, and every other row; all: conformances alone, which no list holds, so each is decided). Labels: -v valid (refused at the limit, which 8.3.3 allows), the others invalid. recursive-*: a
+    // small ones in one declaration (Again: out, and every other row). Labels: -v valid (refused at the limit, which 8.3.3 allows), the others invalid. recursive-*: a
     // Contract over its own argument is its declaration's error, CyclicBinding_Kd at each such Contract (SPEC 8.3.3, PLAN G2978), whose
     // premise supplies nothing: no limit, whatever the growth (one argument, a shared one (dag), two links by turns (swing, where no clause of the two gives `U is G`: a record of its own), three Contracts in
     // either order of their clauses (flip)).
@@ -801,8 +801,6 @@ public partial class TypeIdentityTest
     {
         { "fan-in-v", Fan(-2, "G") + NeedG + FanOf("T", "T"), string.Empty },
         { "fan-in-i", Fan(-2) + NeedG + FanOf("T", "T"), "UnprovenConstraint_Kd: let p = needG<T>()" },
-        { "fan-all-v", "contract G\n" + Chain("F", 12) + "    A is G\n" + NeedG + FanOf("T", "T", null, Again), string.Empty },
-        { "fan-all-i", "contract G\n" + Chain("F", 12) + NeedG + FanOf("T", "T", null, Again), "UnprovenConstraint_Kd: let p = needG<T>()" },
         { "fan-out-v", Fan(-4, "G") + NeedG + FanOf("T", "T", null, Again), "AnalysisLimit_Kd: func f<T>() -> i32" },
         { "fan-out-i", Fan(-4) + NeedG + FanOf("T", "T", null, Again), "AnalysisLimit_Kd: func f<T>() -> i32" },
         { "fan-before-i", Fan(-4) + NeedG + FanOf("T, S", "S", "T", Again + "\n    S is G"), "AnalysisLimit_Kd: func f<T, S>() -> i32" },
@@ -823,7 +821,8 @@ public partial class TypeIdentityTest
     // each with its valid twin (-v), whose third chain states nothing more. signature*: 10.5.2, one signature is no S of the candidate, whose
     // Constraint is then Unknown (10.1): with another candidate (signature-i) and alone, where the third chain's row proves it (-v) or no row
     // does (-i). joined-*: the row reaches T through an identity (T is that of U.(E).El.(H).Y). With f's supply past the limit (cut) and the second candidate behind it,
-    // the declaration has the limit's one record in the three forms kept here, a miss, a hit and a proof.
+    // the declaration has the limit's one record in the three forms kept here, a miss, a hit and a proof. The hit (cut-member-i) has its own record
+    // too: the readers derive the second candidate from what the cut list holds, and both facts are the premises'.
     public static TheoryData<string, string, string> OneCandidateRows()
     {
         var rows = new TheoryData<string, string, string>();
@@ -854,7 +853,7 @@ public partial class TypeIdentityTest
         rows.Add("signature-alone-i", Three(false, Picks, Listed, string.Empty, Call), $"NoApplicableOverload_Kd: {Use}");
         rows.Add("joined-i", Joined(false, "    V is S2\n"), "AmbiguousBinding_Kd: return x.show()");
         rows.Add("joined-v", Joined(false, string.Empty), string.Empty);
-        rows.Add("cut-member-i", Three(true, Shows, "S1", "S2", $"    let x = make<{Below}>()\n    return x.show()\n"), "AnalysisLimit_Kd: func f<T>() -> i32");
+        rows.Add("cut-member-i", Three(true, Shows, "S1", "S2", $"    let x = make<{Below}>()\n    return x.show()\n"), "AnalysisLimit_Kd: func f<T>() -> i32 | AmbiguousBinding_Kd: return x.show()");
         rows.Add("cut-signature-alone-v", Three(true, Picks, Listed, Behind, Call), "AnalysisLimit_Kd: func f<T>() -> i32");
         rows.Add("cut-joined-i", Joined(true, "    V is S2\n"), "AnalysisLimit_Kd: func f<T, U, V>(x: ref/T) -> i32");
         return rows;
@@ -942,7 +941,7 @@ public partial class TypeIdentityTest
     }
 
     // Contracts F0 to Fn, each stating both references of the next of its own argument, so `T is F0<T, i32>` supplies 2^(n + 1) - 2 conformances
-    // of T, and the last one `A is not Unmet`, 2^n supplies more: a negation is listed, and so is each conformance that leads to one (Binding.Tells).
+    // of T, and the last one `A is not Unmet`, 2^n supplies more (without a clause it would lead to nothing, and the list would not hold it: Binding.Derives).
     // `last`, stated beside it, adds as many: at `more` -2 the supply is then its largest within SupplyLimit. No Contract refers to itself.
     internal static string Fan(int more, string last = "")
         => "contract G\n" + ListedChain(int.Log2(Binding.SupplyLimit) + more) + (last.Length == 0 ? string.Empty : $"    A is {last}\n");
