@@ -117,6 +117,7 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.4, 15.6.7 (R1, W6; ACallsEffectsMeetTheLiveStaticLoansRooted): a Call's effects meet the live Loans on mutable static
     // roots. R4-M90 PQ-1: every receiver here (reserved, or shared with a retained result), the argument's adaptation and the `for` Subject's
     // receiver is Binding's Unsupported_Kd, so A5 meets nothing; a compound assignment reserves its target with no Borrow (e1's writeback).
+    // The immutable `limits` is lent (SPEC 11.8), and its Loan meets no effect (e11, e11b).
     [Fact]
     public void ACallsEffectsMeetTheLiveStaticLoans()
         => Assert.Empty(
@@ -165,7 +166,7 @@ public sealed partial class MirBorrowsTest
                         counter.add(sink(x))
 
                 """,
-                ["count", .. Enumerable.Repeat("counter", 13), "limits", "limits", "list", "list"]));
+                ["count", .. Enumerable.Repeat("counter", 13), "list", "list"]));
 
     // SPEC 16.4 with 16.3.1, 16.3.3 (R3) and 15.6.4: destroying a mutable static's old value holds an exclusive Loan on it until it
     // completes, so its own effects on that static conflict, a read (e8) or an erased destruction's unknown effects (e9), at the
@@ -255,8 +256,8 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6.4, 22.4.3 (DECISIONS R4-M92, R4-M89's PD12 (ii); AnInitializationProofDecidesWhereverAnInitializerComposesRooted): every
     // first access of a static is an ensure, which A4 composes into every site that may run it, so the proof applies wherever a conflict's
-    // deciding effect lies in the initializer of a static a live Loan is on. R4-M90 PQ-1: every Loan here is a receiver's on a static,
-    // Binding's Unsupported_Kd until P42, so no site meets one.
+    // deciding effect lies in the initializer of a static a live Loan is on. R4-M90 PQ-1: every Loan here but the immutable lim2's (pQ; SPEC
+    // 11.8) is a receiver's on a mutable static, Binding's Unsupported_Kd until P42, so no site meets one.
     [Fact]
     public void AnInitializationProofDecidesWhereverAnInitializerComposes()
         => Assert.Empty(
@@ -303,12 +304,13 @@ public sealed partial class MirBorrowsTest
                         inspect(ll)
 
                 """,
-                ["d", "d", "lim2", .. Enumerable.Repeat("log", 7), "x", "x"]));
+                ["d", "d", .. Enumerable.Repeat("log", 7), "x", "x"]));
 
     // SPEC 15.6.4, PD12 (ii) (R4-M92, the group review's R2-B1; AnUnprovedEffectStillDecidesRooted): the proof makes a conflict U only where
     // every effect that would decide it lies in a proved initializer; the first effect outside it decides the Language problem. R4-M90
-    // PQ-1: the Loans here are receivers' on statics, Binding's Unsupported_Kd until P42, so multiImm meets none and r3Unproved's destructor,
-    // which reads w5 while w5 is destroyed (R3, no Loan), has no proof to consult: the first effect, the unproved y5 initializer's.
+    // PQ-1: a receiver's Loan on a mutable static is Binding's Unsupported_Kd until P42, so multiImm meets none; the immutable y5's is formed
+    // (SPEC 11.8) and proves its unknown initializer, so r3Unproved's destructor, which reads w5 while w5 is destroyed (R3, no Loan), decides
+    // by that read, as on the rooted body.
     [Fact]
     public void AnUnprovedEffectStillDecides()
     {
@@ -325,9 +327,9 @@ public sealed partial class MirBorrowsTest
                     inspect(ly)
 
             """);
-        var program = AnalyzeUnsupported(c, ["lim2", "log", "y5"]);
+        var program = AnalyzeUnsupported(c, ["log"]);
         Assert.Equal(
-            ["w5 = W5.init() ComparisonLoanConflict_Kd EffectUnknown"],
+            ["w5 = W5.init() ComparisonLoanConflict_Kd EffectRead"],
             program.Problems.All.ToArray().Select((x, i) => (x, i))
                 .Where(static x => !x.x.IsRecord && x.x.Subject.Module == 0 && (LoanCodes.Contains(x.x.Code) || x.x.Code == DiagnosticCode.Unsupported_Kd))
                 .Select(x => $"{Line(c, x.x.Subject)} {x.x.Code} {string.Join(",", program.Problems.Facts(x.i).ToArray().Select(static f => f.Kind)
@@ -861,11 +863,11 @@ public sealed partial class MirBorrowsTest
         Assert.DoesNotContain(program.Problems.All.ToArray(), x => x.Body == forward.Ordinal && LoanCodes.Contains(x.Code));
     }
 
-    // SPEC 23.1.2 (R4-M90 PQ-1, DECISIONS BU-25, R4-M109): an implicit Borrow of a static is Binding's located Unsupported_Kd at its operand,
+    // SPEC 23.1.2 (R4-M90 PQ-1, DECISIONS BU-25, R4-M109): an implicit Borrow of a mutable static is Binding's located Unsupported_Kd at its operand,
     // which its consumer receives as a derived value with no Loan, so a result kept past the statement meets nothing: a receiver's with a
     // retained result (retained, beside an unknown call in effect, parenthesized, a base method's BaseBorrow, a handle's PayloadProjection),
     // an exclusive one's retained (grabbed), a reserved receiver's, a value call's callee (called; calls, handles, qualified and handled:
-    // parenthesized, a let, a struct Field, a handle's payload Field, an element, with an input, obj and rc handles, a followed one, an
+    // parenthesized, a let, which is lent (SPEC 11.8), a struct Field, a handle's payload Field, an element, with an input, obj and rc handles, a followed one, an
     // Exclusive Closure's element, each call bound on), an argument's adaptation, a kept
     // argument's and an expected Type's, as a written Borrow's does not (fail-before 2x-E8's merge: a conflict at each retained form's
     // operand; called's before the callee's U: a conflict at fn).
@@ -944,8 +946,8 @@ public sealed partial class MirBorrowsTest
             public func main() => ()
 
             """);
-        string[] borrows = ["(Held.fn)", "(counter)", "(fn)", "Held.f1", "Held.fixedFn", "Held.fn", "Held.fns[0]", "Held.h.fn", "Held.oc",
-            "Held.rcf", "Held.rec.fn", "count", "count", .. Enumerable.Repeat("counter", 5), "counter@ref", "f1", "fixedFn", "fn", "fns[0]",
+        string[] borrows = ["(Held.fn)", "(counter)", "(fn)", "Held.f1", "Held.fn", "Held.fns[0]", "Held.h.fn", "Held.oc",
+            "Held.rcf", "Held.rec.fn", "count", "count", .. Enumerable.Repeat("counter", 5), "counter@ref", "f1", "fn", "fns[0]",
             "h.fn", "handle", "leaf", "oc", "oc", "rcf", "rec.fn"];
         Assert.Empty(Problems(c, AnalyzeUnsupported(c, borrows), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }

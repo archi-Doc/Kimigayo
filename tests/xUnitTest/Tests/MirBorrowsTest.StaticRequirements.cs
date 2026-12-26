@@ -313,10 +313,10 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData(StaticLoanI32, "Unsupported_Kd@2:12")]
     [InlineData(StaticLoanWritesLoaned, "Unsupported_Kd@2:12 | ComparisonLoanConflict_Kd@15:36 <- 2:12")]
-    [InlineData(StaticLoanWritesAnother, "Unsupported_Kd@2:12 | Unsupported_Kd@3:12")]
+    [InlineData(StaticLoanWritesAnother, "Unsupported_Kd@2:12")]
     [InlineData(DestroyStaticPure, "Unsupported_Kd@11:12")]
     [InlineData(DestroyStaticWritesLoaned, "Unsupported_Kd@17:12 | ComparisonLoanConflict_Kd@19:9 <- 17:12")]
-    [InlineData(DestroyStaticWritesAnother, "Unsupported_Kd@16:12 | Unsupported_Kd@17:12")]
+    [InlineData(DestroyStaticWritesAnother, "Unsupported_Kd@16:12")]
     public void AStaticLoanMeetsWhatARequirementOnATupleRuns(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
 

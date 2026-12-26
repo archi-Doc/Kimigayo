@@ -183,11 +183,26 @@ internal static class CompilationTestHelper
     internal static bool IsUnprovenOrigin(this DiagnosticCode code)
         => code is DiagnosticCode.UnsatisfiedOriginRelation_Kd or DiagnosticCode.UnprovenOriginRelation_Kd;
 
+    // Every order of up to four declarations, else each rotation of the declarations and of their reverse.
+    internal static IEnumerable<int[]> Orders(int count)
+    {
+        if (count <= 4)
+        {
+            return Permutations(Enumerable.Range(0, count).ToArray());
+        }
+
+        return Enumerable.Range(0, count).SelectMany(r => new[] { false, true }.Select(reverse =>
+            Enumerable.Range(0, count).Select(i => reverse ? count - 1 - ((i + r) % count) : (i + r) % count).ToArray()));
+    }
+
     /// <summary>Gets a node's location as its document and start offset; a library document is <c>Kimi/</c> and its file name.</summary>
     /// <param name="node">The node.</param>
     /// <returns>The location, or <c>?</c> without a node.</returns>
     internal static string Location(Koto? node)
         => node is null ? "?" : Document(node) + ":" + node.Span.Start;
+
+    private static IEnumerable<int[]> Permutations(int[] items)
+        => items.Length <= 1 ? [items] : items.SelectMany((x, i) => Permutations([.. items.Where((_, j) => j != i)]).Select(rest => (int[])[x, .. rest]));
 
     private static string Document(Koto? node)
     {

@@ -56,6 +56,12 @@ public sealed partial class Binding
 
     private readonly Dictionary<(AssociatedBinding Binding, int Hold), HeldAnswer> inferenceValues = new();
 
+    // The open request's reads of values with no Type, each run's a list through InferenceRead.Next (its head the run's ValueReads);
+    // and the states one record's way has asked (ReadsBack).
+    private readonly List<InferenceRead> inferenceReads = new();
+
+    private readonly HashSet<(AssociatedBinding Binding, int Hold)> problemStates = new();
+
     // The open request's held entries in hold-space order, after its bindings (HeldEntry.RequestIndex), and their states (HeldFact; O-639
     // (e) A1c): request-local, as the binding states.
     private readonly List<HeldEntry> inferenceHeld = new();
@@ -80,10 +86,10 @@ public sealed partial class Binding
 
     private int inferenceEmptyHold;
 
-    // The innermost open evaluation (O-639 (e) A1c): the hold its reads answer under, its node (the run's definition, or the held fact)
-    // and its entry in the hold space (-1: a definition's run); none outside every evaluation. InferenceRun sets and restores it;
-    // ResolveAssociated and the validator (ValidateInferenceRead) read it.
-    private (int Hold, InferenceNode? Node, int Owner) inferenceOpen;
+    // The innermost open evaluation (O-639 (e) A1c): the hold its reads answer under, its node (the run's definition, or the held fact),
+    // its entry in the hold space (-1: a definition's run) and the innermost open run (a held fact's is the run that reads it), null where
+    // none is; none outside every evaluation. InferenceRun, JudgeHeldFact and SameEvidence set and restore it.
+    private (int Hold, InferenceNode? Node, int Owner, AssociatedInference? Run) inferenceOpen;
 
     // A declaration's full name, the order of a limit's one record (SPEC 8.3.3 Finality): the enclosing declarations' names from the
     // outermost, joined by `.` (below every identifier character, so the ordinal order is the names' order part by part, a shorter path
@@ -140,8 +146,8 @@ public sealed partial class Binding
         this.associatedInferenceReady = true;
         this.InferComponents();
 
-        // Explicit equations may point at a newly completed binding. Normalize their values again,
-        // preserving their original candidates for final formation/projection verification.
+        // A written binding that a run read was formed before the values of the run's component were published (a projection of one stood
+        // unresolved in it), so every binding is formed again from its candidates, for the formation and the verification of projections.
         foreach (var path in this.impls.InPass.Paths)
         {
             if (path.AssociatedBindings is { } bindings)
@@ -260,6 +266,7 @@ public sealed partial class Binding
     private bool RunComponent(int component, int start, int end)
     {
         this.inferenceValues.Clear();
+        this.inferenceReads.Clear();
         this.heldFacts.Clear();
         this.inferenceBindingIndex.Clear();
         this.inferenceBindings.Clear();
@@ -326,7 +333,7 @@ public sealed partial class Binding
         }
 
         var empty = this.inferenceEmptyHold = this.HoldNode(-1, -1);
-        this.inferenceOpen = (empty, null, -1);
+        this.inferenceOpen = (empty, null, -1, null);
         var entries = this.inferenceBindings.Count == 0; // this request publishes its entries
         try
         {
@@ -374,7 +381,7 @@ public sealed partial class Binding
         {
             this.inferenceRequest = -1;
             this.inferenceLimited = false;
-            this.inferenceOpen = (empty, null, -1);
+            this.inferenceOpen = (empty, null, -1, null);
             for (var b = start; b < end; b++)
             {
                 if (this.inferenceComponents[b] is AssociatedInference batch)
@@ -481,7 +488,7 @@ public sealed partial class Binding
             return new(null, HeldState.Pending);
         }
 
-        var answer = conflict ? new HeldAnswer(null, HeldState.Conflict) : found is null ? new HeldAnswer(null, HeldState.Missing) : new HeldAnswer(found, HeldState.Type);
+        var answer = conflict ? new HeldAnswer(null, HeldState.Conflict) : found is null ? new HeldAnswer(null, HeldState.Missing, frozenRun.ValueReads) : new HeldAnswer(found, HeldState.Type);
         this.inferenceValues[(binding, hold)] = answer;
         this.InferenceStates++;
 
@@ -540,11 +547,11 @@ public sealed partial class Binding
     // HeldInheritedVerdict, with the witness set a Proven evaluation filled; reference: ContractAgreement's ReferencesRelate, its answer as a
     // proof, RelationProof, O-639 (e) A1b), evaluated as the open
     // evaluation of the entry under `hold`: a formation (the bindings as stored, PrepareAssociatedInference's read, whatever evidence is
-    // open where the state is first read), the open run's batch cache keyed by that hold (BatchedContractType).
+    // open where the state is first read).
     private HeldFactAnswer JudgeHeldFact(HeldEntry entry, int hold)
     {
         var outer = this.inferenceOpen;
-        this.inferenceOpen = (hold, entry, entry.RequestIndex);
+        this.inferenceOpen = (hold, entry, entry.RequestIndex, outer.Run);
         var formation = this.BeginFormation();
         try
         {
@@ -694,8 +701,8 @@ public sealed partial class Binding
             return ConstraintProof.Proven;
         }
 
-        var (previous, outer) = (this.collectingAssociated, this.inferenceOpen);
-        (this.collectingAssociated, this.inferenceOpen) = (run.Frozen, (run.Frozen!.Hold, entry.Batch, run.Owner));
+        var outer = this.inferenceOpen;
+        this.inferenceOpen = (run.Frozen!.Hold, entry.Batch, run.Owner, run.Frozen);
         try
         {
             var head = this.RunHead(run, entry.Path);
@@ -710,7 +717,7 @@ public sealed partial class Binding
         }
         finally
         {
-            (this.collectingAssociated, this.inferenceOpen) = (previous, outer);
+            this.inferenceOpen = outer;
         }
     }
 
@@ -770,17 +777,21 @@ public sealed partial class Binding
         run.Frozen = frozen ?? run;
         run.Records = owner < 0 && hold == this.HoldWith(this.inferenceEmptyHold, -1, batch); // the root's frozen run records the problems
 
-        var (previous, outer) = (this.collectingAssociated, this.inferenceOpen);
-        (this.collectingAssociated, this.inferenceOpen) = (run, (hold, batch, owner));
+        var outer = this.inferenceOpen;
+        this.inferenceOpen = (hold, batch, owner, run);
         var formation = this.BeginFormation(); // SPEC 8.5.5, 8.6.3: the inferred bindings are formed from the signatures, whatever the reader.
         try
         {
             this.CollectRun(batch, run);
+            if (run.Records)
+            {
+                this.RecordProblemReads(batch, run);
+            }
         }
         finally
         {
             this.EndFormation(formation);
-            (this.collectingAssociated, this.inferenceOpen) = (previous, outer);
+            this.inferenceOpen = outer;
             this.pendingAssociatedTypes.Clear();
         }
 
@@ -857,9 +868,9 @@ public sealed partial class Binding
                 // It is formed in the conformance scope, where its holes are named (OwnIdentityOf; DECISIONS R4-M253's Self-carrying ancestor
                 // key is read there); the result in the head the run's binding reads (RunHead; SPEC 8.5.5 (10b)).
                 var head = this.RunHead(run, path);
-                (this.collectingAssociated, this.inferenceOpen.Hold) = (run.Frozen, run.Frozen!.Hold);
+                (this.inferenceOpen.Run, this.inferenceOpen.Hold) = (run.Frozen, run.Frozen!.Hold);
                 required = this.ReadLayers(this.RequirementPart(required, path, path.Scope, self), path.Scope);
-                (this.collectingAssociated, this.inferenceOpen.Hold) = (run, run.Hold);
+                (this.inferenceOpen.Run, this.inferenceOpen.Hold) = (run, run.Hold);
                 var written = this.MemberType(this.AsWritten(implementation.ReturnType, this.scopes[implementation], actual), match.Selection.DeclaringType)!;
                 actual = this.ContractType(written, head); // the result as written, formed in the head (not the header's Type formed in path.Scope)
                 run.Pairs.Clear();
@@ -1248,8 +1259,10 @@ public sealed partial class Binding
         internal static HeldFactKey Reference(BindingSymbol type, BoundType a, BoundType b) => new(HeldKind.Reference, type, null, null, default, a, b);
     }
 
-    // A held state's answer (design §3.1): a Type, or pending, missing or a conflict.
-    internal readonly record struct HeldAnswer(BoundType? Type, HeldState State);
+    // A held state's answer (design §3.1): a Type, or pending, missing or a conflict. Reads: the values with no Type that a missing one's
+    // frozen run read (its ValueReads; those at its own hole exclude it, whatever its definition's other values are), the edges a record of
+    // an exclusion follows (ReadsBack); else -1.
+    internal readonly record struct HeldAnswer(BoundType? Type, HeldState State, int Reads = -1);
 
     // A held fact's state answer (HeldFact): its proof, null while it is evaluated, and a Proven eligibility's witness set (the set its
     // evaluation filled; ProvenWitnesses), else null; the set goes back to InheritedConformances' pool when the request ends. Limit: the

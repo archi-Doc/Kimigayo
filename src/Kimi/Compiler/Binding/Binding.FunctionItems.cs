@@ -546,7 +546,7 @@ public sealed partial class Binding
         }
 
         Complete(use, type);
-        if (this.formingBody.IsBody && type.CarriesAnyOrigin)
+        if (this.formingBody.IsBody && type.MayNameOrigin)
         {
             this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, type));
         }
