@@ -180,12 +180,12 @@ public sealed partial class Binding
     {
         if (!lent.Exclusive)
         {
-            return (admitted & SemanticsMask.Owner) == 0 || this.LendsOwner(operand, lent, out _);
+            return (admitted & SemanticsMask.Owner) == 0 || this.LendsOwner(operand, lent);
         }
 
         return (admitted & SemanticsMask.Ref) == 0 &&
             ((admitted & SemanticsMask.Uniq) == 0 || lent.Path.Access != SemanticsKind.Ref) &&
-            ((admitted & SemanticsMask.Owner) == 0 || this.LendsOwner(operand, lent, out _));
+            ((admitted & SemanticsMask.Owner) == 0 || this.LendsOwner(operand, lent));
     }
 
     // SPEC 7.3, 13.5.5: a ref/Self or uniq/Self receiver selected through a pair layer is acquired as p@follow@ref or

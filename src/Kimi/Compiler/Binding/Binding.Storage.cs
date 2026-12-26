@@ -226,12 +226,12 @@ public sealed partial class Binding
     private BoundType? PartTypeIn(Koto syntax, BoundType owner, BindingScope scope)
         => WrittenType(syntax) is { } written ? this.PartTypeIn(written, owner, scope) : null;
 
-    // SPEC 5.7, 8.2.3: the Type a member access `node` of `symbol` reads in `scope`: the stored part of the declaring Type member
-    // selection published, as a body reads it (PartTypeIn), else the symbol's Type; its `during self` layer read as `raw/T` (ReadHolder).
+    // SPEC 5.7, 8.2.3, 18.2.2: the Type a member access `node` of `symbol`, or a static's bare name, reads in `scope`: the stored part of
+    // the declaring Type its selection or its import gives (DeclaringOccurrence), as a body reads it (PartTypeIn), else the symbol's Type;
+    // its `during self` layer read as `raw/T` (ReadHolder).
     private BoundType? MemberRead(Koto node, BindingSymbol symbol, BindingScope scope)
     {
-        var type = symbol.Type is { } declared && node is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) &&
-            selection.DeclaringType is { } owner ? this.PartTypeIn(declared, owner, scope) : symbol.Type;
+        var type = symbol.Type is { } declared && this.DeclaringOccurrence(node, symbol, scope) is { } owner ? this.PartTypeIn(declared, owner, scope) : symbol.Type;
         return type is null ? null : this.ReadHolder(type);
     }
 

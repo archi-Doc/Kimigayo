@@ -782,37 +782,39 @@ public sealed partial class MirBuildTest
             update.Blocks.ToArray().Where(static x => x.Terminator is { Kind: MirTerminatorKind.Call }).Select(static x => x.Terminator.Callee.Symbol?.Name));
     }
 
-    // SPEC 23.1.2, 13.7.2 (DECISIONS R4-M109; superseded for call positions only, ACallPositionsInputIsBuiltAsAValidOne): an input Binding
-    // rejects after selection, here a static Place's Borrow (the located limit until P42, DECISIONS BU-25), is its consumer's derived
-    // value, an Opaque of the Type the consumer takes, moved into it, with no Ref of a temp of the node's own Type; an update locates an
-    // Error receiver once (the index call it keeps evaluated once), and its setter's reservation, made there (SPEC 13.7.2), and its getter
-    // each take their own derived value, whose site names no use: the located receiver holds the Error's derived value, a Temporary part
-    // (DECISIONS Z17; before Z17, the located root); the setter takes that reservation.
+    // SPEC 23.1.2, 13.7.2 (DECISIONS R4-M109): an input Binding refuses, here a Place whose exclusive Borrow a declared Type would need
+    // written, is its consumer's derived value, an Opaque of the Type the consumer takes, with no Ref of the Place or of a temp of the node's
+    // own Type; an update locates a receiver whose own call fails late, at its `T is Owned` clause, once (its argument's call evaluated
+    // once), and its setter's reservation, made there, and its getter each take their own derived value, whose site names no use: the
+    // located receiver holds the Error's derived value, a Temporary part (DECISIONS Z17); the setter takes that reservation.
     [Fact]
     public void ARejectedInputIsItsConsumersDerivedValue()
     {
-        const string Source = """
+        var c = Compile("""
             struct Tally
                 public var n: i32 = 0
                 public var item: i32 = 0
                     get(self: ref/Self) -> i32 => storage
                     set(self: uniq/Self, value: i32) -> () => storage = value
                 public init() => ()
-            group State
-                public var tally: Tally = Tally.init()
-                public var tallies: [2 of Tally] = [Tally.init(), Tally.init()]
-            func peek(x: ref/i32) => ()
+            func field()
+                var tally = Tally.init()
+                let u: uniq/i32 = tally.n
+            func own<T>(v: T, i: isize) -> Tally
+                T is Owned
+                return Tally.init()
             func at() -> isize => 0
-            func field() => peek(State.tally.n)
-            func update() => State.tallies[at()].item += 1
-            """;
-        var c = Compile(Source);
+            func update()
+                let k = 1
+                let r = k@ref
+                own(r, at()).item += 1
+            """);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
-        Assert.Equal(["Unsupported_Kd State.tallies[at()]", "Unsupported_Kd State.tally.n"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal));
+        Assert.Equal(["ExclusiveBorrowRequired_Kd tally.n", "UnprovenConstraint_Kd own(r, at())"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
         var field = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "field");
         Assert.DoesNotContain(field.Statements.ToArray(), static x => x.Rvalue.Kind == MirRvalueKind.Ref);
-        Assert.Equal(["ref/i32"], Opaques(field).Select(static x => x.Type));
+        Assert.Equal(["uniq/i32"], Opaques(field).Select(static x => x.Type));
         var update = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "update");
         var opaques = Opaques(update);
         Assert.Equal(["Tally", "uniq/Tally", "ref/Tally"], opaques.Select(static x => x.Type));

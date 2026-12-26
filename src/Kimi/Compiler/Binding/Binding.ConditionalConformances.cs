@@ -172,7 +172,7 @@ public sealed partial class Binding
 
         // SPEC 8.6.1, 8.9, 9.7.1: the one conformance the Contract's reference selects, the own reference of the Contract that a member of its
         // outer Type names included; an ambiguous selection (two colliding direct conformances) stays undecided here. At a key a reference that
-        // holds an Origin is one for Types that a Function Type's quantification alone tells apart, so it is ruled out or Unknown (KeyScope).
+        // holds an Origin is one for each declared Origin in its place, so it is ruled out (PathNotRuledOut) or Unknown (KeyScope).
         var candidates = 0;
         var joined = this.IsKeyView(scope) && contract.Type is { CarriesOrigin: true };
         var identity = joined ? null : this.SelectConformance(type, contract.Type!, scope, site, out candidates);

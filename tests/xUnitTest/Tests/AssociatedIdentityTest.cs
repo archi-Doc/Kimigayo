@@ -84,9 +84,9 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [InlineData("    T.(Tree).Child.(Tree).Child.(Tree).Child.(Tree).Child is Other\n", "AmbiguousBinding_Kd")]
     public void AnUnqualifiedAssociatedTypeIsUniqueAcrossTheRowsAtDepth(string premise, string codes)
     {
-        var c = MinimalEmissionTest.Check("contract Tree\n    associate Child is Tree\ncontract Boxed\n    associate Item\ncontract Other\n    associate Item\n" +
-            "contract C2: Tree, Boxed\n    Self.(Tree).Child.(Tree).Child is C2\nfunc f<T>(v: ref/T.(Tree).Child.(Tree).Child.(Tree).Child.(Tree).Child.Item) -> i32\n" +
-            "    T is C2\n" + premise + "    return 0\n()");
+        var c = MinimalEmissionTest.Check(ContractChain.Expand("contract Tree[9]\n    associate Child is Tree\ncontract Boxed\n    associate Item\ncontract Other\n    associate Item\n" +
+            "contract C2[9]: Tree, Boxed\n    Self.(Tree).Child.(Tree).Child is C2\nfunc f<T>(v: ref/T.(Tree).Child.(Tree).Child.(Tree).Child.(Tree).Child.Item) -> i32\n" +
+            "    T is C2\n" + premise + "    return 0\n()"));
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
     }
 

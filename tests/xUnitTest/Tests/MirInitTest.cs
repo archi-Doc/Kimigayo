@@ -1223,9 +1223,9 @@ public sealed class MirInitTest
     [InlineData("var t: (i32, i32) = (y, y)\n    let r = t@uniq\n    return\n    r@follow = if c => (y, y) else => fail()\n    takeT(t)", "")] // hnrf
     [InlineData("var s: Array<(i32, i32)> = [(y, y)]\n    s[0] = mk(y, fail())\n    takeAT(s@move)", "")] // clac
     [InlineData("var s: Array<(i32, i32)> = [(y, fail())]\n    s[0] = (y, fail())", "UninitializedPlace_Kd s[0] 1 | UninitializedPlace_Kd s[0] = (y, fail()) 1")] // two
-    [InlineData("G.t = (y, fail())\n    takeT(G.t)\ngroup G\n    public var t: (i32, i32) = (1, 2)", "UninitializedPlace_Kd G.t = (y, fail()) 1 | Unsupported_Kd public var t: (i32, i32) = (1, 2) 18446744073709551615")] // stt
-    [InlineData("G.t = (y, fail())\ngroup G\n    public var t: (i32, i32) = (1, 2)", "UninitializedPlace_Kd G.t = (y, fail()) 1 | Unsupported_Kd public var t: (i32, i32) = (1, 2) 18446744073709551615")] // sttu
-    [InlineData("G.t = (y, y)\n    takeT(G.t)\ngroup G\n    public var t: (i32, i32) = (1, 2)", "Unsupported_Kd public var t: (i32, i32) = (1, 2) 18446744073709551615")] // sttv
+    [InlineData("G.t = (y, fail())\n    takeT(G.t)\ngroup G\n    public var t: (i32, i32) = (1, 2)", "UninitializedPlace_Kd G.t = (y, fail()) 1")] // stt
+    [InlineData("G.t = (y, fail())\ngroup G\n    public var t: (i32, i32) = (1, 2)", "UninitializedPlace_Kd G.t = (y, fail()) 1")] // sttu
+    [InlineData("G.t = (y, y)\n    takeT(G.t)\ngroup G\n    public var t: (i32, i32) = (1, 2)", "")] // sttv
     [InlineData("var d: Dictionary<i32, Dictionary<i32, i32>> = [1: [2: y]]\n    d[1] = [2: fail()]\n    takeDD(d@move)", "UninitializedPlace_Kd d[1] = [2: fail()] 1")] // gd2
     [InlineData("var d: Dictionary<i32, Dictionary<i32, i32>> = [1: [2: y]]\n    d[1] = [2: y]\n    takeDD(d@move)", "")] // gd2v
     [InlineData("var e: Dictionary<i32, i32> = [1: y]\n    let r = e@uniq\n    r@follow = [1: y, 2: fail()]\n    takeD(e@move)", "UninitializedPlace_Kd r@follow = [1: y, 2: fail()] 1")] // gd3
@@ -1729,7 +1729,7 @@ public sealed class MirInitTest
     public void ARestedWriteWritesItsTarget(string source, string expected)
         => Assert.Equal(
             expected.Length == 0 ? [] : expected.Split(" | "),
-            Problems(HirFormsTest.Pq + source + "struct S\n    public var a: u8 = 0\n    public init() => ()\nfunc g() -> u8 => 0\n"));
+            Problems(ContractChain.Expand(HirFormsTest.Pq + source) + "struct S\n    public var a: u8 = 0\n    public init() => ()\nfunc g() -> u8 => 0\n"));
 
     // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target keeps its write (steps 1, 2 and
     // 4), only its computed value derived: its target's operands are evaluated, so a move there is a later use's MovedPlace_Kd, as the

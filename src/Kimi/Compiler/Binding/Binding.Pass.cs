@@ -94,6 +94,7 @@ public sealed partial class Binding
             scope.Reset();
         }
 
+        this.recursiveClauses.Clear();
         this.premiseFailures = 0; // The Failed state's census, with the environments it counts (ConstraintEnvironment's contract).
 
         foreach (var symbol in this.symbols.Values.In(this.pass))

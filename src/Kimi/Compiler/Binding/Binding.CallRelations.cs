@@ -349,17 +349,14 @@ public sealed partial class Binding
         return shorter;
     }
 
-    // The receiver (index == argumentCount) or argument whose adapted Type is fitted to its completed parameter Type; a selected input's
-    // located limits are judged first (JudgeSelectedInput): a Borrow of a static root fails it, its relations (SPEC 11.8, a fit to static)
-    // waiting for P42, and the bare Reborrow rule's Shortened Reborrow and an implicit exclusive Borrow of an owning raw layer's Place
-    // (SPEC 5.7 J4) are recorded beside it, its fit judged.
+    // The receiver (index == argumentCount) or argument whose adapted Type is fitted to its completed parameter Type, a selected input's
+    // located limits (JudgeSelectedInput) recorded beside it.
     private void JudgeCallFit(Koto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount, int index)
     {
         var operation = operations[index];
-        if (operation is { Source: { } source, ParameterType: { } mode } &&
-            this.JudgeSelectedInput(source, operation.Kind, mode.Semantics, operation.SourceType, operation.AdaptedType))
+        if (operation is { Source: { } source, ParameterType: { } mode })
         {
-            return;
+            this.JudgeSelectedInput(source, operation.Kind, mode.Semantics, operation.SourceType, operation.AdaptedType);
         }
 
         if (operation is not { Source: { } at, AdaptedType: { } written, ParameterType: { } parameter })
