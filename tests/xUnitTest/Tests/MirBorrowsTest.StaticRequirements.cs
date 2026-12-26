@@ -6,8 +6,8 @@ namespace XunitTest;
 
 // SPEC 15.6.4, 15.6.7, 16.3.3, 8.11.3 (R7-P5a, DECISIONS R4-M92): A5's effect rule over what a requirement on a Tuple with an abstract
 // part runs, Dictionary's row composed at the caller: a call under a live Loan of a mutable static (S) and a static's destruction (M6),
-// each with its labelled records as a build checks the program (TestDiagnostics.ErrorSites). P42's independent Unsupported_Kd stays at each mutable static's
-// declaration (R5-M82); a write to the loaned static is ComparisonLoanConflict_Kd with its EffectWrite declaration (after "<-").
+// each with its labelled records as a build checks the program (TestDiagnostics.ErrorSites). P42's independent Unsupported_Kd stays at the declaration of a
+// static that needs a drop (M6; R5-M82); a write to the loaned static is ComparisonLoanConflict_Kd with its EffectWrite declaration (after "<-").
 // Fail-before (dev 79934ae85): each was E7's located Unsupported_Kd at the call (S) or the static's assignment (M6) beside P42's.
 // SPEC 8.6.2, 9.6.1, 8.15, 15.6.3, 15.6.4 (R7-P5b): a Requirement callee on a closed Self makes its witness's call: a selected
 // operator's receiver borrows the inherited witness's base subobject (T1), an outer call retains an argument through a relation its
