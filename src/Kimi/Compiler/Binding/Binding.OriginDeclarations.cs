@@ -100,6 +100,14 @@ public sealed partial class Binding
         return null;
     }
 
+    // SPEC 8.2.1, 15.3.4: the Constraint that `node` stands in: a clause of a function, a struct or an enum, of a `when` list with its conformance's
+    // Contract reference, or of a Contract, its associated-Type requirements included. Null elsewhere: an `is` test in an expression, a conforming
+    // Type's specification and a formation Type are none.
+    private static IsKoto? ConstraintOf(Koto node)
+        => ClauseAround(node) is { } clause && (clause.IsAssociatedConstraint ? clause.Parent is ContractKoto
+            : clause.Parent is DeclarationContainerKoto or { Akind: KotoKind.ConditionalConformance } || (clause.Parent is FunctionKoto function && function.TypeConstraints.Contains(clause)))
+            ? clause : null;
+
     // SPEC 15.3.3, 15.3.4: the declarations that own Origin sets and clauses, one row per kind; OriginOwner returns the nearest.
     private static bool IsOriginOwner(Koto node) => node switch
     {
@@ -195,11 +203,12 @@ public sealed partial class Binding
     // Property's Type. Each Name that it declares is its own Error.
     private static bool InStorage(TypeSemanticsKoto written) => StorageType(written) is not null || OriginOwner(written) is PropertyKoto;
 
-    // SPEC 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's nor in storage.
+    // SPEC 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's, a Constraint's nor in storage.
     // PrepareOriginDeclarations records it and no Type is formed with it (temporary but for a raw layer's: the plan Origin Brace Notation,
-    // OB-N8 to OB-N12, whose units read each position or give it its Error).
+    // OB-N9 to OB-N12, whose units read each position or give it its Error; OB-N12 a specialization's and an override's Constraints).
     private static bool Unread(TypeSemanticsKoto written)
-        => written.DeclaredOrigin is not null && DeclaringSignature(written) is null && (written.SemanticsKind == SemanticsKind.Raw || !InStorage(written));
+        => written.DeclaredOrigin is not null && DeclaringSignature(written) is null && (written.SemanticsKind == SemanticsKind.Raw ||
+            (!InStorage(written) && (ConstraintOf(written) is null || OriginOwner(written) is FunctionKoto { IsSpecialization: true } or FunctionKoto { IsOverride: true })));
 
     // The regions a local's equalities fixed at its completion (SubstituteOriginEqualities, FixedRegion), numbered first: BindVariableCore
     // numbers the local's other regions after them.
@@ -259,10 +268,12 @@ public sealed partial class Binding
     private Koto? RefusalOf(IdentifierNameKoto declared)
         => this.RecordedFailure(declared) != BindingRequirement.None ? declared : this.RefusedOrigins((TypeSemanticsKoto)declared.Parent!) ? declared.Parent : null;
 
-    // Whether a written Name declares its Origin: the list of its signature holds it. A refused or repeated one declares none, nor does one that no
-    // signature owns.
+    // Whether a written Name declares its Origin: the list of its signature holds it, or its declaration's names do. A refused or repeated one
+    // declares none.
     private bool Declares(Koto name)
-        => name is IdentifierNameKoto declared && OriginOwner(name) is { } owner && this.discoveredOrigins.TryGetValue(owner, out var names) && ((OriginNameList)names).DeclaredBy(declared);
+        => name is IdentifierNameKoto declared && OriginOwner(name) is { } owner &&
+            ((this.discoveredOrigins.TryGetValue(owner, out var names) && ((OriginNameList)names).DeclaredBy(declared)) ||
+            (ReferenceEquals(this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(declared.IdentifierName), declared) && this.RefusalOf(declared) is null));
 
     // SPEC 15.3.5: the variance of a Type's Origin part `index` (PartsOf's numbering), the one reading every relation, fit and walk takes:
     // a held Origin slot's by HeldSlotVariance (R7-P7b-2); a Closure Type's argument by its occurrences in its definition's signature
@@ -633,6 +644,16 @@ public sealed partial class Binding
                 this.Record(annotation, annotation.SemanticsKind == SemanticsKind.Raw ? BindingRequirement.InvalidOrigin : BindingRequirement.Unsupported, []);
             }
 
+            // SPEC 15.3.4: a name of a function's Constraint is the signature's where its own input or result names it. The pass visits a function's
+            // Constraints before its signature.
+            if (declarer is FunctionKoto && this.originDeclarations.GetValueOrDefault(declarer) is { HasSets: true } constrained && InSignature(annotation, declarer))
+            {
+                foreach (var entry in entries.Items)
+                {
+                    Adopt(entry.Value, constrained);
+                }
+            }
+
             foreach (var entry in entries.Items)
             {
                 if (entry is not { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto name } || declarer is null)
@@ -640,18 +661,23 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (!refused && !InStorage(annotation))
+                if (refused)
                 {
-                    this.Introduce(name, declarer);
-                    continue;
+                    this.DeclareRefused(name, declarer);
                 }
-
-                if (!refused)
+                else if (InStorage(annotation))
                 {
                     this.Record(name, BindingRequirement.InvalidOrigin, []);
+                    this.DeclareRefused(name, declarer);
                 }
-
-                this.DeclareRefused(name, declarer);
+                else if (DeclaringSignature(annotation) is not null)
+                {
+                    this.Introduce(name, declarer);
+                }
+                else
+                {
+                    this.DeclareInConstraint(name, declarer);
+                }
             }
 
             // Braces declare with `origin` alone; `during` introduces the names that nothing binds (SPEC 15.3.4). SPEC 5.7 (design-final §0, bu19): a raw
@@ -676,6 +702,24 @@ public sealed partial class Binding
             }
 
             Discover(annotation.OriginExpression!, owner);
+        }
+
+        void Adopt(Koto expression, OriginDeclaration constrained)
+        {
+            var read = OriginParts(expression, out var first, out var second, out var target);
+            if (read is not null && target is null && constrained.DeclaredAt(read) is { } name && this.RefusalOf(name) is null)
+            {
+                constrained.Forming.Declared.Remove(read);
+                this.Introduce(name, constrained.Owner);
+            }
+            else if (read is null && first is not null)
+            {
+                Adopt(first, constrained);
+                if (second is not null)
+                {
+                    Adopt(second, constrained);
+                }
+            }
         }
 
         // A name an Origin expression writes, by BindOrigin's decomposition (OriginParts); a projection introduces none.
@@ -718,7 +762,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.4: the signature declares the Origin that `name` names (`origin a`), once: a second declaration is its own Error, and references bind
-    // to the first. A name that `during` introduced before it is the same Origin and keeps its place.
+    // to the first in the text (a function's Constraints are visited before its parameters). A name that `during` introduced before it is the same
+    // Origin and keeps its place.
     private void Introduce(IdentifierNameKoto name, Koto signature)
     {
         var names = this.IntroducedNames(signature);
@@ -726,13 +771,93 @@ public sealed partial class Binding
         {
             names.Add(name.IdentifierName, name.Span, name);
         }
-        else if (names.Places[at].Name is { } first)
+        else if (names.Places[at].Name is IdentifierNameKoto known)
         {
-            this.RecordReusedName(name, (first, null, 1));
+            var (first, second) = known.Span.Start <= name.Span.Start ? (known, name) : (name, known);
+            names.Places[at] = (first.Span, first);
+            this.RecordReusedName(second, (first, null, 1));
         }
         else
         {
             names.Places[at] = names.Places[at] with { Name = name };
+        }
+    }
+
+    // SPEC 15.3.4: a Constraint of `owner` declares the Origin that `name` names, once in the declaration. ConstraintOrigin gives it.
+    private void DeclareInConstraint(IdentifierNameKoto name, Koto owner)
+    {
+        var declared = this.OriginDeclarationFor(owner).Forming.Declared;
+        if (!declared.TryAdd(name.IdentifierName, name))
+        {
+            this.RecordReusedName(name, (declared[name.IdentifierName], null, 1));
+        }
+    }
+
+    // SPEC 15.3.4: the Origin of a good Name that a Constraint declares, for its own place and every use, asked once its declaration forms or has formed
+    // (FormDeclarationOf): a pending one while its clauses may fix it, which the completion rewrites, then what they fixed, else quantified
+    // (OmittedOrigin). It belongs to the declaration, whatever body names it.
+    private BoundOrigin? ConstraintOrigin(IdentifierNameKoto name, BindingScope scope)
+    {
+        if (HirTables.Meaning(name) is BoundOrigin known)
+        {
+            return known;
+        }
+
+        var frame = this.EnterBody(default);
+        try
+        {
+            var origin = this.OmittedOrigin(name, scope, this.DeclarationContext(name, scope), exclusive: false, 0);
+            if (origin is not null)
+            {
+                HirTables.WriteMeaning(name, origin);
+            }
+
+            return origin;
+        }
+        finally
+        {
+            this.formingBody = frame;
+        }
+    }
+
+    // SPEC 15.3.4: the declaration whose Constraint declares a name forms before the name is read, since its clauses fix the name in any order: a
+    // function with its header, any other owner alone; nothing where it forms now or has formed. It is never the use's prerequisite (SPEC 23.1.2), so
+    // the use's site is suspended.
+    private void FormDeclarationOf(Koto owner, BindingScope scope)
+    {
+        var outer = this.SuspendSite();
+        try
+        {
+            if (owner is FunctionKoto)
+            {
+                this.BindHeader(HirTables.Symbol(owner)!);
+            }
+            else
+            {
+                this.FormOriginDeclaration(owner, scope);
+            }
+        }
+        finally
+        {
+            this.EndSite(outer);
+        }
+
+        if (this.originDeclarations.GetValueOrDefault(owner) is not { Forming.State: not 0 })
+        {
+            throw new InvalidOperationException($"The declaration of an Origin that a Constraint of {owner.Akind} declares did not form before the name's use (InternalInvariant; SPEC 15.3.4).");
+        }
+    }
+
+    private void FormOriginDeclaration(Koto owner, BindingScope scope)
+    {
+        var frame = this.EnterBody(default);
+        try
+        {
+            this.CompleteOriginDeclaration(this.BeginOriginDeclaration(owner, scope));
+        }
+        finally
+        {
+            this.formingBody = frame;
         }
     }
 
@@ -851,6 +976,14 @@ public sealed partial class Binding
 
         (declaration.Forming.Scope, declaration.Forming.Body, declaration.Forming.State) = (scope, this.formingBody, 1);
         this.originStateVersion++;
+        foreach (var (text, name) in declaration.Forming.Declared)
+        {
+            if (this.RefusalOf(name) is null && this.HiddenBy(text, owner, scope) is { } hidden)
+            {
+                this.RecordReusedName(name, hidden);
+            }
+        }
+
         return declaration;
     }
 

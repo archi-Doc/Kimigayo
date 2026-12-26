@@ -1004,11 +1004,17 @@ public sealed partial class Binding
                 continue;
             }
 
-            // SPEC 15.3.2 (DECISIONS BU-100): storage holds only public Origins; a written Origin there that is a Constraint set's
-            // unrelated slot is a hidden Origin, judged once every declaration completed.
-            if (node is TypeSemanticsKoto { OriginExpression: { } expression } semantics && HirTables.TypeOf(semantics) is { Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
+            // SPEC 15.3.2, 15.3.4: storage holds only public Origins; a written one there that a Constraint declares and no relation fixed is hidden,
+            // judged once every declaration completed.
+            if (node is TypeSemanticsKoto { OriginEntries: { } entries } && StorageType(node) is not null)
             {
-                this.Record(expression, BindingRequirement.InvalidOrigin, []);
+                foreach (var entry in entries.Items)
+                {
+                    if (HirTables.Meaning(entry.Value) is BoundOrigin origin && Hidden(origin))
+                    {
+                        this.Record(entry.Value, BindingRequirement.InvalidOrigin, []);
+                    }
+                }
             }
 
             if (node is PropertyKoto property && IsStoredVariable(property) && this.symbols[property].Scope.Owner is GroupKoto)
@@ -1023,6 +1029,17 @@ public sealed partial class Binding
                 // borrow is Owned, so a static that stores one is well formed (SPEC 11.8, 15.4.2; PLAN G1765).
                 this.RequireConstraint(property, this.ProveOwned(type, property), this.capabilityMode);
             }
+        }
+
+        static bool Hidden(BoundOrigin origin)
+        {
+            var hidden = origin.Kind == OriginKind.ConstraintSet;
+            for (var i = 0; i < origin.Operands.Count && !hidden; i++)
+            {
+                hidden = Hidden(origin.Operands[i]);
+            }
+
+            return hidden;
         }
     }
 
