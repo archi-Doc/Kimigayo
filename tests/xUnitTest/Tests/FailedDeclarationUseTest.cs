@@ -296,6 +296,11 @@ public sealed class FailedDeclarationUseTest
     [InlineData("open struct A : B\nopen struct B : A\n    public var n: i32 = 0\nfunc t(v: ref/A) -> i32 => v.n\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd")]
     [InlineData("open struct G<T> : G<Option<T>>\n    public init() : base() => ()\n", "InvalidInlineLayout_Kd InvalidTypeFormation_Kd")]
     [InlineData("struct A : B\nopen struct B : A\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
+    // Q-1682: the clause of a layer above the base ended the lookup; a base call and an override rest on it, or on the clause that gave the
+    // layer its arguments.
+    [InlineData("contract C\n    associate E\nopen struct A<T>\n    public init() => ()\n    public func g(self) -> i32 => 1\n    public virtual func q(self: objref/Self) -> i32 => 1\nopen struct B<T> : A<T.(C).E>\n    public init() : base() => ()\nstruct D : B<i32>\n    public init() : base() => ()\n    func h(self) -> i32 => base.g()\n", "UnprovenConstraint_Kd")]
+    [InlineData("contract C\n    associate E\nopen struct A<T>\n    public init() => ()\n    public func g(self) -> i32 => 1\n    public virtual func q(self: objref/Self) -> i32 => 1\nopen struct B<T> : A<T.(C).E>\n    public init() : base() => ()\nstruct D : B<i32>\n    public init() : base() => ()\n    override func q(self: objref/Self) -> i32 => base.q()\n", "UnprovenConstraint_Kd")]
+    [InlineData("contract C\n    associate E\nstruct X\n    Self is C\n    associate E is Missing\nopen struct A<T>\n    public init() => ()\n    public virtual func q(self: objref/Self) -> i32 => 1\nopen struct B<T> : A<T.(C).E>\n    T is C\n    public init() : base() => ()\nstruct D : B<X>\n    public init() : base() => ()\n    override func q(self: objref/Self) -> i32 => base.q()\n", "UnresolvedBinding_Kd")]
     public void AReaderOfAnHeirsFailedBaseRestsAndKeepsItsIndependentRecords(string declarations, string codes)
         => Assert.Equal(codes, string.Join(' ', Codes(declarations)));
 
