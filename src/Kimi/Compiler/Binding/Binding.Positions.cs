@@ -376,41 +376,6 @@ public sealed partial class Binding
         return (this.held[type.Id] & 1) != 0;
     }
 
-    // The abstract parts whose owned atom stands at a place of one of `types` (PlaceOrigin), each once. A walk, no list (Positions): the analysis of a program
-    // asks it of the library's own Types, and no step after the library's own writes the library layer (NoLaterStepWritesTheLibraryLayer).
-    private HashSet<BoundType> PartsAtPlaces(List<BoundType> types)
-    {
-        var (met, parts) = (new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
-        foreach (var type in types)
-        {
-            Walk(type);
-        }
-
-        return parts;
-
-        void Walk(BoundType type)
-        {
-            if (!this.HasPosition(type) || !met.Add(type))
-            {
-                return;
-            }
-
-            var (own, below) = this.PlacesOf(type);
-            for (var i = 0; i < own; i++)
-            {
-                if (this.PlaceOrigin(this.OwnPlace(type, i)) is { OwnedType: { } part })
-                {
-                    parts.Add(part);
-                }
-            }
-
-            for (var i = 0; i < below; i++)
-            {
-                Walk(Part(type, i));
-            }
-        }
-    }
-
     private TypePositions Listed(BoundType type)
         => this.PositionsOf(type) is { IsPast: false } row ? row : throw new InvalidOperationException($"The positions of `{type}` are past the limit, which its reader did not ask (InternalInvariant).");
 

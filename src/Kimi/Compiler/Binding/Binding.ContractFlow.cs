@@ -314,8 +314,8 @@ public sealed partial class Binding
 
     // The Origins of a member's signature that stand there for the member's own Type parameters alone: in a Type that a call gives for one of them, or in the
     // parameter where no call has chosen (TyCtxt.Stated), not in its Self or its Contract's arguments, nor in one that the member's Constraints make one with
-    // a Type that has another Origin (Identities), directly or through a further one: what stands there, the parameter has. The signature may name `static`
-    // itself. None where an identity has no image: any may be tied. `view`: the one that the signature is read in.
+    // a Type that states another Origin (Identities, StatedOrigins), directly or through a further one: what stands there, the parameter has. The signature may
+    // name `static` itself. None where an identity has no image: any may be tied. `view`: the one that the signature is read in.
     internal HashSet<BoundOrigin> Quantified(Subst? member, RetentionView view)
     {
         var own = new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance);
@@ -324,13 +324,13 @@ public sealed partial class Binding
             own.UnionWith(this.PlaceOrigins(member!.Types[i]));
         }
 
-        own.ExceptWith([BoundOrigin.Static, .. this.PlaceOrigins(member?.Self), .. this.PlaceOrigins(member?.Declaring)]);
+        own.ExceptWith([BoundOrigin.Static, .. this.StatedOrigins(member?.Self), .. this.StatedOrigins(member?.Declaring)]);
         if (own.Count == 0 || this.Identities(this.ConstraintScope(member!.Target.Declaration), member) is not { } identities)
         {
             return [];
         }
 
-        var sides = identities.ConvertAll(x => new[] { x.Left, x.Right, this.InView(x.Left, view), this.InView(x.Right, view) }.SelectMany(this.PlaceOrigins).ToList());
+        var sides = identities.ConvertAll(x => new[] { x.Left, x.Right, this.InView(x.Left, view), this.InView(x.Right, view) }.SelectMany(this.StatedOrigins).ToList());
         for (var count = -1; count != own.Count;)
         {
             count = own.Count;
@@ -348,9 +348,10 @@ public sealed partial class Binding
     }
 
     // The parts `counts` that a requirement's signature or Constraints, a Contract reference among them, name and that a premise of the view gives a form which
-    // may relate Origins (SPEC 8.2.3): it, or the signature of a callable in it (WithSignatures), has a place, `static` or an abstract part among them. There or
-    // at any other Origin, for a call's instance has numbers, which no premise names, and the call may choose what a premise does. What the family states is no
-    // premise (OneAtEach). Null where a Constraint has no image, or a callable may stand past the walk's bound: whose parts no one knows.
+    // may relate Origins: one that states an Origin, `static` too, or has an abstract part, wherever it stands: two identical Types have identical parts (SPEC
+    // 8.2.3), also where no value of them holds a Loan (behind a raw layer, in a callable's signature). A premise that names the part at another Origin counts,
+    // for a call's instance has numbers, which no premise names, and the call may choose what a premise does. What the family states is no premise (OneAtEach).
+    // Null where a Constraint has no image.
     // The premises' identities are read beside the view's forms for the numbers alone; they form nothing here. A Callable Constraint (`F is Callable<..>`) is
     // not read: a body that proves it is handed that fact as a callable of its own (HandedSignatures), whose signature names those Types. Today the depth
     // limit stands before a body that is handed F itself: the unit that ends it runs `md1 me1 me3 ke2` (the programs of G3499's reader) and a helper with
@@ -365,8 +366,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var past = false;
-        var given = new HashSet<BoundType>(ReferenceEqualityComparer.Instance); // Erased: what a premise as written makes one with a Type that may relate Origins.
+        var given = new HashSet<BoundType>(ReferenceEqualityComparer.Instance); // Erased: the parts of what a premise as written makes one with a Type that may relate Origins.
         for (var scope = view.Premises; scope is not null; scope = scope.Parent)
         {
             foreach (var (left, right) in this.Identities(scope, null)!)
@@ -376,31 +376,19 @@ public sealed partial class Binding
             }
         }
 
-        var parts = this.PartsAtPlaces(Signed([signature, .. identities.SelectMany(static x => new[] { x.Left, x.Right }), .. references!]));
-        parts.RemoveWhere(x => !counts(x) || !(given.Contains(this.types.Erase(x)) || (this.GivenForm(x, view) is { } form && Relates(form) && !this.OneAtEach(x, view))));
-        return past ? null : [.. parts];
+        var parts = this.TiedParts([signature, .. identities.SelectMany(static x => new[] { x.Left, x.Right }), .. references!]);
+        parts.RemoveWhere(x => !x.IsAbstractType || !counts(x) || !(given.Contains(this.types.Erase(x)) || (this.GivenForm(x, view) is { } form && Relates(form) && !this.OneAtEach(x, view))));
+        return [.. parts];
 
         void Give(BoundType one, BoundType other)
         {
             if (Relates(this.InView(other, view)))
             {
-                given.UnionWith(this.PartsAtPlaces(Signed([one])).Select(this.types.Erase));
+                given.UnionWith(this.TiedParts([one]).Select(this.types.Erase));
             }
         }
 
-        bool Relates(BoundType form) => Signed([form]).Exists(this.HasPosition);
-
-        List<BoundType> Signed(BoundType[] types)
-        {
-            var signed = new List<BoundType>();
-            foreach (var type in types)
-            {
-                signed.AddRange(this.WithSignatures(type, out var beyond));
-                past |= beyond;
-            }
-
-            return signed;
-        }
+        static bool Relates(BoundType form) => form.HasAbstractPart || form.CarriesAnyOrigin;
     }
 
     // An Origin that a callee declares, as a call's Subst gives it.
@@ -410,6 +398,39 @@ public sealed partial class Binding
 
     // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
     private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
+
+    // The parts with an abstract part by which an identity may tie `types` to others, themselves among them, each once: identity goes by all of a Type's parts
+    // (SPEC 8.2.3; PartsOf), not by its places alone (PlaceOrigins). None inside an abstract Type, which a Constraint names whole: a form of `T` is none of
+    // `T.Item`, which has its own.
+    private HashSet<BoundType> TiedParts(ReadOnlySpan<BoundType> types)
+    {
+        var tied = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
+        foreach (var type in types)
+        {
+            Walk(type);
+        }
+
+        return tied;
+
+        void Walk(BoundType type)
+        {
+            if (!type.HasAbstractPart || !tied.Add(type) || type.IsAbstractType)
+            {
+                return;
+            }
+
+            var parts = this.PartsOf(type);
+            for (var i = 0; i < parts.Types.Count; i++)
+            {
+                Walk(parts.Types[i]);
+            }
+        }
+    }
+
+    // What of a Type an identity ties (SPEC 8.2.3): the Origins that it names, but for those that a callable's signature in it quantifies, which are its own, and
+    // those that stand in it unwritten, the owned atom of an abstract part and the outer Origin `o` of a pair's own layer.
+    private List<BoundOrigin> StatedOrigins(BoundType? type)
+        => type is null ? [] : [.. this.NamedOrigins(type).ToArray().Where(static x => !x.IsPerCall), .. this.TiedParts([type]).Select(x => this.OwnedOrigin(x) ?? this.OuterOrigin(x)).OfType<BoundOrigin>()];
 
     // The two sides of each identity that a Constraint scope states or is supplied (SPEC 8.2.3), the one reading of them for what a callable that no one sees may
     // use: a requirement's own, in the terms of `instance` (its signature names them too), and with none a premise's, as written. Null where a side has no
@@ -581,9 +602,9 @@ public sealed partial class Binding
 
         flow.Unread = known.Count == 0 && !unseen.Exists(x => x.Places.Chosen.Count > 0) ? null : ([.. known], [.. unseen], view);
 
-        // SPEC 15.6.4: whether a premise gives a part that names one of the Origins `held` and that the requirement names a form with a place: the caller's, where
-        // the callee itself names such a part too, for the caller sees what that holds; or that of the body which has the callable in its hands
-        // (HandedCallable.Formed), of which the caller knows what the family states.
+        // SPEC 15.6.4: whether a premise gives a part that names one of the Origins `held` and that the requirement names a form which may relate Origins
+        // (PartsGivenForm): the caller's, where the callee itself names such a part too, for the caller sees what that holds; or that of the body which has the
+        // callable in its hands (HandedCallable.Formed), of which the caller knows what the family states.
         bool Formed(BoundType? own, Subst member, HashSet<BoundOrigin> held)
         {
             var requirement = this.types.AsDeclared(member.Target, member.Self!, member.Declaring);
@@ -596,7 +617,7 @@ public sealed partial class Binding
         // SPEC 15.6.4, 8.5.4: the Origins that the unresolved projection which a requirement's Self is shows (ShownOrigins) and for each choice of which the
         // requirement holds. From that projection inward to the one whose argument the Origin is, the family's own declaration states the Contract reference,
         // which names it nowhere, so every implementation proves the reference for every choice; neither the subject nor the reference of that one names it. Not
-        // where a premise gives a part of the requirement's signature a form with a place (Formed): what that part holds at this choice may stand there.
+        // where a premise gives a part that the requirement names a form which may relate Origins (Formed): what is one Type at this choice alone may stand there.
         HashSet<BoundOrigin> HeldForEach(Subst member)
         {
             var (held, named) = (new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance), new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance));
@@ -718,25 +739,18 @@ public sealed partial class Binding
     }
 
     // Every Origin of a Type and of the signatures of its Function parts.
-    private List<BoundOrigin> CallableOrigins(BoundType type) => [.. this.WithSignatures(type, out _).SelectMany(this.PlaceOrigins)];
-
-    // A Type, and the inputs and the result of each Function Type in it at any depth (TyCtxt.HandedCallables). A callable has no place for what its signature
-    // names (PlacesOf: SPEC 15.6.4, a value of it carries none of those Loans), but a call of it takes and leaves Loans there. `past`: whether that walk ended
-    // at its bound, so that a callable may be missing.
-    private List<BoundType> WithSignatures(BoundType type, out bool past)
+    private List<BoundOrigin> CallableOrigins(BoundType type)
     {
-        var types = new List<BoundType> { type };
-        var callables = this.types.HandedCallables(type, out var beyond);
-        foreach (var callable in callables)
+        var origins = this.PlaceOrigins(type);
+        foreach (var callable in this.types.HandedCallables(type, out _))
         {
             if (callable.Kind == BoundTypeKind.Function)
             {
-                types.AddRange([.. TyCtxt.Inputs(callable), callable.Components[1]]);
+                origins.AddRange([.. TyCtxt.Inputs(callable).SelectMany(this.PlaceOrigins), .. this.PlaceOrigins(callable.Components[1])]);
             }
         }
 
-        past = !beyond.IsEmpty;
-        return types;
+        return origins;
     }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the

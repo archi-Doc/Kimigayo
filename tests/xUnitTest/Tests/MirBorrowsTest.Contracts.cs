@@ -1013,10 +1013,14 @@ public sealed partial class MirBorrowsTest
     [InlineData("Option<(E) -> E>", "Nk", true)]
     [InlineData("(i32) -> ((E) -> E)", "Nk", true)]
     [InlineData("ref/((E) -> E) during static", "Nk", true)]
+    [InlineData("raw/E", "Nk", true)] // No value of it holds a Loan of E, yet it is one Type with another `raw/` where E is one with the other's target.
+    [InlineData("(raw/E, i32)", "Nk", true)]
     [InlineData("(i32) -> i32", "Nk", false)]
+    [InlineData("raw/i32", "Nk", false)]
     [InlineData("(ref/i32) -> i32", "Nk", true)] // Coarse, as before the rule: a signature's own per-call Origin is a place too, though it is no Origin of the call.
     [InlineData("(E) -> E", "Nkh<E>", false)]
     [InlineData("((E) -> E, i32)", "Nkh<E>", false)]
+    [InlineData("raw/E", "Nkh<E>", false)]
     public void ACallableThatAPremiseNamesRelatesWhatItsSignatureNames(string form, string family, bool tied)
     {
         foreach (var body in new[] { "g.link(y@move)", "hm(g@uniq, w@ref, y@move)" })
@@ -1043,6 +1047,68 @@ public sealed partial class MirBorrowsTest
                         {{body}}
                     m.wipe()
                     m.show()
+                public func main() => ()
+
+                """));
+        }
+    }
+
+    // SPEC 15.6.4, 8.2.3 (PLAN G3499): a premise gives a part of a requirement a form whichever Type it names the part by: another subject that is one with the
+    // guard's family, a chain through a third Type, a Type constructed over the part, the subject of a projection that the requirement names. The form may relate
+    // Origins by any of its parts: here none holds a Loan, for each is behind a raw layer.
+    [Theory]
+    [InlineData("N2 is Lk<T>\n    N2 is M\n    M.G(q) is Nkh<T>", "raw/T", ", N2", "N2")]
+    [InlineData("N2 is Dkh<T>\n    M.G(q) is Nkf<N2.(Dk).Fd>", "raw/T", ", N2")]
+    [InlineData("N2 is Wr<M.G(q)>.(Ev).Jt\n    N2 is raw/T", "raw/T", ", N2")]
+    [InlineData("M.G(q) is Nkf<Ze<T>>", "raw/T", "", "M", "<X, F>", "X is Self.In\n        F is Self.Fn.(Ev).Jt\n        F is raw/X", " is Ev")]
+    [InlineData("M.G(q) is Nkf<raw/(Ot<T>.Nn)>", "raw/(Ot<T>.Nn)", "", "M", "<X, F>", "X is Self.In\n        F is Self.Fn\n        F is raw/(Ot<X>.Nn)")]
+    [InlineData("M.G(q) is Nkh<T>", "raw/T", "", "M", "<s/X, F>", "Self.In is s/X\n        F is Self.Fn\n        F is raw/(s/X)")]
+    public void APartHasTheFormThatAPremiseGivesItByAnyName(string premises, string form, string more = "", string locked = "M", string own = "<X, F>", string ties = "X is Self.In\n        F is Self.Fn\n        F is raw/X", string bound = "")
+    {
+        foreach (var last in new[] { "m.wipe()\n    m.show()", "()" })
+        {
+            Assert.Equal(last == "()" ? string.Empty : "ComparisonLoanConflict_Kd m; ComparisonLoanConflict_Kd m", Records($$"""
+                contract Ev
+                    associate Jt
+                struct Ze<A>
+                    Self is Ev
+                    associate Ev.Jt is raw/A
+                    public init() => ()
+                struct Ot<A>
+                    public struct Nn
+                        public init() => ()
+                contract Nk
+                    associate In
+                    associate Fn{{bound}}
+                    func link{{own}}(self: uniq/Self) -> ()
+                        {{ties}}
+                contract Nki<E>: Nk
+                    Self.(Nk).In is E
+                contract Nkf<E>: Nk
+                    Self.(Nk).Fn is E
+                contract Nkh<E>: Nk
+                    Self.(Nk).Fn is raw/E
+                contract Dk
+                    associate Fd
+                contract Dkh<E>: Dk
+                    Self.(Dk).Fd is raw/E
+                struct Wr<N>
+                    N is Nk
+                    Self is Ev
+                    associate Ev.Jt is N.(Nk).Fn
+                    public init() => ()
+                contract Lk<E>
+                    associate G(a) is Nki<E> for uniq/Self during a
+                    func lock(self: uniq/Self during a) -> Self.G(a)
+                    func wipe(self: uniq/Self) -> ()
+                    func show(self: ref/Self) -> ()
+                func run<M, T{{more}}>(m: uniq/{{locked}} during q, w: Option<T>) -> ()
+                    M is Lk<T>
+                    {{premises}}
+                    do
+                        var g = m.lock()
+                        g.link<T, {{form}}>()
+                    {{last}}
                 public func main() => ()
 
                 """));
@@ -1089,6 +1155,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("func sub<X>(self: ref/Self, z: uniq/X) -> ()\n        X is Self.H", "T", "g.sub(r@uniq)", true)]
     [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        X is Y\n        Y is Self.H", "T", "r = g.sub<T, T>()", true)]
     [InlineData("func sub<X>(self: ref/Self) -> X.(Tk).K\n        X is Tk\n        X.(Tk).K is Self.H", "T", "r = g.sub<T>()", true)]
+    [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is raw/X", "raw/T", "r = g.sub<T, raw/T>()", true)]
+    [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is (raw/X, i32)", "(raw/T, i32)", "r = g.sub<T, (raw/T, i32)>()", true)]
+    [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is (X) -> i32", "(T) -> i32", "r = g.sub<T, (T) -> i32>()", true)]
     [InlineData("func sub<X>(self: ref/Self, z: X) -> X\n        X is Copy", "T", "r = g.sub<T>(y)", false)]
     [InlineData("func sub<X, Y>(self: ref/Self, z: Y) -> X\n        X is Y", "T", "r = g.sub<T, T>(y)", false)]
     public void AnIdentityOfARequirementTiesItsOwnParameterToAnotherType(string requirement, string item, string body, bool tied)
@@ -1123,6 +1192,36 @@ public sealed partial class MirBorrowsTest
                 """));
         }
     }
+
+    // The same of an argument of the Contract that declares the requirement, which a premise gives at the choice, whether a value of it holds a Loan or not.
+    [Theory]
+    [InlineData("E is X", "T", true)]
+    [InlineData("E is raw/X", "raw/T", true)]
+    [InlineData("E is (raw/X, i32)", "(raw/T, i32)", true)]
+    [InlineData("E is (X) -> i32", "(T) -> i32", true)]
+    [InlineData("X is Copy", "raw/T", false)]
+    public void AnIdentityOfARequirementTiesItsOwnParameterToItsContractsArgument(string tie, string argument, bool tied)
+        => Assert.Equal(tied ? "ComparisonLoanConflict_Kd h@follow = []" : string.Empty, Records($$"""
+            contract Gq<E>
+                func sub<X>(self: ref/Self, z: X) -> X
+                    {{tie}}
+            contract Gc
+                associate G(a)
+                func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
+            func see<X>(x: X) -> () => ()
+            func run<M, T>(m: ref/M, h: uniq/Array<i32> during q, y: T) -> ()
+                M is Gc
+                T is Copy
+                M.G(q) is Gq<{{argument}}>
+                var r = y
+                do
+                    let g = m.lock(h@follow[0]@ref)
+                    r = g.sub<T>(y)
+                h@follow = []
+                see(r)
+            public func main() => ()
+
+            """));
 
     // SPEC 15.6.4, 15.6, 8.2.3 (PLAN G3437): what a callable leaves at a part at some choice of it, it leaves at each place of the Type that a premise makes the
     // part, whoever supplies the identity, whichever Type is the other side, however deep the Origin stands in it, whether the value is a result, an input's or a

@@ -1991,7 +1991,7 @@ public sealed partial class Binding
     // what it keeps (TyCtxt.RecordOf), ReceiverLift, the reads by which that record's input 0 lies above the entry's parameter 0
     // (RecordOf's lift: 1 or 0), Row, which reading RecordOf took (HandedRow), and Relates, whether its implementation may relate the fixed
     // Origins of its inputs (ErasedCallee.Relates), both decided for every entry it reads, also one with no record. Formed: of a requirement
-    // that a scope hands its body, the parts of its Self that it names and that scope's own premises give a form with a place, for its body knows no other
+    // that a scope hands its body, the parts of its Self that it names and that scope's own premises give a form which may relate Origins, for its body knows no other
     // (PartsGivenForm), as a tuple; null for none. Function: the Member
     // where it names a function; a Property's accessor has no declaration that a direct call's contract reads, so its Member is its erased
     // signature's substitution alone (ErasedCallee.Types).

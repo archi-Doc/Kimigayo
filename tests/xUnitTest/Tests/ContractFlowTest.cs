@@ -46,7 +46,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "struct Late<V, W>\n    V is Mark<W>\n    public var v: V\n    public var w: Option<W>\n    public init(v: V, w: W)\n        self.v = v@move\n        self.w = .Some(w@move)\n";
 
     private const string Chained =
-        "contract Ev\n    associate It is Ev\n    associate Nu(b) is Ev\ncontract Gc\n    associate G(a) is Ev\n    associate H(a) is Ev\n" +
+        "contract Ev\n    associate It\n    associate Nu(b)\ncontract Gc\n    associate G(a) is Ev\n    associate H(a) is Ev\n" +
         "func f<M, T>(g: M.G(a), k: M.G(p), h: M.H(p), t: T, it: T.It, na: T.Nu(a), nb: T.Nu(b), nc: T.Nu(c), nq: T.Nu(q), " +
         "z: (ref/i32 during a, ref/i32 during b, ref/i32 during c, ref/i32 during p, ref/i32 during q))\n    M is Gc\n    T is Ev\n    ()\n";
 
