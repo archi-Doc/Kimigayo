@@ -33,6 +33,11 @@ public class FrontEndSyntaxTest
     [InlineData("contract C\n    property value: i32 has get, virtual set", "virtual")]
     [InlineData("contract C\n    property value: i32\n        abstract get(self: ref/Self) -> i32", "abstract")]
     [InlineData("#if true\nabstract struct S", "abstract")]
+    [InlineData("unsafe struct S\n    let value: i32", "unsafe")]
+    [InlineData("unsafe open struct S\n    let value: i32", "unsafe")]
+    [InlineData("open unsafe struct S\n    let value: i32", "unsafe")]
+    [InlineData("struct S\n    unsafe init() => ()", "unsafe")]
+    [InlineData("struct S\n    public unsafe let value: i32", "unsafe")]
     public void UnsupportedOrMisplacedModifiersReportOneCauseAndRecover(string source, string modifier)
     {
         var tree = Parse(source + "\nstruct Following\n");
@@ -55,7 +60,17 @@ public class FrontEndSyntaxTest
     [InlineData("abstract /* comment */\nstruct Next")]
     [InlineData("abstract\r\nfunc next() => ()")]
     [InlineData("let abstract = func() => ()\nabstract()")]
-    public void UnavailableModifierSpellingsRemainOrdinaryNames(string source)
+    [InlineData("struct open\n    let open: i32\n    func open(self: ref/Self) -> i32 => self.open")]
+    [InlineData("func open(open: i32) -> i32 => open\nopen(open: 1)")]
+    [InlineData("var open: i32 = 1\nopen = 2\nopen += file.open(open)")]
+    [InlineData("open\nstruct Next")]
+    [InlineData("func f()\n    open\n    let next: i32 = 2")]
+    [InlineData("enum E\n    open\n    closed")]
+    [InlineData("enum E\n    open(i32)\n    closed")]
+    [InlineData("label open: loop\n    exit to open")]
+    [InlineData("alias open => Files\nopen.read()")]
+    [InlineData("open struct open")]
+    public void ModifierSpellingsRemainOrdinaryNames(string source)
         => AssertValid(Parse(source));
 
     [Theory]

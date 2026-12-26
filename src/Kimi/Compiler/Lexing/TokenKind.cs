@@ -41,12 +41,11 @@ public enum TokenKind : byte
     Var,
     Func,
 
-    // Access and inheritance (reserved)
+    // Access (reserved)
     Public,
     Protected,
     Private,
     Internal,
-    Open,
 
     // Reserved words of expressions and statements
     If, // if
