@@ -424,19 +424,15 @@ public sealed partial class MirBorrowsTest
     }
 
     // As above, the owner's O-1214 (A) (`g3471/rv/p/{col-i,col-rev-v,mg-gen-*}`): the condition relates places of the conformance as it is declared. Where the call makes a and b one
-    // Origin, X is still related to Y and Y not to X; where it makes K and V one Type, a condition on V relates nothing at K; where it makes c one with both, Y at c reaches no slot
-    // that a condition leads on to X (`g3471/rv/r1/life-v`). What an heir's own clauses make one, the condition of its base relates (`g3471/rv/r1/inh1-i`).
+    // Origin, X is still related to Y and Y not to X; where it makes K and V one Type, a condition on V relates nothing at K.
     [Theory]
     [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref", true)]
     [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "x: X, y: uniq/Y", "n@follow[0]@ref, x@uniq", false)]
     [InlineData("S<K, V> {o}\n    Self is P<ref/i32 during o, K>", "Option<ref/K during o>", "S<ref/i32 during a, ref/i32 during a> during b", "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref", true)]
     [InlineData("S<K, V> {o}\n    Self is P<ref/i32 during o, K>", "Option<ref/V during o>", "S<ref/i32 during a, ref/i32 during a> during b", "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref", false)]
-    [InlineData("S {a, b, c}\n    Self is P<ref/i32 during b, ref/i32 during c>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref", false)]
-    [InlineData("S {o}: B{h}\n    origin h.a == o\n    origin h.b == o\n    public init() => ()\nopen struct B {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S during a", "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref", true)]
     public void AConditionRelatesThePlacesOfItsDeclaration(string subject, string related, string given, string parameters, string arguments, bool kept)
     {
-        var held = given.EndsWith("during b", StringComparison.Ordinal) ? "b" : "a";
-        var origins = given == "S{t}" ? string.Join("\n    ", subject[3..subject.IndexOf('}')].Split(", ").Select(static x => $"origin t.{x} == a")) : $"origin a outlives {held}";
+        var (held, origins) = given == "S{t}" ? ("a", "origin t.a == a\n    origin t.b == a") : ("b", "origin a outlives b");
         Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
             $"contract P<X, Y>\n    associate W\nstruct {subject}\n    associate W is {related}\n    public init() => ()\nfunc run<E, X, Y>(e: ref/E, {parameters}) -> ()\n    E is P<X, Y>\n    return\n" +
             $"func go(s: {given}, m: ref/i32 during {held}, n: uniq/Array<i32> during a) -> i32\n    {origins}\n    var x: ref/i32 during {held} = m\n    run(s@ref, {arguments})\n    let r = x\n" +

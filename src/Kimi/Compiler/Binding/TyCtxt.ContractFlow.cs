@@ -34,9 +34,9 @@ internal sealed partial class TyCtxt
     private readonly List<FlowPair> contractPairs = new(); // Meet's scratch.
 
     // Stage 1's graphs (Premises), with the lifetime of the retentions beside it (ResetRetentions), and each Subst's numbered one (null: past
-    // FlowBound) with the Origin that the Subst has behind each number.
+    // FlowBound).
     private readonly Dictionary<RetentionKey, ContractFlow> contracts = new();
-    private readonly Dictionary<Subst, (Subst? Numbered, List<BoundOrigin?>? Behind)> numberedInstances = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Subst, Subst?> numberedInstances = new(ReferenceEqualityComparer.Instance);
 
     // Per declared Type's scope, and per conformance path's, the callables that its Constraints state, in the Type's own terms (null: one of them does not substitute).
     private readonly Dictionary<BindingScope, Binding.HandedCallable[]?> statedCallables = new(ReferenceEqualityComparer.Instance);
@@ -240,13 +240,18 @@ internal sealed partial class TyCtxt
             return behind.Subst is { } subst ? binding.InstanceOrigin(origin, subst) : origin;
         }
 
-        if (behind.Subst is null && this.Positions(behind.Closure) is var places && number < places.Length)
+        for (var i = 0; i < (behind.Subst is { } count ? count.Types.Length + 2 : 1); i++)
         {
-            return places[number].Origin;
+            var places = this.Positions(behind.Subst is { } given ? this.NumberedValue(given, i) : behind.Closure);
+            if (number < places.Length)
+            {
+                return places[number].Origin;
+            }
+
+            number -= places.Length;
         }
 
-        return this.NumberedInstance(behind.Subst, out var given) && number < given.Behind?.Count ? given.Behind[number]
-            : throw new InvalidOperationException($"No value of the call has the position {origin.Slot} (InternalInvariant).");
+        throw new InvalidOperationException($"No value of the call has the position {origin.Slot} (InternalInvariant).");
     }
 
     /// <summary>Gets what stands in a part of a callable's signature for an Origin that each call of it chooses (<see cref="BoundOrigin.IsChoice"/>).</summary>
@@ -402,12 +407,11 @@ internal sealed partial class TyCtxt
     // other callee, a virtual and an open key's among them, is read as its declaration.
     private ContractFlow Contract(BindingSymbol callee, Subst? subst, BoundType? held, BindingScope premises, ReadOnlySpan<PairCase> cases)
     {
-        if (!this.NumberedInstance(subst, out var numbered))
+        if (!this.NumberedInstance(subst, out var types))
         {
             return ContractFlow.PastNodes;
         }
 
-        var types = numbered.Numbered;
         var key = this.ContractKey(callee, held, types, new(this.InstanceScope(types, callee.Declaration, premises), types is null ? [] : this.CasesOf(types, cases)));
         if (!this.contracts.TryGetValue(key, out var flow))
         {
@@ -607,46 +611,37 @@ internal sealed partial class TyCtxt
     }
 
     // A Subst whose values are numbered one after another, its Types, its Self and its declaring Type, without its Origins: those stay the
-    // callee's own. Two values that a premise relates are related by it, not by a number, and so are two places of a Type argument or of Self, which are
-    // numbered apart also where the call has one Origin for both (Binding.Apart; 15.6.4; PLAN G3471). The Type instance that holds a nested definition stays,
+    // callee's own. Two values that a premise relates are related by it, not by a number. The Type instance that holds a nested definition stays,
     // as a Closure's does (NumberContext): it is of the frames around the definition, whose regions relate its Origins. False past FlowBound.
-    private bool NumberedInstance(Subst? subst, out (Subst? Numbered, List<BoundOrigin?>? Behind) result)
+    private bool NumberedInstance(Subst? subst, out Subst? result)
     {
-        result = default;
+        result = null;
         if (subst is null || this.numberedInstances.TryGetValue(subst, out result))
         {
-            return subst is null || result.Numbered is not null;
+            return subst is null || result is not null;
         }
 
-        List<BoundOrigin?> behind = [];
-        var types = new BoundType[subst.Types.Length];
-        for (var i = 0; i < types.Length; i++)
+        var (values, next) = (new BoundType?[subst.Types.Length + 2], 0);
+        for (var i = 0; i < values.Length; i++)
         {
-            types[i] = Apart(subst.Types[i])!;
+            var (type, first) = (this.NumberedValue(subst, i), next);
+            next += this.Positions(type).Length;
+            values[i] = type is null ? null : this.Numbered(type, first);
         }
 
-        var (self, declaring) = (Apart(subst.Self), subst.Declaring);
-        if (declaring is not null && this.EnclosingDeclaration(subst.Target) is null)
-        {
-            var first = behind.Count;
-            foreach (var place in this.Positions(declaring))
-            {
-                behind.Add(place.Origin);
-            }
-
-            declaring = this.Numbered(declaring, first);
-        }
-
-        result = (behind.Count > FlowBound ? null : this.Intern(subst.Target, self, declaring, types, subst.Lengths, [], []), behind);
+        var declaring = this.EnclosingDeclaration(subst.Target) is null ? values[^1] : subst.Declaring;
+        result = next > FlowBound ? null : this.Intern(subst.Target, values[^2], declaring, values.AsSpan(0, values.Length - 2), subst.Lengths, [], []);
         this.numberedInstances.Add(subst, result);
-        return result.Numbered is not null;
-
-        BoundType? Apart(BoundType? type)
-        {
-            var first = behind.Count;
-            return type is null ? null : this.Numbered(binding.Apart(type, subst.Target.Declaration, behind), first);
-        }
+        return result is not null;
     }
+
+    // The values of a Subst that its numbers count, one after another: its Types, its Self and the declaring Type that no frame holds.
+    private BoundType? NumberedValue(Subst subst, int index) => (index - subst.Types.Length) switch
+    {
+        < 0 => subst.Types[index],
+        0 => subst.Self,
+        _ => this.EnclosingDeclaration(subst.Target) is null ? subst.Declaring : null,
+    };
 
     // The Type part by part, `at` the number of each of its positions: the numbers of a component's are those of the positions that they stand for
     // (ComponentPositions), so two places that are one position have one number. A part that stands at the same numbers again is made once. A
