@@ -57,6 +57,11 @@ public sealed partial class Binding
         => node is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto } syntax && syntax.Operands.Length is 2 or 3 &&
             syntax.Operands[0] is IsKoto && syntax.Operands[1] is SyntaxFormKoto premises ? premises : null;
 
+    // SPEC 8.2.3, 8.3.2: whether the head of `type` is a declaration, which alone states conformances. SPEC 22.1: the standard collections declare theirs
+    // in Kimigayo behind their compiler-managed kinds.
+    private static bool HasDeclaredHead(BoundType type)
+        => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice;
+
     // SPEC 23.1.2: an Error over an Invalid conformance (a duplicate or colliding clause, a disagreement) rests on the record that made it
     // so, at its first failed path's use, or at that path's clause where the use inherits it.
     private ConstraintProof ErrorFrom(BoundConformance conformance)
@@ -175,8 +180,7 @@ public sealed partial class Binding
     {
         evidence = null;
 
-        // SPEC 22.1: the standard collections declare their conformances in Kimigayo behind their compiler-managed kinds.
-        if (!this.contractHeadersReady || type.Kind is not (BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice) || type.Symbol is null)
+        if (!this.contractHeadersReady || !HasDeclaredHead(type) || type.Symbol is null)
         {
             return ConstraintProof.Unknown;
         }

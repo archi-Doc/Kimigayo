@@ -362,7 +362,7 @@ public class ComparisonCompositionTest
     [InlineData("func f(u: uniq/i64)\n    let j = [u: u@follow@copy]", "ComparisonLoanConflict_Kd 2:17")]
     [InlineData("func f(a: (uniq/bool during p, i32), b: (uniq/bool during p, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:79")]
     [InlineData("func f(a: (bool, i32), b: (bool, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:51")]
-    [InlineData("func f(o: objuniq/i64)\n    let j = [o: 1]", "UnprovenConstraint_Kd 2:13")]
+    [InlineData("func f(o: objuniq/i64)\n    let j = [o: 1]", "UnsatisfiedConstraint_Kd 2:13")]
     [InlineData("struct S {a}\n    public let r: ref/i64 during a\n    public init(r: ref/i64 during a) => self.r = r\nfunc f(r: ref/i64)\n    let j = [S.init(r): 1]", "UnsatisfiedConstraint_Kd 5:13")]
     public void ASafeReferenceLayerForwardsItsReferentsComparison(string source, string records)
     {
