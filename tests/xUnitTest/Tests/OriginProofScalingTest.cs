@@ -1845,7 +1845,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row keeps the atom whole (PLAN G2422), and at a call
     // whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
     // projection (OwnedOrigin's one atom per abstract Type, O-757 C1: the projection atoms interned at the program's binders), beside a
-    // constant of the callee's own (8, 16, 32); the well-formed parts the same at every size, as a projection is its atom alone and no
+    // constant of the callee's own (8, 16, 32); the declared chain is as long as the written one, since P's premise lists every projection of
+    // it (SPEC 8.3.2), written or not; the well-formed parts the same at every size, as a projection is its atom alone and no
     // level's parts are asked (O-757 C1; one per level before); and the rows the same at every size (a level's parts are rows already
     // formed). Each size is valid, by `origin y outlives b`: the whole analysis records nothing (CarriedMetrics; at size 8 this is
     // chain8-v, which C1's merge rejected at `return r` when `var r`'s row was split over P's owned atom, O-757 C1 round 2).
@@ -1856,7 +1857,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         {
             var inner = "P" + string.Concat(Enumerable.Repeat(".(C<ref/i32 during y>).N", n - 1));
             var chain = inner + ".(C<ref/i32 during y>).N";
-            var c = Carried(ContractChain.Expand("contract C[33]<A>\n    associate N is C<A>\nfunc see<Q>(x: ref/(Q.(C<ref/i32 during z>).N) during c, z: ref/i32) -> ()\n    Q is C[0]<ref/i32 during z>\n    return\n" +
+            var c = Carried(ContractChain.Expand($"contract C[{n + 1}]<A>\n    associate N is C<A>\nfunc see<Q>(x: ref/(Q.(C<ref/i32 during z>).N) during c, z: ref/i32) -> ()\n    Q is C[0]<ref/i32 during z>\n    return\n" +
                 $"func f<P>(t: ref/({chain}) during b, y: ref/i32) -> ref/({chain}) during b\n    P is C<ref/i32 during y>\n    origin y outlives b\n" +
                 $"    see<{inner}>(t, y)\n    var r: ref/({chain}) = t\n    return r\npublic func main() => ()\n"));
             var parts = CarriedMetrics(c).WellFormedParts;

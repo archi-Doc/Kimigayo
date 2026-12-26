@@ -99,10 +99,11 @@ public class NormalizedConstraintProofBindingTest
     // PLAN G2978 (SPEC 8.3.3): Trees' Contracts are finite chains, so the numbers above are history: 44, measured alike with this text on
     // the compiler before G2978 and after it.
     // PLAN G3285 (SPEC 8.3.2): an entry holds the whole supply of its view, nine Trees below `T is CopyTree`, not the links that a request
-    // asked for, and no entry of grounds is formed beside it: 44 -> 198.
+    // asked for, and no entry of grounds is formed beside it: 44 -> 198. A use whose premise that list holds asks nothing (SupplyUse), so
+    // its header's entry of 48 pairs is not formed: 198 -> 150 (traced by formation).
     [Fact]
     public void AViewsIndexIsFormedAtEachSerialUntilComplete()
-        => Assert.Equal(198, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
+        => Assert.Equal(150, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
 
     // R7-C2e2 e2-3a's coverage rows (`coverage-e23.md`): a published read's Completion (W8), W6 the meet of every source read, the
     // walk's Completion admitting its rows, every kept table for one publication. Each program's records, exact (equal under dev's
@@ -257,8 +258,10 @@ public class NormalizedConstraintProofBindingTest
     // G3390: `T is string`, an identity that no premise states, asks the identity judge whether the two are known to differ (the Contract
     // `T is C` may supply T an identity), so L2's overlap scope forms its view's T(G) entry, four pairs, once: 67 -> 71, 57 -> 61 (traced).
     [Theory]
-    [InlineData("T", "U", 44)] // PLAN G3285: no entry of grounds, 71 -> 39, 61 -> 34; a reading with a closed subject (`Q is C`) is filed, five pairs
-    [InlineData("U", "T", 39)]
+    // PLAN G3285: no entry of grounds, 71 -> 39, 61 -> 34; a reading with a closed subject (`Q is C`) is filed, five pairs: 44 and 39. The
+    // struct states one premise, met at its Contract (MetAtItsContract), so its validation forms no entry, one pair: 43 and 38 (traced).
+    [InlineData("T", "U", 43)]
+    [InlineData("U", "T", 38)]
     public void AValidatorsReadEntryGoesBackWhenTheReadEnds(string joined, string premised, int pairs)
     {
         var source = "struct Q\n    Self is C\n    public var v: i32\n    public init(v: i32) => self.v = v\n" +

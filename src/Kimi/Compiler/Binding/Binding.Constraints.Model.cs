@@ -353,6 +353,9 @@ internal sealed class ConstraintEnvironment
     // the mark also covers that signature's uses.
     internal bool Declares(BoundConstraint fact) => this.DirectFacts.Contains(fact) || (uint)this.FirstRow(fact) < (uint)this.Declared;
 
+    // Whether the declaration's whole list holds the premise `fact` with all that it supplies.
+    internal bool Lists(BoundConstraint fact) => this.Declared != 0 && !this.Cut && this.Declares(fact);
+
     // Whether the declaration states `fact`: it writes it, or a premise that it writes (a Contract's `Self is C` among them) supplies it in
     // one step.
     internal bool StatedHere(BoundConstraint fact)

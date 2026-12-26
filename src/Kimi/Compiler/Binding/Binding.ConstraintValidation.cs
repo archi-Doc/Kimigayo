@@ -268,11 +268,12 @@ public sealed partial class Binding
 
     // One scope's declared premises at the validation step, Validity's check for one declaration (R7-D2 R-a; SPEC 8.2.3, 8.3.4, 23.1.2):
     // the direction contradictions, the identity premise error in a site frame at the owner and the facts' proofs, then the enclosing
-    // scopes' premises in this view until one fails; the contradictions then fail their pairs' own premises. A scope without an environment
-    // is not judged. ValidateConstraintEnvironments' walk calls it in the pass's scope order. True when a judged state changed.
+    // scopes' premises in this view until one fails; the contradictions then fail their pairs' own premises. A scope without an environment,
+    // or whose premises met elsewhere (MetAtItsContract), is not judged. ValidateConstraintEnvironments' walk calls it in the pass's scope
+    // order. True when a judged state changed.
     private bool ValidateConstraintEnvironment(BindingScope scope, BindingMode mode)
     {
-        if (scope.Constraints is not { } environment)
+        if (scope.Constraints is not { } environment || this.MetAtItsContract(scope, environment))
         {
             return false;
         }
@@ -313,6 +314,36 @@ public sealed partial class Binding
         changed |= state != HirTables.State(scope.Owner); // a direction's record, or a limit that a judgment read
         this.validationStep = null;
         return changed;
+    }
+
+    // SPEC 8.2.3 ("reported once, at the declaration where the premises causing it first meet"): whether all that `scope` holds is what one
+    // Contract supplies of one abstract Type: it writes that one premise, no scope around it has any, and the Contract stands as declared,
+    // so no argument makes two of its Types one. Its premises met in the Contract, whose step judges them, and nothing first meets
+    // here. Not where the Contract or `scope`'s own declaration holds an error, on which what reads the premise rests.
+    private bool MetAtItsContract(BindingScope scope, ConstraintEnvironment environment)
+    {
+        if (environment.DirectFacts.Count != 1 || HirTables.State(scope.Owner) == BindingState.Invalid || (scope.Owner is ContractKoto && HirTables.Symbol(scope.Owner)!.Contract!.Ancestors.Count != 0))
+        {
+            return false;
+        }
+
+        for (var enclosing = scope.Parent; enclosing is not null; enclosing = enclosing.Parent)
+        {
+            if (enclosing.Constraints is { Facts.Count: > 0 })
+            {
+                return false;
+            }
+        }
+
+        var met = false;
+        foreach (var fact in environment.DirectFacts)
+        {
+            met = fact is { Kind: ConstraintKind.Contract, Subject.IsAbstractType: true, Contract: { } contract } &&
+                ReferenceEquals(contract, HirTables.Symbol(contract.Declaration)) && HirTables.State(contract.Declaration) != BindingState.Invalid &&
+                this.scopes.TryGetValue(contract.Declaration, out var source) && source.Constraints is { FailedPremise: null } && !this.identityRecorded.ContainsKey(source);
+        }
+
+        return met;
     }
 
     // The judgment of `facts`' premises in `scope`'s view, in its owner's frame (SPEC 8.2.3, 23.1.2; G2196): each Error premise is a report

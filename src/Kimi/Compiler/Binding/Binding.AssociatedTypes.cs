@@ -519,7 +519,8 @@ public sealed partial class Binding
 
     // SPEC 8.3.2: where `type is evidence` (ProjectionEvidence) is proved in `scope`, the Contract supplies its premises for `type`: only a
     // referenced receiver's proved Contract is expanded. A function's own expansion comes first (ConstraintEnvironment.Declares): what its header, demanded
-    // before that, would supply is noted and supplied behind it (SupplyHeld; SPEC 8.3.3 Limits; PLAN G2437).
+    // before that, would supply is noted and supplied behind it (SupplyHeld; SPEC 8.3.3 Limits; PLAN G2437). A premise that a declaration
+    // of the view lists supplies nothing more (ConstraintEnvironment.Lists).
     private void SupplyUse(BoundType type, BindingSymbol evidence, BindingScope scope, Koto use)
     {
         if (this.bindingConstraintTypes)
@@ -531,9 +532,20 @@ public sealed partial class Binding
         {
             this.heldSupplies.Add((type, evidence, scope, use));
         }
-        else if (this.InternConstraint(new(ConstraintKind.Contract, type, contract: evidence)) is var premise && this.ProveConstraint(premise, scope, use) == ConstraintProof.Proven)
+        else if (this.InternConstraint(new(ConstraintKind.Contract, type, contract: evidence)) is var premise && !Listed(premise) && this.ProveConstraint(premise, scope, use) == ConstraintProof.Proven)
         {
             this.AddContractPremises(evidence.Contract!, type, scope, premise);
+        }
+
+        bool Listed(BoundConstraint premise)
+        {
+            var at = scope;
+            while (at is not null && at.Constraints?.Lists(premise) != true)
+            {
+                at = at.Parent;
+            }
+
+            return at is not null;
         }
     }
 

@@ -433,25 +433,29 @@ public partial class TypeDagScalingTest
         var w120 = Work(120);
         Assert.True(w120 - w60 <= (2 * (w60 - w30)) + 400, $"{w30} {w60} {w120}");
 
-        static int Work(int n)
+        static int Work(int n) => ProjectionChainNodes(n, 10, string.Empty);
+    }
+
+    // SPEC 8.2.3 (PLAN G170; Binding.MetAtItsContract): the sum over every scope of the same chain, whose Contracts list n, n - 1, ... facts. A scope
+    // whose one premise is a Contract's meets nothing first and forms no classes of its own, so a chain that nothing uses costs what an
+    // empty program does, whatever its length, and uses add g's one table (AProjectionChainInALeftIsEvaluatedUnderOneLayer).
+    [Fact]
+    public void AChainThatNothingUsesFormsNoClasses()
+    {
+        var (w1, w30, w120) = (ProjectionChainNodes(1, 0, string.Empty), ProjectionChainNodes(30, 0, string.Empty), ProjectionChainNodes(120, 0, string.Empty));
+        Assert.True(w30 <= w1 + 20 && w120 == w30, $"{w1} {w30} {w120}");
+    }
+
+    // PLAN G170, G1496: two premises in each Contract of the chain meet there, so each scope forms the classes of its whole list. The lists are
+    // quadratic, n (n + 1) facts in all (each Contract lists the two of every Contract below it), and the nodes stay within a constant per listed
+    // fact. A linear bound needs lists that share their tails (PLAN).
+    [Fact]
+    public void AChainOfTwoPremisesFormsClassesWithinItsListedFacts()
+    {
+        foreach (var n in new[] { 15, 30, 60 })
         {
-            var source = new System.Text.StringBuilder("enum M\n    A\n    public func f(self) -> i32 => 1\n");
-            for (var i = 1; i <= n; i++)
-            {
-                source.Append($"contract C{i}\n").Append(i == n ? $"    associate X\n    Self.(C{i}).X is M\n" : $"    associate X is C{i + 1}\n");
-            }
-
-            var path = "T" + string.Concat(Enumerable.Range(1, n).Select(static i => $".(C{i}).X"));
-            source.Append("func g<T>() -> i32\n    T is C1\n");
-            for (var k = 0; k < 10; k++)
-            {
-                source.Append($"    let x{k} = {path}.A.f()\n");
-            }
-
-            source.Append("    return 0\n");
-            var c = CompilationTestHelper.Parse(source.ToString());
-            Assert.True(c.Bind().IsComplete);
-            return c.Binding.IdentityClassWork;
+            var (nodes, facts) = (ProjectionChainNodes(n, 0, "    associate Y is Copy\n") - ProjectionChainNodes(1, 0, string.Empty), n * (n + 1));
+            Assert.True(nodes <= (2 * facts) + 100, $"{n}: {nodes} nodes of {facts} facts");
         }
     }
 
@@ -1077,6 +1081,28 @@ public partial class TypeDagScalingTest
         var run = Task.Run(() => MirBuildTest.Compile(source), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
         return await run;
+    }
+
+    // The class nodes of a chain of n Contracts, each `associate X is` the next one, with `more` in each, and of g over it with `uses` uses.
+    private static int ProjectionChainNodes(int n, int uses, string more)
+    {
+        var source = new System.Text.StringBuilder("enum M\n    A\n    public func f(self) -> i32 => 1\n");
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append($"contract C{i}\n").Append(i == n ? $"    associate X\n    Self.(C{i}).X is M\n" : $"    associate X is C{i + 1}\n").Append(more);
+        }
+
+        var path = "T" + string.Concat(Enumerable.Range(1, n).Select(static i => $".(C{i}).X"));
+        source.Append("func g<T>() -> i32\n    T is C1\n");
+        for (var k = 0; k < uses; k++)
+        {
+            source.Append($"    let x{k} = {path}.A.f()\n");
+        }
+
+        source.Append("    return 0\n");
+        var c = CompilationTestHelper.Parse(source.ToString());
+        Assert.True(c.Bind().IsComplete);
+        return c.Binding.IdentityClassWork;
     }
 
     // A `let` DAG t_{k+1} = (t_k, t_k), t_0 = (p, p), and its use: a leaf through `keep`, a `let` copy and depth + 1 projections, or a
