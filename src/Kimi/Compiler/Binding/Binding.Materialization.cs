@@ -67,15 +67,15 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 step 3, 3.4.1: whether a part at `position` is or, for a join, holds among its sources other than Never at any depth an
-    // owner value (neither a Place nor a borrow value, OwnerResult; of a part that waits, a literal form, or what its own check at the
-    // position returns: CheckedAt; an omitted operand and a structural end, which have no node, are Unit: 14.9.1): such a join is one value; one of Places
+    // owner value (neither a Place nor a borrow value, OwnerResult; of a part that waits, a literal form, a callable, or what its own check at
+    // the position returns: CheckedAt; an omitted operand and a structural end, which have no node, are Unit: 14.9.1): such a join is one value; one of Places
     // and borrow values only is none.
     private bool HoldsOwnerValue(Koto part, BoundType position)
     {
         if (!DeliversResult(part) || !this.resultContexts.TryGetValue(part, out var context))
         {
             return HirTables.TypeOf(part) is { } type ? !this.IsBarePlace(part) && OwnerResult(type)
-                : IsAggregateArgument(part) || IsUnfittedLiteral(part) || this.KindOf(part) is var kind and (PartKind.Call or PartKind.Case) &&
+                : IsAggregateArgument(part) || IsUnfittedLiteral(part) || this.IsWaitingCallable(part) || this.KindOf(part) is var kind and (PartKind.Call or PartKind.Case) &&
                     this.CheckedAt(part, kind, position, this.ConstraintScope(part)).OwnsResult == true;
         }
 

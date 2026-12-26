@@ -330,6 +330,7 @@ public class ScalarTemporaryBorrowTest
     [InlineData("overload", OwnedPlaces + "    let r = one(if c => w else => u)\n", "")]
     [InlineData("kept-write", OwnedPlaces + "    let k = keep(if c => w else => u)\n    a.v = 3\n    let r = use(k)\n", "ComparisonLoanConflict_Kd: a.v = 3")]
     [InlineData("slot", OwnedPlaces + "    let r = any(if c => w else => b)\n", "NoApplicableOverload_Kd: let r = any(if c => w else => b)")]
+    [InlineData("slot-waiting", OwnedPlaces + "    let n: i64 = 1\n    let r = any(if c => same(1) else => n@ref)\n", "")]
     [InlineData("slot-given", OwnedPlaces + "    let r = any<Box>(if c => w else => b)\n", "")]
     [InlineData("owner", OwnedPlaces + "    let r = use(if c => w else => Box.init(3))\n", "NoApplicableOverload_Kd: let r = use(if c => w else => Box.init(3))")]
     [InlineData("owner-place", OwnedPlaces + "    let r = use(if c => b else => Box.init(3))\n", "TransferRequired_Kd: let r = use(if c => b else => Box.init(3))")]
