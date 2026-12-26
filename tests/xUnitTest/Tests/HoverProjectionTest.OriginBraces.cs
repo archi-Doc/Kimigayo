@@ -11,7 +11,7 @@ public sealed partial class HoverProjectionTest
     [Fact]
     public void OriginBracesAnswerAtEveryToken()
     {
-        const string text = "struct Buffer\n    let data: raw{own}/u8\nfunc f(x: ref{origin a}/i32, y: ref{a}/Slice<i32>{x: a, z: static}) -> ref{x}/i32 => x\n";
+        const string text = "struct Buffer\n    let data: raw{own}/u8\nstruct View {origin a, origin b}\n    let item: ref{a}/i32\ncontract Lending\n    associate Lent{origin step} is Copy\nstruct Lender\n    Self is Lending\n    associate Lending.Lent{_} is i32\nstruct Named\n    Self is Lending\n    associate Lending.Lent{origin s} is ref{s}/i32\nfunc f(x: ref{origin a}/i32, y: ref{a}/Slice<i32>{x: a, z: static}) -> ref{x}/i32 => x\n";
         var compilation = Create(text);
         Assert.False(compilation.Bind().IsComplete);
         var snapshot = HoverBuilder.Create(compilation);
@@ -23,5 +23,6 @@ public sealed partial class HoverProjectionTest
         }
 
         _ = At(snapshot, text.IndexOf("data", StringComparison.Ordinal));
+        Assert.Equal("struct View {origin a, origin b}", Assert.Single(At(snapshot, text.IndexOf("View", StringComparison.Ordinal)).Declarations).Header);
     }
 }

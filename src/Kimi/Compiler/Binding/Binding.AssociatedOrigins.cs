@@ -183,12 +183,23 @@ public sealed partial class Binding
             for (var i = 0; i < parameters.Length; i++)
             {
                 var syntax = entries[i].Value;
+                if (IsRecovery(syntax, out _))
+                {
+                    // The parser refused the entry (ValidateAssociatedParameters): the parameter keeps the family's count, and its Name where
+                    // it writes one, and the binder rests on the record.
+                    this.Record(node, BindingRequirement.InvalidOrigin, [this.Cause(syntax)]);
+                }
+
                 if (syntax is not IdentifierNameKoto { IdentifierName: not ("_" or "static") } name)
                 {
-                    // The parser's recovery parameter keeps the family's count (ValidateAssociatedParameters); its unnamed atom keeps the
-                    // family's Origin arguments complete, no name resolves to it, and the binder rests on the rejected parameter.
+                    // No name resolves to the unnamed atom of a refused entry or of a specification's unused parameter `_`.
                     parameters[i] = this.OriginAtom(node, OriginKind.Parameter, i);
-                    this.Record(node, BindingRequirement.InvalidOrigin, this.FailedInput(syntax) is { } input ? [input] : []);
+                    if (syntax is not ErrorKoto)
+                    {
+                        Complete(syntax, BoundType.Unit);
+                        HirTables.WriteMeaning(syntax, parameters[i]);
+                    }
+
                     continue;
                 }
 

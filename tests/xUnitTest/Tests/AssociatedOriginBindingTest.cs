@@ -6,7 +6,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public class AssociatedOriginBindingTest
+public partial class AssociatedOriginBindingTest
 {
     // A projection base S has one slot `s`; `Item` is `ref/i32 during s`. In the rows `#` spells the projection (`.` or `.(Src).`) and
     // `$` the qualifier of SO's projection (`.` or `.(Outer).`).

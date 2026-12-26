@@ -39,7 +39,8 @@ public sealed class OriginApplicationKoto : ExpressionKoto
     public override void WriteTo(ref IndentedStringBuilder builder)
     {
         this.Type.WriteTo(ref builder);
-        this.OriginEntries.WriteTo(ref builder, '(', ')');
+        var parentheses = this.OriginEntries.InParentheses;
+        this.OriginEntries.WriteTo(ref builder, parentheses ? '(' : '{', parentheses ? ')' : '}');
     }
 
     protected override void ForEachChildSlot(ref ChildSlots slots)

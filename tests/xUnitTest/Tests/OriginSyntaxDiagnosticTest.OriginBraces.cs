@@ -51,15 +51,57 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("i32{a}§/§U", "ExpectedSyntax_Kd", null)]
     [InlineData("s{§$§}/T", "ExpectedSyntax_Kd", "Expected Name")]
     public void MalformedBracesAreOneRecord(string type, string code, string? message)
-    {
-        var marked = "func f(x: " + type + ") => ()";
-        var start = marked.IndexOf('§', StringComparison.Ordinal);
-        var error = Assert.Single(Parse(marked.Replace("§", string.Empty, StringComparison.Ordinal)).Diagnostics.Finalize(rejected: true).Diagnostics);
-        Assert.Equal((code, new SourceSpan(start, marked.LastIndexOf('§') - start - 1)), (error.Code, error.Span!.Value));
-        Assert.StartsWith(message ?? string.Empty, error.Message, StringComparison.Ordinal);
-        Assert.Equal(DiagnosticCategory.Language, error.Category);
-        Assert.False(string.IsNullOrWhiteSpace(error.Label));
-    }
+        => OneRecord("func f(x: " + type + ") => ()", code, message);
+
+    // SPEC 15.3.2, F.8 OriginHeader: a struct's or enum's header holds `origin` declarations, or bare names until the old notation goes, all or
+    // none; any other entry is one record, whatever stands beside it. A callable takes no header, a Contract and a group read none.
+    [Theory]
+    [InlineData("struct S {§}§", "Expected Name")]
+    [InlineData("struct S {origin§}§", "Expected Name")]
+    [InlineData("struct S {origin §_§}", "Expected Name")]
+    [InlineData("struct S {origin §static§}", "Expected Name")]
+    [InlineData("struct S {origin §own§}", "Expected Name")]
+    [InlineData("struct S {origin a, §b§}", "Expected Origin slot Name")]
+    [InlineData("struct S {a, §origin b§}", "Expected Origin slot Name")]
+    [InlineData("struct S {§own§}", "Expected Origin slot Name")]
+    [InlineData("struct S {§own§, a}", "Expected Origin slot Name")]
+    [InlineData("struct S {§static§, a}", "Expected Origin slot Name")]
+    [InlineData("struct S {§_§}", "Expected Origin slot Name")]
+    [InlineData("struct S {§_§, _, a}", "Expected Origin slot Name")]
+    [InlineData("struct S {§a.b§}", "Expected Origin slot Name")]
+    [InlineData("struct S {§a and b§}", "Expected Origin slot Name")]
+    [InlineData("struct S {§x: origin a§}", "Expected Origin slot Name")]
+    [InlineData("struct S {§a: b§}", "Expected Origin slot Name")]
+    [InlineData("enum E {origin a, §b§}\n    None", "Expected Origin slot Name")]
+    [InlineData("struct S {origin a §b§}", "Expected '}'")]
+    [InlineData("struct S {origin a§:§ b}", "Expected '}'")]
+    [InlineData("contract K §{§origin a}", null)]
+    [InlineData("struct §{§origin a}", "Expected Name")]
+    public void HeaderBracesAreOneRecord(string marked, string? message) => OneRecord(marked, "ExpectedSyntax_Kd", message);
+
+    [Theory]
+    [InlineData("func f §{§origin a}(x: i32) => ()")]
+    [InlineData("struct S\n    public init §{§origin a}(x: i32) => ()")]
+    public void ACallableTakesNoHeader(string marked) => OneRecord(marked, "CallableOriginList_Kd", null);
+
+    // SPEC 8.5.4, F.6.2: an associated Type's declaration holds `origin` declarations, its specification also `_`.
+    [Theory]
+    [InlineData("contract C\n    associate X{§}§")]
+    [InlineData("contract C\n    associate X{§step§}")]
+    [InlineData("contract C\n    associate X{§step§, b}")]
+    [InlineData("contract C\n    associate X{§step§} is Copy")]
+    [InlineData("contract C\n    associate X{§_§}")]
+    [InlineData("contract C\n    associate X{§_§} is Copy")]
+    [InlineData("contract C\n    associate X{origin a, §own§}")]
+    [InlineData("contract C\n    associate X{§s: origin a§}")]
+    [InlineData("contract C\n    associate X{origin§}§")]
+    [InlineData("contract C\n    associate X{origin a, §a.b§}")]
+    [InlineData("struct S\n    associate C.X{§}§ is i32")]
+    [InlineData("struct S\n    associate C.X{§step§} is i32")]
+    [InlineData("struct S\n    associate X{_, §own§} is i32")]
+    [InlineData("struct S\n    associate (C).X{§s: _§} is i32")]
+    [InlineData("contract D: C\n    associate C.X{§step§} is i32")]
+    public void FamilyBracesAreOneRecord(string marked) => OneRecord(marked, "ExpectedSyntax_Kd", "Expected Name");
 
     [Theory]
     [InlineData("owner{}/T", "BorrowOriginSemantics_Kd ExpectedSyntax_Kd")] // The Semantics and the list fail independently.
@@ -67,4 +109,14 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("(ref{a, b}/T, Slice<T>{}, ref{a}{b}/T)", "DuplicateBorrowOrigin_Kd ExpectedSyntax_Kd DuplicateBorrowOrigin_Kd")]
     public void IndependentFailuresOfBracesEachReport(string type, string codes)
         => Assert.Equal(codes, string.Join(' ', Parse("func f(x: " + type + ") => ()").Diagnostics.Finalize(rejected: true).Diagnostics.Select(static x => x.Code)));
+
+    private static void OneRecord(string marked, string code, string? message)
+    {
+        var start = marked.IndexOf('§', StringComparison.Ordinal);
+        var error = Assert.Single(Parse(marked.Replace("§", string.Empty, StringComparison.Ordinal)).Diagnostics.Finalize(rejected: true).Diagnostics);
+        Assert.Equal((code, new SourceSpan(start, marked.LastIndexOf('§') - start - 1)), (error.Code, error.Span!.Value));
+        Assert.StartsWith(message ?? string.Empty, error.Message, StringComparison.Ordinal);
+        Assert.Equal(DiagnosticCategory.Language, error.Category);
+        Assert.False(string.IsNullOrWhiteSpace(error.Label));
+    }
 }

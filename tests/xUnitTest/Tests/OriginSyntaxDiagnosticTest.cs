@@ -44,7 +44,7 @@ public sealed partial class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
     [InlineData("func f(x: ref/i32)\n    var pending: ref/i32\n        let y = 1", "let y", "AttachedOriginRelation_Kd")]
     [InlineData("func f {a}(x: ref/i32 during a) => ()", "{a}", "CallableOriginList_Kd")]
     [InlineData("struct S\n    init {a}(x: ref/i32 during a) => ()", "{a}", "CallableOriginList_Kd")]
-    [InlineData("struct S {a : b, b}", ":", "OriginSchemaRelation_Kd")]
+    [InlineData("struct S {a : b, b}", "b}", "ExpectedSyntax_Kd")]
     [InlineData("func f(x: ref/i32 during a and b) => ()", "and", "BorrowOriginIntersection_Kd")]
     [InlineData("func f(x: ref/i32 during a and b and c) => ()", "and", "BorrowOriginIntersection_Kd")]
     public void ExplainsOriginGrammarWithoutDelimiterCascades(string source, string marked, string code)

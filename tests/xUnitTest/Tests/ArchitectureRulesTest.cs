@@ -1063,8 +1063,7 @@ public class ArchitectureRulesTest
 
             // The Origin names static and _ (SPEC 15.2.1, 15.2.3).
             "Parsing/Parser.Origins.cs|ParseOriginEntry|\"_\"",
-            "Parsing/Parser.AssociatedTypes.cs|ValidateAssociatedParameters|\"static\"",
-            "Parsing/Parser.AssociatedTypes.cs|ValidateAssociatedParameters|\"_\"",
+            "Parsing/Parser.Origins.cs|WritesName|\"static\"",
         ];
         SyntaxKind[] literals =
         [

@@ -12,12 +12,23 @@ internal sealed class OriginNameList : List<string>
     /// <summary>Gets or sets the written header, braces included, of a struct or enum Origin header.</summary>
     internal SourceSpan HeaderSpan { get; set; }
 
-    /// <summary>Compares names and order, which fragments must repeat (SPEC 6.1.2, 15.3).</summary>
+    /// <summary>Gets or sets the syntax Error of a header with a refused entry, whose slots are not all known: a check that counts them rests on it.</summary>
+    internal DiagnosticKey? Cause { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the header writes its names without <c>origin</c> (temporary: OB-N16).</summary>
+    internal bool Bare { get; set; }
+
+    /// <summary>Compares names and order, which fragments must repeat (SPEC 6.1.2, 15.3); a header with a refused entry differs from none.</summary>
     /// <param name="a">The first parameter list.</param>
     /// <param name="b">The second parameter list.</param>
     /// <returns>Whether both lists declare the same binders.</returns>
     internal static bool SameParameters(IReadOnlyList<string> a, IReadOnlyList<string> b)
     {
+        if (a is OriginNameList { Cause: not null } || b is OriginNameList { Cause: not null })
+        {
+            return true;
+        }
+
         if (a.Count != b.Count)
         {
             return false;
@@ -34,7 +45,7 @@ internal sealed class OriginNameList : List<string>
         return true;
     }
 
-    /// <summary>Writes <c> {a, b}</c>; nothing when no slot is declared, since a Type without own slots omits the header (SPEC 15.3.2).</summary>
+    /// <summary>Writes <c> {origin a, origin b}</c>, or <c> {a, b}</c> where the header does; nothing when no slot is declared, since a Type without own slots omits the header (SPEC 15.3.2).</summary>
     /// <param name="origins">Declared Origin parameters.</param>
     /// <param name="builder">The destination builder.</param>
     internal static void WriteTo(IReadOnlyList<string> origins, ref IndentedStringBuilder builder)
@@ -50,6 +61,11 @@ internal sealed class OriginNameList : List<string>
             if (i > 0)
             {
                 builder.AppendCommaAndSpace();
+            }
+
+            if (origins is not OriginNameList { Bare: true })
+            {
+                builder.Append("origin ");
             }
 
             builder.Append(origins[i]);
@@ -70,7 +86,7 @@ internal sealed class OriginNameList : List<string>
     {
         if (source is OriginNameList header)
         {
-            this.HeaderSpan = header.HeaderSpan;
+            (this.HeaderSpan, this.Cause, this.Bare) = (header.HeaderSpan, header.Cause, header.Bare);
         }
 
         for (var i = 0; i < source.Count; i++)

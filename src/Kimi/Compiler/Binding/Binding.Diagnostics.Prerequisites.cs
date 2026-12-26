@@ -105,7 +105,8 @@ public sealed partial class Binding
 
     // SPEC 23.1.2 (DIAGNOSTICS 4.3): the parser's record that a node's own check of `requirement` rests on. A recovery's syntax Error
     // (IsRecovery) rests every check of the guessed node. A verdict on complete syntax rests only the requirement that reads it: a
-    // virtual or override function's admission (SPEC 6.4.1, FunctionKoto.VirtualAdmission), which slot eligibility reads. The one
+    // virtual or override function's admission (SPEC 6.4.1, FunctionKoto.VirtualAdmission), which slot eligibility reads; a header with a
+    // refused entry (SPEC 15.3.2, OriginNameList.Cause), whose slots the Origins written after the Type's name fill. The one
     // query of that rule: ValidateVirtualDeclarations fails the slot by it, IsDerived derives the failure and DerivedKeys names
     // the record.
     internal static bool RestsOnSyntaxRecord(Koto node, BindingRequirement requirement, out DiagnosticKey record)
@@ -118,6 +119,13 @@ public sealed partial class Binding
         if (requirement == BindingRequirement.VirtualDeclaration && node is FunctionKoto { VirtualAdmission: { } admission })
         {
             record = admission;
+            return true;
+        }
+
+        if (requirement == BindingRequirement.InvalidOrigin && node is TypeSemanticsKoto { HasOrigin: true } &&
+            HirTables.Symbol(TypeKoto.TransparentInner(node) ?? node)?.Declaration is DeclarationContainerKoto { OriginNames: OriginNameList { Cause: { } header } })
+        {
+            record = header;
             return true;
         }
 

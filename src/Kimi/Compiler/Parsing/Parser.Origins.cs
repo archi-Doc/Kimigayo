@@ -6,16 +6,18 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
-// Origin syntax (SPEC 8.1.2, 15.3.1, Appendix F.8): relations and attached relation blocks, a declaration's Origin parameters, Origin braces
-// after a Semantics word or a Type, which one reader reads (ParseOriginBraces), borrow suffixes, and the rejection of the lists a Callable
-// or an adaptation target takes none of.
+// Origin syntax (SPEC 8.1.2, 15.3.1, Appendix F.8): relations and attached relation blocks, Origin braces after a Type's or an associated
+// Type's declared Name, a Semantics word or a Type, which one reader reads (ParseOriginBraces), borrow suffixes, and the rejection of the
+// lists a Callable or an adaptation target takes none of.
 // Input: a reader at the Origin syntax, or a parsed Type it annotates. Output: the nodes of the annotation, or the annotated Type.
 // Invariants: an item before text that a list's recovery skipped is a recovery (Parser.Recovery).
 // Prohibitions: what an Origin Name denotes, and whether a relation holds, belong to Binding and the ownership analyses.
 public static partial class Parser
 {
-    // What a Type name and a layer admit in braces (SPEC 15.3.1, RejectEntry).
+    // What a place admits in braces (SPEC 15.3.1, 8.5.4, Admits): a Type name and a layer; an associated Type's declaration; its specification.
     private const OriginEntryKind InType = OriginEntryKind.Reference | OriginEntryKind.Declaration;
+    private const OriginEntryKind InDeclaration = OriginEntryKind.Declaration;
+    private const OriginEntryKind InSpecification = OriginEntryKind.Declaration | OriginEntryKind.Unused;
 
     internal static bool IsOriginRelationStart(ref TokenReader reader)
     {
@@ -219,58 +221,39 @@ public static partial class Parser
         if (reader.CurrentTokenKind == TokenKind.OpenBrace)
         {
             reader.AddDiagnostic(DiagnosticCode.CallableOriginList_Kd);
-            _ = ParseOriginParameters(ref reader);
+            _ = ParseOriginBraces(ref reader, out _);
         }
     }
 
-    private static List<string>? ParseOriginParameters(ref TokenReader reader)
+    // SPEC 15.3.2, F.8 OriginHeader := "{" TrailingList<OriginDeclaration> "}", or bare names, all or none (temporary: OB-N16). One record a
+    // header at its first other entry; every name that an entry writes stays a slot, so what uses the slot keeps its meaning, and a check
+    // that counts the slots rests on the record (OriginNameList.Cause).
+    private static OriginNameList? ParseOriginHeader(ref TokenReader reader)
     {
-        if (!reader.TryConsume(TokenKind.OpenBrace, out var open, false))
+        if (reader.CurrentTokenKind != TokenKind.OpenBrace)
         {
             return null;
         }
 
-        // SPEC 15.3.2: a header names one or more slots; a Type without own slots omits it, so empty braces are an error and
-        // recover as an omitted header.
-        var list = new OriginNameList();
-        var reported = false;
-        while (reader.CanRead && reader.CurrentTokenKind is not (TokenKind.CloseBrace or TokenKind.EndBlock))
+        var entries = ParseOriginBraces(ref reader, out var cause);
+        var names = new OriginNameList { HeaderSpan = entries.Span, Bare = entries.Items[0].Kind != OriginEntryKind.Declaration };
+        foreach (var entry in entries.Items)
         {
-            var token = reader.CurrentToken;
-            if (!token.Kind.IsIdentifierOrContextualKeyword() || token.Kind == TokenKind.Static)
+            var name = WritesName(entry);
+            if (cause is null && (!name || entry.Slot is not null || names.Bare != (entry.Kind == OriginEntryKind.Reference)))
             {
-                // Not a slot Name; the rest of the item is skipped, so a slot after the next comma is still read.
-                reader.Expect(SyntaxForm.OriginSlotName, token);
-                reader.SkipListItem();
-                reported = true;
-            }
-            else
-            {
-                reader.Advance();
-                list.Add(reader.GetIdentifier(token), token.Span);
-                if (reader.TryConsume(TokenKind.Colon, out var relationToken, false))
-                {
-                    reader.Diagnostic.Add(relationToken, DiagnosticCode.OriginSchemaRelation_Kd);
-                    reader.SkipListItem();
-                }
+                cause = reader.Expect(SyntaxForm.OriginSlotName, new(TokenKind.Identifier, entry.Span));
             }
 
-            if (!reader.TryConsume(TokenKind.Comma))
+            if (name)
             {
-                break;
+                var reference = entry.Kind == OriginEntryKind.Reference;
+                names.Add((reference ? entry.Slot : null) ?? ((IdentifierNameKoto)entry.Value).IdentifierName, reference ? entry.Span : entry.Value.Span);
             }
         }
 
-        if (list.Count == 0 && !reported && reader.CurrentTokenKind == TokenKind.CloseBrace)
-        {
-            reader.Expect(SyntaxForm.OriginSlotName);
-        }
-
-        reader.ExpectCloser(TokenKind.CloseBrace, out var close);
-
-        // The header is a related location of the diagnostics that name its slots (SPEC 15.3.2).
-        list.HeaderSpan = new(open.Start, Math.Max(close.End, list.Spans.Count == 0 ? open.End : list.Spans[^1].End) - open.Start);
-        return list.Count == 0 ? null : list;
+        names.Cause = cause;
+        return names;
     }
 
     /// <summary>Judges an adaptation target read as a Type by SPEC 13.5.1's two rules of its own chain, through grouping and Semantics
@@ -327,7 +310,7 @@ public static partial class Parser
         }
 
         var origins = ParseOriginBraces(ref reader, out var cause);
-        cause ??= RejectEntry(origins, InType);
+        cause ??= RejectEntry(ref reader, origins, InType);
         var annotated = type as TypeSemanticsKoto ?? new TypeSemanticsKoto(ref reader, type.Span, type);
         RecoverItem(ref reader, annotated, cause);
         if (type is ParenthesizedTypeKoto or TupleTypeKoto or FunctionTypeKoto or FixedArrayTypeKoto ||
@@ -469,26 +452,34 @@ public static partial class Parser
             : reader.CodeContext.RecoveryCause(origin) ?? (origin is ParenthesizedKoto group ? OriginFailure(ref reader, group.Operand) : null);
     }
 
-    // The first entry whose kind its place does not admit is one record over its value; a malformed list, whose record stands, is not judged.
-    private static DiagnosticKey? RejectEntry(OriginEntries list, OriginEntryKind admitted)
+    // Whether a place takes an entry: one of the kinds that it admits, and a slot's name only where it admits references, which fill slots.
+    private static bool Admits(OriginEntryKind admitted, in OriginEntry entry)
+        => (entry.Kind & admitted) != 0 && (entry.Slot is null || (admitted & OriginEntryKind.Reference) != 0);
+
+    // The first entry that its place does not admit is one record; a malformed list, whose record stands, is not judged.
+    private static DiagnosticKey? RejectEntry(ref TokenReader reader, OriginEntries list, OriginEntryKind admitted)
     {
         foreach (var entry in list.Items)
         {
-            if ((entry.Kind & admitted) == 0)
+            if (!Admits(admitted, entry))
             {
-                return entry.Value.Expected(SyntaxForm.Name);
+                return (entry.Kind & admitted) == 0 ? entry.Value.Expected(SyntaxForm.Name) : reader.Expect(SyntaxForm.Name, new(TokenKind.Identifier, entry.Span));
             }
         }
 
         return null;
     }
 
+    // Whether an entry's value is one Name, which a declaration can declare: no `static`, mark or longer expression.
+    private static bool WritesName(in OriginEntry entry)
+        => entry is { Kind: not (OriginEntryKind.Own or OriginEntryKind.Unused), Value: IdentifierNameKoto { IdentifierName: not "static" } };
+
     // SPEC 3.3.2, 15.3.1: a layer's braces hold one entry without a slot name, on a Semantics that carries an Origin; `raw` also takes the
     // owning mark. What a malformed list (`failed`) holds is not known; the Semantics is judged beside it. Returns the Error that the layer
     // rests on.
     private static DiagnosticKey? CheckLayerOrigin(ref TokenReader reader, OriginEntries origins, SemanticsKind semantics, DiagnosticKey? failed)
     {
-        failed ??= RejectEntry(origins, semantics == SemanticsKind.Raw ? InType | OriginEntryKind.Own : InType);
+        failed ??= RejectEntry(ref reader, origins, semantics == SemanticsKind.Raw ? InType | OriginEntryKind.Own : InType);
         if (!CarriesOrigin(semantics))
         {
             reader.Diagnostic.Add(origins.Span, DiagnosticCode.BorrowOriginSemantics_Kd);

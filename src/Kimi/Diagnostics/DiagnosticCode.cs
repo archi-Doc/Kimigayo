@@ -97,7 +97,6 @@ public enum DiagnosticCode
     OriginRelationOperator_Kd,
     AttachedOriginRelation_Kd,
     CallableOriginList_Kd,
-    OriginSchemaRelation_Kd,
     OriginBracesTarget_Kd,
     ArgumentBoundaryComma_Kd,
     DuplicateArgumentBoundary_Kd,

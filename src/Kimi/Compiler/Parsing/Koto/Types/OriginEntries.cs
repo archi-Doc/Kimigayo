@@ -68,6 +68,9 @@ public sealed class OriginEntries
     /// <summary>Gets a value indicating whether the list is one Origin, or the owning mark, without a slot name.</summary>
     internal bool IsSingle => this.Items is [{ Slot: null, Kind: not OriginEntryKind.Declaration }];
 
+    /// <summary>Gets a value indicating whether an associated Type's list stands in parentheses, not in braces (temporary: OB-N16).</summary>
+    internal bool InParentheses => this.Items is not [{ Kind: not OriginEntryKind.Name }, ..];
+
     /// <summary>Makes the list of Origins written in parentheses (SPEC 8.5.4).</summary>
     /// <param name="span">The parentheses.</param>
     /// <param name="values">The Origins as written.</param>

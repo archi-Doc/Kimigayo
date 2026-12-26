@@ -61,6 +61,26 @@ public partial class BorrowOriginSuffixTest
         Assert.Equal(source.IndexOf(type, StringComparison.Ordinal) + type.Length, annotated.Span.End);
     }
 
+    // SPEC 15.3.2, 8.5.4: the headers and the families keep their spelling, a bare header and parentheses included until the old notation goes.
+    [Theory]
+    [InlineData("struct S<T> {origin a, origin b}")]
+    [InlineData("struct S {a, b}")]
+    [InlineData("enum E {origin a}\n    None")]
+    [InlineData("associate X{origin a, origin b}")]
+    [InlineData("associate X{origin a} is Copy")]
+    [InlineData("associate X{origin a} for uniq{a}/Self")]
+    [InlineData("associate X(a)")]
+    [InlineData("associate C.X{_} is i32")]
+    [InlineData("associate C.X{origin s, _} is ref{s}/i32")]
+    [InlineData("associate (C).X{_} is i32")]
+    public void HeadersAndFamiliesSurviveWriting(string item)
+    {
+        var source = item.StartsWith("associate", StringComparison.Ordinal) ? "contract D: C\n    " + item : item;
+        var written = ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess(source));
+        Assert.Contains(item, written.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Equal(written, ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess(written)));
+    }
+
     // SPEC F.5: a Name without Type arguments before braces and "/" is a Semantics; any other Type ends with its braces.
     [Fact]
     public void ABareNameWithBracesBeforeASlashIsALayer()

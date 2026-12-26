@@ -94,7 +94,7 @@
   { "Name": "unclosed-origin-schema", "Source": "public func main() => ()\nstruct S {a", "Intended": "an Origin schema not closed before the source ends",
     "Records": [ { "Code": "MissingSyntax_Kd", "Form": "CloseBrace", "After": "{a", "Related": [ { "Role": "opening delimiter", "At": "{", "Length": 1 } ], "Repairs": [ { "Kind": "Repair.InsertToken", "Edits": [ { "After": "{a", "Text": "}" } ] } ] } ] },
   { "Name": "empty-origin-header", "Source": "struct S {}\n    let value: i32\npublic func main()\n    ()\n", "Intended": "empty braces as an Origin header; a Type without own slots omits the header, and the Type still binds without slots",
-    "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "OriginSlotName", "At": "}", "Length": 1, "Found": "}" } ] },
+    "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "Name", "At": "}", "Length": 1, "Found": "}" } ] },
   { "Name": "static-origin-header", "Source": "struct S {static}\npublic func main()\n    ()\n", "Intended": "a header slot that is no fresh Name",
     "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "OriginSlotName", "At": "static", "Length": 6, "Found": "static" } ] },
   { "Name": "unclosed-type-arguments", "Source": "struct Box<T>\n    public var item: T\nfunc f(x: Box<i32) => ()\npublic func main() => ()\n", "Intended": "a Type argument list closed by the parameter list's parenthesis instead of '>'",

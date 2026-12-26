@@ -60,11 +60,6 @@
     Message="A callable declaration has no Origin parameter list"
     Label="Origin list is not permitted on this callable"
 
-  + Name="OriginSchemaRelation_Kd"
-    Category="Language"
-    Message="An Origin schema header contains names, not relation clauses"
-    Label="relation is not permitted in the schema header"
-
   + Name="OriginBracesTarget_Kd"
     Category="Language"
     Message="Origin braces must attach directly to a Semantics word or a named Type"

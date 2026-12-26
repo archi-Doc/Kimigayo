@@ -93,7 +93,8 @@ public static partial class Parser
         var lastError = reader.Diagnostic.LastError;
         // AssociatedTypeName := Name | ContractSelector "." Name (F.6.2), read so that its selector is one node: a dotted path that "is"
         // follows by the subject reader (G489's copy), else the one ContractSelector reader (ParseContractSelectorPath, shared with an
-        // EffectSpecification), with the Origin parameters after a group's ". Name"; the selector is judged once complete.
+        // EffectSpecification), with the Origin parameters after it, but for a path's parentheses, which that reader ends with; the selector is
+        // judged once complete.
         Koto name;
         if (HasSimpleConstraintSubject(ref reader))
         {
@@ -102,9 +103,16 @@ public static partial class Parser
         else
         {
             name = ParseContractSelectorPath(ref reader);
-            if (reader.CurrentTokenKind == TokenKind.OpenParenthesis && name is MemberAccessKoto)
+            if (reader.CurrentTokenKind == TokenKind.OpenBrace)
             {
-                name = ParseOriginApplication(ref reader, name);
+                // A malformed list fails its parameters (ParseAssociatedParameters), not the item, which still names its associated Type.
+                var failed = ReportedSince(ref reader, lastError, out _);
+                name = ParseAssociatedParameters(ref reader, name);
+                lastError = failed ? lastError : reader.Diagnostic.LastError;
+            }
+            else if (name is MemberAccessKoto)
+            {
+                name = ParseAssociatedParameters(ref reader, name);
             }
         }
 

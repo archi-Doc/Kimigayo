@@ -1,0 +1,55 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+// SPEC 8.5.4, F.6.2: a family's Origin parameters in braces, `origin a` in its declaration and `origin s` or `_` in its specification.
+public partial class AssociatedOriginBindingTest
+{
+    private const string BraceFamily = "contract L\n    associate X{origin a}\n    func get(self: ref/Self during q) -> Self.X(q)\n";
+
+    // The parameters are those of the old spelling, and `_` is a parameter that nothing names.
+    [Theory]
+    [InlineData("associate X{origin a}", "associate L.X{_} is i32", "")]
+    [InlineData("associate X{origin a} is Copy", "associate X{_} is i32", "")]
+    [InlineData("associate X{origin a, origin b}", "associate (L).X{_, _} is i32", "")]
+    [InlineData("associate X{origin a} for ref{a}/Self", "associate L.X{_} is i32", "")]
+    [InlineData("associate X{origin a}", "associate L.X(s) is ref{s}/i32", "")]
+    [InlineData("associate X(a)", "associate L.X{_} is i32", "")]
+    [InlineData("associate X{origin a, origin a}", "associate L.X{_, _} is i32", "DuplicateBinding_Kd")]
+    [InlineData("associate X{origin a}", "associate L.X{_, _} is i32", "InvalidAssociatedType_Kd InvalidAssociatedType_Kd")] // As `(s, t)`: the item and its conformance.
+    [InlineData("associate X", "associate L.X{_} is i32", "AssociatedTypeInferenceFailed_Kd InvalidAssociatedType_Kd")] // As `(s)`.
+    [InlineData("associate X{origin a}", "associate L.X{_} is ref/i32 during a", "MissingOriginBinding_Kd")]
+    public void AFamilyDeclaresItsParametersInBraces(string declaration, string specification, string codes)
+        => Assert.Equal(codes, Codes($"contract L\n    {declaration}\nstruct S\n    Self is L\n    {specification}\n"));
+
+    // SPEC 8.5.4 refuses a named parameter that its Type does not use, which nothing judges yet: used or not, it is the one record at the item,
+    // on which the conformance, its implementations and every use rest.
+    [Theory]
+    [InlineData("struct S\n    Self is L\n    associate L.X{origin s} is ref{s}/i32\n    public func get(self: ref/Self during q) -> ref{q}/i32 => $abort(\"\")\nfunc g(x: ref/i32) -> Option<S.(L).X(x)> => .None\n", "Unsupported_Kd")]
+    [InlineData("struct S\n    Self is L\n    associate X{origin s} is i32\n    public func get(self: ref/Self during q) -> i32 => 1\n", "Unsupported_Kd")]
+    [InlineData("struct S<T>\n    Self is L when T is Copy\n        associate L.X{origin s} is ref{s}/i32\n    public func get(self: ref/Self during q) -> ref{q}/i32 => $abort(\"\")\n", "Unsupported_Kd")]
+    [InlineData("contract Q: L\n    associate L.X{origin s} is ref{s}/i32\n", "Unsupported_Kd")]
+    [InlineData("struct S\n    Self is L\n    associate L.X{origin s} is ref{s}/Nosuch\n    public func get(self: ref/Self during q) -> i32 => 1\n", "UnresolvedBinding_Kd Unsupported_Kd")]
+    public void ANamedSpecificationParameterIsUnsupportedOnce(string source, string codes)
+        => Assert.Equal(codes, Codes(BraceFamily + source));
+
+    // SPEC 23.1.2: a refused entry keeps the family's count and, where it writes a Name, its meaning; the item rests on the one record and
+    // still names its associated Type, so nothing that reads it adds one. What no entry writes stays missing.
+    [Theory]
+    [InlineData("contract K\n    associate Y{step} is ref{step}/i32\n", "")]
+    [InlineData("contract K\n    associate Y{a, b} is ref{b}/i32\n    func get(self: ref/Self during q) -> Self.Y(q, q)\n", "")]
+    [InlineData("contract K\n    associate Y{origin a b} is ref{a}/i32\n    func get(self: ref/Self during q) -> Self.Y(q)\n", "")]
+    [InlineData("contract K\n    associate Y{static} is ref/i32 during s\n", " MissingOriginBinding_Kd")]
+    [InlineData("contract K\n    associate Y{step} is ref{step}/Nosuch\n", " UnresolvedBinding_Kd")]
+    [InlineData("struct S\n    Self is L\n    associate L.X{step} is ref{step}/i32\n    public func get(self: ref/Self during q) -> ref{q}/i32 => $abort(\"\")\n", "")]
+    [InlineData("struct S\n    Self is L\n    associate L.X{own} is i32\n    public func get(self: ref/Self during q) -> i32 => 1\n", "")]
+    [InlineData("struct S\n    Self is L\n    associate L.X{} is i32\n    public func get(self: ref/Self during q) -> i32 => 1\n", "")]
+    [InlineData("struct S\n    Self is L\n    associate L.X{origin s t} is i32\n    public func get(self: ref/Self during q) -> i32 => 1\n", "")]
+    public void ARefusedParameterIsOneRecord(string source, string beside)
+        => Assert.Equal("ExpectedSyntax_Kd" + beside, Codes(BraceFamily + source));
+
+    private static string Codes(string source)
+        => string.Join(' ', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n").Select(static x => x.Split(' ')[0]).Order(StringComparer.Ordinal));
+}

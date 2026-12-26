@@ -674,6 +674,15 @@ public sealed partial class Binding
             return null;
         }
 
+        // SPEC 8.5.4: a named parameter must be used, which nothing judges yet (temporary: OB-N9). The item has published what it names, so
+        // the conformance and its uses rest on it, as on a refused entry.
+        if (AssociatedHead(clause) is OriginApplicationKoto { OriginEntries.Items: var entries } && Array.Exists(entries, static x => x.Kind == OriginEntryKind.Declaration) &&
+            this.RecordedFailure(clause) == BindingRequirement.None)
+        {
+            this.RecordPending(clause, BindingRequirement.Unsupported, []);
+            return null;
+        }
+
         if (parameters.Length != 0 && this.HasUnsupportedAssociatedIdentity(requirement))
         {
             this.RecordPending(clause, BindingRequirement.Unsupported, []);

@@ -39,6 +39,71 @@ public partial class OriginRedesignTest
     [InlineData("struct Q\n    public let v: ref{nosuch}/i32", "MissingOriginBinding_Kd 2:23 nosuch, the Type, which writes no Origin header")]
     public void AnUnboundBraceNameIsMissing(string source, string records) => Assert.Equal(records, Records(source));
 
+    // SPEC 15.3.2: a header of `origin` declarations declares the slots of a bare one, in every fragment.
+    [Theory]
+    [InlineData("struct S {origin s}\n    public let v: ref{s}/i32", "")]
+    [InlineData("struct S<T> {origin a, origin b,}\n    origin a outlives b\n    public let v: ref{a}/T\n    public let w: ref{b}/T", "")]
+    [InlineData("enum E {origin s}\n    Some(ref{s}/i32)\n    None", "")]
+    [InlineData("struct S {origin s}\n    public let v: ref{s}/i32\nstruct S {s}\n    public let w: ref{s}/i32", "")]
+    [InlineData("struct O {origin o}\n    public let v: ref{o}/i32\n    public struct I {origin i}\n        public let v: ref{i}/i32\n        public let w: ref{o}/i32", "")]
+    [InlineData("struct S {origin s, origin s}\n    public let v: ref{s}/i32", "DuplicateBinding_Kd")]
+    [InlineData("struct S {origin s}\n    public let v: ref{t}/i32", "MissingOriginBinding_Kd")]
+    public void ABraceHeaderDeclaresItsSlots(string source, string codes)
+    {
+        Assert.Equal(codes, Codes(source));
+        Assert.Equal(codes, Codes(source.Replace("origin s}", "s}", StringComparison.Ordinal).Replace("origin s,", "s,", StringComparison.Ordinal)));
+    }
+
+    // SPEC 15.3.4: no Origin is named `own` or `origin`, so no slot is, in either spelling of a header; a Name that begins so is free. A
+    // Contract takes no header, whatever its braces hold.
+    [Theory]
+    [InlineData("struct H {own}", "ExpectedSyntax_Kd")]
+    [InlineData("struct H {owns}", "")]
+    [InlineData("struct H {origin own}", "ExpectedSyntax_Kd")]
+    [InlineData("struct H {origin owns}", "")]
+    [InlineData("struct H {origin}", "ExpectedSyntax_Kd")]
+    [InlineData("struct H {origins}", "")]
+    [InlineData("struct H {origin origin}", "ExpectedSyntax_Kd")]
+    [InlineData("struct H {origin origins}", "")]
+    [InlineData("enum H {own}\n    None", "ExpectedSyntax_Kd")]
+    [InlineData("enum H {owns}\n    None", "")]
+    [InlineData("enum H {origin own}\n    None", "ExpectedSyntax_Kd")]
+    [InlineData("enum H {origin owns}\n    None", "")]
+    [InlineData("contract H {own}", "ExpectedSyntax_Kd")]
+    [InlineData("contract H {owns}", "ExpectedSyntax_Kd")]
+    [InlineData("contract H", "")]
+    public void NoSlotIsNamedOwn(string source, string codes) => Assert.Equal(codes, Codes(source));
+
+    // SPEC 15.3.2, 23.1.2: a refused entry is the header's one record: the names that the header writes stay slots, and a check of the slots'
+    // number rests on it. Two entries at a use are Unsupported_Kd of their own until Binding reads them (OB-N7).
+    [Theory]
+    [InlineData("static, a")]
+    [InlineData("1, a")]
+    [InlineData("a: b")]
+    [InlineData("_, a")]
+    [InlineData("a, b.c")]
+    [InlineData("own, a")]
+    [InlineData("origin, a")]
+    [InlineData("origin a, b")]
+    [InlineData("a, origin b")]
+    [InlineData("origin a b")]
+    public void ARefusedHeaderEntryIsOneRecord(string header)
+    {
+        var type = $"struct S {{{header}}}\n    public let v: ref/i32 during a\n";
+        Assert.Equal("ExpectedSyntax_Kd", Codes(type));
+        Assert.Equal("ExpectedSyntax_Kd", Codes(type + "func f(x: ref/i32, y: S{x}, z: S during x) => ()"));
+        Assert.Equal("ExpectedSyntax_Kd Unsupported_Kd", Codes(type + "func f(x: ref/i32, y: ref/i32, z: S{x, y}) => ()"));
+        Assert.Equal("ExpectedSyntax_Kd UnresolvedBinding_Kd", Codes(type + "func f(x: Nosuch) => ()"));
+    }
+
+    [Theory]
+    [InlineData("struct S {own}\nfunc f(x: ref/i32, y: S{x}, z: S during x) => ()", "ExpectedSyntax_Kd")]
+    [InlineData("struct S {}\nfunc f(x: ref/i32, y: S{x}) => ()", "ExpectedSyntax_Kd")]
+    [InlineData("struct S<T> {own}\nfunc f(x: ref/i32, y: S<i32>{x}) => ()", "ExpectedSyntax_Kd")]
+    [InlineData("struct S {origin a}\n    public let v: ref{a}/i32\nstruct S {own}", "ExpectedSyntax_Kd")]
+    [InlineData("struct S {own}\nstruct U\nfunc f(x: ref/i32, y: U{x}) => ()", "ExpectedSyntax_Kd InvalidOriginBinding_Kd")]
+    public void ACheckOfTheSlotsRestsOnARefusedHeader(string source, string codes) => Assert.Equal(codes, Codes(source));
+
     // SPEC 9.1, 15.3.1: a struct's `Self` takes braces as the Type's own name does.
     [Fact]
     public void SelfInBracesIsTheTypeOfItsName()
@@ -105,6 +170,9 @@ public partial class OriginRedesignTest
     }
 
     private static string Records(string source) => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "\npublic func main() => ()\n"));
+
+    private static string Codes(string source)
+        => string.Join(' ', DiagnosticCorpus.LocatedRecords(source + "\npublic func main() => ()\n").Select(static x => x.Split(' ')[0]).Order(StringComparer.Ordinal));
 
     // The records in source order, by their code and source text.
     private static string Unplaced(string source)
