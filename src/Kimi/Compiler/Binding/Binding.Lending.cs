@@ -494,7 +494,8 @@ public sealed partial class Binding
     // read has none either, and each reader rests on it or takes the limit. What an abstract part holds a body does not know; that of a contract
     // with no body does, but for the contract's own Type parameters, which its caller fixes and no conformance does, and past a shared layer of
     // its Self alone (O-1112, question 3); there it lends too where the contract hands the body a callable that shows a raw layer (O-1121; Open:
-    // that list was cut). In a callable's parameter it is the caller's to fix. `images`: FitOf's.
+    // that list was cut). In a callable's parameter it is the caller's to fix. What a View Target that is not Sealed hides lends as an abstract
+    // part does there (O-1268), and never excuses. `images`: FitOf's.
     private LendingAnswer Lends(in LendingCase at, in HeldPlace place, BoundType referent, LendingSide side, LendingImages? images)
     {
         switch (place.Kind)
@@ -507,6 +508,8 @@ public sealed partial class Binding
                 return (side == LendingSide.Excuses ? this.FitOf(at, place.Type!, referent, images) == LendingFit.Is : this.MayLend(at, place.Type!, referent)) ? LendingAnswer.Yes : LendingAnswer.No;
             case HeldPlaceKind.Possible:
                 return side == LendingSide.Takes || (at.Contract.Bodyless && (side == LendingSide.Excuses ? !this.NamesOwn(place.Type!, at.Contract.Callee) : IsContractSelf(place.Type))) ? LendingAnswer.Yes : side == LendingSide.Accuses ? this.HandsRaw(at) : LendingAnswer.No;
+            case HeldPlaceKind.Hidden:
+                return side == LendingSide.Accuses ? this.HandsRaw(at) : LendingAnswer.No;
             default:
                 throw new InvalidOperationException($"No lending row for {place.Kind} (InternalInvariant).");
         }

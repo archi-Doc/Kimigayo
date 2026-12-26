@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 //   (Left). What lies past a shared layer, but for an asked part, waits until a reader asks for it. No storage verdict is asked (HeldRun), so
 //   a part past the height limit is a place too (Undecided).
 // Must not: decide a fit, a relation between two Origins, a row or a record; read a raw layer that states no Origin (O-970 (A)), a pun
-//   (O-1062 (C)), or what an open View Target hides, which is Owned (15.8.1).
+//   (O-1062 (C)), or a Type for what an open View Target hides (15.8.1): that is one place without one (Hidden).
 public sealed partial class Binding
 {
     // The steps of one value in one case, for each part of its walk: through no shared layer, and past one. A Type of the library takes under 48.
@@ -31,6 +31,7 @@ public sealed partial class Binding
         Shown, // A Place whose Type is stated.
         Any, // What a library Loan past a shared layer stands for: a Place of any Type (SPEC 15.5). Type: the Loan's argument.
         Possible, // What an abstract part may be or hold.
+        Hidden, // What a View Target that is not Sealed may hide, past a shared layer. Type: the Target.
         Layer, // An exclusive layer, past a shared one too: Type its referent, Own its Origin.
         Undecided, // A part Binding did not bind or refused, whose record stands, or a pair layer that no case splits.
         Left, // A step that PlacesBound left waiting: no record stands.
@@ -115,7 +116,7 @@ public sealed partial class Binding
             switch (entry.Step)
             {
                 case HoldStep.Shared:
-                    this.Enter(held, part, default(HeldAt) with { Origin = own, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? shares : null }, placed: true);
+                    this.EnterReferent(held, entry.Holds, part, default(HeldAt) with { Origin = own, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? shares : null });
                     break;
                 case HoldStep.Exclusive when !raw: // The raw case of a pair that no case splits is an Address.
                     held.Places.Add(new(HeldPlaceKind.Layer, part, at, own));
@@ -126,7 +127,7 @@ public sealed partial class Binding
                     }
                     else
                     {
-                        this.Enter(held, part, past, placed: true);
+                        this.EnterReferent(held, entry.Holds, part, past);
                     }
 
                     break;
@@ -140,10 +141,10 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Own when (entry.Flags & HoldFlags.ReadOnly) != 0:
-                    this.Enter(held, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? shares : null }, placed: true);
+                    this.EnterReferent(held, entry.Holds, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? shares : null });
                     break;
                 case HoldStep.Own:
-                    this.Enter(held, part, at, placed: true);
+                    this.EnterReferent(held, entry.Holds, part, at);
                     break;
                 case HoldStep.Exclusive or HoldStep.Address:
                     held.Pointees.Add(part);
@@ -207,6 +208,17 @@ public sealed partial class Binding
         {
             this.Enter(held, null, at, placed: true);
         }
+    }
+
+    // What a borrow or a handle refers to: the stated Type's Places and, past a shared layer, what a View Target that is not Sealed hides (Hold.Holds).
+    private void EnterReferent(HeldWalk held, HoldContent holds, BoundType? target, in HeldAt at)
+    {
+        if (holds == HoldContent.Owned && target is not null && at is { Shared: true, Givers: null } && this.Leads(target))
+        {
+            held.Places.Add(new(HeldPlaceKind.Hidden, target, at, null));
+        }
+
+        this.Enter(held, target, at, placed: true);
     }
 
     // A step of `held`, once. One past a shared layer that is not asked (Stored) waits, its Type as written, until a reader asks for it (Places

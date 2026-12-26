@@ -108,9 +108,10 @@ public sealed partial class Binding
     private BoundOrigin[] LendingEnds(LendingCase at, BoundOrigin own)
         => [own, .. from held in this.heldWalks[1..(at.Contract.Inputs.Length + 1)] from place in held.Places where place is { Kind: HeldPlaceKind.Layer, At: { Shared: false, Givers: null }, Own: not null } select place.Own];
 
-    // SPEC 15.5 (the owner's O-1121, answer (B)): whether the contract hands its body a callable that shows a raw layer whose pointee is not
+    // SPEC 15.5 (the owner's O-1121, answer (B), and O-1268): whether the contract hands its body a callable that shows a raw layer whose pointee is not
     // proven Owned. Safe code gets an exclusive borrow past a shared layer from a call alone, whose own contract is judged, and a body that
-    // knows an abstract Type by its premises alone gets a raw layer to its content from a callable that they hand it.
+    // knows an abstract Type by its premises alone, or an open View Target by what it declares, gets a raw layer to its content from a callable
+    // that they hand it.
     private LendingAnswer HandsRaw(in LendingCase at)
     {
         var (list, owner) = (this.HandedOf(at), at.Contract.Owner);
@@ -154,7 +155,12 @@ public sealed partial class Binding
             this.AddCallablePremises(at.Environment, giver.Chain, Array.ConvertAll(inputs, input => this.InView(input, whole)), OriginPremiseRule.Handed); // Each with its cases, as the contract's own inputs'.
             for (var input = 0; input < inputs.Length; input++)
             {
+                var pointees = this.lendingPointees.Count;
                 this.CallableValue(at, walks + input, inputs[input]);
+                if (inputs[input].Kind == BoundTypeKind.Semantics && TyCtxt.StatesCallable(inputs[input]))
+                {
+                    this.lendingPointees.RemoveRange(pointees, this.lendingPointees.Count - pointees); // What a View shows its own virtual function hands nothing.
+                }
             }
 
             var result = this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1]);
