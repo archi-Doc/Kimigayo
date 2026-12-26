@@ -1160,6 +1160,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is (X) -> i32", "(T) -> i32", "r = g.sub<T, (T) -> i32>()", true)]
     [InlineData("func sub<X>(self: ref/Self, z: X) -> X\n        X is Copy", "T", "r = g.sub<T>(y)", false)]
     [InlineData("func sub<X, Y>(self: ref/Self, z: Y) -> X\n        X is Y", "T", "r = g.sub<T, T>(y)", false)]
+    [InlineData("func sub<X, Y>(self: ref/Self, z: X, o: ref/Option<Self.H>) -> X\n        Y is (ref/X) -> i32", "T", "let o: Option<T> = .None\n        r = g.sub<T, (ref/T) -> i32>(y, o@ref)", false)] // The signature's own Origin is no other's.
     public void AnIdentityOfARequirementTiesItsOwnParameterToAnotherType(string requirement, string item, string body, bool tied)
     {
         foreach (var (first, last) in new[] { ("h@follow = []", "see(r)"), ("see(r)", "h@follow = []") })
