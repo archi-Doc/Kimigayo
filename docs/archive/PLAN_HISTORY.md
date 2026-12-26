@@ -1434,3 +1434,6 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3445** (Back; class 1, native in safe code) by Q-1632 (W-690, DECISIONS R7-M695): an assignment supplies what its callable may store by its contract, as a call does.
   - **G3106**, for every struct and enum (Back; class 3) with Q-1632 (W-690, DECISIONS R7-M696); its row keeps the views and the direct call.
   - **G3585** (Back; class 1, a native leak in safe code) by Q-1681 (W-690, DECISIONS R7-M732): what a specification holds is asked of each path that it specifies, by what that path alone gives.
+  - **G3555** (Front; class 3) by Q-1673 (W-690, DECISIONS R7-M733): a join at a declared `ref/U` or `objref/U` is decided over its collected sources.
+  - **G3581**, **G3582** (Front; class 1 by name, class 3) in W-690 (DECISIONS R7-M734): a source is an owner value by its result; an exit without an operand gives a Unit that can be borrowed.
+  - **G3580**, **G3594** (Front; class 1 by name, no leak known) by Q-1679 (W-690, DECISIONS R7-M735): a construct delivers its value after the last scope it ends. `try`'s operand stays open as G3608; bodies that only the checks reach as G3610.
