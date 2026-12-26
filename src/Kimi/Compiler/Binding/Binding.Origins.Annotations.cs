@@ -210,6 +210,34 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.13.2, 15.3.4: whether a name that nothing here binds may be an Origin that the header of a specialization or an override around it
+    // takes from its original: the use, or that header, writes braces, which introduce no name (temporary: OB-N12 maps the names).
+    private static bool MayInheritOrigin(Koto use)
+    {
+        var written = false;
+        for (var node = use; node is not null; node = node.Parent)
+        {
+            written |= BracesFinder.WritesBraces(node);
+            if (node is FunctionKoto function && (function.IsSpecialization || function.IsOverride))
+            {
+                var braces = new BracesFinder { Found = written };
+                for (var i = 0; i < function.Parameters.Count; i++)
+                {
+                    braces.Visit(function.Parameters[i].Type);
+                }
+
+                if (function.ReturnType is { } result)
+                {
+                    braces.Visit(result);
+                }
+
+                return braces.Found;
+            }
+        }
+
+        return false;
+    }
+
     private BoundType? BoundInputType(Koto owner, int index)
         => ReferenceEquals(owner, this.closureHeader) && InputType(owner, index) is SyntaxFormKoto { Akind: KotoKind.InferredType }
             ? this.closureHeaderInputs!.Components[index]
@@ -366,34 +394,6 @@ public sealed partial class Binding
         }
 
         return null;
-    }
-
-    // SPEC 8.13.2, 15.3.4: whether a name that nothing here binds may be an Origin that the header of a specialization or an override around it
-    // takes from its original: the use, or that header, writes braces, which introduce no name (temporary: OB-N12 maps the names).
-    private static bool MayInheritOrigin(Koto use)
-    {
-        var written = false;
-        for (var node = use; node is not null; node = node.Parent)
-        {
-            written |= BracesFinder.WritesBraces(node);
-            if (node is FunctionKoto function && (function.IsSpecialization || function.IsOverride))
-            {
-                var braces = new BracesFinder { Found = written };
-                for (var i = 0; i < function.Parameters.Count; i++)
-                {
-                    braces.Visit(function.Parameters[i].Type);
-                }
-
-                if (function.ReturnType is { } result)
-                {
-                    braces.Visit(result);
-                }
-
-                return braces.Found;
-            }
-        }
-
-        return false;
     }
 
     // SPEC 15.3.1, 23.1.2: a written Origin expression. A parenthesis or meet whose operand did not resolve has no Origin for that
