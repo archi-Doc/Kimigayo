@@ -604,7 +604,7 @@ public sealed partial class Binding
                                 row.Deferred |= openType is null && this.AwaitedKind(argument) is PartKind.Call or PartKind.Case;
                                 var adaptation = pattern.Kind == BoundTypeKind.Function && this.IsWaitingCallable(argument) ? ArgumentAdaptation.Erasure
                                     : kind is PartKind.Aggregate or PartKind.Join
-                                    ? ExpectedTypeClass(this.Materialization(argument.Node!, pattern, scope)) : ArgumentAdaptation.Exact;
+                                    ? this.CheckedClass(pattern, kind == PartKind.Aggregate || this.HoldsOwnerValue(ControlFlowExpression(argument.Node!)!, pattern) ? true : null) : ArgumentAdaptation.Exact;
                                 var checkedOperation = default(BoundArgumentOperation);
                                 if (openType is not null)
                                 {
