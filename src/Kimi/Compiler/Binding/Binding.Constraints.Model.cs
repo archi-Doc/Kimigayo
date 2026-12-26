@@ -228,6 +228,9 @@ internal sealed class ConstraintEnvironment
     // Whether the list leaves out a conformance that the scope's premises supply (Binding.Derives), which its readers find from the listed ones.
     internal bool Unlisted { get; private set; }
 
+    // Whether one of them, or one that it leads to, can bring an Origin premise at its subject (Binding.Ties; Binding.SuppliedReferences).
+    internal bool UnlistedTies { get; private set; }
+
     // The facts that are no identity and file no row of a subject (Binding.RowAtom), in Facts' order: what Binding.Supply reads fact by fact.
     internal List<BoundConstraint> UnfiledFacts { get; } = new();
 
@@ -354,10 +357,10 @@ internal sealed class ConstraintEnvironment
         this.HasTypeIdentity |= cut;
     }
 
-    internal void MarkUnlisted()
+    internal void MarkUnlisted(bool ties)
     {
-        this.Version += this.Unlisted ? 0 : 1;
-        this.Unlisted = true;
+        this.Version += this.Unlisted && (this.UnlistedTies || !ties) ? 0 : 1;
+        (this.Unlisted, this.UnlistedTies) = (true, this.UnlistedTies || ties);
     }
 
     // The Contract facts whose subject is `type` itself: the place of the last one, and the fact at a place with the place before it; -1 for none.
@@ -502,7 +505,7 @@ internal sealed class ConstraintEnvironment
         this.nextRows.Clear();
         this.contractFacts.Clear();
         this.contractsOf.Clear();
-        this.Unlisted = false;
+        (this.Unlisted, this.UnlistedTies) = (false, false);
         this.IdentityFacts.Clear();
         this.UnfiledFacts.Clear();
         this.HeadTypes?.Clear();
