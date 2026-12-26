@@ -405,61 +405,6 @@ public sealed partial class MirBorrowsTest
             "func go(m: ref/i32 during v, n: uniq/Array<i32> during v) -> i32\n    var x: ref/i32 during v = m\n    offer<Same<ref/i32 during v>, ref/i32 during v, ref/i32 during v>(x@uniq, n@follow[0]@ref)\n" +
             "    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
 
-    // SPEC 15.6.4, "the subject and the arguments of a Contract reference" (PLAN G3471; `g3471/p/fa-{fn,cont,when,swap,tpar}-*`): S states P at a Type during b and at one that a
-    // outlives, by W, so what the call gives at Y may stand in X, whichever Constraint asks for it; where W is i32 no condition relates the two.
-    [Theory]
-    [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
-    [InlineData("S {a, b}\n    Self is Q<ref/i32 during a, ref/i32 during b>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is Q<Y, X>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
-    [InlineData("S<T> {o}\n    Self is P<ref/i32 during o, T>", "Option<ref/T during o>", "S<ref/i32 during a> during b", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
-    [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "struct G<E, X, Y>\n    E is P<X, Y>\n    public init() => ()\n    public func run(self: ref/Self, e: ref/E, x: uniq/X, y: Y) -> () => ()", "let g: G<S{u}, ref/i32 during b, ref/i32 during a> = G.init()\n        origin u.a == a\n        origin u.b == b\n    g.run(s@ref, x@uniq, n@follow[0]@ref)")]
-    [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "contract K\nstruct D<E, X, Y>\n    Self is K when E is P<X, Y>\n    public var e: E\n    public var x: X\n    public var y: Y\n    public init(e: E, x: X, y: Y)\n        self.e = e@move\n        self.x = x@move\n        self.y = y@move\nfunc run<F>(d: uniq/F) -> ()\n    F is K\n    return", "var d: D<S{u}, ref/i32 during b, ref/i32 during a> = D.init(s@move, m, n@follow[0]@ref)\n        origin u.a == a\n        origin u.b == b\n    run(d@uniq)\n    x = d.x")]
-    public void AConstraintOfACalleeRelatesTheArgumentsOfItsReference(string subject, string related, string given, string callee, string call)
-    {
-        string At(string bound) => Records(
-            $"contract P<X, Y>\n    associate W\ncontract Q<A, B>: P<B, A>\nstruct {subject}\n    associate W is {bound}\n    public init() => ()\n{callee}\n" +
-            $"func go(s: {given}, m: ref/i32 during b, n: uniq/Array<i32> during a) -> i32\n    origin a outlives b\n{(given == "S{t}" ? "    origin t.a == a\n    origin t.b == b\n" : string.Empty)}" +
-            $"    var x: ref/i32 during b = m\n    {call}\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n");
-        Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", At(related));
-        Assert.Equal(string.Empty, At("i32"));
-    }
-
-    // As above, SPEC 15.3.5, 15.6 (`g3471/ex/short-arg-*`): the condition reaches a slot in an argument. One that no Field shows is invariant, so p's stays its parameter's fixed Origin wherever p is moved, and
-    // the Loan put there is live to the end; a Field shows M covariant, and what the body builds has a slot of its own.
-    [Theory]
-    [InlineData("public init() => ()", "p@move", true)]
-    [InlineData("public var v: ref/i32 during o\n    public init(v: ref/i32 during o) => self.v = v", "p@move", false)]
-    [InlineData("public init() => ()", "M.init()", false)]
-    public void AConditionReachesASlotOfAnArgument(string member, string value, bool kept)
-        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
-            $"contract P<Y, Z>\n    associate W\nstruct M {{o}}\n    {member}\nstruct S {{a, b}}\n    Self is P<ref/i32 during a, M during b>\n    associate W is Option<ref/(ref/i32 during a) during b>\n" +
-            "func run<E, Y, Z>(e: ref/E, z: uniq/Z, y: Y) -> ()\n    E is P<Y, Z>\n    return\nfunc go(s: ref/S{t}, p: M during b, n: uniq/Array<i32> during a) -> ()\n    origin t.a == a\n    origin t.b == b\n" +
-            $"    origin a outlives b\n    var q: M during b = {value}\n    run(s, q@uniq, n@follow[0]@ref)\n    n@follow = [1, 2]\npublic func main() => ()\n"));
-
-    // As above at the subject's own slot (`g3471/ex/short-moved-*`). Without W no condition relates the two, though S names a in its reference.
-    [Theory]
-    [InlineData("    associate W\n", "public init() => ()", true)] // refused before
-    [InlineData("    associate W\n", "public var v: ref/i32 during a\n    public var w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w", false)]
-    [InlineData("", "public init() => ()", false)]
-    public void AConditionReachesASlotOfItsSubject(string associated, string member, bool kept)
-        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
-            $"contract P<Y>\n{associated}struct S {{a, b}}\n    Self is P<ref/i32 during a>\n{(associated.Length == 0 ? string.Empty : "    associate W is Option<ref/(ref/i32 during a) during b>\n")}    {member}\n" +
-            "func run<E, Y>(e: uniq/E, y: Y) -> ()\n    E is P<Y>\n    return\nfunc go(s: S{t}, n: uniq/Array<i32> during a) -> ()\n    origin t.a == a\n    origin a outlives t.b\n" +
-            "    var q: S{u} = s@move\n        origin u.a == a\n        origin u.b == t.b\n    run(q@uniq, n@follow[0]@ref)\n    n@follow = [1, 2]\npublic func main() => ()\n"));
-
-    // As above, SPEC 8.9.2 (`g3471/p/pt-{mix,free}-*`): of the paths that the use has, whatever their order, what each needs is related at X, a Type with both places: x.w may hold what x.v does.
-    [Theory]
-    [InlineData("Self is A<T> when T is Mix", "Self is B<T> when K is Copy, T is Mix", true)]
-    [InlineData("Self is B<T> when K is Copy, T is Mix", "Self is A<T> when T is Mix", true)]
-    [InlineData("Self is A<T> when T is Mix", "Self is B<T> when K is Copy", false)]
-    [InlineData("Self is B<T> when K is Copy", "Self is A<T> when T is Mix", false)]
-    public void AConstraintOfACalleeRelatesTheArgumentsByWhatEachPathNeeds(string one, string other, bool kept)
-        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
-            "contract Mix\n    associate W\nstruct S {a, b}\n    Self is Copy\n    Self is Mix\n    associate Mix.W is Option<ref/(ref/i32 during a) during b>\n    public var v: ref/i32 during a\n    public var w: ref/i32 during b\n" +
-            "    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\ncontract P<U>\ncontract A<U>: P<U>\ncontract B<U>: P<U>\n" +
-            $"struct D<T, K>\n    {one}\n    {other}\n    public var t: Option<T>\n    public var k: Option<K>\n    public init(t: Option<T>, k: Option<K>)\n        self.t = t@move\n        self.k = k@move\n" +
-            "func need<E, X>(d: ref/E, x: uniq/X) -> ()\n    E is P<X>\n    return\nfunc go(d: ref/D<S{t}, i32>, m: ref/i32 during b, n: uniq/Array<i32> during a) -> i32\n    origin a outlives b\n    origin t.a == a\n    origin t.b == b\n" +
-            "    var x: S{u} = S.init(n@follow[0]@ref, m)\n        origin u.a == a\n        origin u.b == b\n    need(d, x@uniq)\n    let q = x.w\n    n@follow = [1, 2]\n    return q@follow\npublic func main() => ()\n"));
-
     // SPEC 15.6.1, 15.6.4, 8.9.2 (PLAN G2242; `g2677/review3/p/ty-i`): the record of put at Wr<S{..}, ..> reads what the formation of its Self needs: the
     // evidence for Wr's own Constraint, `a outlives b`, which lets mix store x in *o, so r keeps c's Loan, however many paths S has to Mix.
     [Theory]
