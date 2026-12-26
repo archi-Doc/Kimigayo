@@ -2021,7 +2021,7 @@ fn init @691
   bb0:
       StorageLive(_1) @692
     * _1 = const () @692 s1
-      FakeRead(_0) @691 s1
+      Deliver(_0) @691 s1
       StorageDead(_1) @692
       return @692
 fn init @693
@@ -2033,6 +2033,6 @@ fn init @693
     * _0.base1 = init() -> bb1 @696
   bb1:
     * _1 = const () @694 s1
-      FakeRead(_0) @693 s1
+      Deliver(_0) @693 s1
       StorageDead(_1) @694
       return @694

@@ -18,7 +18,7 @@ fn init @6
       StorageDead(_4) @9
       StorageDead(_3) @8
       _2 = const () @8
-      FakeRead(_0) @6
+      Deliver(_0) @6
       StorageDead(_2) @8
       drop _1 -> bb3 [elide] @7
   bb3:
@@ -75,7 +75,7 @@ fn init @26
       StorageDead(_9) @45 s1
       StorageDead(_8) @44 s1
       _2 = const () @33 s1
-      FakeRead(_0) @26 s1
+      Deliver(_0) @26 s1
       StorageDead(_2) @33
       drop _1 -> bb7 [elide] @32
   bb7:
