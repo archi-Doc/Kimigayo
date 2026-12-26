@@ -128,6 +128,36 @@ public sealed partial class Binding
         return true;
     }
 
+    // The mixed range that the `i`-th position part is where it is classified as one (Aggregate): a direct argument, a literal's part or a join's source.
+    private RangeKoto? MixedRangeOf(int i) => Core(this.positionParts[i]).Node is RangeKoto range && this.KindOf(range) == PartKind.Aggregate ? range : null;
+
+    // SPEC 4.6.2, 10.8: the Type that the mixed ranges of [start, end) give a place without another one: their common Type, each without an
+    // expected range (IndependentRangeType); null where there is none or one has none yet.
+    private BoundType? MixedRangesType(int start, int end, BindingScope scope, PlaceSite site, ref ComparisonFailureKind conflict)
+    {
+        var types = this.partTypes;
+        types.Clear();
+        for (var i = start; i < end; i++)
+        {
+            if (this.MixedRangeOf(i) is { } range)
+            {
+                if (this.IndependentRangeType(range) is not { } own)
+                {
+                    types.Clear();
+                    return null;
+                }
+
+                types.Add(own);
+            }
+        }
+
+        var failure = ComparisonFailureKind.None;
+        var common = types.Count == 0 ? null : this.SelectCommonType(types, scope, site, out failure);
+        types.Clear();
+        conflict = JoinFailure(conflict, failure);
+        return common;
+    }
+
     // SPEC 4.6.2: a mixed range at a bare slot: without an expected range, a literal-only boundary takes the integer Type of the typed
     // one; its default (rule 3) applies only to the selected candidate (SPEC 10.2.1).
     private BoundType? IndependentRangeType(RangeKoto range)
