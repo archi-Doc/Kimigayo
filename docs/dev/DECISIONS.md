@@ -10410,7 +10410,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - **Open:** PLAN G924's AF-3: AF-3a (behaviour-preserving) and AF-3b, the per-candidate checks of a nested call or construction
     that awaits its call (R3 (a)) with `Materialization`'s call and Case rows, a construction under two or more candidates at
     `ref/U` (`AmbiguousBinding_Kd` until then, STATUS) and a join's waiting source completed at the step-1 Type (jw1, jw1-1, n6,
-    n6-r, q1, x.i3-gen); K's R10-N1 (an `s/T` result whose `s` evidence binds to `owner` while `T` stays unbound) has no row yet.
+    n6-r, q1, x.i3-gen).
     PLAN G443 (item (1), the Tuple step-3 path, BU-156's interim), G954, G957, G973, G977-G979 and R1e (G980: BU-284).
   - Amended by the owner's O-492 (a) (2026-11-22, verbatim 「O-492 a」; D-1072, SPEC 10.5.1 bullet 2), for AF-3b: a nested call
     that is ambiguous at a remaining candidate's expected Type does not check there, so that candidate is inapplicable, one rule
