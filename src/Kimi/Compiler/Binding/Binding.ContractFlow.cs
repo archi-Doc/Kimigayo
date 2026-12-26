@@ -313,10 +313,11 @@ public sealed partial class Binding
         => origin.OwnedType is { } hidden ? this.OwnedOrigin(this.AtChoice(hidden, this.SummaryOf(hidden).Nodes, binder, inner))! : origin;
 
     // The Origins of a member's signature that stand there for the member's own Type parameters alone: in a Type that a call gives for one of them, or in the
-    // parameter where no call has chosen (TyCtxt.Stated), not in its Self or its Contract's arguments, nor in a part that an identity of the member's Constraints
-    // names of another declaration (SPEC 8.2.3): what stands there, the parameter has. Two identical Types have identical parts, so a parameter that stands beside
-    // such a part is the call's still (`S is (Self.H, Q)`), and one that is given a hidden Type is not, where that Type is one with a Type that has the part. The
-    // signature may name `static` itself. None where an identity has no image: any may be tied. `view`: the one that the signature is read in.
+    // parameter where no call has chosen (TyCtxt.Stated), not in its Self or its Contract's arguments, nor where an identity of the member's Constraints puts a
+    // part that it names of another declaration, directly or through a further one: what stands there, the parameter has. Two identical Types have identical parts
+    // (SPEC 8.2.3), so an identity ties part by part, and what stands beside such a part is the call's still (`S is (Self.H, Q)`); a hidden Type is not where one
+    // of its parts is another's. The signature may name `static` itself. None where an identity has no image: any may be tied. `view`: the one that the signature
+    // is read in.
     internal HashSet<BoundOrigin> Quantified(Subst? member, RetentionView view)
     {
         var own = new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance);
@@ -325,36 +326,52 @@ public sealed partial class Binding
             own.UnionWith(this.PlaceOrigins(member!.Types[i]));
         }
 
+        own.ExceptWith([BoundOrigin.Static, .. this.PlaceOrigins(member?.Self), .. this.PlaceOrigins(member?.Declaring)]);
         if (own.Count == 0 || this.Identities(this.ConstraintScope(member!.Target.Declaration), member) is not { } identities)
         {
             return [];
         }
 
-        var parts = this.TiedParts([.. this.Identities(this.ConstraintScope(member.Target.Declaration), null)!.SelectMany(static x => new[] { x.Left, x.Right })]);
-        own.ExceptWith([BoundOrigin.Static, .. this.PlaceOrigins(member.Self), .. this.PlaceOrigins(member.Declaring), .. parts.Where(Another).SelectMany(Given)]);
-        var hidden = identities.SelectMany(static x => new[] { (One: x.Left, Other: x.Right), (One: x.Right, Other: x.Left) }).Where(static x => x.One.IsAbstract).ToArray();
+        var ties = new List<List<BoundOrigin>>();
+        foreach (var (written, given) in this.Identities(this.ConstraintScope(member.Target.Declaration), null)!.Zip(identities))
+        {
+            Tie(written.Left, this.InView(given.Right, view));
+            Tie(written.Right, this.InView(given.Left, view));
+        }
+
+        var hidden = identities.SelectMany(static x => new[] { (One: x.Left, Other: x.Right), (One: x.Right, Other: x.Left) }).Where(static x => x.One.IsAbstract).ToList();
         for (var count = -1; count != own.Count;)
         {
             count = own.Count;
-            foreach (var (one, other) in hidden)
-            {
-                own.ExceptWith(Stated(other).TrueForAll(own.Contains) ? [] : this.StatedOrigins(one));
-            }
+            ties.FindAll(x => !x.TrueForAll(own.Contains)).ForEach(own.ExceptWith);
+            hidden.FindAll(x => !Stated(x.Other).TrueForAll(own.Contains)).ForEach(x => own.ExceptWith(this.StatedOrigins(x.One)));
         }
 
         return own;
 
-        bool Another(BoundType part) => part.IsAbstract && !ReferenceEquals((this.OwnedOrigin(part) ?? this.OuterOrigin(part))?.Declaration, member.Target.Declaration);
+        // `part`: one of an identity as written; `other`: what the other side has there.
+        void Tie(BoundType part, BoundType other)
+        {
+            if (part.IsAbstract)
+            {
+                var another = !ReferenceEquals((this.OwnedOrigin(part) ?? this.OuterOrigin(part))?.Declaration, member.Target.Declaration);
+                var stated = Stated(this.Instantiated(part, member)!);
+                var chosen = Array.ConvertAll(this.NamedOrigins(part).ToArray(), x => x.IsOwned ? null : this.InstanceOrigin(x, member));
+                if (!another || !stated.TrueForAll(chosen.Contains)) // A known family's has there only what the call gives for the Origins that the part names.
+                {
+                    ties.Add([.. stated, .. this.StatedOrigins(other), .. another ? [BoundOrigin.Static] : Array.Empty<BoundOrigin>()]);
+                }
+            }
+            else if (!other.IsAbstract && part.Components.Count == other.Components.Count)
+            {
+                for (var i = 0; i < part.Components.Count; i++)
+                {
+                    Tie(part.Components[i], other.Components[i]);
+                }
+            }
+        }
 
         List<BoundOrigin> Stated(BoundType type) => [.. this.StatedOrigins(type), .. this.StatedOrigins(this.InView(type, view))];
-
-        // Nothing where it has only what the call gives for the Origins that the part names (`F.(Grp).Place(u)`, a known F's `ref/i32 during u`).
-        List<BoundOrigin> Given(BoundType part)
-        {
-            var given = Stated(this.Instantiated(part, member)!);
-            var chosen = Array.ConvertAll(this.NamedOrigins(part).ToArray(), x => x.IsOwned ? null : this.InstanceOrigin(x, member));
-            return given.TrueForAll(chosen.Contains) ? [] : given;
-        }
     }
 
     // A part at another choice than its own: `static` in the place of each Origin that it shows (ShownOrigins); the part itself where it shows none.

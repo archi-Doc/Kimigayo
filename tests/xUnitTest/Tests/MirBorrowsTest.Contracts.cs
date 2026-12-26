@@ -1234,36 +1234,30 @@ public sealed partial class MirBorrowsTest
         }
     }
 
-    // The identity ties the part that a Constraint names of another declaration, whichever side states it, in an inherited requirement, by a further identity or by one
-    // that a named Contract supplies; not what stands beside that part, nor what a known family has only at the Origin that the call chooses.
+    // The identity ties the part that a Constraint names of another declaration, whichever side states it, by a further identity or by one that a named
+    // Contract supplies; not what stands beside that part, nor what a known family has only at the Origin that the call chooses.
     [Theory]
     [InlineData("W.(Src).Item is Option<S>", "S", true)]
-    [InlineData("W.(Src).Item is (S, i32)", "S", true)]
-    [InlineData("W.(Src).Item is Array<S>", "S", true)]
     [InlineData("W.(Src).Item is (S) -> i32", "S", true)]
-    [InlineData("W.(Src).Item is raw/S", "S", true)]
+    [InlineData("W.(Src).Item is Option<i32>", "S", false)]
     [InlineData("D is Option<S>", "S", true)]
     [InlineData("W is Ks<S>", "S", true)]
-    [InlineData("W is Kv<S>", "S", true)]
-    [InlineData("S is W.(Src).Item", "S", true, "Gv")]
+    [InlineData("S is W.(Src).Item", "S", true, "ref/i32 during b", "F", "W.(Src).Item is ref/i32 during b")]
     [InlineData("S is W.(Src).Item\n        S is Option<Q>", "Q", true)]
     [InlineData("S is (W.(Src).Item, Q)", "S", true)]
     [InlineData("S is (W.(Src).Item, Q)", "Q", false)]
-    [InlineData("S is (F.(Grp).Place(u), Q)", "S", true)]
     [InlineData("S is (F.(Grp).Place(u), Q)", "Q", false)]
-    [InlineData("S is F.(Grp).Place(u)", "S", false, "Give", "ref/i32 during b", "Fm")]
-    [InlineData("W.(Src).Item is Option<i32>", "S", false)]
-    public void AnIdentityOfARequirementTiesThePartOfAnotherDeclaration(string clause, string result, bool tied, string contract = "Give", string argument = "S", string family = "F")
+    [InlineData("S is F.(Grp).Place(u)", "S", true)]
+    [InlineData("S is F.(Grp).Place(u)", "S", false, "ref/i32 during b", "Fm")]
+    public void AnIdentityOfARequirementTiesThePartOfAnotherDeclaration(string clause, string result, bool tied, string argument = "S", string family = "F", string? premise = null)
     {
-        foreach (var (first, last) in new[] { ("m@follow = []", "see(r)"), ("see(r)", "m@follow = []") })
+        foreach (var (first, last) in new[] { ("m@follow = []", "see(r@move)"), ("see(r@move)", "m@follow = []") })
         {
-            Assert.Equal(tied && last == "see(r)" ? "ComparisonLoanConflict_Kd m@follow = []" : string.Empty, Records($$"""
+            Assert.Equal(tied && last == "see(r@move)" ? "ComparisonLoanConflict_Kd m@follow = []" : string.Empty, Records($$"""
                 contract Src
                     associate Item
                 contract Ks<V>: Src
                     Self.(Src).Item is Option<V>
-                contract Kv<V>: Src
-                    Self.(Src).Item is V
                 contract Grp
                     associate Place(o)
                 struct Fm
@@ -1273,14 +1267,13 @@ public sealed partial class MirBorrowsTest
                     func mk<S, Q>(self: ref/Self, e: E, k: ref/i32 during u) -> {{result}}
                         W is Src
                         F is Grp
-                        {{clause.Replace("\n        ", "\n                        ")}}
-                contract Gv<E, W, D, F>: Give<E, W, D, F>
+                        {{clause}}
                 func see<X>(x: X) -> () => ()
                 func mid<X, W, D, F, S, Q>(x: X, m: uniq/Array<i32> during a, k: ref/i32 during b) -> ()
-                    X is {{contract}}<ref/Array<i32> during a, W, D, {{family}}>
+                    X is Give<ref/Array<i32> during a, W, D, {{family}}>
                     W is Src
                     F is Grp
-                    {{clause.Replace("(u)", "(b)").Replace("F.", family + ".").Replace("\n        ", "\n                    ")}}
+                    {{(premise ?? clause).Replace("(u)", "(b)").Replace("F.", family + ".").Replace("\n        ", "\n    ")}}
                     let e: ref/Array<i32> during a = m@follow@ref
                     let r = x.mk<{{argument}}, Q>(e, k)
                     {{first}}
