@@ -337,8 +337,9 @@ public sealed partial class RecursiveContractTest
     // (129, 129, 129) -> (61, 61, 61).
     // PLAN G2978 (SPEC 8.3.3): Orders' Contracts are finite chains, so the numbers above are history: (24, 24, 24), measured alike with this
     // text on the compiler before G2978 and after it. The observable is the same: the Copy and the last request add nothing.
-    // PLAN G3285: the header's uses find their premises in the declaration's list and ask nothing (SupplyUse), so they form no entry that
-    // ValidateAssociatedOverlapAgreement could read: it forms its own and gives it back, once a view, not once a use: 24 -> 73. The single
+    // PLAN G3285: an entry holds the listed supply of its view, here 37 pairs. A use asks nothing, so none is formed before
+    // ValidateAssociatedOverlapAgreement reads the view: it forms its own and gives it back, the first judgment of a call forms the view's, and
+    // it is formed again after the publication that ends the declarations' validation: 24 -> 109, three formations a view, none a use. The single
     // pair is the view of a callee with one premise, formed at its first call and no longer at its declaration (MetAtItsContract):
     // needsTree's, then needsCopy's, and none for the last request.
     [Fact]
@@ -350,7 +351,7 @@ public sealed partial class RecursiveContractTest
         probe += "    needsCopy<T.(Tree).Child.(Tree).Alias>(r)\n";
         var copy = Work(Orders + probe) - orders;
         probe += "    needsTree<T.(Tree).Other>(o)\n";
-        Assert.Equal((73, 74, 74), (tree, copy, Work(Orders + probe) - orders));
+        Assert.Equal((109, 110, 110), (tree, copy, Work(Orders + probe) - orders));
 
         static int Work(string source) => Bind(source).Binding.ClosureIndexWork;
     }

@@ -233,10 +233,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.3.2 by the declarations alone: the Contract references that the facts from `scope` outward give the projection `subject` and no list holds, into `into`:
-    // no class, no normalized fact and no availability is read (a failed fact has its own record), so an Origin premise that names one rests on
-    // no identity and waits for no table. The references of a Type are read once for one state of a view, each prefix's before.
-    private void SuppliedReferences(BoundType subject, BindingScope scope, List<BindingSymbol> into)
+    // Whether the view leaves out of its lists a conformance that can bring an Origin premise.
+    private bool LacksTies(BindingScope scope)
     {
         var ties = false;
         for (var at = scope; at is not null && !ties; at = at.Parent)
@@ -244,7 +242,15 @@ public sealed partial class Binding
             ties = at.Constraints is { UnlistedTies: true };
         }
 
-        if (!ties || !this.contractsChecked)
+        return ties && this.contractsChecked;
+    }
+
+    // SPEC 8.3.2 by the declarations alone: the Contract references that the facts from `scope` outward give the projection `subject` and no list holds, into `into`:
+    // no class, no normalized fact and no availability is read (a failed fact has its own record), so an Origin premise that names one rests on
+    // no identity and waits for no table. The references of a Type are read once for one state of a view, each prefix's before.
+    private void SuppliedReferences(BoundType subject, BindingScope scope, List<BindingSymbol> into)
+    {
+        if (!this.LacksTies(scope))
         {
             return;
         }

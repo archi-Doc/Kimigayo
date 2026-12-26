@@ -98,11 +98,12 @@ public class NormalizedConstraintProofBindingTest
     // closure the final publication forgets (after it: 33 without the cut, 19 with it; artifacts/units/g2588/land/phases-*.txt).
     // PLAN G2978 (SPEC 8.3.3): Trees' Contracts are finite chains, so the numbers above are history: 44, measured alike with this text on
     // the compiler before G2978 and after it.
-    // PLAN G3285 (SPEC 8.3.2): an entry holds the listed supply of its view, whose deeper Trees its readers derive, no entry of grounds is formed
-    // beside it, and a use whose premise the list holds asks nothing (SupplyUse), so its header forms none: 44 -> 27.
+    // PLAN G3285 (SPEC 8.3.2): an entry holds the listed supply of its view, whose deeper Trees its readers derive, and no entry of grounds is
+    // formed beside it: 44 -> 27. A use asks nothing, so ValidateAssociatedOverlapAgreement forms the entry of Derived's view, 10 pairs, for its
+    // own read, and SettlePremiseFailures the view's: one formation more a view, none a use: 27 -> 37.
     [Fact]
     public void AViewsIndexIsFormedAtEachSerialUntilComplete()
-        => Assert.Equal(27, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
+        => Assert.Equal(37, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
 
     // R7-C2e2 e2-3a's coverage rows (`coverage-e23.md`): a published read's Completion (W8), W6 the meet of every source read, the
     // walk's Completion admitting its rows, every kept table for one publication. Each program's records, exact (equal under dev's
