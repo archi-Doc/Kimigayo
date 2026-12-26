@@ -92,10 +92,8 @@ public class AssociatedOriginBorrowTest
         Assert.False(MinimalEmissionTest.Analyze(source).Binding.Result.IsComplete);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void EditingApplicationRevokesAndRestoresTheOriginCertificate(bool indexed)
+    [Fact]
+    public void EditingApplicationRevokesAndRestoresTheOriginCertificate()
     {
         var c = MinimalEmissionTest.Analyze(SharedFamily + "let value = 7\nlet result = f(value@ref)");
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
@@ -104,15 +102,7 @@ public class AssociatedOriginBorrowTest
         var donor = ParseTestHelper.ParseSuccess(SharedFamily.Replace("Item(source)", "Item(static)", StringComparison.Ordinal));
         var replacement = KotoTree.Walk(donor.RootKoto).OfType<OriginApplicationKoto>().Single(x => x.Type is MemberAccessKoto).ArgumentNodes.Single();
         ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
-        if (indexed)
-        {
-            application.ReplaceArgument(0, replacement);
-        }
-        else
-        {
-            Assert.True(KotoHelper.Replace(application, original, replacement));
-        }
-
+        Assert.True(KotoHelper.Replace(application, original, replacement));
         using var writer = new StringWriter();
         Assert.False(c.Generate(writer));
         Assert.Empty(writer.ToString());

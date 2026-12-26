@@ -47,7 +47,7 @@ public struct OriginEntry(OriginEntryKind kind, SourceSpan span, Koto value, str
 /// <summary>
 /// The Origins written at one place, by any form: after a Semantics word or a Type name (<see cref="TypeSemanticsKoto"/>) or after an
 /// associated Type's Name (<see cref="OriginApplicationKoto"/>). It is syntax and no node: its values are children of its owner, which
-/// attaches and walks them through it. The entry without a slot name comes first. Input: the parser's entries; output: the entries, their
+/// attaches and walks them through it. Entries without a slot name come first. Input: the parser's entries; output: the entries, their
 /// spans and spelling. It never says what a name denotes, nor which slot or parameter an entry fills (Binding). The names that a header or
 /// a signature declares are its <see cref="OriginNameList"/>. A place without Origins has no list and pays nothing.
 /// </summary>
@@ -62,13 +62,13 @@ public sealed class OriginEntries
     /// <summary>Gets the list as written, its delimiters or its keyword included.</summary>
     public SourceSpan Span { get; }
 
-    /// <summary>Gets the entries, the one without a slot name first; empty only after a syntax Error.</summary>
+    /// <summary>Gets the entries, those without a slot name first; empty only in an associated Type's list after a syntax Error.</summary>
     public OriginEntry[] Items { get; }
 
     /// <summary>Gets a value indicating whether the list is one Origin, or the owning mark, without a slot name.</summary>
     internal bool IsSingle => this.Items is [{ Slot: null, Kind: not OriginEntryKind.Declaration }];
 
-    /// <summary>Makes the list of an old form in parentheses, whose names have no kind of their own.</summary>
+    /// <summary>Makes the list of Origins written in parentheses (SPEC 8.5.4).</summary>
     /// <param name="span">The parentheses.</param>
     /// <param name="values">The Origins as written.</param>
     /// <returns>The list.</returns>
