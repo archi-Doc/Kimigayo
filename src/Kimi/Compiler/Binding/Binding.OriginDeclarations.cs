@@ -274,11 +274,12 @@ public sealed partial class Binding
         => this.RefusalOf(declared) is not { } refusal || this.RecordedFailure(refusal) != BindingRequirement.InvalidOrigin;
 
     // Whether a written Name declares its Origin: the list of its signature holds it, or its declaration's names do. A refused or repeated one
-    // declares none.
+    // declares none; only a Name that one of them holds is asked for its refusal (RefusalOf), never a Type's.
     private bool Declares(Koto name)
-        => name is IdentifierNameKoto declared && this.RefusalOf(declared) is null && OriginOwner(name) is { } owner &&
+        => name is IdentifierNameKoto declared && OriginOwner(name) is { } owner &&
             ((this.discoveredOrigins.TryGetValue(owner, out var names) && ((OriginNameList)names).DeclaredBy(declared)) ||
-            ReferenceEquals(this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(declared.IdentifierName), declared));
+            ReferenceEquals(this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(declared.IdentifierName), declared)) &&
+            this.RefusalOf(declared) is null;
 
     // SPEC 15.3.5: the variance of a Type's Origin part `index` (PartsOf's numbering), the one reading every relation, fit and walk takes:
     // a held Origin slot's by HeldSlotVariance (R7-P7b-2); a Closure Type's argument by its occurrences in its definition's signature

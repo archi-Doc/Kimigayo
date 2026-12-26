@@ -392,6 +392,18 @@ public partial class OriginRedesignTest
     [InlineData("contract L\n    associate Item is Cur", "InvalidConstraint_Kd 1:1 | MissingOriginBinding_Kd 2:23")]
     public void AnUnwrittenSlotOfAConstraintIsQuantified(string source, string records) => Assert.Equal(records, Placed(source));
 
+    // SPEC 15.4.2, 15.3.4: a Type in a Constraint written without braces leaves no slot to the Constraint: its missing Origin is the record at the
+    // Type, whichever declaration's clause it stands in.
+    [Theory]
+    [InlineData("func f<T>(t: ref/T) -> i32\n    T is Cur\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 2:10")]
+    [InlineData("func f<T>(t: ref/T) -> i32\n    T is (Cur)\n    return 0", "MissingOriginBinding_Kd 2:11")]
+    [InlineData("func f<T>(x: ref/i32, t: ref/T) -> i32\n    T is (Pair){a: x, b: x}\n    return 0", "MissingOriginBinding_Kd 2:11 | ExpectedSyntax_Kd 2:16")]
+    [InlineData("func f<T>(t: ref/T) -> i32\n    T is Cur and Marker\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 2:10")]
+    [InlineData("struct H<T>\n    T is Cur\n    public let n: i32", "InvalidConstraint_Kd 1:1 | MissingOriginBinding_Kd 2:10")]
+    [InlineData("contract L<X>\n    X is Cur", "InvalidConstraint_Kd 1:1 | MissingOriginBinding_Kd 2:10")]
+    [InlineData("contract L\n    associate Item is Pair{a: static}\n    associate Oth is Pair", "InvalidConstraint_Kd 1:1 | Unsupported_Kd 2:23 | MissingOriginBinding_Kd 3:22")]
+    public void ATypeWithoutBracesInAConstraintLeavesNoSlot(string source, string records) => Assert.Equal(records, Placed(source));
+
     // SPEC 8.5.4: an Origin that a Contract's clause leaves open for an associated Type is one unknown Origin for each projection, which Binding does not
     // have yet (PLAN G3690), so B's Item never passes for A's: one Unsupported_Kd, at the declared name or at the Type whose slot is unwritten, and none
     // at a use that rests on it. Where a local has Origins of its own (`var p = x.get()`), the program is valid and unsupported.
