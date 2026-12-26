@@ -836,6 +836,26 @@ public sealed partial class MirBorrowsTest
     public void ARequirementLeavesAtWhatACallChoosesWhateverLeadsThere(string requirement, string clauses, string use, string read, bool owed)
         => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(requirement, string.Empty, clauses, use, read)));
 
+    // SPEC 15.6.4, 23.1.2: a requirement with an input that does not bind has no signature to read, so what the clause that hands it brings is not known; the check goes on.
+    [Fact]
+    public void AClauseHandsARequirementWithAnInputThatDoesNotBind()
+        => Assert.Equal("ComparisonLoanConflict_Kd; UnresolvedBinding_Kd", string.Join("; ", Records("""
+            contract Bad<E>
+                func arr<K>(self: ref/Self, e: ref/Missing<E>) -> ()
+            contract Give<E>
+                func sub<S>(self: ref/Self, e: E, d: S) -> S
+                    S is Bad<E>
+            func see<V>(v: V) -> () => ()
+            func mid<X, S>(x: X, m: uniq/Array<i32> during a, d: S) -> ()
+                X is Give<ref/Array<i32> during a>
+                S is Bad<ref/Array<i32> during a>
+                let r = x.sub<S>(m@follow@ref, d@move)
+                m@follow = []
+                see(r@move)
+            public func main() => ()
+
+            """).Split("; ").Select(static x => x.Split(' ')[0]).Order(StringComparer.Ordinal)));
+
     // SPEC 15.6.4 (PLAN G3592; `repairs/srctie/q`: n3, n17, n23, w10, w5, z1; `f-repairs/percall/e1/p`: tw, ps, len): a requirement with parameters of its own is read as it is declared, each of
     // them for itself, so its clauses are known where one names Self or a part of it. What they lead to whatever a call gives is fixed, also where the call gives that very Type for
     // such a parameter, as an identity makes it do; where no clause leads there from the signature, the call's giving it relates nothing.

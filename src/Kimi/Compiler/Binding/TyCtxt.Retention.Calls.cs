@@ -184,7 +184,7 @@ internal sealed partial class TyCtxt
             }
 
             var subst = this.Synthesized(requirement.Symbol, self, contract.Type);
-            subst = requirement.Symbol.Schema is { GenericSlots.Count: > 0 } && Array.Exists(this.Declared(requirement.Symbol), type => this.Apply(type, subst).Type is null)
+            subst = requirement.Symbol.Schema is { GenericSlots.Count: > 0 } && Array.Exists(this.Declared(requirement.Symbol), type => type is null || this.Apply(type, subst).Type is null)
                 ? this.AsDeclared(requirement.Symbol, self, contract.Type) : subst;
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, scope, signatures) && this.AccessorSignature(property.Setter, subst, scope, signatures)
