@@ -87,6 +87,9 @@ public sealed partial class Binding
     // no declaration, and its Contract's.
     private readonly HashSet<(BindingSymbol? Type, BindingSymbol Contract)> leading = [];
 
+    // SPEC 15.6.4 (PLAN G3188): the associated Types that some declared path binds to a Type that names a callable (PublishBindings), so that a projection of one may name it.
+    private readonly HashSet<BindingSymbol> callableBindings = [];
+
     // The conditions being read as they are written (WrittenConditions): reused.
     private readonly List<BoundConstraint> writtenConditions = [];
 
@@ -131,21 +134,17 @@ public sealed partial class Binding
     internal int EvidencePathWork => this.evidencePaths;
 
     // SPEC 15.6.4, 15.8.2 (PLAN G3188): whether `constraint` may hand a callable to the body that assumes it, whatever the place in it: a Callable one its subject, any other a value
-    // of a Function Type that it names, in the arguments of a Contract reference or at a side of an identity. The subject of a Contract is given by nothing: its own evidence says
-    // what it hands on. A conjunction hands on what each operand does. Asked of a condition as written too: which Type a projection there stands for only a use knows (`T.F is V.F`),
-    // so it counts, and what it hands on is read of the Type that it is there (AddHandedBy). Internal for KimiLibraryShapeTest.
-    internal static bool NamesCallable(BoundConstraint? constraint) => constraint switch
+    // of a Type that it names, in the arguments of a Contract reference or at a side of an identity. The subject of a Contract is given by nothing: its own evidence says what it
+    // hands on. A conjunction hands on what each operand does. Asked of a condition as written too, where only a use knows which Type a projection is (`T.F is V.F`): what it hands
+    // on is read of the reduced condition (AddHandedBy). Internal for KimiLibraryShapeTest.
+    internal bool NamesCallable(BoundConstraint? constraint) => constraint switch
     {
-        { Kind: ConstraintKind.And } => NamesCallable(constraint.Left) || NamesCallable(constraint.Right),
-        { Kind: ConstraintKind.Callable } => NamesFunction(constraint.RequiredType),
-        { Kind: ConstraintKind.TypeIdentity } => NamesFunction(constraint.Subject) || NamesFunction(constraint.RequiredType),
-        { Kind: ConstraintKind.Contract } => NamesFunction(constraint.Contract!.Type),
+        { Kind: ConstraintKind.And } => this.NamesCallable(constraint.Left) || this.NamesCallable(constraint.Right),
+        { Kind: ConstraintKind.Callable } => this.NamesFunction(constraint.RequiredType),
+        { Kind: ConstraintKind.TypeIdentity } => this.NamesFunction(constraint.Subject) || this.NamesFunction(constraint.RequiredType),
+        { Kind: ConstraintKind.Contract } => this.NamesFunction(constraint.Contract!.Type),
         _ => false,
     };
-
-    // A Function Type whose inputs and result can store no Origin (`() -> ()`) lets a callable keep nothing (MayStore), so it does not count.
-    private static bool NamesFunction(BoundType? type)
-        => type is { Kind: BoundTypeKind.AssociatedProjection } or { Kind: BoundTypeKind.Function, StoresOrigin: true } || (type is not null && type.Components.Any(NamesFunction));
 
     // The clauses, as written, of the Container `declaration` and of those around it, added to `conditions`.
     private static void AddClausesAround(List<BoundConstraint> conditions, Koto? declaration)
@@ -159,9 +158,9 @@ public sealed partial class Binding
         }
     }
 
-    private static void AddWritten(List<BoundConstraint> conditions, IsKoto written)
+    private static void AddWritten(List<BoundConstraint> conditions, IsKoto? written)
     {
-        if (HirTables.Constraint(written) is { } condition)
+        if (written is not null && HirTables.Constraint(written) is { } condition)
         {
             conditions.Add(condition);
         }
@@ -171,18 +170,57 @@ public sealed partial class Binding
     private static (BindingSymbol? Type, BindingSymbol Contract) LeadingKey(BindingSymbol? type, BindingSymbol contract)
         => (type?.Declaration is DeclarationContainerKoto declaration ? HirTables.Symbol(declaration) : null, HirTables.Symbol(contract.Declaration)!);
 
+    // Whether a Function Type stands in `type`, or a projection of an associated Type that some path binds to one (callableBindings). One whose inputs and result can store no
+    // Origin (`() -> ()`) lets a callable keep nothing (MayStore), so it does not count.
+    private bool NamesFunction(BoundType? type)
+    {
+        var names = type is { Kind: BoundTypeKind.Function, StoresOrigin: true } ||
+            (type is { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated } && this.callableBindings.Contains(associated));
+        for (var i = 0; !names && i < type?.Components.Count; i++)
+        {
+            names = this.NamesFunction(type.Components[i]);
+        }
+
+        return names;
+    }
+
+    private bool NamesCallable(List<BoundConstraint> conditions)
+    {
+        foreach (var condition in conditions)
+        {
+            if (this.NamesCallable(condition))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The associated Types that `path` binds to a Type that names a callable, by the bindings read so far.
+    private void PublishBindings(BoundConformancePath path)
+    {
+        foreach (var (associated, binding) in path.AssociatedStorage)
+        {
+            if (this.NamesFunction(binding))
+            {
+                this.callableBindings.Add(associated.Symbol);
+            }
+        }
+    }
+
     // The same of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
-    private static bool NamesCallable(BindingSymbol member)
+    private bool NamesCallable(BindingSymbol member)
     {
         var named = false;
         for (var i = 0; !named && member.Declaration is FunctionKoto { TypeConstraints: var clauses } && i < clauses.Count; i++)
         {
-            named = clauses[i] is IsKoto clause && NamesCallable(HirTables.Constraint(clause));
+            named = clauses[i] is IsKoto clause && this.NamesCallable(HirTables.Constraint(clause));
         }
 
         for (var i = 0; !named && member.ConditionalDeclaration?.Operands[1] is SyntaxFormKoto premises && i < premises.Operands.Length; i++)
         {
-            named = NamesCallable(HirTables.Constraint((IsKoto)premises.Operands[i]));
+            named = this.NamesCallable(HirTables.Constraint((IsKoto)premises.Operands[i]));
         }
 
         return named;
@@ -207,11 +245,11 @@ public sealed partial class Binding
     {
         this.writtenConditions.Clear();
         AddClausesAround(this.writtenConditions, container);
-        return this.writtenConditions.Count != 0 && (this.publishesConditions is null || this.leading.Count != 0 || this.writtenConditions.Exists(NamesCallable));
+        return this.writtenConditions.Count != 0 && (this.publishesConditions is null || this.leading.Count != 0 || this.NamesCallable(this.writtenConditions));
     }
 
     // Whether a use reads `condition` for what it supplies: it hands on a callable itself, or the evidence for it leads to one.
-    private bool Leads(BoundConstraint condition) => NamesCallable(condition) || condition switch
+    private bool Leads(BoundConstraint condition) => this.NamesCallable(condition) || condition switch
     {
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => this.Leads(left) || this.Leads(right),
         { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } => this.leading.Contains(LeadingKey(subject.Symbol, contract)),
@@ -415,10 +453,11 @@ public sealed partial class Binding
         }
 
         var publishes = false; // Assigned after the walk, so an owe during it is held as any before it.
-        var supplies = false; // Whether a condition of some path hands on a callable.
+        var supplies = false; // Whether a condition of some path, by the bindings read so far, hands on a callable.
         var related = false; // Whether a formed subject can have a row: a Type of some path has a premise, or names a projection of the library's.
         this.evidenceParts.Clear();
         this.leading.Clear();
+        this.callableBindings.Clear();
         foreach (var path in this.impls.InPass.Paths)
         {
             path.OriginConditions.Clear();
@@ -427,7 +466,14 @@ public sealed partial class Binding
                 continue;
             }
 
-            supplies = supplies || this.WrittenConditions(path).Exists(NamesCallable) || path.Contract.Contract!.ClauseStorage.Exists(static x => x is not null && NamesCallable(HirTables.Constraint(x)));
+            this.PublishBindings(path);
+            var written = this.WrittenConditions(path);
+            foreach (var clause in path.Contract.Contract!.ClauseStorage)
+            {
+                AddWritten(written, clause);
+            }
+
+            supplies = supplies || this.NamesCallable(written);
             foreach (var associated in path.Contract.Contract!.AssociatedStorage)
             {
                 // The binding as written (NameBinding), whose applications of a family need its clauses (SPEC 8.5.4), and as formed, so that one fixed
@@ -457,10 +503,10 @@ public sealed partial class Binding
         }
 
         this.restingSubjects.Clear();
-        if (supplies)
+        if (supplies || this.callableBindings.Count != 0)
         {
-            publishes = true;
             this.PublishLeading();
+            publishes |= supplies || this.leading.Count != 0;
         }
 
         if (publishes)
@@ -1049,7 +1095,7 @@ public sealed partial class Binding
     private void OweMemberEvidence(BindingSymbol member, in CallSubstitution substitution, BoundType? declaringType, BindingScope scope, Koto use)
     {
         // Where no path publishes a condition, a use owes and supplies nothing but by one that hands on a callable, of the member's own.
-        if (this.publishesConditions != false || NamesCallable(member))
+        if (this.publishesConditions != false || this.NamesCallable(member))
         {
             foreach (var atom in this.MemberAtoms(member, substitution, declaringType, scope))
             {
@@ -1429,7 +1475,7 @@ public sealed partial class Binding
     // hands on a callable supplies where the use does.
     private List<OriginRelation> EvidenceRows(BoundConstraint constraint, in EvidenceUse at)
     {
-        if (at.Supplies && constraint.Kind != ConstraintKind.And && NamesCallable(constraint))
+        if (at.Supplies && constraint.Kind != ConstraintKind.And && this.NamesCallable(constraint))
         {
             this.evidenceSupplied.Add(new(constraint));
         }
@@ -1709,9 +1755,18 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 8.3.3 (PLAN G3188): which declared conformances lead to a callable: those of which a condition, one of the path's own, of its Type and the Containers around it
     // or of its Contract and that one's ancestors, hands one on (NamesCallable) or rests on a conformance that does. A least fixed point over the declarations, the frozen library's
-    // too, in which no argument takes part: so a use reads for its supply only what may supply (Supply), and Types that grow in what does not are never read.
+    // too, in which no argument takes part, over the associated Types that a binding makes a callable's (callableBindings), one as well: so a use reads for its supply only what may supply (Supply), and Types that grow in what does not are never read.
     private void PublishLeading()
     {
+        for (var known = -1; known != this.callableBindings.Count;)
+        {
+            known = this.callableBindings.Count;
+            foreach (var path in this.impls.Paths)
+            {
+                this.PublishBindings(path);
+            }
+        }
+
         List<(BoundConformancePath Path, List<BoundConstraint> Conditions, List<(BindingSymbol? Type, BindingSymbol Contract)> Rests)> open = [];
         foreach (var path in this.impls.Paths)
         {
