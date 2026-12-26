@@ -1489,11 +1489,17 @@ public sealed partial class Binding
             HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> proven = [];
             for (var node = 0; node < graph.NodeCount; node++)
             {
+                var shorter = graph.Origin(node)!;
+                if (each?.Any(x => ReferenceEquals(x.Shorter, shorter)) == false)
+                {
+                    continue; // Nothing above it is left that this way could prove too.
+                }
+
                 this.EvidenceCloseWork++;
                 graph.Close(node, -1, cases, OriginPremiseRules.Of(OriginPremiseRule.Anchor));
                 for (var i = 0; i < graph.LastWork.Insertions; i++)
                 {
-                    AddOwed(proven, graph.Origin(graph.ReachedNode(i))!, graph.Origin(node)!);
+                    AddOwed(proven, graph.Origin(graph.ReachedNode(i))!, shorter);
                 }
             }
 

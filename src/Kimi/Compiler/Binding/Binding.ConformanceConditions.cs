@@ -134,7 +134,20 @@ public sealed partial class Binding
     internal static bool NamesCallable(BoundConstraint? constraint)
         => constraint is { Kind: ConstraintKind.Callable } || (constraint is { Kind: ConstraintKind.And } && (NamesCallable(constraint.Left) || NamesCallable(constraint.Right)));
 
-    // The same of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
+    // `type` with its places apart (PlacesApart), each bound to `declaration`; `behind` takes what `type` has at each position of that one.
+    internal BoundType Apart(BoundType type, Koto declaration, List<BoundOrigin?> behind)
+    {
+        var apart = new PlacesApart(this, declaration);
+        var made = apart.Part(type, default);
+        foreach (var place in this.Positions(made))
+        {
+            behind.Add(place.Origin is { } atom ? apart.Of(atom) : null);
+        }
+
+        return made;
+    }
+
+    // NamesCallable of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
     private static bool NamesCallable(BindingSymbol member)
     {
         var named = false;
@@ -160,8 +173,9 @@ public sealed partial class Binding
     // Callable condition that it rests on supplies there (SupplyCallable). Available: Given, by the paths available there: in a verification (Verified) the conditions that a use would
     // owe (TakenEvidence), else what each of them gives (GivenEvidence, Assumed); without it, what each path gives that a use may take (ByEach).
     // Closed: the body of a use that the Final check judges, whose regions have closed and which is entered no more (JudgeOpenUses).
+    // PassesLoans: the reader does, so a condition relates the places of the reference that the evidence was asked by too (PlacedRows).
     private readonly record struct EvidenceUse(
-        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Available = false, ExecutableBody Closed = default)
+        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Available = false, ExecutableBody Closed = default, bool PassesLoans = false)
     {
         internal bool ByEach => this.Given && !this.Available;
 
@@ -1183,8 +1197,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 8.9.2 (the owner's O-1214 (A); PLAN G2658): those of the conformance that proves a callee's Constraint `self is asked`, as its call instantiates it:
     // by the paths that hold at `scope`, which the use that proved it chose from, or, where only its body knows them, by each that it may have chosen. It is
-    // asked at the reference that the conformance states, so nothing that only a Type argument of the call joins is among them: `T is Pair<A, B>` at a `Same<V>` that is
-    // `Pair<V, V>` relates neither A nor B.
+    // proven at the reference that the conformance states and asked at the call's own, at whose places the conditions relate too (PlacedRows). Nothing that only a Type
+    // argument of the call joins is among them: `T is Pair<A, B>` at a `Same<V>` that is `Pair<V, V>`, two places at one V, relates neither A nor B.
     private List<OriginRelation>? GivenEvidence(BoundType self, BoundType asked, BindingScope scope, Koto use, in CallableInstance comparison)
     {
         if (this.publishesConditions != true || this.readsGiven)
@@ -1195,14 +1209,15 @@ public sealed partial class Binding
         this.readsGiven = true;
         try
         {
-            var atom = this.Proposition(self, this.BoundContractReference(this.ConformanceReference(self, asked) ?? asked));
-            var holds = this.ProveConstraint(atom, scope, QuerySite.AfterPass) == ConstraintProof.Proven;
-            return this.EvidenceOf([atom], new(scope, use, comparison, Given: true, Available: holds));
+            var holds = this.ProveConstraint(Atom(this.ConformanceReference(self, asked) ?? asked), scope, QuerySite.AfterPass) == ConstraintProof.Proven;
+            return this.EvidenceOf([Atom(asked)], new(scope, use, comparison, Given: true, Available: holds, PassesLoans: true));
         }
         finally
         {
             this.readsGiven = false;
         }
+
+        BoundConstraint Atom(BoundType reference) => this.Proposition(self, this.BoundContractReference(reference));
     }
 
     // SPEC 15.6.4 step 3, 15.3.6, 10.8 (M's ruling of 12-19; O-831 (B)): those that bound a solve at `use`, in the terms of `pattern`, a part that
@@ -1666,7 +1681,7 @@ public sealed partial class Binding
 
         var (awaits, reader) = (this.evidenceAwaits, at);
         var members = this.WaysTo(type, contract.Type!, known, at);
-        var ways = this.PathsLeave(members, type, at);
+        var ways = this.PathsLeave(members, type, contract.Type!, at);
         if (ways.Count == 0 && at.Closed.IsBody && !members.Exists(member => this.impls.PathsOf(member).Any(static path => FailedPath(path) is not null)))
         {
             this.RecordPending(this.VerdictUse(at.Use), BindingRequirement.Internal, []); // The Final check accepted the use by one of them.
@@ -1739,7 +1754,7 @@ public sealed partial class Binding
 
     // What each path of `members` that a reader of `at` may have at `type` leaves, what that rests on, and which of its conditions are open: one whose conditions are Proven, at a
     // late use one that has open ones; of what each way gives (EvidenceUse.ByEach), each that a use may have.
-    private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint>? Open)> PathsLeave(List<BoundConformance> members, BoundType type, in EvidenceUse at)
+    private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint>? Open)> PathsLeave(List<BoundConformance> members, BoundType type, BoundType asked, in EvidenceUse at)
     {
         List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint>? Open)> ways = [];
         foreach (var member in members)
@@ -1759,7 +1774,9 @@ public sealed partial class Binding
                 }
 
                 this.evidenceAwaits = [];
-                ways.Add((this.PathRows(path, type, at), this.evidenceAwaits, open));
+                var rows = this.PathRows(path, type, at);
+                Join(rows, at.PassesLoans && rows.Count != 0 ? this.PlacedRows(path, member, type, asked, at) : []);
+                ways.Add((rows, this.evidenceAwaits, open));
             }
         }
 
@@ -1805,6 +1822,56 @@ public sealed partial class Binding
             .SelectMany(static x => x.Equality ? new[] { (x.Longer, x.Shorter), (x.Shorter, x.Longer) } : [(x.Longer, x.Shorter)]).ToList()));
         Join(common, [.. each.Select(x => ways[0][0] with { Longer = x.Longer, Shorter = x.Shorter, Equality = false, Cases = RegionCases.Every, Layer = null })]);
         return common;
+    }
+
+    // SPEC 15.6.4 (the owner's O-1214 (A); PLAN G3471): what the conditions of `path`, one of `member`, relate at the places of `asked`: where the conformance's own reference
+    // has an Origin above a condition's longer end, or below its shorter one, the Origin that `asked` has there stands for that end. Both are read at `type` with its places
+    // apart (PlacesApart), and what `type` has at a place is put in last: a condition relates no two places that only `type` makes one, but those that a declaration makes one.
+    // `type` itself is read beside this (PathsLeave), so of several paths each relation that they have there is still one of all (Common).
+    private List<OriginRelation> PlacedRows(BoundConformancePath path, BoundConformance member, BoundType type, BoundType asked, in EvidenceUse at)
+    {
+        List<(BoundOrigin Asked, BoundOrigin Stated)> places = [];
+        var apart = new PlacesApart(this, type.Symbol!.Declaration);
+        var self = apart.Part(type, default);
+        ConformanceArguments(places, asked, this.ContractType(this.ConformanceInstance(member.Contract.Type!, self)!, this.ConstraintScope(type.Symbol.Declaration)));
+        return [.. this.PathRows(path, self, at).SelectMany(static x => x.Equality ? new[] { x, x with { Longer = x.Shorter, Shorter = x.Longer } } : [x]).SelectMany(row =>
+            places.Where(x => HeldAlone(x.Stated, row.Longer)).Select(static x => x.Asked).Append(this.MeetImage(row.Longer, ref apart, out _)).SelectMany(longer =>
+                places.Where(x => HeldAlone(row.Shorter, x.Stated)).Select(static x => x.Asked).Append(this.MeetImage(row.Shorter, ref apart, out _))
+                    .Select(shorter => row with { Longer = longer, Shorter = shorter, Equality = false })))];
+    }
+
+    // A Type with a fixed Origin of `declaration` at each place (Part), and of each the Origin that the Type has there (Of). One at `static` stays, as no Loan stands there. A
+    // Function's part is a contract and keeps its own; past PlaceBound places equal parts share theirs, which only relates more.
+    private struct PlacesApart(Binding binding, Koto declaration) : IPartRewrite, IOriginImage
+    {
+        private const int PlaceBound = 64;
+
+        private readonly List<BoundOrigin> held = [];
+        private readonly Dictionary<BoundType, BoundType> shared = new(ReferenceEqualityComparer.Instance);
+
+        public readonly BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
+        {
+            if (origin.Kind == OriginKind.Static || binding.ReadsStatic(origin))
+            {
+                return origin;
+            }
+
+            this.held.Add(origin);
+            return binding.OriginAtom(declaration, OriginKind.ConstraintSet, this.held.Count - 1);
+        }
+
+        public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default)
+        {
+            if (!part.CarriesOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
+            {
+                return part;
+            }
+
+            return this.held.Count >= PlaceBound && this.shared.TryGetValue(part, out var known) ? known : this.shared[part] = binding.RebuildEachPart(part, row, ref this);
+        }
+
+        public readonly BoundOrigin Of(BoundOrigin atom)
+            => atom.Kind == OriginKind.ConstraintSet && ReferenceEquals(atom.Binder, declaration) ? this.held[atom.Slot] : atom;
     }
 
     // The conditions of one path at `type` (PathConditions; the proof of the path's conditions formed its declared Self) and of the evidence
