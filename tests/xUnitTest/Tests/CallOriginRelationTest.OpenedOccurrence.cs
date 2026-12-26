@@ -232,7 +232,8 @@ public partial class CallOriginRelationTest
         => CompilationTestHelper.AssertRecordsAtLines(form, LayerTypes + "func f" + body + Main, records);
 
     // SPEC 10.1 step 5, 10.5.1, 15.2.2, 15.3.6: before selection a clause reads the receiver's Type at the receiver's own Origins, so `T is not W` is refuted where T is W there and the second
-    // overload is selected, unless an argument with a Type of its own (typed, let; part: a literal's) or the receiver's own borrow (self) shortens one of them: it is Unknown then, and neither overload is better.
+    // overload is selected, unless an argument with a Type of its own (typed, let; part: a literal's; fnb, fnv: what the header of an anonymous function writes, fnr: never its own per-call Origin) or the
+    // receiver's own borrow (self) shortens one of them: it is Unknown then, and neither overload is better.
     // Nothing else shortens one: a `var` local's region (var, van), whose Type's written Origins and whose fellow operands of a meet are asked all the same (mxr, mxt, mxm), a leading-dot Case, another
     // clause, a declared `outlives` relation (`==` makes the parameter's Type name the Origin itself). owed: the selected call owes its clause at its regions.
     [Theory]
@@ -250,6 +251,11 @@ public partial class CallOriginRelationTest
     [InlineData("clause-v", "", ", U", "w: U", "U is ref/i32 during a", "return k.nz(x, y)", "")]
     [InlineData("relation-v", "", "", "w: ref/i32 during e", "origin e outlives a", "return k.nz(x, z)", "")]
     [InlineData("part-i", "", "", "w: (i32, ref/i32 during a)", "", "return k.nz(x, (1, y))", "AmbiguousBinding_Kd: return k.nz(x, (1, y))")]
+    [InlineData("fnb-i", "", "", "w: () -> ref/i32 during a", "", "return k.nz(x, func () -> ref/i32 during d => $abort(\"x\"))", "AmbiguousBinding_Kd: return k.nz(x, func () -> ref/i32 during d => $abort(\"x\"))")]
+    [InlineData("fnb-v", "", "", "w: () -> ref/i32 during a", "", "return k.nz(x, func () -> ref/i32 during n.a => $abort(\"x\"))", "")]
+    [InlineData("fnr-v", "", "", "w: (ref/i32 during a) -> ref/i32 during a", "", "return k.nz(x, func (v: ref/i32) -> ref/i32 => v)", "")]
+    [InlineData("fnv-i", "", "", "w: (uniq/(ref/i32 during a)) -> i32", "", "return k.nz(x, func (v: uniq/(ref/i32 during d)) -> i32 => 1)", "AmbiguousBinding_Kd: return k.nz(x, func (v: uniq/(ref/i32 during d)) -> i32 => 1)")]
+    [InlineData("fnv-v", "", "", "w: (uniq/(ref/i32 during a)) -> i32", "", "return k.nz(x, func (v: uniq/(ref/i32 during n.a)) -> i32 => 1)", "")]
     [InlineData("owed-i", "", "", "w: i32", "", "return k.eq(x, .Some(y))", "UnprovenConstraint_Kd: return k.eq(x, .Some(y))")]
     public void AnArgumentOfItsOwnTypeAloneShortensAnOriginThatAClauseReads(string form, string self, string slots, string parameter, string clause, string body, string records)
     {

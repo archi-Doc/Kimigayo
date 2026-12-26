@@ -245,9 +245,9 @@ public sealed partial class Binding
     }
 
     // An operand that gives nothing (RelationWalk.Answered) as a meet's unit, any other as it is.
-    private readonly struct AnsweredImage(Binding binding, BoundType expected) : IOriginImage
+    private readonly struct AnsweredImage(Binding binding, BoundType expected, Koto? literal) : IOriginImage
     {
-        public BoundOrigin Of(BoundOrigin atom) => binding.NoAnswerYet(atom) && !binding.MentionsOrigin(expected, atom) ? BoundOrigin.Static : atom;
+        public BoundOrigin Of(BoundOrigin atom) => (binding.NoAnswerYet(atom) && !binding.MentionsOrigin(expected, atom)) || (literal is not null && NamesPerCall(atom, literal)) ? BoundOrigin.Static : atom;
     }
 
     // One walk of the relation with its query and its result (see the file contract).
@@ -325,6 +325,9 @@ public sealed partial class Binding
         // SPEC 15.3.6, "What a bound gives": the expected Type of a root that asks before selection what an argument bounds (SlotSolution.Shortens). An operand of an end that has no answer yet
         // (NoAnswerYet: a `var` local's region) and that this Type does not name gives nothing: the end's others are asked, and an end without others holds. None: every operand is asked.
         internal BoundType? Answered { get; init; }
+
+        // With Answered: the anonymous function whose written header is asked (SlotSolution.HeaderShortens); its own per-call Origins give nothing either.
+        internal Koto? PerCall { get; init; }
 
         // The node of its proofs' judgment (QuerySite): its use, else Nested (the context-free relations Fits reads).
         private readonly QuerySite Site => this.use is { } at ? at : QuerySite.Nested;
@@ -788,7 +791,7 @@ public sealed partial class Binding
         {
             if (this.Answered is { } type)
             {
-                var (image, written) = (new AnsweredImage(this.binding!, type), b);
+                var (image, written) = (new AnsweredImage(this.binding!, type, this.PerCall), b);
                 (a, b) = (this.binding!.MeetImage(a, ref image, out _), this.binding.MeetImage(b, ref image, out _));
                 if (b.Kind == OriginKind.Static && !ReferenceEquals(b, written))
                 {

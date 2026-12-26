@@ -678,10 +678,15 @@ public sealed partial class Binding
             return shortened ? opened : given.DeclaringType;
         }
 
-        // Whether the position `row` gives a region of the opened declaring Type a bound below the receiver's Origin: its part has a Type of its own (10.5.1) that does not fit the
-        // position's Type at the receiver's Origins (`given`). A region in it that has no answer yet gives nothing (RelationWalk.Answered); a callable at a Function Type is asked by its contract, all of it.
+        // Whether the position `row` gives a region of the opened declaring Type a bound below the receiver's Origin: its part has a Type of its own (10.5.1), or a header that writes
+        // one (HeaderShortens), that does not fit the position's Type at the receiver's Origins (`given`). A region in it that has no answer yet gives nothing (RelationWalk.Answered); a callable at a Function Type is asked by its contract, all of it.
         private readonly bool Shortens(in SlotSolution given, in PositionRow row, bool receiver = false)
         {
+            if (row.Pattern is { } at && Core(row.Part).Node is FunctionKoto literal)
+            {
+                return given.Type(at) is { Kind: BoundTypeKind.Function } asked && !ReferenceEquals(asked, this.Type(at)) && this.HeaderShortens(literal, asked);
+            }
+
             if (row is not { Contribution: Contribution.Evidence, Pattern: { } pattern, Part: var part } || BoundTypeOf(Core(part)) is not { } actual ||
                 given.Type(pattern) is not { } type || ReferenceEquals(type, this.Type(pattern)) ||
                 given.AdaptPart(given.Pattern(pattern), this.Binding.ArgumentType(part, actual), part, receiver ? this.ReceiverPath : null, receiver) is not { } own)
@@ -691,6 +696,25 @@ public sealed partial class Binding
 
             return IsErasure(own, type) ? this.Binding.ErasureFits(own, type, this.Call, null).Proof != ConstraintProof.Proven
                 : !new RelationWalk(this.Binding, this.Binding, this.Call, OriginPart.Judged) { Answered = type }.Fits(own, type);
+        }
+
+        // SPEC 10.5.4: whether a parameter or result Type that `literal`'s header writes, evidence for its position, does not fit `asked`, the Function Type at the receiver's Origins, in its
+        // place there (10.7). The literal's own per-call Origins bound nothing of the call (RelationWalk.PerCall).
+        private readonly bool HeaderShortens(FunctionKoto literal, BoundType asked)
+        {
+            var (binding, inputs) = (this.Binding, asked.Components[0].Components);
+            var scope = binding.ClosureHeaderScope(literal);
+            for (var i = 0; i < Math.Min(inputs.Count, literal.Parameters.Count); i++)
+            {
+                if (literal.Parameters[i].Type is not SyntaxFormKoto { Akind: KotoKind.InferredType } && binding.BindType(literal.Parameters[i].Type, scope) is { } input &&
+                    !new RelationWalk(binding, binding, this.Call, OriginPart.Judged) { Answered = asked, PerCall = literal }.Fits(input, inputs[i], OriginVariance.Contravariant))
+                {
+                    return true;
+                }
+            }
+
+            return literal.ReturnType is not null && binding.ClosureResultType(literal, binding.ClosureExpectation(literal, asked).Components[0], scope) is { } result &&
+                !new RelationWalk(binding, binding, this.Call, OriginPart.Judged) { Answered = asked, PerCall = literal }.Fits(result, RequiredResult(result, asked.Components[1]));
         }
 
         // SPEC 7.7.4, 10.7, 10.8, 15.3.6: whether `argument` is decided by its per-call stand-in (FitPerCall), a fact of the solve: an
