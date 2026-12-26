@@ -16,6 +16,8 @@ public partial class OriginRedesignTest
     private const string Nested = "struct Outer<T> {origin o}\n    public let r: ref{o}/T\n    public struct In<U> {origin i}\n        public let n: ref{i}/U\n        public let m: ref{o}/T\n" +
         "    public struct Bare<U>\n        public let q: ref{o}/T\n        public let v: U\n    public struct Two<U, V> {origin i, origin j}\n        public let n: ref{i}/U\n        public let l: ref{j}/V\n        public let m: ref{o}/T\n";
 
+    private const string Source = "contract Source\n    associate Item\n";
+
     private const string Peek = "contract Peek\n    associate Item(o)\n    func peek(self: ref/Self) -> Self.Item(self)\n";
 
     // Hover shows every Origin of a Type (Binding.HoverTypeName): the parameters and the result of `f`, wherever it stands.
@@ -36,6 +38,7 @@ public partial class OriginRedesignTest
     [InlineData("a Function Type below a layer", "func f(g: ref/(() -> i32)) -> i32 => 0", "ref{g}/(() -> i32), i32")]
     [InlineData("a per-call Origin", "func f(g: (ref/i32) -> i32) -> i32 => 0", "(ref{<omitted origin: ref/i32>}/i32,) -> i32, i32")]
     [InlineData("an omitted slot", TwoSlots + "func f(x: ref/i32, v: Pair{a: x}) -> i32 => 0", "ref{x}/i32, Pair{a: x, b: v.b}, i32")]
+    [InlineData("a requirement's own Origins", "contract Q\n    func f(self: ref{origin k}/Self, x: ref{origin l}/i32) -> ref{k and l}/i32", "ref{k}/Self, ref{l}/i32, ref{k and l}/i32")]
     public void HoverShowsEveryOriginInBraces(string form, string source, string types)
     {
         var c = Bound(source);
@@ -44,10 +47,12 @@ public partial class OriginRedesignTest
     }
 
     // SPEC 5.7: an owning raw layer shows its mark. A constructor's receiver is `self`, and an inferred region its place: no name.
+    // SPEC 15.3.4: an Origin that a Constraint declares shows its name.
     [Theory]
     [InlineData("struct B {origin b}\n    let data: raw{own}/ref{b}/u8", "data", "raw{own}/ref{b}/u8")]
     [InlineData("func f(x: ref/i32) -> i32\n    let v = S.init(x)\n    return v.v@follow", "v", "S{<inference origin at 5:5>}")]
     [InlineData("func f(x: ref/i32) -> i32\n    let v: S{x} = S.init(x)\n    return v.v@follow", "v", "S{x}")]
+    [InlineData(Source + "func f<T>(v: ref/T, x: T.(Source).Item) -> i32\n    T is Source\n    T.(Source).Item is S{origin k}\n    let z: ref{k}/i32 = x.v\n    return 0", "z", "ref{k}/i32")]
     public void HoverShowsTheOriginsOfAVariable(string source, string name, string type)
     {
         var c = Bound(source);
@@ -79,6 +84,7 @@ public partial class OriginRedesignTest
     [InlineData("a slot of the receiver", TwoSlots + "    func f(self: ref/Self, x: ref/i32) -> ref{self.a}/i32 => x", "ref{self.a}/i32")]
     [InlineData("a Function Type", "func f(a: ref/((i32) -> i32), b: ref/i32) -> i32\n    let c: ref{b}/((i32) -> i32) = a\n    return 0", "ref{b}/((i32) -> i32)")]
     [InlineData("a meet with an unnamed Origin", "func f<s/T>(x: s/T, y: ref/i32) -> ref/i32\n    s is ref\n    let l = 1\n    return l@ref", "ref{<omitted origin: s/T> and y}/i32")]
+    [InlineData("an Origin that a Constraint declares", Source + "func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is ref{origin k}/i32\n    let z: ref{k}/i32 = y\n    return 0", "ref{k}/i32")]
     public void ARecordShowsTheOriginOfTheFailedLayer(string form, string source, string destination)
     {
         var record = Assert.Single(DiagnosticCorpus.Check(source + Main).Diagnostics);
