@@ -98,7 +98,8 @@ public sealed partial class MirOriginsTest
     // form, so what is above the shorter one is asked there alone: a local's Borrow and a parameter, each refused once, at u; the same behind a
     // chain of joins, at the relation into its last end; and in each Semantics case. `last` and `held`: the shorter meet is read as x.s, its operand
     // without a candidate, of which nothing is asked, so what the longer one is read as, (x.s and p), is asked of what is above it: a Closure that
-    // captures u2 holds it as x.s, and without `a outlives g` it handed a borrow out during g that a does not outlive (got 77 of a freed value). There a relation is refused again at u.
+    // captures u2 holds it as x.s, and without `a outlives g` it handed a borrow out during g that a does not outlive (got 77 of a freed value). There
+    // a relation is refused again at u. `walk`: what bounds v.s stands beyond a chain of such meets, s0 to s2, so the walk from v.s goes through it.
     [Theory]
     [InlineData("mfin", "z@ref", "", "UnsatisfiedOriginRelation_Kd z@ref")]
     [InlineData("mfix", "a", "", "UnprovenOriginRelation_Kd a")]
@@ -112,6 +113,8 @@ public sealed partial class MirOriginsTest
     [InlineData("last", "a", "    origin a outlives h\n", "UnprovenOriginRelation_Kd u")]
     [InlineData("held", "a", "    origin a outlives h\n", "UnprovenOriginRelation_Kd u")]
     [InlineData("held", "a", "    origin a outlives h\n    origin a outlives g\n", "")]
+    [InlineData("walk", "a", "    origin a outlives h\n", "UnprovenOriginRelation_Kd a")]
+    [InlineData("walk", "a", "    origin a outlives h\n    origin a outlives g\n", "")]
     public void AMeetsRelationToALongerMeetOfItsOperandsAsksNothing(string form, string source, string given, string problems)
     {
         const string Parameters = "p: ref/i32, q: ref/i32, a: ref/i32, g: ref/i32, h: ref/i32, n: i32";
@@ -124,10 +127,13 @@ public sealed partial class MirOriginsTest
                 $"    let m2 = if n == 2 => m1 else => b2\n    b0 = {source}\n    return m2\n",
             "case" => $"{Slot}{G5}func k<s/T>({Parameters}, w: s/i32 during m) -> ref/i32 during q\n    s is owner or ref\n    origin m outlives q\n    origin h outlives q\n{Premises}{given}" +
                 $"    var c: D{{y}} = D.init(v: h)\n    let t = g5<s/i32>(.Some(p), w@move)\n    let u: ref/i32 during (t and q) = {source}\n    let u2: ref/i32 during (t and q and y.s) = u\n    return u2\n",
-            "held" => $"{Slot}struct K {{s, t}}\n    origin s outlives t\n    public let v: ref/i32 during s\n    public let w: ref/i32 during t\n    public init(v: ref/i32 during s, w: ref/i32 during t)\n" +
-                $"        self.v = v\n        self.w = w\nfunc f({Parameters}) -> ref/i32 during g\n    origin p outlives g\n{given}    var k: Option<K{{x}}> = .None\n        origin x.t == g\n" +
-                $"    var c: Option<D{{y}}> = .None\n        origin x.s outlives y.s\n        origin y.s outlives h\n    let u: ref/i32 during (x.s and y.s) = {source}\n" +
-                "    let u2: ref/i32 during (x.s and y.s and p) = u\n    let e = func [k@move, u2] () -> ref/i32 during g => u2\n    return e()\n",
+            "held" or "walk" => $"{Slot}struct K {{s, t}}\n    origin s outlives t\n    public let v: ref/i32 during s\n    public let w: ref/i32 during t\n    public init(v: ref/i32 during s, " +
+                $"w: ref/i32 during t)\n        self.v = v\n        self.w = w\nfunc f({Parameters}) -> ref/i32 during g\n    origin p outlives g\n{given}    var k: Option<K{{x}}> = .None\n" +
+                "        origin x.t == g\n    var c: Option<D{y}> = .None\n        origin x.s outlives y.s\n        origin y.s outlives h\n" + (form == "held"
+                ? $"    let u: ref/i32 during (x.s and y.s) = {source}\n    let u2: ref/i32 during (x.s and y.s and p) = u\n    let e = func [k@move, u2] () -> ref/i32 during g => u2\n    return e()\n"
+                : "    var d: Option<D{z}> = .None\n        origin x.s outlives z.s\n        origin z.s outlives h\n    var o: Option<K{v}> = .None\n        origin v.t == (x.s and y.s)\n" +
+                $"    let u: ref/i32 during (v.s and p) = {source}\n    let s0: Option<ref/i32 during (x.s and y.s)> = .None\n    let s1: Option<ref/i32 during (x.s and y.s and z.s)> = s0\n" +
+                "    let s2: Option<ref/i32 during (x.s and y.s and z.s and p)> = s1\n    let e = func [k@move, o@move, u] () -> ref/i32 during g => u\n    return e()\n"),
             _ => $"{Slot}func f({Parameters}) -> i32\n{given}    var c: Option<D{{x}}> = .None\n        origin x.s outlives g\n    var k: Option<D{{y}}> = .None\n        origin x.s outlives y.s\n" +
                 $"        origin y.s outlives h\n    var b: D{{w}} = D.init(v: p)\n    let u: ref/i32 during (x.s and y.s) = {source}\n    let u2: ref/i32 during (x.s and y.s and w.s) = u\n    return u2@follow\n",
         };
