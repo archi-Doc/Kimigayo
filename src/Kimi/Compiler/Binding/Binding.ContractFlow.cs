@@ -208,11 +208,25 @@ public sealed partial class Binding
 
             this.AddFormPremises(environment);
             this.AddProjectionPremises(environment); // A signature's too, which no declaration's walk ends with it.
+            var seen = symbol is not null && this.types.Sees(symbol, types);
             for (var edge = 0; edge < environment.Closure.EdgeCount; edge++)
             {
                 // SPEC 15.2.3 (rule R, T1): what a projection that is placed at `static` stores is no Borrow at any Origin it names, so none of
-                // them is placed there with it.
-                if (environment.Closure.Origin(environment.Closure.Edge(edge).Shorter) is not { Kind: OriginKind.Static })
+                // them is placed there with it. One that has a form stores what the form does (AddFormPremises; PLAN G3355), so its reference adds nothing,
+                // but where no one sees the body that runs: that may choose a Type for it with an Origin of its own, which this law alone relates to those
+                // of the reference. A conformance fixes the reference; the projection's own Origin arguments it binds for every choice, so a callable may choose
+                // them at each call (`t: uniq/Self.View(o), v: ref/i32 during o`), and what comes at one of them may stand in the form.
+                var (longer, shorter, _, _) = environment.Closure.Edge(edge);
+                if (environment.Closure.Origin(shorter) is { Kind: OriginKind.Static })
+                {
+                    continue;
+                }
+
+                if (seen && environment.Closure.Origin(longer)?.Projection is { } atom && !ReferenceEquals(this.InView(atom, this.retentionViews.Instantiated), atom))
+                {
+                    this.AddOwnedOrigins(environment, edge);
+                }
+                else
                 {
                     this.AddOwnedPart(environment, edge);
                 }

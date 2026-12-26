@@ -775,8 +775,9 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 8.3.2, 8.2.3, 15.6.4 (PLAN G3498; native; `f-repairs/percall/{atk3,rs}/p/{ts1-r,tt1-r,tf3,ts3,rp}-i`, `f-repairs/percall/port/r/gwd-i`): `associate B1 is Mv<X, Self.Ot>` differs by its
     // subject, so each subject that something names is walked, whatever the walk met before it: a clause names it, or an identity that a Contract on the way supplies (Gq), also one that the walk
-    // meets after it had passed the subject (Gw). A chain that repeats a declaration (Gt) is walked as any other. The requirement and the function that hands its arguments on say the same. Gt's
-    // reference relates v to nothing but what its last member takes: one that keeps nothing (Mr) leaves no Loan.
+    // meets after it had passed the subject (Gw). A chain that repeats a declaration (Gt) is walked as any other. The requirement and the function that hands its arguments on say the same.
+    // Where the last member keeps nothing (Mr), a function leaves no Loan: its signature relates v to nothing (PLAN G3355; `port/r/{gg,g2,gq,gw}-f-v`). Whoever implements the requirement
+    // may have a Type for T with an Origin of its own, below all that P stores, and u outlives that (SPEC 15.2.3; `port/r/{gw,gt}-r-v`).
     [Theory]
     [InlineData("P is G2<@R>|P.(G2<@R>).C2.(G1<@R>).Ot is T", "P.(G2<@R>).C2.(G1<@R>).B1")]
     [InlineData("P is G2<@R>|Q is G2<@R>|Q.(G2<@R>).B2.(G1<@R>).Ot is T", "Q.(G2<@R>).B2.(G1<@R>).B1")]
@@ -787,7 +788,8 @@ public sealed partial class MirBorrowsTest
     {
         Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]", Run("Mv", "mv(r, v)", "S, ", "s: ref/S, ", "S is Vs<P, Q, T>|", "s.see(h, e)"));
         Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]", Run("Mv", "mv(r, v)", string.Empty, string.Empty, string.Empty, "pass<P, Q, T>(h, e)"));
-        Assert.True(!clauses.Contains("Gt", StringComparison.Ordinal) || Run("Mr", "mr(r@follow@ref, v)", string.Empty, string.Empty, string.Empty, "pass<P, Q, T>(h, e)").Length == 0);
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]", Run("Mr", "mr(r@follow@ref, v)", "S, ", "s: ref/S, ", "S is Vs<P, Q, T>|", "s.see(h, e)"));
+        Assert.Equal(string.Empty, Run("Mr", "mr(r@follow@ref, v)", string.Empty, string.Empty, string.Empty, "pass<P, Q, T>(h, e)"));
 
         string Run(string last, string call, string own, string value, string bound, string use) => Records(
             "contract Mv<X, Y>\n    func mv(r: uniq/Y, x: X)\ncontract Mr<X, Y>\n    func mr(r: ref/Y, x: X)\n" + $"contract G1<X>\n    associate Ot\n    associate B1 is {last}<X, Self.Ot>\n" +

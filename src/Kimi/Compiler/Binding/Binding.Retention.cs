@@ -1899,11 +1899,21 @@ public sealed partial class Binding
     // (Binding.ChoiceOf) stores nothing of its own to read: its edges tell what each one that it may be does (AddProjectionPremises).
     private void AddOwnedPart(OriginPremiseEnvironment environment, int edge)
     {
+        if (this.AddOwnedOrigins(environment, edge) is { } projection)
+        {
+            var (_, shorter, rule, cases) = environment.Closure.Edge(edge);
+            this.AddStoredPremises(environment, projection.Components[1], shorter, rule, cases.Fixed);
+        }
+    }
+
+    // AddOwnedPart of the projection's Origin arguments alone; the projection, null where the edge tells nothing.
+    private BoundType? AddOwnedOrigins(OriginPremiseEnvironment environment, int edge)
+    {
         var (longer, shorter, rule, cases) = environment.Closure.Edge(edge);
         if (environment.Closure.Origin(longer)?.Projection is not { } projection || environment.Closure.Repeats(edge) ||
             Array.Exists(this.SummaryOf(projection).Nodes, static x => x.IsChoice))
         {
-            return;
+            return null;
         }
 
         for (var i = 0; i < projection.OriginArguments.Count; i++)
@@ -1911,7 +1921,7 @@ public sealed partial class Binding
             AddPremiseEdge(environment.Closure, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
         }
 
-        this.AddStoredPremises(environment, projection.Components[1], shorter, rule, cases.Fixed);
+        return projection;
     }
 
     // An atom's node: an Origin's own, or a carrier's one unnamed node for the computation, the Origins its instances hide (SPEC 15.3.5,
