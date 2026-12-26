@@ -226,7 +226,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // The same as a call instantiates it: a node is a place of the call's Subst, so two arguments with one Origin have two, an argument that
     // the signature names twice has one, a projection of an argument names the argument's place, and one at `static` is `static`, whatever
     // another call of the callee has there. That a Constraint of the callee makes two places one (`K is Mark<ref/T during w>`, whose evidence is
-    // of another place) is no edge here: what the callee calls through it states it.
+    // of another place) is no edge here: what the callee calls through it states it. What the conformance that proves the Constraint relates is one (8.6.1;
+    // the owner's O-1214 (A)): `Mk<Y> during c` is `Mark<ref/Y during c>` where Y outlives c, and `Mn`'s relates nothing.
     [Theory]
     [InlineData("func g<T>(x: T) -> T => x@move\n", "(v: Option<Zp<ref/i32 during a> during b>)", "g(v@move)", "#0 #1; #0 #1 | #1>#0")]
     [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during a, w: ref/i32 during a)", "g(v, w)", "#0; #1;  | ")]
@@ -234,7 +235,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during a, w: ref/i32 during b)", "g((v, v), w)", "#0; #1;  | ")]
     [InlineData("func g<T>(x: T, y: uniq/Array<T> during d) => ()\n", "(v: ref/i32 during a, w: uniq/Array<ref/i32 during a>)", "g(v, w)", "#0; d #0;  | #0>d")]
     [InlineData("func g<I>(x: I) -> I.Item\n    I is Src\n    $abort(\"x\")\n", "(v: Bag during a)", "g(v@move)", "#0; #0 | ")]
-    [InlineData("func g<T, K>(k: K, b: T, d: ref/bool during w)\n    K is Mark<ref/T during w>\n    $abort(\"x\")\n", "(k: Mk<ref/i32 during a> during b, b: ref/i32 during a, d: ref/bool during b)", "g(k, b, d)", "#1 #2; #0; w;  | #0>w")]
+    [InlineData("func g<T, K>(k: K, b: T, d: ref/bool during w)\n    K is Mark<ref/T during w>\n    $abort(\"x\")\n", "(k: Mk<ref/i32 during a> during b, b: ref/i32 during a, d: ref/bool during b)", "g(k, b, d)", "#1 #2; #0; w;  | #2>#1 #0>w")]
+    [InlineData("struct Mn<Y> {c}\n    Self is Copy\n    Self is Mark<Y>\n    public init() => ()\nfunc g<T, K>(k: K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: Mn<ref/i32 during a> during b, b: ref/i32 during a)", "g(k, b)", "#1 #2; #0;  | ")]
     [InlineData("struct Q<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n    public func g(self: uniq/Self during s, x: T, y: ref/i32 during b) => ()\n", "(q: uniq/Q<ref/i32 during a>, v: ref/i32 during a)", "q.g(v, v)", "s #0; #0; b;  | #0>s")]
     [InlineData("contract R\n    associate Item\n    func g(self: ref/Self during s) -> ref/Self.Item during s\n", "<I>(q: ref/I)\n    I is R", "_ = q.g()", "s I; s I.Item | I>s I.Item>s I.Item>I")]
     public void ACallsContractRelatesItsPlaces(string callee, string signature, string call, string graph)

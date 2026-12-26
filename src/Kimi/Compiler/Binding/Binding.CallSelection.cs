@@ -387,9 +387,9 @@ public sealed partial class Binding
     // publishes nothing (Binding.ArgumentKinds.Checked): the verdict of its probed selection there (ProbeSelection, which reads what the
     // argument probe published: the callee's group, a member's selection, the prepared arguments, the explicit arguments' bound Types).
     // The shape contracts are the publishing call's (BindCallCore): a correlation failure is the nested call's own error. Selected:
-    // kept, with its winner's class. NoneApplicable or Ambiguous: the check fails. Unproven (Rd6'): where every Pending candidate is
+    // kept, with whether its winner returns an owner value. NoneApplicable or Ambiguous: the check fails. Unproven (Rd6'): where every Pending candidate is
     // unproven only by an Unknown premise, the candidates compared as though applicable (Premised): kept with the strictly best one's
-    // class, or Ambiguous with none; any other Pending candidate (BU-86's environment result, an open signature) keeps it unranked
+    // result, or Ambiguous with none; any other Pending candidate (BU-86's environment result, an open signature) keeps it unranked
     // (O-335 (a): never Pending). A failed declaration or signature is the nested call's own error, and explicit arguments the probe
     // failed (Unsupported, Selected with no winner) a failed part, never queried: kept. The raw classification is the verdict's too.
     private CheckedVerdict SelectCallAt(InvocationKoto call, BoundType expected, BindingScope scope)
@@ -398,9 +398,9 @@ public sealed partial class Binding
         var selection = probed is { Kind: CallSelection.Unproven, Premised: { } premised } ? (premised < 0 ? CallSelection.Ambiguous : CallSelection.Selected) : probed.Kind;
         return selection switch
         {
-            CallSelection.Selected when probed.Winner >= 0 || probed.Premised >= 0 => new(null, this.CheckedClass(expected, probed.OwnsResult), Selection: probed.Kind),
+            CallSelection.Selected when probed.Winner >= 0 || probed.Premised >= 0 => new(null, probed.OwnsResult, Selection: probed.Kind),
             CallSelection.NoneApplicable or CallSelection.Ambiguous => new(selection, default, Selection: probed.Kind),
-            _ => new(null, ArgumentAdaptation.ExpectedTypeFitting, Selection: probed.Kind),
+            _ => new(null, null, Selection: probed.Kind),
         };
     }
 

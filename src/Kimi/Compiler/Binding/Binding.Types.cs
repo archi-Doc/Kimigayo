@@ -286,10 +286,7 @@ public sealed partial class Binding
                 var rootDefinition = this.TypeName(root, scope);
                 var rootType = this.BindConstructedType(rootedGeneric, rootDefinition, scope, context);
                 HirTables.WriteSymbol(root, rootDefinition);
-                HirTables.WriteSymbol(root.Operands[0], rootDefinition);
-                FormedTypeRows.Add(root.Operands[0], this.formingBody);
-                this.PublishType(root.Operands[0], rootType);
-                return rootType;
+                return rootType; // Its levels resolve with it (CompleteOrigins, CompleteRootedLevels).
             case GenericParameterKoto:
                 return HirTables.Symbol(syntax)?.WholeType;
             case LengthParameterKoto:

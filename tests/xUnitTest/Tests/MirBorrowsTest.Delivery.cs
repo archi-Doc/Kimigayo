@@ -5,9 +5,9 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>A5 at a body's delivery (SPEC 6.3.4, 16.2.2, 15.6.3; DECISIONS R4-M156): a Return delivers local 0 to its caller, which uses
+/// <summary>A5 at a delivery. A body's (SPEC 6.3.4, 16.2.2, 15.6.3; DECISIONS R4-M156): a Return delivers local 0 to its caller, which uses
 /// it, so local 0's holder is live after the Return and every reader of a live holder counts the delivered value: a constructor's Field
-/// borrow it still carries is a Loan conflict at the Return.</summary>
+/// borrow it still carries is a Loan conflict at the Return. A construct's (SPEC 16.2.2; PLAN G3580): its value is used after the last scope it ends.</summary>
 public sealed partial class MirBorrowsTest
 {
     // The delivery shapes: a guard with a `drop`, and the calls the constructors make.
@@ -19,6 +19,18 @@ public sealed partial class MirBorrowsTest
         group Del
             public func keepCel(slot: uniq/(ref/Cel during a), v: ref/Cel during a) => slot@follow = v
             public func seeCel(c: ref/Cel) => ()
+
+        """;
+
+    // A value whose Fields a match borrows as Places of its Subject, and a call that lends its argument.
+    private const string LeavingShapes = """
+        struct Kept
+            public var task: Task
+            public var more: Option<Task>
+            public init()
+                self.task = Task.init(1)
+                self.more = .Some(Task.init(2))
+        func look(value: ref/Task) -> ref/Task during value => value
 
         """;
 
@@ -172,6 +184,134 @@ public sealed partial class MirBorrowsTest
                         self.view = self.u@follow@ref
 
                 """));
+
+    // SPEC 16.2.2 steps 3 to 5, 3.6, 14.2.1, 15.1.6 (PLAN G3580): a construct delivers its value after the last scope it
+    // ends, so a value that borrows what one of them holds is an error at that borrow though nothing reads it later: a body's temporary
+    // (do, if, else, else if, an arm, one with a guard, nested bodies), whole or in a Tuple or payload, whatever takes the value (a
+    // binding, a discard, a match that reads none of it), an arm's own binding, and the match's own Subject (subject*), which ends after
+    // the arms (fail-before: no record but at a transfer's, whose Move is its delivery, R5-M50: yielded, exited).
+    [Fact]
+    public void AValueThatBorrowsWhatItsConstructEndsConflictsUnread()
+        => Assert.Equal(
+            [
+                "doBody: 1 + 1", "ifBody: 1 + 1", "elseBody: 1 + 1", "elseIf: 1 + 1", "arm: 1 + 1", "guarded: 1 + 1", "doInDo: 1 + 1", "ifInDo: 1 + 1",
+                "doInIf: 1 + 1", "tuple: 1 + 1", "payload: 1 + 1", "reassignable: 1 + 1", "discarded: 1 + 1", "matched: 1 + 1", "armBinding: let v",
+                "matchInDo: Kept.init()", "yielded: 1 + 1", "exited: 1 + 1", "subject: Kept.init()", "subjectPayload: Kept.init()", "subjectYielded: Kept.init()",
+                "subjectTuple: Kept.init()", "subjectBorrow: Task.init(1)", "subjectCall: Task.init(1)",
+            ],
+            Problems(LeavingShapes + """
+                func doBody()
+                    let p = do => keep(1 + 1)
+                func ifBody(c: bool, b: ref/i32)
+                    let p = if c => keep(1 + 1) else => b
+                func elseBody(c: bool, b: ref/i32)
+                    let p = if c => b else => keep(1 + 1)
+                func elseIf(c: bool, d: bool, b: ref/i32)
+                    let p = if c => b else if d => keep(1 + 1) else => b
+                func arm(c: bool, b: ref/i32)
+                    let p = match c
+                        true => keep(1 + 1)
+                        false => b
+                func guarded(n: i32, b: ref/i32)
+                    let p = match n
+                        let v if v == 1 => keep(1 + 1)
+                        _ => b
+                func doInDo()
+                    let p = do => do => keep(1 + 1)
+                func ifInDo(c: bool, b: ref/i32)
+                    let p = do => if c => keep(1 + 1) else => b
+                func doInIf(c: bool, b: ref/i32)
+                    let p = if c => (do => keep(1 + 1)) else => b
+                func tuple(c: bool, b: ref/i32)
+                    let p = if c => (keep(1 + 1), 1) else => (b, 2)
+                func payload()
+                    let p: Option<ref/i32> = do => .Some(keep(1 + 1))
+                func reassignable()
+                    var p = do => keep(1 + 1)
+                func discarded(c: bool, b: ref/i32)
+                    _ = if c => keep(1 + 1) else => b
+                func matched() -> i32
+                    return match (do => keep(1 + 1))
+                        _ => 0
+                func armBinding()
+                    let p = match Task.init(1)
+                        let v => v@ref
+                func matchInDo()
+                    let p = do => match Kept.init().task
+                        let v => v
+                func yielded(c: bool, b: ref/i32)
+                    let p = if c
+                        yield keep(1 + 1)
+                    else => b
+                func exited()
+                    let p = loop => exit keep(1 + 1)
+                func subject()
+                    let p = match Kept.init().task
+                        let v => v
+                func subjectPayload(t: ref/Task)
+                    let p = match Kept.init().more
+                        .Some(let v) => v
+                        .None => t
+                func subjectYielded()
+                    let p = match Kept.init().task
+                        let v
+                            yield v
+                func subjectTuple()
+                    let p = match Kept.init().task
+                        let v => (v, 1)
+                func subjectBorrow()
+                    let p = match Task.init(1)@ref
+                        let v => v
+                func subjectCall()
+                    let p = match look(Task.init(1))
+                        let v => v
+
+                """));
+
+    // The valid twins (the same rule): the value borrows what outlives the construct (bodies, places, subjects), or nothing of what ends
+    // there (parts, number), it is discarded in its body (statement), it is one value of the position (one, SPEC 14.9.2 step 3), or its
+    // operand's temporary ends with the statement, since a try is no body (tried, SPEC 17.3).
+    [Fact]
+    public void AValueThatBorrowsWhatOutlivesItsConstructIsDelivered()
+        => Assert.Empty(Problems(LeavingShapes + """
+            func bodies(c: bool, d: bool, n: i32, b: ref/i32)
+                let p = do => keep(b)
+                let q = if c => keep(b) else if d => (do => b) else => p
+                var r = match n
+                    let v if v == 1 => keep(q)
+                    _ => b
+                _ = if c => keep(b) else => r
+            func places(c: bool)
+                let kept = Kept.init()
+                let p = if c => kept.task@ref else => look(kept.task)
+                let q = do => match kept.more
+                    .Some(let v) => v
+                    .None => p
+            func subjects(t: ref/Task)
+                let kept = Kept.init()
+                let p = match kept.task
+                    let v => v
+                let q = match Kept.init().more
+                    .Some(let v) => t
+                    .None => p
+            func parts(b: ref/i32)
+                let p = do => (b, size(1 + 1))
+            func number() -> i32
+                let p = match Kept.init().task
+                    let v => v.value
+                return p
+            func statement(c: bool, b: ref/i32)
+                do => _ = keep(1 + 1)
+                if c => _ = keep(1 + 1)
+            func one(c: bool)
+                let p: ref/Task = if c => Task.init(1) else => Task.init(2)
+                let q: ref/i32 = do => 1 + 1
+            func tried() -> Option<i32>
+                let p = try some(1 + 1)
+                return .None
+            func some(value: ref/i32) -> Option<ref/i32 during value> => .Some(value)
+
+            """));
 
     // DIAGNOSTICS (A6 facts, DECISIONS R4-M156): the delivery's record has the Field borrow as its Anchor and no witness, since the
     // delivered value's next use is the caller's; a Refuted Field borrow stored where the body does not own is the derived conflict (its

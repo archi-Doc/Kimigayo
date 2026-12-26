@@ -13,6 +13,12 @@ public sealed partial class Binding
     private readonly List<(ForKoto Loop, BoundType Subject, BoundType Iterator, BindingSymbol Entry)> userIterations = new();
     private bool contractHeadersReady;
 
+    // The questions asked before the phase that answers them (SPEC 8.3.2): a conformance or a built-in row before contractHeadersReady
+    // (ConformanceEvidence), a capability that needs storage before capabilitiesReady (RequestCapability), a conformance's check that gave no
+    // verdict (VerifyConformance). A reader that compares it around a proof tells an Unknown that waits from one that is the verdict
+    // (CollectRun, SettleUndecided).
+    private int unreadyReads;
+
     // SPEC 8.3.3 (R7-E3 E3e ruling 20): whether the pass's final conformance decision has begun (ValidateConformances' start;
     // ResetContracts clears it). Before it a program path's Unknown waits on the bound bodies' validations (BodyBinding's second source,
     // ResolveConformance), so an answer reading it is held pending; from it every answer is the verdict.
@@ -110,9 +116,10 @@ public sealed partial class Binding
     /// SPEC 8.6.1, 8.4.3, 8.9 (R7-C3 b, PLAN G302, G2646): the one selection of a Type's conformance by a bound Contract reference
     /// (SPEC 8.6.1's pair), folding the conformances to its declaration (ConformancesTo) whose reference at `receiver` is `reference`
     /// (NamesReference). Candidates naming one bound reference are one conformance (SPEC 8.6.1: an explicit one and those implied by
-    /// refinement; 8.9.2: merging paths, PLAN G798's `Gx&lt;i32&gt;`), so any member represents it: their bindings and mappings must
-    /// agree, and a disagreement is the declaration's error (8.9.2). The selection returns the first member in declaration order
-    /// (ConformancesOf's registration order), the set's representative, not a preference among members.
+    /// refinement; 8.9.2: merging paths, PLAN G798's `Gx&lt;i32&gt;`), so any member represents its reference: their bindings and mappings
+    /// must agree, and a disagreement is the declaration's error (8.9.2). The selection returns the first member in declaration order
+    /// (ConformancesOf's registration order), the set's representative, not a preference among members. It stands for no conditions: each
+    /// member has its own, so what the set proves, runs or owes is read over every member (ResolveConformance, WitnessPath, WaysTo; PLAN G2658).
     /// Two declared directly are distinct conformances that collide (SPEC 8.9.1; the clause has its DuplicateBinding_Kd): ambiguous, none
     /// is selected, and each reader says what an ambiguity is for it. `candidates` counts the candidates read: 0 for none; with a
     /// selection, the members of the one conformance it represents, whose associated Types are one (PrepareAssociatedBindings keys the
@@ -676,6 +683,10 @@ public sealed partial class Binding
                 };
             }
         }
+        else
+        {
+            this.unreadyReads++;
+        }
 
         return this.ResolveConformance(type, contract, scope, site, out _);
     }
@@ -748,14 +759,24 @@ public sealed partial class Binding
 
     // SPEC 8.5.4, 8.6.1, 8.6.2 (PLAN G3096): a pass that publishes conditions judges every program path again with them, before anything reads a verdict:
     // its first verification knew none, so an inherited path was proven whatever its mapping owes at its placed conditions.
+    // An inherited path whose verdict is not the one that the columns were read by (RefusesWay) is a limit: they may owe less than it.
     private void SettlePublishedConformances()
     {
-        if (this.publishesConditions == true)
+        this.VerifyPublishedConformances();
+        foreach (var path in this.impls.InPass.Paths)
         {
-            this.WithdrawConformances();
-            this.ClearCapabilityResults();
-            this.VerifyConformances();
+            if (path.InheritedFrom is { IsVerified: true } && path.IsVerified == this.refusedWays.Contains(path))
+            {
+                this.Record(path.Use, BindingRequirement.Unsupported, []);
+            }
         }
+    }
+
+    private void VerifyPublishedConformances()
+    {
+        this.WithdrawConformances();
+        this.ClearCapabilityResults();
+        this.VerifyConformances();
     }
 
     private void WithdrawConformances()

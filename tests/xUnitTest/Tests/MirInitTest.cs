@@ -267,6 +267,21 @@ public sealed class MirInitTest
             Problems("struct S\n    var value: i32\n    public init(flag: bool)\n        if flag => return\n        self.value = 1\n"));
     }
 
+    // SPEC 14.10.3, 16.2.2 (PLAN G3580): a construct's delivery is checked where the runtime edges reach it, as an exit request is. In code
+    // only the checks reach, an arm without a value leaves the local uninitialized, which is an error where something reads it (read) and
+    // none where nothing does: a whole value, a part of a Tuple, a nested body, a match whose arm holds a binding.
+    [Fact]
+    public void AConstructOnlyTheChecksReachDeliversNothing()
+    {
+        const string Unreached = "func keep(value: ref/i32) -> ref/i32 during value => value\n";
+        Assert.Empty(Problems(Unreached + "func f(n: i32, b: ref/i32) -> i32\n    return 2\n    let p = if n == 3 => keep(b) else => return 0\n" +
+            "    let q = do => if n == 3 => keep(b) else => return 0\n    let r = do => (if n == 3 => keep(b) else => return 0, 1)\n" +
+            "    let s = match \"s\"\n        let v => if n == 3 => keep(b) else => return 0\n    return 1\n"));
+        Assert.Equal(
+            ["UninitializedPlace_Kd p 1"],
+            Problems(Unreached + "func read(n: i32, b: ref/i32) -> i32\n    return 2\n    let p = if n == 3 => keep(b) else => return 0\n    return p\n"));
+    }
+
     // SPEC 6.3.3, 6.3.5, 23.1.2 (DECISIONS Q13, R7-M88): a Field whose initializer failed in the parser or in Binding is placed by that
     // initializer where its slot failed (MirBuilder.Construct into its Field Place) and is no part otherwise (MirBody.SelectsPart), so no
     // exit finds it unplaced: the synthesized init() (SPEC 6.3.6, whatever the initializer's validity), an explicit one, a generic and a

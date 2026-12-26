@@ -8,7 +8,7 @@
 // form of an accepted program has its row; a form the backend does not generate is the capability table's gap at check (DECISIONS
 // R5-M146). Each concern file (Files) owns its rows, in its header or at its writer: the forms it writes and the DECISIONS entries behind
 // them. This file dispatches each statement, rvalue and terminator to its row, writes the unconditional branch (a CaseSwitch's: the side
-// the item's view selects) and the SwitchInt, and makes the records; StorageLive, FakeRead and EndBorrow generate nothing (package C 3.9),
+// the item's view selects) and the SwitchInt, and makes the records; StorageLive, Deliver, FakeRead and EndBorrow generate nothing (package C 3.9),
 // and StorageDead only in a checking build (.Frame.cs).
 // Inputs: the item and its body; its Types (InstanceCollector.TypeOf), its view (CheckedSet's View, selected once with its own MirCases,
 // X13), its records' location rule (InstanceCollector.Subject, K package 4.9) and targets; the program's drop table and each body's
@@ -161,7 +161,7 @@ internal sealed partial class FunctionCodegen
             case MirStatementKind.StorageDead:
                 this.EndStorage(statement.Place.Root);
                 return;
-            case MirStatementKind.StorageLive or MirStatementKind.FakeRead or MirStatementKind.EndBorrow:
+            case MirStatementKind.StorageLive or MirStatementKind.Deliver or MirStatementKind.FakeRead or MirStatementKind.EndBorrow:
                 return; // Nothing is generated (package C 3.9); A2's flag points at them follow them (Block).
             default:
                 throw new InvalidOperationException($"The MIR statement kind {statement.Kind} has no code generation row.");

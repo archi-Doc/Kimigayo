@@ -333,7 +333,6 @@ public sealed partial class Binding
         this.SettlePremiseFailures(mode, DeclarationRank, DeclarationRank);
         this.CompleteImplicitConstructors();
         this.PublishConformanceConditions(); // SPEC 8.6.1: over formed bindings and premises, before any body's use (PLAN G2242).
-        this.SettlePublishedConformances();
         this.PrepareSpecializations(DeclarationRank, DeclarationRank); // SPEC 8.13.2: each inherits its original's clauses, which are complete from here on.
         this.CompleteDuplicateGroups(DeclarationRank, DeclarationRank); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
         this.MakeLibraryAccessorFunctions(); // The library's facts a program may demand, complete before any body (PLAN G949 S1-e).

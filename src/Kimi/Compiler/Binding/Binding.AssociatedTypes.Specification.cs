@@ -618,7 +618,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (this.HoldsInferenceLimit(path) || this.RestsOnLimit(path.Use))
+        if (this.HoldsInferenceLimit(path, out _) || this.RestsOnLimit(path.Use))
         {
             return true;
         }

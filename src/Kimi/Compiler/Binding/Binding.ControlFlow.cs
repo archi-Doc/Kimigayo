@@ -232,10 +232,11 @@ public sealed partial class Binding
     {
         expected = ResultExpectation(target, expected);
         var context = this.RentResult();
-        context.SetTarget(expected);
+        context.Position = this.ValuePosition(target, expected);
+        context.SetTarget(context.Position is null ? expected : null);
         context.Inferred = expected is null;
         this.resultContexts[target] = context;
-        if (expected is null && !deferEvidence)
+        if (context.Target is null && !deferEvidence)
         {
             this.BeginSources(target, scope, context);
         }
@@ -293,7 +294,19 @@ public sealed partial class Binding
         }
 
         this.CollectResults(node, context);
-        return this.DecideResult(node, context);
+        if (context.Position is not { } position)
+        {
+            return this.DecideResult(node, context);
+        }
+
+        if (!context.Inferred)
+        {
+            return this.DecideWaiting(node, context, position);
+        }
+
+        // SPEC 14.9.2 step 3: "directly or through a nested selection, `do` or `loop`": a source of such a join is decided with it.
+        context.Wait();
+        return this.CompleteUntyped(node, context);
     }
 
     // SPEC 14.9.1: ends a result target's collection with the sources its transfers did not add: each body's value, and the Unit of a
@@ -409,6 +422,13 @@ public sealed partial class Binding
         if (conflict != ComparisonFailureKind.None)
         {
             context.Conflict(conflict);
+        }
+        else if (awaiting && context.Target is null && context.Position is null && common is not null && IsBareAcquisitionPosition(node) && this.OneValueAt(node, common))
+        {
+            // SPEC 14.9.2 step 3: the Target Result Type that step 2 found is as a declared one of a position that acquires the join: one
+            // value of it, decided as at a declared Type and adapted so (BindAndAdaptNode, FoundPosition). A consumer with an operation of
+            // its own on the join (an operand, `@ref`) has no such position: HIR keeps one operation for one node.
+            return this.DecideWaiting(node, context, common);
         }
 
         // SPEC 14.9.2 steps 3 and 4: each source that awaits its position takes the Target Result Type, by its late Type (no Never
