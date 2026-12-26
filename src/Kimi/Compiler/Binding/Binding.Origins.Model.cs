@@ -590,6 +590,10 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). In its key, so that a stated row never stands for a supply.
     internal bool Stated { get; init; }
 
+    // SPEC 15.6.4 step 3: a clause of the called signature (FormCallClauses), a Contract's that the signature reads included: the call owes it, and no Type of an argument
+    // states it, wherever it is written.
+    internal bool OfSignature { get; init; }
+
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
     // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, OweCallable), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }

@@ -6348,7 +6348,7 @@ public sealed partial class Binding
 
     // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in.
     private RegionBound BoundOf(in BindingObligation row)
-        => new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = this.OwnRelation(row), Formed = OwnRelationForm(row) && (row.Clause is null || TypeLevelClause(row.Clause)) };
+        => new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = this.OwnRelation(row), Formed = OwnRelationForm(row) && !row.OfSignature && (row.Clause is null || TypeLevelClause(row.Clause)) };
 
     // The relation `source outlives target` on both of its sides: the target's (RecordBound) and the source's (RecordRegionTarget). `body` is
     // the body the relation is formed in (RecordRegionTarget).
@@ -6854,7 +6854,7 @@ public sealed partial class Binding
         public BoundOrigin? Beside { get; init; }
 
         // SPEC 15.6.1, 15.6.4 step 3: whether every relation that brings the bound is one that a Type states where it is formed: a layer's, or a clause of the Type's own declaration, no
-        // function's (BoundOf writes it; Binding.StatedAtArgument).
+        // function's and none of a called signature (BoundOf writes it; Binding.StatedAtArgument).
         public bool Formed { get; init; }
 
         internal RegionEntry Entry => new(this.Origin, this.Cases) { Own = this.Own };

@@ -246,7 +246,8 @@ public sealed partial class Binding
                 for (var i = 0; i < row.BelowCount; i++)
                 {
                     var end = Recorded(row.Below(i).Origin);
-                    if (node.Rows != default && !this.callIndex.ContainsKey(end.Origin)) // Between two of the regions, it is the end's own bound.
+                    // Between two of the regions, it is the end's own bound.
+                    if (node.Rows != default && !this.callIndex.ContainsKey(end.Origin))
                     {
                         RelateRead(new(node.Region), end, varying is null ? default : row.Below(i).Cases);
                     }
@@ -1060,13 +1061,14 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.1, 15.6.4 step 3: whether the upper bound `end` of `row`, another region of the declaring Type that `gives` its value, repeats what the Type of one argument states: that
-    // argument bounds both regions, and the value is the one that it gives there, as the body reads both. The relation was judged or recorded where that Type was formed, so the
+    // Type holds what bounds both regions, and the value is the one that it gives there, as the body reads both. The Type is asked, not the argument that a bound names: arguments of one
+    // Type give one bound, which keeps one of them. The relation was judged or recorded where that Type was formed, so the
     // value of `row` is the argument's own Origin, not its meet with `gives`. The call owes the relation over its values all the same (HandBounds), so leaving the bound out admits no
     // program that the relation refuses.
     private bool StatedAtArgument(CallClass row, CallEnd end, BoundOrigin gives)
     {
-        var bounded = false;
-        for (var i = 0; end.Argument is not null && !bounded && i < row.Uppers.Count; i++)
+        var (held, bounded) = (end.Argument is { } argument && BoundTypeOf(argument) is { } type ? this.SummaryOf(type).Nodes : [], false);
+        for (var i = 0; held.Length != 0 && !bounded && i < row.Uppers.Count; i++)
         {
             bounded = Gives(row.Uppers[i]);
         }
@@ -1091,7 +1093,16 @@ public sealed partial class Binding
 
         return stated;
 
-        bool Gives(CallEnd upper) => ReferenceEquals(upper.Argument, end.Argument) && !this.NamesCall(upper.Origin);
+        bool Gives(CallEnd upper)
+        {
+            var (read, given) = (Read(upper.Origin), false);
+            for (var i = 0; !given && !this.NamesCall(upper.Origin) && i < held.Length; i++)
+            {
+                given = ReferenceEquals(Read(held[i]), read);
+            }
+
+            return given;
+        }
 
         BoundOrigin Read(BoundOrigin origin) => this.RegionValueIn(origin, this.BodyFunction(this.formingBody), this.callAt.Fixed);
     }
