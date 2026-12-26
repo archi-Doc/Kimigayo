@@ -333,10 +333,19 @@ public sealed partial class Binding
         }
 
         var ties = new List<List<BoundOrigin>>();
-        foreach (var (written, given) in this.Identities(this.ConstraintScope(member.Target.Declaration), null)!.Zip(identities))
+        var written = this.Identities(this.ConstraintScope(member.Target.Declaration), null)!;
+        for (var i = 0; i < written.Count; i++)
         {
-            Tie(written.Left, this.InView(given.Right, view));
-            Tie(written.Right, this.InView(given.Left, view));
+            var (left, right) = written[i];
+            if (Own(right) || !Own(left)) // Else the parts of the right side say what the parameter has.
+            {
+                Tie(left, this.InView(identities[i].Right, view));
+            }
+
+            if (Own(left) || !Own(right))
+            {
+                Tie(right, this.InView(identities[i].Left, view));
+            }
         }
 
         var hidden = identities.SelectMany(static x => new[] { (One: x.Left, Other: x.Right), (One: x.Right, Other: x.Left) }).Where(static x => x.One.IsAbstract).ToList();
@@ -349,17 +358,18 @@ public sealed partial class Binding
 
         return own;
 
+        bool Own(BoundType part) => part.IsAbstract && ReferenceEquals((this.OwnedOrigin(part) ?? this.OuterOrigin(part))?.Declaration, member.Target.Declaration);
+
         // `part`: one of an identity as written; `other`: what the other side has there.
         void Tie(BoundType part, BoundType other)
         {
             if (part.IsAbstract)
             {
-                var another = !ReferenceEquals((this.OwnedOrigin(part) ?? this.OuterOrigin(part))?.Declaration, member.Target.Declaration);
                 var stated = Stated(this.Instantiated(part, member)!);
                 var chosen = Array.ConvertAll(this.NamedOrigins(part).ToArray(), x => x.IsOwned ? null : this.InstanceOrigin(x, member));
-                if (!another || !stated.TrueForAll(chosen.Contains)) // A known family's has there only what the call gives for the Origins that the part names.
+                if (Own(part) || !stated.TrueForAll(chosen.Contains)) // A known family's has there only what the call gives for the Origins that the part names.
                 {
-                    ties.Add([.. stated, .. this.StatedOrigins(other), .. another ? [BoundOrigin.Static] : Array.Empty<BoundOrigin>()]);
+                    ties.Add([.. stated, .. this.StatedOrigins(other), .. Own(part) ? Array.Empty<BoundOrigin>() : [BoundOrigin.Static]]);
                 }
             }
             else if (!other.IsAbstract && part.Components.Count == other.Components.Count)
