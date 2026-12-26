@@ -358,7 +358,10 @@ public class OperandTypeTest
     [InlineData("let k = if c => make(1)..n else => n..make(2)", "TypeMismatch_Kd if c => make(1)..n else => n..make(2)")]
     [InlineData("choice(make(1)..3)", "AmbiguousBinding_Kd choice(make(1)..3)")]
     [InlineData("choice(if c => make(1)..3 else => make(2)..make(4))", "AmbiguousBinding_Kd choice(if c => make(1)..3 else => make(2)..make(4))")]
+    [InlineData("choice(if c => make(1)..3 else => make(2)..4)", "AmbiguousBinding_Kd choice(if c => make(1)..3 else => make(2)..4)")] // Each source fits both: a join answers as each direct argument does.
     [InlineData("choice(if c => make(1)..n else => make(2)..make(4))")]
+    [InlineData("either(make(1)..3)", "AmbiguousBinding_Kd either(make(1)..3)")] // SPEC 10.4 step 2: a waiting argument ranks no candidate.
+    [InlineData("either(if c => make(1)..3 else => 0..3)", "AmbiguousBinding_Kd either(if c => make(1)..3 else => 0..3)")]
     [InlineData("choice(make(1)..=3)", "NoApplicableOverload_Kd choice(make(1)..=3)")]
     [InlineData("choice(make(1)..)", "NoApplicableOverload_Kd choice(make(1)..)")]
     [InlineData("choice(if c => nope(5)..make(1) else => make(2)..n)", "UnresolvedBinding_Kd nope")]
@@ -371,6 +374,8 @@ public class OperandTypeTest
                 ()
             func choice(x: Range<i32, i32>) -> () => ()
             func choice(x: Range<i64, i64>) -> () => ()
+            func either(x: Range<i64, i64>) -> () => ()
+            func either<T>(x: T) -> () => ()
             func g(c: bool, n: i64)
 
             """;
