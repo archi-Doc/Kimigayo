@@ -469,7 +469,7 @@ public class ArchitectureRulesTest
         "Binding.Ranges.cs:FromEndOffset=1 kind",
         "Binding.Ranges.cs:IndependentBoundary=1 kind",
         "Binding.Ranges.cs:TryBindKeyedSelection=2 kind",
-        "Binding.Ranges.cs:WaitsAtBoundary=1 kind",
+        "Binding.Ranges.cs:WaitsAtPosition=1 kind",
         "Binding.ReadTypes.cs:ReadTerminal=1 unchanged",
         "Binding.ResultPremises.cs:DefinitionContractFits=1 kind",
         "Binding.ResultPremises.cs:RequireSlotSolutions=1 unchanged", // PLAN G3121: the solution is its one contributor's Type, whose nested results are owed where it was formed

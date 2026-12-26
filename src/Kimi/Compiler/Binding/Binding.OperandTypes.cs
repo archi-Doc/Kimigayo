@@ -17,8 +17,8 @@ namespace Kimi.Compiler;
 //   Dictionary literal, a Case, a nested call that is not independently typable, a selection, `do` or `loop` none of whose sources
 //   has one, and an operation all of whose operands wait. An operand that waited holds nothing bound that its later binding forms again,
 //   and it is asked once: asking it again reads that it waits, so nested operations bind in linear time.
-// - A range asks its written boundaries alike and waits where one does (WaitsAtBoundary, Binding.Ranges; IsOperation); its boundaries are
-//   independent of each other (SPEC 4.6.2), so its own rules give each its Type once it is bound (BindRangeValue).
+// - A range asks its written boundaries, and `^x` its operand, alike, and waits where one does (WaitsAtPosition, Binding.Ranges;
+//   IsOperation); boundaries are independent of each other (SPEC 4.6.2), so their own rules give each its Type (BindPositionOperand).
 // - Prohibitions: no second classification of an operand by its form, no trial binding and no record of its own here.
 public sealed partial class Binding
 {
@@ -26,8 +26,8 @@ public sealed partial class Binding
     private bool AsksOperands => this.collectingElements is BinaryKoto or UnaryKoto or RangeKoto;
 
     // SPEC 10.5.1, 12.3.1: whether the node is an expression formed from operands that an expected Type reaches, so that it waits for a
-    // Type where they do, as a nested call: an operation of the built-in route (BindOperands) or a range (WaitsAtBoundary).
-    private static bool IsOperation(Koto node) => node is RangeKoto || IsNumericOperation(node);
+    // Type where they do, as a nested call: an operation of the built-in route (BindOperands), a range or `^x` (WaitsAtPosition).
+    private static bool IsOperation(Koto node) => node is RangeKoto or FromEndIndexKoto || IsNumericOperation(node);
 
     // The written operands of an operation (IsOperation): null for a unary one's second and for an omitted boundary.
     private static (Koto? First, Koto? Second) OperandsOf(Koto operation) => operation switch
@@ -153,8 +153,8 @@ public sealed partial class Binding
     private BoundType? NumericExpectation(BoundType? expected, BindingScope scope, QuerySite site)
         => expected is not null && this.ExpectedTypeOf(expected) is { } type && this.BuiltinNumeric(type, scope, site) ? type : null;
 
-    // SPEC 12.3.1, 13.3.1, 4.6.2: the Type that `type` gives each operand of an operation (IsOperation), null for one it does not reach: a
-    // shift's count, an omitted boundary. False where the operation has no value of that Type, so none is reached.
+    // SPEC 12.3.1, 13.3.1, 4.6.1, 4.6.2: the Type that `type` gives each operand of an operation (IsOperation), null for one it does not
+    // reach: a shift's count, an omitted boundary. False where the operation has no value of that Type, so none is reached.
     private bool OperandTypesAt(Koto operation, BoundType type, BindingScope scope, out BoundType? first, out BoundType? second)
     {
         if (operation is RangeKoto range)
@@ -162,6 +162,12 @@ public sealed partial class Binding
             var shaped = this.IsRangeShape(range, type);
             (first, second) = (range.Start is null ? null : ExpectedChild(range, 0, type), range.End is null ? null : ExpectedChild(range, 1, type));
             return shaped && (first is not null || Omitted(type.Components[0], this.StartType)) && (second is not null || Omitted(type.Components[1], this.EndType));
+        }
+
+        if (operation is FromEndIndexKoto)
+        {
+            (first, second) = (this.FromEndOffsetType(type), null);
+            return first is not null && (IsOpenAtom(first) || this.IsIntegerOperand(first, scope, operation));
         }
 
         var kind = OperatorKind(operation);
