@@ -192,7 +192,7 @@ fn init @69
     * _2 = const () @70
       StorageDead(_2) @70
       _1 = const () @70
-      FakeRead(_0) @69
+      Deliver(_0) @69
       StorageDead(_1) @70
       return @70
 fn top-level#0 @71

@@ -2359,3 +2359,14 @@ found one item open, C3a, which Q-1682 closed in W-688.
   - C4c is PLAN G10's and open there. No SPEC change was asked for and none was made.
 - Found beside the plan and left as rows of PLAN: G3310, G3586. Links: rewritten in `Changes/2026-10-12 Pre-R5 Work Items.md`. Closure implies no support
   beyond STATUS.
+
+## 2026-12-26 — Origin Brace Notation and Intrinsic Contract Parents saved in docs/implementing
+
+The owner's instruction (K's dialog, 2026-12-26, verbatim): 「独立レビューを通してください。Acceptされたら、docs/implementingフォルダーに保存し、実装作業を開始してください。」
+
+- `implementing/2026-11-29 Origin Brace Notation.md`: new here; the owner kept r1 to r3 outside the repository. r3 was read by two independent readers on
+  2026-12-26, against dev W-689 and W-690's documents; both accepted it with exact changes, and the file is r4, with these applied. Nothing of it is in SPEC
+  yet. Its mapping, section by section, is the file's own §6 (SPEC 1.2, 3.3, 4 to 11, 13 to 15, 22, Appendices E and F) and §7 (the other documents).
+- `implementing/2026-11-29 Intrinsic Contract Parents.md`: new here; the owner kept r1 to r3 outside the repository. An independent reader accepted r3 on
+  2026-12-26 with 53 exact changes, which are applied (its §0.4). Nothing of it is in SPEC yet. Its mapping is its own §4 (SPEC 4.6.1, 4.6.3, 8.4.3, 8.7.1, 8.7.3,
+  8.12, 15.2.3, 22.1) and §5 (the other documents); the same reader read §4 as the independent review of the SPEC text.

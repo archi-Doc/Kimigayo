@@ -1787,33 +1787,35 @@ public sealed partial class Binding
     private AssociatedBinding? AssociatedBindingOf(BoundConformancePath path, BoundRequirement associated)
         => this.KeyedBinding(path, associated) is { } own ? own.Set ?? own : null;
 
-    // SPEC 8.6.1, 8.9.2 (R7-C3 C3b-2): whether a specification's associated identity names an associated Type of `path`'s Contract: one
-    // of its shape's identities, or a member of one's conformance, keyed to that identity's binding on the root path (JoinMembers). The
-    // one test of the paths a specification belongs to: its projection names the selection's representative, which a path's shape need
+    // SPEC 8.6.1, 8.9.2 (R7-C3 C3b-2; PLAN G3585): the associated Type of `path`'s Contract that a specification's associated identity names:
+    // one of its shape's identities, or a member of one's conformance, keyed to that identity's binding on the root path (JoinMembers); null
+    // for none. The one test of the paths a specification belongs to: its projection names the selection's representative, which a path's shape need
     // not declare (a conditional block's specification selects under D and P, SPEC 8.8.2, among the Type's other conformances).
-    private bool IsPathAssociated(BoundConformancePath path, BoundRequirement identity)
+    private BoundRequirement? PathAssociated(BoundConformancePath path, BoundRequirement identity)
     {
         var shape = path.Contract.Contract!;
         if (shape.SeenRequirements.Contains(identity))
         {
-            return true;
+            return identity;
         }
 
         if (this.AssociatedBindingOf(path.RootPath, identity) is not { } binding)
         {
-            return false;
+            return null;
         }
 
         for (var i = 0; i < shape.AssociatedTypes.Count; i++)
         {
             if (ReferenceEquals(this.AssociatedBindingOf(path.RootPath, shape.AssociatedTypes[i]), binding))
             {
-                return true;
+                return shape.AssociatedTypes[i];
             }
         }
 
-        return false;
+        return null;
     }
+
+    private bool IsPathAssociated(BoundConformancePath path, BoundRequirement identity) => this.PathAssociated(path, identity) is not null;
 
     // The binding keyed by an associated identity on a root path, as it was made for that identity.
     private AssociatedBinding? KeyedBinding(BoundConformancePath path, BoundRequirement associated)
