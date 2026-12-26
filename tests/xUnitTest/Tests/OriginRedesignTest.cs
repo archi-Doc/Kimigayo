@@ -53,6 +53,7 @@ public partial class OriginRedesignTest
     [InlineData("struct S {source}\n    let value: ref/i32 during source\n    let source: i32\n    func f(x: V<i32>) -> ref/i32 during source => $abort(\"unused\")")]
     [InlineData("func identity<T>(x: T) -> T => x@move\nfunc f(x: V<i32>)\n    let y = identity<V<i32>{v}>(x@move)\n        origin v.source == x.source")]
     [InlineData("func f(x: ref/V<i32>)\n    let y = x@follow@ref/V<i32>{v}\n        origin v.source == x.source")]
+    [InlineData("func f<F>(x: ref/i32 during a, callback: F)\n    F is Callable<(ref/i32 during a) -> ()>\n    ()")]
     public void CompletesDeclarationOriginContracts(string source)
     {
         var c = Compilation.CreateForTest();
@@ -83,7 +84,6 @@ public partial class OriginRedesignTest
     [InlineData("struct Marker {a}\nfunc shorten(x: Marker) -> Marker{r}\n    origin x.a outlives r.a\n    return x")]
     [InlineData("func f(x: V<i32>, y: V<i32>)\n    var pending: V<i32>{p}\n        origin x.source outlives p.source")]
     [InlineData("func f(x: ref/i32 during a)\n    let a = 1\n    var pending: ref/i32 during a")]
-    [InlineData("func f<F>(x: ref/i32 during a, callback: F)\n    F is Callable<(ref/i32 during a) -> ()>\n    ()")]
     public void RejectsInvalidOriginDeclarations(string source)
     {
         var c = Compilation.CreateForTest();
