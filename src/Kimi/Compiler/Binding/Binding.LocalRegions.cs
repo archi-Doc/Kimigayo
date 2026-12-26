@@ -5413,7 +5413,16 @@ public sealed partial class Binding
         }
 
         bool OpenSlot(BoundOrigin end)
-            => this.ResolveOrigin(end, declaration!) is var slot && SlotRegion(slot) && ReferenceEquals(slot.Binder, local) && this.Region(slot) is not { FixedBy: RegionFixing.Declaration };
+        {
+            var slot = this.ResolveOrigin(end, declaration!);
+            var open = SlotRegion(slot) && ReferenceEquals(slot.Binder, local) && this.Region(slot) is not { FixedBy: RegionFixing.Declaration };
+            for (var i = 0; !open && i < slot.Operands.Count; i++)
+            {
+                open = OpenSlot(slot.Operands[i]);
+            }
+
+            return open;
+        }
     }
 
     // The close of the `let` declarations pendingCloses holds from `start` on (SPEC 15.3.6, 15.4.4; O-758 (B): one candidate rule, two

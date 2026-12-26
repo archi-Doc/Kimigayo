@@ -231,7 +231,7 @@ public sealed partial class Binding
         {
             if (i == written)
             {
-                var own = this.CloseEqualitySets();
+                var own = this.CloseEqualitySets(declaration);
                 for (var e = 0; e < own; e++)
                 {
                     this.equalityOwn.Add(this.equalityState[own + this.equalityState[e]]);
@@ -241,7 +241,7 @@ public sealed partial class Binding
             this.equalityArcs.Add((this.EqualityEnd(clauses[i].Longer), this.EqualityEnd(clauses[i].Shorter)));
         }
 
-        var n = this.CloseEqualitySets();
+        var n = this.CloseEqualitySets(declaration);
         var answer = this.equalityState.AsSpan(0, n);
         var index = this.equalityState.AsSpan(n, n);
         for (var i = start; i < clauses.Count && n != 0; i++)
@@ -271,7 +271,7 @@ public sealed partial class Binding
         bridge.Fill(-1);
         for (var e = 0; e < this.equalityOwn.Count; e++)
         {
-            if (this.Own(e) >= 0 && this.equalityEnds[e].Kind != OriginKind.Unbound && (this.Own(e) == e || !(Proves(this.Own(e), e) && Proves(e, this.Own(e)))))
+            if (this.Own(e) >= 0 && !NamesOpenSlot(this.equalityEnds[e], declaration) && (this.Own(e) == e || !(Proves(this.Own(e), e) && Proves(e, this.Own(e)))))
             {
                 fixedEnds[this.Own(e)]++;
             }
@@ -335,9 +335,25 @@ public sealed partial class Binding
 
     // A fixed end of a clause that CloseEqualities moved to the use (ProvenAtUse), as the one fixed Origin of its own set (its count, fixedEnds, still in
     // the scratch), so that the set's equal ends give one record (SPEC 23.1.2); any other end as it is.
-    private BoundOrigin OneOrigin(BoundOrigin end)
-        => end.Kind != OriginKind.Unbound && this.equalityNumbers.TryGetValue(end, out var e) && this.Own(e) is >= 0 and var own &&
+    private BoundOrigin OneOrigin(BoundOrigin end, OriginDeclaration declaration)
+        => !NamesOpenSlot(end, declaration) && this.equalityNumbers.TryGetValue(end, out var e) && this.Own(e) is >= 0 and var own &&
             this.equalityState[this.equalityEnds.Count + own] == 1 ? this.equalityEnds[own] : end;
+
+    // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"): whether an end of a local's
+    // clauses is a slot that the declaration leaves open, or a meet that names one of `declaration`'s: no value that fixes a slot, as it has none
+    // of its own until the declaration fixes its regions (FixDeclaredRegions, which records such an equality as both relations; PLAN G1971).
+    private static bool NamesOpenSlot(BoundOrigin end, OriginDeclaration declaration)
+    {
+        for (var i = 0; i < end.Operands.Count; i++)
+        {
+            if (end.Operands[i].Kind == OriginKind.Unbound && declaration.PendingUse(end.Operands[i]) is not null)
+            {
+                return true;
+            }
+        }
+
+        return end.Kind == OriginKind.Unbound;
+    }
 
     // CloseEqualities' sets over the arcs so far (equalityArcs), each arc read counted: ends that lead to each other are equal, one set (Tarjan's
     // strongly connected sets, as VisitChains forms a region's). A meet end is outlived by each operand (`a outlives (a and b)`) and outlives each end
@@ -345,7 +361,7 @@ public sealed partial class Binding
     // formed again after a meet's new arcs, a round only where a meet is an end. Answers the number of ends n; equalityState then holds each end's set
     // (the first n) and each set's value (the next n): of its ends that are no open slot (Unbound), another declaration's inferred region first,
     // within a kind the first by CompareOrigins, never by clause order; -1 where there is none.
-    private int CloseEqualitySets()
+    private int CloseEqualitySets(OriginDeclaration declaration)
     {
         var n = this.equalityEnds.Count;
         if (this.equalityState.Length < 6 * n)
@@ -396,7 +412,7 @@ public sealed partial class Binding
         for (var i = 0; i < n; i++)
         {
             var at = index[answer[i]];
-            if (this.equalityEnds[i].Kind != OriginKind.Unbound && (at < 0 || Before(this.equalityEnds[i], this.equalityEnds[at])))
+            if (!NamesOpenSlot(this.equalityEnds[i], declaration) && (at < 0 || Before(this.equalityEnds[i], this.equalityEnds[at])))
             {
                 index[answer[i]] = i;
             }

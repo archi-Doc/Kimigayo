@@ -1131,7 +1131,7 @@ public sealed partial class Binding
         {
             if (declaration.Relations[i] is var relation && declaration.ProvenAtUse(relation.Syntax) is not null)
             {
-                forming.Relations[i] = relation with { Longer = this.OneOrigin(relation.Longer), Shorter = this.OneOrigin(relation.Shorter) };
+                forming.Relations[i] = relation with { Longer = this.OneOrigin(relation.Longer, declaration), Shorter = this.OneOrigin(relation.Shorter, declaration) };
             }
         }
 
