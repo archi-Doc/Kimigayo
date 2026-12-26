@@ -432,7 +432,8 @@ internal sealed partial class MirOrigins
             return this.IsMeet(edge.Head) && this.OperandOf(edge.Head, edge.Tail, edge.Site);
         }
 
-        var (at, named) = (this.Operands(edge.Tail, edge.Site), 0);
+        var at = this.Operands(edge.Tail, edge.Site);
+        var named = 0;
         while (named < this.MeetOperands(edge.Tail) && this.OperandOf(edge.Head, this.operandNodes[at + named], edge.Site))
         {
             named++;
