@@ -245,6 +245,8 @@ public class ArchitectureRulesTest
         "Binding.Access.cs:IsReceiverType=1 declared",
         "Binding.Aliases.cs:PrepareAliases=1 declared",
         "Binding.ArgumentKinds.Checked.cs:CheckedClass=1 unchanged",
+        "Binding.ArgumentKinds.Completion.cs:CompleteArguments=1 kind",
+        "Binding.ArgumentKinds.Completion.cs:WritesOwnerLayer=1 unchanged", // PLAN G2467, G3250: whether ReadLayers reads a layer in the Type; goes with Q-1589
         "Binding.ArgumentKinds.Evidence.cs:ClosedPartsRefuted=2 sufficient", // PLAN G2467: StorageMatches as written, else 10.7's refutation, which reads (CallableSignatureRefuted)
         "Binding.ArgumentKinds.Evidence.cs:InferBoundary=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferClosureHeader=1 kind",
