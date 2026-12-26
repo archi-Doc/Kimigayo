@@ -1795,6 +1795,27 @@ public sealed partial class MirBorrowsTest
             later.Length > 0 ? $"ComparisonLoanConflict_Kd {write}" : string.Empty,
             Records($"func show(x: ref/i32) => ()\nfunc f(e: ref/i32 during w)\n    var xs: Array<ref/i32 during w> = [e, e]\n{slice}    let v = {element}\n    {write}\n    show(v)\n{(later.Length > 0 ? $"    {later}\n" : string.Empty)}public func main() => ()\n"));
 
+    // SPEC 15.6.5: what a Closure's body forms, and what it is given as a premise, belongs to its Type, so it holds between the regions of its own that the Type of a `var` has, at a call of a body that no one sees
+    // (`f-repairs/ownreq/p14/{ny-var,nz-opt,nw-stc,nr-uni}-v-i`, `p15/p/{mx,rd,nr}-var-*`). Two fixed Origins, which the Type of the `let` names, are related in any case.
+    [Theory]
+    [InlineData("var f = {0}", "F", "f@move", "s@follow = e@follow[0]@ref", true, true)]
+    [InlineData("let f = {0}", "F", "f@move", "s@follow = e@follow[0]@ref", true, true)]
+    [InlineData("var g = {0}\n        var f = g@move", "F", "f@move", "s@follow = e@follow[0]@ref", true, true)]
+    [InlineData("let g = {0}\n        var f = Option.Some(g@move)", "Option<F>", "f@move", "s@follow = e@follow[0]@ref", true, true)]
+    [InlineData("var f = {0}", "F", "f@move", "let l: ref/Array<i32> during a = e\n                s@follow = l@follow[0]@ref", true, true)]
+    [InlineData("var f = {0}", "F", "f@move", "let l = e@follow[0]\n                s@follow = k", true, true)]
+    [InlineData("var f = {0}", "F", "f@move", "let l = e@follow[0]\n                s@follow = k", false, false)]
+    [InlineData("var g = {0}\n        var c: i32 = 0\n        var f = func [c@uniq] () => c@follow += 1", "F", "f@move", "s@follow = e@follow[0]@ref", true, false)]
+    public void WhatAClosuresBodyFormsHoldsAtTheRegionsOfItsType(string held, string type, string given, string body, bool stated, bool owed)
+    {
+        var closure = $"func [e, s@uniq, k] ()\n                {body}\n";
+        var source = $"contract Runs\n    func go<F>(self: ref/Self, f: {type})\n        F is Callable<uniq, () -> ()>\n" +
+            $"func mid<X>(x: X, m: uniq/Array<i32> during a, k: ref/i32 during b)\n    X is Runs\n{(stated ? "    origin a outlives b\n" : string.Empty)}" +
+            $"    let e = m@follow@ref\n    var s: ref/i32 during b = k\n    do\n        {string.Format(null, held, closure)}\n        x.go({given})\n";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1]" : string.Empty, Records(source + "    m@follow = [1]\n    let n = s@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "    let n = s@follow\n    m@follow = [1]\npublic func main() => ()\n"));
+    }
+
     // A graph is formed again in each view and in each version of the program, in the storage that the first ones took: a call that ties, one of a callable
     // that this body does not see, one with a stored meet, a `drop`.
     [Trait("Purpose", "Allocation")]
