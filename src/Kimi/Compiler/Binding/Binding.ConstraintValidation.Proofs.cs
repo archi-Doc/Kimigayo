@@ -475,7 +475,8 @@ public sealed partial class Binding
     // The rank of an Unknown part by what it rests on: a failed input whose Language record stands, 1, so a part that fails by itself, 2,
     // keeps its record beside it, as a refutation does; a reached limit, 3 (U < L, DECISIONS BU-22; PLAN G1930), since an Unknown with no limit can be a
     // limit's too (PLAN G1636) and a valid program gets no Language record. A limit is every other cause: a refusal, a site or an
-    // OCC-X path, whose records come later (ICheckCause), and a premise failure that has no record yet or rests on a limit's.
+    // OCC-X path, whose records come later (ICheckCause), and a premise failure whose use has no Language record: none yet, a limit's, or
+    // one at another node (a condition on a name that binds nothing).
     private int RestRank(ICheckCause? limit)
         => limit is null ? 2 : limit is PremiseFailure { Use: var use } && this.SlotProblem(use) >= 0 && !this.RestsOnLimit(use) ? 1 : 3;
 

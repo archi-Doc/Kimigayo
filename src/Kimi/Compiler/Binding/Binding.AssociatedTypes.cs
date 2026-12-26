@@ -1281,8 +1281,9 @@ public sealed partial class Binding
     // clause substitutes none or its sources disagree. Undecided (R7-C2e2 e2-5b, design R3.3.5, CC-63; SPEC 8.5.5): no Type because the
     // binding itself is not decided yet, each arm's own fact, never the pass-wide flag or a hold: an inference hole before the pass's
     // inference is ready or whose batch is not published, a revisit, or an inferred binding's evidence with no image yet. Failed
-    // (DECISIONS R7-M233): no Type for good, the owner's fact: its conformance refused, its formation failed (state 3), or its published
-    // inference names none (a conflict, an inline cycle, no evidence); an inherited path's is its source's.
+    // (DECISIONS R7-M233): no Type for good, the owner's fact: its conformance refused, its formation failed (state 3), its published inference
+    // names none (a conflict, an inline cycle, no evidence), or nothing specifies or infers it (a specification that did not bind); an
+    // inherited path's is its source's.
     private ProjectionOutcome ResolveAssociated(BoundConformancePath path, BoundRequirement associated)
     {
         var pending = this.AssociatedEvidencePending;
@@ -1398,9 +1399,10 @@ public sealed partial class Binding
                 return Answer(evidence, noImage, noImage);
             }
 
-            // Pending declaration evidence is not a cached negative result (`pending`); once complete, nothing specifies it. Before the
-            // pass's inference is ready no batch is read, so a hole (InferenceHole, the binding's own fact) is undecided (CC-64).
-            return Answer(null, pending, !this.associatedInferenceReady && this.InferenceHole(path, associated));
+            // Pending declaration evidence is not a cached negative result (`pending`). Before the pass's inference is ready no batch is
+            // read, so a hole (InferenceHole, the binding's own fact) is undecided (CC-64). Once it is ready a definition with a hole has a
+            // batch, so nothing specifies this binding and nothing infers it: Failed here, not when its conformance is refused for it.
+            return Answer(null, pending, !this.associatedInferenceReady && this.InferenceHole(path, associated)) with { Failed = this.associatedInferenceReady };
         }
 
         if (basis != BindingBasis.Written)

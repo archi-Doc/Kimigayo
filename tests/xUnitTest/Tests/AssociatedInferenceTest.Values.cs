@@ -253,6 +253,15 @@ public partial class AssociatedInferenceTest
 
     private const string ReachAgrS = " => $abort(\"unused\")\ncontract K\n    associate Y\ncontract D1: K\ncontract D2: K\nstruct S<A>\n    A is C\n    A is L\n    Self is D1 when A is Marker\n        associate K.Y is A.(C).X\n    Self is D2 when A is Describe\n        associate K.Y is i32\npublic func main() => ()\n";
 
+    // m-nope-own's parts (PLAN G3496): A's `associate IO.I is Nope` binds nothing, and D reads it beside a Constraint that C does not state.
+    private const string NopeHead = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b<U>(self: ref/Self, u: ref/U) -> i32\ncontract IO\n    associate O is C\n    associate I\n    func i(self: ref/Self) -> Self.I\n";
+
+    private const string NopeA = "struct A\n    Self is IO\n    associate IO.O is D\n    associate IO.I is Nope\n    public func i(self: ref/Self) -> i32 => $abort(\"x\")\n";
+
+    private const string NopeD = "struct D\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\n    public func b<U>(self: ref/Self, u: ref/U) -> i32\n        U is Copy\n        $abort(\"x\")\npublic func main() => ()\n";
+
+    private const string NopeRecords = "UnprovenConstraint_Kd: Self is C | UnresolvedBinding_Kd: associate IO.I is Nope";
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records).
     [Theory]
     [InlineData("guard", "n1-d", C4N1D, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
@@ -332,6 +341,8 @@ public partial class AssociatedInferenceTest
     // value of a refused one adds nothing in any order: c3, k2, ad0-n1 and mx-w3, whose readers ask while the source is judged. un-w: A's
     // written I does not fit A's own `i`, and D's written X does not fit it. ga-id: a premise over the refused A (`...`: PLAN G1913) and its
     // valid twin; when-ok: A whole behind a condition. oc-lows: the bounds of the held `h` may lengthen u.c, so nothing of D's fails by itself.
+    // m-nope-own: A's check judges D (`O is C`) before A is refused, and A.(IO).I has no Type for good by then, as it has where A also infers
+    // a Type (r-nope-own): D's unproven Constraint is its own in either order.
     [InlineData("guard", "c3", C4C3Abc, "AssociatedTypeInferenceFailed_Kd: Self is HA")]
     [InlineData("guard", "k2", C4K2S, "MissingContractImplementation_Kd: Self is C")]
     [InlineData("G1792", "ad0-n1", G1792N1, "IncompatibleContractImplementation_Kd: Self is C")]
@@ -342,8 +353,23 @@ public partial class AssociatedInferenceTest
     [InlineData("G3496", "when-ok", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n    public func i(self: ref/Self) -> i32 => $abort(\"x\")\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\nstruct G<T>\n    T is IO\n    Self is C when T.(IO).I is Copy\n        public func a(self: ref/Self) -> i32 => $abort(\"x\")\nstruct U\n    Self is C\n    public func a(self: ref/Self) -> G<A>.(C).X => $abort(\"x\")\npublic func main() => ()\n", "")]
     [InlineData("G3496", "oc-lows", "struct C {c}\n    public let f: (ref/i32 during c) -> i32\ncontract CQ\n    associate X\n    func g(self: ref/Self, f: C{u}, h: Self.X) -> i32\ncontract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\nstruct D\n    Self is CQ\n    associate CQ.X is A.(IO).I\n    public func g(self: ref/Self, f: C{u}, h: (ref/i32 during u.c) -> i32) -> i32\n        origin u.c outlives static\n        $abort(\"x\")\npublic func main() => ()\n", "MissingContractImplementation_Kd: Self is IO")]
     [InlineData("G3496", "oc-lows-v", "struct C {c}\n    public let f: (ref/i32 during c) -> i32\ncontract CQ\n    associate X\n    func g(self: ref/Self, f: C{u}, h: Self.X) -> i32\ncontract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n    public func i(self: ref/Self) -> (ref/i32 during static) -> i32 => $abort(\"x\")\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\nstruct D\n    Self is CQ\n    associate CQ.X is A.(IO).I\n    public func g(self: ref/Self, f: C{u}, h: (ref/i32 during u.c) -> i32) -> i32\n        origin u.c outlives static\n        $abort(\"x\")\npublic func main() => ()\n", "")]
+    [InlineData("G3496", "m-nope-own", NopeHead + NopeA + NopeD, NopeRecords)]
+    [InlineData("G3496", "r-nope-own", NopeHead + "    associate R\n    func r(self: ref/Self) -> Self.R\n" + NopeA + "    public func r(self: ref/Self) -> i32 => $abort(\"x\")\n" + NopeD, NopeRecords)]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [{unit}]", program, records);
+
+    // m-nope-own in two documents (SPEC 8.3.3 Finality): the document read first decides nothing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AValueOfAnotherDocumentFollowsItsEvidence(bool reverse)
+    {
+        var c = CompilationTestHelper.ParseSuccess(reverse ? NopeD : NopeHead + NopeA, "a.kimi");
+        c.Kotonoha.AddSource(new("z.kimi", reverse ? NopeHead + NopeA : NopeD));
+        c.Bind();
+        c.Analyze();
+        Assert.Equal("UnprovenConstraint_Kd: Self is C | UnresolvedBinding_Kd: Nope", string.Join(" | ", CompilationTestHelper.PublishedErrors(c).Select(static x => $"{x.Code}: {x.Text}").Order(StringComparer.Ordinal)));
+    }
 
     // The value rows that stay in the orders written: ad-lim takes 0.8 s in each order. O-639 (e) A4-2 (O-652 (a), M's consent): the route's
     // own limit records at T2 and its `y` beside Qi's and Two's (AL x4).
