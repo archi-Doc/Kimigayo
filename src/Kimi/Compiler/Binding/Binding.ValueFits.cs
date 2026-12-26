@@ -182,7 +182,23 @@ public sealed partial class Binding
         for (var p = part.PositionStart; p < part.PositionEnd; p++)
         {
             var position = this.relationPositions[p];
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, part.Expected, position.Longer, position.Shorter, Equality: position.Equality, Site: site) { Cases = new(position.Condition) });
+            var row = new BindingObligation(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, part.Expected, position.Longer, position.Shorter, Equality: position.Equality, Site: site) { Cases = new(position.Condition) };
+            if (this.PublishedCases(part.Actual, position) is not { Zero: false } cases)
+            {
+                this.FormBodyRelation(row);
+                continue;
+            }
+
+            if (position.Equality)
+            {
+                this.FormBodyRelation(row = row with { Equality = false });
+                row = row with { Longer = position.Shorter, Shorter = position.Longer };
+            }
+
+            for (var rest = cases.Binders; !rest.IsNone; rest = rest.Less(rest.Lowest))
+            {
+                this.FormBodyRelation(row with { Cases = new(rest.Lowest) });
+            }
         }
     }
 }
