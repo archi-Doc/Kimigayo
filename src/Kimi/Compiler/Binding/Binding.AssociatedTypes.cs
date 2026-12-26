@@ -518,8 +518,7 @@ public sealed partial class Binding
         => this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [type, reference.Type!]);
 
     // SPEC 8.3.2: where `type is evidence` (ProjectionEvidence) is proved in `scope`, the Contract supplies its premises for `type`: only a
-    // referenced receiver's proved Contract is expanded, so no unbounded chain for recursive associated requirements such as E is
-    // SelfContract is generated eagerly. A function's own expansion comes first (ConstraintEnvironment.Declares): what its header, demanded
+    // referenced receiver's proved Contract is expanded. A function's own expansion comes first (ConstraintEnvironment.Declares): what its header, demanded
     // before that, would supply is noted and supplied behind it (SupplyHeld; SPEC 8.3.3 Limits; PLAN G2437).
     private void SupplyUse(BoundType type, BindingSymbol evidence, BindingScope scope, Koto use)
     {

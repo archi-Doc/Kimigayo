@@ -928,14 +928,13 @@ public sealed partial class Binding
     // shape: a reading cut at it costs no more than about one read whole below it (TypeDagScalingTest.ASupplyPastTheBudgetIsReadToItOnce).
     // Sized so a finite supply that fans out is read whole to eight levels, 2^8 premises from eight Contracts (fan6-v and fan7-v with a
     // level to spare; nine levels are past it: artifacts/units/g1985/c10/fan<d>), the review's chains and wide supplies far below it; a
-    // clause refused at its Contract's declaration (an expanding supply) is not read.
+    // Constraint that forms a cycle (SPEC 8.3.3) supplies nothing.
     internal const int OriginsAsideBudget = 1 << 12;
 
     // SPEC 8.3.2: each identity that a Contract premise of the view's chain supplies, directly or through the Contract premises so
-    // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. A supplied holder whose associate
-    // already stands on its own chain (a recursive supply: `T.(C).Next.(C).Next`) is joined with that earlier projection and read as it:
-    // what the Contract supplies at one it supplies at the other, so the worklist ends and the classes hold every deeper identity (and
-    // join the levels past the first, the price). False past OriginsAsideBudget. Each supply's Completion is the table's.
+    // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. It ends, since a clause its Contract's
+    // declaration refuses supplies nothing, one that forms a cycle too (SPEC 8.3.3: FailRecursive), a dependent failure whose record is the
+    // Contract's. False past OriginsAsideBudget. Each supply's Completion is the table's.
     private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into)
     {
         for (var current = scope; current is not null; current = current.Parent)
@@ -959,25 +958,15 @@ public sealed partial class Binding
         {
             var read = this.Supplied(this.suppliedPremises[i], scope, this.suppliedConjuncts);
             into.Read(read);
-            foreach (var supply in this.suppliedConjuncts)
+            foreach (var conjunct in this.suppliedConjuncts)
             {
-                var conjunct = supply;
                 if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
                 {
                     into.Premise(this.types.Erase(subject), this.types.Erase(required), read);
                 }
-                else if (conjunct is { Kind: ConstraintKind.Contract, Subject: { } supplied })
+                else if (conjunct.Kind == ConstraintKind.Contract && this.suppliedMet.Add(conjunct))
                 {
-                    if (EarlierOnChain(supplied) is { } earlier)
-                    {
-                        into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), read);
-                        conjunct = this.InternConstraint(new(ConstraintKind.Contract, earlier, contract: conjunct.Contract));
-                    }
-
-                    if (this.suppliedMet.Add(conjunct))
-                    {
-                        this.suppliedPremises.Add(conjunct);
-                    }
+                    this.suppliedPremises.Add(conjunct);
                 }
             }
 
@@ -989,20 +978,6 @@ public sealed partial class Binding
         this.suppliedPremises.Clear();
         this.suppliedMet.Clear();
         return whole;
-
-        // The nearest projection of `type`'s associated Type on its own subject's chain, else none.
-        static BoundType? EarlierOnChain(BoundType type)
-        {
-            for (var link = type; link.Kind == BoundTypeKind.AssociatedProjection; link = link.Components[0])
-            {
-                if (!ReferenceEquals(link, type) && ReferenceEquals(link.Symbol, type.Symbol))
-                {
-                    return link;
-                }
-            }
-
-            return null;
-        }
     }
 
     // The verdict of `classes`, its caller's table over `a` and `b` in `scope` (ClassesOf), on `a is b`: Same (a class in state One);

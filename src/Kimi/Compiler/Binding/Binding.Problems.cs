@@ -272,6 +272,9 @@ public sealed partial class Binding
             case BindingRequirement.NonExhaustiveMatch when this.FactOf(index, ProblemFactKind.Reason) is { } coverage:
                 ReportMatchCoverage(node, store, problem, coverage.Value);
                 break;
+            case BindingRequirement.Cycle when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related }, ..]:
+                this.ReportRecursiveContract(node, store, index, problem);
+                break;
             case BindingRequirement.BaseCall when this.FactOf(index, ProblemFactKind.Reason) is { } cause:
                 ReportBaseCallFailure(node, store, problem, (BaseCallCause)cause.Value);
                 break;

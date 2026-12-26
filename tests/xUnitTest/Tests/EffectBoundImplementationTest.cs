@@ -361,9 +361,9 @@ public partial class EffectBoundImplementationTest
     public void ASuppliedContractsBoundIsReadAtEveryDepth(string form, string item, string requirement, string meter, string records)
     {
         var program = "contract Quiet\n    func ping(self: ref/Self) -> i32\n        effect confined\ncontract Loud\n    func ping(self: ref/Self) -> i32\n" +
-            $"contract Node\n    associate Next is Node\n    associate Item is {item}\n    associate Other\n{requirement}" +
+            $"contract Node[9]\n    associate Next is Node\n    associate Item is {item}\n    associate Other\n{requirement}" +
             "contract Report\n    func report(self: ref/Self) -> i32\n        effect confined\n" + meter + Main;
-        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+        CompilationTestHelper.AssertRecordsAtLines(form, ContractChain.Expand(program), records);
     }
 
     // R7 plan Z23 (SPEC 8.11.2, 8.15.2, 4.7.1 step 3): A4 reads each case's own selection: a `confined` implementation whose bare take
