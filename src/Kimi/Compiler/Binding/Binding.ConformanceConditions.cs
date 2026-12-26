@@ -1495,7 +1495,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 8.6.1, 8.9.2 (PLAN G3160): the alternatives of an `or` that are proven at `at` are the ways to it as the paths of a conformance are (AddWays): one that owes
-    // nothing frees the others, and at a late use one that is Unknown is open. What a Type gives (Given) names none of them: which one a use proved is not known there.
+    // nothing frees the others, as a premise that states the `or` does (PremiseRefines), and at a late use one that is Unknown is open. What a Type gives (Given) names none of them: which one a use proved is not known there.
     private List<OriginRelation> AlternativeRows(BoundConstraint constraint, in EvidenceUse at)
     {
         var (rows, awaits) = (new List<OriginRelation>(), this.evidenceAwaits);
@@ -1503,9 +1503,16 @@ public sealed partial class Binding
         List<BoundConstraint> alternatives = [constraint];
         for (var i = 0; i < alternatives.Count; i++)
         {
-            if (alternatives[i] is { Kind: ConstraintKind.Or, Left: { } left, Right: { } right })
+            if (alternatives[i] is { Kind: ConstraintKind.Or, Left: { } left, Right: { } right } or)
             {
-                alternatives.AddRange([left, right]);
+                if (this.Supply(this.NormalizeProofConstraint(or, at.Scope, out _), this.ViewOf(at.Scope)).Positive)
+                {
+                    ways.Add(([], [], null));
+                }
+                else
+                {
+                    alternatives.AddRange([left, right]);
+                }
             }
             else if (this.ProveConstraint(alternatives[i], at.Scope, at.Use) is var proof && (proof == ConstraintProof.Proven || (at.Late && proof == ConstraintProof.Unknown)))
             {
