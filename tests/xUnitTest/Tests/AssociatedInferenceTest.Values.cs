@@ -253,7 +253,6 @@ public partial class AssociatedInferenceTest
 
     private const string ReachAgrS = " => $abort(\"unused\")\ncontract K\n    associate Y\ncontract D1: K\ncontract D2: K\nstruct S<A>\n    A is C\n    A is L\n    Self is D1 when A is Marker\n        associate K.Y is A.(C).X\n    Self is D2 when A is Describe\n        associate K.Y is i32\npublic func main() => ()\n";
 
-    // m-nope-own's parts (PLAN G3496): A's `associate IO.I is Nope` binds nothing, and D reads it beside a Constraint that C does not state.
     private const string FormsHead = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract P\n    associate V\n    func p1(self: ref/Self) -> Self.V\n    func p2(self: ref/Self) -> Self.V\ncontract Q\n    associate W\n    associate W2\n    func w(self: ref/Self) -> Self.W\n    func w2(self: ref/Self) -> Self.W2\nstruct D<T, U>\n    T is C\n    U is C\n";
 
     private const string FormsD = "    Self is P\n    public func p1(self: ref/Self) -> E<T, U>.(Q).W2 => $abort(\"x\")\n    public func p2(self: ref/Self) -> T.(C).X => $abort(\"x\")\nstruct E<T, U>\n    T is C\n    U is C\n";
@@ -268,6 +267,7 @@ public partial class AssociatedInferenceTest
 
     private const string PlacesEnd = " => $abort(\"x\")\npublic func main() => ()\n";
 
+    // m-nope-own's parts (PLAN G3496): A's `associate IO.I is Nope` binds nothing, and D reads it beside a Constraint that C does not state.
     private const string NopeHead = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b<U>(self: ref/Self, u: ref/U) -> i32\ncontract IO\n    associate O is C\n    associate I\n    func i(self: ref/Self) -> Self.I\n";
 
     private const string NopeA = "struct A\n    Self is IO\n    associate IO.O is D\n    associate IO.I is Nope\n    public func i(self: ref/Self) -> i32 => $abort(\"x\")\n";
