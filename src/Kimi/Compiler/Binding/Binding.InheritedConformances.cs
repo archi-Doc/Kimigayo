@@ -448,14 +448,14 @@ public sealed partial class Binding
 
     // SPEC 8.5.5 Completion, 8.6.3, 8.3.3 Finality (PLAN G3554): the check of a conformance with no eligibility entry inside a request: a
     // view under the open hold, as an eligibility's, kept with its witnesses for the request at that hold unless it rests on an obligation
-    // open around it or the request passed its limit.
+    // open around it, its own or that of the ancestors' answer it was given (`inheritedProof`), or the request passed its limit.
     private ConstraintProof VerdictInRequest(BoundConformancePath path, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof)
     {
         if (!this.requestVerdicts.TryGetValue((path, this.inferenceOpen.Hold), out var answer))
         {
             var mark = this.BeginAnswer();
             answer = this.HeldInheritedVerdict(path, inheritedProof);
-            if (!this.EndAnswer(mark, answer.Proof!.Value) && !this.inferenceLimited)
+            if (!this.EndAnswer(mark, answer.Proof!.Value) && inheritedProof is not { Proof: not ConstraintProof.Proven } && !this.inferenceLimited)
             {
                 this.requestVerdicts.Add((path, this.inferenceOpen.Hold), answer);
             }
