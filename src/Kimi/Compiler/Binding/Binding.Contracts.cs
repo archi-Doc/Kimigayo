@@ -647,13 +647,15 @@ public sealed partial class Binding
     // 13.4.1, 4.6.1, 22.1), a composed comparison holding by its parts, and the closed world of a Type whose known head is no declaration, a
     // primitive, a Semantics layer, a Tuple or a callable (SPEC 8.3.2): its conformances are its intrinsic capabilities and its rows, and no
     // declaration adds another (SPEC 8.7.1), so at Final a Contract without a row is Refuted as an Absent row is; Never has no row (SPEC 3.1.3).
+    // A fixed array stays Unknown while its UniqIndexable<isize> (SPEC 4.7.1, 22.1) has no row (PLAN G715 (b), which ends the exception).
     private ConstraintProof ConformanceEvidence(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
         if (this.contractHeadersReady)
         {
             var row = this.BuiltinConformance(type, contract, scope, site).Kind;
             if (row != ImplTable.BuiltinKind.None ||
-                (this.capabilityMode == BindingMode.Final && IdentityClasses.Known(type) && !HasDeclaredHead(type) && contract.Intrinsic == IntrinsicKind.None))
+                (this.capabilityMode == BindingMode.Final && IdentityClasses.Known(type) && !HasDeclaredHead(type) && type.Kind != BoundTypeKind.FixedArray &&
+                    contract.Intrinsic == IntrinsicKind.None))
             {
                 return this.DeclarationFailed(contract.Declaration) ? ConstraintProof.Error : row switch
                 {
