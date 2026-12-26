@@ -860,6 +860,9 @@ public class ConstraintBindingTest
     [InlineData("struct W<U>\n    Box<Nope>.(C).X is Copy\n    U is D\n    public var item: i32\n", "UnresolvedBinding_Kd@Nope")]
     [InlineData("struct W<U>\n    Box<U>.(C).X is Copy\n    U is D\n    public var item: i32\n", "")]
     [InlineData("func f<U>(value: U)\n    S.(C).X is U.(C).X\n    ()\n", "InvalidConstraint_Kd@S.(C).X is U.(C).X UnprovenConstraint_Kd@U.(C).X")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 287; DECISIONS Q13, code): `U.(C).X`'s input `U is C` is unproven, its own record (ruling 255)
+    [InlineData("func f<U>(value: U)\n    S.(C).X is Copy\n    U.(C).X is Copy\n    ()\n", "InvalidConstraint_Kd@S.(C).X is Copy UnprovenConstraint_Kd@U.(C).X")] // Each use of a projection is a requirement of its own beside the declaration's failure.
+    [InlineData("func f<U>(value: U.(C).X)\n    S.(C).X is Copy\n    ()\n", "UnprovenConstraint_Kd@U.(C).X InvalidConstraint_Kd@S.(C).X is Copy")]
+    [InlineData("func take<T>() => ()\nfunc f<U>(value: U)\n    S.(C).X is Copy\n    take<U.(C).X>()\n", "InvalidConstraint_Kd@S.(C).X is Copy UnprovenConstraint_Kd@take<U.(C).X>() UnprovenConstraint_Kd@U.(C).X")]
     [InlineData("func f<U>(value: U)\n    S.(C).X is Box<U>.(C).X\n    ()\n", "InvalidConstraint_Kd@S.(C).X is Box<U>.(C).X")] // the use reads the failed premise (SPEC 8.2.3; R7-E5 c2-rw)
     [InlineData("func f<U>(value: U)\n    (U, i32).(C).X is Copy\n    U is D\n    ()\n", "ExpectedSyntax_Kd@i32")] // G507: the expression parser's record (Q13)
     [InlineData("func f<U>(value: U)\n    ().(C).X is Copy\n    U is D\n    ()\n", "UnresolvedBinding_Kd@()")] // G507: Binding forms no Unit-head Type (Q13)

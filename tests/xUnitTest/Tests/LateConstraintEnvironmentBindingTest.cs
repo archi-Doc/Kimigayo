@@ -27,14 +27,16 @@ public class LateConstraintEnvironmentBindingTest
     private const string Consumers = "\ngroup G\n    func take<T>()\n        T is Copy\n        ()\n    func caller<T>(value: T)\n        T is Marker\n        take<T>()";
 
     [Theory]
-    [InlineData("struct", false)]
-    [InlineData("struct", true)]
-    [InlineData("enum", false)]
-    [InlineData("enum", true)]
-    public void InvalidPremisesRevokeGenericTypeCertificates(string kind, bool reverse)
+    [InlineData("struct", "Marker", false)]
+    [InlineData("struct", "Marker", true)]
+    [InlineData("enum", "Marker", false)]
+    [InlineData("enum", "Marker", true)]
+    [InlineData("struct", "Upper", false)]
+    [InlineData("struct", "Upper", true)]
+    public void InvalidPremisesRevokeGenericTypeCertificates(string kind, string premise, bool reverse)
     {
-        const string marker = "public contract Marker: Copy\n    string is Copy\n";
-        var target = "public " + kind + " Target<T>\n    T is Marker\n    Self is C\n" + (kind == "enum" ? "    A\n" : string.Empty);
+        const string marker = "public contract Marker: Copy\n    string is Copy\npublic contract Upper: Marker\n";
+        var target = "public " + kind + " Target<T>\n    T is " + premise + "\n    Self is C\n" + (kind == "enum" ? "    A\n" : string.Empty);
         var c = MinimalEmissionTest.Analyze("public contract C\n" + (reverse ? target + marker : marker + target));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
