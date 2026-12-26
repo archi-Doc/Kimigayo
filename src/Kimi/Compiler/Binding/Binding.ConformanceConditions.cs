@@ -1162,7 +1162,8 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.6.3 (PLAN G2676): those of the conformances that prove what a use of `requirement` proves beside its own conformance
     // (MemberAtoms), read at the bound reference: no part of the column, since each call through the Contract owes them (OweMemberEvidence), so
-    // the comparison assumes them, and the requirement's record holds them (AddEvidence).
+    // the comparison assumes them, and the requirement's record holds them (AddEvidence). An `or` that the requirement states supplies neither operand (8.3.2), so it gives
+    // the implementation nothing, as it gives a body nothing: the record, which holds nothing of one (OwnWay), has all that the comparison assumed (PLAN G3644).
     private List<OriginRelation>? GivenEvidence(BindingSymbol requirement, in CallSubstitution substitution, BindingScope scope, Koto use, in CallableInstance comparison)
     {
         if (this.publishesConditions != true || this.readsGiven)
@@ -1173,7 +1174,13 @@ public sealed partial class Binding
         this.readsGiven = true;
         try
         {
-            return this.EvidenceOf([.. this.MemberAtoms(requirement, substitution, null, scope)], new(scope, use, comparison, Given: true));
+            List<BoundConstraint> atoms = [];
+            foreach (var clause in this.MemberAtoms(requirement, substitution, null, scope))
+            {
+                AddConjuncts(atoms, clause);
+            }
+
+            return this.EvidenceOf(atoms.FindAll(static x => x.Kind is not (ConstraintKind.And or ConstraintKind.Or)), new(scope, use, comparison, Given: true));
         }
         finally
         {
