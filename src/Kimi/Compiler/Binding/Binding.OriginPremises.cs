@@ -282,6 +282,19 @@ public sealed partial class Binding
             return OriginEntailment.Proven;
         }
 
+        // SPEC 8.6.1, 8.9.2 (PLAN G3585): an associated specification holds for each path that it specifies, by what that path alone gives.
+        if (!body.IsBody && comparison.Requirement.Conformance is null && this.SpecifiedPaths(use) is { } paths)
+        {
+            Debug.Assert(comparison.Requirement.Evidence is null, "A comparison made with evidence is a conformance's (InternalInvariant; ProvenWith).");
+            var least = OriginEntailment.Proven;
+            for (var i = 0; i < paths.Count && least != OriginEntailment.Unproven; i++)
+            {
+                least = Least(least, this.EntailsOrigin(longer, shorter, use, body, comparison with { Requirement = new(paths[i]) }, cases, excluded));
+            }
+
+            return least;
+        }
+
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
         var environment = this.BeginRequest(use, body, comparison, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
@@ -1409,26 +1422,57 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.5.4 (O-820 (B'); DECISIONS R7-M460): a conformance's verification assumes its conditions once published
     // (PublishConformanceConditions), where its clause or one of its associated specifications `node` is judged: a specification's proof of
-    // 8.5.4's conditions and an application of a family that either writes (ValidateAssociatedApplications). A specification's are the
-    // column of each path whose Contract declares the specified identity, a parent Contract's under its own conformance alone. A conformance's
-    // comparison, which is made at that clause, has its own path's alone (AddConformingPremises): the clause declares its Contract's parents'
-    // paths too, and a use of `S is Parent` owes no condition of the child's bindings (SPEC 8.6.1, O-820).
+    // 8.5.4's conditions and an application of a family that either writes (ValidateAssociatedApplications). What is judged for one path has that path's
+    // column alone: a specification, for each that it specifies (EntailsOrigin), and what one path placed at it or at a clause (ProvesPlaced). What the clause itself
+    // writes has the columns of its paths, its Contract's parents' too, which each use of the conformance owes. A conformance's comparison, which is made
+    // at that clause, has its own path's too (AddConformingPremises): a use of `S is Parent` owes no condition of the child's bindings (SPEC 8.6.1, O-820).
     private void AddConformancePremises(OriginPremiseEnvironment environment, Koto node)
     {
-        if (this.publishesConditions != true || environment.Comparison.Requirement.Conformance is not null || node is not IsKoto clause || ConformingDeclaration(clause) is not { } conforming)
+        var requirement = environment.Comparison.Requirement;
+        if (this.publishesConditions != true || requirement.Declared is not null || node is not IsKoto clause || ConformingDeclaration(clause) is null)
         {
             return;
         }
 
-        var identity = this.AssociatedIdentity(HirTables.TypeOf(clause.Left));
         foreach (var path in this.impls.InPass.Paths)
         {
-            if (path.InheritedFrom is null && ReferenceEquals(path.Type.Declaration, conforming) &&
-                (ReferenceEquals(path.Declaration, clause) || (identity is { } specified && path.Contract.Contract!.Declares(specified) && path.AssociatedStorage.ContainsKey(specified))))
+            if (requirement.Conformance is { } judged ? ReferenceEquals(path, judged) : path.InheritedFrom is null && ReferenceEquals(path.Declaration, clause))
             {
                 this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(path.OriginConditions));
             }
         }
+    }
+
+    // SPEC 8.5.1, 8.8.1, 8.9.2 (PLAN G3585): the paths that the associated specification around `use` specifies, once their conditions are published: those whose Contract
+    // declares the identity, by whichever reference of the conformance (PathAssociated), a parent Contract's under its own conformance alone, and in a conditional
+    // conformance's block that conformance's only. A duplicate, colliding or disagreeing path (FailedPath) that published nothing is none: its record stands.
+    // Null at any other place.
+    private List<BoundConformancePath>? SpecifiedPaths(Koto use)
+    {
+        var node = this.publishesConditions == true ? use : null;
+        while (node is not (null or FunctionKoto or DeclarationContainerKoto or IsKoto { IsAssociatedConstraint: true }))
+        {
+            node = node.Parent;
+        }
+
+        if (node is not IsKoto clause || ConformingDeclaration(clause) is not { } conforming || this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is not { } identity)
+        {
+            return null;
+        }
+
+        List<BoundConformancePath> paths = [];
+        var block = (clause.Parent as CodeBlockKoto)?.Parent;
+        foreach (var path in this.impls.InPass.Paths)
+        {
+            if (path.InheritedFrom is null && ReferenceEquals(path.Type.Declaration, conforming) && (block is null || ReferenceEquals(path.Declaration.Parent, block)) &&
+                this.PathAssociated(path, identity) is { } own && path.Contract.Contract!.Declares(own) && path.AssociatedStorage.ContainsKey(own) &&
+                (path.OriginConditions.Count != 0 || FailedPath(path) is null))
+            {
+                paths.Add(path);
+            }
+        }
+
+        return paths.Count == 0 ? null : paths;
     }
 
     // SPEC 8.5.4: an associated application's inherited formation and its requirement's clauses, substituted with its

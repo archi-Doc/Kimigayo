@@ -636,10 +636,16 @@ internal sealed class ComparisonPremises(BoundType required, Koto? binder, Compa
 // are premises too, and the scope of D, P and its premises (Scope), in which the comparison is judged. Every comparison nested in the root
 // carries it. The declaration itself is no place of the comparison, which is made
 // at the conformance: its frames, as written, speak of the Contract's own parameters and Origins and of its enclosing declarations', which
-// the conforming declaration can spell too (`Self is (G{z}).K` in G). Default: no conformance's comparison.
+// the conforming declaration can spell too (`Self is (G{z}).K` in G). Default: no conformance's comparison. Of a conformance alone, without a
+// requirement: what is judged for one path at its clause or a specification (Binding.AddConformancePremises).
 // Evidence: what the publication gives a request beside these while no column stands (PremiseEvidence); null in every judged comparison.
-internal readonly struct ComparedRequirement(Koto binder, BoundType declared, BoundConformancePath conformance, BoundType reference, BoundType self, BindingScope scope)
+internal readonly struct ComparedRequirement(Koto? binder, BoundType? declared, BoundConformancePath conformance, BoundType? reference, BoundType? self, BindingScope? scope)
 {
+    internal ComparedRequirement(BoundConformancePath conformance)
+        : this(null, null, conformance, null, null, null)
+    {
+    }
+
     internal Koto? Binder { get; } = binder;
 
     // The requirement's signature as its declaration writes it, before the reference and Self: what its own text states, apart from what a

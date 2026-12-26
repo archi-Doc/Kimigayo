@@ -225,9 +225,9 @@ public sealed partial class Binding
         return new(premises, path.Use, this.RequirementComparison(parts.AsSpan(..^1), parts[^1], this.Compared(use, written.AsSpan(..^1), written[^1], path, self, premises)), Verified: new(path));
     }
 
-    // What a conformance needs and does not publish (PlacedConditions) is proven where PartRows placed it, by what the pass publishes too: a row over a
-    // specified family's Origins at the specification that declares them; a fixed family's, where the conformance's clause does not prove it, where its
-    // Contract declares the family (the contract block above). What an implementation uses is the comparison's with its requirement (Owe).
+    // What a conformance needs and does not publish (PlacedConditions) is proven where PartRows placed it, for the path that needs it alone (SPEC 8.6.1), by
+    // what the pass publishes too: a row over a specified family's Origins at the specification that declares them; a fixed family's, where the
+    // conformance's clause does not prove it, where its Contract declares the family (the contract block above).
     private void ProvePlaced()
     {
         var saved = this.EnterBody(ExecutableBody.Declarations);
@@ -235,11 +235,17 @@ public sealed partial class Binding
         {
             foreach (var (at, row) in CollectionsMarshal.AsSpan(path.PlacedConditions))
             {
-                if (SpecifiedFamilyAt(at) is not null)
+                var specified = SpecifiedFamilyAt(at) is not null;
+                if ((!specified && (path.InheritedFrom is not null || this.RecordedFailure(path.Use) != BindingRequirement.None)) || this.ProvesPlaced(path, at, row))
+                {
+                    continue;
+                }
+
+                if (specified)
                 {
                     this.FormEvidence([row], at, stated: false);
                 }
-                else if (path.InheritedFrom is null && this.RecordedFailure(path.Use) == BindingRequirement.None && !this.ProvesPlaced(path, at, row))
+                else
                 {
                     this.Record(path.Use, BindingRequirement.Unsupported, []);
                 }
@@ -249,18 +255,26 @@ public sealed partial class Binding
         this.formingBody = saved;
     }
 
-    // Whether what `path` placed at `at` holds: the conformance's clause proves it, or the family's Contract, by the domain that each application owes, its
-    // `Self` the conforming Type. What an implementation uses is the comparison's with its requirement (Owe).
-    private bool ProvesPlaced(BoundConformancePath path, Koto at, in OriginRelation row)
+    // Whether what `path` placed at `at` holds: the specification or the conformance's clause proves it with the path's column, or the family's Contract, by the
+    // domain that each application owes, its `Self` the conforming Type. What an implementation uses is the comparison's with its requirement (Owe).
+    private bool ProvesPlaced(BoundConformancePath path, Koto at, OriginRelation row)
     {
-        if (at is FunctionKoto || this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, default, row.Cases))
+        if (at is FunctionKoto || Holds(at, new() { Requirement = new(path) }))
         {
             return true;
         }
 
-        var family = (FixedFamily(row.Longer) ?? FixedFamily(row.Shorter))!;
+        if ((FixedFamily(row.Longer) ?? FixedFamily(row.Shorter)) is not { } family)
+        {
+            return false;
+        }
+
         var domain = AssociatedFormationType(family) is { } formation && path.Contract.Contract!.AssociatedStorage.Find(x => x.Symbol.Declaration == family) is { } identity
             ? this.WithInputs(this.types.Tuple([this.ContractType(this.SubstituteContractReference(formation, identity.Contract, out _), path.Scope, this.SelfType(path.Type))]), null) : null;
-        return this.ProvesOriginOutlives(row.Longer, row.Shorter, family, default, new CallableInstance(domain, null, null), row.Cases);
+        return Holds(family, new(domain, null, null));
+
+        bool Holds(Koto use, in CallableInstance comparison)
+            => this.ProvesOriginOutlives(row.Longer, row.Shorter, use, default, comparison, Required(row.Cases)) &&
+                (!row.Equality || this.ProvesOriginOutlives(row.Shorter, row.Longer, use, default, comparison, Required(row.Cases)));
     }
 }
