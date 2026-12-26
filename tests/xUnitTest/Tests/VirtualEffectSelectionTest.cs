@@ -28,14 +28,14 @@ public class VirtualEffectSelectionTest(ITestOutputHelper output)
         Assert.Equal(bounded, c.Generate(TextWriter.Null));
     }
 
-    // Getter's requirement forms `objref/Self`, so Getter states `Self is ObjectPayload` (SPEC 8.7.3): Binding completes, and Getter's
+    // Getter's requirement forms `objref/Self`, so Getter has the parent ObjectPayload (SPEC 8.7.3): Binding completes, and Getter's
     // rows test the effect alone.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void VirtualContractWitnessesNeedThePublicBound(bool bounded)
     {
-        var source = "contract Getter\n    Self is ObjectPayload\n    func get(self: objref/Self) -> i32\n        effect confined\nopen struct Base\n    Self is Getter\n    public virtual func get(self: objref/Self) -> i32\n" + (bounded ? "        effect confined\n" : string.Empty) + "        return 1\n()";
+        var source = "contract Getter: ObjectPayload\n    func get(self: objref/Self) -> i32\n        effect confined\nopen struct Base\n    Self is Getter\n    public virtual func get(self: objref/Self) -> i32\n" + (bounded ? "        effect confined\n" : string.Empty) + "        return 1\n()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Code == DiagnosticCode.IncompatibleContractImplementation_Kd);
@@ -60,7 +60,7 @@ public class VirtualEffectSelectionTest(ITestOutputHelper output)
     [InlineData("State.count", "2", false)]
     public void DirectBaseEffectsUseTheNearestImplementation(string original, string implementation, bool fails)
     {
-        var source = "group State\n    public var count: i32 = 0\ncontract Getter\n    Self is ObjectPayload\n    func get(self: objref/Self) -> i32\n        effect confined\nopen struct A\n    public virtual func read(self: objref/Self) -> i32 => " + original + "\nopen struct B : A\n    override func read(self: objref/Self) -> i32 => " + implementation + "\nstruct C : B\n    Self is Getter\n    public func get(self: objref/Self) -> i32 => base.read()\n()";
+        var source = "group State\n    public var count: i32 = 0\ncontract Getter: ObjectPayload\n    func get(self: objref/Self) -> i32\n        effect confined\nopen struct A\n    public virtual func read(self: objref/Self) -> i32 => " + original + "\nopen struct B : A\n    override func read(self: objref/Self) -> i32 => " + implementation + "\nstruct C : B\n    Self is Getter\n    public func get(self: objref/Self) -> i32 => base.read()\n()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Code == DiagnosticCode.IncompatibleContractImplementation_Kd);
@@ -70,7 +70,7 @@ public class VirtualEffectSelectionTest(ITestOutputHelper output)
     [Fact]
     public void ABaseBodyStillUsesDynamicContractsForNestedCalls()
     {
-        const string Source = "contract Getter\n    Self is ObjectPayload\n    func get(self: objref/Self) -> i32\n        effect confined\nopen struct A\n    public virtual func read(self: objref/Self) -> i32 => self.other()\n    public virtual func other(self: objref/Self) -> i32 => 1\nstruct C : A\n    Self is Getter\n    public func get(self: objref/Self) -> i32 => base.read()\n()";
+        const string Source = "contract Getter: ObjectPayload\n    func get(self: objref/Self) -> i32\n        effect confined\nopen struct A\n    public virtual func read(self: objref/Self) -> i32 => self.other()\n    public virtual func other(self: objref/Self) -> i32 => 1\nstruct C : A\n    Self is Getter\n    public func get(self: objref/Self) -> i32 => base.read()\n()";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Code == DiagnosticCode.IncompatibleContractImplementation_Kd);
