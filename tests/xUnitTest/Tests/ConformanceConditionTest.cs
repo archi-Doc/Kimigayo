@@ -1647,18 +1647,19 @@ public class ConformanceConditionTest
         }
     }
 
-    // SPEC 8.3.2, 8.6.1 (PLAN G3160; `g3471/ow/ob/p/pm-*`): a premise that states the `or`, whole or as an operand of it, is a way to it that needs nothing, since each caller has owed it. R1<T> is K
-    // needs `T outlives static`.
+    // SPEC 8.3.2 (Exact assumption), 8.6.1 (PLAN G3160; `g3471/ow/ob/p/pi-*`): a premise that states the `or`, whole or as an operand of it, is a way to it that needs nothing, since each
+    // caller has owed it; another `or` is none. T is Wm<R1<V>>, for which Mark needs `V outlives static`.
     [Theory]
-    [InlineData("", "UnprovenOriginRelation_Kd need(w)")]
-    [InlineData("    Wm<R1<T>> is Mark or Nt\n", "")]
-    [InlineData("    Wm<R1<T>> is Mark or (Nt or Mt)\n", "", "Mark or (Nt or Mt)")]
-    [InlineData("    Wm<R1<T>> is Nt or Mt\n", "UnprovenOriginRelation_Kd need(w)")]
-    [InlineData("    Wm<R1<T>> is Nt or Mt\n", "", "Mark or (Nt or Mt)")]
-    public void APremiseThatStatesTheAlternativesFreesThem(string premise, string records, string alternatives = "Mark or Nt")
+    [InlineData("", "Mark or Nt", "UnprovenOriginRelation_Kd need(t)")]
+    [InlineData("Mark or Nt", "Mark or Nt", "")]
+    [InlineData("Mark or Nt", "(Mark or Nt) or Mt", "")]
+    [InlineData("Mark or Nt", "Mt or (Mark or Nt)", "")]
+    [InlineData("Nt or K9", "Mark or Nt", "UnprovenOriginRelation_Kd need(t)")]
+    public void APremiseThatStatesTheAlternativesFreesThem(string premise, string alternatives, string records)
     {
-        var source = $"{S}{Wm}contract Mt\ncontract Nt\nstruct R1<T>\n    Self is K\n    public let r: Option<T>\n    public func mk(self: ref/Self) -> Option<ref/T during static> => .None\n" +
-            $"func need<X>(x: ref/X) -> i32\n    X is {alternatives}\n    return 0\nfunc use<T>(w: ref/Wm<R1<T>>) -> i32\n{premise}    return need(w)\n";
+        var stated = premise.Length == 0 ? string.Empty : $"    T is {premise}\n";
+        var source = $"{S}{Wm}contract Mt\ncontract Nt\nstruct R1<T>\n    Self is K\n    public let r: Option<T>\n    public func mk(self: ref/Self) -> Option<ref/T during static> => .None\n    public func num(self: ref/Self) -> i32 => 0\n" +
+            $"func need<X>(x: ref/X) -> i32\n    X is {alternatives}\n    return 0\nfunc use<T, V>(t: ref/T, v: ref/V) -> i32\n    T is Wm<R1<V>>\n{stated}    return need(t)\n";
         OriginRelationDiagnosticTest.AssertRecords($"{alternatives}: {premise}", source, records, null);
     }
 
