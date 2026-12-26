@@ -44,7 +44,7 @@ namespace Kimi.Compiler;
 // - Must not: record or fail; decide by a declaration's kind what a use is (the sites call it).
 public sealed partial class Binding
 {
-    // The conditions that one use reads for what they supply (Supply): only Types that grow without end give more, and the use is a limit then (undecidedUses).
+    // The conditions that one use reads for what they supply (Supply): a use that rests on more is a limit (undecidedUses).
     private const int SupplyLimit = 1 << 12;
 
     // SPEC 8.6.1, 8.3.3 (PLAN G2242, G2426): what a body owed before its pass published the columns, each an atom (Constraint), a Type that it
@@ -130,19 +130,22 @@ public sealed partial class Binding
     /// <summary>Gets the paths whose conditions were read at a Type (PathConditions) in the latest pass, read by the scaling tests.</summary>
     internal int EvidencePathWork => this.evidencePaths;
 
-    // SPEC 15.6.4, 15.8.2 (PLAN G3188): whether `constraint` hands a callable to the body that assumes it, whatever the place in it: a Callable one its subject, any other a value of
-    // a Function Type that it names, in the arguments of a Contract reference or at a side of an identity. The subject of a Contract is given by nothing: its own evidence says
-    // what it hands on. A conjunction hands on what each operand does. Internal for KimiLibraryShapeTest.
+    // SPEC 15.6.4, 15.8.2 (PLAN G3188): whether `constraint` may hand a callable to the body that assumes it, whatever the place in it: a Callable one its subject, any other a value
+    // of a Function Type that it names, in the arguments of a Contract reference or at a side of an identity. The subject of a Contract is given by nothing: its own evidence says
+    // what it hands on. A conjunction hands on what each operand does. Asked of a condition as written too: which Type a projection there stands for only a use knows (`T.F is V.F`),
+    // so it counts, and what it hands on is read of the Type that it is there (AddHandedBy). Internal for KimiLibraryShapeTest.
     internal static bool NamesCallable(BoundConstraint? constraint) => constraint switch
     {
         { Kind: ConstraintKind.And } => NamesCallable(constraint.Left) || NamesCallable(constraint.Right),
-        { Kind: ConstraintKind.Callable } => true,
+        { Kind: ConstraintKind.Callable } => NamesFunction(constraint.RequiredType),
         { Kind: ConstraintKind.TypeIdentity } => NamesFunction(constraint.Subject) || NamesFunction(constraint.RequiredType),
         { Kind: ConstraintKind.Contract } => NamesFunction(constraint.Contract!.Type),
         _ => false,
     };
 
-    private static bool NamesFunction(BoundType? type) => type is { Kind: BoundTypeKind.Function } || (type is not null && type.Components.Any(NamesFunction));
+    // A Function Type whose inputs and result can store no Origin (`() -> ()`) lets a callable keep nothing (MayStore), so it does not count.
+    private static bool NamesFunction(BoundType? type)
+        => type is { Kind: BoundTypeKind.AssociatedProjection } or { Kind: BoundTypeKind.Function, StoresOrigin: true } || (type is not null && type.Components.Any(NamesFunction));
 
     // The clauses, as written, of the Container `declaration` and of those around it, added to `conditions`.
     private static void AddClausesAround(List<BoundConstraint> conditions, Koto? declaration)
@@ -1629,8 +1632,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2, 15.6.4 (PLAN G3093, G3151, G3188): what the evidence of a body's use supplies there, all that a body which it reaches may store: what each condition that it rests on
-    // hands on (AddHandedBy), and of the paths that one member serves only what each gives (Common): a least fixed point over the conditions, each read once. A finite chain is read
-    // to its end; one that grows for ever and leads to a callable ends in a located limit (SupplyLimit).
+    // hands on (AddHandedBy), and of the paths that one member serves only what each gives (Common): a least fixed point over the conditions, each read once. It reads
+    // SupplyLimit conditions at most: a use that rests on more, as one whose Types grow for ever or a finite one that forks at every level, is a located limit.
     private void Supply(in EvidenceUse at)
     {
         Dictionary<Giver, (List<OriginRelation> Rows, HashSet<Giver> Rests)> read = [];
