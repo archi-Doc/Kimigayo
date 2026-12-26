@@ -49,18 +49,18 @@ public class ContractBindingTest
     private const string ViewIsL = "struct View {source}\n    Self is L\n    let data: ref/i32 during source\n";
 
     // C2's clause supplies C2, which refines Named, two Tree steps down: at heights 2 and 4 from a `T is C2`, never at 3.
-    private const string TreeC2 = "contract Tree\n    associate Child is Tree\ncontract Named\n    func name(self: ref/Self) -> i32\n";
-    private const string C2 = "contract C2: Tree, Named\n    Self.(Tree).Child.(Tree).Child is C2\n";
+    private const string TreeC2 = "contract Tree[9]\n    associate Child is Tree\ncontract Named\n    func name(self: ref/Self) -> i32\n";
+    private const string C2 = "contract C2[9]: Tree, Named\n    Self.(Tree).Child.(Tree).Child is C2\n";
     private const string Height4 = "T.(Tree).Child.(Tree).Child.(Tree).Child.(Tree).Child";
 
     // PeekTree's clause proves PeekTree one Tree step down from each row, so at height 2 from a `T is PeekTree` (the Middle's twins).
-    private const string PeekTree = "contract Tree\n    associate Child is Tree\ncontract PeekTree: Tree, Copy\n    Self.(Tree).Child is PeekTree\n" +
+    private const string PeekTree = "contract Tree[9]\n    associate Child is Tree\ncontract PeekTree[9]: Tree, Copy\n    Self.(Tree).Child is PeekTree\n" +
         "    func peek(self: ref/Self) -> ref/i32 during self\n";
 
     private const string PeekProbe = "func probe<T>(a: T.(Tree).Child.(Tree).Child, b: T.(Tree).Child.(Tree).Child) -> i32\n    T is PeekTree\n    var v = a\n";
     private const string PeekMain = "public func main() -> ()\n    Console.writeLine(\"ok\")\n";
 
-    private const string PeekStore = "func put<V>(src: ref/V, dst: uniq/(Option<ref/V during src>))\n    V is PeekTree\n    dst@follow = .Some(src)\n" + PeekProbe +
+    private const string PeekStore = "func put<V>(src: ref/V, dst: uniq/(Option<ref/V during src>))\n    V is PeekTree[0]\n    dst@follow = .Some(src)\n" + PeekProbe +
         "    var slot: Option<ref/T.(Tree).Child.(Tree).Child> = .None\n    put<T.(Tree).Child.(Tree).Child>(v@ref, slot@uniq)\n    match slot\n" +
         "        .Some(let s) => return s.peek()\n        .None => return 0\n";
 
@@ -1078,7 +1078,7 @@ public class ContractBindingTest
     [InlineData(TreeC2 + "contract Other\n    func name(self: ref/Self) -> i32\n" + C2 + "func f<T>(v: ref/" + Height4 + ") -> i32\n    T is C2\n    " + Height4 + " is Other\n    return v.name()", "AmbiguousBinding_Kd")]
     [InlineData(TreeC2 + C2 + "func f<T>(v: ref/" + Height4 + ") -> i32\n    T is C2\n    " + Height4 + " is Named\n    return v.name()", "")]
     [InlineData(TreeC2 + C2 + "func f<T>(v: ref/T.(Tree).Child.(Tree).Child.(Tree).Child) -> i32\n    T is C2\n    return v.name()", "UnresolvedBinding_Kd")]
-    public void AMemberCallGathersTheRequirementsOfEveryRowAtDepth(string source, string codes) => AssertBindingCodes(source, codes);
+    public void AMemberCallGathersTheRequirementsOfEveryRowAtDepth(string source, string codes) => AssertBindingCodes(ContractChain.Expand(source), codes);
 
     // SPEC 8.3.2, 8.6.4, 15.6: a Contract a clause row proves at depth gives its members (the Middle's R7-C2a a1 consent, R1; an
     // UnresolvedBinding_Kd before R7-C2c2 c2-3a read Enumerate's rows): a member call (f-member-v), one through a stored reference
@@ -1093,7 +1093,7 @@ public class ContractBindingTest
     [InlineData(DepthThreeChain + DepthThreeCap, "")]
     public void AConformanceProvenAtDepthGivesItsMembers(string source, string codes)
     {
-        var c = MinimalEmissionTest.Check(source);
+        var c = MinimalEmissionTest.Check(ContractChain.Expand(source));
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
     }
 
@@ -1536,12 +1536,12 @@ public class ContractBindingTest
     }
 
     // SPEC 8.6.1 (PLAN G2646): a conformance is to its reference at the conforming Type's arguments, so in `struct M<T>` with `Self is R<T>`
-    // M<B> conforms to R<B> and no more. No nesting: the Contract is at the root, and R<E> asked inside itself is R at its own E.
+    // M<B> conforms to R<B> and no more. No nesting: the Contract is at the root, and R<E> asked inside a Contract is R at that one's own E.
     [Theory]
     [InlineData("struct M<T>\n    Self is R<T>\n    public func need<X>(k: ref/X) -> i32\n        X is R<T>\n        return 1\n    public func go(m: ref/M<@@>) -> i32 => need(m)\n", "T", "B", "UnprovenConstraint_Kd")]
     [InlineData("struct M<T, U>\n    Self is R<T>\n    public func need<X>(k: ref/X) -> i32\n        X is R<@@>\n        return 1\n    public func go(m: ref/M<U, T>) -> i32 => need(m)\n", "U", "T", "UnprovenConstraint_Kd")]
     [InlineData("struct W<E, X>\n    X is R<E>\ncontract Q<E>\n    func s<X>(self: ref/Self, w: ref/W<E, X>) -> i32\n        X is R<@@>\n", "E", "i32", "UnprovenConstraint_Kd")]
-    [InlineData("struct W<E, X>\n    X is S<E>\ncontract S<E>\n    associate Next is S<@@>\n    func s(self: ref/Self, w: ref/W<E, Self.Next>) -> i32\n", "E", "i32", "UnprovenConstraint_Kd")]
+    [InlineData("struct W<E, X>\n    X is S<E>\ncontract S<E>\n    associate Next\ncontract S1<E>: S<E>\n    Self.(S<E>).Next is S<@@>\n    func s(self: ref/Self, w: ref/W<E, Self.(S<E>).Next>) -> i32\n", "E", "i32", "UnprovenConstraint_Kd")]
     public void AConformanceIsToItsReferenceAtTheConformingType(string program, string valid, string invalid, string codes)
         => AssertBindingTwins("struct B\ncontract R<E>\n" + program, valid, invalid, codes);
 
