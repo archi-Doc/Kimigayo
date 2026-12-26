@@ -355,7 +355,7 @@ Inherited Containers keep their defining declaration: with `open struct Base<T>`
 
 A nested declaration's Origin schema holds its own and inherited slots, not those of its Type arguments, Fields or bases. Each path segment's braces supply the slots that segment's own header declares ([§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces)); inherited slots come from the enclosing environment, as outer Type arguments do ([§9.7.1](#971-bound-container-paths)), or from the braces of the segment that declares them. Contract references, alias targets and qualifiers need a complete Origin contract; relations not supplied by inference or inherited bindings are attached to the enclosing declaration. There is no expression-level constraint block and no implicit `static`.
 
-`Outer<T>{a}.Inner<U>{b}` fixes the Origins of an intermediate qualifier without creating values; intermediate obligations are kept. In an expression, path braces take references only.
+`Outer<T>{a}.Inner<U>{b}` fixes the Origins of an intermediate qualifier without creating values; intermediate obligations are kept. In an expression, path braces take references only, and the enum of a Case reference takes none ([§6.5.2](06-declarations-and-containers.md#652-case-references)).
 
 ### 9.7.3. Nested Types and associated projections
 

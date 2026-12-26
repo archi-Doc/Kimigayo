@@ -437,7 +437,7 @@ A bare name in Origin braces or in a relation only references an Origin. A decla
 | A struct or enum header (a Type slot) | Type declaration and inherited members |
 | An associated-Type declaration or specification (an Origin parameter) | Its right-hand side, formation Type and clauses ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)) |
 | An associated-Type declaration's or specification's right-hand side or formation Type | That declaration and its clauses |
-| A local's annotation, also inside its Function Types and Callables | Its Type, clauses and the following scope |
+| A local's annotation, also inside its Function Types and Callables | Its Type, clauses and the following scope, but not the local's own initializer, as for its Name ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)) |
 
 Fields, a Property's Type, payloads, base clauses, parent lists, Container aliases, expressions and anonymous functions declare no Origins; they reference visible ones. An Origin that an associated Type's right-hand side or formation Type declares and that no relation of that declaration equates with another quantifies, in a Contract's declaration, every choice that its relations allow; in a conforming Type's specification it is a hidden Origin, an error.
 
