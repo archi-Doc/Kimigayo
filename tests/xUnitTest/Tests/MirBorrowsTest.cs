@@ -4391,16 +4391,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // The function a node lies in: the nearest enclosing declaration's name.
     private static string? Function(Koto node) => node is FunctionKoto function ? function.Name : node.Parent is { } parent ? Function(parent) : null;
 
-    private static MirProgram Analyze(Compilation c) => AnalyzeUnsupported(c, []);
-
-    // A5 over a program whose only Binding records are the located Unsupported_Kd of its Borrows of static Places, which Binding reports so
-    // until P42 (R4-M90 PQ-1, DECISIONS BU-25), at the Borrows (an implicit one's operand) whose texts the test lists once per Borrow.
-    private static MirProgram AnalyzeUnsupported(Compilation c, string[] borrows)
+    // A5 over a program Binding accepts.
+    private static MirProgram Analyze(Compilation c)
     {
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
-        Assert.All(c.Binding.Issues, static x => Assert.Equal(DiagnosticCode.Unsupported_Kd, x.Code));
-        Assert.Equal(borrows.Order(StringComparer.Ordinal), c.Binding.Issues.Select(static x => $"{x.Node}").Order(StringComparer.Ordinal));
+        Assert.Empty(c.Binding.Issues);
         new Stratum(c.Types).Run(program);
         return program;
     }

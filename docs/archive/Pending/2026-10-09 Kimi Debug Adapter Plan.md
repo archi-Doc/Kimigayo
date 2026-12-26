@@ -4,11 +4,11 @@
 
 ## 1. 位置付け
 
-本書に明記した変更は、[SPEC.md](../../docs/SPEC.md) およびその参照先（[IMPL.md](../../docs/IMPL.md) を含む）より優先する。本書で変更しない事項には、既存仕様を適用する。デバッグ対応によって、言語の合法性や実行時の意味は変わらない。
+本書に明記した変更は、[SPEC.md](../../SPEC.md) およびその参照先（[IMPL.md](../../IMPL.md) を含む）より優先する。本書で変更しない事項には、既存仕様を適用する。デバッグ対応によって、言語の合法性や実行時の意味は変わらない。
 
 目的は、Kimigayo のプログラムを VS Code の F5 で起動し、ソース上で停止し、実行を制御し、値を確認できるようにすることである。デバッガーは Kimi 自身が持つ。`Kimi.exe` の `kimi dap` が Debug Adapter Protocol（DAP）を提供し、Win32 Debug API でデバッグ対象のプロセスを制御する。DAP、セッション、言語の表示を、LLDB や lldb-dap などの他のデバッガーに委ねない。Python や他社のデバッガー拡張にも依存しない。
 
-本書は、2026-10-07 の LLDB 案を置き換える。LLDB 案は完了として閉じ、各項目の処置を [INTEGRATED.md](../archive/INTEGRATED.md) に記録した。
+本書は、2026-10-07 の LLDB 案を置き換える。LLDB 案は完了として閉じ、各項目の処置を [INTEGRATED.md](../INTEGRATED.md) に記録した。
 
 調査と実験の証跡は `artifacts/verify/20261009-kimi-debug-adapter-research/` にある。根拠は次の二つの印で区別する。
 

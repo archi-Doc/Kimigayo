@@ -105,7 +105,7 @@ internal sealed class MirMoveData(TyCtxt types)
 
     /// <summary>Gets a value indicating whether a view decides an access of the body: a case-dependent access (a PairLayer step, a
     /// PairAcquire, an Adapt; <see cref="MirAccess.CaseDependent"/>); a Drop whose Type a case substitutes (<see cref="ViewDecided"/>: A2
-    /// judges per view what it destroys, and A5's <c>Dropping</c> reads that verdict); or a case branch, whose side
+    /// judges per view what it destroys, and A5's <c>Dropping</c> reads that verdict); a static whose slot a case makes; or a case branch, whose side
     /// the view selects (<see cref="MirBody.CaseSwitches"/>; a side may hold only case-free accesses, a by-case call's borrows of its
     /// callee).</summary>
     internal bool ViewDependent { get; private set; }
@@ -832,6 +832,7 @@ internal sealed class MirMoveData(TyCtxt types)
             data.ViewDependent = data.ViewDependent || (access & MirAccess.CaseDependent) != 0 || ((access & MirAccess.DropUse) != 0 && data.ViewDecided(place));
             if (place.IsStatic)
             {
+                data.ViewDependent |= data.body.Statics[~place.Root].Slot.Declaring is { ContainsPairLayer: true }; // The view makes its slot (MirBorrows.Passes).
                 return;
             }
 
