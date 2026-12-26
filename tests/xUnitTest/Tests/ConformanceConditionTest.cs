@@ -1053,7 +1053,7 @@ public class ConformanceConditionTest
     [InlineData("Bp<Op<Tw{u}>>", "", "p outlives q", "")]
     public void AFormationFixesTheConditionsOfSeveralPaths(string type, string clause, string given, string records)
     {
-        var (longer, shorter) = type == "D{u}" ? ("c", "d") : ("a", "b");
+        var (longer, shorter) = type.StartsWith('D') ? ("c", "d") : ("a", "b");
         var source = "contract A1\n    associate X1\ncontract A2\n    associate X2\nstruct Tw {a, b}\n    Self is A1\n    associate A1.X1 is Option<ref/(ref/i32 during a) during b>\n    Self is A2\n    associate A2.X2 is Option<ref/(ref/i32 during b) during a>\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\ncontract P\ncontract P1: P\ncontract P2: P\nstruct Op<T>\n    Self is P1 when T is A1\n    Self is P2 when T is A2\n    public let v: Option<T>\nstruct Bp<T>\n    T is P\n    public let v: Option<T>\n" +
             $"struct D {{c, d}}\n{clause}    public let f: Option<Bp<Op<Tw{{v}}>>>\n        origin v.a == c\n        origin v.b == d\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin {given}\n    let w: Option<{type}> = .None\n        origin u.{longer} == p\n        origin u.{shorter} == q\n    return 0\n";
         OriginRelationDiagnosticTest.AssertRecords($"{type} {clause} {given}", source, records, null);
@@ -2037,7 +2037,7 @@ public class ConformanceConditionTest
                 $"contract PA\ncontract CA: PA\ncontract CC: PA\nstruct Op<T, D>\n{paths}    public let v: Option<T>\n    public let d: Option<D>\n" +
                 $"struct Box<T>\n    T is PA\n    public let v: Option<T>\nfunc f{binder}(w: Option<Box<Op<Two{{t}}, {d}>>>, x: ref/i32 during u, y: ref/i32 during v) -> ref/i32 during v\n" +
                 premises + "    origin t.a == u\n    origin t.b == v\n    return x\n";
-            var value = $"func h{binder}(x: ref/i32 during p, y: ref/i32 during q{(d.EndsWith('k') ? ", z: ref/i32 during k" : string.Empty)}) -> i32\n{premises}    let g: (Option<Box<Op<Two{{t}}, {d}>>>, ref/i32 during p, ref/i32 during q) -> ref/i32 during q = f{binder}\n" +
+            var value = $"func h{binder}(x: ref/i32 during p, y: ref/i32 during q{(d.Contains('k') ? ", z: ref/i32 during k" : string.Empty)}) -> i32\n{premises}    let g: (Option<Box<Op<Two{{t}}, {d}>>>, ref/i32 during p, ref/i32 during q) -> ref/i32 during q = f{binder}\n" +
                 "        origin t.a == p\n        origin t.b == q\n    return 0\n";
             OriginRelationDiagnosticTest.AssertRecords(paths, source, records.EndsWith(" x", StringComparison.Ordinal) ? records : string.Empty, null);
             if (!records.EndsWith(" x", StringComparison.Ordinal))
@@ -2557,7 +2557,7 @@ public class ConformanceConditionTest
         foreach (var given in new[] { "    origin a outlives static\n", string.Empty, "    origin b outlives static\n" })
         {
             var use = $"func go(p: ref/Price{{s}}, l: Option<Line<Name during a, Name during b>>) -> i32\n    origin s.n == a\n    origin s.u == b\n{given}    return width(p, l@move)\n";
-            OriginRelationDiagnosticTest.AssertRecords(title + given, source + use, given.Contains("origin a") ? string.Empty : "UnprovenOriginRelation_Kd width(p, l@move)", null);
+            OriginRelationDiagnosticTest.AssertRecords(title + given, source + use, given.Contains(" a ") ? string.Empty : "UnprovenOriginRelation_Kd width(p, l@move)", null);
         }
     }
 
@@ -2572,7 +2572,7 @@ public class ConformanceConditionTest
     [InlineData("Table<I, Cell<ref/i32 during a> during b, i32>", "    Self is ByRow<I>\n    Self is ByRank<i32> when K is Keyed\n", "i32", "Kept<Name during b>")]
     public void AConformanceOwesTheRelationTakenAndNotWhatProvesIt(string premises, string paths, string other, string key = "i32")
     {
-        var origins = "abc".Where(x => premises.Split(' ', '(', ')', '>', ',', ';').Contains(x.ToString())).ToArray();
+        var origins = "abc".Where(x => Regex.IsMatch(premises, $@"\b{x}\b")).ToArray();
         var tables = premises.Split("; ");
         string Each(string between, Func<int, string> each) => string.Join(between, Enumerable.Range(0, tables.Length).Select(each));
         string Of(string between, Func<char, string> each) => string.Join(between, origins.Select(each));
@@ -2583,13 +2583,15 @@ public class ConformanceConditionTest
             $"{Of(string.Empty, static x => $"    public let f{x}: ref/i32 during {x}\n")}    public let k: Option<I>\n    public init({Of(", ", static x => $"v{x}: ref/i32 during {x}")}, k: Option<I>)\n{Of(string.Empty, static x => $"        self.f{x} = v{x}\n")}        self.k = k@move\n" +
             $"    public func read(self: ref/Self)\n        origin a outlives static\n        ()\nfunc uses<T, {Each(", ", static i => $"D{i}")}>(t: ref/T, {Each(", ", static i => $"d{i}: Option<D{i}>")}) -> i32\n    T is Reads<{Each(", ", static i => $"D{i}")}>\n    return 0\n";
         var (at, use) = (premises.Replace("<I,", "<i32,").Replace("during a", "during q").Replace("during b", "during r").Replace("(b and c)", "(r and s)").Replace("during c", "during s").Split("; "), $"uses(i@ref, {Each(", ", static i => $"d{i}@move")})");
-        var bound = key == "i32" ? string.Empty : "    origin r outlives static\n";
-        foreach (var given in new[] { "    origin q outlives static\n" + bound, string.Empty, "    origin r outlives static\n" })
+        const string Another = "    origin r outlives static\n";
+        var bound = key == "i32" ? string.Empty : Another;
+        var proof = "    origin q outlives static\n" + bound;
+        foreach (var given in new[] { proof, string.Empty, Another })
         {
-            if (origins.Length != 1 || !given.StartsWith("    origin r", StringComparison.Ordinal))
+            if (origins.Length != 1 || given != Another)
             {
                 var body = $"func go({Of(", ", static x => $"{x}: ref/i32 during {"qrs"[x - 'a']}")}) -> i32\n{given}    let k: Option<i32> = .None\n    let i = Im.init({Of(", ", static x => $"{x}")}, k)\n{Each(string.Empty, i => $"    let d{i}: Option<{at[i]}> = .None\n")}    return {use}\n";
-                OriginRelationDiagnosticTest.AssertRecords(premises + given, source + body, given.Contains("origin q") ? string.Empty : string.Join("; ", Enumerable.Repeat($"UnprovenOriginRelation_Kd {use}", given.Length == 0 && bound.Length != 0 ? 2 : 1)), null); // One for each relation that is owed.
+                OriginRelationDiagnosticTest.AssertRecords(premises + given, source + body, given == proof ? string.Empty : string.Join("; ", Enumerable.Repeat($"UnprovenOriginRelation_Kd {use}", given.Length == 0 && bound.Length != 0 ? 2 : 1)), null); // One for each relation that is owed.
             }
         }
     }

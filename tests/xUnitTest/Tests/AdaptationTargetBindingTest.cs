@@ -14,7 +14,7 @@ public class AdaptationTargetBindingTest
 
     [Theory]
     [InlineData("T is ObjectPayload", "")]
-    [InlineData("T is Payload", "contract Payload\n    Self is ObjectPayload\n")]
+    [InlineData("T is Payload", "contract Payload: ObjectPayload\n")]
     public void ObjectPayloadProvesThePairTargetsValueRole(string premise, string declarations)
     {
         var source = declarations + "func box<s/T>(value: T) -> obj/T\n    s is object\n    " + premise + "\n    return Kimi.Intrinsics.makeObj(value@move)";

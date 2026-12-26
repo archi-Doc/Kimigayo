@@ -694,7 +694,7 @@ public sealed partial class Binding
     // decision that reads the occurrence (FailedPart, at that decision's binding; a base clause's check, RequireBaseClauseConstraints)
     // or by ValidateConstraintUses, whichever comes first.
     // SPEC 8.3.3 (held pending; E3e ruling 20): before the pass's final conformance decision (conformancesDecided) an answer that depends
-    // on a judgment held pending (EndAnswer; a program path's Unknown, BodyBinding's second source) is no verdict: it is not kept, its
+    // on a judgment held pending (EndAnswer; a program path's Unknown, readsBodyBinding's second source) is no verdict: it is not kept, its
     // frame is dropped with what it read, so it records nothing and nothing rests on it (FailedPart reads the occurrence as not failed),
     // and ValidateConstraintUses judges the occurrence after that decision. From the decision every answer is the verdict.
     private void JudgeOccurrence(Koto node, BindingMode mode)

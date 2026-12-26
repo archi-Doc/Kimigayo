@@ -8,20 +8,27 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // SPEC 8.3.3 Finality, 15.3.6 (R7-O2 A1+A2; the owner's O-471 (a)): the depth of a bound body's binding, below every obligation's: an
-    // answer that read a local region with no answer yet (StaticOrigin, through ValueIn's deferral fact), an Unknown, or a Proven by the bounds
-    // that the region has so far (SolvedStatic), depends on that binding (EndAnswer),
-    // so its work is forgotten after its outermost request (ForgetDependentCapabilities) and its asker judges it once the body is bound
+    // SPEC 8.3.3 Finality, 15.3.6 (R7-O2 A1+A2; the owner's O-471 (a)): whether the answers in progress read a bound body's binding,
+    // apart from the open obligations that they read (dependence), since no body moves inside an inference request (ProofInRequest). An
+    // answer that read a local region with no answer yet (StaticOrigin, through ValueIn's deferral fact), an Unknown, or a Proven by the
+    // bounds that the region has so far (SolvedStatic), depends on that binding (EndAnswer), so its work is forgotten after its outermost request (ForgetDependentCapabilities) and its asker judges it once the body is bound
     // (JudgeErasedOwned). Its second source (SPEC 8.3.3 "held pending"; R7-E3 E3e ruling 20): a program path's Unknown read before the
     // pass's final conformance decision (ResolveConformance; conformancesDecided), a verdict that waits on the bound bodies' validations
     // (ValidateConformances' start), so a written occurrence's judgment that read it gives no verdict yet (JudgeOccurrence).
-    private const int BodyBinding = -1;
+    private bool readsBodyBinding;
+
+    // One proof of `T is C` kept for the open request (ProofInRequest): its evidence, the facts it left in its proof scope and what it
+    // rests on.
+    private readonly record struct RequestProof(ConstraintProof Proof, BoundConformancePath? Evidence, ProofReads Reads, bool Body, bool Unbounded, bool Unready, bool Unkeyed);
 
     // SPEC 8.3.3 Recursion (R7-C2e2 e2-3b): the obligations being proven, each open at its depth (the number open when it opened; they
     // nest, every open and close a try/finally pair): a nominal `T is C` while ResolveConformance proves it, keyed by the obligation,
     // not the requester, and a declaration path while VerifyConformance verifies it (every instance), keyed by the path. A request
     // reaching an open one reads no evidence (Unknown).
     private readonly Dictionary<Obligation, int> openObligations = new();
+
+    /// <summary>Gets the proofs of <c>T is C</c> that inference requests evaluated in this compilation (ProofInRequest), which the scaling checks read.</summary>
+    internal int RequestProofWork { get; private set; }
 
     // SPEC 8.3.3 Finality: the least depth of an open obligation the answers in progress read (int.MaxValue: none), which an answer's
     // reader asks at its boundary (BeginAnswer, EndAnswer).
@@ -56,6 +63,11 @@ public sealed partial class Binding
     private static SyntaxFormKoto? ConditionalPremises(Koto node)
         => node is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto } syntax && syntax.Operands.Length is 2 or 3 &&
             syntax.Operands[0] is IsKoto && syntax.Operands[1] is SyntaxFormKoto premises ? premises : null;
+
+    // SPEC 8.2.3, 8.3.2: whether the head of `type` is a declaration, which alone states conformances. SPEC 22.1: the standard collections declare theirs
+    // in Kimigayo behind their compiler-managed kinds.
+    private static bool HasDeclaredHead(BoundType type)
+        => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice;
 
     // SPEC 23.1.2: an Error over an Invalid conformance (a duplicate or colliding clause, a disagreement) rests on the record that made it
     // so, at its first failed path's use, or at that path's clause where the use inherits it.
@@ -175,8 +187,7 @@ public sealed partial class Binding
     {
         evidence = null;
 
-        // SPEC 22.1: the standard collections declare their conformances in Kimigayo behind their compiler-managed kinds.
-        if (!this.contractHeadersReady || type.Kind is not (BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice) || type.Symbol is null)
+        if (!this.ConformancesAnswer || !HasDeclaredHead(type) || type.Symbol is null)
         {
             return ConstraintProof.Unknown;
         }
@@ -197,6 +208,51 @@ public sealed partial class Binding
             return candidates == 0 && this.capabilityMode == BindingMode.Final ? ConstraintProof.Refuted : ConstraintProof.Unknown;
         }
 
+        return this.InferenceRequestOpen ? this.ProofInRequest(type, contract, selected, candidates, scope, site, out evidence) : this.ProveWays(type, contract, selected, candidates, scope, site, out evidence);
+    }
+
+    // SPEC 8.3.3 Finality, 8.5.5 Completion (PLAN G3554): ProveWays inside an inference request, which evaluates each `T is C` once for a
+    // hold and a state of the premises: a Type whose parts recur, or Contracts that meet again, ask it at every occurrence. An answer that
+    // rests on an obligation open around it is not kept, nor one of a request past its limit, nor one whose cause is in the channel alone
+    // (failedCause); one that rests on the body's binding is, since no body moves while the request is open. The key leaves out the
+    // running site: a reader asks it only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed
+    // one leave the same facts: what the proof read (ProofReads) and what it rests on.
+    private ConstraintProof ProofInRequest(BoundType type, BindingSymbol contract, BoundConformance? selected, int candidates, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
+    {
+        var key = (type, contract, scope, SerialOf(scope), this.inferenceOpen.Hold, this.FormationRead);
+        this.BeginProof(site);
+        if (!this.requestProofs.TryGetValue(key, out var known))
+        {
+            var (mark, cause) = (this.BeginAnswer(), this.failedCause);
+            var (unready, unkeyed, provisional) = (this.unreadyReads, this.unkeyedReads, this.ProvisionalReads + this.unsettledReads);
+            var proof = this.ProveWays(type, contract, selected, candidates, scope, QuerySite.Nested, out evidence);
+            known = new(proof, evidence, this.ScopeReads, this.readsBodyBinding, this.readsUnboundedRegion, this.unreadyReads != unready, this.unkeyedReads != unkeyed);
+            var open = proof == ConstraintProof.Unknown && this.dependence < mark.Depth;
+            _ = this.EndAnswer(mark, proof);
+            this.RequestProofWork++;
+            var caused = this.failedCause != cause || (proof == ConstraintProof.Error && known.Reads.Error is null);
+            if (!open && !caused && !this.inferenceLimited && this.ProvisionalReads + this.unsettledReads == provisional)
+            {
+                this.requestProofs.Add(key, known);
+            }
+
+            return this.EndProof(proof);
+        }
+
+        evidence = known.Evidence;
+        this.readsBodyBinding |= known.Body;
+        this.readsUnboundedRegion |= known.Unbounded;
+        this.unreadyReads += known.Unready ? 1 : 0;
+        this.unkeyedReads += known.Unkeyed ? 1 : 0;
+        this.evidenceReads++; // The obligation that the computation opened (OpenObligation).
+        this.ScopeReads = known.Reads;
+        return this.EndProof(known.Proof);
+    }
+
+    // The ways of ResolveConformance, in its obligation: `selected` stands for the `candidates` conformances that name the reference (SelectConformance).
+    private ConstraintProof ProveWays(BoundType type, BindingSymbol contract, BoundConformance? selected, int candidates, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
+    {
+        evidence = null;
         var key = new Obligation(type, contract, null);
         if (!this.OpenObligation(key))
         {
@@ -250,7 +306,7 @@ public sealed partial class Binding
             var definition = this.VerifyConformance(path);
             if (definition == ConstraintProof.Unknown && path.InProgram && !this.conformancesDecided)
             {
-                this.ReadBodyBinding(); // BodyBinding's second source: a program path before the pass's final conformance decision.
+                this.ReadBodyBinding(); // readsBodyBinding's second source: a program path before the pass's final conformance decision.
             }
 
             if (path.Unsupported && this.conformanceChecks == 0)
@@ -287,10 +343,10 @@ public sealed partial class Binding
 
     // The start of an answer whose dependence a reader asks: the depth now, and the dependence and the deferral fact of the answers
     // enclosing it.
-    private (int Depth, int Enclosing, bool Unbounded) BeginAnswer()
+    private (int Depth, int Enclosing, bool Body, bool Unbounded) BeginAnswer()
     {
-        var mark = (this.openObligations.Count, this.dependence, this.readsUnboundedRegion);
-        (this.dependence, this.readsUnboundedRegion) = (int.MaxValue, false);
+        var mark = (this.openObligations.Count, this.dependence, this.readsBodyBinding, this.readsUnboundedRegion);
+        (this.dependence, this.readsBodyBinding, this.readsUnboundedRegion) = (int.MaxValue, false, false);
         return mark;
     }
 
@@ -301,10 +357,11 @@ public sealed partial class Binding
     // (Error absorbs, but a failed obligation has its own record: record selection, Q13), so it depends on none; but on the
     // body's binding where a region gave it by the bounds recorded so far (StaticOrigin's deferral fact). The enclosing answers keep what
     // it read.
-    private bool EndAnswer((int Depth, int Enclosing, bool Unbounded) mark, ConstraintProof verdict)
+    private bool EndAnswer((int Depth, int Enclosing, bool Body, bool Unbounded) mark, ConstraintProof verdict)
     {
-        var (read, soFar) = (this.dependence < mark.Depth, this.readsUnboundedRegion);
+        var (read, soFar) = (this.readsBodyBinding || this.dependence < mark.Depth, this.readsUnboundedRegion);
         this.dependence = Math.Min(mark.Enclosing, this.dependence);
+        this.readsBodyBinding |= mark.Body;
         this.readsUnboundedRegion |= mark.Unbounded;
         return verdict == ConstraintProof.Unknown ? read : soFar;
     }
@@ -314,21 +371,21 @@ public sealed partial class Binding
     // CompatibleRequirement, VerifyPropertyRequirement). Inside a formation read it raises that read's 0 to the open count; its end restores it.
     // It begins its query of contractParts (evidenceQuery, design R3.1.1), which every ContractType call inside it continues and its
     // end ends (EndEvidence, in its caller's finally).
-    private (int Depth, int Enclosing, bool Unbounded, int Held, uint Evidence) BeginEvidence()
+    private (int Depth, int Enclosing, bool Body, bool Unbounded, int Held, uint Evidence) BeginEvidence()
     {
         var mark = this.BeginAnswer();
         var (held, evidence) = (this.heldObligations, this.evidenceQuery);
         this.heldObligations = mark.Depth;
         this.evidenceQuery = this.contractParts.Begin(this.storageVersion);
-        return (mark.Depth, mark.Enclosing, mark.Unbounded, held, evidence);
+        return (mark.Depth, mark.Enclosing, mark.Body, mark.Unbounded, held, evidence);
     }
 
     // The evidence's verdict: Unknown when it depends on an obligation it held pending (EndAnswer; `held`), since it then supplies none.
-    private ConstraintProof EndEvidence((int Depth, int Enclosing, bool Unbounded, int Held, uint Evidence) mark, ConstraintProof verdict, out bool held)
+    private ConstraintProof EndEvidence((int Depth, int Enclosing, bool Body, bool Unbounded, int Held, uint Evidence) mark, ConstraintProof verdict, out bool held)
     {
         this.contractParts.End(this.evidenceQuery);
         (this.heldObligations, this.evidenceQuery) = (mark.Held, mark.Evidence);
-        held = this.EndAnswer((mark.Depth, mark.Enclosing, mark.Unbounded), verdict) && verdict == ConstraintProof.Unknown;
+        held = this.EndAnswer((mark.Depth, mark.Enclosing, mark.Body, mark.Unbounded), verdict) && verdict == ConstraintProof.Unknown;
         return verdict;
     }
 
@@ -356,10 +413,10 @@ public sealed partial class Binding
     }
 
     // The answers in progress read a local region with no answer yet, or a program path's pending Unknown: they depend on the body's
-    // binding (BodyBinding), which moves on apart from every evidence, so an image over it holds for its call only (unkeyedReads).
+    // binding (readsBodyBinding), which moves on apart from every evidence, so an image over it holds for its call only (unkeyedReads).
     private void ReadBodyBinding()
     {
-        this.dependence = Math.Min(this.dependence, BodyBinding);
+        this.readsBodyBinding = true;
         this.unkeyedReads++;
     }
 

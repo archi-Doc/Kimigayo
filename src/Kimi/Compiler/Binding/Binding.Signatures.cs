@@ -231,7 +231,11 @@ public sealed partial class Binding
             }
             else if (symbol.Property is { } property)
             {
-                this.BindPropertyHeader(property);
+                if (!this.BindPropertyHeader(property))
+                {
+                    this.AbandonQuery(symbol, DeclQueryKind.Signature);
+                    return;
+                }
             }
             else if (symbol.Declaration is VariableKoto variable && variable.TypeKoto is { } type)
             {

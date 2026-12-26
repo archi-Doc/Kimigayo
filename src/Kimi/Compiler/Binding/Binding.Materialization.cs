@@ -11,20 +11,22 @@ namespace Kimi.Compiler;
 //   (ExpectedTypeOf).
 // - Inputs: the part, the position's Type and the part's scope (a join's survey); the sources of a join its call classifies (ResultContext).
 // - Outputs: Materialization, U, or null where the part is no such temporary; TemporaryBorrow, the Type of its one shared borrow;
-//   HoldsOwnerValue, whether a part is or holds an owner value (SPEC 3.4.1), which ThroughSources, TargetAt and TakenBare read;
+//   HoldsOwnerValue, whether a part is or holds an owner value (SPEC 3.4.1), which ThroughSources, TargetAt, WaitedTypeAt, a join argument's
+//   class (FitComposite) and the borrow of an owned handle (IsOwnerValue) read;
 //   BorrowsOneValue, whether an owner value at a Type is such a temporary, also of a candidate's class (CheckedClass); TargetAt, the
-//   Type a join at a `ref/U` or `objref/U` is decided at (BeginResult, DecideWaiting); OneValueAt, whether it is one value there, which
-//   TargetAt reads for a declared position and DecideResult for the Target Result Type that a join found itself; ValuePosition, the
+//   Type a join at a `ref/U` or `objref/U` is decided at (BeginResult, DecideWaiting) and its sources are fitted at (FitsJoin);
+//   WaitedTypeAt, the Type of a waiting source where that is none (BindWaited, FitsPosition); OneValueAt, whether it is one value there,
+//   which TargetAt reads for a declared position and DecideResult for the Target Result Type that a join found itself; ValuePosition, the
 //   position of such a join, a nested one's its outer join's (BeginResult, DecideWaiting).
 // - Invariants: a value is an owner value of a literal form: a Tuple literal with elements, an array literal or fill, a mixed range or
 //   a Dictionary literal (IsAggregateArgument), an untyped literal, a literal-only expression (12.3) or an operation whose operands all
 //   wait (BindOperands: they take U, whose value is its own; 12.3.1); or a value join, an unbound
-//   selection, `do` or `loop` with such a source at any depth (its survey's OneValue) or one its call classifies by its
-//   aggregate or waiting results (PartKind.Join), whose value is its selected source's, every source fitted to U (one temporary at the
-//   join's position; a temporary inside a source stays the source's, 14.2.1). At U a common Function Type, a join its call classifies is
+//   selection, `do` or `loop` with such a source at any depth (its survey's OneValue) or one its call classifies (PartKind.Join) that is one
+//   value at its position (OneValueAt), whose value is its selected source's, every source fitted to U (one temporary at the
+//   join's position; a temporary inside a source stays the source's, 14.2.1). At U a common Function Type, a join is
 //   none where a source is itself to be erased (HoldsErasedSource): an erased value is not then borrowed (7.7.4). A join of Places and
-//   references only is no value: a typed one is taken through its sources (HoldsOwnerValue, ThroughSources); one its call classifies,
-//   with no source to be erased, is still taken as one (PLAN G1967). The part is fitted to U as at an expected U, so a misfit is its own
+//   borrow values only is no value: each source is fitted at the position's Type (FitsJoin), a typed join's as one its call classifies
+//   (ThroughSources). The part is fitted to U as at an expected U, so a misfit is its own
 //   record at U; a call's fit tests it (FitLiteral, FitComposite). A form that delivers its operand (a label, an expression body) passes
 //   the position to it. A call or a construction is no part of this list: its own binding lowers its expected result at `ref/U` (SPEC
 //   10.2.2 item 2, 10.8.1: TryCandidateCore by OwnerResult, the one test of "no borrow value" for a result, SPEC 3.4.1; a Case
@@ -61,21 +63,21 @@ public sealed partial class Binding
         // The survey (SurveyResult) decides a join with a literal source before it binds, beside TargetAt, which decides a declared one after.
         // Only an argument's join that its call does not classify needs it (`read(do => 3)`): it goes once each is PartKind.Join.
         return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (IsOperation(core) && this.IsCheckedCall(core)) || (ControlFlowExpression(core) is { } join &&
-            (this.KindOf(core) == PartKind.Join ? !this.HoldsErasedSource(join, referent) : HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue))
+            (this.KindOf(core) == PartKind.Join ? this.OneValueAt(join, type!) : HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue))
             ? referent : null;
     }
 
     // SPEC 14.9.2 step 3, 3.4.1: whether a part at `position` is or, for a join, holds among its sources other than Never at any depth an
-    // owner value (neither a Place nor a borrow value, OwnerResult; of a part that waits, what its own check at the position returns:
-    // CheckedAt; an omitted operand and a structural end, which have no node, are Unit: 14.9.1): such a join is one value; one of Places
+    // owner value (neither a Place nor a borrow value, OwnerResult; of a part that waits, a literal form, a callable, or what its own check at
+    // the position returns: CheckedAt; an omitted operand and a structural end, which have no node, are Unit: 14.9.1): such a join is one value; one of Places
     // and borrow values only is none.
     private bool HoldsOwnerValue(Koto part, BoundType position)
     {
         if (!DeliversResult(part) || !this.resultContexts.TryGetValue(part, out var context))
         {
             return HirTables.TypeOf(part) is { } type ? !this.IsBarePlace(part) && OwnerResult(type)
-                : this.KindOf(part) is var kind and (PartKind.Call or PartKind.Case) &&
-                    this.CheckedAt(part, kind, position, this.ConstraintScope(part)).OwnsResult == true;
+                : IsAggregateArgument(part) || IsUnfittedLiteral(part) || this.IsWaitingCallable(part) ||
+                    (this.KindOf(part) is var kind and (PartKind.Call or PartKind.Case) && this.CheckedAt(part, kind, position, this.ConstraintScope(part)).OwnsResult == true);
         }
 
         var holds = false;
@@ -112,11 +114,12 @@ public sealed partial class Binding
         => this.BorrowsOneValue(position) && DeliversResult(join) && this.HoldsOwnerValue(join, position) &&
             (this.TemporaryAt(position) is not { } referent || !this.HoldsErasedSource(join, referent));
 
-    // SPEC 14.9.2 step 3, 3.5: whether a source that waited is taken by bare acquisition beside a borrow value of Type `typed`: an owner value
-    // of a join that `position`, an `objref/U`, borrows as one value, whose sources have a common Type of their own (step 2), so none here.
-    // One whose consumer has an operation of its own on it has no position (DecideResult).
-    private bool TakenBare(Koto source, BoundType? position, BoundType typed)
-        => position is not null && this.BorrowsOneValue(typed) && this.HoldsOwnerValue(PartCore(source), typed);
+    // SPEC 14.9.2 steps 2 and 3, 3.5: the Type at which a waiting source of a join without a Target Result Type is checked by a candidate's fit
+    // (FitsPosition) and bound (BindWaited): the common Type of the typed ones, `typed`. None where there is none, and where the source is taken
+    // by bare acquisition beside a borrow value of that Type: an owner value of a join that `position`, an `objref/U`, borrows as one value,
+    // whose sources have a common Type of their own. One whose consumer has an operation of its own on it has no position (DecideResult).
+    private BoundType? WaitedTypeAt(Koto source, BoundType? position, BoundType? typed)
+        => position is not null && this.BorrowsOneValue(typed) && this.HoldsOwnerValue(PartCore(source), typed!) ? null : typed;
 
     // SPEC 14.9.2 step 3, 7.7.4: whether a part of a join, one its call classifies or a declared one (TargetAt), is to be erased at U
     // (`referent`), a common Function Type: a Function Item or concrete Closure, typed or still waiting for its call, or, for a join, whether

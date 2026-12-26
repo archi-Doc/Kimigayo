@@ -121,9 +121,9 @@ public class OriginRedesignTest
             var written = builder.ToString();
             var reloaded = ParseTestHelper.Parse(written);
             Assert.True(TestDiagnostics.Of(reloaded).Length == 0, written + "\n" + string.Join("\n", TestDiagnostics.Of(reloaded).Select(x => x.Message)));
-            if (source.Contains("origin ", StringComparison.Ordinal))
+            if (source.Contains("    origin ", StringComparison.Ordinal))
             {
-                Assert.Contains("origin ", written, StringComparison.Ordinal);
+                Assert.Contains("    origin ", written, StringComparison.Ordinal);
             }
 
             if (source.Contains("{}", StringComparison.Ordinal))
