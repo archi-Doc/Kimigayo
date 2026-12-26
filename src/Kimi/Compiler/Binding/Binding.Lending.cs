@@ -373,7 +373,7 @@ public sealed partial class Binding
         var (given, carriers) = (this.Given(at, output, asked), asked.At.Carriers);
         for (var i = 0; given != LendingAnswer.Yes && i < this.lendingShown.Count; i++)
         {
-            given = this.Shows(at, this.lendingShown[i].Steps, carriers, this.lendingShown[i].Giver) ? LendingAnswer.Yes : given;
+            given = this.lendingShown[i].Giver.Holder != output && this.Shows(at, this.lendingShown[i].Steps, carriers, this.lendingShown[i].Giver) ? LendingAnswer.Yes : given;
         }
 
         if (given != LendingAnswer.Yes)

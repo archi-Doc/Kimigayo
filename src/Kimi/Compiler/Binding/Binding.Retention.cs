@@ -2026,6 +2026,8 @@ public sealed partial class Binding
 
         internal HandedCallable[] Carried { get; init; } = []; // SPEC 15.5: the callables whose results hand it, on every level, each without its own.
 
+        internal int? Holder { get; init; } // SPEC 15.5: the input that hands it, where the call may write what that input holds: no source of what is written there.
+
         internal HandedCallable[] Chain => [this with { Carried = [] }, .. this.Carried];
 
         internal BoundType[] Inputs => [.. this.Chain.SelectMany(static x => TyCtxt.Inputs(x.Signature))];

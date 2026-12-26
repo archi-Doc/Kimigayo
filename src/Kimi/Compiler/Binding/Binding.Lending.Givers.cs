@@ -69,7 +69,7 @@ public sealed partial class Binding
             foreach (var gift in this.lendingGifts)
             {
                 var images = new LendingImages();
-                if (this.Lends(at, gift.Place, asked.Referent!, LendingSide.Excuses, images) != LendingAnswer.Yes)
+                if (gift.Giver.Holder == output || this.Lends(at, gift.Place, asked.Referent!, LendingSide.Excuses, images) != LendingAnswer.Yes)
                 {
                     continue;
                 }
@@ -137,7 +137,7 @@ public sealed partial class Binding
         this.lendingHanded.RemoveAll(x => ReferenceEquals(x.Binder, owner));
         for (var input = 1; input < walks; input++)
         {
-            this.HandedBy(this.heldWalks[input], owner, []);
+            this.HandedBy(this.heldWalks[input], owner, [], this.heldWalks[input].Places.Exists(static x => Asked(x)) ? input - 1 : null);
         }
 
         for (var i = 0; i < this.lendingHanded.Count; i++)
@@ -158,7 +158,7 @@ public sealed partial class Binding
 
             var result = this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1]);
             this.lendingShown.Add((giver, [.. result.Steps]));
-            this.HandedBy(result, owner, giver.Member is null && !Array.Exists(TyCtxt.Inputs(giver.Signature), this.Leads) ? giver.Carried : giver.Chain); // One that states nothing and takes nothing that lends answers for nothing.
+            this.HandedBy(result, owner, giver.Member is null && !Array.Exists(TyCtxt.Inputs(giver.Signature), this.Leads) ? giver.Carried : giver.Chain, giver.Holder); // One that states nothing and takes nothing that lends answers for nothing.
             if (!this.Gifts(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Evidence) }, giver, walks, walks + inputs.Length) && list == LendingAnswer.No)
             {
                 list = LendingAnswer.Open;
@@ -293,15 +293,15 @@ public sealed partial class Binding
     }
 
     // The callables that a value holds; each answers for the contracts of `carried` too, the callables whose results hold it, on every level.
-    private void HandedBy(HeldWalk held, Koto owner, HandedCallable[] carried)
+    private void HandedBy(HeldWalk held, Koto owner, HandedCallable[] carried, int? holder)
     {
         foreach (var callable in held.Callables)
         {
             foreach (var (signature, binder, types) in this.types.Callables(callable))
             {
-                if (!ReferenceEquals(binder, owner) && !this.lendingHanded.Exists(x => ReferenceEquals(x.Signature, signature) && ReferenceEquals(x.Binder, binder) && !x.Carried.Except(carried).Any()))
+                if (!ReferenceEquals(binder, owner) && !this.lendingHanded.Exists(x => ReferenceEquals(x.Signature, signature) && ReferenceEquals(x.Binder, binder) && (x.Holder is null || x.Holder == holder) && !x.Carried.Except(carried).Any()))
                 {
-                    this.lendingHanded.Add(new(signature, signature, binder, null, types, null) { Carried = carried });
+                    this.lendingHanded.Add(new(signature, signature, binder, null, types, null) { Carried = carried, Holder = holder });
                 }
             }
         }
