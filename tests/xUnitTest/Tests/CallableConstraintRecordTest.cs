@@ -88,19 +88,21 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         Assert.Equal((code, at), (error.Code, Text(source, error.Span)));
     }
 
-    // SPEC 10.5, 8.3: a Callable clause on an F that an independent argument binds waits on no argument, so its Unknown proof keeps the
-    // candidate pending even beside a waiting anonymous argument: another candidate is never selected (the first row printed 0), and
-    // the record is the Constraint record at the argument also when the candidate is the only one or would win (they were a fact-less
-    // UnprovenConstraint_Kd at the call). An omitted header Type rests on that record.
+    // SPEC 10.1, 10.4 step 4 (O-1228 (A)): a candidate whose Callable clause is Unknown by an Origin is compared as though it applies, also beside a
+    // waiting anonymous argument. Where the other candidate leaves fewer defaults, that one is selected and the Unknown clause is never owed;
+    // where the first one is the only one or leaves fewer defaults, it is selected and owes the clause: the Constraint record at the
+    // argument (a fact-less UnprovenConstraint_Kd at the call before). An omitted header Type rests on that record.
+    [Fact]
+    public void AnUnknownProofOfAWorseCandidateIsNotOwed()
+        => Assert.True(DiagnosticCorpus.Check(Apply2("func apply2<F, G>(f: ref/F, g: ref/G) -> i32 => 0\n", "func (k: i32) -> i32 => k + 1")).Accepted);
+
     [Theory]
-    [InlineData("func apply2<F, G>(f: ref/F, g: ref/G) -> i32 => 0\n", "func (k: i32) -> i32 => k + 1")]
     [InlineData("", "func (k: i32) -> i32 => k + 1")]
     [InlineData("func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0, more: i32 = 0) -> i32 => 0\n", "func (k: i32) -> i32 => k + 1")]
     [InlineData("", "func (k) => k + 1")]
-    public void AWaitingArgumentNeverLetsAnUnknownProofFallBack(string other, string waiting)
+    public void AnUnknownProofIsOwedByTheSelectedCandidate(string other, string waiting)
     {
-        var source = "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> ref/i32>\n    G is Callable<(i32) -> i32>\n    let r = f()\n    return g(r@follow)\n" + other +
-            "public func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, " + waiting + ")\n    Console.writeLine(\"\\(v)\")\n";
+        var source = Apply2(other, waiting);
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "f@ref"), (error.Code, Text(source, error.Span)));
         Assert.Contains("hidden environment receiver", error.Note, StringComparison.Ordinal);
@@ -119,14 +121,23 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         Assert.All(output.Diagnostics, error => Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "f@ref"), (error.Code, Text(source, error.Span))));
     }
 
-    // SPEC 10.5: any other Unknown clause that no waiting argument leaves open blocks the call the same way (it selected the other
-    // candidate and printed 0); without Callable facts the record is the fact-less UnprovenConstraint_Kd at the call (STATUS limit).
-    [Fact]
-    public void AWaitingArgumentNeverLetsAnUnknownOwnedProofFallBack()
+    // SPEC 10.1, 10.4 step 4 (O-1228 (A)): the same for any other Unknown clause that no waiting argument leaves open: beside a candidate that leaves
+    // fewer defaults it is not owed; beside one that leaves more, it is; without Callable facts the record is at the call.
+    [Theory]
+    [InlineData("", false)]
+    [InlineData(", extra: i32 = 0, more: i32 = 0", true)]
+    public void AnUnknownOwnedProofIsOwedByTheSelectedCandidate(string defaults, bool owed)
     {
-        var source = "func apply<T, G>(v: T, g: ref/G, extra: i32 = 0) -> i32\n    T is Owned\n    G is Callable<(i32) -> i32>\n    return g(1)\nfunc apply<T, G>(v: T, g: ref/G) -> i32 => 0\n" +
+        var source = "func apply<T, G>(v: T, g: ref/G, extra: i32 = 0) -> i32\n    T is Owned\n    G is Callable<(i32) -> i32>\n    return g(1)\nfunc apply<T, G>(v: T, g: ref/G" + defaults + ") -> i32 => 0\n" +
             "func caller(p: ref/i32) -> i32 => apply(p, func (k: i32) -> i32 => k + 1)\npublic func main() => ()\n";
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        var output = DiagnosticCorpus.Check(source);
+        Assert.Equal(!owed, output.Accepted);
+        if (!owed)
+        {
+            return;
+        }
+
+        var error = Assert.Single(output.Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "apply(p, func (k: i32) -> i32 => k + 1)"), (error.Code, Text(source, error.Span)));
     }
 
@@ -222,6 +233,10 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Analyze().IsVerified));
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
+
+    private static string Apply2(string other, string waiting)
+        => "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> ref/i32>\n    G is Callable<(i32) -> i32>\n    let r = f()\n    return g(r@follow)\n" + other +
+            "public func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, " + waiting + ")\n    Console.writeLine(\"\\(v)\")\n";
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;
 }

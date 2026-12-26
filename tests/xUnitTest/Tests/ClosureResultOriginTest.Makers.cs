@@ -382,7 +382,8 @@ public partial class ClosureResultOriginTest
 
     // The returned Closure at a Callable proof or an erasure (problem-draft §4.4; SPEC 8.10, 10.7, 15.4.3 rule 3, 7.7.4): its result keeps
     // its own input or no Origin (valid); a result over the maker's ρ or input is Unknown (...AtACallableProof below). An erasure needs an Owned
-    // environment, so a result borrowing the local maker's capture leaves the lone `apply` not applicable (q10; SPEC 10.1, 15.6.5).
+    // environment, which only Origins decide, so selection does not read it (SPEC 10.1, O-1228 (A)): a result borrowing the local maker's capture is
+    // the argument's own record at the selected `apply` (q10; SPEC 7.7.4, 15.6.5).
     [Theory]
     [InlineData(
         "q1_noorigin",
@@ -399,8 +400,8 @@ public partial class ClosureResultOriginTest
     [InlineData(
         "q10_erased_receiver",
         Apply + Use + "    let n: i32 = 1\n    let outer = func [n] () => func [n@ref] () => n@follow\n    let a = outer()\n    let r = apply(a)\n" + MainUnit,
-        NoApplicable + " let r = apply(a)",
-        NoApplicable + " apply(a)")]
+        "UnsatisfiedConstraint_Kd let r = apply(a)",
+        "UnsatisfiedConstraint_Kd a")]
     public void AReturnedClosureKeepsItsImagesAtACallableProofOrAnErasure(string form, string source, string mir, string? published)
         => AssertSides(form, source, mir, published);
 

@@ -339,7 +339,8 @@ public class NormalizedConstraintProofBindingTest
         => this.EquivalentRequirementSpellingsUseTheSameEvidence(evidence, requirement, expected);
 
     // SPEC 8.2.3 (Refuted), 8.3.2: a difference known at a corresponding position refutes the identity whatever the unbound inputs are, so
-    // its negation holds; inputs that may still make the two one Type leave it unproven, and identical Types refute the negation.
+    // its negation holds; inputs that may still make the two one Type leave it unproven, and identical Types refute the negation. While a
+    // candidate is not selected, two Types that differ only in Origins are identical (SPEC 10.1, O-1228 (A)): the first row with `during x`.
     [Theory]
     [InlineData("T is [2 of Source.(Origin).Item]", "[3 of i32]", "clean")]
     [InlineData("T is Option<Source.(Origin).Item>", "Option<string>", "clean")]
@@ -354,7 +355,7 @@ public class NormalizedConstraintProofBindingTest
     [InlineData("T is (U, i32)", "(string, i32)", "1*UnprovenConstraint_Kd")]
     [InlineData("T is (U) -> i32", "(i32, i32) -> i32", "clean")]
     [InlineData("T is ref/i32 during x", "ref/string during static", "clean")]
-    [InlineData("T is ref/i32 during x", "ref/i32 during static", "1*UnprovenConstraint_Kd")]
+    [InlineData("T is ref/i32 during x", "ref/i32 during static", "1*NoApplicableOverload_Kd")]
     [InlineData("T is U", "i32", "1*UnprovenConstraint_Kd")]
     public void AKnownDifferenceRefutesAnIdentityWithUnboundInputs(string premises, string other, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Head + "func need<X>()\n    X is not " + other + "\n    ()\nfunc f<T, U>(x: ref/i32)\n    " + premises + "\n    need<T>()\n"));
