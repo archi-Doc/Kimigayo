@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -31,6 +32,9 @@ public sealed partial class Binding
 
     // DECISIONS BU-240 (G812 ruling 158): the one walk that unmarks a completed split part's published Types (CompleteOnSplit), kept.
     private OpenMarkRemover? openMarkRemover;
+
+    // The one walk that gathers the causes of a split call's limit (EndOnSplit), kept.
+    private CallCauses? callCauses;
 
     // SPEC 8.2, 8.4: a Type as a scope's premises make it, its associated projections normalized and in its identity class's form (ClassForm).
     internal BoundType CallableContractType(BoundType type, BindingScope scope) => this.ClassForm(this.ContractType(type, scope), scope, out _);
@@ -289,18 +293,7 @@ public sealed partial class Binding
             return this.CompleteDependent(call, failed);
         }
 
-        var causes = new List<ProblemFact>();
-        for (var i = 0; i < PartCount(call); i++)
-        {
-            new CallCauses(this, causes).Visit(PartAt(call, i).Node!);
-        }
-
-        if (this.FailedInput(this.FirstFailedPart(call)) is { } input)
-        {
-            causes.Add(input);
-        }
-
-        return this.RecordPending(call, BindingRequirement.Unsupported, [.. causes]);
+        return (this.callCauses ??= new(this)).Record(call);
     }
 
     // G812 rulings 132, 136, 143: a part of a value call on the split that fails in no case, completed by the unsplit completion
@@ -338,14 +331,33 @@ public sealed partial class Binding
         }
     }
 
-    // The calls of the parts, each a cause of the split call's limit (EndOnSplit).
-    private sealed class CallCauses(Binding binding, List<ProblemFact> causes) : KotoVisitor
+    // The split call's limit (EndOnSplit): the calls of its parts are its causes, and its failed input.
+    private sealed class CallCauses(Binding binding) : KotoVisitor
     {
+        private readonly List<ProblemFact> causes = [];
+
+        public BoundType? Record(InvocationKoto call)
+        {
+            for (var i = 0; i < PartCount(call); i++)
+            {
+                this.Visit(PartAt(call, i).Node!);
+            }
+
+            if (binding.FailedInput(binding.FirstFailedPart(call)) is { } input)
+            {
+                this.causes.Add(input);
+            }
+
+            var ended = binding.RecordPending(call, BindingRequirement.Unsupported, CollectionsMarshal.AsSpan(this.causes));
+            this.causes.Clear();
+            return ended;
+        }
+
         public override void Visit(Koto node)
         {
             if (node is InvocationKoto)
             {
-                causes.Add(binding.Cause(node));
+                this.causes.Add(binding.Cause(node));
             }
 
             node.VisitChildren(this);

@@ -462,7 +462,8 @@ public partial class TypeDagScalingTest
     // one closure serves each Dec component of T(G) (R7-C2c3 k32fix: row (5) at its root walks the component's projection members),
     // so two closures (f's for `T`, `T.(Pq).Next`, `T.(Pq).Next.(Pq).Next` and `T.(Pq).Up`; Pq's for `Self`, `Self.(Pq).Up`,
     // `Self.(Pq).Next.(Pq).Up` and their chains) spend the budget at every k, whoever asks, and each prefix of the premise past
-    // `T.(Pq).Next.(Pq).Next` takes one round: 2 rounds more per k. A found row stands (8.3.3), so
+    // `T.(Pq).Next.(Pq).Next` takes one round: 2 rounds more per k. Each round is made twice: the
+    // call's selection asks in a view that reads no Origin (SPEC 10.1; the owner's O-1228 (A)), a scope of its own with its own closures. A found row stands (8.3.3), so
     // the request is proven through k = limit + 2 (spm-a's program; G1406-19, G1406-20). With Inner at the odd depth
     // 2 (limit + 2) - 1 (invalid: the equation's stride is 2, 8.2.3) or nowhere (invalid) it is refused at the limit: the limit's one
     // Resource record at the use, naming the limit, and no Proof or Language record. Its rounds are the closures that spend the budget
@@ -473,11 +474,11 @@ public partial class TypeDagScalingTest
     {
         const int Limit = Kimi.Compiler.Binding.PremiseClosureLimit;
         var (p4, p8, p16, edge, past) = (Proven(4), Proven(8), Proven(16), Proven(Limit + 1), Proven(Limit + 2));
-        Assert.True(p8.Rounds - p4.Rounds == 8 && p16.Rounds - p8.Rounds == 16, $"rounds {p4.Rounds}, {p8.Rounds}, {p16.Rounds}; {edge.Rounds}, {past.Rounds} past the limit");
+        Assert.True(p8.Rounds - p4.Rounds == 16 && p16.Rounds - p8.Rounds == 32, $"rounds {p4.Rounds}, {p8.Rounds}, {p16.Rounds}; {edge.Rounds}, {past.Rounds} past the limit");
         Assert.True(p8.Work <= 16 * p4.Work && p16.Work <= 16 * p8.Work, $"mate work {p4.Work}, {p8.Work}, {p16.Work} at 4, 8, 16; {edge.Work} at the edge");
         const int Odd = (2 * (Limit + 2)) - 1;
-        Refused(Source(Odd), (2 * Limit) + (Odd - 2));
-        Refused(Source(0), Limit);
+        Refused(Source(Odd), 2 * ((2 * Limit) + (Odd - 2)));
+        Refused(Source(0), 2 * Limit);
 
         static (long Rounds, long Work) Proven(int k)
         {
@@ -702,11 +703,11 @@ public partial class TypeDagScalingTest
     // AnalysisLimit_Kd); the rounds are exact (IdentityRounds): 4 and 8 since the k32fix closes each Dec component once (FileClosure;
     // (B+U) without it measured 12 and 15). K5' measured 3 and 5 without the binding fills' scope writes; K5' left the landing (F's
     // C2C3-42; c3-3 deletes fills 1, 2 and 8 with its read). PLAN G2978 (SPEC 8.3.3): a Window that requires itself is an error, so Window is
-    // a finite chain and the numbers above are history: probe adds 1 and 3 rounds to its Contracts', measured alike with this text on the
-    // compiler before G2978 and after it.
+    // a finite chain and the numbers above are history: probe added 1 and 3 rounds to its Contracts', measured alike with this text on the
+    // compiler before G2978 and after it, and adds one more since the call's selection asks in a view of its own (SPEC 10.1, O-1228 (A)).
     [Theory]
-    [InlineData("win-v", "nextHead", ".(Window).Next", 1, "")]
-    [InlineData("win-i", "next2Head", ".(Window).Next.(Window).Next", 3, "NoApplicableOverload_Kd")]
+    [InlineData("win-v", "nextHead", ".(Window).Next", 2, "")]
+    [InlineData("win-i", "next2Head", ".(Window).Next.(Window).Next", 4, "NoApplicableOverload_Kd")]
     public void TheWindowClosesWithinTheRoundBound(string row, string member, string next, int rounds, string codes)
     {
         var source = ContractChain.Expand("contract Window[9]\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n" +
