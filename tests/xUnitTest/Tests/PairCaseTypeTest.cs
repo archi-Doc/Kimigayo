@@ -25,6 +25,10 @@ public class PairCaseTypeTest
     private const string Keeps =
         "contract Keeper<O>\n    associate Kept\n    func none(self: ref/Self) -> Self.Kept\n    func give(self: ref/Self, w: Self.Kept) -> O\nstruct Pr {a, b}\n    Self is Keeper<ref/i32 during b>\n    associate Kept is Option<ref/(ref/i32 during a) during b>\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n    public func none(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func give(self: ref/Self, w: Option<ref/(ref/i32 during a) during b>) -> ref/i32 during b => self.x\nfunc go<T, O>(x: ref/T, y: O) -> O\n    T is Keeper<O>\n    return x.give(x.none())\n";
 
+    // An operator whose operand is adapted by a fit: the right operand's Type holds T, which the call reads from the left operand's Type argument.
+    private const string Sum =
+        "struct CG<T>\n    T is Copy\n    Self is Copy\n    Self is Addable<(T, i32)>\n    associate Output is T\n    public let x: T\n    public init(x: T) => self.x = x\n    public func added(self: ref/Self, right: ref/(T, i32)) -> T => right.0\n";
+
     private const string Need = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\n";
 
     private const string Call = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
@@ -453,6 +457,8 @@ public class PairCaseTypeTest
     [InlineData(Keeps + "func steal<t/Z>(k: t/Z, p: ref/(t/(Pr{h})), y: ref/i32 during h.b) -> ref/i32 during h.b\n    t is owner\n    origin h.a outlives h.b\n    return go(p, y)\n", true)]
     [InlineData(Keeps + "func body<t/Z>(k: t/Z) -> i32\n    t is owner\n    var n: i32 = 1\n    var a: i32 = 2\n    let m = n@ref\n    let p: t/(Pr) = Pr.init(a@ref, m)\n    let r = go(p@ref, m)\n    a = 5\n    return r@follow\n", false)] // and the Loans that a result keeps by it
     [InlineData(Keeps + "func body<t/Z>(k: t/Z) -> i32\n    t is owner\n    var n: i32 = 1\n    var a: i32 = 2\n    let m = n@ref\n    let p: t/(Pr) = Pr.init(a@ref, m)\n    let r = go(p@ref, m)\n    a = 5\n    return 1\n", true)]
+    [InlineData(Sum + "func f<t/Z>(k: t/Z, v: ref/CG<t/(ref/i32 during s)>, n: ref/i32 during c) -> ref/i32 during s\n    t is owner\n    return v + (n, 2)\n", false)] // an operator's operand: the relation of n's Origin is owed, for the flat argument too (Q-1589)
+    [InlineData(Sum + "func f<t/Z>(k: t/Z, v: ref/CG<t/(ref/i32 during s)>, n: ref/i32 during c) -> ref/i32 during s\n    t is owner\n    origin c outlives s\n    return v + (n, 2)\n", true)]
     public void AnOwnerLayerMeetsTypesAsItsTarget(string source, bool valid)
     {
         var target = source.Replace(")@", ")", StringComparison.Ordinal).Replace("t/(", "(", StringComparison.Ordinal).Replace("u/(", "(", StringComparison.Ordinal).Replace("-> u/i32\n", "-> i32\n", StringComparison.Ordinal);
