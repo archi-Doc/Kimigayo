@@ -102,6 +102,16 @@ public partial class OriginRedesignTest
         Assert.Equal(("TypeMismatch_Kd", $"expected i32, found {actual}"), (record.Code, record.Label));
     }
 
+    // SPEC 15.3.6: where the parts of a function reference's required Type bind one slot apart, the slot holds an Origin of the reference, which has
+    // no name: a record about it shows its place.
+    [Fact]
+    public void ARecordShowsTheOriginOfAReferencesSlot()
+    {
+        var records = DiagnosticCorpus.Check(Peek + "contract Mark\n    func mark(self: ref/Self) -> i32\nfunc gen<U>(a: U, b: U) -> ()\n    U is Mark\n    $abort(\"x\")\nfunc f<T>(x: ref/i32, y: ref/i32) -> i32\n    T is Peek\n    let g: (T.Item(x), T.Item(y)) -> () = gen\n    return 0" + Main).Diagnostics;
+        Assert.Equal(["UnprovenConstraint_Kd", "UnprovenOriginContract_Kd"], records.Select(static x => x.Code));
+        Assert.Contains("this condition cannot be proven for T.Item{<input origin at 11:43>}", records[0].Note, StringComparison.Ordinal);
+    }
+
     // SPEC 15.6.4: two choices of a contract, `static` and a placeholder are four Origins, and a projection's display tells them apart.
     [Fact]
     public void AProjectionTellsAChoiceFromStatic()

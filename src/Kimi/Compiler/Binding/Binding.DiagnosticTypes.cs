@@ -397,7 +397,9 @@ public sealed partial class Binding
             return "self"; // A constructor's or destructor's receiver.
         }
 
-        if (origin.Kind is OriginKind.Parameter or OriginKind.Input or OriginKind.ConstraintSet or OriginKind.Holder)
+        // An input's Origin has a text only where its binder has that input: a function reference's own (ReferenceSlots.None) shows its place.
+        if (origin.Kind is OriginKind.Parameter or OriginKind.ConstraintSet or OriginKind.Holder ||
+            (origin.Kind == OriginKind.Input && (origin.Occurrence is not null || (uint)origin.InputIndex < (uint)InputCount(origin.Binder!))))
         {
             return Braced(origin, null, typeLevel: true, null);
         }
