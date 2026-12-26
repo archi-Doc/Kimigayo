@@ -1542,7 +1542,7 @@ public sealed partial class RetentionTest
     [InlineData("b: ref/((U) -> ())", "U is Owned", "result {1 Value}")]
     public void AnAbstractPartIsAnOccurrenceOfItsOwnedOrigins(string inputs, string clauses, string expected)
         => Assert.Equal(expected, Declared(
-            Bind("struct R<T> {b}\n    public let d: ref/T during b\nstruct N<T> {b}\n    public let h: Option<R<T> during b>\ncontract K\n    associate Item\ncontract Own\n    Self is Owned\n" +
+            Bind("struct R<T> {b}\n    public let d: ref/T during b\nstruct N<T> {b}\n    public let h: Option<R<T> during b>\ncontract K\n    associate Item\ncontract Own: Owned\n" +
                 $"func g<U, C>({inputs}, x: ref/i32 during q) -> ref/i32 during q\n{(clauses.Length == 0 ? string.Empty : $"    {clauses}\n")}    return x\n"),
             "g"));
 
@@ -3135,8 +3135,8 @@ public sealed partial class RetentionTest
     [Theory]
     [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/T) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content, 1 Value}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
     [InlineData("func f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, E) -> ())", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {1 Value}")]
-    [InlineData("contract PutRc<E>\n    Self is ObjectPayload\n    func put(slot: uniq/(rc/Self), r: E) -> ()\nfunc f<T, E>(x: uniq/T, y: E)\n    T is PutRc<E>", "store 0: own {0 Content, 1 Value}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
-    [InlineData("contract PutRc<E>\n    Self is ObjectPayload\n    func put(slot: ref/(rc/Self), r: E) -> ()\nfunc f<T, E>(x: uniq/T, y: E)\n    T is PutRc<E>", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
+    [InlineData("contract PutRc<E>: ObjectPayload\n    func put(slot: uniq/(rc/Self), r: E) -> ()\nfunc f<T, E>(x: uniq/T, y: E)\n    T is PutRc<E>", "store 0: own {0 Content, 1 Value}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
+    [InlineData("contract PutRc<E>: ObjectPayload\n    func put(slot: ref/(rc/Self), r: E) -> ()\nfunc f<T, E>(x: uniq/T, y: E)\n    T is PutRc<E>", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
     [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/Bx<raw/T>) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {1 Value}")]
     public void AWriterOfAFreshValueOfTheTypeWritesItsStorage(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(HiddenWritableShapes + function + "\n    return\n"), "f"));
