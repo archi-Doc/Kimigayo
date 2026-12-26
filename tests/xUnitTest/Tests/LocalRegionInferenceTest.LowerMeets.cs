@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace XunitTest;
@@ -174,11 +175,11 @@ public partial class LocalRegionInferenceTest
         var second = relations.Contains("r: ", StringComparison.Ordinal);
         var declared = locals.Split(", ").Select(static x => x.Split(' ')).Select(static x => x[0] == "let" ? (Keyword: x[0], Part: x[1..]) : (Keyword: "var", Part: x))
             .Select(static x => x.Part[0] == "G" ? $"    {x.Keyword} l{x.Part[1]} = g4(.None)\n" : $"    {x.Keyword} l{x.Part[1]}: Option<{x.Part[0]}{{{x.Part[1]}}}> = {(x.Part.Length > 2 ? $".Some(D.init(v: {x.Part[3]}))" : ".None")}\n");
-        var premises = relations.Split("; ").Where(static x => x.StartsWith("origin ", StringComparison.Ordinal)).Select(static x => $"    {x}\n");
+        var premises = relations.Split("; ").Where(static x => !x.Contains(" > ", StringComparison.Ordinal)).Select(static x => $"    {x}\n");
         var stated = relations.Split("; ").Where(static x => x.Contains(" > ", StringComparison.Ordinal))
             .Select(static (x, i) => (Layer: x[1] == ':' ? x[..1] : "ref", Ends: x[(x[1] == ':' ? 3 : 0)..].Split(" > "), Index: i))
             .Select(static x => $"    let e{x.Index}: Option<{x.Layer}/(ref/i32 during {x.Ends[0]}) during {x.Ends[1]}> = .None\n");
-        var held = region.EndsWith(".s", StringComparison.Ordinal) ? region : reader;
+        var held = Regex.IsMatch(locals, $@"\b[A-Z] {region.Split('.')[0]}\b") ? region : reader;
         var read = $"let d = func [l{held.Replace(".s", string.Empty)}@move] (w: ref/i32 during {reader}) -> ref/i32 during {region} => w";
         var program = LowerRows[..LowerRows.IndexOf("func f", StringComparison.Ordinal)] + $"func g4(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f<s/T{(second ? ", r/U" : string.Empty)}>(y: ref/i32, z: ref/i32, a1: ref/i32, a2: ref/i32, z2: ref/i32, b1: ref/i32, x0: s/T) -> i32\n    s is owner or ref\n" + (second ? "    r is owner or ref\n" : string.Empty) +
             string.Concat(premises) + string.Concat(declared) + string.Concat(stated) + $"    {read}\n    return 0\n{MainDeclaration}";

@@ -647,7 +647,7 @@ public partial class ResultPremiseTest
         Assert.DoesNotContain(errors, x => x.Span!.Value.Start == statement);
 
         // SPEC 15.6.1: every failed chain is reported, so an Unknown `b` that no premise proves is its own record at that value (U3-B).
-        if (body.Contains("origin b", StringComparison.Ordinal))
+        if (body.Contains("    origin ", StringComparison.Ordinal))
         {
             Assert.Equal([error], errors);
         }
@@ -660,7 +660,7 @@ public partial class ResultPremiseTest
         }
 
         var valid = source.Replace("local@ref", "x", StringComparison.Ordinal);
-        if (!body.Contains("origin b", StringComparison.Ordinal))
+        if (!body.Contains("    origin ", StringComparison.Ordinal))
         {
             var unknown = Assert.Single(DiagnosticCorpus.Check(valid).Diagnostics);
             Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "requires b outlives x, which is not proven"), (unknown.Code, unknown.Label));

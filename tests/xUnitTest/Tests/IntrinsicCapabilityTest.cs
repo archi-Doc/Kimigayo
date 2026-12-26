@@ -349,17 +349,17 @@ public class IntrinsicCapabilityTest
     // `static`, itself, in a payload or a Field, behind a pointer or two layers of one declaration down, binds and has its certificate; the
     // same Type with a finite Origin is not Owned.
     [Theory]
-    [InlineData("ref/i32 during {o}")]
-    [InlineData("E<ref/i32 during {o}>")]
-    [InlineData("(Box<ref/i32 during {o}>, i32)")]
-    [InlineData("Box<Box<ref/i32 during {o}>>")]
-    [InlineData("PointerBox<ref/i32 during {o}>")]
-    [InlineData("View during {o}")]
+    [InlineData("ref/i32 during «o»")]
+    [InlineData("E<ref/i32 during «o»>")]
+    [InlineData("(Box<ref/i32 during «o»>, i32)")]
+    [InlineData("Box<Box<ref/i32 during «o»>>")]
+    [InlineData("PointerBox<ref/i32 during «o»>")]
+    [InlineData("View during «o»")]
     public void AStaticStoresABorrowOfStaticAlone(string type)
     {
         foreach (var (origin, valid) in new[] { ("static", true), ("a", false) })
         {
-            var stored = type.Replace("{o}", origin, StringComparison.Ordinal);
+            var stored = type.Replace("«o»", origin, StringComparison.Ordinal);
             var c = CompilationTestHelper.ParseSuccess("enum E<T>\n    Value(T)\nstruct Box<T>\n    let value: T\nstruct PointerBox<T>\n    let value: raw/T\nstruct View {source}\n    let value: ref/i32 during source\n" +
                 $"struct S {{a}}\n    public group G\n        public var kept: {stored} = make()\n        func make() -> {stored} => $abort(\"unused\")");
             c.Bind();
