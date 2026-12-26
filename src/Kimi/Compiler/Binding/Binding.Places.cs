@@ -209,11 +209,6 @@ public sealed partial class Binding
             return standing; // A place with no part: unbound unless a Type above stands here (u4m, e1).
         }
 
-        if (end - start == 1 && Core(this.positionParts[start]).Node! is RangeKoto range && IsMixedRange(range) && !this.IsCheckedCall(range))
-        {
-            return standing ?? this.IndependentRangeType(range);
-        }
-
         for (var i = start; i < end; i++)
         {
             if (this.PartFailed(this.positionParts[i]))
@@ -236,7 +231,8 @@ public sealed partial class Binding
         var known = common ?? standing;
         if (this.PartsShape(start, end) is not { } shape)
         {
-            return common ?? standing ?? (late ? this.PlaceOwnType(start, end, site) : null); // SPEC 4.3.1: a typed part's Type is the place's
+            // SPEC 4.3.1: a typed part's Type is the place's; the Types that literals complete stand after the expected result (SPEC 4.6.2 rule 2, 10.8).
+            return common ?? standing ?? (late ? this.MixedRangesType(start, end, scope, site, ref conflict) ?? this.PlaceOwnType(start, end, site) : null);
         }
 
         if (!this.SkeletonsAgree(start, end, shape, known, out var fill))

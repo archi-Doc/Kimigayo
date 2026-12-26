@@ -527,6 +527,16 @@ public sealed partial class MirBorrowsTest
     public void AnErasedCalleesClauseKeepsNoOtherArgument(string function)
         => Assert.Equal(string.Empty, Records(function + "public func main() => ()\n"));
 
+    // SPEC 15.6 (the owner's O-1264 (A); PLAN G3576): the construction of a Case only makes a value, so its enum's clause passes no Loan
+    // from one payload to the other; a struct's `init` with the same clause is a call and passes it.
+    [Theory]
+    [InlineData("enum En {a, b}\n    origin a outlives b\n    One(ref/i32 during a, ref/i32 during b)\n", "let w = En.One(n@ref, g@ref)\n    let t = match w\n        .One(let x, let y) => y", "")]
+    [InlineData("enum En {a, b}\n    origin a outlives b\n    One(ref/i32 during a, ref/i32 during b)\n", "let w: En = .One(n@ref, g@ref)\n    let t = match w\n        .One(let x, let y) => y", "")]
+    [InlineData("enum En {a, b}\n    origin a outlives b\n    One(ref/i32 during a, ref/i32 during b)\n", "let w = En.One(n@ref, g@ref)\n    let t = match w\n        .One(let x, let y) => x", "ComparisonLoanConflict_Kd n = 5")]
+    [InlineData("struct Sq {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n", "let w = Sq.init(n@ref, g@ref)\n    let t = w.y", "ComparisonLoanConflict_Kd n = 5")]
+    public void ACasesConstructionPassesNoLoanByItsEnumsClause(string declaration, string construction, string records)
+        => Assert.Equal(records, Records(declaration + "func f() -> i32\n    var n: i32 = 1\n    let g: i32 = 3\n    " + construction + "\n    n = 5\n    return t@follow\npublic func main() => ()\n"));
+
     // SPEC 15.6.4, 8.2.3, 15.2.3 (o757 2c-R; PLAN G2278): a call's retention holds the relations that the callee's own Constraint scopes
     // give its body, instantiated by the call: under `T is ref/i32 during z` the body may return y's borrow during b (z outlives
     // OwnedOrigins(T) outlives b), so r may hold it and the write before r's last use conflicts; after it, it is valid. Fail-before on
