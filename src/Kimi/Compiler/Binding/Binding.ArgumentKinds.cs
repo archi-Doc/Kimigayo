@@ -131,11 +131,12 @@ public sealed partial class Binding
         => state == CandidateApplicability.Inapplicable && failure is { Proof: ConstraintProof.Refuted } ? selected : state;
 
     // SPEC 10.5.1: whether a recorded part awaits its call, whose selected candidate completes it: its record holds Awaits (a Join, Case,
-    // Reference, Function or Call; no Typed, Literal or Aggregate part waits) while its core is unbound and has no failure of its own. A
-    // join's step 3 may bind it first (SPEC 14.9.2), so a bound part is not one its call completed. Of these, all but a Join are the
-    // waiting parts, which the selected candidate completes (CompleteAtSelectedParameters, TakeWaiting): a Call or Case is SPEC 10.5.1's part checked
-    // against the expected Type, checked at each candidate's Type first (FitChecked; IsCheckedCall), and a Function or Reference one
-    // that 10.5.4 checks by its header or at S; a Join keeps its own rows (FitArgument, CompleteAtSelectedParameters).
+    // Reference, Function or Call, or a join's mixed range, an Aggregate; no other Aggregate and no Typed or Literal part) while its core is
+    // unbound and has no failure of its own. A join's step 3 may bind it first (SPEC 14.9.2), so a bound part is not one its call completed.
+    // Of these, all but a Join are the waiting parts, which the selected candidate completes (CompleteAtSelectedParameters, TakeWaiting):
+    // a Call or Case is SPEC 10.5.1's part checked against the expected Type, checked at each candidate's Type first (FitChecked;
+    // IsCheckedCall), a mixed range is fitted as the direct argument (FitComposite), and a Function or Reference is one that 10.5.4 checks
+    // by its header or at S; a Join keeps its own rows (FitArgument, CompleteAtSelectedParameters).
     private bool Awaits(Koto core, KindRecord record)
         => (record.Relation & CallRelation.Awaits) != 0 && HirTables.TypeOf(core) is null && this.RecordedFailure(core) == BindingRequirement.None;
 
@@ -231,16 +232,17 @@ public sealed partial class Binding
     // which binds a still-unbound slot: a literal's default, a waiting nested call's resolution with no expected result (its own
     // literals defaulting); and, at a join's position its literals and calls leave without a Type (JoinOwnTypeRows; R7-M221), a
     // waiting anonymous function's binding with no expected Type (7.7.1: a typed one's Concrete Closure Type; an untyped one's record),
-    // which no call's step takes (10.5.4); none for any other part. A failure is the part's own record and never reselects. The
+    // which no call's step takes (10.5.4); none for any other part. `result`: the position whose value the part is part of, taken bare,
+    // which excludes the call's candidates it admits not (10.3: a source of one value at `objref/U`, 14.9.2 step 3). A failure is the part's own record and never reselects. The
     // resolved part awaits no more, whatever the resolution gave it (EndAwait).
-    private BoundType? OwnType(Koto part, BindingScope scope)
+    private BoundType? OwnType(Koto part, BindingScope scope, BoundType? result = null)
     {
         switch (this.KindOf(part))
         {
             case PartKind.Literal:
                 return this.PartDefault(part);
             case PartKind.Call or PartKind.Function when this.AwaitsCall(part):
-                var type = this.BindNode(part, scope, null);
+                var type = this.BindNode(part, scope, null, result);
                 this.EndAwait(part);
                 return type;
             default:
@@ -611,8 +613,8 @@ public sealed partial class Binding
 
     // SPEC 10.5.1, 14.9.2 step 3 (R7-M221): at a classified position (AtClassifiedPosition) and without an expectation, a nested call or
     // construction, or an operation none of whose operands has a Type of its own (BindOperands), waits for its outer call, its join's step
-    // 3 or its operator; `alone` is the Type it has when it is resolved alone.
-    private bool DeferNestedCall(Koto call, BoundType? expected, BoundType? alone = null)
+    // 3 or its operator; `alone` is the Type it has when it is resolved alone, `kind` the kind it waits as (WaitsAtPosition).
+    private bool DeferNestedCall(Koto call, BoundType? expected, BoundType? alone = null, PartKind kind = PartKind.Call)
     {
         if (expected is not null || !this.AtClassifiedPosition(call))
         {
@@ -624,7 +626,7 @@ public sealed partial class Binding
             this.RecordPart(probe, PartKind.Join); // SPEC 14.9.2: its join waits with it (the call's own record follows where it is the probe).
         }
 
-        ref var record = ref this.RecordPart(call, PartKind.Call);
+        ref var record = ref this.RecordPart(call, kind);
         record = record with { Alone = alone };
         return true;
     }

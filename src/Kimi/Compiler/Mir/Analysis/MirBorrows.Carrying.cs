@@ -66,7 +66,7 @@ internal sealed partial class MirBorrows
                 case MirStatementKind.StorageLive or MirStatementKind.StorageDead or MirStatementKind.EndBorrow:
                     this.EndHolder(state, statement.Place);
                     break;
-                case MirStatementKind.FakeRead:
+                case MirStatementKind.Deliver or MirStatementKind.FakeRead:
                     break;
                 default:
                     throw new InvalidOperationException($"The statement kind {statement.Kind} has no row here (InternalInvariant).");

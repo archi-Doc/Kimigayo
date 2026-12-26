@@ -22,34 +22,31 @@ public sealed partial class Binding
     // The root of the written Type that holds `projection` outside every nested signature, as it counts there; null in a nested result.
     private static Koto? OutsideRoot(Koto projection)
     {
-        Koto? signature = null;
-        for (var current = projection; current.Parent is { } parent and not (DeclarationKoto or IsKoto or SyntaxFormKoto); current = parent)
+        var (root, end) = (projection, FormationEnd(projection));
+        if (end.Parent is FunctionTypeKoto innermost && ReferenceEquals(innermost.ReturnType, end))
         {
-            if (parent is FunctionTypeKoto function)
-            {
-                if (signature is null && ReferenceEquals(function.ReturnType, current))
-                {
-                    return null;
-                }
-
-                signature = function;
-            }
+            return null;
         }
 
-        return signature ?? projection;
+        for (; end.Parent is FunctionTypeKoto signature; end = FormationEnd(signature))
+        {
+            root = signature;
+        }
+
+        return root;
     }
 
     // The signature that the written Type of `projection` is a part of: a function's or an accessor's own, and the getter's for the Type of a
     // computed or required Property (SPEC 11.3, 11.4); null for a Type of no signature (an alias's).
     private Koto? SignatureOf(Koto projection)
     {
-        var root = projection;
-        while (root.Parent is { } parent and not (DeclarationKoto or IsKoto or SyntaxFormKoto))
+        var end = FormationEnd(projection);
+        while (end.Parent is FunctionTypeKoto nested)
         {
-            root = parent;
+            end = FormationEnd(nested);
         }
 
-        return root.Parent switch
+        return end.Parent switch
         {
             PropertyAccessorKoto accessor => accessor,
             PropertyKoto header when HirTables.Symbol(header)?.Property is { IsStored: false } property => property.Getter.Declaration,
