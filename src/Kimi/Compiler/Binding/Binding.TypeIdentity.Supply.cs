@@ -17,12 +17,12 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3, 8.3.2, 15.6.4 ("in one step or several"; PLAN G3285, G3397): the classes that the premises of `scope` give the Types
-    // `stated` (each with its parts), Origins kept and whatever a use supplied: the identities that the declarations write and those that
-    // their premises supply. Null where they are not decided, for a reader that then may not decide: past OriginsAsideBudget or a supply's
-    // limit, a premise or a class not final or unproven, or a table of the scope being built. Its one reader is CalleeFormsOf.
-    // A fact of a family's pattern (`T.X(o).Item is U`) holds at every application (SPEC 8.5.3; PLAN G3417). It is said at every Origin that
-    // an application in the table names, and at `static`, which stands for all others: what holds through one of those holds through it. So no
-    // application has to be matched with a pattern, and nothing is said of the pattern itself.
+    // `stated` (each with its parts), Origins kept: the identities that the declarations write and those that their premises supply. Null
+    // where they are not decided, for a reader that then may not decide: past OriginsAsideBudget or a supply's limit, a premise or a class
+    // not final or unproven, or a table of the scope being built. Its one reader is CalleeFormsOf. A fact of a family's pattern
+    // (`T.X(o).Item is U`) holds at every application (SPEC 8.5.3; PLAN G3417). It is said at every Origin that an application in the table
+    // names, and at `static`, which stands for all others: what holds through one of those holds through it. So no application has to be
+    // matched with a pattern, and nothing is said of the pattern itself.
     private IdentityClasses? StatedClasses(BindingScope scope, HashSet<BoundType> stated)
     {
         if (!this.identityBuilding.Add(scope))
@@ -50,7 +50,7 @@ public sealed partial class Binding
 
                 foreach (var fact in environment.IdentityFacts)
                 {
-                    if (!environment.Declares(fact) || !this.AvailableConstraintFact(environment, fact, out var read))
+                    if (!this.AvailableConstraintFact(environment, fact, out var read))
                     {
                         continue;
                     }
