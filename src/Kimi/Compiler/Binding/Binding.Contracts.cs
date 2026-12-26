@@ -13,6 +13,11 @@ public sealed partial class Binding
     private readonly List<(ForKoto Loop, BoundType Subject, BoundType Iterator, BindingSymbol Entry)> userIterations = new();
     private bool contractHeadersReady;
 
+    // The questions asked before the phase that answers them (SPEC 8.3.2): a conformance or a built-in row before contractHeadersReady
+    // (ConformanceEvidence), a capability that needs storage before capabilitiesReady (RequestCapability). A reader that compares it around
+    // a proof tells an Unknown that waits from one that is the verdict (CollectRun).
+    private int unreadyReads;
+
     // SPEC 8.3.3 (R7-E3 E3e ruling 20): whether the pass's final conformance decision has begun (ValidateConformances' start;
     // ResetContracts clears it). Before it a program path's Unknown waits on the bound bodies' validations (BodyBinding's second source,
     // ResolveConformance), so an answer reading it is held pending; from it every answer is the verdict.
@@ -655,6 +660,10 @@ public sealed partial class Binding
                     _ => ConstraintProof.Proven,
                 };
             }
+        }
+        else
+        {
+            this.unreadyReads++;
         }
 
         return this.ResolveConformance(type, contract, scope, site, out _);

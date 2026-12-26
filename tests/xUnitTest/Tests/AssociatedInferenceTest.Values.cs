@@ -253,6 +253,10 @@ public partial class AssociatedInferenceTest
 
     private const string ReachAgrS = " => $abort(\"unused\")\ncontract K\n    associate Y\ncontract D1: K\ncontract D2: K\nstruct S<A>\n    A is C\n    A is L\n    Self is D1 when A is Marker\n        associate K.Y is A.(C).X\n    Self is D2 when A is Describe\n        associate K.Y is i32\npublic func main() => ()\n";
 
+    private const string UnjudgedHead = "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\ncontract C3: C\n    func c(self: ref/Self) -> Self.X\ncontract Flag\n";
+
+    private const string UnjudgedFlag = "struct B\n    Self is Flag\n";
+
     // m-nope-own's parts (PLAN G3496): A's `associate IO.I is Nope` binds nothing, and D reads it beside a Constraint that C does not state.
     private const string NopeHead = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b<U>(self: ref/Self, u: ref/U) -> i32\ncontract IO\n    associate O is C\n    associate I\n    func i(self: ref/Self) -> Self.I\n";
 
@@ -355,6 +359,18 @@ public partial class AssociatedInferenceTest
     [InlineData("G3496", "oc-lows-v", "struct C {c}\n    public let f: (ref/i32 during c) -> i32\ncontract CQ\n    associate X\n    func g(self: ref/Self, f: C{u}, h: Self.X) -> i32\ncontract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n    public func i(self: ref/Self) -> (ref/i32 during static) -> i32 => $abort(\"x\")\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\nstruct D\n    Self is CQ\n    associate CQ.X is A.(IO).I\n    public func g(self: ref/Self, f: C{u}, h: (ref/i32 during u.c) -> i32) -> i32\n        origin u.c outlives static\n        $abort(\"x\")\npublic func main() => ()\n", "")]
     [InlineData("G3496", "m-nope-own", NopeHead + NopeA + NopeD, NopeRecords)]
     [InlineData("G3496", "r-nope-own", NopeHead + "    associate R\n    func r(self: ref/Self) -> Self.R\n" + NopeA + "    public func r(self: ref/Self) -> i32 => $abort(\"x\")\n" + NopeD, NopeRecords)]
+    // PLAN G3554 (SPEC 8.5.5 Completion, 23.1.1): a source whose condition rests on a declared conformance (cond) or a nominal capability (copy)
+    // is undecided where the values are inferred, never unusable: the one value it would give is the implementation's limit, on which each
+    // value that reads it rests (read), a ring of them included (cycle: the paths behind the conditions keep records of their own). Beside
+    // another source's value it decides nothing: one Type is accepted, another is the disagreement on the source's own path. An abstract
+    // T without a premise is decided: no evidence.
+    [InlineData("G3554", "cond", UnjudgedHead + UnjudgedFlag + "struct D<T>\n    T is B\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\npublic func main() => ()\n", "Unsupported_Kd: Self is C")]
+    [InlineData("G3554", "copy", UnjudgedHead + "struct D<T>\n    T is B\n    Self is C\n    Self is C2 when T is Copy\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct B\n    Self is Copy\npublic func main() => ()\n", "Unsupported_Kd: Self is C")]
+    [InlineData("G3554", "abstract", UnjudgedHead + UnjudgedFlag + "struct D<T>\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\npublic func main() => ()\n", "AssociatedTypeInferenceFailed_Kd: Self is C")]
+    [InlineData("G3554", "beside-v", UnjudgedHead + UnjudgedFlag + "struct D<T>\n    T is B\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\n    Self is C3\n    public func c(self: ref/Self) -> i32 => $abort(\"x\")\npublic func main() => ()\n", "")]
+    [InlineData("G3554", "beside", UnjudgedHead + UnjudgedFlag + "struct D<T>\n    T is B\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> string => $abort(\"x\")\n    Self is C3\n    public func c(self: ref/Self) -> i32 => $abort(\"x\")\npublic func main() => ()\n", "AssociatedTypeInferenceFailed_Kd: Self is C2 when T is Flag")]
+    [InlineData("G3554", "read", UnjudgedHead + UnjudgedFlag + "struct D<T>\n    T is B\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\ncontract K\n    associate V\n    func k(self: ref/Self) -> Self.V\nstruct E\n    Self is K\n    public func k(self: ref/Self) -> D<B>.(C).X => $abort(\"x\")\nstruct E2\n    Self is K\n    associate K.V is i32\n    public func k(self: ref/Self) -> E.(K).V => $abort(\"x\")\npublic func main() => ()\n", "Unsupported_Kd: Self is C")]
+    [InlineData("G3554", "cycle", UnjudgedHead + "contract G\n    associate Y\ncontract G2: G\n    func g(self: ref/Self) -> Self.Y\ncontract K\n    associate V\n    func k(self: ref/Self) -> Self.V\ncontract K2\n    associate V\n    func k(self: ref/Self) -> Self.V\nstruct D<T>\n    T is B\n    Self is C\n    Self is C2 when T is K\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct D2<T>\n    T is B2\n    Self is G\n    Self is G2 when T is K2\n        public func g(self: ref/Self) -> i32 => $abort(\"x\")\nstruct B\n    Self is K\n    public func k(self: ref/Self) -> D2<B2>.(G).Y => $abort(\"x\")\nstruct B2\n    Self is K2\n    public func k(self: ref/Self) -> D<B>.(C).X => $abort(\"x\")\npublic func main() => ()\n", "Unsupported_Kd: Self is C | Unsupported_Kd: Self is G | ...")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [{unit}]", program, records);
 

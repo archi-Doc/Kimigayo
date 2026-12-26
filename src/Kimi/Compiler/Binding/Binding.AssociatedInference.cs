@@ -544,6 +544,26 @@ public sealed partial class Binding
                 this.ReadsBack(run.ValueReads, failing, run.Hold, failing, binding.ProblemReads ??= new());
                 binding.ProblemSource = binding.ProblemReads[0].Source;
             }
+
+            if (binding.Problem != InferenceProblem.None && this.inferenceValues[(binding, this.inferenceEmptyHold)].State == HeldState.Missing)
+            {
+                var hole = this.inferenceBindingIndex[binding];
+                for (var next = this.NextRead(run.ValueReads, hole, -1); next >= 0; next = this.NextRead(run.ValueReads, hole, next))
+                {
+                    var start = this.SourcesRead(this.inferenceReads[next].Value);
+                    for (var s = start; s < this.bindingSources.Count; s++)
+                    {
+                        // A value held in the frozen run is the definition's own, no evidence whatever it is (SPEC 8.5.5 Frozen premises).
+                        if (this.AssociatedBindingOf(this.bindingSources[s].Path.RootPath, this.bindingSources[s].Key) is { } value &&
+                            !(this.inferenceBindingIndex.TryGetValue(value, out var index) && this.HoldContains(run.Hold, index)))
+                        {
+                            binding.MissingReads.Add(value);
+                        }
+                    }
+
+                    this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
+                }
+            }
         }
     }
 
@@ -615,24 +635,8 @@ public sealed partial class Binding
     // open request's where it has one; null where no conformance gives one.
     private AssociatedBinding? BindingRead(BoundType projection)
     {
-        if (this.ConformancesOf(projection.Components[0].Symbol!) is not { } conformances)
-        {
-            return null;
-        }
-
         AssociatedBinding? named = null;
-        var start = this.bindingSources.Count;
-        foreach (var conformance in conformances)
-        {
-            foreach (var path in this.impls.PathsOf(conformance))
-            {
-                if (this.OwnIdentityOf(path, projection) is { } identity)
-                {
-                    this.BindingSources(path, identity);
-                }
-            }
-        }
-
+        var start = this.SourcesRead(projection);
         for (var s = start; s < this.bindingSources.Count; s++)
         {
             if (this.AssociatedBindingOf(this.bindingSources[s].Path.RootPath, this.bindingSources[s].Key) is { } binding && (named is null || this.inferenceBindingIndex.ContainsKey(binding)))
@@ -643,6 +647,25 @@ public sealed partial class Binding
 
         this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
         return named;
+    }
+
+    // Adds the binding of each path that a projection on a nominal Type names (BindingSources) and returns where they start: the caller
+    // removes them.
+    private int SourcesRead(BoundType projection)
+    {
+        var start = this.bindingSources.Count;
+        foreach (var conformance in this.ConformancesOf(projection.Components[0].Symbol!) ?? [])
+        {
+            foreach (var path in this.impls.PathsOf(conformance))
+            {
+                if (this.OwnIdentityOf(path, projection) is { } identity)
+                {
+                    this.BindingSources(path, identity);
+                }
+            }
+        }
+
+        return start;
     }
 
     private void InvalidateAssociatedEvidence()
@@ -882,7 +905,8 @@ public sealed partial class Binding
 
         // Past OQ2's items (SPEC 8.3.3 Limits): ProblemDetail is the node holding the record the binding rests on: the conformance use
         // holding the component's one record (DecideAtLimit), or a reached limit's record an extraction position's actual part rests on
-        // (ExtractAssociatedEvidence; O-639 (e) A4-2).
+        // (ExtractAssociatedEvidence; O-639 (e) A4-2); or, of the implementation's limit, the use whose binding has evidence that the inference
+        // could not judge (AssociatedBinding.Undecided, SettleUndecided).
         Limit,
     }
 

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -61,6 +62,9 @@ public sealed partial class Binding
     private readonly List<InferenceRead> inferenceReads = new();
 
     private readonly HashSet<(AssociatedBinding Binding, int Hold)> problemStates = new();
+
+    // The values that one walk over MissingReads has met, in its order (UndecidedRead; problemStates tells one met before).
+    private readonly List<AssociatedBinding> missingWay = new();
 
     // The open request's held entries in hold-space order, after its bindings (HeldEntry.RequestIndex), and their states (HeldFact; O-639
     // (e) A1c): request-local, as the binding states.
@@ -934,12 +938,23 @@ public sealed partial class Binding
                         throw new InvalidOperationException("A position lies outside its binding's sources (InternalInvariant; R7-C4).");
                     }
 
+                    if (!this.SameConformanceType(source.Identity.Contract.Type!, identity.Contract.Type!, path.Scope, path.Use))
+                    {
+                        continue;
+                    }
+
                     // SPEC 8.5.5 Completion: evidence from another path is usable when the destination's premises prove the source's; the
-                    // proof is one of the source's reads, under the run's hold (design §3.1, B3).
-                    if (this.SameConformanceType(source.Identity.Contract.Type!, identity.Contract.Type!, path.Scope, path.Use) &&
-                        this.ProveConformanceConditions(source.Path, this.SelfType(path.Type), path.Scope, path.Use) == ConstraintProof.Proven)
+                    // proof is one of the source's reads, under the run's hold (design §3.1, B3). One that rests on what no phase has
+                    // reached is undecided, never unusable (PLAN G3554): the definition's run, read by the publication, keeps it.
+                    var unready = this.unreadyReads;
+                    var condition = this.ProveConformanceConditions(source.Path, this.SelfType(path.Type), path.Scope, path.Use);
+                    if (condition == ConstraintProof.Proven)
                     {
                         usable.Add((source, this.ContractType(source.Type, this.RunHead(run, path))));
+                    }
+                    else if (condition == ConstraintProof.Unknown && run.Owner < 0 && this.unreadyReads != unready)
+                    {
+                        binding.Undecided.Add(source);
                     }
                 }
             }
@@ -972,11 +987,132 @@ public sealed partial class Binding
             }
         }
 
+        // Beside a Type or a conflict an undecided source decides nothing: one that would give another Type gives it on its own path, whose
+        // disagreement with this one is recorded there (SPEC 8.5.5 Completion, 8.9.2).
+        binding.Destination = entry.Path;
+        if (answer.State != HeldState.Missing)
+        {
+            binding.Undecided.Clear();
+        }
+
         entry.Batch.ReturnRun(own);
         if (answer.State == HeldState.Conflict && !binding.InferenceConflict)
         {
             throw new InvalidOperationException("A conflict of Value(v | {}) has no two supplying positions (InternalInvariant; R7-C4).");
         }
+    }
+
+    // SPEC 8.5.5 Completion, 23.1.1 (PLAN G3554): whether `binding`, which has no Type, rests on evidence that no phase could judge, for the
+    // check of `path`: Refuted, none is left and the binding stands as inferred; Proven, it is the implementation's limit
+    // (InferenceProblem.Limit), at `path` where a condition of its own sources (Undecided) holds, now that the proofs answer, or is still
+    // undecided: it rests on a limit's record or reads itself; else at the value that its sources read; Unknown while an answer waits: on
+    // an obligation open around the check, a body, or a source state being published. Asked of no site, as Unavailable.
+    private ConstraintProof SettleUndecided(BoundConformancePath path, AssociatedBinding binding)
+    {
+        if (binding is { Undecided.Count: 0, MissingReads.Count: 0 } || binding.Problem == InferenceProblem.Limit)
+        {
+            return ConstraintProof.Refuted;
+        }
+
+        if (!this.contractHeadersReady)
+        {
+            return ConstraintProof.Unknown;
+        }
+
+        foreach (var source in binding.Undecided)
+        {
+            var condition = Ask(source.Path, path);
+            if (condition != ConstraintProof.Refuted)
+            {
+                return condition == ConstraintProof.Proven ? Limit(binding, path.Use) : condition;
+            }
+        }
+
+        binding.Undecided.Clear();
+        while (this.UndecidedRead(binding) is { } value)
+        {
+            if (value.Problem != InferenceProblem.Limit && Ask(null, value.Destination!) == ConstraintProof.Unknown)
+            {
+                return ConstraintProof.Unknown;
+            }
+
+            if (value.Undecided.Count != 0 && value.Problem != InferenceProblem.Limit && !value.Destination!.Invalid)
+            {
+                // It reads this binding: the limit is its own, recorded now for every check that rests on it.
+                Limit(value, value.Destination.Use);
+                Ask(null, value.Destination);
+            }
+
+            if (value.Problem == InferenceProblem.Limit)
+            {
+                return Limit(binding, value.ProblemDetail!);
+            }
+
+            if (value.Undecided.Count != 0)
+            {
+                break; // Its conformance failed before its identities were read, on that failure's own record.
+            }
+        }
+
+        binding.MissingReads.Clear();
+        return ConstraintProof.Refuted;
+
+        static ConstraintProof Limit(AssociatedBinding binding, Koto use)
+        {
+            (binding.Problem, binding.ProblemDetail) = (InferenceProblem.Limit, use);
+            return ConstraintProof.Proven;
+        }
+
+        // Asks the conditions of `source` at the destination `asked`, or, with none, the check of `asked`: Unknown while the answer waits,
+        // Proven where a condition holds or is undecided for good, else Refuted.
+        ConstraintProof Ask(BoundConformancePath? source, BoundConformancePath asked)
+        {
+            var own = this.openObligations[new(null, null, path)];
+            var (reads, unknown, clause, cause) = (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause);
+            this.failedCause = null;
+            this.BeginProof(QuerySite.Nested);
+            var mark = this.BeginAnswer();
+            var proof = source is null ? this.VerifyConformance(asked) : this.ProveConformanceConditions(source, this.SelfType(asked.Type), asked.Scope, QuerySite.Nested);
+            var waits = proof == ConstraintProof.Unknown && (this.dependence < own || this.sourceReader is not null);
+            var undecided = source is not null && proof != ConstraintProof.Refuted &&
+                (proof == ConstraintProof.Proven || (proof == ConstraintProof.Unknown && this.dependence != int.MaxValue) || this.ScopeReads.Limit is not null ||
+                ((this.ScopeReads.Error ?? this.failedCause) is { } failed && this.RestHolding(failed.Use, static (binding, node) => binding.Unjudged(node), path.Use) is not null));
+            this.EndAnswer(mark, proof);
+            this.EndProof(ConstraintProof.Refuted);
+            (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause) = (reads, unknown, clause, cause);
+            return waits ? ConstraintProof.Unknown : undecided ? ConstraintProof.Proven : ConstraintProof.Refuted;
+        }
+    }
+
+    // Whether a node's record is no refusal of the program: the implementation's limit, an unproven conformance or a reached limit.
+    private bool Unjudged(Koto node)
+        => this.RecordedFailure(node) is BindingRequirement.Unsupported or BindingRequirement.UnprovenConstraint || this.HoldsLimit(node);
+
+    // The first value that `binding` rests on by way of the values with no Type that sources read (MissingReads), whose own evidence is
+    // undecided or a limit already; null where every way ends at values decided to have no Type.
+    private AssociatedBinding? UndecidedRead(AssociatedBinding binding)
+    {
+        var (way, met) = (this.missingWay, this.problemStates);
+        way.Clear();
+        met.Clear();
+        way.Add(binding);
+        for (var i = 0; i < way.Count; i++)
+        {
+            foreach (var value in way[i].MissingReads)
+            {
+                if (value.Undecided.Count != 0 || value.Problem == InferenceProblem.Limit)
+                {
+                    return value;
+                }
+
+                if (met.Add((value, 0)))
+                {
+                    way.Add(value);
+                }
+            }
+        }
+
+        return null;
     }
 
     // SPEC 8.3.3 Limits ("the Proven and Error results it gave stand"; design §3.4; the owner's O-484 (2 x)): past OQ2's items the

@@ -286,6 +286,7 @@ public sealed partial class Binding
                 return this.WithClassPremises(concrete, type, intrinsic, scope);
             }
 
+            this.unreadyReads++;
             return ConstraintProof.Unknown;
         }
 
