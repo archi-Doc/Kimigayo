@@ -452,7 +452,8 @@ public sealed partial class Binding
             }
         }
 
-        context.SetTarget(this.TargetAt(node, ResultExpectation(node, expected)));
+        context.Position = ResultExpectation(node, expected);
+        context.SetTarget(this.TargetAt(node, context.Position));
         if (context.Target is { } type)
         {
             this.BindWaitedSources(node, context, type);
@@ -509,7 +510,7 @@ public sealed partial class Binding
         // rv5b-c1l, c1n); and judges its tree and itself again over them, as above, so that a conflict among them stays the innermost
         // join's
         // own record.
-        if (this.TakeOwnTypes(own))
+        if (this.TakeOwnTypes(own, context.Position))
         {
             this.JudgeNested(node, context);
             common = this.JudgeOwn(node, context, out rooted);
@@ -543,13 +544,14 @@ public sealed partial class Binding
 
     // SPEC 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M221): at a join that decides as a root, each waiting part its formation gathered from
     // `start` takes its own Type (OwnType: a nested call resolved alone, no expected result, its own literals defaulting; an anonymous
-    // function bound with no expected Type; its join no longer collects, so it is at no classified position). A nested join reached
+    // function bound with no expected Type; its join no longer collects, so it is at no classified position). `result`: the `objref/U` at
+    // which the join is one value of its sources' common Type (TargetAt), null for any other root. A nested join reached
     // meanwhile closes its own range above. Returns whether one was gathered.
-    private bool TakeOwnTypes(int start)
+    private bool TakeOwnTypes(int start, BoundType? result)
     {
         for (var i = start; i < this.ownTypeParts.Count; i++)
         {
-            _ = this.OwnType(this.ownTypeParts[i], this.ConstraintScope(this.ownTypeParts[i]));
+            _ = this.OwnType(this.ownTypeParts[i], this.ConstraintScope(this.ownTypeParts[i]), result);
         }
 
         return this.ownTypeParts.Count > start;
@@ -676,7 +678,7 @@ public sealed partial class Binding
             {
                 this.BindWaiting(source, type);
             }
-            else if (this.PlaceWaited(source, typed!, type, PlaceAt(node), out var own) is { } formed)
+            else if (this.PlaceWaited(source, this.TakenBare(source, context.Position, typed!) ? null : typed, type, PlaceAt(node), out var own) is { } formed)
             {
                 type = formed;
                 context.Sources[i] = own; // A Type of its own, fitted as a typed source's is.
@@ -695,15 +697,15 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 steps 2-3, 4.3.1 Places, 6.5.2, 15.3.6 (PLAN G2947): a waited part of `whole`, whose places form its Type, bound at its
-    // place: `typed`, the Type that the place has from its typed parts, is what the part's form is checked against, whatever another waited one gave
+    // place: `typed`, the Type that the place has from its typed parts (null: the part is taken bare, TakenBare), is what the part's form is checked against, whatever another waited one gave
     // the place's Type so far (`place`; "independently of source order"), and the Origins of the part's Type, `own`, are regions of the part's
     // own (FormOfPlace), bounded by what it is made of, as a typed part's are its own. Returns the place's Type formed over it too, as step 2 forms it
     // over typed parts (SelectCommonType); null for a part that fails, or whose Type forms none with the place's, which its fit reports. Only a part
     // that waits is asked (WaitsUnbound).
-    private BoundType? PlaceWaited(Koto part, BoundType typed, BoundType place, PlaceSite whole, out BoundType? own)
+    private BoundType? PlaceWaited(Koto part, BoundType? typed, BoundType place, PlaceSite whole, out BoundType? own)
     {
         var (core, asks) = (PartCore(part), this.placeAsks);
-        own = this.BindWaiting(part, this.FormOfPlace(typed, core, whole));
+        own = this.BindWaiting(part, typed is null ? null : this.FormOfPlace(typed, core, whole));
         if (own is null)
         {
             return null;

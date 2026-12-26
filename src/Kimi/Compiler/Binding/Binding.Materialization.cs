@@ -11,7 +11,8 @@ namespace Kimi.Compiler;
 //   (ExpectedTypeOf).
 // - Inputs: the part, the position's Type and the part's scope (a join's survey); the sources of a join its call classifies (ResultContext).
 // - Outputs: Materialization, U, or null where the part is no such temporary; TemporaryBorrow, the Type of its one shared borrow;
-//   HoldsOwnerValue, whether a part is or holds an owner value (SPEC 3.4.1), which ThroughSources and TargetAt read; TargetAt, the
+//   HoldsOwnerValue, whether a part is or holds an owner value (SPEC 3.4.1), which ThroughSources, TargetAt and TakenBare read;
+//   BorrowsOneValue, whether an owner value at a Type is such a temporary, also of a candidate's class (CheckedClass); TargetAt, the
 //   Type a join at a `ref/U` or `objref/U` is decided at (BeginResult, DecideWaiting).
 // - Invariants: a value is an owner value of a literal form: a Tuple literal with elements, an array literal or fill, a mixed range or
 //   a Dictionary literal (IsAggregateArgument), an untyped literal, a literal-only expression (12.3) or an operation whose operands all
@@ -63,21 +64,22 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 step 3, 3.4.1: whether a part at `position` is or, for a join, holds among its sources other than Never at any depth an
-    // owner value (neither a Place nor a borrow value, OwnerResult; of a part that waits, what its own check at the position gives:
-    // CheckedAt): such a join is one value; one of Places and borrow values only is none.
+    // owner value (neither a Place nor a borrow value, OwnerResult; of a part that waits, what its own check at the position returns:
+    // CheckedAt; an omitted operand and a structural end, which have no node, are Unit: 14.9.1): such a join is one value; one of Places
+    // and borrow values only is none.
     private bool HoldsOwnerValue(Koto part, BoundType position)
     {
         if (!DeliversResult(part) || !this.resultContexts.TryGetValue(part, out var context))
         {
             return HirTables.TypeOf(part) is { } type ? !this.IsBarePlace(part) && OwnerResult(type)
                 : this.KindOf(part) is var kind and (PartKind.Call or PartKind.Case) &&
-                    this.CheckedAt(part, kind, position, this.ConstraintScope(part)) is { Failure: null, Class: ArgumentAdaptation.CrossSemanticsBorrow };
+                    this.CheckedAt(part, kind, position, this.ConstraintScope(part)).OwnsResult == true;
         }
 
         var holds = false;
         for (var i = 0; !holds && i < context.Sources.Count; i++)
         {
-            holds = DeliveredSource(context, i) is { } source && this.HoldsOwnerValue(PartCore(source), position);
+            holds = DeliveredSource(context, i) is { } source ? this.HoldsOwnerValue(PartCore(source), position) : context.SourceNodes[i] is null && context.Sources[i] is not null;
         }
 
         return holds;
@@ -94,6 +96,12 @@ public sealed partial class Binding
     private BoundType? TargetAt(Koto join, BoundType? position)
         => position is not null && this.BorrowsOneValue(position) && DeliversResult(join) && this.HoldsOwnerValue(join, position) &&
             (this.TemporaryAt(position) is not { } referent || !this.HoldsErasedSource(join, referent)) ? this.TemporaryAt(position) : position;
+
+    // SPEC 14.9.2 step 3, 3.5: whether a source that waited is taken by bare acquisition beside a borrow value of Type `typed`: an owner value
+    // of a join that `position`, an `objref/U`, borrows as one value, whose sources have a common Type of their own (step 2), so none here.
+    // A join at no declared Type is not asked (PLAN G3581).
+    private bool TakenBare(Koto source, BoundType? position, BoundType typed)
+        => position is not null && this.BorrowsOneValue(typed) && this.HoldsOwnerValue(PartCore(source), typed);
 
     // SPEC 14.9.2 step 3, 7.7.4: whether a part of a join, one its call classifies or a declared one (TargetAt), is to be erased at U
     // (`referent`), a common Function Type: a Function Item or concrete Closure, typed or still waiting for its call, or, for a join, whether

@@ -359,8 +359,7 @@ public sealed partial class Binding
     // `ref/U`, 10.8.1) its target (CaseAt, QualifiedEnumAt), its arguments (CaseTakes), its result formed from the fixed slots
     // (FixConstructionSlots, FormConstruction) and fitted structurally, and each payload fitted at its payload Type (PayloadTypeAt,
     // FitArgumentPart: a payload awaiting its own call recurses through the memo). Origin relations, the payloads' own errors and the
-    // Constraints are judged by the selected candidate's completion (SPEC 10.1, 15.6.1). A Case construction is an owner value: its class
-    // is a borrowed temporary at `ref/U`, else Expected-Type fitting.
+    // Constraints are judged by the selected candidate's completion (SPEC 10.1, 15.6.1). A Case construction is an owner value.
     private CheckedVerdict FitConstructionAt(Koto node, BoundType expected, BindingScope scope)
     {
         var result = this.ExpectedTypeOf(expected);
@@ -383,7 +382,7 @@ public sealed partial class Binding
             }
 
             var (selection, below) = this.UnprovenWaiting() is { } unproven ? (CallSelection.Unproven, unproven.Unproven) : default;
-            return new(null, this.CheckedClass(expected, ownerResult: true), reference is MemberAccessKoto ? found.Owner : null, selection, below);
+            return new(null, OwnsResult: true, reference is MemberAccessKoto ? found.Owner : null, selection, below);
         }
         finally
         {

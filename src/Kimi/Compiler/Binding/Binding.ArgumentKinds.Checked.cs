@@ -14,9 +14,9 @@ namespace Kimi.Compiler;
 //   part's scope. Its verdict at E is its own resolution's, as a query that publishes nothing: a call's selection (SelectCallAt,
 //   Binding.CallSelection) and a Case construction's fit (FitConstructionAt, Binding.Enums).
 // - Outputs: Inapplicable where the part's resolution at E has no applicable candidate or is ambiguous (Rd1), with the failed check
-//   as the trial's fact (LeaveChecked, CheckedPartFailure) and its components (argumentMisfit); otherwise Waiting with the class its
-//   resolution gives (CheckedClass), a Pending premise, a nested declaration or signature failure and a correlation failure included
-//   (O-335 (a): a refusal read in a losing candidate's trial never decides the call; the selected candidate's completion binds the
+//   as the trial's fact (LeaveChecked, CheckedPartFailure) and its components (argumentMisfit); otherwise Waiting with the class that
+//   its result has there (OwnsResult, CheckedClass), a Pending premise, a nested declaration or signature failure and a correlation failure
+//   included (O-335 (a): a refusal read in a losing candidate's trial never decides the call; the selected candidate's completion binds the
 //   part at E and reports them), the part kept (waitingParts) with its selection there (Unproven: an obligation, SPEC 10.1).
 // - Readers (ArgFlow ruling 146, one judge): a candidate trial reads Inapplicable and the failed check (SPEC 10.5.1, R1.7); a value
 //   call's run on BU-240's split, whose Item is the selected candidate, reads the same failure and the kept parts' Unproven as the
@@ -45,14 +45,14 @@ public sealed partial class Binding
     private bool resolutionLimited;
 
     // SPEC 10.4 step 1, 10.2.2 (design-af3 R1.2, ArgFlow ruling 63): the class of a part checked at `expected` by whether its resolution
-    // there returns an owner value: at `ref/U` an owner value is the one temporary of U, borrowed (Cross-Semantics adaptation), and a
-    // returned `ref/T` is passed as itself (Expected-Type fitting, 10.2.2 item 2); by value an owner value fits directly (Expected-Type
+    // there returns an owner value (null: it decided nothing, Expected-Type fitting): at `ref/U` and `objref/U` an owner value is the one
+    // temporary of the position, borrowed (BorrowsOneValue: Cross-Semantics adaptation), and a returned `ref/T` is passed as itself (Expected-Type fitting, 10.2.2 item 2); by value an owner value fits directly (Expected-Type
     // fitting) and a borrow value is value-read (Cross-Semantics adaptation), but at a bare atom, an unbound `T`, which takes a returned
     // value or a returned borrow whole (Expected-Type fitting, 10.2.2 item 2; Binding.OpenSlots). The one class source of a checked
     // part at a closed and at an open position.
-    private ArgumentAdaptation CheckedClass(BoundType expected, bool ownerResult)
-        => ownerResult ? ExpectedTypeClass(ReferenceEquals(this.ExpectedTypeOf(expected), expected) ? null : expected)
-            : expected.Kind == BoundTypeKind.Semantics || IsOpenAtom(expected) ? ArgumentAdaptation.ExpectedTypeFitting : ArgumentAdaptation.CrossSemanticsBorrow;
+    private ArgumentAdaptation CheckedClass(BoundType expected, bool? ownerResult)
+        => ownerResult is { } owner && (owner ? this.BorrowsOneValue(expected) : expected.Kind != BoundTypeKind.Semantics && !IsOpenAtom(expected))
+            ? ArgumentAdaptation.CrossSemanticsBorrow : ArgumentAdaptation.ExpectedTypeFitting;
 
     // FitArgument's row for a part that awaits its call as a Call or Case: Inapplicable with the failed check as the trial's fact, else
     // Waiting with its class at the position.
@@ -67,7 +67,7 @@ public sealed partial class Binding
             return CandidateApplicability.Inapplicable;
         }
 
-        operation = new(part, null, type, ArgumentOperationKind.Value, verdict.Class);
+        operation = new(part, null, type, ArgumentOperationKind.Value, this.CheckedClass(type, verdict.OwnsResult));
         this.waitingParts.Add(new(part, type, default, verdict.Selection, verdict.Misfit));
         return CandidateApplicability.Waiting;
     }
@@ -89,7 +89,7 @@ public sealed partial class Binding
         if (++this.resolutionWork > ResolutionWorkLimit)
         {
             this.resolutionLimited = true;
-            return new(null, ArgumentAdaptation.ExpectedTypeFitting); // SPEC 10.6: decides nothing; the outermost call is refused.
+            return new(null, null); // SPEC 10.6: decides nothing; the outermost call is refused.
         }
 
         if (this.MeasureCallInference)
@@ -113,7 +113,7 @@ public sealed partial class Binding
 
         if (this.RefusesResolution(node, began))
         {
-            return new(null, ArgumentAdaptation.ExpectedTypeFitting); // The part's own Resource record, on which its consumer rests.
+            return new(null, null); // The part's own Resource record, on which its consumer rests.
         }
 
         if (!this.ReadSplitSince(stamp, mark))
@@ -130,7 +130,7 @@ public sealed partial class Binding
     private CheckedVerdict FitOperationAt(Koto operation, BoundType expected, BindingScope scope)
     {
         var type = this.ExpectedTypeOf(expected);
-        var verdict = new CheckedVerdict(null, this.CheckedClass(expected, ownerResult: true));
+        var verdict = new CheckedVerdict(null, OwnsResult: true);
         if (IsOpenAtom(type))
         {
             return verdict;
@@ -194,14 +194,16 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1: the outcome of a part's check against an expected Type: Failure, the part's own resolution there has no applicable
-    // candidate or is ambiguous (NoneApplicable, Ambiguous), or null with the class its resolution gives (SPEC 10.4 step 1); for a
+    // candidate or is ambiguous (NoneApplicable, Ambiguous), or null with whether its result there is an owner value (OwnsResult, SPEC
+    // 3.4.1; null where it decided nothing), from which a candidate's fit takes its class (CheckedClass) and a join whether it is one
+    // value (HoldsOwnerValue); for a
     // qualified Case construction, the enum Type its qualifier fixes there (Owner), which its publisher must reach too
     // (BindEnumConstruction). Selection is the resolution's own classification before Rd6' compares unproven candidates (SelectCallAt):
     // Unproven where the selected candidate's obligation is unproven (SPEC 10.1), a construction's where a part below it is; Misfit the
     // components from the part down to its failure or to that unproven part (ComponentPath: AtShape where the Case does not resolve or
     // take its arguments at the Type; a payload's within its slot of the enum; none where the failure is the part's own).
     private readonly record struct CheckedVerdict(
-        CallSelection? Failure, ArgumentAdaptation Class, BoundType? Owner = null, CallSelection Selection = CallSelection.Selected, ComponentPath Misfit = default);
+        CallSelection? Failure, bool? OwnsResult, BoundType? Owner = null, CallSelection Selection = CallSelection.Selected, ComponentPath Misfit = default);
 
     // SPEC 10.5.1 (design-af3 R1.5): the part checked against its expected Type that made a candidate inapplicable, that Type and its own
     // resolution's outcome there (NoneApplicable or Ambiguous), diagnostic payload only (the record's Checked fact, CheckedFact).

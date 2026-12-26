@@ -255,7 +255,9 @@ public sealed partial class Binding
         return node is not NullLiteralKoto || type is { IsPointer: true };
     }
 
-    private BoundType? BindNode(Koto node, BindingScope scope, BoundType? expected = null)
+    // `result`: at a position that takes a bare value (no `expected`), the Type that still excludes a call's candidates by their results
+    // (SPEC 10.3; OwnType): a source of one value at `objref/U`.
+    private BoundType? BindNode(Koto node, BindingScope scope, BoundType? expected = null, BoundType? result = null)
     {
         if (this.WaitsForPosition(node, expected) || this.AwaitsCallAtResult(node, scope, expected) || RestsAtOpenPosition(node, expected))
         {
@@ -263,7 +265,7 @@ public sealed partial class Binding
         }
 
         var parent = this.BeginSite(node);
-        var adapted = this.BindAndAdaptNode(node, scope, expected);
+        var adapted = this.BindAndAdaptNode(node, scope, expected, result);
 
         // The node publisher: a node's Type, and every declaration Type inferred from it, holds no rested projection (TyCtxt.Unrested;
         // the owner's O-690 (a)). In a body every node whose Type holds one has already rested on its record (BindAndAdaptNode).
@@ -285,7 +287,7 @@ public sealed partial class Binding
         return type;
     }
 
-    private BoundType? BindAndAdaptNode(Koto node, BindingScope scope, BoundType? expected)
+    private BoundType? BindAndAdaptNode(Koto node, BindingScope scope, BoundType? expected, BoundType? result)
     {
         // DECISIONS BU-240 (temporary with BoundTypeKind.Open): an anonymous function reads the marks of its expected signature (BindClosure)
         // and is then adapted at the unmarked one, the erasure's signature having been judged case by case.
@@ -323,7 +325,7 @@ public sealed partial class Binding
         }
         else
         {
-            actual = this.BindNodeCore(node, scope, expected);
+            actual = this.BindNodeCore(node, scope, expected ?? result);
         }
 
         expected = formed;
