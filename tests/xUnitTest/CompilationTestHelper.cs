@@ -128,8 +128,8 @@ internal static class CompilationTestHelper
     internal static ConstraintProof Transferable(string declarations, string type, string premises = "")
     {
         var generic = premises.Contains('U', StringComparison.Ordinal) ? "<U>" : string.Empty;
-        var c = ParseSuccess($"{declarations}func needTransferable<T>(x: T)\n    T is Transferable\n    ()\n" +
-            $"func ask{generic}(x: {type})\n    {(premises.Length == 0 ? string.Empty : premises + "\n    ")}needTransferable{(type == "Never" ? "<Never>" : string.Empty)}(x@move)\n");
+        var c = ParseSuccess(ContractChain.Expand($"{declarations}func needTransferable<T>(x: T)\n    T is Transferable\n    ()\n" +
+            $"func ask{generic}(x: {type})\n    {(premises.Length == 0 ? string.Empty : premises + "\n    ")}needTransferable{(type == "Never" ? "<Never>" : string.Empty)}(x@move)\n"));
         var complete = c.Bind().IsComplete;
         var records = BindingErrors(c);
         Assert.Equal(complete, records.Length == 0);

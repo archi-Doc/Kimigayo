@@ -180,8 +180,11 @@ public sealed partial class MirBorrowsTest
     [InlineData("read(f.give(y@ref))\n    put(f.give(z@ref), x@uniq)", "z = 5", "ComparisonLoanConflict_Kd z = 5")]
     public void AProjectionTakesWhatStandsAtTheOriginsThatItNames(string value, string write, string records)
         => Assert.Equal(records, Records($$"""
+            contract E
+                associate Item
+                func item(self: ref/Self) -> Self.Item
             contract R
-                associate Item is R
+                associate Item is E
                 func item(self: ref/Self) -> Self.Item
             contract G
                 associate Pl(a, b) is R

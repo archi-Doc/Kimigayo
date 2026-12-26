@@ -532,10 +532,10 @@ public class CallableEffectBoundTest
     [Fact]
     public void AContractWideClauseAtDepthProvesTheConstraintWithoutItsBound()
     {
-        const string Program = Apply + "contract Holder\n    associate Next is Holder\n    associate F\n    Self.(Holder).F is Callable<() -> i32>\n" +
+        const string Program = Apply + "contract Holder[9]\n    associate Next is Holder\n    associate F\n    Self.(Holder).F is Callable<() -> i32>\n" +
             "    func deep(self: ref/Self) -> ref/Self.(Holder).Next.(Holder).F\n" +
             "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return apply(g)\npublic func main() => ()\n";
-        CompilationTestHelper.AssertRecordsAtLines("kdpc2", Program, "UnsatisfiedEffectBound_Kd: return apply(g)");
+        CompilationTestHelper.AssertRecordsAtLines("kdpc2", ContractChain.Expand(Program), "UnsatisfiedEffectBound_Kd: return apply(g)");
     }
 
     // A generic function that takes a first result through a Callable value, then makes a second call.
