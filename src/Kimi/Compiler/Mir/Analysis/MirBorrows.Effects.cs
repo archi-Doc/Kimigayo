@@ -1,7 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Numerics;
-using System.Runtime.InteropServices;
 
 namespace Kimi.Compiler.Mir;
 
@@ -9,7 +8,7 @@ namespace Kimi.Compiler.Mir;
 // on static storage, by A4's key row and classes (MirEffects.Keys), against the live Loans on the view's mutable static roots.
 // Input: the location's one gather, its effect access listed by MirBorrows.Accesses (a Call's set the last operand's, every operand's
 // value with no holder left out; a Drop's its value's), the reservations the location activates, the view's effect roots, the passed fact
-// (MirBorrows.Passes) and A4's Field, initialization and slot numbers (MirBorrows.Loans, MirEffects.Initialization, Slot).
+// (MirBorrows.Passes) and A4's Field and slot numbers (MirBorrows.Loans, MirEffects.Initialization).
 // Output, per view of the run (each record with the views whose keys give it, R4-M11), through MirBorrows.Reports:
 // - R1: for each effect root with a candidate, a write key or Unknown as an EffectWrite, else a read key as an EffectRead of the whole
 //   root (shallow, SPEC 15.6.2); its first conflict at the location its body owns (D11), coded by Code (row 1: a reservation the call does
@@ -20,13 +19,9 @@ namespace Kimi.Compiler.Mir;
 //   Drop, no Loan issued and no witness (the destruction's hold, SPEC 16.4), its template's inside an inline default copy (D11); Deep
 //   without them, its limit record;
 // - the initialization proof (SPEC 15.6.4, af6410d81: a slot a site may first-access is proved initialized there exactly when every path to
-//   the site passes a Borrow of it; 22.4.4: per slot): P, the statics with one slot that MirBorrows.Passes finds passed, are proved, and
-//   every decision on a root reads the row with P's initializations left out (MirEffects.Keys' excluded), from Spread's row where no
-//   initializer of P may make what the decision reads (Row). Q, the statics with several slots that a live candidate is on and whose
-//   initialization the site may run, is the temporary reading of R4-M92 (Z7) until P42's per-access key (R4-M103) makes every static one
-//   slot per key, which removes Q, Holds and Q's Unsupported_Kd together: R4-M92's chain skips a kind Q's initializer may make (Rests), and
-//   a conflict only such kinds make is the located Unsupported_Kd. For a static with one slot, liveness proves nothing. An initializer
-//   with a validator finding is A4's Derived (R5-M183): its keys never decide, and its summary is not read.
+//   the site passes a Borrow of it; 22.4.4: per slot): P, the slots that MirBorrows.Passes finds passed, are proved, and every decision on
+//   a root reads the row with P's initializations left out (MirEffects.Keys' excluded), from Spread's row where no initializer of P may
+//   make what the decision reads (Row). An initializer with a validator finding is A4's Derived (R5-M183), which decides nothing.
 // Invariants: a Derived class reports nothing by itself (R4-M10); the case view Keys selects is the run's again when the rule returns; a
 // row is read from A5's copy, never from A4's scratch after another query.
 // Must not decide whether an access meets a Loan (MirBorrows.Checks), record other than through Report and Limit, rank outcomes, or read keys
@@ -34,8 +29,7 @@ namespace Kimi.Compiler.Mir;
 // each staticEnsure's static has one (G191).
 internal sealed partial class MirBorrows
 {
-    private readonly List<int> proved = []; // P: the statics with one slot every path to the location passes a Borrow of (Proof),
-    private readonly List<int> undecided = []; // Q: the statics with several slots a candidate is on whose initialization the row may run.
+    private readonly List<int> proved = []; // P: A4's number of each slot every path to the location passes a Borrow of (Proof).
     private int[] activated = []; // By Loan: the effect rule's run whose location activates it (W6).
     private int effecting; // The effect rule's runs, the stamp of activated, never reset.
     private ulong[] effectRow = []; // The effect rule's copy of A4's key row of the view it records,
@@ -43,7 +37,7 @@ internal sealed partial class MirBorrows
     private byte provenClasses;
     private ulong[] proving = []; // and P's initialization bits, the excluded row of its query.
     private int provingWords;
-    private byte provenState; // In the view: 0 P and Q not formed, 1 formed (Proof), 2 the row without P queried (Row).
+    private byte provenState; // In the view: 0 P not formed, 1 formed (Proof), 2 the row without P queried (Row).
 
     // A bit of a key row: 2f a read and 2f + 1 a write of the Field A4 numbers f.
     private static bool Bit(ReadOnlySpan<ulong> row, int bit) => (row[bit >> 6] & (1UL << bit)) != 0;
@@ -113,7 +107,7 @@ internal sealed partial class MirBorrows
 
             if (destroyed >= 0)
             {
-                this.Destroying(at, taking, destroyed, row, classes);
+                this.Destroying(at, destroyed, row, classes);
             }
         }
 
@@ -130,22 +124,12 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        row = this.Row(at, taking, field, row, ref classes);
+        row = this.Row(at, field, row, ref classes);
         var decided = Decided(row, classes, field);
         this.Work += 2;
-        if (decided is not null && this.Conflict(root, [], EffectRow(decided), taking, -1, 0) != None)
+        if (decided is { } kind && this.Conflict(root, [], EffectRow(kind), taking, -1, 0) is var c && c != None)
         {
-            var fact = this.Unproved(field, row, classes);
-            var c = fact is { } unproved ? this.Conflict(root, [], EffectRow(unproved), taking, -1, 0) : None;
-            if (fact is not { } kind || c == None)
-            {
-                this.Limit(this.Subject(at), MirOutcome.Limit); // The conflict rests on Q (a key, P42).
-            }
-            else
-            {
-                this.Report(
-                    this.Code(this.candidates[c], EffectRow(kind), DiagnosticCode.ComparisonLoanConflict_Kd), c, taking, at, -1, this.Effect(kind, root));
-            }
+            this.Report(this.Code(this.candidates[c], EffectRow(kind), DiagnosticCode.ComparisonLoanConflict_Kd), c, taking, at, -1, this.Effect(kind, root));
         }
 
         var outcome = MirEffects.Outcome(classes, EffectRule.Confined).Join(decided == ProblemFactKind.EffectWrite ? MirOutcome.Decided : MirOutcome.None);
@@ -168,7 +152,7 @@ internal sealed partial class MirBorrows
     // R3 (SPEC 16.4 with 16.3.1, 16.3.3): the destruction of a mutable static's old value holds an exclusive Loan on it until it completes, so
     // its own effects on that static conflict, a read key, a write key or Unknown; with Deep alone it is not classified. Inside an
     // inline default copy it is its template's (D11: no Loan takes part). It reads the row with P's initializations left out (Row).
-    private void Destroying(MirLocation at, int taking, int destroyed, ReadOnlySpan<ulong> row, byte classes)
+    private void Destroying(MirLocation at, int destroyed, ReadOnlySpan<ulong> row, byte classes)
     {
         var field = this.fields[destroyed];
         this.Work += 2;
@@ -177,53 +161,25 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        row = this.Row(at, taking, field, row, ref classes);
-        if (Decided(row, classes, field) is null)
+        row = this.Row(at, field, row, ref classes);
+        if (Decided(row, classes, field) is not { } kind)
         {
             this.Limit(this.Subject(at), MirEffects.Outcome(classes, EffectRule.Confined)); // No key and no Unknown: A4's Deep, if any.
         }
-        else if (this.Covered(this.Source(at).Scope, -1, -1))
-        {
-            return; // Its template's.
-        }
-        else if (this.Unproved(field, row, classes) is { } kind)
+        else if (!this.Covered(this.Source(at).Scope, -1, -1))
         {
             this.Found(DiagnosticCode.ComparisonLoanConflict_Kd, None, None, at, -1, this.Effect(kind, this.Key(~destroyed)));
         }
-        else
-        {
-            this.Limit(this.Subject(at), MirOutcome.Limit); // The conflict rests on Q (a key, P42).
-        }
-    }
-
-    // What decides a conflict on the Field A4 numbers f in the row a decision reads (Row), Q's initializations set aside (R4-M92's R2-B1):
-    // its write key, else Unknown, else its read key, each skipped where Q's initializer may make it (Rests); null where none is left, so the
-    // conflict rests on Q. With Q empty it is the row's Decided.
-    private ProblemFactKind? Unproved(int field, ReadOnlySpan<ulong> row, byte classes)
-    {
-        var q = CollectionsMarshal.AsSpan(this.undecided);
-        if (Bit(row, (2 * field) + 1) && !this.Rests(q, field, 2, 0))
-        {
-            return ProblemFactKind.EffectWrite;
-        }
-
-        if ((classes & MirEffects.Unknown) != 0 && !this.Rests(q, field, 0, MirEffects.Unknown))
-        {
-            return ProblemFactKind.EffectUnknown;
-        }
-
-        return Bit(row, 2 * field) && !this.Rests(q, field, 1, 0) ? ProblemFactKind.EffectRead : null;
     }
 
     // The row a decision on the Field A4 numbers f reads at the location in the view (SPEC 15.6.4): the row with P's initializations left
-    // out, P and Q formed first (Proof). It is Spread's row where no initializer of P may make, in a view, f's read or write key, Unknown
-    // or Deep (Rests), since a kind no such summary has is reached from the site along a path that enters no initializer of P; else
-    // A4's excluded query, once per location and view and copied (A4's scratch is the next query's). Q's initializations stay in it until
-    // P42's key.
-    private ReadOnlySpan<ulong> Row(MirLocation at, int taking, int field, ReadOnlySpan<ulong> row, scoped ref byte classes)
+    // out, P formed first (Proof). It is Spread's row where no slot of P has in its own what the decision reads (Rests), since a kind
+    // no such row has is reached from the site along a path that enters no slot of P; else A4's excluded query, once per location and
+    // view and copied (A4's scratch is the next query's).
+    private ReadOnlySpan<ulong> Row(MirLocation at, int field, ReadOnlySpan<ulong> row, scoped ref byte classes)
     {
-        this.Proof(at, taking);
-        if (!this.Rests(CollectionsMarshal.AsSpan(this.proved), field, 3, MirEffects.Unknown | MirEffects.Deep))
+        this.Proof(at);
+        if (!this.Rests(field))
         {
             return row;
         }
@@ -240,34 +196,24 @@ internal sealed partial class MirBorrows
         return this.provenRow.AsSpan(0, row.Length);
     }
 
-    // Whether the initializer of a static among `statics` may make, in a view, a key of the Field A4 numbers f that `keys` names (1 its
-    // read, 2 its write) or a class among `classes`: its summary has it, an atom as Unknown. An initializer with a validator finding is
-    // skipped: it has no node, and what rests on it is A4's Derived (R5-M183), which decides nothing.
-    private bool Rests(ReadOnlySpan<int> statics, int field, int keys, byte classes)
+    // Whether the initialization of a slot of P may make what a decision on the Field A4 numbers f reads.
+    private bool Rests(int field)
     {
-        var mask = (ulong)keys << ((2 * field) & 63);
-        foreach (var d in statics)
+        foreach (var slot in this.proved)
         {
-            var initializer = this.program.StaticInit(this.body, d)!;
-            for (var view = 0L; !initializer.HasFinding && view < MirCases.Count(initializer); view++)
+            this.Work++;
+            if (Touches(effects.Initializer(slot, out var classes), classes, field))
             {
-                var summary = effects.Summary(initializer, view, out var made);
-                this.Work++;
-                if ((made & classes) != 0 || (summary[(2 * field) >> 6] & mask) != 0)
-                {
-                    return true;
-                }
+                return true;
             }
         }
 
         return false;
     }
 
-    // P and Q at the location in the view, formed once (provenState): P, the statics with one slot whose bit the passed fact leaves clear
-    // before the block's terminator, with their initialization bits (proving); Q, the statics with several slots whose initialization the
-    // view's row may run (their slot bit in Effects' copy) that a candidate of the effect set is on (Holds: Z7's reading, a temporary
-    // structure that P42's per-access key removes, R4-M103, since every static then has one slot per key and P decides it).
-    private void Proof(MirLocation at, int taking)
+    // P at the location in the view, formed once (provenState): the slots whose bit the passed fact leaves clear before the block's
+    // terminator, with their bits in an excluded row (proving).
+    private void Proof(MirLocation at)
     {
         if (this.provenState != 0)
         {
@@ -276,7 +222,6 @@ internal sealed partial class MirBorrows
 
         (this.provenState, this.provingWords) = (1, 0);
         this.proved.Clear();
-        this.undecided.Clear();
         var passed = this.Passed(at.Block);
         for (var bit = 0; bit < this.passCount; bit++)
         {
@@ -285,8 +230,7 @@ internal sealed partial class MirBorrows
                 continue;
             }
 
-            var d = this.passStatics[bit];
-            var id = effects.Initialization(this.body.Statics[d].Symbol);
+            var id = this.passSlots[bit];
             if ((id >> 6) + 1 > this.provingWords)
             {
                 MirDataflow.Grow(ref this.proving, (id >> 6) + 1);
@@ -295,33 +239,10 @@ internal sealed partial class MirBorrows
             }
 
             this.proving[id >> 6] |= 1UL << id;
-            this.proved.Add(d);
+            this.proved.Add(id);
         }
 
-        for (var d = 0; d < this.body.Statics.Length; d++)
-        {
-            if (this.body.Statics[d].Field == d && effects.Slot(this.body.Statics[d].Symbol) is >= 0 and var slot && Bit(this.effectRow, slot) &&
-                this.Holds(this.Key(~d), taking))
-            {
-                this.undecided.Add(d);
-            }
-        }
-
-        this.Work += this.passCount + this.body.Statics.Length;
-    }
-
-    // Whether the effect set holds a candidate on a root, in any mode: Q's reading (Proof) until P42's per-access key (R4-M103).
-    private bool Holds(int root, int taking)
-    {
-        for (var c = this.First(root); c != None; c = this.candidates[c].Next)
-        {
-            if (this.candidates[c].Takes(taking))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        this.Work += this.passCount;
     }
 
     // The static a Drop of a mutable static destroys, whole or in part, or -1.

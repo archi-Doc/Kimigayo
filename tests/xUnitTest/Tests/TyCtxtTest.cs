@@ -399,20 +399,22 @@ public sealed partial class TyCtxtTest
         Assert.Equal(["uniq/i32", "s/T", "s/i32"], [TyCtxt.Name(types.Reference(SemanticsKind.Uniq, BoundType.I32)), TyCtxt.Name(pair), TyCtxt.Name(application)]);
     }
 
-    // SPEC 8.11.2, 15.2.4 (DECISIONS R7-M642): the proof A4 asks for an immutable static is its Type's Transferable under its Container's
-    // premises: a premise of the Container proves an abstract part, which is unproven without it, and a static whose Type Binding failed has
-    // no answer (its declaration's record stands).
+    // SPEC 8.11.2, 15.2.4 (DECISIONS R7-M642): the proof A4 asks for an immutable static is its Type's Transferable under its reader's
+    // premises, here its Container's: a premise of the Container proves an abstract part, which is unproven without it, a static whose Type
+    // Binding failed has no answer (its declaration's record stands), and a proof that met a component summary's limit says so.
     [Theory]
     [InlineData("group G\n    public let item: i32 = 1\n", ConstraintProof.Proven)]
     [InlineData("group G\n    public let item: raw/i32 = null\n", ConstraintProof.Refuted)]
     [InlineData("struct Cache<T>\n    T is Owned\n    public group G\n        public let item: Option<T> = .None\n", ConstraintProof.Unknown)]
     [InlineData("struct Cache<T>\n    T is Owned and Transferable\n    public group G\n        public let item: Option<T> = .None\n", ConstraintProof.Proven)]
     [InlineData("group G\n    public let item: Missing = 1\n", ConstraintProof.Error)]
-    public void AStaticIsTransferableUnderItsContainersPremises(string source, ConstraintProof expected)
+    [InlineData(MirEffectsTest.Undecided, ConstraintProof.Error, true)]
+    public void AStaticIsTransferableUnderItsContainersPremises(string source, ConstraintProof expected, bool limit = false)
     {
         var c = MinimalEmissionTest.Analyze(source);
-        Assert.Equal(expected != ConstraintProof.Error, c.Binding.Result.IsComplete);
-        Assert.Equal(expected, c.Types.Transferable(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Single().SymbolOf()!));
+        Assert.Equal(limit || expected != ConstraintProof.Error, c.Binding.Result.IsComplete);
+        var item = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Last().SymbolOf()!;
+        Assert.Equal((expected, limit), (c.Types.Transferable(item, item.Type, out var limited), limited));
     }
 
     // SPEC 5.7 (design-final §15; DECISIONS BU-24, BU-41): a raw layer an instance stores has the step of its declared Field Type or Case
@@ -802,6 +804,45 @@ public sealed partial class TyCtxtTest
         Assert.Same(types.Tuple([BoundType.I32, BoundType.Boolean]), types.Erase(types.Tuple([BoundType.I32, BoundType.Boolean])));
         var host = nodes.OfType<InvocationKoto>().Select(static x => x.CallOf()).Single(static x => x?.Target.Name == "host")!;
         Assert.Null(types.Key(types.SubstOf(host)!));
+    }
+
+    // SPEC 3.3.1, 8.2.3, 8.10, 15.2.2 (the owner's O-1224, O-1226, O-1227): a settled Type, the runtime identity, keeps what is per call and no declared
+    // Origin. Two spellings are one Type; two are two that differ in an input's per-call Origin, in its place, inside an input or in a result, a
+    // meet's fixed operand aside; a projection is its Item. A settled Type settles to itself, as each of its closed parts does. A static of a holder of
+    // the Type has a slot per identity (22.4.4). Fail-before: all are one.
+    [Theory]
+    [InlineData("spelling", "(ref/i32) -> ()", "(ref/i32) -> ()", true)]
+    [InlineData("fixed", "(ref/i32) -> ()", "(ref/i32 during static) -> ()", false)]
+    [InlineData("declared", "(ref/i32 during k) -> ()", "(ref/i32 during static) -> ()", true)]
+    [InlineData("place", "(ref/i32, ref/i32 during static) -> ()", "(ref/i32 during static, ref/i32) -> ()", false)]
+    [InlineData("nested", "(i32, ((ref/i32) -> ())) -> ()", "(i32, ((ref/i32 during static) -> ())) -> ()", false)]
+    [InlineData("height", "(ref/i32, ((ref/i32) -> ())) -> ()", "(ref/i32, ((ref/i32) -> ())) -> ()", true)]
+    [InlineData("outer", "(ref/i32, ((ref/i32) -> ())) -> ()", "(ref/i32 during static, ((ref/i32) -> ())) -> ()", false)]
+    [InlineData("result", "(ref/i32) -> ref/i32", "(ref/i32) -> ref/i32 during static", false)]
+    [InlineData("meet", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32) -> ref/i32", true)]
+    [InlineData("meet-one", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32 during static) -> ref/i32", false)]
+    [InlineData("meet-fixed", "(ref/i32, ref/i32 during k) -> ref/i32", "(ref/i32, ref/i32 during static) -> ref/i32", true)]
+    [InlineData("argument", "Kp<(ref/i32) -> ()>", "Kp<(ref/i32 during static) -> ()>", false)]
+    [InlineData("item", "(ref/i32, D.(Sel<(ref/i32) -> i32>).Item) -> ()", "(ref/i32, i64) -> ()", true)]
+    [InlineData("item-function", "(ref/i32, D.(Sel<i32>).Item) -> ()", "(ref/i32, ((ref/i64) -> ())) -> ()", true)]
+    public void ASettledTypeKeepsWhatIsPerCall(string form, string a, string b, bool one)
+    {
+        var c = MinimalEmissionTest.Analyze("contract Sel<T>\n    associate Item\nstruct Kp<T>\nstruct D\n    Self is Sel<(ref/i32) -> i32>\n    Self is Sel<i32>\n" +
+            "    associate Sel<(ref/i32) -> i32>.Item is i64\n    associate Sel<i32>.Item is (ref/i64) -> ()\n" +
+            $"func g<T>() => ()\nfunc f(x: ref/i32 during k, y: Option<{a}>, z: Option<{b}>) => ()\n()");
+        Assert.True(c.Binding.Result.IsComplete, form + ": " + MinimalEmissionTest.Describe(c));
+        var types = c.Types;
+        var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().ToArray();
+        var written = functions.Single(static x => x.Name == "f").Parameters.Select(static x => x.Type.TypeOf()!).ToArray();
+        var inputs = Array.ConvertAll(written, x => types.Settled(x));
+        var member = functions.Single(static x => x.Name == "g").SymbolOf()!;
+        var slots = Array.ConvertAll(written, x => types.StaticSlot(member, x));
+        Assert.True(one == ReferenceEquals(inputs[1], inputs[2]), $"{form}: {inputs[1]}, {inputs[2]}");
+        Assert.Same(types.Erase(inputs[1]), types.Erase(inputs[2]));
+        Assert.Equal(one, ReferenceEquals(slots[1], slots[2]));
+        Assert.All(inputs.SelectMany(Parts).Where(static x => !x.HoldsPerCall || x.Kind == BoundTypeKind.Function), x => Assert.Same(x, types.Settled(x)));
+
+        static IEnumerable<BoundType> Parts(BoundType type) => type.Components.SelectMany(Parts).Prepend(type);
     }
 
     // K package 4.1: an erased struct or enum instance stores the erasure of what the instance stores, for every instance the MIR locals of

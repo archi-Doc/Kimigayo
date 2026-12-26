@@ -60,12 +60,14 @@ public class AssociatedProjectionCertificateBindingTest
             : "struct S\n    Self is C\n    associate C.Item is Source.(Origin).Item\n    Self is D\n    associate D.Other is i32");
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.All(Definition(c).Paths, path => Assert.False(path.IsVerified));
+        Assert.All(Definition(c).Paths, path => Assert.True(path.IsVerified)); // SPEC 8.5.2 (O-1218 (A)): Source's failure is its own.
         var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
         var contract = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "D");
         Assert.All(c.Binding.GetConformanceDefinition(type.TypeOf()!, contract.SymbolOf()!)!.Paths, path => Assert.True(path.IsVerified));
     }
 
+    // SPEC 8.5.2 (O-1218 (A)): the witness that Source lacks fails Source's path alone; the path of S, whose value is what Source's path binds,
+    // stays verified, before the repair and after its reversal.
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
@@ -73,7 +75,7 @@ public class AssociatedProjectionCertificateBindingTest
     {
         var source = Prefix("internal") + Consumer(form);
         var c = MinimalEmissionTest.Analyze(source);
-        Assert.All(Definition(c).Paths, path => Assert.False(path.IsVerified));
+        AssertPaths(false);
         var function = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Source").Members.OfType<FunctionKoto>().Single();
         var original = function.Parameters[1].Type;
         var donor = MinimalEmissionTest.Analyze(source.Replace("x: Local.(Hidden).Item", "x: i32", StringComparison.Ordinal));
@@ -81,10 +83,16 @@ public class AssociatedProjectionCertificateBindingTest
         ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
         Assert.True(KotoHelper.Replace(function, original, replacement));
         Assert.True(c.Bind().IsComplete);
-        Assert.All(Definition(c).Paths, path => Assert.True(path.IsVerified));
+        AssertPaths(true);
         Assert.True(KotoHelper.Replace(function, replacement, original));
         Assert.False(c.Bind().IsComplete);
-        Assert.All(Definition(c).Paths, path => Assert.False(path.IsVerified));
+        AssertPaths(false);
+
+        void AssertPaths(bool repaired)
+        {
+            Assert.All(Definition(c, "Source", "Origin").Paths, path => Assert.Equal(repaired, path.IsVerified));
+            Assert.All(Definition(c).Paths, path => Assert.True(path.IsVerified));
+        }
     }
 
     [Fact]
@@ -121,10 +129,10 @@ public class AssociatedProjectionCertificateBindingTest
         _ => "contract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is Source.(Origin).Item",
     };
 
-    private static BoundConformance Definition(Compilation c)
+    private static BoundConformance Definition(Compilation c, string typeName = "S", string contractName = "C")
     {
-        var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
-        var contract = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "C");
+        var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == typeName);
+        var contract = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == contractName);
         return c.Binding.GetConformanceDefinition(type.TypeOf()!, contract.SymbolOf()!)!;
     }
 }

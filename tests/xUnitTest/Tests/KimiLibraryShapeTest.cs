@@ -173,9 +173,9 @@ public partial class KimiLibraryShapeTest
     }
 
     [Theory]
-    [InlineData("", 86)]
-    [InlineData("x86_64-unknown-linux-musl", 87)]
-    [InlineData("x86_64-unknown-none", 112)]
+    [InlineData("", 87)]
+    [InlineData("x86_64-unknown-linux-musl", 88)]
+    [InlineData("x86_64-unknown-none", 113)]
     public void LibraryBindsCompletely(string target, int unnamed)
     {
         var c = LibraryOf(target);
@@ -186,7 +186,7 @@ public partial class KimiLibraryShapeTest
         // Utf8Writer.deferLiteral, an owning interpolation's literal before a value (R8-W2 c1); Utf8Writer.finish, its end (R8-W2 c3a).
         // R8-G1 G1-6 (the owner's O-307 (a)): only the lang items a C# reader identifies are cataloged; 83 other declarations carry
         // `#Intrinsic` or `#CallerLocation` and are registered unnamed (Storage.reserveDispatch, R8-W2 b2-1, among them; PLAN G71's
-        // three `splitAt`, four position and range `format` bodies, Array `index` and `indexUniq`, and seven Time functions; the Time unit's
+        // three `splitAt`, four position and range `format` bodies, Array `index` and `indexUniq`, Slice `index`, and seven Time functions; the Time unit's
         // `Storage.clockFailure` and `Time.readCounterFrequency`; R8-X1's Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share, PLAN G970; OSF2's Raw.writeVolatile,
         // whose pair Raw.readVolatile is cataloged for its NoStore row); the library where `windows` does not hold (linux-x64's,
         // none-x64's) adds Time.monotonicNanoseconds (B7b6); OSF1a's Kimi.X86 adds pause and readTimestamp on every x86-64 row and its
@@ -287,7 +287,7 @@ public partial class KimiLibraryShapeTest
     {
         var c = Library.Value;
         var unnamed = c.Library.RegisteredSymbols.ToArray().Where(static x => x.LibraryDeclaration is null).ToArray();
-        Assert.Equal(86, unnamed.Length); // O-412 (1)'s Array.sort(by:) is cataloged for its row (P3).
+        Assert.Equal(87, unnamed.Length); // O-412 (1)'s Array.sort(by:) is cataloged for its row (P3). Slice.index is G715's.
         foreach (var symbol in unnamed)
         {
             var function = Assert.IsType<FunctionKoto>(symbol.Declaration);

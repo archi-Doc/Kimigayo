@@ -4,6 +4,7 @@ using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Backend;
 using Kimi.Compiler.Mir;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -94,6 +95,29 @@ public partial class TypeDagScalingTest
             var program = c.BuildMir();
             _ = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
             Assert.Contains(program.Records(MirRecordClass.Collection).ToArray(), static x => x.Code == DiagnosticCode.TypeHeightLimit_Kd);
+            return c.Types.SettledWork;
+        }
+    }
+
+    // SPEC 3.3.1, 8.10: a diamond of 2^N paths of Function Types, each with a per-call Origin of its own: each distinct one is settled once
+    // (TyCtxt.Settled), where the walk is a tree if a part that keeps a per-call Origin has no memo.
+    [Fact]
+    public void ADiamondOfSignaturesIsSettledOncePerPart()
+    {
+        var (w30, w60, w120) = (Work(30), Work(60), Work(120));
+        Assert.True(w30 < w60 && w120 - w60 <= 2 * (w60 - w30), $"{w30} at 30, {w60} at 60, {w120} at 120");
+
+        static int Work(int n)
+        {
+            var c = MinimalEmissionTest.Analyze("func f(x: (ref/i32, i32, i32) -> ()) => ()\n()");
+            var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
+            var (input, result) = (type.Components[0].Components[0], type.Components[1]);
+            for (var i = 0; i < n; i++)
+            {
+                type = c.Types.Rebuild(type, [c.Types.Tuple([input, type, type]), result], null, []);
+            }
+
+            Assert.True(c.Types.Settled(type).HoldsPerCall);
             return c.Types.SettledWork;
         }
     }

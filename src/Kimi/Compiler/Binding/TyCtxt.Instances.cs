@@ -20,12 +20,16 @@
 // Invariants: true exactly when the definition or a declaration enclosing it on its scope chain has a Type, Semantics or length slot, even an
 // unused one (SPEC 6.1.3). A specialization declares no slot (SPEC 8.13.1), so one in a generic container, and every declaration nested in
 // it, is generic in the container's slots, its instance key holding the container's arguments (SPEC 8.13.3). Origin slots never count.
-// Settled: the erased form in which each associated projection on a closed subject is its Item, so that a projection and the Type it names
+// Settled: the runtime identity of a Type (SPEC 3.3.1; the owner's O-1224, O-1226, O-1227): every declared Origin is static, and what is per
+// call is kept. The quantified Origins of a Function Type stand, each at its own place, under the one binder of its nesting height and number of
+// inputs, a meet with its per-call operands alone (Binding.MeetImage); so two spellings are one Type, and a settled Function Type is one that every relation reads
+// as such. Each associated projection on a closed subject is its Item, so that a projection and the Type it names
 // have one key. Binding leaves such a projection where its view relates an Origin of the reference to none (one that an instance leaves
 // unbound, a Function Type's quantified one). A conformance that Binding proved is found again at the key, where a condition fails only if it
 // fails for every Type of the key (Binding.KeyScope): paths whose heads may meet have one Item (SPEC 8.9.2), and where paths with different
 // members hold together there none is run (Binding.WitnessPath). A stored part of a settled Type names no projection: Binding completes it in the instance or
-// gives none (Binding.KeptType), which Layout rejects.
+// gives none (Binding.KeptType), which Layout rejects. A value may pass between two keys (SPEC 3.8): they differ in no layout and no convention,
+// which read no Origin, and an object keeps the key of its construction (its descriptor; BoundType.IdentityVaries).
 // Must not: decide by syntax what a declaration's schema publishes, write any state other than its memos and the interning, prove on an
 // erased value what Origins decide (Binding's proofs, which read them), or settle a Type for Binding or a MIR analysis, whose Types keep
 // their Origins; a static's slot is a key, so MIR holds it settled beside the static's Type, which keeps them. A held closure's context holds
@@ -37,6 +41,11 @@ namespace Kimi.Compiler;
 
 internal sealed partial class TyCtxt
 {
+    // SPEC 8.15.3, IMPL 21.3.2: the bounds of a key that a valid program may enlarge for ever: the height of its Types (BoundType.Height) and
+    // the count of keys of one definition. The instance collector's items and A4's slots (MirEffects.Initialize) have the same.
+    internal const int KeyHeightLimit = 128;
+    internal const int KeyCountLimit = 1024;
+
     // Per definition, whether it instantiates; its scope chain and the schemas on it change only at an edit.
     private readonly Dictionary<BindingSymbol, bool> instances = new();
 
@@ -47,14 +56,25 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BoundType, BoundType> erasedTypes = new();
     private readonly Dictionary<Subst, Subst> erasedSubsts = new();
 
-    // Per erased Type and per substitution, the settled form; null for one that holds a projection without an Item, asked again at each
-    // site. A conformance states its Item until an edit.
-    private readonly Dictionary<BoundType, (BoundType Type, int Query)> settledTypes = new(); // Query: the one that alone reads it; 0, until an edit.
+    // Per Type, erased where it holds nothing per call, and per substitution, the settled form; null for one that holds a projection without an
+    // Item, asked again at each site. A conformance states its Item until an edit.
+    private readonly Dictionary<BoundType, (BoundType Type, int Query)> settledTypes = new(); // Query: the one that alone reads it; 0, until an edit; -1, none.
     private readonly Dictionary<Subst, Subst> settledSubsts = new();
+
+    // Per nesting height and number of inputs, the binder of a settled Function Type's per-call Origins: the first Function Type syntax met.
+    private readonly Dictionary<(int Nesting, int Inputs), Koto> binders = new();
     private int settling; // The Types whose parts Settled is settling now.
     private int settledQuery = 1; // The running query of Settled, or the next.
     private int unsettled; // How often Settled left a projection on a closed subject, or read a Type that keeps one.
+    private List<(Koto Written, Koto Settled)> signatures = []; // The binders around the part that Settled is settling, outermost first.
+    private int around; // The first of them in the part's scope: a substitution is a scope of its own.
+    private int named; // The outermost of them that the part names; -1 where it names an Origin of none.
     private BoundOrigin[] statics = []; // Every entry is BoundOrigin.Static.
+
+    // SPEC 6.1.3, 9.7.1, 22.4.4: whether a container's occurrence is an instance, which a definition in it holds and a member's name selects
+    // it in: a struct's or an enum's, and a group's or a Contract's with generic slots, its own or inherited. Origins alone make none.
+    internal static bool HasInstance(BindingSymbol declaration)
+        => declaration.Declaration is StructKoto or EnumKoto || declaration is { Declaration: DeclarationContainerKoto, Schema.GenericSlots.Count: > 0 };
 
     // SPEC 6.1.3, 8.15.1: whether a body keyed by the definition is generated per closed substitution of its own and its enclosing
     // declarations' slots rather than once.
@@ -92,29 +112,33 @@ internal sealed partial class TyCtxt
     // The scaling rows' measure: the Types whose parts Settled settled past its memo.
     internal int SettledWork { get; private set; }
 
-    // SPEC 8.2.3, 8.13.3 (DECISIONS R7-M659): the Type erased, each associated projection in it on a closed subject its Item
-    // (Binding.DeclaredItem), settled itself. One that names no Type stays, for its declaration's record or a height's at the reading site,
+    // SPEC 3.3.1, 8.2.3, 8.13.3 (DECISIONS R7-M659): the Type, its declared Origins erased, each per-call one at its place under its signature's
+    // settled binder (Kept), each associated projection in it on a closed subject its Item (Binding.DeclaredItem), settled itself. One that names
+    // no Type stays, for its declaration's record or a height's at the reading site,
     // and the collector refuses it in an instance (InstanceCollector.Open); an Item that names itself (SPEC 8.3.3) ends there too. A Type that
     // keeps one is kept for its query alone, the outermost call: once for the parts that share it, and again at each site, which records its cause.
+    // A part that names an Origin of a signature around it has its form there alone, so none reads it again; its signature's syntax bounds such parts.
     internal BoundType Settled(BoundType type)
     {
-        var erased = this.Erase(type);
-        if (erased is { HasAbstractPart: false, ContainsNested: false })
+        var form = type.HoldsPerCall ? type : this.Erase(type);
+        if (form is { HoldsPerCall: false, HasAbstractPart: false, ContainsNested: false })
         {
-            return erased; // No projection, no length over one (BoundLength.HasAbstractPart), no closure context that may hold one.
+            return form; // No projection, no length over one (BoundLength.HasAbstractPart), no closure context that may hold one.
         }
 
-        if (this.settledTypes.TryGetValue(erased, out var known) && (known.Query == 0 || known.Query == this.settledQuery))
+        if (this.settledTypes.TryGetValue(form, out var known) && (known.Query == 0 || known.Query == this.settledQuery))
         {
             this.unsettled += known.Query == 0 ? 0 : 1;
             return known.Type;
         }
 
-        this.settledTypes[erased] = (erased, 0); // What an Item that names the Type again reads.
+        this.settledTypes[form] = (this.Erase(form), 0); // What an Item that names the Type again reads.
         this.settling++;
-        var before = this.unsettled;
-        var settled = this.SettleParts(erased);
-        this.settledTypes[erased] = (settled, before == this.unsettled ? 0 : this.settledQuery);
+        var (before, outer) = (this.unsettled, this.named);
+        this.named = int.MaxValue;
+        var settled = form.Binder is null ? this.SettleParts(form) : this.SettleSignature(form);
+        this.settledTypes[form] = (settled, this.named < this.signatures.Count ? -1 : before == this.unsettled ? 0 : this.settledQuery);
+        this.named = Math.Min(this.named, outer);
         if (--this.settling == 0)
         {
             this.settledQuery++;
@@ -129,7 +153,8 @@ internal sealed partial class TyCtxt
     {
         if (!this.settledSubsts.TryGetValue(subst, out var settled))
         {
-            var before = this.unsettled;
+            var (before, scope, outer) = (this.unsettled, this.around, this.named);
+            this.around = this.signatures.Count;
             var types = subst.Types.Length == 0 ? [] : new BoundType?[subst.Types.Length];
             var lengths = types.Length == 0 ? [] : new BoundLength?[types.Length];
             for (var i = 0; i < types.Length; i++)
@@ -141,6 +166,7 @@ internal sealed partial class TyCtxt
             var self = subst.Self is { } conforming ? this.Settled(conforming) : null;
             var declaring = subst.Declaring is { } owner ? this.Settled(owner) : null;
             settled = this.Intern(subst.Target, self, declaring, types, lengths, [], []);
+            (this.around, this.named) = (scope, outer);
             if (before == this.unsettled)
             {
                 this.settledSubsts.Add(subst, settled);
@@ -296,11 +322,12 @@ internal sealed partial class TyCtxt
         }
 
         var context = type.InstanceContext is not { } closing ? null : this.HeldInstance(type) is { } held && ReferenceEquals(this.Erase(held), this.Erase(binding.SelfType(this.EnclosingDeclaration(type.Symbol!)!))) ? null : this.EraseBindings(closing);
-        return this.Erased(type, components, type.LengthExpression, context);
+        return this.OfHead(type, components, type.LengthExpression, context, BoundOrigin.Static, this.Statics(type.OriginArguments.Count), null);
     }
 
-    // The erased Type of `type`'s head with these parts: its components, its length term, folded where it is constant, and its closure context.
-    private BoundType Erased(BoundType type, BoundType[] components, BoundLength? term, Subst? context)
+    // The Type of `type`'s head with these parts: its components, its length term, folded where it is constant, its closure context, its Origin,
+    // where its layer has one, its Origin arguments and its per-call binder.
+    private BoundType OfHead(BoundType type, BoundType[] components, BoundLength? term, Subst? context, BoundOrigin origin, ReadOnlySpan<BoundOrigin> arguments, Koto? binder)
     {
         var folded = term is { IsConstant: true };
         return this.Intern(
@@ -309,37 +336,118 @@ internal sealed partial class TyCtxt
             type.Semantics,
             components,
             folded ? term!.Value : type.Length,
-            HasOwnOrigin(type) ? BoundOrigin.Static : null,
-            this.Statics(type.OriginArguments.Count),
+            HasOwnOrigin(type) ? origin : null,
+            arguments,
             folded ? null : term,
             context,
-            type.LengthArguments);
+            type.LengthArguments,
+            binder);
     }
 
-    // An erased Type with its parts settled (Settled) and, an associated projection, its Item.
-    private BoundType SettleParts(BoundType erased)
+    // SPEC 8.10, 15.3.4: a Function Type that quantifies Origins of its inputs, settled in its own signature. A projection that Binding left in it
+    // and whose Item is a Function Type may change its height, by which its binder is chosen: a broken contract, for which it stays open.
+    private BoundType SettleSignature(BoundType form)
     {
-        this.SettledWork++;
-        var components = erased.Components.Count == 0 ? [] : new BoundType[erased.Components.Count];
-        for (var i = 0; i < components.Length; i++)
+        var key = (form.Nesting, form.Components[0].Components.Count);
+        if (!this.binders.TryGetValue(key, out var binder))
         {
-            components[i] = this.Settled(erased.Components[i]);
+            this.binders.Add(key, binder = form.Binder!);
         }
 
-        var term = erased.LengthExpression is { } length ? this.Settled(length) : null;
-        var settled = this.Erased(erased, components, term, erased.InstanceContext is { } context ? this.Settled(context) : null);
+        this.signatures.Add((form.Binder!, binder));
+        var settled = this.SettleParts(form);
+        this.signatures.RemoveAt(this.signatures.Count - 1);
+        if (settled.Nesting == form.Nesting)
+        {
+            return settled;
+        }
+
+        this.unsettled++;
+        return this.Erase(form);
+    }
+
+    // A Type with its parts settled (Settled) and, an associated projection, its Item, whose reference Binding reads settled: it names the
+    // Origins of the signatures around it by their settled binders. One without a part and a per-call Origin is itself: a Type parameter's
+    // Type is its declaration's alone (Parameter), by which premises are found, and no interning gives it again.
+    private BoundType SettleParts(BoundType form)
+    {
+        if (form is { HoldsPerCall: false, Components.Count: 0, LengthExpression: null, InstanceContext: null })
+        {
+            return form;
+        }
+
+        this.SettledWork++;
+        var components = form.Components.Count == 0 ? [] : new BoundType[form.Components.Count];
+        for (var i = 0; i < components.Length; i++)
+        {
+            components[i] = this.Settled(form.Components[i]);
+        }
+
+        var arguments = form.OriginArguments.Count == 0 ? [] : new BoundOrigin[form.OriginArguments.Count];
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            arguments[i] = this.Kept(form.OriginArguments[i]);
+        }
+
+        var term = form.LengthExpression is { } length ? this.Settled(length) : null;
+        var context = form.InstanceContext is { } closing && this.Erase(form).InstanceContext is not null ? this.Settled(closing) : null;
+        var settled = this.OfHead(form, components, term, context, this.Kept(form.Origin), arguments, form.Binder is null ? null : this.signatures[^1].Settled);
         if (settled.Kind != BoundTypeKind.AssociatedProjection || Array.Exists(components, static x => x.HasAbstractPart))
         {
             return settled;
         }
 
-        if (binding.DeclaredItem(settled) is { } item)
-        {
-            return this.Settled(item);
-        }
+        var written = this.signatures;
+        this.signatures = written.ConvertAll(static x => (x.Settled, x.Settled));
+        var item = binding.DeclaredItem(settled) is { } declared ? this.Settled(declared) : null;
+        this.signatures = written;
+        this.unsettled += item is null ? 1 : 0;
+        return item ?? settled;
+    }
 
-        this.unsettled++;
-        return settled;
+    // An Origin of a settled Type: a per-call one by its image (SettledImage), any other static.
+    private BoundOrigin Kept(BoundOrigin? origin)
+    {
+        var image = new SettledImage(this, binding);
+        return origin is { IsPerCall: true } ? binding.MeetImage(origin, ref image, out _) : BoundOrigin.Static;
+    }
+
+    // An atom in the settled form of the Type that holds it: a per-call one of a signature around it (its innermost binder's), the one at its place
+    // under that signature's settled binder; any other, static, which a meet drops.
+    private readonly struct SettledImage(TyCtxt types, Binding binding) : Binding.IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom)
+        {
+            if (!atom.IsPerCall)
+            {
+                return BoundOrigin.Static;
+            }
+
+            var signatures = types.signatures;
+            var at = signatures.Count - 1;
+            while (at >= types.around && !ReferenceEquals(signatures[at].Written, atom.Binder))
+            {
+                at--;
+            }
+
+            if (at < types.around)
+            {
+                types.named = -1;
+                return BoundOrigin.Static;
+            }
+
+            types.named = Math.Min(types.named, at);
+            var binder = signatures[at].Settled;
+            for (var i = at + 1; i < signatures.Count; i++)
+            {
+                if (ReferenceEquals(signatures[i].Settled, binder))
+                {
+                    throw new InvalidOperationException("A signature in another has its settled binder (InternalInvariant).");
+                }
+            }
+
+            return binding.OriginAtom(binder, atom.Kind, atom.Slot);
+        }
     }
 
     // A substitution with its bindings erased, a closure context's: its Types, Self and declaring Type erased, no Origin bound, lengths kept.

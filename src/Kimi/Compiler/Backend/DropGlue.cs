@@ -16,7 +16,8 @@
 // captures, X23: Mir's order); the Backend's own parts (Parts): a declared destructor alone for a struct that declares one (its body
 // destroys the Fields and the base, R4-M6b); an Array's or Dictionary's element Types, which its destruction destroys (through its
 // glue's one target, destroyArray's or destroyDictionary's instance, DECISIONS R8-M5) and lays out (X34); an owning handle's payload
-// when the payload is proven Sealed (else the object descriptor's finalizer runs the actual Type's glue, K8). Strings, scalars,
+// when the payload is proven Sealed and the handle names the object's runtime identity (else the object descriptor's finalizer runs the
+// actual Type's glue, K8): a shared handle's View Target may name another (BoundType.IdentityVaries). Strings, scalars,
 // references, raw pointers, Slices, Function values (their environment's destruction is erased) and InlineStorage, whose owner destroys
 // its contents, have none.
 // Invariants: deterministic; a level's parts are the components MirTypes.Destruction descends into, in destruction order, and a Sealed
@@ -130,7 +131,8 @@ internal static class DropGlue
                 into.Add(new(DropPartKind.Element, type.Components[i]));
             }
         }
-        else if (type is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc } &&
+        else if (type is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Obj } or
+            { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Rc or SemanticsKind.Arc, Components: [{ IdentityVaries: false }] } &&
             types.Sealed(null, type.Components[0]))
         {
             into.Add(new(DropPartKind.Payload, type.Components[0]));

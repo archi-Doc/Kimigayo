@@ -2219,8 +2219,8 @@ public sealed partial class FunctionCodegenTest
 
     private static string Generate(string source) => Generate(Analyze(source));
 
-    // A program's module written with every body item an output root (ItemTexts), whatever records it makes: its MIR, collector, module and
-    // body items, whose items a test then writes directly.
+    // A program's module written with every body item an output root (ItemTexts), a platform's witnesses too, whatever records it makes: its
+    // MIR, collector, module and body items, whose items a test then writes directly.
     private static (MirProgram Program, InstanceCollector Collector, ModuleCodegen Module, int[] Bodies) WrittenModule(Compilation c)
         => WrittenModule(c, new ModuleCodegen(c.Layout, c.Locations, c.Types, c.Binding.LibraryImports, c.Tests, TargetProfile.Windows), out _);
 
@@ -2233,7 +2233,7 @@ public sealed partial class FunctionCodegenTest
         var set = collector.Run(program, 1);
         var bodies = Enumerable.Range(0, set.Items.Length).Where(x => set.Items[x].Key.Kind == MonoKind.Body).ToArray();
         set.Mark(bodies);
-        written = module.Write(program, collector, c.Binding.Startup, bodies, TextWriter.Null);
+        written = module.Write(program, collector, c.Binding.Startup with { Platform = null }, bodies, TextWriter.Null);
         return (program, collector, module, bodies);
     }
 

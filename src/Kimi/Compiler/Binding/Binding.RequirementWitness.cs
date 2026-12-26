@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 // - Invariants: a caller forwards an abstract Self before it calls the core (SPEC 8.15) and keeps its own premise scope: the
 //   Binding's selection its call's ConstraintScope (ProjectReceiver), TyCtxt.Witness the library root's, or the reading
 //   definition's EffectPremises for a Self with an abstract part. The use proves the conformance (RequirementPremise) and the core proves it
-//   no second time: a Self with no abstract part is read after the pass at its key, which holds no Origin of its use (KeyScope).
+//   no second time: a Self with no abstract part is read after the pass at its key, which holds no declared Origin of its use (KeyScope).
 // - Beside it: what a form of syntax takes from the conformance it selected, before any proof (ConformancePathAt): the member it maps a
 //   requirement to (ConformanceMember) and its binding of the Contract's associated Type (ConformanceBinding).
 // - Prohibitions: no member lookup, CallPlan, Origin translation, receiver projection, bridge or diagnostic; no written state beyond

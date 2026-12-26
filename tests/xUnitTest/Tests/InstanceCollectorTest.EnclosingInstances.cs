@@ -112,24 +112,39 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal(["Box<i32>", "Box<i64>"], items.Select(static x => TyCtxt.Name(x.Representative!.Declaring!)).Order(StringComparer.Ordinal));
     }
 
-    // DECISIONS R5-M157, BU-60 (N5): a generic container's group has no instance (its statics' storage is keyed by their symbols, X33 (a),
-    // R5-M82): the static-storage gap at the declaration, whether or not the body names a slot; the call borrows a `let` (SPEC 11.8).
+    // SPEC 6.1.3, 7.7.4, 22.4.4 (PLAN G300): the group of a generic container has an instance, so a Closure in a static's initializer, whether
+    // or not its body names a slot and also in a nested group, is closed in the occurrence of the static's slot, one Closure Type per slot.
+    [Theory]
+    [InlineData("    public group G\n        public let n: isize = (" + Sized + ")()\n", "G", "G<i32> | G<i64>")]
+    [InlineData("    public group G\n        public let n: isize = (" + Four + ")()\n", "G", "G<i32> | G<i64>")]
+    [InlineData("    public group G\n        public group H\n            public let n: isize = (" + Sized + ")()\n", "G.H", "H<i32> | H<i64>")]
+    public void AGroupStaticsClosureIsClosedInItsSlot(string members, string group, string contexts)
+    {
+        var c = MirBuildTest.Compile($"struct Box<T>\n{members}func read() -> isize => Box<i32>.{group}.n + Box<i64>.{group}.n\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var bodies = c.BuildMir().Bodies.ToArray();
+        var closure = bodies.Single(static x => x.Key.Kind == MirBodyKind.StaticInit && x.Key.Decl?.Name == "n").Locals.ToArray()
+            .Select(static x => x.Type).OfType<BoundType>().First(static x => x.Kind == BoundTypeKind.Closure);
+        var slots = bodies.Single(static x => x.Key.Decl?.Name == "read").Statics.ToArray();
+        var held = slots.Select(x => TyCtxt.HeldType(c.Types.Settled(closure, x.Slot).Type!)).ToArray();
+        Assert.Equal(contexts, string.Join(" | ", held.Select(static x => x is null ? string.Empty : TyCtxt.Name(x))));
+    }
+
+    // SPEC 11.8: the call borrows the static's slot, valid whether or not the body names a slot.
     [Theory]
     [InlineData(Four)]
     [InlineData(Sized)]
-    public void AGroupStaticsClosureIsTheStorageLimit(string closure)
-        => Assert.Equal(
-            $"Unsupported_Kd let s: () -> isize = {closure}",
-            CheckRecords($"struct Box<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let s: () -> isize = {closure}\nlet n = Box<i32>.G.s()\n"));
+    public void AGroupStaticsClosureIsCalledInItsSlot(string closure)
+        => Assert.Empty(CheckRecords($"struct Box<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let s: () -> isize = {closure}\nlet n = Box<i32>.G.s()\n"));
 
     // SPEC 7.7.4, 15.2.3 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595): `T is Owned` changes
     // nothing in the rows above: a Closure in `Box<T>` that captures nothing is erased in a Field
-    // (DefinitionsOutsideAFunctionBodyNeedTheirEnclosingInstance's "erased") and held by a static (AGroupStaticsClosureIsTheStorageLimit's
-    // programs, with their limit) without it.
+    // (DefinitionsOutsideAFunctionBodyNeedTheirEnclosingInstance's "erased") and held by a static (AGroupStaticsClosureIsCalledInItsSlot's
+    // programs) without it.
     [Theory]
     [InlineData("struct Box<T>\n    var f: () -> isize = " + Sized + Init + Built, "")]
-    [InlineData(GroupStaticHead + Four + GroupStaticCall, "Unsupported_Kd let s: () -> isize = " + Four)]
-    [InlineData(GroupStaticHead + Sized + GroupStaticCall, "Unsupported_Kd let s: () -> isize = " + Sized)]
+    [InlineData(GroupStaticHead + Four + GroupStaticCall, "")]
+    [InlineData(GroupStaticHead + Sized + GroupStaticCall, "")]
     public void ADefinitionOutsideABodyAsksNothingOfItsContainersParameters(string source, string records)
         => Assert.Equal(records, CheckRecords(source));
 
