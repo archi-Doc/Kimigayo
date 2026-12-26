@@ -654,8 +654,11 @@ public sealed partial class MirBorrowsTest
     [InlineData("Nk", "T", "", "ComparisonLoanConflict_Kd m = 99", "")]
     [InlineData("Nk or No", "T", "")]
     [InlineData("Nk or Mark", "T", "")]
+    [InlineData("Mark", "T0", "two callers", "ComparisonLoanConflict_Kd m = 99", "")]
     [InlineData("Mark or No", "T0", "two callers")]
+    [InlineData("Mark", "T0", "a parent's requirement", "ComparisonLoanConflict_Kd m = 99", "")]
     [InlineData("Mark or No", "T0", "a parent's requirement")]
+    [InlineData("Mark", "T0", "a result", "ComparisonLoanConflict_Kd m = 99", "")]
     [InlineData("Mark or No", "T0", "a result")]
     public void AnAlternativeOfARequirementGivesItsImplementationNothing(string clause, string item, string form, string late = Unfit, string early = Unfit)
     {
