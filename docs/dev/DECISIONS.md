@@ -42564,21 +42564,6 @@ current plan's prefix (R7-M* during R7).
   - **Lending.** `Lends` publishes a static root for a mutable static only, so the located limit "no analysis models its Loans" is left to `var`. An immutable static needs none: no `uniq` has Origin `static` (15.2.3) and no write reaches it.
   - **Address.** A folded `let` is an `internal constant` without `unnamed_addr`: each slot is one Place with its own address (22.4.4), which a Borrow shows.
   - **Rejected:** a finite atom valued `static` at the solve (a second class for a fixed Origin, and Binding's own checks, such as Owned, read the atom before it); a test on the last name of the path (`G.p.x` is anchored in `p`); `unnamed_addr` kept where no address is seen (a second owner of that question; LLVM derives the attribute itself).
-- **R7-M706 `task;` is a node of its own that three lists hold; a call signature's Type states it** (Q-1614, W-684; 2026-12-26; Back; PLAN G3392; the owner's decision of 2026-10-12 on C4h; SPEC 24.2.1, 24.2.3, 24.2.4, 8.2.3, F.2.1, F.3.2, F.6.3).
-  - *Lexer.* `TokenKind.Semicolon` exists only for a `;` after `(` and the word `task`; the tokenizer reports every other one. The parser knows whether the list
-    admits a slot: it reads the token (`ParseTaskSlot`) or `TokenReader.Expect` gives it the tokenizer's record.
-  - *Node.* A `SyntaxFormKoto` of kind `KotoKind.TaskSlot`, the `TaskSlot` of `FunctionKoto`, `ApplicationKoto` and `TupleTypeKoto`; a child of its
-    own, no parameter, argument or element, so no index moves. Nothing can replace it (`slots.Fixed`).
-  - *Binding.* The index walk records `Unsupported_Kd` at the node, once, also in a Pattern's Type and where a specialization's or an override's
-    parameter or result Type is bound again, and every other rule judges the list without the slot (24.2.3), so an
-    independent failure keeps its record. A call signature's Type (a Function Type, a Closure's and a Function Item's signature) states the slot in its own
-    constant (`BoundType.Length`, 1), as a fixed array states its length: identity (8.2.3) and compatibility (24.2.4) follow from the comparisons that exist, and a message writes it (`(task; i32) -> R`).
-  - *Recovery.* A refused `;` in a part that the parser skips after an earlier refused token has no record of its own (`(task; 1, (task; 2, 3))`), as other
-    refused tokens there; dev had two. The program stays refused.
-  - *Rejected.* A Function Type with a slot that has no Type: 37 of 168 valid uses got a derived Language record (`UnresolvedBinding_Kd` at an
-    omitted Closure parameter, a join's `TypeMismatch_Kd`). A slot as an ordinary parameter: every count and index would skip it. A span without a node: no walk
-    reaches it. *Left to the unit that builds tasks:* the rules of passing (24.2.2), one shape per group (G919), an erasure's difference (24.2.4, `let k: (i32) -> i32 =
-    waits`), 24.3; until then the record at the slot refuses each such program.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
