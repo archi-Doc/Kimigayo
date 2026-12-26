@@ -45,6 +45,17 @@ public partial class ModuleBindingTest
         }
     }
 
+    // SPEC 6.1.1, 22.4.2 (PLAN G3491; `g3482/lib/{qual,alias}`): a Library's `public main` stands in its document's execution scope, which no other Kotonoha sees, with parameters or without.
+    [Theory]
+    [InlineData("Lib.main()", "public func main() => ()")]
+    [InlineData("Lib.main(41)", "public func main(value: i32) => ()")]
+    public void ALibrarysMainIsNoMemberOfItsKotonoha(string call, string main)
+    {
+        var compilation = Create($"public func main() => {call}", $"{main}\npublic group Api\n    public func value() => ()");
+        Assert.False(compilation.Bind().IsComplete);
+        Assert.Equal([DiagnosticCode.UnresolvedBinding_Kd], compilation.Binding.Issues.Select(static x => x.Code));
+    }
+
     [Theory]
     [InlineData("public", true)]
     [InlineData("internal", false)]
