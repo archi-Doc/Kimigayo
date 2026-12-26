@@ -1647,6 +1647,44 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.3.2, 8.6.1 (PLAN G3160; `g3471/ow/ob/p/pm-*`): a premise that states the `or`, whole or as an operand of it, is a way to it that needs nothing, since each caller has owed it. R1<T> is K
+    // needs `T outlives static`.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd need(w)")]
+    [InlineData("    Wm<R1<T>> is Mark or Nt\n", "")]
+    [InlineData("    Wm<R1<T>> is Mark or (Nt or Mt)\n", "", "Mark or (Nt or Mt)")]
+    [InlineData("    Wm<R1<T>> is Nt or Mt\n", "UnprovenOriginRelation_Kd need(w)")]
+    [InlineData("    Wm<R1<T>> is Nt or Mt\n", "", "Mark or (Nt or Mt)")]
+    public void APremiseThatStatesTheAlternativesFreesThem(string premise, string records, string alternatives = "Mark or Nt")
+    {
+        var source = $"{S}{Wm}contract Mt\ncontract Nt\nstruct R1<T>\n    Self is K\n    public let r: Option<T>\n    public func mk(self: ref/Self) -> Option<ref/T during static> => .None\n" +
+            $"func need<X>(x: ref/X) -> i32\n    X is {alternatives}\n    return 0\nfunc use<T>(w: ref/Wm<R1<T>>) -> i32\n{premise}    return need(w)\n";
+        OriginRelationDiagnosticTest.AssertRecords($"{alternatives}: {premise}", source, records, null);
+    }
+
+    // SPEC 8.6.1, 8.9.2 (PLAN G3160, G3161; `g3471/ow/ob/p/{ty,blk,fs}-*`): of two paths, each has what its own specification uses. One at the Type's level is both paths', so a use owes it; one in a
+    // block is that path's alone, and a use that has the other path owes nothing; a family's holds by what each path gives.
+    [Theory]
+    [InlineData("", "", " and Mark", true)]
+    [InlineData("", "", " and (Mark or Nt)", true)]
+    [InlineData("", "", " and (Mark or K9)", false)]
+    [InlineData(" and Mark", "", null, false)]
+    [InlineData(" and (Mark or Nt)", "", null, false)]
+    [InlineData(" and Mark", " and Mark", null, true)]
+    [InlineData(" and Mark", " and (Mark or K9)", null, false)]
+    public void APathOwesWhatItsOwnSpecificationsUse(string first, string second, string? level, bool owes)
+    {
+        const string At = "            origin v.a == a\n            origin v.b == b\n";
+        var stated = level is null ? string.Empty : $"    associate Dz.E is Wm<S{{v}}>{level}\n        origin v.a == a\n        origin v.b == b\n";
+        string[] clauses = ["    Self is Da when T is Mt\n" + (level is null ? $"        associate Dz.E is Wm<S{{v}}>{first}\n{At}" : string.Empty), "    Self is Db when T is Mt\n" + (level is null ? $"        associate Dz.E is Wm<S{{v}}>{second}\n{At}" : string.Empty)];
+        foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
+        {
+            var source = $"{S}{Wm}contract Nt\ncontract Mt\nstruct Tm\n    Self is Mt\n    public let n: i32\ncontract Dz\n    associate E\ncontract Da: Dz\ncontract Db: Dz\nstruct Bo<T> {{a, b}}\n{paths}{stated}    public let t: Option<T>\n{Xy}" +
+                NeedDz.Replace("Bo{t}", "Bo<Tm>{t}", StringComparison.Ordinal) + "    return need(s)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{paths}{stated}", source, owes ? "UnprovenOriginRelation_Kd need(s)" : string.Empty, null);
+        }
+    }
+
     // SPEC 8.9.2, 15.2.3 (PLAN G3160): an alternative that is Unknown where the use stands is judged by the Final check, as an open path is.
     [Theory]
     [InlineData("Kz or i32", "q", "UnprovenOriginRelation_Kd need(w@ref)")]
