@@ -253,16 +253,9 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             }
 
             this.HasIncompatibleBindingHeader |= !same;
-            if (this.OriginList is OriginNameList { Cause: not null } refused && origins is OriginNameList { Cause: null })
+            if (this.OriginList is OriginNameList { Cause: not null } && origins is OriginNameList { Cause: null })
             {
-                // SPEC 23.1.2: a slot that a refused header did not write is one that a later header does, so its uses rest on nothing.
-                foreach (var name in origins)
-                {
-                    if (!refused.Contains(name))
-                    {
-                        refused.Add(name, refused.HeaderSpan);
-                    }
-                }
+                this.OriginList = origins; // SPEC 6.1.2, 23.1.2: the first header without a refused entry states the slots; the others agree with it.
             }
 
             return false;
