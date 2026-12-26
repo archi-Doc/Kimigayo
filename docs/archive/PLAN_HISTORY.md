@@ -1387,6 +1387,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3429** (Middle; class 1, native in safe code) by Q-1628 (W-681, DECISIONS R7-M690) and Q-1630 (W-683, DECISIONS R7-M702): an inferred result published a region without a source that was put at a meet, or one that a Closure carries. Its price is PLAN G3502.
   - **G295** (Middle; a limit) by Q-1657 (W-683, DECISIONS R7-M708): an update beside a custom accessor by a static Property's bare name binds as the qualified one.
   - **G3509** (Middle; class 1, wrong value in safe code, opened on dev by Q-1650, W-681) by Q-1659 (W-683, DECISIONS R7-M707): a Closure in a `var` static's accessor returned its Borrow of `storage`.
+  - **G3447** (Middle; class 1, native in safe code) by Q-1634 (W-683, DECISIONS R7-M710; the owner's O-1232 (A)): a virtual's Constraint fixes every Type parameter and Origin that it names together with an Origin of the call. Its price is PLAN G3521.
+  - **G3474** (Middle; class 1, native in safe code) by Q-1634 (W-683, DECISIONS R7-M710): a virtual's Constraint keeps the per-call Origins of the Type parameters that it names, so no view makes it true.
   - **G2931** (Back; class 1 by name, no leak in 59 programs) by Q-1641 (6044801517, 4971f23f8b, W-682, DECISIONS R7-M703): an erased value that names, in a signature alone, a region which a later line bounds by a local was accepted.
   - **G3393** (Front; class 4; the plan of G172) by Q-1611 (1401eaf6a8, W-682, DECISIONS R7-M704): an excluded associated value is named with its place; what R7-M105 listed for deletion is gone, or stays with a reason.
   - **G3391** (Back; class 4) by Q-1610 (be55044303, W-682): the four small repairs left of the work items of 2026-10-12 (C3b, C3c, C3f, C1m).
