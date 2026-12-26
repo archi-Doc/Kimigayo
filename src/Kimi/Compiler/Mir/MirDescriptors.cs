@@ -15,7 +15,7 @@ namespace Kimi.Compiler.Mir;
 internal enum MirAccess : ushort
 {
     None = 0,
-    Reads = 1 << 0, // A Copy, FakeRead, Discriminant or Len, or an index local.
+    Reads = 1 << 0, // A Copy, Deliver, FakeRead, Discriminant or Len, or an index local.
     Writes = 1 << 1, // An Assign's or a returning Call's destination.
     Moves = 1 << 2, // A Move operand, or local 0 at a Return.
     Borrows = 1 << 3, // A Ref, of its MirRefKind.
@@ -87,6 +87,7 @@ internal static class MirDescriptors
         MirStatementKind.StorageLive => Row(MirAccess.Kills, effects: MirEffect.None),
         MirStatementKind.StorageDead => Row(MirAccess.Kills, effects: MirEffect.None),
         MirStatementKind.EndBorrow => Row(MirAccess.Kills, effects: MirEffect.None),
+        MirStatementKind.Deliver => Row(MirAccess.Reads, effects: MirEffect.None),
         MirStatementKind.FakeRead => Row(MirAccess.Reads, effects: MirEffect.None),
         _ => default,
     };
