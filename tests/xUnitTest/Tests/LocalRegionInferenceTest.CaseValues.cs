@@ -16,13 +16,14 @@ public partial class LocalRegionInferenceTest
         "func both(g: (ref/i64 during c) -> ref/i64 during c, k: (ref/i64 during c) -> ref/i64 during c, v: ref/i64 during c) -> ref/i64 during c => k(g(v))\n" +
         "func generic<T>(g: (T) -> T, v: T) -> T => g(v@move)\n";
 
-    private const string InCases = "func k<s/T>(f0: ref/i32 during f, g0: ref/i32 during g, h0: ref/i32 during h, n: ref/i32, q0: ref/i32 during q, m0: s/i32 during h) -> i32\n    s is owner or ref\n";
+    // `«...»` marks each Type at the pair layer, which ALetSlotIsFixedInEachCaseFromThatCaseAlone writes at `owner`, at `ref` and as it stands.
+    private const string InCases = "func k<s/T>(f0: ref/i32 during f, g0: ref/i32 during g, h0: ref/i32 during h, n: ref/i32, q0: ref/i32 during q, m0: «s/i32 during h») -> i32\n    s is owner or ref\n";
 
-    private const string SlotInCases = "    let cf: Option<C during f> = .None\n    let ch: Option<(s/i32 during h) -> i32> = .None\n    let x1: (Option<C{x}>, Option<(s/i32 during x.s) -> i32>) = (cf@move, ch@move)\n";
+    private const string SlotInCases = "    let cf: Option<C during f> = .None\n    let ch: Option<(«s/i32 during h») -> i32> = .None\n    let x1: (Option<C{x}>, Option<(«s/i32 during x.s») -> i32>) = (cf@move, ch@move)\n";
 
-    private const string Bare = "    let v0: Option<D{x0}> = .None\n    let j1: Option<(s/i32 during h) -> i32> = .None\n    let y1: (Option<D{y}>, Option<(s/i32 during y.s) -> i32>) = (v0, j1@move)\n    let cc: Option<ref/i32 during x0.s> = .None\n";
+    private const string Bare = "    let v0: Option<D{x0}> = .None\n    let j1: Option<(«s/i32 during h») -> i32> = .None\n    let y1: (Option<D{y}>, Option<(«s/i32 during y.s») -> i32>) = (v0, j1@move)\n    let cc: Option<ref/i32 during x0.s> = .None\n";
 
-    private const string OverAVar = "    var b: Option<D{r}> = .None\n        origin g outlives r.s\n    let cw: Option<s/i32 during f> = .None\n    let y1: (Option<C{k}>, Option<s/i32 during k.s>) = (.None, cw@move)\n        origin k.s outlives r.s\n    let v: Option<D{w}> = .None\n        origin k.s outlives w.s\n        origin q outlives w.s\n    let d = func [v] (z: ref/i32 during f) -> ref/i32 during w.s => z\n    return 0\n";
+    private const string OverAVar = "    var b: Option<D{r}> = .None\n        origin g outlives r.s\n    let cw: Option<«s/i32 during f»> = .None\n    let y1: (Option<C{k}>, Option<«s/i32 during k.s»>) = (.None, cw@move)\n        origin k.s outlives r.s\n    let v: Option<D{w}> = .None\n        origin k.s outlives w.s\n        origin q outlives w.s\n    let d = func [v] (z: ref/i32 during f) -> ref/i32 during w.s => z\n    return 0\n";
 
     private const string ReadAtQ = "    let e1: Option<ref/(ref/i32 during y.s) during q> = .None\n    return 0\n";
 
@@ -98,9 +99,9 @@ public partial class LocalRegionInferenceTest
     {
         var program = CopyD + ContraSlot + InCases + premises + SlotInCases + body + "public func main() => ()\n";
         var bound = program.Replace("k<s/T>", "k").Replace("    s is owner or ref\n", string.Empty);
-        AssertAt($"{form} owner", Regex.Replace(bound, @"s/i32 during [\w.]+", "i32"), owner);
-        AssertAt($"{form} ref", bound.Replace("s/i32", "ref/i32"), reference);
-        AssertAt($"{form} pair", program, owner.Length != 0 ? owner : reference);
+        AssertAt($"{form} owner", Regex.Replace(bound, "«[^»]*»", "i32"), owner);
+        AssertAt($"{form} ref", bound.Replace("«s", "ref").Replace("»", string.Empty), reference);
+        AssertAt($"{form} pair", program.Replace("«", string.Empty).Replace("»", string.Empty), owner.Length != 0 ? owner : reference);
 
         static void AssertAt(string form, string program, string at)
             => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Join(" | ", at.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(a => "UnprovenOriginRelation_Kd: " + program.Split('\n').Single(x => x.Contains(a)).Trim())));

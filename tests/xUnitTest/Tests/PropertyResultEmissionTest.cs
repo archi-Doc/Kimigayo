@@ -91,7 +91,7 @@ public class PropertyResultEmissionTest
     [InlineData("get() -> ref/Resource => self.item@ref")]
     [InlineData("get(self: ref/Self during source) -> ref/Resource during source => self.item@ref")]
     public void GetterOriginSpellingsHaveTheSameLifetime(string getter)
-        => ScalarEmissionTest.EmitFixture("PropertyResultOrigin" + (getter.Contains("during", StringComparison.Ordinal) ? "Explicit" : "Implicit"), OwnershipPropertyEmissionTest.Resource + Holder.Replace("get() -> ref/Resource => self.item@ref", getter, StringComparison.Ordinal) + "let h = Holder.init(Resource.init(1))\nlet view = h.view\nrequire view.id == 1 else => $abort(\"origin\")", "1\n");
+        => ScalarEmissionTest.EmitFixture("PropertyResultOrigin" + (getter.Contains("self:", StringComparison.Ordinal) ? "Explicit" : "Implicit"), OwnershipPropertyEmissionTest.Resource + Holder.Replace("get() -> ref/Resource => self.item@ref", getter, StringComparison.Ordinal) + "let h = Holder.init(Resource.init(1))\nlet view = h.view\nrequire view.id == 1 else => $abort(\"origin\")", "1\n");
 
     [Fact]
     public void GetterKeepsStoredExternalOrigins()
