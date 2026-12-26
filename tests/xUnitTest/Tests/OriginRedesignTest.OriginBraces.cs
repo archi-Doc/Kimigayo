@@ -11,6 +11,7 @@ namespace XunitTest;
 public partial class OriginRedesignTest
 {
     private const string Containers = "struct Pair {a, b}\nstruct Outer {o}\n    public struct In\n    public struct Own {i}\n";
+    private const string Box = "struct Box\n    let v: i32\n    public init(v: i32) => self.v = v\n";
     private const string OneSlot = "struct S {s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
 
     // One reference in braces is the Origin that `during` writes: the same Types.
@@ -38,6 +39,26 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: ref/i32) -> i32\n    let y: ref{nosuch}/i32 = x\n    return 0", "MissingOriginBinding_Kd 2:16 nosuch")]
     [InlineData("struct Q\n    public let v: ref{nosuch}/i32", "MissingOriginBinding_Kd 2:23 nosuch, the Type, which writes no Origin header")]
     public void AnUnboundBraceNameIsMissing(string source, string records) => Assert.Equal(records, Records(source));
+
+    // SPEC 15.3.4: an accessor's signature introduces names, as a function's does, and its body none: a name that nothing declares is missing there.
+    [Theory]
+    [InlineData("() -> i32 => Box.size<ref{nosuch}/i32>()", "MissingOriginBinding_Kd nosuch")]
+    [InlineData("() -> i32 => Box.size<ref/i32 during nosuch>()", "MissingOriginBinding_Kd nosuch")]
+    [InlineData("() -> i32\n            return Box.size<ref{nosuch}/i32>()", "MissingOriginBinding_Kd nosuch")]
+    [InlineData("() -> i32\n            return Box.size<ref/i32 during nosuch>()", "MissingOriginBinding_Kd nosuch")]
+    [InlineData("(self: ref/Self during a) -> i32 => Box.size<ref/i32 during a>()", "")]
+    public void AnAccessorsBodyIntroducesNothing(string getter, string records)
+        => Assert.Equal(records, Unplaced(Box + "    public computed n: i32\n        get" + getter + "\n    public func size<T>() -> i32 => 0"));
+
+    // SPEC 15.3.4, 11.4: the name that an accessor introduces is none of its Property's Type, which stands beside the accessor; the receiver is
+    // visible there, and a name of a match arm in the arm's body.
+    [Theory]
+    [InlineData("struct Q\n    let item: i32 = 1\n    public computed view: ref/i32 during a\n        get(self: ref/Self during a) -> ref/i32 during a => self.item@ref", "MissingOriginBinding_Kd a")]
+    [InlineData("contract K\n    property p: ref/i32 during a\n        get(self: ref/Self during a) -> ref/i32 during a", "MissingOriginBinding_Kd a")]
+    [InlineData("struct Q\n    let item: i32 = 1\n    public computed view: ref/i32 during self\n        get() -> ref/i32 during self => self.item@ref\nfunc f(b: ref/Q) -> i32 => b.view@follow", "")]
+    [InlineData("func f(o: Option<ref/i32 during s>) -> i32\n    match o\n        .Some(let p)\n            let z: ref{p}/i32 = p\n            return z@follow\n        .None => return 0", "")]
+    [InlineData("func f(o: Option<ref/i32 during s>) -> i32\n    match o\n        .Some(let p)\n            func inner(y: ref/i32 during p) -> i32 => y@follow\n            return inner(p)\n        .None => return 0", "")]
+    public void ANameIsVisibleInItsDeclarationAlone(string source, string records) => Assert.Equal(records, Unplaced(source));
 
     // SPEC 15.3.2: a header of `origin` declarations declares the slots of a bare one, in every fragment.
     [Theory]

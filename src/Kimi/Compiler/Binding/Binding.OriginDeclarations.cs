@@ -143,9 +143,9 @@ public sealed partial class Binding
     private static RegionPosition Grouped(RegionPosition into, BoundOrigin by, BoundOrigin target, OriginVariance at, PairOccurrences pairs)
         => ReferenceEquals(by, target) ? into.Join(at, pairs) : into with { Meets = MeetPosition.Join(into.Meets, by, at, pairs) };
 
-    // SPEC 15.3.4: whether a node stands in the signature of a function around it, in a parameter's written Type or in the written result, thus in
-    // no clause, default or body. The one test of it, for the names that a signature introduces and for the lengths that it states.
-    private static bool InSignature(Koto node, FunctionKoto callable)
+    // SPEC 15.3.4: whether a node stands in the signature of a function or accessor around it, in an input's written Type or in the written result,
+    // thus in no clause, default or body. The one test of it, for the names that a signature introduces and for the lengths that it states.
+    private static bool InSignature(Koto node, Koto callable)
     {
         while (node.Parent is { } parent && !ReferenceEquals(parent, callable))
         {
@@ -160,7 +160,7 @@ public sealed partial class Binding
             }
         }
 
-        return ReferenceEquals(node, callable.ReturnType);
+        return ReferenceEquals(node, callable is PropertyAccessorKoto accessor ? accessor.ReturnType : (callable as FunctionKoto)?.ReturnType);
     }
 
     // The regions a local's equalities fixed at its completion (SubstituteOriginEqualities, FixedRegion), numbered first: BindVariableCore
@@ -666,7 +666,7 @@ public sealed partial class Binding
             }
 
             // SPEC 8.13.2: a specialization's written binder names are preliminary; CompleteSpecializationOrigins maps them to the original's.
-            if (nested || (owner is FunctionKoto function && (function.IsAnonymous || !InSignature(annotation, function))) || owner is not (FunctionKoto or PropertyAccessorKoto))
+            if (nested || owner is not (FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto) || !InSignature(annotation, owner))
             {
                 continue;
             }

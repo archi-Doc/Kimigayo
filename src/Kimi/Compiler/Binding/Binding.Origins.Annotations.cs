@@ -678,13 +678,20 @@ public sealed partial class Binding
         {
             var visibleValue = current.Values.TryGetValue(name, out var competing) &&
                 competing.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture && Visible(competing);
+            var origin = current.Origins?.GetValueOrDefault(name);
             var declared = this.originDeclarations.GetValueOrDefault(current.Owner)?.DeclaredAt(name);
+            if ((origin is not null || declared is not null) && !IsWithin(use, current.Owner))
+            {
+                // SPEC 15.3.4: what a declaration declares is visible inside it alone. An accessor's scope also binds its Property's Type, which
+                // sees the receiver there (SPEC 11.4) and no Origin of the accessor.
+                (origin, declared) = (null, null);
+            }
 
             // SPEC 15.3.4's row of a local: what its annotation declares is visible in its Type, its clauses and the following scope.
             var visibleLocal = current.DeclaredOrigins?.TryGetValue(name, out var local) == true && OriginOwner(local) is { } localOwner &&
                 (ReferenceEquals(localOwner, owner) || localOwner.Span.End <= use.Span.Start) ? local : null;
             var entry = current.Owner is FunctionKoto { IsAnonymous: true } literal && CaptureEntryOf(literal, name) is not null;
-            var pending = (entry || visibleValue || declared is not null || visibleLocal is not null || current.Origins?.ContainsKey(name) == true) &&
+            var pending = (entry || visibleValue || declared is not null || visibleLocal is not null || origin is not null) &&
                 this.EnvironmentPending(owner, current);
             if (pending && !DeclaredEntry(current, name))
             {
@@ -694,7 +701,7 @@ public sealed partial class Binding
             // A written entry the closure header already declared (BindClosureArgument) is read on, after the environment is demanded.
             forms ??= pending ? current.Function : null;
 
-            if (visibleValue && (current.Origins?.ContainsKey(name) == true || declared is not null))
+            if (visibleValue && (origin is not null || declared is not null))
             {
                 return new(OriginTargetKind.Duplicate, current) { Forms = forms };
             }
@@ -710,9 +717,9 @@ public sealed partial class Binding
                 return new(OriginTargetKind.Declared, current, visibleLocal, demanded) { Forms = forms };
             }
 
-            if (current.Origins?.TryGetValue(name, out var scalar) == true)
+            if (origin is not null)
             {
-                return new(OriginTargetKind.Scalar, current, Scalar: scalar) { Forms = forms };
+                return new(OriginTargetKind.Scalar, current, Scalar: origin) { Forms = forms };
             }
 
             // SPEC 7.2.3 with 15.3.4 (the owner's D-1236 (A)): a parameter the position may not name, a later one in its function's
