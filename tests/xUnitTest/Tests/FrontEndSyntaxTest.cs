@@ -238,7 +238,7 @@ public class FrontEndSyntaxTest
     [InlineData("func f(x: i32, z: i32)\n    let y = x@(ref/((Missing{k}).Item) during z)", "2*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")] // Each form of the chain.
     [InlineData("func f(v: move/Missing) => ()", "1*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")] // SPEC 13.5.1: move and copy are operations.
     [InlineData("func f(x: i32)\n    let y = x@copy/Missing", "1*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")]
-    [InlineData("func f(a: i32, v: ref{a}/Missing) => ()", "1*UnresolvedBinding_Kd")]
+    [InlineData("func f(a: i32, v: ref{a}/Missing) => ()", "1*InvalidOriginBinding_Kd 1*UnresolvedBinding_Kd")] // SPEC 23.1.2: `a` has no Origin, whatever the layer covers.
     [InlineData("func f(v: Missing.1) => ()", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")] // F.5: the path before a failed member stays bound.
     [InlineData("func f(v: ref/Missing.1) => ()", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("func f(v: Missing<i32>.1) => ()", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")]

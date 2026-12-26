@@ -206,6 +206,7 @@ public sealed partial class Binding
 
             if (type is null)
             {
+                this.BindLeftOrigins(syntax, scope);
                 RestPendingOn(originDeclaration, syntax);
                 return this.CompleteUntyped(syntax, this.UntypedPart(syntax)); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
             }
@@ -248,7 +249,7 @@ public sealed partial class Binding
         }
     }
 
-    private BoundType? BindTypeStructure(Koto syntax, BindingScope scope, TypeBindingContext context, bool applyingOrigins = false)
+    private BoundType? BindTypeStructure(Koto syntax, BindingScope scope, TypeBindingContext context)
     {
         switch (syntax)
         {
@@ -397,10 +398,23 @@ public sealed partial class Binding
 
                 return element is null ? null : this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
             case OriginApplicationKoto application:
-                return this.OweResolved(this.BindAssociatedApplication(application, scope), application, context);
+                // Temporary (OB-N16): the name applies the list (ApplyFamily), so the application is a transparent wrapper of it.
+                var applied = this.BindType(application.Type, scope, context with { SuppressOuter = true });
+                if (applied is null)
+                {
+                    return null;
+                }
+
+                if (HirTables.Symbol(UseNode(application.Type)) is not { Kind: BindingSymbolKind.AssociatedType } associated)
+                {
+                    return this.Record(application, BindingRequirement.InvalidAssociatedType, []); // SPEC 8.5.4: Origins of no family.
+                }
+
+                HirTables.WriteSymbol(application, associated);
+                return applied;
         }
 
-        return this.BindNamedType(syntax, scope, context, applyingOrigins);
+        return this.BindNamedType(syntax, scope, context);
     }
 
     // SPEC 23.1.2: where a Type use that selected nothing fails, at every Type position (BindNamedType, BindConstructedType), a Contract's
@@ -485,7 +499,7 @@ public sealed partial class Binding
     // The named Type a use's one lookup selected: the lookup published on the use (a requirement's, a qualifier's, a Contract parent's,
     // an Origin set's), else BindType's own, the use's first. Nothing here looks the name up again; a failed lookup's facts (a
     // qualification stop, an ambiguity) are the ones FailMissing explains.
-    private BoundType? BindNamedType(Koto syntax, BindingScope scope, TypeBindingContext context, bool applyingOrigins)
+    private BoundType? BindNamedType(Koto syntax, BindingScope scope, TypeBindingContext context)
     {
         var head = this.NamePath(syntax, scope);
         if (syntax is GenericsKoto generic)
@@ -519,7 +533,7 @@ public sealed partial class Binding
 
         if (symbol.Kind == BindingSymbolKind.AssociatedType)
         {
-            if (this.UnappliedFamily(symbol.Declaration, applyingOrigins))
+            if (this.UnappliedFamily(syntax, symbol.Declaration))
             {
                 return this.FailUnappliedFamily(syntax);
             }
@@ -539,7 +553,7 @@ public sealed partial class Binding
 
             HirTables.WriteSymbol(syntax, symbol);
 
-            return this.NormalizedProjection(this.ProjectionIdentity(self, symbol, search.Reference!), scope, applyingOrigins);
+            return this.ApplyFamily(syntax, this.ProjectionIdentity(self, symbol, search.Reference!), scope) is { } applied ? this.NormalizedProjection(applied, scope) : null;
         }
 
         if (symbol.Kind == BindingSymbolKind.SemanticsTarget && !IsDirectObjectTarget(syntax))

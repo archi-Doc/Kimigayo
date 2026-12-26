@@ -7,6 +7,8 @@ namespace XunitTest;
 // SPEC 8.5.4, F.6.2: a family's Origin parameters in braces, `origin a` in its declaration and `origin s` or `_` in its specification.
 public partial class AssociatedOriginBindingTest
 {
+    private const string Families = "contract L\n    associate View(a)\ncontract Source\n    associate Item\nstruct Cursor{at}\n    public let item: ref/i32 during at\n    public init(item: ref/i32 during at) => self.item = item\n";
+
     private const string BraceFamily = "contract L\n    associate X{origin a}\n    func get(self: ref/Self during q) -> Self.X(q)\n";
 
     // The parameters are those of the old spelling, and `_` is a parameter that nothing names.
@@ -62,6 +64,18 @@ public partial class AssociatedOriginBindingTest
     public void ASubjectWithOriginArgumentsIsUnsupportedOnce(string source)
         => Assert.Equal("Unsupported_Kd", Codes(BraceFamily + source));
 
+    // SPEC F.5, 23.1.2: a group's braces belong to no name: the parser's one record, on which a family's name in the group rests.
+    [Theory]
+    [InlineData("(T.(Source).Item){a}")]
+    [InlineData("(T.(L).View){a}")]
+    [InlineData("(T.(L).View){a, b}")]
+    public void AGroupsBracesAreOneRecord(string type)
+        => Assert.Equal("OriginBracesTarget_Kd", Codes(Families + $"func f<T>(x: ref{{origin a}}/i32, y: ref{{origin b}}/i32, v: {type}) -> i32\n    T is L\n    T is Source\n    return 0\n"));
+
     private static string Codes(string source)
         => string.Join(' ', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n").Select(static x => x.Split(' ')[0]).Order(StringComparer.Ordinal));
+
+    // The records in source order, by their code and source text.
+    private static string Unplaced(string source)
+        => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n").Select(static x => x.Split(' ', 3)).Select(static x => $"{x[0]} {x[2]}"));
 }

@@ -819,14 +819,14 @@ public sealed partial class Binding
         var search = this.SearchAssociatedUse(type, environment, name, contract, projection);
         if (search is { Found: { } associated, Alternative: null })
         {
-            if (this.UnappliedFamily(associated.Declaration, false))
+            if (this.AssociatedParameters(associated.Declaration).Length != 0)
             {
-                return null;
+                return null; // SPEC 8.5.4: a family names a Type only once its Origins are applied.
             }
 
             var evidence = ProjectionEvidence(in search, contract);
             this.SupplyUse(type, evidence, environment, projection);
-            return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference!), environment, false), environment, out _);
+            return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference!), environment), environment, out _);
         }
 
         return end == PathEnd.Projection && contract is null && this.LookupMember(type, name, scope, LookupRole.Qualifier).Member is { } nested ? this.OwnType(nested) : null;
