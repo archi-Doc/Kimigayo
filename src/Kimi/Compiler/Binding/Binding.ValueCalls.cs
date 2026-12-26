@@ -262,7 +262,7 @@ public sealed partial class Binding
 
     private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver) => this.TryCallable(type, scope, out signature, out receiver, out _, out _, out _);
 
-    private bool TryCallableRows(BoundType owner, BindingScope scope, out BoundType signature) => this.TryCallableRows(owner, scope, out signature, out _, out _, out _);
+    private bool TryCallableRows(BoundType owner, BindingScope scope, out BoundType signature) => this.TryCallableRows(owner, scope, out signature, out _, out _, out _, out _);
 
     // SPEC 7.3.3, 3.4.3: a callee is called below its acquisition layers (CallableCore) and an object layer in every case (ObjectCases).
     private BoundType CalledThrough(BoundType type, BindingScope scope)
@@ -311,7 +311,7 @@ public sealed partial class Binding
             return this.TryCallable(normalizedOwner, scope, out signature, out receiver, out several, out read, out instance);
         }
 
-        if (!this.TryCallableRows(owner, scope, out signature, out receiver, out several, out read))
+        if (!this.TryCallableRows(owner, scope, out signature, out _, out receiver, out several, out read))
         {
             return false;
         }
@@ -324,11 +324,15 @@ public sealed partial class Binding
     // supply, at every depth and whatever its spelling (ContractSolver's FirstRows), as a Constraint writes it, its projections completed.
     // It is S for a slot F of a callee, whose slots are unknowns (SPEC 10.5.2): an identity premise is evidence neither for F, also where it
     // names a Function Type, nor for a slot in S; it is judged on the solution (SPEC 10.1 step 5; PLAN G3481). It does decide whether
-    // the rows give one signature: they are compared in the view's class form, and the least by Order stands for them, whatever their order.
-    private bool TryCallableRows(BoundType owner, BindingScope scope, out BoundType signature, out SemanticsKind receiver, out bool several, out IdentityClasses? read)
+    // the rows give one signature: they are compared in the view's class form. Each Constraint is evidence as it is written, so what binds
+    // the slots of S is matched against every spelling, `others` with `signature` (InferCallableSignature, InferClosureHeader). A reader that
+    // asks for S itself takes `signature`, the least by Order, whatever the order of the premises: a call binds every slot or is refused, and
+    // with every slot bound the spellings are one Type.
+    private bool TryCallableRows(BoundType owner, BindingScope scope, out BoundType signature, out List<BoundType>? others, out SemanticsKind receiver, out bool several, out IdentityClasses? read)
     {
         several = false;
         signature = null!;
+        others = null;
         receiver = SemanticsKind.Owner;
         var (start, cuts) = (this.premiseRows.Count, this.LinkCuts);
         read = this.FirstRows(owner, scope, this.premiseRows);
@@ -346,7 +350,13 @@ public sealed partial class Binding
                 break;
             }
 
-            signature = signature is null || Order(currentSignature, signature) < 0 ? currentSignature : signature;
+            var order = signature is null ? -1 : Order(currentSignature, signature); // 0: written so before
+            if (signature is not null && order != 0)
+            {
+                (others ??= []).Add(order < 0 ? signature : currentSignature);
+            }
+
+            signature = order < 0 ? currentSignature : signature!;
             if (fact.Mask == SemanticsMask.Ref)
             {
                 receiver = SemanticsKind.Ref;

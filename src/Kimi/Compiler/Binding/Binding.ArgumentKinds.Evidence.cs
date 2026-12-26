@@ -190,8 +190,9 @@ public sealed partial class Binding
         {
             var binding = this.Binding;
             var signature = CallableCore(pattern)!;
+            List<BoundType>? others = null;
             if (signature.Kind != BoundTypeKind.Function &&
-                (signature.Kind != BoundTypeKind.Parameter || !binding.TryCallableRows(signature, binding.ConstraintScope(this.Binder), out signature)))
+                (signature.Kind != BoundTypeKind.Parameter || !binding.TryCallableRows(signature, binding.ConstraintScope(this.Binder), out signature, out others, out _, out _, out _)))
             {
                 return true;
             }
@@ -227,7 +228,13 @@ public sealed partial class Binding
             var last = binding.EvidenceMark;
             var returns = literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
                 binding.Infer(RequiredResult(result, memberSignature.Components[1]), result, this.Solve, this.Frame, lengths: true, structural: true, evidence: header));
-            return binding.AtPlace(last, returns) && fits;
+            fits &= binding.AtPlace(last, returns);
+            for (var i = 0; i < (others?.Count ?? 0); i++)
+            {
+                fits &= this.InferClosureHeader(others![i], literal); // S as another Constraint spells it (TryCallableRows)
+            }
+
+            return fits;
         }
 
         // SPEC 10.8: the Type bound to F also supplies its independently known call signature. This is evidence alongside ordinary
@@ -247,7 +254,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (!binding.TryCallableRows(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss))
+            if (!binding.TryCallableRows(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out var others, out _, out _, out var miss))
             {
                 this.Row.RequiredRead ??= miss is { Limited: true } ? miss : null;
                 return true;
@@ -259,19 +266,22 @@ public sealed partial class Binding
                 return true;
             }
 
-            // The fact of a misfit: what the candidate requires of this argument. Read before the match, since the argument's own
-            // signature must not shape the requirement it is measured against. The reading judges nothing, so a part it forms no
-            // Type for is no write of this trial (unformedWrites is put back).
-            var memberSignature = this.Pattern(requiredSignature);
-            var mark = binding.unformedWrites;
-            var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
-            binding.unformedWrites = mark;
             var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
             var met = this.Frame.OpenLayers;
-            if (!binding.Infer(binding.CompatibleSignature(actualSignature, memberSignature), actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
+            for (var spelling = 0; spelling <= (others?.Count ?? 0); spelling++)
             {
-                this.Operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
-                return false;
+                // The fact of a misfit: what the candidate requires of this argument. Read before the match, since the argument's own
+                // signature must not shape the requirement it is measured against. The reading judges nothing, so a part it forms no
+                // Type for is no write of this trial (unformedWrites is put back).
+                var memberSignature = this.Pattern(spelling == 0 ? requiredSignature : others![spelling - 1]);
+                var mark = binding.unformedWrites;
+                var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
+                binding.unformedWrites = mark;
+                if (!binding.Infer(binding.CompatibleSignature(actualSignature, memberSignature), actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
+                {
+                    this.Operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
+                    return false;
+                }
             }
 
             if (this.Frame.OpenLayers == met)

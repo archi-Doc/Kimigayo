@@ -981,7 +981,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // SPEC 10.5.2, 10.8, 8.2.3 (PLAN G3481): S is a common Function Type or what the Callable Constraints on a slot give. An identity that names a
     // Function Type gives none, whatever its spelling: a slot that it alone names is unbound, as with a nominal Type, and an Origin takes no
     // bound from it. Nor does it bind a slot of S: S comes as the Callable Constraint writes it. Nor does a projection give S to a header.
-    // both-closed-v: the Callable Constraint gives S beside a closed identity; nest-exp-clo-v: the closure waits for the expected Type.
+    // both-closed-v: the Callable Constraint gives S beside a closed identity; nest-exp-clo-v: the closure waits for the expected Type;
+    // two-*: several Constraints that an identity makes one signature bind the slots of each spelling.
     [Theory]
     [InlineData("fail-first", "only-fun-i", "func first<X, U>(v: ref/X) -> ()\n    X is (i32) -> U\n    ()\nfunc f(g: ref/((i32) -> i32)) -> () => first(g)\npublic func main() => ()\n", "UnboundTypeArgument_Kd: func f(g: ref/((i32) -> i32)) -> () => first(g)")]
     [InlineData("fail-first", "only-funin-i", "func first<X, U>(v: ref/X) -> ()\n    X is (U) -> i32\n    ()\nfunc f(g: ref/((i32) -> i32)) -> () => first(g)\npublic func main() => ()\n", "UnboundTypeArgument_Kd: func f(g: ref/((i32) -> i32)) -> () => first(g)")]
@@ -1001,6 +1002,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("fail-first", "eq-rev-v", "func first<X, U, V>(v: ref/X, u: U) -> ()\n    X is Callable<(i32) -> V>\n    U is V\n    ()\nfunc f(g: ref/((i32) -> i32), n: i32) -> () => first(g, n)\npublic func main() => ()\n", "")]
     [InlineData("fail-first", "norm-u-v", "func first<X, U>(v: ref/X) -> ()\n    X is Callable<(i32) -> U>\n    U is i32\n    ()\nfunc f(g: ref/((i32) -> i32)) -> () => first(g)\npublic func main() => ()\n", "")]
     [InlineData("fail-first", "nest-exp-clo-v", "func id<X>(v: X) -> X\n    X is (i32) -> i32\n    return v@move\nfunc run(h: (i32) -> i32) -> i32 => h(1)\nfunc f() -> i32 => run(id(func (a) => a))\npublic func main() => ()\n", "")]
+    [InlineData("guard", "two-opt-v", "func first<X, Y, W>(v: ref/X, y: ref/Y) -> ()\n    X is Callable<(i32) -> Y>\n    X is Callable<(i32) -> Option<W>>\n    Y is Option<W>\n    ()\nfunc f(g: ref/((i32) -> Option<i32>), n: ref/Option<i32>) -> () => first(g, n)\npublic func main() => ()\n", "")]
+    [InlineData("fail-first", "two-only-v", "func first<X, U, V>(v: ref/X) -> ()\n    X is Callable<(i32) -> V>\n    X is Callable<(i32) -> U>\n    V is U\n    ()\nfunc f(g: ref/((i32) -> i32)) -> () => first(g)\npublic func main() => ()\n", "")]
+    [InlineData("fail-first", "two-cross-v", "func first<X, A, B, Y, W>(v: ref/X) -> ()\n    X is Callable<(A) -> Option<W>>\n    X is Callable<(Option<B>) -> Y>\n    A is Option<B>\n    Y is Option<W>\n    ()\nfunc f(g: ref/((Option<i32>) -> Option<i32>)) -> () => first(g)\npublic func main() => ()\n", "")]
     [InlineData("guard", "par-ref-arg-v", "func first<X, U>(v: ref/X, u: U) -> ()\n    X is (i32) -> U\n    ()\nfunc f(g: ref/((i32) -> i32)) -> () => first(g, 1)\npublic func main() => ()\n", "")]
     [InlineData("guard", "res-u-exp-v", "func first<X, U>(v: ref/X) -> Option<U>\n    X is (i32) -> U\n    return .None\nfunc f(g: ref/((i32) -> i32)) -> ()\n    let r: Option<i32> = first(g)\npublic func main() => ()\n", "")]
     [InlineData("guard", "two-ov-v", "func dbl(a: i32) -> i32 => a\nfunc ov(a: i32) -> i32 => a\nfunc ov(a: string) -> i32 => 0\nfunc first<X>(v: X, w: X) -> ()\n    X is (i32) -> i32\n    ()\nfunc f(g: (i32) -> i32) -> () => first(g@move, ov)\npublic func main() => ()\n", "")]
