@@ -100,10 +100,10 @@ public sealed partial class Binding
             return ([operation, longer, shorter, source], related, spans);
         }
 
-        // SPEC 23.1: the destination shows only the Origin at the failed position, also below another borrow layer; a borrow, omitted
-        // or closure end is never written as an Origin expression.
-        var destination = relation.Destination is not { } type ? $"during {shorter.Text}"
-            : DiagnosticTypeName(type, shorter.Kind == "expression" ? relation.Shorter : null, shorter.Text);
+        // The destination shows only the Origin at the failed position, also below another borrow layer; a borrow, omitted or closure end
+        // is never written as an Origin expression.
+        var end = Braced(relation.Shorter, shorterBorrow, typeLevel, relation.ShorterNode);
+        var destination = relation.Destination is not { } type ? "{" + end + "}" : DiagnosticTypeName(type, shorter.Kind == "expression" ? relation.Shorter : null, end);
         return ([operation, longer, shorter, source, destination], related, spans);
     }
 
