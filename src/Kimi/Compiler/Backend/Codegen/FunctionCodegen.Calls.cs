@@ -24,7 +24,8 @@ internal sealed partial class FunctionCodegen
     /// function that calls a root begins here first.</summary>
     /// <param name="output">The module's writer.</param>
     /// <param name="caller">The signature of the function the frame is writing, whose parameters the arguments may name.</param>
-    internal void BeginFrameFunction(TextWriter output, FunctionAbi caller) => (this.output, this.abi, this.next) = (output, caller, 0);
+    internal void BeginFrameFunction(TextWriter output, FunctionAbi caller)
+        => (this.output, this.abi, this.next, this.window) = (output, caller, 0, -1);
 
     /// <summary>Writes a slot of <c>Text.Utf8Slice</c> in the function the frame writes (IMPL 21.6.3: a platform adapter's text), its
     /// alloca by the Type's layout and its <c>value</c> Field's Slice words <c>data</c> and <c>length</c> (Storage.SliceRepr, through

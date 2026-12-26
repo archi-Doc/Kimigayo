@@ -32,7 +32,7 @@ public static partial class Parser
         /// <summary>No header word: the line is no modifier header.</summary>
         None,
 
-        /// <summary>An access word, <c>open</c> or <c>static</c>.</summary>
+        /// <summary>An access word or <c>static</c>.</summary>
         Modifier,
 
         /// <summary>A word that introduces a declaration.</summary>
@@ -53,10 +53,10 @@ public static partial class Parser
         /// <summary>No modifier header: its words, if any, are ordinary Names and the item reads it.</summary>
         Ordinary,
 
-        /// <summary>A function header whose <c>virtual</c>, <c>override</c> and <c>unsafe</c> words are modifiers.</summary>
-        FunctionModifiers,
+        /// <summary>A header whose modifier words (<see cref="ModifierWord"/>) are modifiers.</summary>
+        Modifiers,
 
-        /// <summary>An unavailable modifier or a dispatch modifier off a function was reported; the reader stands at the introducer.</summary>
+        /// <summary>An unavailable modifier or a function's modifier off a function was reported; the reader stands at the introducer.</summary>
         Reported,
     }
 
@@ -334,7 +334,7 @@ public static partial class Parser
         reader.ClearContext();
 
         var inspectHeader = true;
-        var functionModifiers = false;
+        var modifiers = false;
         var openSpan = default(SourceSpan);
         while (reader.CanRead)
         {
@@ -356,29 +356,28 @@ public static partial class Parser
                     return true;
                 }
 
-                functionModifiers = header == HeaderScan.FunctionModifiers;
+                modifiers = header == HeaderScan.Modifiers;
             }
 
             inspectHeader = false;
             var tokenKind = reader.CurrentTokenKind;
-            if (functionModifiers && tokenKind == TokenKind.Identifier)
+            if (modifiers && tokenKind == TokenKind.Identifier)
             {
-                var flag = reader.GetSpan(reader.CurrentToken) switch
-                {
-                    "virtual" => ModifierKind.Virtual,
-                    "override" => ModifierKind.Override,
-                    Constants.UnsafeKeyword => ModifierKind.Unsafe,
-                    _ => ModifierKind.NoModifier,
-                };
+                var flag = ModifierWord(reader.GetSpan(reader.CurrentToken));
                 if (flag != ModifierKind.NoModifier)
                 {
+                    if (flag == ModifierKind.Open)
+                    {
+                        openSpan = reader.CurrentTokenRange;
+                    }
+
                     if ((flag & (ModifierKind.Virtual | ModifierKind.Override)) != 0 && reader.DispatchModifierSpan == default)
                     {
                         reader.DispatchModifierSpan = reader.CurrentTokenRange;
                     }
 
                     // F.3.3: the word that writes a second function modifier, which the function header reports.
-                    if ((reader.ModifierKind & ~flag & (ModifierKind.Unsafe | ModifierKind.Virtual | ModifierKind.Override)) != 0 &&
+                    if ((flag & FunctionModifiers) != 0 && (reader.ModifierKind & ~flag & FunctionModifiers) != 0 &&
                         reader.SecondModifierSpan == default)
                     {
                         reader.SecondModifierSpan = reader.CurrentTokenRange;
@@ -387,12 +386,6 @@ public static partial class Parser
                     ReadModifierFlag(ref reader, flag);
                     continue;
                 }
-            }
-
-            if (tokenKind == TokenKind.Identifier && reader.PeekKind(1) == TokenKind.Func && reader.IsCurrentIdentifier(Constants.UnsafeKeyword))
-            {
-                ReadModifierFlag(ref reader, ModifierKind.Unsafe);
-                continue;
             }
 
             switch (tokenKind)
@@ -408,11 +401,6 @@ public static partial class Parser
                     reader.Unexpected(SyntaxForm.StaticModifier);
                     reader.ModifierKind |= ModifierKind.Static;
                     reader.Advance();
-                    continue;
-
-                case TokenKind.Open:
-                    openSpan = reader.CurrentTokenRange;
-                    ReadModifierFlag(ref reader, ModifierKind.Open);
                     continue;
 
                 case TokenKind.Public:
@@ -436,7 +424,7 @@ public static partial class Parser
                     {
                         ReportDanglingHeader(ref reader);
                     }
-                    else if (reader.ModifierKind.HasFlag(ModifierKind.Open) && (tokenKind != TokenKind.Struct || reader.PeekKind(-1) != TokenKind.Open))
+                    else if (reader.ModifierKind.HasFlag(ModifierKind.Open) && (tokenKind != TokenKind.Struct || reader.PreviousEnd != openSpan.End))
                     {
                         // open applies only to structures and immediately precedes struct (SPEC 6.2.2, F.6). It is reported here
                         // only, so the declaration's own checks do not judge it again (Judged).
@@ -558,7 +546,7 @@ public static partial class Parser
         {
             // F.3.3: the access specification precedes the modifier. An access word after unsafe, virtual or override is misplaced where
             // it stands and kept, so the declaration has the access it wrote; open's order is OpenModifier's, and static is no modifier.
-            if ((reader.ModifierKind & (ModifierKind.Unsafe | ModifierKind.Virtual | ModifierKind.Override)) != 0)
+            if ((reader.ModifierKind & FunctionModifiers) != 0)
             {
                 reader.Unexpected(SyntaxForm.AccessAfterModifier);
             }
@@ -583,17 +571,30 @@ public static partial class Parser
         reader.Advance();
     }
 
-    /// <summary>Scans a header line for modifier words before its introducer (Appendix F.6): a word among <c>unsafe</c>,
-    /// <c>virtual</c>, <c>override</c> and <c>abstract</c> is a modifier only when access words, <c>open</c>, <c>static</c> and such
-    /// words follow it on the same line before an introducer; elsewhere these spellings are ordinary Names, in calls and declaration
-    /// Names too. The reader is not advanced unless the header is reported.</summary>
+    /// <summary>Gets the modifier a word writes on a modifier header (SPEC F.3.3), the one table of these words, which are ordinary Names
+    /// on any other line; <c>abstract</c>, which is unavailable, writes none (<see cref="ScanHeaderModifiers"/>).</summary>
+    /// <param name="word">The word.</param>
+    /// <returns>The modifier, or <see cref="ModifierKind.NoModifier"/>.</returns>
+    private static ModifierKind ModifierWord(ReadOnlySpan<char> word) => word switch
+    {
+        "open" => ModifierKind.Open,
+        "virtual" => ModifierKind.Virtual,
+        "override" => ModifierKind.Override,
+        Constants.UnsafeKeyword => ModifierKind.Unsafe,
+        _ => ModifierKind.NoModifier,
+    };
+
+    /// <summary>Scans a header line for modifier words before its introducer (SPEC F.3.3): a word among <c>unsafe</c>, <c>virtual</c>,
+    /// <c>override</c>, <c>abstract</c> and <c>open</c> is a modifier only when access words, <c>static</c> and such words alone follow
+    /// it on the same line before an introducer; elsewhere these spellings are ordinary Names, in calls and declaration Names too. The
+    /// reader is not advanced unless the header is reported.</summary>
     /// <param name="reader">The token reader at the start of the header.</param>
     /// <param name="introducer">The introducers the header admits: a declaration's or an accessor's.</param>
     /// <returns>What the line is; for <see cref="HeaderScan.Reported"/> the reader stands at the introducer.</returns>
     private static HeaderScan ScanHeaderModifiers(ref TokenReader reader, HeaderWord introducer)
     {
         var unavailable = default(Token);
-        var dispatch = default(Token);
+        var function = default(Token);
         var previousEnd = reader.CurrentTokenRange.Start;
         for (var offset = 0; offset < reader.Remaining; offset++)
         {
@@ -617,18 +618,21 @@ public static partial class Parser
                     continue;
                 }
 
-                if (text is "virtual" or "override")
+                var flag = ModifierWord(text);
+                if (flag != ModifierKind.NoModifier)
                 {
-                    if (dispatch.Kind == TokenKind.Invalid)
+                    // An accessor declares nothing (F.3.3): `unsafe` before it is the accessor list's unexpected Name.
+                    if ((flag & FunctionModifiers) != 0 && function.Kind == TokenKind.Invalid &&
+                        (flag != ModifierKind.Unsafe || introducer == HeaderWord.DeclarationIntroducer))
                     {
-                        dispatch = token;
+                        function = token;
                     }
 
                     continue;
                 }
 
                 // A specialization's `specialize` precedes `func`, which no accessor list admits.
-                if (text is Constants.UnsafeKeyword || (text is "specialize" && reader.PeekKind(offset + 1) == TokenKind.Func))
+                if (text is "specialize" && reader.PeekKind(offset + 1) == TokenKind.Func)
                 {
                     continue;
                 }
@@ -650,17 +654,13 @@ public static partial class Parser
             {
                 reader.Diagnostic.Add(unavailable.Span, DiagnosticCode.UnavailableFeature_Kd, reader.GetSpan(unavailable).ToString());
             }
-            else if (token.Kind == TokenKind.Func)
+            else if (token.Kind != TokenKind.Func && function.Kind != TokenKind.Invalid)
             {
-                return HeaderScan.FunctionModifiers;
-            }
-            else if (dispatch.Kind != TokenKind.Invalid)
-            {
-                reader.Unexpected(SyntaxForm.VirtualModifier, dispatch.Span);
+                reader.Unexpected(SyntaxForm.VirtualModifier, function.Span);
             }
             else
             {
-                return HeaderScan.Ordinary;
+                return HeaderScan.Modifiers;
             }
 
             reader.Advance(offset);

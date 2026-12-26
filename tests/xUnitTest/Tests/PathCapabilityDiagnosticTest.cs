@@ -126,7 +126,7 @@ public class PathCapabilityDiagnosticTest
     private const string GroupNest =
         "group State\n    public var nest: ((i32, i32), i32) = ((1, 2), 3)\n    public let lnest: ((i32, i32), i32) = ((1, 2), 3)\n";
 
-    // Statics that need a drop, so P42's limit (StaticStorageRecords).
+    // Statics that shutdown destroys (SPEC 22.4.3).
     private const string GroupArrays =
         "group State\n    public var values: Array<i32> = [1, 2]\n    public var ta: (Array<i32>, i32) = ([1, 2], 3)\n" +
         "    public let lta: (Array<i32>, i32) = ([1, 2], 3)\n";
@@ -256,7 +256,7 @@ public class PathCapabilityDiagnosticTest
     // their accessors allow, a mutable one with a finite Origin and an immutable one with Origin `static`: by a written Borrow (shorthand,
     // typed, @raw, object, case adaptation), qualified or in the Field's group, and by an implicit one: a receiver's (a method's, a user
     // index's, an accessor's, a base method's, an immutable static's value call's callee), an argument's, an expected Type's, a Case payload's and a value
-    // call's input. Each row has no record of its own; the prelude's StaticStorage records one test asserts (OI-1 (a′), DECISIONS R5-M156).
+    // call's input. No row has a record, nor has the prelude (ThePreludesStaticsAreSupportedAtCheck).
     [Theory]
     [InlineData("        ()\nfunc f()\n    let r = State.dict[1]@ref")]
     [InlineData("        ()\nfunc f()\n    let r = (State.dict)[1]@ref")]
@@ -386,31 +386,17 @@ public class PathCapabilityDiagnosticTest
         AssertStaticRecords("        let w: string = f1(2)", ("f1(2)", DiagnosticCode.ComparisonLoanConflict_Kd), ("f1(2)", DiagnosticCode.TypeMismatch_Kd));
     }
 
-    // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 14 statics whose storage P42 has not brought (one whose
-    // Type may need a drop; the scalars, `point`, `fixed`, `pair`, `fa` and `leaf` need none) as the collector's StaticStorage record at its
-    // declaration, also beside a Binding error after the prelude (SPEC 23.1.2), so the rows above assert their own records once.
-    // P42 reverts this test.
+    // SPEC 11.8, 22.4.3: check reports none of the prelude's statics, scalars, aggregates, handles and function values, so a Binding error after
+    // the prelude stands alone.
     [Theory]
     [InlineData("        ()", "")]
     [InlineData("        _ = missing", "missing")]
-    public void ThePreludesStaticsAreUnsupportedAtCheck(string body, string at)
+    public void ThePreludesStaticsAreSupportedAtCheck(string body, string at)
     {
         var source = Statics + body + "\npublic func main() => ()\n";
-        var declarations = new[]
-        {
-            "var values:", "var dict:", "var handle:", "var circle:", "let ring:", "var shared:", "var fn:", "let fixedFn:", "var f1:", "var rec:",
-            "var h:", "var fns:", "var oc:", "var rcf:",
-        };
-        var expected = StaticStorageRecords(source, declarations).ToList();
-
-        // A complete program has the collector's records alone; a Binding error after the prelude is reported beside them.
-        if (at.Length > 0)
-        {
-            expected.Add((DiagnosticCode.UnresolvedBinding_Kd.ToString(), source.IndexOf(at, Statics.Length, StringComparison.Ordinal), at.Length));
-        }
-
-        var observed = DiagnosticCorpus.Check(source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start, x.Span.Value.Length));
-        Assert.Equal(expected.Order(), observed.Order());
+        (string Code, int Start, int Length)[] expected = at.Length == 0 ? [] :
+            [(DiagnosticCode.UnresolvedBinding_Kd.ToString(), source.IndexOf(at, Statics.Length, StringComparison.Ordinal), at.Length)];
+        Assert.Equal(expected, DiagnosticCorpus.Check(source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start, x.Span.Value.Length)));
     }
 
     // Reads, writes and calls through the group borrow no static Field in Binding. A case adaptation borrows a function reference as a
@@ -447,7 +433,7 @@ public class PathCapabilityDiagnosticTest
     // PLAN G203 (DECISIONS BU-15, BU-16; SPEC 3.4.3, 4.7, 11, 13.5.5, 15.1.5): the rule is general, an owned inline element is writable
     // where its owner is. So these SPEC-valid writes also move off InvalidAssignment_Kd: a static's (nested element, the bare static inside
     // its group, `storage`'s element in a static's custom setter) and the others (AnOwnedInlineElementWriteIsGenerated), and an Array's in a
-    // static (AStaticElementWriteRestsOnTheStaticStorageLimit). Each invalid counterpart keeps its error: a `let` static or slot, a `ref/Self` method, `owner or uniq` on a parameter or a `let` copy, a `let` handle, a
+    // static. Each invalid counterpart keeps its error: a `let` static or slot, a `ref/Self` method, `owner or uniq` on a parameter or a `let` copy, a `let` handle, a
     // `let` Field below a `var` root or two exclusive layers, through a handle, a user index or a pair layer's owner case (G164; each
     // `var` Field twin is accepted). Only the records after each row's prelude are compared.
     [Theory]
@@ -474,27 +460,10 @@ public class PathCapabilityDiagnosticTest
         Assert.True(string.Join("; ", shown) == records, $"{form}: expected [{records}], found [{string.Join("; ", shown)}]");
     }
 
-    // PLAN G203's valid writes to an element of a mutable static that needs a drop (an Array's, a Tuple's Array's) rest on the P42 limit since
-    // the MIR decides acceptance (H5; 1x): the old analysis's located Unsupported_Kd at the write went with it, and check rejects the program
-    // with the collector's StaticStorage Unsupported_Kd at each such static alone (DECISIONS R5-M82, R5-M156; SPEC 7.7.2/0's limit on the
-    // owner's (e) list), so generation refuses it. P42 makes these programs accepted.
-    [Theory]
-    [InlineData("State.values[0] = 3")]
-    [InlineData("State.ta.0[1] = 3")]
-    public void AStaticElementWriteRestsOnTheStaticStorageLimit(string write)
-    {
-        var source = GroupArrays + "func f()\n    " + write + "\npublic func main() => ()\n";
-        var records = DiagnosticCorpus.Check(source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start, x.Span.Value.Length)).ToArray();
-        Assert.Equal(StaticStorageRecords(source, ["var values:", "var ta:", "let lta:"]).Order(), records.Order());
-        Assert.DoesNotContain((DiagnosticCode.Unsupported_Kd.ToString(), source.IndexOf(write, StringComparison.Ordinal), write.Length), records);
-        var c = MinimalEmissionTest.Analyze(source);
-        Assert.False(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
-    }
-
     // PLAN G203's valid writes are accepted since the MIR decides acceptance (H5; 1a, the owner 2026-11-03), where the old analysis gave its
     // located Unsupported_Kd: `storage`'s element in an instance's custom setter, a constructor's `self.pr.0`, a pair layer's element under
     // `s is uniq` (a parameter, a `let` copy, an update) and a `var` copy under `owner or uniq`, and a `var` obj handle's payload element;
-    // and, since a static that needs no drop is supported (SPEC 22.4.3), a mutable static's part: a Field, an element, assigned or updated,
+    // and a mutable static's part (SPEC 22.4.3): a Field, an element, an Array's too, assigned or updated,
     // a nested one, the bare static's in its group, `storage`'s in its custom setter. Check accepts each program with no record, and a Library build generates the function
     // that writes (every root, K11), a generic one as the instance `g` calls.
     [Theory]
@@ -510,6 +479,8 @@ public class PathCapabilityDiagnosticTest
     [InlineData("static_element", ElementStatics, "func f()\n    Store.fa[1] = 3\n", "f")]
     [InlineData("static_element_update", ElementStatics, "func f()\n    Store.fa[0] += 1\n", "f")]
     [InlineData("static_nested", GroupNest, "func f()\n    State.nest.0.1 = 3\n", "f")]
+    [InlineData("static_array", GroupArrays, "func f()\n    State.values[0] = 3\n", "f")]
+    [InlineData("static_tuple_array", GroupArrays, "func f()\n    State.ta.0[1] = 3\n", "f")]
     [InlineData("static_part", GroupPairs, "    public func g()\n        pair.0 = 3\n", "g")]
     [InlineData("static_storage", "", "group G\n    public var item: (i32, i32) = (1, 2)\n        get() -> (i32, i32) => storage\n        set(value: (i32, i32)) -> () => storage.0 = value.0\n", "item.Set")]
     [InlineData("obj_var", MakeObj, "func f()\n    var h = make(5@obj)\n    h@follow.0 = 3\n    h@follow.1 += 1\n", "f")]
@@ -716,24 +687,8 @@ public class PathCapabilityDiagnosticTest
         Assert.Equal(records.Select(x => (x.Code.ToString(), source.IndexOf(x.At, Statics.Length, StringComparison.Ordinal), x.At.Length)), RowRecords(source).Order());
     }
 
-    // The checked records a row's own text locates, after the Statics prelude, whose StaticStorage records
-    // ThePreludesStaticsAreUnsupportedAtCheck asserts once (OI-1 (a′), DECISIONS R5-M156).
+    // The checked records a row's own text locates, after the Statics prelude, which has none (ThePreludesStaticsAreSupportedAtCheck).
     private static IEnumerable<(string Code, int Start, int Length)> RowRecords(string source)
         => DiagnosticCorpus.Check(source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start, x.Span.Value.Length))
             .Where(static x => x.Start >= Statics.Length);
-
-    // The collector's StaticStorage record of each static of the source's group whose declaration begins with a head ("var counter:"):
-    // Unsupported_Kd over the declaration with its accessor lines (P42; DECISIONS R5-M82, R5-M156).
-    private static IEnumerable<(string Code, int Start, int Length)> StaticStorageRecords(string source, IEnumerable<string> heads)
-        => heads.Select(head =>
-        {
-            var start = source.IndexOf("    public " + head, source.IndexOf("group ", StringComparison.Ordinal), StringComparison.Ordinal) + "    public ".Length;
-            var end = source.IndexOf('\n', start);
-            while (source.AsSpan(end + 1).StartsWith("        ", StringComparison.Ordinal))
-            {
-                end = source.IndexOf('\n', end + 1);
-            }
-
-            return (DiagnosticCode.Unsupported_Kd.ToString(), start, end - start);
-        });
 }
