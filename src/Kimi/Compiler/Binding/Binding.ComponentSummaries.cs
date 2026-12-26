@@ -61,6 +61,25 @@ public sealed partial class Binding
     // re-walks included (DECISIONS R7-M233).
     internal int SummaryWalks { get; private set; }
 
+    // Whether `part` is `type` or a component of it at any depth, as written.
+    internal static bool HasPart(BoundType type, BoundType part)
+    {
+        if (ReferenceEquals(type, part))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (HasPart(type.Components[i], part))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Whether `argument` is a formal of the walking binding node's subject declaration (P'): its reader decides option 2 there.
     private static bool OwnFormal(ComponentSummary summary, BoundType argument)
         => summary.Path is { } path && (argument.Kind == BoundTypeKind.Semantics ? argument.Components[0] : argument) is { Kind: BoundTypeKind.Parameter, Symbol: { } formal } &&
@@ -859,7 +878,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < arguments.Count; i++)
             {
-                if (i != match && Contains(type, arguments[i]))
+                if (i != match && HasPart(type, arguments[i]))
                 {
                     return null;
                 }
@@ -885,24 +904,6 @@ public sealed partial class Binding
         }
 
         return result;
-
-        static bool Contains(BoundType type, BoundType part)
-        {
-            if (ReferenceEquals(type, part))
-            {
-                return true;
-            }
-
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                if (Contains(type.Components[i], part))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
     private void AddSite(ComponentSummary summary, int stored) => summary.AddLimit(this.OwnSite(summary, stored));

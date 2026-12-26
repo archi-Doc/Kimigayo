@@ -1116,7 +1116,7 @@ internal sealed partial class TyCtxt
         BoundType[]? formed = [];
         if (Binding.HasTypeIdentity(scope))
         {
-            formed = binding.PartsGivenForm(this.AsDeclared(requirement.Target, requirement.Self!, requirement.Declaring), type, new(scope, []), x => Has(x, requirement.Self!));
+            formed = binding.PartsGivenForm(this.AsDeclared(requirement.Target, requirement.Self!, requirement.Declaring), type, new(scope, []), x => Binding.HasPart(x, requirement.Self!));
             if (formed is null)
             {
                 return false; // A Constraint without an image may relate anything.
@@ -1130,8 +1130,6 @@ internal sealed partial class TyCtxt
         }
 
         return true;
-
-        static bool Has(BoundType type, BoundType part) => ReferenceEquals(type, part) || type.Components.Any(x => Has(x, part));
     }
 
     // HandedCallables' walk, to the depth bound past which a growing recursive Type's parts are a Limit Held reports: each part entered at

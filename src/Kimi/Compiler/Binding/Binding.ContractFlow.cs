@@ -349,11 +349,11 @@ public sealed partial class Binding
 
     // The parts `counts` that a requirement's signature or Constraints, a Contract reference among them, name and that a premise of the view gives a form with a
     // place, `static` or an abstract part among them (SPEC 8.2.3): there or at any other Origin, for a call's instance has numbers, which no premise names, and
-    // the call may choose what a premise does. What the family states is no premise (OneAtEach). A Type past the position limit shows no part and is in the
-    // list itself, for it may have one; null where a Constraint has no image, whose parts no one knows. The premises' identities are read beside the view's
-    // forms for the numbers alone; they form nothing here. A Callable Constraint (`F is Callable<..>`) is not read: a body that proves it is handed that fact
-    // as a callable of its own (HandedSignatures), whose signature names those Types. Today the depth limit stands before a body that is handed F itself: when
-    // PLAN G3498 ends it, `md1 me1 me3 ke2` (that row's programs) and a helper with `f: ref/F` run again.
+    // the call may choose what a premise does. What the family states is no premise (OneAtEach). Null where a Constraint has no image, whose parts no one knows.
+    // The premises' identities are read beside the view's forms for the numbers alone; they form nothing here. A Callable Constraint (`F is Callable<..>`) is
+    // not read: a body that proves it is handed that fact as a callable of its own (HandedSignatures), whose signature names those Types. Today the depth
+    // limit stands before a body that is handed F itself: the unit that ends it runs `md1 me1 me3 ke2` (the programs of G3499's reader) and a helper with
+    // `f: ref/F` again.
     internal BoundType[]? PartsGivenForm(Subst member, BoundType signature, RetentionView view, Func<BoundType, bool> counts)
     {
         var own = this.ConstraintScope(member.Target.Declaration);
@@ -365,7 +365,8 @@ public sealed partial class Binding
         }
 
         BoundType[] named = [.. identities.SelectMany(static x => new[] { x.Left, x.Right }), .. references!];
-        var parts = this.CallableOrigins(signature).Concat(named.SelectMany(this.PlaceOrigins)).Select(static x => x.OwnedType!).Where(x => x is not null && counts(x));
+        var callables = this.types.HandedCallables(signature, out _).ToArray().Where(static x => x.Kind == BoundTypeKind.Function);
+        var parts = this.HiddenParts([signature, .. callables.SelectMany(static x => (BoundType[])[.. TyCtxt.Inputs(x), x.Components[1]]), .. named]).Where(counts);
         var given = new HashSet<BoundType>(ReferenceEqualityComparer.Instance); // Erased: what a premise as written makes one with a Type that has a place.
         for (var scope = view.Premises; scope is not null; scope = scope.Parent)
         {
@@ -376,15 +377,13 @@ public sealed partial class Binding
             }
         }
 
-        return [.. ((BoundType[])[.. TyCtxt.Inputs(signature), signature.Components[1], .. named]).Where(this.PastPositionLimit), .. parts.Where(x => given.Contains(this.types.Erase(x)) || Formed(x))];
-
-        bool Formed(BoundType part) => this.InView(part, view) is var form && !ReferenceEquals(form, part) && this.HasPosition(form) && !this.OneAtEach(part, view);
+        return [.. parts.Where(x => given.Contains(this.types.Erase(x)) || (this.GivenForm(x, view) is { } form && this.HasPosition(form) && !this.OneAtEach(x, view)))];
 
         void Give(BoundType one, BoundType other)
         {
             if (this.HasPosition(this.InView(other, view)))
             {
-                given.UnionWith(this.PlaceOrigins(one).Where(static x => x.OwnedType is not null).Select(x => this.types.Erase(x.OwnedType!)));
+                given.UnionWith(this.HiddenParts([one]).Select(this.types.Erase));
             }
         }
     }
@@ -466,14 +465,14 @@ public sealed partial class Binding
         {
             if (closure.Origin(node)?.Projection is { } part)
             {
-                (CollectionsMarshal.GetValueRefOrAddDefault(alike, this.GivenForm(part) ?? part, out _) ??= []).Add(node);
+                (CollectionsMarshal.GetValueRefOrAddDefault(alike, this.GivenForm(part, this.retentionViews.Instantiated) ?? part, out _) ??= []).Add(node);
             }
         }
 
         foreach (var (one, chosen) in parts)
         {
             var part = closure.Origin(one)!.Projection!;
-            var form = this.GivenForm(part);
+            var form = this.GivenForm(part, this.retentionViews.Instantiated);
             Leave(chosen, form);
             foreach (var other in alike[form ?? part])
             {
@@ -573,7 +572,7 @@ public sealed partial class Binding
         bool Formed(BoundType? own, Subst member, HashSet<BoundOrigin> held)
         {
             var requirement = this.types.AsDeclared(member.Target, member.Self!, member.Declaring);
-            return shown is null || Array.Exists(shown, this.PastPositionLimit) || own?.Components.Any(x => this.PastPositionLimit(x) || (Names(x) && !this.OneAtEach(x, this.retentionViews.Instantiated))) == true
+            return shown is null || own?.Components.Any(x => Names(x) && !this.OneAtEach(x, this.retentionViews.Instantiated)) == true
                 || (Array.Exists(shown, Names) && (this.types.StatedSignature(requirement) is not { } signature || this.PartsGivenForm(requirement, signature, this.retentionViews.Instantiated, Names) is not { Length: 0 }));
 
             bool Names(BoundType part) => this.NamedOrigins(part).ToArray().Any(held.Contains);
@@ -608,7 +607,7 @@ public sealed partial class Binding
     // part shows (`Self.H(a)`), for a premise may give that a form at one, nor where the part shows none, whose form a premise alone gives. An Origin that the
     // family's reference alone names is no choice.
     private bool OneAtEach(BoundType part, RetentionView view)
-        => this.AtStatic(part) is var other && !ReferenceEquals(other, part) && ReferenceEquals(this.InView(other, view), this.InView(part, view));
+        => this.ShownOrigins(part).ToArray().Any(static x => x.Kind != OriginKind.Static) && ReferenceEquals(this.InView(this.AtStatic(part), view), this.InView(part, view));
 
     // The Contract references that the declaration of the family which an unresolved projection is of states of it, read at the projection.
     private HashSet<BoundType> StatedReferences(BoundType projection, BindingScope premises)
@@ -878,8 +877,8 @@ public sealed partial class Binding
         this.AddStoredForm(environment, result, 0);
     }
 
-    // The form that the premises of the instantiated view give an abstract part of a Type (InView), another Type than it (SPEC 8.2.3); null for none.
-    private BoundType? GivenForm(BoundType part) => this.InView(part, this.retentionViews.Instantiated) is var form && !ReferenceEquals(form, part) ? form : null;
+    // The form that the premises of a view give an abstract part of a Type (InView), another Type than it (SPEC 8.2.3); null for none.
+    private BoundType? GivenForm(BoundType part, RetentionView view) => this.InView(part, view) is var form && !ReferenceEquals(form, part) ? form : null;
 
     // Where a Type may hold a Loan: the Origin at each place, the owned atom of an abstract part among them (PlaceOrigin).
     private List<BoundOrigin> PlaceOrigins(BoundType? type)
@@ -934,7 +933,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var form = this.GivenForm(part);
+            var form = this.GivenForm(part, this.retentionViews.Instantiated);
             if (form is not null)
             {
                 this.retentionStoredParts.Add(part);

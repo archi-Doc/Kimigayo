@@ -324,7 +324,7 @@ public sealed partial class Binding
         {
             if (this.retentionHeld[i] is { Step: not HoldStep.Loan, Part: { HasAbstractPart: true } part })
             {
-                var form = this.GivenForm(part);
+                var form = this.GivenForm(part, this.retentionViews.Instantiated);
                 if (form is not null)
                 {
                     this.retentionStoredParts.Add(part);

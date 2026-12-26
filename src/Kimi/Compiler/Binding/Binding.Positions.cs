@@ -376,6 +376,37 @@ public sealed partial class Binding
         return (this.held[type.Id] & 1) != 0;
     }
 
+    // The abstract parts that stand at a position of one of `types` (OriginPlace.Hidden), each once, with no list formed: the library's Types keep none that the
+    // analysis of a program asks for.
+    private HashSet<BoundType> HiddenParts(ReadOnlySpan<BoundType> types)
+    {
+        var (met, parts) = (new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        foreach (var type in types)
+        {
+            Walk(type);
+        }
+
+        return parts;
+
+        void Walk(BoundType type)
+        {
+            if (!this.HasPosition(type) || !met.Add(type))
+            {
+                return;
+            }
+
+            if (type.IsAbstract && !type.IsPairLayer)
+            {
+                parts.Add(type);
+            }
+
+            for (var i = 0; i < this.PlacesOf(type).Parts; i++)
+            {
+                Walk(Part(type, i));
+            }
+        }
+    }
+
     private TypePositions Listed(BoundType type)
         => this.PositionsOf(type) is { IsPast: false } row ? row : throw new InvalidOperationException($"The positions of `{type}` are past the limit, which its reader did not ask (InternalInvariant).");
 
