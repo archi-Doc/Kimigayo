@@ -42535,6 +42535,19 @@ current plan's prefix (R7-M* during R7).
   fewer, the state's address in memory).
   - **Which slots** (S-5's commit 3). Shutdown passes over a slot only where its Type holds plain values alone (`MirTypes.HoldsPlain`) and its OwnedOrigins are empty (SPEC 15.2.3, 22.4.3; `Binding.OwnsOrigin`: `StoredOrigins` for what the Type names, Owned's component summary with `WritesStatic` for what a declaration stores). A raw pointer, a stored Borrow and `[0 of string]` destroy nothing and are finished all the same. The walk has no bound: every part is inline.
   - **Rejected.** `CheckStatic` kept for a Type past the destruction walk's bound (nothing needs it: the glue is an item per Type); the Origins listed in `PassesOver`; asking `CarriesOriginOrSlot`, which does not see a Function Item's own signature.
+- **R7-M718 The five modifier words of SPEC F.3.3 are read on a header line alone, by one scan** (2026-12-26; Middle, Parsing; Minor; Q-1665, W-687;
+  PLAN G836, G1000; the plan's C4g) SPEC F.3.2, F.3.3.
+  - **Rule.** `open` has no token kind: to the lexer `unsafe`, `virtual`, `override`, `abstract` and `open` are Names.
+    `Parser.ModifierWord` is the one table of the four words that write a modifier (`abstract`, which is unavailable, writes none and is the scan's own test); `ScanHeaderModifiers` decides whether a line is a
+    modifier header, and only on one does the item prefix read a word as a modifier. An `open` that ends its line, or that an
+    Attribute follows, is therefore a Name (F.3.3: only access words and such words may stand before the introducer).
+  - `unsafe` before an introducer other than `func` is reported as `virtual` and `override` are (`SyntaxForm.VirtualModifier`, whose
+    text names the three). An accessor is no declaration
+    (F.3.2), so before `get` and `set` the words are Names: `unsafe` and `open` are read so; `virtual`, `override` and
+    `abstract` before an accessor keep the scan's report, as before the unit; a difference of its own, beside PLAN G1786.
+  - `unsafe` differs by F.3.2: it starts an UnsafeStatement before `=>` or the line's end. The parser reads it so inside an
+    expression too, where F.3.2 makes it a Name (PLAN G3539).
+  - **Rejected:** `open` as a contextual token kind below `Alias` (a second way to recognize one of five words of one rule).
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
