@@ -1293,8 +1293,7 @@ Runtime Contract Views (Object Views over a Contract) need a runtime-use designa
 **ObjectViewCompatible(C)** holds when `C` is designated for runtime use, has no Type-function requirements, and, with its associated Types fixed, each instance requirement is a safe method or accessor with a non-consuming object receiver, uses `Self` only in the receiver, has no unbound associated Types or method generics, and has Types and Origins expressible without the hidden Type (through the receiver, inputs and `static`). Each getter result and setter requirement is checked separately. Forming an object form over `C` requires it. Erasing a value into a View requires ObjectPayload ([§8.7.3](#873-objectpayload)) and Owned ([§15.8.1](15-ownership-and-lifetime-analysis.md#1581-object-payload-erasure)). **Implements(D, C)** needs an explicit or inherited conformance ([§8.6.2](#862-inherited-conformance)) with ObjectCallCompatible Proven ([§12.7](12-expressions.md#127-object-receiver-compatibility)); the unique conformance for the bound Contract reference ([§8.6.1](#861-conformance-declarations-and-identity)) is used.
 
 ```kimi
-contract Speaker
-    Self is ObjectPayload
+contract Speaker: ObjectPayload
     func speak(self: objref/Self) -> string
 
 func announce(value: objref/Speaker) -> string   // Error in this revision: runtime Contract Views cannot be formed.
