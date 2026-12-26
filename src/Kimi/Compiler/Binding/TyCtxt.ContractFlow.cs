@@ -257,11 +257,15 @@ internal sealed partial class TyCtxt
     /// <returns>Its atom.</returns>
     internal BoundOrigin Choice(int number) => Atom(this.choices, OriginKind.Static, "some", number);
 
-    // SPEC 15.6.4, 8.6.4: a member with clauses that a contract hands its body, whose own Type parameters no call has given: each call chooses them, so each
-    // stands for itself, and a clause that names one is read. The contract's own instance is told by it too (Binding.FormContract, Itself).
+    // Whether an input of a member has a Function part, by which its contract may relate Origins that no premise does, as by a clause.
+    internal bool HandsFunctions(Subst? member)
+        => member is { Target.Declaration: FunctionKoto } && Array.Exists(this.Declared(member.Target)[..^1], type => !this.HandedCallables(type, out _).IsEmpty);
+
+    // SPEC 15.6.4, 8.6.4: a member with clauses, or with a Function part, that a contract hands its body, whose own Type parameters no call has given: each call chooses them,
+    // so each stands for itself, and a clause or a part that names one is read. The contract's own instance is told by it too (Binding.FormContract, Itself).
     internal Subst? Open(Subst? member)
     {
-        if (!Binding.StatesClauses(member) || !member!.Types.IsEmpty || member.Target.Schema is not { GenericSlots: { Count: > 0 } slots })
+        if (member is null || !member.Types.IsEmpty || member.Target.Schema is not { GenericSlots: { Count: > 0 } slots } || !(Binding.StatesClauses(member) || this.HandsFunctions(member)))
         {
             return member;
         }
@@ -288,7 +292,7 @@ internal sealed partial class TyCtxt
 
     private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, Binding.RetentionView view)
     {
-        var own = callable.Function is { } member && (callable.Row == Binding.HandedRow.Conformance || Binding.StatesClauses(member))
+        var own = callable.Function is { } member && (callable.Row != Binding.HandedRow.Visible || Binding.StatesClauses(member))
             ? this.Contract(member.Target, this.HeldCase(member, view.Cases), null, view.Premises!, view.Cases) : this.ValueContract(callable.Instance!, callable.Signature, view.Premises!, view.Cases);
         if (own.Origins.IsEmpty)
         {
@@ -355,7 +359,8 @@ internal sealed partial class TyCtxt
     }
 
     // SPEC 15.6.4, 15.3.7: the places at Origins that the asked signature chooses per call, numbered after the contract's nodes: what is left there comes to
-    // each node that the body may choose (ChosenAt), and what is given there leads on by the signature's own premises alone, which the contract has.
+    // each node that the body may choose (ChosenAt; with none above, what the callable's own row leads there tells it: HandedPlace.Node), and what is given there
+    // leads on by the signature's own premises alone, which the contract has.
     private void TakeChosen(ContractFlow flow, in Binding.HandedCallable callable, List<BoundOrigin> chosen, List<HandedPlace> places, Binding.RetentionView view)
     {
         var count = flow.Origins.Length;
@@ -366,9 +371,10 @@ internal sealed partial class TyCtxt
             if (place.Node >= count)
             {
                 places.RemoveAt(i);
-                foreach (var into in gives && place.Taken ? this.ChosenAt(flow, callable, chosen[place.Node - count], view).Into : [])
+                short[] into = !gives || !place.Taken ? [] : this.ChosenAt(flow, callable, chosen[place.Node - count], view).Into is { Length: > 0 } nodes ? nodes : [-1];
+                foreach (var node in into)
                 {
-                    places.Add(new(into, place.Own, Given: false, Taken: true));
+                    places.Add(new(node, place.Own, Given: false, Taken: true));
                 }
             }
         }

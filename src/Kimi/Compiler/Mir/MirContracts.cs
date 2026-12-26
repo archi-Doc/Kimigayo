@@ -539,11 +539,11 @@ internal sealed class ContractRow
     /// <summary>Adds an edge, but none back from a stored meet to a slot of it: that one is entered
     /// after the closing (<see cref="MirContracts.Enter(ReadOnlySpan{ulong}, ContractFlow, Span{ulong})"/>), and none is closed over it.</summary>
     /// <param name="from">The node with the Loan.</param>
-    /// <param name="to">The other node.</param>
+    /// <param name="to">The other node; -1 for one that the groups tell (<see cref="AddUnseen"/>).</param>
     /// <returns>Whether the row changed.</returns>
     internal bool Add(int from, int to)
     {
-        if (this.Premises.GivesBack(from, to) || (this.Premises.Has(this.edges, from, to) && (this.links is null || this.Premises.Has(this.links, from, to))))
+        if (to < 0 || this.Premises.GivesBack(from, to) || (this.Premises.Has(this.edges, from, to) && (this.links is null || this.Premises.Has(this.links, from, to))))
         {
             return false;
         }
@@ -588,7 +588,8 @@ internal sealed class ContractRow
 
     /// <summary>Adds what a handed callable's row leaves to the calls (<see cref="ContractFlow.StatedUnseen"/>), at the nodes that it meets this contract
     /// at: its group is what is given to it that comes to the group, by its own row; the nodes above are those that stand at its own, none where one
-    /// stands at no node here; what a Loan comes to is what is taken from it that its own leads to.</summary>
+    /// stands at no node here; what a Loan comes to is what is taken from it that its own leads to, and for an Origin that the callable chooses each node to which those above lead
+    /// (<see cref="HandedPlace.Node"/>), any where one of them stands at none: where nothing but that Origin itself stands above, this contract leads there itself.</summary>
     /// <param name="own">The callable's row.</param>
     /// <param name="places">Where the two meet.</param>
     /// <param name="failed">The callable's relations that fail there (<see cref="HandedCall.Failed"/>).</param>
@@ -601,14 +602,21 @@ internal sealed class ContractRow
             MirDataflow.Grow(ref this.group, this.Premises.GroupWords);
             var group = this.group.AsSpan(0, this.Premises.GroupWords);
             group.Clear();
-            var shown = true;
+            var (shown, chooses, stands) = (true, false, false);
             for (var node = 0; node < own.Premises.Origins.Length; node++)
             {
                 var gives = Has(0, node);
                 var above = Has(1, node);
                 var into = Has(2, node);
+                stands |= above && !Array.Exists(places, x => x.Own == node && x.Node < 0);
                 foreach (var place in gives || above || into ? places : [])
                 {
+                    if (place.Node < 0)
+                    {
+                        chooses |= into && place.Own == node;
+                        continue;
+                    }
+
                     var bit = 1UL << place.Node;
                     group[place.Node >> 6] |= gives && own.Gives(place) && own.Passes(place.Own, node, failed) ? bit : 0;
                     group[words + (place.Node >> 6)] |= above && place.Own == node ? bit : 0;
@@ -623,9 +631,16 @@ internal sealed class ContractRow
                 group.Slice(words, words).Clear();
             }
 
+            for (var x = 0; chooses && stands && x < this.Premises.Origins.Length; x++)
+            {
+                group[(2 * words) + (x >> 6)] |= this.Premises.Origins[x].OwnedType is null && LeadsTo(x) ? 1UL << x : 0;
+            }
+
             changed |= ContractFlow.AddGroup(this.handed, group) | ContractFlow.AddGroup(this.unseen, group);
 
             bool Has(int part, int node) => (own.unseen[start + (part * its) + (node >> 6)] & (1UL << node)) != 0;
+
+            bool LeadsTo(int x) => !Enumerable.Range(0, this.Premises.Origins.Length).Any(y => (this.group[words + (y >> 6)] & (1UL << y)) != 0 && y != x && !this.Links(y, x));
         }
 
         return changed;

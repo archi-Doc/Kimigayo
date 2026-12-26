@@ -34,7 +34,8 @@ internal readonly record struct FlowTie(short LeftInput, short LeftPosition, sho
 internal readonly record struct FlowPair(BoundOrigin Left, BoundOrigin Right, OriginVariance Variance);
 
 /// <summary>A place where a contract meets the one of a callable that it hands its body.</summary>
-/// <param name="Node">The node of the contract.</param>
+/// <param name="Node">The node of the contract; -1 for an Origin that the callable chooses per call and no premise of its signature leads to: the body may choose it as each node to
+/// which what leads there by the callable's contract leads by this one (ContractRow.AddUnseen).</param>
 /// <param name="Own">The node of the callable's contract.</param>
 /// <param name="Given">Whether a Loan at the node may be given to the callable there.</param>
 /// <param name="Taken">Whether a Loan in the callable's contract may come to the node there.</param>
@@ -148,7 +149,8 @@ public sealed partial class Binding
         var unseen = new List<(HandedCallable Callable, CallableFlow Places)>();
         for (var i = 0; i < callables.Length; i++)
         {
-            if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased && (own || !StatesClauses(handed[i].Member)))
+            var asked = StatesClauses(handed[i].Member) || (callables[i].Chosen.Count > 0 && this.types.HandsFunctions(handed[i].Member)); // Its own contract tells what it leaves at what it chooses.
+            if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased && (own || !asked))
             {
                 callables[i].Takers.ForEach(taker => flow.AddUnseen(callables[i], taker.Above, taker.Into));
                 unseen.Add((handed[i], callables[i]));
