@@ -122,9 +122,9 @@ public sealed partial class Binding
                     this.CompleteDependent(node, consumer);
                 }
             }
-            else if (node is InvocationKoto value && this.ValueCallOf(value) is { } itemCall && CallableCore(itemCall.CalleeType) is { Kind: BoundTypeKind.FunctionItem, Symbol: { } item })
+            else if (node is InvocationKoto value && this.ValueCallOf(value) is { } valueCall)
             {
-                this.RequireCallTypes(node, itemCall, mode, item); // SPEC 7.7.4, 15.6.4 step 3 (PLAN G2226): its result Type, as a named call's.
+                this.RequireValueCall(node, valueCall, mode);
             }
             else if (node is IsKoto test && HirTables.RuntimeTest(test) is { } runtimeTest)
             {
@@ -206,6 +206,23 @@ public sealed partial class Binding
         var frame = this.BeginSite(use);
         this.RequireClauses(use, this.CheckCallTypes(call, this.ConstraintScope(node), use), mode, this.Library.PresentedTarget(target));
         this.EndSite(frame);
+    }
+
+    // A value call's own verdict: a Function Item's result Type, as a named call's (SPEC 7.7.4, 15.6.4 step 3; PLAN G2226); and of a callee
+    // that a premise alone makes callable (TryCallable's rows), that premise as a proposition, asked against its opposite too (8.10, 8.3.2).
+    private void RequireValueCall(Koto node, CallPlan call, BindingMode mode)
+    {
+        var scope = this.ConstraintScope(node);
+        var callee = this.CalledThrough(call.CalleeType, scope);
+        if (callee is { Kind: BoundTypeKind.FunctionItem, Symbol: { } item })
+        {
+            this.RequireCallTypes(node, call, mode, item);
+        }
+        else if (callee.IsAbstractType)
+        {
+            var premise = this.InternConstraint(new(ConstraintKind.Callable, callee, call.DeclaredSignature, mask: CallableReceiverMask(call.ReceiverKind)));
+            this.RequireConstraint(node, this.ProveConstraint(premise, scope, node), mode);
+        }
     }
 
     // SPEC 23.1.2, 11.3 (PLAN G214): the node a call's verdict (its Type's formation, its step five) is recorded at, failed with its

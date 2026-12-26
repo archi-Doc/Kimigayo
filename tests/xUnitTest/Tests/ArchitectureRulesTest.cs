@@ -50,21 +50,24 @@ public class ArchitectureRulesTest
     private const string PropositionContractSites =
         "Binding.AdmittedForms.cs=2;" +
         "Binding.ArithmeticDiagnostics.cs=1;" +
+        "Binding.ArithmeticOperators.cs=1;" +
         "Binding.AssociatedTypes.cs=2;" +
         "Binding.Capabilities.cs=3;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConformanceConditions.Projections.cs=1;" +
         "Binding.ConformanceConditions.cs=3;" +
-        "Binding.ConstraintValidation.cs=1;" +
+        "Binding.ConstraintValidation.cs=2;" +
         "Binding.Constraints.Requirements.cs=1;" +
         "Binding.ContractCalls.cs=1;" +
         "Binding.ContractSolver.cs=2;" +
+        "Binding.Contracts.cs=1;" +
         "Binding.EffectDeclarations.cs=1;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
         "Binding.InlineLayouts.cs=1;" +
         "Binding.ReadTypes.cs=1;" +
+        "Binding.RequirementItems.cs=1;" +
         "Binding.RequirementWitness.cs=1;" +
         "Binding.Retention.cs=3;" +
         "Binding.Sequences.cs=2;" +
@@ -78,6 +81,7 @@ public class ArchitectureRulesTest
         "Binding.AssociatedTypes.cs=2;" +
         "Binding.Capabilities.Facts.cs=1;" +
         "Binding.Capabilities.cs=6;" +
+        "Binding.Check.cs=1;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConditionalConformances.cs=1;" +
@@ -969,7 +973,7 @@ public class ArchitectureRulesTest
     // - Questions: the proof's own recursion (Constraints, ConditionalConformances, ConstraintValidation's fact and closed clauses, SourceStates),
     //   which form or member applies (AdmittedForms, ArithmeticContracts, ContractAgreement, ContractCalls, Operators, ReadTypes, VirtualOverrides,
     //   AssociatedTypes' SupplyUse), a failed loop's record (Sequences' FailIterationSubject), a dropped candidate's record (Obligations'
-    //   JudgeRefutation), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
+    //   JudgeRefutation), a value call's Callable premise, which no conformance states (Check's RequireValueCall), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
     //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use. Dispatch proves nothing again (RequirementWitness' WitnessPath).
     [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveConstraint|ProveProposition)\(", ConformanceProofSites)]
     // PLAN G2646 (SPEC 8.6.1, 9.7.1; Binding.BoundContractReference): a question about a conformance names a reference. The compiler's own questions

@@ -6,7 +6,8 @@
 //   source of a selection that acquires its sources by value (one value, or a given owner Target), neither it nor its Place inside any
 //   parentheses failed or resting nor that Place storing an exclusive reference (Binding.BareAcquisition), which the publication
 //   replaced under an Error and whose take by the selection's row moves. Each fails with TransferRequired through FailAcquisition; a
-//   Place rooted in a prepared parameter records DefaultArgumentMove_Kd. S3, an omitted capture list's capture, is judged at closure
+//   Place rooted in a prepared parameter records DefaultArgumentMove_Kd. S5, a take of S1 or S2 whose Copy has contradictory evidence
+//   (SPEC 8.3.2), fails with InvalidConstraint. S3, an omitted capture list's capture, is judged at closure
 //   binding (Binding.Closures).
 // - Inputs: each module's published Op, Adjust and PlaceShape rows and its nodes; Binding's bare acquisition (BareAcquire); for S4, the
 //   Adjust rule's take of a result source (ChildAdjust) and its targets' by-value fact (AcquiresByValue, Binding.JoinFormation).
@@ -74,10 +75,16 @@ public sealed partial class Binding
             var nodes = this.pass[i].Syntax.Nodes;
             for (var id = 1; id < nodes.Length; id++)
             {
-                if (nodes[id] is { } node && this.TransferSubject(node))
+                if (nodes[id] is { } node && this.TransferFailure(node) is var failure && failure != BindingRequirement.None)
                 {
-                    this.FailAcquisition(node, BindingRequirement.TransferRequired, node);
                     failed = true;
+                    if (failure == BindingRequirement.TransferRequired)
+                    {
+                        this.FailAcquisition(node, failure, node);
+                        continue;
+                    }
+
+                    this.FailConstraint(node);
                 }
             }
         }
@@ -94,7 +101,7 @@ public sealed partial class Binding
             var nodes = this.pass[i].Syntax.Nodes;
             for (var id = 1; id < nodes.Length; id++)
             {
-                if (nodes[id] is { } node && this.TransferSubject(node))
+                if (nodes[id] is { } node && this.TransferFailure(node) != BindingRequirement.None)
                 {
                     this.Record(node, BindingRequirement.Internal, []);
                 }
@@ -104,31 +111,36 @@ public sealed partial class Binding
 
     // S1: a written Place (not a value) in a value Op whose Adjust moves it, unless its parent is the
     // explicit Move (`x@move`). S2: such a Place in Discard Context whose Adjust is Unset and whose bare acquisition moves, with a
-    // proof other than Error (an Error proof is derived from that error). A failed acquisition is derived too (DECISIONS BU-103).
+    // proof other than Error. An acquisition whose proof is Error (HirAcquire.Failed, DECISIONS BU-103) is derived from the failed input that
+    // the proof rests on; S5: where it rests on none, the evidence of Copy is contradictory (SPEC 8.3.2), and the take is what asks for it.
     // S4: a node published Syntax, judged as the source of a selection that acquires its sources by value (ByValueSource).
-    private bool TransferSubject(Koto node)
+    private BindingRequirement TransferFailure(Koto node)
     {
         var op = HirTables.Op(node);
         if (op == HirOp.Syntax)
         {
-            return this.ByValueSource(node);
+            return this.ByValueSource(node) ? BindingRequirement.TransferRequired : BindingRequirement.None;
         }
 
         if (op is HirOp.Unset or HirOp.Error || HirTables.PlaceOf(node).Kind is HirPlaceKind.Unset or HirPlaceKind.Value ||
             this.RecordedFailure(node) != BindingRequirement.None)
         {
-            return false;
+            return BindingRequirement.None;
         }
 
-        return HirTables.AdjustOf(node).Acquire switch
+        switch (HirTables.AdjustOf(node).Acquire)
         {
-            HirAcquire.Move => !ExplicitTransfer(node),
-            HirAcquire.Unset => !IsValueContext(node) && HirTables.TypeOf(node) is { } type &&
-                this.BareAcquire(type, node, out var proof) == HirAcquire.Move && proof != ConstraintProof.Error,
-            HirAcquire.None or HirAcquire.Copy or HirAcquire.Reborrow or HirAcquire.ByCase => false, // Not a Move.
-            HirAcquire.Temporary or HirAcquire.Failed => false, // A value, or one derived from its failure.
-            _ => throw new UnreachableException(),
-        };
+            case HirAcquire.Move:
+                return ExplicitTransfer(node) ? BindingRequirement.None : BindingRequirement.TransferRequired;
+            case HirAcquire.Unset when !IsValueContext(node):
+            case HirAcquire.Failed when this.IsPlace(node):
+                this.failedCause = null;
+                return HirTables.TypeOf(node) is not { } type || this.BareAcquire(type, node, out var proof) != HirAcquire.Move ? BindingRequirement.None
+                    : proof != ConstraintProof.Error ? BindingRequirement.TransferRequired
+                    : this.TakeFailedCause().Use is null && !this.HoldsLimit(node) ? BindingRequirement.InvalidConstraint : BindingRequirement.None;
+            default: // Not a Move, a value, or a Pattern binding's, whose Pattern failed.
+                return BindingRequirement.None;
+        }
     }
 
     // S4 (SPEC 14.9.2 steps 1 and 3, 10.2, 3.5, 23.1.2; DECISIONS BU-84 as amended by G1566): a selection, `do` or `loop` that acquires

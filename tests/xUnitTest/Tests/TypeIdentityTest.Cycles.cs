@@ -884,10 +884,34 @@ public partial class TypeIdentityTest
         }
     }
 
+    // The same contradiction asked by each use that takes a capability of the Type from its premises: a bare copy (a `let`, a Tuple's part, a
+    // discarded name), a member, a value call, an operator and a projection. A move asks nothing (SPEC 8.2.3: only a proposition obtained
+    // directly or queried).
+    public static TheoryData<string, string, string> AskedContradictionRows()
+    {
+        const string Asked = "contract G\n    associate Q\n    func g(self: ref/Self) -> i32\n";
+        var rows = new TheoryData<string, string, string>();
+        foreach (var (name, clause, use) in new[]
+        {
+            ("let", "Copy", "let p = x"), ("part", "Copy", "let p = (x, 1)"), ("discard", "Copy", "x"), ("member", "G", "let p = x.g()"), ("value", "Callable<ref, () -> i32>", "let p = x()"),
+            ("operator", "Addable<i32>", "let p = x@move + 1"), ("projection", "G", $"let p = make<{Below}.(G).Q>()"),
+        })
+        {
+            rows.Add(name + "-i", Three(false, Asked, clause, "not " + clause, Body(use)), $"InvalidConstraint_Kd: {use}");
+            rows.Add(name + "-v", Three(false, Asked, clause, string.Empty, Body(use)), string.Empty);
+        }
+
+        rows.Add("move-v", Three(false, Asked, "Copy", "not Copy", Body("let p = x@move")), string.Empty);
+        return rows;
+
+        static string Body(string use) => $"    let x = make<{Below}>()\n    {use}\n    return 0\n";
+    }
+
     [Theory(Timeout = 120000)]
     [MemberData(nameof(SupplyLimitRows))]
     [MemberData(nameof(OneCandidateRows))]
     [MemberData(nameof(ContradictionRows))]
+    [MemberData(nameof(AskedContradictionRows))]
     public async Task ASupplyIsReadWholeOrIsItsDeclarationsLimit(string row, string source, string records)
         => await Task.Run(() => CompilationTestHelper.AssertRecordsAtLines(row, source + "public func main() => ()\n", records), TestContext.Current.CancellationToken);
 

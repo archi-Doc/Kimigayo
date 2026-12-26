@@ -57,7 +57,7 @@ public sealed partial class Binding
                 Call = node,
             };
             proof = this.StepFiveConjunction(bindings, scope, false, null);
-            if (call.Rests is ({ IsAbstract: false } self, { } contract))
+            if (call.Rests is var (self, contract))
             {
                 proof = CombineProof(proof, this.RequirementPremise(self, contract, call.TupleOperator, scope, QuerySite.Nested, out _), true);
             }

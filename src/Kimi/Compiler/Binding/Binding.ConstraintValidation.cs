@@ -570,7 +570,7 @@ public sealed partial class Binding
         var scope = this.ConstraintScope(use.Use);
         var published = OutsideRoot(use.Use) is { } root && FormationEnd(root).Parent is IsKoto { IsAssociatedConstraint: true } clause &&
             HirTables.Constraint(clause)?.Kind == ConstraintKind.TypeIdentity;
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(use.Type, scope, site), this.ProveConformance(use.Type, use.Contract, scope, site), true);
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(use.Type, scope, site), this.ProveConstraint(use.Type, use.Contract, scope, site), true);
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)

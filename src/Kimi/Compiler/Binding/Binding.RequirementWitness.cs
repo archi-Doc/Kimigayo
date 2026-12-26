@@ -96,10 +96,10 @@ public sealed partial class Binding
     // composite comparison's by its parts (ComparisonProof), any other's as one proposition; and the premise of an index, whose call
     // names a conformance's member (SPEC 4.7.1; ConformanceMember; PLAN G2927). `judged` is that proposition, or by parts the one that the
     // answer first failed on (null: none). An operator asks it first when it is bound, to know whether it applies (OperatorRequirement,
-    // ComparisonApplicability); a call that rests on a conformance of a Self that is not abstract is judged by it at Final
-    // (CheckCallObligation, CallPlan.Rests), when each bound of a body's region is known: that is the proof that the call's instances rest
-    // on (WitnessPath).
-    // An abstract Self has no evidence but a premise (8.2.3), which the call's binding read, and its caller forwards the call (8.15).
+    // ComparisonApplicability); a call that rests on a conformance is judged by it at Final (CheckCallObligation, CallPlan.Rests), when each
+    // bound of a body's region is known: that is the proof that the call's instances rest on (WitnessPath). An abstract Self has no
+    // evidence but a premise (8.2.3), which the call's binding read as a row; the proposition is asked here, against its opposite too
+    // (8.3.2), and its caller forwards the call (8.15).
     private ConstraintProof RequirementPremise(BoundType self, BindingSymbol contract, bool byParts, BindingScope scope, QuerySite site, out BoundConstraint? judged)
     {
         if (byParts)

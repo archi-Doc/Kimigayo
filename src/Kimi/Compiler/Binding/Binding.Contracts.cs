@@ -615,6 +615,8 @@ public sealed partial class Binding
         contract = HasArguments(contract) ? this.NormalizedContract(contract, scope, out _) : contract;
     }
 
+    // The Contract atom's judge (JudgeConstraintAtom), from the evidence that proves it alone: whether the opposite is supplied too is the
+    // proposition's (ProveProposition, SPEC 8.3.2), so a use asks ProveConstraint.
     private ConstraintProof ProveConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
         if (this.UnprovenInputRead(type, contract, scope) is { } failed)
@@ -725,7 +727,7 @@ public sealed partial class Binding
             var use = this.projectionUses[i];
             this.failedCause = null;
             var frame = this.BeginSite(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
-            this.RequireConformance(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
+            this.RequireConformance(use.Use, this.ProveConstraint(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
         }
     }
 
