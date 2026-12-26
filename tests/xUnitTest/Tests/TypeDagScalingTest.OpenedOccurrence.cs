@@ -47,4 +47,31 @@ public partial class TypeDagScalingTest
             return (c.Types.TypeCount - c.Library.Layer.TypeCount, c.Binding.TermWalkWork);
         }
     }
+
+    // SPEC 8.9.2, 15.6.4 step 1 (Binding.NeedsAgreement): what a call proves of its receiver's Type is read once for each part, over N conformances of which each holds by the next: none compares two Types
+    // (Mark), so the whole chain is read and the Type opens; or the last does (Eats<T>). Counted are the conditions that the call reads (EvidencePathWork) beside those of the same function without it.
+    [Theory]
+    [InlineData("F is Mark")]
+    [InlineData("F is Eats<T>")]
+    public async Task WhatAnOpenedReceiverProvesIsReadOnceForEachPart(string last)
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => new[] { 8, 16, 32 }.Select(n => Work(n, true) - Work(n, false)).ToArray(), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        var work = await run;
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join(", ", work));
+        Assert.True(work[0] > 0 && work[2] - work[1] <= (2 * (work[1] - work[0])) + 4, string.Join(", ", work));
+
+        int Work(int n, bool calls)
+        {
+            var c = MinimalEmissionTest.Analyze(
+                "contract Mark\ncontract Gives\ncontract Eats<E>\nstruct It {s}\n    Self is Mark\n    Self is Eats<ref/i32 during s>\n    public let y: ref/i32 during s\n    public init(y: ref/i32 during s) => self.y = y\n" +
+                $"struct Wh<F, T>\n    Self is Gives when {last}\n    public let f: F\n    public let t: Option<T>\n    public init(f: F)\n        self.f = f@move\n        self.t = .None\n" +
+                "struct Wr<F>\n    F is Gives\n    Self is Gives when F is Gives\n    public let f: F\n    public init(f: F) => self.f = f@move\n" +
+                "struct V<K, X>\n    K is Gives\n    X is Copy\n    public let k: K\n    public let x: X\n    public init(k: K, x: X)\n        self.k = k@move\n        self.x = x\n    public func m(self: ref/Self, x: X) -> i32 => 1\n" +
+                $"func f(v: ref/(V<{string.Concat(Enumerable.Repeat("Wr<", n))}Wh<It during a, ref/i32 during a>{new string('>', n)}, ref/i32 during a>), x: ref/i32 during a) -> i32\n    return {(calls ? "v.m(x)" : "1")}\npublic func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.EvidencePathWork;
+        }
+    }
 }

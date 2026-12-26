@@ -37,12 +37,11 @@ public sealed partial class Binding
             is { } declaringType ? this.ContractType(declaringType, scope) : null;
 
     // SPEC 15.6.4 step 1: `declaring`, a selected member's declaring Type as the call's scope forms it, for a call on a value: its Origins are the call's where an argument can shorten
-    // one (OpenOccurrence); as selected for a member that a Type or no receiver reaches, and for one that itself, or whose block, compares Types (OpenOccurrence's rule).
+    // one (OpenOccurrence); as selected for a member that a Type or no receiver reaches.
     private BoundType? SelectedOccurrence(in CallEvaluation evaluation, BoundType? declaring, BindingSymbol member)
         => declaring is { RelatesOrigin: true } && evaluation.Target.Receiver is not null && member is { ReceiverIndex: >= 0, Declaration: FunctionKoto callee, Scope.Owner: DeclarationContainerKoto container } &&
-            new FnSig(callee).Input(member.ReceiverIndex) is { } self && this.NamesOccurrence(callee, container, member.ReceiverIndex) &&
-            !States(member, ComparesTypes)
-            ? this.OpenOccurrence(declaring, evaluation.Call, ReferenceEquals(self.Symbol, declaring.Symbol) && self.Kind == declaring.Kind ? OriginVariance.Covariant : this.PartVariance(self, 0, this, null, default))
+            new FnSig(callee).Input(member.ReceiverIndex) is { } self && this.NamesOccurrence(callee, container, member.ReceiverIndex)
+            ? this.OpenOccurrence(declaring, evaluation.Call, ReferenceEquals(self.Symbol, declaring.Symbol) && self.Kind == declaring.Kind ? OriginVariance.Covariant : this.PartVariance(self, 0, this, null, default), member, null)
             : declaring;
 
     // SPEC 6.1.3 (DECISIONS R7-M153, BU-182): the declaration whose occurrence a callee's substitution holds as its declaring Type: a

@@ -9,10 +9,10 @@ public sealed partial class Binding
     // A selected operator shares call acquisition and Origin solving without rewriting parents; its call is the requirement's, pinned
     // (DECISIONS R7-M210), with `receiver` its pin's receiver: a `for` entry's input (U7), none for an operator. A cached call is reused
     // only while it is this one's, by its plan: unbound (a `for` entry's, built through EntryCallee) or pinned with a requirement group,
-    // and only while it fits the span and argument count. `written`: the reference that the declaration of `self` writes for the conformance to `contract`
+    // and only while it fits the span and argument count. `written`: the conformance to `contract` that the declaration of `self` writes and
     // whose requirement an operator calls, null for any other call. The operand is the receiver of that call, so the call opens the Origins of `self` as a
-    // method's does (SPEC 13.3.4, 15.6.4 step 1; OpenOccurrence), where the counterpart, `written` at the opened Type, names one of them.
-    private InvocationKoto BindSelectedRequirement(Koto root, InvocationKoto? call, ReadOnlySpan<Koto> arguments, BoundType self, BindingSymbol contract, BindingSymbol? written, BindingSymbol requirement, Koto? receiver, BindingScope scope, bool tupleOperator = false)
+    // method's does (SPEC 13.3.4, 15.6.4 step 1; OpenOccurrence), where the counterpart, its reference at the opened Type, names one of them.
+    private InvocationKoto BindSelectedRequirement(Koto root, InvocationKoto? call, ReadOnlySpan<Koto> arguments, BoundType self, BindingSymbol contract, BoundConformance? written, BindingSymbol requirement, Koto? receiver, BindingScope scope, bool tupleOperator = false)
     {
         if (call is null || (HirTables.CallStorage(call) is { } cached && cached.Pin?.Requirements is null) || !call.Span.Equals(root.Span) ||
             call.ArgumentNodes.Count != arguments.Length)
@@ -27,7 +27,7 @@ public sealed partial class Binding
         }
 
         var occurrence = self;
-        if (written is not null && this.OpenOccurrence(self, call, OriginVariance.Covariant) is var opened && this.ReferenceAt(written, opened, opened) is { } reference && !ReferenceEquals(reference, contract))
+        if (written is not null && this.OpenOccurrence(self, call, OriginVariance.Covariant, null, written) is var opened && this.ReferenceAt(written.Contract, opened, opened) is { } reference && !ReferenceEquals(reference, contract))
         {
             (occurrence, contract) = (opened, reference);
         }

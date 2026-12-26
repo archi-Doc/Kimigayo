@@ -70,6 +70,8 @@ public sealed partial class Binding
     // The parts of the Type being read whose formation may use a conformance (EvidencedParts).
     private readonly List<BoundType> evidencedParts = new();
 
+    private readonly List<BoundConstraint> formationAtoms = new(); // FormationAtoms
+
     // The bindings that the Types of the path being published name, each once under the inputs that a request there assumes (WithInputs), so a circle
     // through a subject or a nested result ends (PublishConformanceConditions).
     private readonly List<(BoundRequirement Associated, BoundType? Inputs)> namedBindings = new();
@@ -86,6 +88,9 @@ public sealed partial class Binding
 
     // Whether a Type's given conditions are being read (GivenEvidence): a proof that forms its Contract references rests on none of them.
     private bool readsGiven;
+
+    // Whether the walk in progress met a proposition that needs two Types to agree of which one relates an Origin (NeedsAgreement).
+    private bool needsAgreement;
 
     // How often a Type's given conditions were asked: what they are is of that moment (readsGiven, the publication, the regions so far), so a position
     // formed over them is not kept (SlotOf).
@@ -118,7 +123,7 @@ public sealed partial class Binding
     // Empty before: then the circle grows by what is owed in every case, so ways that wait give what each gives (AddEvidenceRows), inputs that wait leave nothing (PartRows), and no implementation is read (Read).
     private Dictionary<EvidenceRest, int> evidenceStood = [];
 
-    // Whether some path of the pass publishes a condition, or rests on a Callable one (States), by which its use supplies; null until the pass
+    // Whether some path of the pass publishes a condition, or rests on a Callable one (NamesCallable), by which its use supplies; null until the pass
     // publishes (HoldConformanceConditions). The library's do neither (KimiLibraryShapeTest), so a pass that reads its frozen paths misses none.
     private bool? publishesConditions;
 
@@ -131,44 +136,25 @@ public sealed partial class Binding
     /// <summary>Gets the paths whose conditions were read at a Type (PathConditions) in the latest pass, read by the scaling tests.</summary>
     internal int EvidencePathWork => this.evidencePaths;
 
-    // What a use asks of a proposition that a declaration states (States). One about a single Type (its Semantics, a capability, a Contract without an argument) is neither.
-    // A Callable: its parameters and its result are relations, which a call checks (OweCallable). Internal for KimiLibraryShapeTest.
-    internal static bool IsCallable(BoundConstraint proposition) => proposition.Kind == ConstraintKind.Callable;
+    // Whether a Callable Constraint is one of `constraint`'s conjuncts; internal for KimiLibraryShapeTest.
+    internal static bool NamesCallable(BoundConstraint? constraint)
+        => constraint is { Kind: ConstraintKind.Callable } || (constraint is { Kind: ConstraintKind.And } && (NamesCallable(constraint.Left) || NamesCallable(constraint.Right)));
 
-    // One Type must be another (SPEC 8.2.3): the two sides of an identity, or the arguments of a Contract and those of the reference that proves it (8.6.1). It is proven from the premises alone,
-    // before a call fixes a region (8.3.2, 15.6.1; the owner's O-851 (B)), so a use that it judges opens no Origin (OpenOccurrence).
-    private static bool ComparesTypes(BoundConstraint proposition) => proposition.Kind == ConstraintKind.TypeIdentity || proposition.Contract?.Type is { Components.Count: not 0 };
-
-    // Whether `constraint` is or combines a proposition that is `asked`; internal for KimiLibraryShapeTest.
-    internal static bool States(BoundConstraint? constraint, Func<BoundConstraint, bool> asked)
-        => constraint is not null && (asked(constraint) || States(constraint.Left, asked) || States(constraint.Right, asked));
-
-    // The same of the premises of a conditional conformance; an unconditional one has none.
-    private static bool States(SyntaxFormKoto? premises, Func<BoundConstraint, bool> asked)
+    // The same of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
+    private static bool NamesCallable(BindingSymbol member)
     {
-        for (var i = 0; i < premises?.Operands.Length; i++)
+        var named = false;
+        for (var i = 0; !named && member.Declaration is FunctionKoto { TypeConstraints: var clauses } && i < clauses.Count; i++)
         {
-            if (States(HirTables.Constraint((IsKoto)premises.Operands[i]), asked))
-            {
-                return true;
-            }
+            named = clauses[i] is IsKoto clause && NamesCallable(HirTables.Constraint(clause));
         }
 
-        return false;
-    }
-
-    // The same of a member's clauses and of the premises of the block that holds it (MemberAtoms).
-    private static bool States(BindingSymbol member, Func<BoundConstraint, bool> asked)
-    {
-        for (var i = 0; member.Declaration is FunctionKoto { TypeConstraints: var clauses } && i < clauses.Count; i++)
+        for (var i = 0; !named && member.ConditionalDeclaration?.Operands[1] is SyntaxFormKoto premises && i < premises.Operands.Length; i++)
         {
-            if (clauses[i] is IsKoto clause && States(HirTables.Constraint(clause), asked))
-            {
-                return true;
-            }
+            named = NamesCallable(HirTables.Constraint((IsKoto)premises.Operands[i]));
         }
 
-        return States(member.ConditionalDeclaration?.Operands[1] as SyntaxFormKoto, asked);
+        return named;
     }
 
     // Where the conditions of a conformance are read: as what a use owes there, or (Given) as what a Type that is well formed there gives. Every: a
@@ -180,8 +166,9 @@ public sealed partial class Binding
     // Callable condition that it rests on leaves its rows and supplies there (OweCallable). Available: Given, by the paths available there: in a verification (Verified) the conditions that a use would
     // owe (TakenEvidence), else what each of them gives (GivenEvidence, Assumed); without it, what each path gives that a use may take (ByEach).
     // Closed: the body of a use that the Final check judges, whose regions have closed and which is entered no more (JudgeOpenUses).
+    // Compares: no use, which owes nothing and takes nothing: whether what the walk meets needs two Types to agree (NeedsAgreement).
     private readonly record struct EvidenceUse(
-        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Available = false, ExecutableBody Closed = default)
+        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Available = false, ExecutableBody Closed = default, bool Compares = false)
     {
         internal bool ByEach => this.Given && !this.Available;
 
@@ -390,18 +377,22 @@ public sealed partial class Binding
                 continue;
             }
 
-            publishes = publishes || States(path.Premises, IsCallable);
+            for (var i = 0; !publishes && i < path.Premises?.Operands.Length; i++)
+            {
+                publishes = NamesCallable(HirTables.Constraint((IsKoto)path.Premises.Operands[i]));
+            }
+
             for (var container = path.Type.Declaration as DeclarationContainerKoto; !publishes && container is { IsRoot: false }; container = container.Parent as DeclarationContainerKoto)
             {
                 for (var i = 0; !publishes && i < container.ConstraintNodes.Count; i++)
                 {
-                    publishes = States(HirTables.Constraint(container.ConstraintNodes[i]), IsCallable);
+                    publishes = NamesCallable(HirTables.Constraint(container.ConstraintNodes[i]));
                 }
             }
 
             for (var i = 0; !publishes && i < path.Contract.Contract!.ClauseStorage.Count; i++)
             {
-                publishes = path.Contract.Contract.ClauseStorage[i] is { } clause && States(HirTables.Constraint(clause), IsCallable);
+                publishes = path.Contract.Contract.ClauseStorage[i] is { } clause && NamesCallable(HirTables.Constraint(clause));
             }
 
             foreach (var associated in path.Contract.Contract!.AssociatedStorage)
@@ -1116,24 +1107,58 @@ public sealed partial class Binding
         return this.evidencedParts;
     }
 
-    // Whether a clause that forming a part of `type` proves (AddFormationAtoms) states what is `asked`; the parts stay in evidencedParts.
-    private bool PartsState(BoundType type, Koto use, Func<BoundConstraint, bool> asked)
+    // What forming each part of `type` proves (AddFormationAtoms), in a list of the caller's until the next call.
+    private List<BoundConstraint> FormationAtoms(BoundType type, Koto use)
     {
+        this.formationAtoms.Clear();
         foreach (var part in this.EvidencedParts(type, use))
         {
-            for (var container = (DeclarationContainerKoto?)part.Symbol!.Declaration; container is { IsRoot: false }; container = container.Parent as DeclarationContainerKoto)
+            this.AddFormationAtoms(this.formationAtoms, part);
+        }
+
+        return this.formationAtoms;
+    }
+
+    // SPEC 8.2.3, 8.3.2, 8.6.1, 15.6.1 (the owner's O-851 (B)): whether what `call` proves of `type`, a receiver's Type that it may open (OpenOccurrence), needs two Types to agree of which one relates an Origin: the
+    // sides of an identity, or the arguments of a Contract and those of the reference that proves it. The premises alone prove that, before the call fixes a region, so it holds at the receiver's Origins and may fail at
+    // the call's. Asked of the propositions formed at `type`, those of its parts' formation, of `member` with its block, and the premises of the paths of `conformance`, whose requirement an operator calls; each is followed
+    // through every path that may prove it by the walk of the evidence, Given (EvidenceUse.Compares), which meets an atom once, so a circle of premises adds nothing. A Callable is checked by relations, which the call
+    // holds (OweCallable), and what stays a parameter of `member` relates no Origin of `type`.
+    private bool NeedsAgreement(BoundType type, Koto call, BindingSymbol? member, BoundConformance? conformance)
+    {
+        var (at, atoms) = (new EvidenceUse(this.RelationScope(call, default)!, call, Given: true, Compares: true), this.FormationAtoms(type, call));
+        if (member is not null)
+        {
+            foreach (var atom in this.MemberAtoms(member, OccurrenceOf(type, [BoundOrigin.Static]), type, at.Scope))
             {
-                for (var i = 0; i < container.ConstraintNodes.Count; i++)
-                {
-                    if (container.ConstraintNodes[i] is var clause && HirTables.Constraint(clause) is { } condition && States(this.RolePart(clause, condition, RoleColumn.Formed), asked))
-                    {
-                        return true;
-                    }
-                }
+                atoms.Add(atom);
             }
         }
 
-        return false;
+        for (var i = 0; conformance is not null && i < this.impls.PathsOf(conformance).Count; i++)
+        {
+            if (this.impls.PathsOf(conformance)[i] is var path && (path.Premises is not null || path.InheritedFrom is not null))
+            {
+                atoms.AddRange(this.PathConditions(path, type, at)?.Premises ?? []);
+            }
+        }
+
+        if (atoms.Count == 0)
+        {
+            return false;
+        }
+
+        var enclosing = (this.needsAgreement, this.readsGiven, this.evidenceAwaits);
+        (this.needsAgreement, this.readsGiven, this.evidenceAwaits) = (false, true, []);
+        try
+        {
+            _ = this.EvidenceOf([.. atoms], at);
+            return this.needsAgreement;
+        }
+        finally
+        {
+            (this.needsAgreement, this.readsGiven, this.evidenceAwaits) = enclosing;
+        }
     }
 
     // The atoms that a use of `member` proves (MemberAtomWalk), at its declaring Type.
@@ -1143,7 +1168,7 @@ public sealed partial class Binding
     private void OweMemberEvidence(BindingSymbol member, in CallSubstitution substitution, BoundType? declaringType, BindingScope scope, Koto use)
     {
         // Where no path publishes a condition, a use owes and supplies nothing but by a Callable one of the member's own.
-        if (this.publishesConditions != false || States(member, IsCallable))
+        if (this.publishesConditions != false || NamesCallable(member))
         {
             foreach (var atom in this.MemberAtoms(member, substitution, declaringType, scope))
             {
@@ -1170,18 +1195,16 @@ public sealed partial class Binding
     // them, so they are formed before the call fixes its regions. The selected member's own are owed with its other conditions (OweMemberEvidence).
     private void BoundOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
     {
-        if (occurrence is null || !this.HasOpenOriginOf(occurrence, call) || !this.PartsState(occurrence, call, IsCallable))
+        if (occurrence is null || !this.HasOpenOriginOf(occurrence, call))
         {
             return;
         }
 
-        foreach (var part in (BoundType[])[.. this.evidencedParts])
+        foreach (var atom in this.FormationAtoms(occurrence, call) is var atoms && atoms.Exists(NamesCallable) ? [.. atoms] : Array.Empty<BoundConstraint>())
         {
-            List<BoundConstraint> clauses = [];
-            this.AddFormationAtoms(clauses, part);
-            foreach (var clause in clauses)
+            if (NamesCallable(atom))
             {
-                this.OweCallable(this.ContractConstraint(clause, scope, self: null), new(scope, OutsideInputs(call)));
+                this.OweCallable(this.ContractConstraint(atom, scope, self: null), new(scope, OutsideInputs(call)));
             }
         }
     }
@@ -1576,9 +1599,16 @@ public sealed partial class Binding
             this.OweCallable(constraint, at);
         }
 
+        if (at.Compares && (this.needsAgreement |= constraint.Kind == ConstraintKind.TypeIdentity ? constraint.Subject!.RelatesOrigin || constraint.RequiredType!.RelatesOrigin : constraint.Contract?.Type is { RelatesOrigin: true }))
+        {
+            return []; // Answered.
+        }
+
         return constraint switch
         {
             { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => [.. this.EvidenceRows(left, at), .. this.EvidenceRows(right, at)],
+            { Kind: ConstraintKind.Or, Left: { } left, Right: { } right } when at.Compares => [.. this.EvidenceRows(left, at), .. this.EvidenceRows(right, at)],
+            { Kind: ConstraintKind.Not, Left: { } denied } when at.Compares => this.EvidenceRows(denied, at),
             { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } => this.EvidenceRows(subject, contract, at),
             _ => [],
         };

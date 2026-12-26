@@ -252,14 +252,14 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, Types + "func f" + body + Main, records);
     }
 
-    // SPEC 8.2.3, 8.3.2, 8.6.1 (the owner's O-851 (B)): the same of every proposition by which one Type must be another (Binding.ComparesTypes): an identity, also through a refined Contract, and the arguments
-    // of a Contract, wherever the call uses it: a clause of the receiver's Type, of the method, or a premise of the block or of the operator's conformance. The argument is a `var` whose region the body
-    // relates: valid where it holds `x` alone, at the receiver's Origin, and refused where it also holds `w`, at an unrelated one.
+    // SPEC 8.2.3, 8.3.2, 8.6.1 (the owner's O-851 (B)): the same of every proposition that needs two Types to agree of which one relates an Origin (Binding.NeedsAgreement): an identity, also through a refined
+    // Contract, and the arguments of a Contract, wherever the call proves it: a clause of the receiver's Type, of the method, or a premise of the block or of the operator's conformance. The argument is a `var`
+    // whose region the body relates: valid where it holds `x` alone, at the receiver's Origin, and refused where it also holds `w`, at an unrelated one.
     [Theory]
     [InlineData("type", "", "I is Eats<X>")]
     [InlineData("type", "", "I is Same<X>")]
     [InlineData("type", "I is HasItem", "I.(HasItem).Item is X")]
-    [InlineData("type", "", "I is Eats<X> or HasItem")]
+    [InlineData("type", "", "I is Eats<X> or HasOther")]
     [InlineData("block", "", "I is Eats<X>")]
     [InlineData("block", "", "I is Same<X>")]
     [InlineData("block", "I is HasItem", "I.(HasItem).Item is X")]
@@ -274,7 +274,7 @@ public partial class CallOriginRelationTest
         var body = "associate Output is X\npublic func added(self: ref/Self, right: ref/(X, i32)) -> X => right.0\npublic func m(self: ref/Self, x: X) -> X => x\n".Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var fields = "    public let i: I\n    public let x: X\n    public init(i: I, x: X)\n        self.i = i@move\n        self.x = x\n";
         var types =
-            "contract HasItem\n    associate Item\ncontract Same<W>: HasItem\n    Self.(HasItem).Item is W\ncontract Eats<E>\n    func eat(self: ref/Self, e: E) -> i32\n" +
+            "contract HasOther\ncontract HasItem\n    associate Item\ncontract Same<W>: HasItem\n    Self.(HasItem).Item is W\ncontract Eats<E>\n    func eat(self: ref/Self, e: E) -> i32\n" +
             "struct It {s}\n    Self is Copy\n    Self is Same<ref/i32 during s>\n    Self is Eats<ref/i32 during s>\n    associate HasItem.Item is ref/i32 during s\n" +
             "    public let y: ref/i32 during s\n    public init(y: ref/i32 during s) => self.y = y\n    public func eat(self: ref/Self, e: ref/i32 during s) -> i32 => 1\n" +
             $"struct V<I, X>\n{Lines("type", 4)}{(block && evidence.Length != 0 ? $"    {evidence}\n" : string.Empty)}    X is Copy\n" +
@@ -284,11 +284,9 @@ public partial class CallOriginRelationTest
         {
             foreach (var other in new[] { "x", "w" })
             {
-                CompilationTestHelper.AssertRecordsAtLines(
-                    $"{site}: {clause}: {call}, {other}",
-                    types + "func f(v: ref/(V<It during a, ref/i32 during a>), k: ref/(M<ref/i32 during a>), i: It during a, x: ref/i32 during a, w: ref/i32 during b) -> ref/i32 during a\n" +
-                    $"    var y = x\n    y = {other}\n    return {call}\n" + Main,
-                    other == "x" ? string.Empty : $"UnprovenOriginRelation_Kd: return {call}");
+                var use = "func f(v: ref/(V<It during a, ref/i32 during a>), k: ref/(M<ref/i32 during a>), i: It during a, x: ref/i32 during a, w: ref/i32 during b) -> ref/i32 during a\n" +
+                    $"    var y = x\n    y = {other}\n    return {call}\n";
+                CompilationTestHelper.AssertRecordsAtLines($"{site}: {clause}: {call}, {other}", types + use + Main, other == "x" ? string.Empty : $"UnprovenOriginRelation_Kd: return {call}");
             }
         }
     }
@@ -339,6 +337,47 @@ public partial class CallOriginRelationTest
             var allocated = AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete);
             Assert.True(valid);
             return allocated;
+        }
+    }
+
+    // SPEC 8.2.3, 8.3.2, 8.9.2, 8.6.1, 15.6.1 (PLAN G3250, G710): the question is asked of what is proven, not of the clause that states it. relates: `K is Gives` holds by a path whose premise, or whose
+    // evidence's premise, compares two Types of which one relates an Origin: the receiver keeps its Origins, so a `var` that holds `x` alone proves it. free: no Origin is related, so the call opens the
+    // receiver, whose own is unrelated to the argument's. Each has an invalid twin: the `var` also holds `w`; the result is asked at the receiver's Origin.
+    [Theory]
+    [InlineData("a premise with an argument", "relates", "K is Gives", "Wh<It during a, ~>")]
+    [InlineData("a premise that is an identity", "relates", "K is Gives", "Wi<It during a, ~>")]
+    [InlineData("two conformances deep", "relates", "K is Gives", "Wr<Wr<Wh<It during a, ~>>>")]
+    [InlineData("two paths, one with an argument", "relates", "K is Gives", "Two<It during a, ~>")]
+    [InlineData("a Copy by a premise", "relates", "K is Copy", "Co<It during a, ~>")]
+    [InlineData("a premise on one Type", "free", "K is Gives", "Wm<It during a, ~>")]
+    [InlineData("a circle of premises", "free", "K is Gives", "Cy<Rn<~>, ~>")]
+    [InlineData("an argument without an Origin", "free", "K is Eats<i32>", "At")]
+    [InlineData("an identity without an Origin", "free", "K.(HasItem).Item is i32", "At")]
+    [InlineData("an operand among several", "free", "K is Eats<i32> or HasOther", "At")]
+    public void AReceiverKeepsItsOriginsWhereItsProofRelatesThem(string form, string expected, string clause, string type)
+    {
+        const string A = "ref/i32 during a";
+        var pair = (string name, string clauses) => $"struct {name}<F, T>\n    public let f: F\n    public let t: T\n    public init(f: F, t: T)\n        self.f = f@move\n        self.t = t@move\n{clauses}";
+        const string Out = "        associate Gives.Out is T\n";
+        var types =
+            "contract HasOther\ncontract HasItem\n    associate Item\ncontract Eats<E>\n    func eat(self: ref/Self, e: E) -> i32\ncontract Mark\ncontract Gives\n    associate Out\ncontract Ga: Gives\ncontract Gb: Gives\ncontract Keyed\n    associate Key\n" +
+            "struct It {s}\n    Self is Copy\n    Self is Mark\n    Self is Eats<ref/i32 during s>\n    Self is HasItem\n    associate Item is ref/i32 during s\n    public let y: ref/i32 during s\n    public init(y: ref/i32 during s) => self.y = y\n" +
+            "    public func eat(self: ref/Self, e: ref/i32 during s) -> i32 => 1\n" +
+            "struct At\n    Self is Eats<i32>\n    Self is HasItem\n    associate Item is i32\n    public init() => ()\n    public func eat(self: ref/Self, e: i32) -> i32 => e\n" +
+            pair("Wh", "    Self is Gives when F is Eats<T>\n" + Out) + pair("Wi", "    F is HasItem\n    Self is Gives when F.(HasItem).Item is T\n" + Out) + pair("Wm", "    Self is Gives when F is Mark\n" + Out) +
+            pair("Two", $"    Self is Ga when F is Eats<T>\n{Out}    Self is Gb when T is Copy\n{Out}") + pair("Co", "    Self is Copy when F is Copy, T is Copy, F is Eats<T>\n") +
+            "struct Wr<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n    Self is Gives when F is Gives\n        associate Out is F.(Gives).Out\n" +
+            "struct Rn<T>\n    Self is Keyed\n    associate Key is Cy<Rn<T>, T>\n    public let t: Option<T>\n    public init() => self.t = .None\n" +
+            pair("Cy", $"    F is Keyed\n    Self is Ga when F.(Keyed).Key is Gives\n{Out}    Self is Gb when T is Copy\n{Out}") +
+            $"struct V<K, X>\n{(clause.StartsWith("K.(HasItem)", StringComparison.Ordinal) ? "    K is HasItem\n" : string.Empty)}    {clause}\n    X is Copy\n    public let k: K\n    public let x: X\n    public init(k: K, x: X)\n        self.k = k@move\n        self.x = x\n" +
+            "    public func m(self: ref/Self, x: X) -> X => x\n";
+        var receiver = $"V<{type.Replace("~", A, StringComparison.Ordinal)}, {A}>";
+        foreach (var valid in new[] { true, false })
+        {
+            var (use, line) = expected == "relates"
+                ? ($"func f(v: ref/({receiver}), x: {A}, w: ref/i32 during b) -> {A}\n    var y = x\n    y = {(valid ? "x" : "w")}\n    return v.m(y)\n", "return v.m(y)")
+                : ($"func f(v: ref/({receiver}), x: ref/i32 during c) -> ref/i32 during {(valid ? "(a and c)" : "a")}\n    return v.m(x)\n", "return v.m(x)");
+            CompilationTestHelper.AssertRecordsAtLines($"{form}, {(valid ? "valid" : "invalid")}", types + use + Main, valid ? string.Empty : $"UnprovenOriginRelation_Kd: {line}");
         }
     }
 
