@@ -2114,9 +2114,8 @@ public sealed partial class Binding
         internal bool Open => this.Needs.Exists(static x => x.Open);
     }
 
-    // SPEC 8.3.3: a declared conformance whose supply a node is read in, the height of its Type there and the supplies around it. As in the
-    // use's walk once did, one met again within its supply at a Type that is no smaller was verified without itself, and a reading
-    // that followed it need not end.
+    // SPEC 8.3.3: a declared conformance whose supply a node is read in, the height of its Type there and the supplies around it. One met
+    // again within its supply at a Type that is no smaller was verified without itself, and a reading that followed it need not end.
     private sealed record EvidenceSupply(BoundConformance Identity, int Height, EvidenceSupply? Outer);
 
     // An atom (a BoundConstraint, judged in the BindingScope At), a conformance (a BoundConformance at the Type At) or a Type's clauses (the

@@ -152,7 +152,7 @@ public sealed partial class Binding
 
         foreach (var undecided in this.undecidedUses)
         {
-            // Whose conditions a use owes that has several paths by now is not worked out: a limit, unless the loop refused the use (PLAN G2794).
+            // Whose conditions a use owes that has several paths by now (PLAN G2794), or all that one supplies past SupplyLimit, is not worked out: a limit, unless the loop refused the use.
             if (this.VerdictUse(undecided) is var use && !this.Refused(use))
             {
                 this.RecordPending(use, BindingRequirement.Unsupported, []);
