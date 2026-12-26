@@ -370,6 +370,11 @@ public sealed partial class Binding
         }
 
         var given = this.Given(at, output, asked);
+        for (var i = 0; asked.At.Sharing is { } sharing && given != LendingAnswer.Yes && i < this.lendingHanded.Count; i++)
+        {
+            given = this.Shows(at, this.CallableValue(at, at.Contract.Inputs.Length + 1, this.lendingHanded[i].Signature.Components[1]), sharing) ? LendingAnswer.Yes : given;
+        }
+
         if (given != LendingAnswer.Yes)
         {
             this.lendingRows.Add(new(output, referent, lender < 0 ? left : lender, limit || lender < 0 || given == LendingAnswer.Open || this.LeftUnshared(at)));
@@ -380,12 +385,12 @@ public sealed partial class Binding
     // lasts it, a part that decides nothing. The input that holds the layer lends it no exclusive borrow of its own whole (SPEC 15.5), nor does
     // a callable's parameter that holds it, which its outermost layer names. In a callable's result, or what it writes, its parameters lend as the inputs do, and one that is a callable which takes nothing that lends lends what it gives. The
     // layer may be one that a callable takes, with names of its own (Given).
-    // Nothing is written through a shared layer, so what an input, or such a parameter, already shows behind the same shared value for as long
-    // needs no lender: the body may hand on what it was given. The value that holds the layer is no such one: the body may replace it. This is
-    // read once the inputs are walked past their shared layers (LendingRowOf).
+    // Nothing is written through a shared layer, so the body may hand on what it was given (Shows): what an input, such a parameter or the result
+    // of a callable that the contract hands it (LendingRowPast) shows needs no lender. The value that holds the layer is no such one: the body may
+    // replace it. This is read once the inputs are walked past their shared layers (LendingRowOf).
     private bool LentThrough(in LendingCase at, int output, in HeldPlace asked)
     {
-        var (own, inputs, takes) = (asked.Own!, at.Contract.Inputs.Length, new List<BoundType>((asked.At.Givers ?? []).SelectMany(static x => x.Inputs)));
+        var (own, inputs, held, takes) = (asked.Own!, at.Contract.Inputs.Length, false, new List<BoundType>((asked.At.Givers ?? []).SelectMany(static x => x.Inputs)));
         for (var input = 0; input < inputs + takes.Count; input++)
         {
             if (input >= inputs)
@@ -396,14 +401,11 @@ public sealed partial class Binding
             }
 
             var walk = this.heldWalks[Math.Min(input, inputs) + 1];
-            var holds = input == output || (input >= inputs && asked.At.Outer is { } outer && walk.Steps.Exists(x => x.At.Outer == outer));
-            for (var i = 0; !holds && asked.At.Sharing is { Referent: { } shared } sharing && i < walk.Next; i++)
+            var holds = input == output || (input >= inputs && !held && asked.At.Outer is { } outer && walk.Steps.Exists(x => x.At.Outer == outer));
+            held |= holds;
+            if (!holds && asked.At.Sharing is { } sharing && this.Shows(at, walk, sharing))
             {
-                if (walk.Steps[i] is { Type: { } shown, At: { Cased: false, Givers: null, Holder: null } path } && (sharing.Own is null || this.PathLasts(at, path, sharing.Own)) &&
-                    this.FitOf(at, shown, shared, null) == LendingFit.Is)
-                {
-                    return true;
-                }
+                return true;
             }
 
             foreach (var place in walk.Places)
@@ -424,6 +426,45 @@ public sealed partial class Binding
     // shows past a shared layer, while its holder lasts (LendingRowPast).
     private bool LoanAlone(in LendingCase at, in HeldPlace place, in HeldPlace asked)
         => place.At.Holder is null ? place.Kind == HeldPlaceKind.Any && this.FitOf(at, this.types.Erase(place.Type!), this.types.Erase(asked.Type!), null) != LendingFit.Is : asked.At is { Stored: true, Holder: null };
+
+    // Whether a value shows what gives the shared value of an asked path, or the callable that shows the layer: a Place that lasts for a borrow of
+    // it, which the payload of a handle held by value does not, a handle anywhere, and a callable, which nothing copies, through no shared layer.
+    private bool Shows(in LendingCase at, HeldWalk walk, HeldLayer sharing)
+    {
+        for (var i = 0; sharing.Referent is { } shared && i < walk.Next; i++)
+        {
+            if (walk.Steps[i] is { Type: { } shown, At: { Cased: false, Givers: null, Holder: null } path } &&
+                (sharing.Own is { } until ? path.Bound is { } bound && this.Outlasts(at, bound, until) : !path.Shared || !TyCtxt.StatesCallable(shared)) && this.HandsOn(at, shown, shared))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether a value of one Type gives one of another as an argument gives its parameter (SPEC 15.6.1): the fit is the one walk that a selected
+    // call's is (JudgeCallFit), and each Origin relation of it is asked of this contract's premises. Two Function Types are one here, or none.
+    private bool HandsOn(in LendingCase at, BoundType shown, BoundType asked)
+    {
+        var (facts, parts, positions) = (this.comparisonFacts, this.relationParts, this.relationPositions);
+        var (fact, part, position) = (facts.Count, parts.Count, positions.Count);
+        var fits = new RelationWalk(this, this, at.Contract.Owner, facts, parts, positions, OriginPart.Everywhere).Fits(shown, asked);
+        for (var i = position; fits && i < positions.Count; i++)
+        {
+            fits = this.Outlasts(at, positions[i].Longer, positions[i].Shorter) && (!positions[i].Equality || this.Outlasts(at, positions[i].Shorter, positions[i].Longer));
+        }
+
+        for (var i = part; fits && i < parts.Count; i++)
+        {
+            fits = parts[i].Actual.Kind != BoundTypeKind.Function || this.FitOf(at, parts[i].Actual, parts[i].Expected, null) == LendingFit.Is;
+        }
+
+        facts.RemoveRange(fact, facts.Count - fact);
+        parts.RemoveRange(part, parts.Count - part);
+        positions.RemoveRange(position, positions.Count - position);
+        return fits;
+    }
 
     // Whether the walk's bound left a step of some input through no shared layer waiting: it might excuse any layer.
     private bool LeftUnshared(in LendingCase at)

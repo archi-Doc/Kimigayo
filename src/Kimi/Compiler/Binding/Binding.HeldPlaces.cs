@@ -94,10 +94,11 @@ public sealed partial class Binding
             // write storage as the declaration may of an input.
             var giver = new HandedCallable(signature, signature, binder, null, types, null);
             var givers = Array.IndexOf(at.Givers ?? [], giver) < 0 ? [.. at.Givers ?? [], giver] : at.Givers!;
-            this.EnterAsked(held, this.InView(signature.Components[1], view), givers, given: true);
+            var asked = default(HeldAt) with { Stored = true, Givers = givers, Sharing = new(type, null) };
+            this.EnterAsked(held, this.InView(signature.Components[1], view), asked with { Shared = true });
             foreach (var input in TyCtxt.Inputs(signature))
             {
-                this.EnterAsked(held, this.InView(input, view), givers, given: false);
+                this.EnterAsked(held, this.InView(input, view), asked with { Stored = false });
             }
         }
 
@@ -179,10 +180,9 @@ public sealed partial class Binding
     }
 
     // What an asked callable gives or takes, once: a Type that fewer of the path's callables gave is asked with fewer of their parameters already.
-    private void EnterAsked(HeldWalk held, BoundType type, HandedCallable[] givers, bool given)
+    private void EnterAsked(HeldWalk held, BoundType type, HeldAt at)
     {
-        var at = default(HeldAt) with { Shared = given, Stored = given, Givers = givers };
-        if (!held.Steps.Exists(x => x.At.Givers is { } met && Array.TrueForAll(met, y => Array.IndexOf(givers, y) >= 0) && x == new HeldStep(type, at with { Givers = met }, Placed: false)))
+        if (!held.Steps.Exists(x => x.At.Givers is { } met && Array.TrueForAll(met, y => Array.IndexOf(at.Givers!, y) >= 0) && x == new HeldStep(type, at with { Givers = met }, Placed: false)))
         {
             this.Enter(held, type, at, placed: false);
         }
@@ -300,7 +300,7 @@ public sealed partial class Binding
     // which lends the contract nothing, the path's callables, each once: what they take may lend a layer, and what they state holds there. Cased: below a pair layer that no case splits, so
     // in some of its cases alone. Holder: in the argument of a Loan that the contract's own value holds, the last exclusive layer
     // before the Loan, of no Origin where there is none. Sharing: on an asked path, what its last shared layer shares: the
-    // referent and until when, or a handle, which a shared borrow of it copies, so with no Origin;
+    // referent and until when, or with no Origin a handle, which a shared borrow of it copies, or the callable that gives or takes the part;
     // never one in a Loan's argument, which names a borrow and is no value.
     // Layer, Outer: the last and the outermost exclusive layer of a path through no shared one; an asked path keeps its outermost past one. Origin: past one, that of the borrow that bounds it.
     // Bound: how long a borrow formed there may last (SPEC 15.6.3): `exchange` hands the last layer out (15.7), so for its own Origin, the
