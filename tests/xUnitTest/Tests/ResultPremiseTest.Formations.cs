@@ -751,6 +751,31 @@ public partial class ResultPremiseTest
             $"    let d5 = Vv.init(own[0]@ref)\n    d = carry(Vv.init(own[0]@ref), one@ref, d5@ref, seen)\n{freed}    return d@follow\npublic func main() => Console.writeLine(\"read \\(run())\")\n";
     }
 
+    // SPEC 9.6, 15.3.2, 15.3.4, 15.6.1 (PLAN G3557): a Type written from the root (`~` is `::Kimi.`, `^` is `::`) is the Type without the root,
+    // a part of the written Type that holds it: what stands below it is a nested result's own row, judged where it is written (x-*, px-*,
+    // pj-*: accepted before, and x-*'s body let a dead frame's Origin escape natively), a declaration's published formation, proven at each
+    // use and assumed by a holder in either order (f-*, sl-*), and one occurrence with one record (w-clause, rc-call).
+    [Theory]
+    [InlineData("enum S<T> {b}\n    One((T) -> (ref/i32 during b, ~Option<ref/T during b>))\n    Two\n", "UnprovenOriginRelation_Kd@ref/T during b")] // x-enum (I)
+    [InlineData("struct S<T> {b}\n    public var f: Option<(T) -> (ref/i32 during b, ~Option<ref/T during b>)>\n", "UnprovenOriginRelation_Kd@ref/T during b")] // x-field (I)
+    [InlineData("struct S<T> {b}\n    public var f: Option<(T, Option<ref/T during b>) -> (ref/i32 during b, ~Option<ref/T during b>)>\n", "")] // x-field (V)
+    [InlineData("contract C\n    associate X\nstruct N<T> {n}\n    Self is C\n    associate X is Option<ref/T during n>\n    public init() => ()\nstruct S<T> {b}\n    public var f: Option<(T) -> (ref/i32 during b, ~Option<(N<T> during b).(C).X>)>\n", "UnprovenOriginRelation_Kd@(N<T> during b).(C).X")] // px-field (I)
+    [InlineData("contract C\n    associate X\nstruct N<T> {n}\n    Self is C\n    associate X is Option<ref/T during n>\n    public init() => ()\nfunc h(x: ref/i32 during s, y: ref/i32 during q, z: Option<() -> ~Option<(N<ref/i32 during s> during q).(C).X>>) -> i32 => 1\n", "UnprovenOriginRelation_Kd@(N<ref/i32 during s> during q).(C).X")] // pj-nressig (I)
+    [InlineData("struct R<A> {c}\n    public let d: Option<ref/A during c>\nstruct S<T> {b}\n    public var f: Option<(T) -> ~Option<R<T> during b>>\n", "UnprovenOriginRelation_Kd@~Option<R<T> during b>")] // w-clause (I)
+    [InlineData("struct S<T> {b}\n    public var u: ~Option<ref/T during b>\nfunc f(x: ref/i32 during s, y: ref/i32 during q)\n    var g: Option<S<ref/i32 during s> during q> = .None\n", "UnprovenOriginRelation_Kd@Option<S<ref/i32 during s> during q>")] // f-field (I)
+    [InlineData("struct S<T> {b}\n    public var u: ~Option<ref/T during b>\nfunc h(x: ref/i32 during s, y: ref/i32 during q, z: Option<S<ref/i32 during s> during q>) -> ref/i32 during q => x\n", "")] // f-field-pre (V)
+    [InlineData("struct S<T> {c}\n    public let m: ~Array<^A<T> during c>\nstruct A<T> {b}\n    public let d: ~Option<ref/T during b>\n    public let n: ~Array<^S<T> during b>\nfunc f(x: ref/i32 during s, y: ref/i32 during q)\n    var g: Option<S<ref/i32 during s> during q> = .None\n", "UnprovenOriginRelation_Kd@Option<S<ref/i32 during s> during q>")] // f-cycle (I)
+    [InlineData("func h(x: ref/i32 during s, y: ref/i32 during q, z: Option<S<ref/i32 during s> during q>) -> ref/i32 during q => x\nstruct S<T> {c}\n    public let m: ~Array<^A<T> during c>\nstruct A<T> {b}\n    public let d: ~Option<ref/T during b>\n    public let n: ~Array<^S<T> during b>\n", "")] // f-cycle-pre (V)
+    [InlineData("struct S {a, c}\n    public let d: ~Option<ref/(ref/i32 during c) during a>\n", "")] // sl-field (V)
+    [InlineData("struct W<T>\n    T is Owned\n    public init() => ()\nfunc z<T>()\n    T is Owned\n    return ()\nfunc h(x: ref/i32 during a) => z<~Option<W<ref/i32 during a>>>()\n", "UnprovenConstraint_Kd@W<ref/i32 during a>")] // rc-call (I)
+    public void ATypeWrittenFromTheRootIsTheTypeWithoutIt(string program, string records)
+    {
+        foreach (var (kimi, root) in new[] { (string.Empty, string.Empty), ("::Kimi.", "::") })
+        {
+            AssertRecords(program.Replace("~", kimi).Replace("^", root) + Main, records.Replace("~", kimi));
+        }
+    }
+
     private static void AssertRecords(string program, string records)
         => Assert.Equal(records, string.Join("|", DiagnosticCorpus.Check(program).Diagnostics.Select(x => $"{x.Code}@{Text(program, x.Span)}")));
 
