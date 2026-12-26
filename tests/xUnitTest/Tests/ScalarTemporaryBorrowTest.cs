@@ -46,6 +46,9 @@ public class ScalarTemporaryBorrowTest
         "func pair(x: ref/(obj/Cell<i64>), y: ref/i64) -> i32 => 1\nfunc pair(x: objref/Cell<i64>, y: i32) -> () => ()\nfunc made<T>(v: T) -> (T) -> T => $abort(\"n\")\nfunc same64(v: i64) -> i64 => v\n" +
         "func run(f: (i64) -> i64) -> i32 => 1\nfunc seen<T>(v: T, q: ref/i64) -> objref/Cell<T> during q => $abort(\"n\")\n" + Handles;
 
+    private const string Alone = "func same<T>(v: T) -> T => v@move\nfunc wide(x: i32) -> obj/Cell<i32> => cell(x)\nfunc wide(x: i64) -> rc/Cell<i32> => Cell<i32>.init(6)@rc\nfunc seeList(x: objref/Cell<Array<i32>>) -> i32 => 1\n" +
+        "func two(x: objref/Cell<i32>) -> i32 => 1\nfunc two(x: ref/(obj/Cell<i32>)) -> i32 => 1\n" + Shared;
+
     private const string Pairs = "struct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc cell<T>(v: T) -> obj/Cell<T> => Cell<T>.init(v@move)@obj\nfunc five() -> i64 => 5\n" +
         "func pair(x: ref/(obj/Cell<i64>), y: ref/i64) -> string => \"handle\"\nfunc pair(x: objref/Cell<i64>, y: i32) -> string => \"object\"\n";
 
@@ -407,6 +410,28 @@ public class ScalarTemporaryBorrowTest
     [InlineData("target", Shared + "    let r = run(if c => made(5) else => same64)\n", "")]
     [InlineData("target-object", Shared + "    var h = cell(five())\n    let w = five()\n    let r = see(if c => seen(5, w) else => h@objuniq)\n", "")]
     public void AWaitingSourceOfAJoinArgumentTakesTheTypeOfTheTypedOnes(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 14.9.2 step 3, 10.3, 10.2.1 (PLAN G3702): where no source of a join at an `objref/U` is typed, the join has the one Type that a source has by its
+    // literals' defaults and at which every other one checks, at an argument (`r`, a candidate whose U that Type is not is excluded) as at a declared
+    // Type (`s`); so has a waiting call by the sources of a join that is its own argument (`literals`, `calls`, `lists`).
+    [Theory]
+    [InlineData("call", Alone + "    let r: i32 = either(if c => cell(5) else => none(.None))\n    let s: objref/Cell<i32> = if c => cell(5) else => none(.None)\n", "")]
+    [InlineData("last", Alone + "    let r: i32 = either(if c => none(.None) else => cell(5))\n    let s: objref/Cell<i32> = if c => none(.None) else => cell(5)\n", "")]
+    [InlineData("nested", Alone + "    let r: i32 = either(if c => none(.None) else => (if c => cell(same(5)) else => none(.None)))\n    let s: objref/Cell<i32> = if c => none(.None) else => (if c => cell(same(5)) else => none(.None))\n", "")]
+    [InlineData("overload", Alone + "    let r: i32 = either(if c => cell(5) else => wide(5))\n    let s: objref/Cell<i32> = if c => cell(5) else => wide(5)\n", "")]
+    [InlineData("slot", Alone + "    let r = seeAny(if c => cell(5) else => none(.None))\n    let s: objref/Cell<i32> = if c => cell(5) else => none(.None)\n", "")]
+    [InlineData("literals", Alone + "    let r: i32 = either(cell(if c => 5 else => 6))\n    let s: objref/Cell<i32> = cell(if c => 5 else => 6)\n", "")]
+    [InlineData("calls", Alone + "    let r: i32 = either(cell(if c => same(5) else => 6))\n    let s: objref/Cell<i32> = cell(if c => same(5) else => 6)\n", "")]
+    [InlineData("lists", Alone + "    let r = seeList(cell(if c => [5] else => [6, 7]))\n    let s: objref/Cell<Array<i32>> = cell(if c => [5] else => [6, 7])\n", "")]
+    [InlineData("literals-source", Alone + "    let r: i32 = either(if c => cell(if c => 5 else => 6) else => none(.None))\n    let s: objref/Cell<i32> = if c => cell(if c => 5 else => 6) else => none(.None)\n", "")]
+    [InlineData("ambiguous", Alone + "    let r = two(if c => cell(5) else => none(.None))\n    let s: objref/Cell<i32> = if c => cell(5) else => none(.None)\n", "AmbiguousBinding_Kd: let r = two(if c => cell(5) else => none(.None))")]
+    [InlineData("two-types", Alone + "    let r: i32 = either(if c => cell(5) else => cell(1.5))\n    let s: objref/Cell<i32> = if c => cell(5) else => cell(1.5)\n", "NoApplicableOverload_Kd: let r: i32 = either(if c => cell(5) else => cell(1.5)) | NoApplicableOverload_Kd: let s: objref/Cell<i32> = if c => cell(5) else => cell(1.5)")]
+    [InlineData("misfit", Alone + "    let r = see(if c => cell(5) else => none(.None))\n    let s: objref/Cell<i64> = if c => cell(5) else => none(.None)\n", "NoApplicableOverload_Kd: let r = see(if c => cell(5) else => none(.None)) | NoApplicableOverload_Kd: let s: objref/Cell<i64> = if c => cell(5) else => none(.None)")]
+    [InlineData("failed", Alone + "    let r: i32 = either(if c => cell(5) else => none(5))\n    let s: objref/Cell<i32> = if c => cell(5) else => none(5)\n", "NoApplicableOverload_Kd: let r: i32 = either(if c => cell(5) else => none(5)) | NoApplicableOverload_Kd: let s: objref/Cell<i32> = if c => cell(5) else => none(5)")]
+    [InlineData("literal-types", Alone + "    let r: i32 = either(cell(if c => 5 else => 1.5))\n    let s: objref/Cell<i32> = cell(if c => 5 else => 1.5)\n", "NoApplicableOverload_Kd: let r: i32 = either(cell(if c => 5 else => 1.5)) | NoApplicableOverload_Kd: let s: objref/Cell<i32> = cell(if c => 5 else => 1.5)")]
+    [InlineData("no-type", Alone + "    let r: i32 = either(if c => none(.None) else => none(.None))\n    let s: objref/Cell<i32> = if c => none(.None) else => none(.None)\n", "NoApplicableOverload_Kd: let r: i32 = either(if c => none(.None) else => none(.None)) | NoApplicableOverload_Kd: let s: objref/Cell<i32> = if c => none(.None) else => none(.None)")]
+    public void AJoinWithoutATypedSourceTakesTheOneTypeThatASourceHasAlone(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 
     // SPEC 14.9.2 step 3, 3.6: a Target Result Type `ref/U` that a join finds itself is as a declared one where the position acquires the join: with

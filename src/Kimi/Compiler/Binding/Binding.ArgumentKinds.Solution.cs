@@ -341,17 +341,22 @@ public sealed partial class Binding
         // SPEC 14.9.2 step 3, 10.2.1: the Type the waiting call has when it is resolved with no expected result, where the Types its
         // arguments' literals and waiting calls take alone (AskAlone) bind its result's slots; null where one stays open or does not
         // agree. A structure: an Origin it names is the callee's, which only the call's own solve gives. A query: the frame is left as
-        // it was. Every place is asked before the snapshot opens (InferCtxt: a frame is seeded and returned only with no snapshot open):
-        // a part's answer may be a selection of its own, which rents frames.
+        // it was. An argument's place holds the parts that its sources deliver there (AddResultPart), as an operand's does (Binding.AloneType);
+        // a prepared one has its Type. Every place is asked before the snapshot opens (InferCtxt: a frame is seeded and returned only with no
+        // snapshot open): a part's answer may be a selection of its own, which rents frames.
         internal readonly BoundType? AloneType()
         {
             var binding = this.Binding;
             var asked = binding.aloneTypes.Count;
             for (var i = 0; i < this.Mapping.Length; i++)
             {
-                var start = binding.OpenPosition(PartAt(this.Call, i));
-                this.AskAlone(start, binding.ParameterOf(this.Signature, this.Mapping[i])!, asked);
-                binding.ClosePosition(start);
+                if (PartAt(this.Call, i).Node is { } argument)
+                {
+                    var start = binding.positionParts.Count;
+                    binding.AddResultPart(argument);
+                    this.AskAlone(start, binding.ParameterOf(this.Signature, this.Mapping[i])!, asked);
+                    binding.ClosePosition(start);
+                }
             }
 
             var trial = binding.infer.Snapshot();
