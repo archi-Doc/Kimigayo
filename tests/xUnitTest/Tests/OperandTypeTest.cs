@@ -429,6 +429,78 @@ public class OperandTypeTest
         Assert.Equal(records, Records(statement, Header));
     }
 
+    // SPEC 4.6.2, 10.5.1, 12.3.1, 14.9.2 step 1: a range of a typed boundary and a literal-only one that is a source of its call's argument
+    // is checked there as the direct argument is, each boundary at its S or E of the parameter Type: the literal takes `u8` beside an `i64`.
+    // Where no call reads it, the range has its own Type, its literal's from the other boundary, and keeps it.
+    [Theory]
+    [InlineData("at(#)")]
+    [InlineData("atRef(#)")]
+    [InlineData("atPair((#, 1))")]
+    [InlineData("atArray([#, typed])")]
+    [InlineData("atOption(.Some(#))")]
+    [InlineData("atEnd(#, b)")]
+    [InlineData("beside(#)")]
+    public void AMixedRangeInAJoinIsCheckedAsTheDirectArgument(string use)
+    {
+        const string Header = """
+            func at(x: Range<i64, u8>) -> () => ()
+            func atRef(x: ref/Range<i64, u8>) -> () => ()
+            func atPair(x: (Range<i64, u8>, i32)) -> () => ()
+            func atArray(x: Array<Range<i64, u8>>) -> () => ()
+            func atOption(x: Option<Range<i64, u8>>) -> () => ()
+            func atEnd<E>(x: Range<i64, E>, y: E) -> ()
+                E is Position
+                ()
+            func beside(x: Range<i64, u8>) -> () => ()
+            func beside(x: Range<i64, u16>, y: i32) -> () => ()
+            func g(c: bool, n: i64, b: u8, typed: Range<i64, u8>)
+
+            """;
+        foreach (var value in new[] { "@", "if c => @ else => @", "if c => @ else => typed", "if c => (if c => typed else => @) else => 0..3", "do => @", "loop => exit @" })
+        {
+            var argument = use.Replace("#", value);
+            Assert.Empty(Records(argument.Replace("@", "n..10"), Header));
+            Assert.NotEmpty(Records(argument.Replace("@", "b..10"), Header)); // The typed boundary does not fit S,
+            Assert.NotEmpty(Records(argument.Replace("@", "n..300"), Header)); // nor the literal E.
+        }
+
+        Assert.Equal(["NoApplicableOverload_Kd at(k)"], Records("let k = if c => n..3 else => n..4\n    at(k)", Header));
+    }
+
+    // SPEC 10.5.1, 10.4: such a join is evidence and is ranked as the direct argument is: its literals fit both of two closed Types, so
+    // neither is better; at a slot its Type is the range's own one, which sources and arguments that disagree do not give.
+    [Theory]
+    [InlineData("over(#)", "AmbiguousBinding_Kd over(#)")]
+    [InlineData("overs((#, 1))", "AmbiguousBinding_Kd overs((#, 1))")]
+    [InlineData("slot(#)")]
+    [InlineData("slots((#, 1))")]
+    [InlineData("let k: i64 = same(#, #)")]
+    [InlineData("let k: Range<i64, i64> = type(#)")]
+    [InlineData("let k: Range<i64, u8> = type(#)", "NoApplicableOverload_Kd type(#)")]
+    public void AMixedRangeInAJoinIsRankedAsTheDirectArgument(string use, params string[] records)
+    {
+        const string Header = """
+            func over(x: Range<i64, u8>) -> () => ()
+            func over(x: Range<i64, i64>) -> () => ()
+            func overs(x: (Range<i64, u8>, i32)) -> () => ()
+            func overs(x: (Range<i64, i64>, i32)) -> () => ()
+            func slot(x: Range<i64, i64>) -> () => ()
+            func slot<T>(x: T) -> () => ()
+            func slots(x: (Range<i64, i64>, i32)) -> () => ()
+            func slots<T>(x: (T, i32)) -> () => ()
+            func same<T>(x: T, y: T) -> i64 => 0
+            func type<T>(x: T) -> T => x@move
+            func g(c: bool, n: i64, b: u8)
+
+            """;
+        foreach (var value in new[] { "n..10", "if c => n..10 else => n..20", "if c => 0..3 else => n..10", "do => n..10", "loop => exit n..10" })
+        {
+            Assert.Equal([.. records.Select(x => x.Replace("#", value))], Records(use.Replace("#", value), Header));
+        }
+
+        Assert.Equal(["NoApplicableOverload_Kd type(if c => n..10 else => b..10)"], Records("let k = type(if c => n..10 else => b..10)", Header));
+    }
+
     // SPEC 10.5.1, 14.9.2 step 3: at an open position, or where nothing gives it a Type, such a range takes its own by its literals'
     // defaults; it is no whole of places (SPEC 4.3.1), so two sources give no Type that neither has.
     [Theory]
