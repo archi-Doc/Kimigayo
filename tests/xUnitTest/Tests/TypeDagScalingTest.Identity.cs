@@ -312,6 +312,28 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // PLAN G3285 (SPEC 8.3.2, 8.2.3): each of the 2^n leaves below `Z is Tn<T>` is one Type with T and has `is M` from its own path, which no list
+    // holds. A call at each leaf asks for the rows of that one class, and a use writes nothing, so its view stands: the class is walked once for
+    // a view, not once for a leaf (256 walks of 512 Types at 8).
+    [Fact]
+    public void ACallAtEachTypeOfAClassWalksTheClassOnce()
+    {
+        var (w4, w5, w6) = (Work(4), Work(5), Work(6));
+        Assert.True(w4 > 0 && w5 <= (9 * w4) / 4 && w6 <= (9 * w5) / 4, $"{w4} at 4, {w5} at 5, {w6} at 6");
+
+        static int Work(int n)
+        {
+            var source = "contract M\ncontract Q0\n    associate W is M\ncontract R0<B>: Q0\n    Self.(Q0).W is B\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static i => $"contract Q{i}\n    associate L is Q{i - 1}\n    associate R is Q{i - 1}\ncontract R{i}<B>: Q{i}\n    Self.(Q{i}).L is R{i - 1}<B>\n    Self.(Q{i}).R is R{i - 1}<B>\n")) +
+                $"func need<Y>(y: ref/Y) -> ()\n    Y is M\n    ()\nfunc f<T, Z>(t: ref/T) -> ()\n    Z is R{n}<T>\n" +
+                string.Concat(Enumerable.Range(0, 1 << n).Select(leaf => $"    need<Z{string.Concat(Enumerable.Range(0, n).Select(i => $".(Q{n - i}).{((leaf >> i) % 2 == 0 ? 'L' : 'R')}"))}.(Q0).W>(t)\n")) +
+                "    ()\npublic func main() => ()\n";
+            var c = MinimalEmissionTest.Analyze(source);
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.ClassRowWork;
+        }
+    }
+
     // PLAN G3285, G3417 (Binding.StatedClasses): what a callee's premises supply is read whole at its call, in one table and, for a family's clause,
     // one more that says it at each Origin applied: n premises on n Type parameters ("premises"), a chain of n Contracts below one parameter
     // ("links"), and a clause of a family whose attribute stands at n Origins ("applications") cost nodes linear in n. A callee without a clause of

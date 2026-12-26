@@ -205,6 +205,7 @@ public sealed partial class Binding
             if (!keeps || !index.Derived.TryGetValue(key, out var rows))
             {
                 this.OpenNodes(key, this.enumerateClasses);
+                this.ClassRowWork += this.derivedTypes.Count;
                 for (var n = 0; n < this.derivedTypes.Count; n++)
                 {
                     this.AddListedRows(this.derivedTypes[n].Type, this.derivedTypes[n].Key, view, index, this.derivedRows[n], 0);

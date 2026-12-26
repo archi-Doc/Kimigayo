@@ -47,6 +47,9 @@ public sealed partial class Binding
     // included.
     internal int ClosureIndexWork { get; private set; }
 
+    // The Types whose rows the walks of a class read (AddClassRows).
+    internal int ClassRowWork { get; private set; }
+
     // The members of an identity class that ProjectionMembers scanned, once per class and table.
     internal long IdentityMateWork { get; private set; }
 
