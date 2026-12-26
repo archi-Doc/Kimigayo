@@ -226,8 +226,9 @@ internal sealed class ConstraintEnvironment
     // R7-C3 (SPEC 8.2.3, 23.1.2; F's C2 rulings 272-273): the premises whose own judgment is Error (FailPremise), their state Failed in
     // the evidence; and what a proof that consults one rests on (PremiseFailure, Use = the declaration that holds the record).
     // Its census (F's C2 ruling 317 (1)): Binding counts each write of this state and of UnprovenInputs in premiseFailures (its
-    // FailPremise, the one caller of FailPremise, FailFacts included; FailInput, the one caller of NameUnprovenInput) and zeroes the
-    // count where ResetPass resets the pass's environments, so the per-proof readers answer "nothing failed" at once on 0. Sound
+    // FailPremise, the one caller of FailPremise, FailFacts included; FailInput, the one caller of NameUnprovenInput), and each clause
+    // that it refuses as a cycle's (FailRecursive: Binding's own table, no state of an environment), and zeroes the count where
+    // ResetPass resets the pass's environments, so the per-proof readers answer "nothing failed" at once on 0. Sound
     // because no environment a pass reads holds this state without a write counted in that pass: the pass's environments are reset
     // with the count, a mid-pass Reset only leaves it high, and the frozen library's hold none (each failure has its record, and
     // FreezeLibrary refuses a library with records and throws if the census is not 0). A new writer of this state counts it there:

@@ -1115,40 +1115,6 @@ public sealed partial class MirBorrowsTest
 
                 """));
 
-    // AWidenedEffectMeetsTheLiveStaticLoans on a rooted body (SPEC 15.6.4; R4-M87): a summary that would keep an effect on a projection with
-    // a recursive base has unknown environment effects, which meet every live mutable-static Loan.
-    [Fact]
-    public void AWidenedEffectMeetsTheLiveStaticLoansRooted()
-    {
-        const string Widened = """
-                contract Branch
-                    associate Child is Branch
-                    func child(self: ref/Self) -> Option<Self.Child>
-                        effect confined
-                contract CopyBranch: Branch, Copy
-                    Self.(Branch).Child is CopyBranch
-                group Trees
-                    public func walk<T>(node: T, depth: i32)
-                        T is Branch
-                        if depth == 0 => return
-                        match node.child()
-                            .Some(let next) => Trees.walk(next@move, depth - 1)
-                            .None => return
-                group Counters
-                    public var tally: Counter = Counter.init()
-                    public func inspect<T>(value: ref/T) => ()
-                    public func readTally() -> i32 => Counters.tally.n
-                    public func visitCopies<U>(node: U)
-                        U is CopyBranch
-                        var st = Root.tally()
-                        let c = st.view()
-                        Trees.walk(node, 2)
-                        inspect(c)
-
-                """;
-        Assert.Equal(["visitCopies: Trees.walk(node, 2)"], RootedEffects(string.Empty, Widened));
-    }
-
     // AnEffectProblemNamesTheFieldItMet's e3, e11 and unique on rooted bodies (PD31; R4-M92): an effect problem's facts are its Loan's anchor,
     // its witness and the static Field it met, by what decided it, a write key, else Unknown, else a read key. Its R3 row borrows no static.
     [Fact]

@@ -187,8 +187,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     public void ConfinedExcludesEnvironmentAuthority(string declarations, string body, string expected)
         => Assert.Equal(Expected(expected), Problems(Sink + Loud + declarations + Witness + body + "        return .Ok(())\n"));
 
-    // DECISIONS R7-M642: an unproven Type of a generic Container's static is no limit of the proof, whether another body reads it at a closed
-    // instance (VALID, no problem) or the Container's own does under its premises (INVALID, SPEC 8.11.2): no false limit in either.
+    // DECISIONS R7-M642: an unproven Type of a generic Container's static is no limit of the proof: another body reads it at a closed instance,
+    // where it is proven (VALID); the Container's own does under its premises, without the proof an environment effect (INVALID).
     [Theory]
     [InlineData("struct Cache<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let n: Option<T> = .None\nstruct R\n    Self is Sink\n", "Cache<i32>.G.n", "")]
     [InlineData("struct S<T>\n    T is Owned\n    Self is Sink\n    public group G\n        public let n: Option<T> = .None\n", "S<T>.G.n", Failed)]

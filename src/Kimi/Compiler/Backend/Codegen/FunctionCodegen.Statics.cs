@@ -5,15 +5,16 @@
 // which DECISIONS R4-M103 makes the static slot key, an instance of a generic container's group included): @__kimi_static<item> in the Layout
 // of the StaticInit's result Type and its state
 // @__kimi_static<item>_state, an i8 of SPEC 22.4.3's four states (StaticState), written after the StaticInit's function with the slot's
-// ensure function @__kimi_static<item>_ensure (ModuleCodegen.Ensure). A Scalar's StaticInit whose block 0 holds only storage markers and
+// ensure function @__kimi_static<item>_ensure (ModuleCodegen.Ensure). A StaticInit of a Scalar whose block 0 holds only storage markers and
 // one _0 = Use(Const), then Return (ConstantOf, package C 3.7's fold), is that constant instead: its slot starts with it, spelled as an
-// operand's constant (Constant), an internal global when the static can be set, whose reads load it, and else an internal unnamed_addr
-// constant, with no state, ensure function or function (package C 3.3). A slot shutdown concerns
-// (Registered; SPEC 22.4.3) has two more: its link @__kimi_static<item>_link and its finish function @__kimi_static<item>_finish
-// (WriteFinish), which the module's static shutdown part (LlvmModuleText.StaticShutdown) chains and calls. A staticEnsure (the StaticEnsure
-// row's Ensure writer) of a slot that is not a constant reads the state inline and, unless Initialized, calls the ensure function with the
-// access's location (SPEC 22.5.1: the Place expression's start, or a caller-location body's received location, DECISIONS R5-M93). A static
-// Place's root is the slot its body's staticEnsures of that static target (StaticSlots, StaticAddress).
+// operand's constant (Constant), an internal global when the static can be set, whose reads load it, and else an internal constant, never
+// unnamed_addr, as each static is one Place whose address a Borrow shows (SPEC 22.4.4), with no state, ensure function or function
+// (package C 3.3). A slot shutdown concerns (Registered; SPEC 22.4.3) has two more: its link @__kimi_static<item>_link and its finish
+// function @__kimi_static<item>_finish (WriteFinish), which the module's static shutdown part (LlvmModuleText.StaticShutdown) chains and
+// calls. A staticEnsure (the StaticEnsure row's Ensure writer) of a slot that is not a constant reads the state inline and, unless
+// Initialized, calls the ensure function with the access's location (SPEC 22.5.1: the Place expression's start, or a caller-location body's
+// received location, DECISIONS R5-M93). A static Place's root is the slot its body's staticEnsures of that static target (StaticSlots,
+// StaticAddress).
 // Inputs: the item, its body and the collector's targets (a staticEnsure's StaticInit item, InstanceCollector.Static); the Layout; the
 // StaticInit's signature (ModuleCodegen.Signature) and its slot's ensure function's.
 // Outputs: the slot's, state's and ensure function's definitions, a registered slot's link and finish function, or the constant slot; an
@@ -63,12 +64,12 @@ internal sealed partial class FunctionCodegen
         this.Close();
     }
 
-    // The constant of a Scalar's StaticInit body whose block 0 holds only storage markers and one _0 = Use(Const), then Return (the fold),
-    // its index; -1 for any other body. A slot of another Type keeps its state whatever its value, since shutdown may finish it (SPEC
-    // 22.4.3: the Type decides; a string constant is one MIR constant).
+    // The constant of a Scalar's StaticInit body whose block 0 holds only storage markers and one _0 = Use(Const), then Return (the fold), its
+    // index; -1 for any other body, a constant of another Type (Unit, a string, a raw pointer's null) included: its slot keeps its state,
+    // since shutdown may finish it (SPEC 22.4.3: the Type decides).
     private int ConstantOf(MirBody body)
     {
-        if (!this.typeContext.Settled(body.Locals[0].Type!).IsScalar)
+        if (body.Locals[0].Type is not { } type || !this.typeContext.Settled(type).IsScalar)
         {
             return -1;
         }
@@ -107,9 +108,9 @@ internal sealed partial class FunctionCodegen
         }
     }
 
-    // A folded StaticInit's slot, its value spelled as the operand's (Constant): a global when the static can be set, whose slot is its own
-    // and written (SPEC 22.4.3, 22.4.4), else a constant that may merge with an equal one. Its Type is a Scalar (ConstantOf), whose constant
-    // Constant writes, so a Const it writes no value of is a broken contract.
+    // A folded StaticInit's slot, its value spelled as the operand's (Constant): a global when the static can be set, which is written
+    // (SPEC 22.4.3), else a constant; never unnamed_addr, as the slot is its static's one Place (SPEC 22.4.4). Its Type is a Scalar
+    // (ConstantOf), whose constant Constant writes, so a Const it writes no value of is a broken contract.
     private void Fold(in MirConst constant)
     {
         if (this.Representation(this.body.Locals[0].Type) is not { } lowering)
@@ -125,7 +126,7 @@ internal sealed partial class FunctionCodegen
 
         var output = this.output;
         this.WriteValue(new('v', this.item));
-        output.Write(this.body.Key.Decl!.Property!.Setter.IsPresent ? " = internal global " : " = internal unnamed_addr constant ");
+        output.Write(this.body.Key.Decl!.Property!.Setter.IsPresent ? " = internal global " : " = internal constant ");
         output.Write(lowering.Layout.StorageType);
         output.Write(' ');
         this.WriteValue(value);

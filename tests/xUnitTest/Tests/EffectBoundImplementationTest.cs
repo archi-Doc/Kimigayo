@@ -47,7 +47,6 @@ public partial class EffectBoundImplementationTest
     private const string Write = "Ownership.PlatformStatic UnsatisfiedEffectBound_Kd public func write(self: uniq/Self, stream: i32, text: Text.Utf8Slice) -> i64";
     private const string Clock = "Ownership.PlatformStatic UnsatisfiedEffectBound_Kd public func clock(self: uniq/Self) -> i64";
     private const string Start = "Ownership.PlatformStatic UnsatisfiedEffectBound_Kd public func start(boot: Boot) -> Self";
-    private const string CountedRecords = "Binding Unsupported_Kd Metrics.writes@ref";
 
     // ASuppliedContractsBoundIsReadAtEveryDepth's conformances: the call's conforming Type is a requirement's result, or a Type an
     // identity premise makes one with a projection at depth 2.
@@ -361,9 +360,9 @@ public partial class EffectBoundImplementationTest
     public void ASuppliedContractsBoundIsReadAtEveryDepth(string form, string item, string requirement, string meter, string records)
     {
         var program = "contract Quiet\n    func ping(self: ref/Self) -> i32\n        effect confined\ncontract Loud\n    func ping(self: ref/Self) -> i32\n" +
-            $"contract Node\n    associate Next is Node\n    associate Item is {item}\n    associate Other\n{requirement}" +
+            $"contract Node[9]\n    associate Next is Node\n    associate Item is {item}\n    associate Other\n{requirement}" +
             "contract Report\n    func report(self: ref/Self) -> i32\n        effect confined\n" + meter + Main;
-        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+        CompilationTestHelper.AssertRecordsAtLines(form, ContractChain.Expand(program), records);
     }
 
     // R7 plan Z23 (SPEC 8.11.2, 8.15.2, 4.7.1 step 3): A4 reads each case's own selection: a `confined` implementation whose bare take
@@ -389,20 +388,19 @@ public partial class EffectBoundImplementationTest
     // Rows 31-36 and C-586's twins (SPEC 22.4.5 ¶2, the Tatara plan's decision 45: a platform member whose effect summary, SPEC 15.6.4,
     // lists a static Field, a first-access initialization included, or has unknown effects is an error at the member), checked as a
     // build checks them (CheckStartup before Analyze) on the freestanding row unless named: A4's UnsatisfiedEffectBound_Kd under
-    // Ownership.PlatformStatic at each failing member, each judged alone (SPEC 23.1.2), beside the program's other records (Binding's
-    // located Unsupported_Kd at a static's Borrow; STATUS Static members). The rule reads no startup record, so a hosted row's Unsupported_Kd stands beside it (35); a failed conformance
-    // owes nothing (36, SPEC 8.6.3); an environment effect alone accesses no static storage (the Console twin, SPEC 22.4.5 ¶3); a
+    // Ownership.PlatformStatic at each failing member, each judged alone (SPEC 23.1.2), beside the program's other records. The rule reads
+    // no startup record, so a hosted row's Unsupported_Kd stands beside it (35); a failed conformance owes nothing (36, SPEC 8.6.3); an environment effect alone accesses no static storage (the Console twin, SPEC 22.4.5 ¶3); a
     // callee's static access and a destruction's are the member's (34, E2, E3). A requirement call that takes its effects from a
     // `confined` bound may read an immutable static, so it fails as an unbounded one does (C-591's R4c and R4d, R4, and R4cf through a
     // Callable input; T's rulings 134 and 136), and a closed Contract's `tryResolve` reads none (R4p, SPEC 8.7.5).
     [Theory]
-    [InlineData("31", CountedRecords + " | " + Write)]
+    [InlineData("31", Write)]
     [InlineData("32", "")]
     [InlineData("33", Write)]
     [InlineData("33v", "")]
     [InlineData("34", Clock)]
-    [InlineData("35", CountedRecords + " | " + Write + " | Startup Unsupported_Kd Self is Platform")]
-    [InlineData("36", "Binding MissingContractImplementation_Kd Self is Platform | " + CountedRecords)]
+    [InlineData("35", Write + " | Startup Unsupported_Kd Self is Platform")]
+    [InlineData("36", "Binding MissingContractImplementation_Kd Self is Platform")]
     [InlineData("console", "")]
     [InlineData("E1", Write)]
     [InlineData("E1v", "")]

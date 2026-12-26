@@ -303,10 +303,10 @@ public partial class PairAnnotationBindingTest
     [InlineData("contract Source\n    associate Element\nstruct Holder<s/T, U>\n    s is value or valueborrow\n    Self is Source\n    associate Source.Element is s/U\n    var item: s/T\n", new[] { DiagnosticCode.MissingOriginBinding_Kd })]
     [InlineData("struct Holder<s/T, U>\n    let value: s/T\n    let other: s/U\n", new[] { DiagnosticCode.MissingOriginBinding_Kd, DiagnosticCode.UnprovenConstraint_Kd })]
     [InlineData("struct Holder<s/T, U> {a}\n    let value: s/T\n    let other: s/U during a\n", new[] { DiagnosticCode.UnprovenConstraint_Kd })]
-    [InlineData("contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nstruct H<s/T, r/U, W>\n    W is Pq\n    U is W.(Pq).Up\n    let value: s/T\n    let other: s/U\n", new[] { DiagnosticCode.AnalysisLimit_Kd, DiagnosticCode.MissingOriginBinding_Kd, DiagnosticCode.UnprovenConstraint_Kd })] // R7-M240 (N3): beside a reached limit at the use
+    [InlineData("contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nstruct H<s/T, r/U, W>\n    W is Pq\n    U is W.(Pq).Up\n    let value: s/T\n    let other: s/U\n", new[] { DiagnosticCode.AnalysisLimit_Kd, DiagnosticCode.MissingOriginBinding_Kd, DiagnosticCode.UnprovenConstraint_Kd })] // R7-M240 (N3): beside a reached limit at the use
     public void FormationCausesKeepTheirOwnCodes(string source, DiagnosticCode[] codes)
     {
-        var c = Parse(source);
+        var c = Parse(ContractChain.Expand(source));
         Assert.False(c.Bind().IsComplete);
         Assert.Equal(codes, c.Binding.Issues.Select(static x => x.Code));
         Assert.False(c.Binding.CheckBound().IsComplete);

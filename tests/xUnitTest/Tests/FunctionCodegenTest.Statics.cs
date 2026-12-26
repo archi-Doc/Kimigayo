@@ -173,7 +173,8 @@ public sealed partial class FunctionCodegenTest
 
     // Package C 3.7's fold (DECISIONS R5-M106): a StaticInit whose block 0 holds only storage markers and one _0 = Use(Const), then Return,
     // is its slot's constant, spelled as an operand's (a float's exact double bits), with no state, ensure function or function, and its
-    // reads test nothing; the old generator's folded set (signed and bool literals, parenthesized) is among them, 1 + 2 is not.
+    // reads test nothing; the old generator's folded set (signed and bool literals, parenthesized) is among them, 1 + 2 is not. It is never
+    // unnamed_addr: each static is one Place, whose address a Borrow shows (SPEC 22.4.4), and at O2 two equal ones were one (PLAN G157 (23)).
     [Theory]
     [InlineData("minus", "i64 -5, align 8")]
     [InlineData("yes", "i8 1, align 1")]
@@ -184,7 +185,7 @@ public sealed partial class FunctionCodegenTest
     {
         var c = Analyze(Statics, OutputKind.Library);
         var ir = GeneratedIr.Parse(Generate(c));
-        Assert.Matches($@"^@__kimi_static\d+ = internal unnamed_addr constant {constant}\n$", Assert.Single(ItemTexts(c, name)));
+        Assert.Matches($@"^@__kimi_static\d+ = internal constant {constant}\n$", Assert.Single(ItemTexts(c, name)));
         Assert.Matches(@"define internal i32 @__kimi_f\d+\(", Assert.Single(ItemTexts(c, "sum")));
         Assert.DoesNotMatch(@"_link|_finish", Assert.Single(ItemTexts(c, name))); // Shutdown passes over every Scalar.
         Assert.Equal(2, Assert.Single(FunctionsOf(ir, c, "others")).Instructions.Count(static x => x.Shape == "icmp eq i8 %, 2")); // flag, wide.

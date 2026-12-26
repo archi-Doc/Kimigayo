@@ -27,6 +27,10 @@ public sealed partial class MirEffectsTest
     private const string AskFails = "IncompatibleContractImplementation_Kd Self is Quiet 18446744073709551615";
     private const string AskLimited = "OwnershipDepthLimit_Kd Self is Quiet 18446744073709551615";
 
+    // The Transferable proof of Fwd's part ends at its limit: a binder's layer under an unknown outer Semantics.
+    private const string Forwarded = "open struct Base\n    public init() => ()\nstruct Any<s/T>\n    let b: Option<s/Base during static> = .None\n    public init() => ()\n" +
+        "struct Fwd<T>\n    public var value: i32 = 7\n    let x: Any<T> = Any<T>.init()\n    public init() => ()\n";
+
     // SPEC 8.11.2, 15.6.4: at i32 the initializer destroys nothing, at Loud the key's destructor prints; also below a static of no
     // container, whose initializer reads the slot (fail-before: the i32 rows a false record, and the last two a fault, "keeps an atom").
     [Theory]
@@ -81,12 +85,14 @@ public sealed partial class MirEffectsTest
     }
 
     // SPEC 8.11.2, 8.15: a generic body that reads an immutable static owes the proof of its Type's Transferable under its own premises, for
-    // every key: unproven it is an environment effect, whatever the caller's key (fail-before: Derived, so the promise was accepted).
+    // every key: unproven it is an environment effect, whatever the caller's key (fail-before: Derived, so the promise was accepted). A proof
+    // that ends at its limit is the located limit in the view the promise meets it, no failure.
     [Theory]
-    [InlineData("T is Owned and Copy", AskFails)]
-    [InlineData("T is Owned and Copy and Transferable", "")]
-    public void AStaticsTypeIsTransferableUnderTheReadersPremises(string premises, string expected)
-        => Assert.Equal(Expected(expected), Problems("struct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: Option<T> = .None\n" +
+    [InlineData("T is Owned and Copy", "Option<T> = .None", AskFails)]
+    [InlineData("T is Owned and Copy and Transferable", "Option<T> = .None", "")]
+    [InlineData("T is Owned and Copy and Transferable", "Fwd<T> = Fwd<T>.init()", "Unsupported_Kd Self is Quiet 1")]
+    public void AStaticsTypeIsTransferableUnderTheReadersPremises(string premises, string item, string expected)
+        => Assert.Equal(Expected(expected), Problems(Forwarded + $"struct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: {item}\n" +
             $"group W\n    public func peek<T>() -> i32\n        {premises}\n        let r = Cache<T>.S.item@ref\n        return 1\n" + Ask + "W.peek<i32>()\n"));
 
     // SPEC 15.6.4 (V16): what the solve costs. One node per closed key, whoever reads it; an open slot is an atom of each summary on its way

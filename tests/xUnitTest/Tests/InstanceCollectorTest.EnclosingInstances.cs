@@ -130,24 +130,23 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal(contexts, string.Join(" | ", held.Select(static x => x is null ? string.Empty : TyCtxt.Name(x))));
     }
 
-    // DECISIONS BU-60 (N5): Binding's record at the access, a Borrow of the static that a call through it takes, whether or not the body names
-    // a slot; the declaration has none.
+    // SPEC 11.8: the call borrows the static's slot, valid whether or not the body names a slot.
     [Theory]
     [InlineData(Four)]
     [InlineData(Sized)]
-    public void AGroupStaticsClosureIsTheBorrowsLimit(string closure)
+    public void AGroupStaticsClosureIsCalledInItsSlot(string closure)
         => Assert.Equal(
-            "Unsupported_Kd Box<i32>.G.s",
+            "",
             CheckRecords($"struct Box<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let s: () -> isize = {closure}\nlet n = Box<i32>.G.s()\n"));
 
     // SPEC 7.7.4, 15.2.3 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595): `T is Owned` changes
     // nothing in the rows above: a Closure in `Box<T>` that captures nothing is erased in a Field
-    // (DefinitionsOutsideAFunctionBodyNeedTheirEnclosingInstance's "erased") and held by a static (AGroupStaticsClosureIsTheBorrowsLimit's
-    // programs, with their limit) without it.
+    // (DefinitionsOutsideAFunctionBodyNeedTheirEnclosingInstance's "erased") and held by a static (AGroupStaticsClosureIsCalledInItsSlot's
+    // programs) without it.
     [Theory]
     [InlineData("struct Box<T>\n    var f: () -> isize = " + Sized + Init + Built, "")]
-    [InlineData(GroupStaticHead + Four + GroupStaticCall, "Unsupported_Kd Box<i32>.G.s")]
-    [InlineData(GroupStaticHead + Sized + GroupStaticCall, "Unsupported_Kd Box<i32>.G.s")]
+    [InlineData(GroupStaticHead + Four + GroupStaticCall, "")]
+    [InlineData(GroupStaticHead + Sized + GroupStaticCall, "")]
     public void ADefinitionOutsideABodyAsksNothingOfItsContainersParameters(string source, string records)
         => Assert.Equal(records, CheckRecords(source));
 

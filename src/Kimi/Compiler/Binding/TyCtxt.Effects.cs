@@ -103,8 +103,8 @@ internal sealed partial class TyCtxt
     internal bool Sealed(BindingSymbol? definition, BoundType type) => binding.ProveSealed(type, binding.EffectPremises(definition), Binding.QuerySite.AfterPass) == ConstraintProof.Proven;
 
     // SPEC 8.11.2, 15.2.4 (DECISIONS R4-M89, R7-M642): the proof that a static's Type is Transferable where a definition reads it, under the
-    // definition's premises, which A4 asks where a body accesses an immutable one, with whether it rests on a component summary's limit,
-    // which has no record of its own (Binding.ProveTransferable); Error without one is a Type Binding failed, whose record stands.
+    // definition's premises, which A4 asks where a body accesses an immutable one, with whether it rests on a component summary's limit, which
+    // has no record of its own (Binding.ProveTransferable); Error without one is a Type Binding failed, whose record stands.
     internal ConstraintProof Transferable(BindingSymbol? definition, BoundType? type, out bool limited)
     {
         limited = false;

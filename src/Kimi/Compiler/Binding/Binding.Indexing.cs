@@ -681,11 +681,6 @@ public sealed partial class Binding
     {
         var memberScope = scope.Owner is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } ? scope.Parent! : scope;
         var conditional = scope.Owner as SyntaxFormKoto;
-        if (IsRootMain(function))
-        {
-            memberScope = this.ModuleScope(function);
-        }
-
         var symbol = this.Declare(function, function.Name, BindingSymbolKind.Function, function, memberScope);
         symbol.ConditionalDeclaration = conditional is { Akind: KotoKind.ConditionalConformance } ? conditional : null;
         // SPEC 15.3.4, 6.1.1, 11.3 (DECISIONS BU-258): a named function's declaring body is the body the walk declares it in, a module's
