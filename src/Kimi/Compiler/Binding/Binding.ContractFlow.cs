@@ -738,7 +738,8 @@ public sealed partial class Binding
             return [];
         }
 
-        // What its clauses lead to whatever a call gives (`F is Self.(Hd).H`) is fixed, also where a call gives that very Type for a Type parameter: it leads.
+        // What its clauses name and lead to whatever a call gives (`F is Self.(Hd).H`) is fixed, also where a call gives that very Type for a Type parameter: it leads.
+        // Not seen yet (PLAN G3575): an identity that a clause's Contract supplies, one of a requirement that is handed on, and a clause at a projection of its own parameter.
         var declared = itself.Member is { Types.IsEmpty: false } ? this.types.AsDeclared(itself) : itself;
         var linked = this.LinkedOrigins(declared, view); // Null: not known, so each one leads.
         var leading = Enumerable.Range(0, flow.Origins.Length).Where(x => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !Free(linked?.Contains(origin) == false ? itself.Member : declared.Member, origin));

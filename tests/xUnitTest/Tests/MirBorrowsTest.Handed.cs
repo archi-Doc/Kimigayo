@@ -857,8 +857,8 @@ public sealed partial class MirBorrowsTest
             """).Split("; ").Select(static x => x.Split(' ')[0]).Order(StringComparer.Ordinal)));
 
     // SPEC 15.6.4 (PLAN G3592; `repairs/srctie/q`: n3, n17, n23, w10, w5, z1; `f-repairs/percall/e1/p`: tw, ps, len): a requirement with parameters of its own is read as it is declared, each of
-    // them for itself, so its clauses are known where one names Self or a part of it. What they lead to whatever a call gives is fixed, also where the call gives that very Type for
-    // such a parameter, as an identity makes it do; where no clause leads there from the signature, the call's giving it relates nothing.
+    // them for itself, so its clauses are known where one names Self or a part of it. What they name and lead to whatever a call gives is fixed, also where the call gives that very Type
+    // for such a parameter, as an identity makes it do (three other ways to it stay open: PLAN G3575); where no clause leads there from the signature, the call's giving it relates nothing.
     [Theory]
     [InlineData("func run<S, F>(self: ref/Self, e: E, s: uniq/S)|    F is Self.Own|    S is Take<F>", "T is @Own|S is Take<T>", "x.run<S, T>(e, g@uniq)", true)]
     [InlineData("func run<S, F>(self: ref/Self, e: E, s: uniq/S)|    F is Self.Own|    F is Num", "T is @Own|T is Num", "x.run<S, T>(e, g@uniq)", false)]
