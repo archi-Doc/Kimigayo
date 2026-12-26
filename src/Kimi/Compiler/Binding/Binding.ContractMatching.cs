@@ -133,6 +133,7 @@ public sealed partial class Binding
     private ConstraintProof VerifyConformance(BoundConformancePath conformance, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof = null)
     {
         var proof = this.CheckConformance(conformance, inheritedProof);
+        this.unreadyReads += proof == ConstraintProof.Unknown ? 1 : 0;
         if (!this.HoldsInferenceLimit(conformance, out var undecided))
         {
             return proof;

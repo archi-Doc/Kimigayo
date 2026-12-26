@@ -1074,10 +1074,12 @@ public sealed partial class Binding
             this.failedCause = null;
             this.BeginProof(QuerySite.Nested);
             var mark = this.BeginAnswer();
+            var unready = this.unreadyReads;
             var proof = source is null ? this.VerifyConformance(asked) : this.ProveConformanceConditions(source, this.SelfType(asked.Type), asked.Scope, QuerySite.Nested);
             var waits = proof == ConstraintProof.Unknown && (this.dependence < own || this.sourceReader is not null);
             var undecided = source is not null && proof != ConstraintProof.Refuted &&
-                (proof == ConstraintProof.Proven || (proof == ConstraintProof.Unknown && this.dependence != int.MaxValue) || this.ScopeReads.Limit is not null ||
+                (proof == ConstraintProof.Proven || this.ScopeReads.Limit is not null ||
+                (proof == ConstraintProof.Unknown && (this.dependence != int.MaxValue || this.unreadyReads != unready)) ||
                 ((this.ScopeReads.Error ?? this.failedCause) is { } failed && this.RestHolding(failed.Use, static (binding, node) => binding.Unjudged(node), path.Use) is not null));
             this.EndAnswer(mark, proof);
             this.EndProof(ConstraintProof.Refuted);

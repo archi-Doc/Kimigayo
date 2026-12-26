@@ -14,8 +14,9 @@ public sealed partial class Binding
     private bool contractHeadersReady;
 
     // The questions asked before the phase that answers them (SPEC 8.3.2): a conformance or a built-in row before contractHeadersReady
-    // (ConformanceEvidence), a capability that needs storage before capabilitiesReady (RequestCapability). A reader that compares it around
-    // a proof tells an Unknown that waits from one that is the verdict (CollectRun).
+    // (ConformanceEvidence), a capability that needs storage before capabilitiesReady (RequestCapability), a conformance's check that gave no
+    // verdict (VerifyConformance). A reader that compares it around a proof tells an Unknown that waits from one that is the verdict
+    // (CollectRun, SettleUndecided).
     private int unreadyReads;
 
     // SPEC 8.3.3 (R7-E3 E3e ruling 20): whether the pass's final conformance decision has begun (ValidateConformances' start;
