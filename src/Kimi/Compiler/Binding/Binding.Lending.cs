@@ -75,12 +75,7 @@ public sealed partial class Binding
             }
 
             this.ResetRetention(contract.Callee, scope);
-            environment = this.RentRetention(contract.Binder);
-            if (contract.Callee is not null)
-            {
-                this.CollectOriginResolvers(environment);
-            }
-
+            environment = this.LendingEnvironment(contract);
             var beyond = this.LendingRows(environment, contract, scope);
             return this.lendingRows.Count == 0 && this.lendingLimits.Count == 0 && !beyond ? SharedLendingFact.None : new([.. this.lendingRows], [.. this.lendingLimits], beyond);
         }
@@ -240,7 +235,7 @@ public sealed partial class Binding
         for (var input = 0; input < at.Contract.Inputs.Length; input++)
         {
             var held = this.LendingValue(at, input, split);
-            shares |= held.Waiting.Count > 0 || held.Steps.Exists(static x => x.At is { Shared: true, Takes: null }) || held.Places.Exists(static x => x.Kind == HeldPlaceKind.Left);
+            shares |= held.Waiting.Count > 0 || held.Steps.Exists(static x => x.At is { Shared: true, Givers: null }) || held.Places.Exists(static x => x.Kind == HeldPlaceKind.Left);
         }
 
         if (shares)
@@ -288,7 +283,7 @@ public sealed partial class Binding
 
             for (var input = 0; unmet && input < inputs && this.lendingRows.Count == count; input++)
             {
-                if (input != output && this.heldWalks[input + 1].Places.Exists(static x => x.At is { Shared: true, Takes: null } || x.Kind == HeldPlaceKind.Left))
+                if (input != output && this.heldWalks[input + 1].Places.Exists(static x => x.At is { Shared: true, Givers: null } || x.Kind == HeldPlaceKind.Left))
                 {
                     this.lendingRows.Add(new(output, null, output, Limit: true));
                 }
@@ -310,7 +305,8 @@ public sealed partial class Binding
     // SPEC 15.5 for one asked layer of `output`: one that is lent through no shared layer (LentThrough) has no row, and nothing past one is formed
     // then; else the first input that lends it past one is its row. A part that decides nothing rests it. A step that the
     // walk's bound left waiting may hide either, a shared layer behind it too, so it makes the row a limit's: no unread part answers. A layer
-    // that a callable gives, which the contract hands its body, is no row (Given).
+    // that a callable gives, which the contract hands its body, is no row (Given). In the result of a callable that the contract gives, what the
+    // path's callables state holds beside the declaration's own premises: in an environment of that layer's own.
     private void LendingRowOf(in LendingCase at, int output, in HeldPlace asked)
     {
         if (this.LentThrough(at, output, asked))
@@ -318,8 +314,36 @@ public sealed partial class Binding
             return;
         }
 
-        var (referent, own) = (asked.Type!, asked.Own!);
         this.LendingPast(at);
+        if (asked.At.Givers is not { } givers)
+        {
+            this.LendingRowPast(at, output, asked);
+            return;
+        }
+
+        _ = this.HandedOf(at); // Listed by the declaration's premises alone.
+        this.retentionEnvironments.Clear();
+        var (environment, whole) = (this.LendingEnvironment(at.Contract), new RetentionView(at.View.Premises, [], ShownTypes.Own));
+        try
+        {
+            this.AddCallablePremises(environment, givers, [.. givers.SelectMany(static x => x.Inputs).Select(x => this.InView(x, whole))], OriginPremiseRule.Input);
+            _ = this.LendingPremises(environment, at.Contract);
+            var inside = at with { Environment = environment };
+            if (!this.LentThrough(inside, output, asked))
+            {
+                this.LendingRowPast(inside, output, asked);
+            }
+        }
+        finally
+        {
+            this.ReturnPremises(environment);
+        }
+    }
+
+    // LendingRowOf of a layer that no input lends through no shared layer, every input walked past its shared ones.
+    private void LendingRowPast(in LendingCase at, int output, in HeldPlace asked)
+    {
+        var (referent, own) = (asked.Type!, asked.Own!);
         var (rests, limit, lender, left) = (false, false, -1, -1);
         for (var input = 0; lender < 0 && input < at.Contract.Inputs.Length; input++)
         {
@@ -327,7 +351,7 @@ public sealed partial class Binding
             {
                 var place = this.heldWalks[input + 1].Places[p];
                 left = left < 0 && place.Kind == HeldPlaceKind.Left ? input : left;
-                if (place is { At: { Shared: true, Takes: null }, Kind: not (HeldPlaceKind.Layer or HeldPlaceKind.Left) } && this.PathLasts(at, place.At, own) && !(place.At.Holder?.Own is { } holder && this.Outlasts(at, holder, own)))
+                if (place is { At: { Shared: true, Givers: null }, Kind: not (HeldPlaceKind.Layer or HeldPlaceKind.Left) } && this.PathLasts(at, place.At, own) && !(place.At.Holder?.Own is { } holder && this.Outlasts(at, holder, own)))
                 {
                     rests |= place.Kind == HeldPlaceKind.Undecided;
                     var answer = this.Lends(at, place, referent, LendingSide.Accuses, null);
@@ -341,7 +365,7 @@ public sealed partial class Binding
             return;
         }
 
-        var given = this.Given(at, output, referent, own);
+        var given = this.Given(at, output, asked);
         if (given != LendingAnswer.Yes)
         {
             this.lendingRows.Add(new(output, referent, lender < 0 ? left : lender, limit || lender < 0 || given == LendingAnswer.Open || this.LeftUnshared(at)));
@@ -350,21 +374,18 @@ public sealed partial class Binding
 
     // Whether an asked layer has no row whatever lies past a shared one: an input lends it through no shared layer, or shows there, on a path that
     // lasts it, a part that decides nothing. The input that holds the layer lends it no exclusive borrow of its own whole (SPEC 15.5). In a
-    // callable's result each call chooses an Origin that the callable binds, and its parameters lend as the inputs do. The layer may be one that
-    // a callable takes, with names of its own (Given).
+    // callable's result its parameters lend as the inputs do, and one that is a callable which takes nothing that lends lends what it gives. The
+    // layer may be one that a callable takes, with names of its own (Given).
     private bool LentThrough(in LendingCase at, int output, in HeldPlace asked)
     {
-        var (owner, own, inputs, takes) = (at.Contract.Owner, asked.Own!, at.Contract.Inputs.Length, asked.At.Takes ?? []);
-        if (asked.At.Takes is not null && this.heldWalks[output + 1].Binders.Exists(x => !ReferenceEquals(x, owner) && NamesPerCall(own, x)))
-        {
-            return true;
-        }
-
-        for (var input = 0; input < inputs + takes.Length; input++)
+        var (own, inputs, takes) = (asked.Own!, at.Contract.Inputs.Length, new List<BoundType>((asked.At.Givers ?? []).SelectMany(static x => x.Inputs)));
+        for (var input = 0; input < inputs + takes.Count; input++)
         {
             if (input >= inputs)
             {
-                this.Places(this.Rooted(inputs + 1, this.InView(takes[input - inputs], at.View), stored: false, handed: false, split: true), at.View, past: false);
+                var taken = this.Rooted(inputs + 1, this.InView(takes[input - inputs], at.View), stored: false, handed: false, split: true);
+                this.Places(taken, at.View, past: true);
+                takes.AddRange(from type in taken.Callables from x in this.types.Callables(type) where !Array.Exists(TyCtxt.Inputs(x.Signature), this.Leads) select x.Signature.Components[1]);
             }
 
             foreach (var place in this.heldWalks[Math.Min(input, inputs) + 1].Places)
@@ -527,6 +548,17 @@ public sealed partial class Binding
 
         p = images is null ? p : this.ImageOf(p, q, images);
         return this.Outlasts(at, p, q) && this.Outlasts(at, q, p);
+    }
+
+    private OriginPremiseEnvironment LendingEnvironment(in LendingContract contract)
+    {
+        var environment = this.RentRetention(contract.Binder);
+        if (contract.Callee is not null)
+        {
+            this.CollectOriginResolvers(environment);
+        }
+
+        return environment;
     }
 
     // The declaration's own premises (SPEC 15.6.3 "lies within", proven from 15.6.1 and its clauses), entered once at a contract's first asked

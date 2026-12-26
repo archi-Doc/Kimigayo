@@ -45,12 +45,12 @@ public sealed partial class Binding
 
     // Whether a callable gives an asked layer of `output`: a gift that agrees with it and lasts it, at an instance that the callable's contract
     // admits, where the body has one of the borrows that the call takes it from, or each is given in turn.
-    private LendingAnswer Given(in LendingCase at, int output, BoundType referent, BoundOrigin own)
+    private LendingAnswer Given(in LendingCase at, int output, in HeldPlace layer)
     {
         var answer = this.HandedOf(at);
         this.lendingLengths = false;
         this.lendingAsked.Clear();
-        this.lendingAsked.Add(new(referent, own));
+        this.lendingAsked.Add(new(layer.Type, layer.Own));
         for (var i = 0; i < this.lendingAsked.Count; i++)
         {
             if (i == GiversBound)
@@ -59,7 +59,7 @@ public sealed partial class Binding
             }
 
             var asked = this.lendingAsked[i];
-            if (i > 0 && this.LentThrough(at, output, new(HeldPlaceKind.Layer, asked.Referent, default, asked.Own)))
+            if (i > 0 && this.LentThrough(at, output, new(HeldPlaceKind.Layer, asked.Referent, default(HeldAt) with { Givers = layer.At.Givers }, asked.Own)))
             {
                 return LendingAnswer.Yes;
             }
@@ -148,7 +148,7 @@ public sealed partial class Binding
 
             var giver = this.lendingHanded[i];
             var inputs = giver.Inputs;
-            this.AddHandedPremises(at.Environment, giver, Array.ConvertAll(inputs, input => this.InView(input, whole))); // Each with its cases, as the contract's own inputs'.
+            this.AddCallablePremises(at.Environment, giver.Chain, Array.ConvertAll(inputs, input => this.InView(input, whole)), OriginPremiseRule.Handed); // Each with its cases, as the contract's own inputs'.
             for (var input = 0; input < inputs.Length; input++)
             {
                 this.CallableValue(at, walks + input, inputs[input]);
@@ -165,28 +165,29 @@ public sealed partial class Binding
         return list;
     }
 
-    // What a callable's own contract states, and those of the callables whose results hand it: their Origin clauses, and that the Types their where
-    // clauses name and `inputs`, their parameters' Types, are well formed. Its body assumes them (HandedOf), an instance of it proves them (Admitted).
-    private void AddHandedPremises(OriginPremiseEnvironment environment, in HandedCallable callable, BoundType[] inputs)
+    // What the contracts of callables state, one and those whose results hand it, under `rule`: their Origin clauses, and that the Types their where
+    // clauses name and `inputs`, their parameters' Types, are well formed. A body assumes them (HandedOf, LendingRowOf), an instance proves them
+    // (Admitted).
+    private void AddCallablePremises(OriginPremiseEnvironment environment, HandedCallable[] chain, BoundType[] inputs, OriginPremiseRule rule)
     {
-        foreach (var giver in callable.Chain)
+        foreach (var giver in chain)
         {
             if (giver.Binder is { } binder)
             {
-                this.AddWherePremises(environment, binder, giver.Member, OriginPremiseRule.Handed);
-                this.AddStatedPremises(environment, binder, SubstitutionOf(binder, giver.Member) with { Self = giver.Member?.Self }, OriginPremiseRule.Handed);
+                this.AddWherePremises(environment, binder, giver.Member, rule);
+                this.AddStatedPremises(environment, binder, SubstitutionOf(binder, giver.Member) with { Self = giver.Member?.Self }, rule);
             }
         }
 
         foreach (var input in inputs)
         {
-            this.AddTypePremises(environment, input, OriginPremiseRule.Handed);
+            this.AddTypePremises(environment, input, rule);
         }
     }
 
     // SPEC 15.5, 15.6.4: whether the contract of a gift's callable, and of each whose result hands it, admits a call at the images whose layer
     // lasts `own`, by the judges that a call asks, proven from the premises of the declaration: its Constraint Clauses, and each relation that
-    // it states (AddHandedPremises) or that the evidence for a clause owes. What a name without an image stands for is the call's to choose, and
+    // it states (AddCallablePremises) or that the evidence for a clause owes. What a name without an image stands for is the call's to choose, and
     // whether the body has such an argument is unasked (the owner's O-1204, answer (A)): a clause that names one is, and a relation holds where
     // the ends that the name lies between are related.
     // Error: a clause failed, and its record stands.
@@ -242,7 +243,7 @@ public sealed partial class Binding
         var environment = this.RentRetention(use);
         try
         {
-            this.AddHandedPremises(environment, gift.Giver, inputs);
+            this.AddCallablePremises(environment, gift.Giver.Chain, inputs, OriginPremiseRule.Handed);
             this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(owed));
             this.AddPremise(environment, gift.Place.At.Bound!, own, false, OriginPremiseRule.Handed, RegionCases.Every);
             return this.Holds(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Handed) }, environment.Closure, images) ? ConstraintProof.Proven : ConstraintProof.Unknown;

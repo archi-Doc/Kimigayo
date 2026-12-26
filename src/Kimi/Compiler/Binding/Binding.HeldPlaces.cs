@@ -83,17 +83,22 @@ public sealed partial class Binding
         }
 
         at = at with { Cased = at.Cased || TryPairLayer(type, out _, out _) };
-        if (at is { Takes: null, Holder: null } && TyCtxt.StatesCallable(type))
+        if (at is { Givers: null, Holder: null } && TyCtxt.StatesCallable(type))
         {
             held.Callables.Add(type);
         }
 
-        foreach (var (signature, binder, _) in at.Stored && TyCtxt.StatesCallable(type) ? this.types.Callables(type) : [])
+        foreach (var (signature, binder, types) in at.Stored && TyCtxt.StatesCallable(type) ? this.types.Callables(type) : [])
         {
-            // An asked callable's result, a shared call's too, for its layers alone: a callable shows no Place.
-            var takes = Array.FindAll(TyCtxt.Inputs(signature), x => Array.IndexOf(at.Takes ?? [], x) < 0 && Array.Exists(this.SummaryOf(x).Nodes, y => !NamesPerCall(y, binder)));
-            held.Binders.Add(binder);
-            this.Enter(held, this.InView(signature.Components[1], view), default(HeldAt) with { Shared = true, Stored = true, Takes = takes.Length == 0 ? at.Takes ?? [] : [.. at.Takes ?? [], .. takes] }, placed: false);
+            // An asked callable's result, a shared call's too, for its layers alone: a callable shows no Place. A result that fewer of the
+            // path's callables gave is asked with fewer of their parameters already.
+            var giver = new HandedCallable(signature, signature, binder, null, types, null);
+            var givers = Array.IndexOf(at.Givers ?? [], giver) < 0 ? [.. at.Givers ?? [], giver] : at.Givers!;
+            var result = new HeldStep(this.InView(signature.Components[1], view), default(HeldAt) with { Shared = true, Stored = true, Givers = givers }, Placed: false);
+            if (!held.Steps.Exists(x => x.At.Givers is { } met && Array.TrueForAll(met, y => Array.IndexOf(givers, y) >= 0) && x == result with { At = result.At with { Givers = met } }))
+            {
+                this.Enter(held, result.Type, result.At, placed: false);
+            }
         }
 
         _ = this.BorrowReferent(type, out var own, out _);
@@ -108,7 +113,7 @@ public sealed partial class Binding
             switch (entry.Step)
             {
                 case HoldStep.Shared:
-                    this.Enter(held, part, (at.Loan ? at : default) with { Origin = own, Shared = true, Raw = false, Stored = at.Stored, Cased = at.Cased, Takes = at.Takes, Holder = at.Holder }, placed: true);
+                    this.Enter(held, part, (at.Loan ? at : default) with { Origin = own, Shared = true, Raw = false, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Holder = at.Holder }, placed: true);
                     break;
                 case HoldStep.Exclusive when !raw: // The raw case of a pair that no case splits is an Address.
                     held.Places.Add(new(HeldPlaceKind.Layer, part, at, own));
@@ -133,7 +138,7 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Own when (entry.Flags & HoldFlags.ReadOnly) != 0:
-                    this.Enter(held, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Takes = at.Takes, Holder = at.Holder }, placed: true);
+                    this.Enter(held, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Holder = at.Holder }, placed: true);
                     break;
                 case HoldStep.Own:
                     this.Enter(held, part, at, placed: true);
@@ -281,8 +286,8 @@ public sealed partial class Binding
     }
 
     // The path to a place. Shared: past a shared layer. Raw: behind an owning raw layer met after the last shared one. Stored: a part, at any
-    // depth, of the result or of what the call may write, where SPEC 15.5 asks each layer. Takes: in the result of a callable there, which
-    // lends nothing, the parameters of the path's callables that name an Origin of the contract. Cased: below a pair layer that no case splits, so
+    // depth, of the result or of what the call may write, where SPEC 15.5 asks each layer. Givers: in the result of a callable there, which
+    // lends nothing, the path's callables, each once: what they take may lend a layer, and what they state holds there. Cased: below a pair layer that no case splits, so
     // in some of its cases alone. Holder: in the argument of a Loan that the contract's own value holds through no shared layer, the last
     // exclusive layer before the Loan, of no Origin where there is none.
     // Layer, Outer: the last and the outermost exclusive layer of a path through no shared one. Origin: past one, that of the borrow that bounds it.
@@ -290,7 +295,7 @@ public sealed partial class Binding
     // longest of the path by well-formedness. Null: a Place of the body, which lasts no Origin of the contract (15.6.5), or, past a shared layer,
     // the payload of an rc or arc handle, which other handles keep past the call. Loan: in the argument of a handed callable's Loan, where an
     // exclusive layer past a shared borrow is one of the path.
-    private readonly record struct HeldAt(HeldLayer? Layer, HeldLayer? Outer, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased, bool Loan, BoundType[]? Takes, HeldLayer? Holder)
+    private readonly record struct HeldAt(HeldLayer? Layer, HeldLayer? Outer, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased, bool Loan, HandedCallable[]? Givers, HeldLayer? Holder)
     {
         internal BoundOrigin? Bound => this.Shared ? this.Origin : this.Layer?.Own;
     }
@@ -318,8 +323,6 @@ public sealed partial class Binding
 
         internal List<BoundType?> Pointees { get; } = new();
 
-        internal List<Koto?> Binders { get; } = new(); // Of the callables whose results it entered (HeldAt.Takes).
-
         internal int Next { get; set; }
 
         internal int Bound { get; set; }
@@ -344,7 +347,6 @@ public sealed partial class Binding
             this.Places.Clear();
             this.Callables.Clear();
             this.Pointees.Clear();
-            this.Binders.Clear();
         }
     }
 }
