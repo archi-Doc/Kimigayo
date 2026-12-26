@@ -1898,6 +1898,9 @@ public sealed partial class Binding
 
         internal InferenceProblem Problem { get; set; }
 
+        // Whether the binding rests on the record of a reached limit, the analysis's or the implementation's (ProblemDetail).
+        internal bool AtLimit => this.Problem is InferenceProblem.Limit or InferenceProblem.Undecided;
+
         internal FunctionKoto? ProblemSource { get; set; }
 
         internal Koto? ProblemDetail { get; set; }
@@ -1907,6 +1910,16 @@ public sealed partial class Binding
         internal List<(BoundType Read, FunctionKoto Source, AssociatedBinding? Binding, byte Role)>? ProblemReads { get; set; }
 
         internal List<AssociatedEvidence> EvidenceSources { get; } = new();
+
+        // SPEC 8.5.5 Completion (PLAN G3554): the sources of a binding with no Type whose conditions no phase could judge when it was
+        // published (unreadyReads); SettleUndecided asks them again once the proofs answer, and empties the list where each is decided.
+        internal List<AssociatedEvidence> Undecided { get; } = new();
+
+        // The values that the excluded sources of a binding with no Type read (RecordProblemReads), on whose Undecided it rests.
+        internal List<AssociatedBinding> MissingReads { get; } = new();
+
+        // The path that determines the binding (its root path), once published.
+        internal BoundConformancePath? Destination { get; set; }
 
         internal byte State { get; set; }
 
@@ -1929,6 +1942,9 @@ public sealed partial class Binding
             this.ProblemDetail = null;
             this.ProblemReads?.Clear();
             this.EvidenceSources.Clear();
+            this.Undecided.Clear();
+            this.MissingReads.Clear();
+            this.Destination = null;
             this.State = 0;
             this.FormationScope?.Reset();
         }
