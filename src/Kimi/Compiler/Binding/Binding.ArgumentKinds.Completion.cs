@@ -89,7 +89,8 @@ public sealed partial class Binding
         for (var i = 0; i < PartCount(call); i++)
         {
             var argument = PartAt(call, i);
-            if (this.PropagateBound(argument, operations[i].ParameterType) is null)
+            var own = this.PropagateBound(argument, operations[i].ParameterType);
+            if (own is null)
             {
                 this.RequireType(argument.Node!, scope, operations[i].SourceType ?? operations[i].ParameterType);
                 if (HirTables.State(argument.Node!) != BindingState.Resolved)
@@ -105,9 +106,49 @@ public sealed partial class Binding
                 completed &= this.EraseArgument(argument.Node!, erased);
                 operations[i] = operations[i] with { SourceType = erased };
             }
+            else if (operations[i].ValueAtParameter && !ReferenceEquals(own, BoundType.Never) && this.WritesOwnerLayer(call, scope))
+            {
+                // SPEC 15.6.1: a composite literal that its operation bound before its call is judged by its own Type (JudgeCallFit). TEMPORARY condition (PLAN G2467, G3250):
+                // without a layer the relation is asked nowhere yet, as before; Q-1589 opens the receiver's Origins and asks it of every such literal, so the condition goes with it.
+                operations[i] = operations[i] with { AdaptedType = operations[i].Kind == ArgumentOperationKind.Borrow ? this.TemporaryBorrow(argument.Node!, own) : own };
+            }
         }
 
         return completed;
+    }
+
+    // Whether an operand of `call`, or a part of its literal, has a Type written with a layer that `scope` reads as its target (ReadLayers); a literal's own Type keeps none.
+    private bool WritesOwnerLayer(InvocationKoto call, BindingScope scope)
+    {
+        for (var i = 0; i < PartCount(call); i++)
+        {
+            if (PartAt(call, i).Node is { } node && this.WritesOwnerLayer(node, scope))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool WritesOwnerLayer(Koto node, BindingScope scope)
+    {
+        var written = HirTables.TypeOf(node) is { } type && !ReferenceEquals(this.ReadLayers(type, scope), type);
+        var part = KotoHelper.UnwrapParentheses(node);
+        var children = written || LiteralPartCount(part) < 0 ? 0 : IndexedChildren(part);
+        for (var i = 0; !written && i < children; i++)
+        {
+            var start = this.positionParts.Count;
+            this.AddIndexedChild(part, i);
+            for (var j = start; !written && j < this.positionParts.Count; j++)
+            {
+                written = this.positionParts[j].Node is { } child && this.WritesOwnerLayer(child, scope);
+            }
+
+            this.ClosePosition(start);
+        }
+
+        return written;
     }
 
     // An argument that its selected operation erases, at that operation's Type and at the node that keeps the callable's own Type: the
