@@ -43,9 +43,11 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string Outer = "func outer<T>(v: T) -> T => v@move\n";
 
+    private const string Apply2 =
+        "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> ref/i32>\n    G is Callable<(i32) -> i32>\n    let r = f()\n    return g(r@follow)\n";
+
     private const string Apply2Pair =
-        "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> ref/i32>\n    G is Callable<(i32) -> i32>\n    let r = f()\n    return g(r@follow)\n" +
-        "func apply2<F, G>(f: ref/F, g: ref/G) -> i32 => 0\n";
+        Apply2 + "func apply2<F, G>(f: ref/F, g: ref/G) -> i32 => 0\n";
 
     private const string CommonPair =
         "func apply<F>(action: F, other: bool = false) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return action@move(42)\n" +
@@ -300,6 +302,12 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R1e", "pr3g", "group G\n    let n: i32 = apply(func [] (x: i32) -> i32 => missing, 1, 2)\n" + GroupApplyPair, "NoApplicableOverload_Kd: let n: i32 = apply(func [] (x: i32) -> i32 => missing, 1, 2) | UnresolvedBinding_Kd: let n: i32 = apply(func [] (x: i32) -> i32 => missing, 1, 2)")]
     [InlineData("R1e (4)", "cap1", "func run(action: () -> ()) -> i32 => 0\nfunc run(action: () -> i32) -> i32 => 1\nfunc compute() -> i32 => 3\nfunc m() -> ()\n    let v = run(func [nothere] () => compute())\n", "AmbiguousBinding_Kd: let v = run(func [nothere] () => compute())")]
     [InlineData("R1e (4)", "cap2", Apply2Pair + "func m() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")] // SPEC 10.1, 10.4 step 4: the second candidate is selected and owes nothing
+    // SPEC 10.1, 23.1.2: a selected call owes its clauses also where a part failed after the selection; the one that reads the failed part alone is not judged (cap-alone-ok).
+    [InlineData("O-1228", "cap2-more", Apply2 + "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0, more: i32 = 0) -> i32 => 0\n" + "func m() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "UnprovenConstraint_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1) | InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
+    [InlineData("O-1228", "cap-alone", Apply2 + "func m() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "UnprovenConstraint_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1) | InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
+    [InlineData("O-1228", "cap-alone-ok", "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> i32>\n    G is Callable<(i32) -> i32>\n    let r = f()\n    return g(r)\nfunc m() -> ()\n    let n = 7\n    let f = func [n] () => 1\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
+    [InlineData("O-1228", "cap-last", "func run<G>(g: (i32) -> i32, h: G) -> i32\n    G is Callable<(bool) -> i32>\n    return 1\nfunc use<Q>(q: Q, y: i32) -> i32\n    Q is Callable<(i64) -> i32>\n    let e = func [y@ref] (n: i32) -> i32 => n\n    return run(e@move, q@move)\n", "UnprovenConstraint_Kd: return run(e@move, q@move) | UnsatisfiedConstraint_Kd: return run(e@move, q@move)")]
+    [InlineData("O-1228", "cap-nest", "func own<T>(t: T, g: (i32) -> i32) -> i32\n    T is Owned\n    return 1\nfunc host(r: ref/i32, s: ref/i32 during static, n: i32) -> i32\n    return own(r, func (k: i32) -> i32 => own(r, func [nothere] (k: i32) -> i32 => k + 1))\n", "UnprovenConstraint_Kd: return own(r, func (k: i32) -> i32 => own(r, func [nothere] (k: i32) -> i32 => k + 1)) | UnprovenConstraint_Kd: return own(r, func (k: i32) -> i32 => own(r, func [nothere] (k: i32) -> i32 => k + 1)) | UnprovenConstraint_Kd: return own(r, func (k: i32) -> i32 => own(r, func [nothere] (k: i32) -> i32 => k + 1)) | InvalidCaptureBinding_Kd: return own(r, func (k: i32) -> i32 => own(r, func [nothere] (k: i32) -> i32 => k + 1))")]
     [InlineData("R1e (1)", "ce1", CommonPair + "let result = apply(func [] (x) => x + true)\n", "AmbiguousBinding_Kd: let result = apply(func [] (x) => x + true)")]
     [InlineData("R1e (2)", "oc1", "func makeText() -> string => \"a\"\n" + ApplyPair + "let text = makeText()\nlet n = apply(func (x) => text)\n", "AmbiguousBinding_Kd: let n = apply(func (x) => text)")]
     [InlineData("R1e (7)", "rc", "func run(action: (bool) -> i32) -> i32 => 0\nfunc run(action: (bool) -> i64) -> i32 => 1\nlet v = run(func (c: bool) => if c => return 1@i32 else => true)\n", "AmbiguousBinding_Kd: let v = run(func (c: bool) => if c => return 1@i32 else => true)")]

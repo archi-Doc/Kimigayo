@@ -88,11 +88,37 @@ public sealed partial class Binding
     private bool DeclarationProves(BoundType part, CapabilityWork work, Koto declaration)
         => this.RequestCapability(part, work.Intrinsic, this.ConstraintScope(declaration).SelectionView, QuerySite.Nested) == ConstraintProof.Proven;
 
+    // SPEC 10.1, "projections in them resolved": whether the argument that a projection D stores starts at (`T.(K).Next`) has the property by its own
+    // declaration, whatever its own arguments are: asked at that declaration's Type and in its scope, where a `static` that it writes or requires
+    // is known; one that the use writes is not read. A binding that starts at a parameter of that declaration again is asked of its argument.
+    private bool ArgumentDeclares(BoundType stored, BoundType instance, BindingSymbol question)
+    {
+        var root = stored;
+        while (root.Kind == BoundTypeKind.AssociatedProjection)
+        {
+            root = root.Components[0];
+        }
+
+        if (ReferenceEquals(root, stored) || root is not { Kind: BoundTypeKind.Parameter, Symbol: { } formal } || ContainerSlot(instance.Symbol!.Declaration, formal) is not (>= 0 and var slot) ||
+            instance.Components[slot] is not { Symbol: { Declaration: DeclarationContainerKoto declaration } symbol } argument)
+        {
+            return false;
+        }
+
+        var own = this.SelfType(instance.Symbol);
+        var components = own.Components.ToArray();
+        components[slot] = this.SelfType(symbol);
+        var scope = this.ConstraintScope(declaration);
+        return this.StoredType(stored, this.types.Rebuild(own, components, own.Origin, own.OriginArguments.ToArray())) is { } bound &&
+            (this.ProveConstraint(bound, question, scope, QuerySite.Nested) == ConstraintProof.Proven || this.ArgumentDeclares(this.CallableContractType(bound, scope), argument, question));
+    }
+
     // K of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M286) of the summary's verdict (Error, Refuted where
     // it excludes K, Unknown where unresolved) and its parts', then a site (L) above an Unknown. An Error rests on the node that decided
     // it, a limit's Unknown on the limit (ReadVerdict). Each Type argument (member i), Origin argument and mapped part, in that
     // numbering, is a part (CapabilityWork.Part); what the summary decides in D's formals is no part of an instance. SPEC 10.1: in a
-    // selection's view an argument has the property that D requires of its parameter: it is Proven where D's own scope proves the parameter.
+    // selection's view an argument has the property that D requires of its parameter: it is Proven where D's own scope proves the parameter; and a
+    // stored projection has the one that its argument's declaration gives it (ArgumentDeclares).
     private ConstraintProof SummaryCapability(CapabilityWork work, DeclarationContainerKoto container)
     {
         if (HirTables.Symbol(container) is not { Adt: not null } symbol)
@@ -145,9 +171,10 @@ public sealed partial class Binding
             this.ScopeReads.Origin = null;
             var asked = summary.Parts[i];
             var mapped = this.StoredType(asked.Type, work.Type);
+            var question = asked.Intrinsic == IntrinsicKind.Sealed ? this.Library.Sealed : work.Intrinsic;
             var proof = mapped is null ? ConstraintProof.Unknown
-                : this.SignatureCapability(
-                    work, mapped, this.ProveConstraint(mapped, asked.Intrinsic == IntrinsicKind.Sealed ? this.Library.Sealed : work.Intrinsic, work.Scope, QuerySite.Nested), work.Signature || asked.Signature);
+                : declared is not null && this.ArgumentDeclares(asked.Type, work.Type, question) ? ConstraintProof.Proven
+                : this.SignatureCapability(work, mapped, this.ProveConstraint(mapped, question, work.Scope, QuerySite.Nested), work.Signature || asked.Signature);
             result = CombineProof(result, proof, true);
             this.ScopeReads.Origin = work.Part(part++, proof, this.ScopeReads.Origin, saved, mapped);
         }

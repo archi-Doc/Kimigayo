@@ -204,7 +204,7 @@ public sealed partial class Binding
     // The argument a selected call binds a Callable clause's slot with (CallableOriginFailure's ArgumentBinding).
     private Koto? CallableArgument(Koto use, IsKoto clause)
     {
-        if (use is not InvocationKoto invocation || this.CallOf(invocation) is not { Target.Declaration: FunctionKoto function } plan ||
+        if (use is not InvocationKoto invocation || this.SelectionOf(invocation) is not { Target.Declaration: FunctionKoto function } plan ||
             HirTables.Constraint(clause)?.Subject is not { Kind: BoundTypeKind.Parameter, Symbol: { } slot })
         {
             return null;

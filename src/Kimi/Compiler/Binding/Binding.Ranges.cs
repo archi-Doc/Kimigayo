@@ -108,6 +108,7 @@ public sealed partial class Binding
     private void ResetSyntheticCalls()
     {
         this.synthesizedOrder.Clear(); // Each pass lists its own (AddSynthesizedCall), its capacity kept.
+        this.owedSelections.Clear();
         foreach (var calls in this.propertyCalls.Values.In(this.pass))
         {
             foreach (var call in calls!)

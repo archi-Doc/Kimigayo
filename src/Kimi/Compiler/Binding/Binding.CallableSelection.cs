@@ -280,8 +280,8 @@ public sealed partial class Binding
     }
 
     // DECISIONS BU-240 (rule W, SPEC 23.1.2): how a split call that does not fail by itself ends: resting on `failed`, the part that failed, else at
-    // its one located limit. What a part owes (SPEC 10.1) is judged at Final (RequireCallVerdicts), so the limit names the calls of a part that owes
-    // as its causes (Cause): it is derived where one of them fails.
+    // its one located limit. What a part owes (SPEC 10.1) is judged at Final (RequireCallVerdicts), and the limit reads each part, so it names the calls
+    // of its parts as its causes (Cause): it is derived where one of them fails.
     private BoundType? EndOnSplit(InvocationKoto call, Koto? failed)
     {
         if (failed is not null && this.FailureReported(failed))
@@ -290,9 +290,9 @@ public sealed partial class Binding
         }
 
         var causes = new List<ProblemFact>();
-        if (failed is not null)
+        for (var i = 0; i < PartCount(call); i++)
         {
-            new CallCauses(this, causes).Visit(failed);
+            new CallCauses(this, causes).Visit(PartAt(call, i).Node!);
         }
 
         if (this.FailedInput(this.FirstFailedPart(call)) is { } input)
@@ -338,7 +338,7 @@ public sealed partial class Binding
         }
     }
 
-    // The calls of a part, each a cause of the split call's limit (EndOnSplit).
+    // The calls of the parts, each a cause of the split call's limit (EndOnSplit).
     private sealed class CallCauses(Binding binding, List<ProblemFact> causes) : KotoVisitor
     {
         public override void Visit(Koto node)

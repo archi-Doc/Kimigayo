@@ -9,9 +9,14 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly ScratchBuffers<BoundDefaultArgument> defaultArgumentScratch = new();
+    private readonly Dictionary<InvocationKoto, CallPlan> owedSelections = []; // The pass's (ResetSyntheticCalls).
 
     // The plan of a named callee's call (CallPlan.Set below) of the current pass (IsCurrent); null before selection and for a value call.
     internal CallPlan? CallOf(InvocationKoto call) => this.IsCurrent(call) && HirTables.CallStorage(call) is { Kind: not CalleeKind.Value } plan ? plan : null;
+
+    // SPEC 10.1, 23.1.2: what the pass selected for a named callee's call: its plan, or, where a part failed after the selection, so that the call
+    // forms no result, the selection alone (OweClauses). Final asks the call's clauses of it; every other reader asks for the plan.
+    private CallPlan? SelectionOf(InvocationKoto call) => this.CallOf(call) ?? this.owedSelections.GetValueOrDefault(call);
 
     private BoundType? BindCall(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
@@ -481,6 +486,7 @@ public sealed partial class Binding
             // SPEC 10.8: a completed waiting part fills no outer slot, so the solution is selection's; no judgment reads a failed part's
             // Type, since a part without an AdaptedType is not fitted (JudgeCallFit) and a failed one rests (PartFailed).
             this.JudgeSelected(call, evaluation, winner, selectedType, waitingOperations, out defaults);
+            this.OweClauses(evaluation, winner, selectedType);
             this.CompleteUntyped(call);
             return false;
         }
@@ -612,6 +618,7 @@ public sealed partial class Binding
         var formed = this.JudgeSelected(call, evaluation, winner, selectedType, selectedOperations, out defaults);
         if (!completed)
         {
+            this.OweClauses(evaluation, winner, selectedType);
             return this.CompleteUntyped(call);
         }
 
@@ -700,6 +707,20 @@ public sealed partial class Binding
         }
 
         return Complete(call, result);
+    }
+
+    // SPEC 10.1, 23.1.2: a call whose part failed after the selection forms no result, but it owes its clauses as any selected call does: its
+    // selection is kept for Final (SelectionOf). A slot that only the failed part would fill has no value there (CheckCallObligation).
+    private void OweClauses(in CallEvaluation evaluation, int winner, BoundType? declaringType)
+    {
+        ref var row = ref evaluation.Evaluated[winner];
+        var selected = (FunctionKoto)row.Symbol!.Declaration;
+        var (frame, own) = (evaluation.Frames[winner], selected.GenericArguments.Count);
+        var origins = evaluation.OriginsOf(winner);
+        var selection = new CallPlan();
+        selection.Set(this, row.Symbol, BoundType.Never, evaluation.Target.Receiver, evaluation.MappingOf(winner), frame.Types[..own], evaluation.Self, declaringType, origins[..Math.Min(origins.Length, selected.Origins.Count)], operations: evaluation.OperationsOf(winner)[..PartCount(evaluation.Call)], lengthArguments: frame.Lengths[..own]);
+        selection.PremiseReadsMark = row.PremiseReadsMark;
+        this.owedSelections[evaluation.Call] = selection;
     }
 
     // SPEC 10.4, 23.1.2: the Ambiguous outcome of a call's selection. At a classified position a nested call waits (DeferNestedCall);
