@@ -355,7 +355,7 @@ public sealed partial class Binding
             {
                 var place = this.heldWalks[input + 1].Places[p];
                 left = left < 0 && place.Kind == HeldPlaceKind.Left ? input : left;
-                if (place is { At: { Shared: true, Givers: null }, Kind: not (HeldPlaceKind.Layer or HeldPlaceKind.Left) } && this.PathLasts(at, place.At, own) && !(place.At.Holder?.Own is { } holder && this.Outlasts(at, holder, own)))
+                if (place is { At: { Shared: true, Givers: null }, Kind: not (HeldPlaceKind.Layer or HeldPlaceKind.Left) } && this.PathLasts(at, place.At, own))
                 {
                     rests |= place.Kind == HeldPlaceKind.Undecided;
                     var answer = this.Lends(at, place, referent, LendingSide.Accuses, null);
@@ -410,7 +410,7 @@ public sealed partial class Binding
 
             foreach (var place in walk.Places)
             {
-                if (place.At is { Shared: false, Cased: false, Givers: null } && !this.LoanAlone(at, place, asked) && (place.Kind == HeldPlaceKind.Undecided || this.Lends(at, place, asked.Type!, LendingSide.Excuses, this.lendingFree) == LendingAnswer.Yes) &&
+                if (place.At is { Shared: false, Cased: false, Givers: null } && (place.Kind == HeldPlaceKind.Undecided || this.Lends(at, place, asked.Type!, LendingSide.Excuses, this.lendingFree) == LendingAnswer.Yes) &&
                     this.PathLasts(at, holds ? place.At with { Layer = place.At.Outer } : place.At, own))
                 {
                     return true;
@@ -421,19 +421,13 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether a Loan alone shows a place of an input: it excuses no layer until O-1251 is answered (Q-1661), but one of the Loan's argument itself,
-    // one that a callable takes (not Stored) from that argument, one that a Loan of the result names (it may be this one), and what the argument
-    // shows past a shared layer, while its holder lasts (LendingRowPast).
-    private bool LoanAlone(in LendingCase at, in HeldPlace place, in HeldPlace asked)
-        => place.At.Holder is null ? place.Kind == HeldPlaceKind.Any && this.FitOf(at, this.types.Erase(place.Type!), this.types.Erase(asked.Type!), null) != LendingFit.Is : asked.At is { Stored: true, Holder: null };
-
     // Whether a value shows what gives the shared value of an asked path, or the callable that shows the layer: a Place that lasts for a borrow of
     // it, which the payload of a handle held by value does not, a handle anywhere, and a callable, which nothing copies, through no shared layer.
     private bool Shows(in LendingCase at, HeldWalk walk, HeldLayer sharing)
     {
         for (var i = 0; sharing.Referent is { } shared && i < walk.Next; i++)
         {
-            if (walk.Steps[i] is { Type: { } shown, At: { Cased: false, Givers: null, Holder: null } path } &&
+            if (walk.Steps[i] is { Type: { } shown, At: { Cased: false, Givers: null } path } &&
                 (sharing.Own is { } until ? path.Bound is { } bound && this.Outlasts(at, bound, until) : !path.Shared || !TyCtxt.StatesCallable(shared)) && this.HandsOn(at, shown, shared))
             {
                 return true;

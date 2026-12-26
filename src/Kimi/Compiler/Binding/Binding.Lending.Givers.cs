@@ -11,8 +11,8 @@ namespace Kimi.Compiler;
 //   (OriginPremiseRule.Handed); the inputs' places.
 // Output: LendingAnswer. A callable gives each exclusive layer of its result that its own contract states (Gifts), and so each Place in it that
 //   an input of that layer's Type lends: any layer that none of its inputs lends; one that they lend through no shared layer only where the body
-//   has what the call takes, by the same question; none that they lend past a shared layer alone, nor what lies in such a one or in a Loan's
-//   storage, since a Loan in a result counts as the borrow that it names. It gives one only at an instance that its own contract admits, proven
+//   has what the call takes, by the same question; none that they lend past a shared layer alone, nor what lies in such a one; a Loan
+//   counts as the borrow that it names. It gives one only at an instance that its own contract admits, proven
 //   from the declaration's premises (Admitted).
 // Invariants: a callable's own names (its per-call Origins, a requirement's own Type parameters, a projection of one) take what they meet as
 //   their image, one name one image, and one without an image agrees with anything; a question asked before is a no; a list or a search that
@@ -308,11 +308,10 @@ public sealed partial class Binding
         return held;
     }
 
-    // The gifts of the callable whose inputs are the walks from `first` and whose result is the walk `result`: each Place that the result shows
-    // in an exclusive layer that the callable gives, none in a Loan's storage. Each layer answers for itself, a Loan's argument as the borrow that
-    // it names: one that lies in no other, or in a given one, is given where no input lends it, or one does through no shared layer. With a gift,
-    // the outermost exclusive layers through which an input lends the first of its layers that one lends. Whether each part was read, as far as it
-    // could decide a layer. A Loan's storage among the parameters may lend each layer and is no source: such a layer is not given (O-1251, Q-1661).
+    // The gifts of the callable whose inputs are the walks from `first` and whose result is the walk `result`: each Place that the result shows in an
+    // exclusive layer that the callable gives. Each layer answers for itself: one that lies in no other, or in a given one, is given where no input
+    // lends it, or one does through no shared layer. With a gift, the outermost exclusive layers through which an input lends the first of its layers
+    // that one lends. Whether each part was read, as far as it could decide a layer.
     private bool Gifts(LendingCase at, HandedCallable giver, int first, int result)
     {
         var lent = this.heldWalks[first..result].SelectMany(static x => x.Places).ToArray();
@@ -322,7 +321,7 @@ public sealed partial class Binding
         {
             foreach (var part in this.heldWalks[result].Places)
             {
-                if (part.At.Layer != given[i].Layer || (part.Kind == HeldPlaceKind.Layer ? (part.At.Shared && !part.At.Loan) || !asked.Add(new(part.Type, part.Own)) : part.At.Shared || part.Kind == HeldPlaceKind.Any || i == 0))
+                if (part.At.Layer != given[i].Layer || (part.Kind == HeldPlaceKind.Layer ? part.At.Shared || !asked.Add(new(part.Type, part.Own)) : part.At.Shared || i == 0))
                 {
                     continue;
                 }
@@ -334,9 +333,9 @@ public sealed partial class Binding
                 }
 
                 var lenders = Array.FindAll(lent, x => this.PathLasts(at, x.At, own) && this.Lends(at, x, referent, LendingSide.Takes, null) != LendingAnswer.No);
-                var sources = (from x in lenders where x is { Kind: not HeldPlaceKind.Any, At: { Shared: false, Outer: { Referent: not null, Own: not null } } } select x.At.Outer!.Value).ToHashSet();
+                var sources = (from x in lenders where x is { At: { Shared: false, Outer: { Referent: not null, Own: not null } } } select x.At.Outer!.Value).ToHashSet();
                 read &= sources.Count > 0 || !open;
-                if (sources.Count > 0 || !(open || Array.Exists(lenders, static x => x.At.Shared || x.Kind == HeldPlaceKind.Any)))
+                if (sources.Count > 0 || !(open || Array.Exists(lenders, static x => x.At.Shared)))
                 {
                     given.Add((new(referent, own), given[i].From.Count > 0 ? given[i].From : sources));
                 }
