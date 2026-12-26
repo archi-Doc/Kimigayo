@@ -1428,3 +1428,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3552** (Middle; class 2; dev's own since c28fafeaad) with Q-1668 (W-688, DECISIONS R7-M724): discovery reads a `::` Type as any other.
   - **G3576** (Front; a reading of SPEC 15.6) by the owner's O-1264 (A) (W-689): the construction of an enum's Case passes no Loan by the enum's clause; the sentence stands in 15.6, four rows pin it, no verdict moved.
   - **G3557** (Middle; class 1, a native leak, and class 3) with Q-1676 (W-690, DECISIONS R7-M728): a `::` Type keeps its Origin conditions.
+  - **G3603** (Back; class 2, a regression of dev since W-668) with Q-1683 (W-690): the Origin that a member's written Type names is mapped to a call by the reader that knows a Slice's slot, so a Closure iterates and indexes a captured Slice again.
