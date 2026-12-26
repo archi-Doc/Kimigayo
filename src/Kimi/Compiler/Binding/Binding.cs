@@ -400,8 +400,8 @@ public sealed partial class Binding
         {
             if (HeaderRank(this.laterHeaders[i]) == rank)
             {
-                this.BindHeader(this.laterHeaders[i]);
                 this.RefuseInheritedNames(this.laterHeaders[i].Declaration);
+                this.BindHeader(this.laterHeaders[i]);
                 _ = this.StateClauses(this.laterHeaders[i].Declaration);
             }
         }

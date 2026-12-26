@@ -161,9 +161,9 @@ public sealed partial class Binding
     }
 
     // SPEC 8.13.2, 15.3.4: a declared name of a signature inside the body of a specialization or an override that repeats an inherited name is an Error,
-    // like one that repeats any name bound around it (HiddenBy). The inherited names enter their scope after DiscoverOriginNames has asked for
-    // the others, so they are asked for here, once the signature's header is bound, since that completes the name; a header whose names have not
-    // entered hides nothing (AwaitsNames).
+    // like one that repeats any name bound around it. The inherited names enter their scope after DiscoverOriginNames has asked HiddenBy, so it is
+    // asked again before the signature's header is bound, in the scope without the name itself, with the same consequence: the name declares nothing,
+    // and its uses rest on its record.
     private void RefuseInheritedNames(Koto signature)
     {
         if (!this.discoveredOrigins.TryGetValue(signature, out var names))
@@ -171,15 +171,22 @@ public sealed partial class Binding
             return;
         }
 
+        var scope = this.scopes[signature];
         foreach (var place in ((OriginNameList)names).Places)
         {
-            for (var current = this.scopes[signature].Parent; current is not null && place.Name is IdentifierNameKoto declared; current = current.Parent)
+            if (place.Name is not IdentifierNameKoto declared || !scope.Origins!.Remove(declared.IdentifierName, out var own))
             {
-                if (current.Owner is FunctionKoto { InheritsContract: true } header && !this.AwaitsNames(current) && current.Origins?.ContainsKey(declared.IdentifierName) == true)
-                {
-                    this.RecordReusedName(declared, (header, null, 1));
-                    break;
-                }
+                continue;
+            }
+
+            if (this.HiddenBy(declared.IdentifierName, signature, scope) is { } hidden)
+            {
+                this.RecordReusedName(declared, hidden);
+                this.DeclareRefused(declared, signature);
+            }
+            else
+            {
+                scope.Origins.Add(declared.IdentifierName, own);
             }
         }
     }

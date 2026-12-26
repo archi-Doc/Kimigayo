@@ -283,9 +283,9 @@ public sealed partial class Binding
     // Whether a written Name declares its Origin: the list of its signature holds it, or its declaration's names do. A refused or repeated one
     // declares none.
     private bool Declares(Koto name)
-        => name is IdentifierNameKoto declared && OriginOwner(name) is { } owner &&
+        => name is IdentifierNameKoto declared && this.RefusalOf(declared) is null && OriginOwner(name) is { } owner &&
             ((this.discoveredOrigins.TryGetValue(owner, out var names) && ((OriginNameList)names).DeclaredBy(declared)) ||
-            (ReferenceEquals(this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(declared.IdentifierName), declared) && this.RefusalOf(declared) is null));
+            ReferenceEquals(this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(declared.IdentifierName), declared));
 
     // SPEC 15.3.5: the variance of a Type's Origin part `index` (PartsOf's numbering), the one reading every relation, fit and walk takes:
     // a held Origin slot's by HeldSlotVariance (R7-P7b-2); a Closure Type's argument by its occurrences in its definition's signature
