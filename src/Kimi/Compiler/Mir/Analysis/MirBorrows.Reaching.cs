@@ -291,7 +291,7 @@ internal sealed partial class MirBorrows
         => at.Exclusive && (at is not { ExclusiveLayers: 0, Hidden: { } hidden } || !types.Copies(this.body.Key.Decl).Copy(hidden));
 
     // Whether a Loan can stand at a position in the view.
-    private bool Stands(in OriginPlace at) => cases.Has(at) && (at.Hidden is not { } hidden || types.Carries(hidden, this.body.Key.Decl));
+    private bool Stands(in OriginPlace at) => cases.Has(at) && ((at.Hidden ?? at.Part) is not { } part || types.Carries(part, this.body.Key.Decl));
 
     private void AddSpot(int web, SpotKind kind)
     {

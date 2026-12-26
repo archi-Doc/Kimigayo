@@ -45,6 +45,16 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "    public init(at: ref/i32 during c) => self.at = at\n    public func put(self: uniq/Self, e: ref/i32 during c) -> () => self.at = e\n" +
         "struct Late<V, W>\n    V is Mark<W>\n    public var v: V\n    public var w: Option<W>\n    public init(v: V, w: W)\n        self.v = v@move\n        self.w = .Some(w@move)\n";
 
+    private const string Chained =
+        "contract Ev\n    associate It\n    associate Nu(b)\ncontract Gc\n    associate G(a) is Ev\n    associate H(a) is Ev\n" +
+        "func f<M, T>(g: M.G(a), k: M.G(p), h: M.H(p), t: T, it: T.It, na: T.Nu(a), nb: T.Nu(b), nc: T.Nu(c), nq: T.Nu(q), " +
+        "z: (ref/i32 during a, ref/i32 during b, ref/i32 during c, ref/i32 during p, ref/i32 during q))\n    M is Gc\n    T is Ev\n    ()\n";
+
+    private const string Guarded =
+        "contract Put<E>\n    func put(self: uniq/Self, x: E) -> ()\ncontract Ev\n    func ev(self: ref/Self, x: ref/i32 during c) -> ()\n" +
+        "contract Gp\n    associate G(a) is Ev for uniq/Self during a\n    associate P(a, c)\n    func lock(self: uniq/Self during l) -> Self.G(l)\n" +
+        "    func locks(self: uniq/Self during a) -> Self.P(a, a)\n    func look(self: uniq/Self during a, k: ref/i32 during c) -> Self.P(a, c)\n";
+
     private const string PickBody = "x: ref/i32 during o, y: ref/i32 during m, z: ref/i32 during q) -> ref/i32 during q\n        origin m outlives q\n" +
         "        return pick(x, y)";
 
@@ -96,6 +106,46 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(c.Types.Positions(type).ToArray().Select(static x => (x.Variance, x.Exclusive)), c.Types.Positions(numbered).ToArray().Select(static x => (x.Variance, x.Exclusive)));
         Assert.True(MirTypes.Agree(c.Types, type, numbered));
         Assert.Same(numbered, c.Types.Numbered(type, first));
+    }
+
+    // SPEC 15.6: a projection gives its Loans to each Origin of its subject and arguments, so it shows those of the projections in its subject after its own; the
+    // numbered Type shows the same number of them, each at its place.
+    [Theory]
+    [InlineData("g", "M.G(#1)! #1!")]
+    [InlineData("g it", "M.G(#1).It! #1!")]
+    [InlineData("g nb nc", "M.G(#3).Nu(#2).Nu(#1)! #1! #2! #3!")]
+    [InlineData("g nb it it", "M.G(#2).Nu(#1).It.It! #1! #2!")]
+    [InlineData("g nb na", "M.G(#1).Nu(#2).Nu(#1)! #1! #2!")]
+    public void AProjectionShowsTheOriginsOfItsSubject(string steps, string positions)
+    {
+        var (c, body) = Built(Chained);
+        var part = Chain(c, body, steps);
+        var numbered = c.Types.Numbered(part);
+        Assert.Equal(positions, Positions(c.Types, numbered));
+        Assert.Equal(c.Types.Positions(part).ToArray().Select(static x => (x.Variance, x.Exclusive, x.Repeated)), c.Types.Positions(numbered).ToArray().Select(static x => (x.Variance, x.Exclusive, x.Repeated)));
+    }
+
+    // A chain of n projections: the list of one is its subject's where it has no Origin of its own (`it`), and copies it once where it has.
+    [Theory]
+    [InlineData(true, 32)]
+    [InlineData(true, 64)]
+    [InlineData(false, 32)]
+    [InlineData(false, 64)]
+    public void AProjectionsShownOriginsAreListedOnce(bool shares, int count)
+    {
+        var counted = Enumerable.Range(1, count).ToArray();
+        var (c, body) = Built(Chained.Replace("z: (", string.Concat(counted.Select(static i => $"n{i}: T.Nu(b{i}), y{i}: ref/i32 during b{i}, ")) + "z: (", StringComparison.Ordinal));
+        var type = Chain(c, body, "g " + string.Join(' ', counted.Select(i => shares ? "it" : $"n{i}")));
+        var (before, shown) = (c.Binding.PositionWork, 0);
+        for (; type.Kind == BoundTypeKind.AssociatedProjection; type = type.Components[0])
+        {
+            shown += c.Types.Positions(type).Length - 1;
+        }
+
+        var work = c.Binding.PositionWork - before;
+        output.WriteLine($"{shares} {count}: {shown} shown, {work} walked");
+        Assert.Equal(shares ? count + 1 : (count + 1) * (count + 2) / 2, shown);
+        Assert.True(work <= (4 * count) + (shares ? 0 : shown), $"{work} walked");
     }
 
     // A Type without a position is its own numbered form, and so is one with more positions than a graph is asked over (FlowBound).
@@ -495,6 +545,24 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(formed, string.Join("; ", definitions.Split(' ').Select(x => Formed(contracts.Formed(program, Defined(program, f, x))))));
     }
 
+    // SPEC 15.6.4, 8.5.4 (PLAN G2557): the destruction of an unresolved projection relates its places as the family states them, by a clause or by its
+    // formation Type, for no binding may add to that; read by the body that destroys it, and by a nested one's row between the Origins around it. A part
+    // of one place, and the payload of a handle, whose own Type may be a derived one, state nothing.
+    [Theory]
+    [InlineData("X(u, v)", "K.X(b, c)", "Whole ", "")]
+    [InlineData("X(u, v)\n        origin u outlives v", "K.X(b, c)", "Whole 1>2", "b>c")]
+    [InlineData("X(u, v) for ref/(ref/i32 during u) during v", "K.X(b, c)", "Whole 1>2", "b>c")]
+    [InlineData("X(u, v) is ObjectPayload", "obj/(K.X(b, c))", "-", "{b c}")]
+    [InlineData("X(u, v)", "K.It", "-", "")]
+    public void AnUnresolvedProjectionIsDestroyedAsItsFamilyStates(string family, string part, string graph, string formed)
+    {
+        var (c, f) = Built($"contract Kk\n    associate It\n    associate {family}\nfunc f<K>(x: {part}, p: ref/i32 during b, q: ref/i32 during c)\n    K is Kk\n    origin b outlives c\n    func pass(y: {part}) => ()\n    pass(x@move)\n");
+        var pairs = new List<(short From, short To)>();
+        Assert.Equal(graph, c.Types.Destroyed(f.Locals[1].Type!, f.Key.Decl, [], pairs) is { } state ? $"{state} {string.Join(" ", pairs.Select(static x => $"{x.From}>{x.To}"))}" : "-");
+        var program = c.BuildMir();
+        Assert.Equal(formed, Formed(new MirContracts(c.Types).Formed(program, Defined(program, f, "pass"))));
+    }
+
     // SPEC 15.6.5: the relation with the record passes no Loan, in the bodies around the nested one neither (15.6.4). `return x` makes `a` and `b`
     // equal: what stands at `b` does not come to `a`; the other direction is the declared one, so what stands at `a` comes to `b`.
     [Theory]
@@ -574,6 +642,18 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     {
         var (c, body) = Built($"func f(x: {given}, y: {taken}) => ()\n");
         Assert.Equal(pairs, Pairs(c, body.Locals[1].Type!, body.Locals[2].Type!).Distinct().Order(StringComparer.Ordinal).Aggregate((a, b) => $"{a} {b}"));
+    }
+
+    // Two projections are one form where the projections in their subjects are the same ones: each Origin that they show meets the one at its own place.
+    [Theory]
+    [InlineData("g it", "k it", "OwnedOrigins(M.G(a).It)=OwnedOrigins(M.G(p).It) a=p")]
+    [InlineData("g nb", "k nq", "OwnedOrigins(M.G(a).Nu(b))=OwnedOrigins(M.G(p).Nu(q)) a=p b=q")]
+    [InlineData("g it", "h it", "OwnedOrigins(M.G(a).It)=OwnedOrigins(M.H(p).It) OwnedOrigins(M.G(a).It)=p a=OwnedOrigins(M.H(p).It) a=p")]
+    [InlineData("g it", "t", "OwnedOrigins(M.G(a).It)=OwnedOrigins(T) a=OwnedOrigins(T)")]
+    public void ProjectionsOfTheSameProjectionsMeetPlaceByPlace(string given, string taken, string pairs)
+    {
+        var (c, body) = Built(Chained);
+        Assert.Equal(pairs, string.Join(' ', Pairs(c, Chain(c, body, given), Chain(c, body, taken)).Distinct().Order(StringComparer.Ordinal)));
     }
 
     // A Function part of a Type that has it at 2^26 places is paired at one of them.
@@ -776,6 +856,99 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.6.4 (PLAN G3383): what stands where a callable that `f` hands its body is given it, and where that may stand afterwards. `lock` is given what
+    // stands at `M.G(p)`, or in the form that an identity gives this, for its `M.G(some)` may be that part; `locks` and `look` so what stands at the other's.
+    // So may the parts at which `ev` is asked: the family's, for each `a`, and what `lock` returns, at its `l`. One call has one choice: what stands at one of
+    // the parts comes to this one alone.
+    // What `M` does not outlive, none of them leaves at an Origin that it chooses. `ev` keeps nothing past its shared receiver.
+    [Theory]
+    [InlineData("M.G(p) is Put<ref/i32 during q>", "M.G(a) M.G(l) M.G(p)", "", "M.G(a)|M M.G(a) p", "M.G(l)|M M.G(l) p", "M.G(p)|M M.G(p) p", "M.G(p) p q|M.G(p) p q")]
+    [InlineData("M.G(p) is uniq/(ref/i32 during q) during p", "M.G(a) M.G(l)", " p q", "M.G(a)|M M.G(a) p", "M.G(l)|M M.G(l) p", " p q|M p q")]
+    [InlineData("()", "M.G(a) M.G(l)", "", "M.G(a)|M M.G(a) p", "M.G(l)|M M.G(l) p")]
+    public void ACallableIsGivenWhatStandsAtAPartThatItMayChoose(string constraint, string parts, string given, params string[] choices)
+    {
+        const string some = "M.G(some1) M.P(some1, some1) M.P(some1, some2)";
+        var (c, body) = Built($"{Guarded}func f<M>(m: uniq/M during p, y: ref/i32 during q)\n    M is Gp\n    {constraint}\n    ()\n");
+        var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+        _ = c.Types.Handed(flow); // Then the groups have what a callable leaves at an Origin that it chooses.
+        var groups = flow.StatedUnseen.ToArray().Chunk(flow.GroupWords).ToLookup(x => Names(to => Has(x, to), up: true), x => x[(2 * flow.Words)..]);
+        Assert.Equal(
+            choices.Select(x => x.Split('|')).Select(x => $"{Given(x[0])} > {x[1]}").Concat([$"M {parts} {some}{given} > p", $"M {some} > M {parts} {some} p"]).Order(StringComparer.Ordinal),
+            groups.Select(x => $"{x.Key} > {Names(from => x.Any(into => Has(into, from)), up: false)}").Order(StringComparer.Ordinal));
+
+        static string Given(string at) => at.IndexOf(" p q", StringComparison.Ordinal) is >= 0 and var end ? $"M {at[..end]}{(end > 0 ? " " : string.Empty)}{some}{at[end..]}" : $"M {at} {some}";
+
+        string Names(Func<int, bool> has, bool up)
+        {
+            var nodes = Enumerable.Range(0, flow.Origins.Length).ToArray();
+            return string.Join(" ", nodes.Where(x => Array.Exists(nodes, y => has(y) && (up ? Way(flow, x, y) : Way(flow, y, x)))).Select(x => Name(flow, x)).Order(StringComparer.Ordinal));
+        }
+    }
+
+    // SPEC 15.6.4 (PLAN G3410): a callee whose body its call does not see is given what the declarations around it state too: `lock`, by `M is Gp` of the Contract
+    // or the struct, which takes from the guard what `put` leaves there, and leaves it in M.
+    [Theory]
+    [InlineData("contract Hd<M>\n    M is Gp\n    func g(self: ref/Self, ", "ref/X", "    X is Hd<M>\n")]
+    [InlineData("open struct Vb<M>\n    M is Gp\n    public init() => ()\n    public virtual func g(self: objref/Self, ", "objref/Vb<M>", "")]
+    public void AnUnseenCalleeHasTheCallablesOfTheDeclarationsAroundIt(string declared, string receiver, string stated)
+    {
+        var (c, body) = Built($"{Guarded}{declared}m: uniq/M during p, y: ref/i32 during q) -> ()\n        M.G(p) is Put<ref/i32 during q>\n{(stated.Length == 0 ? "        ()\n" : string.Empty)}" +
+            $"func f<M, X>(m: uniq/M during o, y: ref/i32 during r, d: {receiver})\n    M is Gp\n    M.G(o) is Put<ref/i32 during r>\n{stated}    d.g(m, y)\n");
+        var flow = Called(c, body);
+        var groups = flow.StatedUnseen.ToArray().Chunk(flow.GroupWords).ToArray();
+        Assert.True(Brings("q", "M.G(p)") && Brings("M.G(p)", "M"), Groups(flow, flow.StatedUnseen));
+
+        bool Brings(string from, string to) => Array.Exists(groups, x => Has(x, Node(from)) && Has(x[(2 * flow.Words)..], Node(to)));
+
+        int Node(string name) => Enumerable.Range(0, flow.Origins.Length).Single(x => Name(flow, x) == name);
+    }
+
+    // n parts that an identity gives a form are nodes of no contract: each is closed once, however many parts at a choice may be one of them (lock's and look's).
+    [Theory]
+    [InlineData(16)]
+    [InlineData(32)]
+    public void APartThatAPremiseAloneNamesIsClosedOnce(int count)
+    {
+        var parts = Enumerable.Range(0, count).ToArray();
+        var (c, body) = Built($"{Guarded}func f<M>(m: uniq/M{string.Concat(parts.Select(static i => $", y{i}: ref/i32 during b{i}, z{i}: ref/i32 during a{i}"))})\n    M is Gp\n" +
+            $"{string.Concat(parts.Select(static i => $"    M.P(a{i}, a{i}) is uniq/(ref/i32 during b{i}) during a{i}\n"))}    ()\n");
+        c.Binding.OriginProofMetrics = new();
+        var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+        Assert.Equal(flow.Origins.Length + count, c.Binding.OriginProofMetrics.ContractClosures);
+        output.WriteLine($"{count}: {c.Binding.OriginProofMetrics.FormedPlaces} places");
+        Assert.InRange(c.Binding.OriginProofMetrics.FormedPlaces, 2 * count, 8 * count); // PLAN G3437: two of each form, for each part at a choice.
+    }
+
+    // What a family states is read once for a contract, however many requirements it hands its body.
+    [Theory]
+    [InlineData(8)]
+    [InlineData(16)]
+    public void WhatAFamilyStatesIsReadOnce(int count)
+    {
+        var (c, body) = Built($"contract Ev\n{string.Concat(Enumerable.Range(0, count).Select(static i => $"    func e{i}(self: ref/Self, x: ref/i32 during c) -> ()\n"))}" +
+            "contract Gc\n    associate G(a) is Ev\nfunc f<M>(g: M.G(a), z: ref/i32 during a)\n    M is Gc\n    ()\n");
+        c.Binding.OriginProofMetrics = new();
+        _ = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+        Assert.Equal(2, c.Binding.OriginProofMetrics.FamilyReadings); // M.G at f's Origin and at the family's own; the identities are asked of the signature's form alone.
+    }
+
+    // Two projections of a Type that has a part at 2^n places are compared by its distinct parts.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void ProjectionsOfASharedPartAreComparedOncePerPart(int depth)
+    {
+        var (c, body) = Built($"contract Gc<E>\n    associate G(a) for uniq/Self during a\n    func lock(self: uniq/Self during a) -> Self.G(a)\n" +
+            $"func f<M>(m: uniq/M during a, x: M.(Gc<{Doubled("b")}>).G(a), y: M.(Gc<{Doubled("c")}>).G(d), p: (ref/i32 during a, ref/i32 during b, ref/i32 during c, ref/i32 during d))\n" +
+            $"    M is Gc<{Doubled("b")}>\n    M is Gc<{Doubled("c")}>\n    origin b outlives c\n    origin c outlives b\n    origin a outlives d\n    origin d outlives a\n    ()\n");
+        c.Binding.OriginProofMetrics = new();
+        _ = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+        output.WriteLine($"{depth}: {c.Binding.OriginProofMetrics.ComparedParts} parts compared");
+        Assert.InRange(c.Binding.OriginProofMetrics.ComparedParts, depth, 40 * depth);
+
+        string Doubled(string origin) => Enumerable.Range(0, depth).Aggregate($"ref/i32 during {origin}", static (part, _) => $"({part}, {part})");
+    }
+
     // The stage-1 row of the one call of `g`.
     private static ContractFlow Called(Compilation c, MirBody body)
         => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(static x => x.CallOf()).Single(static x => x?.Target.Name == "g") is { } bound
@@ -880,6 +1053,11 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         return pairs.FindAll(static x => x.From != ~x.To).ConvertAll(x => $"{locals[x.From]}>{locals[~x.To]}");
     }
 
+    // A projection of a projection, by the names of the locals whose Types are its innermost part, then each `T.X` around it, which no source Type can write.
+    private static BoundType Chain(Compilation c, MirBody body, string steps)
+        => steps.Split(' ').Select(name => body.Locals.ToArray().Single(x => x.Name == name).Type!)
+            .Aggregate((subject, step) => c.Types.Rebuild(step, [subject, step.Components[1]], step.Origin, [.. step.OriginArguments]));
+
     private static List<string> Pairs(Compilation c, BoundType given, BoundType taken)
     {
         var pairs = new List<FlowPair>();
@@ -912,6 +1090,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
 
         return string.Concat(found.Distinct());
     }
+
+    private static bool Has(ulong[] nodes, int node) => (nodes[node >> 6] & (1UL << node)) != 0;
 
     // Whether a node gives or takes by a list's first entry.
     private static bool InGroup(ContractFlow flow, ReadOnlySpan<ulong> entry, int node)

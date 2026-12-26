@@ -63,6 +63,25 @@ public sealed partial class Binding
     // re-walks included (DECISIONS R7-M233).
     internal int SummaryWalks { get; private set; }
 
+    // Whether `part` is `type` or a component of it at any depth, as written.
+    internal static bool HasPart(BoundType type, BoundType part)
+    {
+        if (ReferenceEquals(type, part))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (HasPart(type.Components[i], part))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 15.2.3, 22.4.3: whether OwnedOrigins of a closed Type, whose every Origin is `static`, has one: one that the Type stores (StoredOrigins,
     // a callable by its own form, so by its signature and never by an argument that it binds), or one that the storage of a declaration it
     // names adds (Owned's summary: a written one, and its parts mapped to the instance, but for those that an argument answers).
@@ -995,7 +1014,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < arguments.Count; i++)
             {
-                if (i != match && Contains(type, arguments[i]))
+                if (i != match && HasPart(type, arguments[i]))
                 {
                     return null;
                 }
@@ -1021,24 +1040,6 @@ public sealed partial class Binding
         }
 
         return result;
-
-        static bool Contains(BoundType type, BoundType part)
-        {
-            if (ReferenceEquals(type, part))
-            {
-                return true;
-            }
-
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                if (Contains(type.Components[i], part))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
     private void AddSite(ComponentSummary summary, int stored) => summary.AddLimit(this.OwnSite(summary, stored));

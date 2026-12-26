@@ -11,19 +11,21 @@ namespace Kimi.Compiler.Mir;
 // A meet, or an atom with a value in the class, is as the longer end every operand and as the shorter end one of them, as Related reads it
 // (MirOrigins.Flows.cs): it leads where each of its operands does, and where its own edges do, and a giver's choice of several Origins is their meet. A group takes
 // one walk for each taker, up from it, and the view one more, up from all Fixed nodes. What a recorded failure leaves open is yes.
-// Must not: judge, record, or prove: a pair is what may be, never what holds.
+// Must not: judge, record, or prove: a pair is what may be, never what holds. AtStatic alone reads a proof, the premises' own.
 internal sealed partial class MirOrigins
 {
     private readonly List<(int Longer, int Next)> reachLinks = []; // Lists by node, from 1 on: the tail of a formed edge into it, a meet it is in.
     private readonly List<int> heldNodes = []; // What the members of the group stand for, one run after another.
     private readonly List<ReachEnd> reachEnds = []; // The members' choices.
     private readonly List<int> aboveFixed = []; // The nodes from which a chain leads to a Fixed one, itself among them.
+    private readonly List<bool> staticNodes = []; // AtStatic's answers in the view of BeginReaches, by node, as far as it has asked.
     private int[] formedAt = []; // By node: its first link to a formed edge's tail, or 0.
     private int[] meetAt = []; // By node: its first link to a meet that it is an operand of, or 0.
     private int[] meetOperands = []; // By node: of a meet, how many operands it has beside itself.
     private int[] operandsLeft = []; // The same less those that the walk has met.
     private int nodesRead; // How many nodes ReadNodes has read.
     private int reachClass; // The class of the view that BeginReaches read.
+    private long reachView;
 
     /// <summary>Gets how many walks Reaches has made, and the nodes that they met: what a scaling check reads.</summary>
     internal (int Count, long Nodes) ReachWalks { get; private set; }
@@ -51,7 +53,8 @@ internal sealed partial class MirOrigins
             throw new InvalidOperationException($"MirOrigins.Reaches reads view {view}, which Judge did not classify (InternalInvariant).");
         }
 
-        this.reachClass = c;
+        (this.reachClass, this.reachView) = (c, view);
+        this.staticNodes.Clear();
         if (!this.IndexClass(c))
         {
             return; // The body's one OwnershipStorageLimit_Kd, which Judge recorded (JudgeClass, D20).
@@ -152,6 +155,28 @@ internal sealed partial class MirOrigins
                 }
             }
         }
+    }
+
+    /// <summary>Gets whether an Origin is at `static` in the view that <see cref="BeginReaches"/> read: a Fixed one that the premises of the view's own case prove to
+    /// outlive it. A region of the body is none, whatever its bounds admit: that it can be there is no proof (<see cref="Outlives"/>). One closure answers for
+    /// every node that there is.</summary>
+    /// <param name="origin">The Origin, no callee's.</param>
+    /// <param name="site">A site in the body, which locates a broken contract.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool AtStatic(BoundOrigin origin, SourceRef site)
+    {
+        var node = this.NodeIn(origin, site);
+        if (node >= this.staticNodes.Count)
+        {
+            using var oracle = types.UniversalRelations(this.key);
+            oracle.Close(BoundOrigin.Static, this.viewBorrows[this.reachView], BorrowPattern.All);
+            for (var i = this.staticNodes.Count; i < this.slice.Atoms.Count; i++)
+            {
+                this.staticNodes.Add(!this.slice.InLayer(i) && this.ClassKind(i, this.reachClass) == OriginAtomKind.Fixed && this.Derives(oracle, i));
+            }
+        }
+
+        return this.staticNodes[node];
     }
 
     private int NodeIn(BoundOrigin origin, SourceRef site) => this.CaseRead(types.OriginAtom(this.key, origin, site), site, this.classes[this.reachClass].Borrows);

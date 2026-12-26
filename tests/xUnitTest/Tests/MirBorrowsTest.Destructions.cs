@@ -32,6 +32,10 @@ public sealed partial class MirBorrowsTest
     private const string Fielded = "    public let v: i32\n    public init(v: i32) => self.v = v\n    " + Slot;
     private const string Captured = "    var value: i32 = 1\n    let u = value@uniq\n    let n: i32 = 2\n";
 
+    // One body that makes, and destroys, an unresolved projection over a Loan of `y` and an exclusive borrow of `r`.
+    private const string ErasedMaker =
+        "func run<F>(f: ref/F) -> i32\n    F is Kk\n    let z: i32 = 5\n    var y: i32 = 7\n    var r: ref/i32 = z@ref\n    do\n        let g = f.mk(y@ref, r@uniq)\n    y = 1\n    return r@follow\n";
+
     private const string DropShapes = """
         func inspect<T>(value: ref/T) => ()
         func usep<T>(p: raw/T) => ()
@@ -1053,6 +1057,21 @@ public sealed partial class MirBorrowsTest
     [InlineData("site5ParamSplitOk", "")]
     public void AnErasedDestructionStoresItsPartsLoansWhereAParameterReaches(string form, string expected)
         => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(Site5Forms[form])}]");
+
+    // SPEC 15.6.4, 8.5.4 (PLAN G1683, G2557): the destruction of an unresolved projection passes a Loan from one of its places to another only where the
+    // family states so. An item that names `step` alone, or a guard, leaves nothing at its lender; a family of three Origins relates the first to the
+    // second by a clause or by its formation Type, and only then what is stored at the first stands in the target of the third. Two values of one family that
+    // a Closure is given share nothing: `x` holds `f` alone. The payload of a handle may be of a derived Type, which relates more than the family: its
+    // places are one group.
+    [Theory]
+    [InlineData("a generic loop", "func count<S>(items: S) -> i32\n    S is Iterable\n    var n: i32 = 0\n    for _ in items\n        n += 1\n    return n\n", "")]
+    [InlineData("a guard, twice", "contract Gd\n    associate G(a)\n    func lock(self: uniq/Self during a) -> Self.G(a)\nfunc f<M>(m: M)\n    M is Gd\n    var d = m@move\n    do\n        let g = d.lock()\n    do\n        let h = d.lock()\n", "")]
+    [InlineData("two values in one Closure", "contract Rdr\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Gp\n    associate Pl(a) is Rdr\n    func give(self: ref/Self during a) -> Self.Pl(a)\nfunc consume<T>(x: T) => ()\nfunc both<V, W, M>(v: V, w: W, m: M) -> V.Item\n    V is Rdr\n    M is Callable<ref, (V, W) -> V.Item>\n    return m(v@move, w@move)\nfunc run<F>(f: F, g: F)\n    F is Gp\n    let x = both(f.give(), g.give(), func (v, w) => v.item())\n    consume(g@move)\n    consume(x@move)\n", "")]
+    [InlineData("no relation", "contract Kk\n    associate X(a, b, c)\n        origin b outlives c\n    func mk(self: ref/Self, v: ref/i32 during a, s: uniq/(ref/i32 during b) during c) -> Self.X(a, b, c)\n" + ErasedMaker, "")]
+    [InlineData("by a clause", "contract Kk\n    associate X(a, b, c)\n        origin a outlives b\n        origin b outlives c\n    func mk(self: ref/Self, v: ref/i32 during a, s: uniq/(ref/i32 during b) during c) -> Self.X(a, b, c)\n" + ErasedMaker, "13:5")]
+    [InlineData("by a formation Type", "contract Kk\n    associate X(a, b, c) for ref/(ref/(ref/i32 during a) during b) during c\n    func mk(self: ref/Self, v: ref/i32 during a, s: uniq/(ref/i32 during b) during c) -> Self.X(a, b, c)\n        origin a outlives b\n" + ErasedMaker, "12:5")]
+    public void AnUnresolvedProjectionsDestructionPassesWhatItsFamilyStates(string form, string source, string expected)
+        => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(source + "public func main() => ()\n")}]");
 
     // V16 (the design's §5.7; the owner's 「A) 原因を先に直す」 of 2026-10-31, with G342's rows): N locals whose drops store a parameter
     // referent's Loan through their raw slot, each destroyed by a reassignment (N = 8, 16, 32; SPEC 15.6.4's valid shape). Each Loan stays

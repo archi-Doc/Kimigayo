@@ -314,7 +314,8 @@ public class ArchitectureRulesTest
         // the expansion. Antisubstitute (N1'): a Subject's arguments against the subterms of the Type their substitution formed, interned,
         // to invert that substitution (unchanged), never a verdict.
         "Binding.ComponentSummaries.cs:AddPart=1 key",
-        "Binding.ComponentSummaries.cs:Antisubstitute=2 unchanged",
+        "Binding.ComponentSummaries.cs:Antisubstitute=1 unchanged",
+        "Binding.ComponentSummaries.cs:HasPart=1 key", // A part found in a Type as written: Antisubstitute's arguments, and the parts of a requirement that its Self is in (AddSignature, PLAN G3499).
         "Binding.ConditionalConformances.cs:SameConformanceType=1 sufficient",
         "Binding.ConformanceConditions.cs:PublishConformanceConditions=1 declared", // PLAN G3020: a projection's subject against the declaration's Self: another instance's binding is not the column's
         "Binding.ConstraintValidation.Proofs.cs:UnprovenInputRead=1 sufficient",
@@ -349,8 +350,10 @@ public class ArchitectureRulesTest
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
         "Binding.ContractTypes.cs:KnownConformance=1 declared", // O-869 (A), R7-M414: the Origin-free match, 8.9.1's selection key (a conformance's reference as ContractType forms it in the key's scope); goes when a record takes its conformance from the use's SelectConformance.
         "Binding.ContractTypes.cs:KnownConformance=1 representation", // O-869 (A): C12's guard, two images of one former (ContractType) in one scope, TyCtxt's interning; goes with the declared row.
-        "Binding.ContractFlow.cs:AddStoredForm=1 unchanged", // PLAN G3008: a stored part against the form that the view gives it (InView).
-        "Binding.ContractFlow.cs:FormContract=1 unchanged", // PLAN G3355: whether the view gives a projection a form (InView).
+        "Binding.ContractFlow.cs:GivenForm=1 unchanged", // PLAN G3008, G3437: a part against the form that the view gives it (InView).
+        "Binding.ContractFlow.cs:Hand=1 sufficient", // PLAN G3349: a requirement's Contract reference among those that the family's declaration states, as written: one that a premise makes equal may be so at one Origin alone; a miss holds nothing.
+        "Binding.ContractFlow.cs:OneAtEach=1 formed", // PLAN G3499: the forms that one view gives a part at a choice and at `static` (InView of both): one where the family states it for each.
+        "Binding.ContractFlow.cs:PartsGivenForm=1 sufficient", // PLAN G3499: a part whose erased Type a premise names is given a form, at whatever choice; any other asks the view (GivenForm).
         "Binding.ControlFlow.cs:EndArrival=1 kind",
         "Binding.ControlFlow.cs:InfersUnit=1 kind",
         "Binding.ControlFlow.cs:ReadTypeUnification=1 formed",
@@ -438,7 +441,7 @@ public class ArchitectureRulesTest
         "Binding.OriginInheritance.cs:RestatesType=1 formed",
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
         "Binding.OriginPremises.cs:AddProjectionPremises=1 key", // PLAN G2414: two projections' erasures (TyCtxt.Erase, interned) select the pair whose Origins EqualOrigins proves equal position by position; no verdict: a pair it skips gets no edge, which proves nothing. Projections identical only by an identity premise (8.2.3, equal projections of identical subjects) have different erasures and get no edge: a named limit (a valid program refused), no leak.
-        "Binding.OriginPremises.cs:EqualOrigins=1 sufficient", // PLAN G2414: one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
+        "Binding.OriginPremises.cs:AtEachPlace=1 sufficient", // PLAN G2414, G3383: the walk of EqualOrigins and MayChooseOne; one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
         "Binding.OriginPremises.cs:PublishStatedTypes=1 unchanged", // PLAN G2863: a clause's Type as its projections denote it against the Type as written; kept only where it differs.
         "Binding.SlotProperties.cs:PairOrdinal=1 key",
         "Binding.Origins.Model.cs:Same=1 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
@@ -483,7 +486,6 @@ public class ArchitectureRulesTest
         "Binding.ResultPropagation.cs:PartAwaits=1 kind",
         "Binding.ResultPropagation.cs:ResultCandidates=1 kind",
         "Binding.ResultPropagation.cs:SourcesAwait=1 kind",
-        "Binding.Retention.Atoms.cs:StoredForms=1 unchanged", // A stored part against the form that the view gives it (InView).
         "Binding.Retention.Declared.cs:Viewed=1 unchanged",
         "Binding.Retention.PlaceKeys.cs:OwnLayers=1 key", // PLAN G1575: a key's Type against its own erased-receiver mark (PlaceKey.ErasedPart), which key it is.
         "Binding.Retention.Rows.cs:Written=1 key",

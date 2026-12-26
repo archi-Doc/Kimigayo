@@ -30,6 +30,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance);
     private readonly List<FlowPair> pairs = new();
     private readonly List<PositionPair> placePairs = new(); // Upcast's.
+    private readonly List<(short From, short To)> destroyedPairs = new(); // Destroy's, of an erased part's positions (TyCtxt.Destroyed).
     private readonly HashSet<BindingSymbol> named = new(ReferenceEqualityComparer.Instance); // Named's answer.
     private MirStep[] path = [];
 
@@ -372,7 +373,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         var erased = type.Kind == BoundTypeKind.Semantics ? type.Components[0] : type;
         if (erased.IsAbstract && !types.Copies(owner).Copy(erased))
         {
-            graph.Group(types.Positions(erased));
+            graph.Destroy(types.Positions(erased), types.Destroyed(type, owner, cases.View, this.destroyedPairs), this.destroyedPairs);
         }
 
         return false;
@@ -530,9 +531,23 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             }
         }
 
-        // The places of a part that a body no one knows here is given.
-        internal void Group(ReadOnlySpan<OriginPlace> places)
+        // The places of a part that a body no one knows here is given: they relate by what its Type states (TyCtxt.Destroyed), without that as one group.
+        internal void Destroy(ReadOnlySpan<OriginPlace> places, FlowState? stated, List<(short From, short To)> pairs)
         {
+            if (stated is { } state)
+            {
+                this.State = state > this.State ? state : this.State;
+                foreach (var (from, to) in pairs)
+                {
+                    if (types.PlaceOrigin(places[from]) is { } longer && types.PlaceOrigin(places[to]) is { } shorter)
+                    {
+                        this.Join(longer, shorter, OriginVariance.Covariant);
+                    }
+                }
+
+                return;
+            }
+
             var nodes = new List<short>();
             foreach (ref readonly var place in places)
             {
