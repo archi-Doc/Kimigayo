@@ -223,19 +223,20 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(graph, Graph(c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, [])));
     }
 
-    // The same as a call instantiates it: a node is a place of the call's Subst, so two arguments with one Origin have two, an argument that
-    // the signature names twice has one, a projection of an argument names the argument's place, and one at `static` is `static`, whatever
+    // The same as a call instantiates it: a node is a place of the call's Subst, so two arguments with one Origin have two, and so have two places of one argument, `(v, v)`
+    // (PLAN G3471), an argument that the signature names twice has one, a projection of an argument names the argument's place, and one at `static` is `static`, whatever
     // another call of the callee has there. That a Constraint of the callee makes two places one (`K is Mark<ref/T during w>`, whose evidence is
     // of another place) is no edge here: what the callee calls through it states it. What the conformance that proves the Constraint relates is one (8.6.1;
-    // the owner's O-1214 (A)): `Mk<Y> during c` is `Mark<ref/Y during c>` where Y outlives c, and `Mn`'s relates nothing.
+    // the owner's O-1214 (A)): `Mk<Y> during c` is `Mark<ref/Y during c>` where Y outlives c, which relates what the call asks there too, `ref/T during w` (O-1258 (A)), and
+    // `Mn`'s relates nothing.
     [Theory]
     [InlineData("func g<T>(x: T) -> T => x@move\n", "(v: Option<Zp<ref/i32 during a> during b>)", "g(v@move)", "#0 #1; #0 #1 | #1>#0")]
     [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during a, w: ref/i32 during a)", "g(v, w)", "#0; #1;  | ")]
     [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during static, w: ref/i32 during a)", "g(v, w)", "static; #1;  | static>#1")]
-    [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during a, w: ref/i32 during b)", "g((v, v), w)", "#0; #1;  | ")]
+    [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref/i32 during a, w: ref/i32 during b)", "g((v, v), w)", "#0 #1; #2;  | ")]
     [InlineData("func g<T>(x: T, y: uniq/Array<T> during d) => ()\n", "(v: ref/i32 during a, w: uniq/Array<ref/i32 during a>)", "g(v, w)", "#0; d #0;  | #0>d")]
     [InlineData("func g<I>(x: I) -> I.Item\n    I is Src\n    $abort(\"x\")\n", "(v: Bag during a)", "g(v@move)", "#0; #0 | ")]
-    [InlineData("func g<T, K>(k: K, b: T, d: ref/bool during w)\n    K is Mark<ref/T during w>\n    $abort(\"x\")\n", "(k: Mk<ref/i32 during a> during b, b: ref/i32 during a, d: ref/bool during b)", "g(k, b, d)", "#1 #2; #0; w;  | #2>#1 #0>w")]
+    [InlineData("func g<T, K>(k: K, b: T, d: ref/bool during w)\n    K is Mark<ref/T during w>\n    $abort(\"x\")\n", "(k: Mk<ref/i32 during a> during b, b: ref/i32 during a, d: ref/bool during b)", "g(k, b, d)", "#1 #2; #0; w;  | #2>#1 #2>w #0>#1 #0>w")]
     [InlineData("struct Mn<Y> {c}\n    Self is Copy\n    Self is Mark<Y>\n    public init() => ()\nfunc g<T, K>(k: K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: Mn<ref/i32 during a> during b, b: ref/i32 during a)", "g(k, b)", "#1 #2; #0;  | ")]
     [InlineData("struct Q<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n    public func g(self: uniq/Self during s, x: T, y: ref/i32 during b) => ()\n", "(q: uniq/Q<ref/i32 during a>, v: ref/i32 during a)", "q.g(v, v)", "s #0; #0; b;  | #0>s")]
     [InlineData("contract R\n    associate Item\n    func g(self: ref/Self during s) -> ref/Self.Item during s\n", "<I>(q: ref/I)\n    I is R", "_ = q.g()", "s I; s I.Item | I>s I.Item>s I.Item>I")]
@@ -318,7 +319,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // abstract Self it is a group, below a shared receiver too: a body may give back what an earlier call gave S. A requirement whose scope hands
     // itself ends; an Item and a Closure have their own rows; one that relates nothing adds nothing; an Origin that only handed signatures name
     // joins two of them; a Type that an argument reaches hands what its declaration states (Late, whose `drop` could put one Field into the other:
-    // at one Origin the two are one position, which nothing relates with itself).
+    // at one Origin the two are two positions all the same).
     [Theory]
     [InlineData("func g<T, K>(k: uniq/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: uniq/(Cell during a), b: ref/i32 during a)", "g(k, b)", "#1>Input | #1>Input #0>Input #0>#1")]
     [InlineData("func g<T, K>(k: ref/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: ref/(Cell during a), b: ref/i32 during a)", "g(k, b)", "#1>Input | #1>Input #0>Input #0>#1")]
@@ -329,7 +330,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("func g<F, H, A, B, C>(f: F, h: H, a: A) -> B\n    F is Callable<(A) -> C>\n    H is Callable<(C) -> B>\n    return h(f(a@move))\n", "(b: ref/i32 during a)\n    let h = func [] (z: ref/i32 during a) -> ref/i32 during a => z\n    let k = func [] (z: ref/i32 during a) -> ref/i32 during a => z", "_ = g(h@move, k@move, b)", " | #0>#1 #0>#2 #2>#1")]
     [InlineData("func g<T, F>(xs: uniq/T, f: F)\n    F is Callable<uniq, (uniq/T) -> ()>\n    $abort(\"x\")\n", "(n: uniq/i32 during c, v: uniq/(ref/i32 during a))\n    let h = func [n@move] (x: uniq/(ref/i32 during a)) => n@follow += 1", "g(v, h@move)", "#0>Input | #0>Input")]
     [InlineData("func g<F, T>(h: uniq/F, v: T)\n    F is Callable<uniq, (T) -> i32>\n    let n = h(v@move)\n", "(x: ref/i32 during a, v: ref/i32 during b)\n    origin b outlives a\n    var last: ref/i32 during a = x\n    var h = func [var last] (value: ref/i32 during a) -> i32\n        let old = last@follow\n        last = value\n        return old", "g(h@uniq, v)", "#0>Input | #0>Input #1>Input #1>#0")]
-    [InlineData("func g<T>(t: T) => ()\n", "(l: Late<Cell during a, ref/i32 during a>)", "g(l@move)", " | ")]
+    [InlineData("func g<T>(t: T) => ()\n", "(l: Late<Cell during a, ref/i32 during a>)", "g(l@move)", " | #1>#0")]
     [InlineData("func g<T>(t: T) => ()\n", "<J, S>(l: Late<J, S>)\n    J is Mark<S>", "g(l@move)", " |  {J S}")]
     public void AHandedCallableIsOneMoreCall(string callee, string signature, string call, string row)
     {
@@ -356,7 +357,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.4, 8.8.2, 8.9.2: what runs for a requirement at a known Self may call what the premises of its conformance's scope state, which the
-    // requirement does not: here to give what a Closure captured, #0, in its result, #2 (#1 is the same argument in the Type). The premises are a condition of the path, of a base's path or of
+    // requirement does not: here to give what a Closure captured, #0, in its result, the last (each other is the same argument at a place of the Type). The premises are a condition of the path, of a base's path or of
     // the evidence that a condition rests on. One member serves every path, so it calls what each of them states, also by another Contract that has the
     // requirement (Left), and nothing where one of two states no callable.
     [Theory]
@@ -366,9 +367,9 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "struct W<F, R>: B<R, F>\n    public var f: F\n    public init(f: F, n: Option<R>): base() => self.f = f@move\n",
         "W.init(h@move, n)",
         "#0>#1 #0>#2 #1>#2")]
-    [InlineData("struct V<F, R>\n    Self is Src<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Src<R> when F is Src<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#1 #0>#2 #1>#2")]
+    [InlineData("struct V<F, R>\n    Self is Src<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Src<R> when F is Src<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#1 #0>#2 #0>#3 #1>#2 #1>#3 #2>#1 #2>#3")]
     [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#1 #0>#2 #1>#2")]
-    [InlineData("struct V<F, R>\n    Self is Left<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Left<R> when F is Src<R>\n    Self is Right<R> when F is Left<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#1 #0>#2 #1>#2")]
+    [InlineData("struct V<F, R>\n    Self is Left<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Left<R> when F is Src<R>\n    Self is Right<R> when F is Left<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#1 #0>#2 #0>#3 #1>#2 #1>#3 #2>#1 #2>#3")]
     [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R>\n" + Holder, "W.init(h@move, n)", "#1>#2")]
     public void WhatRunsMayCallWhatItsConformanceStates(string declarations, string made, string edges)
     {
