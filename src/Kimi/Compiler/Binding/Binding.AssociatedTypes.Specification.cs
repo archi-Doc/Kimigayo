@@ -500,9 +500,8 @@ public sealed partial class Binding
             unifies = this.UnifyTypes(new(asked, CollisionSide.None), new(stated, CollisionSide.None));
             if (exact && unifies && !this.collisionExact)
             {
-                var left = this.leftPairs.Count;
-                this.collisionExact = read.Classes.Same(this.ReadPartForm(asked) ?? asked, this.ReadPartForm(stated) ?? stated, this.leftPairs, out var provisional);
-                this.leftPairs.RemoveRange(left, this.leftPairs.Count - left); // Kept, as an `origin` relation is (HeadConditions): each site that forms the member owes it.
+                // An agreement over a region is kept, as an `origin` relation is (HeadConditions): each site that forms the member owes it.
+                this.collisionExact = read.Classes.Same(this.ReadPartForm(asked) ?? asked, this.ReadPartForm(stated) ?? stated, leaves: true, out var provisional);
                 pending |= provisional; // The relation's declaration is not complete: the reader's table is Provisional (W7).
             }
         }

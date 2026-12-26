@@ -565,8 +565,10 @@ public class ConformanceConditionTest
         }
     }
 
+    // The loop owes it at the Type that its entry call opened (SPEC 15.6.4 step 1, 13.3.4): an element of the iterator lives during (b and q), so the record is the return's, and a loop
+    // whose elements stay in the body needs no premise.
     [Theory]
-    [InlineData("", "UnprovenOriginRelation_Kd for e in z@move")]
+    [InlineData("", "UnprovenOriginRelation_Kd r")]
     [InlineData("    origin q outlives b\n", "")]
     public void ALoopOwesWhatALatePathLeaves(string given, string records)
     {
@@ -579,6 +581,7 @@ public class ConformanceConditionTest
                 "    public func intoIterator(self: Self) -> It{i}\n        origin i.a == a\n        origin i.b == b\n        return It.init()\n" +
                 $"func go(x: ref/i32 during q, y: ref/i32 during b) -> ref/i32 during b\n{given}{Open}    let o2: Option<ref/i32 during q> = .Some(x)\n    var p2 = o2\n    let z = Q.init(p, p2, x, y)\n    var r = y\n    for e in z@move\n        r = e\n    return r\n";
             OriginRelationDiagnosticTest.AssertRecords($"{given}{paths}", source, records, null);
+            OriginRelationDiagnosticTest.AssertRecords($"{given}{paths}, inside", source.Replace("    return r\n", "    return y\n", StringComparison.Ordinal), string.Empty, null);
         }
     }
 

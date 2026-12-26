@@ -582,21 +582,6 @@ public sealed partial class Binding
         return ReferenceEquals(read, origin) || this.ReadsOneAbove(origin, body, read, cases) ? read : origin;
     }
 
-    // SPEC 15.6.5 ("equal to its candidate ... when it has one"), 15.3.6: `origin`, whose `let` regions are read already (RegionValueAtUse), with each `var` region of `body` that has an
-    // answer, itself or a meet's operand, read as its candidate where that is one Origin in every case, each such region that the candidate names read in turn.
-    private BoundOrigin SolvedAtUse(BoundOrigin origin, Koto? body)
-    {
-        var image = new VarCandidateImage(this, body);
-        return this.MeetImage(origin, ref image, out _);
-    }
-
-    private readonly struct VarCandidateImage(Binding binding, Koto? body) : IOriginImage
-    {
-        public BoundOrigin Of(BoundOrigin atom)
-            => binding.OwnVarRegion(atom, body) && binding.ReadsVarPath(atom, binding.Region(atom)) && binding.RegionValue(atom, RegionCases.Every) is ({ } value, var every, _) && ReferenceEquals(value, every)
-                ? binding.SolvedAtUse(value, body) : atom;
-    }
-
     // SPEC 15.3.6, 15.6.5 (R7-O2 A1+A2): an Origin with each region that the body of `function` reads as its value read so: a `let` region
     // of that body as its published value (as its own body reads it, RegionValueAtUse), a `var` region of that body as its candidate
     // (RegionValue: once the body is bound, A2's own-body half), a region of that body fixed at its call (OwnCallRegion) as its value, a
@@ -6785,8 +6770,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"): the positions in `type`, one of the
-    // Types of `call`, of each open region of it (Gather) without a value that no relation of the call bounds from above and that one bounds from below, in `pass` of the
-    // call's solve (SolveCallRegions). An input's are placed before it (pass 0): they are 15.3.6's, and join the region's row, each in its cases (RowsOf). The contravariant ones of
+    // Types of `call`, of each open region of it (Gather) without a value that no relation of the call bounds from above, but another region of it by a layer that a Type states, and that one bounds
+    // from below, in `pass` of the call's solve (SolveCallRegions). An input's are placed before it (pass 0): they are 15.3.6's, and join the region's row, each in its cases (RowsOf). The contravariant ones of
     // the result and the declaring Type are the one departure from it, for a result reverses, so that the region has no candidate and gives none to another: each of its
     // readers stands at a place that reads its lower ends, through it as an inner node of the chain, and its value is what each of them would come to, so it is read once the
     // others have theirs (pass 1). None counts in a case where an input names the region at a covariant position: that input's argument bounds it from above there, though it gives
@@ -6796,7 +6781,7 @@ public sealed partial class Binding
         var (rows, placed) = ((Dictionary<BoundOrigin, RegionRow>?)null, false);
         foreach (var node in type is null ? [] : this.SummaryOf(type).Nodes)
         {
-            if (scratch.Index.ContainsKey(node) && this.Region(node) is { Published.IsEmpty: true, Parents.Count: 0, BelowCount: not 0 })
+            if (scratch.Index.ContainsKey(node) && this.Region(node) is { Published.IsEmpty: true, BelowCount: not 0 } row && UnderLayersAlone(row, call))
             {
                 var at = (rows ??= this.RowsOf(type!, SlotScope.At(call, default))).GetValueOrDefault(node);
                 if (pass == 0)
@@ -6814,6 +6799,20 @@ public sealed partial class Binding
         }
 
         return placed;
+
+        // Whether nothing bounds the region of `row` from above but a layer that a Type states between it and another region of `call` (RegionBound.Formed).
+        static bool UnderLayersAlone(LocalRegion row, Koto call)
+        {
+            foreach (var bound in row.Parents)
+            {
+                if (!bound.Formed || !ReferenceEquals(bound.Origin.Binder, call))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     // SPEC 15.6.5: `longer`, a region judged through its sources, outlives `shorter` in the request's case `condition` (k) when each source

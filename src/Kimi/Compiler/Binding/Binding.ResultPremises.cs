@@ -575,9 +575,11 @@ public sealed partial class Binding
             var actual = contribution == Contribution.Evidence ? supplied : null;
             foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, actual, WellFormedSubject.Input, definition, at, default))
             {
-                if (premise.Rule != OriginPremiseRule.Evidence || call is null || (pairs.Self ?? pairs.Declaring) is not { } occurrence || !OpenedInArgument(premise.Substituted, occurrence, call))
+                // What a Type argument of the opened occurrence needs is abstract to the callee, which assumes nothing of it: the call only states it (SPEC 15.8.2).
+                var stated = call is not null && (pairs.Self ?? pairs.Declaring) is { } occurrence && OpenedInArgument(premise.Substituted, occurrence, call);
+                if (!stated || premise.Rule != OriginPremiseRule.Evidence)
                 {
-                    this.OweOverMarks(solved, premise.Longer, premise.Outer, WellFormedRow(premise, at) with { OfSignature = actual is null });
+                    this.OweOverMarks(solved, premise.Longer, premise.Outer, WellFormedRow(premise, at) with { OfSignature = actual is null, Stated = stated });
                 }
             }
         }

@@ -55,7 +55,7 @@ public class ArchitectureRulesTest
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConformanceConditions.Projections.cs=1;" +
-        "Binding.ConformanceConditions.cs=4;" +
+        "Binding.ConformanceConditions.cs=5;" +
         "Binding.ConstraintValidation.cs=1;" +
         "Binding.Constraints.Requirements.cs=1;" +
         "Binding.ContractCalls.cs=1;" +

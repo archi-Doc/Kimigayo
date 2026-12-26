@@ -32,9 +32,6 @@ public sealed partial class Binding
     // 0 B), each reader's segment from the end it found when it built its query, formed or dropped and truncated when it returns.
     private readonly List<BindingObligation> comparisonRows = new();
 
-    // The pairs of Origins whose agreement a comparison of two whole Types leaves to a body (IdentityClasses.Same's `left`); each reader removes its own.
-    private readonly List<(BoundOrigin A, BoundOrigin B)> leftPairs = new();
-
     // SPEC 15.6.1 ("one of that body's relations and is judged with them"): each relation over a region that a Callable condition of a use left as a row
     // of its body (OweCallable), with the key of that row. Its one reader is the clause's proof, which forms no row (LeftToBody).
     private readonly Dictionary<(ExecutableBody Body, BoundOrigin Longer, BoundOrigin Shorter, RegionCases Cases), ObligationKey> callableRows = new();

@@ -39,7 +39,7 @@ public partial class CallOriginRelationTest
 
     // SPEC 15.6.4 step 3, 15.6.1, 8.2.3: a clause of the receiver's Type that compares two whole Types, a Callable bound or a Type identity, relates two slots of the Type, regions
     // of the call. A Callable bound leaves the relation to the calling body, which judges it as its own and passes the Loan of `a` from the argument to the result (-i), also in the
-    // function, where the value's slots are regions (`var`); an identity makes the two slots one. Between fixed Origins an identity's result lives as long as both (-fixed-v) and no longer.
+    // function, where the value's slots are regions (`var`). A Type with an identity keeps the value's Origins (OpenOccurrence), so between fixed ones identity-fixed-v is refused too: a limit (PLAN G710).
     [Theory]
     [InlineData("callable-let-v", "mapped", "() -> i32\n    var n = 1\n    var a = 2\n    let p = n@ref\n    let k = MP.init(keep, .Some(p), .Some(n@ref))\n    let v = k@ref\n    let r = CALL\n    let q = r@follow\n    a = 5\n    return q + a\n", "v.see((a@ref, 2))|v + (a@ref, 2)", "")]
     [InlineData("callable-let-i", "mapped", "() -> i32\n    var n = 1\n    var a = 2\n    let p = n@ref\n    let k = MP.init(keep, .Some(p), .Some(n@ref))\n    let v = k@ref\n    let r = CALL\n    a = 5\n    return r@follow\n", "v.see((a@ref, 2))|v + (a@ref, 2)", "ComparisonLoanConflict_Kd: a = 5")]
@@ -47,7 +47,7 @@ public partial class CallOriginRelationTest
     [InlineData("callable-var-i", "mapped", "() -> i32\n    var n = 1\n    var a = 2\n    let p = n@ref\n    var k = MP.init(keep, .Some(p), .Some(n@ref))\n    let v = k@ref\n    let r = CALL\n    a = 5\n    return r@follow\n", "v.see((a@ref, 2))|seeF(v, (a@ref, 2))", "ComparisonLoanConflict_Kd: a = 5")]
     [InlineData("identity-v", "identity", "() -> i32\n    var n = 1\n    var a = 2\n    let p = n@ref\n    let k = ZI.init(It.init(p), p)\n    let v = k@ref\n    let r = CALL\n    let q = r@follow\n    a = 5\n    return q + a\n", "v.see((a@ref, 2))|v + (a@ref, 2)", "")]
     [InlineData("identity-i", "identity", "() -> i32\n    var n = 1\n    var a = 2\n    let p = n@ref\n    let k = ZI.init(It.init(p), p)\n    let v = k@ref\n    let r = CALL\n    a = 5\n    return r@follow\n", "v.see((a@ref, 2))|v + (a@ref, 2)", "ComparisonLoanConflict_Kd: a = 5")]
-    [InlineData("identity-fixed-v", "identity", "(v: ref/ZI<It during a, ref/i32 during a>, n: ref/i32 during c) -> ref/i32 during (a and c)\n    return CALL\n", "v.see((n, 2))|v + (n, 2)", "")]
+    [InlineData("identity-fixed-v", "identity", "(v: ref/ZI<It during a, ref/i32 during a>, n: ref/i32 during c) -> ref/i32 during (a and c)\n    return CALL\n", "v.see((n, 2))|v + (n, 2)", "UnprovenOriginRelation_Kd: return CALL")]
     [InlineData("identity-fixed-i", "identity", "(v: ref/ZI<It during a, ref/i32 during a>, n: ref/i32 during c) -> ref/i32 during a\n    return CALL\n", "v.see((n, 2))|v + (n, 2)", "UnprovenOriginRelation_Kd: return CALL")]
     [InlineData("callable-fixed-i", "mapped", "(v: ref/MP<(ref/i32 during a) -> ref/i32 during a, ref/i32 during a, ref/i32 during a>, n: ref/i32 during c) -> ref/i32 during a\n    return CALL\n", "v.see((n, 2))|v + (n, 2)", "UnprovenOriginRelation_Kd: return CALL")]
     public void AClauseOverWholeTypesLeavesItsRelationsToTheBody(string form, string types, string body, string calls, string records)
@@ -200,16 +200,16 @@ public partial class CallOriginRelationTest
 
     // SPEC 15.3.6, 15.6.1, 15.6.4 step 3: where the receiver alone gives the regions of a borrow of a borrow, each has the Origin that the receiver's Type has there, not its meet with the inner
     // one: that Type states their order already. parameter: the outer Origin is a parameter's place; local, var: a local's, over a fixed and an inferred one; clause: a Contract's argument;
-    // declared: the order is a clause of the receiver's own Type.
+    // declared: the order is a clause of the receiver's own Type. local-two-v, parameter-i: the method's identity is not proven before the call (PLAN G710).
     // two: two arguments of one Type state it, whichever of them a bound names. called: the order is a clause of the called signature alone (a Contract's associated Type), which no
     // argument's Type states: the regions are shortened to it.
     // part, first, built: a `.None`, which has no Type of its own, brings the layer: beside a part whose Type holds both Origins in no order; before the receiver, whose Type states it; to a constructor.
     // order: the relation of the receiver's Type is the body's own, which the Loan analysis judges. narrowed: another argument shortens the inner region, whose Loan the result keeps.
     [Theory]
     [InlineData("parameter-v", "(z: ref/i32 during e) -> i32\n    let j = z@ref\n    let k = Bw.init(j)\n    return k.eq(j@ref)\n", "")]
-    [InlineData("parameter-i", "(z: ref/i32 during e, y: ref/i32 during u) -> i32\n    let j = z@ref\n    let l = y@ref\n    let k = Bw.init(j)\n    return k.eq(l@ref)\n", "UnprovenOriginRelation_Kd: return k.eq(l@ref)")]
+    [InlineData("parameter-i", "(z: ref/i32 during e, y: ref/i32 during u) -> i32\n    let j = z@ref\n    let l = y@ref\n    let k = Bw.init(j)\n    return k.eq(l@ref)\n", "UnprovenConstraint_Kd: return k.eq(l@ref)")]
     [InlineData("local-v", "() -> i32\n    let a = 2\n    let i = a@ref\n    let j = i@ref\n    let k = Bw.init(j)\n    return k.eq(j@ref)\n", "")]
-    [InlineData("local-two-v", "() -> i32\n    let a = 2\n    let i = a@ref\n    let j = i@ref\n    let b = 3\n    let m = b@ref\n    let l = m@ref\n    let k = Bw.init(j)\n    return k.eq(l@ref)\n", "")]
+    [InlineData("local-two-v", "() -> i32\n    let a = 2\n    let i = a@ref\n    let j = i@ref\n    let b = 3\n    let m = b@ref\n    let l = m@ref\n    let k = Bw.init(j)\n    return k.eq(l@ref)\n", "UnprovenConstraint_Kd: return k.eq(l@ref)")]
     [InlineData("var-v", "() -> i32\n    let a = 2\n    var i = a@ref\n    let j = i@ref\n    let k = Bw.init(j)\n    return k.eq(j@ref)\n", "")]
     [InlineData("clause-v", "() -> i32\n    let a = 2\n    let i = a@ref\n    let j = i@ref\n    let q = Pg.init(j)\n    let k = Bw.init(j)\n    return k.wk(q@ref)\n", "")]
     [InlineData("declared-v", "() -> i32\n    let a = 2\n    let i = a@ref\n    let j = i@ref\n    let q = Pg.init(j)\n    let k = Sl.init(j)\n    return k.run(q@ref)\n", "")]
@@ -231,24 +231,24 @@ public partial class CallOriginRelationTest
     public void ALayerOfTheReceiversTypeGivesEachRegionItsOwnOrigin(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, LayerTypes + "func f" + body + Main, records);
 
-    // SPEC 15.3.6 ("Unless fixed by equality"), 15.6.4 steps 1 and 3, 10.1 (what the selected call owes): a Type identity of the callee fixes the regions that the call opened in the receiver's
-    // Type to the argument's Origins, which the receiver and every other argument must outlive. fixed: between fixed Origins. raw: between Borrows of locals, where the body judges the relation and the
-    // result holds both Loans. meet: the argument's Origin is a meet with the receiver's. var: the receiver's Origin is a `var` local's region, read as its candidate after the body.
+    // SPEC 8.2.3, 15.6.1 (the owner's O-851 (B), DECISIONS R7-M413): a Type identity is proven from the premises alone, before a call fixes a region, so a receiver whose member or
+    // whose Type states one keeps its Origins (Binding.SelectedOccurrence), and a Contract Constraint reads no candidate of a `var`'s region. fixed-v and contract-v are valid and
+    // agree only at Origins of the call or of the body: a limit, as for the function of the same contract (function-v; PLAN G710).
     [Theory]
-    [InlineData("fixed-v", "(k: ref/Bw<ref/i32 during n>, x: ref/i32 during d) -> i32\n    origin n outlives d\n    return k.at(x, .None)\n", "")]
-    [InlineData("fixed-i", "(k: ref/Bw<ref/i32 during n>, x: ref/i32 during d) -> i32\n    origin d outlives n\n    return k.at(x, .None)\n", "UnprovenOriginRelation_Kd: return k.at(x, .None)")]
+    [InlineData("equal-v", "(k: ref/Bw<ref/i32 during n>, x: ref/i32 during n) -> i32\n    return k.at(x, .None)\n", "")]
     [InlineData("other-i", "(k: ref/Bw<ref/i32 during n>, x: ref/i32 during n, y: ref/i32 during d) -> i32\n    origin n outlives d\n    return k.at(x, .Some(y))\n", "UnprovenOriginRelation_Kd: return k.at(x, .Some(y))")]
-    [InlineData("raw-v", "() -> i32\n    var n = 1\n    let m = 2\n    let i = n@ref\n    let i2 = m@ref\n    let j2 = i2@ref\n    let k = Bw.init(j2)\n    let r = k.back(j2, .Some(i@ref))\n    let q = r@follow@follow\n    n = 5\n    return q\n", "")]
-    [InlineData("raw-i", "() -> i32\n    var n = 1\n    let m = 2\n    let i = n@ref\n    let i2 = m@ref\n    let j2 = i2@ref\n    let k = Bw.init(j2)\n    let r = k.back(j2, .Some(i@ref))\n    n = 5\n    return r@follow@follow\n", "ComparisonLoanConflict_Kd: n = 5")]
-    [InlineData("meet-v", "(e: ref/i32 during z, q: ref/i32 during u) -> ref/i32 during u\n    origin z outlives u\n    let k = Bw.init(q)\n    return k.back(both(e, q), .None)\n", "")]
-    [InlineData("meet-i", "(e: ref/i32 during z, q: ref/i32 during u) -> ref/i32 during u\n    let k = Bw.init(q)\n    return k.back(both(e, q), .None)\n", "UnprovenOriginRelation_Kd: return k.back(both(e, q), .None)")]
-    [InlineData("var-v", "(z: ref/i32 during a) -> i32\n    var y = z\n    y = z\n    let k = Bw.init(both(z, y))\n    return k.at(z, .None)\n", "")]
-    public void ATypeIdentityOfTheCalleeFixesTheRegionsOfTheReceiversType(string form, string body, string records)
+    [InlineData("fixed-v", "(k: ref/Bw<ref/i32 during n>, x: ref/i32 during d) -> i32\n    origin n outlives d\n    return k.at(x, .None)\n", "UnprovenConstraint_Kd: return k.at(x, .None)")]
+    [InlineData("function-v", "(k: ref/i32 during n, x: ref/i32 during d) -> i32\n    origin n outlives d\n    return ident(k, x)\n", "UnprovenConstraint_Kd: return ident(k, x)")]
+    [InlineData("contract-v", "(r: ref/i32 during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = Kr.init(s)\n    each(r, f@uniq)\n", "UnprovenConstraint_Kd: each(r, f@uniq)")]
+    public void ATypeIdentityReadsNoOriginThatACallFixes(string form, string body, string records)
     {
         const string Types =
             "struct Bw<W>\n    public let o: W\n    public init(o: W) => self.o = o@move\n    public func at<T>(self: ref/Self, x: T, w: Option<W>) -> i32\n        T is W\n        return 7\n" +
-            "    public func back<T>(self: ref/Self, x: T, w: Option<W>) -> W\n        T is W\n        return x@move\n" +
-            "func both(x: ref/i32 during c, y: ref/i32 during c) -> ref/i32 during c => x\n";
+            "func ident<T, W>(k: W, x: T) -> i32\n    T is W\n    return 7\n" +
+            "contract Sink<E>\n    func take(self: uniq/Self, e: E) -> ()\n" +
+            "struct Kr {a, o}\n    origin a outlives o\n    Self is Sink<ref/i32 during a>\n    let s: uniq/(ref/i32 during a) during o\n" +
+            "    public init(s: uniq/(ref/i32 during a) during o) => self.s = s\n    public func take(self: uniq/Self, e: ref/i32 during a) -> () => self.s@follow = e\n" +
+            "func each<F>(x: ref/i32 during p, cb: uniq/F) -> ()\n    F is Sink<ref/i32 during p>\n    cb.take(x)\n";
         CompilationTestHelper.AssertRecordsAtLines(form, Types + "func f" + body + Main, records);
     }
 
