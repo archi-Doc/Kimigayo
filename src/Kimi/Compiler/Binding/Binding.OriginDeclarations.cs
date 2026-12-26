@@ -1241,7 +1241,7 @@ public sealed partial class Binding
         published.Equality = !this.ReadsLetValue(value, local);
         if (published.Value is { } read && RegionIn(read, this.formingBody) && VarRegion(read))
         {
-            this.JoinRow(read, published.Row); // one variable with that `var` region, as two clauses make it (LetCandidate)
+            this.JoinRow(read, published.Row); // one variable with that `var` region, as two clauses make it (LetEntries)
         }
     }
 

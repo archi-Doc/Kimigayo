@@ -26,6 +26,13 @@ public partial class LocalRegionInferenceTest
 
     private const string ReadAtQ = "    let e1: Option<ref/(ref/i32 during y.s) during q> = .None\n    return 0\n";
 
+    private const string OverAVarInCases = "struct S {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+        "struct I {s}\n    public let both: (ref/i32 during s) -> ref/i32 during s\n    public init(both: (ref/i32 during s) -> ref/i32 during s) => self.both = both@move\n" +
+        "func k<s/T>(m0: s/i32 during m, na: ref/i32 during a, nb: ref/i32 during b, nc: ref/i32 during c, nm: ref/i32 during m) -> i32\n    s is owner or ref\n";
+
+    private const string BesideAVar = "    let i0: Option<S during m> = .None\n    let j0: Option<C during (m and c)> = .None\n    var t0: (Option<S{x0}>, Option<C during x0.s>) = (i0@move, j0@move)\n" +
+        "    let i1: Option<C during x0.s> = .None\n    let j1: Option<s/i32 during c> = .None\n    let t1: (Option<C{x1}>, Option<s/i32 during x1.s>) = (i1@move, j1@move)\n";
+
     // SPEC 15.3.6 ("Contravariant: a lower bound proven to outlive every other lower bound"), 15.6.4 (PLAN G1421): a call's region at a contravariant input alone is the strongest of its
     // lower bounds, where one of them is a `let` region without a candidate too, so its result, a `let` slot after it and a Closure that captures the slot read it as that one. In lat and
     // pass m is p.s, so p.s must outlive w; in cap the Closure takes a value during p.s alone. Before, the region had no candidate: the -i of lat and pass were accepted, cap-v was refused.
@@ -96,9 +103,26 @@ public partial class LocalRegionInferenceTest
     [InlineData("rec-i", "    origin f outlives g\n", OverAVar, "let v: Option<D{w}>|let d", "")]
     public void ALetSlotIsFixedInEachCaseFromThatCaseAlone(string form, string premises, string body, string owner, string reference)
     {
-        var program = CopyD + ContraSlot + InCases + premises + SlotInCases + body + "public func main() => ()\n";
+        AssertInEachCase(form, CopyD + ContraSlot + InCases + premises + SlotInCases + body + "public func main() => ()\n", owner, reference);
+    }
+
+    // SPEC 15.3.6 ("a `let` local's region has only the candidate its declaration fixes"; "each case keeps its own bounds"), 15.6.5 (PLAN G3172): whether a `let` slot is one with a `var` region
+    // is its own declaration's answer in each case. line: where s is ref, x1.s has the bound c, and the later e5, which makes a ring with x0.s, bounds it and gives it no other answer (before, the pair
+    // was read as x0.s); without e5, short, nothing asks. operand: x1.s outlives x0.s, which outlives `(x0.s and a)`, so the two are equal by the declaration (before, the ref column was
+    // refused at t3 and e0). equal: y.s's meet with b bounds x2.s above in either case. Labels: blind for line-i (.90), short-v (.91), operand-v and equal-i (.88).
+    [Theory]
+    [InlineData("line-i", "    origin c outlives a\n", BesideAVar + "    let e5: Option<ref/(ref/i32 during x0.s) during x1.s> = .None\n    return 1\n", "", "let e5")]
+    [InlineData("short-v", "    origin c outlives a\n", BesideAVar + "    return 1\n", "", "")]
+    [InlineData("operand-v", "    origin m outlives c\n    origin b outlives c\n    origin c outlives m\n    origin a outlives b\n", "    let i0: Option<S during b> = .None\n    let j0: Option<(s/i32 during c) -> i32> = .None\n    var t0: (Option<S{x0}>, Option<(s/i32 during x0.s) -> i32>) = (i0@move, j0@move)\n    let i1: Option<C during x0.s> = .None\n    let j1: Option<s/i32 during (x0.s and a)> = .None\n    let t1: (Option<C{x1}>, Option<s/i32 during x1.s>) = (i1@move, j1@move)\n    let i2: Option<S during (m and x1.s)> = .None\n    let t2: (Option<S{x2}>, Option<S during x2.s>) = (i2@move, t0.0@move)\n    let j3: Option<s/i32 during m> = .None\n    let t3: (Option<C{x3}>, Option<s/i32 during x3.s>) = (t1.0@move, j3@move)\n    let e0: Option<ref/(ref/i32 during c) during x1.s> = .None\n    return 1\n", "", "")]
+    [InlineData("equal-i", "    origin b outlives m\n", "    let i1: Option<S during m> = .None\n    let j1: Option<I during m> = .None\n    var t1: (Option<S{x1}>, Option<I during x1.s>) = (i1@move, j1@move)\n    let iy: Option<C during a> = .None\n    let jy: Option<C during c> = .None\n    let ky: Option<(s/i32 during x1.s) -> i32> = .None\n    let ty: (Option<C{y}>, Option<C during y.s>, Option<(s/i32 during y.s) -> i32>) = (iy@move, jy@move, ky@move)\n    let i2: Option<C during x1.s> = .None\n    let k2: Option<S during (b and y.s)> = .None\n    let t2: (Option<C{x2}>, Option<S during x2.s>) = (i2@move, k2@move)\n    let v3: Option<S{x3}> = t1.0@move\n    let e2: Option<ref/(ref/i32 during x3.s) during x2.s> = .None\n    return 1\n", "let e2", "let e2")]
+    public void ALetSlotIsOneWithAVarByItsOwnDeclarationInEachCase(string form, string premises, string body, string owner, string reference)
+        => AssertInEachCase(form, ContraSlot + OverAVarInCases + premises + body + "public func main() => ()\n", owner, reference);
+
+    // The records of `program`, whose function `k` has the pair layer `s`, are those of its spelled forms, with an owned value at `owner` and with a Borrow at `reference`.
+    private static void AssertInEachCase(string form, string program, string owner, string reference)
+    {
         var bound = program.Replace("k<s/T>", "k").Replace("    s is owner or ref\n", string.Empty);
-        AssertAt($"{form} owner", Regex.Replace(bound, @"s/i32 during [\w.]+", "i32"), owner);
+        AssertAt($"{form} owner", Regex.Replace(bound, @"s/i32 during (?:[\w.]+|\([^)]*\))", "i32"), owner);
         AssertAt($"{form} ref", bound.Replace("s/i32", "ref/i32"), reference);
         AssertAt($"{form} pair", program, owner.Length != 0 ? owner : reference);
 
