@@ -441,7 +441,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
             {
                 var stage = new MirContracts(c.Types);
                 Assert.All(order, x => Assert.Equal(FlowState.Whole, stage.Flow(program, x).State));
-                return (string.Join("; ", asked.Select(x => $"{Edges(x, stage.Flow(program, x).Edge)}{Groups(x, stage.Flow(program, x).Unseen)}")), stage.Work);
+                return (string.Join("; ", asked.Select(x => $"{Edges(x, stage.Flow(program, x).Edge)} {string.Join(" {", Groups(x, stage.Flow(program, x).Unseen).Split(" {").Order(StringComparer.Ordinal))}")), stage.Work); // Groups are a set.
             }
 
             var (rows, work) = Ask(asked);

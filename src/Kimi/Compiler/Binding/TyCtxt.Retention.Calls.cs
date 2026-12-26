@@ -61,6 +61,38 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BindingSymbol, bool> handing = new(ReferenceEqualityComparer.Instance); // Solved's answers.
     private int recordAsker = -1; // Record's asking frame (recordStack).
 
+    // SPEC 15.6.4, 7.7.4: the parts of a callable's signature that a call of it gives its caller: its result, and each input, where it may write. A Function value
+    // that is an input as it is, or past shared layers, is one that the caller gives: it calls none by it, but whoever writes one is given its inputs in turn.
+    internal static List<BoundType> Given(BoundType callable)
+    {
+        var given = new List<BoundType>();
+        Signature(callable, called: true);
+        return given;
+
+        void Signature(BoundType function, bool called)
+        {
+            Array.ForEach(Inputs(function), x => Part(x, !called));
+            Part(function.Components[1], called);
+        }
+
+        void Part(BoundType type, bool comes)
+        {
+            while (!comes && type is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.ObjRef })
+            {
+                type = type.Components[0];
+            }
+
+            if (comes || type.Kind != BoundTypeKind.Function)
+            {
+                given.Add(type);
+            }
+            else
+            {
+                Signature(type, called: false);
+            }
+        }
+    }
+
     // A Callable signature's inputs: its first component's, none for `()`; the one reading of a Function Type's parameters (Binding's
     // Compose reads it too).
     internal static BoundType[] Inputs(BoundType signature)
@@ -900,7 +932,7 @@ internal sealed partial class TyCtxt
 
         for (var i = 0; i < entries; i++)
         {
-            this.InstancePart(this.retentionBounds[i].Signature, cases);
+            Given(this.retentionBounds[i].Signature).ForEach(part => this.InstancePart(part, cases));
         }
     }
 

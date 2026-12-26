@@ -773,7 +773,7 @@ public sealed partial class Binding
     // The kept reading of what HandedSignatures found, before the computation opens (PLAN G2301): the callee's declared Types, a Closure's
     // its definition's (PLAN G2618; its environment's parts are still listed from its instance alone, TyCtxt.InstanceParts, Declared null:
     // PLAN G2311), then each callable's Declared, each in the callee's view where its scope's premises identify Types (Viewed, SPEC 8.2.3; a part left
-    // unviewed past the bound is a subject, the declared Type, as Viewed publishes it), and the Function parts each holds (TyCtxt.HandedFunctions,
+    // unviewed past the bound is a subject, the declared Type, as Viewed publishes it), and the Function parts each gives (TyCtxt.Given, HandedFunctions,
     // its parts past HandedBound subjects), each once in the list, in the callee's terms, which TyCtxt instantiates (HandedInstances). A
     // callable's own signature is no part of it.
     private void DeclaredParts(BindingScope scope, ReadOnlySpan<BoundType> signature, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
@@ -789,7 +789,7 @@ public sealed partial class Binding
         {
             var viewed = views ? this.ViewedDeclared(handed[i].Declared!, subjects, cases) : handed[i].Declared!;
             handed[i] = handed[i] with { Declared = viewed };
-            this.DeclaredPart(viewed, handed, subjects, cases);
+            TyCtxt.Given(viewed).ForEach(part => this.DeclaredPart(part, handed, subjects, cases));
         }
     }
 

@@ -801,6 +801,21 @@ public sealed partial class MirBorrowsTest
             $"    let e: ref/i32 during c = m@follow[0]@ref\n    {use}\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n");
     }
 
+    // SPEC 7.7.4, 15.6, 15.6.4 (`f-repairs/percall/p/dp-n-v`, `f-repairs/percall/port/p/dq-n-{v,i}`): a Function value that a body gives a callable, as it is or past a shared layer, leads
+    // no Loan from what it takes to what it gives: its environment keeps nothing, and the body gives it, so it calls none. One that the callable gives, or may write, does; and what the
+    // callable may write besides takes as ever.
+    [Theory]
+    [InlineData("x: ref/X, y: Y, r: ref/Z) -> bool", false)]
+    [InlineData("x: X, y: Y, r: ref/Z) -> bool", false)]
+    [InlineData("x: ref/X, y: Y, r: uniq/Z) -> bool", true)]
+    [InlineData("y: Y) -> X", true)]
+    [InlineData("x: uniq/X, y: Y) -> bool", true)]
+    public void AFunctionThatABodyGivesLeadsNoLoan(string member, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(
+            $"contract Mf<X, Y, Z>\n    func mf({member}\ncontract Vs<T, K>\n    func see(self: uniq/Self, v: @R)\n        K is Mf<(@R) -> T, @R, T>\n".Replace("@R", "ref/i32 during u", StringComparison.Ordinal) +
+            $"func mid<S, G>(m: uniq/Array<i32> during a, s: uniq/S, t: ref/i32 during c)\n    origin a outlives c\n{Lines("S is Vs<@R, G>|G is Mf<(@R) -> @R, @R, @R>", 4, "c")}" +
+            "    let e: ref/i32 during c = m@follow[0]@ref\n    s.see(e)\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n"));
+
     // SPEC 15.6.4 (`f-repairs/percall/atk3/p/{ge5,ad2,wp3}-v`): a declaration that a chain names again, at another reference, is no recursion (SPEC 8.3.3) and no limit.
     [Fact]
     public void ADeclarationThatAChainRepeatsIsWalked()
