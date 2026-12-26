@@ -16,7 +16,12 @@ public partial class OriginRelationDiagnosticTest
     // instance Property's lasts as long as its receiver, not as long as the stored reference.
     // temporary: so is the Temporary Place of a value (a copy, an `if`, a getter's result, a range, a length) read from what outlives it. A common Function
     // made from the Borrow would keep it with no Origin that shows it (native); one for its statement alone is valid.
-    // written, implicit, closure-storage, part: any other Borrow of a `let` static is lent alike (11.8's `limitRef`); of a `var` one it is P42's limit.
+    // closure-storage, -inferred, -out: a Closure in an accessor forms its own Borrows of a static var's `storage` (7.7.2), which its body
+    // bounds as it bounds a Borrow of `G.n` there, however they leave it (a match's binding: ClosureResultOriginTest).
+    // written, implicit, part: any other Borrow of a static is lent alike (11.8's `limitRef`); so is one that leaves by a declared
+    // Type (expected), a Case payload, a case adaptation, a generic call's result, a store through a parameter, a default, whose own body
+    // bounds it, another static's initializer (stored), an owning handle's payload (15.6.2: an own step) or an upcast (15.6.4: a relation
+    // that carries a `var` one to a fixed Origin is Refuted).
     // Unsupported at a declaration is the storage limit of a static whose Type needs a drop or that stands in a generic container's group (PLAN P42).
     [Theory]
     [InlineData("match-v", StaticKeep + "group G\n    public let k: i32 = 4\nfunc f() -> i32\n    match G.k\n        let x => return H.st(x)\n", "")]
@@ -62,13 +67,34 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("range-array-i", "func mk(x: ref/(Slice<i32> during static) during static) -> () -> i32 => func [x] () -> i32 => 1\ngroup G\n    public let a: Array<i32> = [4, 5]\nfunc f() -> () -> i32 => mk(G.a[0..1]@ref/(Slice<i32>))\n", "Unsupported@3:12 UnsatisfiedOriginRelation@4:29")]
     [InlineData("range-case-i", "func mk(x: ref/(Slice<i32> during static) during static) -> () -> i32 => func [x] () -> i32 => 1\ngroup G\n    public let a: [2 of i32] = [4, 5]\nfunc f<s/T>(d: s/T) -> () -> i32\n    s is ref\n    return mk(G.a[0..1]@s)\n", "UnsatisfiedOriginRelation@6:15")]
     [InlineData("written-v", "group G\n    public let k: i32 = 4\nfunc f() -> ref/i32 during static => G.k@ref\n", "")]
-    [InlineData("written-i", "group G\n    public var k: i32 = 4\nfunc f() -> ref/i32 during static => G.k@ref\n", "Unsupported@3:38")]
+    [InlineData("written-i", "group G\n    public var k: i32 = 4\nfunc f() -> ref/i32 during static => G.k@ref\n", "UnsatisfiedOriginRelation@3:38")]
     [InlineData("implicit-v", StaticKeep + "group G\n    public let k: i32 = 4\nfunc f() -> i32 => H.st(G.k)\n", "")]
-    [InlineData("implicit-i", StaticKeep + "group G\n    public var k: i32 = 4\nfunc f() -> i32 => H.st(G.k)\n", "Unsupported@5:25")]
+    [InlineData("implicit-i", StaticKeep + "group G\n    public var k: i32 = 4\nfunc f() -> i32 => H.st(G.k)\n", "UnsatisfiedOriginRelation@5:25")]
     [InlineData("closure-storage-v", "group G\n    public let n: i32 = 4\n        get() -> i32\n            let g = func () -> ref/i32 during static => storage@ref\n            return g()@follow\n", "")]
-    [InlineData("closure-storage-i", "group G\n    public var n: i32 = 4\n        get() -> i32\n            let g = func () -> ref/i32 during static => storage@ref\n            return g()@follow\n        set(value: i32) -> () => storage = value\n", "Unsupported@4:57")]
+    [InlineData("closure-storage-i", "group G\n    public var n: i32 = 4\n        get() -> i32\n            let g = func () -> ref/i32 during static => storage@ref\n            return g()@follow\n        set(value: i32) -> () => storage = value\n", "UnsatisfiedOriginRelation@4:57")]
+    [InlineData("closure-inferred-i", "group G\n    public var n: i32 = 4\n        get() -> i32\n            let c = func [] () => storage@ref\n            let p = c()\n            storage = 5\n            return p@follow\n", "UnsatisfiedOriginRelation@4:35")]
+    [InlineData("closure-inferred-v", "group G\n    public var n: i32 = 4\n        get() -> i32\n            let c = func [] () => storage@ref@follow\n            let p = c()\n            storage = 5\n            return p\n", "")]
+    [InlineData("closure-out-i", "group G\n    public var n: i32 = 4\n        get() -> i32\n            let z: i32 = 0\n            var r = z@ref\n            let w = r@uniq\n            var c = func [w] () => w@follow = storage@ref\n            c()\n            storage = 5\n            return r@follow\n", "UnsatisfiedOriginRelation@7:47")]
     [InlineData("part-v", "struct S\n    public var x: i32 = 4\n    public init() => ()\ngroup G\n    public let p: S = S.init()\nfunc f() -> ref/i32 during static => G.p.x@ref\n", "")]
-    [InlineData("part-i", "struct S\n    public var x: i32 = 4\n    public init() => ()\ngroup G\n    public var p: S = S.init()\nfunc f() -> ref/i32 during static => G.p.x@ref\n", "Unsupported@6:38")]
+    [InlineData("part-i", "struct S\n    public var x: i32 = 4\n    public init() => ()\ngroup G\n    public var p: S = S.init()\nfunc f() -> ref/i32 during static => G.p.x@ref\n", "UnsatisfiedOriginRelation@6:38")]
+    [InlineData("expected-v", "group G\n    public let k: i32 = 4\nfunc f() -> ref/i32 during static\n    let x: ref/i32 during static = G.k\n    return x\n", "")]
+    [InlineData("expected-i", "group G\n    public var k: i32 = 4\nfunc f() -> ref/i32 during static\n    let x: ref/i32 during static = G.k\n    return x\n", "UnsatisfiedOriginRelation@4:36")]
+    [InlineData("case-v", "group G\n    public let k: i32 = 4\nfunc f() -> Option<ref/i32 during static> => .Some(G.k)\n", "")]
+    [InlineData("case-i", "group G\n    public var k: i32 = 4\nfunc f() -> Option<ref/i32 during static> => .Some(G.k)\n", "UnsatisfiedOriginRelation@3:52")]
+    [InlineData("adaptation-v", "group G\n    public let k: i32 = 4\nfunc f<s/T>(a: s/T) -> ref/i32 during static\n    s is ref\n    return G.k@s\n", "")]
+    [InlineData("adaptation-i", "group G\n    public var k: i32 = 4\nfunc f<s/T>(a: s/T) -> ref/i32 during static\n    s is ref\n    return G.k@s\n", "UnsatisfiedOriginRelation@5:12")]
+    [InlineData("generic-v", "group G\n    public let k: i32 = 4\nfunc id<T>(x: T) -> T => x@move\nfunc f() -> ref/i32 during static => id(G.k@ref)\n", "")]
+    [InlineData("generic-i", "group G\n    public var k: i32 = 4\nfunc id<T>(x: T) -> T => x@move\nfunc f() -> ref/i32 during static => id(G.k@ref)\n", "UnsatisfiedOriginRelation@4:38")]
+    [InlineData("parameter-v", "group G\n    public let k: i32 = 4\nfunc f(a: ref/i32, t: uniq/(ref/i32 during a)) => t@follow = G.k@ref\n", "")]
+    [InlineData("parameter-i", "group G\n    public var k: i32 = 4\nfunc f(a: ref/i32, t: uniq/(ref/i32 during a)) => t@follow = G.k@ref\n", "UnsatisfiedOriginRelation@3:62")]
+    [InlineData("default-v", "group G\n    public let k: i32 = 4\nfunc f(x: ref/i32 = G.k@ref) -> i32 => x@follow\n", "")]
+    [InlineData("default-i", "group G\n    public var k: i32 = 4\nfunc f(x: ref/i32 = G.k@ref) -> i32 => x@follow\n", "UnsatisfiedOriginRelation@3:21")]
+    [InlineData("stored-v", "group G\n    public let k: i32 = 4\ngroup P\n    public let r: ref/i32 during static = G.k@ref\n", "")]
+    [InlineData("stored-i", "group G\n    public var k: i32 = 4\ngroup P\n    public let r: ref/i32 during static = G.k@ref\n", "UnsatisfiedOriginRelation@4:43")]
+    [InlineData("owned-payload-v", "struct S\n    public var x: i32\n    public init(x: i32) => self.x = x\ngroup G\n    public let h: rc/S = S.init(4)@rc\nfunc f() -> ref/i32 during static => G.h.x@ref\n", "Unsupported@5:12")]
+    [InlineData("owned-payload-i", "struct S\n    public var x: i32\n    public init(x: i32) => self.x = x\ngroup G\n    public var h: rc/S = S.init(4)@rc\nfunc f() -> ref/i32 during static => G.h.x@ref\n", "Unsupported@5:12 UnsatisfiedOriginRelation@6:38")]
+    [InlineData("upcast-v", "open struct Shape\n    public init() => ()\nstruct Circle: Shape\n    public init() => ()\ngroup G\n    public let h: obj/Circle = Circle.init()@obj\nfunc f() -> objref/Shape during static => G.h@objref/Shape\n", "Unsupported@6:12")]
+    [InlineData("upcast-i", "open struct Shape\n    public init() => ()\nstruct Circle: Shape\n    public init() => ()\ngroup G\n    public var h: obj/Circle = Circle.init()@obj\nfunc f() -> objref/Shape during static => G.h@objref/Shape\n", "Unsupported@6:12 UnsatisfiedOriginRelation@7:43")]
     [InlineData("getter-part-i", "struct S\n    public var x: i32 = 4\n    public init() => ()\ngroup G\n    public computed p: S\n        get() -> S => S.init()\nfunc f() -> ref/i32 during static => G.p.x@ref\n", "UnsatisfiedOriginRelation@7:38")]
     public void AStaticAnchorsTheBorrowsOfItsStorage(string form, string source, string records)
         => AssertPositions(form, source, records);

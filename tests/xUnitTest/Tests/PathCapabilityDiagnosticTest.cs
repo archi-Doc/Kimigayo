@@ -252,108 +252,66 @@ public class PathCapabilityDiagnosticTest
             (x.Code == DiagnosticCode.Unsupported_Kd && (limit is null || c.SyntaxOf(x.Subject).ToString() != limit)));
     }
 
-    // SPEC 15.6, 15.6.2, 15.6.4, 11.2: a static Field and its parts are lent as their accessors allow, but no analysis models the Loans of a
-    // mutable one (PLAN P42), so every Borrow SPEC lends of a Place rooted at a `var` static, through inline parts, elements and an owning handle's
-    // payload, is one located Unsupported_Kd at the Borrow (DECISIONS R4-M89 PD12 (i), BU-18, BU-25): a written one (shorthand, typed,
-    // @raw, object, case adaptation), qualified or in the Field's group, and an implicit one, at its operand: a receiver (a method's, a user
-    // index's, an accessor's, a base method's, a value call's callee), an argument, an expected Type's or a Case payload's adaptation and
-    // a value call's input (R4-M90 PQ-1); a `let` static's is lent (AnImmutableStaticIsLent). A
-    // Borrow SPEC denies (a let, a private or custom setter, a let ancestor, a shared handle's payload exclusively, an argument's implicit
-    // exclusive borrow) keeps its Language error. Parentheses and inline parts keep the Place, which is never a Temporary Value (SPEC 3.4,
-    // 3.6), and a getter result is lent only shared (SPEC 11.5). Each row asserts the records its own text locates, after the prelude,
-    // whose StaticStorage records one test asserts (OI-1 (a′), DECISIONS R5-M156).
+    // SPEC 15.6, 15.6.2, 11.2, 11.8: a static Field and its parts, through inline parts, elements and an owning handle's payload, are lent as
+    // their accessors allow, a mutable one with a finite Origin and an immutable one with Origin `static`: by a written Borrow (shorthand,
+    // typed, @raw, object, case adaptation), qualified or in the Field's group, and by an implicit one: a receiver's (a method's, a user
+    // index's, an accessor's, a base method's, an immutable static's value call's callee), an argument's, an expected Type's, a Case payload's and a value
+    // call's input. Each row has no record of its own; the prelude's StaticStorage records one test asserts (OI-1 (a′), DECISIONS R5-M156).
     [Theory]
-    // R7-E4 E4a-2 (the design review's C1, Q13 M4): a written Borrow's denial (InvalidAssignment_Kd, SharedPathAccess_Kd) is located at its
-    // Place, ReportWrite's target, no longer at the conversion; the located Unsupported_Kd stays at the conversion.
-    [InlineData("        ()\nfunc f()\n    let r = State.dict[1]@ref", "State.dict", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = (State.dict)[1]@ref", "(State.dict)", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.dict[1]", "State.dict", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => State.dict[1] = 3", "State.dict", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = dict[1]", "dict", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => State.point.grow()", "State.point", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let v = State.point.view()", "State.point", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        point.grow()", "point", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        let v = point.view()", "point", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => State.values.append(3)", "State.values", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => State.handle.grow()", "State.handle", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.leaf.peek()", "State.leaf", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.fn()", "State.fn", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = fn()", "fn", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => (State.fn)()", "(State.fn)", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = (fn)()", "(fn)", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.rec.fn()", "State.rec.fn", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = rec.fn()", "rec.fn", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.h.fn()", "State.h.fn", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = h.fn()", "h.fn", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.fns[0]()", "State.fns[0]", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = fns[0]()", "fns[0]", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.rcf(1)", "State.rcf", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = oc(1)", "oc", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = oc@follow(1)", "oc", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.point.cx", "State.point", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => State.point.cx = 3", "State.point", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => State.point.cx += 3", "State.point", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => lookp(State.point)", "State.point", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        _ = glook(counter)", "counter", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r: ref/Point = State.point", "State.point", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let o: Option<ref/Point> = .Some(State.point)", "State.point", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => take(State.counter)", "State.counter", DiagnosticCode.ExclusiveBorrowRequired_Kd)]
-    [InlineData("        let r = counter@uniq\n        r@follow += 1", "counter@uniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        let r = point.x@ref", "point.x@ref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        let r = values[0]@uniq", "values[0]@uniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        let r = counter@raw", "counter@raw", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        let r = handle@objref", "handle@objref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\n    public func g<s/T>()\n        s is owner or ref\n        _ = counter@s", "counter@s", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.handle.x@uniq", "State.handle.x@uniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.handle.x@ref", "State.handle.x@ref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.handle@follow.x@ref", "State.handle@follow.x@ref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = (State.handle).x@uniq", "(State.handle).x@uniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.shared.x@ref", "State.shared.x@ref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        let r = handle.x@uniq", "handle.x@uniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.shared.x@uniq", "State.shared.x", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.ring.size@uniq", "State.ring.size", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f() => take((State.limit)@uniq)", "(State.limit)", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f() => take((State.counter)@uniq)", "(State.counter)@uniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.pair.0@ref", "State.pair.0@ref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = (State.pair).1@ref", "(State.pair).1@ref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.fa[1]@ref", "State.fa[1]@ref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.values[0]@ref", "State.values[0]@ref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = (State.limit)@uniq/i32", "(State.limit)", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = (State.counter)@raw", "(State.counter)@raw", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = (State.handle)@objref", "(State.handle)@objref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => take((State.calc)@uniq)", "(State.calc)", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.counter@uniq\n    r@follow = 3", "State.counter@uniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32\n    let r = State.counter@ref\n    return r@follow", "State.counter@ref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        let r = State.counter@uniq\n        r@follow += 1", "State.counter@uniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => take(State.counter@uniq)", "State.counter@uniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => take(State.point.x@uniq)", "State.point.x@uniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => take(State.pair.0@uniq)", "State.pair.0@uniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.handle@objuniq", "State.handle@objuniq", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.guarded@ref", "State.guarded@ref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() => take(State.counter@uniq/i32)", "State.counter@uniq/i32", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.counter@raw", "State.counter@raw", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.handle@objref", "State.handle@objref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.circle@objref/Shape", "State.circle@objref/Shape", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.circle@objuniq/Shape", "State.circle@objuniq/Shape", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f<s/T>()\n    s is owner or ref\n    _ = State.counter@s", "State.counter@s", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f<s/T>()\n    s is owner or uniq\n    _ = State.counter@s", "State.counter@s", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f<s/T>()\n    s is ref or uniq\n    _ = State.counter@s", "State.counter@s", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f<s/T>()\n    s is ref or uniq\n    _ = State.limit@s", "State.limit", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.limit@uniq", "State.limit", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.guarded@uniq", "State.guarded", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.custom@uniq", "State.custom", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.fixed.x@uniq", "State.fixed.x", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f<s/T>()\n    s is owner or uniq\n    _ = State.limit@s", "State.limit", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("        ()\nfunc f()\n    let r = State.ring@objuniq/Shape", "State.ring", DiagnosticCode.InvalidAssignment_Kd)]
-    public void AStaticBorrowIsUnsupported(string body, string at, DiagnosticCode code)
-    {
-        var source = Statics + body + "\npublic func main() => ()\n";
-        Assert.Equal([(code.ToString(), source.IndexOf(at, Statics.Length, StringComparison.Ordinal), at.Length)], RowRecords(source));
-    }
-
-    // SPEC 11.8, 15.6.5 (PLAN G197): an immutable static lends its Place, written, by a case, implicitly or as a callee, with Origin `static`: no
-    // record of its own (each was the located Unsupported_Kd above, whose mutable twins stay).
-    [Theory]
+    [InlineData("        ()\nfunc f()\n    let r = State.dict[1]@ref")]
+    [InlineData("        ()\nfunc f()\n    let r = (State.dict)[1]@ref")]
+    [InlineData("        ()\nfunc f() -> i32 => State.dict[1]")]
+    [InlineData("        ()\nfunc f() => State.dict[1] = 3")]
+    [InlineData("        _ = dict[1]")]
+    [InlineData("        ()\nfunc f() => State.point.grow()")]
+    [InlineData("        ()\nfunc f()\n    let v = State.point.view()")]
+    [InlineData("        point.grow()")]
+    [InlineData("        let v = point.view()")]
+    [InlineData("        ()\nfunc f() => State.values.append(3)")]
+    [InlineData("        ()\nfunc f() => State.handle.grow()")]
+    [InlineData("        ()\nfunc f() -> i32 => State.leaf.peek()")]
+    [InlineData("        ()\nfunc f() -> i32 => State.point.cx")]
+    [InlineData("        ()\nfunc f() => State.point.cx = 3")]
+    [InlineData("        ()\nfunc f() => State.point.cx += 3")]
+    [InlineData("        ()\nfunc f() -> i32 => lookp(State.point)")]
+    [InlineData("        _ = glook(counter)")]
+    [InlineData("        ()\nfunc f()\n    let r: ref/Point = State.point")]
+    [InlineData("        ()\nfunc f()\n    let o: Option<ref/Point> = .Some(State.point)")]
+    [InlineData("        let r = counter@uniq\n        r@follow += 1")]
+    [InlineData("        let r = point.x@ref")]
+    [InlineData("        let r = values[0]@uniq")]
+    [InlineData("        let r = counter@raw")]
+    [InlineData("        let r = handle@objref")]
+    [InlineData("        ()\n    public func g<s/T>()\n        s is owner or ref\n        _ = counter@s")]
+    [InlineData("        ()\nfunc f()\n    let r = State.handle.x@uniq")]
+    [InlineData("        ()\nfunc f()\n    let r = State.handle.x@ref")]
+    [InlineData("        ()\nfunc f()\n    let r = State.handle@follow.x@ref")]
+    [InlineData("        ()\nfunc f()\n    let r = (State.handle).x@uniq")]
+    [InlineData("        ()\nfunc f()\n    let r = State.shared.x@ref")]
+    [InlineData("        let r = handle.x@uniq")]
+    [InlineData("        ()\nfunc f() => take((State.counter)@uniq)")]
+    [InlineData("        ()\nfunc f()\n    let r = State.pair.0@ref")]
+    [InlineData("        ()\nfunc f()\n    let r = (State.pair).1@ref")]
+    [InlineData("        ()\nfunc f()\n    let r = State.fa[1]@ref")]
+    [InlineData("        ()\nfunc f()\n    let r = State.values[0]@ref")]
+    [InlineData("        ()\nfunc f()\n    let r = (State.counter)@raw")]
+    [InlineData("        ()\nfunc f()\n    let r = (State.handle)@objref")]
+    [InlineData("        ()\nfunc f()\n    let r = State.counter@uniq\n    r@follow = 3")]
+    [InlineData("        ()\nfunc f() -> i32\n    let r = State.counter@ref\n    return r@follow")]
+    [InlineData("        let r = State.counter@uniq\n        r@follow += 1")]
+    [InlineData("        ()\nfunc f() => take(State.counter@uniq)")]
+    [InlineData("        ()\nfunc f() => take(State.point.x@uniq)")]
+    [InlineData("        ()\nfunc f() => take(State.pair.0@uniq)")]
+    [InlineData("        ()\nfunc f()\n    let r = State.handle@objuniq")]
+    [InlineData("        ()\nfunc f()\n    let r = State.guarded@ref")]
+    [InlineData("        ()\nfunc f() => take(State.counter@uniq/i32)")]
+    [InlineData("        ()\nfunc f()\n    let r = State.counter@raw")]
+    [InlineData("        ()\nfunc f()\n    let r = State.handle@objref")]
+    [InlineData("        ()\nfunc f()\n    let r = State.circle@objref/Shape")]
+    [InlineData("        ()\nfunc f()\n    let r = State.circle@objuniq/Shape")]
+    [InlineData("        ()\nfunc f<s/T>()\n    s is owner or ref\n    _ = State.counter@s")]
+    [InlineData("        ()\nfunc f<s/T>()\n    s is owner or uniq\n    _ = State.counter@s")]
+    [InlineData("        ()\nfunc f<s/T>()\n    s is ref or uniq\n    _ = State.counter@s")]
     [InlineData("        ()\nfunc f() -> i32 => State.fixedFn()")]
     [InlineData("        _ = fixedFn()")]
     [InlineData("        ()\nfunc f() -> i32 => look(State.limit)")]
@@ -364,29 +322,68 @@ public class PathCapabilityDiagnosticTest
     [InlineData("        ()\nfunc f() -> i32\n    let r = State.limit@ref\n    return r@follow")]
     [InlineData("        ()\nfunc f()\n    let r = State.fixed.x@ref")]
     [InlineData("        ()\nfunc f<s/T>()\n    s is ref\n    _ = State.limit@s")]
-    public void AnImmutableStaticIsLent(string body)
+    public void AStaticFieldIsLent(string body)
         => Assert.Empty(RowRecords(Statics + body + "\npublic func main() => ()\n"));
 
-    // SPEC 23.1.2: a static callee's Unsupported_Kd (an owned callee's or a handle's) fails the callee alone, as every implicit static
-    // Borrow fails its operand alone, so the value call stays bound and its independent records (an argument's, its applicability's, its
-    // result's) are reported beside it (DECISIONS BU-25; fail-before: the callee's record alone).
+    // A Borrow SPEC denies (a let, a private or custom setter, a let ancestor, a shared handle's payload exclusively, an argument's implicit
+    // exclusive borrow) has its Language error, located at the Place, ReportWrite's target (R7-E4 E4a-2). Parentheses and inline parts keep
+    // the Place, which is never a Temporary Value (SPEC 3.4, 3.6), and a getter result is lent only shared (SPEC 11.5).
     [Theory]
-    [InlineData("        _ = f1(missing)", "f1", "missing", DiagnosticCode.UnresolvedBinding_Kd)]
-    [InlineData("        _ = f1(1) + \"t\"", "f1", "f1(1) + \"t\"", DiagnosticCode.NonNumericOperand_Kd)] // PLAN G1356, Q13: was TypeMismatch_Kd at "t"
-    [InlineData("        let w: string = f1(2)", "f1", "f1(2)", DiagnosticCode.TypeMismatch_Kd)]
-    [InlineData("        _ = f1(\"s\")", "f1", "f1(\"s\")", DiagnosticCode.NoApplicableOverload_Kd)]
-    [InlineData("        _ = f1(1, 2)", "f1", "f1(1, 2)", DiagnosticCode.NoApplicableOverload_Kd)]
-    [InlineData("        _ = f1(counter@ref@follow)", "f1", "counter@ref", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.f1(missing)", "State.f1", "missing", DiagnosticCode.UnresolvedBinding_Kd)]
-    [InlineData("        _ = oc(missing)", "oc", "missing", DiagnosticCode.UnresolvedBinding_Kd)]
-    [InlineData("        _ = oc@follow(1, 2)", "oc", "oc@follow(1, 2)", DiagnosticCode.NoApplicableOverload_Kd)]
-    [InlineData("        ()\nfunc f() -> i32 => State.rcf(missing)", "State.rcf", "missing", DiagnosticCode.UnresolvedBinding_Kd)]
-    public void AStaticCalleeKeepsTheCallsRecords(string body, string callee, string at, DiagnosticCode code)
+    [InlineData("        ()\nfunc f() => take(State.counter)", "State.counter", DiagnosticCode.ExclusiveBorrowRequired_Kd)]
+    [InlineData("        ()\nfunc f()\n    let r = State.shared.x@uniq", "State.shared.x", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("        ()\nfunc f()\n    let r = State.ring.size@uniq", "State.ring.size", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("        ()\nfunc f() => take((State.limit)@uniq)", "(State.limit)", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("        ()\nfunc f()\n    let r = (State.limit)@uniq/i32", "(State.limit)", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("        ()\nfunc f() => take((State.calc)@uniq)", "(State.calc)", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("        ()\nfunc f<s/T>()\n    s is ref or uniq\n    _ = State.limit@s", "State.limit", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("        ()\nfunc f()\n    let r = State.limit@uniq", "State.limit", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("        ()\nfunc f()\n    let r = State.guarded@uniq", "State.guarded", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("        ()\nfunc f()\n    let r = State.custom@uniq", "State.custom", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("        ()\nfunc f()\n    let r = State.fixed.x@uniq", "State.fixed.x", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("        ()\nfunc f<s/T>()\n    s is owner or uniq\n    _ = State.limit@s", "State.limit", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("        ()\nfunc f()\n    let r = State.ring@objuniq/Shape", "State.ring", DiagnosticCode.InvalidAssignment_Kd)]
+    public void AStaticBorrowIsDeniedAsItsAccessorsDenyIt(string body, string at, DiagnosticCode code)
+        => AssertStaticRecords(body, (at, code));
+
+    // SPEC 16.4, 15.6.4, 7.7.3: a call of a function value held in a mutable static, bare, parenthesized, in a part, an element or a handle's
+    // payload, or an owning handle's, lends that Place to the callee through the whole call, whose unknown environment effects conflict with
+    // every live Loan anchored in mutable static storage: with its own callee's.
+    [Theory]
+    [InlineData("        ()\nfunc f() -> i32 => (State.fn)()", "(State.fn)()")]
+    [InlineData("        ()\nfunc f() -> i32 => State.fn()", "State.fn()")]
+    [InlineData("        ()\nfunc f() -> i32 => State.fns[0]()", "State.fns[0]()")]
+    [InlineData("        ()\nfunc f() -> i32 => State.h.fn()", "State.h.fn()")]
+    [InlineData("        ()\nfunc f() -> i32 => State.rcf(1)", "State.rcf(1)")]
+    [InlineData("        ()\nfunc f() -> i32 => State.rec.fn()", "State.rec.fn()")]
+    [InlineData("        _ = (fn)()", "(fn)()")]
+    [InlineData("        _ = f1(counter@ref@follow)", "f1(counter@ref@follow)")]
+    [InlineData("        _ = fn()", "fn()")]
+    [InlineData("        _ = fns[0]()", "fns[0]()")]
+    [InlineData("        _ = h.fn()", "h.fn()")]
+    [InlineData("        _ = oc(1)", "oc(1)")]
+    [InlineData("        _ = oc@follow(1)", "oc@follow(1)")]
+    [InlineData("        _ = rec.fn()", "rec.fn()")]
+    public void AFunctionValuesCallInAMutableStaticMeetsItsCalleesLoan(string body, string call)
+        => AssertStaticRecords(body, (call, DiagnosticCode.ComparisonLoanConflict_Kd));
+
+    // SPEC 23.1.2: a call of a static callee (an owned callee's or a handle's) that is not formed has its own records (an argument's, its
+    // applicability's) alone; a formed one's result has its own beside the callee's Loan.
+    [Theory]
+    [InlineData("        _ = f1(missing)", "missing", DiagnosticCode.UnresolvedBinding_Kd)]
+    [InlineData("        _ = f1(\"s\")", "f1(\"s\")", DiagnosticCode.NoApplicableOverload_Kd)]
+    [InlineData("        _ = f1(1, 2)", "f1(1, 2)", DiagnosticCode.NoApplicableOverload_Kd)]
+    [InlineData("        ()\nfunc f() -> i32 => State.f1(missing)", "missing", DiagnosticCode.UnresolvedBinding_Kd)]
+    [InlineData("        _ = oc(missing)", "missing", DiagnosticCode.UnresolvedBinding_Kd)]
+    [InlineData("        _ = oc@follow(1, 2)", "oc@follow(1, 2)", DiagnosticCode.NoApplicableOverload_Kd)]
+    [InlineData("        ()\nfunc f() -> i32 => State.rcf(missing)", "missing", DiagnosticCode.UnresolvedBinding_Kd)]
+    public void AStaticCalleesCallHasItsOwnRecords(string body, string at, DiagnosticCode code)
+        => AssertStaticRecords(body, (at, code));
+
+    [Fact]
+    public void AStaticCalleesResultFailsBesideItsLoan()
     {
-        var source = Statics + body + "\npublic func main() => ()\n";
-        var unsupported = (DiagnosticCode.Unsupported_Kd.ToString(), source.IndexOf(callee, Statics.Length, StringComparison.Ordinal), callee.Length);
-        var record = (code.ToString(), source.IndexOf(at, Statics.Length, StringComparison.Ordinal), at.Length);
-        Assert.Equal(new[] { unsupported, record }.Order(), RowRecords(source).Order());
+        AssertStaticRecords("        _ = f1(1) + \"t\"", ("f1(1)", DiagnosticCode.ComparisonLoanConflict_Kd), ("f1(1) + \"t\"", DiagnosticCode.NonNumericOperand_Kd)); // PLAN G1356, Q13: was TypeMismatch_Kd at "t"
+        AssertStaticRecords("        let w: string = f1(2)", ("f1(2)", DiagnosticCode.ComparisonLoanConflict_Kd), ("f1(2)", DiagnosticCode.TypeMismatch_Kd));
     }
 
     // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 14 statics whose storage P42 has not brought (one whose
@@ -710,6 +707,13 @@ public class PathCapabilityDiagnosticTest
             "func g<s/T>(b: ref/i32, v: s/(ref/i32 during b), o: s/Option<ref/i32 during b>, p: Option<ref/i32 during b>, n: Option<s/i32 during b>, " +
             "x: s/Option<s/i32 during b>, m: s/T)\n" + premise + statement;
         Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
+    }
+
+    // The records of Statics with a member or declarations appended, each at its text's first occurrence after Statics.
+    private static void AssertStaticRecords(string body, params (string At, DiagnosticCode Code)[] records)
+    {
+        var source = Statics + body + "\npublic func main() => ()\n";
+        Assert.Equal(records.Select(x => (x.Code.ToString(), source.IndexOf(x.At, Statics.Length, StringComparison.Ordinal), x.At.Length)), RowRecords(source).Order());
     }
 
     // The checked records a row's own text locates, after the Statics prelude, whose StaticStorage records
