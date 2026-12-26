@@ -31,7 +31,7 @@ internal sealed partial class MirBorrows
     private readonly List<(int Member, int Choice, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body, then ~n for its entry n, whose nodes above do.
     private readonly List<(int From, int To)> groupPairs = []; // Which of them bring a Loan to which entry.
     private readonly List<(BoundOrigin From, BoundOrigin To)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
-    private readonly List<bool> atStatic = []; // Of a call that hands its contract callables no one sees, by node: whether it is at `static` here.
+    private readonly List<bool> atStatic = []; // Of a call that hands its contract callables no one sees, by node: whether it is at `static` here, or a hidden part that is Owned.
     private bool formedRead;
 
     // What the original's contract is worth to the implementation bound: past the depth limit it decides nothing (DECISIONS R7-M306).
@@ -323,8 +323,8 @@ internal sealed partial class MirBorrows
         foreach (var node in nodes)
         {
             this.namingAt = types.NamedOrigins(node.OwnedType).IsEmpty ? this.namingAt : site;
-            var given = node.Operands.Count == 0 ? types.OriginBehind(node, behind) : null; // None for a hidden part, which may hold any Loan.
-            this.atStatic.Add(given is not null && !types.IsCalleeOrigin(given, null, this.body.Key.Body) && this.origins.AtStatic(given, site));
+            var given = node.Operands.Count == 0 ? types.OriginBehind(node, behind) : null; // None for a hidden part, which may hold any Loan but where it is Owned.
+            this.atStatic.Add(given is null ? !this.Stays(node) : !types.IsCalleeOrigin(given, null, this.body.Key.Body) && this.origins.AtStatic(given, site));
         }
 
         var (words, size) = (row.Premises.Words, row.Premises.GroupWords);

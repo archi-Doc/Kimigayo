@@ -149,7 +149,7 @@ internal sealed partial class TyCtxt
                 continue; // An inherited requirement is its ancestor's row's, whose reference is at `self` (DECISIONS R7-M30).
             }
 
-            var subst = this.Synthesized(requirement.Symbol, self, contract.Type);
+            var subst = this.AsDeclared(requirement.Symbol, self, contract.Type);
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, scope, signatures) && this.AccessorSignature(property.Setter, subst, scope, signatures)
                 : this.FunctionSignature(requirement.Symbol, subst, scope, signatures);
@@ -949,7 +949,7 @@ internal sealed partial class TyCtxt
         var handed = this.retentionBounds;
         for (var i = 0; i < handed.Count; i++)
         {
-            if (this.HandedInstance(handed[i], instance, view) is not { } entry)
+            if (handed[i].Member is { Types.IsEmpty: false } || this.HandedInstance(handed[i], instance, view) is not { } entry)
             {
                 return false;
             }
@@ -967,8 +967,8 @@ internal sealed partial class TyCtxt
         var value = entry.Instance is null ? null : this.Instance(entry.Instance, instance, view);
         var self = Key(entry.Member?.Self);
         var declaring = Key(entry.Member?.Declaring);
-        var formed = Key(entry.Formed);
-        if (signature is null || (formed is null && entry.Formed is not null) || (value is null && entry.Instance is not null) || (self is null && entry.Member?.Self is not null) ||
+        var (formed, types) = (Key(entry.Formed), Array.ConvertAll(entry.Member?.Types.ToArray() ?? [], Key));
+        if (types.AsSpan().Contains(null) || signature is null || (formed is null && entry.Formed is not null) || (value is null && entry.Instance is not null) || (self is null && entry.Member?.Self is not null) ||
             (declaring is null && entry.Member?.Declaring is not null))
         {
             return null;
@@ -979,7 +979,7 @@ internal sealed partial class TyCtxt
             Signature = signature,
             Instance = value,
             Formed = formed,
-            Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, [], [], [], []) : null,
+            Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, types, member.Lengths, [], []) : null,
         };
 
         BoundType? Key(BoundType? type) => instance is null || type is null ? type : this.Apply(type, instance).Type;
@@ -1116,7 +1116,7 @@ internal sealed partial class TyCtxt
         BoundType[]? formed = [];
         if (Binding.HasTypeIdentity(scope))
         {
-            formed = binding.PartsGivenForm(this.AsDeclared(requirement.Target, requirement.Self!, requirement.Declaring), type, new(scope, []), x => Binding.HasPart(x, requirement.Self!));
+            formed = binding.PartsGivenForm(requirement, type, new(scope, []), x => Binding.HasPart(x, requirement.Self!));
             if (formed is null)
             {
                 return false; // A Constraint without an image may relate anything.

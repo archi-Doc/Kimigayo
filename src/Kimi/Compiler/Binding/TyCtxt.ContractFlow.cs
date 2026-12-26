@@ -481,7 +481,7 @@ internal sealed partial class TyCtxt
                     }
 
                     var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: its own Type parameters are of its group.
-                    own?.ForEach(this.AddBound);
+                    own?.FindAll(x => !ReferenceEquals(x.Member, types)).ForEach(this.AddBound); // It is handed itself below.
                     var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, unformed, view);
                 }
@@ -588,9 +588,10 @@ internal sealed partial class TyCtxt
     {
         var instance = this.Intern(type.Symbol!, null, null, (BoundType[])type.Components, type.LengthArguments, type.OriginArguments.ToArray(), []);
         var stated = this.StatedIn(type.Symbol!.Declaration, scope, instance, view);
-        if (stated is null)
+        if (stated?.Exists(static x => x.Member is { Types.IsEmpty: false }) != false)
         {
             this.retentionSubjects.Add((type, view.Cases));
+            return null;
         }
 
         return stated;
