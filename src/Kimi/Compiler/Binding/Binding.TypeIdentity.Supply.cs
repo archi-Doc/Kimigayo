@@ -9,7 +9,7 @@ public sealed partial class Binding
 
     internal sealed partial class IdentityClasses
     {
-        internal IEnumerable<BoundType> Nodes => this.types;
+        internal List<BoundType> Nodes => this.types;
 
         // The Origins for `parameters` at which `type` is `pattern`, each part up to its class, added to those of `at`; none for one that `pattern`
         // does not name. In a node `static` stands for every Origin (StatedClasses), so any other one takes its place. A fixed Origin is not
@@ -119,7 +119,7 @@ public sealed partial class Binding
             Begin(classes.Nodes);
             for (var i = 0; i < walk.Count; i++)
             {
-                foreach (var pattern in named[walk[i].Symbol])
+                foreach (var pattern in named[walk[i].Symbol].ToArray())
                 {
                     if (classes.Matches(pattern.Named, walk[i], pattern.Parameters, new BoundOrigin?[pattern.Parameters.Length]).FirstOrDefault() is { } at)
                     {
@@ -148,7 +148,7 @@ public sealed partial class Binding
             return [.. parameters];
         }
 
-        void Begin(IEnumerable<BoundType> types)
+        void Begin(List<BoundType> types)
         {
             walk.Clear();
             met.Clear();
