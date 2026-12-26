@@ -1870,11 +1870,11 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 (the owner's O-1214 (A), O-1258 (A); PLAN G3471, G3501; Q-1672): what the rows that hold on `path` of `member` at its Type, its scope's and the path's, relate at the
     // places of `asked`: what stands at the longer end or above it with what stands at the shorter one or below it. Both are read at `type` with its places apart (PlacesApart), and what
-    // `type` has at a place is put in last: no two places that only `type` makes one are related. Names count as declared: two arguments at two names of the conformance are related as the
-    // scope relates these, also where it makes them one; two at one name by the signatures of the requirements alone. So where the scope makes several names one place (MadeOne), what stands
-    // at two of them is related directly, and no argument with the subject, which would carry a Loan from the one to the other; a third argument with another name does.
-    // `static` at a shorter end is each other Origin of the Type and the reference: the first Origin over it outlives each, and each other one over it outlives the first. An abstract Type's
-    // atom is what the caller's premises make of the Type (FormEndImage), as it is in the reference (StatedReference).
+    // `type` has at a place is put in last: no two places that only `type` makes one are related. Two arguments at one stated Origin are related by the signatures of the requirements alone;
+    // at two different ones as the scope relates these two, also where it makes them one place (MadeOne) and inside one Type parameter. The subject carries nothing from one argument to
+    // another at one place: what stands at two names there is related directly, and no argument with the subject; a third argument with another name does carry it.
+    // `static` at a shorter end is each other Origin of the Type and the reference: the first Origin over it outlives each, and each other one over it outlives the first; it is an end itself
+    // only for an argument that the conformance has at `static`. An abstract Type's atom is what the caller's premises make of the Type (FormEndImage), as in the reference (StatedReference).
     private List<OriginRelation> PlacedRows(BoundConformance member, BoundConformancePath path, BoundType type, BoundType asked, in EvidenceUse at)
     {
         var (view, apart) = (this.retentionViews.Instantiated, new PlacesApart(this, type.Symbol!.Declaration));
@@ -1900,11 +1900,11 @@ public sealed partial class Binding
         rows.RemoveAll(static x => x.Longer.Kind == OriginKind.Static);
         if (rows.Find(static x => x.Shorter.Kind == OriginKind.Static) is { Longer: { } first } top)
         {
-            rows = rows.ConvertAll(x => x.Shorter.Kind == OriginKind.Static ? x with { Shorter = first } : x);
+            rows.AddRange(rows.FindAll(static x => x.Shorter.Kind == OriginKind.Static).ConvertAll(x => x with { Shorter = first }));
             rows.AddRange(stated.Select(static x => x.Stated).Concat(apart.Places.Select(static x => x.Atom)).Distinct().Select(x => top with { Shorter = x }));
         }
 
-        rows.RemoveAll(static x => x.Shorter.Kind == OriginKind.Static || ReferenceEquals(x.Longer, x.Shorter));
+        rows.RemoveAll(static x => ReferenceEquals(x.Longer, x.Shorter));
         var one = this.MadeOne(rows);
         var places = stated.ConvertAll(x => (x.Asked, x.Stated, x.Argument, One: One(x.Stated)));
         var heads = places.DistinctBy(static x => (x.One, x.Argument)).ToList(); // Each other name that the argument has at the place reaches it, and is reached, through this one.
@@ -1912,7 +1912,7 @@ public sealed partial class Binding
         foreach (var row in rows)
         {
             var (longer, shorter) = (One(row.Longer), One(row.Shorter));
-            var (above, below) = (this.MeetImage(row.Longer, ref apart, out _), this.MeetImage(row.Shorter, ref apart, out _));
+            var (above, below) = (this.MeetImage(row.Longer, ref apart, out _), row.Shorter.Kind == OriginKind.Static ? null : this.MeetImage(row.Shorter, ref apart, out _));
             Pass(above, below);
             if (!ReferenceEquals(longer, shorter))
             {
@@ -1934,7 +1934,7 @@ public sealed partial class Binding
                 }
             }
 
-            void Pass(BoundOrigin from, BoundOrigin to) => _ = ReferenceEquals(from, to) || placed.Add(row with { Longer = from, Shorter = to });
+            void Pass(BoundOrigin from, BoundOrigin? to) => _ = to is null || ReferenceEquals(from, to) || placed.Add(row with { Longer = from, Shorter = to });
         }
 
         return [.. placed];

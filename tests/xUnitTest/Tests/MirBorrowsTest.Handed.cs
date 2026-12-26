@@ -557,6 +557,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("struct S {o, q}\n    origin o == q\n    Self is P<ref/i32 during o, ref/i32 during q>", "\n    origin o == q", "S{t}", "origin t.o == a\n    origin t.q == a", "P<X, Y>")]
     [InlineData("contract Source\n    associate Item\nstruct Walk {k}\n    Self is Source\n    associate Item is ref/i32 during k\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    I.Item is T\n    Self is P<T, I.Item>", "\n    I.Item is T", "S<Walk during a, ref/i32 during a>", "origin a outlives a", "P<X, Y>")]
     [InlineData("contract Source\n    associate Item\nstruct Walk {k}\n    Self is Source\n    associate Item is ref/i32 during k\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    Self is P<T, I.Item> when I.Item is T", " when I.Item is T", "S<Walk during a, ref/i32 during a>", "origin a outlives a", "P<X, Y>")]
+    [InlineData("struct S {o}\n    origin o outlives static\n    Self is P<ref/i32 during static, ref/i32 during o>", "\n    origin o outlives static", "S{t}", "origin a outlives static\n    origin t.o == a", "P<X, Y>")]
     [InlineData("contract Q<X, Z, Y>\nstruct S<T, U>\n    U is T\n    Self is Q<T, U, T>\n    Self is P<i32, i32>", "\n    U is T", "S<ref/i32 during a, ref/i32 during a>", "origin a outlives a", "Q<X, X, Y>")]
     public void TwoNamesThatTheScopeMakesOneAreRelated(string subject, string relation, string given, string origins, string asked)
     {
