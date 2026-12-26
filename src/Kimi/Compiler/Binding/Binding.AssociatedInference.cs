@@ -561,6 +561,54 @@ public sealed partial class Binding
                 this.ReadsBack(run.ValueReads, failing, run.Hold, failing, binding.ProblemReads ??= new());
                 binding.ProblemSource = binding.ProblemReads[0].Source;
             }
+
+            // The source can be another path's, whose own hole has the problem (Problem): the values are this one's in either case.
+            if (this.inferenceValues[(binding, this.inferenceEmptyHold)].State == HeldState.Missing)
+            {
+                var hole = this.inferenceBindingIndex[binding];
+                var query = this.visitedParts.Begin(this.storageVersion);
+                try
+                {
+                    for (var next = this.NextRead(run.ValueReads, hole, -1); next >= 0; next = this.NextRead(run.ValueReads, hole, next))
+                    {
+                        AddReads(binding, this.inferenceReads[next].Value, query);
+                    }
+                }
+                finally
+                {
+                    this.visitedParts.End(query);
+                }
+            }
+        }
+
+        // The value that `type` names, and those that its parts name: `Id<D.(C).X>.(R).Y` rests on Id's binding and on D's.
+        void AddReads(AssociatedBinding binding, BoundType type, uint query)
+        {
+            if (!this.FirstVisit(type, query))
+            {
+                return;
+            }
+
+            if (type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Symbol is not null)
+            {
+                var start = this.SourcesRead(type);
+                for (var s = start; s < this.bindingSources.Count; s++)
+                {
+                    // A value held in the frozen run is the definition's own, no evidence whatever it is (SPEC 8.5.5 Frozen premises).
+                    if (this.AssociatedBindingOf(this.bindingSources[s].Path.RootPath, this.bindingSources[s].Key) is { } value &&
+                        !(this.inferenceBindingIndex.TryGetValue(value, out var index) && this.HoldContains(run.Hold, index)))
+                    {
+                        binding.MissingReads.Add(value);
+                    }
+                }
+
+                this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                AddReads(binding, type.Components[i], query);
+            }
         }
     }
 
@@ -632,24 +680,8 @@ public sealed partial class Binding
     // open request's where it has one; null where no conformance gives one.
     private AssociatedBinding? BindingRead(BoundType projection)
     {
-        if (this.ConformancesOf(projection.Components[0].Symbol!) is not { } conformances)
-        {
-            return null;
-        }
-
         AssociatedBinding? named = null;
-        var start = this.bindingSources.Count;
-        foreach (var conformance in conformances)
-        {
-            foreach (var path in this.impls.PathsOf(conformance))
-            {
-                if (this.OwnIdentityOf(path, projection) is { } identity)
-                {
-                    this.BindingSources(path, identity);
-                }
-            }
-        }
-
+        var start = this.SourcesRead(projection);
         for (var s = start; s < this.bindingSources.Count; s++)
         {
             if (this.AssociatedBindingOf(this.bindingSources[s].Path.RootPath, this.bindingSources[s].Key) is { } binding && (named is null || this.inferenceBindingIndex.ContainsKey(binding)))
@@ -660,6 +692,25 @@ public sealed partial class Binding
 
         this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
         return named;
+    }
+
+    // Adds the binding of each path that a projection on a nominal Type names (BindingSources) and returns where they start: the caller
+    // removes them.
+    private int SourcesRead(BoundType projection)
+    {
+        var start = this.bindingSources.Count;
+        foreach (var conformance in this.ConformancesOf(projection.Components[0].Symbol!) ?? [])
+        {
+            foreach (var path in this.impls.PathsOf(conformance))
+            {
+                if (this.OwnIdentityOf(path, projection) is { } identity)
+                {
+                    this.BindingSources(path, identity);
+                }
+            }
+        }
+
+        return start;
     }
 
     private void InvalidateAssociatedEvidence()
@@ -901,6 +952,10 @@ public sealed partial class Binding
         // holding the component's one record (DecideAtLimit), or a reached limit's record an extraction position's actual part rests on
         // (ExtractAssociatedEvidence; O-639 (e) A4-2).
         Limit,
+
+        // The implementation's limit (PLAN G3554): the binding has evidence that the inference could not judge (AssociatedBinding.Undecided,
+        // SettleUndecided). ProblemDetail is the conformance use holding the record, as Limit's, for it and each binding that rests on it.
+        Undecided,
     }
 
     // SPEC 8.5.5 Identification: a requirement's candidates, the members of the conforming Self its name selects; the one lookup
