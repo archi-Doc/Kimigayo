@@ -43,11 +43,13 @@ public partial class TypeDagScalingTest
     // O-639 (e) AD (design §7, OE-27 item 5): an identity-premise chain (inf-id's head on every definition; valid by SPEC 8.5.5 (10c),
     // 8.2.3, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each, whose two evidence Types are
     // one only in the definition's head: the row asserts the states, linear in N, and no record (no head image is pending, OE-254 item 2).
+    // The states and the verdict are one in every order; the sizes that show the growth alone (8, 60, 361) stay in the written one for their time.
     [Theory]
     [InlineData("ring", 4, 364)]
     [InlineData("ring", 6, 4122)]
     [InlineData("ring", 8, 41080)]
     [InlineData("two-value chain", 30, 62)]
+    [InlineData("over", 12, 29)]
     [InlineData("over", 30, 65)]
     [InlineData("over", 40, 85)]
     [InlineData("diamond ladder", 30, 91)]
@@ -71,8 +73,13 @@ public partial class TypeDagScalingTest
     [InlineData("identity-premise chain", 60, 61)]
     public void AComponentEvaluatesTheModelsHeldStates(string shape, int size, int states)
     {
-        var c = MinimalEmissionTest.Analyze(Shape(shape, size));
-        Assert.Equal((shape, size, states, 0), (shape, size, c.Binding.InferenceStates, CompilationTestHelper.BindingErrors(c).Length));
+        var written = Shape(shape, size);
+        foreach (var program in size is 8 or > 40 ? [written] : Verification.AssociatedInferenceWorkloads.InThreeOrders(written))
+        {
+            var c = MinimalEmissionTest.Analyze(program);
+            Assert.Equal((shape, size, states, 0), (shape, size, c.Binding.InferenceStates, CompilationTestHelper.PublishedErrors(c).Length));
+            Assert.True(c.Generate(TextWriter.Null), $"{shape} {size}: {MinimalEmissionTest.Describe(c)}");
+        }
     }
 
     [Fact]
@@ -104,10 +111,10 @@ public partial class TypeDagScalingTest
     [InlineData("std9-z1", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R0")]
     [InlineData("std9-z2", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R0")]
     [InlineData("std9-ok", "AnalysisLimit_Kd@struct R0")]
-    [InlineData("conf9-ef", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R5")]
-    [InlineData("conf9-fe", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R5")]
-    [InlineData("nest9-ab", "AnalysisLimit_Kd@struct GA")]
-    [InlineData("nest9-ba", "AnalysisLimit_Kd@struct GA")]
+    [InlineData("conf9", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R5")]
+    [InlineData("conf9-reversed", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R5")]
+    [InlineData("nest9", "AnalysisLimit_Kd@struct GA")]
+    [InlineData("nest9-reversed", "AnalysisLimit_Kd@struct GA")]
     [InlineData("lim-dup", "AnalysisLimit_Kd@struct R0 {h, h} | DuplicateBinding_Kd@struct R0 {h, h}@struct")]
     [InlineData("lim-layout", "AnalysisLimit_Kd@struct R0 | InvalidInlineLayout_Kd@struct R0@struct")]
     [InlineData("lim-dup-r1", "AnalysisLimit_Kd@struct R0 | DuplicateBinding_Kd@struct R1 {h, h}@struct")]
@@ -127,9 +134,10 @@ public partial class TypeDagScalingTest
             "lim-box" or "lim-box-s" => $"open struct L0<X>\n    public var n: i32 = 0\nopen struct Box : L0<i32{(form == "lim-box" ? string.Empty : ">")}\n" +
                 ok.Replace("    func f(self: ref/Self) -> Self.Z\n", "    func f(self: ref/Self) -> Self.Z\n    func g(self: ref/Self, x: ref/Box) -> i32\n", StringComparison.Ordinal)
                     .Replace("    public func f(self: ref/Self) -> i32 => 0\n", "    public func f(self: ref/Self) -> i32 => 0\n    public func g(self: ref/Self, x: ref/Box) -> i32 => 0\n", StringComparison.Ordinal),
-            "conf9-ef" => Verification.AssociatedInferenceWorkloads.RingWithConflict(true),
-            "conf9-fe" => Verification.AssociatedInferenceWorkloads.RingWithConflict(false),
-            _ => Verification.AssociatedInferenceWorkloads.NestedRing(form == "nest9-ab"),
+            "conf9" => Verification.AssociatedInferenceWorkloads.RingWithConflict(),
+            "conf9-reversed" => Verification.AssociatedInferenceWorkloads.Reversed(Verification.AssociatedInferenceWorkloads.RingWithConflict()),
+            "nest9" => Verification.AssociatedInferenceWorkloads.NestedRing(),
+            _ => Verification.AssociatedInferenceWorkloads.Reversed(Verification.AssociatedInferenceWorkloads.NestedRing()),
         };
         var expected = records.Split(" | ").Select(x => x.Split('@')).Select(x => $"{x[0]}@{program.IndexOf(x.Length > 2 ? x[2] : "Self is RC", program.IndexOf(x[1] + "\n", StringComparison.Ordinal), StringComparison.Ordinal)}");
         var actual = CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(program))
