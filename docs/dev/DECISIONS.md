@@ -8003,6 +8003,12 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     7.7.3): cap-let-r; row 30 BU-177's records. R3's domain keeps row (1)'s record at the entry (o1u-cl-loc, rw-cl-loc, n-o1u,
     n-o1u-i, o1u-cl-st).
   - Amended by R7-M658: the reads of a frame that it names are the record's `Cause` facts now.
+  - Amended by Q-1664 (Post-Reduction C3d, 12-26): the interim row is a written entry's alone. The sentence "an omitted list's use gets
+    `InvalidCaptureBinding_Kd` (the function-level `Unsupported` surfaces no record)" was not true: both records were published. An
+    omitted list captures such a layer as any other binding, and `JudgeOmittedCaptures` refuses it with one `TransferRequired_Kd` at the
+    literal unless a premise states that the layer's Type is Copy. A bare use of the layer in the body keeps its own limit (PLAN G1355),
+    as a use of any captured binding keeps its own record. Rejected: dropping the use's limit because its capture will fail (an analysis
+    of dependence beyond the inputs that the check reads).
 - **BU-183 A built-in sequence with a declaration states its Indexable conformance in Kimigayo (PLAN G715 part a)** (2026-11-12;
   Front, the library and Binding; Major; implementation reviews 1 and 2 REVISE, 3 ACCEPT WITH NOTES by the Back's reviewer; split by
   the owner's O-197 (a)) SPEC 4.7.1, 8.5.2, 22.1, 3.4.3.
@@ -8021,6 +8027,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Rejected: Slice's `index` with `during self` (narrower than SPEC 4.7.1's table); compiler-provided Array conformance rows (the
     library can state it); an interim `Unsupported_Kd` gate for the fixed array (a second copy of the row's fact, which would also
     answer the invalid `Indexable<i32>`).
+  - Amended by Q-1664 (Post-Reduction C4b, 12-26): Slice states `Indexable<isize>`, `Element` and `index` in `Slice.kimi`; `index` returns
+    `ref/T during source`, the dependence that 4.7.1's table gives, which implements the requirement's `during self`.
 
 - **BU-177 A short adaptation's family is interned only when no pair application has its cases; an object layer is read by one fact,
   `Binding.ObjectCases` (PLAN G759, G760)** (2026-11-12; Front, Binding; Major; design `front\G759\design.md`, review 5 ACCEPT;
