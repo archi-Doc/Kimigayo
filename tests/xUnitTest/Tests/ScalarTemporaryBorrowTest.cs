@@ -29,7 +29,13 @@ public class ScalarTemporaryBorrowTest
 
     private const string OneValues = "struct Box\n    public let n: i64\n    public init(n: i64) => self.n = n\ngroup Global\n    public var count: i32 = 0\n" +
         "func makeBox() -> Box => Box.init(3)\nfunc five() -> i64 => 5\nfunc same<T>(value: T) -> T => value@move\nfunc view<T>() -> ref/T => $abort(\"view\")\n" +
+        "func one(x: i32) -> i32 => x\nfunc two(x: i32) -> i32 => x\nfunc makeFunction() -> ((i32) -> i32) => one\n" +
         "func read(value: ref/i64) -> i32 => 0\nfunc t(c: bool, q: ref/i64) -> i32\n    let b = makeBox()\n";
+
+    private const string Boxes = "struct Box\n    public let n: i64\n    public init(n: i64) => self.n = n\nstruct Hold {a}\n    public var r: ref/Box during a\n" +
+        "    public init(r: ref/Box during a) => self.r = r\nfunc read(value: ref/Box) -> i32 => 0\nfunc count(value: ref/i64) -> i32 => 0\nfunc readObject(value: objref/Box) -> i32 => 0\n";
+
+    private const string Assigns = Boxes + "func t(c: bool, n: i32, u: uniq/Box, q: ref/Box) -> i32\n    let d = Box.init(2)\n    let e = Box.init(3)\n";
 
     private const string FillElements = "func kq(x: (i64, ref/[2 of i64] during a)) -> i32 => 0\nfunc kq32(x: (i64, ref/[2 of i32] during a)) -> i32 => 0\n" +
         "func ka(x: [2 of ref/[2 of i64] during a]) -> i32 => 0\nfunc ka32(x: [2 of ref/[2 of i32] during a]) -> i32 => 0\n" +
@@ -255,8 +261,46 @@ public class ScalarTemporaryBorrowTest
     [InlineData("borrow-call", OneValues + "    let r: ref/i64 = loop\n        if c => exit five()\n        exit view()\n", "NoApplicableOverload_Kd: exit view()")]
     [InlineData("places-use", OneValues + "    let r: ref/Box = loop\n        if c => exit b\n        exit b@ref\n    let u: ref/Box = r\n", "")]
     [InlineData("static", OneValues + "    let r: ref/i32 = if c => Global.count else => same(5)\n", "")]
+    [InlineData("erased-items", OneValues + "    let r: ref/((i32) -> i32) = if c => one else => two\n", "TypeMismatch_Kd: let r: ref/((i32) -> i32) = if c => one else => two")]
+    [InlineData("erased-mixed", OneValues + "    let r: ref/((i32) -> i32) = if c => makeFunction() else => one\n", "TypeMismatch_Kd: let r: ref/((i32) -> i32) = if c => makeFunction() else => one")]
+    [InlineData("functions", OneValues + "    let r: ref/((i32) -> i32) = if c => makeFunction() else => (loop => exit makeFunction())\n", "")]
     public void AJoinOfCallsAtADeclaredTypeIsOneTemporary(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 14.9.2 steps 3 and 4, 3.8, 15.6.1 (PLAN G3555): a join of Places and borrow values assigned to a `ref/U` or `objref/U` Place, whose
+    // region is fixed before the sources bind, is fitted source by source: each source's own Origin is a relation to that region, never a
+    // Type mismatch.
+    [Theory]
+    [InlineData("if", Assigns + "    var r: ref/Box = d\n    r = if c => d else => e\n    let k: i32 = read(r)\n", "")]
+    [InlineData("if-borrow", Assigns + "    var r: ref/Box = d\n    r = if c => d else => q\n    let k: i32 = read(r)\n", "")]
+    [InlineData("if-uniq", Assigns + "    var r: ref/Box = d\n    r = if c => u else => d\n    let k: i32 = read(r)\n", "")]
+    [InlineData("loop", Assigns + "    var r: ref/Box = d\n    r = loop\n        if c => exit d\n        exit e\n    let k: i32 = read(r)\n", "")]
+    [InlineData("do", Assigns + "    var r: ref/Box = d\n    r = do => e\n    let k: i32 = read(r)\n", "")]
+    [InlineData("match", Assigns + "    var r: ref/Box = d\n    r = match n\n        1 => d\n        _ => e\n    let k: i32 = read(r)\n", "")]
+    [InlineData("nested", Assigns + "    var r: ref/Box = d\n    r = if c => (do => e) else => (if n == 1 => d else => e)\n    let k: i32 = read(r)\n", "")]
+    [InlineData("never", Assigns + "    var r: ref/Box = d\n    r = if c => e else => return 1\n    let k: i32 = read(r)\n", "")]
+    [InlineData("while", Assigns + "    var r: ref/Box = d\n    var i = 0\n    while i < 3\n        r = if i == 1 => d else => e\n        i += 1\n    let k: i32 = read(r)\n", "")]
+    [InlineData("number", Assigns + "    let x: i64 = 1\n    let y: i64 = 2\n    var r: ref/i64 = x\n    r = if c => x else => y\n    let k: i32 = count(r)\n", "")]
+    [InlineData("object", Assigns + "    let o = Box.init(4)@obj\n    let p = Box.init(5)@obj\n    var r: objref/Box = o\n    r = if c => o else => p\n    let k: i32 = readObject(r)\n", "")]
+    [InlineData("field", Assigns + "    var h = Hold.init(d)\n    h.r = if c => d else => e\n    let k: i32 = read(h.r)\n", "")]
+    [InlineData("tuple", Assigns + "    var r: (ref/Box, i32) = (d, 1)\n    r = (if c => d else => e, 2)\n    let k: i32 = read(r.0)\n", "")]
+    [InlineData("element", Assigns + "    var r: [2 of ref/Box] = [d, e]\n    r[0] = if c => d else => e\n    let k: i32 = read(r[0])\n", "")]
+    [InlineData("inferred", Assigns + "    var r = d@ref\n    r = if c => d else => e\n    let k: i32 = read(r)\n", "")]
+    [InlineData("follow", Assigns + "    var r: ref/Box = d\n    let w = r@uniq\n    w@follow = if c => d else => e\n    let k: i32 = read(r)\n", "")]
+    public void AssignsAJoinOfPlacesSourceBySource(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 14.9.2 steps 3 and 4, 3.8, 23.1.2 (PLAN G3555): a source that is a Place of the body, at a result `ref/U` of a declared region, has
+    // its two independent records, the Loan that its borrow leaves at the Place's end and the relation of its Origin, and no Type mismatch.
+    [Theory]
+    [InlineData("place", Boxes + "func rg(c: bool, x: ref/Box during a) -> ref/Box during a\n    let b = Box.init(1)\n    return if c => x else => b\n", "ComparisonLoanConflict_Kd: let b = Box.init(1) | UnsatisfiedOriginRelation_Kd: return if c => x else => b")]
+    [InlineData("nested", Boxes + "func rg(c: bool, x: ref/Box during a) -> ref/Box during a\n    let b = Box.init(1)\n    return if c => x else => (do => b)\n", "ComparisonLoanConflict_Kd: let b = Box.init(1) | UnsatisfiedOriginRelation_Kd: return if c => x else => (do => b)")]
+    [InlineData("parameter", Boxes + "func rg(c: bool, p: Box, x: ref/Box during a) -> ref/Box during a => if c => p else => x\n", "ComparisonLoanConflict_Kd: func rg(c: bool, p: Box, x: ref/Box during a) -> ref/Box during a => if c => p else => x | UnsatisfiedOriginRelation_Kd: func rg(c: bool, p: Box, x: ref/Box during a) -> ref/Box during a => if c => p else => x")]
+    public void RecordsALocalPlaceInAReturnedJoinByItsOrigin(string form, string program, string records)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
+        Assert.Equal(2, CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(program + "()")).Length); // One record per relation.
+    }
 
     // SPEC 10.2 row 2, 14.4, 14.9.2: a group (a label, parentheses) delivers the temporary its operand is, so the group's Type is that
     // value, which the group's one borrow takes: a labelled `do` or `loop` whose join its call decides at `ref/U`, also in parentheses,
