@@ -38,6 +38,11 @@ public class FrontEndSyntaxTest
     [InlineData("open unsafe struct S\n    let value: i32", "unsafe")]
     [InlineData("struct S\n    unsafe init() => ()", "unsafe")]
     [InlineData("struct S\n    public unsafe let value: i32", "unsafe")]
+    [InlineData("open alias Out => Kimi.Console", "open")]
+    [InlineData("virtual alias Kimi.Console", "virtual")]
+    [InlineData("public override alias Kimi.Console", "override")]
+    [InlineData("unsafe alias Kimi.Console", "unsafe")]
+    [InlineData("abstract alias Kimi.Console", "abstract")]
     public void UnsupportedOrMisplacedModifiersReportOneCauseAndRecover(string source, string modifier)
     {
         var tree = Parse(source + "\nstruct Following\n");

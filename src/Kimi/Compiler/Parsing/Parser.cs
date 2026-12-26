@@ -118,8 +118,8 @@ public static partial class Parser
         Mark(
             HeaderWords,
             [
-                TokenKind.RootGroup, TokenKind.Func, TokenKind.Init, TokenKind.Drop, TokenKind.Let, TokenKind.Var, TokenKind.Computed,
-                TokenKind.Property, TokenKind.Associate,
+                TokenKind.Alias, TokenKind.RootGroup, TokenKind.Func, TokenKind.Init, TokenKind.Drop, TokenKind.Let, TokenKind.Var,
+                TokenKind.Computed, TokenKind.Property, TokenKind.Associate,
             ],
             HeaderWord.DeclarationIntroducer);
 
