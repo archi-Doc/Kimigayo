@@ -15,7 +15,8 @@ namespace Kimi.Compiler;
 // Closure(view) (IndexOf, IndexWritten,
 // IndexNormalized, ViewIndex; a closure validator's read, BeginClosureRead to EndClosureRead; DropOwnedEntries, ClearClosure;
 // R7-C2e2-1, R7-C2e2-2) and the tables a request owns or keeps (the request tables; the kept rows, ViewIndex.Rows: KeepRows,
-// ForgetKeptTables, R7-C2e2 e2-3a). The walk the requests start (AddFactRows and what it calls) is the entry file's.
+// ForgetKeptTables, R7-C2e2 e2-3a). The walk the requests start is the entry file's (AddFactRows and what it calls)
+// and, for what the list leaves out, Binding.ContractSolver.Derived.cs's (AddRows; IndexMoved fills ViewIndex.Moved).
 public sealed partial class Binding
 {
     // Closure(view) (the class header's): the entries the outermost request formed (dropped when it returns unless Kept); the running

@@ -303,7 +303,7 @@ public sealed partial class Binding
     // SPEC 8.10, 8.4, 15.6.4 (β′; DECISIONS R4-M52, R4-M154): the callables the premises at `use` hand its body, each one erased callable:
     // in its constraint scope and those enclosing it, each available Callable fact's signature and each requirement signature of each
     // available Contract fact on its subject (TyCtxt.RequirementSignatures: those the Contract itself declares; an inherited one is its
-    // ancestor's fact's, which the premises supply too), any subject; then, by the premises' rows (FirstRows; R7-C2c2 c2-3c), of each Type
+    // ancestor's fact's, which the premises supply too), any subject, those that the list leaves out included (HandedSupply); then, by the premises' rows (FirstRows; R7-C2c2 c2-3c), of each Type
     // the contract reaches: each available Contract row's
     // requirement signatures there and each available Callable row's signature (SPEC 8.3.2: a clause at every depth, in any premise
     // order, through identities, a cycle through a projection included: the rows' contract, ContractSolver's row (5) and its least

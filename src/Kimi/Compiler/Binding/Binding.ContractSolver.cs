@@ -10,9 +10,9 @@
 // HandedSignatures, R7-C2c2 c2-3c) and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); the one former of a declaration's supply
 // (ExpandContractPremises, ExpandScopeContractPremises, AddContractPremises over a Contract premise's one step, ContractSupply)
 // and the availability of a fact (AvailableConstraintFact).
-// - The declaration's supply is a finite list (SPEC 8.3.2, 8.3.3; O-1106 no. 8: no Contract supplies itself again): its former writes every
-//   fact that a scope's Contract premises supply, at any depth, into the scope's environment (ConstraintEnvironment.DerivedFacts), before any
-//   use is judged, and no reader supplies anything. A supplied fact stands where one of its supplies stands: the clause has not failed, the
+// - The declaration's supply is a finite list (SPEC 8.3.2, 8.3.3; O-1106 no. 8: no Contract supplies itself again): its former writes what
+//   a scope's Contract premises supply, at any depth, into the scope's environment (ConstraintEnvironment.DerivedFacts), before any
+//   use is judged, but the conformances that their readers derive from it (Binding.ContractSolver.Derived.cs). A supplied fact stands where one of its supplies stands: the clause has not failed, the
 //   Contract is a valid source and the premise that it comes from stands (StandingFact). A scope past SupplyLimit supplies is cut there, and
 //   its declaration has the limit's one record: a judgment that misses a premise there rests on it (ReadIdentityLimit over a Limited
 //   table). What a use's own proved premise supplies is added in one step (SupplyUse).
@@ -894,8 +894,8 @@ public sealed partial class Binding
     // `self` and the shape make it (InstantiatedContract: the declaration's Self is `self`, the shape's arguments keep theirs; G180), each
     // first as itself (Premise null: its own facts, an ancestor's `self is A` and the arithmetic premises, AddContractPremises'), then each
     // of its clause constraints' supplied part (RolePart: its input conditions and implementation requirements) as `self`, `scope` and that reference
-    // make it (ContractConstraint, not normalized), evaluated when reached. Its readers: AddContractPremises, Supplied, SuppliesIdentity and
-    // AddClauseParts. The last two do not ask whether a clause failed.
+    // make it (ContractConstraint, not normalized), evaluated when reached. Its readers: AddContractPremises, the derived conformances' (Derived.cs),
+    // HandedSupply, Supplied, SuppliesIdentity and AddClauseParts. The last two do not ask whether a clause failed.
     private ref struct ContractSupply(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private int ancestor = -1;

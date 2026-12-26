@@ -216,8 +216,8 @@ internal sealed class ConstraintEnvironment
 
     internal HashSet<BoundConstraint> DirectFacts { get; } = new(ReferenceEqualityComparer.Instance);
 
-    // SPEC 8.3.2: every supply of the scope's Contract premises, at any depth, one row for each (Fact, Source, Origin, From), in the order of
-    // its one former (Binding.ExpandScopeContractPremises); the rows past Declared are the uses' (Binding.SupplyUse).
+    // SPEC 8.3.2: the supplies of the scope's Contract premises, at any depth, one row for each (Fact, Source, Origin, From), in the order of
+    // their one former (Binding.ExpandScopeContractPremises), without what the readers derive (Unlisted); the rows past Declared are the uses' (Binding.SupplyUse).
     internal List<DerivedFact> DerivedFacts { get; } = new();
 
     // e2-7 (G1406-11 C-e): the environment's Type-identity facts with both sides, in Facts' order: the identity tables' one walk of
@@ -375,7 +375,7 @@ internal sealed class ConstraintEnvironment
     // the mark also covers that signature's uses.
     internal bool Declares(BoundConstraint fact) => this.DirectFacts.Contains(fact) || (uint)this.FirstRow(fact) < (uint)this.Declared;
 
-    // Whether the declaration's whole list holds the premise `fact` with all that it supplies.
+    // Whether the declaration's whole list holds the premise `fact` with all that it supplies but what the readers derive from it (Unlisted).
     internal bool Lists(BoundConstraint fact) => this.Declared != 0 && !this.Cut && this.Declares(fact);
 
     // Whether the declaration states `fact`: it writes it, or a premise that it writes (a Contract's `Self is C` among them) supplies it in

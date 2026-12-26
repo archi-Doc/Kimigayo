@@ -603,6 +603,11 @@ public sealed partial class Binding
                 this.AddConstraintFact(environment, fact);
             }
 
+            if (other.Unlisted)
+            {
+                environment.MarkUnlisted();
+            }
+
             for (var i = 0; i < other.DerivedFacts.Count; i++)
             {
                 var derived = other.DerivedFacts[i];

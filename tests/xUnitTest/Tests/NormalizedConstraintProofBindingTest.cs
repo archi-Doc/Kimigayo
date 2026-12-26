@@ -98,12 +98,11 @@ public class NormalizedConstraintProofBindingTest
     // closure the final publication forgets (after it: 33 without the cut, 19 with it; artifacts/units/g2588/land/phases-*.txt).
     // PLAN G2978 (SPEC 8.3.3): Trees' Contracts are finite chains, so the numbers above are history: 44, measured alike with this text on
     // the compiler before G2978 and after it.
-    // PLAN G3285 (SPEC 8.3.2): an entry holds the whole supply of its view, nine Trees below `T is CopyTree`, not the links that a request
-    // asked for, and no entry of grounds is formed beside it: 44 -> 198. A use whose premise that list holds asks nothing (SupplyUse), so
-    // its header's entry of 48 pairs is not formed: 198 -> 150 (traced by formation).
+    // PLAN G3285 (SPEC 8.3.2): an entry holds the listed supply of its view, whose deeper Trees its readers derive, no entry of grounds is formed
+    // beside it, and a use whose premise the list holds asks nothing (SupplyUse), so its header forms none: 44 -> 27.
     [Fact]
     public void AViewsIndexIsFormedAtEachSerialUntilComplete()
-        => Assert.Equal(150, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
+        => Assert.Equal(27, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
 
     // R7-C2e2 e2-3a's coverage rows (`coverage-e23.md`): a published read's Completion (W8), W6 the meet of every source read, the
     // walk's Completion admitting its rows, every kept table for one publication. Each program's records, exact (equal under dev's
@@ -171,7 +170,7 @@ public class NormalizedConstraintProofBindingTest
     // alike with this text on the compiler before G2978 and after it.
     [Fact]
     public void ARequestInsideANormalizationIndexesItsViewAgain()
-        => Assert.Equal(106, ClosureWork(Boxed("    U is C\n")) - ClosureWork(ContractChain.Expand(CopyTrees))); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24; G2588 -66; p3 -2 (to 72); G2978: the Contracts beside; G3285: the whole supply of `T is CopyTree` (35 -> 106)
+        => Assert.Equal(24, ClosureWork(Boxed("    U is C\n")) - ClosureWork(ContractChain.Expand(CopyTrees))); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24; G2588 -66; p3 -2 (to 72); G2978: the Contracts beside; G3285: the listed supply of `T is CopyTree`, no entry of grounds and none of the header (35 -> 24)
 
     // DECISIONS R7-C2e2-2: a closure validator's read forms its view's entry when it has a fact to pair, and the entry goes back when
     // the read ends. The agreement reads f's view (three identities of one projection through K<U>, K<V> and K<i32>, SPEC 8.9.2);

@@ -783,7 +783,8 @@ public sealed partial class Binding
     // both sides of a fact are read, so neither member a request names decides.
     // Each edge comes from a fact the scope supplies, never from a proof: a positive, top-level fact among the facts of each Constraint
     // scope from `from` outward, stated or supplied by ExpandScopeContractPremises and AddContractPremises (a Contract premise's own
-    // premises and ancestors, an associated requirement, a Contract scope's own `Self is Owned`). Nothing here asks the judge: a requirement
+    // premises and ancestors, an associated requirement, a Contract scope's own `Self is Owned`), those that the lists leave out where a
+    // projection is named (AddSuppliedPremises). Nothing here asks the judge: a requirement
     // is not evidence for its own satisfaction (the owner's O-792, O-793), and a fact under `or`, `not` or a Semantics case is no premise. A
     // failed fact is read too: it has its own record (FailPremise). Every closure built from the environment (a request's, a body's oracle)
     // holds the edges, and an atom's node exists because a premise names it. A walk under a held instance adds none: its frames' Types are
