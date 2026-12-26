@@ -167,8 +167,7 @@ public sealed partial class Binding
 
     private bool OwnsOrigin(BoundType type, uint query)
     {
-        var use = default(UseScope); // Of a pair layer alone, which no closed Type has.
-        return this.StoresStatic(type, ref use) || this.StorageOwnsOrigin(type, query);
+        return this.StoresStatic(type) || this.StorageOwnsOrigin(type, query);
     }
 
     private bool StorageOwnsOrigin(BoundType type, uint query)
@@ -181,8 +180,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var use = default(UseScope);
-        if (callable && this.StoresStatic(type, ref use))
+        if (callable && this.StoresStatic(type))
         {
             return true;
         }
@@ -210,12 +208,21 @@ public sealed partial class Binding
             }
         }
 
+        for (var i = 0; i < summary.StaticLayers.Count; i++)
+        {
+            if (this.StoredType(summary.StaticLayers[i], type) is { } image && this.StoresStatic(image))
+            {
+                return true;
+            }
+        }
+
         return summary.WritesStatic;
     }
 
-    // Whether a Type stores `static` (StoredOrigins).
-    private bool StoresStatic(BoundType type, ref UseScope use)
+    // Whether a closed Type stores `static` (StoredOrigins).
+    private bool StoresStatic(BoundType type)
     {
+        var use = default(UseScope); // Of a pair layer alone, which no closed Type has.
         foreach (var stored in new StoredOrigins(this, type, ref use, default))
         {
             if (stored.Origin is { Kind: OriginKind.Static })
@@ -516,7 +523,7 @@ public sealed partial class Binding
     private void WalkSummary(ComponentSummary summary)
     {
         this.solveWalks++;
-        var before = (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.WritesStatic, summary.Parts.Count, summary.Limits.Count);
+        var before = (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.WritesStatic, summary.StaticLayers.Count, summary.Parts.Count, summary.Limits.Count);
         var reader = this.walkingSummary;
         this.walkingSummary = summary;
         var query = this.summaryParts.Begin(this.storageVersion);
@@ -538,7 +545,7 @@ public sealed partial class Binding
         {
             this.summaryParts.End(query);
             this.walkingSummary = reader;
-            if (before != (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.WritesStatic, summary.Parts.Count, summary.Limits.Count))
+            if (before != (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.WritesStatic, summary.StaticLayers.Count, summary.Parts.Count, summary.Limits.Count))
             {
                 this.summaryGrowth++;
             }
@@ -567,16 +574,37 @@ public sealed partial class Binding
     }
 
     // A Type that a node's walk enters: a stored Type, a part mapped through its Subject or what a projection reads. Owned's summary also has
-    // whether one stores a written `static`, which no judgment asks (each passes) and OwnsOrigin does.
+    // the written `static` that one stores, which no judgment asks (each passes) and OwnsOrigin does.
     private void Enter(ComponentSummary summary, BoundType type, IntrinsicKind intrinsic, int stored, uint query, bool signature)
     {
-        if (intrinsic == IntrinsicKind.Owned && !summary.WritesStatic)
+        if (intrinsic == IntrinsicKind.Owned)
         {
-            var use = new UseScope(summary.Path is { } path ? JudgedAt(path.Scope) : summary.Declaration!.Declaration);
-            summary.WritesStatic = this.StoresStatic(type, ref use);
+            this.AddStatic(summary, type);
         }
 
         this.Walk(summary, type, intrinsic, stored, query, signature);
+    }
+
+    // Adds each `static` that a Type stores in the node's formals (StoredOrigins): stored in every instance (WritesStatic), or in the borrow
+    // cases of a binder alone (Case), where the image of its pair layer in the instance has it or not (StaticLayers).
+    private void AddStatic(ComponentSummary summary, BoundType type)
+    {
+        var use = new UseScope(summary.Path is { } path ? JudgedAt(path.Scope) : summary.Declaration!.Declaration);
+        foreach (var stored in new StoredOrigins(this, type, ref use, default))
+        {
+            if (stored.Origin is not { Kind: OriginKind.Static })
+            {
+                continue;
+            }
+
+            if (stored.Case == BorrowPattern.None)
+            {
+                summary.WritesStatic = true;
+                return;
+            }
+
+            summary.AddStaticLayer(stored.Type);
+        }
     }
 
     // `type is intrinsic` for a component of the node's storage or Type, as the capability engine decomposes it (StructuralCapability), in
@@ -755,15 +783,33 @@ public sealed partial class Binding
                 this.MapPart(summary, node.Parts[i], subject, stored, query, signature);
             }
         }
+
+        for (var i = 0; i < node.StaticLayers.Count; i++)
+        {
+            if (this.Image(node.StaticLayers[i], subject) is { } image)
+            {
+                this.AddStatic(summary, image);
+            }
+        }
+    }
+
+    // A part of a node's summary under a Subject. The summary is a kept fact, so its mapping belongs to no trial that walks it first: a
+    // formation that forms none under a layer (DECISIONS BU-240; `s/Box<t/X>` at an unknown `t`) counts no write there and reads no case of an
+    // open search (InSplitCase).
+    private BoundType? Image(BoundType part, BoundType subject)
+    {
+        var trial = (this.splitOpen, this.unformedWrites);
+        this.splitOpen = false;
+        var mapped = this.StoredType(part, subject);
+        (this.splitOpen, this.unformedWrites) = trial;
+        return mapped;
     }
 
     // A node's part mapped through its Subject (StoredType) and walked by the reader (P, P'). Option 2 (owner, 2026-10-21) on a part based
     // at a pair target or laid by a binder, met through projections and such layers: the Subject's argument for that pair maps exactly where
     // owner-proven in its declaring scope (OuterSemanticsUnknown); at the walking binding node's own formal it maps untested and stays that
     // node's part, its reader deciding at its own Subject; else the obligation is not recorded and the reading node's site is the limit.
-    // The summary is a kept fact, so its mapping belongs to no trial that walks it first: a formation that forms none under a layer
-    // (DECISIONS BU-240; `s/Box<t/X>` at an unknown `t`) counts no write there and reads no case of an open search (InSplitCase). The walk
-    // of the layer's target meets the same `t/X`, whose site is the limit.
+    // Where the mapping forms none under a layer (Image), the walk of the layer's target meets the same `t/X`, whose site is the limit.
     private void MapPart(ComponentSummary summary, (BoundType Type, IntrinsicKind Intrinsic, bool Signature) part, BoundType subject, int stored, uint query, bool signature)
     {
         for (var pair = part.Type; ; pair = pair.Components[0])
@@ -782,11 +828,7 @@ public sealed partial class Binding
             }
         }
 
-        var trial = (this.splitOpen, this.unformedWrites);
-        this.splitOpen = false;
-        var mapped = this.StoredType(part.Type, subject);
-        (this.splitOpen, this.unformedWrites) = trial;
-        if (mapped is not null)
+        if (this.Image(part.Type, subject) is { } mapped)
         {
             this.Enter(summary, mapped, part.Intrinsic, stored, query, signature || part.Signature);
         }
@@ -1049,8 +1091,12 @@ public sealed partial class Binding
         // A projection family member (F5 (a)) or past the bound: its parts are not mapped by its readers.
         internal bool Family { get; set; }
 
-        // Whether its storage or Type names an Origin of its own, a written `static` (SPEC 15.2.3; Owned's node alone, OwnsOrigin).
+        // Whether its storage or Type names an Origin of its own, a written `static`, in every instance (SPEC 15.2.3; Owned's node alone, OwnsOrigin).
         internal bool WritesStatic { get; set; }
+
+        // The pair layers of its formals that a `static` is written on, whose slot exists where the binder is a borrow (SPEC 8.1.2): one for
+        // each binder, as a layer's target has its own parts (Owned's node alone).
+        internal List<BoundType> StaticLayers { get; } = [];
 
         // The propositions `Type is Intrinsic` that its walk leaves to its reader: of the formals, pair targets, formals' targets,
         // projections based at one and binders' layers (AddPairLayer) that it reaches by value; Signature: a projection met in a callable's
@@ -1105,6 +1151,14 @@ public sealed partial class Binding
             this.Parts.Add((type, intrinsic, signature));
         }
 
+        internal void AddStaticLayer(BoundType layer)
+        {
+            if (!this.StaticLayers.Exists(x => ReferenceEquals(x.Symbol, layer.Symbol)))
+            {
+                this.StaticLayers.Add(layer);
+            }
+        }
+
         internal void AddInstance(BoundType type)
         {
             if (!this.Instances.Contains(type))
@@ -1137,6 +1191,7 @@ public sealed partial class Binding
             this.Unresolved = false;
             this.Family = false;
             this.WritesStatic = false;
+            this.StaticLayers.Clear();
             (this.Index, this.Low, this.OnStack, this.SelfEdge) = (0, 0, false, false);
             this.Parts.Clear();
             this.Instances.Clear();

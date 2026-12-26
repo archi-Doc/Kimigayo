@@ -236,19 +236,27 @@ public sealed partial class FunctionCodegenTest
     }
 
     // SPEC 22.4.3, 15.2.3: shutdown passes over a slot of plain values exactly when OwnedOrigins of its Type is empty: every argument counts, an
-    // unused one, a call signature's and what a declaration that it names stores (S) too.
+    // unused one, a call signature's and what a declaration that it names stores (S) too; a pair layer's slot (D) where the instance's binder is a
+    // borrow alone.
     [Theory]
     [InlineData("ref/i32 during static", true)]
     [InlineData("S", true)]
     [InlineData("(ref/i32 during static) -> ()", true)]
     [InlineData("P<Option<S>>", true)]
+    [InlineData("D<ref/i32 during static>", true)]
     [InlineData("i32", false)]
     [InlineData("P<string>", false)]
     [InlineData("(i32) -> ()", false)]
+    [InlineData("(ref/i32) -> ()", false)]
+    [InlineData("D<i32>", false)]
+    [InlineData("P<D<i32>>", false)]
+    [InlineData("(E<i32>) -> ()", false)]
     public void ShutdownAsksOwnedOriginsOfASlotsType(string argument, bool registered)
     {
         var c = Analyze(
             "struct P<T>\n    public init() => ()\nstruct S\n    public let r: ref/i32 during static\n    public init(r: ref/i32 during static) => self.r = r\n" +
+            "struct D<s/T>\n    s is owner or ref\n    public let x: s/T during static\n    public init(x: s/T during static) => self.x = x@move\n" +
+            "struct E<s/T>\n    s is owner or ref\n    public let d: D<s/T>\n    public init(d: D<s/T>) => self.d = d@move\n" +
             $"group G\n    public let h: P<{argument}> = P<{argument}>.init()\n",
             OutputKind.Library);
         Assert.Empty(Records(c));
@@ -256,7 +264,8 @@ public sealed partial class FunctionCodegenTest
     }
 
     // The same of a Type that no program writes, which a generic container's slot has by its instance (22.4.4): a Function Item and a Closure count
-    // by their call signature as instantiated, whose per-call Origins do not count, and never by an argument that they bind (`size<T>`).
+    // by their call signature as instantiated, whose per-call Origins do not count, and never by an argument that they bind (`size<T>`). A Field's
+    // `static` counts beside a per-call argument (`lent`), through another container's pair too (`deep`), and not where the pair is an owner.
     [Theory]
     [InlineData("G.look", true)]
     [InlineData("G.result", true)]
@@ -264,9 +273,12 @@ public sealed partial class FunctionCodegenTest
     [InlineData("G.same<ref/i32 during static>", true)]
     [InlineData("func (x: ref/i32 during static) -> i32 => 7", true)]
     [InlineData("(1, G.look)", true)]
+    [InlineData("G.lent", true)]
+    [InlineData("G.deep", true)]
     [InlineData("G.call", false)]
     [InlineData("G.view", false)]
     [InlineData("G.higher", false)]
+    [InlineData("G.owned", false)]
     [InlineData("G.size<ref/i32 during static>", false)]
     [InlineData("G.same<i32>", false)]
     [InlineData("func (x: ref/i32) -> i32 => 7", false)]
@@ -275,10 +287,13 @@ public sealed partial class FunctionCodegenTest
         var c = Analyze(
             "struct P<T>\n    public let n: i32 = 1\n    public init() => ()\nstruct Slot<T>\n    T is Owned\n    public group G\n" +
             "        public let p: P<T> = P<T>.init()\nstruct S\n    public let r: ref/i32 during static\n    public init(r: ref/i32 during static) => self.r = r\n" +
+            "struct D<s/T>\n    s is owner or ref\n    public let x: s/T during static\n    public init(x: s/T during static) => self.x = x@move\n" +
+            "struct E<s/T>\n    s is owner or ref\n    public let d: D<s/T>\n    public init(d: D<s/T>) => self.d = d@move\n" +
             "struct V {a}\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
             "group G\n    public func look(x: ref/i32 during static) -> i32 => 7\n    public func result() -> Option<ref/i32 during static> => .None\n" +
             "    public func field(x: S) -> i32 => 7\n    public func same<T>(x: T) -> i32 => 7\n    public func call(x: ref/i32) -> i32 => 7\n" +
             "    public func view(x: V{a}) -> i32 => 7\n    public func higher(f: (ref/i32) -> i32) -> i32 => 7\n    public func size<T>() -> i32 => 7\n" +
+            "    public func lent(x: D<ref/i32 during a>) -> i32 => 7\n    public func deep(x: E<ref/i32 during a>) -> i32 => 7\n    public func owned(x: E<i32>) -> i32 => 7\n" +
             "func probe<T>(value: T) -> i32\n    T is Owned\n    return Slot<T>.G.p.n\n" +
             $"func use() -> i32\n    let f = {callable}\n    return probe(f)\n",
             OutputKind.Library);
