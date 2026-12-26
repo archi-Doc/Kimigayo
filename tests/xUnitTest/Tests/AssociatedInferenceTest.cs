@@ -411,6 +411,8 @@ public partial class AssociatedInferenceTest
     [InlineData("shared", 6)]
     [InlineData("refinement", 12)]
     [InlineData("external", 12)]
+    [InlineData("refused", 12)]
+    [InlineData("views", 12)]
     [InlineData("unrelated", 12)]
     public void ScalingWorkloadsPreserveExplicitAndInferredOutcomes(string axis, int size)
     {
@@ -418,16 +420,19 @@ public partial class AssociatedInferenceTest
         {
             foreach (var program in Verification.AssociatedInferenceWorkloads.InThreeOrders(Verification.AssociatedInferenceWorkloads.Create(axis, size, explicitBinding)))
             {
-                var c = Bound(program);
+                var c = CompilationTestHelper.ParseSuccess(program);
+                Holds();
                 var storage = c.Binding.AssociatedMetrics;
                 for (var i = 0; i < 3; i++)
                 {
-                    Assert.True(c.Bind().IsComplete, Describe(c));
+                    Holds();
                     Assert.Equal(storage, c.Binding.AssociatedMetrics);
                 }
 
                 c.Kotonoha.AddSource(new("unrelated.kimi", "func unrelated() -> i32 => 1"));
-                Assert.True(c.Bind().IsComplete, Describe(c));
+                Holds();
+
+                void Holds() => Assert.True(Verification.AssociatedInferenceWorkloads.Holds(c, axis, size, explicitBinding), Describe(c));
             }
         }
     }
