@@ -625,6 +625,18 @@ public sealed partial class MirBorrowsTest
             "func go(e: ref/Map<Walk during a, ref/i32 during a>, m: ref/i32 during a, n: uniq/Array<i32> during a) -> i32\n    var x: ref/i32 during a = m\n    run(e, x@uniq, n@follow[0]@ref)\n" +
             "    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
 
+    // As above, SPEC 15.6.4 (2) (`k-owner/w694/put/{put-one-i,put-none-v}`): the conformance has one Origin at both arguments, and the Constraint asks `static` at the second. Only a requirement that
+    // takes a value at the one and a borrow at the other hands the value on; without it nothing relates the two.
+    [Theory]
+    [InlineData("\n    func put(y: X, w: uniq/Y)", "    public func put(y: ref/i32 during o, w: uniq/(ref/i32 during o)) => ()\n", true)]
+    [InlineData("", "", false)]
+    public void OneOriginAtTwoArgumentsIsRelatedByARequirementThatHandsItOn(string required, string body, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
+            $"contract P<X, Y>{required}\nstruct S {{o}}\n    Self is P<ref/i32 during o, ref/i32 during o>\n{body}    public init() => ()\n" +
+            "func run<E, Y, Z>(e: ref/E, y: Y, z: uniq/Z) -> ()\n    E is P<Y, ref/i32 during static>\n    return\n" +
+            "func go(e: ref/(S{t}), m: ref/i32 during a, n: uniq/Array<i32> during a) -> i32\n    origin a outlives static\n    origin t.o == a\n    var x: ref/i32 during a = m\n" +
+            "    run(e, n@follow[0]@ref, x@uniq)\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
+
     // As above, SPEC 8.2.3 (PLAN G3507; `g3471/rv/p/{aprojg,sprojg}-*`): the reference that the call asks by and the one that the conformance states are read by the premises of the
     // caller, which alone resolve F.I. Where W is i32 nothing relates the two.
     [Theory]
