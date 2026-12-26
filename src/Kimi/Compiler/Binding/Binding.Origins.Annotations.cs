@@ -319,16 +319,16 @@ public sealed partial class Binding
             return BoundOrigin.Static;
         }
 
-        if (this.OriginCandidate(name, use, scope, out var scalar, out var carrier, out var repeated) is not { } candidate)
+        if (this.OriginCandidate(name, use, scope, out var scalar, out var carrier, out var refused) is not { } candidate)
         {
             return null; // SPEC 15.3.4, 23.1.2: the lookup failed the use (its DuplicateBinding_Kd); the Origin reads that failed input.
         }
 
         if (candidate)
         {
-            if (repeated is not null)
+            if (refused is not null)
             {
-                this.RestOnRepeatedSet(use, repeated);
+                this.RestOnRefusedOrigins(use, refused);
                 return null;
             }
 
@@ -356,8 +356,44 @@ public sealed partial class Binding
             return null;
         }
 
-        this.RecordPending(use, BindingRequirement.MissingOrigin, []);
+        if (MayInheritOrigin(use))
+        {
+            this.Record(use, BindingRequirement.Unsupported, []);
+        }
+        else
+        {
+            this.RecordPending(use, BindingRequirement.MissingOrigin, []);
+        }
+
         return null;
+    }
+
+    // SPEC 8.13.2, 15.3.4: whether a name that nothing here binds may be an Origin that the header of a specialization or an override around it
+    // takes from its original: the use, or that header, writes braces, which introduce no name (temporary: OB-N12 maps the names).
+    private static bool MayInheritOrigin(Koto use)
+    {
+        var written = false;
+        for (var node = use; node is not null; node = node.Parent)
+        {
+            written |= BracesFinder.WritesBraces(node);
+            if (node is FunctionKoto function && (function.IsSpecialization || function.IsOverride))
+            {
+                var braces = new BracesFinder { Found = written };
+                for (var i = 0; i < function.Parameters.Count; i++)
+                {
+                    braces.Visit(function.Parameters[i].Type);
+                }
+
+                if (function.ReturnType is { } result)
+                {
+                    braces.Visit(result);
+                }
+
+                return braces.Found;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 15.3.1, 23.1.2: a written Origin expression. A parenthesis or meet whose operand did not resolve has no Origin for that
@@ -403,17 +439,16 @@ public sealed partial class Binding
         }
         else if (target is not null && first is { } input)
         {
-            var found = this.OriginCandidate(read!, syntax, scope, out _, out var type, out var repeated);
+            var found = this.OriginCandidate(read!, syntax, scope, out _, out var type, out var refused);
             if (found is true)
             {
                 failedOperand = this.FailedTypeSource(input, type);
                 result = SelectedOrigin(syntax, ref type, out var slot);
                 var schema = type?.Symbol?.Schema;
                 var declared = slot >= 0;
-                if (repeated is not null && (declared || schema is null))
+                if (refused is not null)
                 {
-                    // The slot of a repeated set is unknown; a slot name its Type does not declare is still its own problem.
-                    this.RestOnRepeatedSet(syntax, repeated);
+                    this.RestOnRefusedOrigins(syntax, refused);
                     result = null;
                 }
                 else if (result is not null)
@@ -490,7 +525,7 @@ public sealed partial class Binding
 
     // True when the name has an Origin-context candidate (its Origin, carrier or set in the outputs), false when it has none, and null when
     // the lookup itself failed the use: a same-scope conflict among value, Origin and set roles (SPEC 15.3.4), its DuplicateBinding_Kd.
-    // A name that resolves to a binding set that failed as a repeat yields that set as repeated (RestOnRepeatedSet) beside its Type.
+    // A name that a refused Type declares yields that Type as `refused` (RestOnRefusedOrigins) and binds nothing.
     // SPEC 15.3.4, 15.4.4 (PLAN G230-H, rule D): a name of a local, its value or its set, outside that local's own declaration reads the
     // local's declared Type, so it demands the declaration as a value use does (QueryValueType); the local forms in its declaring body
     // (FormingBodyOf), so a header bound before that body (R4-M101 E3) selects the Type and the regions the body forms. A local's own
@@ -500,22 +535,22 @@ public sealed partial class Binding
     // (EnvironmentPending, which it demands), rests. The name selects nothing, so the header fails there and is bound again at the function's statement
     // (BindFunction); a clause keeps that failure (Q-B's class). A formed written entry selects its environment binding, whose Type its
     // entry fixes (SPEC 7.7.2, C-1), and a name of a named function's scope is selected normally (SPEC 9.3, 15.3.4).
-    private bool? OriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out TypeSemanticsKoto? repeated)
+    private bool? OriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out TypeSemanticsKoto? refused)
     {
         // What a name in a body's function's clause demands (a local, a set, a parameter, a literal's environment) is its own declaration's,
         // no clause's Type, so it binds outside the clause's state (PLAN G2437).
         var clause = this.bindingConstraintTypes;
         this.bindingConstraintTypes &= !this.clausesBindable;
-        var found = this.FindOriginCandidate(name, use, scope, out scalar, out carrier, out repeated);
+        var found = this.FindOriginCandidate(name, use, scope, out scalar, out carrier, out refused);
         this.bindingConstraintTypes = clause;
         return found;
     }
 
-    private bool? FindOriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out TypeSemanticsKoto? repeated)
+    private bool? FindOriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out TypeSemanticsKoto? refused)
     {
         scalar = null;
         carrier = null;
-        repeated = null;
+        refused = null;
         var target = this.OriginTargetOf(name, use, scope);
         FunctionKoto? formed = null;
         while (target.Kind == OriginTargetKind.Environment)
@@ -544,13 +579,18 @@ public sealed partial class Binding
 
         if (target.Kind == OriginTargetKind.Set)
         {
+            if (this.RefusedOrigins(target.Set!))
+            {
+                refused = target.Set; // Its Type has its record; bound here, it would be bound from inside itself.
+                return true;
+            }
+
             if (target.Symbol is { } setLocal)
             {
                 this.QueryValueType(setLocal);
             }
 
             carrier = this.BindOriginSetType(target.Set!, current);
-            repeated = this.RepeatedSet(target.Set!) ? target.Set : null;
             return true;
         }
 
@@ -1081,5 +1121,22 @@ public sealed partial class Binding
         internal List<BoundType> Inputs { get; } = new(1);
 
         internal bool Proven { get; set; }
+    }
+
+    // Finds braces among the nodes that it visits (MayInheritOrigin).
+    private sealed class BracesFinder : KotoVisitor
+    {
+        internal bool Found { get; set; }
+
+        public override void Visit(Koto node)
+        {
+            this.Found |= WritesBraces(node);
+            if (!this.Found)
+            {
+                node.VisitChildren(this);
+            }
+        }
+
+        internal static bool WritesBraces(Koto node) => node is TypeSemanticsKoto { HasOrigin: true, WritesDuring: false };
     }
 }
