@@ -89,6 +89,13 @@ public static partial class Parser
                 continue;
             }
 
+            if (tokenKind == TokenKind.OpenBrace && !reader.IsParsingCompileTimeCondition && KindAfterOrigins(ref reader, 0) == TokenKind.Dot)
+            {
+                // SPEC F.9.1 PostfixSuffix := OriginBraces "." ..: any other "{" is no part of an expression, a block's from another language included.
+                left = ParseTypeOrigin(ref reader, left);
+                continue;
+            }
+
             if (tokenKind == TokenKind.Sharp)
             {
                 // An expression takes no attribute (SPEC 6.7); the misplaced one is discarded and the expression continues after it.
@@ -282,12 +289,12 @@ public static partial class Parser
             return false; // follow is consumed as a postfix operation before this point (SPEC 13.1).
         }
 
-        // A slash starts a full Semantics form, an Origin brace keeps the Type parser's diagnostics,
-        // and adjacent generic arguments are not a shorthand. '?' cannot make an operation into a Type.
-        return reader.PeekKind(1) switch
+        // A slash, after Origin braces too, starts a full Semantics form, and adjacent generic arguments are not a shorthand. Neither '?'
+        // nor braces can make an operation into a Type.
+        return KindAfterOrigins(ref reader, 1) switch
         {
-            TokenKind.Slash or TokenKind.OpenBrace => false,
-            TokenKind.LessThan => reader.PeekToken(1).Span.Start != token.Span.End,
+            TokenKind.Slash => false,
+            TokenKind.LessThan when reader.PeekKind(1) == TokenKind.LessThan => reader.PeekToken(1).Span.Start != token.Span.End,
             _ => true,
         };
     }
@@ -295,21 +302,27 @@ public static partial class Parser
     private static Koto ParseBareOperationTarget(ref TokenReader reader)
     {
         var operation = reader.Read();
-        if (reader.CurrentTokenKind != TokenKind.Question)
+        if (reader.CurrentTokenKind is not (TokenKind.Question or TokenKind.OpenBrace))
         {
             return new TypeSemanticsKoto(ref reader, operation);
         }
 
-        // One rejected optional suffix chain belongs to this operation; it names no Type for Binding to resolve.
+        // One rejected chain of '?' and Origin braces belongs to this operation; it names no Type for Binding to resolve.
         var cause = reader.Unexpected(SyntaxForm.SemanticsShorthandSuffix);
-        Token question;
         do
         {
-            question = reader.Read();
+            if (reader.CurrentTokenKind == TokenKind.OpenBrace)
+            {
+                _ = ParseOriginBraces(ref reader, out _);
+            }
+            else
+            {
+                reader.Advance();
+            }
         }
-        while (reader.CurrentTokenKind == TokenKind.Question);
+        while (reader.CurrentTokenKind is TokenKind.Question or TokenKind.OpenBrace);
 
-        return new ErrorKoto(ref reader, SourceSpan.FromBounds(operation.Span.Start, question.Span.End)) { Cause = cause };
+        return new ErrorKoto(ref reader, SourceSpan.FromBounds(operation.Span.Start, reader.PreviousSyntaxEnd)) { Cause = cause };
     }
 
     /// <summary>Reads an expression's head, the part its operators continue: a chain of prefix operators and <c>try</c> over its

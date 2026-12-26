@@ -11,6 +11,7 @@ namespace XunitTest;
 public partial class OriginRedesignTest
 {
     private const string Containers = "struct Pair {a, b}\nstruct Outer {o}\n    public struct In\n    public struct Own {i}\n";
+    private const string Segments = "struct Outer {o}\n    public contract K\n        func take(self: ref/Self) -> i32\nstruct Slot {s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func one() -> i32 => 1\nstruct Cursor<T> {at}\n    public let v: ref{at}/T\n    public init(v: ref{at}/T) => self.v = v\n";
     private const string OneSlot = "struct S {s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
 
     // One reference in braces is the Origin that `during` writes: the same Types.
@@ -142,6 +143,59 @@ public partial class OriginRedesignTest
     [InlineData("open struct B\n    public init() => ()\n    public virtual func g(self: objref/Self, a: ref/i32 during x) -> ref/i32 during x => a\nstruct D: B\n    public init(): base() => ()\n    override func g(self: objref/Self, a: ref{x}/i32) -> i32\n        let y: ref{x}/i32 = a\n        return 0", "x | x")]
     public void UnreadBracesAreUnsupportedOnce(string source, string at)
         => Assert.Equal(string.Join(" | ", at.Split(" | ").Select(static x => "Unsupported_Kd " + x)), Unplaced(Containers + source));
+
+    // SPEC 15.3.1, 9.7.1: a path's segment is read by its own unit (OB-N10): one record at the segment, whatever its list holds, and the path,
+    // its last list and what uses it rest on that.
+    [Theory]
+    [InlineData("func f(r: ref/i32, x: Outer{r}.In) => ()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32, x: Outer{r}.Own{r}) => ()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32, x: ref/Option<::Outer{r}.In>?) => ()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32) -> Option<Outer{r}.In> => .None", "Outer{r}")]
+    [InlineData("func f(x: Outer{nosuch}.In) => ()", "Outer{nosuch}")]
+    [InlineData("func f(x: Outer{origin k}.In, y: ref{k}/i32) => ()", "Outer{origin k}")]
+    [InlineData("func f(r: ref/i32, x: Outer{r, r}.In) => ()", "Outer{r, r}")]
+    [InlineData("func f(r: ref/i32, x: Outer{o: r}.In) => ()", "Outer{o: r}")]
+    [InlineData("func f(r: ref/i32, x: Outer.In) => x@Outer{r}.In", "Outer{r}")]
+    [InlineData("struct S\n    Self is Outer{static}.K", "Outer{static}")]
+    [InlineData("contract P: Outer{static}.K", "Outer{static}")]
+    [InlineData("func f<T>(t: ref/T, r: ref/i32)\n    T is Outer{r}.K\n    return", "Outer{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Outer{r}.In.init()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{r}.init(r)", "Slot{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{nosuch}.init(r)", "Slot{nosuch}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{origin k}.init(r)", "Slot{origin k}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor<i32>{r}.init(r)", "Cursor<i32>{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor{r}.init(r)", "Cursor{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor<i32>{r}.nosuch(r)", "Cursor<i32>{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = r{r}.item", "r{r}")]
+    [InlineData("func f(r: ref/i32) -> i32\n    if Slot{r}.one() == 1\n        return 1\n    return 0", "Slot{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = \"\\(Slot{r}.one())\"", "Slot{r}")]
+    public void ASegmentWithBracesIsUnsupportedOnce(string source, string at)
+        => Assert.Equal("Unsupported_Kd " + at, Unplaced(Containers + Segments + source));
+
+    [Theory]
+    [InlineData("alias A => Outer{static}.G", "Unsupported_Kd Outer{static}")]
+    [InlineData("alias Outer{static}.In", "Unsupported_Kd Outer{static}")]
+    [InlineData("alias A => Outer{static}.In", "InvalidTypeFormation_Kd alias | Unsupported_Kd Outer{static}")] // SPEC 18.2.1: a named target is a group.
+    public void AnAliasOverASegmentWithBracesIsUnsupportedOnce(string alias, string records)
+        => Assert.Equal(records, Unplaced(alias + "\n" + Containers + "struct Outer {o}\n    public group G\n        public func n() -> i32 => 0\n"));
+
+    // SPEC 23.1.2: what stands beside the segment keeps its record; a missing member of the path is no question of its Origins.
+    [Theory]
+    [InlineData("func f(r: ref/i32, x: Outer{r}.In, y: Nosuch) => ()", "Unsupported_Kd Outer{r} | UnresolvedBinding_Kd Nosuch")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{r}.init(nosuch)", "Unsupported_Kd Slot{r} | UnresolvedBinding_Kd nosuch")]
+    [InlineData("contract P: Outer.K{static}", "InvalidConstraint_Kd Outer.K{static}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor{r}.nosuch(r)", "InvalidTypeFormation_Kd Cursor,  | Unsupported_Kd Cursor{r}")] // No Type argument.
+    public void AProblemBesideASegmentKeepsItsRecord(string source, string records)
+        => Assert.Equal(records, Unplaced(Containers + Segments + source));
+
+    // SPEC 8.12.1, F.6.2: the segments before an effect item's Contract take Origins, which the item's own unit reads (OB-N10).
+    [Theory]
+    [InlineData("Outer{static}.K", "Unsupported_Kd Unsupported_Kd")]
+    [InlineData("Outer{nosuch}.K", "Unsupported_Kd Unsupported_Kd")]
+    [InlineData("(Outer{static}.K)", "Unsupported_Kd Unsupported_Kd")]
+    [InlineData("Outer{static}.K{static}", "InvalidEffectBound_Kd Unsupported_Kd")]
+    public void AnEffectSelectorsSegmentIsUnsupportedOnce(string selector, string codes)
+        => Assert.Equal(codes, Codes(Containers + Segments + $"contract P: Outer{{static}}.K\n    effect {selector}.take confined")); // One of them is the parent's segment.
 
     // SPEC 23.1.2: the names of a malformed list are known too, and a problem beside a refused list keeps its record.
     [Theory]

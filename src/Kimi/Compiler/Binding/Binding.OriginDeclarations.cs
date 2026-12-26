@@ -228,6 +228,17 @@ public sealed partial class Binding
 
     private static bool CountsOutside(BoundType type, byte at) => at != NestedResult && type.Kind == BoundTypeKind.AssociatedProjection;
 
+    // SPEC 15.3.1: whether Binding cannot read a written list yet, the test of the gate (PrepareOriginDeclarations) and of a Type's completion
+    // (CompleteOrigins): by its entries, a declaration, a slot's name or several; by its place, a path's segment or a Constraint's subject
+    // (temporary: the units of the plan Origin Brace Notation that read each form, OB-N4 to OB-N11, take it out).
+    private static bool IsUnread(TypeSemanticsKoto written)
+        => written.OriginEntries is { IsSingle: false } || (written.HasOrigin && written.Parent switch
+        {
+            MemberAccessKoto path => ReferenceEquals(path.Left, written),
+            IsKoto clause => ReferenceEquals(clause.Left, written),
+            _ => false,
+        });
+
     // SPEC 15.3.1, 23.1.2: whether a Type whose braces declare or reference Origins failed at them, in the parser, in the pass's gate
     // (PrepareOriginDeclarations) or as a DuplicateBinding_Kd: a name that it declares, and what its Origins apply to, rest on it.
     private bool RefusedOrigins(TypeSemanticsKoto annotation) => this.RecordedFailure(annotation) != BindingRequirement.None || IsRecovery(annotation, out _);
@@ -648,11 +659,10 @@ public sealed partial class Binding
 
             var declarer = OriginOwner(node);
 
-            if (!entries.IsSingle)
+            if (IsUnread(annotation))
             {
-                // SPEC 15.3.1: the one gate of the lists that Binding cannot read yet, a declaration, a slot's name or several entries: one
-                // Unsupported_Kd at the Type, before any reader of the pass (temporary: the units of the plan Origin Brace Notation that read
-                // each form, OB-N4 to OB-N11, take it out of the gate). A malformed list has its syntax Error.
+                // The one gate of the lists that Binding cannot read yet: one Unsupported_Kd at the Type, before any reader of the pass. A
+                // malformed list has its syntax Error.
                 if (!IsRecovery(annotation, out _))
                 {
                     this.Record(annotation, BindingRequirement.Unsupported, []);

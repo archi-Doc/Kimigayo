@@ -174,7 +174,7 @@ public sealed partial class Binding
 
     private BoundType? CompleteOrigins(BoundType type, TypeSemanticsKoto? annotation, Koto use, BindingScope scope, TypeBindingContext context)
     {
-        if (annotation is { OriginEntries.IsSingle: false })
+        if (annotation is not null && IsUnread(annotation))
         {
             return null; // The record of a list that Binding cannot read yet stands (PrepareOriginDeclarations).
         }

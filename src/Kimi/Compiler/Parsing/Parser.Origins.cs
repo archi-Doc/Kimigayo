@@ -301,7 +301,21 @@ public static partial class Parser
     private static bool CarriesOrigin(SemanticsKind semantics)
         => semantics is not (SemanticsKind.Owner or SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc);
 
-    // SPEC F.5 TypeSegment := TypeName TypeArguments? OriginBraces?: the braces after a Type that is no layer, whose name alone takes them.
+    // The kind of the token after the Origin braces at the offset, or at the offset where none stand; Invalid where a list does not close. It tells
+    // whose the list is before the list is read: a Semantics prefix's ("/", SPEC F.5), a path's segment's (".", F.5, F.9.1) or a Constraint
+    // subject's ("is", F.6). A second list is an error of the same owner's (ParseOriginBraces).
+    private static TokenKind KindAfterOrigins(ref TokenReader reader, int offset)
+    {
+        while (offset >= 0 && reader.PeekKind(offset) == TokenKind.OpenBrace)
+        {
+            offset = SkipBalanced(ref reader, offset, TokenKind.OpenBrace, TokenKind.CloseBrace);
+        }
+
+        return offset < 0 ? TokenKind.Invalid : reader.PeekKind(offset);
+    }
+
+    // SPEC F.5 TypeSegment := TypeName TypeArguments? OriginBraces?, F.9.1 PostfixSuffix := OriginBraces "." ..: the braces after a Type that is no
+    // layer or after an expression's path; a name alone takes them, and what it denotes is Binding's.
     private static Koto ParseTypeOrigin(ref TokenReader reader, Koto type)
     {
         if (reader.CurrentTokenKind != TokenKind.OpenBrace)
@@ -310,11 +324,10 @@ public static partial class Parser
         }
 
         var origins = ParseOriginBraces(ref reader, out var cause);
-        cause ??= RejectEntry(ref reader, origins, InType);
+        cause ??= RejectEntry(ref reader, origins, InType) ?? (type is ErrorKoto error ? error.Cause : reader.CodeContext.RecoveryCause(type));
         var annotated = type as TypeSemanticsKoto ?? new TypeSemanticsKoto(ref reader, type.Span, type);
         RecoverItem(ref reader, annotated, cause);
-        if (type is ParenthesizedTypeKoto or TupleTypeKoto or FunctionTypeKoto or FixedArrayTypeKoto ||
-            type is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false })
+        if (!IsRecoveredType(ref reader, type) && !EndsInName(type))
         {
             reader.Diagnostic.Add(origins.Span, DiagnosticCode.OriginBracesTarget_Kd);
             RecoverItem(ref reader, annotated, reader.Diagnostic.LastError);
@@ -322,6 +335,13 @@ public static partial class Parser
 
         annotated.SetOrigins(origins);
         return annotated;
+
+        static bool EndsInName(Koto path) => path switch
+        {
+            TypeSemanticsKoto { Type: { } inner } wrapper => wrapper.IsTransparentWrapper && EndsInName(inner),
+            MemberAccessKoto member => member.Right is IdentifierNameKoto or TypeSemanticsKoto { Type: null },
+            _ => IsPathLeaf(path) || path is GenericsKoto,
+        };
     }
 
     // SPEC 15.3.1 OriginBraces := "{" TrailingList<OriginEntry> "}": the one reader of Origins in braces. It reads any entry and gives it its

@@ -49,6 +49,12 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("Slice<T>{a}§/§U", "ExpectedSyntax_Kd", null)]
     [InlineData("A.B{a}§/§U", "ExpectedSyntax_Kd", null)]
     [InlineData("i32{a}§/§U", "ExpectedSyntax_Kd", null)]
+    [InlineData("Outer{§_§}.In", "ExpectedSyntax_Kd", "Expected Name")]
+    [InlineData("Outer{§own§}.In{b}", "ExpectedSyntax_Kd", "Expected Name")]
+    [InlineData("Outer{a}.In{b §c§}", "ExpectedSyntax_Kd", "Expected '}'")]
+    [InlineData("Outer{a}§{b}§.In", "DuplicateBorrowOrigin_Kd", null)]
+    [InlineData("Outer{a}§<§T>.In", "ExpectedSyntax_Kd", null)]
+    [InlineData("A{a}.B{b}§/§U", "ExpectedSyntax_Kd", null)]
     [InlineData("s{§$§}/T", "ExpectedSyntax_Kd", "Expected Name")]
     public void MalformedBracesAreOneRecord(string type, string code, string? message)
         => OneRecord("func f(x: " + type + ") => ()", code, message);
@@ -102,6 +108,77 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("struct S\n    associate (C).X{§s: _§} is i32")]
     [InlineData("contract D: C\n    associate C.X{§step§} is i32")]
     public void FamilyBracesAreOneRecord(string marked) => OneRecord(marked, "ExpectedSyntax_Kd", "Expected Name");
+
+    // SPEC F.9.1: braces in an expression are a segment's, before "."; a path's Name alone takes them.
+    [Theory]
+    [InlineData("C{§}§.init(r)", "ExpectedSyntax_Kd", "Expected Name")]
+    [InlineData("C{§own§}.init(r)", "ExpectedSyntax_Kd", "Expected Name")]
+    [InlineData("C{§_§}.init(r)", "ExpectedSyntax_Kd", "Expected Name")]
+    [InlineData("C{r §s§}.init(r)", "ExpectedSyntax_Kd", "Expected '}'")]
+    [InlineData("C{r}§{r}§.init(r)", "DuplicateBorrowOrigin_Kd", null)]
+    [InlineData("f(x)§{r}§.y", "OriginBracesTarget_Kd", null)]
+    [InlineData("x[0]§{r}§.y", "OriginBracesTarget_Kd", null)]
+    [InlineData("1§{r}§.y", "OriginBracesTarget_Kd", null)]
+    [InlineData("(C)§{r}§.y", "OriginBracesTarget_Kd", null)]
+    [InlineData("x@follow§{r}§.y", "OriginBracesTarget_Kd", null)]
+    [InlineData("C§{§r}", "ExpectedSyntax_Kd", null)]
+    [InlineData("C§{§r} + 1", "ExpectedSyntax_Kd", null)]
+    [InlineData("g§{§r}(1)", "ExpectedSyntax_Kd", null)]
+    [InlineData("f(x)§{§r}", "ExpectedSyntax_Kd", null)]
+    [InlineData("a + C§{§r} is T", "ExpectedSyntax_Kd", null)]
+    [InlineData("x@i64?§{§r}", "ExpectedSyntax_Kd", null)]
+    [InlineData("b §{§ }", "ExpectedSyntax_Kd", null)]
+    public void BracesInAnExpressionAreOneRecord(string expression, string code, string? message)
+        => OneRecord("func f(r: ref/i32)\n    let z = " + expression, code, message);
+
+    // A block in braces, as other languages write it, holds no Origins: the record stays at its "{", as C{r} before anything but "." has it.
+    [Theory]
+    [InlineData("if a §{§ return 1 }")]
+    [InlineData("if a §{§ if a { if a { return 1 } } }")]
+    [InlineData("if C§{§r}")]
+    [InlineData("if x is T §{§ return 1 }")]
+    [InlineData("while a §{§ return 1 }")]
+    [InlineData("for i in 0..3 §{§ return 1 }")]
+    [InlineData("match a §{§ true => 1 }")]
+    [InlineData("T§{§r} is Copy")]
+    [InlineData("a.b§{§r} = 1")]
+    public void BracesThatHoldABlockAreNoOrigins(string item)
+        => OneRecord("func f<T>(r: ref/i32)\n    " + item + "\n    return 0", "ExpectedSyntax_Kd", null);
+
+    // What follows a list is looked up once for each "{" that an expression reaches, so a line of nested ones is read in linear time (a
+    // quadratic reading of these does not end).
+    [Theory]
+    [InlineData("if a { ", "a", " }")]
+    [InlineData("b { ", "b", " }")]
+    [InlineData("C{", "r", "}.x")]
+    public void NestedBracesAreOneRecordInLinearTime(string open, string inner, string close)
+    {
+        const int depth = 100_000;
+        var source = "func f(r: ref/i32)\n    " + string.Concat(Enumerable.Repeat(open, depth)) + inner + string.Concat(Enumerable.Repeat(close, depth));
+        Assert.Equal("ExpectedSyntax_Kd", Assert.Single(Parse(source).Diagnostics.Finalize(rejected: true).Diagnostics).Code);
+    }
+
+    // SPEC 13.5.1, 13.6.4, F.5, F.6.2: the places whose Name takes no braces.
+    [Theory]
+    [InlineData("let z = x@uniq§{§r}", "MisplacedSyntax_Kd")]
+    [InlineData("let z = x@ref§{§r}?{r}", "MisplacedSyntax_Kd")]
+    [InlineData("let z = x@move§?§{r}", "MisplacedSyntax_Kd")]
+    [InlineData("let z = x@copy§{§r}.y", "MisplacedSyntax_Kd")]
+    [InlineData("let z = x@§ref{r}/i32§", "MisplacedSyntax_Kd")]
+    [InlineData("let z = x@C{r}.In§(§1)", "MisplacedSyntax_Kd")]
+    [InlineData("let z = x is §C{r}§.In", "MisplacedSyntax_Kd")]
+    [InlineData("let z = x is C.In§{§r}", "ExpectedSyntax_Kd")]
+    [InlineData("let z = x is §C{r}§.In and a", "MisplacedSyntax_Kd")]
+    [InlineData("let z = match x\n        C§{§r}.E.Some(let v) => 1\n        _ => 0", "ExpectedSyntax_Kd")]
+    [InlineData("let z = match x\n        E<i32>§{§r}.Some(let v) => 1\n        _ => 0", "ExpectedSyntax_Kd")]
+    [InlineData("let z = match x\n        E.Some§{§r}(let v) => 1\n        _ => 0", "ExpectedSyntax_Kd")]
+    public void APlaceWithoutOriginsTakesNoBraces(string item, string code)
+        => OneRecord("func f(r: ref/i32)\n    " + item, code, null);
+
+    [Theory]
+    [InlineData("contract P: C\n    effect C.take§{§a} confined")]
+    [InlineData("contract P: C\n    effect O{§own§}.C.take confined")]
+    public void AnEffectItemKeepsItsBracesToItsSegments(string marked) => OneRecord(marked, "ExpectedSyntax_Kd", null);
 
     [Theory]
     [InlineData("owner{}/T", "BorrowOriginSemantics_Kd ExpectedSyntax_Kd")] // The Semantics and the list fail independently.
