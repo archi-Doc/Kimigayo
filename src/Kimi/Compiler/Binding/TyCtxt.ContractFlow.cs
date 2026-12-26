@@ -30,6 +30,7 @@ internal sealed partial class TyCtxt
     private readonly List<BoundOrigin> choices = [BoundOrigin.Static]; // By number, from 1: `static` itself is none.
     private readonly Dictionary<BoundType, List<(int[] At, BoundType Part)>> numberedParts = new(ReferenceEqualityComparer.Instance); // One Numbered's, by the numbers there.
     private readonly List<FlowPair> contractPairs = new(); // Meet's scratch.
+    private readonly HashSet<(BoundOrigin Left, BoundOrigin Right)> placed = new(); // ClosurePlaces' scratch.
 
     // Stage 1's graphs (Premises), with the lifetime of the retentions beside it (ResetRetentions), and each Subst's numbered one (null: past
     // FlowBound).
@@ -170,6 +171,35 @@ internal sealed partial class TyCtxt
     {
         pairs.Clear();
         binding.Pair(left, right, variance, pairs);
+    }
+
+    /// <summary>Gets the Origins of a Closure's Type, each with the one that its definition's body names there (SPEC 15.6.5).</summary>
+    /// <param name="closure">The Closure's Type.</param>
+    /// <param name="places">What receives each two of them once, emptied first.</param>
+    /// <returns>Whether two of them differ: else the Type says what the body names.</returns>
+    internal bool ClosurePlaces(BoundType closure, List<FlowPair> places)
+    {
+        places.Clear();
+        if (ClosureDef.Of(closure)?.EnvironmentType is not { } definition || ReferenceEquals(closure, definition))
+        {
+            return false;
+        }
+
+        this.Pair(closure, definition, OriginVariance.Covariant, places);
+        this.placed.Clear();
+        var (count, differs) = (0, false);
+        for (var i = 0; i < places.Count; i++)
+        {
+            var place = places[i];
+            if (this.placed.Add((place.Left, place.Right)))
+            {
+                places[count++] = place;
+                differs |= !ReferenceEquals(place.Left, place.Right);
+            }
+        }
+
+        places.RemoveRange(count, places.Count - count);
+        return differs;
     }
 
     /// <summary>Adds where a Type of one who calls a contract meets the contract's: an operand's its input's, the destination's its result's.</summary>
@@ -551,11 +581,6 @@ internal sealed partial class TyCtxt
         var key = this.ContractKey(null, closure, instance, new(this.InstanceScope(instance, definition, premises), this.CasesOf(closure, cases)), closure.Symbol, receiver);
         if (!this.contracts.TryGetValue(key, out var flow))
         {
-            if (Environment.GetEnvironmentVariable("KIMI_OABT") is not null)
-            {
-                Console.Error.WriteLine($"CLOSURE formed {this.SignatureFormed(closure.Symbol!)} signature {binding.ClosureDefinitionSignature(closure) is not null} environment {this.ClosureEnvironment(closure) is not null} context {instance?.Target.Name} signatures {binding.HandedSignatures(definition, this.Declared(closure.Symbol!), this.retentionBounds, this.retentionSubjects, Binding.KeptCases(definition, instance, key.View.Cases))} bounds " + string.Join(", ", this.retentionBounds.Select(x => $"{x.Member?.Target.Name} of {x.Member?.Self} by {x.Member?.Declaring} [{x.Signature}] -> {this.HandedInstance(x, instance, this.InstanceView(definition, [.. this.Declared(closure.Symbol!), .. this.DefinitionEnvironment(definition)], instance, key.View)) is not null}")));
-            }
-
             flow = ContractFlow.PastStorage;
             if (this.SignatureFormed(closure.Symbol!) && binding.ClosureDefinitionSignature(closure) is { } signature &&
                 this.ClosureEnvironment(closure) is { } environment &&
@@ -598,8 +623,7 @@ internal sealed partial class TyCtxt
             handed.Add(itself);
         }
 
-        var trial = Environment.GetEnvironmentVariable("KIMI_OAB") ?? string.Empty;
-        return [.. handed.Select((x, i) => (i < unseen && !(this.RowOf(x) == Binding.HandedRow.Visible ? trial.Contains('v') : trial.Contains('c')) ? x : x with { Row = this.RowOf(x) }) with { Member = this.Open(x.Member) })];
+        return [.. handed.Select((x, i) => (i < unseen ? x : x with { Row = this.RowOf(x) }) with { Member = this.Open(x.Member) })];
     }
 
     // The callee of a contract as one that it hands its body: its whole signature, whose per-call Origins `binder` binds; `value`: the Function Type that the
