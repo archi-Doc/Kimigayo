@@ -41,6 +41,11 @@ namespace Kimi.Compiler;
 
 internal sealed partial class TyCtxt
 {
+    // SPEC 8.15.3, IMPL 21.3.2: the bounds of a key that a valid program may enlarge for ever: the height of its Types (BoundType.Height) and
+    // the count of keys of one definition. The instance collector's items and A4's slots (MirEffects.Initialize) have the same.
+    internal const int KeyHeightLimit = 128;
+    internal const int KeyCountLimit = 1024;
+
     // Per definition, whether it instantiates; its scope chain and the schemas on it change only at an edit.
     private readonly Dictionary<BindingSymbol, bool> instances = new();
 
@@ -65,6 +70,11 @@ internal sealed partial class TyCtxt
     private int around; // The first of them in the part's scope: a substitution is a scope of its own.
     private int named; // The outermost of them that the part names; -1 where it names an Origin of none.
     private BoundOrigin[] statics = []; // Every entry is BoundOrigin.Static.
+
+    // SPEC 6.1.3, 9.7.1, 22.4.4: whether a container's occurrence is an instance, which a definition in it holds and a member's name selects
+    // it in: a struct's or an enum's, and a group's or a Contract's with generic slots, its own or inherited. Origins alone make none.
+    internal static bool HasInstance(BindingSymbol declaration)
+        => declaration.Declaration is StructKoto or EnumKoto || declaration is { Declaration: DeclarationContainerKoto, Schema.GenericSlots.Count: > 0 };
 
     // SPEC 6.1.3, 8.15.1: whether a body keyed by the definition is generated per closed substitution of its own and its enclosing
     // declarations' slots rather than once.
@@ -357,9 +367,15 @@ internal sealed partial class TyCtxt
     }
 
     // A Type with its parts settled (Settled) and, an associated projection, its Item, whose reference Binding reads settled: it names the
-    // Origins of the signatures around it by their settled binders.
+    // Origins of the signatures around it by their settled binders. One without a part and a per-call Origin is itself: a Type parameter's
+    // Type is its declaration's alone (Parameter), by which premises are found, and no interning gives it again.
     private BoundType SettleParts(BoundType form)
     {
+        if (form is { HoldsPerCall: false, Components.Count: 0, LengthExpression: null, InstanceContext: null })
+        {
+            return form;
+        }
+
         this.SettledWork++;
         var components = form.Components.Count == 0 ? [] : new BoundType[form.Components.Count];
         for (var i = 0; i < components.Length; i++)

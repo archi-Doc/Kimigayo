@@ -399,20 +399,22 @@ public sealed partial class TyCtxtTest
         Assert.Equal(["uniq/i32", "s/T", "s/i32"], [TyCtxt.Name(types.Reference(SemanticsKind.Uniq, BoundType.I32)), TyCtxt.Name(pair), TyCtxt.Name(application)]);
     }
 
-    // SPEC 8.11.2, 15.2.4 (DECISIONS R7-M642): the proof A4 asks for an immutable static is its Type's Transferable under its Container's
-    // premises: a premise of the Container proves an abstract part, which is unproven without it, and a static whose Type Binding failed has
-    // no answer (its declaration's record stands).
+    // SPEC 8.11.2, 15.2.4 (DECISIONS R7-M642): the proof A4 asks for an immutable static is its Type's Transferable under its reader's
+    // premises, here its Container's: a premise of the Container proves an abstract part, which is unproven without it, a static whose Type
+    // Binding failed has no answer (its declaration's record stands), and a proof that met a component summary's limit says so.
     [Theory]
     [InlineData("group G\n    public let item: i32 = 1\n", ConstraintProof.Proven)]
     [InlineData("group G\n    public let item: raw/i32 = null\n", ConstraintProof.Refuted)]
     [InlineData("struct Cache<T>\n    T is Owned\n    public group G\n        public let item: Option<T> = .None\n", ConstraintProof.Unknown)]
     [InlineData("struct Cache<T>\n    T is Owned and Transferable\n    public group G\n        public let item: Option<T> = .None\n", ConstraintProof.Proven)]
     [InlineData("group G\n    public let item: Missing = 1\n", ConstraintProof.Error)]
-    public void AStaticIsTransferableUnderItsContainersPremises(string source, ConstraintProof expected)
+    [InlineData(MirEffectsTest.Undecided, ConstraintProof.Error, true)]
+    public void AStaticIsTransferableUnderItsContainersPremises(string source, ConstraintProof expected, bool limit = false)
     {
         var c = MinimalEmissionTest.Analyze(source);
-        Assert.Equal(expected != ConstraintProof.Error, c.Binding.Result.IsComplete);
-        Assert.Equal(expected, c.Types.Transferable(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Single().SymbolOf()!));
+        Assert.Equal(limit || expected != ConstraintProof.Error, c.Binding.Result.IsComplete);
+        var item = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Last().SymbolOf()!;
+        Assert.Equal((expected, limit), (c.Types.Transferable(item, item.Type, out var limited), limited));
     }
 
     // SPEC 5.7 (design-final §15; DECISIONS BU-24, BU-41): a raw layer an instance stores has the step of its declared Field Type or Case
