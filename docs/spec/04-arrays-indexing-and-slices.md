@@ -2,7 +2,7 @@
 
 [Specification index](../SPEC.md)
 
-A fixed array `[N of T]` has a compile-time length `N` and stores its elements inline. `Array<T>` owns variable-length storage, and `Slice<T>{source}` and `UniqSlice<T>{source}` are shared and exclusive views of contiguous elements. `Dictionary<K, V>` shares the indexing and mutation rules of this chapter.
+A fixed array `[N of T]` has a compile-time length `N` and stores its elements inline. `Array<T>` owns variable-length storage, and `Slice<T> {origin source}` and `UniqSlice<T> {origin source}` are shared and exclusive views of contiguous elements. `Dictionary<K, V>` shares the indexing and mutation rules of this chapter.
 
 ## 4.1. Fixed arrays
 
@@ -290,7 +290,7 @@ The non-integer position and range Types publish `resolve` as the naming pair of
 
 ### 4.6.4. Range iteration
 
-`Range<S, E>` and `ClosedRange<S, E>` conform to `Iterable`, `UniqIterable` and `IntoIterable` when `S is PrimitiveInteger` and `E is S` ([§8.8](08-generics-constraints-and-contracts.md#88-conditional-conformance)), with `RangeIterator<S>` and `ClosedRangeIterator<S>`; `ResolvedRange` always does, with `RangeIterator<isize>`. Ranges with omitted or from-end boundaries or two integer Types are not iterable. Entries copy the boundaries and keep no Loan of the range, and the borrowing entries' `IteratorType(source)` does not depend on `source`. An entry Aborts when `start > end` ([§22.5.2](22-core-execution-and-foreign-functions.md#2252-abort-codes)); a reversed range is neither empty nor descending. Values ascend in unit steps; a closed range yields `end` last without computing past it, even at the maximum of `T`. The iterator Types are those of [§22.2.2](22-core-execution-and-foreign-functions.md#2222-standard-adapters-and-iterators). Infinite, descending and stepped ranges are deferred ([§D](appendices/D-deferred-features.md#appendix-d-deferred-features)).
+`Range<S, E>` and `ClosedRange<S, E>` conform to `Iterable`, `UniqIterable` and `IntoIterable` when `S is PrimitiveInteger` and `E is S` ([§8.8](08-generics-constraints-and-contracts.md#88-conditional-conformance)), with `RangeIterator<S>` and `ClosedRangeIterator<S>`; `ResolvedRange` always does, with `RangeIterator<isize>`. Ranges with omitted or from-end boundaries or two integer Types are not iterable. Entries copy the boundaries and keep no Loan of the range, and the borrowing entries specify `IteratorType{_}`, which uses no Origin parameter. An entry Aborts when `start > end` ([§22.5.2](22-core-execution-and-foreign-functions.md#2252-abort-codes)); a reversed range is neither empty nor descending. Values ascend in unit steps; a closed range yields `end` last without computing past it, even at the maximum of `T`. The iterator Types are those of [§22.2.2](22-core-execution-and-foreign-functions.md#2222-standard-adapters-and-iterators). Infinite, descending and stepped ranges are deferred ([§D](appendices/D-deferred-features.md#appendix-d-deferred-features)).
 
 ```kimi
 let values: [5 of i32] = [10, 20, 30, 40, 50]
@@ -315,10 +315,10 @@ Every single-element index expression, also on user Types and Dictionary, resolv
 ```kimi
 contract Indexable<Key>
     associate Element
-    func index(self: ref/Self, key: ref/Key) -> ref/Element during self
+    func index(self: ref/Self, key: ref/Key) -> ref{self}/Element
 
 contract UniqIndexable<Key>: Indexable<Key>
-    func indexUniq(self: uniq/Self, key: ref/Key) -> uniq/Element during self
+    func indexUniq(self: uniq/Self, key: ref/Key) -> uniq{self}/Element
 ```
 
 Both requirements return a reference to the same element for the same key; `indexUniq` grants exclusive access without changing the stored Type. `receiver[key]` resolves statically:
@@ -336,7 +336,7 @@ Selecting `indexUniq` acquires the receiver exclusively without `@uniq`, but onl
 | Target | Element through a conformance | Range result | Depends on |
 | --- | --- | --- | --- |
 | `Array<E>`, `[N of E]`, `UniqSlice<E>` | Referent of `ref/E` or `uniq/E` | `Slice<E>` | `a`, the receiver borrow |
-| `Slice<E>` | Referent of `ref/E during s.source` | `Slice<E>` | `s.source` |
+| `Slice<E>` | Referent of `ref{s.source}/E` | `Slice<E>` | `s.source` |
 | `Dictionary<K, V>` | Referent of `ref/V` or `uniq/V`; absence Aborts | None | `a`, never the key |
 
 Array, fixed arrays and UniqSlice conform to `UniqIndexable<isize>`, Dictionary to `UniqIndexable<K>` and Slice to `Indexable<isize>` ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)). Range indexing is not part of the Indexable family, and no whole-range assignment exists.
@@ -394,7 +394,7 @@ let t = values.trySlice(2..5) // None.
 
 ### 4.8.1. Slice
 
-`Slice<T>{source}` is a Copy view of an initialized contiguous region of `T`; its length is not part of its Type. Every range access returns a Slice. Indices start at zero, and from-end positions and reslicing use the Slice's own length. Rows of a nested array form `Slice<[N of T]>`, never a flattened Slice, and Slices of different element Types never convert.
+`Slice<T> {origin source}` is a Copy view of an initialized contiguous region of `T`; its length is not part of its Type. Every range access returns a Slice. Indices start at zero, and from-end positions and reslicing use the Slice's own length. Rows of a nested array form `Slice<[N of T]>`, never a flattened Slice, and Slices of different element Types never convert.
 
 The Origin records the backing lifetime and the Loan the conflicting Places. Copies, reslices, iterators and element references retain both and do not borrow the handle variable. While an array-derived view is live, it Loans the whole array Place ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)), also after reslicing or when empty: conflicting writes, Move, destruction and reallocation are rejected.
 
@@ -414,20 +414,20 @@ inspect(escaped)            // Error: the temporary has expired.
 
 ### 4.8.2. Slice operations
 
-Slice members take the handle by value; a result that states `during source` is during `s.source`.
+Slice members take the handle by value; a result that states `{source}` has the Origin `s.source`.
 
 | Operation | Contract |
 | --- | --- |
 | `toArray(self: Self) -> Array<T>`, `T is Copy` | Copies each element once, in order, into new storage |
-| `tryGet<P>(self: Self, index: P) -> Option<ref/T during source>`, `P is Position` | `None` unless `index` is an element position |
-| `trySlice<R>(self: Self, range: R) -> Option<Slice<T> during source>`, `R is PositionRange` | `None` when `range` does not resolve |
-| `splitAt<P>(self: Self, index: P) -> (Slice<T> during source, Slice<T> during source)`, `P is Position` | Resolves `index` once to `p`; `(s[..p], s[p..])` |
-| `trySplitAt<P>(self: Self, index: P) -> Option<(Slice<T> during source, Slice<T> during source)>` | The same, or `None` |
+| `tryGet<P>(self: Self, index: P) -> Option<ref{source}/T>`, `P is Position` | `None` unless `index` is an element position |
+| `trySlice<R>(self: Self, range: R) -> Option<Slice<T>{source}>`, `R is PositionRange` | `None` when `range` does not resolve |
+| `splitAt<P>(self: Self, index: P) -> (Slice<T>{source}, Slice<T>{source})`, `P is Position` | Resolves `index` once to `p`; `(s[..p], s[p..])` |
+| `trySplitAt<P>(self: Self, index: P) -> Option<(Slice<T>{source}, Slice<T>{source})>` | The same, or `None` |
 | `contains(self: Self, value: ref/T) -> bool`, `T is Equatable` | Whether an element equals `value` |
 | `firstIndex(self: Self, of: ref/T) -> Option<isize>`, `T is Equatable` | The first index whose element equals `of` |
 | `firstIndexWhere<F>(self: Self, predicate: F) -> Option<isize>`, `F is Callable<(ref/T) -> bool>` | The first index for which `predicate` returns `true` |
 
-Searches visit elements in index order, stop at the first match and pass shared references. `tryGet` always returns a reference. Fixed arrays and Array provide `tryGet`, `trySlice`, `splitAt` and `trySplitAt` as on `x[..]`, with results `during self`. Slice element Places are shared-only. `toArray` reads every element ([§4.3.4](#434-noinit)), allocates at most once and not when empty, and keeps the dependencies inside `T` but not the outer borrow.
+Searches visit elements in index order, stop at the first match and pass shared references. `tryGet` always returns a reference. Fixed arrays and Array provide `tryGet`, `trySlice`, `splitAt` and `trySplitAt` as on `x[..]`, with results `{self}`. Slice element Places are shared-only. `toArray` reads every element ([§4.3.4](#434-noinit)), allocates at most once and not when empty, and keeps the dependencies inside `T` but not the outer borrow.
 
 ```kimi
 let values: [4 of i32] = [10, 20, 30, 40]
@@ -437,13 +437,13 @@ let b = s.firstIndexWhere(func (value) => value > 15) // Some(1)
 let parts = s.splitAt(^1)                             // (10, 20, 30), (40)
 s[0] = 5                                              // Error: Slice elements are read-only.
 
-func first<T>(s: Slice<T>) -> ref/T during s.source
+func first<T>(s: Slice<T>) -> ref{s.source}/T
     return s[0]@ref // Valid for every T; a by-value `let x = s[0]` needs T is Copy.
 ```
 
 ### 4.8.3. Slice iteration
 
-Slice conforms to `Iterable`, `UniqIterable` and `IntoIterable`; in every mode the item is `ref/T during source`, in index order ([§14.6.2](14-control-flow.md#1462-iteration-protocol)). Items borrow the backing slots, not the iterator, and may be kept across `next` calls. An inner reference stored in an element keeps its own Origin, separate from the slot borrow.
+Slice conforms to `Iterable`, `UniqIterable` and `IntoIterable`; in every mode the item is `ref{source}/T`, in index order ([§14.6.2](14-control-flow.md#1462-iteration-protocol)). Items borrow the backing slots, not the iterator, and may be kept across `next` calls. An inner reference stored in an element keeps its own Origin, separate from the slot borrow.
 
 ```kimi
 let data: i32 = 10
@@ -460,13 +460,13 @@ Each `slice` and `sliceUniq` has a whole-view overload and a range overload taki
 
 | Provider | Shared view | Exclusive view |
 | --- | --- | --- |
-| `[N of T]`, `Array<T>` | `slice(self: ref/Self) -> Slice<T> during self` | `sliceUniq(self: uniq/Self) -> UniqSlice<T> during self` |
-| `Slice<T>{source}` | `slice(self: Self) -> Slice<T> during source` | None |
-| `UniqSlice<T>{source}` | `slice(self: ref/Self) -> Slice<T> during self` | `sliceUniq(self: uniq/Self) -> UniqSlice<T> during self` |
+| `[N of T]`, `Array<T>` | `slice(self: ref/Self) -> Slice<T>{self}` | `sliceUniq(self: uniq/Self) -> UniqSlice<T>{self}` |
+| `Slice<T> {origin source}` | `slice(self: Self) -> Slice<T>{source}` | None |
+| `UniqSlice<T> {origin source}` | `slice(self: ref/Self) -> Slice<T>{self}` | `sliceUniq(self: uniq/Self) -> UniqSlice<T>{self}` |
 
 `x[r]` means `x.slice(r)`: range subscripting always forms a shared Slice.
 
-`UniqSlice<T>{source}` is a Non-Copy exclusive borrow of an initialized contiguous region; it owns no elements, and `T` need not be Copy or Owned. It has the metadata, `index` and `indexUniq` (`UniqIndexable<isize>`) and the view methods. Elements can be read, replaced or borrowed, never Moved out. Exclusive operations need a `var` owner or an exclusive reference. There is no implicit Copy, Move, Reborrow or conversion: write `view@move`, `view.sliceUniq(...)` or `view.slice(...)`. UniqSlice has no iteration and no `toArray`. `T` is invariant. A child view depends on the parent's current borrow; a shared child keeps writes prohibited while live. Different ranges never prove disjointness.
+`UniqSlice<T> {origin source}` is a Non-Copy exclusive borrow of an initialized contiguous region; it owns no elements, and `T` need not be Copy or Owned. It has the metadata, `index` and `indexUniq` (`UniqIndexable<isize>`) and the view methods. Elements can be read, replaced or borrowed, never Moved out. Exclusive operations need a `var` owner or an exclusive reference. There is no implicit Copy, Move, Reborrow or conversion: write `view@move`, `view.sliceUniq(...)` or `view.slice(...)`. UniqSlice has no iteration and no `toArray`. `T` is invariant. A child view depends on the parent's current borrow; a shared child keeps writes prohibited while live. Different ranges never prove disjointness.
 
 ```kimi
 var values: [3 of i32] = [1, 2, 3]
@@ -479,7 +479,7 @@ values[0..3][0] = 40  // Error: range subscripting forms a shared view.
 
 ### 4.8.5. Disjoint exclusive element pairs
 
-`Array<E>` and `[N of E]` provide `tryGetPairUniq<P, Q>(self: uniq/Self ! first: P, second: Q) -> Option<(uniq/E during self, uniq/E during self)>` with `P is Position` and `Q is Position`. It returns `None` if either position is not an element position or both select the same logical element; otherwise exclusive references to the two elements in argument order, which never overlap. It is O(1), changes and allocates nothing, and calls no user code. Separately formed exclusive element borrows still need static non-overlap ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)).
+`Array<E>` and `[N of E]` provide `tryGetPairUniq<P, Q>(self: uniq/Self ! first: P, second: Q) -> Option<(uniq{self}/E, uniq{self}/E)>` with `P is Position` and `Q is Position`. It returns `None` if either position is not an element position or both select the same logical element; otherwise exclusive references to the two elements in argument order, which never overlap. It is O(1), changes and allocates nothing, and calls no user code. Separately formed exclusive element borrows still need static non-overlap ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)).
 
 ```kimi
 var values: Array<i32> = [1, 2, 3]
@@ -543,8 +543,8 @@ Positions are passed by value and resolved once against the entry length ([§4.6
 | `removeAll<F>(matching: F)`, `F is Callable<(ref/T) -> bool>` | Call `matching` once per element in index order; remove matches, keep the others' order; destroys them in the order of [§4.9.7](#497-failure-and-destruction-order) |
 | `reverse()` | Reverse the order |
 | `sort()`, `T is Comparable` / `sort<F>(by: F)`, `F is Callable<(ref/T, ref/T) -> i32>` | Nondecreasing order by `compare` / `by`; not stable; `by` returns a negative, zero or positive value for less, equal or greater |
-| `first`, `last: Option<ref/T during self>` (shared receiver) | `None` when empty |
-| `tryGetUniq<P>(index: P) -> Option<uniq/T during self>` | `None` unless an element position |
+| `first`, `last: Option<ref{self}/T>` (shared receiver) | `None` when empty |
+| `tryGetUniq<P>(index: P) -> Option<uniq{self}/T>` | `None` unless an element position |
 
 `P` and `Q` are Position Types. Moving elements within the Array copies none and runs no destructor. Allocation guarantees are defined in [§4.9.5](#495-capacity-and-allocation). During `removeAll` and `sort` callbacks cannot observe the Array, and an Abort in a callback leaves every element initialized exactly once. An inconsistent comparison yields an unspecified permutation.
 
@@ -567,7 +567,7 @@ Searches use the equality mapping of [§12.4.3](12-expressions.md#1243-dictionar
 | `tryInsert(key: K, value: V) -> Result<(), (K, V)>` | Append; `Ok(())` | `Err((key, value))` |
 | `insertOrReplace(key: K, value: V) -> Option<V>` | Append; `None` | Keep the stored key; `Some(old value)` |
 | `remove(key: ref/K) -> Option<(K, V)>` | `None` | The stored entry |
-| `tryGet(self: ref/Self, key: ref/K) -> Option<ref/V during self>` | `None` | Shared reference to the value |
+| `tryGet(self: ref/Self, key: ref/K) -> Option<ref{self}/V>` | `None` | Shared reference to the value |
 
 Both arguments are acquired before lookup. `insertOrReplace` destroys the unused input key after storing. No operation mutates a stored key, and `tryGet` never copies a value; its result Loans the whole Dictionary but not the key. A re-added key appends a new position. `clear` destroys all entries ([§4.9.7](#497-failure-and-destruction-order)).
 
