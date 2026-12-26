@@ -335,6 +335,36 @@ public partial class AssociatedInferenceTest
         }
     }
 
+    // PLAN G3554 (SPEC 8.5.5, 8.3.2): a value completed through B's declared conformance rests on it. The edit that makes B's `Self is Flag`
+    // `Self is Other` leaves the records of a fresh Bind of the edited text and no value, and the reverse edit brings the value back.
+    [Fact]
+    public void EditingAConditionsEvidenceTakesItsValueAndBringsItBack()
+    {
+        const string Flag = "    Self is Flag\n";
+        const string Other = "    Self is Other\n";
+        const string Source = UnjudgedHead + "contract Other\nstruct B\n" + Flag + "struct S<T>\n    T is B\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\n";
+        var c = Bound(Source);
+        var fresh = CompilationTestHelper.ParseSuccess(Source.Replace(Flag, Other, StringComparison.Ordinal), "associated-inference.kimi");
+        Assert.False(fresh.Bind().IsComplete);
+        Assert.Contains(fresh.Binding.Issues, static x => x.Code == DiagnosticCode.AssociatedTypeInferenceFailed_Kd);
+        var clause = Assert.Single(c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "B").ConstraintNodes);
+        var original = clause.Right;
+        var replacement = Assert.Single(CompilationTestHelper.ParseSuccess("contract Other\nstruct R\n" + Other).Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "R").ConstraintNodes).Right;
+        ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal("i32", Assert.Single(Definition(c).AssociatedTypes).Value.Name);
+            Assert.True(KotoHelper.Replace(clause, original, replacement));
+            Assert.False(c.Bind().IsComplete);
+            Assert.Equal(Describe(fresh), Describe(c));
+            Assert.Empty(Definition(c).AssociatedTypes);
+            Assert.True(KotoHelper.Replace(clause, replacement, original));
+            Assert.True(c.Bind().IsComplete, Describe(c));
+        }
+
+        Assert.Equal("i32", Assert.Single(Definition(c).AssociatedTypes).Value.Name);
+    }
+
     [Fact]
     public void PublicDiagnosticsRetainTheCauseSourceAndIndependentError()
     {
