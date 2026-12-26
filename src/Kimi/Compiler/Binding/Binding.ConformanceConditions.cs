@@ -905,7 +905,7 @@ public sealed partial class Binding
             else if (requirement is null)
             {
                 formed.Add(part);
-                this.AddFormationAtoms(atoms, part);
+                atoms.AddRange(this.FormationAtoms(part));
             }
         }
 
@@ -1339,9 +1339,7 @@ public sealed partial class Binding
     // the premises there prove.
     private List<OriginRelation> FormationEvidence(BoundType formed, in EvidenceUse at)
     {
-        List<BoundConstraint> atoms = [];
-        this.AddFormationAtoms(atoms, formed);
-        var rows = this.EvidenceOf(atoms, at);
+        var rows = this.EvidenceOf(this.FormationAtoms(formed), at);
         this.AddStatedEvidence(rows, formed, at);
         return rows;
     }
@@ -1362,8 +1360,9 @@ public sealed partial class Binding
     }
 
     // The atoms that forming `formed` proves: the clauses of its Containers.
-    private void AddFormationAtoms(List<BoundConstraint> atoms, BoundType formed)
+    private List<BoundConstraint> FormationAtoms(BoundType formed)
     {
+        List<BoundConstraint> atoms = [];
         for (var container = (DeclarationContainerKoto?)formed.Symbol!.Declaration; container is { IsRoot: false }; container = container.Parent as DeclarationContainerKoto)
         {
             for (var i = 0; i < container.ConstraintNodes.Count; i++)
@@ -1375,6 +1374,8 @@ public sealed partial class Binding
                 }
             }
         }
+
+        return atoms;
     }
 
     // Adds to `rows` what the declaration of `formed` publishes of its own formation (OriginDeclaration.FormationEvidence), at `formed`.
@@ -1710,7 +1711,7 @@ public sealed partial class Binding
         {
             // SPEC 15.8.2 (PLAN G3093, G3151): the bodies of the conformance assume what forming its reference and its Type proves, so whatever that evidence rests on
             // may be called there. Its rows, and what they wait for, are the formation's and the column's, not this use's; an atom met again stays met (evidenceMet).
-            this.AddFormationAtoms(assumed, type);
+            assumed.AddRange(this.FormationAtoms(type));
             (var waits, this.evidenceAwaits) = (this.evidenceAwaits, []);
             foreach (var atom in assumed)
             {
@@ -1919,13 +1920,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4, 8.6.1: what the declaration of `type` proves there: its Origin relations, its base's and its published formation's among them (NextClause), and what the
-    // evidence for each of its Constraints relates.
+    // evidence for each of its Constraints relates, as TypeClauses has them for a record's key.
     private List<OriginRelation> ScopeRows(BoundType type, in EvidenceUse at)
     {
-        List<BoundConstraint> atoms = [];
-        this.AddFormationAtoms(atoms, type);
         var rows = this.PublishedClauses(type, ClausesOf(type), at.Use, at.Comparison);
-        this.JoinEvidence(rows, atoms, at);
+        this.JoinEvidence(rows, this.FormationAtoms(type), at);
         this.AddStatedEvidence(rows, type, at);
         return rows;
     }
@@ -2120,7 +2119,7 @@ public sealed partial class Binding
     // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference (what uses `self is shape` may use each) and the premises that it
     // supplies (ContractSupply), each an atom at `self` that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family
     // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4; AddClauseParts). Formed: an ancestor
-    // (ParentPaths) or a clause that forming the reference proves (RolePart; AddFormationAtoms), whose rows are in the column of each path to it, so no use owes
+    // (ParentPaths) or a clause that forming the reference proves (RolePart; FormationAtoms), whose rows are in the column of each path to it, so no use owes
     // them, and one in a body follows it for what it supplies alone (AddEvidenceRows): temporary, until that column holds every clause of the Contract and no use owes one. It selects and proves nothing.
     private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {

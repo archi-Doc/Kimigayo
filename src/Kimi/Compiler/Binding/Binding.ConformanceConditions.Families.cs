@@ -148,7 +148,7 @@ public sealed partial class Binding
         {
             if (this.DeclaredImage(part, substitution, at.Scope) is { } image)
             {
-                this.EvidencedParts(image, at.Use).ForEach(x => this.AddFormationAtoms(premises, x));
+                this.EvidencedParts(image, at.Use).ForEach(x => premises.AddRange(this.FormationAtoms(x)));
             }
         }
 
