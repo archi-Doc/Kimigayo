@@ -641,11 +641,7 @@ internal sealed partial class TyCtxt
         this.numberedInstances.Add(subst, result);
         return result.Numbered is not null;
 
-        BoundType? Apart(BoundType? type)
-        {
-            var first = behind.Count;
-            return type is null ? null : this.Numbered(binding.Apart(type, subst.Target.Declaration, behind), first);
-        }
+        BoundType? Apart(BoundType? type) => type is null ? null : binding.Apart(type, subst.Target.Declaration, behind);
     }
 
     // The Type part by part, `at` the number of each of its positions: the numbers of a component's are those of the positions that they stand for

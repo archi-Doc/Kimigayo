@@ -532,8 +532,13 @@ public sealed partial class MirBorrowsTest
             "P<() -> X, () -> Y>"));
 
     // As above: what stands at one Origin or one Type parameter of the conformance is related by no such relation, whatever the scope proves of it (`g3471/gives/p/own-one-*`,
-    // `g3471/ev/p/one-v`, `g3471/rv/r1/{inh1,whn1}-*`).
+    // `g3471/ev/p/one-v`, `g3471/rv/r1/{inh1,whn1}-*`). The subject carries no Loan from the one to the other either: at a place that the scope makes one with this one, as an identity, a clause
+    // and an Owned do, it is given none (Q-1672; `g3471/gives/rv3/p/{sh1,nat6}-v`, `g3471/gives/p/{eq-one,c-own2}-p`).
     [Theory]
+    [InlineData("contract Source\n    associate Item\nstruct Walk {k}\n    Self is Source\n    associate Item is ref/i32 during k\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    I.Item is T\n    Self is P<T, T>", "S<Walk during a, ref/i32 during a>", "origin a outlives a")] // refused before
+    [InlineData("struct S {o, q}\n    origin o == q\n    Self is P<ref/i32 during o, ref/i32 during o>", "S{t}", "origin t.o == a\n    origin t.q == a")] // refused before
+    [InlineData("struct S<T> {o}\n    Self is P<T, T> when T is ref/i32 during o", "S<ref/i32 during a>{t}", "origin t.o == a")] // refused before
+    [InlineData("struct S<T, U>\n    Self is P<T, T> when T is Owned, U is Owned", "S<ref/i32 during a, ref/i32 during a>", "origin a outlives static")] // refused before
     [InlineData("struct S {a}\n    Self is P<ref/i32 during a, ref/i32 during a>", "S{t}", "origin t.a == a")]
     [InlineData("struct S<B>\n    Self is P<B, B> when B is Owned", "S<ref/i32 during a>", "origin a outlives static")]
     [InlineData("struct S<B>\n    B is Owned\n    Self is P<B, B>", "S<ref/i32 during a>", "origin a outlives static")]
@@ -544,6 +549,46 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Scoped(subject, given, origins, "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref"));
         Assert.Equal(string.Empty, Scoped(subject, given, origins, "x: X, y: uniq/Y", "n@follow[0]@ref, x@uniq"));
     }
+
+    // As above: two Origins or Type parameters are two names also where the scope makes them one, and so is a projection beside the parameter that it is (`g3471/gives/pair/p/nb5{u-i,w-v}`,
+    // `g3471/gives/rv3/p/nb5-v`): what stands at the one reaches the other either way, also through a third argument (`tri-uniq-i`). Without `relation` nothing relates them.
+    [Theory]
+    [InlineData("struct S<T, U>\n    U is T\n    Self is P<T, U>", "\n    U is T", "S<ref/i32 during a, ref/i32 during a>", "origin a outlives a", "P<X, Y>")]
+    [InlineData("struct S {o, q}\n    origin o == q\n    Self is P<ref/i32 during o, ref/i32 during q>", "\n    origin o == q", "S{t}", "origin t.o == a\n    origin t.q == a", "P<X, Y>")]
+    [InlineData("contract Source\n    associate Item\nstruct Walk {k}\n    Self is Source\n    associate Item is ref/i32 during k\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    I.Item is T\n    Self is P<T, I.Item>", "\n    I.Item is T", "S<Walk during a, ref/i32 during a>", "origin a outlives a", "P<X, Y>")]
+    [InlineData("contract Source\n    associate Item\nstruct Walk {k}\n    Self is Source\n    associate Item is ref/i32 during k\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    Self is P<T, I.Item> when I.Item is T", " when I.Item is T", "S<Walk during a, ref/i32 during a>", "origin a outlives a", "P<X, Y>")]
+    [InlineData("contract Q<X, Z, Y>\nstruct S<T, U>\n    U is T\n    Self is Q<T, U, T>\n    Self is P<i32, i32>", "\n    U is T", "S<ref/i32 during a, ref/i32 during a>", "origin a outlives a", "Q<X, X, Y>")]
+    public void TwoNamesThatTheScopeMakesOneAreRelated(string subject, string relation, string given, string origins, string asked)
+    {
+        foreach (var (parameters, arguments) in new[] { ("x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref"), ("x: X, y: uniq/Y", "n@follow[0]@ref, x@uniq") })
+        {
+            Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", Scoped(subject, given, origins, parameters, arguments, asked));
+            Assert.Equal(string.Empty, Scoped(subject.Replace(relation, string.Empty, StringComparison.Ordinal), given, origins, parameters, arguments, asked));
+        }
+    }
+
+    // As above, two Origins inside one Type parameter are two names (`g3471/gives/pair/p/wide-{own,none}-v`): what y has at the first of T reaches x at the second where T is Owned.
+    [Theory]
+    [InlineData(" when T is Owned", true)]
+    [InlineData("", false)]
+    public void TwoOriginsInsideOneTypeParameterAreTwoNames(string condition, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
+            $"contract P<X, Y>\nstruct S<T>\n    Self is P<T, T>{condition}\n    public init() => ()\nfunc run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return\n" +
+            "func go(e: ref/S<(ref/i32 during a, ref/i32 during b)>, m: ref/i32 during a, z: ref/i32 during b, n: uniq/Array<i32> during a) -> i32\n    origin a outlives static\n    origin b outlives static\n" +
+            "    var x: (ref/i32 during a, ref/i32 during b) = (m, z)\n    run(e, x@uniq, (n@follow[0]@ref, z))\n    let r = x.1\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
+
+    // As above, the subject's associated Type at the place of an argument, in an adapter over a source of T (`g3471/gives/pair/p/as-{cmp-v,put-i}`): only a requirement that gives the one to
+    // the other relates them.
+    [Theory]
+    [InlineData("a: ref/X, b: ref/Self.U", "a: ref/T, b: ref/T", "()", "x@follow@ref, y@ref", false)] // refused before
+    [InlineData("a: uniq/X, b: Self.U", "a: uniq/T, b: T", "a@follow = b@move", "x@move, y@move", true)]
+    public void AnAssociatedTypeAtThePlaceOfAnArgumentIsRelatedByRequirements(string required, string parameters, string body, string arguments, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
+            $"contract Source\n    associate Item\ncontract Sink<X>\n    associate U\n    func take(self: ref/Self, {required}) -> ()\nstruct Walk {{k}}\n    Self is Source\n    associate Item is ref/i32 during k\n" +
+            $"    public init() => ()\nstruct Map<I, T>\n    I is Source\n    I.Item is T\n    Self is Sink<T>\n    associate U is T\n    public func take(self: ref/Self, {parameters}) -> () => {body}\n    public init() => ()\n" +
+            $"func run<E, X>(e: ref/E, x: uniq/X, y: E.U) -> ()\n    E is Sink<X>\n    e.take({arguments})\n" +
+            "func go(e: ref/Map<Walk during a, ref/i32 during a>, m: ref/i32 during a, n: uniq/Array<i32> during a) -> i32\n    var x: ref/i32 during a = m\n    run(e, x@uniq, n@follow[0]@ref)\n" +
+            "    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
 
     // As above, SPEC 8.2.3 (PLAN G3507; `g3471/rv/p/{aprojg,sprojg}-*`): the reference that the call asks by and the one that the conformance states are read by the premises of the
     // caller, which alone resolve F.I. Where W is i32 nothing relates the two.
