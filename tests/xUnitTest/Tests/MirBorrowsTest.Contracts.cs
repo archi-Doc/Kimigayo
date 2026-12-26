@@ -1328,6 +1328,104 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 15.6.4: a requirement's own Type parameter that no Constraint relates with another Type is the call's, also where the Constraints in its scope hand its body
+    // the requirement itself, or another one with Type parameters of its own, by a callable that names Self.
+    [Theory]
+    [InlineData("Nm", "", "", false)]
+    [InlineData("Nm", "", "S is Of<E>", true)]
+    [InlineData("Eqs<Self>", "", "", false)]
+    [InlineData("Eqs<Self>", "", "S is Of<E>", true)]
+    [InlineData("Nm", "func two<T>(self: ref/Self, e: E, t: T) -> T", "", false)]
+    [InlineData("Nm", "func two<T>(self: ref/Self, e: E, t: T) -> T", "S is Of<E>", true)]
+    [InlineData("Hd", "", "Self.(Hd).H is Eqs<i32>", false)]
+    [InlineData("Hd", "", "Self.(Hd).H is Src<S>", true)]
+    [InlineData("Hd", "", "S is Of<Self.(Hd).H>", true)]
+    public void ARequirementThatItsOwnScopeHandsItKeepsItsParameters(string inherited, string other, string clause, bool tied)
+    {
+        foreach (var (first, last) in new[] { ("m@follow = []", "see(r@move)"), ("see(r@move)", "m@follow = []") })
+        {
+            Assert.Equal(tied && first[0] == 'm' ? "ComparisonLoanConflict_Kd m@follow = []" : string.Empty, Records($$"""
+                contract Nm
+                    func name(self: ref/Self) -> ()
+                contract Eqs<T>
+                    func eq(self: ref/Self, t: ref/T) -> bool
+                contract Hd
+                    associate H
+                contract Src<T>
+                    func get(self: ref/Self) -> T
+                contract Of<T>
+                    func of(t: T) -> Self
+                contract Gv<E>: {{inherited}}
+                    {{other}}
+                    func sub<S>(self: ref/Self, e: E, d: ref/S) -> S
+                        {{clause}}
+                func see<V>(v: V) -> () => ()
+                func mid<X, S>(x: X, m: uniq/Array<i32> during a, d: S) -> ()
+                    X is Gv<ref/Array<i32> during a>
+                    {{clause.Replace("Self", "X").Replace("<E>", "<ref/Array<i32> during a>")}}
+                    let r = x.sub<S>(m@follow@ref, d@ref)
+                    {{first}}
+                    {{last}}
+                public func main() => ()
+
+                """));
+        }
+    }
+
+    // SPEC 15.6.4 (PLAN G3604, G3592): the body of a requirement may give what it has to the callables that the requirement's own Constraints state, for what they
+    // name and no call chooses may be the Type of it, an argument of its Contract, its Self or a projection; what such a callable gives for it is lent as long.
+    // Another parameter, which none of them names, is the call's; and what is Owned takes none.
+    [Theory]
+    [InlineData("Z is Kk<D>\n        S is Z.(Kk<D>).It", "S", true)]
+    [InlineData("Z is Mk\n        Z.(Mk).It is D\n        S is Z.(Mk).Ot", "S", true)]
+    [InlineData("Z is Mk\n        Z.(Mk).It is D", "Z", true)]
+    [InlineData("Z is Kq<S>\n        Z.(Kq<S>).It is D", "S", true)]
+    [InlineData("W is Kq<S>\n        W.(Kq<S>).It is D", "S", true)]
+    [InlineData("D is Get<S>", "S", true)]
+    [InlineData("D is Get<S>", "S", false, "D is Owned")]
+    [InlineData("W is Mk\n        W.(Mk).It is Get<S>", "S", true)]
+    [InlineData("W is Mk\n        W.(Mk).It is Get<S>", "S", false, "W.(Mk).It is Owned")]
+    [InlineData("W is Mk\n        Z is W.(Mk).It\n        Z is Get<S>", "S", true)]
+    [InlineData("Z is Kk<Self>\n        S is Z.(Kk<Self>).It", "S", true)]
+    [InlineData("Z is Kk<D>", "S", false)]
+    public void TheCallablesOfARequirementsConstraintsTakeWhatItsBodyHas(string clause, string result, bool tied, string premise = "")
+    {
+        foreach (var given in new[] { string.Empty, ", d: Option<ref/D during u>" })
+        {
+            foreach (var (first, last) in new[] { ("m@follow = []", "see(r@move)"), ("see(r@move)", "m@follow = []") })
+            {
+                Assert.Equal(tied && first[0] == 'm' ? "ComparisonLoanConflict_Kd m@follow = []" : string.Empty, Records($$"""
+                    contract Get<T>
+                        func get(self: ref/Self) -> T
+                    contract Kk<T>
+                        associate It
+                        func conv(t: T) -> Self.It
+                    contract Kq<T>
+                        associate It
+                        func conv(i: Self.It) -> T
+                    contract Mk
+                        associate It
+                        associate Ot
+                        func conv(i: Self.It) -> Self.Ot
+                        func back(i: Self.It) -> Self
+                    contract Give<E, W, D>
+                        func mk<S, Z>(self: ref/Self, e: E{{given}}) -> {{result}}
+                            {{clause.Replace("\n", "\n    ")}}
+                    func see<X>(x: X) -> () => ()
+                    func mid<X, W, D, S, Z>(x: X, m: uniq/Array<i32> during a) -> ()
+                        X is Give<ref/Array<i32> during a, W, D>
+                        {{clause.Replace("Self", "X")}}
+                        {{premise}}
+                        let r = x.mk<S, Z>(m@follow@ref{{(given.Length == 0 ? string.Empty : ", .None")}})
+                        {{first}}
+                        {{last}}
+                    public func main() => ()
+
+                    """));
+            }
+        }
+    }
+
     // SPEC 15.6.4, 15.6, 8.2.3 (PLAN G3437): what a callable leaves at a part at some choice of it, it leaves at each place of the Type that a premise makes the
     // part, whoever supplies the identity, whichever Type is the other side, however deep the Origin stands in it, whether the value is a result, an input's or a
     // known callable's, and by a second identity. The identity alone, or one that the family fixes for each choice, brings nothing from `a` to `b`.

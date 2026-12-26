@@ -119,8 +119,8 @@ public sealed partial class Binding
         var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, view));
         if (types is { Types.IsEmpty: false } && handed is [.., { Member: { } itself }] && ReferenceEquals(itself, types))
         {
-            // SPEC 15.6.4: the body may give what it has to a callable that a Constraint in its scope states, and has what that gives: each place of those that no
-            // call of the requirement chooses for a Type parameter of its own is one of its group.
+            // SPEC 15.6.4: the body may give what it has to a callable that a Constraint in its scope states, and has what that gives, so each place of those is one
+            // of its group, but for what a call of the requirement chooses for a Type parameter of its own (Quantified).
             var (group, quantified) = (callables[^1], this.Quantified(types, view));
             var named = callables[..^1].SelectMany(static x => x.Nodes).Distinct().Where(x => !quantified.Contains(origins[x])).ToArray();
             group.Takers.AddRange(named.Select(static x => (new[] { x }, new[] { x })));
@@ -881,11 +881,6 @@ public sealed partial class Binding
         }
 
         takers.AddRange(past ? [([], [.. nodes])] : []);
-        if (Environment.GetEnvironmentVariable("KIMI_TRACE") is not null)
-        {
-            Console.Error.WriteLine($"TRACE {callable.Member?.Target.Name} types={callable.Member?.Types.Length} nodes={string.Join(",", nodes)} quantified={string.Join(",", quantified.Select(x => x.OwnedType?.ToString() ?? x.Name))} takers={string.Join(";", takers.Select(x => string.Join("+", x.Above) + ">" + string.Join("+", x.Into)))} shown={shown}");
-        }
-
         return new([.. nodes], takers, chosen, past || several ? (short)-1 : one.Node);
     }
 

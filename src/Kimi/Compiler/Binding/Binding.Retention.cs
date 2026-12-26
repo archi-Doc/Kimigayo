@@ -1987,7 +1987,7 @@ public sealed partial class Binding
     // instantiated reading, whose relations the computation adds: AddErasedSignature); Binder, the declaration binding its per-call Origins
     // (a Function Type's FunctionTypeKoto, a requirement's own declaration, a Property accessor's Binder); Instance, the callable value's
     // Type there (a Callable bound's subject, a Function part itself), null for a Member's; Member, the member that a call of it names, at its
-    // instance there (TyCtxt.Synthesized, case-free: a requirement on its Self and Contract reference), null for a callable value; Record,
+    // instance there (TyCtxt.AsDeclared, case-free: a requirement on its Self and Contract reference), null for a callable value; Record,
     // what it keeps (TyCtxt.RecordOf), ReceiverLift, the reads by which that record's input 0 lies above the entry's parameter 0
     // (RecordOf's lift: 1 or 0), Row, which reading RecordOf took (HandedRow), and Relates, whether its implementation may relate the fixed
     // Origins of its inputs (ErasedCallee.Relates), both decided for every entry it reads, also one with no record. Formed: of a requirement
