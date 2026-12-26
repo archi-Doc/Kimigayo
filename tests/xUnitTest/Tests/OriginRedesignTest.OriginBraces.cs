@@ -137,6 +137,7 @@ public partial class OriginRedesignTest
     [InlineData("func f(a: ref/i32) -> i32\n    func inner(x: ref{origin a}/i32) -> i32 => 0\n    return inner(a)", "2:30 a", "1:8 a")]
     [InlineData("func f(x: ref/i32) -> i32\n    let g = func [x] () -> i32\n        func inner(y: ref{origin x}/i32) -> i32 => y@follow\n        return inner(x)\n    return g()", "3:34 x", "1:8 x")]
     [InlineData("func f(o: Option<ref{origin s}/i32>) -> i32\n    match o\n        .Some(let p)\n            func inner(x: ref{origin p}/i32) -> i32 => 0\n            return inner(p)\n        .None => return 0", "4:38 p", "3:15 let p")]
+    [InlineData("struct S\n    public var r: i32\n        set(self: uniq{origin storage}/Self, value: i32) -> () => storage = value\n    public init(r: i32) => self.r = r", "3:31 storage", "2:12 var r: i32")]
     public void ADeclarationHidesNothing(string source, string at, string hidden)
     {
         var record = Assert.Single(DiagnosticCorpus.Check(source + "\npublic func main() => ()\n").Diagnostics);
@@ -149,7 +150,7 @@ public partial class OriginRedesignTest
     }
 
     // SPEC 9.3, 15.3.4: what no lookup at the signature finds is not hidden: another signature's Origin, a Field, a Type parameter, a later local, a local
-    // whose initializer holds the signature, and the receiver outside its own function.
+    // whose initializer holds the signature, and a contextual binding outside its own callable.
     [Theory]
     [InlineData("func f(x: ref{origin a}/i32) -> ref{a}/i32 => x\nfunc g(x: ref{origin a}/i32) -> ref{a}/i32 => f(x)", "func f(x: ref/i32 during a) -> ref/i32 during a => x\nfunc g(x: ref/i32 during a) -> ref/i32 during a => f(x)")]
     [InlineData("struct Box\n    public let a: i32\n    public init(a: i32) => self.a = a\n    public func f(self: ref/Self, x: ref{origin a}/i32) -> ref{a}/i32 => x", "struct Box\n    public let a: i32\n    public init(a: i32) => self.a = a\n    public func f(self: ref/Self, x: ref/i32 during a) -> ref/i32 during a => x")]
@@ -159,6 +160,8 @@ public partial class OriginRedesignTest
     [InlineData("func f(r: ref/i32) -> i32\n    let a: i32 = label w: do\n        func inner(x: ref{origin a}/i32) -> i32 => x@follow\n        exit to w inner(r)\n    return a", "func f(r: ref/i32) -> i32\n    let a: i32 = label w: do\n        func inner(x: ref/i32 during a) -> i32 => x@follow\n        exit to w inner(r)\n    return a")]
     [InlineData("func f(r: ref/i32) -> i32\n    let g = func [] (q: ref/i32) -> i32\n        func inner(x: ref{origin g}/i32) -> i32 => x@follow\n        return inner(q)\n    return g(r)", "func f(r: ref/i32) -> i32\n    let g = func [] (q: ref/i32) -> i32\n        func inner(x: ref/i32 during g) -> i32 => x@follow\n        return inner(q)\n    return g(r)")]
     [InlineData("struct S\n    public func f(self: ref/Self, r: ref/i32) -> i32\n        func inner(x: ref{origin self}/i32) -> ref{self}/i32 => x\n        return inner(r)@follow", "struct S\n    public func f(self: ref/Self, r: ref/i32) -> i32\n        func inner(x: ref/i32 during self) -> ref/i32 during self => x\n        return inner(r)@follow")]
+    [InlineData("struct S\n    public var r: i32\n        set(self: uniq/Self, value: i32) -> ()\n            func inner(x: ref{origin storage}/i32) -> ref{storage}/i32 => x\n            storage = inner(value@ref)@follow\n    public init(r: i32) => self.r = r", "struct S\n    public var r: i32\n        set(self: uniq/Self, value: i32) -> ()\n            func inner(x: ref/i32 during storage) -> ref/i32 during storage => x\n            storage = inner(value@ref)@follow\n    public init(r: i32) => self.r = r")]
+    [InlineData("struct S\n    public var r: i32\n    public init(r: i32) => self.r = r\n    public computed n: i32\n        get(self: ref{origin storage}/Self) -> i32 => self.r", "struct S\n    public var r: i32\n    public init(r: i32) => self.r = r\n    public computed n: i32\n        get(self: ref/Self during storage) -> i32 => self.r")]
     public void WhatIsNotVisibleIsNotHidden(string braces, string during)
     {
         Assert.Equal(Formed(during), Formed(braces));
@@ -170,6 +173,8 @@ public partial class OriginRedesignTest
     [InlineData("struct Box\n    let v: i32\n    public init(v: i32) => self.v = v\n    public computed n: i32\n        get() -> i32 => Box.size<ref{origin b}/i32>()\n    public func size<T>() -> i32 => 0", "Unsupported_Kd ref{origin b}/i32")]
     [InlineData("func size<T>() -> i32 => 0\nfunc f() -> i32 => size<ref{origin b}/i32>()", "Unsupported_Kd ref{origin b}/i32")]
     [InlineData("func f(p: raw{origin a}/i32, y: ref{a}/i32) -> i32 => 0", "InvalidOriginBinding_Kd raw{origin a}/i32")]
+    [InlineData("func f(p: raw{origin a}/u8, r: ref/i32) -> i32\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8")]
+    [InlineData("func f(n: raw/u8, r: ref/i32) -> i32\n    let p: raw{origin a}/u8 = n\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8")]
     [InlineData("contract Source\n    associate Item\nfunc f<T>(x: ref{origin k}/i32) -> i32\n    T is Source\n    T.(Source).Item is ref{origin k}/i32\n    return 0", "Unsupported_Kd ref{origin k}/i32")]
     [InlineData("contract Source\n    associate Item\nfunc f<T>(x: ref{k}/i32) -> ref{k}/i32\n    T is Source\n    T.(Source).Item is ref{origin k}/i32\n    return x", "Unsupported_Kd ref{origin k}/i32")]
     [InlineData("struct Box\n    let v: ref{origin k}/i32\n    public init(v: ref{static}/i32) => self.v = v", "Unsupported_Kd ref{origin k}/i32")]

@@ -234,6 +234,11 @@ public sealed partial class Binding
     private Koto? RefusalOf(IdentifierNameKoto declared)
         => this.RecordedFailure(declared) != BindingRequirement.None ? declared : this.RefusedOrigins((TypeSemanticsKoto)declared.Parent!) ? declared.Parent : null;
 
+    // SPEC 15.3.1, 15.3.4: whether a declared Name that references know stands against a later declaration of the same name (HiddenBy): a refused one
+    // too, since its place may hold a declaration, but not one that its target refuses as Invalid (a raw layer's), which declares nothing.
+    private bool Hides(IdentifierNameKoto declared)
+        => this.RefusalOf(declared) is not { } refusal || this.RecordedFailure(refusal) != BindingRequirement.InvalidOrigin;
+
     // Whether a written Name declares its Origin: the list of its signature holds it. A refused or repeated one declares none, nor does one that no
     // signature owns.
     private bool Declares(Koto name)
@@ -821,13 +826,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.4: the binding that an Origin declared under `name` at `owner` would hide, the first from `scope` outward, as its record names it
     // (RecordReusedName), or null. An Origin of a scope's declaration: where it is a slot of its schema, that declaration and the slot's span
-    // (role 2), else the declaration (an associated Type's parameter, a specialization's inherited name); a parameter, its function and its
-    // Name's span, but a receiver `self` and a setter's `value` at their own callable alone (SPEC 7.3.1, 9.3); a local, or a name that its
-    // annotation declares, whose declaration ends before the owner, since a local's initializer sees neither (SPEC 9.3); a name that an enclosing
-    // declaration declares outside its signature. `owner`'s own declared names are its caller's question. Bound is not visible: a later parameter
-    // of a function whose default holds the owner is bound here though no lookup may select it (SPEC 7.2.3, ParameterVisible), the reading
-    // the owner's D-1236 (A) requires: its name introduces nothing and selects nothing, so it fails where it is written. A captured variable is
-    // met where it is declared: an environment forms after every signature.
+    // (role 2), else the declaration (an associated Type's parameter; a specialization's or an override's inherited names enter their scope
+    // after this question, and OB-N12 asks it again); a parameter, its function and its Name's span, but a receiver `self`, a setter's `value` and a
+    // stored accessor's `storage` at their own callable alone (SPEC 7.3.1, 9.3); a local, or a name that its annotation declares, whose declaration
+    // ends before the owner, since a local's initializer sees neither (SPEC 9.3); a name that an enclosing declaration declares outside its
+    // signature (both by Hides). `owner`'s own declared names are its caller's question. Bound is not visible: a later parameter of a function
+    // whose default holds the owner is bound here though no lookup may select it (SPEC 7.2.3, ParameterVisible), the reading the owner's
+    // D-1236 (A) requires: its name introduces nothing and selects nothing, so it fails where it is written. A captured variable is met where it
+    // is declared: an environment forms after every signature.
     private (Koto At, SourceSpan? Part, int Role)? HiddenBy(string name, Koto owner, BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
@@ -846,20 +852,24 @@ public sealed partial class Binding
                 return (current.Owner, null, 1);
             }
 
-            if (current.Values.TryGetValue(name, out var value) &&
-                (value.Kind == BindingSymbolKind.Parameter ? ReferenceEquals(current, scope) || !IsContextualBinding(value)
-                    : value.Kind == BindingSymbolKind.Local && value.Declaration.Span.End <= owner.Span.Start))
+            if (current.Values.TryGetValue(name, out var value) && value.Kind switch
+                {
+                    BindingSymbolKind.Parameter => ReferenceEquals(current, scope) || !IsContextualBinding(value),
+                    BindingSymbolKind.Storage => ReferenceEquals(current, scope),
+                    BindingSymbolKind.Local => value.Declaration.Span.End <= owner.Span.Start,
+                    _ => false,
+                })
             {
                 return value is { Kind: BindingSymbolKind.Parameter, Declaration: FunctionKoto function, Slot: var slot } && (uint)slot < (uint)function.Parameters.Count
                     ? (function, function.Parameters[slot].InternalNameSpan, 1) : (value.Declaration, null, 1);
             }
 
-            if (!ReferenceEquals(current.Owner, owner) && this.originDeclarations.GetValueOrDefault(current.Owner)?.DeclaredAt(name) is { } declared)
+            if (!ReferenceEquals(current.Owner, owner) && this.originDeclarations.GetValueOrDefault(current.Owner)?.DeclaredAt(name) is { } declared && this.Hides(declared))
             {
                 return (declared, null, 1);
             }
 
-            if (current.DeclaredOrigins?.TryGetValue(name, out var local) == true && OriginOwner(local)!.Span.End <= owner.Span.Start)
+            if (current.DeclaredOrigins?.TryGetValue(name, out var local) == true && OriginOwner(local)!.Span.End <= owner.Span.Start && this.Hides(local))
             {
                 return (local, null, 1);
             }
