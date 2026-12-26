@@ -1281,8 +1281,8 @@ public sealed partial class Binding
     // clause substitutes none or its sources disagree. Undecided (R7-C2e2 e2-5b, design R3.3.5, CC-63; SPEC 8.5.5): no Type because the
     // binding itself is not decided yet, each arm's own fact, never the pass-wide flag or a hold: an inference hole before the pass's
     // inference is ready or whose batch is not published, a revisit, or an inferred binding's evidence with no image yet. Failed
-    // (DECISIONS R7-M233): no Type because Binding rejected the binding, the owner's fact: its conformance refused, its formation failed
-    // (state 3) or an inferred binding on an inline cycle; an inherited path's is its source's.
+    // (DECISIONS R7-M233): no Type for good, the owner's fact: its conformance refused, its formation failed (state 3), or its published
+    // inference names none (a conflict, an inline cycle, no evidence); an inherited path's is its source's.
     private ProjectionOutcome ResolveAssociated(BoundConformancePath path, BoundRequirement associated)
     {
         var pending = this.AssociatedEvidencePending;
@@ -1351,9 +1351,7 @@ public sealed partial class Binding
                 this.ValidateInferenceRead(batch, this.inferenceRequest >= 0 && this.inferenceBindingIndex.TryGetValue(binding, out var readEntry) ? readEntry : -1);
 
                 // SPEC 8.5.5, 8.6.3 (PLAN G1001): a formation reads an inferred binding as its normal form, a requirement's evidence as its
-                // sources wrote it (InferredEvidence). SPEC 6.2, DECISIONS BU-128: one on an inline cycle names no Type to either reader
-                // after the failed Binding, as a written one does (its failed specification fails the conformance's environment, so its
-                // path's conditions are Error).
+                // sources wrote it (InferredEvidence). SPEC 6.2, DECISIONS BU-128: one on an inline cycle names no Type to either reader.
                 if (this.inferenceRequest >= 0 && batch.Component == this.inferenceRequest && this.inferenceBindingIndex.TryGetValue(binding, out var heldIndex))
                 {
                     // R7-C4 (SPEC 8.5.5, 8.3.3): a binding of the component under request is its answer under the reading run's hold, a
@@ -1362,7 +1360,7 @@ public sealed partial class Binding
                     return Answer(this.HeldValue(binding, this.inferenceOpen.Hold) is { State: HeldState.Type } held ? held.Type : null, pending, false);
                 }
 
-                // An inference hole whose batch is not published yet is undecided; a conflict, an inline cycle or no inferred Type is none.
+                // An inference hole whose batch is not published yet is undecided; one with a conflict, on an inline cycle or with no inferred Type is Failed.
                 if (!batch.Published || binding.InferenceConflict || binding.Inferred is null)
                 {
                     return Answer(null, pending, !batch.Published) with { Failed = batch.Published };

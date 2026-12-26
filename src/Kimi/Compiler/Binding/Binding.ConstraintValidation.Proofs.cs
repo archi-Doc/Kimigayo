@@ -457,20 +457,27 @@ public sealed partial class Binding
         return own;
     }
 
-    // SPEC 8.6.3, 23.1.2: a part of a conjunction whose parts are independent requirements (a conformance's, an ancestor's verification
-    // included, and those of one implementation: its conditions, contract and Constraints), folded into `verdict`. A part left Unknown with
-    // no limit of its own fails by itself, so the whole's Unknown is its and rests on no other part's limit, as a refutation decides over
-    // one: `rests` keeps the first Unknown part's limit and whether a part failed so (RestParts). Each part starts with the proof's limit
-    // clear, so the limit after it is its own.
-    private ConstraintProof JoinPart(ConstraintProof verdict, ConstraintProof part, ref (ICheckCause? Limit, bool Own) rests)
+    // SPEC 8.6.3, 8.3.3 Limits, 23.1.2: a part of a conjunction whose parts are independent requirements (a conformance's, an ancestor's
+    // verification included, and those of one implementation: its conditions, contract and Constraints), folded into `verdict`. The slot is
+    // clear before each part, so the limit after it is its own, and `rests` keeps what the whole's Unknown rests on: the first Unknown part's
+    // of the highest rank (RestRank), whatever the order of the parts. The conjunction's end makes it its proof's limit again.
+    private ConstraintProof JoinPart(ConstraintProof verdict, ConstraintProof part, ref (int Rank, ICheckCause? Limit) rests)
     {
-        var own = this.SetAsideLimit();
-        rests = part == ConstraintProof.Unknown ? (rests.Limit ?? own, rests.Own || own is null) : rests;
+        var limit = this.SetAsideLimit();
+        if (part == ConstraintProof.Unknown && this.RestRank(limit) is var rank && rank > rests.Rank)
+        {
+            rests = (rank, limit);
+        }
+
         return CombineProof(verdict, part, true);
     }
 
-    // The end of such a conjunction: the limit that the whole rests on, its proof's again.
-    private void RestParts((ICheckCause? Limit, bool Own) rests) => this.ScopeReads.Limit = rests.Own ? null : rests.Limit;
+    // The rank of an Unknown part by what it rests on: a failed input whose Language record stands, 1, so a part that fails by itself, 2,
+    // keeps its record beside it, as a refutation does; a reached limit, 3 (U < L, DECISIONS BU-22; PLAN G1930), since an Unknown with no limit can be a
+    // limit's too (PLAN G1636) and a valid program gets no Language record. A limit is every other cause: a refusal, a site or an
+    // OCC-X path, whose records come later (ICheckCause), and a premise failure that has no record yet or rests on a limit's.
+    private int RestRank(ICheckCause? limit)
+        => limit is null ? 2 : limit is PremiseFailure { Use: var use } && this.SlotProblem(use) >= 0 && !this.RestsOnLimit(use) ? 1 : 3;
 
     // SPEC 8.3.3 Limits, 23.1.2: a judgment fails on a limit outside the channel's one slot (an ancestor conformance's own, read
     // inside its refinement's scope (JoinPart), where that scope is a judgment's own verdict scope: FailAncestorLimit,

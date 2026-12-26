@@ -244,7 +244,7 @@ public sealed partial class Binding
         conformance.Stores.Clear();
         var completed = false;
         var recorded = false; // an ancestor path of the clause recorded in this check (FailClause)
-        var rests = default((ICheckCause? Limit, bool Own)); // what the parts judged here rest on (Part, JoinPart)
+        var rests = default((int Rank, ICheckCause? Limit)); // what the parts judged here rest on (Part, JoinPart)
         var refuted = false; // a part judged here answered Refuted, a failed requirement with no record of its own (Part, RecordRefuted)
         try
         {
@@ -280,8 +280,9 @@ public sealed partial class Binding
             if (IntrinsicContract.Of(conformance.Contract.Intrinsic).Judged)
             {
                 // SPEC 8.7.1: the judgment of `Self is K`, as a Contract clause is proven; a declared Copy is validated where it opts in.
-                var intrinsicProof = Part(proof, this.RequestCapability(self, conformance.Contract, scope, conformance.Use));
-                this.RestParts(rests);
+                var capability = this.RequestCapability(self, conformance.Contract, scope, conformance.Use);
+                refuted = capability == ConstraintProof.Refuted;
+                var intrinsicProof = CombineProof(proof, capability, true);
                 conformance.Completed(intrinsicProof, null);
                 if (conformance.Invalid)
                 {
@@ -574,7 +575,7 @@ public sealed partial class Binding
                 proof = CombineProof(proof, Invalid(BindingRequirement.InvalidAssociatedType, [this.Cause(failedRequirement)]), true);
             }
 
-            this.RestParts(rests);
+            this.ScopeReads.Limit = rests.Limit;
             proof = proof == ConstraintProof.Proven && !witnessed ? ConstraintProof.Unknown : proof; // No evidence withholds a Proven (CombineProof).
             proof = UnsupportedProof(conformance, proof);
             // R7-C3 C3-1b (F's C2 rulings 289-290, R1; SPEC 8.2.3, 23.1.2): in the conformance's own check every check ran and its own
@@ -858,7 +859,8 @@ public sealed partial class Binding
         Array.Clear(inputs, 0, InputOriginCount(implementation));
         var mark = this.BeginEvidence();
         var proof = ConstraintProof.Proven;
-        var rests = default((ICheckCause? Limit, bool Own));
+        var rests = default((int Rank, ICheckCause? Limit));
+        var outer = this.SetAsideLimit(); // An enclosing conjunction's (VerifyInheritedConformance), joined at the end.
         IsKoto? bound = null;
         try
         {
@@ -932,7 +934,6 @@ public sealed partial class Binding
                 }
             }
 
-            this.RestParts(rests);
             var witness = this.FunctionWitness(conformance, identity);
             witness.DeclaringType = selection.DeclaringType!;
             witness.BasePath = selection.Path;
@@ -948,6 +949,8 @@ public sealed partial class Binding
             {
                 proof = CombineProof(proof, witness.ObjectCompatibility, true);
             }
+
+            this.ScopeReads.Limit = outer ?? rests.Limit;
         }
         finally
         {
