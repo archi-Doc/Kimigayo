@@ -675,7 +675,7 @@ public partial class TypeIdentityTest
 
     private const string FanMate = "contract Pr\n    associate X\n";
 
-    // Eight supplies more of the small fan's Type (Fan(-4), 8,190 premises each): with the first they take its declaration past the limit and
+    // Eight supplies more of the small fan's Type (Fan(-4), 12,286 premises each): with the first they take its declaration past the limit and
     // leave each of the Contracts far within it.
     private const string Again = "T is F0<T, u8>\n    T is F0<T, u16>\n    T is F0<T, u32>\n    T is F0<T, u64>\n    T is F0<T, i8>\n    T is F0<T, i16>\n    T is F0<T, i64>\n    T is F0<T, f32>";
 
@@ -793,14 +793,16 @@ public partial class TypeIdentityTest
     // PLAN G3285 (SPEC 8.3.3 Limits and Finality, 23.1.1): a declaration whose supply passes Binding.SupplyLimit facts has the limit's one
     // record, whatever the order of its clauses and of its uses: never an acceptance of an invalid program, nor a Language record that a
     // dropped fact answers. fan-*: a finite chain of Contracts (Fan), the largest supply within the limit (in: its answers stand) and nine
-    // small ones in one declaration (Again: out, and every other row). Labels: -v valid (refused at the limit, which 8.3.3 allows), the others invalid. recursive-*: a
+    // small ones in one declaration (Again: out, and every other row; all: conformances alone, which no list holds, so each is decided). Labels: -v valid (refused at the limit, which 8.3.3 allows), the others invalid. recursive-*: a
     // Contract over its own argument is its declaration's error, CyclicBinding_Kd at each such Contract (SPEC 8.3.3, PLAN G2978), whose
     // premise supplies nothing: no limit, whatever the growth (one argument, a shared one (dag), two links by turns (swing, where no clause of the two gives `U is G`: a record of its own), three Contracts in
     // either order of their clauses (flip)).
     public static TheoryData<string, string, string> SupplyLimitRows => new()
     {
         { "fan-in-v", Fan(-2, "G") + NeedG + FanOf("T", "T"), string.Empty },
-        { "fan-in-i", Fan(-1) + NeedG + FanOf("T", "T"), "UnprovenConstraint_Kd: let p = needG<T>()" },
+        { "fan-in-i", Fan(-2) + NeedG + FanOf("T", "T"), "UnprovenConstraint_Kd: let p = needG<T>()" },
+        { "fan-all-v", "contract G\n" + Chain("F", 12) + "    A is G\n" + NeedG + FanOf("T", "T", null, Again), string.Empty },
+        { "fan-all-i", "contract G\n" + Chain("F", 12) + NeedG + FanOf("T", "T", null, Again), "UnprovenConstraint_Kd: let p = needG<T>()" },
         { "fan-out-v", Fan(-4, "G") + NeedG + FanOf("T", "T", null, Again), "AnalysisLimit_Kd: func f<T>() -> i32" },
         { "fan-out-i", Fan(-4) + NeedG + FanOf("T", "T", null, Again), "AnalysisLimit_Kd: func f<T>() -> i32" },
         { "fan-before-i", Fan(-4) + NeedG + FanOf("T, S", "S", "T", Again + "\n    S is G"), "AnalysisLimit_Kd: func f<T, S>() -> i32" },
@@ -939,11 +941,13 @@ public partial class TypeIdentityTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
     }
 
-    // Contracts F0 to Fn, each stating both references of the next of its own argument, so `T is F0<T, i32>` supplies 2^(n + 1) - 1 premises
-    // of T: one below SupplyLimit at `more` -1, its largest within the limit.
-    // The last one states `A is last`, a supply more for each of its own. No Contract refers to itself.
+    // Contracts F0 to Fn, each stating both references of the next of its own argument, so `T is F0<T, i32>` supplies 2^(n + 1) - 2 conformances
+    // of T, and the last one `A is not Unmet`, 2^n supplies more: a negation is listed, and so is each conformance that leads to one (Binding.Tells).
+    // `last`, stated beside it, adds as many: at `more` -2 the supply is then its largest within SupplyLimit. No Contract refers to itself.
     internal static string Fan(int more, string last = "")
-        => "contract G\n" + Chain("F", int.Log2(Binding.SupplyLimit) + more) + (last.Length == 0 ? string.Empty : $"    A is {last}\n");
+        => "contract G\n" + ListedChain(int.Log2(Binding.SupplyLimit) + more) + (last.Length == 0 ? string.Empty : $"    A is {last}\n");
+
+    private static string ListedChain(int levels) => "contract Unmet\n" + Chain("F", levels) + "    A is not Unmet\n";
 
     private static string Chain(string name, int levels)
         => string.Concat(Enumerable.Range(0, levels).Select(i => $"contract {name}{i}<A, B>\n    A is {name}{i + 1}<Self, Option<B>>\n    A is {name}{i + 1}<Self, (B, i32)>\n")) + $"contract {name}{levels}<A, B>\n";
@@ -951,7 +955,7 @@ public partial class TypeIdentityTest
     // f<T> with `body`, whose Type `T.(H0).X.(A1).Y` (Below) stands in the body alone and has the premises of three chains: the first states
     // `first` of it, the last `last`. With `cut` f's supply is past the limit (Again) and `last` stands 17 Contracts down, behind the cut.
     private static string Three(bool cut, string contracts, string first, string last, string body)
-        => contracts + (cut ? Chain("F", 12) + Line("Z", "A", $"    A is {last}\n") : string.Empty) + "contract H\n    associate Y\ncontract H0\n    associate X is H\n" +
+        => contracts + (cut ? ListedChain(12) + Line("Z", "A", $"    A is {last}\n") : string.Empty) + "contract H\n    associate Y\ncontract H0\n    associate X is H\n" +
             string.Concat(new[] { first, string.Empty, cut ? "Z0<Self.(H).Y>" : last }.Select((clause, c) => Chain($"C{c}L", 2) +
                 $"contract A{c + 1}: H\n    Self.(H).Y is C{c}L0<Self.(H).Y, i32>\n" + (clause.Length == 0 ? string.Empty : $"    Self.(H).Y is {clause}\n") +
                 $"contract K{c + 1}: H0\n    Self.(H0).X is A{c + 1}\n")) +
@@ -965,7 +969,7 @@ public partial class TypeIdentityTest
     private static string Joined(bool cut, string last)
     {
         const string End = "    A is H\n    A.(H).Y is Option<W>\n";
-        return Shows + "contract H\n    associate Y\ncontract E\n    associate El is H\n" + (cut ? Chain("F", 12) + Line("D", "A, W", End) : $"contract D1<A, W>\n{End}contract D0<A, W>\n    A is D1<A, W>\n") +
+        return Shows + "contract H\n    associate Y\ncontract E\n    associate El is H\n" + (cut ? ListedChain(12) + Line("D", "A, W", End) : $"contract D1<A, W>\n{End}contract D0<A, W>\n    A is D1<A, W>\n") +
             string.Concat(Enumerable.Range(0, 3).Select(c => Chain($"C{c}L", 2) +
                 $"contract K{c + 1}{(c == 2 ? "<W>" : string.Empty)}: E\n    Self.(E).El is C{c}L0<Self.(E).El, i32>\n" + (c == 2 ? "    Self.(E).El is D0<Self.(E).El, W>\n" : string.Empty))) +
             "func f<T, U, V>(x: ref/T) -> i32\n" + (cut ? $"    T is F0<T, i32>\n    {Again}\n".Replace("T", "U", StringComparison.Ordinal) : string.Empty) + $"    T is S1\n{last}    U is K1\n    U is K2\n    U is K3<V>\n    U.(E).El.(H).Y is Option<T>\n    return x.show()\n";
