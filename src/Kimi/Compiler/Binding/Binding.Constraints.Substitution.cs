@@ -56,10 +56,12 @@ public sealed partial class Binding
     // declaration's environment: a failed one is the obligation's Error resting on the declaration's record (JoinOrSettle), which yields to
     // the list's independent obligations (CombineProof's conjunction, DECISIONS R7-M286: `S<i32>.f(1)` over f's `U is Missing`). It is no
     // limit of the list, as a premise consult's is (AvailableConstraintFact), so another clause's Unknown keeps its own record.
+    // A clause that forms a cycle of Contracts is refused as a whole, whatever it says (SPEC 8.3.3; FailRecursive).
     // None at once while nothing failed (premiseFailures, the Failed state's census).
     private PremiseFailure? FailedClauseRead(IsKoto clause, BoundConstraint fact)
-        => this.premiseFailures != 0 && clause.Parent is { } declaration && this.scopes.TryGetValue(declaration, out var scope) &&
-            scope.Constraints is { } environment && environment.IsFailed(fact) ? environment.FailedPremise : null;
+        => this.premiseFailures == 0 ? null : this.recursiveClauses.TryGetValue(SourceRef.Written(clause), out var recursive) ? recursive :
+            clause.Parent is { } declaration && this.scopes.TryGetValue(declaration, out var scope) &&
+                scope.Constraints is { } environment && environment.IsFailed(fact) ? environment.FailedPremise : null;
 
     // With `skipUnresolved`, a clause whose judgment needs an unbound slot, and that is not otherwise refuted, is not judged (SPEC 10.8):
     // it contributes Proven, so only the clauses that can be judged decide.

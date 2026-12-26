@@ -522,6 +522,21 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines("item", Asked + Declared + Main, "UnprovenConstraint_Kd: Self is C");
     }
 
+    // SPEC 8.5, 8.7.3, 15.2.3 (PLAN G3482): so is what a Field's Type requires, asked by Owned over the struct in a function's body; it ended in an internal error.
+    [Theory]
+    [InlineData("static", "i32 = own(x)", "")]
+    [InlineData("static", "string = put(x)", "")]
+    [InlineData("a", "i32 = own(x)", "UnprovenConstraint_Kd: let text: Hold<ref/i32 during a> | UnprovenConstraint_Kd: public init(text: Hold<ref/i32 during a>, r: ref/i32 during a)")]
+    public void WhatAFieldsTypeRequiresIsJudgedInTheDeclarationsScope(string origin, string use, string expected)
+    {
+        var hold = $"Hold<ref/i32 during {origin}>";
+        var types = "struct Hold<T>\n    T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+            $"struct Label {{a}}\n    let text: {hold}\n    let r: ref/i32 during a\n    public init(text: {hold}, r: ref/i32 during a)\n        self.text = text@move\n        self.r = r\n";
+        var functions = "func own<T>(x: ref/T) -> i32\n    T is Owned\n    return 1\nfunc put<T>(x: ref/T) -> i32\n    T is not Owned\n    return 1\nfunc put<T>(x: ref/T, tag: i32 = 0) -> string => \"two\"\n" +
+            $"func host(x: ref/Label during static)\n    let r: {use}\n";
+        CompilationTestHelper.AssertRecordsAtLines(origin + use, types + functions + Main, expected);
+    }
+
     // SPEC 15.3.6 ("read as the value the call fixed, also where that value is only what it is read as without a candidate"), 15.6.5 (PLAN G3167): x0's one bound is
     // q.s, the region of a `let` local without a candidate, so h.s is q.s and what a Closure takes at h.s and gives at q.s keeps y: a captured slot, a struct, a `var`, a
     // Closure in the Closure; raw: so is the region of a `let` over a raw Place's shared borrow. Each is refused where the value leaves and valid with `origin y outlives z`; the capture rows were accepted, but for `clause`, and a Closure's

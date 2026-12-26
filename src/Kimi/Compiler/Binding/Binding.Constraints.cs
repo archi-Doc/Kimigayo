@@ -510,13 +510,11 @@ public sealed partial class Binding
             }
         }
 
+        this.CheckRecursiveContracts(); // SPEC 8.3.3: every Contract clause is bound and no premise supplied yet.
         this.PublishIdentityClauses();
         this.ExpandContractPremises();
         this.PublishSourceStates();
         this.PrepareAssociatedBindings();
-        // SPEC 8.3.3: after PrepareAssociatedBindings, where the arguments' normalization exists ("normalized under K's premises"). Uses read
-        // the failure through the failed-context read, the states through VerifyConformances' publication.
-        this.CheckExpandingRecursion();
         this.bindingConstraintTypes = false;
         this.ValidateConstraintProjectionAccess(0);
     }
@@ -1172,8 +1170,7 @@ public sealed partial class Binding
 
     // J1's one reading of a proposition's Type (SPEC 8.3.1's normalized complete Types; 8.2.3 Structure): its Contract environment read
     // and each completed projection interpreted in the scope (ContractType), then its class's form in the scope's view (ClassForm); W4
-    // met with W7. Read by NormalizeProofConstraint and by SPEC 8.3.3's pass walk (Binding.Contracts.Expansion: "normalized under K's
-    // premises").
+    // met with W7. Read by NormalizeProofConstraint and NormalizedContract.
     private BoundType NormalizedForm(BoundType type, BindingScope scope, out Completion completion)
     {
         var (image, formed) = this.ContractTypeAnswer(type, scope);

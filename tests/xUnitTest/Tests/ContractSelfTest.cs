@@ -154,13 +154,12 @@ public class ContractSelfTest
     [InlineData("guard", "stale0", "contract D<U>\n    associate N\ncontract C\n    associate X is D<i32>\nfunc needs<V, W>(v: ref/V)\n    V is D<W>\n    ()\nfunc probe<T>(value: ref/T.(C).X)\n    T is C\n    needs<T.(C).X, i32>(value)\n", "")]
     [InlineData("guard", "stale3", "contract K\n    func k(self: ref/Self) -> i32\ncontract D<U>\n    U is K\ncontract C: K\n    associate X is D<Self>\nfunc probe<T>(value: ref/T.(C).X) -> i32\n    T is C\n    return value.k()\n", "*: return value.k()")]
 
-    // SPEC 8.3.3 Expanding recursion: D<U>'s reference to D passes U inside a projection's Contract argument, an expanding pass on a one-Contract
-    // cycle, so D is a Language error whatever the limits, recorded at the Contract ("at each Contract on it"; F's G563C-6 C7); records of the
-    // uses resting on it stay open. The same argument passed to a Contract that refers to none has no cycle (h6f), and a flat pass is a valid
-    // recursive Contract (h6u).
-    [InlineData("guard", "h6", "contract E\ncontract D<U>\n    U is E\n    associate N is D<Self.(D<U>).M>\n    associate M is E\ncontract C\n    associate X is D<Self.(C).Y>\n    associate Y is E\nfunc probe<T>(value: T.(C).X)\n    T is C\n    ()\n", "InvalidConstraint_Kd: contract D<U> | ...")]
+    // SPEC 8.3.3, Recursive Contracts: D<U> requires a D of its N, with a projection as the argument (h6) or with U itself (h6u), so D is a
+    // Language error at its declaration; what rests on it stays open. The same argument passed to a Contract that refers to none has no
+    // cycle (h6f).
+    [InlineData("guard", "h6", "contract E\ncontract D<U>\n    U is E\n    associate N is D<Self.(D<U>).M>\n    associate M is E\ncontract C\n    associate X is D<Self.(C).Y>\n    associate Y is E\nfunc probe<T>(value: T.(C).X)\n    T is C\n    ()\n", "CyclicBinding_Kd: contract D<U> | ...")]
     [InlineData("guard", "h6f", "contract E\ncontract F<W>\ncontract D<U>\n    U is E\n    associate N is F<Self.(D<U>).M>\n    associate M is E\ncontract C\n    associate X is D<Self.(C).Y>\n    associate Y is E\nfunc probe<T>(value: T.(C).X)\n    T is C\n    ()\n", "")]
-    [InlineData("guard", "h6u", "contract E\ncontract D<U>\n    U is E\n    associate N is D<U>\n    associate M is E\ncontract C\n    associate X is D<Self.(C).Y>\n    associate Y is E\nfunc probe<T>(value: T.(C).X)\n    T is C\n    ()\n", "")]
+    [InlineData("guard", "h6u", "contract E\ncontract D<U>\n    U is E\n    associate N is D<U>\n    associate M is E\ncontract C\n    associate X is D<Self.(C).Y>\n    associate Y is E\nfunc probe<T>(value: T.(C).X)\n    T is C\n    ()\n", "CyclicBinding_Kd: contract D<U> | ...")]
 
     // SPEC 8.4, 8.3.2: `associate X is D<Self>` gives X's N `F<Self>`: G's input condition in cs1, and not NeedF's `F<Self.X>` (cs1need). A clause's
     // reference supplies its own input condition as a premise's does (the owner's O-784 (A)): cs1own, exp0.

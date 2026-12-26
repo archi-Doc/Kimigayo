@@ -40,7 +40,6 @@ public partial class KimiLibraryShapeTest
         ["ComponentSummary.Epoch"] = "n6: a per-epoch memo of Binding's, the program's, not a library object",
         ["Binding.hirVersion"] = "n8: a per-compilation counter of Binding's, on no library object",
         ["Binding.originRowsVersion"] = "n8",
-        ["Binding.recursiveVersion"] = "n8",
         ["Binding.frameEpoch"] = "n8",
         ["Binding.retentionStamp"] = "n8",
         ["Binding.capabilityEpoch"] = "n8",

@@ -175,6 +175,11 @@ public sealed partial class Binding
     // suppliedBodies: the bodies with a region that a nested body supplies (RecordSupply); the regions of any other have no supplied ends.
     private readonly HashSet<(RegionEntry Supply, BoundOrigin Value)> unnamedSupplies = new();
     private readonly HashSet<ExecutableBody> suppliedBodies = new();
+
+    // The Type of each returned value of the Closure whose result is being published, as its fit to that result reads it (FittedSource); null where it carries no Origin.
+    // Formed with the result (PublishedResult), read by its fit (FitResultSources); no publication stands between the two.
+    private readonly List<BoundType?> fittedSources = new();
+
     private readonly Dictionary<BoundOrigin, BoundOrigin> supplyReads = new(); // SupplyTargets' slots of one target read in turn, each once.
     private readonly List<(BoundOrigin End, RegionCases Cases, BoundOrigin? Meet, BoundOrigin Value)> supplyTargets = new(); // SupplyTargets' answer, reused: read before the next.
     private readonly List<RegionEntry> sourceReadings = new();
@@ -252,6 +257,14 @@ public sealed partial class Binding
     // lookup; both change only through AddPendingMember, RemovePublishedMembers and CompletePendingCloses, which reorders them.
     private readonly List<PendingMember> pendingCloses = new();
     private readonly Dictionary<BoundOrigin, int> pendingIndex = new(ReferenceEqualityComparer.Instance);
+
+    // The Closures formed in a body that carry a region (CarryRegions): the last one's number, one past its place in the chain, which holds that of the one before (0: none). BindCarried's scratch: the regions they carry and the values it gives them, each with its
+    // cases; and, while its scope is open, each row that it wrote with the lower bounds that the body recorded there.
+    private readonly Dictionary<ExecutableBody, int> carriers = [];
+    private readonly List<(FunctionKoto Literal, int Before)> carrierChain = [];
+    private readonly List<(BoundOrigin Region, ulong Cases)> carriedCases = [];
+    private readonly List<(BoundOrigin Region, BoundOrigin Value, ulong Cases)> carriedValues = [];
+    private readonly List<(LocalRegion Row, RegionEntry? Target)> unboundTargets = [];
 
     // The running pass's part of the call regions fixed at their calls, per body that formed them (PassPart.CallFixedRegions; FixAtCall,
     // CallRegionsFixedIn), beside its rows, so reset (ResetLocalRegions: its lists emptied, kept) and frozen with them (F's c1 review B2).
@@ -690,7 +703,7 @@ public sealed partial class Binding
                     var value = ValueIn(new(reads[k].Case));
                     if (value is null && this.limitedRead is null && !Valued(start))
                     {
-                        return (null, false, count == 1 && position.At == OriginVariance.Invariant && this.LowerWithoutCandidate(origin, reads[k].Case, body));
+                        return (null, false, count == 1 && Undecided());
                     }
 
                     if (value is null || this.limitedRead is not null || !OneAbove(reads[k].Case, value) || !this.OutlivesOpenMeets(origin, reads[k].Case, body))
@@ -723,6 +736,12 @@ public sealed partial class Binding
                 this.limitedRead = held;
             }
         }
+
+        // SPEC 15.8.2: whether the region, with a value in no case, is the located limit and not published as a fixed Origin of its own (FixedResultOrigin): it has lower
+        // bounds, read with every borrow (LowerWithoutCandidate), and one is a region that has no answer yet or, at an invariant position alone, a source stands
+        // beside them, in whatever case each stands, as for a supplied one (HeldValue).
+        bool Undecided()
+            => this.LowerWithoutCandidate(origin, BorrowPattern.All, body) is (true, var open) && (open || (holds && this.SourcesInCase(origin, null, body) is not null));
 
         // `value`, met with each region part that stands (StandsIn) in one of the weakest cases (Read's range from `start`), where `value` is its
         // sources': no source's Origin is the value of a region without a
@@ -1606,7 +1625,7 @@ public sealed partial class Binding
     // region is published neither from its sources nor as a per-call Origin, which 15.8.2 gives only a region "whose lower bounds reach no fixed or
     // finite Origin": whole, it is the located limit (NoOneEnd); reached above another region, it is no end of that region's walk (ReadAbove).
     private bool LowerEndsAlone(BoundOrigin region, BorrowPattern borrows, bool lowers)
-        => (lowers && this.HasLowerEnds(region, borrows)) || this.Table.At(region, new(BorrowPattern.All)) is not null;
+        => (lowers && this.LowerEnds(region, borrows).Any) || this.Table.At(region, new(BorrowPattern.All)) is not null;
 
     // The request that the walk of `region` (SourcesAbove's, under no Condition) made of it in the case whose borrows are `borrows`: the
     // walk's record for the running root, the region walked first where no walk has read it.
@@ -2248,7 +2267,7 @@ public sealed partial class Binding
             return null;
         }
 
-        this.limitedRead ??= this.LowerWithoutCandidate(region, borrows ?? BorrowPattern.All, body) ? region : null;
+        this.limitedRead ??= this.LowerWithoutCandidate(region, borrows ?? BorrowPattern.All, body).Any ? region : null;
         return held;
     }
 
@@ -2511,9 +2530,9 @@ public sealed partial class Binding
     // SPEC 15.8.2 (DECISIONS R7-M303): whether `region`, a region of `body`, or the one that is its whole value in turn, reads its lower bounds
     // in the case whose borrows are `borrows`, has some and has no candidate: an invariant position that names it whole has then no Origin
     // to publish, and completing the slot as `static` would ask nothing of it; a contravariant one so completed asks more of a caller,
-    // never less.
-    private bool LowerWithoutCandidate(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
-        => this.LastInTurn(region, borrows, body) is ({ } last, null) && this.HasLowerEnds(last, borrows);
+    // never less, but where one of those bounds is open around the body (LowerEnds) no candidate is known to be missing.
+    private (bool Any, bool Open) LowerWithoutCandidate(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
+        => this.LastInTurn(region, borrows, body) is ({ } last, null) ? this.LowerEnds(last, borrows) : default;
 
     // SPEC 15.3.6 ("whose own candidate is read in turn"): the last region that `region` is as its whole value in turn (RegionInTurn) in the case
     // whose borrows are `borrows`, with its value there, null where it has none; no region where `region` is none that is read so. The walk is
@@ -5837,6 +5856,8 @@ public sealed partial class Binding
 
         this.regionValues = ReferenceEquals(this.localRegions, this.Library.Layer.Part.Regions) ? 0 : this.Library.Layer.RegionValues;
         this.suppliedBodies.Clear();
+        this.carriers.Clear();
+        this.carrierChain.Clear();
         this.pathSlots?.Clear();
         (this.reachOpen, this.casesOpen) = (0, 0);
         this.taken.Clear();

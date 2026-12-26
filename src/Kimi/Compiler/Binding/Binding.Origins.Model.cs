@@ -355,6 +355,11 @@ public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, Bind
     // The fixed point's, reset with OriginVariance.
     public PositionLayers Layers { get; internal set; }
 
+    // SPEC 15.3.5, Virtual slots (PLAN G3474): whether each Function Type in an argument keeps its per-call Origins whatever OriginVariance
+    // says: a virtual's Constraint names the slot, here or in a declaration to which this one passes it on. The fixed point's, reset with
+    // OriginVariance.
+    public bool KeepsQuantification { get; internal set; }
+
     // SPEC 15.3.5, Phantom Origins: no chain of the declaration reaches the slot at a stored or signature position, so it is invariant
     // (the fixed point's phase 1).
     internal bool Phantom => this.Position == StoragePosition.Unstored;
