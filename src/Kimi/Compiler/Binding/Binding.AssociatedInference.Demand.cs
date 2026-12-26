@@ -564,7 +564,6 @@ public sealed partial class Binding
         var outer = this.inferenceOpen;
         this.inferenceOpen = (hold, entry, entry.RequestIndex, outer.Run);
         var formation = this.BeginFormation();
-        var asked = this.BeginOwnObligations();
         try
         {
             return entry.Fact.Kind switch
@@ -577,7 +576,6 @@ public sealed partial class Binding
         }
         finally
         {
-            this.EndOwnObligations(asked);
             this.EndFormation(formation);
             this.inferenceOpen = outer;
         }
@@ -815,7 +813,6 @@ public sealed partial class Binding
 
         var outer = this.inferenceOpen;
         this.inferenceOpen = (hold, batch, owner, run);
-        var asked = this.BeginOwnObligations();
         var formation = this.BeginFormation(); // SPEC 8.5.5, 8.6.3: the inferred bindings are formed from the signatures, whatever the reader.
         try
         {
@@ -828,7 +825,6 @@ public sealed partial class Binding
         finally
         {
             this.EndFormation(formation);
-            this.EndOwnObligations(asked);
             this.inferenceOpen = outer;
             this.pendingAssociatedTypes.Clear();
         }
