@@ -315,8 +315,8 @@ GenericParameter   := Name | Name "/" Name | "length" Name
 - `Name "/" Name` declares a pair parameter: its pair binder and pair target ([§8.1.1](../08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)). `length Name` declares a function length slot ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)). A GenericArgument that is a Name or grouped expression is classified by the declared slot kind, never by its uses ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)).
 - `_` as an ArrayLength or ArrayElementType is valid only in an initialized local annotation ([§4.3.1](../04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes)).
 - Where Origin braces attach is defined in [§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations). A `ContainerPath` may name a Contract or associated Type in the positions that [§9.7.1](../09-names-signatures-and-access.md#971-bound-container-paths) and [§8.5](../08-generics-constraints-and-contracts.md#85-associated-types) allow; a named target may denote a runtime Contract View ([§8.12](../08-generics-constraints-and-contracts.md#812-runtime-contracts)).
-- A TypeSegment that is a bare Name, without TypeArguments, followed by OriginBraces and then `/` is a Semantics prefix (a pair binder with an Origin); the decision takes one token after `}`. After a segment with TypeArguments, `{…}/` is an error.
-- A PathQualifier is a Core without a path as the base of an associated-Type projection ([§8.5.2](../08-generics-constraints-and-contracts.md#852-projections)), as in `(i32, u8).(C).Item` and `[4 of u8].Element`; a Function Type base is grouped, as in `((i32) -> i32).(C).Item`. No other grouped Type is a PathQualifier, so `(S).Item`, `(S?).(C).Item` and `(ref/S).(C).Item` are invalid. It is a Type-side form: the ContainerPath of a PlainNamedType and of a NamedCoreType has no other PathQualifier as its head, and an adaptation target groups such a projection, as in `x@((i32, u8).(C).Item)` ([§F.9.4](#f94-adaptation-targets)).
+- A lone Name, without `::`, a path or TypeArguments, followed by OriginBraces and then `/` is a Semantics prefix (a pair binder with an Origin); the decision takes one token after `}`. In a Type, `{…}/` after any other Type name is an error; after an adaptation target that ends in such a name, the `/` is division, as in `x@Vec<f32>{a} / y` ([§F.9.4](#f94-adaptation-targets)).
+- A PathQualifier is a Core without a path as the base of an associated-Type projection ([§8.5.2](../08-generics-constraints-and-contracts.md#852-projections)), as in `(i32, u8).(C).Item` and `[4 of u8].Element`; a Function Type base is grouped, as in `((i32) -> i32).(C).Item`. No other grouped Type is a PathQualifier, so `(S).Item`, `(S?).(C).Item` and `(ref/S).(C).Item` are invalid. It is a Type-side form: the ContainerPath of a PlainNamedType and of a NamedCoreType has no PathQualifier as its head, and an adaptation target groups such a projection, as in `x@((i32, u8).(C).Item)` ([§F.9.4](#f94-adaptation-targets)).
 - OriginHeader, OriginBraces and OriginDeclaration are defined in [§F.8](#f8-origins).
 
 ```kimi
@@ -651,7 +651,7 @@ Earlier rows bind more tightly. The grammar of [§F.9.1](#f91-productions) encod
 
 | Level | Operators or syntax | Association |
 | --- | --- | --- |
-| 1 | `.name`, `(...)`, `<Types>`, `{...}`, `[...]`, `@follow` | Postfix chain, left to right |
+| 1 | `.name`, `(...)`, `<Types>`, `{...}.name`, `[...]`, `@follow` | Postfix chain, left to right |
 | 2 | Prefix `+` `-` `not` `*` `^` | Right |
 | 3 | `@` operations other than `@follow` (including `@raw`, `@raw/U`, `@wrap<U>`, `@bits<U>`) | Left |
 | 4 | Prefix `try` | Right |
