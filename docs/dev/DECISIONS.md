@@ -892,6 +892,9 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q43 Nobody waits for a long check** (2026-12-26, the owner in Front's dialog, verbatim 「決まりを明文化して、抜けないようにする必要がある。担当エージェントと、各セッションの管理エージェント、Coordinatorすべてが対象です。」; the text in K's dialog, O-1241 (A)). [WORKFLOW](WORKFLOW.md#long-checks), Long checks, holds the rule.
   - **Why.** Each wait beyond five minutes makes the one who waits read the whole conversation again: five waits of one unit's agent (Q-1637) cost about two of its eight million tokens. The rule did not name the Coordinator and stood in a file outside the repository, with five minutes in one place and ten in another.
   - **What stays:** every check, and the attack by another agent, which found a worse leak in the same unit.
+- **Q44 What is in progress goes to its end; nothing new begins** (2026-12-26, 20:20, the owner in K's dialog, verbatim 「現在進行中の作業（class 1修正、漏れ修正、Implementing）は完了まで継続してください。新しい作業は開始しないで下さい。」)
+  - Rule: the three plans left in `docs/implementing` go to their end, and so does every repair that had a branch at the pause of 2026-12-26. Nothing else begins: a defect found meanwhile is a PLAN row.
+  - Seats: a seat without such work stays empty. This narrows Q42, by which a seat for which the plans have no work ready goes to class 1 and leaks: now only to a repair in progress. Q42's order stays, the plans first, then class 1 and leaks.
 
 ## Code rules (2026-10-12)
 
