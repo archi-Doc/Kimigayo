@@ -135,7 +135,8 @@ public partial class SyntaxIdTest
     // constructor's `self`; EnumConstructions: `.Some(1)`'s plan; CopyDeclarations: a `Self is Copy` clause's declaration; CopyByType:
     // its container's list; OverrideEntries: a Type's implementations by original; SpecializationStorage: Milestone11's specialization
     // entries, reused by every Bind; KnownBases: j4's known base, which the Binds after its first start from; Refusals: the refusal a
-    // losing candidate's request past the round bound holds, unsettled, in a valid program, G881b's xovm; GatheredGroups: a call's
+    // losing candidate's question past the closure limit holds, unsettled, in a valid program (its Item rests on 34 bindings of one
+    // conformance; G881b's xovm, a chain of premises, is a finite list since PLAN G3285); GatheredGroups: a call's
     // group gathered from two aliases' groups, the same list refilled at each Bind, R7-N5 B1b-1). The column is read by
     // reflection, since the families' rows differ. FormationCauses (R7-N5 B3-2) has no row: its rows are a failing program's and each
     // Final check's start empties them, so none survives an edit; d7 (EveryNodeFamilyIsResizedRenumberedAndMoved) covers its moves, and
@@ -164,7 +165,7 @@ public partial class SyntaxIdTest
     [InlineData("RangeCalls", "milestone:Milestone23")]
     [InlineData("ResolvedKeys", "milestone:Milestone27")]
     [InlineData("MatchPlans", "milestone:Milestone10")]
-    [InlineData("Refusals", "contract Inner\ncontract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nfunc pick<X>(x: ref/X) -> () => ()\nfunc pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\npublic func main() => ()\n")]
+    [InlineData("Refusals", "contract Inner\ncontract C\n    associate X\ncontract HasItem\n    associate Item\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\nstruct Pz<D>\n    D is C\n    Self is HasItem when D.(C).X is i32\n        associate HasItem.Item is u8\nfunc pick<Y>(x: ref/Y) -> () => ()\nfunc pick<Y>(x: ref/Y, tag: i32 = 0) -> ()\n    Y is HasItem\n    Y.(HasItem).Item is Inner\n    return\nfunc f<T>(x: ref/T)\n    T is Pz<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<L>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n    pick(x)\npublic func main() => ()\n")]
     [InlineData("GatheredGroups", "alias A\nalias B\ngroup A\n    public func pick(value: bool) -> i32 => 1\ngroup B\n    public func pick(value: i32) -> i32 => value\nlet n = pick(7)\n")]
     public void AKeptFamilyAlternatesItsArenasAcrossEdits(string family, string? program)
     {
