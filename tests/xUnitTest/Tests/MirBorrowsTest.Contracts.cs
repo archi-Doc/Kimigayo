@@ -1158,6 +1158,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is raw/X", "raw/T", "r = g.sub<T, raw/T>()", true)]
     [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is (raw/X, i32)", "(raw/T, i32)", "r = g.sub<T, (raw/T, i32)>()", true)]
     [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is (X) -> i32", "(T) -> i32", "r = g.sub<T, (T) -> i32>()", true)]
+    [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is raw/X", "raw/T", "r = g.sub<T, M.G(q).(Gq).H>()", true)]
     [InlineData("func sub<X>(self: ref/Self, z: X) -> X\n        X is Copy", "T", "r = g.sub<T>(y)", false)]
     [InlineData("func sub<X, Y>(self: ref/Self, z: Y) -> X\n        X is Y", "T", "r = g.sub<T, T>(y)", false)]
     [InlineData("func sub<X, Y>(self: ref/Self, z: X, o: ref/Option<Self.H>) -> X\n        Y is (ref/X) -> i32", "T", "let o: Option<T> = .None\n        r = g.sub<T, (ref/T) -> i32>(y, o@ref)", false)] // The signature's own Origin is no other's.
@@ -1194,35 +1195,42 @@ public sealed partial class MirBorrowsTest
         }
     }
 
-    // The same of an argument of the Contract that declares the requirement, which a premise gives at the choice, whether a value of it holds a Loan or not.
+    // The same of an argument of the Contract that declares the requirement, which a premise gives at the choice, whether a value of it holds a Loan or not (PLAN G3587:
+    // with `raw/X` the result was read after its Array had gone).
     [Theory]
     [InlineData("E is X", "T", true)]
     [InlineData("E is raw/X", "raw/T", true)]
     [InlineData("E is (raw/X, i32)", "(raw/T, i32)", true)]
     [InlineData("E is (X) -> i32", "(T) -> i32", true)]
     [InlineData("X is Copy", "raw/T", false)]
+    [InlineData("(E, X) is Copy", "i32", false)] // Such an argument has no Origin.
     public void AnIdentityOfARequirementTiesItsOwnParameterToItsContractsArgument(string tie, string argument, bool tied)
-        => Assert.Equal(tied ? "ComparisonLoanConflict_Kd h@follow = []" : string.Empty, Records($$"""
-            contract Gq<E>
-                func sub<X>(self: ref/Self, z: X) -> X
-                    {{tie}}
-            contract Gc
-                associate G(a)
-                func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
-            func see<X>(x: X) -> () => ()
-            func run<M, T>(m: ref/M, h: uniq/Array<i32> during q, y: T) -> ()
-                M is Gc
-                T is Copy
-                M.G(q) is Gq<{{argument}}>
-                var r = y
-                do
-                    let g = m.lock(h@follow[0]@ref)
-                    r = g.sub<T>(y)
-                h@follow = []
-                see(r)
-            public func main() => ()
+    {
+        foreach (var (first, last) in new[] { ("h@follow = []", "see(r)"), ("see(r)", "h@follow = []") })
+        {
+            Assert.Equal(tied && last == "see(r)" ? "ComparisonLoanConflict_Kd h@follow = []" : string.Empty, Records($$"""
+                contract Gq<E>
+                    func sub<X>(self: ref/Self, z: X) -> X
+                        {{tie}}
+                contract Gc
+                    associate G(a)
+                    func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
+                func see<X>(x: X) -> () => ()
+                func run<M, T>(m: ref/M, h: uniq/Array<i32> during q, y: T) -> ()
+                    M is Gc
+                    T is Copy
+                    M.G(q) is Gq<{{argument}}>
+                    var r = y
+                    do
+                        let g = m.lock(h@follow[0]@ref)
+                        r = g.sub<T>(y)
+                    {{first}}
+                    {{last}}
+                public func main() => ()
 
-            """));
+                """));
+        }
+    }
 
     // SPEC 15.6.4, 15.6, 8.2.3 (PLAN G3437): what a callable leaves at a part at some choice of it, it leaves at each place of the Type that a premise makes the
     // part, whoever supplies the identity, whichever Type is the other side, however deep the Origin stands in it, whether the value is a result, an input's or a

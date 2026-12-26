@@ -314,8 +314,9 @@ public sealed partial class Binding
 
     // The Origins of a member's signature that stand there for the member's own Type parameters alone: in a Type that a call gives for one of them, or in the
     // parameter where no call has chosen (TyCtxt.Stated), not in its Self or its Contract's arguments, nor in one that the member's Constraints make one with
-    // a Type that states another Origin (Identities, StatedOrigins), directly or through a further one: what stands there, the parameter has. The signature may
-    // name `static` itself. None where an identity has no image: any may be tied. `view`: the one that the signature is read in.
+    // a Type that states another Origin (Identities, StatedOrigins), directly or through a further one: what stands there, the parameter has. A part that
+    // the identity names of another declaration is another's whatever a call gives it, for that may be the very Type that it gives the parameter (`E is raw/X`,
+    // `raw/T` for each). The signature may name `static` itself. None where an identity has no image: any may be tied. `view`: the one that the signature is read in.
     internal HashSet<BoundOrigin> Quantified(Subst? member, RetentionView view)
     {
         var own = new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance);
@@ -324,13 +325,15 @@ public sealed partial class Binding
             own.UnionWith(this.PlaceOrigins(member!.Types[i]));
         }
 
-        own.ExceptWith([BoundOrigin.Static, .. this.StatedOrigins(member?.Self), .. this.StatedOrigins(member?.Declaring)]);
+        own.ExceptWith([BoundOrigin.Static, .. this.PlaceOrigins(member?.Self), .. this.PlaceOrigins(member?.Declaring)]);
         if (own.Count == 0 || this.Identities(this.ConstraintScope(member!.Target.Declaration), member) is not { } identities)
         {
             return [];
         }
 
-        var sides = identities.ConvertAll(x => new[] { x.Left, x.Right, this.InView(x.Left, view), this.InView(x.Right, view) }.SelectMany(this.StatedOrigins).ToList());
+        var sides = identities.Zip(this.Identities(this.ConstraintScope(member.Target.Declaration), null)!, (x, written) =>
+            new[] { x.Left, x.Right, this.InView(x.Left, view), this.InView(x.Right, view) }.SelectMany(this.StatedOrigins)
+                .Concat(this.TiedParts([written.Left, written.Right]).Where(Given).Select(static _ => BoundOrigin.Static)).ToList()).ToList();
         for (var count = -1; count != own.Count;)
         {
             count = own.Count;
@@ -338,6 +341,9 @@ public sealed partial class Binding
         }
 
         return own;
+
+        bool Given(BoundType part)
+            => !ReferenceEquals((this.OwnedOrigin(part) ?? this.OuterOrigin(part))?.Declaration, member.Target.Declaration) && this.StatedOrigins(this.Instantiated(part, member)).Count > 0;
     }
 
     // A part at another choice than its own: `static` in the place of each Origin that it shows (ShownOrigins); the part itself where it shows none.
@@ -430,7 +436,7 @@ public sealed partial class Binding
     // What of a Type an identity ties (SPEC 8.2.3): the Origins that it names, but for those that a callable's signature in it quantifies, which are its own, and
     // those that stand in it unwritten, the owned atom of an abstract part and the outer Origin `o` of a pair's own layer.
     private List<BoundOrigin> StatedOrigins(BoundType? type)
-        => type is null ? [] : [.. this.NamedOrigins(type).ToArray().Where(static x => !x.IsPerCall), .. this.TiedParts([type]).Select(x => this.OwnedOrigin(x) ?? this.OuterOrigin(x)).OfType<BoundOrigin>()];
+        => type is null ? [] : [.. this.NamedOrigins(type).ToArray().Concat(this.TiedParts([type]).Select(x => this.OwnedOrigin(x) ?? this.OuterOrigin(x)).OfType<BoundOrigin>()).Where(static x => !x.IsPerCall)];
 
     // The two sides of each identity that a Constraint scope states or is supplied (SPEC 8.2.3), the one reading of them for what a callable that no one sees may
     // use: a requirement's own, in the terms of `instance` (its signature names them too), and with none a premise's, as written. Null where a side has no
