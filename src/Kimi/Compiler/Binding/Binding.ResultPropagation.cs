@@ -451,7 +451,7 @@ public sealed partial class Binding
             }
         }
 
-        context.SetTarget(ResultExpectation(node, expected));
+        context.SetTarget(this.TargetAt(node, ResultExpectation(node, expected)));
         if (context.Target is { } type)
         {
             this.BindWaitedSources(node, context, type);
@@ -763,11 +763,12 @@ public sealed partial class Binding
                 // contract, rule W: DECISIONS BU-79, G368 (1)); a Conflict join's own record stands for its sources.
                 // R7-O1: a part whose only misfit is Origin positions fits, its positions rows of the body that A5 judges once: at a
                 // Target Result Type known before the sources bind (context.Target: step 1's declared or parameter Type, or a written
-                // array shape's) at the source's value, by step 4's check of every source (DecideResult), so here
-                // by its structure alone; at step 2's common Type decided at the join, as the join's own fit forms them (CheckTypeUse
-                // at `node`: one row per relation).
-                fits = this.TryPropagate(source, type!, node, out failedConversion) || (!awaits && (context.Target is not null
-                    ? this.FitsStructurallyAt(own!, type!, node, out _) : this.CheckTypeUse(own!, type!, node, OriginVariance.Covariant, out fit)));
+                // array shape's) at the source's value, by step 4's check of every source (DecideResult), so here by its late Type's
+                // structure alone (TryPropagate); at step 2's common Type decided at the join, as the join's own fit forms them (CheckTypeUse
+                // at `node`: one row per relation), which judges first there, the late adaptation only a source whose structure misfits.
+                var joined = !awaits && context.Target is null;
+                fits = ((!joined || !this.FitsStructurallyAt(own!, type!, node, out _)) && this.TryPropagate(source, type!, node, out failedConversion)) ||
+                    (joined && this.CheckTypeUse(own!, type!, node, OriginVariance.Covariant, out fit));
             }
             else
             {
@@ -862,8 +863,9 @@ public sealed partial class Binding
         return late;
     }
 
-    // SPEC 14.9.2 step 3: an expression that awaits its position takes `target` when its late Type fits it at `use`: its writes and
-    // its adaptations are applied, each Closure or Function Item converted (AdaptAtPosition); `failedConversion` is the first part
+    // SPEC 14.9.2 step 3, 3.8, 15.6.1: an expression that awaits its position, or a bound one that misfits it, takes `target` when its late
+    // Type fits it at `use` by its structural part: its writes and its adaptations are applied, each Closure or Function Item converted,
+    // each other part leaving its differing Origins as rows (AdaptAtPosition), never a misfit here; `failedConversion` is the first part
     // whose conversion failed, its own record (SPEC 7.7.4, 15.6.1, 23.1.2). A part's failed check there (FitChecked) is its misfit,
     // not a candidate's reason: dropped at exit.
     private bool TryPropagate(Koto node, BoundType target, Koto use, out Koto? failedConversion)
@@ -873,7 +875,7 @@ public sealed partial class Binding
         var checkedPart = this.trialChecked;
         try
         {
-            if (this.LateType(node, target) is not { } late || !this.FitsTypeAt(late, target, use, out _))
+            if (this.LateType(node, target) is not { } late || !this.FitsStructurallyAt(late, target, use, out _))
             {
                 return false;
             }
@@ -910,9 +912,10 @@ public sealed partial class Binding
 
     // SPEC 10.2, 7.7.4, 15.6.1: a bound part takes the Type at its position as a Tuple argument's part does: a Closure or Function Item by
     // its erasure, decided once, now, as at a selected call (ErasePart), any other part by its one implicit operation (ExpectedAdaptation),
-    // what that delivers taking the use-site fit at the position's Type as a source does at a Type known first (FitsValueAt at the part,
-    // as in DecideResult's step 4; R7-O1: its Origin positions are rows A5 judges). False when the erasure, the acquisition or its located
-    // limits (no fit formed then, rule W, as JudgeCallFit) or that fit failed: the part's own record.
+    // what that delivers taking the use-site fit at the position's Type as a source does at a Type known first (FitsValueAt at the form
+    // that delivers the part, ResultSourceForm, as in DecideResult's step 4, so that a relation both meet is one row; R7-O1: its Origin
+    // positions are rows A5 judges). False when the erasure, the acquisition or its located limits (no fit formed then, rule W, as
+    // JudgeCallFit) or that fit failed: the part's own record.
     private bool AdaptAtPosition(Koto part, BoundType actual, BoundType type)
     {
         if (actual.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && type.Kind == BoundTypeKind.Function)
@@ -921,7 +924,7 @@ public sealed partial class Binding
         }
 
         var delivered = this.ExpectedAdaptation(part, actual, type); // The selected destination writes its own row.
-        if (delivered is null || this.FitsValueAt(delivered, type, part, out var failure))
+        if (delivered is null || this.FitsValueAt(delivered, type, ResultSourceForm(part), out var failure))
         {
             return delivered is not null;
         }
@@ -936,7 +939,7 @@ public sealed partial class Binding
     // TryPropagate writes it, each source taking its use-site fit, AdaptAtPosition). At a call it ranks by its sources (FitTyped).
     private bool ThroughSources(Koto node, BoundType target)
         => PartCore(node) is var core && DeliversResult(core) && !this.PartFailed(core) && HirTables.TypeOf(core) is { } own &&
-            !this.FitsStructuralPart(own, target) && !this.HoldsOwnerValue(core);
+            !this.FitsStructuralPart(own, target) && !this.HoldsOwnerValue(core, target);
 
     // SPEC 14.9.2 steps 1 and 3: whether a bound part takes its position's Type instead of keeping its own: one that awaits its position,
     // or a clean join taken through its sources (ThroughSources). PropagateBound, which writes it, and a value call's wait for its solve
@@ -1134,7 +1137,8 @@ public sealed partial class Binding
         return target;
     }
 
-    private bool LateFits(Koto part, BoundType target) => this.LateType(part, target) is { } late && this.FitsTypeAt(late, target, part, out _);
+    // Whether an element or entry of a late literal fits its place by its structural part (TryPropagate applies it).
+    private bool LateFits(Koto part, BoundType target) => this.LateType(part, target) is { } late && this.FitsStructurallyAt(late, target, part, out _);
 
     // SPEC 14.9.2: nested results propagate the same way; each value source of an awaiting result target, or of a join taken through its
     // sources (ThroughSources), takes the target Type, fitted by its structural part only (also a pre-selection trial, FitTyped): its
