@@ -189,7 +189,7 @@ public sealed partial class Binding
     private BoundOrigin DeclaredRegion(Koto local, int slot, RegionRow row, BoundOrigin variable)
     {
         var region = this.LocalRegionSlot(local, slot, row);
-        this.Region(region)!.Named = variable.Binder is TypeSemanticsKoto { BindingSetName: not null };
+        this.Region(region)!.Named = variable.Binder is TypeSemanticsKoto { DeclaredOrigin: not null };
         return region;
     }
 

@@ -1196,8 +1196,8 @@ public sealed partial class Binding
         }
     }
 
-    // PLAN G2497: the written Origins of a syntax tree, at the positions BindType binds them: a layer's (WrittenOrigin's expression; a binding
-    // set's name is a declaration) and an Origin application's arguments (AssociatedOrigins). Their names are read by BindOrigin's
+    // PLAN G2497: the written Origins of a syntax tree, at the positions BindType binds them: a layer's or a Type name's (WrittenOrigin's
+    // expression, never a declaration's name) and an Origin application's arguments (AssociatedOrigins). Their names are read by BindOrigin's
     // decomposition (OriginAtomsEnter, OriginParts). Enters once one of them enters a body in Scope; Open holds the Types whose walk is in
     // progress (NamesEnterBody).
     private sealed class OriginNameWalk(Binding binding) : KotoVisitor
@@ -1215,7 +1215,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node is TypeSemanticsKoto { BindingSetName: null, OriginExpression: { } expression })
+            if (node is TypeSemanticsKoto { OriginEntries.Items: [{ Kind: OriginEntryKind.Name or OriginEntryKind.Reference, Value: var expression }, ..] })
             {
                 this.Enters = binding.OriginAtomsEnter(expression, this.Scope!);
             }

@@ -811,7 +811,7 @@ public class ArchitectureRulesTest
     // close forms no met value (the two replacement writes of one went): every Origin it infers is a region or rests on a failed Type.
     // PLAN G2857: SubstituteOriginEqualities also writes the ends of the clauses that CloseEqualities moved to the use, and names its
     // formation once (29 -> 28).
-    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
+    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=27;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
     // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
     // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
     // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).
@@ -1062,8 +1062,7 @@ public class ArchitectureRulesTest
             "Parsing/Parser.Syntax.cs|ParsePattern|\"_\"",
 
             // The Origin names static and _ (SPEC 15.2.1, 15.2.3).
-            "Parsing/Parser.Origins.cs|ParseTypeOrigin|\"static\"",
-            "Parsing/Parser.Origins.cs|ParseTypeOrigin|\"_\"",
+            "Parsing/Parser.Origins.cs|ParseOriginEntry|\"_\"",
             "Parsing/Parser.AssociatedTypes.cs|ValidateAssociatedParameters|\"static\"",
             "Parsing/Parser.AssociatedTypes.cs|ValidateAssociatedParameters|\"_\"",
         ];

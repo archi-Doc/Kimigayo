@@ -179,31 +179,6 @@ public sealed partial class Binding
             return null; // A failed local inference request is not a Type name to look up again.
         }
 
-        // SPEC 15.3.4: a named function's set binds inside its header's Origin declaration, whose relations complete it in any order, so
-        // the first binding of one, an occurrence or a use's pull, demands the header (Binding.DeclQuery's Signature): NotStarted binds it;
-        // Running (inside it, the common case) and Done return at once. The header is its declaration's, never the consulting Type's
-        // prerequisite (SPEC 23.1.2), so the demand runs with the site suspended. After a Running or Done demand
-        // `syntax` holds no Type: the first test above returned a known Type, and its closure-header exception's syntax has an
-        // anonymous Origin owner, which this test excludes.
-        if (syntax is TypeSemanticsKoto { BindingSetName: not null } &&
-            OriginOwner(syntax) is FunctionKoto { IsAnonymous: false } named && HirTables.Symbol(named) is { } function)
-        {
-            var outer = this.SuspendSite();
-            try
-            {
-                this.BindHeader(function);
-            }
-            finally
-            {
-                this.EndSite(outer);
-            }
-
-            if (HirTables.TypeOf(syntax) is { } bound)
-            {
-                return bound;
-            }
-        }
-
         if (!this.resolvingTypes.Add(syntax))
         {
             return this.RecordPending(syntax, BindingRequirement.Cycle, []);

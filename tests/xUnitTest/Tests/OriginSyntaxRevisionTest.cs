@@ -63,7 +63,6 @@ public class OriginSyntaxRevisionTest
     [InlineData("func f {a}(value: (ref/i32){a}) => ()")]
     [InlineData("func f {a}(value: obj/i32 during a) => ()")]
     [InlineData("func f {a}(value: ref/i32 during (source => a)) => ()")]
-    [InlineData("func f {a, b}(value: View<i32>{a, b}) => ()")]
     [InlineData("func f {a}(value: View<i32>{a}{a}) => ()")]
     public void RejectsOldAndWrongRoleSyntax(string declaration)
         => Assert.NotEmpty(TestDiagnostics.Of(ParseTestHelper.Parse(View + declaration)));

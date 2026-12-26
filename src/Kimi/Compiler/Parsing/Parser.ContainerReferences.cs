@@ -10,16 +10,10 @@ namespace Kimi.Compiler;
 
 public static partial class Parser
 {
-    // SPEC F.5: whether the current "(" begins a BoundContainerQualifier, "(" ContainerPath OriginBindingSet ")" or
-    // "(" ContainerPath BorrowOrigin ")", followed by the "." of its PathSuffix. This one decision covers the whole qualifier, a nested
-    // qualifier included, for every position that reads one: a Type takes either form, and an expression only binding sets
-    // (borrowOrigin false, also in a nested qualifier). The scan never passes the qualifier's closing ")" but to read the ".".
-    // "from" is the misspelled "during" that ParseTypeOrigin repairs.
-    private static bool IsBoundContainerQualifier(ref TokenReader reader, out bool borrowOrigin)
-    {
-        borrowOrigin = false;
-        return QualifierDot(ref reader, 0, ref borrowOrigin) > 0;
-    }
+    // SPEC F.5: whether the current "(" begins a BoundContainerQualifier, "(" ContainerPath BorrowOrigin ")", followed by the "." of its
+    // PathSuffix. This one decision covers the whole qualifier, a nested qualifier included, for every Type position that reads one. The scan
+    // never passes the qualifier's closing ")" but to read the ".". "from" is the misspelled "during" that ParseBorrowOriginSuffix repairs.
+    private static bool IsBoundContainerQualifier(ref TokenReader reader) => QualifierDot(ref reader, 0) > 0;
 
     // SPEC F.5: whether the "." after a grouped Type continues it, ContainerPath := PathQualifier PathSuffix+: the group is a
     // PathQualifier, a BoundContainerQualifier (qualifier, which the scan decided before the group was read), a Unit or Tuple Type, or a
@@ -29,13 +23,13 @@ public static partial class Parser
         => reader.CurrentTokenKind == TokenKind.Dot && (qualifier || group is TupleTypeKoto or ParenthesizedTypeKoto { Type: FunctionTypeKoto });
 
     // The offset of the PathSuffix "." after the qualifier whose "(" is at the offset, or -1.
-    private static int QualifierDot(ref TokenReader reader, int offset, ref bool borrowOrigin)
+    private static int QualifierDot(ref TokenReader reader, int offset)
     {
         // ContainerPath := "::"? TypeSegment PathSuffix* | BoundContainerQualifier PathSuffix+.
         var i = offset + 1;
         if (reader.PeekKind(i) == TokenKind.OpenParenthesis)
         {
-            i = QualifierDot(ref reader, i, ref borrowOrigin);
+            i = QualifierDot(ref reader, i);
         }
         else
         {
@@ -55,40 +49,23 @@ public static partial class Parser
             }
         }
 
-        if (i < 0)
+        if (i < 0 || !(reader.IsIdentifierToken(reader.PeekToken(i), "during") || reader.IsIdentifierToken(reader.PeekToken(i), "from")))
         {
             return -1;
         }
 
-        if (reader.PeekKind(i) == TokenKind.OpenBrace && reader.PeekKind(i + 1).IsIdentifierOrContextualKeyword())
+        // BorrowOrigin := "during" OriginAtom; OriginAtom := Name ("." Name)? | "static" | "(" OriginExpression ")".
+        if (reader.PeekKind(++i) == TokenKind.OpenParenthesis)
         {
-            // OriginBindingSet := "{" Name ","? "}".
-            i += reader.PeekKind(i + 2) == TokenKind.Comma ? 3 : 2;
-            if (reader.PeekKind(i++) != TokenKind.CloseBrace)
-            {
-                return -1;
-            }
+            i = SkipBalanced(ref reader, i, TokenKind.OpenParenthesis, TokenKind.CloseParenthesis);
         }
-        else if (reader.IsIdentifierToken(reader.PeekToken(i), "during") || reader.IsIdentifierToken(reader.PeekToken(i), "from"))
-        {
-            // BorrowOrigin := "during" OriginAtom; OriginAtom := Name ("." Name)? | "static" | "(" OriginExpression ")".
-            borrowOrigin = true;
-            if (reader.PeekKind(++i) == TokenKind.OpenParenthesis)
-            {
-                i = SkipBalanced(ref reader, i, TokenKind.OpenParenthesis, TokenKind.CloseParenthesis);
-            }
-            else if (!reader.PeekKind(i++).IsIdentifierOrContextualKeyword())
-            {
-                return -1;
-            }
-            else if (reader.PeekKind(i) == TokenKind.Dot && reader.PeekKind(i + 1).IsIdentifierOrContextualKeyword())
-            {
-                i += 2;
-            }
-        }
-        else
+        else if (!reader.PeekKind(i++).IsIdentifierOrContextualKeyword())
         {
             return -1;
+        }
+        else if (reader.PeekKind(i) == TokenKind.Dot && reader.PeekKind(i + 1).IsIdentifierOrContextualKeyword())
+        {
+            i += 2;
         }
 
         return i > 0 && reader.PeekKind(i) == TokenKind.CloseParenthesis && reader.PeekKind(i + 1) == TokenKind.Dot ? i + 1 : -1;
@@ -107,14 +84,14 @@ public static partial class Parser
     }
 
     // The offset after the group that opens at the offset, or -1 where an unmatched ")" (the qualifier's own closer) or the end of the
-    // line comes first; ">>" closes two Type-argument levels.
+    // line comes first; ">>" closes two Type-argument levels. A token that the lexer rejected ends nothing.
     private static int SkipBalanced(ref TokenReader reader, int offset, TokenKind open, TokenKind close)
     {
         for (var (depth, parentheses) = (0, 0); ; offset++)
         {
             var kind = reader.PeekKind(offset);
             parentheses += kind == TokenKind.OpenParenthesis ? 1 : kind == TokenKind.CloseParenthesis ? -1 : 0;
-            if (kind is TokenKind.Invalid or TokenKind.EndBlock or TokenKind.StartBlock or TokenKind.Separator || parentheses < 0)
+            if (kind is TokenKind.EndBlock or TokenKind.StartBlock or TokenKind.Separator || offset >= reader.Remaining || parentheses < 0)
             {
                 return -1;
             }
@@ -211,8 +188,8 @@ public static partial class Parser
     }
 
     // SPEC F.6.1, F.6.2: InheritanceReference := NamedReference | ContainerPath BorrowOrigin, the reference of a BaseClause and of a
-    // ContractParentList, with F.5's NamedReference := ContainerPath OriginBindingSet?: a path from a TypeSegment or a root name, or a
-    // PathQualifier with its PathSuffixes, and at most a binding set or a BorrowOrigin (the single-slot binding, whose slot count
+    // ContractParentList, with F.5's NamedReference: a path from a TypeSegment or a root name, or a
+    // PathQualifier with its PathSuffixes, and at most Origin braces or a BorrowOrigin (the single-slot binding, whose slot count
     // Binding judges, SPEC 15.3.1); no Semantics prefix, bare group, Tuple, fixed array, '?', OriginApplication or Function Type. What
     // is written there is read as the Type it writes, so nothing of it is left to the enclosing construct; a Type that is no
     // InheritanceReference is one record over it, a written Type outside its grammar.
@@ -266,14 +243,14 @@ public static partial class Parser
     private static bool IsPathLeaf(Koto head)
         => head is TypeSemanticsKoto { Type: null } or IdentifierNameKoto or SyntaxFormKoto { Akind: KotoKind.RootName };
 
-    // The Type below the transparent layer that carries a path's Origin (a binding set or a BorrowOrigin), or the Type itself.
+    // The Type below the transparent layer that carries a path's Origins (braces or a BorrowOrigin), or the Type itself.
     private static Koto OriginLayerType(Koto type)
         => type is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } wrapped } ? wrapped : type;
 
-    // SPEC F.5 NamedReference := ContainerPath OriginBindingSet?, read as a Type or by the requirement reader: a ContainerPath with at
-    // most a binding set (a BorrowOrigin is an InheritanceReference's alternative, F.6.1, no NamedReference).
+    // SPEC F.5 NamedReference, read as a Type or by the requirement reader: a ContainerPath with at most braces (a BorrowOrigin is an
+    // InheritanceReference's alternative, F.6.1, no NamedReference).
     private static bool IsNamedReference(Koto type)
-        => type is not TypeSemanticsKoto { HasOrigin: true, BindingSetName: null } && IsContainerPath(OriginLayerType(type));
+        => type is not TypeSemanticsKoto { WritesDuring: true } && IsContainerPath(OriginLayerType(type));
 
     // SPEC F.6.2 ContractReference := ContainerReference := NamedReference, the one rule of every position that writes one (the grouped
     // Contract, a ContractSelector's group, a ConditionalConformance's head): a reference that is no NamedReference is one record over
@@ -302,7 +279,7 @@ public static partial class Parser
     // only its one ". Name" follows, so a further suffix is the enclosing construct's.
     private static Koto ParseContractSelectorGroup(ref TokenReader reader)
     {
-        var qualifier = IsBoundContainerQualifier(ref reader, out _);
+        var qualifier = IsBoundContainerQualifier(ref reader);
         var group = ParseBareParenthesizedType(ref reader);
         if (ContinuesGroupedType(ref reader, group, qualifier))
         {

@@ -867,17 +867,12 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.Inference, aggregateSlot);
         }
 
-        if (aggregateSlot >= 0 && context.Position is TypePosition.Explicit or TypePosition.Expression && this.ConstraintSet(use) && use is TypeSemanticsKoto { BindingSetName: { } set })
+        if (aggregateSlot >= 0 && context.Position is TypePosition.Explicit or TypePosition.Expression && this.ConstraintSet(use) && use is TypeSemanticsKoto { DeclaredOrigin: { } set })
         {
             // SPEC 15.3.4 (DECISIONS BU-100): a set named in a Constraint that no relation equates quantifies every choice of its
             // Origins, so its slot's omission is a fixed Origin no caller substitutes and nothing solves: the occurrence's own atom.
             // ConstraintSet also holds for a set named in a body expression under a runtime `is` test (Expression), as before PLAN G2771.
             return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, set);
-        }
-
-        if (use is TypeSemanticsKoto repeated && this.RepeatedSet(repeated))
-        {
-            return null; // SPEC 15.3.1, 23.1.2: a set that failed as a repeat declares nothing; its slot's omission rests on that DuplicateBinding_Kd (RestOnRepeatedSet's rule).
         }
 
         if (context.Position == TypePosition.AdaptationTarget)

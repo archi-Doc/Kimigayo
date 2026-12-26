@@ -550,7 +550,7 @@ public sealed partial class Binding
     // SPEC 15.3.4: whether a use is a binding set named in a Constraint (not an associated specification) that its declaration holds.
     private bool ConstraintSet(Koto use)
     {
-        if (use is not TypeSemanticsKoto { BindingSetName: { } label } || OriginOwner(use) is not { } owner ||
+        if (use is not TypeSemanticsKoto { DeclaredOrigin: { } label } || OriginOwner(use) is not { } owner ||
             this.originDeclarations.GetValueOrDefault(owner)?.Set(label) is not { } set || !ReferenceEquals(set, use))
         {
             return false;
@@ -640,36 +640,27 @@ public sealed partial class Binding
                 this.OriginDeclarationFor(node);
             }
 
-            if (node is not TypeSemanticsKoto annotation || OriginOwner(node) is not { } owner)
+            if (node is not TypeSemanticsKoto { OriginEntries: { } entries } annotation)
             {
                 continue;
             }
 
-            if (annotation.BindingSetName is { } label)
+            if (!entries.IsSingle)
             {
-                // SPEC 15.3.1, 15.3.4, 23.1.2 (R7-E5 b2-set; PLAN G1375): a set repeating a set its declaration, or its local's block, names
-                // first is one DuplicateBinding_Kd naming the set it repeats, its declaration's own before its block's (RecordReusedName).
-                var sets = this.OriginDeclarationFor(owner).Forming.Sets;
-                var repeated = sets.TryAdd(label, annotation) ? null : sets[label];
-                if (owner is VariableKoto and not PropertyKoto && HirTables.Symbol(owner) is { } local)
+                // SPEC 15.3.1: the one gate of the lists that Binding cannot read yet, a declaration, a slot's name or several entries: one
+                // Unsupported_Kd at the Type, before any reader of the pass (temporary: the units of the plan Origin Brace Notation that read
+                // each form, OB-N4 to OB-N11, take it out of the gate). A malformed list has its syntax Error.
+                if (!IsRecovery(annotation, out _))
                 {
-                    local.Scope.OriginSets ??= new(StringComparer.Ordinal);
-                    if (!local.Scope.OriginSets.TryAdd(label, annotation))
-                    {
-                        repeated ??= local.Scope.OriginSets[label];
-                    }
-                }
-
-                if (repeated is not null)
-                {
-                    this.RecordReusedName(annotation, repeated, null, 1);
+                    this.Record(annotation, BindingRequirement.Unsupported, []);
                 }
 
                 continue;
             }
 
-            // SPEC 5.7 (design-final §0, bu19): a raw layer's Origin belongs to an input's borrow, a slot or static, so it introduces no name.
-            if (annotation.OriginExpression is not { } expression || annotation.SemanticsKind == SemanticsKind.Raw)
+            // Braces only reference; `during` introduces the names that nothing binds (SPEC 15.3.4). SPEC 5.7 (design-final §0, bu19): a raw
+            // layer's Origin belongs to an input's borrow, a slot or static, so it introduces no name.
+            if (!annotation.WritesDuring || annotation.SemanticsKind == SemanticsKind.Raw || OriginOwner(node) is not { } owner)
             {
                 continue;
             }
@@ -688,7 +679,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            Discover(expression, owner);
+            Discover(annotation.OriginExpression!, owner);
         }
 
         static bool IsSignature(Koto node, FunctionKoto function)

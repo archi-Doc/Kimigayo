@@ -131,9 +131,7 @@ public static partial class Parser
                 return ParseJumpExpression(ref reader);
 
             case TokenKind.OpenParenthesis:
-                return IsBoundContainerQualifier(ref reader, out var borrowOrigin) && !borrowOrigin
-                    ? ParseType(ref reader, TypeContext.Qualifier)
-                    : ParseParenthesizedExpression(ref reader);
+                return ParseParenthesizedExpression(ref reader);
 
             case TokenKind.OpenBracket:
                 return ParseCollectionLiteral(ref reader);

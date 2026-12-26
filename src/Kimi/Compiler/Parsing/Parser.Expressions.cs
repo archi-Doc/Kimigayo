@@ -230,7 +230,7 @@ public static partial class Parser
             }
 
             // SPEC F.9.4: a target read here is a ClosedTarget exactly when a DelimitedTarget's closer ends it; every
-            // OpenTarget ends at a Name, a '>', a binding set's '}' or a '?'. An Error judges nothing.
+            // OpenTarget ends at a Name, a '>', the '}' of Origin braces or a '?'. An Error judges nothing.
             open = typeKoto is not ErrorKoto && reader.PeekKind(-1) is not (TokenKind.CloseParenthesis or TokenKind.CloseBracket);
         }
 
@@ -475,7 +475,7 @@ Nest:
 
     /// <summary>
     /// Parses the conversion operation target <c>wrap&lt;U&gt;</c> or <c>bits&lt;U&gt;</c> (SPEC F.9.4, 13.5.4): the keyword and its Type
-    /// arguments as written, where the target ends, so a PathSuffix, a binding set or a <c>?</c> after it is never read as the target's. Their
+    /// arguments as written, where the target ends, so a PathSuffix, Origin braces or a <c>?</c> after it are never read as the target's. Their
     /// number is 13.5.4's Language rule, which Binding judges (R9-M39).
     /// </summary>
     private static Koto ParseConversionOperationTarget(ref TokenReader reader)

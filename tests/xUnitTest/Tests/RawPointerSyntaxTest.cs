@@ -10,7 +10,7 @@ namespace XunitTest;
 
 // SPEC F.3, 3.3, 5: the raw pointer Semantics is spelled raw; unsafe marks only the places where a promise is made. A raw layer states
 // no Origin but the owning mark (SPEC 5.7).
-public class RawPointerSyntaxTest
+public partial class RawPointerSyntaxTest
 {
     // A view whose slot a shared Loan keeps (requirement `ref`), and a struct whose slot keeps no Loan (Phantom).
     internal const string KeptView = "struct View {source}\n    internal let r: ref/i32 during source\n    public init(r: ref/i32 during source) => self.r = r\n";

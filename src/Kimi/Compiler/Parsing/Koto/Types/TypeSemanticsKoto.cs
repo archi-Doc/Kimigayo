@@ -58,7 +58,7 @@ public sealed class TypeSemanticsKoto : TypeKoto
 
     private bool isTransparentWrapper;
 
-    /// <summary>Gets the Origin expression of the entry without a slot name.</summary>
+    /// <summary>Gets the value of the first entry, where it names no slot.</summary>
     public Koto? OriginExpression => this.OriginEntries is { Items: [{ Slot: null } entry, ..] } ? entry.Value : null;
 
     /// <summary>Gets the leaf identifier; this alone does not identify the complete layered type.</summary>
@@ -74,10 +74,25 @@ public sealed class TypeSemanticsKoto : TypeKoto
     /// <summary>Gets a value indicating whether this layer writes any Origin annotation.</summary>
     internal bool HasOrigin => this.OriginEntries is not null;
 
-    /// <summary>Gets a value indicating whether an entry names its slot.</summary>
-    internal bool NamesSlots => this.OriginEntries is { Items: [.., { Slot: not null }] };
+    /// <summary>Gets a value indicating whether the Origin is written after <c>during</c>, thus after the body and its <c>?</c>, not in braces.</summary>
+    internal bool WritesDuring => this.OriginEntries is { Items: [{ Kind: OriginEntryKind.Name }] };
 
-    internal string? BindingSetName => this.OriginEntries is { Items: [{ Kind: OriginEntryKind.Set }, ..] } ? this.OriginName : null;
+    /// <summary>Gets the name of the first Origin that the list declares, or null.</summary>
+    internal string? DeclaredOrigin
+    {
+        get
+        {
+            foreach (var entry in this.OriginEntries?.Items ?? [])
+            {
+                if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto name })
+                {
+                    return name.IdentifierName;
+                }
+            }
+
+            return null;
+        }
+    }
 
     internal SourceSpan BorrowOriginSpan => this.OriginEntries?.Span ?? default;
 
@@ -86,9 +101,6 @@ public sealed class TypeSemanticsKoto : TypeKoto
     /// <summary>Gets a value indicating whether this node is a named Type written directly, simple, qualified or generic, so that a
     /// trailing <c>during</c> binds the only slot of its schema (SPEC §15.3.1).</summary>
     internal bool IsNamedType => this.Type is null ? !this.coreTypeToken.IsPrimitiveType() : this.isTransparentWrapper && this.Type is not TypeKoto;
-
-    /// <summary>Gets a value indicating whether a trailing <c>during</c> binds this named Type's only slot.</summary>
-    internal bool IsSlotBinding => (this.Type is null || this.isTransparentWrapper) && this.OriginEntries is { Items: [{ Kind: OriginEntryKind.Name }] };
 
     /// <summary>Initializes a new instance of the <see cref="TypeSemanticsKoto"/> class for a simple named or primitive type with owner semantics.</summary>
     /// <param name="reader">The token reader.</param>
@@ -187,11 +199,12 @@ public sealed class TypeSemanticsKoto : TypeKoto
             if (!this.isTransparentWrapper)
             {
                 builder.Append(this.SemanticsKind == SemanticsKind.Parameter ? this.SemanticsParameter : this.SemanticsKind.ToText());
+                this.WriteBracesTo(ref builder);
                 builder.Append(Constants.SlashChar);
             }
 
             var needsParentheses = !this.isTransparentWrapper && (this.Type is FunctionTypeKoto or OptionalTypeKoto ||
-                this.Type is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, HasOrigin: true });
+                this.Type is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, WritesDuring: true });
             if (needsParentheses)
             {
                 builder.Append('(');
@@ -208,32 +221,32 @@ public sealed class TypeSemanticsKoto : TypeKoto
             builder.Append(this.Identifier);
         }
 
-        if (writeBorrowOrigin || ((this.Type is null || this.isTransparentWrapper) && !this.IsSlotBinding))
+        if (this.Type is null || this.isTransparentWrapper)
+        {
+            this.WriteBracesTo(ref builder);
+        }
+
+        if (writeBorrowOrigin)
         {
             this.WriteOriginTo(ref builder);
         }
     }
 
     /// <summary>Sets the Origins written on this layer or Type name; its span takes in what was written.</summary>
-    /// <param name="origins">The Origins, or null where an empty list was written.</param>
-    /// <param name="written">The list as written.</param>
-    internal void SetOrigins(OriginEntries? origins, SourceSpan written)
+    /// <param name="origins">The Origins.</param>
+    internal void SetOrigins(OriginEntries origins)
     {
         this.OriginEntries = origins;
-        origins?.AttachTo(this);
-        this.Span = SourceSpan.FromBounds(this.Span.Start, Math.Max(this.Span.End, written.End));
+        origins.AttachTo(this);
+        this.Span = SourceSpan.FromBounds(this.Span.Start, Math.Max(this.Span.End, origins.Span.End));
     }
 
+    /// <summary>Writes the Origin after <c>during</c>; nothing where none is.</summary>
+    /// <param name="builder">The text.</param>
     internal void WriteOriginTo(ref IndentedStringBuilder builder)
     {
-        if (this.OriginEntries is not { } origins)
+        if (!this.WritesDuring)
         {
-            return;
-        }
-
-        if (origins.Items[0].Kind == OriginEntryKind.Set)
-        {
-            origins.WriteTo(ref builder, '{', '}');
             return;
         }
 
@@ -250,5 +263,13 @@ public sealed class TypeSemanticsKoto : TypeKoto
     {
         this.Type = slots.Slot(this.Type);
         this.OriginEntries?.Walk(ref slots);
+    }
+
+    private void WriteBracesTo(ref IndentedStringBuilder builder)
+    {
+        if (!this.WritesDuring)
+        {
+            this.OriginEntries?.WriteTo(ref builder, '{', '}');
+        }
     }
 }

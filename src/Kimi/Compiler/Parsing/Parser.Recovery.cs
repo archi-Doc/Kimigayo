@@ -98,7 +98,7 @@ public static partial class Parser
     }
 
     // A part the grammar rejects beside a complete Type, after its record: a prefix before it ("::" before a group, a fixed array or a
-    // second "::", SPEC F.5; a move or copy prefix, 13.5.1; a legacy borrow prefix X{a}/) or a failed PathSuffix after it (a member Name
+    // second "::", SPEC F.5; a move or copy prefix, 13.5.1) or a failed PathSuffix after it (a member Name
     // that failed, F.5). The written Type is the part and the Type,
     // the span written: it stays as a transparent layer over the Type, recovered (RecoverWrittenType), so the Type and its parts bind
     // and keep their own records while the part's meaning is dropped.

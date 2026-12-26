@@ -151,22 +151,15 @@ public sealed partial class Binding
 
     private BoundType? CompleteOrigins(BoundType type, TypeSemanticsKoto? annotation, Koto use, BindingScope scope, TypeBindingContext context)
     {
-        var bindingSet = annotation?.BindingSetName is not null;
-        var written = annotation is { HasOrigin: true } && !bindingSet;
-        if (bindingSet)
+        if (annotation is { OriginEntries.IsSingle: false })
         {
-            if (type.Symbol?.Schema is not { Origins.Count: > 0 })
-            {
-                return this.Record(use, BindingRequirement.InvalidOrigin, []);
-            }
-
-            HirTables.WriteState(annotation!.OriginExpression!, BindingState.Resolved);
-            context = context with { SuppressOuter = false };
+            return null; // The record of a list that Binding cannot read yet stands (PrepareOriginDeclarations).
         }
 
-        // SPEC 3.3.2, 15.3.1, 8.5.1: a slot binding targets the one open schema slot of the Type its name denotes; any other Type gives it no
-        // target. Its written atom is bound first, its failure being its own (SPEC 23.1.2).
-        if (written && annotation!.IsSlotBinding && !HasOpenSlot(type))
+        // SPEC 3.3.2, 15.3.1, 8.5.1: a slot binding, an Origin on a Type name, targets the one open schema slot of the Type its name denotes; any
+        // other Type gives it no target. Its written atom is bound first, its failure being its own (SPEC 23.1.2).
+        var written = annotation is { HasOrigin: true };
+        if (written && (annotation!.Type is null || annotation.IsTransparentWrapper) && !HasOpenSlot(type))
         {
             _ = this.WrittenOrigin(annotation, scope);
             return this.Record(use, BindingRequirement.InvalidOrigin, []);
@@ -176,11 +169,6 @@ public sealed partial class Binding
         // a pair binder's layer or carries Origin arguments: a slot binding's target is decided above.
         if (IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication || (type.Kind == BoundTypeKind.Parameter && written))
         {
-            if (annotation?.NamesSlots == true)
-            {
-                return this.Record(use, BindingRequirement.InvalidOrigin, []);
-            }
-
             var origin = written ? this.WrittenOrigin(annotation!, scope) : type.Origin;
             if (written && type.Kind == BoundTypeKind.Parameter)
             {
@@ -251,7 +239,7 @@ public sealed partial class Binding
         }
         else if (type is { IsPointer: true })
         {
-            // SPEC 5.7: a raw layer states the Origin its `during` writes (WrittenRawOrigin) or none, and forms no borrow Origin.
+            // SPEC 5.7: a raw layer states the Origin it writes (WrittenRawOrigin) or none, and forms no borrow Origin.
             if (written)
             {
                 if (this.WrittenRawOrigin(annotation!, use) is not { } raw)
@@ -274,13 +262,7 @@ public sealed partial class Binding
             var schema = target.Symbol?.Schema;
             var count = schema?.Origins.Count ?? 0;
 
-            // SPEC 15.3.1: braces never apply Origins. A trailing during binds the only slot of a one-slot schema (the target decided
-            // above); it adds no borrow layer.
-            if (written && annotation!.NamesSlots)
-            {
-                return this.Record(use, BindingRequirement.InvalidOrigin, []);
-            }
-
+            // SPEC 15.3.1: an Origin on the name binds the only slot of a one-slot schema (the target decided above); it adds no borrow layer.
             var completes = count != 0 && (written || (!context.SuppressOuter && (target.OriginArguments.Count != count || target.OriginArguments.Contains(null!))));
             if (completes)
             {

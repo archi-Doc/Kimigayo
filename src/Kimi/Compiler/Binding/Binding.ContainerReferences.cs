@@ -176,7 +176,7 @@ public sealed partial class Binding
     // declaration of the name in the declaration or scope where the check found it; at its part where the record has a Span fact.
     private void ReportDuplicateBindingSet(TypeSemanticsKoto annotation, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact named)
     {
-        var name = annotation.BindingSetName!;
+        var name = annotation.DeclaredOrigin!;
         var note = $"A binding set introduces a new set name and never applies an existing Origin or set (SPEC 15.3.1); {name} is already declared in this scope";
         var at = this.compilation.SyntaxOf(named.Site);
         var label = named.Value == 2 ? "Origin slot" : "first declaration";
