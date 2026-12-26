@@ -55,6 +55,7 @@ public class LibraryAbortContextTest
     [InlineData("ResolvedRange", "let r = (0..1).resolve(1)\nlet value = r.resolve(0)", "Hello.kimi:2:13")]
     [InlineData("ArraySplitAt", "let values: Array<i32> = [1]\nlet parts = values.splitAt(2)", "Hello.kimi:2:13")] // PLAN G71: no library line.
     [InlineData("SliceSplitAt", "let values: Array<i32> = [1]\nlet parts = values.slice().splitAt(^2)", "Hello.kimi:2:13")]
+    [InlineData("SliceIndex", "let values: Array<i32> = [1]\nlet value = values.slice().index(1)@follow", "Hello.kimi:2:13")]
     [InlineData("FixedSplitAt", "let values: [2 of i32] = [1, 2]\nlet parts = values.splitAt(3)", "Hello.kimi:2:13")]
     [InlineData("GenericIndex", "func first<S>(items: ref/S) -> S.(Indexable<isize>).Element\n    S is Indexable<isize>\n    S.(Indexable<isize>).Element is Copy\n    return items[5]\nlet values: Array<i32> = [1]\nlet x = first(values)", "Hello.kimi:4:12")]
     [InlineData("GenericIndexUniq", "func touch<S>(items: uniq/S)\n    S is UniqIndexable<isize>\n    let slot = items[5]@uniq\nvar values: Array<i32> = [1]\ntouch(values@uniq)", "Hello.kimi:3:16")]

@@ -38,6 +38,20 @@ public sealed partial class Binding
 
     internal static bool IsBorrow(SemanticsKind semantics) => semantics is SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq;
 
+    // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder.
+    internal BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null)
+    {
+        var key = (borrowRoot ?? binder, kind, slot, binder, borrowRoot is not null);
+        if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name))
+        {
+            // An edited declaration may reuse a slot with a different name. Keep old expressions immutable while rebuilding the current
+            // signature; unchanged passes retain the same interned atom.
+            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot };
+        }
+
+        return origin;
+    }
+
     private static bool IsExclusive(SemanticsKind semantics) => semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq;
 
     private static int CompareOrigins(BoundOrigin a, BoundOrigin b)
@@ -221,20 +235,6 @@ public sealed partial class Binding
     private BoundOrigin ProjectionAtom(BoundType type)
         => type.Kind == BoundTypeKind.AssociatedProjection && this.OwnedOrigin(type) is { } atom ? atom
             : throw new InvalidOperationException($"`{type}` is no unresolved projection, which alone has an atom for what it stores (InternalInvariant; PLAN G2264).");
-
-    // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder.
-    private BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null)
-    {
-        var key = (borrowRoot ?? binder, kind, slot, binder, borrowRoot is not null);
-        if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name))
-        {
-            // An edited declaration may reuse a slot with a different name. Keep old expressions immutable while rebuilding the current
-            // signature; unchanged passes retain the same interned atom.
-            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot };
-        }
-
-        return origin;
-    }
 
     // SPEC 5.2.2, 15.2.3: the Origin that a borrow this body forms, exclusive or shared, takes of a Place whose Origin is `origin`: an
     // exclusive one takes each raw anchor the body formed, alone or as a meet's operand, in the exclusive mode (BoundOrigin.Exclusive), any

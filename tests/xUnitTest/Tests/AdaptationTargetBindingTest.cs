@@ -110,7 +110,7 @@ public class AdaptationTargetBindingTest
     // represents yet (PLAN G1696, G1008: its result `s/U` would mismatch the head at a fit), so its omission is the guard's located
     // Unsupported_Kd at the target until G1696 or G1008 lands: ctv, mctr, ctra and nest (V; nest's acceptance is withdrawn by B's
     // ruling on U8's ctv fix) and cti (I); n2m and n2mi below are in this domain too. A static initializer's target is
-    // an AdaptationTarget too, so s3, s4c and sb keep their records, and an object target's omission there is the row's located
+    // an AdaptationTarget too, so s3, s4c and sb (its static stores a Borrow, 11.8) are accepted, and an object target's omission there is the row's located
     // Unsupported_Kd, as in every other context (sobj V; sobjw writes the Origin and is accepted; G203 (1)'s object row). Per case
     // (8.15.2), a case without an operation is the case route's TypeMismatch_Kd at the conversion, and the definition proof owes no
     // MissingOriginBinding_Kd for the target's omission, which 15.4.2 completes From the operand (n2r, n2ro, n2r2, n2mr). A target that
@@ -125,7 +125,7 @@ public class AdaptationTargetBindingTest
     [InlineData("func g<s/T>(b: ref/i32, v: s/Option<ref/i32 during b>, m: s/T) -> Option<ref/i32 during static>\n    s is owner\n    return v@Option<ref/i32>", "UnprovenOriginRelation_Kd: v@Option<ref/i32>")] // esc1
     [InlineData("group Values\n    public func ignore<T>(x: T) -> i32 => 0\n    public let n: i32 = ignore(Option<ref/i32>.None@Option<ref/i32>)", "DeclarationOrderWarning_Kd: let")] // s3
     [InlineData("group Values\n    public func ignoreO(o: Option<ref/i32 during static>) -> i32 => 0\n    public let n: i32 = ignoreO(Option<ref/i32>.None@Option<ref/i32>)", "DeclarationOrderWarning_Kd: let")] // s4c
-    [InlineData("group Values\n    public let o: Option<ref/i32> = .None\n    public func readO(r: ref/Option<ref/i32 during static>) -> i32 => 0\n    public let n: i32 = readO(o@ref/Option<ref/i32>)", "Unsupported_Kd: let o: Option<ref/i32> = .None", "DeclarationOrderWarning_Kd: let")] // sb
+    [InlineData("group Values\n    public let o: Option<ref/i32> = .None\n    public func readO(r: ref/Option<ref/i32 during static>) -> i32 => 0\n    public let n: i32 = readO(o@ref/Option<ref/i32>)", "DeclarationOrderWarning_Kd: let")] // sb
     [InlineData("group Values\n    public func ignore<T>(x: T) -> i32 => 0\n    public let n: i32 = ignore(Option<ref/i32>.None@rc/Option<ref/i32>)", "DeclarationOrderWarning_Kd: let", "Unsupported_Kd: ref/i32")] // sobj
     [InlineData("group Values\n    public func ignore<T>(x: T) -> i32 => 0\n    public let n: i32 = ignore(Option<ref/i32>.None@rc/Option<ref/i32 during static>)", "DeclarationOrderWarning_Kd: let")] // sobjw
     [InlineData("func keepC(c: ref/i32, x: Option<ref/i32 during c>) => ()\nfunc g(b: ref/i32, c: ref/i32, o: Option<ref/i32 during b>)\n    keepC(c, o@Option<ref/i32>)")] // escn

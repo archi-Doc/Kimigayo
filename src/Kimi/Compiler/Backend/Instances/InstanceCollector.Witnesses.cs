@@ -128,7 +128,7 @@ internal sealed partial class InstanceCollector
     }
 
     // F 4.5: C3c writes a property-witness shim from its key alone (StorageSignature), so the requirement's signature in the call's instance
-    // (TyCtxt.Signature) must be the key's, Type for Type (Settled).
+    // (TyCtxt.Signature) must be the key's, Type for Type but for Origins: a requirement and its witness may differ in them (SPEC 8.6.3, 11.9).
     private bool Agrees(BindingSymbol requirement, in RequirementTarget target)
     {
         var subst = target.Subst!;
@@ -143,7 +143,7 @@ internal sealed partial class InstanceCollector
 
         return agrees;
 
-        bool Same(BoundType? declared, BoundType? key) => declared is not null && key is not null && ReferenceEquals(this.types.Settled(declared), key);
+        bool Same(BoundType? declared, BoundType? key) => declared is not null && key is not null && ReferenceEquals(this.types.Erase(this.types.Settled(declared)), this.types.Erase(key));
     }
 
     // K 4.3: a shim's targets, at its default site, by its function's Contract (TyCtxt.ShimContract; Binding.PrepareBuiltinTargets): a

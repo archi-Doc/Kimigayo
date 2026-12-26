@@ -882,9 +882,10 @@ public sealed partial class Binding
     // Function Type in them quantifies: their quantification structures agree (8.2.3's Function row). Where neither has a per-call Origin there is
     // nothing to compare, and no table is asked; one with a table being built is not shown. Its one reader is the Type relation (RelationWalk).
     private bool OneButForFreeOrigins(BoundType a, BoundType b, BindingScope scope)
-        => (!this.HoldsPerCall(a) && !this.HoldsPerCall(b)) || this.ClassesOf(scope, [], out _)?.SameButForFreeOrigins(a, b) == true;
+        => (!this.HoldsQuantified(a) && !this.HoldsQuantified(b)) || this.ClassesOf(scope, [], out _)?.SameButForFreeOrigins(a, b) == true;
 
-    private bool HoldsPerCall(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static x => x is { Kind: not OriginKind.Intersection, IsRigid: false } && IdentityClasses.Quantifies(x));
+    // Whether a Function Type in it quantifies an Origin; a rigid atom, which stands for one while two Types are compared, is none.
+    private bool HoldsQuantified(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static x => x is { Kind: not OriginKind.Intersection, IsRigid: false, IsPerCall: true });
 
     // The constructed forms, Origins erased, that a body of the view can give a value of a declared Type in the same classes, appended to
     // `into`; none where the classes answer every pair (OneButForOrigins). Its one reader is FormRun (Binding.Retention.Storage.cs).

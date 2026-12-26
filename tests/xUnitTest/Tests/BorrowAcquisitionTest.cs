@@ -48,7 +48,7 @@ public class BorrowAcquisitionTest
         "func f(c: bool, b: bool, d: i32, x: i64, n: ref/i64, u: uniq/i64, u2: uniq/i64, um: uniq/i64, hx: uniq/H, hs: ref/H, " +
         "uu: uniq/(uniq/i64 during o3) during o4, tu: (uniq/i64 during o5, i32), au: uniq/Array<uniq/i64 during o6> during o7, sa: ref/Array<uniq/i64 during o8> during o9, nv: (Never, i32)) -> ()\n    ";
 
-    // A group whose stored property is a static root (its own Unsupported_Kd stands in every row).
+    // A group whose stored property is a mutable static.
     private const string Totals = "group Totals\n    public var count: i32 = 0\n";
 
     [Theory]
@@ -440,7 +440,7 @@ public class BorrowAcquisitionTest
     // defers its implicit acquisition, and a refused one fails the Place with what its written twin records: a lendable Place without its
     // spelling ExclusiveBorrowRequired_Kd, a `let` root, an owned parameter or a capture by value InvalidAssignment_Kd, a shared layer
     // SharedPathAccess_Kd, a stored exclusive reference through a shared layer TransferRequired_Kd, an object pair layer PLAN G762's
-    // limit. The Place delivers no Type: its lent Type is read for structure only, so the operation's limits (P42's static root) and the
+    // limit. The Place delivers no Type: its lent Type is read for structure only, so the operation's limits and the
     // Origin relations reading it record nothing, while a later use of the binding takes no record and an independent failure keeps its
     // own (rule W). A structural misfit stays the value's TypeMismatch_Kd. Each row: the published records in order.
     [Theory]
