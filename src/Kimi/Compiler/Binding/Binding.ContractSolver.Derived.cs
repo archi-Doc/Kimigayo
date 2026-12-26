@@ -57,8 +57,8 @@ public sealed partial class Binding
     private bool Hands(BindingSymbol contract) => this.Leads(contract, this.handingContracts, static (_, shape) => shape.RequirementStorage.Count != 0);
 
     // Whether a Contract that `contract` supplies, itself among them, can bring an Origin premise at its subject (SPEC 15.2.3; AddContractFact): one with
-    // arguments, or one that supplies Owned.
-    private bool Ties(BindingSymbol contract) => this.Leads(contract, this.tyingContracts, static (binding, shape) => HasArguments(shape.Symbol) || binding.SuppliesOwned(shape));
+    // arguments, or Owned.
+    private bool Ties(BindingSymbol contract) => this.Leads(contract, this.tyingContracts, static (binding, shape) => HasArguments(shape.Symbol) || ReferenceEquals(shape.Symbol, binding.Library.Owned));
 
     private bool Ties(BoundConstraint premise) => premise.Kind == ConstraintKind.And ? this.Ties(premise.Left!) || this.Ties(premise.Right!) : this.Ties(premise.Contract!);
 

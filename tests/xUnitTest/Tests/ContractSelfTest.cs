@@ -20,7 +20,7 @@ public class ContractSelfTest
     private const string Inner = Refined + "    func f<T>(value: T.(D<Self>).N) -> ()\n        T is C2<Self>\n";
     private const string Pair = "contract D2<U, W>\n    associate N\ncontract C2<U>: D2<Self, U>\ncontract C\n    func f<T>(value: T.(D2<T, ";
 
-    private const string SelfCopy = "contract C<X>\n    Self is Copy\n    func get(self: ref/Self, x: X) -> i32\n";
+    private const string SelfCopy = "contract C<X>: Copy\n    func get(self: ref/Self, x: X) -> i32\n";
     private const string CopyConformer = "struct S\n    Self is Copy\n    Self is C<i32>\n    public func get(self: ref/Self, x: i32) -> i32 => x\n";
     private const string UseC = "func use<T>(t: ref/T) -> i32\n    T is C<i32>\n    return t.get(1)\n";
 
@@ -125,15 +125,18 @@ public class ContractSelfTest
         Assert.Equal(codes, string.Join(" ", c.Binding.Issues.Select(static x => x.Code.ToString())));
     }
 
-    // SPEC 6.1.4, 8.7.1 (PLAN G701): a Contract-wide `Self is X` is an implementation requirement of every conformer, never a reference
-    // input condition. Forming `C<i32>` in a conformance, in a function's, a struct's or a requirement's clause or in a conditional
-    // conformance proves nothing about Self, and a conformer that does not satisfy the clause fails at its conformance (the last row).
+    // SPEC 6.1.4, 8.7.1 (PLAN G701): what a Contract requires of `Self`, by an intrinsic parent or a Contract-wide clause, is an
+    // implementation requirement of every conformer, never a reference input condition. Forming `C<i32>` in a conformance, in a
+    // function's, a struct's or a requirement's clause or in a conditional conformance proves nothing about Self, and a conformer that
+    // does not satisfy it fails at its conformance (the last row). A positive clause in the Contract's body is itself the
+    // error (R7-M736).
     [Theory]
     [InlineData("conformer", SelfCopy + CopyConformer, "")]
     [InlineData("function clause", SelfCopy + UseC, "")]
     [InlineData("conformer and clause", SelfCopy + CopyConformer + UseC, "")]
     [InlineData("not ObjectPayload", "contract C<X>\n    Self is not ObjectPayload\n    func get(self: ref/Self, x: X) -> i32\n" + UseC, "")]
-    [InlineData("Owned", "contract C<X>\n    Self is Owned\n    func get(self: ref/Self, x: X) -> i32\n" + UseC, "")]
+    [InlineData("a positive clause", "contract C<X>\n    Self is Kimi.Copy\n    func get(self: ref/Self, x: X) -> i32\n" + CopyConformer + UseC, "InvalidConstraint_Kd: Self is Kimi.Copy")]
+    [InlineData("Owned", "contract C<X>: Owned\n    func get(self: ref/Self, x: X) -> i32\n" + UseC, "")]
     [InlineData("struct clause", SelfCopy + "struct W<T>\n    T is C<i32>\n    public var n: i32 = 0\n", "")]
     [InlineData("requirement clause", SelfCopy + "contract K\n    func k<U>(self: ref/Self, u: ref/U) -> i32\n        U is C<i32>\n", "")]
     [InlineData(

@@ -210,9 +210,7 @@ Positions and ranges are Kimi Types ([§22.1](22-core-execution-and-foreign-func
 A **position** denotes a boundary of a target of length `L` and resolves to an integer in `[0, L]`; an **element position** also satisfies `q < L`. The Types satisfying the closed Contract `Kimi.Position` ([§8.7](08-generics-constraints-and-contracts.md#87-compiler-intrinsic-and-closed-contracts)) are exactly the twelve integer Types, `FromEnd<T>`, `Start` and `End`; `T is PrimitiveInteger` implies `T is Position`.
 
 ```kimi
-public contract Position: Equatable, Utf8Format
-    Self is Copy
-    Self is Owned
+public contract Position: Equatable, Utf8Format, Copy, Owned
     effect Utf8Format.format confined
     func tryResolve(self: Self, length: isize) -> Option<isize>
 ```
@@ -274,9 +272,7 @@ inspectWideRange(identity(1)..3) // Both boundaries are checked against i64: ide
 ### 4.6.3. Resolution
 
 ```kimi
-public contract PositionRange: Equatable, Utf8Format
-    Self is Copy
-    Self is Owned
+public contract PositionRange: Equatable, Utf8Format, Copy, Owned
     effect Utf8Format.format confined
     func tryResolve(self: Self, length: isize) -> Option<ResolvedRange>
 ```

@@ -23,9 +23,7 @@ public contract PrimitiveInteger: Copy, Owned, Addable<Self>, Subtractable<Self>
 ///
 /// A closed Contract: the twelve integer Types, `FromEnd<T>`, `Start` and `End` conform, and no other Type can.
 #Lang("Position")
-public contract Position: Equatable, Utf8Format
-    Self is Copy
-    Self is Owned
+public contract Position: Equatable, Utf8Format, Copy, Owned
     effect Utf8Format.format confined
 
     /// Resolves this position against `length`, or returns `None` when `length < 0` or the position lies outside
@@ -36,9 +34,7 @@ public contract Position: Equatable, Utf8Format
 ///
 /// A closed Contract: `Range<S, E>`, `ClosedRange<S, E>` and `ResolvedRange` conform, and no other Type can.
 #Lang("PositionRange")
-public contract PositionRange: Equatable, Utf8Format
-    Self is Copy
-    Self is Owned
+public contract PositionRange: Equatable, Utf8Format, Copy, Owned
     effect Utf8Format.format confined
 
     /// Resolves this range against `length`, or returns `None` when `length < 0`, a boundary does not resolve or the

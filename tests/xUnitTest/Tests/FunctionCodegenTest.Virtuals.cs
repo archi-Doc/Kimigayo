@@ -34,7 +34,7 @@ public sealed partial class FunctionCodegenTest
         "open struct Box<T>\n    T is Owned\n    public init() => ()\n    public virtual func first(self: objref/Self) -> i32 => 1\n" +
         "    public virtual func copy(self: objref/Self, value: ref/T) -> T\n        T is Copy\n        return value@follow\n" +
         "struct Leaf<T> : Box<T>\n    T is Owned\n    public init() => ()\n    override func copy(self: objref/Self, value: ref/T) -> T => value@follow\n" +
-        "contract Reader\n    Self is ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\n" +
+        "contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\n" +
         "open struct Scored\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self, bias: i32) -> i32 => bias\n" +
         "func makeC() -> obj/C => Kimi.Intrinsics.makeObj(C.init(3))\nfunc makeRcC() -> rc/C => Kimi.Intrinsics.makeRc(C.init(4))\n" +
         "func makePairs() -> arc/Pairs => Kimi.Intrinsics.makeArc(Pairs.init())\n" +
@@ -69,7 +69,7 @@ public sealed partial class FunctionCodegenTest
         "    override func view(self: objref/Self) -> ref/i32 => self.tail@ref\n" +
         "open struct Box<T>\n    T is Owned\n    public init() => ()\n    public virtual func first(self: objref/Self) -> i32 => 1\n" +
         "struct Leaf<T> : Box<T>\n    T is Owned\n    public init() => ()\n    override func first(self: objref/Self) -> i32 => 10\n" +
-        "contract Reader\n    Self is ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\n" +
+        "contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\n" +
         "open struct Scored\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self, bias: i32) -> i32 => bias\n" +
         "struct Rated : Scored\n    public init() : base() => ()\n    override func score(self: objref/Self, bias: i32) -> i32 => bias + 100\n" +
         "func invoke<F>(f: ref/F, value: objref/A) -> i32\n    F is Callable<(objref/A, i32) -> i32>\n    return f(value, 2)\n" +

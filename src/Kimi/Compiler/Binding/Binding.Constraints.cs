@@ -147,9 +147,9 @@ public sealed partial class Binding
         return node;
     }
 
-    private static bool IsSelfRequirement(BoundConstraint constraint)
-        => (constraint.Contract is { } contract && IntrinsicContract.Of(contract.Intrinsic).SelfRequirement) ||
-        (constraint.Kind == ConstraintKind.Not && constraint.Left?.Contract?.Intrinsic == IntrinsicKind.ObjectPayload);
+    // SPEC 8.7.1: `not ObjectPayload`, all that a Contract-wide `Self` clause may state; a Contract is required of `Self` as a parent.
+    private static bool IsObjectPayloadNegation(BoundConstraint constraint)
+        => constraint.Kind == ConstraintKind.Not && constraint.Left?.Contract?.Intrinsic == IntrinsicKind.ObjectPayload;
 
     // Whether a clause's requirement is the parser's guess of a rejected form (BindRequirement's Error of it).
     private static bool RequirementIsGuess(IsKoto clause, BoundConstraint requirement)
@@ -921,15 +921,14 @@ public sealed partial class Binding
         // kind and, in a struct or enum, the condition's inputs (Dependence): a generic-input subject, or a projection rooted in a
         // Parameter or target projection; in a struct or enum, a clause on a subject other than `Self` whose condition reads an input,
         // Contract arguments included (ReadsInput), assumed in the definition and proven at each use (SPEC 6.1.4), of which only the
-        // supplied part is a premise (`typeInput`, RolePart), a closed conjunct staying a declaration obligation; in a Contract, a `Self`
-        // clause with a table Self requirement. A Contract's other premises come from its own supply (ExpandContractPremises), never
+        // supplied part is a premise (`typeInput`, RolePart), a closed conjunct staying a declaration obligation; in a Contract,
+        // `Self is not ObjectPayload`. A Contract's other premises come from its own supply (ExpandContractPremises), never
         // from here. Closed propositions are independently checked declaration obligations.
-        // SPEC 8.7.3, 8.7: inside a Contract, `Self is K` for the table's Self requirements and `Self is not ObjectPayload` are
-        // Self-dependent implementation requirements: premises for the Contract's own signatures, derived for every Type
-        // that the Contract is available for, and obligations of every conformer.
+        // SPEC 8.7.1, 8.7.3: inside a Contract, `Self is not ObjectPayload` is a Self-dependent implementation requirement: a premise for
+        // the Contract's own signatures, derived for every Type that the Contract is available for, and an obligation of every conformer.
         // A guessed requirement holds nothing against the subject: the two propositions that read it are taken to hold.
         var guess = RequirementIsGuess(clause, requirement);
-        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && (guess || IsSelfRequirement(requirement));
+        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && (guess || IsObjectPayloadNegation(requirement));
         var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && (guess || requirement.ReadsInput);
         var input = symbol is { IsGenericInput: true } || (subject?.Kind == BoundTypeKind.AssociatedProjection && root?.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection);
         input |= typeInput || contractSelfClause;

@@ -218,14 +218,14 @@ public class ObjectPayloadTest
     [Fact]
     public void AContractRequirementDerivesObjectPayloadForItsUsers()
     {
-        var c = CompilationTestHelper.Parse("contract Shape\n    Self is ObjectPayload\n    func area(self: ref/Self) -> f64\nfunc total<T>(item: objref/T)\n    T is Shape\n    ()");
+        var c = CompilationTestHelper.Parse("contract Shape: ObjectPayload\n    func area(self: ref/Self) -> f64\nfunc total<T>(item: objref/T)\n    T is Shape\n    ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
     [Fact]
     public void AnOptedOutTypeCannotConformToAContractRequiringObjectPayload()
     {
-        const string shape = "contract Shape\n    Self is ObjectPayload\n    func area(self: ref/Self) -> f64\n";
+        const string shape = "contract Shape: ObjectPayload\n    func area(self: ref/Self) -> f64\n";
         var ok = CompilationTestHelper.Parse(shape + "struct Circle\n    Self is Shape\n    public func area(self: ref/Self) -> f64 => 1.0");
         Assert.True(ok.Bind().IsComplete, Describe(ok));
         var bad = CompilationTestHelper.Parse(shape + "struct Nope\n    Self is not ObjectPayload\n    Self is Shape\n    public func area(self: ref/Self) -> f64 => 1.0");
@@ -233,24 +233,32 @@ public class ObjectPayloadTest
     }
 
     [Theory]
-    [InlineData("    Self is ObjectPayload\n", true)]
+    [InlineData(": ObjectPayload", true)]
     [InlineData("", false)]
-    public void ObjectReceiversInAContractNeedTheObjectPayloadClause(string clause, bool expected)
+    public void ObjectReceiversInAContractNeedTheObjectPayloadClause(string parent, bool expected)
     {
-        var c = CompilationTestHelper.Parse("contract Shape\n" + clause + "    func area(self: objref/Self) -> f64");
+        var c = CompilationTestHelper.Parse("contract Shape" + parent + "\n    func area(self: objref/Self) -> f64");
         Assert.True(expected == c.Bind().IsComplete, Describe(c));
     }
 
     [Theory]
-    [InlineData("contract Payload\n    Self is ObjectPayload\ncontract Shape: Payload\n", true)]
-    [InlineData("contract Payload\n    Self is ObjectPayload\ncontract Middle: Payload\ncontract Shape: Middle\n", true)]
+    [InlineData("contract Payload: ObjectPayload\ncontract Shape: Payload\n", true)]
+    [InlineData("contract Payload: ObjectPayload\ncontract Middle: Payload\ncontract Shape: Middle\n", true)]
     [InlineData("contract Payload\ncontract Shape: Payload\n", false)]
     public void AnInheritedObjectPayloadClauseHoldsForTheRefiningSelf(string contracts, bool expected)
     {
-        // SPEC 8.7.3: the clause may be declared directly or inherited by refinement.
+        // SPEC 8.7.3: ObjectPayload may be required directly or inherited by refinement.
         var c = CompilationTestHelper.Parse(contracts + "    func area(self: ref/Self, other: objref/Self) -> f64");
         Assert.True(expected == c.Bind().IsComplete, Describe(c));
     }
+
+    // SPEC 8.7.3: "A positive and a negative form together are contradictory evidence", each of them declared or inherited.
+    [Theory]
+    [InlineData("Both", "contract Both: ObjectPayload\n    Self is not ObjectPayload\n", "InvalidConstraint_Kd: contract Both: ObjectPayload")]
+    [InlineData("Inh", "contract NPay\n    Self is not ObjectPayload\ncontract Inh: NPay, ObjectPayload\n", "InvalidConstraint_Kd: contract Inh: NPay, ObjectPayload")]
+    [InlineData("Inh3", "contract Inh2: ObjectPayload\ncontract Inh3: Inh2\n    Self is not ObjectPayload\n", "InvalidConstraint_Kd: contract Inh3: Inh2")]
+    public void AContractThatRequiresAndExcludesObjectPayloadIsContradictory(string form, string program, string records)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "public func main() => ()", records);
 
     private static string Describe(Compilation c) => c.Binding.Result + "\n" + string.Join('\n', c.Binding.Issues);
 }
