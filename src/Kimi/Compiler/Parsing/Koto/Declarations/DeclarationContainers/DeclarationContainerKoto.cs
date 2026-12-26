@@ -1159,6 +1159,12 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
         items.AddRange(temporary.TypeConstraints);
         items.AddRange(temporary.Members);
         items.AddRange(temporary.NestedDeclarationContainers);
+        var relations = OriginClauses.Get(temporary);
+        for (var i = 0; i < relations.Count; i++)
+        {
+            relations[i].Unexpected(SyntaxForm.OriginClause); // SPEC F.6: a conditional conformance admits no OriginRelation.
+        }
+
         var block = new CodeBlockKoto(ref reader, SourceSpan.FromBounds(start, Math.Max(start, reader.PreviousSyntaxEnd)), items)
         {
             DeclarationContext = this.TokenKind,

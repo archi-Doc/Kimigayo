@@ -243,7 +243,8 @@ public partial class OriginRedesignTest
     public void ANameOfTheSignatureIsItsOrigin(string source, string records) => Assert.Equal(records, Placed(source));
 
     // SPEC 15.3.4, 8.5.3: a `when` list and its conformance's Contract reference declare for the conformance: its other conditions and the members and
-    // specifications of its block see the Origin, no other member does. It is quantified, so a use proves such a condition for every choice.
+    // specifications of its block see the Origin, no other member does. It is quantified, so a use proves such a condition for every choice. No clause
+    // relates it there (SPEC F.6).
     [Theory]
     [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}\n    Self is Shown when U is Cur{origin m}", "")]
     [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is ref{m}/i32", "MissingOriginBinding_Kd 3:34")]
@@ -262,6 +263,10 @@ public partial class OriginRedesignTest
     [InlineData("struct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is K<Cur{origin m}> when T is Marker", "")]
     [InlineData("struct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is K<Cur{origin h}> when T is Marker", "InvalidConstraint_Kd 3:5 | InvalidConstraint_Kd 3:5 | DuplicateBinding_Kd 3:26")]
     [InlineData("contract Pass\n    associate Item\n    func take(self: ref/Self, y: Self.Item) -> Self.Item\nstruct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is Pass when T is Cur{origin m}\n        associate Item is ref{m}/i32\n        public func take(self: ref/Self, y: ref{origin p}/i32) -> ref{p}/i32 => y", "")]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}\n        origin m == h", "MisplacedSyntax_Kd 4:9")]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}\n        public func g(self: ref/Self) -> i32 => 0\n        origin m == h", "DeclarationOrderWarning_Kd 5:9 | MisplacedSyntax_Kd 5:9")]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}\n        origin m == h\n        origin h outlives m", "MisplacedSyntax_Kd 4:9 | MisplacedSyntax_Kd 5:9")]
+    [InlineData("enum Q<T> {origin h}\n    One(ref{h}/i32)\n    Self is Marker when T is Marker\n        origin h outlives h", "MisplacedSyntax_Kd 4:9")]
     public void AWhenListsOriginIsItsOwn(string source, string records) => Assert.Equal(records, Placed(source));
 
     // SPEC 15.3.4: a Contract-wide clause and an associated-Type requirement declare for themselves.
