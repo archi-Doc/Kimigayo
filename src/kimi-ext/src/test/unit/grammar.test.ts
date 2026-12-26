@@ -258,6 +258,7 @@ test('colors Origin braces', () => {
   expectScope('let tail: raw{own}/T', 'raw', 'storage.modifier.semantics');
   expectScope('let tail: raw{own}/T', 'own', 'keyword.other.origin');
   expectScope('func f(x: s{self}/T)', '/', 'punctuation.separator.semantics');
+  expectScope('func f(x: ref{(a and b)}/T)', '/', 'punctuation.separator.semantics');
   expectScope('func f(x: s{self}/T)', 'self', 'variable.language.self');
   expectScope('    associate LentItem{origin step} for uniq{step}/Self', 'uniq', 'storage.modifier.semantics');
   expectScope('    associate LendingIterator.LentItem{_} is Item', '_', 'variable.language.wildcard');
@@ -273,6 +274,11 @@ test('leaves braces, Names and lines beside Origin braces alone', () => {
   expectNoScope('let x = f(own, origin and ready)', 'own', 'keyword');
   expectNoScope('let x = f(own, origin and ready)', 'origin', 'keyword');
   expectNoScope('let owner = ref + raw', 'raw', 'storage');
+  expectNoScope('func f(x: s{owner}/T)', 'owner', 'keyword');
+  // A comment and the end of an interpolation stay outside the pair.
+  expectScope('struct View<T> {origin a}// note', '// note', 'comment');
+  expectScope('struct View<T> {origin a // the source}', '}', 'comment');
+  assert.ok(tokenize(kimi, 'let text = "\\(Cursor{) of x}"').closed);
   // Division after an adaptation target, with the spaces of STYLE.
   expectScope('let y = x@Vec<f32>{a} / z', '/', 'keyword.operator.arithmetic');
   // An open pair of braces changes no other line.
@@ -307,6 +313,7 @@ test('colors directives, Attributes, explicit operations and Composition Root op
   expectScope('return values[0]@ref', 'ref', 'storage.modifier.semantics');
   expectScope('let pointer = value@raw', 'raw', 'keyword.operator.expression.explicit');
   expectScope('let pointer = address@raw/u8', 'raw', 'storage.modifier.semantics');
+  expectScope('let pointer = address@raw{own}/u8', 'raw', 'storage.modifier.semantics');
   expectScope('let wide = self@u128', 'u128', 'support.type.primitive');
   expectScope('let wide = self@u128', '@', 'keyword.operator.explicit');
 });
