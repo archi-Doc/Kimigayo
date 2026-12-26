@@ -68,8 +68,6 @@
     {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let h: (ref/i32"}, {"Code": "UnsatisfiedOriginRelation_Kd", "Line": "let h: (ref/i32"}]}]},
   {"Name": "10.4-best-candidate", "Section": "10.4", "Anchor": "measure(if ready => (1, 2)", "Family": "Binding", "Prelude": "struct Node\n    public init() => ()\nfunc identity<T>(value: T) -> T => value@move\nlet ready = true\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
-  {"Name": "10.5.1-control-flow-positions", "Section": "10.5.1", "Anchor": "let both = identity(", "Family": "Binding", "Prelude": "()\n", "Variants": [
-    {"Uncomment": null, "Expected": []}]},
   {"Name": "10.5.1-nested-overload", "Section": "10.5.1", "Anchor": "return ko2(b@ref, pick(1))", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "10.8-evidence-of-a-slot", "Section": "10.8", "Anchor": "let one = both(makeSmall, stop)", "Family": "Binding", "Prelude": "", "Variants": [
@@ -80,6 +78,8 @@
     {"Uncomment": "let none", "Expected": [{"Code": "UnboundTypeArgument_Kd", "Line": "let none"}], "Mir": {"Records": [{"Code": "UnboundTypeArgument_Kd", "Line": "let none"}, {"Code": "UnboundTypeArgument_Kd", "Line": "let some ="}], "Category": "b", "Clause": "10.8 4.3.1", "Note": "Binding's record: a list holding a Never part gives a slot that takes it whole no element Type (PLAN G1940)."}},
     {"Uncomment": "let narrow", "Expected": [{"Code": "NoApplicableOverload_Kd", "Line": "let narrow"}], "Mir": {"Records": [{"Code": "NoApplicableOverload_Kd", "Line": "let narrow"}, {"Code": "UnboundTypeArgument_Kd", "Line": "let some ="}], "Category": "b", "Clause": "10.8 4.3.1", "Note": "Binding's record: a list holding a Never part gives a slot that takes it whole no element Type (PLAN G1940)."}}]},
   {"Name": "12.3.1-expected-elements", "Section": "12.3.1", "Anchor": "takeEntry((1, [\"a\": identity(1)]))", "Family": "Binding", "Prelude": "func identity<T>(value: T) -> T => value@move\nfunc takeEntry(entry: (i64, ref/Dictionary<string, i64> during a)) => ()\n", "Variants": [
+    {"Uncomment": null, "Expected": []}]},
+  {"Name": "10.5.1-control-flow-positions", "Section": "10.5.1", "Anchor": "let both = identity(", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "13.4-comparison-inspection", "Section": "13.4", "Anchor": "let same = text == \"a\"", "Family": "F1", "Prelude": "", "Variants": [
     {"Uncomment": null, "Expected": []},
