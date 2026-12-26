@@ -1214,9 +1214,12 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node is TypeSemanticsKoto { OriginEntries.Items: [{ Kind: OriginEntryKind.Name or OriginEntryKind.Reference, Value: var expression }, ..] })
+            if (node is TypeSemanticsKoto { OriginEntries.Items: var entries })
             {
-                this.Enters = binding.OriginAtomsEnter(expression, this.Scope!);
+                foreach (var entry in entries)
+                {
+                    this.Enters |= entry.Kind is OriginEntryKind.Name or OriginEntryKind.Reference && binding.OriginAtomsEnter(entry.Value, this.Scope!);
+                }
             }
             else if (node.Parent is OriginApplicationKoto application && !ReferenceEquals(node, application.Type))
             {

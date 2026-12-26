@@ -26,6 +26,23 @@ public sealed partial class HoverProjectionTest
         Assert.Equal("struct View {origin a, origin b}", Assert.Single(At(snapshot, text.IndexOf("View", StringComparison.Ordinal)).Declarations).Header);
     }
 
+    // SPEC 15.3.1: the names in a list's entries answer as the parameters that they name; a slot's word has no entry yet (temporary: OB-N15).
+    [Fact]
+    public void TheNamesInEntriesAnswer()
+    {
+        const string text = "struct Pair {origin a, origin b}\n    let left: ref{a}/i32\n    let right: ref{b}/i32\nfunc f(x: ref/i32, y: ref/i32, z: ref/i32, p: Pair{a: x, b: y and z}) -> () => ()\n";
+        var compilation = Create(text);
+        Assert.True(compilation.Bind().IsComplete);
+        var snapshot = HoverBuilder.Create(compilation);
+        var list = text.IndexOf("{a: x", StringComparison.Ordinal);
+        foreach (var name in "xyz")
+        {
+            Assert.StartsWith($"{name}: ref/i32", At(snapshot, text.IndexOf(name, list)).Variable!.Declaration.Header, StringComparison.Ordinal);
+        }
+
+        Assert.StartsWith("p: Pair", At(snapshot, text.IndexOf("p: Pair", StringComparison.Ordinal)).Variable!.Declaration.Header, StringComparison.Ordinal);
+    }
+
     // SPEC 15.3.4: a declared Name answers as a reference to its Origin does.
     [Fact]
     public void ADeclaredOriginAnswersAsItsReference()

@@ -939,7 +939,7 @@ public sealed partial class Binding
         }
 
         // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers.
-        this.Record(use, BindingRequirement.MissingOrigin, []);
+        this.Record(use, LeftByBraces(use, context.Position, aggregateSlot) ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
         return null;
 
         // SPEC 15.4.4 (R7-O2 O2-F): the slot's provisional Origin over its default `basis` (static, or the borrowed inputs' meet): with a

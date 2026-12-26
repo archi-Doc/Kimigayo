@@ -79,6 +79,27 @@ public sealed partial class Binding
         return null;
     }
 
+    // The clause in whose Constraint the written Type `use` stands, not in its formation Type (SPEC 8.5.4): it lies between the Type and its
+    // Origin owner, or is the owner (a Contract-wide clause).
+    private static IsKoto? ClauseAround(Koto use)
+    {
+        var owner = OriginOwner(use);
+        for (var (part, node) = (use, use.Parent); node is not null; (part, node) = (node, node.Parent))
+        {
+            if (node is IsKoto clause)
+            {
+                return ReferenceEquals(part, clause.FormationType) ? null : clause;
+            }
+
+            if (ReferenceEquals(node, owner))
+            {
+                break;
+            }
+        }
+
+        return null;
+    }
+
     // SPEC 15.3.3, 15.3.4: the declarations that own Origin sets and clauses, one row per kind; OriginOwner returns the nearest.
     private static bool IsOriginOwner(Koto node) => node switch
     {
@@ -170,12 +191,16 @@ public sealed partial class Binding
         => written.SemanticsKind != SemanticsKind.Raw && OriginOwner(written) is { } owner &&
             owner is PropertyAccessorKoto or FunctionKoto { IsAnonymous: false, IsSpecialization: false, IsOverride: false } && InSignature(written, owner) ? owner : null;
 
-    // SPEC 15.3.1: whether Binding does not read a written list of Origins: by its entries, several, a slot's name or a declaration that is no
-    // signature's; by its place, a path's segment or a Constraint's subject. PrepareOriginDeclarations records it and no Type is formed with it
-    // (temporary but for a raw layer's: the plan Origin Brace Notation, OB-N7 to OB-N12, whose units read each form or give it its Error).
+    // SPEC 15.3.4: whether a written Type stands in storage, which declares no Origin: a Field, a payload or a base clause (StorageType), or a
+    // Property's Type. Each Name that it declares is its own Error.
+    private static bool InStorage(TypeSemanticsKoto written) => StorageType(written) is not null || OriginOwner(written) is PropertyKoto;
+
+    // SPEC 15.3.1, 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's nor in storage, or, by
+    // its place, a list on a path's segment or a Constraint's subject. PrepareOriginDeclarations records it and no Type is formed with it
+    // (temporary but for a raw layer's: the plan Origin Brace Notation, OB-N8 to OB-N12, whose units read each position or give it its Error).
     private static bool Unread(TypeSemanticsKoto written)
-        => written.OriginEntries is { } entries && (!entries.IsSingle || (entries.Items[0].Kind == OriginEntryKind.Declaration && DeclaringSignature(written) is null) ||
-            IsBracedSegment(written) || (written.Parent is IsKoto clause && ReferenceEquals(clause.Left, written)));
+        => (written.DeclaredOrigin is not null && DeclaringSignature(written) is null && (written.SemanticsKind == SemanticsKind.Raw || !InStorage(written))) ||
+            IsBracedSegment(written) || (written is { HasOrigin: true, Parent: IsKoto clause } && ReferenceEquals(clause.Left, written));
 
     // SPEC F.5: whether a node is a path's segment with Origin braces; an effect item's selector indexes these for the gate.
     private static bool IsBracedSegment(Koto node)
@@ -235,12 +260,12 @@ public sealed partial class Binding
     private bool RefusedOrigins(TypeSemanticsKoto annotation) => this.RecordedFailure(annotation) != BindingRequirement.None || IsRecovery(annotation, out _);
 
     // SPEC 15.3.4, 23.1.2: the node whose record refuses a declared Name, or null where the Name is good: the Name, which repeats or hides another
-    // (RecordReusedName), or its Type (RefusedOrigins).
+    // (RecordReusedName) or stands in storage (InStorage), or its Type (RefusedOrigins).
     private Koto? RefusalOf(IdentifierNameKoto declared)
         => this.RecordedFailure(declared) != BindingRequirement.None ? declared : this.RefusedOrigins((TypeSemanticsKoto)declared.Parent!) ? declared.Parent : null;
 
     // SPEC 15.3.1, 15.3.4: whether a declared Name that references know stands against a later declaration of the same name (HiddenBy): a refused one
-    // too, since its place may hold a declaration, but not one that its target refuses as Invalid (a raw layer's), which declares nothing.
+    // too, since its place may hold a declaration, but not one refused as Invalid (a raw layer's, storage's), which declares nothing.
     private bool Hides(IdentifierNameKoto declared)
         => this.RefusalOf(declared) is not { } refusal || this.RecordedFailure(refusal) != BindingRequirement.InvalidOrigin;
 
@@ -574,21 +599,7 @@ public sealed partial class Binding
             return false;
         }
 
-        // The Constraint lies between the occurrence and its owner, or is the owner (a Contract-wide clause).
-        for (var node = use.Parent; node is not null; node = node.Parent)
-        {
-            if (node is IsKoto { IsAssociatedConstraint: false })
-            {
-                return true;
-            }
-
-            if (ReferenceEquals(node, owner))
-            {
-                break;
-            }
-        }
-
-        return false;
+        return ClauseAround(use) is { IsAssociatedConstraint: false };
     }
 
     private OriginDeclaration OriginDeclarationFor(Koto owner)
@@ -680,14 +691,18 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (refused)
-                {
-                    this.DeclareRefused(name, declarer);
-                }
-                else
+                if (!refused && !InStorage(annotation))
                 {
                     this.Introduce(name, declarer);
+                    continue;
                 }
+
+                if (!refused)
+                {
+                    this.Record(name, BindingRequirement.InvalidOrigin, []);
+                }
+
+                this.DeclareRefused(name, declarer);
             }
 
             // Braces declare with `origin` alone; `during` introduces the names that nothing binds (SPEC 15.3.4). SPEC 5.7 (design-final §0, bu19): a raw

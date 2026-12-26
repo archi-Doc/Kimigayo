@@ -65,9 +65,6 @@ public sealed class OriginEntries
     /// <summary>Gets the entries, those without a slot name first; empty only in an associated Type's list after a syntax Error.</summary>
     public OriginEntry[] Items { get; }
 
-    /// <summary>Gets a value indicating whether the list is one entry, of any kind, without a slot name.</summary>
-    internal bool IsSingle => this.Items is [{ Slot: null }];
-
     /// <summary>Gets a value indicating whether an associated Type's list stands in parentheses, not in braces (temporary: OB-N16).</summary>
     internal bool InParentheses => this.Items is not [{ Kind: not OriginEntryKind.Name }, ..];
 
