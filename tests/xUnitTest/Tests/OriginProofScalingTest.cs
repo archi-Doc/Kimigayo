@@ -95,7 +95,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var rows = new[] { 33, 65, 129 }.Select(layers =>
         {
             var (c, d) = (TypeDagScalingTest.RefLayers(layers, "i32", "c"), TypeDagScalingTest.RefLayers(layers, "i32", "d"));
-            var (pc, pd) = (c.Replace("ref/", "s/", StringComparison.Ordinal), d.Replace("ref/", "s/", StringComparison.Ordinal));
+            var (pc, pd) = (c.Replace("ref", "s", StringComparison.Ordinal), d.Replace("ref", "s", StringComparison.Ordinal));
             var source = form switch
             {
                 "ref" => $"func f(x: {c}, y: {d}) -> {(valid ? c : d)}\n    return x\n",
