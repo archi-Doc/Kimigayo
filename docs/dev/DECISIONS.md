@@ -257,7 +257,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   unrelated fixture/static-state audit). No compiler representation changes; managed suite duration may increase.
 
 - **Q9 Restructuring is decided by responsibility, not by change count** (2026-10-24, owner; AGENTS "Performance and
-  Compiler Structure"; supersedes Q7).
+  Compiler Structure"; supersedes Q7; the text it cites as AGENTS Structure is COMPILER_ARCHITECTURE's since Q47).
   - Adopted: AGENTS' "Restructure a file changed by three consecutive units before its next change" is removed; no count of
     changing units makes a file due. Review checks on every change that a responsibility it adds lives in its owner's concern
     file, split first where a file would hold two (AGENTS Structure, Separate commits), and that a file over a structure limit
@@ -303,7 +303,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 
 - **Q11 Full changes by shared acceptance tests and two candidates; a unit that does not converge goes to the owner**
   (2026-10-27, owner; [WORKFLOW](WORKFLOW.md) "Full changes", "Repeated reviews" and "Owner decisions"; amended by Q12 and
-  Q13; its Full flow and candidate signals superseded by Q14).
+  Q13; its Full flow and candidate signals superseded by Q14, its signal of two reviews that share a cause by Q47).
   - Adopted (the owner, verbatim: 「そのように、WORKFLOW.mdを修正してください。いずれの場合も収束しない場合は、一時作業を停止して、
     オーナーに対応を質問するようにしてください。」, after 「G216 (a) の作り直しで試す」 and the owner's proposal of a design-first and
     an implementation-first lane): a Full change is a problem statement; shared acceptance tests written first by an author of
@@ -447,7 +447,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q14 Two change classes, documents by the Coordinator, a lighter working-time approval** (2026-11-06, owner;
   [WORKFLOW](WORKFLOW.md) "Sessions", "Documents", "Change classes", "Working-time limit" and "Repeated reviews"; AGENTS
   Implementation Design and Documentation; supersedes Q11's Full flow; amends Q5, Q12 and plan R7 RQ10; arrangement R7-M4; its
-  stop counting amended by Q27).
+  stop counting amended by Q27, its signal of two reviews that share a cause superseded by Q47).
   - The owner (verbatim): 「Full change、Owner changeの削除 MinorとMajorの2つにします。複数の設計案が必要な場合や、特殊対応が必要な
     場合は、私が個別に指示を出します。」; 「AGENTS、SPECは非常に重要な文書なので、レビューが必須。他はレビュー不要。ただし、文書を
     扱うのはCoordinator（後述）に限る。」; on the planning session's review: IMPL 「レビュー必須にする」, the stop rule 「そのように
@@ -823,7 +823,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q33 First from zero, then by difference; the whole is checked once, in the joint test** (2026-12-23, the owner in K's dialog,
   verbatim 「1 一つの単位の設計・実装が一度終わる 2 その修正が必要な場合は、差分だけ設計、差分だけ実装、可能なら差分だけテストする 3 完了して、
   着地前の合同テストで全体チェックすれば良いです。」, 「最初の作業は0から。その後の設計・実装の修正作業は差分のみ。」;
-  [WORKFLOW](WORKFLOW.md) "Implementation", Repairs).
+  [WORKFLOW](WORKFLOW.md) "Implementation", Repairs; its AGENTS bullet replaced by the chapter Agents, Q47).
   - Rule: WORKFLOW's three steps, for every session and every unit, of any size.
   - Reason: RegionSolution's base (Q-1451, 2026-12-22 and 2026-12-23) met a fresh attacker from zero in each of three rounds and
     program lists of up to 31,195 programs for repairs, while the window ran the suite and the oracle again. The revision round of
@@ -901,15 +901,17 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Origin Brace Notation has two exceptions, which its Q2 (A) holds (the owner, 2026-12-25, verbatim 「Brace Q1〜Q4とQ6を推奨で確定し、開始時期の2問は未決のまま残します。」): one window takes several acceptance movers of one area as one unit, and the oracle and the Middle's consent run once for the whole branch. While it lands, for at most six hours, no other window opens.
 
 - **Q47 AGENTS: a chapter for agents, one proposal in place of options, and shorter design rules** (2026-12-27, the owner in K's dialog; on the
-  Coordinator's evaluation and draft, verbatim 「AGENTS.md の変更案 推奨の内容でOKです。変更作業を開始してください。」; amends the text of Q9, Q11 and
+  Coordinator's evaluation and draft, verbatim 「AGENTS.md の変更案 推奨の内容でOKです。変更作業を開始してください。」; amends the text of Q9, Q11, Q14 and
   Q33, whose rules stand but for what is named here).
   - Adopted: AGENTS has the chapter Agents (who reviews, work by difference, the second and the third rejection, how the owner is asked, which
     SPEC changes need no question). Its bullets "First from zero, then by difference" (in full in WORKFLOW, Repairs), "Owner questions", "Fix
     causes in shared structure", "Share by meaning" and "Structure." go; "One owner per decision" is in their place. What stood in AGENTS alone
     is in COMPILER_ARCHITECTURE now: the files of a component and the contract at their head, the one validator of an IR, the sizes at a milestone.
   - Changed rules: two reviews whose findings share a cause no longer go to the owner; from the second rejection on the cause is looked for one
-    level higher, and the third goes to the owner. A question to the owner makes one proposal and lists no options. A disputed reading of SPEC is
-    settled by a sentence that an independent reader accepts; the owner is asked where a valid program that is accepted today would be refused.
+    level higher, and the third goes to the owner. Q11 rejected this form because a third round ran on a known shared cause; now the cause is
+    stated before the next repair, and the third rejection holds the unit. A question to the owner makes one proposal and lists no options. A
+    disputed reading of SPEC goes to an independent reader: the text decides, or a sentence that this reader accepts; the owner is asked where a
+    valid program that is accepted today would be refused.
   - Reason (the owner's proposal): fewer rounds and fewer questions, and no rule written twice.
 
 ## Code rules (2026-10-12)

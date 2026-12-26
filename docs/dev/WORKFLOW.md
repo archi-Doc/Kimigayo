@@ -31,8 +31,10 @@ This document owns who plans, designs, reviews, implements and lands a change. P
   the Coordinator (DECISIONS Q24). The Coordinator handles the requests when a window opens or closes and every 30 minutes. A
   message only points at a row that needs an answer.
 - A SPEC sentence that AGENTS (Agents) allows without asking the owner is such a request too: the new text, why it is needed and the
-  programs it settles, each with its result today. The Coordinator has an independent reader read it, lands it and names it in the next
-  report to the owner (DECISIONS Q47).
+  programs it settles, each with its result today. An independent reader, who wrote neither the sentence nor the unit, checks it against
+  the rest of SPEC, the Principles, DECISIONS and SETTLED. It lands only when that reader accepts it, before the unit or with it, and the
+  Coordinator names it in the next report to the owner (DECISIONS Q47). The owner is asked first where it would refuse a program that is
+  accepted today and that is valid by either of the disputed readings ([Owner decisions](#owner-decisions)).
 - A DECISIONS entry is drafted by the implementer (state file or request row) and landed by the Coordinator in the window that lands
   the unit. Code and test comments cite only numbered entries: until its entry is numbered, a unit's comments cite the SPEC section
   or the owning contract, and the entry names the code sites. No commit only inserts a number.
@@ -118,9 +120,9 @@ This document owns who plans, designs, reviews, implements and lands a change. P
    The first design review, and where none is held the one review, checks the coverage table against the SPEC text it cites, searches
    for another component that decides each listed decision, probes the touched paths for exposure programs, and reads each reading
    against its sentence. Blocking besides [Review](#review)'s list: an exposure program without a decision, and a disputed reading.
-   A disputed reading is an ambiguity of SPEC: before the implementation continues the planning session settles it by a sentence
-   ([Documents](#documents)), or asks the owner where that would refuse a valid program that is accepted today ([Owner
-   decisions](#owner-decisions)). One about record selection it decides itself (DECISIONS Q13).
+   A disputed reading goes to an independent reader before the implementation continues. Where the text of SPEC decides it, the design
+   follows the text; where it does not, it is an ambiguity, which the planning session settles by a sentence that the reader accepts
+   ([Documents](#documents)). One about record selection the planning session decides itself (DECISIONS Q13).
 6. A delegated prompt carries the request, the design, the coverage table, the completion conditions and the checks.
 
 ## Implementation
@@ -133,7 +135,7 @@ This document owns who plans, designs, reviews, implements and lands a change. P
   2. **Every repair after that**, whatever asks for it (a finding, a failed check, a stop, an owner answer, a merge), is a revision round
      on the difference only:
      - **design:** the lines of the design that the repair changes, never the design again. Where AGENTS asks to redo an analysis (a
-       symptom fix, a second fix of a related symptom), it is the analysis of that one decision, not of the unit;
+       symptom fix, a second fix of a related symptom, a second rejection), it is the analysis of that one decision, not of the unit;
      - **implementation:** the difference, by the same implementer, resumed, from the findings and its own state file;
      - **review and attack:** the same reviewer and the same attacker read the difference since the head they saw, the functions it
        changes, their direct callers and the contracts it changes ([Repeated reviews](#repeated-reviews)); no fresh reviewer, attacker or table of places;
@@ -240,8 +242,9 @@ blocking findings above stand:
   - Where the program is rejected anyway, its record is reported.
   - Where the program may be valid, a located `Unsupported_Kd` marks the analysis limit. On a program the base accepts, that is
     regression 1. Replacing an independent Language record with `Unsupported_Kd` is regression 3.
-- A unit has one reviewer, for its first review a new agent that wrote none of it (AGENTS, Agents); a fix after REVISE or after ACCEPT is that reviewer's repeated review, counted as [Repeated
-  reviews](#repeated-reviews) states. A unit across areas adds each other area session's reviewer on its own hunks (DECISIONS
+- A unit has one reviewer, a new agent that wrote none of it (AGENTS, Agents). It holds the unit's first review, the design review where
+  one is held, and every later one, the implementation review included; a fix after REVISE or after ACCEPT is its repeated review, counted
+  as [Repeated reviews](#repeated-reviews) states. A unit across areas adds each other area session's reviewer on its own hunks (DECISIONS
   R7-M2). Another session reads a unit's delta (a fix after a review) only where it touches files that session's area owns, as that
   reviewer on its own hunks, or where it adds a return, a rest point or a skipped binding on a path MIR reads: then the Middle runs
   the delta's rows and adversarial twins on a CLI of the head (DECISIONS Q23).
@@ -281,9 +284,11 @@ blocking findings above stand:
 - Reviews count per unit, separately for design reviews and implementation reviews, and accumulate: revising the design, returning
   to a design review or an owner answer resets neither count. The diff review after a failed completion check is an implementation
   review.
-- After a second review that does not ACCEPT, or two reviews whose blocking findings share a cause, the symptom is not repaired again:
+- A **rejection** (AGENTS, Agents) is a verdict of REVISE or REJECT. After the second one of a unit's design reviews or of its
+  implementation reviews, or after two reviews of either kind whose blocking findings share a cause, the symptom is not repaired again:
   the planning session looks for the cause one level higher and states it before the next repair (DECISIONS Q47).
-- A unit does not converge when its third design review or third implementation review does not ACCEPT, or at its third stop under the [working-time limit](#working-time-limit), by time or by design revisions.
+- A unit does not converge at the third rejection of its design or of its implementation, or at its third stop under the
+  [working-time limit](#working-time-limit), by time or by design revisions.
   The planning session then suspends the unit, goes on with other work and asks the owner ([Owner decisions](#owner-decisions)), unless the
   cause is record selection only, which it decides itself (DECISIONS Q13). The change stays on a `held/…` branch with its evidence and
   merges into neither dev nor main; the unit resumes only on the owner's answer or, for record selection, the planning session's
@@ -294,21 +299,21 @@ blocking findings above stand:
 
 At any point, suspend the unit and ask the owner on finding:
 
-- a contradiction in the specification that no decided rule settles, or a SPEC change that would refuse a valid program accepted today
-  (AGENTS, Agents);
+- a contradiction in the specification that no DECISIONS entry or owner answer settles, or a SPEC change that would refuse a valid
+  program accepted today (AGENTS, Agents);
 - a significant measured slowdown of compilation or generated code;
 - a way to make the specification simpler and cleaner by unifying concepts;
 - a unit that does not converge, except on record selection: about diagnostics the owner is asked only acceptance, soundness and SPEC
   questions, and the planning session decides which records a rejected program reports (DECISIONS Q13);
 - a unit's second stop under the working-time limit, by time or by design revisions (the first is only reported);
-- a disagreement between sessions on a unit across areas.
+- a disagreement between sessions on a unit across areas, except on a reading ([Design](#design) step 5).
 
-The report makes one proposal, not a list of options (AGENTS, Agents; DECISIONS Q47): the best way found, a short Kimigayo program that
-shows what changes, or where no program shows it the code concerned, its cost, and the question whether to proceed. It names the SPEC
-sections and the evidence (for a unit that does not converge, each review's findings and the cause analysis
-one level higher, which often puts a behavior-preserving restructuring before one rule; for a stop, its record and the split plan).
-Each cause, cost or price it gives is measured in the round that raises the question, never estimated. The Coordinator keeps the questions in
-the board's owner outbox and records them in PLAN. Independent units continue.
+The report makes one proposal, not a list of options (AGENTS, Agents; DECISIONS Q47): the best way found; a short Kimigayo
+program that shows what changes or, where no program shows it, the code concerned; its cost; and the question whether to
+proceed. It names the SPEC sections and the evidence (for a unit that does not converge, each review's findings and the cause
+analysis one level higher, which often puts a behavior-preserving restructuring before one rule; for a stop, its record and the
+split plan). Each cause, cost or price it gives is measured in the round that raises the question, never estimated. The
+Coordinator keeps the questions in the board's owner outbox and records them in PLAN. Independent units continue.
 
 ## Open issues
 
