@@ -347,6 +347,13 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.8.2, 15.3.6, 8.15.2: the weakest cases of `position`, an Origin argument of `part`, a part of a returned value's Type, where the fit asks the published Origin to
+    // outlive a region of the body: that Origin is the region's value in the cases that have an occurrence of the position (PositionValue), so in those it is asked, and in a case where
+    // the declared Type names nothing there it is no value of the region. Null for any other relation: the slot's one variance asks it in every case (AddRows).
+    private PositionCases? PublishedCases(BoundType part, in RelationPosition position)
+        => position.Index >= 0 && this.formingBody.IsBody && this.formingBody == this.completedBody && FirstRegionIn(position.Equality ? position.Longer : position.Shorter, this.formingBody) is not null
+            ? this.WeakestCases(this.OriginArgumentOccurrence(part, position.Index).Every.Pairs, SlotScope.In(this.formingBody)) : null;
+
     // SPEC 15.8.2, 15.6.5 (DECISIONS R7-M311): a returned value's Type as its fit reads it: as written, so that each region of the body it
     // names is itself related to the published Origin, and the body's chains and meets ask there what they ask of an annotated result.
     // Only a concrete Closure's Origin argument is the meet of itself and its reading (ResolveLocalResultOrigins): it is published at its

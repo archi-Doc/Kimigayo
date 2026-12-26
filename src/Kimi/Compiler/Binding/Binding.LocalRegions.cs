@@ -6383,9 +6383,9 @@ public sealed partial class Binding
             }
 
             var completed = body == this.completedBody;
-            if (completed)
+            if (completed && row.Stated)
             {
-                this.MarkChecked(target);
+                this.MarkChecked(target); // A late use's (JudgeOpenUses). What a result's fit asks is none: the published Origin "is no end of a chain of a region that the result names" (15.8.2).
             }
 
             if (!completed && !Omitted(source))
