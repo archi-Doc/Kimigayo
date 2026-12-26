@@ -56,9 +56,7 @@ public sealed partial class HirFormsTest
         "    public init() => ()\n";
 
     // Declarations whose callers' inputs need an Origin relation between fixed Origins the premises do not prove, whatever the input's
-    // acquisition or adaptation: since R7-O1 b1 a row A5 judges (UnprovenOriginRelation_Kd at the input), the input itself resolved. State's
-    // static Places, which a call's input borrows, are the inputs Binding still rejects after selection: the located limit until P42
-    // (JudgeSelectedInput; DECISIONS BU-25).
+    // acquisition or adaptation: since R7-O1 b1 a row A5 judges (UnprovenOriginRelation_Kd at the input), the input itself resolved.
     private const string DerivedInputs = """
         struct Tally
             public var n: i32 = 0
@@ -285,22 +283,19 @@ public sealed partial class HirFormsTest
         Assert.All(nodes, x => Assert.Equal((false, BindingRequirement.None, new HirAdjust(Enum.Parse<HirAcquire>(acquire), Enum.Parse<HirAdaptation>(adaptation))), (HirTables.Op(x) == HirOp.Error, x.FailureOf(), HirTables.AdjustOf(x))));
     }
 
-    // SPEC 23.1.2 (DECISIONS R4-M109, amending R4-M88 Rule 2; superseded for call positions only, ACallPositionsInputKeepsItsConsumersAdjust):
-    // an Error node a consumer takes, here an input Binding rejects after selection (a static Place's Borrow, the located limit), is
-    // published (Temporary, None), its derived value taken as it is, whatever adaptation its consumer wrote: a shared borrow of an argument
-    // or a receiver, a base borrow or a payload projection.
+    // SPEC 23.1.2 (DECISIONS R4-M109, amending R4-M88 Rule 2): an Error node a consumer takes, here a Place whose exclusive Borrow a fixed
+    // destination would need written (a declared Type's, a declared result's), is published (Temporary, None), its derived value taken as it is.
     [Theory]
-    [InlineData("func f()\n    peek(State.tally.n)\n", "State.tally.n")]
-    [InlineData("func f()\n    _ = State.tally.viewStatic()\n", "State.tally")]
-    [InlineData("func f()\n    _ = State.leaf.look()\n", "State.leaf")]
-    [InlineData("func f()\n    _ = State.handle.viewStatic()\n", "State.handle")]
-    public void AnErrorInputIsItsConsumersDerivedValue(string body, string text)
+    [InlineData("func f()\n    var t = Tally.init()\n    let u: uniq/i32 = t.n\n")]
+    [InlineData("func f(t: uniq/Tally) -> uniq/i32 => t.n\n")]
+    public void AnErrorInputIsItsConsumersDerivedValue(string body)
     {
         var c = MinimalEmissionTest.Analyze(DerivedInputs + body);
         HirTables.Publish(c);
-        var nodes = Reachable(c.Kotonoha).Where(x => x.ToString() == text && HirTables.Op(x) is not HirOp.Syntax).ToArray();
-        var error = Assert.Single(nodes, static x => HirTables.Op(x) == HirOp.Error);
-        Assert.Equal((BindingRequirement.Unsupported, new HirAdjust(HirAcquire.Temporary, HirAdaptation.None)), (error.FailureOf(), HirTables.AdjustOf(error)));
+        var error = Assert.Single(Reachable(c.Kotonoha), static x => HirTables.Op(x) == HirOp.Error);
+        Assert.Equal(
+            ("t.n", BindingRequirement.ExclusiveBorrowRequired, new HirAdjust(HirAcquire.Temporary, HirAdaptation.None)),
+            (error.ToString(), error.FailureOf(), HirTables.AdjustOf(error)));
     }
 
     // SPEC 13.7.1, 23.1.2 (DECISIONS R5-M195): a plain write Binding rejected for its value's fit after admitting its destination keeps
@@ -432,14 +427,15 @@ public sealed partial class HirFormsTest
     // Adjusts, the column keeps the setter's and the receiver's plan row the getter's, and an input one call takes has none (fail-before:
     // no plan-row Adjust). `fail`'s receiver, whose getter's `during static` the premises do not prove, is no rejected input since R7-O1 b1
     // (the relation is A5's row; R4-M109 superseded for call positions), so it takes the two accessors' own Adjusts as `box` does: the
-    // setter's exclusive Reborrow in the column, the getter's reference read in the plan row (fail-before: an Error, both its derived value).
-    // `limit`'s receiver, a static Place both accessors borrow, Binding still rejects after selection (the located limit): an Error, whose
-    // column and plan row are both its derived value (R4-M109).
+    // setter's exclusive Reborrow in the column, the getter's reference read in the plan row (fail-before: an Error, both its derived value);
+    // `lent`'s, a static Place, is borrowed by each as `box` is (SPEC 11.8); `late`'s, whose own call fails at its `T is Owned` clause after
+    // both calls took it, is an Error, whose column and plan row are both its derived value (R4-M109).
     [Fact]
     public void AnUpdateReceiverPublishesEachAccessorsAdjust()
     {
         var c = MinimalEmissionTest.Analyze(DerivedInputs + "func bump(step: i32)\n    var box = Tally.init()\n    box.count += step\n    peek(box.n)\n" +
-            "func fail(t: uniq/Tally) => t.item += 1\nfunc limit() => State.tally.item += 1\n");
+            "func fail(t: uniq/Tally) => t.item += 1\nfunc lent() => State.tally.count += 1\n" +
+            "func own<T>(v: T) -> Tally\n    T is Owned\n    return Tally.init()\nfunc late()\n    let k = 1\n    let r = k@ref\n    own(r).item += 1\n");
         HirTables.Publish(c);
         var nodes = Reachable(c.Kotonoha);
         var box = nodes.Single(static x => x.ToString() == "box" && x.Parent?.ToString() == "box.count");
@@ -451,9 +447,11 @@ public sealed partial class HirFormsTest
         Assert.Equal(
             (HirOp.Name, new HirAdjust(HirAcquire.Reborrow, HirAdaptation.None, ExclusiveMode: true), new HirAdjust(HirAcquire.None, HirAdaptation.ReferenceRead)),
             (HirTables.Op(receiver), HirTables.AdjustOf(receiver), HirTables.PlanOf(receiver).Adjust));
-        var limited = nodes.Single(static x => x.ToString() == "State.tally" && x.Parent?.ToString() == "State.tally.item");
+        var lent = nodes.Single(static x => x.ToString() == "State.tally" && x.Parent?.ToString() == "State.tally.count");
+        Assert.Equal((HirTables.AdjustOf(box), HirTables.PlanOf(box).Adjust), (HirTables.AdjustOf(lent), HirTables.PlanOf(lent).Adjust));
+        var late = nodes.Single(static x => x.ToString() == "own(r)");
         var derived = new HirAdjust(HirAcquire.Temporary, HirAdaptation.None);
-        Assert.Equal((HirOp.Error, derived, derived), (HirTables.Op(limited), HirTables.AdjustOf(limited), HirTables.PlanOf(limited).Adjust));
+        Assert.Equal((HirOp.Error, derived, derived), (HirTables.Op(late), HirTables.AdjustOf(late), HirTables.PlanOf(late).Adjust));
     }
 
     // SPEC 23.1.2 (DECISIONS BU-103, BU-110): a consumed Place whose acquisition failed is published Failed: a Param whose Move rests on

@@ -194,7 +194,7 @@ public sealed partial class Binding
     // counts every Origin but `static`. PendingAssociatedType and ProjectionSpecification read it for a projection's subject and reference.
     private bool NamesInputs(BoundType? type)
         => type is { NamedInputs: not ConstraintDependence.None } && (this.types.Erase(type).NamedInputs != ConstraintDependence.None ||
-            Array.Exists(this.SummaryOf(type).Nodes, static x => x.Kind is not (OriginKind.Static or OriginKind.Intersection) && !IdentityClasses.Quantifies(x)));
+            Array.Exists(this.SummaryOf(type).Nodes, static x => x.Kind is not (OriginKind.Static or OriginKind.Intersection) && !x.IsPerCall));
 
     // SPEC 6.1.4 (BoundConstraint.Dependence): the inputs a proposition's own Types name, joined at insertion from the columns
     // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference; the constructor joins its operands'.

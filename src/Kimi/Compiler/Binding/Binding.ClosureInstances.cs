@@ -291,9 +291,9 @@ public sealed partial class Binding
     // holds (TyCtxt.EnclosingDeclaration), when the inputs carry it: a function's is the holder's instance the instance holds (TyCtxt.
     // HolderInstance: the instance itself when that is its binder, its conforming Self included, DECISIONS R5-M36; else the suffix of the
     // instance's chain columns, R7-M153), its result's formation there the failure check (TyCtxt.Apply: substitution alone, never a storage
-    // verdict, so closing reads no storage; R7-T1); a Type's is what the one producer (TyCtxt.HeldContext; BU-60) makes
+    // verdict, so closing reads no storage; R7-T1); a container's (TyCtxt.HasInstance) is what the one producer (TyCtxt.HeldContext; BU-60) makes
     // of its identity's image in the environment Type, an instance of it or of a declaration it encloses (EnvironmentInstance), the instance
-    // closed first in the same query; a group has none (its statics are R5-M82's gap). A held context is closed again: its instance closed
+    // closed first in the same query. A held context is closed again: its instance closed
     // in this query and given back through the producer (DECISIONS BU-60), so a held instance inside a held context is closed per instance.
     // A Type without a nested definition's (ContainsNested), and one whose context a function's instance made (closed with its parts by
     // that instance), are kept. A member's or a top-level function's Item holds no instance (its bound arguments are its instantiation).
@@ -357,8 +357,8 @@ public sealed partial class Binding
 
                         context = held;
                         break;
-                    case { Kind: BindingSymbolKind.Type } declaration
-                        when (TyCtxt.HeldType(type) ?? this.EnvironmentInstance(declaration, environment)) is { } held:
+                    case { } declaration when TyCtxt.HasInstance(declaration) &&
+                        (TyCtxt.HeldType(type) ?? this.EnvironmentInstance(declaration, environment)) is { } held:
                         if (this.ClosePart(held, instance, environment, query) is not { } closed)
                         {
                             return null;

@@ -75,7 +75,7 @@ public sealed partial class Binding
 
     // SPEC 3.3.1, 8.13.3 (DECISIONS R7-M659): the view in which the back end asks, after the pass, about `self`, a Type with no abstract part, and a
     // Contract reference. Where neither names an Origin, the key is one Type and is asked as that Type, a condition as it is written. Any other key
-    // is every Type that is it but for Origins. Its view has no premise, and each Type formed in it is settled (ContractTypeAnswer; TyCtxt.Settled),
+    // is every Type that is it but for declared Origins. Its view has no premise, and each Type formed in it is settled (ContractTypeAnswer; TyCtxt.Settled),
     // a condition's as the instance's own, so a condition fails there only where it fails for each of them, a negated one too (InstanceProof): the
     // one atom that Binding refutes by an Origin alone, a conformance to a reference that holds one, is Refuted where it fails for each and else
     // Unknown (ResolveConformance). So one that itself writes an Origin may hold there though it fails for each. An atom of another kind that an

@@ -74,11 +74,11 @@ public struct Bag
 **メリット**
 
 - どの関数がどの要件を実装するかが、ブロック一つを見れば分かる。
-- [§8.4.5](../../docs/spec/08-generics-constraints-and-contracts.md#845-implementation-matching) の識別は、ブロック内の小さな集合だけで済む。全メンバーを照合する手順と、メンバーの overload による曖昧さがなくなる。
-- [§9.5](../../docs/spec/09-names-signatures-and-access.md#95-qualified-and-inherited-lookup) の、継承を含むメンバー探索による実装の選択がなくなる。
-- [§11.4.2](../../docs/spec/11-properties.md#1142-standard-operation-witnesses) の Property witness bridge が要らなくなる（ブロックに getter を書く）。
+- [§8.4.5](../../spec/08-generics-constraints-and-contracts.md#845-implementation-matching) の識別は、ブロック内の小さな集合だけで済む。全メンバーを照合する手順と、メンバーの overload による曖昧さがなくなる。
+- [§9.5](../../spec/09-names-signatures-and-access.md#95-qualified-and-inherited-lookup) の、継承を含むメンバー探索による実装の選択がなくなる。
+- [§11.4.2](../../spec/11-properties.md#1142-standard-operation-witnesses) の Property witness bridge が要らなくなる（ブロックに getter を書く）。
 - 偶然一致したメンバーが実装になる問題と、上流の基底や Contract の変更で適合の実装が黙って切り替わる問題がなくなる。基本案 §7 の「合うメンバーを持つ型では、そのメンバーが実装になる」という注意と、基本案 §3.4 の型内適合・外部適合による候補範囲の違いも消える。
-- [§8.2](../../docs/spec/08-generics-constraints-and-contracts.md#82-constraints) の、型本体の `Self is C` が「Constraint」と「適合の宣言」を兼ねる二重の意味がなくなる。
+- [§8.2](../../spec/08-generics-constraints-and-contracts.md#82-constraints) の、型本体の `Self is C` が「Constraint」と「適合の宣言」を兼ねる二重の意味がなくなる。
 - 関連型推論の証拠をブロックの結果型に限れるので、推論の手順が局所的になる。
 
 **デメリット**
@@ -131,18 +131,18 @@ conform Bag is Measured
 **メリット**
 
 - 適合の宣言の形が、宣言する側によらず一つになる。
-- §8.2 の `Self is C` の二重の意味がなくなり、[§8.4.8.1](../../docs/spec/08-generics-constraints-and-contracts.md#8481-conditions-and-implementation-scope) のメンバー位置の規則と付録 F の `ConformanceClause`・`ConditionalConformance` が一つの文法になる。
+- §8.2 の `Self is C` の二重の意味がなくなり、[§8.4.8.1](../../spec/08-generics-constraints-and-contracts.md#8481-conditions-and-implementation-scope) のメンバー位置の規則と付録 F の `ConformanceClause`・`ConditionalConformance` が一つの文法になる。
 - enum のように分割できない型でも、適合の実装を型本体の外に置ける。
 
 **デメリット**
 
-- 型の外のブロックは、型の private メンバーを使えない（§9.3。[§9.3.1](../../docs/spec/09-names-signatures-and-access.md#931-effective-access-domains-and-protected-receivers) は、型を対象にするだけで private の特権を与えることを禁じる）。実装に使う Field を internal に広げるか、型の中に転送用のメンバーを置く必要がある。後者は案 1 の利点を打ち消す。
+- 型の外のブロックは、型の private メンバーを使えない（§9.3。[§9.3.1](../../spec/09-names-signatures-and-access.md#931-effective-access-domains-and-protected-receivers) は、型を対象にするだけで private の特権を与えることを禁じる）。実装に使う Field を internal に広げるか、型の中に転送用のメンバーを置く必要がある。後者は案 1 の利点を打ち消す。
 - 基本案 §12 の未決事項（対象の Origin slot と pair slot の binder の書き方）を先に決める必要がある。`Slice<T> {source}` などの Kimi の型の適合は、関連型の指定で `during source` を使うからである。
 - 型本体を読むだけでは、その型の適合が分からない。
 - 移行量が大きい。
 - 異なる Kotonoha が同じ (型, Contract) を宣言しないことは DAG から従うが、これは基本案 §4.1 でも同じで、案 2 の利点ではない。同じ Kotonoha の中の重複と衝突は、§8.4.8.3・§8.4.9.1 で引き続き検査する。
 
-**判定**：見送る。案 1 を型の中のブロックで行えば、案 2 の利点のうち、`Self is C` の二重の意味の解消と、無条件・条件付きの適合の文法の統一が得られる。private のアクセスと Origin の binder の問題も生じない。宣言する側によらず形が一つになる利点は得られないが、基本案 §4.1 でも宣言する側ごとに書き方は一つに決まっている。[SETTLED の「`is` has several meanings」](../../docs/SETTLED.md#is-has-several-meanings)は再提起しない。Constraint の `X is Y` はそのまま残る。
+**判定**：見送る。案 1 を型の中のブロックで行えば、案 2 の利点のうち、`Self is C` の二重の意味の解消と、無条件・条件付きの適合の文法の統一が得られる。private のアクセスと Origin の binder の問題も生じない。宣言する側によらず形が一つになる利点は得られないが、基本案 §4.1 でも宣言する側ごとに書き方は一つに決まっている。[SETTLED の「`is` has several meanings」](../../SETTLED.md#is-has-several-meanings)は再提起しない。Constraint の `X is Y` はそのまま残る。
 
 ### 案 3. 継承による適合を廃止する
 
@@ -165,7 +165,7 @@ public struct Circle : Shape
 
 **メリット**
 
-- [§8.4.4 の Inherited conformance](../../docs/spec/08-generics-constraints-and-contracts.md#844-conformance) がなくなる。継承の可否を決める Self の形の表、継承経路と明示経路の一致、一部の経路だけが失敗した場合の扱い、その診断が不要になる。
+- [§8.4.4 の Inherited conformance](../../spec/08-generics-constraints-and-contracts.md#844-conformance) がなくなる。継承の可否を決める Self の形の表、継承経路と明示経路の一致、一部の経路だけが失敗した場合の扱い、その診断が不要になる。
 - Self の形による成否は、通常の照合の結果として説明できる。たとえば `other: ref/Self` は `ref/Shape` と `ref/Circle` が一致しないので失敗する。別の表は要らない。
 - §8.5 の「validly inherited conformance」と、§8.7 の検証済みの適合の規則が単純になる。
 - 基本案の継承に関する規則が消える。基本案 §3.5 が不要になり、基本案 §4.4 の「外部適合だけは継承しない」という区別もなくなる（どの適合も継承しない）。基本案 §4.8 の索引にも継承の分が入らない。
@@ -173,7 +173,7 @@ public struct Circle : Shape
 **デメリット**
 
 - 適合させたい派生型ごとに、一行の宣言が要る。
-- 基底のメンバーを実装に使う場合の受け手の射影と、ObjectCallCompatible の要求（[§9.5.1](../../docs/spec/09-names-signatures-and-access.md#951-base-subobject-receiver-projection)）は残る。
+- 基底のメンバーを実装に使う場合の受け手の射影と、ObjectCallCompatible の要求（[§9.5.1](../../spec/09-names-signatures-and-access.md#951-base-subobject-receiver-projection)）は残る。
 - 将来の実行時 View（§8.5）で、基底の型の View が持つ派生型の値は、派生型が適合を宣言していなければ (D, C) を持たない。派生型に宣言を求めるか、基底の部分オブジェクトの適合を使うかを、View の設計で決める必要がある。
 
 **判定**：推奨する。移行は小さく、規則は大きく減る。基本案と同時に取り込めば、基本案の継承に関する規則を書かずに済む。
@@ -182,7 +182,7 @@ public struct Circle : Shape
 
 **変更点**
 
-- [§8.4.6](../../docs/spec/08-generics-constraints-and-contracts.md#846-calls-and-shared-requirements) の、別々の Requirement Identity を一つの呼び出し候補にまとめる規則（署名・条件の同値と、すべての代入で実装が同じことの証明）を削除する。それに依存する [§8.4.10.4](../../docs/spec/08-generics-constraints-and-contracts.md#84104-checking-and-use) の「§8.4.6 でまとめた要件は、すべての上限を使える」という文も削除する。
+- [§8.4.6](../../spec/08-generics-constraints-and-contracts.md#846-calls-and-shared-requirements) の、別々の Requirement Identity を一つの呼び出し候補にまとめる規則（署名・条件の同値と、すべての代入で実装が同じことの証明）を削除する。それに依存する [§8.4.10.4](../../spec/08-generics-constraints-and-contracts.md#84104-checking-and-use) の「§8.4.6 でまとめた要件は、すべての上限を使える」という文も削除する。
 - 集めた要件は別々の候補のまま、通常の overload の解決で選ぶ。一つに決まらなければ曖昧としてエラーにし、`.(C)` を付ける修復候補を出す。
 - 同じ宣言から束縛違いで生じた別々の要件（`Addable<T>` と `Addable<i32>`）は、従来どおり引数の型による overload の解決で選ぶ。演算子もそのまま使える。
 - 同じ要件への複数の経路は、従来どおり一つの要件として数える。
@@ -256,7 +256,7 @@ func check<T>(value: ref/T) -> bool
 **メリット**
 
 - 多くの規則が一つのモデルの帰結になり、仕様の記述が短くなる。
-- [単一 MIR 計画](<../archive/Changes/2026-10-10 Compiler Size Reduction and Single MIR Plan.md>)の R7「単一の Contract ソルバー」の出力の形が決まる。
+- [単一 MIR 計画](<../Changes/2026-10-10 Compiler Size Reduction and Single MIR Plan.md>)の R7「単一の Contract ソルバー」の出力の形が決まる。
 - 要件の呼び出しの解決が、表を一回引くだけになる。
 - 将来の実行時 Contract View では、記録を vtable の材料に使える。ただし ObjectViewCompatible の制限、各実装の ObjectCallCompatible、派生型を通じた Supports の保存（§8.5）は、記録だけでは示せないので別に定める。
 
@@ -284,7 +284,7 @@ virtual、explicit specialization、要件本体は、それぞれ元の宣言�
 | 元の本体を呼べるか | `base.f()` で呼べる | 呼べない | 呼べない |
 
 - 「開いた宣言」の章を設け、共通の規則を一度だけ定める。共通の規則とは、失敗しても選び直さないこと、自分自身の呼び出しは再帰になること、実装を加えられる者を限ること、選んだ結果を記録することである。
-- ヘッダーの規則は統合しない。override と specialize は [§8.8.2](../../docs/spec/08-generics-constraints-and-contracts.md#882-inherited-contract)、Contract の実装は §8.4.5 の互換性に従う。
+- ヘッダーの規則は統合しない。override と specialize は [§8.8.2](../../spec/08-generics-constraints-and-contracts.md#882-inherited-contract)、Contract の実装は §8.4.5 の互換性に従う。
 - 三者の構文は変えない。元の本体を呼べるかどうかの違いは、別に決める。
 
 **具体的なコード**
@@ -343,7 +343,7 @@ func double<T>(value: T) -> T
 
 **メリット**
 
-- PrimitiveInteger を閉じた Contract にすれば、整数型に共通する適合（Copy、Owned、Equatable、Comparable、Utf8Format、Position、五つの二項算術 Contract）と、[§8.7](../../docs/spec/08-generics-constraints-and-contracts.md#87-constraint-proof-system) の「Closed implication」が、一つの規則の帰結になる。
+- PrimitiveInteger を閉じた Contract にすれば、整数型に共通する適合（Copy、Owned、Equatable、Comparable、Utf8Format、Position、五つの二項算術 Contract）と、[§8.7](../../spec/08-generics-constraints-and-contracts.md#87-constraint-proof-system) の「Closed implication」が、一つの規則の帰結になる。
 - Position と PositionRange の「閉じた Contract」も、同じ機能で書ける。
 - 利用者も閉じた Contract を定義できる。
 - 計算は Contract ごとに一度で、使う側では場合分けをしない。§8.7 の原則は保たれる。
@@ -352,9 +352,9 @@ func double<T>(value: T) -> T
 
 - Contract で表せない能力は特例のまま残る。`Wrapping<T>` の算術適合と Negatable、Left 側の適格性（算術 Contract §2.2）、リテラルの範囲、数値変換、ビット演算・シフト・増減などの組み込み演算子である。
 - 閉じた Contract に適合型を加えると、共通の能力が減ることがある。公開 API の変更として扱う必要がある。
-- 計算する時点を、specialization の集合を閉じる時点（[§8.8.3](../../docs/spec/08-generics-constraints-and-contracts.md#883-selection-and-declaration-ownership)）と同じように定める必要がある。
+- 計算する時点を、specialization の集合を閉じる時点（[§8.8.3](../../spec/08-generics-constraints-and-contracts.md#883-selection-and-declaration-ownership)）と同じように定める必要がある。
 
-**判定**：条件付きで推奨する。基本案の所有者規則が前提になる。どれだけの特例が消えるかを、[§8.4.7.3](../../docs/spec/08-generics-constraints-and-contracts.md#8473-primitiveinteger) と算術 Contract の規則で確かめてから採否を決める。
+**判定**：条件付きで推奨する。基本案の所有者規則が前提になる。どれだけの特例が消えるかを、[§8.4.7.3](../../spec/08-generics-constraints-and-contracts.md#8473-primitiveinteger) と算術 Contract の規則で確かめてから採否を決める。
 
 ### 案 8. 組み込み適合を Kimi のソースで書く
 
@@ -392,7 +392,7 @@ public intrinsic struct i32
 **変更点**
 
 - `property total: isize has get, set` を、それぞれ Requirement Identity を持つ getter 要件と setter 要件の二つとして定義する。
-- accessor 要件は Property の名前で引き、同名の関数要件の group には入らない。getter（`ref/Self`）と setter（`uniq/Self`）の受け手の形が違っても、[§8.4.1](../../docs/spec/08-generics-constraints-and-contracts.md#841-function-requirements) の「同名要件の受け手の形は一つ」には反しない。
+- accessor 要件は Property の名前で引き、同名の関数要件の group には入らない。getter（`ref/Self`）と setter（`uniq/Self`）の受け手の形が違っても、[§8.4.1](../../spec/08-generics-constraints-and-contracts.md#841-function-requirements) の「同名要件の受け手の形は一つ」には反しない。
 - 要件本体は accessor ごとに持てる。
 
 **具体的なコード**
@@ -408,7 +408,7 @@ contract Measured
 **メリット**
 
 - 基本案で保留した Property の本体が、関数の要件本体と同じ規則で入る。Property 全体の本体か getter だけの本体か、という問題がなくなる。
-- [§11.4.1](../../docs/spec/11-properties.md#1141-operation-compatibility) の、関数の要件と並行する照合の規則を減らせる（現行も、要求される accessor は別々に検査している）。
+- [§11.4.1](../../spec/11-properties.md#1141-operation-compatibility) の、関数の要件と並行する照合の規則を減らせる（現行も、要求される accessor は別々に検査している）。
 
 **デメリット**
 
@@ -461,7 +461,7 @@ Mine の適合の索引（祖先まで閉包）
 
 **デメリット**
 
-- 公開する記録（[§18.7.2](../../docs/spec/18-modules-and-dependencies.md#1872-correspondence-and-semantic-records)）の形式を決める必要がある。
+- 公開する記録（[§18.7.2](../../spec/18-modules-and-dependencies.md#1872-correspondence-and-semantic-records)）の形式を決める必要がある。
 
 **判定**：仕様は基本案の §4.2、§4.8、§7 で足りる。実装の方法として採用し、実装計画で扱う。
 

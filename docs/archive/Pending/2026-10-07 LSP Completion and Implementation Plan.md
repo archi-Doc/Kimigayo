@@ -6,7 +6,7 @@ Date: 2026-10-07 (rewritten 2026-10-08, revised 2026-10-09). Status: proposal. N
 
 ### 1.1. Authority
 
-This proposal has no normative force. [SPEC.md](../../docs/SPEC.md) and its chapters govern until the intake of §8 moves this proposal's rules into the formal specification, which then stands alone and does not refer to this proposal.
+This proposal has no normative force. [SPEC.md](../../SPEC.md) and its chapters govern until the intake of §8 moves this proposal's rules into the formal specification, which then stands alone and does not refer to this proposal.
 
 ### 1.2. Goal
 
