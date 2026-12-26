@@ -154,13 +154,19 @@ public sealed partial class Binding
             return;
         }
 
-        var (scratch, saved) = (this.RentRegionScratch(), this.completedBody);
+        var (scratch, later, saved) = (this.RentRegionScratch(), this.RentRegionScratch(), this.completedBody);
         this.completedBody = this.formingBody;
         this.regionSteps++; // As SettleSignatureRows': the body's `var` regions have answers from here to the restore alone.
         try
         {
+            foreach (var region in waited)
+            {
+                later.Index.Add(region, 0); // Those still to be solved (ReadInPlace).
+            }
+
             for (var i = 0; i < waited.Count; i++)
             {
+                later.Index.Remove(waited[i]);
                 scratch.Work.Add(waited[i]);
                 scratch.Index.Add(waited[i], 0);
                 scratch.Placed.Add(waited[i], this.Region(waited[i])!.AtCall!.Row);
@@ -182,8 +188,9 @@ public sealed partial class Binding
 
                         this.HandBounds(region, row, row.Published);
                         row.AtCall = null;
-                        this.ReadInPlace(region);
                     }
+
+                    this.ReadInPlace(region, later.Index);
                 }
 
                 scratch.Work.Clear();
@@ -200,6 +207,7 @@ public sealed partial class Binding
         {
             this.completedBody = saved;
             this.regionSteps++;
+            this.ReturnRegionScratch(later);
             this.ReturnRegionScratch(scratch);
         }
     }
@@ -366,25 +374,21 @@ public sealed partial class Binding
         ReadOnlySpan<RegionEntry> Value(BoundOrigin atom) => ReferenceEquals(atom.Binder, call) && this.Region(atom) is { } row ? row.Published : [];
     }
 
-    // SPEC 15.3.6, 8.15.2: once `region`, which waited for its body's end, has its value, each value of the body with an entry that names the region is read again
-    // (ValueEntries): the entry stood for the cases in which the region had no value yet, and stands beside none that it has (EntryIn). Each such value's own region is recorded below `region`.
-    private void ReadInPlace(BoundOrigin region)
+    // SPEC 15.3.6, 8.15.2: once `region`, which waited for its body's end, is solved, each value of the body that names it is read again (ValueEntries), where it names no
+    // region still to be solved (`later`): once for all that it names, as each reading records the value and hands its bounds on. An entry stood for the cases in which a region had
+    // no value yet, and stands beside none that it has (EntryIn; no value holds a region of its own body that publishes one). Each such value's own region is recorded below `region`.
+    private void ReadInPlace(BoundOrigin region, Dictionary<BoundOrigin, int> later)
     {
-        var row = this.Region(region)!;
+        var (row, body) = (this.Region(region)!, BodyOwner(region.Binder!));
         for (var i = 0; i < row.BelowCount; i++)
         {
             var slot = row.Below(i).Origin;
-            if (this.ValueRow(slot, row.Body) is not { AtCall: null } named)
+            if (this.ValueRow(slot, body) is not { AtCall: null } named || !Stands(named.Published))
             {
                 continue;
             }
 
             var value = named.Published.ToArray();
-            if (!Array.Exists(value, entry => HoldsOrigin(entry.Origin, region)))
-            {
-                continue;
-            }
-
             if (IsCallRegion(slot))
             {
                 var start = this.valueAtoms.Count;
@@ -396,6 +400,28 @@ public sealed partial class Binding
                 var equality = named.Equality;
                 this.PublishRegionValue(slot, value, region.Binder!).Equality |= equality;
             }
+        }
+
+        // Whether `value` names `region`, none of `later`, and one that has a value now.
+        bool Stands(ReadOnlySpan<RegionEntry> value)
+        {
+            var (names, valued) = (false, false);
+            foreach (var entry in value)
+            {
+                for (var k = 0; k < AtomCount(entry.Origin); k++)
+                {
+                    var atom = AtomAt(entry.Origin, k);
+                    if (later.ContainsKey(atom))
+                    {
+                        return false;
+                    }
+
+                    names |= ReferenceEquals(atom, region);
+                    valued |= this.ValueRow(atom, body) is not null;
+                }
+            }
+
+            return names && valued;
         }
     }
 
