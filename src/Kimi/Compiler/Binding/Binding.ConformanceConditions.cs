@@ -1909,7 +1909,7 @@ public sealed partial class Binding
             {
                 foreach (var (below, under) in shorters)
                 {
-                    if (!ReferenceEquals(over, under) || apart.Shares(over))
+                    if (!ReferenceEquals(over, under))
                     {
                         placed.Add(row with { Longer = above, Shorter = below, Equality = false });
                     }
@@ -1937,15 +1937,11 @@ public sealed partial class Binding
     }
 
     // A Type with a fixed Origin of `declaration` at each place (Part), and of each the Origin that the Type has there (Of). One at `static` stays, as no Loan stands there, and so
-    // does one that a call of a part chooses. Past FlowBound places equal parts share theirs, so that a Type that names one part twice at each level is not written
-    // out; such an Origin is that of several places (Shares), which a relation at it then relates.
+    // does one that a call of a part chooses. A Type that names one part twice at each level has more places than its reading is worth: past FlowBound it is
+    // Unsupported, as a contract of more nodes is (Binding.ContractFlow).
     private struct PlacesApart(Binding binding, Koto declaration) : IPartRewrite, IOriginImage
     {
         internal readonly List<(BoundOrigin Held, BoundOrigin Atom)> Places = [];
-        private readonly Dictionary<BoundType, (BoundType Apart, int Start, int End)> parts = new(ReferenceEqualityComparer.Instance);
-        private readonly HashSet<BoundOrigin> shared = [];
-
-        internal readonly bool Shares(BoundOrigin origin) => this.shared.Contains(origin) || origin.Operands.Any(this.shared.Contains);
 
         public readonly BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
@@ -1961,21 +1957,9 @@ public sealed partial class Binding
 
         public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default)
         {
-            if (!part.CarriesOrigin)
-            {
-                return part;
-            }
-
-            var start = this.Places.Count;
-            if (start >= TyCtxt.FlowBound && this.parts.TryGetValue(part, out var known))
-            {
-                this.shared.UnionWith(this.Places[known.Start..known.End].Select(static x => x.Atom));
-                return known.Apart;
-            }
-
-            var apart = binding.RebuildEachPart(part, row, ref this);
-            this.parts[part] = (apart, start, this.Places.Count);
-            return apart;
+            var past = this.Places.Count > TyCtxt.FlowBound;
+            binding.retentionUnsupported |= past;
+            return past || !part.CarriesOrigin ? part : binding.RebuildEachPart(part, row, ref this);
         }
 
         public readonly BoundOrigin Of(BoundOrigin atom)
