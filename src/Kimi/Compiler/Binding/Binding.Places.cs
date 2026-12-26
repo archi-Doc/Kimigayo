@@ -231,7 +231,8 @@ public sealed partial class Binding
         var known = common ?? standing;
         if (this.PartsShape(start, end) is not { } shape)
         {
-            return common ?? standing ?? this.MixedRangesType(start, end, scope, site, ref conflict) ?? (late ? this.PlaceOwnType(start, end, site) : null); // SPEC 4.3.1: a typed part's Type is the place's
+            // SPEC 4.3.1: a typed part's Type is the place's; the Types that literals complete stand after the expected result (SPEC 4.6.2 rule 2, 10.8).
+            return common ?? standing ?? (late ? this.MixedRangesType(start, end, scope, site, ref conflict) ?? this.PlaceOwnType(start, end, site) : null);
         }
 
         if (!this.SkeletonsAgree(start, end, shape, known, out var fill))
