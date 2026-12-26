@@ -1426,7 +1426,3 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G1025** (Front; class 3): both forms, `run(q, ([n], q))` and its fill twin, are accepted on dev 9b80748e4 without a change of their own (run by the Coordinator, `artifacts/units/k-owner/et-rows/p/g1025b`).
   - **G3541** (Middle; class 1 by O-808 (a) and class 3; the plan of G172) by Q-1668 (W-688, DECISIONS R7-M724): evidence is one piece in two runs by its path, source member, part and written Type, and its values are compared by the head's identity; every order of `artifacts/units/f-repairs/plancheck/g172-review/p/{rep,pos,ord,lose}-*` answers as its label.
   - **G3552** (Middle; class 2; dev's own since c28fafeaad) with Q-1668 (W-688, DECISIONS R7-M724): discovery reads a `::` Type as any other.
-  - **G3186**, **G3127**, **G3402** (Back; class 1, native in safe code) by Q-1584 (W-688, DECISIONS R7-M694): a definition assumes of a reference what each conformance that may name it owes; a conformance publishes what its implementations take; a path that the heir cannot have is no way.
-  - **G2658** (Back; class 1, native in safe code) by Q-1593a (W-688, DECISIONS R7-M729, R7-M730): every way of a Type to a Contract reference answers, in no order.
-  - **G3445** (Back; class 1, native in safe code) by Q-1632 (W-688, DECISIONS R7-M695): an assignment supplies what its callable may store by its contract, as a call does.
-  - **G3106**, for every struct and enum (Back; class 3) with Q-1632 (W-688, DECISIONS R7-M696); its row keeps the views and the direct call.
