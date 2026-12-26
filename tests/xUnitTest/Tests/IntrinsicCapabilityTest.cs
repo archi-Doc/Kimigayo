@@ -122,6 +122,15 @@ public class IntrinsicCapabilityTest
     public void TransferableIsDeclaredByNoType(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program, records);
 
+    // SPEC 8.3.2, 8.7.1: `T is C` supplies each ancestor of C, an intrinsic parent included, so a value of T is copied as often as it is read;
+    // without the parents T is not proven Copy, and each of the two plain reads needs a transfer (3.5).
+    [Theory]
+    [InlineData("Pos", ", Copy, Owned", "")]
+    [InlineData("Pos-n", "", "TransferRequired_Kd: return (p, p)")]
+    public void AContractsIntrinsicParentsHoldForItsUsers(string form, string parents, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form, $"contract Pos: Utf8Format{parents}\n    effect Utf8Format.format confined\nfunc two<T>(p: T) -> (T, T)\n    T is Pos\n    return (p, p)\n()", records);
+
     // SPEC 3.1.3: Never is Copy and is not Sealed, ObjectPayload, PrimitiveInteger or Callable, so a call whose only candidate requires
     // `T is not Copy` or one of those has no applicable overload.
     [Theory]
@@ -646,7 +655,7 @@ public class IntrinsicCapabilityTest
     [InlineData("C6", "t-forref-V", GrowingCopy + Endless + "func f(arr: Array<G<W<i32>>>) -> ()\n    for v in arr\n        let n = 1\n    return\n", "")]
     // SPEC 3.5.2, 8.7.1, 23.1.2 (F's C8 ruling 9 C1): a Contract requiring Copy, conformed by a Copy opt-in the limit refused: the
     // conformance rests on the opt-in's record and keeps no Language record of its own.
-    [InlineData("C6", "t-dupc-R", GrowingCopy + Endless + "contract Dup\n    Self is Copy\nstruct V2\n    Self is Copy\n    Self is Dup\n    var g: G<W<i32>>\n", "Resource: Self is Copy")]
+    [InlineData("C6", "t-dupc-R", GrowingCopy + Endless + "contract Dup: Copy\nstruct V2\n    Self is Copy\n    Self is Dup\n    var g: G<W<i32>>\n", "Resource: Self is Copy")]
     // SPEC 8.3.3 Limits, IMPL 21.3.2 (R3.8.7): the projection B3<G<W<i32>>>.(Has3).Item reached first by a written Type or a stored Type's
     // kept part, one record at the written Type; with no growth an associated Type inferred from a witness naming it is accepted (the
     // limit's control).

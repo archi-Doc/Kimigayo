@@ -187,7 +187,7 @@ public class VirtualModuleTest(ITestOutputHelper output)
         => "public open struct Base\n    public init() => ()\n    " + access + " virtual func score(self: objref/Self, bias: i32 = 1) -> i32 => bias\n";
 
     private static string ConformingLibrary()
-        => "public contract Reader\n    Self is ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\n" +
+        => "public contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\n" +
             Library("public").Replace("    public init()", "    Self is Reader\n    public init()", StringComparison.Ordinal) +
             "public group Api\n    public func call<T>(value: objref/T) -> i32\n        T is Reader\n        return value.score(1)\n";
 
