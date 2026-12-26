@@ -55,6 +55,21 @@ public sealed class OriginEntries
     /// <summary>Gets the entries, the one without a slot name first; empty only after a syntax Error.</summary>
     public OriginEntry[] Items { get; }
 
+    /// <summary>Makes the list of an old form in parentheses, whose names have no kind of their own.</summary>
+    /// <param name="span">The parentheses.</param>
+    /// <param name="values">The Origins as written.</param>
+    /// <returns>The list.</returns>
+    internal static OriginEntries Names(SourceSpan span, IReadOnlyList<Koto> values)
+    {
+        var items = new OriginEntry[values.Count];
+        for (var i = 0; i < items.Length; i++)
+        {
+            items[i] = new(OriginEntryKind.Name, values[i].Span, values[i]);
+        }
+
+        return new(span, items);
+    }
+
     internal void AttachTo(Koto owner)
     {
         foreach (var entry in this.Items)

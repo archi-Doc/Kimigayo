@@ -96,7 +96,7 @@ public static partial class Parser
     {
         // Each argument is a delimiter region of its own (SPEC F.4.4).
         var region = reader.EnterRegion();
-        reader.Advance();
+        var open = reader.Read().Span.Start;
         var arguments = default(TemporaryKotoList);
         var end = reader.CurrentTokenRange.End;
         if (reader.CurrentTokenKind == TokenKind.CloseParenthesis)
@@ -122,7 +122,7 @@ public static partial class Parser
         reader.RestoreRegion(region);
         end = Math.Max(end, close.End);
 
-        return new(ref reader, SourceSpan.FromBounds(type.Span.Start, end), type, arguments.ToArray());
+        return new(ref reader, SourceSpan.FromBounds(type.Span.Start, end), type, OriginEntries.Names(SourceSpan.FromBounds(open, end), arguments.ToArray()));
     }
 
     internal static void ValidateAssociatedParameters(ref TokenReader reader, Koto head)
@@ -134,9 +134,9 @@ public static partial class Parser
 
         if (head is OriginApplicationKoto application)
         {
-            for (var i = 0; i < application.ArgumentNodes.Count; i++)
+            for (var i = 0; i < application.OriginEntries.Items.Length; i++)
             {
-                var parameter = application.ArgumentNodes[i];
+                var parameter = application.OriginEntries.Items[i].Value;
                 if (parameter is not IdentifierNameKoto { IdentifierName: not ("_" or "static") } && parameter.Expected(SyntaxForm.Name) is { } cause)
                 {
                     // The application keeps a recovery parameter, so Binding's own check of its Origins rests on the Error.
