@@ -882,18 +882,16 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("func run<S>(self: ref/Self, e: E, s: uniq/S)|    S is Sink<E>", "|S is Sink<ref/Array<i32> during a>", "var g = s@move|x.run<S>(e, g@uniq)", true)]
     [InlineData("func run<S>(self: ref/Self, e: E, s: uniq/S)|    S is Sums", "|S is Sums", "var g = s@move|x.run<S>(e, g@uniq)", false)]
-    [InlineData("func run<B>(self: ref/Self, e: E, b: uniq/B)|    B is Src|    B.(Src).Item is Self.Own", "", "var g = Bag.init(x.own())|x.run(e, g@uniq)", true)]
-    [InlineData("func run<B>(self: ref/Self, e: E, b: uniq/B)|    B is Src|    B.(Src).Item is Num|    Self.Own is Num", "|@Own is Num", "var g = Bag.init(x.own())|x.run(e, g@uniq)", false)]
-    [InlineData("func run<B>(self: ref/Self, e: E, h: uniq/B.(Src).Item)|    B is Src|    B.(Src).Item is Self.Own", "", "var g = x.own()|x.run<Bag<@Own>>(e, g@uniq)", true)]
+    [InlineData("func run<B>(self: ref/Self, e: E, b: uniq/B)|    B is Src|    W is Src|    B.(Src).Item is W.(Src).Item", "", "var g = Bag.init(x.own())|x.run(e, g@uniq)", true)]
+    [InlineData("func run<B>(self: ref/Self, e: E, b: uniq/B)|    B is Src|    W is Src|    B.(Src).Item is Num|    W.(Src).Item is Num", "|W.(Src).Item is Num", "var g = Bag.init(x.own())|x.run(e, g@uniq)", false)]
+    [InlineData("func run<B>(self: ref/Self, e: E, h: uniq/B.(Src).Item)|    B is Src|    W is Src|    B.(Src).Item is W.(Src).Item", "", "var g = x.own()|x.run<Bag<W.(Src).Item>>(e, g@uniq)", true)]
     public void AProjectionOfARequirementsOwnTypeParameterIsOneWithIt(string requirement, string clauses, string call, bool owed)
     {
-        const string Give = "Give<ref/Array<i32> during a, ref/i32 during b, W>";
-        const string Own = $"X.({Give}).Own";
         const string Declared = "contract Sink<E>\n    func extend<I>(self: uniq/Self, it: I)\n        I is Src\n        I.(Src).Item is E\n" +
             "contract Sums\n    func extend<I>(self: uniq/Self, it: I)\n        I is Src\n        I.(Src).Item is Num\n" +
             "struct Bag<V>\n    Self is Src\n    associate Item is V\n    public var v: V\n    public init(v: V) => self.v = v@move\n";
         Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(
-            $"associate Own|func own(self: ref/Self) -> Self.Own|{requirement}", Declared, $"X is {Give}{clauses.Replace("@Own", Own, StringComparison.Ordinal)}", call.Replace("@Own", Own, StringComparison.Ordinal), "let n = g@move")));
+            $"func own(self: ref/Self) -> W.(Src).Item|    W is Src|{requirement}", Declared, $"W is Src|X is Give<ref/Array<i32> during a, ref/i32 during b, W>{clauses}", call, "let n = g@move")));
     }
 
     // SPEC 15.6.4 (PLAN G3518; `f-repairs/g3517/p`: bn, bn3, c1h, bfh): what a requirement leaves at an Origin that each call of it chooses goes on, where a generic function hands the
