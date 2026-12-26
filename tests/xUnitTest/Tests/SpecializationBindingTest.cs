@@ -505,6 +505,22 @@ public class SpecializationBindingTest
     public void InheritedOriginRelationsAreAvailableInTheSpecializedBody()
         => ScalarEmissionTest.EmitFixture("SpecializationInheritedRelations", "func choose<T>(a: ref/T, b: ref/T) -> ref/T during b\n    origin a outlives b\n    return a\nspecialize func choose<i32>(a: ref/i32, b: ref/i32) -> ref/i32 during b => a\nlet a = 7\nlet b = 9\nrequire choose(a@ref, b@ref) == 7 else => $abort(\"inherited relation\")", string.Empty);
 
+    // SPEC 8.13.2, 15.3.4: a nested function's header names a local of a root specialization's body, whose contract is inherited before anything in the
+    // body is bound: the local written with the inherited name, with an omitted Origin or without a Type, through a Closure, and through a call of
+    // another specialization that does the same.
+    [Theory]
+    [InlineData("specialize func pick<i32>(a: ref/i32 during x, b: ref/i32 during x) -> ref/i32\n    let q: ref/i32 during x = b\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q")]
+    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q: ref/i32 during x = b\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q")]
+    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q: ref/i32 = b\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q")]
+    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q = b\n    func inner<T>(z: ref/i32 during q, k: T) -> i32\n        T is Copy\n        return 0\n    return q")]
+    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let f = func [] (p: ref/i32) -> ref/i32 => p\n    let q = f(b)\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q")]
+    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q = two<i32>(a, b)\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q\nspecialize func two<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q = pick<i32>(a, a)\n    func inner(z: ref/i32 during q) -> i32 => 0\n    return q")]
+    public void ANestedHeaderReadsACompleteSpecialization(string specialization)
+    {
+        var c = MinimalEmissionTest.Analyze("func pick<T>(a: ref/T during x, b: ref/T during x) -> ref/T during x => a\nfunc two<T>(a: ref/T during x, b: ref/T during y) -> ref/T during x => a\n" + specialization + "\n()");
+        Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
+    }
+
     [Theory]
     [InlineData("origin a outlives b")]
     [InlineData("origin a == b")]

@@ -345,26 +345,29 @@ public sealed partial class Binding
     // SPEC 15.3.4, 9.3 (DECISIONS BU-264; PLAN G2426): a body's function may name a body local in its Constraints and header, whose
     // declaration then binds in its body, after every step of the Container declarations (PLAN G2588), so a demanded body reads what its
     // statement reads. The root functions are complete before any nested one, as every other declaration is: a local that a nested one
-    // demands may read a parameter of a function around it or call a root function, in any order of declaration (PLAN G2437). Then the
-    // steps over these ranks, which read their headers and Constraints; ValidateLibraryImports' walk meets a root function's attribute.
+    // demands may read a parameter of a function around it or call a root function, in any order of declaration (PLAN G2437), and its
+    // header reads the names that a root specialization around it inherits (SPEC 8.13.2). So each rank takes every step before the next;
+    // ValidateLibraryImports' walk meets a root function's attribute.
     // A header's supply writes its own scope, and so does an effect selector's (PrepareCallableEffects), so the identity filings made
     // under an earlier serial are cut where these writers end, before SettlePremiseFailures reads them, as the capability phase's first
     // publication cuts the Container ranks' (E27-BOUND (P), G2588).
     private void BindDocumentLocalDeclarations(BindingMode mode)
     {
-        this.BindBodyFunctionConstraints(RootRank);
-        this.BindLaterHeaders(RootRank);
-        this.BindBodyFunctionConstraints(BodyRank);
-        this.BindLaterHeaders(BodyRank);
+        for (var rank = RootRank; rank <= BodyRank; rank++)
+        {
+            this.BindBodyFunctionConstraints(rank);
+            this.BindLaterHeaders(rank);
+            this.ValidateSignatures(rank, rank);
+            this.ValidateContractDeclarations(rank, rank);
+            this.PrepareCallableEffects(rank, rank);
+            this.ForgetUnkeptClosures(); // E27-BOUND (P): the writers above moved their scopes' views (G2588)
+            this.SettlePremiseFailures(mode, rank, rank);
+            this.PrepareSpecializations(rank, rank);
+            this.CompleteDuplicateGroups(rank, rank);
+        }
+
         this.laterHeaders.Clear();
         this.ValidateLibraryImports(); // Reads the C-layout fact and the prepared storage (SPEC 22.6).
-        this.ValidateSignatures(RootRank, BodyRank);
-        this.ValidateContractDeclarations(RootRank, BodyRank);
-        this.PrepareCallableEffects(RootRank, BodyRank);
-        this.ForgetUnkeptClosures(); // E27-BOUND (P): the writers above moved their scopes' views (G2588)
-        this.SettlePremiseFailures(mode, RootRank, BodyRank);
-        this.PrepareSpecializations(RootRank, BodyRank);
-        this.CompleteDuplicateGroups(RootRank, BodyRank);
     }
 
     // DeclarationRank's headers, in declaration order; a later rank's symbol goes to laterHeaders. The pass's function and Property nodes
