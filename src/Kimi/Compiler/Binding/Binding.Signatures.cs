@@ -189,7 +189,7 @@ public sealed partial class Binding
             return ConstraintProof.Proven;
         }
 
-        if (this.HeldSide(a, this.UndecidedProjection(a, scope, site)) || this.HeldSide(b, this.UndecidedProjection(b, scope, site)))
+        if (this.HeldSide(a, this.UndecidedProjection(a, scope, site), scope) || this.HeldSide(b, this.UndecidedProjection(b, scope, site), scope))
         {
             return ConstraintProof.Unknown;
         }

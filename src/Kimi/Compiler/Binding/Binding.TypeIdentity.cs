@@ -912,16 +912,16 @@ public sealed partial class Binding
     // SPEC 8.8.2, 8.3.2, 8.3.3 Limits, 23.1.2 (O-639 (e) A2, A4-2; the owner's O-690 (a) and O-691 (a); DECISIONS R7-M271, R7-M275):
     // the failed input a judgment over `a` and `b` reads where a part of either rests on a record ContractTypes left it
     // unresolved on: the first rested projection's record (RestOf: a reached limit's), else the first part's entry in `scope`
-    // (contractRests: a Language record); its cause, whose record the judgment rests on; none for none. Its readers:
-    // IdentityPremiseErrorRead and J1's judgment (ProveProposition, its proof's limit).
-    private PremiseFailure? ContractRestRead(BindingScope scope, BoundType? a, BoundType? b)
+    // (contractRests: a Language record; none without a scope); its cause, whose record the judgment rests on; none for none. Its readers:
+    // IdentityPremiseErrorRead, J1's judgment (ProveProposition, its proof's limit) and a comparison's side (HeldSide).
+    private PremiseFailure? ContractRestRead(BindingScope? scope, BoundType? a, BoundType? b)
     {
         if ((RestOf(a) ?? RestOf(b)) is { } rest)
         {
             return this.ConstraintScope(rest).FailedCause(rest);
         }
 
-        if (this.contractRests.Count == 0)
+        if (scope is null || this.contractRests.Count == 0)
         {
             return null;
         }
