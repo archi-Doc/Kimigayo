@@ -306,7 +306,8 @@ internal sealed class MirContracts(TyCtxt types)
         }
     }
 
-    // A row, computed once outside every cycle. One that is asked for while it is computed answers with what it has; the first row of a cycle
+    // A row, computed once where it reads no row that still grows. One that is asked for while it is computed answers with what it has, and one that
+    // a call leaves to itself reads its own (LeavesToItself); the first row of a cycle, or that one alone,
     // then grows every row of it in rounds, each from what it has, until a round changes none, before it answers its asker, and all of them are
     // final. A round begins at the row that was asked last, so what one learns goes down a chain of askers in it. Rows only grow, over finitely
     // many nodes, so the rounds end. A callee that is open at HandedBound instances hands a larger one
