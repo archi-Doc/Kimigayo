@@ -6304,7 +6304,7 @@ public sealed partial class Binding
                 this.RecordRowParent(row, bound with { Origin = source }, target, named);
             }
 
-            if (!completed && !Omitted(target))
+            if ((!completed || Nest.Contains('t')) && !Omitted(target))
             {
                 this.RecordRegionTarget(source, bound.Entry with { Origin = target }, body); // A fixed region is judged there, as a fixed Origin is.
             }

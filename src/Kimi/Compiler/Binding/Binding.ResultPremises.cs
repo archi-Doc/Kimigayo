@@ -641,6 +641,19 @@ public sealed partial class Binding
         }
     }
 
+    // TRIAL (nested-chain.md): which places supply what a Closure's environment gives its body. a: a call of it; c: its creation; t: the fit of an own result bounds its regions.
+    private static readonly string Nest = Environment.GetEnvironmentVariable("KIMI_NEST") ?? string.Empty;
+
+    // SPEC 15.6.4 ("the relations that 15.6.5 gives it on the regions around it are such premises, its equalities included"), 15.8.2: the environment of `closure` is its call's receiver,
+    // an input as any other, so what its body assumes of it, that each captured Type is well formed, is a part of its contract.
+    private void SupplyEnvironment(BoundType closure, Koto at)
+    {
+        if (this.types.ClosureEnvironment(closure) is { } environment)
+        {
+            this.SupplyInput(environment, default, environment, at, null, solved: null);
+        }
+    }
+
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): each Function Type in `type`, an input that `at` hands on,
     // is the contract of a value that the callee may call, whoever converted it, so it supplies what a call of it supplies. Each distinct part once.
     private void SupplyHanded(BoundType type, Koto at)

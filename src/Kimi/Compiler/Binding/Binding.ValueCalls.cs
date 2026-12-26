@@ -675,6 +675,11 @@ public sealed partial class Binding
                 }
             }
 
+            if (stores && closureType is not null && Nest.Contains('a'))
+            {
+                this.SupplyEnvironment(closureType, call);
+            }
+
             if (ownBinder is FunctionKoto definition)
             {
                 this.FormCallClauses(call, definition, new(definition), operations.AsSpan(0, count + 1), SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins, argumentOrigins), solved);

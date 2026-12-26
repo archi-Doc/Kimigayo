@@ -840,6 +840,11 @@ public sealed partial class Binding
         }
 
         this.RelateCarriedAnchors(plan, function);
+        if (!failed && Nest.Contains('c') && plan.EnvironmentType is { } created)
+        {
+            this.SupplyEnvironment(created, function);
+        }
+
         var refused = this.JudgeOmittedCaptures(function, plan);
         // SPEC 7.7.2, 23.1.2 (R7-M150): a literal whose creation failed has no Type, so its readers rest on it: a failed slot, an entry of its
         // written list (the Environment query's answer; it rests on that cause) or a capture its omitted list cannot Copy (its own record).
