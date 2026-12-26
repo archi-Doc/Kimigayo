@@ -68,7 +68,6 @@ public sealed partial class Binding
     private readonly HashSet<int> storageBorrowed = new(); // The storages the walk entered past a borrow or pair layer (R's exclusion, Storages).
     private readonly HashSet<BoundType> storageResultLeaves = new(ReferenceEqualityComparer.Instance); // ResultLeaves' answer, per computation.
     private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the position's Type (KeepsRead; null where any) and the walked signature there (Admits).
-    private readonly List<PremiseRow> retentionCopyRows = new(); // CopyPart's rows, reused.
     private readonly List<(int Storage, BoundType Signature, BoundType Bound)> storageBound = new(); // The written roots of the kept abstract Type's bindings, by storage, with the Type the call binds it to there (HiddenKinds).
     private readonly HashSet<BoundType> storageKept = new(ReferenceEqualityComparer.Instance); // The kept abstract Types the output's walk met (Written's Handed).
     private readonly List<BoundType> storageOwn = new(); // The Own roots' Types the output's walk entered (Past), erased: Written's OwnTypes.
@@ -130,9 +129,15 @@ public sealed partial class Binding
         var met = new HashSet<(BoundType, BoundType)>();
         for (var scope = own; scope is not null; scope = scope.Parent)
         {
-            for (var i = 0; scope.Constraints is { } constraints && i < constraints.DeclaredIdentityFacts.Count; i++)
+            // A deeper one is the supply's (StatedClasses): it relates what the declaration's Types make of it, and is none of its own premises.
+            for (var i = 0; scope.Constraints is { } constraints && i < constraints.IdentityFacts.Count; i++)
             {
-                var (subject, required) = (constraints.DeclaredIdentityFacts[i].Subject!, constraints.DeclaredIdentityFacts[i].RequiredType!);
+                if (!constraints.StatedHere(constraints.IdentityFacts[i]))
+                {
+                    continue;
+                }
+
+                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.IdentityFacts[i].RequiredType!);
                 forms.Identities.Add((subject, required));
                 State(subject, 0);
                 State(required, 0);
@@ -447,9 +452,10 @@ public sealed partial class Binding
     // (an instance's: retentionWriter), so a callable gives one answer where it is called and where it is handed.
     private bool CopyPart(BoundType part, BindingScope scope)
     {
-        var classes = this.FirstRows(part, scope, this.retentionCopyRows);
-        var copy = this.RowsRefine(this.retentionCopyRows, this.Library.Copy, scope, classes);
-        this.retentionCopyRows.Clear();
+        var start = this.premiseRows.Count;
+        var classes = this.FirstRows(part, scope, this.premiseRows);
+        var copy = this.RowsRefine(start, this.Library.Copy, scope, classes);
+        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
         return copy;
     }
 

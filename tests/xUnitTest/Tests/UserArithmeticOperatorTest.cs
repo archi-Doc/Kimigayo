@@ -399,8 +399,8 @@ public class UserArithmeticOperatorTest
     [InlineData("y1f", Y1 + "func f<M>(value: ref/M)\n    M is G0\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    M is Gq\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
     [InlineData("y1v", "contract Z0\n    associate A\n    associate B\ncontract Zq: Z0\n    Self.(Z0).A is LeftMultipliable<Self.(Z0).B>\ncontract G0\n    associate G is Z0\ncontract Gq: G0\n    Self.(G0).G is Zq\nstruct Box<M>\n    M is G0\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    public func g(self)\n        M is Gq\n        ()\n" + MainLine, "clean", null)]
     [InlineData("y1d", Y1 + "struct Box<M>\n    M is Z0\n    M.(Z0).B is Addable<M.(Z0).A>\n    public func g(self)\n        M is Zq\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
-    [InlineData("y3n", Y3 + "func f<M>(value: ref/M)\n    M is Ga\n    M is Gb\n    ()\n" + MainLine, "clean", null)]
-    [InlineData("y3s", Y3 + "struct Box<M>\n    M is Ga\n    public func g(self)\n        M is Gb\n        ()\n" + MainLine, "clean", null)]
+    [InlineData("y3n", Y3 + "func f<M>(value: ref/M)\n    M is Ga\n    M is Gb\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("y3s", Y3 + "struct Box<M>\n    M is Ga\n    public func g(self)\n        M is Gb\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
     [InlineData("y3d", Y3 + "func f<M>(value: ref/M)\n    M is Za\n    M is Zb\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
     [InlineData("y3v", "contract Z0\n    associate A\n    associate B\ncontract Za: Z0\n    Self.(Z0).B is Addable<Self.(Z0).A>\ncontract Zb: Z0\n    Self.(Z0).A is LeftMultipliable<Self.(Z0).B>\ncontract G0\n    associate G is Z0\ncontract Ga: G0\n    Self.(G0).G is Za\ncontract Gb: G0\n    Self.(G0).G is Zb\nfunc f<M>(value: ref/M)\n    M is Ga\n    M is Gb\n    ()\n" + MainLine, "clean", null)]
     public void ADirectionContradictionIsOnePairUpToIdentity(string name, string program, string records, string? at)
@@ -411,15 +411,15 @@ public class UserArithmeticOperatorTest
         Assert.All(result.Diagnostics.Where(static x => x.Code == nameof(DiagnosticCode.ArithmeticDirection_Kd)), x => Assert.Equal(program.IndexOf(at!, StringComparison.Ordinal), x.Span!.Value.Start));
     }
 
-    // SPEC 13.3.4 through a premise two Contracts below a written one: the pair is met; behind a supply past Binding.LinkRowLimit (8.3.3
-    // Limits) the direction it lacks is no answer, so the declaration has the limit's record, never an acceptance (R7-C2c3).
+    // SPEC 13.3.4 through a premise two Contracts below a written one: the pair is met, also beside a supply past Binding.SupplyLimit
+    // (8.3.3 Limits; two chains, each within it), whose record is a second one of the declaration, never an acceptance (R7-C2c3).
     [Theory]
     [InlineData(false, "ArithmeticDirection_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32")]
-    [InlineData(true, "AnalysisLimit_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32")]
+    [InlineData(true, "AnalysisLimit_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32 | ArithmeticDirection_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32")]
     public void ADirectionBelowAContractIsMetOrTheLimits(bool cut, string records)
     {
-        var program = TypeIdentityTest.Fan(0) + "contract Two<A, C>\n    A is Three<A, C>\ncontract Three<A, C>\n    A is Addable<C>\nfunc f<T, U>(x: ref/T, y: ref/U) -> i32\n    T is Two<T, U>\n    U is LeftAddable<T>\n" +
-            (cut ? "    T is F0<T, i32>\n" : string.Empty) + "    return 0\npublic func main() => ()\n";
+        var program = TypeIdentityTest.Fan(-2) + "contract Two<A, C>\n    A is Three<A, C>\ncontract Three<A, C>\n    A is Addable<C>\nfunc f<T, U>(x: ref/T, y: ref/U) -> i32\n    T is Two<T, U>\n    U is LeftAddable<T>\n" +
+            (cut ? "    T is F0<T, i32>\n    T is F0<T, u8>\n    T is F0<T, u16>\n" : string.Empty) + "    return 0\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines($"direction, cut {cut}", program, records);
     }
 
@@ -450,18 +450,11 @@ public class UserArithmeticOperatorTest
         }
     }
 
-    // x41n's scaling row: a scope with premises of its own asks the rows of each seed of its chain once (each parameter or projection
-    // occurring in the chain's premises, once per check) and a scope with none asks nothing, so the seeds grow linearly in the members
-    // with premises (members x (own + enclosing seeds)), in the enclosing premises and in a written projection's depth, and premise-less
-    // members add none. The work is Closure(view)'s pairs (ClosureIndexWork, G882's measure): a view whose class keys are final keeps its
-    // entry, formed once, so it is linear too; a view with a derived identity fact (K's `Self.(K).A is Self.(K).B`, `-derived`) forms its
-    // entry again for each request (ContractSolver's RowsRequest keeps only final keys), so a scope pays its chain seeds x its view's
-    // pairs: with n enclosing premises about (3n seeds) x (2n facts) per scope, quadratic in n (`enclosing-derived`, the bound asserted:
-    // at most 4x per doubling; RP8's unit-specific kernel for x41n). `depth`'s link walks (a request per prefix, each walking up to n
-    // links) have no counter here. Measured pairs at 8, 16, 32 (the ceilings pass a linear result too, so these are the evidence):
-    // members 52, 100, 196; members-derived 5,674, 11,146, 22,090 (linear, about 690 per member); enclosing 48, 88, 168;
-    // enclosing-derived 7,906, 25,138, 88,786 (x3.2, x3.5: about 87 n^2); depth 18, 34, 66. Valid (SPEC 13.3.4, 8.3.2, 8.2.3): no
-    // arithmetic premise.
+    // x41n's scaling row: a scope with premises of its own asks the rows of the subject of each arithmetic fact of its chain once, and a scope
+    // with none asks nothing, so the seeds grow linearly in the members with premises (members x (own + enclosing subjects)) and in the
+    // enclosing premises, not with the depth of a written projection, and premise-less members add none. The work is Closure(view)'s pairs
+    // (ClosureIndexWork, G882's measure): linear, for a view whose class keys are final keeps its entry; `-derived`'s K holds an identity
+    // that it supplies at each parameter. Valid (SPEC 13.3.4, 8.3.2, 8.2.3): no reverse premise.
     [Theory]
     [InlineData("members")]
     [InlineData("members-derived")]
@@ -473,10 +466,13 @@ public class UserArithmeticOperatorTest
         var (s8, w8) = Measure(Source(grown, 8, 0));
         var (s16, w16) = Measure(Source(grown, 16, 0));
         var (s32, w32) = Measure(Source(grown, 32, 0));
-        var growth = grown == "enclosing-derived" ? 4 : 2;
+        const int Growth = 2;
         Assert.True(s8 > 0 && s16 <= 2 * s8 && s32 <= 2 * s16, $"{grown} seeds: {s8} at 8, {s16} at 16, {s32} at 32");
-        Assert.True(w8 > 0 && w16 <= growth * w8 && w32 <= growth * w16, $"{grown} pairs indexed: {w8} at 8, {w16} at 16, {w32} at 32");
+        Assert.True(w8 > 0 && w16 * Entries(8) <= Growth * w8 * Entries(16) / 2 && w32 * Entries(16) <= Growth * w16 * Entries(32) / 2, $"{grown} pairs indexed: {w8} at 8, {w16} at 16, {w32} at 32");
         Assert.Equal(s8, Measure(Source(grown, 8, 8)).Seeds);
+
+        // The facts of the views, up to a factor: `depth`'s Contract C{i} holds its whole supply, n - i Contracts (SPEC 8.3.2; PLAN G3285).
+        int Entries(int n) => grown == "depth" ? n * (n + 1) : n;
 
         // `members`: n members with two premises each under four enclosing premises; `enclosing`: four members under n; both with
         // `premiseless` members stating nothing. `depth`: one written projection n links deep.
@@ -486,12 +482,12 @@ public class UserArithmeticOperatorTest
             {
                 var contracts = string.Concat(Enumerable.Range(0, n).Select(static i => $"contract C{i}\n    associate N is C{i + 1}\n")) + $"contract C{n}\n";
                 var projection = "L" + string.Concat(Enumerable.Range(0, n).Select(static i => $".(C{i}).N"));
-                return contracts + $"func f<L>(left: ref/L)\n    L is C0\n    {projection} is Copy\n    ()\n" + string.Concat(Enumerable.Range(0, premiseless).Select(static j => $"func h{j}<T>(value: ref/T) => ()\n"));
+                return contracts + $"func f<L>(left: ref/L)\n    L is C0\n    {projection} is Addable<i32>\n    ()\n" + string.Concat(Enumerable.Range(0, premiseless).Select(static j => $"func h{j}<T>(value: ref/T) => ()\n"));
             }
 
             var members = grown.StartsWith("members", StringComparison.Ordinal) ? n : 4;
             var enclosing = grown.StartsWith("members", StringComparison.Ordinal) ? 4 : n;
-            var contract = grown.EndsWith("-derived", StringComparison.Ordinal) ? "contract K\n    associate A\n    associate B\n    Self.(K).A is Self.(K).B\n" : "contract K\n";
+            var contract = grown.EndsWith("-derived", StringComparison.Ordinal) ? "contract K: Addable<i32>\n    associate A\n    associate B\n    Self.(K).A is Self.(K).B\n" : "contract K: Addable<i32>\n";
             var parameters = string.Join(", ", Enumerable.Range(0, enclosing).Select(static i => $"L{i}").Concat(Enumerable.Range(0, 2 * members).Select(static i => $"U{i}")));
             return contract + $"struct Box<{parameters}>\n" + string.Concat(Enumerable.Range(0, enclosing).Select(static i => $"    L{i} is K\n")) +
                 string.Concat(Enumerable.Range(0, members).Select(static j => $"    public func g{j}(self)\n        U{2 * j} is K\n        U{(2 * j) + 1} is K\n        ()\n")) +
@@ -617,7 +613,7 @@ public class UserArithmeticOperatorTest
     [Theory]
     [InlineData("ar-inh", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    return a + b\n", "clean")]
     [InlineData("ar-inh-dup", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is Addable<T>\n    return a + b\n", "clean")]
-    [InlineData("ar-str-n", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is string\n    return a + b\n", "1*InvalidConstraint_Kd")]
+    [InlineData("ar-str-n", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is string\n    return a + b\n", "1*InvalidConstraint_Kd 1*NonNumericOperand_Kd 1*UnsatisfiedConstraint_Kd")] // `T is string` stands (T is MyNum is the premise in error), so the operands and the header are string's own failures
     [InlineData("ar-proj", MyNum + HasNum + "func sum<T>(a: ref/T.(HasNum).N, b: ref/T.(HasNum).N) -> T.(HasNum).N.(Addable<T.(HasNum).N>).Output\n    T is HasNum\n    return a + b\n", "clean")]
     [InlineData("ar-proj2", MyNum + HasNum + "contract HasHas\n    associate H is HasNum\nfunc sum<T>(a: ref/T.(HasHas).H.(HasNum).N, b: ref/T.(HasHas).H.(HasNum).N) -> T.(HasHas).H.(HasNum).N.(Addable<T.(HasHas).H.(HasNum).N>).Output\n    T is HasHas\n    return a + b\n", "clean")]
     [InlineData("ar-mul-ref2", "contract MyMul: Multipliable<Self>\ncontract MyMul2: MyMul\ncontract HasM\n    associate M is MyMul2\nfunc mul<T>(a: ref/T.(HasM).M, b: ref/T.(HasM).M) -> T.(HasM).M.(Multipliable<T.(HasM).M>).Output\n    T is HasM\n    return a * b\n", "clean")]

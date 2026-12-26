@@ -67,7 +67,8 @@ public class ArchitectureRulesTest
         "Binding.ReadTypes.cs=1;" +
         "Binding.RequirementWitness.cs=1;" +
         "Binding.Retention.cs=3;" +
-        "Binding.Sequences.cs=2";
+        "Binding.Sequences.cs=2;" +
+        "Binding.TypeIdentity.cs=1";
 
     // The callers of a conformance's proof (SourcePatternStaysAtItsSites' row of that name, whose comment reads each), one file a line.
     private const string ConformanceProofSites =
@@ -277,9 +278,9 @@ public class ArchitectureRulesTest
         "Binding.AssociatedInference.Demand.cs:SuppliesInBoth=1 declared",
         "Binding.AssociatedInference.Demand.cs:SuppliesInBoth=1 key",
         "Binding.AssociatedInference.cs:JoinEvidence=4 sufficient",
-        "Binding.AssociatedOrigins.cs:AssociatedIdentityMatches=3 key",
-        "Binding.AssociatedOrigins.cs:CanonicalAssociatedOrigins=1 unchanged",
-        "Binding.AssociatedOrigins.cs:FactStates=1 key",
+        "Binding.AssociatedOrigins.cs:AppliesFamily=2 key", // PLAN G3285: a family's application found by its pattern: the bases, then the pattern at the Origins there (interned)
+        "Binding.AssociatedOrigins.cs:ConstraintAt=2 unchanged",
+        "Binding.AssociatedOrigins.cs:FactAt=2 key", // PLAN G3285: a fact found by the Type it states (interned)
         "Binding.AssociatedTypes.Specification.cs:Asks=1 key", // O-639 (e) A2: an own-selection read's record found by its member (ReusableRead, WalkHolds)
         "Binding.AssociatedTypes.Specification.cs:HeldPair=1 sufficient", // PLAN G2467: SignatureEquals as written, else the held pair's relation
         "Binding.AssociatedTypes.Specification.cs:InWalk=1 key", // O-639 (e) A2: a walk's read record found by its projection
@@ -354,15 +355,11 @@ public class ArchitectureRulesTest
         "Binding.ContractAgreement.cs:OneObject=1 sufficient",
         "Binding.ContractAgreement.cs:ReadsTypeHead=1 sufficient", // O-639 (e) A1b: one object is One without the Type head
         "Binding.ContractAgreement.cs:ReferencesRelate=1 sufficient", // O-639 (e) A1b: a pair that reads no Type head is One or Apart by its forms
+        "Binding.ContractAgreement.cs:ValidateAssociatedOverlapAgreement=1 key", // the pairs of one bucket, each with those before it
         "Binding.ContractMatching.cs:ProveSpecification=1 declared",
         "Binding.ContractRelations.cs:OweInput=1 sufficient",
-        "Binding.ContractSolver.Rows.cs:Add=1 key",
-        "Binding.ContractSolver.Rows.cs:DropClassKeys=1 key",
-        "Binding.ContractSolver.Rows.cs:EnumerateClosed=1 key",
+        "Binding.ContractSolver.Rows.cs:FirstRows=1 unchanged",
         "Binding.ContractSolver.Rows.cs:IndexClassKeys=1 key",
-        "Binding.ContractSolver.Rows.cs:ReadKept=1 key",
-        "Binding.ContractSolver.cs:Ask=2 key",
-        "Binding.ContractSolver.cs:EnumerateMates=2 key",
         "Binding.ContractSolver.cs:SameClass=1 key",
         "Binding.ContractSolver.cs:SpokenVerdict=1 key",
         "Binding.ContractTypes.cs:ContractTypeCore=2 unchanged",
@@ -473,9 +470,9 @@ public class ArchitectureRulesTest
         "Binding.OriginDeclarations.cs:OccurrenceOf=1 declared", // R7-P7b-2 commit 2 (B's ruling (s) 3; design-b3a §3e): a signature part against the declaration's own T (OccurrenceVariance's walk, OccurrenceOf since R7-M249).
         "Binding.OriginDiagnostics.cs:IsExcludedInputOrigin=1 record",
         "Binding.OriginInheritance.cs:RestatesType=1 formed",
+        "Binding.OriginPremises.cs:Cut=1 key", // PLAN G2414: the projections equal modulo Origins (Erase, interned), filed by that Type
         "Binding.OriginInheritance.cs:RestatesType=1 read", // PLAN G2467: SameExceptOrigins of the pair that RestatesContract has read; as written for the record alone
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
-        "Binding.OriginPremises.cs:AddProjectionPremises=1 key", // PLAN G2414: two projections' erasures (TyCtxt.Erase, interned) select the pair whose Origins EqualOrigins proves equal position by position; no verdict: a pair it skips gets no edge, which proves nothing. Projections identical only by an identity premise (8.2.3, equal projections of identical subjects) have different erasures and get no edge: a named limit (a valid program refused), no leak.
         "Binding.OriginPremises.cs:EqualOrigins=1 sufficient", // PLAN G2414: one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
         "Binding.OriginPremises.cs:PublishStatedTypes=1 unchanged", // PLAN G2863: a clause's Type as its projections denote it against the Type as written; kept only where it differs.
         "Binding.PairLayers.cs:ReceiverTarget=1 sufficient", // PLAN G2467: IsSubtype, else IdentityProven
@@ -814,7 +811,7 @@ public class ArchitectureRulesTest
     // proposition's Type as ContractType's answer (W4) in its class's form (W7).
     // PLAN G3285: TypeIdentity.Supply.cs's three: Supplied's answer for what is no Contract premise, an empty meet's identity; StatedClasses'
     // test of it (a supply not Complete decides nothing); and Row, its one row of a fact that such a supply said.
-    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=6;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2;Binding/Binding.TypeIdentity.Supply.cs=3")]
+    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=5;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2;Binding/Binding.TypeIdentity.Supply.cs=2")]
     // R7-C2c2 c2-4a (design §4's Owner row, review-impl-c24a N4): an identity class's Member reaches the judgments only through
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
@@ -891,7 +888,7 @@ public class ArchitectureRulesTest
     // - a component summary's Tarjan Index and Low (R7-C6 c, DECISIONS R7-M233): read only in ComponentSummaries (Summary and
     //   VisitSummary, SummarizeInlineStorage's form, not shared), the dump's # rule as the inline summary's (KimiLibraryShapeTest's Number).
     // A further reader fails here until its use is reviewed (equality only for a serial or a mark; the dump's # rule for a Tarjan number).
-    [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=4;Binding/Binding.ContractSolver.cs=12;Binding/Binding.TypeIdentity.cs=4;Binding/BindingModel.cs=3")] // O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls; Q-1562: its overlaps' settle is gone with their scopes
+    [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=4;Binding/Binding.ContractSolver.cs=12;Binding/Binding.TypeIdentity.cs=3;Binding/BindingModel.cs=3")] // O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls; Q-1562: its overlaps' settle is gone with their scopes
     [InlineData("Readers of a slot property work's Consumer mark", "src/Kimi/Compiler", @"\.Consumer\b|\bConsumer:", "Binding/Binding.SlotProperties.cs=2")]
     [InlineData("Holders of an inline summary's Tarjan numbers", "src/Kimi/Compiler/Binding", @"\b(?:InlineSummary|inlineSummaries|inlineSummaryPool|inlineComponents|Summary)\b", "Binding.ComponentSummaries.cs=7;Binding.InlineLayouts.cs=43")]
     // PLAN G949 S1-0b r3 (the dump's epoch rule): the memos of one capability epoch are the program's because each pass begins with
@@ -938,8 +935,8 @@ public class ArchitectureRulesTest
     // record writer refuses, over the reading its own answer read, a judge in the proof channel, and a requirement's own judge outside a
     // proof (ContractAgreement's KeyRefused: no node, no frame open, so the refusal settles at once at the declaration as that requirement's
     // record); no reader or search step does, except HandedSignatures' in-pass verdict over a Limited reading (Retention, G1406-65 11b) and
-    // the walk below every reader, where it is cut at LinkRowLimit: it refuses whatever its reader answers (RefuseCut). RefuseProof's callers
-    // are ReadIdentityLimit, RefuseCut, TypeHeightLimit and ContractTypeCore's closed read past PremiseClosureLimit alone. A further caller fails here until its row is reviewed.
+    // the former of a supply that is cut at SupplyLimit, which refuses whatever its readers answer (ExpandScopeContractPremises). RefuseProof's
+    // callers are ReadIdentityLimit, that former, TypeHeightLimit and ContractTypeCore's closed read past PremiseClosureLimit alone. A further caller fails here until its row is reviewed.
     // O-639 (e) A2 (the owner's O-652 (a)): ContractTypes 0 -> 1, ContractTypeCore's Member arm refuses through RefuseProof at the query's scope
     // where its closed table's own-selection read passed PremiseClosureLimit (no table to record the limit; ReadIdentityLimit's third exception).
     // O-639 (e) A1b (F's review, OE-193 item 4): ContractAgreement 1 -> 4 (VerifyCollisions, ValidateBoundConformanceAgreement's pair
@@ -951,9 +948,9 @@ public class ArchitectureRulesTest
     // R7-E5 c2-call (its implementation review's C1): Calls 3 -> 2, BindCallCore's miss arm is the FailMissing call, whose ReadIdentityLimit
     // the Diagnostics row already counts.
     // PLAN G2646: ContractSolver.Rows 1 -> 2, PremiseRefinesDeclaration, the question by declaration that PremiseRefines no longer answers.
-    // R7-C2c3: ContractSolver.Rows 2 -> 3, RefuseCut, for a walk cut at LinkRowLimit: one place for every reader, a hit's as well as a miss's.
+    // PLAN G3285: ContractSolver.Rows 3 -> 2, ContractSolver 0 -> 1: a cut supply is refused where it is formed, one place for every reader.
     // Q-1612 (PLAN G3389): Structs 0 -> 1, FailConstructorAbsence: a Type parameter has no constructor only where its reading is whole.
-    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=3;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.Structs.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
+    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=2;Binding.ContractSolver.cs=1;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.Structs.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
     // IMPL A.4, 21.3.2 (Binding.TypeHeight): a Type past the height limit is refused at two calls: a substitution's, which names its binder for
     // the run's last owner, and a refused conformance's reader, which asks only where a site runs. So every refusal has an owner, and a new step
     // of a pass needs none of its own. The limit is read by the substitution, a node's Type (HeightChecked) and a written Type (BindType); a
@@ -1243,43 +1240,29 @@ public class ArchitectureRulesTest
             new[] { "BoundType..cctor=4", "BoundType.CreatePrimitives=1", "BoundType.CreateWrappingScalars=1", "TyCtxt.Intern=1", "TyCtxt.Parameter=1" }, sites);
     }
 
-    // R7-C2a: Enumerate is a leaf of the judgment graph (Binding.ContractSolver.cs's contract). The members of its walk call exactly
-    // the names listed here, none of which proves, resolves a binding, normalizes or requests a capability (ProveConformance,
-    // ProveConstraint, ResolveAssociated, NormalizeProof*, ClassForm, RequestCapability), and the two callees that can
-    // normalize are told not to. A new callee is read for judgments before it joins the list. PremiseRefines, FirstRows, PremiseRows,
-    // ExactAssumption and the indexes are the request boundary (Binding.ContractSolver.Rows.cs), not the walk; a walk that reaches a
-    // request fails at run time (InternalInvariant). R7-C2c2 c2-3b: the walk's row atom (RowAtom, c2-5b) and row merge (AddRow) are members.
-    // G1407: row (2)'s intake of one source row's supply (AddSupplyRows) is a member; the conjunct split it calls (AddConjuncts, in
-    // Binding.Constraints.cs) only appends a constraint and its conjuncts. e2-7: a link's identity rows' recorder at its memo
-    // computation (RecordLinkIdentities) is a member; its rows' (pair, source) keys compare references. e2-7 (ii): its one adder, split
-    // out (RecordIdentity), which a kept whole walk's replay calls too, is a member, so its join test is read here. O-533 (a): its join test
-    // (RowJoins, JoinRoot) reads class keys and numbers them, comparing no Types. G1406-30: the walk's supply instances (SupplyOf,
-    // DropSupply) form ContractSupply's items (MoveNext) and split them (AddConjuncts) into a list kept by reference keys. R7-C2c2: the walk's class
-    // keys (SameClass, and ClassKey and CongruentKey in Binding.TypeIdentity.Keys.cs) are walk members too, so no judgment is reached from
-    // a key: they read the built table (KeyOf, Representative) and intern (Rebuild). R7-C2c3 (d) α: the recording's ask (Ask), its
-    // answer's recorder (RecordDeclaredIdentities) and the declaration's rows at a holder (DeclaredRows) are members; they read the
-    // availability of facts and Contracts (AvailableConstraintFact, AvailableContractPremise, WalkAvailable), supply instances and
-    // written subjects (AssociatedIdentityMatches), and keep the asked holders in a list searched by reference (IndexOf). R7-Y4 e: a
-    // clause's bound constraint is read through its row accessor (HirTables.Constraint), which reads the plan row and judges nothing.
-    // R7-Y4 k15: a node's bound symbol is read through its row accessor (HirTables.Symbol), which reads the row and judges nothing.
+    // R7-C2a, PLAN G3285: a subject's rows are a leaf of the judgment graph (Binding.ContractSolver.cs's contract). The members that read them
+    // (AddFactRows, its spellings and atoms, a listed fact's standing, the class keys in Binding.TypeIdentity.Keys.cs) and the one enumeration
+    // of a supply (ContractSupply) call exactly the names listed here, none of which proves, resolves a binding, normalizes or requests a
+    // capability (ProveConformance, ProveConstraint, ResolveAssociated, NormalizeProof*, ClassForm, RequestCapability), and the two callees
+    // that can normalize are told not to. A new callee is read for judgments before it joins the list. PremiseRefines, FirstRows, PremiseRows,
+    // ExactAssumption and the indexes are the request boundary (Binding.ContractSolver.Rows.cs), not the walk; a walk that reaches a request
+    // fails at run time (InternalInvariant). The keys read the built table (KeyOf, Representative) and intern (Rebuild); a clause's bound
+    // constraint and a node's symbol are read through their row accessors (HirTables.Constraint, HirTables.Symbol).
     [Fact]
     public void EnumeratesWalkCallsNoJudgment()
     {
         string[] walk =
         [
-            "Enumerate", "EnumerateLink", "EnumerateMates", "HeadDepth", "ClauseHeads", "AvailableContractPremise", "AvailableConstraintFact", "ContractSupply", "SameClass", "ClassKey", "CongruentKey",
-            "RowContract", "RowAtom", "AddRow", "AddSupplyRows", "RecordLinkIdentities", "RecordIdentity", "RowJoins", "JoinRoot", "HoldsOpenLink", "RowWeight", "SupplyOf", "DropSupply",
-            "Ask", "RecordDeclaredIdentities", "DeclaredRows",
+            "AddFactRows", "AddSpellings", "ProjectionOf", "RowAtom", "AddRow", "AvailableContractPremise", "AvailableConstraintFact", "StandingFact", "RefusedSupply", "DerivedFailure", "WalkAvailable",
+            "ContractSupply", "SameClass", "ClassKey", "CongruentKey",
         ];
         string[] allowed =
         [
-            "Add", "AddConjuncts", "AddRow", "AddSupplyRows", "Applied", "AppliedAssociatedContract", "AsSpan", "Ask", "AssociatedIdentityMatches", "AvailableConstraintFact",
-            "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "ClauseHeads", "CongruentKey", "Constraint", "Contains", "ContractConstraint", "DeclaredRows",
-            "DerivedFailure", "DropSupply", "Enumerate", "EnumerateLink", "EnumerateMates", "FactStates", "GetValueOrDefault", "HeadDepth", "Heads", "HoldsOpenLink",
-            "IndexOf", "InstantiatedContract", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "JoinRoot", "KeyOf", "Max", "Meet", "MoveNext",
-            "ProjectionMembers", "ReadSourceState", "Rebuild", "RecordDeclaredIdentities", "RecordIdentity", "RecordLinkIdentities", "ReferenceEquals", "RemoveAt", "RemoveRange", "RentTypes", "Representative", "Return",
-            "RolePart", "RowAtom", "RowContract", "RowJoins", "RowWeight", "SameClass", "SetKey", "SubjectKey", "SupplyOf", "Symbol", "TryGetValue", "UnresolvedTypeDeclarationContext",
-            "WalkAvailable",
+            "Add", "AddRow", "AddSpellings", "Applied", "AsSpan", "AvailableConstraintFact", "AvailableContractPremise", "ChecksOwnSite", "ClassKey",
+            "CongruentKey", "Constraint", "Contains", "ContractConstraint", "FactAt", "FailedClauseRead", "FirstRow", "FreshFamilies", "GetValueOrDefault",
+            "IndexOf", "InstantiatedContract", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "KeyOf", "Meet", "NextRow", "ProjectionMembers",
+            "ProjectionOf", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedSupply", "RemoveRange", "RentTypes", "Representative", "Return", "RolePart", "RowAtom",
+            "SameClass", "SetKey", "StandingFact", "Symbol", "UnresolvedTypeDeclarationContext", "WalkAvailable",
         ];
         var members = new[] { "Binding.ContractSolver.cs", "Binding.TypeIdentity.Keys.cs" }
             .Select(static x => File.ReadAllText(Path.Combine(Repository.Root, "src/Kimi/Compiler/Binding", x)))
@@ -1533,6 +1516,7 @@ public class ArchitectureRulesTest
     private static string? CalledName(ExpressionSyntax called) => called switch
     {
         MemberAccessExpressionSyntax member => member.Name.Identifier.Text,
+        MemberBindingExpressionSyntax member => member.Name.Identifier.Text,
         IdentifierNameSyntax name => name.Identifier.Text,
         _ => null,
     };

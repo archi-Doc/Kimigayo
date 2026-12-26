@@ -362,7 +362,6 @@ public sealed partial class Binding
         this.ValidateSignatures(RootRank, BodyRank);
         this.ValidateContractDeclarations(RootRank, BodyRank);
         this.PrepareCallableEffects(RootRank, BodyRank);
-        this.ForgetUnkeptClosures(); // E27-BOUND (P): the writers above moved their scopes' views (G2588)
         this.SettlePremiseFailures(mode, RootRank, BodyRank);
         this.PrepareSpecializations(RootRank, BodyRank);
         this.CompleteDuplicateGroups(RootRank, BodyRank);

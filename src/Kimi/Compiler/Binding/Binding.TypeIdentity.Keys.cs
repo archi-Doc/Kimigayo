@@ -106,7 +106,7 @@ public sealed partial class Binding
             return type;
         }
 
-        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
+        if (this.ClassesOf(scope, out completion) is not { } classes)
         {
             return type;
         }
@@ -159,10 +159,10 @@ public sealed partial class Binding
     //   identity proposition, reads the classes (IdentityProven, among
     //   others ResolveAssociated's candidate agreement), no form. Every comparison of identical Types whose inputs are formed is one of
     //   J1-J4; one input is not formed: an anonymous function's written header Types, which the unifier's decomposition, Infer's
-    //   TargetProjection and array-length-hole branches and 10.7's fixed parts compare as written (open issue D-779, PLAN G999:
-    //   rv.hd-dec). Any other reader compares Types as written.
+    //   TargetProjection and array-length-hole branches compare as written (open issue D-779, PLAN G999: rv.hd-dec). 10.7's fixed parts
+    //   meet by the class forms (StorageMeets). Any other reader compares Types as written.
     // - Readings: each judgment reads its pair formed in its one view (J1's request and facts, J3's two sides, J4's binding and
-    //   evidence); Enumerate's row (2) Contract references are not formed (SupplyOf reads with normalize off: the producer rule
+    //   evidence); a row's Contract reference is not formed (the supply writes it with normalize off: the producer rule
     //   below) and meet J1's formed request through J2 (RowsRefine: IdentityClasses.Same in the request's classes, R7-C2c3 P4),
     //   never by a second comparison; a first binding reads Types as given; a pattern's decomposition reads them as given, which is
     //   sound only where its evidence is formed (an unformed header is the open issue); a reader of a published Type forms what it
@@ -201,7 +201,7 @@ public sealed partial class Binding
     // in the view's classes.
     private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
-        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
+        if (this.ClassesOf(scope, out completion) is not { } classes)
         {
             return type;
         }
@@ -319,7 +319,7 @@ public sealed partial class Binding
     internal sealed partial class IdentityClasses
     {
         private readonly Dictionary<BoundType, BoundType> keys = new(ReferenceEqualityComparer.Instance); // ClassKey's answers (R7-C2c2)
-        private readonly Dictionary<int, (BoundType? Least, BoundType? Member)> scanned = new(); // per class root: Representative's and Member's answers
+        private readonly Dictionary<int, (BoundType? Least, BoundType? Member, bool Holds)> scanned = new(); // per class root: Representative's, Member's and Holds' answers
         private readonly Dictionary<BoundType, BoundType> forms = new(ReferenceEqualityComparer.Instance); // ClassForm's answers (R7-C2c2 c2-4b)
         private readonly HashSet<int> forming = new(); // the class roots one formation is inside (ClassForm's termination guard)
         private readonly Dictionary<int, (int Start, int Count)> projections = new(); // ProjectionMembers' range per class root (G881)
@@ -379,14 +379,14 @@ public sealed partial class Binding
         internal BoundType? Member(BoundType type) => this.Scanned(type).Member;
 
         // R7-C2c2 c2-4b: the class ClassForm reads: its root (-1 for a Type of no class) with Scanned's Representative and Member (both
-        // null for an erroneous or incomplete class, whose Types stay as written). A constructed subject's projection is its binding (SPEC
+        // null for an erroneous or incomplete class, or one with a member that has such a part, whose Types stay as written). A constructed subject's projection is its binding (SPEC
         // 8.2.3 Projections), so it is of its class once BindingGrounds joined it with one: a Member keeps the projections that its premise
         // or its binding's instance writes, which ContractType never read. Until then an identity premise about it may be an obligation
         // (8.2.3 Identity premises), which its class would answer by itself.
         internal int FormClass(BoundType type, out BoundType? least, out BoundType? member)
         {
             var root = this.OfConstructed(type) && !(this.node.TryGetValue(type, out var n) && this.selected.Contains(n)) ? -1 : this.ClassOf(type);
-            (least, member) = root < 0 ? default : this.Scanned(type);
+            (least, member, _) = root < 0 ? default : this.Scanned(type);
             return root;
         }
 
@@ -410,6 +410,19 @@ public sealed partial class Binding
 
         internal void LeaveForm(int root) => this.forming.Remove(root);
 
+        private bool HoldsPart(BoundType type)
+        {
+            for (var i = 0; i < Arity(type); i++)
+            {
+                if (this.Holds(Component(type, i)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // The one class-validity rule and member scan behind both answers: a Type's class (ClassOf: any node, constructed ones included,
         // or a Type congruent with one) in state One whose meets are complete, scanned once per table (its members are fixed after
         // Close), whatever the number asked. The Member is a constructor as the cycle marking counts it (Constructs), so every step from
@@ -418,7 +431,9 @@ public sealed partial class Binding
         // associated projection), not SPEC 8.2.3's abstract Type, which the meets test by IsAbstractType. An owner-only application is
         // its target, a member too, so it is neither (DECISIONS R7-M461). No accepted class holds a pair application beside another
         // constructed member: if its premise is ever accepted, the pair application, whose Semantics are open, must not be the Member.
-        private (BoundType? Least, BoundType? Member) Scanned(BoundType type)
+        // Holds: a member has a part in an erroneous class (SPEC 8.2.3: the members differ there, so none stands for another); a class asked
+        // again while it is scanned has none yet.
+        private (BoundType? Least, BoundType? Member, bool Holds) Scanned(BoundType type)
         {
             var root = this.ClassOf(type);
             if (root < 0 || this.state[root] != One || this.incompleteClass[root])
@@ -431,7 +446,14 @@ public sealed partial class Binding
                 BoundType? best = null;
                 BoundType? complete = null;
                 BoundType? open = null;
-                for (var m = this.head[root]; m >= 0; m = this.next[m])
+                var holds = false;
+                this.scanned[root] = default;
+                for (var m = this.Worst == One ? -1 : this.head[root]; m >= 0 && !holds; m = this.next[m])
+                {
+                    holds = this.HoldsPart(this.types[m]);
+                }
+
+                for (var m = holds ? -1 : this.head[root]; m >= 0; m = this.next[m])
                 {
                     var member = this.types[m];
                     binding.IdentityKeyWork++;
@@ -460,7 +482,7 @@ public sealed partial class Binding
                     }
                 }
 
-                this.scanned[root] = answer = (best, complete ?? open);
+                this.scanned[root] = answer = (best, complete ?? open, holds);
             }
 
             return answer;

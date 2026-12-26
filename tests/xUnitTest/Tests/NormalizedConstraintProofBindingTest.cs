@@ -98,9 +98,11 @@ public class NormalizedConstraintProofBindingTest
     // closure the final publication forgets (after it: 33 without the cut, 19 with it; artifacts/units/g2588/land/phases-*.txt).
     // PLAN G2978 (SPEC 8.3.3): Trees' Contracts are finite chains, so the numbers above are history: 44, measured alike with this text on
     // the compiler before G2978 and after it.
+    // PLAN G3285 (SPEC 8.3.2): an entry holds the whole supply of its view, nine Trees below `T is CopyTree`, not the links that a request
+    // asked for, and no entry of grounds is formed beside it: 44 -> 198.
     [Fact]
     public void AViewsIndexIsFormedAtEachSerialUntilComplete()
-        => Assert.Equal(44, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
+        => Assert.Equal(198, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
 
     // R7-C2e2 e2-3a's coverage rows (`coverage-e23.md`): a published read's Completion (W8), W6 the meet of every source read, the
     // walk's Completion admitting its rows, every kept table for one publication. Each program's records, exact (equal under dev's
@@ -118,7 +120,7 @@ public class NormalizedConstraintProofBindingTest
     // record selected by the valid facts, DECISIONS Q13.
     [Theory]
     [InlineData("dv1", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    return v\n", "clean")]
-    [InlineData("dv1n", "public contract Origin\npublic struct Source\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    return v\n", "1*TypeMismatch_Kd 2*UnprovenConstraint_Kd 1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290): dev's record back: f's premise `T is K` names K, whose closed `Source is Origin` is Refuted (SPEC 8.3.1, 8.2.3)
+    [InlineData("dv1n", "public contract Origin\npublic struct Source\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    return v\n", "1*TypeMismatch_Kd 1*UnsatisfiedConstraint_Kd")] // The projections `Self.(K).X` and `T.(K).X` read K, whose closed `Source is Origin` is Refuted, and rest on that record (SPEC 23.1.2; Q13: 2 dependent records fewer, PLAN G3285)
     [InlineData("dv2", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc g<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\nfunc h<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\n", "clean")]
     [InlineData("dv2n", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Source is Origin\nfunc g<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\nfunc h<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\n", "4*TransferRequired_Kd")]
     [InlineData("m1v", "public contract Origin\npublic struct Source\n    Self is Origin\npublic contract A: Copy\n    Source is Origin\npublic contract B: Copy\n" + Takes + "    func caller<T>(value: T)\n        T is A\n        T is B\n        take<T>()\n", "clean")]
@@ -168,7 +170,7 @@ public class NormalizedConstraintProofBindingTest
     // alike with this text on the compiler before G2978 and after it.
     [Fact]
     public void ARequestInsideANormalizationIndexesItsViewAgain()
-        => Assert.Equal(35, ClosureWork(Boxed("    U is C\n")) - ClosureWork(ContractChain.Expand(CopyTrees))); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24; G2588 -66; p3 -2 (to 72); G2978: the Contracts beside
+        => Assert.Equal(106, ClosureWork(Boxed("    U is C\n")) - ClosureWork(ContractChain.Expand(CopyTrees))); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24; G2588 -66; p3 -2 (to 72); G2978: the Contracts beside; G3285: the whole supply of `T is CopyTree` (35 -> 106)
 
     // DECISIONS R7-C2e2-2: a closure validator's read forms its view's entry when it has a fact to pair, and the entry goes back when
     // the read ends. The agreement reads f's view (three identities of one projection through K<U>, K<V> and K<i32>, SPEC 8.9.2);
@@ -196,7 +198,7 @@ public class NormalizedConstraintProofBindingTest
     // At most a fixed number of views for each pair of paths.
     [Fact]
     public void AValidatorsReadIndexesItsViewOncePerRead()
-        => Assert.Equal(82, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60; G2588 -120; G2607 +2; F5 +7
+        => Assert.Equal(46, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60; G2588 -120; G2607 +2; F5 +7; G3285 -36, the grounds' entries
 
     // R7-C2c2 c2-3b at R7-C2e2-2's merge (merge review N1): a Callable fact is a row kind's fact, so a request's entry files it under its
     // subject and its class key, and a validator's read (no classes) under its subject alone. In f's view (`U is T`, whose class key is T)
@@ -219,8 +221,8 @@ public class NormalizedConstraintProofBindingTest
     // 6 + 2 + 4 -> 0 + 4 + 4: 11, 6, 12 -> 6, 3, 8 (re-traced with the document-local cut: unchanged).
     [Theory]
     [InlineData("U", true, 6)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
-    [InlineData("T", true, 3)]
-    [InlineData("U", false, 8)]
+    [InlineData("T", true, 2)] // PLAN G3285: no entry of grounds: 3 -> 2, 8 -> 6
+    [InlineData("U", false, 6)]
     public void ACallableFactIsFiledUnderItsClassKeyOnlyInARequestsEntry(string subject, bool read, int pairs)
     {
         var head = "contract K\n    associate E\nfunc f<T, U>(a: U, b: T.(K).E) -> (U, U)\n    U is T\n    T is Copy\n    T is K\n" + (read ? "    T.(K).E is i32\n" : string.Empty);
@@ -255,8 +257,8 @@ public class NormalizedConstraintProofBindingTest
     // G3390: `T is string`, an identity that no premise states, asks the identity judge whether the two are known to differ (the Contract
     // `T is C` may supply T an identity), so L2's overlap scope forms its view's T(G) entry, four pairs, once: 67 -> 71, 57 -> 61 (traced).
     [Theory]
-    [InlineData("T", "U", 71)]
-    [InlineData("U", "T", 61)]
+    [InlineData("T", "U", 44)] // PLAN G3285: no entry of grounds, 71 -> 39, 61 -> 34; a reading with a closed subject (`Q is C`) is filed, five pairs
+    [InlineData("U", "T", 39)]
     public void AValidatorsReadEntryGoesBackWhenTheReadEnds(string joined, string premised, int pairs)
     {
         var source = "struct Q\n    Self is C\n    public var v: i32\n    public init(v: i32) => self.v = v\n" +
@@ -429,13 +431,14 @@ public class NormalizedConstraintProofBindingTest
     // asks `i32 is Marker`, which a primitive's fixed conformances refute (SPEC 8.7.1): f's premises contradict, and each use of them is
     // InvalidConstraint_Kd. f's view's environment is written after its facts are first read in the pass, so a kept reading is valid only
     // under the serial naming the environment's state. Both orders. R7-C3 (C2 rulings 243, 250 (2), F's (c); Q13): a use that reads the
-    // failed premise rests on f's record: 9 -> 3 (f@11, the two g calls).
+    // failed premise rests on f's record: 9 -> 3 (f@11, the two g calls) -> 1 (PLAN G3285: what makes the premise false is a fact of f's
+    // list, two Contracts down as one, so the premise has failed before the calls read it).
     [Theory]
     [InlineData("x.q()\n    g<i32>()\n")]
     [InlineData("g<i32>()\n    x.q()\n")]
     public void AReadingIsKeptOnlyForTheEnvironmentItWasFormedIn(string uses)
         => Assert.Equal(
-            "3*InvalidConstraint_Kd",
+            "1*InvalidConstraint_Kd",
             DiagnosticCorpus.RecordProfile("contract Marker\ncontract Q\n    associate Y\n    Self.(Q).Y is i32\n    func q(self: ref/Self) -> ()\n" +
                 "contract K\n    associate X is Q\nfunc g<Z>()\n    Z is Marker\n    ()\nfunc f<T>(x: ref/T.(K).X)\n    T is K\n    T.(K).X.(Q).Y is Marker\n" +
                 "    g<T.(K).X.(Q).Y>()\n    " + uses));

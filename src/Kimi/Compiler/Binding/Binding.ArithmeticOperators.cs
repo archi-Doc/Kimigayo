@@ -251,7 +251,7 @@ public sealed partial class Binding
         plan.Sources.Clear();
 
         // SPEC 8.3.2, 13.3.4: the applicable conformances the premises supply for the provider are the available non-Alias Contract rows of
-        // Enumerate's rows (PremiseRows, the candidate readers' read; RequirementMember's). A refined Contract's ancestor is a row of its own,
+        // the supply (PremiseRows, the candidate readers' read; RequirementMember's). A refined Contract's ancestor is a row of its own,
         // at Self = the row's prefix (ContractSupply).
         var start = this.premiseRows.Count;
         this.PremiseRows(self, scope, this.premiseRows);

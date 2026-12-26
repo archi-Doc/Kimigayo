@@ -85,7 +85,7 @@ public sealed partial class Binding
             Add(Named(own));
         }
 
-        // SPEC 8.3.2, 8.4.3, 8.9.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
+        // SPEC 8.3.2, 8.4.3, 8.9.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of the supply (the use is
         // judged), each giving the members its own Contract declares: ContractSupply supplies every ancestor as a row at the subject, Self
         // the conforming Type, so an inherited member is read on its ancestor's row, never through a descendant's table, which keys it in
         // the declaring Contract's terms (`Addable<Self>` of `contract PA: Addable<Self>`; R7-M30). The reader (Identified) identifies the rest.
@@ -123,9 +123,10 @@ public sealed partial class Binding
         for (var i = 0; i < group.Contracts.Count + group.PropertyContracts.Count; i++)
         {
             var supplied = i < group.Contracts.Count ? group.Contracts[i] : group.PropertyContracts[i - group.Contracts.Count];
-            if (this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: supplied)), scope, use) == ConstraintProof.Proven)
+            var premise = this.InternConstraint(new(ConstraintKind.Contract, type, contract: supplied));
+            if (this.ProveConstraint(premise, scope, use) == ConstraintProof.Proven)
             {
-                this.AddContractPremises(supplied.Contract!, type, scope);
+                this.AddContractPremises(supplied.Contract!, type, scope, premise);
             }
         }
 

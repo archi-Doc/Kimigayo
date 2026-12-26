@@ -119,7 +119,7 @@ public sealed partial class Binding
         var (failingActual, failingExpected) = (failure.Actual ?? actual.Type, failure.Expected ?? expected.Type);
         var scope = this.ConstraintScope(node);
         var read = HasTypeIdentity(scope)
-            ? this.IdentityRead(scope, failingExpected is null ? null : failingActual, failingExpected ?? failingActual!, this.ClassesOf(scope, [failingActual, failingExpected], out _))
+            ? this.IdentityRead(scope, failingExpected is null ? null : failingActual, failingExpected ?? failingActual!, this.ClassesOf(scope, out _))
             : null;
         var frame = this.OpenQuerySite(node);
         var limited = this.ReadIdentityLimit(node, scope, read);

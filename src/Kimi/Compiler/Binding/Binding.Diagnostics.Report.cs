@@ -64,7 +64,7 @@ public sealed partial class Binding
     private static (long Limit, string? Bound) AnalysisLimitOf(AnalysisBound bound)
         => bound switch
         {
-            AnalysisBound.PremiseClosure => (PremiseClosureLimit, $"rounds of the premises' closure, or {LinkRowLimit} premises supplied at one Type"),
+            AnalysisBound.PremiseClosure => (PremiseClosureLimit, $"rounds of the premises' closure, or {SupplyLimit} premises supplied in one scope"),
             AnalysisBound.InferenceStates => (InferenceStateLimit, "held states of one component of associated-Type inference"),
             _ => throw new InvalidOperationException("An analysis bound without a row of AnalysisLimitOf (InternalInvariant)."),
         };

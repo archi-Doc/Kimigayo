@@ -23,9 +23,7 @@ namespace Kimi.Compiler;
 //   context (KeepsPremiseErrorContext).
 // - Invariants: asked once per BindConstraints, after every Contract clause is bound and before a declaration's premises are supplied
 //   (ExpandContractPremises). Every cycle of edges holds a refused Constraint, so a supply read through FailedClauseRead (Supplied, a
-//   derived fact, a clause list) is finite, whether its Contract's context is kept or not. A link's walk (SupplyOf) reads no clause's
-//   state: where the context is kept it still finds what the refused Constraint says at a link that is asked, bounded by the asked
-//   Type's depth and LinkRowLimit, until the declaration's supply replaces its own (PLAN G3285).
+//   derived fact, a clause list) is finite, whether its Contract's context is kept or not.
 //   The declarations alone decide: no limit, no proof and no normalized Type. Linear in the ancestors and the Constraints; the walk is
 //   iterative, with no depth. A refused parent is no ancestor, so a cycle of edges holds a Constraint. Call scratch in pooled fields,
 //   emptied on every exit (warm 0 B).

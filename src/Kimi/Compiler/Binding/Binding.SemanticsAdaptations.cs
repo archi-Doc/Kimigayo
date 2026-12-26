@@ -950,9 +950,9 @@ public sealed partial class Binding
     private (BoundType Left, BoundType Right) InOneForm(BoundType left, BoundType right, BindingScope scope)
         => this.SameLayers(left, right) ? (left, right) : (this.ReadLayers(left, scope), this.ReadLayers(right, scope));
 
-    // TyCtxt.StorageMatches for two Types that a body of `scope` writes, as they meet there.
+    // TyCtxt.StorageMatches for two Types that a body of `scope` writes, as they meet there: each in its class's form (CallableContractType).
     private bool StorageMeets(BoundType? left, BoundType? right, BindingScope scope)
-        => left is not null && right is not null && this.InOneForm(left, right, scope) is var (a, b) ? TyCtxt.StorageMatches(a, b) : TyCtxt.StorageMatches(left, right);
+        => left is not null && right is not null ? TyCtxt.StorageMatches(this.CallableContractType(left, scope), this.CallableContractType(right, scope)) : TyCtxt.StorageMatches(left, right);
 
     // A part's Type as it adapts (`adapted`, AdaptInput's), with the pair layers of its own Type `actual`, taken or lent as it is, or borrowed
     // again: a follow of an explicit borrow, and of a value of the slot an argument binds, sees them (13.5.5). Another adaptation gives a Type of

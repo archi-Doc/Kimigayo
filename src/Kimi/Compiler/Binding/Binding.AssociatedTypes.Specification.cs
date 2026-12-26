@@ -1333,7 +1333,7 @@ public sealed partial class Binding
             }
         }
 
-        if ((HasTypeIdentity(scope) ? this.ClassesOf(scope, [receiver], out _) : this.ClassesOf(scope, [], out _)) is not { } classes)
+        if (this.ClassesOf(scope, out _) is not { } classes)
         {
             return new(null, null, true, null, default, Completion.Provisional); // a re-entered build answers nothing (ClassesOf's contract)
         }

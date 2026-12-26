@@ -41,8 +41,8 @@ public sealed partial class Binding
     // rival's record, a Failed specification's Rest), kept with the image for the pass, so a judgment over the image reads that rest with
     // no second selection, as a failed input (ContractRestRead: IdentityPremiseErrorRead, and J1's judgment, ProveProposition, as its
     // proof's limit). A rest on a reached limit's record is never an entry: its image is the rested projection (TyCtxt.Rested), since the
-    // rest point decides once by the record's category. Written by ContractTypeCore alone, the first rest of an image kept; cleared by
-    // ResetPass (rejected programs only: an entry is a record's).
+    // rest point decides once by the record's category. Written by ContractTypeCore, and by ApplyIdentityPremise for the subject of an identity
+    // whose supply failed; the first rest of an image kept; cleared by ResetPass (rejected programs only: an entry is a record's).
     private readonly Dictionary<(BoundType Image, BindingScope Scope), PremiseFailure> contractRests = new();
 
     // SPEC 8.6.3 (R7-C2e2 e2-5b, design R3.1.1): the query of contractParts the innermost requirement's evidence began (BeginEvidence),
@@ -241,8 +241,8 @@ public sealed partial class Binding
     }
 
     // InstantiatedType for a Contract reference (a clause's Contract, an ancestor), itself where unchanged; a Contract without a Type is its
-    // own image and meets nothing.
-    private BindingSymbol InstantiatedContract(BindingSymbol contract, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
+    // own image.
+    private BindingSymbol InstantiatedContract(BindingSymbol contract, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference)
     {
         if (contract.Type is not { } type)
         {
@@ -250,6 +250,7 @@ public sealed partial class Binding
         }
 
         // An interned reference is read in every scope: it holds no rested projection (O-690 (a)).
+        var completion = Completion.Provisional; // no caller reads it
         var image = this.types.Unrested(this.InstantiatedType(type, scope, self, normalize, reference, ref completion));
         return ReferenceEquals(image, type) ? contract : this.BoundContractReference(image);
     }

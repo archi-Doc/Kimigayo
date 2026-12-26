@@ -93,7 +93,7 @@ public sealed partial class Binding
             return declared;
         }
 
-        if (this.ClassesOf(scope, [declared], out _) is { Limited: true })
+        if (this.ClassesOf(scope, out _) is { Limited: true })
         {
             return null;
         }

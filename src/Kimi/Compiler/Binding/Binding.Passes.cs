@@ -327,7 +327,7 @@ public sealed partial class Binding
     [MemberNotNull(nameof(nodes), nameof(issues), nameof(derivedIssues), nameof(obligations), nameof(obligationSet), nameof(libraryImports))]
     [MemberNotNull(nameof(virtualDeclarations), nameof(callableEffectUses), nameof(callableEffectClauses), nameof(localRegions))]
     [MemberNotNull(nameof(contractShapes), nameof(boundedRequirements), nameof(importDeclarations), nameof(foreignFailures))]
-    [MemberNotNull(nameof(enumerateIndex), nameof(enumerateGrounds), nameof(enumerateGroundsPool), nameof(enumerateIndexPool))]
+    [MemberNotNull(nameof(enumerateIndex), nameof(enumerateIndexPool))]
     [MemberNotNull(nameof(aliasesByDocument), nameof(boundContracts), nameof(callFixedRegions))]
     private void EnterPass(BindingPass pass)
     {
@@ -352,8 +352,6 @@ public sealed partial class Binding
         this.foreignFailures = part.ForeignFailures;
         this.enumerateIndex = part.EnumerateIndex;
         this.enumerateIndexPool = part.EnumerateIndexPool;
-        this.enumerateGrounds = part.GroundsIndex;
-        this.enumerateGroundsPool = part.GroundsPool;
         this.aliasesByDocument = part.AliasesByDocument;
         this.boundContracts = part.BoundContracts;
     }
@@ -445,12 +443,6 @@ public sealed partial class Binding
         internal Dictionary<EvidenceView, ViewIndex> EnumerateIndex { get; } = new();
 
         internal Stack<ViewIndex> EnumerateIndexPool { get; } = new();
-
-        // e2-7 (i): each view's T(G) entry (Binding.ContractSolver.Rows.cs: GroundsEntry), a per-pass memo of EnumerateIndex's lifetime,
-        // its entries lent by position from GroundsPool (the pass's k-th key takes the k-th), never from the free entries.
-        internal Dictionary<EvidenceView, ViewIndex> GroundsIndex { get; } = new();
-
-        internal List<ViewIndex> GroundsPool { get; } = new();
 
         // The unnamed aliases of each source document of the pass (Binding.Aliases.cs: PrepareAliases, read by the name lookups): each
         // pass's own, emptied by its reset and pruned of its emptied documents by its own PrepareAliases, so the library pass, which

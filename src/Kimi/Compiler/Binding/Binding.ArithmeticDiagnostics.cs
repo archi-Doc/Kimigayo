@@ -68,9 +68,9 @@ public sealed partial class Binding
         use.ReportIn(store, problem.Requirement, problem.Code, type, HirTables.Symbol(contract)!.Name, note: note, evidence: [cause], related: [("contract", contract, "arithmetic Contract declaration")], condition: problem.Condition);
     }
 
-    // SPEC 13.3.4 under 8.2.3 and 8.3.2 (PLAN G882, x41n): the premises of a pair are rows. A scope with premises of its own takes as
-    // seeds every parameter or projection occurring in an available premise of its view's chain (AbstractParts: one walk, each part once,
-    // before any request), one per class key; each seed's available arithmetic rows (FirstRows: at every depth, through its identity
+    // SPEC 13.3.4 under 8.2.3 and 8.3.2 (PLAN G882, x41n): the premises of a pair are rows, and one of the two at least is a fact (the other can
+    // be a Contract's own Self row). A scope with premises of its own takes as seeds the abstract subject of every available arithmetic
+    // fact of its view's chain (before any request), one per class key; each seed's available arithmetic rows (FirstRows: at every depth, through its identity
     // class) are a pair's first premise (ValidateArithmeticRows). A scope with none examines nothing: its view is its parent's. The
     // contradiction is reported once, at the scope where its premises first meet (SPEC 8.2.3): a pair its parent's view holds is the
     // parent's (MetInParent), as a premise error's class its parent's table holds is (IdentityClasses.OwnError). R7-E5 c2-ard (SPEC 13.3.4,
@@ -91,7 +91,7 @@ public sealed partial class Binding
         // The check's site is its owner (a site frame, Binding.TypeHeight's inputs: an environment's owner), so a Type its requests form
         // past the height limit is refused there; what it reads explains no outcome of the owner (BeginSite).
         var frame = this.BeginSite(scope.Owner);
-        var classes = this.RequestClasses(scope, null); // before the query: a build of the view's classes may begin queries of its own
+        var classes = this.RequestClasses(scope); // before the query: a build of the view's classes may begin queries of its own
         var start = this.directionSeeds.Count;
         var query = this.visitedParts.Begin(this.storageVersion);
         var unique = start;
@@ -106,22 +106,22 @@ public sealed partial class Binding
 
                 foreach (var fact in environment.Facts)
                 {
-                    if (this.AvailableConstraintFact(environment, fact, out _))
+                    if (fact is { Kind: ConstraintKind.Contract, Subject: { IsAbstractType: true } subject, Contract: { } contract } &&
+                        ArithmeticContractSyntax.Identity(contract) is { } id && id != KimiDeclarationId.Negatable && this.AvailableConstraintFact(environment, fact, out _))
                     {
-                        this.AbstractParts(fact, query, this.directionSeeds);
+                        this.directionSeeds.Add(subject);
                     }
                 }
             }
 
             // One request per class key, the requests' own (RequestKey): mates of one identity class have that class's rows (PLAN G881's
-            // row (5)), so the seeds are kept once per key (a second state bit of the same query).
+            // row (5)), so the seeds are kept once per key.
             for (var i = start; i < this.directionSeeds.Count; i++)
             {
                 var key = this.RequestKey(this.directionSeeds[i], classes);
-                this.visitedParts.TryGet(key, query, out var met);
-                if ((met & 2) == 0)
+                if (!this.visitedParts.TryGet(key, query, out _))
                 {
-                    this.visitedParts.Set(key, query, (byte)(met | 2));
+                    this.visitedParts.Set(key, query, 1);
                     this.directionSeeds[unique++] = this.directionSeeds[i];
                 }
             }

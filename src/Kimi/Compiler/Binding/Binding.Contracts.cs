@@ -18,6 +18,8 @@ public sealed partial class Binding
     // ResolveConformance), so an answer reading it is held pending; from it every answer is the verdict.
     private bool conformancesDecided;
     private bool bindingConstraintTypes;
+    private bool contractsChecked; // No Contract supplies itself again (CheckRecursiveContracts), so a supply ends (SupplyScope).
+    private int contractClauses; // The clauses of Contracts bound so far, which can add to any scope's supply (SupplyOpenScopes).
 
     /// <summary>Gets legacy unconditional definition metadata. Use ResolveConformance for use-site evidence.</summary>
     /// <param name="type">The nominal or constructed conforming Type.</param>
@@ -620,6 +622,7 @@ public sealed partial class Binding
             return this.JoinOrSettle(ConstraintProof.Error, failed, null); // R7-C3 (B1'): as ProveProposition's intake; the direct callers read the failed premises too
         }
 
+        this.BeginProof(site); // One judgment, whoever asks it (a projection's use asks no proposition's proof): a refused supply that its rows read is its limit.
         this.ConformanceInput(ref type, ref contract, scope);
 
         // SPEC 8.7.4: a proven PrimitiveInteger supplies PrimitiveIntegerSupplies. Wrapping<T>'s comparison and Utf8Format conformances are
@@ -632,7 +635,7 @@ public sealed partial class Binding
         // Definition evidence is still resolved so that its errors are never hidden by an assumption (PremiseJoin, by polarity). The
         // closed world hides no Failed premise that speaks to the proposition (R7-C3, F's C2 ruling 278: the one rule at this exit too).
         var verdict = PremiseJoin(premise, this.ConformanceEvidence(type, contract, scope, site));
-        return this.SpokenConformance(type, contract, scope, verdict);
+        return this.EndProof(this.SpokenConformance(type, contract, scope, verdict));
     }
 
     // SPEC 8.3, 8.6.1: the evidence of `type is contract` that is no premise, for ProveConformance alone: what no declaration states, else the
@@ -662,30 +665,24 @@ public sealed partial class Binding
 
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize = true, BindingSymbol? reference = null)
     {
-        var completion = Completion.Provisional; // these callers read no Completion (unthreaded); the supply's reader does (ContractSupply)
-        return this.ContractConstraint(constraint, scope, self, normalize, reference, ref completion);
-    }
-
-    // W4: `completion` meets each part's (InstantiatedContract, InstantiatedType).
-    private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
-    {
         if (constraint.Kind == ConstraintKind.Not)
         {
-            return this.NegateConstraint(this.ContractConstraint(constraint.Left!, scope, self, normalize, reference, ref completion));
+            return this.NegateConstraint(this.ContractConstraint(constraint.Left!, scope, self, normalize, reference));
         }
 
         if (constraint.Kind is ConstraintKind.And or ConstraintKind.Or)
         {
-            var left = this.ContractConstraint(constraint.Left!, scope, self, normalize, reference, ref completion);
-            return this.InternConstraint(new(constraint.Kind, left: left, right: this.ContractConstraint(constraint.Right!, scope, self, normalize, reference, ref completion)));
+            var left = this.ContractConstraint(constraint.Left!, scope, self, normalize, reference);
+            return this.InternConstraint(new(constraint.Kind, left: left, right: this.ContractConstraint(constraint.Right!, scope, self, normalize, reference)));
         }
 
-        var contract = constraint.Contract is { } written ? this.InstantiatedContract(written, scope, self, normalize, reference, ref completion) : null;
+        var contract = constraint.Contract is { } written ? this.InstantiatedContract(written, scope, self, normalize, reference) : null;
         if (constraint.Subject is null)
         {
             return constraint;
         }
 
+        var completion = Completion.Provisional; // no caller reads it
         var subject = this.InstantiatedType(constraint.Subject, scope, self, normalize, reference, ref completion);
         var required = constraint.RequiredType is { } stated ? this.InstantiatedType(stated, scope, self, normalize, reference, ref completion) : null;
         return this.InternConstraint(new(constraint.Kind, subject, required, contract, constraint.Mask));

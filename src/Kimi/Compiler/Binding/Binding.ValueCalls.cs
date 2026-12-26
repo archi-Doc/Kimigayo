@@ -270,7 +270,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.10, 10.5: the one call signature of a callable value. Distinct Callable signatures on one F are call candidates
-    // (`several`); with them there is no single signature S, nor with one found over a cut supply (LinkRowLimit). A Closure Type's
+    // (`several`); with them there is no single signature S, nor with one found over a cut supply (SupplyLimit). A Closure Type's
     // signature and receiver are its definition's (ClosureDef.Of), whatever its literal's creation outcome (DECISIONS R5-M63,
     // R4-M152). `read` is the premise rows' reading (FirstRows), which a miss's writer reads (ReadIdentityLimit): a reader, it refuses
     // nothing of its own (G1406-64). `instance`: a Function Item's signature under its binding before that view's class form, which its
@@ -313,7 +313,7 @@ public sealed partial class Binding
         // depth and whatever its spelling (ContractSolver's FirstRows).
         signature = null!;
         receiver = SemanticsKind.Owner;
-        var (start, cuts) = (this.premiseRows.Count, this.LinkCuts);
+        var start = this.premiseRows.Count;
         read = this.FirstRows(owner, scope, this.premiseRows);
         for (var i = start; i < this.premiseRows.Count; i++)
         {
@@ -341,7 +341,7 @@ public sealed partial class Binding
         }
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
-        several |= signature is not null && this.LinkCuts != cuts; // SPEC 8.3.3: that it is the only one rests on the rows past the cut
+        several |= signature is not null && read is { Limited: true }; // SPEC 8.3.3: that it is the only one rests on the supply past the cut
         return !several && signature is not null;
     }
 

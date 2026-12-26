@@ -966,20 +966,19 @@ public sealed partial class Binding
             }
 
             this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
-            for (var other = 0; projection.CarriesAnyOrigin && other < node; other++)
+            for (var atom = projection.CarriesAnyOrigin ? environment.AddAtom(node, this.types.Erase(projection)) : -1; atom >= 0 && environment.Atoms[atom].Node != node; atom = environment.Atoms[atom].Next)
             {
-                if (closure.Origin(other)?.Projection is { } earlier && ReferenceEquals(this.types.Erase(projection), this.types.Erase(earlier)))
+                var other = environment.Atoms[atom].Node;
+                var earlier = closure.Origin(other)!.Projection!;
+                var (forth, back) = (this.EqualOrigins(environment, projection, earlier), this.EqualOrigins(environment, earlier, projection));
+                if (forth)
                 {
-                    var (forth, back) = (this.EqualOrigins(environment, projection, earlier), this.EqualOrigins(environment, earlier, projection));
-                    if (forth)
-                    {
-                        AddPremiseEdge(closure, node, other, OriginPremiseRule.Associated, every);
-                    }
+                    AddPremiseEdge(closure, node, other, OriginPremiseRule.Associated, every);
+                }
 
-                    if (back)
-                    {
-                        AddPremiseEdge(closure, other, node, OriginPremiseRule.Associated, every);
-                    }
+                if (back)
+                {
+                    AddPremiseEdge(closure, other, node, OriginPremiseRule.Associated, every);
                 }
             }
         }
@@ -1659,6 +1658,11 @@ public sealed partial class Binding
         // The nodes the law of a projection was applied to, in order (AddProjectionPremises).
         internal int Projections { get; set; }
 
+        // The atoms among them of the projections that hold an Origin, each linked to those equal to it modulo Origins.
+        internal List<(int Node, BoundType Erased, int Previous, int Next)> Atoms { get; } = new();
+
+        private readonly Dictionary<BoundType, (int First, int Last)> atomsOf = new(ReferenceEqualityComparer.Instance);
+
         // A session environment's Origin state (originStateVersion) when it was built.
         internal int Version { get; set; }
 
@@ -1678,11 +1682,42 @@ public sealed partial class Binding
             this.Closure.Truncate(mark, this.Places);
             this.Places.Clear();
             (this.LocalPlaces, this.Projections) = (mark.Nodes, mark.Nodes);
+            for (var last = this.Atoms.Count - 1; last >= 0 && this.Atoms[last].Node >= mark.Nodes; last--)
+            {
+                var (_, erased, previous, _) = this.Atoms[last];
+                if (previous < 0)
+                {
+                    this.atomsOf.Remove(erased);
+                }
+                else
+                {
+                    this.Atoms[previous] = this.Atoms[previous] with { Next = -1 };
+                    this.atomsOf[erased] = (this.atomsOf[erased].First, previous);
+                }
+
+                this.Atoms.RemoveAt(last);
+            }
+        }
+
+        // Files the atom `node` of a projection behind those equal to it modulo Origins, and returns the first of them.
+        internal int AddAtom(int node, BoundType erased)
+        {
+            var (first, previous) = this.atomsOf.TryGetValue(erased, out var known) ? known : (this.Atoms.Count, -1);
+            if (previous >= 0)
+            {
+                this.Atoms[previous] = this.Atoms[previous] with { Next = this.Atoms.Count };
+            }
+
+            this.atomsOf[erased] = (first, this.Atoms.Count);
+            this.Atoms.Add((node, erased, previous, -1));
+            return first;
         }
 
         internal void Clear()
         {
             this.Closure.Clear();
+            this.Atoms.Clear();
+            this.atomsOf.Clear();
             this.Resolved.Clear();
             this.Types.Clear();
             this.Results.Clear();

@@ -34,7 +34,7 @@ public sealed partial class Binding
 
     // SPEC 8.2, 8.4: a Type as a comparison in a scope takes it: its associated projections normalized and its owner layers read (ComparedType),
     // in its identity class's form (ClassForm). A value's Type keeps the layers (ValueForm).
-    internal BoundType CallableContractType(BoundType type, BindingScope scope) => this.ClassForm(this.ComparedType(type, scope), scope, out _);
+    internal BoundType CallableContractType(BoundType type, BindingScope scope) => this.NormalizedForm(type, scope, out _);
 
     private static SemanticsKind CallableReceiver(SemanticsMask mask)
         => mask == SemanticsMask.Ref ? SemanticsKind.Ref : mask == SemanticsMask.Uniq ? SemanticsKind.Uniq : SemanticsKind.Owner;

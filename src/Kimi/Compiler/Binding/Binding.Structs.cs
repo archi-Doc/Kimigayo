@@ -451,7 +451,7 @@ public sealed partial class Binding
             return this.CompleteDependent(node, recorded = premise);
         }
 
-        if (HasTypeIdentity(scope) && this.ReadIdentityLimit(node, scope, this.ClassesOf(scope, [type], out _)))
+        if (HasTypeIdentity(scope) && this.ReadIdentityLimit(node, scope, this.ClassesOf(scope, out _)))
         {
             return null;
         }

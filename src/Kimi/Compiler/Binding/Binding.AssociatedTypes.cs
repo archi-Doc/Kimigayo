@@ -250,7 +250,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 8.4.3, 8.5.2, 8.9.2, 9.6: the associated Types named `name` of the Contracts the premises supply for `type`, each non-Alias
-    // row of Enumerate's rows (the use is judged), each giving those its own Contract declares: an inherited one is read on its ancestor's
+    // row of the supply (the use is judged), each giving those its own Contract declares: an inherited one is read on its ancestor's
     // row, which ContractSupply supplies at the subject, as RequirementMember reads members (R7-M30). Appended to the search's range from
     // `start`; the answer is the classes the rows were read in, which a miss's writer reads (MissRead). `failed` is the failed parent of a
     // row's Contract (FailedParent), or the unsupported form that a failed premise read (an Error row, R7-C3) rests on, where that premise
@@ -531,9 +531,9 @@ public sealed partial class Binding
         {
             this.heldSupplies.Add((type, evidence, scope, use));
         }
-        else if (this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: evidence)), scope, use) == ConstraintProof.Proven)
+        else if (this.InternConstraint(new(ConstraintKind.Contract, type, contract: evidence)) is var premise && this.ProveConstraint(premise, scope, use) == ConstraintProof.Proven)
         {
-            this.AddContractPremises(evidence.Contract!, type, scope);
+            this.AddContractPremises(evidence.Contract!, type, scope, premise);
         }
     }
 
@@ -619,6 +619,7 @@ public sealed partial class Binding
                 HirTables.WriteConstraint(clause, fact = this.InternConstraint(new(ConstraintKind.Error)));
             }
 
+            this.contractClauses++;
             this.AddConstraintFact(scope.Constraints ??= new(), fact, origin: fact.Kind == ConstraintKind.Error ? clause : null); // An Error fact fails alone (R7-C3 gate 2), its origin the clause (R7-E5 c1).
 
             if (requirement is null)
@@ -665,7 +666,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return parameters.Length == 0 ? requirement : this.CanonicalAssociatedOrigins(requirement, clause, parameters);
+        return parameters.Length == 0 ? requirement : this.ConstraintAt(requirement, clause, parameters);
     }
 
     // SPEC 8.5.1 (Qualification), 8.5.3, 8.5.4: the associated Type that a specification's AssociatedTypeName names, as the projection of

@@ -310,7 +310,7 @@ public sealed partial class Binding
             changed |= this.FailDirectionPairs(contradictions, scope);
         }
 
-        changed |= state != HirTables.State(scope.Owner); // a direction's record, or the limit a judgment's walk reached (RefuseCut)
+        changed |= state != HirTables.State(scope.Owner); // a direction's record, or a limit that a judgment read
         this.validationStep = null;
         return changed;
     }
@@ -325,11 +325,18 @@ public sealed partial class Binding
     {
         var previous = HirTables.State(scope.Owner);
         var failed = false;
+        var erroneous = this.identityRecorded.ContainsKey(scope) ? this.ClassesOf(scope, out _) : null;
         foreach (var fact in facts.Facts)
         {
             if (facts.IsFailed(fact) || this.DerivedFailure(facts, fact) is not null)
             {
                 continue; // The premise's own judgment ran once; its state is Failed (here, or at its origin: ruling 282).
+            }
+
+            if ((facts.Declares(fact) && !facts.StatedHere(fact)) ||
+                (erroneous is not null && fact.Kind == ConstraintKind.TypeIdentity && (erroneous.Holds(fact.Subject) || erroneous.Holds(fact.RequiredType))))
+            {
+                continue; // An identity contradicts in its class, recorded once (RecordIdentityPremiseError): one supplied in several steps, or of an erroneous class.
             }
 
             // The environment's judgment is its owner's, the node its record names: the proof runs in the owner's frame.
@@ -453,7 +460,13 @@ public sealed partial class Binding
     {
         var state = HirTables.State(declaration);
         bool failed;
-        if (proof != ConstraintProof.Proven && (this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, node) => binding.HasFailureCauses(node)) is { } part)
+        if (proof == ConstraintProof.Error && this.failedCause is { Use: { } cause } && this.HoldsClassRecord(declaration, cause))
+        {
+            this.TakeFailedCause(); // SPEC 8.2.3, 23.1.2: the input reads the declaration's erroneous class, recorded once at a premise.
+            this.EndSite(frame);
+            failed = true;
+        }
+        else if (proof != ConstraintProof.Proven && (this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, node) => binding.HasFailureCauses(node)) is { } part)
         {
             this.EndSite(frame);
             failed = this.RequireOutcome(declaration, proof, mode, part); // The use's part, judged on its own, states the same requirement.
@@ -1310,7 +1323,7 @@ public sealed partial class Binding
 
             foreach (var fact in environment.Facts)
             {
-                if (fact.Kind == ConstraintKind.TypeIdentity && this.FactStates(fact, type, out var stated) && stated is { } required && required.Kind is not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.SemanticsApplication) && (!objectTarget || (required.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && required.Symbol?.Declaration is StructKoto or EnumKoto && required.Symbol.ObjectPayloadOptOut is null)) && this.ProveConstraint(fact, scope, site) == ConstraintProof.Proven)
+                if (fact.Kind == ConstraintKind.TypeIdentity && this.FactAt(fact, type) is { RequiredType: { } required } && required.Kind is not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.SemanticsApplication) && (!objectTarget || (required.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && required.Symbol?.Declaration is StructKoto or EnumKoto && required.Symbol.ObjectPayloadOptOut is null)) && this.ProveConstraint(fact, scope, site) == ConstraintProof.Proven)
                 {
                     return true;
                 }
