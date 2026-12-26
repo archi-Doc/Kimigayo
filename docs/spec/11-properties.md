@@ -123,7 +123,7 @@ struct Gauge
 
 ### 11.3.1. Accessor receivers
 
-The receiver of an accessor is fixed by the operation, never by the body. An instance `get` takes `self: ref/Self` and an instance `set` takes `self: uniq/Self` before `value`; omitted, they are inserted. Static accessors have no receiver, and writing one is an error. An instance `get` receiver must be `ref/Self` and an instance `set` receiver `uniq/Self`; Origin annotations are allowed, as in `get(self: ref/Self during static) -> T`. Any other receiver, including `Self`, the other borrow form, the `obj`, `rc`, `arc`, `objref` and `objuniq` forms, or a Core other than `Self`, is an error.
+The receiver of an accessor is fixed by the operation, never by the body. An instance `get` takes `self: ref/Self` and an instance `set` takes `self: uniq/Self` before `value`; omitted, they are inserted. Static accessors have no receiver, and writing one is an error. An instance `get` receiver must be `ref/Self` and an instance `set` receiver `uniq/Self`; Origin braces are allowed, as in `get(self: ref{static}/Self) -> T`. Any other receiver, including `Self`, the other borrow form, the `obj`, `rc`, `arc`, `objref` and `objuniq` forms, or a Core other than `Self`, is an error.
 
 **Getter receiver.** A read `x.p` through a custom, computed or required `get` acquires `x` as a Receiver Expression in shared mode, by the `ref/Self` row of [§7.3.3](07-functions-and-callable-values.md#733-method-calls). It starts no exclusive reservation ([§15.6.7](15-ownership-and-lifetime-analysis.md#1567-call-reservations)) and needs no writable lending point ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)), so a `let` binding, an owned parameter, an `rc`/`arc` payload and mutable static storage are readable.
 
@@ -199,7 +199,7 @@ let view = object.position@ref
 
 A stored Property states its Type, and its declaration initializer is checked against that Type. Nothing is inferred from the initializer, an accessor or an assignment.
 
-Storage binds every required Origin explicitly ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)); `self` creates no self-borrowing storage. Accessors introduce per-call Origins through borrow annotations ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), not an Origin list. Attached `origin` clauses precede an accessor's executable items, in source order including excluded syntax ([§19.4](19-compile-time-directives.md#194-excluded-syntax)), and a Property's own clauses precede its accessors. Inherited Origin names cannot be redeclared.
+Storage binds every required Origin explicitly ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)); `self` creates no self-borrowing storage. Accessors declare per-call Origins with `origin` in their signatures' braces ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), not an Origin list. Attached `origin` clauses precede an accessor's executable items, in source order including excluded syntax ([§19.4](19-compile-time-directives.md#194-excluded-syntax)), and a Property's own clauses precede its accessors. Inherited Origin names cannot be redeclared.
 
 A stored custom accessor's `value` and result inherit omitted Origins from the storage Type `T` (not from `self`), before function elision; written bindings are checked against it. No accessor parameter may narrow the calls the storage allows. Computed and required accessors use ordinary function elision: a getter with a borrowed receiver may elide its result Origin to `self`.
 
@@ -242,9 +242,9 @@ group Config
     public let limit: i32 = 100
     public var name: string = ""
 
-func limitRef() -> ref/i32 during static
+func limitRef() -> ref{static}/i32
     return Config.limit@ref       // OK: immutable static storage.
-// func nameRef() -> ref/string during static => Config.name@ref  // Error: mutable.
+// func nameRef() -> ref{static}/string => Config.name@ref  // Error: mutable.
 ```
 
 ## 11.9. Contract property requirements

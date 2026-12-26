@@ -4,7 +4,7 @@
 
 ## 7.1. Declarations, bodies and results
 
-A function declaration is `func`, one unqualified Name, optional generic parameters, a parenthesized parameter list and an optional `->` result Type (grammar: [§F.6](appendices/F-syntax-summary.md#f6-declarations)). A named function without `->` returns Unit (`()`). Functions have no Origin parameter list; a written borrow annotation may introduce an implicit scalar Origin ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)).
+A function declaration is `func`, one unqualified Name, optional generic parameters, a parenthesized parameter list and an optional `->` result Type (grammar: [§F.6](appendices/F-syntax-summary.md#f6-declarations)). A named function without `->` returns Unit (`()`). Functions have no Origin parameter list; a signature declares an Origin in its braces with `origin` ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)).
 
 A function belongs to the Container or executable scope in which it is written; a qualified declaration name such as `func View.get(...)` is an error.
 
@@ -21,12 +21,12 @@ func bad(left: i32, right: i32) -> i32
     left + right                // Error: the structural end supplies Unit.
 ```
 
-**Lending existing Storage.** A function lends existing Storage only through the reference it returns: `ref/T` for shared and `uniq/T` for exclusive access, with that reference's Origin ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification), [§15.4.3](15-ownership-and-lifetime-analysis.md#1543-result-defaults)); returning, fitting, inference, effects and Origins follow the rules of every result. The caller receives the reference as a value, and nothing follows it implicitly: `let r = f()` keeps it, an expected Type adapts it ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)), and `f()@follow` selects its referent without Copy or Move, with Read and, through `uniq/T`, Write, but never Take ([§13.5.5](13-operators-and-assignment.md#1355-follow)). A borrow through the referent depends on the referent and the parent Loan, not on the temporary holding the reference ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation), [§13.5.6](13-operators-and-assignment.md#1356-borrow-and-reborrow), [§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)). A result `during self` depends on the receiver's borrow; `during self.source` or another Origin makes it independent of that borrow only where the declaration and the body's checks prove it. Only an index expression follows the reference that `index` or `indexUniq` returns ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution)).
+**Lending existing Storage.** A function lends existing Storage only through the reference it returns: `ref/T` for shared and `uniq/T` for exclusive access, with that reference's Origin ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification), [§15.4.3](15-ownership-and-lifetime-analysis.md#1543-result-defaults)); returning, fitting, inference, effects and Origins follow the rules of every result. The caller receives the reference as a value, and nothing follows it implicitly: `let r = f()` keeps it, an expected Type adapts it ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)), and `f()@follow` selects its referent without Copy or Move, with Read and, through `uniq/T`, Write, but never Take ([§13.5.5](13-operators-and-assignment.md#1355-follow)). A borrow through the referent depends on the referent and the parent Loan, not on the temporary holding the reference ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation), [§13.5.6](13-operators-and-assignment.md#1356-borrow-and-reborrow), [§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)). A result `{self}` depends on the receiver's borrow; `{self.source}` or another Origin makes it independent of that borrow only where the declaration and the body's checks prove it. Only an index expression follows the reference that `index` or `indexUniq` returns ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution)).
 
 ```kimi
-func first<T>(values: ref/Array<T>) -> ref/T during values
+func first<T>(values: ref/Array<T>) -> ref{values}/T
     return values[0]@ref                    // Shared borrow of the element.
-func slot(values: uniq/Array<i32>) -> uniq/i32 during values
+func slot(values: uniq/Array<i32>) -> uniq{values}/i32
     return values[0]@uniq                   // An exclusive borrow is written.
 
 // resources: Array<Resource>, Resource Non-Copy; counts: var Array<i32>.
@@ -74,7 +74,7 @@ options(3)            // Error: 3 supplies mode, and count is missing.
 
 ### 7.2.3. Default evaluation
 
-At each call, the explicit arguments are acquired in source order into pending slots; then each omitted default is evaluated once, in parameter order, in the declaration's scope; it may use preceding parameters, but not later parameters or the caller's locals. A later parameter still counts as bound in the default for the name rules of [§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification), so no Origin or set name there repeats it. It may Copy a preceding Copy value or inspect it through temporary shared access (also a reserved exclusive input, [§15.6.7](15-ownership-and-lifetime-analysis.md#1567-call-reservations), without its exclusive access), but cannot Move or modify that slot. Its result cannot keep a new Borrow or Reborrow of a preceding argument, but may Copy an existing shared borrow. Inspection Loans end before callee entry, and so do a default's temporaries: a default is an outermost expression of its own ([§3.6](03-types-and-values.md#36-temporaries)), whose temporaries are destroyed in reverse creation order once its value is in its pending slot, before the next default is evaluated. A default is **recursive** when its evaluation may evaluate it again through the defaults that the calls in it omit; for its Loans, the value of an omitted recursive default is the result, at its parameter's Type, of a call with every preceding argument of its call ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)). Transfers inside a default target only constructs inside it.
+At each call, the explicit arguments are acquired in source order into pending slots; then each omitted default is evaluated once, in parameter order, in the declaration's scope; it may use preceding parameters, but not later parameters or the caller's locals. A later parameter still counts as bound in the default for the name rules of [§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification), so no Origin declared there repeats its name, and a reference to it is an error. It may Copy a preceding Copy value or inspect it through temporary shared access (also a reserved exclusive input, [§15.6.7](15-ownership-and-lifetime-analysis.md#1567-call-reservations), without its exclusive access), but cannot Move or modify that slot. Its result cannot keep a new Borrow or Reborrow of a preceding argument, but may Copy an existing shared borrow. Inspection Loans end before callee entry, and so do a default's temporaries: a default is an outermost expression of its own ([§3.6](03-types-and-values.md#36-temporaries)), whose temporaries are destroyed in reverse creation order once its value is in its pending slot, before the next default is evaluated. A default is **recursive** when its evaluation may evaluate it again through the defaults that the calls in it omit; for its Loans, the value of an omitted recursive default is the result, at its parameter's Type, of a call with every preceding argument of its call ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)). Transfers inside a default target only constructs inside it.
 
 A default is checked at its declaration like a generic body ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)): it must fit its parameter Type for every binding that satisfies the Constraints, and it is no evidence for inference. That check also requires its inspection Loans to end before callee entry: a default that passes one to an Origin of the signature or to `static` keeps that Loan live past entry ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), so the default is invalid at its declaration, with the error at that operation, even where no call evaluates the default. An operation from which no Runtime Reachability path ([§14.9.3](14-control-flow.md#1493-reachability)) completes the default normally, as when an Abort follows it on every path ([§17.4](17-failure-handling.md#174-abort-termination)), keeps no Loan live past entry, so it is no such error. Each evaluation instantiates it with the call's bindings; beyond the call's ordinary argument and Loan checks, it can make the call invalid only through the effects it contributes to effect bounds ([§8.11](08-generics-constraints-and-contracts.md#811-effect-bounds)).
 
@@ -91,12 +91,13 @@ func run<F>(action: F = inc)                               // Error: inc's Type 
 ```
 
 ```kimi
-struct Cursor {at}
-    public let item: ref/i32 during at
-    public init(item: ref/i32 during at) => self.item = item
+struct Cursor {origin at}
+    public let item: ref{at}/i32
+    public init(item: ref{at}/i32) => self.item = item
 
 func laterParameter(a: ref/i32, k: i32 = label w: do
-    let c: Cursor{z} = Cursor.init(a)   // Error: the later parameter z is bound inside the default, so the set name z repeats it.
+    let c: Cursor{origin z} = Cursor.init(a)   // Error: the later parameter z is bound inside the default, so the Origin z repeats it.
+    // let d: Cursor{z} = Cursor.init(a)       // Error: a default does not use a later parameter.
     exit to w 0
 , z: ref/i32) -> i32 => k
 ```
@@ -107,7 +108,7 @@ func laterParameter(a: ref/i32, k: i32 = label w: do
 
 A function declared directly in a struct or enum, or a Contract function requirement, is an **instance function** exactly when one parameter's internal Name is `self`; otherwise it is a **Type function**. At most one `self` is allowed; it may stand at any position after the task slot ([§24.2.1](24-suspension-and-asynchronous-tasks.md#2421-form)) and cannot be renamed or have a default.
 
-The receiver's normalized Type is `S/Self` for one concrete Semantics `S` other than `raw`: `Self`, `ref/Self`, `uniq/Self`, `obj/Self`, `rc/Self`, `arc/Self`, `objref/Self` or `objuniq/Self`, under the ordinary Type formation rules (object Semantics need `Self` to be an ObjectPayload). Origin annotations follow the ordinary parameter rules. Any other receiver Type is an error: `raw/Self`, a generic Semantics `s/Self` whether or not `s` is constrained, extra reference layers such as `ref/(ref/Self)`, or another target. Virtual functions use object-borrow receivers ([§6.4.1](06-declarations-and-containers.md#641-declarations)).
+The receiver's normalized Type is `S/Self` for one concrete Semantics `S` other than `raw`: `Self`, `ref/Self`, `uniq/Self`, `obj/Self`, `rc/Self`, `arc/Self`, `objref/Self` or `objuniq/Self`, under the ordinary Type formation rules (object Semantics need `Self` to be an ObjectPayload). Origin braces follow the ordinary parameter rules. Any other receiver Type is an error: `raw/Self`, a generic Semantics `s/Self` whether or not `s` is constrained, extra reference layers such as `ref/(ref/Self)`, or another target. Virtual functions use object-borrow receivers ([§6.4.1](06-declarations-and-containers.md#641-declarations)).
 
 Local named functions, groups and rootgroups have no receiver: a parameter named `self` there is an ordinary parameter. The enclosing function's contextual `self` is not visible inside a local named function, which captures nothing.
 
@@ -235,7 +236,7 @@ A violation among the same-name declarations of one scope, including a Contract'
 
 **Call contract.** A call without explicit Type arguments to a group whose declaration-time validity relies on correlated slots (step 2) must establish each relied-on correlation before candidates are filtered by count, labels, defaults, Constraints, conditions or expected results. A correlation holds when every compared candidate binds the slot from the same evidence: the same fixed explicit or environment binding; the same independently typable argument ([§10.5.1](10-overload-resolution-and-inference.md#1051-argument-kinds)), untyped literal or literal-only expression ([§12.3](12-expressions.md#123-literal-typing)), or a Tuple, array, fill or Dictionary literal, a split range, or a selection, `do` or `loop`, from which [§10.5.1](10-overload-resolution-and-inference.md#1051-argument-kinds) binds the slot or whose parts or sources other than Never are all such, recursively, at corresponding parameters, matched by the same inference step of [§10.1](10-overload-resolution-and-inference.md#101-candidate-applicability) (structural or call-signature matching) along the same structural path (the Type constructors and argument indices from the parameter Type to the slot); or the call's expected result along the same structural path of the result Types. The argument's Type need not be resolved yet: a shared unresolved literal argument correlates the slot, and literal fitting and defaulting then proceed as usual ([§10.2.1](10-overload-resolution-and-inference.md#1021-literals)). An argument filled by a default gives no evidence. If any candidate has an additional evidence source for the slot, the correlation fails; an expected result that finds the slot bound fills nothing ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)) and is none. Showing from this evidence that the overlapping positions get the same acquisition mode is sufficient; equal complete Types are not required. Candidate elimination, conversion search, associated-Type solving and the check of any other argument against the expected Type never establish a correlation. A call that cannot establish it is an error unless it writes explicit Type arguments.
 
-**Consequence.** Where keys overlap, every candidate acquires the argument the same way, and within a candidate a reference argument is acquired as its own Type decides ([§10.2.2](10-overload-resolution-and-inference.md#1022-inference-and-adaptation-classes)). A forgotten `@uniq` is an error at the only candidate ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)), never a silent selection of a by-value candidate. The single-mode guarantee holds only where keys overlap; for non-overlapping keys the argument's Type selects the candidate, as in `inspect(value: uniq/(uniq/Node during a))` versus `inspect(value: ref/Node)`.
+**Consequence.** Where keys overlap, every candidate acquires the argument the same way, and within a candidate a reference argument is acquired as its own Type decides ([§10.2.2](10-overload-resolution-and-inference.md#1022-inference-and-adaptation-classes)). A forgotten `@uniq` is an error at the only candidate ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)), never a silent selection of a by-value candidate. The single-mode guarantee holds only where keys overlap; for non-overlapping keys the argument's Type selects the candidate, as in `inspect(value: uniq/uniq{origin a}/Node)` versus `inspect(value: ref/Node)`.
 
 ```kimi
 func bump(score: Score ! flag: bool) => ()
@@ -247,7 +248,7 @@ func show(value: Node) => ()
 func show(value: objref/Node) => ()             // Valid: Value(Node) and Object(Node).
 func f(value: Node) => ()
 func f<T>(value: T) => ()                       // Valid: T has the owner case alone.
-func inspect(value: uniq/(uniq/Node during a)) => ()
+func inspect(value: uniq/uniq{origin a}/Node) => ()
 func inspect(value: ref/Node) => ()             // Valid: different determined Semantics.
 
 struct Item<T>
@@ -275,7 +276,7 @@ Every generic argument at a call must satisfy the clauses, and the body may rely
 A member function or constructor whose clauses constrain a generic parameter of its declaring Type is a **conditional member**. Its premise is those clauses and any enclosing `when` condition, with the receiver's or qualifier's Type arguments substituted, and it decides applicability as in [§8.8.2](08-generics-constraints-and-contracts.md#882-verification-and-use): a Refuted premise makes the member inapplicable without changing lookup, a premise error of its identity atoms ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)) is reported at the member, and a generic caller must prove the premise. A conditional member needs no target Contract and grants no conformance.
 
 ```kimi
-func pick<T>(a: ref/T, b: ref/T) -> ref/T during a
+func pick<T>(a: ref/T, b: ref/T) -> ref{a}/T
     origin b outlives a
     T is Copy                         // Still in the leading region.
     return a
@@ -324,8 +325,8 @@ let positive: (i32) -> bool = func (value) => value > 0
 let invalid = func (value) => value * 2                 // Error: no fixed input signature.
 
 func pick(p: ref/i32)
-    let same: (ref/i32 during p) -> ref/i32 during p = func [] (x: ref/i32) -> ref/i32 during p => x   // Valid: x's Origin is p.
-    let other = func [] (x: ref/i32) -> ref/i32 during p => x   // Error: x's Origin is new for each call.
+    let same: (ref{p}/i32) -> ref{p}/i32 = func [] (x: ref/i32) -> ref{p}/i32 => x   // Valid: x's Origin is p.
+    let other = func [] (x: ref/i32) -> ref{p}/i32 => x   // Error: x's Origin is new for each call.
 ```
 
 ### 7.7.2. Captures
@@ -434,9 +435,9 @@ At a position whose fixed expected Type ([§10.2](10-overload-resolution-and-inf
 - its **environment** is Owned, and its result contract does not depend on its receiver;
 - all public Origin and Loan contracts hold, and ordinary acquisition of the source is legal.
 
-The **environment** of a Closure is its captures; a Function Item has none. It is Owned when each capture is a Function Item, a common Function value (its environment was Owned at its own erasure), a concrete Closure whose environment is Owned, or a value of another Type whose complete Type is Owned ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)). Nothing else is part of it: no generic argument of the callable or of a declaration around it ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)), used or not, and no Origin that only the body or its own call signature names. A callable that is itself a capture brings none of the Origins that its call signature names; a callable inside a value of another Type, such as a Tuple, an Option, a struct or an `rc`, does, since there the complete Type of the capture must be Owned. So with a `ref/i32 during a` for `T`, `func f<T>(v: T) => ()` may become a `(ref/i32 during a) -> ()`, and `func size<T>() -> i32` a `() -> i32`.
+The **environment** of a Closure is its captures; a Function Item has none. It is Owned when each capture is a Function Item, a common Function value (its environment was Owned at its own erasure), a concrete Closure whose environment is Owned, or a value of another Type whose complete Type is Owned ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)). Nothing else is part of it: no generic argument of the callable or of a declaration around it ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)), used or not, and no Origin that only the body or its own call signature names. A callable that is itself a capture brings none of the Origins that its call signature names; a callable inside a value of another Type, such as a Tuple, an Option, a struct or an `rc`, does, since there the complete Type of the capture must be Owned. So with a `ref{a}/i32` for `T`, `func f<T>(v: T) => ()` may become a `(ref{a}/i32) -> ()`, and `func size<T>() -> i32` a `() -> i32`.
 
-**Calls after an Origin has ended.** A function value may be called after a fixed Origin of its body has ended: a Function Item or a concrete Closure when neither its signature nor a capture names the Origin ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)), and an erased function also when its Function Type names it, for a conversion can drop it and a function that captures the value can hide it. The body reads each fixed Origin as if it contained the whole call. Every relation it was checked with still holds, and the environment holds no borrow of such an Origin. Storage borrowed during it may be gone: unsafe code that reaches it through a capture answers for every call ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)).
+**Calls after an Origin has ended.** A function value may be called after a fixed Origin of its body has ended: a Function Item or a concrete Closure when neither its signature nor a capture names the Origin ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)), and an erased function also when its Function Type names it, for a conversion can drop it and a function that captures the value can hide it. The body reads each fixed Origin as if it contained the whole call. Every relation it was checked with still holds, and the environment holds no borrow of such an Origin. Storage borrowed with that Origin may be gone: unsafe code that reaches it through a capture answers for every call ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)).
 
 Erasure is never chained with another implicit adaptation: a borrowed Closure is not erased ([§3.2.1](03-types-and-values.md#321-callable-value-types)), an erased value is not then borrowed, and nothing inside an existing structure is erased. Explicit acquisition may precede erasure ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)). The common-Type search of [§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type) never erases. A qualified Case construction erases its payload like the leading-dot form ([§6.5.2](06-declarations-and-containers.md#652-case-references)).
 
@@ -457,13 +458,13 @@ let next = handler@move
 // let mixed = if ready => next@move else => inc       // Error: no common Function Type.
 // let result = twice(inc, 1)                          // Error: erasure and a borrow are two operations.
 
-struct H {q}
-    public let r: ref/i32 during q
-    public init(r: ref/i32 during q) => self.r = r
+struct H {origin q}
+    public let r: ref{q}/i32
+    public init(r: ref{q}/i32) => self.r = r
     public func count(self: ref/Self) -> () -> i32 => func [] () => 0      // Valid: nothing is captured, and q is no part of the environment.
     public func value(self: ref/Self) -> () -> i32
         let r = self.r
-        return func [r] () => r@follow                                     // Error: the capture r is a borrow during q, which is not proven static.
+        return func [r] () => r@follow                                     // Error: the capture r is a borrow with the Origin q, which is not proven static.
 
 contract Reads
     func read(self: ref/Self) -> i32
