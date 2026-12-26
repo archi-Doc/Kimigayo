@@ -783,7 +783,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         var both = bodies.Single(static x => x.Key.Decl!.Name == "both").Statics;
         Assert.Same(both[0].Slot, both[1].Slot);
         Assert.Equal(
-            "Unsupported_Kd let item: Option<T> = .None",
+            string.Empty,
             MirBorrowsTest.Records(
                 "struct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: Option<T> = .None\n" +
                 "public func main()\n    let a = Cache<i32>.S.item\n"));

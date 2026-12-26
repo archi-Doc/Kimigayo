@@ -1096,16 +1096,15 @@ public sealed partial class MirBorrowsTest
 
     // D11, D13 (SPEC 7.2.3, 15.6, 23.1.1; R4-M97, round 20): a failure found in an inline default copy is the caller's unless every event
     // taking part lies in one evaluation of one copy, and the caller's problem in a copy is recorded at the outermost omitting call with the
-    // default's operation as its Evaluated fact. R4-M90 PQ-1: until P42 Binding reports every Borrow of counter or other here, written in a
-    // default or a caller or a receiver's (fx), as the located Unsupported_Kd, so A5 meets none of their Loans: the caller-owned rows (G171,
-    // its effect form, n1, twiceBoth, first, gen, held's omitting call) and the templates' static conflicts (f2, g5, add5, addh, effOwn, the
-    // Deep addl's copy meets) are ACopysFailureIsItsTemplatesOnlyWithinOneEvaluationRooted's (R4-M107). Kept, with local Loans only: local3's
-    // own conflict, held's and limit's callers' own conflicts (held's call rests on its written Borrow's record and inlines no copy) and a
-    // guard across a copy (guardAcross, the caller's EndBorrow); template-owned
-    // and omitted in the caller with the template's record: R3 in a copy (setd) and a guard escaping inside a copy (gd). Not Binding-valid, as
-    // their earlier or sibling Loan rides in a default's value (SPEC 15.6: a Borrow of mutable static storage is bounded by the body): dc20-n3,
-    // -n3top, -n4, -sib, -twice, -indep, dc20-loop, -loop-nested and the review's loop rows (dc20r-loop-e, -fx, -slot, -closure,
-    // -nested-entry, -loop-guard); ALoopedCopysEarlierLoanIsTheCallers builds the loops' shape at the MIR layer.
+    // default's operation as its Evaluated fact. The caller's: the copy's poke activating against the caller's reservation (g171), its effect
+    // form (fx), the access in a copy nested in an explicit argument's copy (n1, at State.f()), two calls (twiceBoth), a caller with a default
+    // that fails itself (first, held), a two-view generic caller (gen, both views) and local Loans alone (held's and limit's own conflicts, a guard
+    // across a copy, guardAcross). Kept: the disjoint and read twins. The template's, omitted in its callers, in a loop too: f2, g5, add5,
+    // addh, effOwn (its own Loan's effect conflict), local3, R3 in a copy (setd), a guard escaping inside a copy (gd), and a Limit, at its
+    // operation (addl's Lim.run()). The forms whose earlier or sibling Loan rides in a default's value are not Binding-valid (SPEC 15.6: a
+    // Borrow of mutable static storage is bounded by the body): dc20-n3, -n3top, -n4, -sib, -twice, -indep, dc20-loop, -loop-nested and the
+    // review's loop rows (dc20r-loop-e, -fx, -slot, -closure, -nested-entry, -loop-guard); ALoopedCopysEarlierLoanIsTheCallers builds the
+    // loops' shape at the MIR layer.
     [Fact]
     public void ACopysFailureIsItsTemplatesOnlyWithinOneEvaluation()
     {
@@ -1164,11 +1163,27 @@ public sealed partial class MirBorrowsTest
                     while c
                         _ = State.effOwn()
             """);
-        var program = AnalyzeUnsupported(
-            c, [.. Enumerable.Repeat("counter", 4), .. Enumerable.Repeat("counter@ref", 6), .. Enumerable.Repeat("counter@uniq", 18), "other@uniq"]);
+        var program = Analyze(c);
         Assert.Equal(
-            ["local3: t = 2", "setd: watch = Watch.init()", "gd: let d", "held: y0 = 2", "limit: y0 = 2", "guardAcross: let d"],
+            [
+                "f2: State.g() CallActivationConflict_Kd", "g5: State.poke(counter@uniq) CallActivationConflict_Kd", "add5: State.poke(counter@uniq) CallActivationConflict_Kd",
+                "local3: t = 2", "addh: State.poke(counter@uniq) CallActivationConflict_Kd",
+                "setd: watch = Watch.init()", "gd: let d", "effOwn: State.touch()",
+                "g171: State.add(counter@uniq) CallReservationConflict_Kd", "g171Explicit: State.poke(counter@uniq) CallReservationConflict_Kd",
+                "fx: counter.add() CallReservationConflict_Kd", "fxExplicit: State.touch() CallReservationConflict_Kd", "n1: State.f() CallReservationConflict_Kd",
+                "twiceBoth: State.add(counter@uniq) CallReservationConflict_Kd", "twiceBoth: State.add(counter@uniq) CallReservationConflict_Kd",
+                "first: State.add5(counter@uniq) CallReservationConflict_Kd", "gen: State.addg(v, counter@uniq) CallReservationConflict_Kd",
+                "held: y0 = 2", "held: State.addh(counter@uniq) CallReservationConflict_Kd",
+                "addl: Lim.run() OwnershipDepthLimit_Kd", "limit: y0 = 2", "guardAcross: let d",
+            ],
             Problems(c, program, DefaultCodes));
+        Assert.Equal(
+            ["Anchor counter@uniq", "Use State.add(counter@uniq)", "Reservation counter@uniq", "Evaluated State.poke(counter@uniq)"],
+            FactsOf(c, program, "g171"));
+        Assert.Equal(
+            ["Anchor counter@ref", "Use State.g() + r.count", "Reservation counter@uniq", "Evaluated State.poke(counter@uniq)"],
+            FactsOf(c, program, "f2"));
+        Assert.Equal(0b11UL, program.Problems.All.ToArray().Single(x => x.Subject.Module == 0 && Function(c.SyntaxOf(x.Subject)) == "gen").Views);
     }
 
     // D11's entry test and selection at the MIR layer (R4-M97): Binding admits no default whose value keeps a Loan its copy issued (SPEC
@@ -1301,7 +1316,7 @@ public sealed partial class MirBorrowsTest
             $"{x.Code} {x.Subject.Id} [{string.Join("; ", program.Problems.Facts(i).ToArray().Select(static f => $"{f.Kind} {f.Site.Id}"))}]")];
     }
 
-    // A hand-built body, which A5 reads only once MirValidator accepts it (HandBuilt, Rooted).
+    // A hand-built body, which A5 reads only once MirValidator accepts it (HandBuilt).
     private static MirBody Validated(Compilation c, MirBody body)
     {
         var findings = new List<MirFinding>();
@@ -1337,19 +1352,21 @@ public sealed partial class MirBorrowsTest
         Assert.True(Grows(own, 5), $"the copies' work {string.Join(", ", own)}");
     }
 
-    // V16: the copies' entries allocate nothing on a program version A5 checked before (nested copies in a loop, and a caller's loop around
-    // local3's copy, whose own failure is its template's; R4-M90 PQ-1: the caller's loop of round 20's G171 form borrows a static, so its
-    // warm run is ACopysCallerRecordWarmRunAllocatesNothing's, R4-M107).
+    // V16: the copies' entries allocate nothing on a program version A5 checked before (nested copies in a loop, a caller's loop around
+    // local3's copy, whose own failure is its template's, and one around round 20's G171 form, whose record is the caller's).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void ACopysEntriesWarmRunAllocatesNothing()
     {
         var c = MirBuildTest.Compile(Prelude + Issuing + "func shape(c: bool)\n    while c\n        _ = fO(1)\n        _ = fO(2)\n" + Copies +
-            "    public func loopLocal(c: bool)\n        while c\n            _ = State.local3(1)\n");
+            "    public func loopLocal(c: bool)\n        while c\n            _ = State.local3(1)\n" +
+            "    public func g171(c: bool)\n        while c\n            State.add(counter@uniq)\n");
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
-        Assert.Contains("local3: t = 2", Problems(c, program, DefaultCodes));
+        var problems = Problems(c, program, DefaultCodes);
+        Assert.Contains("local3: t = 2", problems);
+        Assert.Contains("g171: State.add(counter@uniq) CallReservationConflict_Kd", problems);
     }
 
     // A function's one problem's facts: kind and its site's first line.

@@ -73,15 +73,14 @@ public class PatternTypeFormationBindingTest
     [Fact]
     public void APayloadsLoanIsReadAtRunTime() => ScalarEmissionTest.EmitFixture("PatternPayloadLoan", Returned + ReturnedRead + ReturnedWrite + ReturnedRun, "5\n");
 
-    // SPEC 8.2.3 (PLAN G2644): a static's Place has the form of its Type in the body that names it (MirBuilder.StaticRoot), so a static of a generic
-    // Type's group, not yet supported, is its one Unsupported_Kd, with the premise as where the form is written. Fail-before: InternalInvariant_Kd at
-    // each element read under a premise.
+    // SPEC 8.2.3 (PLAN G2644): a static's Place has the form of its Type in the body that names it (MirBuilder.StaticRoot): an element of a static of a
+    // generic Type's group is read under a premise as where the form is written. Fail-before: InternalInvariant_Kd at each element read under a premise.
     [Theory]
     [InlineData("tuple", "    X is (i32, bool)\n", "X", "(3, true)", "hold.0")]
     [InlineData("array", "    X is [2 of i32]\n", "X", "[3, 4]", "hold[0]")]
     [InlineData("written", "", "(i32, bool)", "(3, true)", "hold.0")]
     public void AGroupsStaticIsReadInTheFormItsPremiseGives(string form, string premise, string type, string value, string read)
-        => CompilationTestHelper.AssertRecordsAtLines(form, $"struct D<X>\n{premise}    public init() => ()\n    public group G\n        public let hold: {type} = {value}\n        public func get() -> i32 => {read}\npublic func main() => ()\n", $"Unsupported_Kd: public let hold: {type} = {value}");
+        => CompilationTestHelper.AssertRecordsAtLines(form, $"struct D<X>\n{premise}    public init() => ()\n    public group G\n        public let hold: {type} = {value}\n        public func get() -> i32 => {read}\npublic func main() => ()\n", string.Empty);
 
     // SPEC 8.2.3, 8.14, 15.6 (PLAN G3375): a payload of an open Semantics is read in the form that a premise on its Type gives it, and a borrow stored beside
     // it keeps its Loan. Fail-before: InternalInvariant_Kd at each pattern.

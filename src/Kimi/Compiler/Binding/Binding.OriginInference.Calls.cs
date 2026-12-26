@@ -366,7 +366,7 @@ public sealed partial class Binding
         ReadOnlySpan<RegionEntry> Value(BoundOrigin atom) => ReferenceEquals(atom.Binder, call) && this.Region(atom) is { } row ? row.Published : [];
     }
 
-    // SPEC 15.3.6, 8.15.2: once `region`, which waited for its body's end, has its value, each value of the body with an entry that is the region itself is read again
+    // SPEC 15.3.6, 8.15.2: once `region`, which waited for its body's end, has its value, each value of the body with an entry that names the region is read again
     // (ValueEntries): the entry stood for the cases in which the region had no value yet, and stands beside none that it has (EntryIn). Each such value's own region is recorded below `region`.
     private void ReadInPlace(BoundOrigin region)
     {
@@ -380,7 +380,7 @@ public sealed partial class Binding
             }
 
             var value = named.Published.ToArray();
-            if (!Array.Exists(value, entry => ReferenceEquals(entry.Origin, region)))
+            if (!Array.Exists(value, entry => HoldsOrigin(entry.Origin, region)))
             {
                 continue;
             }
@@ -407,13 +407,6 @@ public sealed partial class Binding
     private void PublishCallValue(BoundOrigin region, List<RegionEntry> entries, int start, bool waits)
     {
         var (row, body, first, gives, unsettled) = (this.WrittenRegion(region), BodyOwner(region.Binder!), entries.Count, false, waits);
-
-        // Without a lower bound's value, and with no upper bound beside its call's, it is read as their meet already, each in turn (ValueSources): it stays open.
-        if (row is { AtCall: { } call, Published.IsEmpty: true } && !waits && row.Parents.Count == call.Parents.Count && entries.FindIndex(start, static x => x.Lower) < 0)
-        {
-            entries.RemoveRange(start, first - start);
-            return;
-        }
 
         for (var i = start; i < first; i++)
         {

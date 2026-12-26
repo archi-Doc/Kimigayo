@@ -12,7 +12,8 @@ namespace Kimi.Compiler.Backend;
 // sets cleanup (TestRuntime.WritePhase); the next Assign or Call outside a defer body, or the block's transfer (Completed, Return),
 // restores it (TestRuntime.RestorePhase); an end without a runtime successor restores nothing, since the process ends there. A window
 // never spans blocks, so its save dominates its restore. A callee keeps its caller's phase, and its own windows nest (save, set, restore).
-// A slot's ensure function runs its StaticInit call in the initialization phase (FunctionCodegen.Statics' WriteStorage).
+// A slot's ensure function runs its StaticInit call in the initialization phase (FunctionCodegen.Statics' WriteStorage), and the entry its
+// call of shutdown in the shutdown phase (WriteShutdown).
 // Must not decide which code is cleanup from syntax or MIR shape (A2's verdicts and the MIR's scope kinds decide it), or write a phase
 // outside a test build, whose runtime has none.
 internal sealed partial class FunctionCodegen

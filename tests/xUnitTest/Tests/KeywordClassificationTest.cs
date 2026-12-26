@@ -8,14 +8,14 @@ namespace XunitTest;
 /// <summary>The keyword classes of SPEC F.3, written out here independently of the token enumeration's layout.</summary>
 public class KeywordClassificationTest
 {
-    /// <summary>Every reserved spelling of SPEC F.3, including the access and inheritance words.</summary>
+    /// <summary>Every reserved spelling of SPEC F.3, including the access words.</summary>
     private static readonly string[] ReservedSpellings =
     [
         "isize", "usize", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "f32", "f64", "bool", "char", "string",
         "let", "var", "func",
         "if", "else", "case", "for", "while", "loop", "do", "match", "return", "exit", "continue", "yield", "try", "require", "defer",
         "is", "not", "and", "or", "true", "false", "null",
-        "public", "internal", "private", "protected", "open",
+        "public", "internal", "private", "protected",
         "Self", "init", "drop", "base", "switch", "as", "_",
     ];
 
@@ -26,9 +26,14 @@ public class KeywordClassificationTest
         "in", "associate", "has", "get", "set", "static",
     ];
 
+    /// <summary>The declaration modifiers of SPEC F.3.3: the parser alone recognizes them, on a header line; to the lexer they are Names.</summary>
+    private static readonly string[] ModifierSpellings = ["unsafe", "virtual", "override", "abstract", "open"];
+
     public static TheoryData<string> Reserved => new(ReservedSpellings);
 
     public static TheoryData<string> Contextual => new(ContextualSpellings);
+
+    public static TheoryData<string> Modifiers => new(ModifierSpellings);
 
     [Theory]
     [MemberData(nameof(Reserved))]
@@ -51,6 +56,11 @@ public class KeywordClassificationTest
         Assert.False(kind.IsKeyword());
         Assert.True(kind.IsIdentifierOrContextualKeyword());
     }
+
+    [Theory]
+    [MemberData(nameof(Modifiers))]
+    public void ModifierWordsAreNamesToTheLexer(string spelling)
+        => Assert.Equal(TokenKind.Identifier, TokenHelper.GetKeywordOrIdentifierKind(spelling));
 
     [Fact]
     public void ClassesCoverEveryKeywordKind()

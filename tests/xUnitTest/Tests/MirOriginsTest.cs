@@ -331,7 +331,7 @@ public sealed partial class MirOriginsTest
     // SPEC 15.6.5 and 15.6.3: valid counterparts form no Refuted chain: a parameter's Borrow passed on, a Field's Borrow read through its
     // binder, a Reborrow through shared and exclusive layers whose Origins the result names, a Slice element's Borrow (E6), a raw Deref,
     // which stops containment (a-wf), a local region holding only a local's Borrow, an immutable static's storage passed to a
-    // `during static` parameter (row 7', Inferred; SPEC 11.8), which check rejects (PLAN G197's residual, ledger (a)),
+    // `during static` parameter (row 7', Inferred; SPEC 11.8),
     // the destruction receiver's view exchanged with itself (d-g161-ok), and a Closure header's omitted inner Origin, whose
     // well-formedness is its signature's premise, proven at the call, so no row of the evaluating body (PLAN G216, DECISIONS R4-M137); a
     // Field initializer's written Type under the Type's clause in its constructor's slice and in a constructorless layer's body, whose
@@ -460,15 +460,16 @@ public sealed partial class MirOriginsTest
         Assert.Equal([$"{nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)} {site}"], Origins(c));
     }
 
-    // Pinned (DECISIONS BU-25, PLAN P42): an explicit Borrow of mutable static storage is Binding's located Unsupported_Kd until P42, so the
-    // MIR forms no Origin problem for it; an immutable one's has Origin `static` (SPEC 11.8).
+    // SPEC 11.8, 15.6.4, 15.6.5: a Borrow of mutable static storage is bounded by the body, so a relation that carries it to a fixed Origin is
+    // Refuted, and used in the body it forms no problem; an immutable static's has Origin `static`.
     [Fact]
-    public void AnExplicitMutableStaticBorrowIsBindingsLimitUntilP42()
+    public void AMutableStaticsBorrowStaysInItsBody()
     {
         var c = MirBuildTest.Compile("group State\n    public var count: i32 = 0\n    public let limit: i32 = 10\n    func reads() -> i32\n" +
-            "        let c = count@ref\n        let l = limit@ref\n        return c@follow + l@follow\n" + Main);
-        Assert.Equal(["Unsupported_Kd count@ref"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
-        Assert.Empty(Origins(c));
+            "        let c = count@ref\n        let l = limit@ref\n        return c@follow + l@follow\n    func lent() -> ref/i32 during static => limit@ref\n" +
+            "    func escapes() -> ref/i32 during static => count@ref\n" + Main);
+        Assert.Empty(c.Binding.Issues);
+        Assert.Equal([$"{nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)} count@ref"], Origins(c));
     }
 
     // DECISIONS R4-M154 (Revision 4; MirOrigins.Outlives' contract): the walk from an end stops at a Fixed node, its own included, so

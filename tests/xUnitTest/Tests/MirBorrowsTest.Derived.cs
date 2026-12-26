@@ -4,14 +4,14 @@ using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
 
-/// <summary>A5 on values derived from Binding's errors (SPEC 23.1.2; docs/dev/DECISIONS.md R4-M109): an input Binding rejected after
-/// selection (a static Place's Borrow, the located limit) is its consumer's derived value, which carries no Loan, so A5 reports no
-/// conflict derived from it, while the independent records beside it stay; since R7-O1 b1 a call position's relation rejects no input
-/// (its row is A5's).</summary>
+/// <summary>A5 on values derived from Binding's errors (SPEC 23.1.2; docs/dev/DECISIONS.md R4-M109): an input Binding refuses is its
+/// consumer's derived value, which carries no Loan, so A5 reports no conflict derived from it, while the independent records beside it
+/// stay; since R7-O1 b1 a call position's relation rejects no input (its row is A5's).</summary>
 public sealed partial class MirBorrowsTest
 {
     // R4's m1: st's kept row stores x's borrow into c, whose Type argument gives Loan facts only (R4-M147), beside a Bad input, then y
@@ -43,10 +43,32 @@ public sealed partial class MirBorrowsTest
     // The codes PLAN G1022's write rows observe: A5's Loan conflicts and A1's MovedPlace_Kd and UninitializedPlace_Kd.
     private static DiagnosticCode[] WriteCodes => [.. LoanCodes, DiagnosticCode.MovedPlace_Kd, DiagnosticCode.UninitializedPlace_Kd];
 
-    // SPEC 23.1.2 (DECISIONS R4-M109; superseded for call positions only, ACallPositionsInputIsJudgedAsAValidOne): an argument Binding
-    // rejects after selection, here a static Place's Borrow (the located limit until P42, DECISIONS BU-25), is an Opaque of the reference
-    // the call takes, so a result kept past the statement carries no Loan on a temporary: no ComparisonLoanConflict_Kd beside Binding's
-    // record, also where the rejected argument keeps an index call that moves twice (A1's MovedPlace_Kd stays).
+    // SPEC 23.1.2, 13.7.2, 15.6.4: an update's receiver whose own call fails at its `T is Owned` clause is a value that ends with the update
+    // all the same, whichever accessors are custom: what its `drop` writes meets the Loan of `G.n`, a failure of its own beside the
+    // clause's, as it is alone where the clause holds (own(1)).
+    [Theory]
+    [InlineData("own(r).item += 1", "ComparisonLoanConflict_Kd, UnprovenConstraint_Kd")]
+    [InlineData("own(r).gonly += 1", "ComparisonLoanConflict_Kd, UnprovenConstraint_Kd")]
+    [InlineData("own(r).sonly += 1", "ComparisonLoanConflict_Kd, UnprovenConstraint_Kd")]
+    [InlineData("own(1).item += 1", "ComparisonLoanConflict_Kd")]
+    [InlineData("own(1).gonly += 1", "ComparisonLoanConflict_Kd")]
+    [InlineData("own(1).sonly += 1", "ComparisonLoanConflict_Kd")]
+    public void AFailedReceiversValueStillEnds(string update, string codes)
+    {
+        const string Get = "        get(self: ref/Self) -> i32 => storage\n";
+        const string Set = "        set(self: uniq/Self, value: i32) -> () => storage = value\n";
+        var source = "group G\n    public var n: i32 = 4\nstruct Loud\n    public var item: i32 = 0\n" + Get + Set + "    public var gonly: i32 = 0\n" + Get + "        set\n" +
+            "    public var sonly: i32 = 0\n        get\n" + Set + "    public init() => ()\n    drop => G.n = 9\nfunc use(value: ref/i32) => ()\n" +
+            "func own<T>(v: T) -> Loud\n    T is Owned\n    return Loud.init()\nfunc f()\n    let k = 1\n    let r = k@ref\n    match G.n\n        let q\n" +
+            $"            {update}\n            use(q)\npublic func main() => ()\n";
+        var errors = TestDiagnostics.Of(MinimalEmissionTest.Check(source)).Where(static x => x.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.Equal(codes, string.Join(", ", errors.Select(static x => x.Code).Order(StringComparer.Ordinal)));
+        Assert.All(errors, x => Assert.Equal(source.IndexOf(update, StringComparison.Ordinal), x.Span.Start));
+    }
+
+    // SPEC 23.1.2 (DECISIONS R4-M109): an input Binding refuses, here an exclusive Borrow a declared Type would need written, is an Opaque of
+    // the Type its consumer takes, so its local carries no Loan on the Place: no ComparisonLoanConflict_Kd at the later write beside
+    // Binding's record, also where the refused input keeps an index call that moves twice (A1's MovedPlace_Kd stays).
     [Fact]
     public void ARejectedInputFormsNoLoan()
     {
@@ -54,14 +76,17 @@ public sealed partial class MirBorrowsTest
             struct Tally
                 public var n: i32 = 0
                 public init() => ()
-            group State
-                public var tallies: [2 of Tally] = [Tally.init(), Tally.init()]
             func pick(a: string, b: string) -> isize => 0
             func kept(s: string)
-                let r = keep(State.tallies[pick(s@move, s@move)].n)
-                inspect(r)
+                var tallies: [2 of Tally] = [Tally.init(), Tally.init()]
+                let r: uniq/i32 = tallies[pick(s@move, s@move)].n
+                tallies[0].n = 1
+                r@follow = 2
             """);
-        var program = AnalyzeUnsupported(c, ["State.tallies[pick(s@move, s@move)].n"]);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.Equal(["ExclusiveBorrowRequired_Kd tallies[pick(s@move, s@move)].n"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
+        new Stratum(c.Types).Run(program);
         Assert.Equal(["kept: s MovedPlace_Kd"], Problems(c, program, [.. LoanCodes, DiagnosticCode.MovedPlace_Kd]));
     }
 

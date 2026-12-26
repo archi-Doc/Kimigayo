@@ -882,9 +882,10 @@ public sealed partial class Binding
     // Function Type in them quantifies: their quantification structures agree (8.2.3's Function row). Where neither has a per-call Origin there is
     // nothing to compare, and no table is asked; one with a table being built is not shown. Its one reader is the Type relation (RelationWalk).
     private bool OneButForFreeOrigins(BoundType a, BoundType b, BindingScope scope)
-        => (!this.HoldsPerCall(a) && !this.HoldsPerCall(b)) || this.ClassesOf(scope, [], out _)?.SameButForFreeOrigins(a, b) == true;
+        => (!this.HoldsQuantified(a) && !this.HoldsQuantified(b)) || this.ClassesOf(scope, [], out _)?.SameButForFreeOrigins(a, b) == true;
 
-    private bool HoldsPerCall(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static x => x is { Kind: not OriginKind.Intersection, IsRigid: false } && IdentityClasses.Quantifies(x));
+    // Whether a Function Type in it quantifies an Origin; a rigid atom, which stands for one while two Types are compared, is none.
+    private bool HoldsQuantified(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static x => x is { Kind: not OriginKind.Intersection, IsRigid: false, IsPerCall: true });
 
     // The constructed forms, Origins erased, that a body of the view can give a value of a declared Type in the same classes, appended to
     // `into`; none where the classes answer every pair (OneButForOrigins). Its one reader is FormRun (Binding.Retention.Storage.cs).
@@ -1395,16 +1396,16 @@ public sealed partial class Binding
     // SPEC 8.8.2, 8.3.2, 8.3.3 Limits, 23.1.2 (O-639 (e) A2, A4-2; the owner's O-690 (a) and O-691 (a); DECISIONS R7-M271, R7-M275):
     // the failed input a judgment over `a` and `b` reads where a part of either rests on a record ContractTypes left it
     // unresolved on: the first rested projection's record (RestOf: a reached limit's), else the first part's entry in `scope`
-    // (contractRests: a Language record); its cause, whose record the judgment rests on; none for none. Its readers:
-    // IdentityPremiseErrorRead and J1's judgment (ProveProposition, its proof's limit).
-    private PremiseFailure? ContractRestRead(BindingScope scope, BoundType? a, BoundType? b)
+    // (contractRests: a Language record; none without a scope); its cause, whose record the judgment rests on; none for none. Its readers:
+    // IdentityPremiseErrorRead, J1's judgment (ProveProposition, its proof's limit) and a comparison's side (HeldSide).
+    private PremiseFailure? ContractRestRead(BindingScope? scope, BoundType? a, BoundType? b)
     {
         if ((RestOf(a) ?? RestOf(b)) is { } rest)
         {
             return this.ConstraintScope(rest).FailedCause(rest);
         }
 
-        if (this.contractRests.Count == 0)
+        if (scope is null || this.contractRests.Count == 0)
         {
             return null;
         }

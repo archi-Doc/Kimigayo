@@ -17,9 +17,8 @@ namespace XunitTest;
 public sealed class MirAnalysisTest
 {
     // One problem of each recording rule of A1-A4 and of A5's conflict, depth-limit and effect rules (Rules has the rest; MirEffectsTest's,
-    // MirDropTest's and MirBorrowsTest's forms, A5's effect rule with A4's keys: R3, a static's destruction reading itself, which needs no
-    // Loan, as Binding reports a static's Borrows as Unsupported_Kd until P42), and A4's platform rule (SPEC 22.4.5, the Tatara plan's
-    // decision 45): the Kernel's Board whose `write` reads an immutable static, judged on this hosted row too, since the rule reads no
+    // MirDropTest's and MirBorrowsTest's forms, A5's effect rule with A4's keys: R3, a static's destruction reading itself), and A4's
+    // platform rule (SPEC 22.4.5, the Tatara plan's decision 45): the Kernel's Board whose `write` reads an immutable static, judged on this hosted row too, since the rule reads no
     // startup record. A property, not a constant: the Board is derived from KernelSources (ruling 121 N7).
     internal static string Requirements { get; } = """
         contract Sink
@@ -806,7 +805,7 @@ public sealed class MirAnalysisTest
     // validator finding (broken) is skipped by steps 1, 2 and 4 and every other body is analyzed: the other bodies' A1, A3 and A5
     // problems stay and broken's own are not made; a caller of broken under a confined obligation (Quiet's override) composes it as
     // Derived (MirEffects.Views), so only Other's own failure is reported; broken owing confined itself (put) makes no record, keep's does.
-    // The rows that need a live static Loan (a Derived site, the initialization proof) are MirBorrowsTest's ...Rooted twin (P42).
+    // The rows that need a live static Loan (a Derived site, the initialization proof) are MirBorrowsTest.AFindingsEffectsAreDerivedInTheProof's.
     // Fail-before: the findings emptied the problems.
     [Theory]
     [InlineData(

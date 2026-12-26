@@ -385,15 +385,16 @@ public partial class CallOriginRelationTest
     // rr1i
     [InlineData("func keep<T>(x: Option<T>, y: T) -> T => $abort(\"no\")\nfunc set<U>(x: uniq/U, v: U) -> i32\n    U is Owned\n    return 0\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives static\n    return set(keep(.Some(p), p)@uniq, q)\n", "UnprovenOriginRelation_Kd@q)")]
     // A Closure that captures the result (C2): r's call region is fixed by its `let`, so it is no call region still forming
-    // (FormingCallRegion) and the Closure reads it as its value, in turn included: a record for each of its operands that fails.
+    // (FormingCallRegion) and the Closure reads it as its value, in turn included: keep's region is its one
+    // bound at the body's end (SPEC 15.3.6, 15.6.5), so both of r's operands ask `p outlives q` at one place, one relation and one record (SPEC 23.1.2; PLAN G3240).
     // cap7
-    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = keep(.Some(a@ref), b@ref)\n    let g = func [r] (q: ref/i32) -> ref/i32 during q\n        return r\n    return 0\n", "UnprovenOriginRelation_Kd@r|UnprovenOriginRelation_Kd@r")]
+    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = keep(.Some(a@ref), b@ref)\n    let g = func [r] (q: ref/i32) -> ref/i32 during q\n        return r\n    return 0\n", "UnprovenOriginRelation_Kd@r")]
     // cap8
     [InlineData("func keepk(x: Option<ref/(ref/i32 during k) during c>, y: ref/(ref/i32 during k) during c) -> ref/i32 during k => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = keepk(.Some(a@ref), b@ref)\n    let g = func [r] (q: ref/i32) -> ref/i32 during q\n        return r\n    return 0\n", "UnprovenOriginRelation_Kd@r")] // SPEC 15.3.6: the regions of a and b both read as p, so one relation, `p outlives q` (blind .96, 1225ef)
     // cap9
     [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    let a = p\n    var b = p\n    let r = keep(.Some(a@ref), b@ref)\n    let g = func [r] (q: ref/i32) -> ref/i32 during q\n        return r\n    return 0\n", "UnprovenOriginRelation_Kd@r")] // SPEC 15.3.6: the regions of a and b both read as p, so one relation, `p outlives q` (blind .95, 1225ef)
     // cap10
-    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = keep(.Some(a@ref), b@ref)\n    let g = func [r] (out: uniq/(ref/i32)) -> ()\n        out@follow = r\n    return 0\n", "UnprovenOriginRelation_Kd@r|UnprovenOriginRelation_Kd@r")]
+    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = keep(.Some(a@ref), b@ref)\n    let g = func [r] (out: uniq/(ref/i32)) -> ()\n        out@follow = r\n    return 0\n", "UnprovenOriginRelation_Kd@r")]
     // cap7d
     [InlineData("func use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = b\n    let g = func [r] (q: ref/i32) -> ref/i32 during q\n        return r\n    return 0\n", "UnprovenOriginRelation_Kd@r")]
     // cap15e
@@ -484,24 +485,21 @@ public partial class CallOriginRelationTest
     // ANestedResultIsJudgedWhereItIsWritten: its rule is the written result's formation, not the call's.
     // s11w_bare_someshort
     [InlineData("func sw<T>(x: Option<uniq/T during c>, y: uniq/T during c) => ()\nfunc bad(p: uniq/i32, c: bool, d: bool) -> i32\n    var short = 2\n    sw(.Some(short@uniq), p)\n    return 0\n", "")]
-    // The same reading where a bound fails: one Closure level deeper than cap7 (q4, cap7's two records), cap7's `var` twin (cap7var: a
-    // `var` candidate names keep's call region, which its call fixes (PLAN G1921), so a second UnprovenOriginRelation_Kd at the same place
-    // takes J2's located limit there: a limit replaced by a Language record on an invalid program, counted, DECISIONS Q13) and the cycles'
-    // invalid twins (s1i-s3i), each record naming the value's failing operand.
+    // The same reading where a bound fails: one Closure level deeper than cap7 (q4), cap7's `var` twin (cap7var), each with cap7's one
+    // record, and the cycles' invalid twins (s1i-s3i), each record naming the value's failing operand.
     // q4
-    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = keep(.Some(a@ref), b@ref)\n    let g = func [r] () -> i32\n        let s = r\n        let h = func [s] (q: ref/i32) -> ref/i32 during q\n            return s\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@s|UnprovenOriginRelation_Kd@s")]
+    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = keep(.Some(a@ref), b@ref)\n    let g = func [r] () -> i32\n        let s = r\n        let h = func [s] (q: ref/i32) -> ref/i32 during q\n            return s\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@s")]
     // q4 with `var s`, `var r` or both (R7-O2 A1): h carries S, whose candidate R it carries in turn, read where a reader asks
-    // (CarriedRegion's walk). With `let r` (q4vs) R's value names keep's region, fixed by that `let`, so q4's two records; with `var r`
-    // (q4vr, q4vv) R's candidate names keep's call region, which its call fixes (PLAN G1921), so a second record at the same place takes
-    // J2's located limit there (DECISIONS Q13).
+    // (CarriedRegion's walk). With `let r` (q4vs) as with `var r` (q4vr, q4vv) R's value names keep's region, which is read as its one bound
+    // at the body's end, so each has q4's one record (SPEC 15.3.6, 15.6.5; PLAN G3240).
     // q4vs
-    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = keep(.Some(a@ref), b@ref)\n    let g = func [r] () -> i32\n        var s = r\n        let h = func [s] (q: ref/i32) -> ref/i32 during q\n            return s\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@s|UnprovenOriginRelation_Kd@s")]
+    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = keep(.Some(a@ref), b@ref)\n    let g = func [r] () -> i32\n        var s = r\n        let h = func [s] (q: ref/i32) -> ref/i32 during q\n            return s\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@s")]
     // q4vr
-    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    var r = keep(.Some(a@ref), b@ref)\n    let g = func [r] () -> i32\n        let s = r\n        let h = func [s] (q: ref/i32) -> ref/i32 during q\n            return s\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@s|UnprovenOriginRelation_Kd@s")]
+    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    var r = keep(.Some(a@ref), b@ref)\n    let g = func [r] () -> i32\n        let s = r\n        let h = func [s] (q: ref/i32) -> ref/i32 during q\n            return s\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@s")]
     // q4vv
-    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    var r = keep(.Some(a@ref), b@ref)\n    let g = func [r] () -> i32\n        var s = r\n        let h = func [s] (q: ref/i32) -> ref/i32 during q\n            return s\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@s|UnprovenOriginRelation_Kd@s")]
+    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    var r = keep(.Some(a@ref), b@ref)\n    let g = func [r] () -> i32\n        var s = r\n        let h = func [s] (q: ref/i32) -> ref/i32 during q\n            return s\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@s")]
     // cap7var
-    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    var r = keep(.Some(a@ref), b@ref)\n    let g = func [r] (q: ref/i32) -> ref/i32 during q\n        return r\n    return 0\n", "UnprovenOriginRelation_Kd@r|UnprovenOriginRelation_Kd@r")]
+    [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    var r = keep(.Some(a@ref), b@ref)\n    let g = func [r] (q: ref/i32) -> ref/i32 during q\n        return r\n    return 0\n", "UnprovenOriginRelation_Kd@r")]
     // s1i
     [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    let a = p\n    let c = q\n    let g = func [a, c] () -> i32\n        var b = a\n        b = c\n        let h = func [b] () -> ref/i32 during a => b\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@b")]
     // s2i

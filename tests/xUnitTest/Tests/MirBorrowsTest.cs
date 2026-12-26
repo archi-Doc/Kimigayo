@@ -7,6 +7,7 @@ using Kimi.Compiler;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
 using Xunit;
+using Xunit.Sdk;
 
 namespace XunitTest;
 
@@ -4339,6 +4340,18 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     public void AChainPastTwoSafeLayersKeepsItsLoan(string form, string expected)
         => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(SafeChainForms[form])}]");
 
+    // G136 N1: construction records must not hide an internal failure; an unsupported form is still an expected test outcome.
+    [Fact]
+    public void SoundRejectsInternalConstructionRecords()
+    {
+        var program = new MirProgram();
+        Assert.Same(program, Sound(program));
+        program.Report(default, DiagnosticCode.Unsupported_Kd);
+        Assert.Same(program, Sound(program));
+        program.Report(default, DiagnosticCode.InternalInvariant_Kd);
+        Assert.ThrowsAny<XunitException>(() => Sound(program));
+    }
+
     // Whether a measure over three sizes, each double the one before, grows over the second doubling at most a factor times as much as
     // over the first, with a constant's slack.
     internal static bool Grows(long[] measure, double factor) => measure[2] - measure[1] <= (factor * (measure[1] - measure[0])) + 64;
@@ -4352,7 +4365,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         Assert.Empty(c.Binding.Issues);
         var stratum = new Stratum(c.Types);
         stratum.Run(program);
-        Assert.DoesNotContain(program.Problems.All.ToArray(), static x => LoanCodes.Contains(x.Code));
+        Assert.DoesNotContain(Sound(program).Problems.All.ToArray(), static x => LoanCodes.Contains(x.Code));
         return (stratum.Borrows.Work, stratum.Borrows.Bytes);
     }
 
@@ -4370,17 +4383,17 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         Assert.NotEmpty(c.Binding.Issues);
         var program = c.BuildMir();
         new Stratum(c.Types).Run(program);
-        return Problems(c, program, LoanCodes);
+        return Problems(c, Sound(program), LoanCodes);
     }
 
     // A program's problems of some codes in its own bodies: function and the subject's first line, with the code unless it is a comparison's.
     private static string[] Problems(Compilation c, MirProgram program, DiagnosticCode[] codes)
     {
         return [.. program.Problems.All.ToArray().Where(x => !x.IsRecord && codes.Contains(x.Code) && x.Subject.Module == 0)
-            .Select(x => $"{Function(c.SyntaxOf(x.Subject))}: {Line(c, x.Subject)}{Code(x.Code)}")];
-
-        static string Code(DiagnosticCode code) => code == DiagnosticCode.ComparisonLoanConflict_Kd ? string.Empty : " " + code;
+            .Select(x => $"{Function(c.SyntaxOf(x.Subject))}: {Line(c, x.Subject)}{Suffix(x.Code)}")];
     }
+
+    private static string Suffix(DiagnosticCode code) => code == DiagnosticCode.ComparisonLoanConflict_Kd ? string.Empty : " " + code;
 
     // A program's records as its complete check publishes them (SPEC 23.1), each as its line and column, with the code unless it is a
     // comparison's.
@@ -4391,17 +4404,22 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // The function a node lies in: the nearest enclosing declaration's name.
     private static string? Function(Koto node) => node is FunctionKoto function ? function.Name : node.Parent is { } parent ? Function(parent) : null;
 
-    private static MirProgram Analyze(Compilation c) => AnalyzeUnsupported(c, []);
-
-    // A5 over a program whose only Binding records are the located Unsupported_Kd of its Borrows of static Places, which Binding reports so
-    // until P42 (R4-M90 PQ-1, DECISIONS BU-25), at the Borrows (an implicit one's operand) whose texts the test lists once per Borrow.
-    private static MirProgram AnalyzeUnsupported(Compilation c, string[] borrows)
+    // A5 over a program Binding accepts.
+    private static MirProgram Analyze(Compilation c)
     {
         var program = c.BuildMir();
-        Assert.Empty(program.Findings);
-        Assert.All(c.Binding.Issues, static x => Assert.Equal(DiagnosticCode.Unsupported_Kd, x.Code));
-        Assert.Equal(borrows.Order(StringComparer.Ordinal), c.Binding.Issues.Select(static x => $"{x.Node}").Order(StringComparer.Ordinal));
+        Assert.Empty(c.Binding.Issues);
         new Stratum(c.Types).Run(program);
+        return Sound(program);
+    }
+
+    // A program after A5's runs: no validator finding and no internal failure in construction or analysis (InternalInvariant_Kd, which the
+    // codes the tests read leave out).
+    private static MirProgram Sound(MirProgram program)
+    {
+        Assert.Empty(program.Findings);
+        Assert.DoesNotContain(program.Records(MirRecordClass.Construction), static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
+        Assert.DoesNotContain(program.Problems.All.ToArray(), static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
         return program;
     }
 

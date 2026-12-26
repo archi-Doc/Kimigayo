@@ -261,24 +261,24 @@ public sealed partial class InstanceCollectorTest
     // count<T> and the values its calls borrow.
     private const string Count = "func count<T>(x: ref/T) -> i32 => 1\nlet v: i32 = 5\nlet w: i64 = 6\n";
 
-    // The F3 reproducers' shapes (X40): the declarations, the nested function, its items now and the refused call (null: none).
-    public static TheoryData<string, string, int, string?> NestedCases => new()
+    // The F3 reproducers' shapes (X40): the declarations, the nested function and its items.
+    public static TheoryData<string, string, int> NestedCases => new()
     {
-        { OneLevel, "middle", 2, null },
-        { OneLevelSpecialized, "inner", 2, null },
-        { TwoLevels, "inner", 2, null },
-        { ItemTwoLevels, "inner", 2, null },
-        { InBlock, "inner", 2, null },
-        { InMethod, "inner", 2, null },
-        { InSpecialization, "inner", 2, null },
-        { ItemInSpecialization, "inner", 2, null },
-        { ItemInClosureInSpecialization, "inner", 2, null },
-        { ItemInMethodSpecialization, "inner", 2, null },
-        { InGetter, "inner", 2, null },
-        { InSetter, "inner", 2, null },
-        { InGroup, "a", 2, null },
-        { InClosed, "pick", 1, null },
-        { InClosedGetter, "pick", 1, null },
+        { OneLevel, "middle", 2 },
+        { OneLevelSpecialized, "inner", 2 },
+        { TwoLevels, "inner", 2 },
+        { ItemTwoLevels, "inner", 2 },
+        { InBlock, "inner", 2 },
+        { InMethod, "inner", 2 },
+        { InSpecialization, "inner", 2 },
+        { ItemInSpecialization, "inner", 2 },
+        { ItemInClosureInSpecialization, "inner", 2 },
+        { ItemInMethodSpecialization, "inner", 2 },
+        { InGetter, "inner", 2 },
+        { InSetter, "inner", 2 },
+        { InGroup, "a", 2 },
+        { InClosed, "pick", 1 },
+        { InClosedGetter, "pick", 1 },
     };
 
     // DECISIONS BU-38 (PLAN G242; designs A and B, the review's combination C): programs whose instance (a local, a Type argument, a
@@ -540,23 +540,21 @@ public sealed partial class InstanceCollectorTest
     }
 
     // SPEC 23.1.2, DECISIONS R5-M183 (the owner's (a)): what rests on a body with a finding has no record: f's own uses and the instance
-    // of h that f alone requests (OversizedLayout_Kd at its T); every other record stays: static k's InvalidCLayout_Kd use and its
-    // static-storage gap (A3b's declaration row; an i128 division is Binding's Opaque until H7), and broken j's own gap, whose declaration
-    // row reads no body (R5-M183's G157 (1) amendment). Fail-before: the findings emptied the set; then j's gap was dropped.
+    // of h that f alone requests (OversizedLayout_Kd at its T); every other record stays: static k's InvalidCLayout_Kd use.
+    // Fail-before: the findings emptied the set.
     [Fact]
     public void ABodyWithAFindingDropsOnlyWhatRestsOnIt()
     {
         var c = MirBuildTest.Compile(CLayoutP + "func h<T>(value: T) => ()\nfunc f(value: " + Huge + ") => h(value@move)\n" +
-            "group J\n    public var j: (i32, i32) = (0, 0)\ngroup K\n    public var k: (i32, i32) = (P.init(1, ()).n, 0)\n");
+            "group K\n    public var k: (i32, string) = (P.init(1, ()).n, \"\")\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1); // Uncollected: a version's records are reset only with its bodies (MirProgram.Clear).
         new MirAnalysis(c.Types).Run(program, 1); // The collector replays stepped bodies (its input contract, PLAN G951).
         Assert.Empty(program.Findings);
         Break(program, "f", MirBodyKind.Fn);
-        Break(program, "j", MirBodyKind.StaticInit);
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal(
-            "InvalidCLayout_Kd P.init(1, ())|Unsupported_Kd public var j: (i32, i32) = (0, 0)|Unsupported_Kd public var k: (i32, i32) = (P.init(1, ()).n, 0)",
+            "InvalidCLayout_Kd P.init(1, ())",
             string.Join("|", program.Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject).ToString().Split('\n')[0]}").Order(StringComparer.Ordinal)));
     }
 
@@ -1277,14 +1275,14 @@ public sealed partial class InstanceCollectorTest
     // to carry.
     [Theory]
     [MemberData(nameof(NestedCases))]
-    public void NestedFunctionsNeedTheirEnclosingInstance(string declarations, string nested, int items, string? refused)
+    public void NestedFunctionsNeedTheirEnclosingInstance(string declarations, string nested, int items)
     {
         var c = MirBuildTest.Compile(declarations + "require outer(3) == outer(3) and outer(true) == outer(true) else => $abort(\"nested\")\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = c.BuildMir();
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal(items, set.Items.ToArray().Count(x => Label(program, x).StartsWith("Fn " + nested + " [", StringComparison.Ordinal)));
-        Assert.Equal(refused is null ? [] : [(DiagnosticCode.Unsupported_Kd, refused)], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
+        Assert.Empty(program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
         Assert.All(set.Items.ToArray(), x => Assert.True(Closed(c, program, x), Label(program, x)));
     }
 
@@ -2429,46 +2427,101 @@ public sealed partial class InstanceCollectorTest
     }
 
     // K 4.5 row 7: a static's access is its initializer's StaticInit body (MirProgram.StaticInit), a root in the root module, also from an
-    // instance; a static of a generic container's group has no instance key (X33 (a): generic storage keys are P42's), so its accesses admit
-    // nothing and its declaration is the static-storage gap once (DECISIONS R5-M82, superseding R5-M60's record at each access), which the
-    // old path accepted for this immutable scalar until H10b deleted it (an R5-M18 (e) row).
+    // instance; a static of a generic container's group has one item per key (SPEC 22.4.4), the container's instance that the access selects,
+    // whichever body names it.
     [Fact]
     public void AStaticAccessIsItsInitializer()
     {
         var c = MirBuildTest.Compile("struct Cache<T>\n    public group Statistics\n        public let count: i32 = 0\n" +
             "group Registry\n    public let total: i32 = 5\nfunc use() -> i32 => Cache<i32>.Statistics.count + Registry.total\n" +
-            "func read<T>() -> i32 => Cache<T>.Statistics.count + Registry.total\nlet n = read<bool>()\n");
+            "func read<T>() -> i32 => Cache<T>.Statistics.count + Registry.total\nlet n = read<bool>() + read<i32>()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = c.BuildMir();
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
-        Assert.Equal(["StaticInit total"], Targets(program, set, "Fn use"));
-        Assert.Equal(["StaticInit total"], Targets(program, set, "Fn read [bool]"));
+        Assert.Equal(["StaticInit count [Statistics<i32>]", "StaticInit total"], Targets(program, set, "Fn use"));
+        Assert.Equal(["StaticInit count [Statistics<bool>]", "StaticInit total"], Targets(program, set, "Fn read [bool]"));
+        Assert.Equal(["StaticInit count [Statistics<i32>]", "StaticInit total"], Targets(program, set, "Fn read [i32]"));
         Assert.InRange(Item(program, set, "StaticInit total"), 0, set.RootCount - 1);
-        Assert.Equal([(DiagnosticCode.Unsupported_Kd, "public let count: i32 = 0")], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
+        Assert.Empty(program.Records(MirRecordClass.Collection));
     }
 
-    // DECISIONS R5-M82: a root-module static of storage P42 has not brought (a Type that is not a scalar, a static of a generic
-    // container's group, a literal one included) is the capability table's static-storage gap, Unsupported_Kd at its declaration, whether or
-    // not anything reads it (K11 generates only what an output requires); a scalar of a closed group, `let` or `var` (SPEC 11.8, 22.4.3), is
-    // none, also one with a first-access initializer.
+    // SPEC 11.8, 22.4.3, 22.4.4: no static has a record of its own, whatever its Type, its initializer or its container and whether or not
+    // anything reads it: one of a generic container's group and one whose Type lies past the destruction walk's bound (nested) included.
     [Theory]
-    [InlineData("group State\n    public var counter: i32 = 0\nlet x = 1\n", null)]
-    [InlineData("group State\n    public var counter: i32 = State.start()\n    public func start() -> i32 => 3\nState.counter = State.counter + 1\n", null)]
-    [InlineData("group State\n    public var pair: (i32, i32) = (1, 2)\nlet x = 1\n", "public var pair: (i32, i32) = (1, 2)")]
-    [InlineData("group State\n    public let pair: (i32, i32) = (1, 2)\nlet x = 1\n", "public let pair: (i32, i32) = (1, 2)")]
-    [InlineData("group State\n    public let counter: i32 = 0\nlet x = State.counter\n", null)]
-    [InlineData("group State\n    public let counter: i32 = 0\nlet x = 1\n", null)]
-    [InlineData("group State\n    public let counter: i32 = State.start()\n    public func start() -> i32 => 3\nlet x = State.counter\n", null)]
-    [InlineData("struct Cache<T>\n    public group Statistics\n        public let count: i32 = 0\nlet x = 1\n", "public let count: i32 = 0")]
-    [InlineData("struct Cache<T>\n    public group Statistics\n        public var count: i32 = 0\nlet x = 1\n", "public var count: i32 = 0")]
-    public void UnsupportedStaticStorageIsAGapAtItsDeclaration(string source, string? declaration)
+    [InlineData("group State\n    public var counter: i32 = 0\nlet x = 1\n")]
+    [InlineData("group State\n    public var counter: i32 = State.start()\n    public func start() -> i32 => 3\nState.counter = State.counter + 1\n")]
+    [InlineData("group State\n    public var pair: (i32, i32) = (1, 2)\nlet x = 1\n")]
+    [InlineData("group State\n    public let pair: (i32, i32) = (1, 2)\nlet x = State.pair.1\n")]
+    [InlineData("group State\n    public let unit: () = ()\n    public let never: Never = $abort(\"x\")\n    public let none: [0 of i32] = []\nlet x = 1\n")]
+    [InlineData("group State\n    public var pointer: Option<raw/i32> = .None\nlet x = 1\n")]
+    [InlineData("group State\n    public var pair: (string, i32) = (\"a\", 2)\nlet x = 1\n")]
+    [InlineData("group State\n    public let text: Option<string> = .None\nlet x = 1\n")]
+    [InlineData("group State\n    public let act: () -> () = func [] () => ()\nlet x = 1\n")]
+    [InlineData("open struct D\n    public init() => ()\n    drop => ()\nstruct E: D\n    public init() => ()\ngroup State\n    public let e: E = E.init()\nlet x = 1\n")]
+    [InlineData("struct Cache<T>\n    public group Statistics\n        public let pair: (i32, i32) = (1, 2)\nlet x = 1\n")]
+    [InlineData("group State\n    public let counter: i32 = 0\nlet x = State.counter\n")]
+    [InlineData("group State\n    public let counter: i32 = 0\nlet x = 1\n")]
+    [InlineData("group State\n    public let counter: i32 = State.start()\n    public func start() -> i32 => 3\nlet x = State.counter\n")]
+    [InlineData("struct Cache<T>\n    public group Statistics\n        public let count: i32 = 0\nlet x = 1\n")]
+    [InlineData("struct Cache<T>\n    public group Statistics\n        public var count: i32 = 0\nlet x = 1\n")]
+    [InlineData("struct Cache<T>\n    public group Statistics\n        public let name: string = \"a\"\nlet x = 1\n")]
+    [InlineData("group State\n    public let pointer: raw/i32 = null\nlet x = 1\n")]
+    [InlineData("group State\n    public let none: [0 of string] = []\nlet x = 1\n")]
+    [InlineData(
+        "struct Res\n    public init() => ()\n    drop => ()\ngroup State\n    public var one: Res = Res.init()\n    public let two: Res = Res.init()\n" +
+        "    public let text: string = \"a\"\n    public var values: Array<i32> = [1]\n    public let pair: (i32, Option<Res>) = (1, .None)\n" +
+        "    public let handle: obj/Res = Res.init()@obj\n    public var call: () -> i32 = func [] () => 1\nlet x = 1\n")]
+    public void AStaticHasNoRecordOfItsOwn(string source)
     {
         var c = MirBuildTest.Compile(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var set = new InstanceCollector(c.Types, c.Layout).Run(c.BuildMir(), 1);
-        Assert.Equal(
-            declaration is null ? [] : [(DiagnosticCode.Unsupported_Kd, declaration)],
-            c.BuildMir().Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
+        _ = new InstanceCollector(c.Types, c.Layout).Run(c.BuildMir(), 1);
+        Assert.Empty(c.BuildMir().Records(MirRecordClass.Collection));
+    }
+
+    // The same past the destruction walk's bound of 32 (MirTypes.Bound), whose glue the instance has level by level: none has a record, and
+    // the string at the bottom has its glue.
+    [Fact]
+    public void AStaticPastTheWalksBoundIsCollected()
+    {
+        var (type, value) = ("string", "\"a\"");
+        for (var i = 0; i < 40; i++)
+        {
+            (type, value) = ($"(i32, {type})", $"(1, {value})");
+        }
+
+        var (program, set) = Collect($"group State\n    public let nested: {type} = {value}\nlet x = 1\n");
+        Assert.Empty(program.Records(MirRecordClass.Collection));
+        Assert.InRange(Item(program, set, "DropGlue string"), 0, set.Items.Length - 1);
+    }
+
+    // SPEC 22.4.3: a StaticInit's first target, before every site of its body, is the glue shutdown destroys its value with, the item a local's
+    // destruction of that Type has; a Scalar's has none. A glue that growing storage never ends is the static's record at its declaration,
+    // whether or not anything reads it, as it is a local's.
+    [Fact]
+    public void AStaticsFirstTargetIsTheGlueOfItsType()
+    {
+        var (program, set) = Collect(
+            "struct Res\n    public init() => ()\n    drop => ()\ngroup State\n    public var one: Res = State.make()\n    public let text: string = \"a\"\n" +
+            "    public let count: i32 = State.start()\n    func make() -> Res => Res.init()\n    func start() -> i32 => 1\nfunc f()\n    let r = Res.init()\n");
+        Assert.Equal(["DropGlue Res", "Fn make"], Targets(program, set, "StaticInit one"));
+        Assert.Equal(["DropGlue string"], Targets(program, set, "StaticInit text"));
+        Assert.Equal(["Fn start"], Targets(program, set, "StaticInit count"));
+        Assert.Contains("DropGlue Res", Targets(program, set, "Fn f"));
+
+        const string Growing = "struct Nest<T>\n    let next: Option<obj/Nest<(T, T)>>\n    public init() => self.next = .None\n";
+        foreach (var (source, subject) in new[]
+        {
+            ("group State\n    public let nest: Nest<i32> = Nest<i32>.init()\nlet x = 1\n", "public let nest: Nest<i32> = Nest<i32>.init()"),
+            ("func f()\n    let nest = Nest<i32>.init()\nlet x = 1\n", "let nest = Nest<i32>.init()"),
+        })
+        {
+            var c = MirBuildTest.Compile(Growing + source);
+            _ = new InstanceCollector(c.Types, c.Layout).Run(c.BuildMir(), 1);
+            Assert.Equal(
+                [(DiagnosticCode.GenerationResourceLimit_Kd, subject)],
+                c.BuildMir().Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
+        }
     }
 
     // K 4.8, IMPL 21.3.2, DECISIONS R5-M44, R5-M171: a by-value use whose Type passes a layout limit is GenerationResourceLimit_Kd at the
@@ -2938,9 +2991,7 @@ public sealed partial class InstanceCollectorTest
         Assert.True(steps[2] - steps[1] <= (2 * (steps[1] - steps[0])) + 8, $"work {string.Join(", ", steps)}; items {string.Join(", ", items)}");
     }
 
-    // K4b, K7: every milestone analyzed under MIR code generation has a checked set without a record, but Milestone 42 (P42's completion
-    // program), whose statics of P42's storage (the Resource ones, the unused one included, and the static of a generic container's group,
-    // X33 (a)) are the static-storage gap at their declarations (DECISIONS R5-M82).
+    // K4b, K7: every milestone analyzed under MIR code generation has a checked set without a record.
     [Theory]
     [MemberData(nameof(HirColumnsTest.Corpus), MemberType = typeof(HirColumnsTest))]
     public void TheMilestonesHaveNoCollectorRecordUnderMirCodegen(string name)
@@ -2949,13 +3000,6 @@ public sealed partial class InstanceCollectorTest
         {
             return;
         }
-
-        string[] statics =
-        [
-            "public let primary: Resource = Registry.makeResource(1)", "public var replaced: Resource = Registry.makeResource(2)",
-            "public let unused: Resource = Resource.init(9)", "public var hits: i32 = 0",
-        ];
-        string[] expected = name != "milestone/Milestone42" ? [] : [.. statics.Select(static x => "Unsupported_Kd " + x)];
 
         var c = Compilation.CreateForTest();
         Assert.True(c.Prepare(TargetProfile.Windows.Target));
@@ -2966,7 +3010,7 @@ public sealed partial class InstanceCollectorTest
         var set = c.Instances;
         Assert.NotNull(set);
         Assert.NotEqual(0, set.Items.Length);
-        Assert.Equal(expected, c.BuildMir().Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}"));
+        Assert.Empty(c.BuildMir().Records(MirRecordClass.Collection));
     }
 
     // A warm rebind rebuilds the MIR and collects it again with the same items and targets, instances included, and no allocation.

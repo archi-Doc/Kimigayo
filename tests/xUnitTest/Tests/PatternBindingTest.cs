@@ -686,14 +686,11 @@ public class PatternBindingTest
         Assert.Equal(acquisition, binding.Acquisition);
     }
 
-    // SPEC 6.5.2 (G381): a Closure in a stored Property's initializer matches Cases (the Field rows above, with their local twins). A group's
-    // stored Property is static storage, a located limit for a Closure, and that limit is its one record.
+    // SPEC 6.5.2, 22.4.3 (G381): a Closure in a stored Property's initializer matches Cases, in a group's static storage as in a Field (the
+    // Field rows above, with their local twins).
     [Fact]
-    public void AGroupClosureMatchingCasesKeepsItsStorageLimit()
-    {
-        var record = Assert.Single(RawPointerSyntaxTest.Records("public group G\n    public let f: (Option<i32>) -> i32 = " + OptionMatch));
-        Assert.StartsWith("Unsupported_Kd: let f", record, StringComparison.Ordinal);
-    }
+    public void AGroupClosureMatchesCases()
+        => Assert.Empty(RawPointerSyntaxTest.Records("public group G\n    public let f: (Option<i32>) -> i32 = " + OptionMatch));
 
     private static Compilation Parse(string source, string target = "x86_64-pc-windows-msvc")
     {

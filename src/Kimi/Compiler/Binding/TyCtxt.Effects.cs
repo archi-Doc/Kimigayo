@@ -102,11 +102,17 @@ internal sealed partial class TyCtxt
     // premises.
     internal bool Sealed(BindingSymbol? definition, BoundType type) => binding.ProveSealed(type, binding.EffectPremises(definition), Binding.QuerySite.AfterPass) == ConstraintProof.Proven;
 
-    // SPEC 8.11.2, 15.2.4 (DECISIONS R4-M89, R7-M642): the proof that a static's Type is Transferable, under its Container's premises, which
-    // A4 asks where a body accesses an immutable one; Error for a static whose Type Binding failed. This proof is combined no further, so one that
-    // rests on a component summary's limit is Error as well, with no record of its own (Binding.JoinOrSettle).
-    internal ConstraintProof Transferable(BindingSymbol field) => field.Type is { } type
-        ? binding.ProveTransferable(type, binding.EffectPremises(field), Binding.QuerySite.AfterPass) : ConstraintProof.Error;
+    // SPEC 8.11.2, 15.2.4 (DECISIONS R4-M89, R7-M642): the proof that a static's Type is Transferable where a definition reads it, under the
+    // definition's premises, which A4 asks where a body accesses an immutable one, with whether it rests on a component summary's limit, which
+    // has no record of its own (Binding.ProveTransferable); Error without one is a Type Binding failed, whose record stands.
+    internal ConstraintProof Transferable(BindingSymbol? definition, BoundType? type, out bool limited)
+    {
+        limited = false;
+        return type is null ? ConstraintProof.Error : binding.ProveTransferable(type, binding.EffectPremises(definition), Binding.QuerySite.AfterPass, out limited);
+    }
+
+    // SPEC 15.2.3, 22.4.3: whether OwnedOrigins of a closed Type has an Origin (Binding.OwnsOrigin), which shutdown asks of a static's.
+    internal bool OwnsOrigin(BoundType type) => binding.OwnsOrigin(type);
 
     // SPEC 8.13.3: a body a call of a function with a substitution may run, by index (Binding.Implementation); null past the last.
     internal BindingSymbol? Implementation(BindingSymbol function, Subst? subst, int index) => binding.Implementation(function, subst, index);

@@ -17,8 +17,8 @@ public sealed partial class InstanceCollectorTest
 {
     private const string Hold = "public group Api\n    public func hold<T>(value: T) -> () => ()\n"; // Lib's generic function the rows erase.
 
-    // X3 with a layout limit and A3b's static-storage gap: labels as AStoppedRunCommitsNothingAndTheNextResumes states.
-    private const string LimitAction = "func a(x: [2147483648 of u8]) -> i32 => 1\ngroup G\n    public var pair: (i32, i32) = (1, 2)\n" + MirBuildTest.StopwatchAction;
+    // X3 with a layout limit and an operation's gap in an instance: labels as AStoppedRunCommitsNothingAndTheNextResumes states.
+    private const string LimitAction = "func a(x: [2147483648 of u8]) -> i32 => 1\nfunc half<T>(value: T) -> T\n    T is PrimitiveInteger\n    return value / 2\nlet result = half(10@i128)\n" + MirBuildTest.StopwatchAction;
 
     // C-col and X3 (R9-M14). Labels (SPEC): X3 valid (10.5.3, an erasure at a declared Function Type; 7.7.4); Hello valid (22.7);
     // Utf8Formatting and Milestone31 valid; Generic 1 and 32 valid (CompilerPipelineBenchmark's Generic shape: Array, Dictionary, Option, a
@@ -68,8 +68,8 @@ public sealed partial class InstanceCollectorTest
     }
 
     // C-378 §3's limit row through a stopped run (DECISIONS R5-M171, R9-M14). Labels: valid (SPEC 22.4.1, 7.7.4); IMPL 21.3.2: the 2 GiB
-    // parameter Type is over the layout limit, one GenerationResourceLimit_Kd per declaration at its least use; DECISIONS R5-M82: the
-    // static, no Scalar, is A3b's static-storage gap at its declaration. X3 with both, built lazily: the first run reaches both uses and stops
+    // parameter Type is over the layout limit, one GenerationResourceLimit_Kd per declaration at its least use; IMPL 21.3.3:
+    // the i128 instance's division is a gap at its operation. X3 with both, built lazily: the first run reaches both uses and stops
     // before Stopwatch.start's body; it commits nothing (no record, no end-of-run record, a set of no version) and keeps the items it
     // admitted; after the step the next run resumes there, its records are the eager compilation's, once each, and Work is one run's, a
     // fresh collector's run over the stepped program. Fail-before (957e3cf45's rule): the missed run kept no item, and Work summed the
@@ -88,7 +88,7 @@ public sealed partial class InstanceCollectorTest
         analysis.Step(program, c.SourceModules.Length);
         Assert.Equal(program.Version, collector.Run(program, c.SourceModules.Length).Version);
         Assert.Equal(2, collector.RunCount);
-        string[] records = ["GenerationResourceLimit_Kd [2147483648 of u8]", "Unsupported_Kd public var pair: (i32, i32) = (1, 2)"];
+        string[] records = ["GenerationResourceLimit_Kd [2147483648 of u8]", "Unsupported_Kd value / 2"];
         Assert.Equal(records, Records(c, program).Order(StringComparer.Ordinal));
         var eager = MirBuildTest.Compile(LimitAction);
         Assert.Equal(Records(eager, eager.BuildMir()), Records(c, program));

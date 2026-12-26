@@ -788,8 +788,15 @@ public sealed class BoundType : IEquatable<BoundType?>
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
         var rested = kind == BoundTypeKind.RestedProjection;
         var height = instanceContext is null ? 0 : instanceContext.Height + 1;
+        var perCall = this.Origin is { IsPerCall: true } || (originArguments is not null && Array.Exists(originArguments, static x => x is { IsPerCall: true })) ||
+            instanceContext?.Any(static x => x.HoldsPerCall) == true;
+        var varies = (kind == BoundTypeKind.Function && components is [{ carriesOrigin: true }, ..]) || instanceContext?.Any(static x => x.IdentityVaries) == true;
+        var nesting = 0;
         for (var i = 0; components is not null && i < components.Length; i++)
         {
+            perCall |= components[i].HoldsPerCall;
+            varies |= components[i].IdentityVaries;
+            nesting = Math.Max(nesting, components[i].Nesting);
             found |= components[i].carriesOrigin;
             raw |= components[i].carriesRawOrigin;
             stores |= components[i].storesOrigin;
@@ -881,6 +888,9 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.namedInputs = inputs;
         this.namesAssociatedProjection = projection;
         this.height = height;
+        this.HoldsPerCall = perCall;
+        this.IdentityVaries = varies;
+        this.Nesting = nesting + (kind == BoundTypeKind.Function ? 1 : 0);
     }
 
     // SPEC 3.1.1: the wrapping integer Scalar Wrapping<T> over one integer Type, which keeps T's representation and
@@ -1044,6 +1054,19 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// G332). Its children are not <see cref="ContainsParameter"/>'s, which reads only a held context's instance (BU-60).</remarks>
     internal int Height => this.height;
 
+    /// <summary>Gets a value indicating whether an Origin of this Type, of a component or of a Type its context binds is per call
+    /// (<see cref="BoundOrigin.IsPerCall"/>), which the runtime identity keeps (SPEC 3.3.1; <see cref="TyCtxt.Settled(BoundType)"/>).</summary>
+    internal bool HoldsPerCall { get; }
+
+    /// <summary>Gets a value indicating whether two runtime identities of this Type may meet at one shared handle (SPEC 3.8, 13.6.2): it, a
+    /// component or a Type its context binds is a Function Type with an Origin in an input, which a subtype may have per call and a supertype
+    /// fixed. Then an <c>rc</c> or <c>arc</c> handle names its object's structure, and the object's descriptor alone its Type.</summary>
+    internal bool IdentityVaries { get; }
+
+    /// <summary>Gets how many Function Types of this Type and its components stand in one another at most, by which a settled Function Type has its
+    /// binder (<see cref="TyCtxt.Settled(BoundType)"/>).</summary>
+    internal int Nesting { get; }
+
     /// <summary>Gets a value indicating whether this subtree contains a pair layer (SPEC 13.5.5): the original <c>s/T</c>, an
     /// annotated occurrence of it, an application <c>s/U</c> or an adaptation family (<see cref="IsPairLayer"/>); a Semantics case
     /// substitutes only such Types (SPEC 8.15).</summary>
@@ -1090,7 +1113,7 @@ public sealed class BoundType : IEquatable<BoundType?>
 
     /// <summary>Gets a value indicating whether this Type is a Scalar (SPEC 3.1): an integer or floating-point Core, bool, char or a
     /// wrapping integer Core (SPEC 3.1.1); no layer is followed. The one definition every phase reads: Binding, the MIR builder's
-    /// recorded values, MirValidator's testRecordValue row and the Backend's static-storage row.</summary>
+    /// recorded values, MirValidator's testRecordValue row and shutdown's question of a static's slot (MirTypes.PassesOver).</summary>
     internal bool IsScalar => ReferenceEquals(this, Boolean) || ReferenceEquals(this, Char) || this.IsNumeric;
 
     /// <summary>Gets a value indicating whether this is an integer or wrapping integer Type with a signed representation (SPEC 3.1;

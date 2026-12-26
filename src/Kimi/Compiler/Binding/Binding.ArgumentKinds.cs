@@ -142,14 +142,14 @@ public sealed partial class Binding
     // SPEC 10.5.1: whether the part awaits its call, from its producer's record (Awaits): the one query of call waiting.
     private bool AwaitsCall(in ArgumentPart part) => this.AwaitedKind(part) is not null;
 
-    // SPEC 10.5.1: the kind of an argument part as this pass has decided it so far: a literal or an aggregate by its form, an unbound
-    // part by the kind its producer recorded while it awaits its call (Awaits) or a Literal one, else ClassifyPart's. The only reader
-    // that combines the two; for a part no producer recorded, the form gives its kind, never its waiting.
+    // SPEC 10.5.1: the kind of an argument part as this pass has decided it so far: a literal by its form, an unbound part by the kind its
+    // producer recorded while it awaits its call (Awaits; a mixed range whose boundary waits is a Call) or a Literal one, else
+    // ClassifyPart's. The only reader that combines the two; for a part no producer recorded, the form gives its kind, never its waiting.
     private PartKind KindOf(Koto part)
     {
         part = PartCore(part);
         var kind = ClassifyPart(part);
-        if (kind is PartKind.Literal or PartKind.Aggregate || HirTables.TypeOf(part) is not null)
+        if (kind == PartKind.Literal || HirTables.TypeOf(part) is not null)
         {
             return kind;
         }
@@ -186,7 +186,7 @@ public sealed partial class Binding
         }
 
         var kind = ClassifyPart(node);
-        if (kind is not (PartKind.Function or PartKind.Case) || (CallableTarget(node) is null && this.collectingElements is not (BinaryKoto or UnaryKoto)) || !this.AtClassifiedPosition(node))
+        if (kind is not (PartKind.Function or PartKind.Case) || (CallableTarget(node) is null && !this.AsksOperands) || !this.AtClassifiedPosition(node))
         {
             return false;
         }
@@ -757,15 +757,13 @@ public sealed partial class Binding
     // SPEC 10.5.1, 4.6.2, 12.3.1, 12.4.3 (PLAN G924 rule A): an Aggregate's parts: each part of a Tuple, array or Dictionary literal
     // (LiteralPart) is prepared as an argument at its position (a function reference among them waits when it needs S; at a slot that
     // takes the literal whole an anonymous function there is a hole, WholeEvidence, SPEC 10.8), the payloads of a contextual Case
-    // likewise, and the written boundaries of a mixed range too, each checked against its S or E (a nested call there waits for its
-    // call).
+    // likewise; a mixed range asks its boundaries, and waits for its call where one waits (PrepareRange).
     private bool PrepareComposite(Koto part, BindingScope scope)
     {
         var source = KotoHelper.UnwrapParentheses(part);
         if (source is RangeKoto range && IsMixedRange(range))
         {
-            return (range.Start is null || IsUnfittedLiteral(range.Start) || this.PrepareArgument(range.Start, scope, default, callableContext: false)) &
-                (range.End is null || IsUnfittedLiteral(range.End) || this.PrepareArgument(range.End, scope, default, callableContext: false));
+            return this.PrepareRange(range, scope);
         }
 
         var count = LiteralPartCount(source);
