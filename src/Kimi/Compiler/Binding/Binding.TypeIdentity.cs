@@ -884,7 +884,7 @@ public sealed partial class Binding
     private bool OneButForFreeOrigins(BoundType a, BoundType b, BindingScope scope)
         => (!this.HoldsPerCall(a) && !this.HoldsPerCall(b)) || this.ClassesOf(scope, [], out _)?.SameButForFreeOrigins(a, b) == true;
 
-    private bool HoldsPerCall(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static x => x is { Kind: not OriginKind.Intersection, IsRigid: false } && IdentityClasses.Quantifies(x));
+    private bool HoldsPerCall(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static x => x is { Kind: not OriginKind.Intersection, IsRigid: false, IsPerCall: true });
 
     // The constructed forms, Origins erased, that a body of the view can give a value of a declared Type in the same classes, appended to
     // `into`; none where the classes answer every pair (OneButForOrigins). Its one reader is FormRun (Binding.Retention.Storage.cs).

@@ -806,6 +806,45 @@ public sealed partial class TyCtxtTest
         Assert.Null(types.Key(types.SubstOf(host)!));
     }
 
+    // SPEC 3.3.1, 8.2.3, 8.10, 15.2.2 (the owner's O-1224, O-1226, O-1227): a settled Type, the runtime identity, keeps what is per call and no declared
+    // Origin. Two spellings are one Type; two are two that differ in an input's per-call Origin, in its place, inside an input or in a result, a
+    // meet's fixed operand aside; a projection is its Item. A settled Type settles to itself, as each of its closed parts does. A static of a holder of
+    // the Type has a slot per identity (22.4.4). Fail-before: all are one.
+    [Theory]
+    [InlineData("spelling", "(ref/i32) -> ()", "(ref/i32) -> ()", true)]
+    [InlineData("fixed", "(ref/i32) -> ()", "(ref/i32 during static) -> ()", false)]
+    [InlineData("declared", "(ref/i32 during k) -> ()", "(ref/i32 during static) -> ()", true)]
+    [InlineData("place", "(ref/i32, ref/i32 during static) -> ()", "(ref/i32 during static, ref/i32) -> ()", false)]
+    [InlineData("nested", "(i32, ((ref/i32) -> ())) -> ()", "(i32, ((ref/i32 during static) -> ())) -> ()", false)]
+    [InlineData("height", "(ref/i32, ((ref/i32) -> ())) -> ()", "(ref/i32, ((ref/i32) -> ())) -> ()", true)]
+    [InlineData("outer", "(ref/i32, ((ref/i32) -> ())) -> ()", "(ref/i32 during static, ((ref/i32) -> ())) -> ()", false)]
+    [InlineData("result", "(ref/i32) -> ref/i32", "(ref/i32) -> ref/i32 during static", false)]
+    [InlineData("meet", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32) -> ref/i32", true)]
+    [InlineData("meet-one", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32 during static) -> ref/i32", false)]
+    [InlineData("meet-fixed", "(ref/i32, ref/i32 during k) -> ref/i32", "(ref/i32, ref/i32 during static) -> ref/i32", true)]
+    [InlineData("argument", "Kp<(ref/i32) -> ()>", "Kp<(ref/i32 during static) -> ()>", false)]
+    [InlineData("item", "(ref/i32, D.(Sel<(ref/i32) -> i32>).Item) -> ()", "(ref/i32, i64) -> ()", true)]
+    [InlineData("item-function", "(ref/i32, D.(Sel<i32>).Item) -> ()", "(ref/i32, ((ref/i64) -> ())) -> ()", true)]
+    public void ASettledTypeKeepsWhatIsPerCall(string form, string a, string b, bool one)
+    {
+        var c = MinimalEmissionTest.Analyze("contract Sel<T>\n    associate Item\nstruct Kp<T>\nstruct D\n    Self is Sel<(ref/i32) -> i32>\n    Self is Sel<i32>\n" +
+            "    associate Sel<(ref/i32) -> i32>.Item is i64\n    associate Sel<i32>.Item is (ref/i64) -> ()\n" +
+            $"func g<T>() => ()\nfunc f(x: ref/i32 during k, y: Option<{a}>, z: Option<{b}>) => ()\n()");
+        Assert.True(c.Binding.Result.IsComplete, form + ": " + MinimalEmissionTest.Describe(c));
+        var types = c.Types;
+        var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().ToArray();
+        var written = functions.Single(static x => x.Name == "f").Parameters.Select(static x => x.Type.TypeOf()!).ToArray();
+        var inputs = Array.ConvertAll(written, x => types.Settled(x));
+        var member = functions.Single(static x => x.Name == "g").SymbolOf()!;
+        var slots = Array.ConvertAll(written, x => types.StaticSlot(member, x));
+        Assert.True(one == ReferenceEquals(inputs[1], inputs[2]), $"{form}: {inputs[1]}, {inputs[2]}");
+        Assert.Same(types.Erase(inputs[1]), types.Erase(inputs[2]));
+        Assert.Equal(one, ReferenceEquals(slots[1], slots[2]));
+        Assert.All(inputs.SelectMany(Parts).Where(static x => !x.HoldsPerCall || x.Kind == BoundTypeKind.Function), x => Assert.Same(x, types.Settled(x)));
+
+        static IEnumerable<BoundType> Parts(BoundType type) => type.Components.SelectMany(Parts).Prepend(type);
+    }
+
     // K package 4.1: an erased struct or enum instance stores the erasure of what the instance stores, for every instance the MIR locals of
     // the library and the milestones hold (Layout.Of lays out erased Types).
     [Theory]

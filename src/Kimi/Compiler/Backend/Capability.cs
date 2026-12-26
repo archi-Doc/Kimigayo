@@ -25,8 +25,8 @@ internal enum CapabilityGap : byte
     ExclusiveInheritedWitness,
 
     // A requirement call at a key at which paths hold that map the requirement to different members (Binding.WitnessPath). SPEC 8.9.2 lets
-    // them, since their conditions exclude each other; but where a Function Type's quantification alone tells the conditions' Types apart,
-    // the key erases what does (SPEC 8.13.3): until a key keeps what a condition reads (DECISIONS R7-M659).
+    // them, since their conditions exclude each other; but where an Origin tells the conditions' Types apart, a key may
+    // not: it has no declared one, and an identity that an Origin decides is Unknown there (Binding.KeyScope; DECISIONS R7-M659).
     JoinedWitness,
 
     WideDivision, // Division or remainder of i128 or u128 (IMPL 21.3.3).
