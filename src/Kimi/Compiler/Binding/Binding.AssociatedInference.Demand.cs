@@ -784,7 +784,10 @@ public sealed partial class Binding
             this.BindHeader(identity.Symbol);
             if (identity.Symbol.Declaration is FunctionKoto)
             {
-                this.IdentifyRequirement(path, identity);
+                if (this.IdentifyRequirement(path, identity).Member is { } implementation)
+                {
+                    this.BindHeader(implementation); // a kept identification bound no candidate
+                }
             }
             else if (this.ConformanceSelf(path) is var self && this.LookupMember(self, identity.Symbol.Name, path.Scope, LookupRole.Value, self).Member?.Property is { } property)
             {

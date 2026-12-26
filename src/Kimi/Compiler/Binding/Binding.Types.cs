@@ -240,8 +240,9 @@ public sealed partial class Binding
             {
                 // SPEC 15.3.2, 8.5.4 (DECISIONS R7-M422 L1; PLAN G2182): a formation root held back before PublishFormations (its projection
                 // normalizes only under its own declaration's formation) is the located limit, removed when the staged formation lands; its
-                // declaration's pending Origins and every consumer rest on it (SPEC 23.1.2), as at BindType's other failing exits.
-                if (FormationRoot(syntax) is not null)
+                // declaration's pending Origins and every consumer rest on it (SPEC 23.1.2), as at BindType's other failing exits. Until the
+                // inferred bindings are stored a head bound before its values (BindHeads) only waits, as any other.
+                if (this.inferredBindingsStored && FormationRoot(syntax) is not null)
                 {
                     RestPendingOn(originDeclaration, syntax);
                     return this.Record(syntax, BindingRequirement.Unsupported, this.ProjectionCauses(syntax, uses, applied));
