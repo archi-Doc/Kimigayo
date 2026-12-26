@@ -696,10 +696,10 @@ public sealed partial class Binding
     private bool RestsOnLimit(Koto node) => this.RestHolding(node, static (binding, cause) => binding.HoldsLimit(cause)) is not null;
 
     // The first node that `holds` names: `node`, else one it reads through failures resting on it: a failed node's Cause facts, any other's
-    // rests (PushInputs).
-    private Koto? RestHolding(Koto node, Func<Binding, Koto, bool> holds)
+    // rests (PushInputs). `named`, if any, holds too.
+    private Koto? RestHolding(Koto node, Func<Binding, Koto, bool> holds, Koto? named = null)
     {
-        if (holds(this, node))
+        if (ReferenceEquals(node, named) || holds(this, node))
         {
             return node;
         }
@@ -721,7 +721,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (holds(this, cause))
+            if (ReferenceEquals(cause, named) || holds(this, cause))
             {
                 found = cause;
                 pending.Clear();

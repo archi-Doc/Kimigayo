@@ -83,12 +83,13 @@ public sealed partial class Binding
     // included. The walk ends at the first parent that is no Type argument's (FormationEnd): its formation root's (FormationRoot).
     private static (Koto Declaration, bool Conformance)? FormationOwner(Koto node) => FormationRoot(FormationEnd(node));
 
-    // The node where FormationOwner's walk ends: the first whose parent is a Function Type, a declaration, a clause or a syntax form, else
-    // the outermost node (no parent). Its parent is a Function Type exactly when `node` is written inside a nested signature (SPEC 15.3.4).
+    // Where the written Type that holds `node` ends, the one owner of that end: the first node whose parent is a Function Type, a declaration,
+    // a clause or a syntax form of which it is no Type component (a rooted name is a part of its Type, SPEC 9.6), else the outermost node (no
+    // parent). Its parent is a Function Type exactly when `node` is written inside a nested signature (SPEC 15.3.4).
     private static Koto FormationEnd(Koto node)
     {
         var current = node;
-        while (current.Parent is { } parent && parent is not (FunctionTypeKoto or DeclarationKoto or IsKoto or SyntaxFormKoto))
+        while (current.Parent is { } parent && parent is not (FunctionTypeKoto or DeclarationKoto or IsKoto or SyntaxFormKoto { TypeComponentCount: 0 }))
         {
             current = parent;
         }

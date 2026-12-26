@@ -6,6 +6,23 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
+// AssociatedInference (SPEC 8.5.5; PLAN G172; DECISIONS R7-M105, R7-M704): the pass's inferred associated Types. This is the component's entry
+// file: what discovery (.Discovery: the reads and the components), the requests (.Demand: the values) and the later checks share.
+// - Responsibility: which binding is inferred (InferenceHole) and which Type still waits for one (PendingAssociatedType); the identification of
+//   a requirement's implementation (IdentifyRequirement); the extraction of evidence from its declared result (ExtractAssociatedEvidence); an
+//   inferred binding as its sources wrote it, for a requirement's evidence (InferredEvidence); why a binding has no Type (InferenceProblem,
+//   RecordProblemReads), as facts (InferenceFacts) and as the record's text (ReportAssociatedInference); the consumers of a source that its
+//   verification refused (InvalidateAssociatedEvidence); the kept batches (InferenceBatches) and their reset.
+// - Inputs: the pass's conformance paths with their specifications and held clauses; the headers of the requirements and implementations;
+//   8.6.3's key comparison (MatchesRequirement, ContractMatching); a head scope's identity (HeadForm; Binding.TypeIdentity); the open
+//   request's run, hold and held states (.Demand); each source's verdict (IsVerified).
+// - Outputs: a path's identifications (RequirementMatches); a run's evidence and the values with no Type that it read (InferenceRead); a
+//   binding's problem with its source, its detail and the way to the value that excludes it (ProblemReads). A binding's Type is .Demand's.
+// - Invariants: an identification made inside a request, where it may read a held answer, is never kept; a source's problem is recorded by the
+//   definition's own run at publication alone, the later row of InferenceProblem over the earlier; the way to an excluded value follows the
+//   held states that judged it, never the order of the Contract's requirements; a warm pass reuses the storage.
+// - Prohibitions: no evidence from a body, a call or an instantiation, nor from inside a Function Type, a projection or a Semantics
+//   application; no record here: the conformance's check makes it (ContractMatching); no inference to explain a failure.
 public sealed partial class Binding
 {
     private readonly Dictionary<BoundType, bool> pendingAssociatedTypes = new(ReferenceEqualityComparer.Instance);
@@ -544,6 +561,54 @@ public sealed partial class Binding
                 this.ReadsBack(run.ValueReads, failing, run.Hold, failing, binding.ProblemReads ??= new());
                 binding.ProblemSource = binding.ProblemReads[0].Source;
             }
+
+            // The source can be another path's, whose own hole has the problem (Problem): the values are this one's in either case.
+            if (this.inferenceValues[(binding, this.inferenceEmptyHold)].State == HeldState.Missing)
+            {
+                var hole = this.inferenceBindingIndex[binding];
+                var query = this.visitedParts.Begin(this.storageVersion);
+                try
+                {
+                    for (var next = this.NextRead(run.ValueReads, hole, -1); next >= 0; next = this.NextRead(run.ValueReads, hole, next))
+                    {
+                        AddReads(binding, this.inferenceReads[next].Value, query);
+                    }
+                }
+                finally
+                {
+                    this.visitedParts.End(query);
+                }
+            }
+        }
+
+        // The value that `type` names, and those that its parts name: `Id<D.(C).X>.(R).Y` rests on Id's binding and on D's.
+        void AddReads(AssociatedBinding binding, BoundType type, uint query)
+        {
+            if (!this.FirstVisit(type, query))
+            {
+                return;
+            }
+
+            if (type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Symbol is not null)
+            {
+                var start = this.SourcesRead(type);
+                for (var s = start; s < this.bindingSources.Count; s++)
+                {
+                    // A value held in the frozen run is the definition's own, no evidence whatever it is (SPEC 8.5.5 Frozen premises).
+                    if (this.AssociatedBindingOf(this.bindingSources[s].Path.RootPath, this.bindingSources[s].Key) is { } value &&
+                        !(this.inferenceBindingIndex.TryGetValue(value, out var index) && this.HoldContains(run.Hold, index)))
+                    {
+                        binding.MissingReads.Add(value);
+                    }
+                }
+
+                this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                AddReads(binding, type.Components[i], query);
+            }
         }
     }
 
@@ -615,24 +680,8 @@ public sealed partial class Binding
     // open request's where it has one; null where no conformance gives one.
     private AssociatedBinding? BindingRead(BoundType projection)
     {
-        if (this.ConformancesOf(projection.Components[0].Symbol!) is not { } conformances)
-        {
-            return null;
-        }
-
         AssociatedBinding? named = null;
-        var start = this.bindingSources.Count;
-        foreach (var conformance in conformances)
-        {
-            foreach (var path in this.impls.PathsOf(conformance))
-            {
-                if (this.OwnIdentityOf(path, projection) is { } identity)
-                {
-                    this.BindingSources(path, identity);
-                }
-            }
-        }
-
+        var start = this.SourcesRead(projection);
         for (var s = start; s < this.bindingSources.Count; s++)
         {
             if (this.AssociatedBindingOf(this.bindingSources[s].Path.RootPath, this.bindingSources[s].Key) is { } binding && (named is null || this.inferenceBindingIndex.ContainsKey(binding)))
@@ -643,6 +692,25 @@ public sealed partial class Binding
 
         this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
         return named;
+    }
+
+    // Adds the binding of each path that a projection on a nominal Type names (BindingSources) and returns where they start: the caller
+    // removes them.
+    private int SourcesRead(BoundType projection)
+    {
+        var start = this.bindingSources.Count;
+        foreach (var conformance in this.ConformancesOf(projection.Components[0].Symbol!) ?? [])
+        {
+            foreach (var path in this.impls.PathsOf(conformance))
+            {
+                if (this.OwnIdentityOf(path, projection) is { } identity)
+                {
+                    this.BindingSources(path, identity);
+                }
+            }
+        }
+
+        return start;
     }
 
     private void InvalidateAssociatedEvidence()
@@ -884,6 +952,10 @@ public sealed partial class Binding
         // holding the component's one record (DecideAtLimit), or a reached limit's record an extraction position's actual part rests on
         // (ExtractAssociatedEvidence; O-639 (e) A4-2).
         Limit,
+
+        // The implementation's limit (PLAN G3554): the binding has evidence that the inference could not judge (AssociatedBinding.Undecided,
+        // SettleUndecided). ProblemDetail is the conformance use holding the record, as Limit's, for it and each binding that rests on it.
+        Undecided,
     }
 
     // SPEC 8.5.5 Identification: a requirement's candidates, the members of the conforming Self its name selects; the one lookup

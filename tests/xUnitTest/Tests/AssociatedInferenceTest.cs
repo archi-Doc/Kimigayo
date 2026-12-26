@@ -80,6 +80,8 @@ public partial class AssociatedInferenceTest
 
     private const string PairReadD = "struct D\n    Self is P\n    public func pair(self: ref/Self) -> E.(C).X => $abort(\"pair\")\n";
 
+    private const string PairSharedD = "struct D\n    Self is P\n    public func pair(self: ref/Self) -> (Option<E.(C).X>, Option<E.(C).X>) => $abort(\"pair\")\n";
+
     private const string PairE = "struct E\n    Self is C\n    public func a(self: ref/Self) -> D.(P).X => $abort(\"a\")\n";
 
     private const string PairFixedE = "struct E\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n";
@@ -542,6 +544,17 @@ public partial class AssociatedInferenceTest
         Assert.False(c.Binding.Result.IsComplete);
     }
 
+    // PLAN G3554: a hole whose source is undecided (its condition asked again at the check) allocates nothing in a warm rebind either.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AnUndecidedInferenceHoleRebindsWithoutAllocation()
+    {
+        var c = MinimalEmissionTest.Analyze(UnjudgedHead + UnjudgedFlag + "struct D<T>\n    T is B\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\npublic func main() => ()\n");
+        Assert.Contains(c.Binding.Issues, static x => x.Code == DiagnosticCode.Unsupported_Kd);
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+        Assert.False(c.Binding.Result.IsComplete);
+    }
+
     // O-639 (e) A1c: a Type with two direct paths and a key not one object (agree-held-w) has an agreement entry each pass, reused in place
     // with its Reads, states and joint head scopes: a warm rebind allocates nothing.
     [Trait("Purpose", "Allocation")]
@@ -640,6 +653,13 @@ public partial class AssociatedInferenceTest
     [InlineData("guard", "function-own", PairContracts + "    func pair(self: ref/Self) -> Self.X\n" + PairFunctionD + PairE, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is P")]
     [InlineData("guard", "read", PairContracts + "    func pair(self: ref/Self) -> Option<Self.X>\n" + PairReadD + "struct E\n    Self is C\n    public func a(self: ref/Self) -> Option<i32> => $abort(\"a\")\n", "")]
     [InlineData("guard", "read-none", PairContracts + "    func pair(self: ref/Self) -> Option<Self.X>\n" + PairReadD + "struct E\n    Self is C\n    public func a(self: ref/Self) -> [2 of i32] => $abort(\"a\")\n", "AssociatedTypeInferenceFailed_Kd: Self is P")]
+
+    // SPEC 8.5.5: one part of the result at two positions, one Type to the compiler, is evidence at each by itself: for X and Z (shared), and for X
+    // beside a fixed Option<i32> (shared-fixed). Where the part reads D.X, no position to infer has evidence (shared-own, shared-fixed-own).
+    [InlineData("guard", "shared", PairContracts + "    associate Z\n    func pair(self: ref/Self) -> (Self.X, Self.Z)\n" + PairSharedD + PairFixedE, "")]
+    [InlineData("guard", "shared-own", PairContracts + "    associate Z\n    func pair(self: ref/Self) -> (Self.X, Self.Z)\n" + PairSharedD + PairE, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is P")]
+    [InlineData("guard", "shared-fixed", PairContracts + "    func pair(self: ref/Self) -> (Self.X, Option<i32>)\n" + PairSharedD + PairFixedE, "")]
+    [InlineData("guard", "shared-fixed-own", PairContracts + "    func pair(self: ref/Self) -> (Self.X, Option<i32>)\n" + PairSharedD + PairE, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is P")]
     public void AssociatedValuesFollowTheirEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [{unit}]", program + "()", records);
 
