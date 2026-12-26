@@ -49,7 +49,7 @@ public sealed partial class Binding
         if (name is SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } rooted] })
         {
             name = rooted;
-            while (name is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner, OriginName: null, OriginExpression: null, OriginArguments: null })
+            while (name is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner, HasOrigin: false })
             {
                 name = inner;
             }

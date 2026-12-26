@@ -425,7 +425,8 @@ public static partial class Parser
                 }
             }
 
-            return call.ArgumentNodes.Count == 0 ? null : new OriginApplicationKoto(ref reader, call.Span, method, [.. call.ArgumentNodes]);
+            return call.ArgumentNodes.Count == 0 ? null
+                : new OriginApplicationKoto(ref reader, call.Span, method, OriginEntries.Names(SourceSpan.FromBounds(method.Span.End, call.Span.End), call.ArgumentNodes));
         }
 
         return operand is MemberAccessKoto reference && IsAssociatedTypeReference(reference) ? operand : null;
