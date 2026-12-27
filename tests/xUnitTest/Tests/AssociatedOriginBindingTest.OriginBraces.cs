@@ -165,6 +165,7 @@ public partial class AssociatedOriginBindingTest
     [Theory]
     [InlineData("func h(x: $, y: ref{origin a}/i32, z: ref{origin b}/i32) -> i32\n    origin a outlives b\n    return 0\n")]
     [InlineData("func h(x: V, y: ref{origin a}/i32, z: ref{origin b}/i32) -> $\n    origin a outlives b\n    return x\n")]
+    [InlineData("struct S\n    public func h(self: ref/Self, x: $, y: ref{origin a}/i32, z: ref{origin b}/i32) -> i32\n        origin a outlives b\n        return 0\n")]
     [InlineData("func h(v: V, y: ref/i32) -> i32\n    let k: ($, ref{origin a}/i32) = (v, y)\n        origin y outlives a\n    return 0\n")]
     [InlineData("enum E {origin a, origin b}\n    origin a outlives b\n    One($, ref{a}/i32, ref{b}/i32)\n        origin a outlives b\n    None\n")]
     [InlineData("func g<T>(t: T, x: V) -> i32 => 0\nspecialize func g<i32>(t: i32, x: $) -> i32 => 0\n")]
