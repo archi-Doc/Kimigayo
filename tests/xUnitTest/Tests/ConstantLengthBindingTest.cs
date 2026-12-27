@@ -14,9 +14,9 @@ public class ConstantLengthBindingTest
             public let t: T
             public group Helpers
                 public let N: isize = 1
-        struct Outer {o}
-            public let r: ref/i32 during o
-            public init(r: ref/i32 during o) => self.r = r
+        struct Outer {origin o}
+            public let r: ref{o}/i32
+            public init(r: ref{o}/i32) => self.r = r
             public group Helpers
                 public let N: isize = 1
         group GG
@@ -119,17 +119,17 @@ public class ConstantLengthBindingTest
     [InlineData("func f() -> i32 => g<Outer.Helpers.N>()\n", "")]
     [InlineData("func f<length M>() -> i32 => g<M>()\n", "")]
     [InlineData("func f() -> ()\n    let a = [Box<i32>.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 2:14 Box<i32>.Helpers.N")]
-    [InlineData("func f() -> ()\n    let a = [(Outer{k}).Helpers.N of 0]\n        origin k.o == static\n", "InvalidTypeFormation_Kd 2:14 (Outer{k}).Helpers.N")]
-    [InlineData("func f() -> ()\n    let a = [((Outer{k}).Helpers.N) of 0]\n        origin k.o == static\n", "InvalidTypeFormation_Kd 2:14 ((Outer{k}).Helpers.N)")]
+    [InlineData("func f() -> ()\n    let a = [Outer{static}.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 2:14 Outer{static}.Helpers.N")]
+    [InlineData("func f() -> ()\n    let a = [(Outer{static}.Helpers.N) of 0]\n", "InvalidTypeFormation_Kd 2:14 (Outer{static}.Helpers.N)")]
     [InlineData("func f() -> ()\n    let a = [(Box<i32>.Helpers.N + 1) of 0]\n", "InvalidTypeFormation_Kd 2:14 (Box<i32>.Helpers.N + 1)")]
     [InlineData("struct S\n    public group Helpers\n        public let N: isize = 1\n    public func f() -> ()\n        let a = [Self.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 5:18 Self.Helpers.N")]
     [InlineData("struct S<T>\n    public let t: T\n    public group Helpers\n        public let N: isize = 1\n    public func f() -> ()\n        let a = [Self.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 6:18 Self.Helpers.N")]
     [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate Item is Box<i32>\nfunc f() -> ()\n    let a = [S.(C).Item.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 7:14 S.(C).Item.Helpers.N")]
     [InlineData("struct S\n    public group Helpers\n        public let N: isize = 1\n    public func f() -> i32 => Q.g<Self.Helpers.N>()\ngroup Q\n    public func g<length M>() -> i32 => 0\n", "NoApplicableOverload_Kd 4:31 Q.g<Self.Helpers.N>(), g | InvalidTypeFormation_Kd 4:35 Self.Helpers.N")]
     [InlineData("func f() -> i32 => g<Box<i32>.Helpers.N>()\n", "NoApplicableOverload_Kd 1:20 g<Box<i32>.Helpers.N>(), g | InvalidTypeFormation_Kd 1:22 Box<i32>.Helpers.N")]
-    [InlineData("func f() -> i32\n    let h = g<(Outer during nosuch).Helpers.N>\n    return h()\n", "InvalidTypeFormation_Kd 2:15 (Outer during nosuch).Helpers.N")]
-    [InlineData("func f<length M>() -> i32\n    let h = g<M during nosuch>\n    return h()\n", "InvalidTypeFormation_Kd 2:15 M during nosuch")]
-    [InlineData("func f<length M>() -> i32\n    let h = g<M during nosuch>()\n    return true\n", "NoApplicableOverload_Kd 2:13 g<M during nosuch>(), g | InvalidTypeFormation_Kd 2:15 M during nosuch | TypeMismatch_Kd 3:12 true")]
+    [InlineData("func f() -> i32\n    let h = g<Outer{static}.Helpers.N>\n    return h()\n", "InvalidTypeFormation_Kd 2:15 Outer{static}.Helpers.N")]
+    [InlineData("func f<length M>() -> i32\n    let h = g<M{static}>\n    return h()\n", "InvalidTypeFormation_Kd 2:15 M{static}")]
+    [InlineData("func f<length M>() -> i32\n    let h = g<M{static}>()\n    return true\n", "NoApplicableOverload_Kd 2:13 g<M{static}>(), g | InvalidTypeFormation_Kd 2:15 M{static} | TypeMismatch_Kd 3:12 true")]
     [InlineData("func f() -> ()\n    let a = [Box<Nosuch>.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 2:14 Box<Nosuch>.Helpers.N | UnresolvedBinding_Kd 2:18 Nosuch")]
     [InlineData("func f() -> ()\n    let a = [h(nosuch).N of 0]\nfunc h(a: i32) -> i32 => 0\n", "InvalidTypeFormation_Kd 2:14 h(nosuch).N | UnresolvedBinding_Kd 2:16 nosuch")]
     [InlineData("func f() -> ()\n    let a = [(1, 2).0 of 0]\n", "InvalidTypeFormation_Kd 2:14 (1, 2).0")]

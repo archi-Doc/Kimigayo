@@ -16,7 +16,7 @@ public sealed partial class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
     {
         const string source = "func f(x: (ref/i32){}, y: ref{a, b}/i32, z: ref/i32 during b?) => ()\nlet n = (1";
         var errors = Parse(source).Diagnostics.Finalize(rejected: true).Diagnostics;
-        Assert.Equal(["OriginBracesTarget_Kd", "ExpectedSyntax_Kd", "DuplicateBorrowOrigin_Kd", "BorrowOriginSuffixOrder_Kd", "MissingSyntax_Kd"], errors.Select(static x => x.Code));
+        Assert.Equal(["OriginBracesTarget_Kd", "ExpectedSyntax_Kd", "DuplicateBorrowOrigin_Kd", "ExpectedSyntax_Kd", "MissingSyntax_Kd"], errors.Select(static x => x.Code));
     }
 
     [Fact]

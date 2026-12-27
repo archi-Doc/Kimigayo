@@ -30,13 +30,9 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [Theory]
     [InlineData("View<i32>{}", "ExpectedSyntax_Kd")]
     [InlineData("View<i32>{_}", "ExpectedSyntax_Kd")]
-    [InlineData("View<i32>{a => static}", "ExpectedSyntax_Kd")]
-    [InlineData("(ref/i32){a}", "OriginBracesTarget_Kd")]
+    [InlineData("View<i32>{static => static}", "ExpectedSyntax_Kd")]
+    [InlineData("(ref/i32){static}", "OriginBracesTarget_Kd")]
     [InlineData("[2 of i32]{origin a}", "OriginBracesTarget_Kd")]
-    [InlineData("ref/i32 during a and b", "BorrowOriginIntersection_Kd")]
-    [InlineData("i32 during a", "BorrowOriginTarget_Kd")]
-    [InlineData("ref/i32 during a?", "BorrowOriginSuffixOrder_Kd")]
-    [InlineData("ref/i32 during a during b", "DuplicateBorrowOrigin_Kd")]
     public void MalformedAnnotationsEstablishNoTypeAndKeepIndependentErrors(string type, string code)
     {
         var source = Prelude + "func f(x: " + type + ") => ()\nlet wrong: i32 = true";

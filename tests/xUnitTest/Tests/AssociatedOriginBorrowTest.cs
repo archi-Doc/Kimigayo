@@ -97,10 +97,10 @@ public class AssociatedOriginBorrowTest
     {
         var c = MinimalEmissionTest.Analyze(SharedFamily + "let value = 7\nlet result = f(value@ref)");
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
-        var application = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<OriginApplicationKoto>().Single(x => x.Type is MemberAccessKoto);
-        var original = application.ArgumentNodes.Single();
+        var application = AppliedProjection(c.Kotonoha);
+        var original = application.OriginEntries!.Items.Single().Value;
         var donor = ParseTestHelper.ParseSuccess(SharedFamily.Replace("Item(source)", "Item(static)", StringComparison.Ordinal));
-        var replacement = KotoTree.Walk(donor.RootKoto).OfType<OriginApplicationKoto>().Single(x => x.Type is MemberAccessKoto).ArgumentNodes.Single();
+        var replacement = AppliedProjection(donor).OriginEntries!.Items.Single().Value;
         ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
         Assert.True(KotoHelper.Replace(application, original, replacement));
         using var writer = new StringWriter();
@@ -117,17 +117,17 @@ public class AssociatedOriginBorrowTest
     [Fact]
     public void EditingAConstraintSubjectReplacesItsOrigin()
     {
-        const string Source = "contract C\n    associate Item(a) is ref/i32 during a\nfunc f<T>(x: T, y: ref/i32 during source) -> i32\n    T is C\n    T.(C).Item(source) is Copy\n    return 0";
-        static OriginApplicationKoto Subject(string source)
-            => KotoTree.Walk(ParseTestHelper.ParseSuccess(source).RootKoto).OfType<OriginApplicationKoto>().Single(x => x.Type is MemberAccessKoto);
-
-        var subject = Subject(Source);
-        var original = subject.ArgumentNodes.Single();
-        var replacement = Subject(Source.Replace("Item(source)", "Item(static)", StringComparison.Ordinal)).ArgumentNodes.Single();
+        const string Source = "contract C\n    associate Item{origin a} is ref{a}/i32\nfunc f<T>(x: T, y: ref{origin source}/i32) -> i32\n    T is C\n    T.(C).Item{source} is Copy\n    return 0";
+        var subject = AppliedProjection(ParseTestHelper.ParseSuccess(Source));
+        var original = subject.OriginEntries!.Items.Single().Value;
+        var replacement = AppliedProjection(ParseTestHelper.ParseSuccess(Source.Replace("Item{source}", "Item{static}", StringComparison.Ordinal))).OriginEntries!.Items.Single().Value;
         ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
         Assert.True(KotoHelper.Replace(subject, original, replacement));
-        Assert.Equal("T.(C).Item(static)", subject.ToString());
+        Assert.Equal("T.(C).Item{static}", subject.ToString());
         Assert.True(KotoHelper.Replace(subject, replacement, original));
-        Assert.Equal("T.(C).Item(source)", subject.ToString());
+        Assert.Equal("T.(C).Item{source}", subject.ToString());
     }
+
+    private static TypeSemanticsKoto AppliedProjection(Kotonoha source)
+        => KotoTree.Walk(source.RootKoto).OfType<TypeSemanticsKoto>().Single(static x => x.Type is MemberAccessKoto && x.OriginEntries is not null);
 }

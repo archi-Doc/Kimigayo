@@ -79,7 +79,7 @@ public class PairGroupingBindingTest
     // SPEC 15.3.1, 23.1.2: a Type parameter has no Origin slot, so its braces name none, an unbound Name is a problem of its own, and `=>` is no entry.
     [InlineData("s/(T{static})", "InvalidOriginBinding_Kd")]
     [InlineData("s/((T{missing}))", "InvalidOriginBinding_Kd MissingOriginBinding_Kd")]
-    [InlineData("s/(T{wrong => static})", "ExpectedSyntax_Kd")]
+    [InlineData("s/(T{static => static})", "ExpectedSyntax_Kd")]
     public void GroupingNeverErasesTargetOriginAnnotations(string type, string codes)
     {
         var syntaxError = codes == "ExpectedSyntax_Kd";

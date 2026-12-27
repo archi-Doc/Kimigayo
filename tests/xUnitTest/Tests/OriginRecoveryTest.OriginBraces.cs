@@ -9,12 +9,12 @@ public partial class OriginRecoveryTest
     [Theory]
     [InlineData("ref{}/i32", "ExpectedSyntax_Kd")]
     [InlineData("ref{own}/i32", "ExpectedSyntax_Kd")]
-    [InlineData("ref{a, b}/i32", "DuplicateBorrowOrigin_Kd")]
-    [InlineData("ref{a}{b}/i32", "DuplicateBorrowOrigin_Kd")]
+    [InlineData("ref{static, static}/i32", "DuplicateBorrowOrigin_Kd")]
+    [InlineData("ref{static}{static}/i32", "DuplicateBorrowOrigin_Kd")]
     [InlineData("ref{static}/i32 during b", "ExpectedSyntax_Kd")]
-    [InlineData("ref{x: a}/i32", "MisplacedSyntax_Kd")]
-    [InlineData("owner{a}/i32", "BorrowOriginSemantics_Kd")]
-    [InlineData("View<i32>{x, b: y}", "MisplacedSyntax_Kd")]
+    [InlineData("ref{x: static}/i32", "MisplacedSyntax_Kd")]
+    [InlineData("owner{static}/i32", "BorrowOriginSemantics_Kd")]
+    [InlineData("View<i32>{static, source: static}", "MisplacedSyntax_Kd")]
     [InlineData("View<i32>{origin}", "ExpectedSyntax_Kd")]
     public void MalformedBracesEstablishNoTypeAndKeepIndependentErrors(string type, string code)
         => this.MalformedAnnotationsEstablishNoTypeAndKeepIndependentErrors(type, code);

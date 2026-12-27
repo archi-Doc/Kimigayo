@@ -53,7 +53,7 @@ public partial class OriginRedesignTest
     [InlineData("struct S {source}\n    let value: ref/i32 during source\n    let source: i32\n    func f(x: V<i32>) -> ref/i32 during source => $abort(\"unused\")")]
     [InlineData("func identity<T>(x: T) -> T => x@move\nfunc f(x: V<i32>)\n    let y = identity<V<i32>{v}>(x@move)\n        origin v.source == x.source")]
     [InlineData("func f(x: ref/V<i32>)\n    let y = x@follow@ref/V<i32>{v}\n        origin v.source == x.source")]
-    [InlineData("func f<F>(x: ref/i32 during a, callback: F)\n    F is Callable<(ref/i32 during a) -> ()>\n    ()")]
+    [InlineData("func f<F>(x: ref{origin a}/i32, callback: F)\n    F is Callable<(ref{a}/i32) -> ()>\n    ()")]
     public void CompletesDeclarationOriginContracts(string source)
     {
         var c = Compilation.CreateForTest();

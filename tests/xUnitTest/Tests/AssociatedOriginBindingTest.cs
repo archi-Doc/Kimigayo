@@ -117,49 +117,46 @@ public partial class AssociatedOriginBindingTest
     // SPEC 23.1.2, 8.5.4: the list belongs to the name it is written for. A list that does not fit the name (a Type that is no family, a wrong
     // count) and a name that fails (it does not exist, a missing conformance) are one record there, and each Origin that fails is its own.
     [Theory]
-    [InlineData("T(a)", "InvalidAssociatedType_Kd T(a)")]
-    [InlineData("Cursor(a)", "InvalidAssociatedType_Kd Cursor(a)")]
-    [InlineData("Option<i32>(a)", "InvalidAssociatedType_Kd Option<i32>(a)")]
-    [InlineData("T.(Source).Item(a)", "InvalidAssociatedType_Kd T.(Source).Item(a)")]
-    [InlineData("T.(L).View(a, a)", "InvalidAssociatedType_Kd T.(L).View(a, a)")]
-    [InlineData("T.(L).View(bad.q)", "InvalidOriginBinding_Kd bad.q")]
-    [InlineData("T.(L).View(bad.q, a)", "InvalidAssociatedType_Kd T.(L).View(bad.q, a) | InvalidOriginBinding_Kd bad.q")]
-    [InlineData("i32(bad.q)", "InvalidAssociatedType_Kd i32(bad.q) | InvalidOriginBinding_Kd bad.q")]
-    [InlineData("T.(L).Nope(a)", "UnresolvedBinding_Kd T.(L).Nope")]
-    [InlineData("T.Nope(a)", "UnresolvedBinding_Kd T.Nope")]
-    [InlineData("T.(L).Nope(bad.q)", "UnresolvedBinding_Kd T.(L).Nope | InvalidOriginBinding_Kd bad.q")]
-    [InlineData("T.(Nosuch).View(bad.q)", "UnresolvedBinding_Kd T.(Nosuch) | InvalidOriginBinding_Kd bad.q")]
-    [InlineData("U.(L).View(bad.q)", "UnprovenConstraint_Kd U.(L).View | InvalidOriginBinding_Kd bad.q")]
-    [InlineData("Nosuch(bad.q)", "UnresolvedBinding_Kd Nosuch | InvalidOriginBinding_Kd bad.q")]
-    [InlineData("Nosuch during bad.q", "UnresolvedBinding_Kd Nosuch during bad.q | InvalidOriginBinding_Kd bad.q")]
-    [InlineData("ref/Nosuch during bad.q", "UnresolvedBinding_Kd Nosuch | InvalidOriginBinding_Kd bad.q")]
+    [InlineData("T{a}", "InvalidOriginBinding_Kd T{a}")]
+    [InlineData("Cursor{a, a}", "InvalidOriginBinding_Kd Cursor{a, a}")]
+    [InlineData("Option<i32>{a}", "InvalidOriginBinding_Kd Option<i32>{a}")]
+    [InlineData("T.(Source).Item{a}", "InvalidOriginBinding_Kd T.(Source).Item{a}")]
+    [InlineData("T.(L).View{a, a}", "InvalidOriginBinding_Kd T.(L).View{a, a}")]
+    [InlineData("T.(L).View{bad.q}", "InvalidOriginBinding_Kd bad.q")]
+    [InlineData("T.(L).View{bad.q, a}", "InvalidOriginBinding_Kd T.(L).View{bad.q, a} | InvalidOriginBinding_Kd bad.q")]
+    [InlineData("i32{bad.q}", "InvalidOriginBinding_Kd i32{bad.q} | InvalidOriginBinding_Kd bad.q")]
+    [InlineData("T.(L).Nope{a}", "UnresolvedBinding_Kd T.(L).Nope")]
+    [InlineData("T.Nope{a}", "UnresolvedBinding_Kd T.Nope")]
+    [InlineData("T.(L).Nope{bad.q}", "UnresolvedBinding_Kd T.(L).Nope | InvalidOriginBinding_Kd bad.q")]
+    [InlineData("T.(Nosuch).View{bad.q}", "UnresolvedBinding_Kd T.(Nosuch) | InvalidOriginBinding_Kd bad.q")]
+    [InlineData("U.(L).View{bad.q}", "UnprovenConstraint_Kd U.(L).View | InvalidOriginBinding_Kd bad.q")]
+    [InlineData("Nosuch{bad.q}", "UnresolvedBinding_Kd Nosuch{bad.q} | InvalidOriginBinding_Kd bad.q")]
+    [InlineData("ref{bad.q}/Nosuch", "InvalidOriginBinding_Kd bad.q | UnresolvedBinding_Kd Nosuch")]
     [InlineData("raw{a}/i32", "InvalidOriginBinding_Kd raw{a}/i32")]
     [InlineData("raw{a}/Nosuch", "InvalidOriginBinding_Kd raw{a}/Nosuch | UnresolvedBinding_Kd Nosuch")]
     [InlineData("T.(L).View", "InvalidAssociatedType_Kd T.(L).View")]
     [InlineData("Option<T.(L).View>", "InvalidAssociatedType_Kd T.(L).View")]
-    [InlineData("T.(L).View during a", "InvalidAssociatedType_Kd T.(L).View")]
-    [InlineData("T.(Source).Item during a", "InvalidOriginBinding_Kd T.(Source).Item during a")]
-    [InlineData("T.(L).View(a) during a", "InvalidOriginBinding_Kd T.(L).View(a) during a")]
-    [InlineData("Option<T.(L).View(a) during a>", "InvalidOriginBinding_Kd T.(L).View(a) during a")]
+    [InlineData("T.(L).View{a}", "")]
+    [InlineData("Option<T.(L).View{a}>", "")]
     public void ANameAndItsOriginsFailApart(string type, string records)
-        => Assert.Equal(records, Unplaced(Families + $"func f<T, U>(x: ref/i32 during a, y: {type}) -> i32\n    T is L\n    T is Source\n    return 0\n"));
+        => Assert.Equal(records, Unplaced(Families + $"func f<T, U>(x: ref{{origin a}}/i32, y: {type}) -> i32\n    T is L\n    T is Source\n    return 0\n"));
 
     // SPEC 5.7, 23.1.2: a raw layer in storage states `own` alone, whatever its operand's own failure.
     [Theory]
     [InlineData("raw{o}/Nosuch", "InvalidOriginBinding_Kd raw{o}/Nosuch | UnresolvedBinding_Kd Nosuch")]
     [InlineData("raw{own}/Nosuch", "UnresolvedBinding_Kd Nosuch")]
     public void ARawLayersOriginFailsApartFromItsOperand(string type, string records)
-        => Assert.Equal(records, Unplaced($"struct H {{o}}\n    public let v: {type}\n    public let w: ref{{o}}/i32\n"));
+        => Assert.Equal(records, Unplaced($"struct H {{origin o}}\n    public let v: {type}\n    public let w: ref{{o}}/i32\n"));
 
     // SPEC 23.1.2 (PLAN G2183): an Origin that reads an input whose Type failed, the input's own included, is refused at each name that does.
-    // A Type that exists has those records (`Cursor during x.at`), so one that does not exist has them beside its own.
+    // A Type that exists has those records (`Cursor{x.at}`), so one that does not exist has them beside its own.
     [Theory]
-    [InlineData("x: Cursor during x.at", "CyclicBinding_Kd InvalidOriginBinding_Kd")]
-    [InlineData("x: Nosuch during x.at", "CyclicBinding_Kd InvalidOriginBinding_Kd UnresolvedBinding_Kd")]
-    [InlineData("x: Nosuch during y.at, y: Cursor during x.at", "CyclicBinding_Kd CyclicBinding_Kd InvalidOriginBinding_Kd InvalidOriginBinding_Kd UnresolvedBinding_Kd")]
-    [InlineData("x: Cursor during y.at, y: Nosuch2", "InvalidOriginBinding_Kd UnresolvedBinding_Kd")]
-    [InlineData("x: Nosuch during y.at, y: Nosuch2", "InvalidOriginBinding_Kd UnresolvedBinding_Kd UnresolvedBinding_Kd")]
-    [InlineData("y: Nosuch2, x: Nosuch during y.at", "InvalidOriginBinding_Kd UnresolvedBinding_Kd UnresolvedBinding_Kd")]
+    [InlineData("x: Cursor{x.at}", "CyclicBinding_Kd InvalidOriginBinding_Kd")]
+    [InlineData("x: Nosuch{x.at}", "CyclicBinding_Kd InvalidOriginBinding_Kd UnresolvedBinding_Kd")]
+    [InlineData("x: Nosuch{y.at}, y: Cursor{x.at}", "CyclicBinding_Kd CyclicBinding_Kd InvalidOriginBinding_Kd InvalidOriginBinding_Kd UnresolvedBinding_Kd")]
+    [InlineData("x: Cursor{y.at}, y: Nosuch2", "InvalidOriginBinding_Kd UnresolvedBinding_Kd")]
+    [InlineData("x: Nosuch{y.at}, y: Nosuch2", "InvalidOriginBinding_Kd UnresolvedBinding_Kd UnresolvedBinding_Kd")]
+    [InlineData("y: Nosuch2, x: Nosuch{y.at}", "InvalidOriginBinding_Kd UnresolvedBinding_Kd UnresolvedBinding_Kd")]
     public void AnOriginOfAFailedTypeIsJudged(string inputs, string codes)
         => Assert.Equal(codes, Codes(Families + $"func f({inputs}) -> i32 => 0\n"));
 

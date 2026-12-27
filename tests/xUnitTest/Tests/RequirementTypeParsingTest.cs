@@ -50,8 +50,8 @@ public class RequirementTypeParsingTest
     [Theory]
     [InlineData("func f<T>(y: ref/i32)\n    T.(L).X{y} is Copy\n    return", "T.(L).X{y}")]
     [InlineData("func f<T>(y: ref/i32)\n    T is L\n    T.X{y} is Copy\n    return", "T.X{y}")]
-    [InlineData("struct S<T> {y}\n    T.(L).X{y} is Copy", "T.(L).X{y}")]
-    [InlineData("struct S<T> {y}\n    Self is Copy when T.(L).X{y} is Copy", "T.(L).X{y}")]
+    [InlineData("struct S<T> {origin y}\n    T.(L).X{y} is Copy", "T.(L).X{y}")]
+    [InlineData("struct S<T> {origin y}\n    Self is Copy when T.(L).X{y} is Copy", "T.(L).X{y}")]
     [InlineData("contract K<T>\n    func g(self: ref/Self, y: ref/i32) -> i32\n        T.X{y} is Copy", "T.X{y}")]
     [InlineData("func f<T>(y: ref/i32)\n    Pair{a: y}.Item is Copy\n    return", "Pair{a: y}.Item")]
     public void ASubjectWithBracesIsOneNodeInEveryRegion(string source, string subject)

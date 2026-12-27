@@ -18,7 +18,7 @@ public partial class OriginRedesignTest
 
     private const string Source = "contract Source\n    associate Item\n";
 
-    private const string Peek = "contract Peek\n    associate Item(o)\n    func peek(self: ref/Self) -> Self.Item(self)\n";
+    private const string Peek = "contract Peek\n    associate Item{origin o}\n    func peek(self: ref/Self) -> Self.Item{self}\n";
 
     // Hover shows every Origin of a Type (Binding.HoverTypeName): the parameters and the result of `f`, wherever it stands.
     [Theory]
@@ -32,7 +32,7 @@ public partial class OriginRedesignTest
     [InlineData("segments", Nested + "    func f(self: ref/Self, q: ref/i32, w: In<bool>{q}) -> i32 => 0", "ref{self}/Outer<T>{o}, ref{q}/i32, Outer<T>{o}.In<bool>{q}, i32")]
     [InlineData("a segment without slots", Nested + "    func f(q: ref/i32, w: Bare<bool>, x: Option<Bare<Self>>) -> i32 => 0", "ref{q}/i32, Outer<T>{o}.Bare<bool>, Kimi.Option<Outer<T>{o}.Bare<Outer<T>{o}>>, i32")]
     [InlineData("a segment with two slots", Nested + "    func f(q: ref/i32, w: Two<bool, char>{j: q, i: static}) -> i32 => 0", "ref{q}/i32, Outer<T>{o}.Two<bool, char>{i: static, j: q}, i32")]
-    [InlineData("a projection", "contract Peek\n    associate Item(o)\nfunc f<T>(x: ref/T, y: T.Item(x), z: T.Item(static)) -> i32\n    T is Peek\n    0", "ref{x}/T, T.Item{x}, T.Item{static}, i32")]
+    [InlineData("a projection", "contract Peek\n    associate Item{origin o}\nfunc f<T>(x: ref/T, y: T.Item{x}, z: T.Item{static}) -> i32\n    T is Peek\n    0", "ref{x}/T, T.Item{x}, T.Item{static}, i32")]
     [InlineData("a meet", "func f(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => x", "ref{x}/i32, ref{y}/i32, ref{x and y}/i32")]
     [InlineData("a slot of the Type itself", TwoSlots + "    func f(self: ref/Self) -> ref{self.b}/i32 => self.right", "ref{self}/Pair{a: a, b: b}, ref{b}/i32")]
     [InlineData("a Function Type below a layer", "func f(g: ref/(() -> i32)) -> i32 => 0", "ref{g}/(() -> i32), i32")]
@@ -107,7 +107,7 @@ public partial class OriginRedesignTest
     [Fact]
     public void ARecordShowsTheOriginOfAReferencesSlot()
     {
-        var records = DiagnosticCorpus.Check(Peek + "contract Mark\n    func mark(self: ref/Self) -> i32\nfunc gen<U>(a: U, b: U) -> ()\n    U is Mark\n    $abort(\"x\")\nfunc f<T>(x: ref/i32, y: ref/i32) -> i32\n    T is Peek\n    let g: (T.Item(x), T.Item(y)) -> () = gen\n    return 0" + Main).Diagnostics;
+        var records = DiagnosticCorpus.Check(Peek + "contract Mark\n    func mark(self: ref/Self) -> i32\nfunc gen<U>(a: U, b: U) -> ()\n    U is Mark\n    $abort(\"x\")\nfunc f<T>(x: ref/i32, y: ref/i32) -> i32\n    T is Peek\n    let g: (T.Item{x}, T.Item{y}) -> () = gen\n    return 0" + Main).Diagnostics;
         Assert.Equal(["UnprovenConstraint_Kd", "UnprovenOriginContract_Kd"], records.Select(static x => x.Code));
         Assert.Contains("this condition cannot be proven for T.Item{<input origin at 11:43>}", records[0].Note, StringComparison.Ordinal);
     }
@@ -116,7 +116,7 @@ public partial class OriginRedesignTest
     [Fact]
     public void AProjectionTellsAChoiceFromStatic()
     {
-        var c = Bound("contract Peek\n    associate Item(o)\nfunc f<T>(x: T.Item(static)) -> i32\n    T is Peek\n    0");
+        var c = Bound("contract Peek\n    associate Item{origin o}\nfunc f<T>(x: T.Item{static}) -> i32\n    T is Peek\n    0");
         var item = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
         Assert.Equal("T.Item{static}, T.Item{some1}, T.Item{some2}", string.Join(", ", item, Of(c.Types.Choice(1)), Of(c.Types.Choice(2))));
 

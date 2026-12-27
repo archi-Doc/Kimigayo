@@ -13,7 +13,6 @@ namespace XunitTest;
 public class DocumentationMarkdownIntegrationTest
 {
     [Theory]
-    [InlineData("ref/i32 during a")]
     [InlineData("ref{origin a}/i32")]
     public void ClassifiesExternalGenericSemanticsLengthAndOriginNamesFromRealDeclarations(string note)
     {
