@@ -153,9 +153,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.1 (OriginAtom := Name ("." Name)? | "static" | "(" OriginExpression ")"; OriginExpression := OriginAtom ("and" OriginAtom)*):
-    // the parts of a written Origin node, the one decomposition its binder (BindOrigin), OriginDeclarations' discovery and EntersBody's walk
-    // (PLAN G2497) read. A name reads itself; a projection `input.slot` reads its input's name (`first`: the input, `target`: the slot); a
-    // parenthesis has one operand (`first`) and a meet two (`first`, `second`); any other node has none of them.
+    // the parts of a written Origin node, the one decomposition that its binder (BindOrigin), OriginDeclarations' discovery and OriginUseWalk read. A
+    // name reads itself; a projection `input.slot` reads its input's name (`first`: the input, `target`: the slot); a parenthesis has one operand
+    // (`first`) and a meet two (`first`, `second`); any other node has none of them.
     private static string? OriginParts(Koto syntax, out Koto? first, out Koto? second, out IdentifierNameKoto? target)
     {
         (first, second, target) = (null, null, null);
@@ -440,12 +440,6 @@ public sealed partial class Binding
             throw new InvalidOperationException("A written Origin has none of SPEC 15.3.1's forms (InternalInvariant).");
         }
 
-        if (result is not null && this.StillInferred(result, syntax))
-        {
-            this.RecordLocated(syntax, syntax.Span);
-            return null;
-        }
-
         if (result is not null)
         {
             result = this.SlotAtUse(this.InitializerSlot(result), syntax);
@@ -474,23 +468,6 @@ public sealed partial class Binding
         return result;
 
         Koto? FailedOperand(Koto operand) => this.IsUnresolvedPrerequisite(operand) ? operand : null;
-    }
-
-    // SPEC 15.3.6, 15.4.4: whether `origin`, or an operand of it, is a variable that a local's declaration still infers while `use` stands outside that
-    // local: in the header of a nested function, or in another local, that the local's own clause or initializer demanded. Only the local's Type gets its
-    // solution (InferLocalOrigins), so the name has no Origin yet: a located limit. A slot that rests on a failed part names no Origin at all.
-    private bool StillInferred(BoundOrigin origin, Koto use)
-    {
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            if (this.StillInferred(origin.Operands[i], use))
-            {
-                return true;
-            }
-        }
-
-        return (origin.Kind == OriginKind.Inference || (origin.Kind == OriginKind.Unbound && this.UnboundCause(origin) is null)) && !IsLocalRegion(origin) &&
-            origin.Binder is { } binder && AnnotatedLocal(binder) is { } local && !IsWithin(use, local);
     }
 
     // SPEC 23.1.2 (PLAN G2165): a written Origin's name or projection that reads a value is a use of it. Where the value has no Type
@@ -599,7 +576,7 @@ public sealed partial class Binding
         {
             var symbol = target.Symbol!;
             HirTables.WriteSymbol(nameNode, symbol);
-            if (!ReferenceEquals(symbol.Declaration, OriginOwner(use)) && !this.WrittenLocal(symbol))
+            if (!ReferenceEquals(symbol.Declaration, OriginOwner(use)))
             {
                 this.QueryValueType(symbol);
             }
@@ -609,37 +586,6 @@ public sealed partial class Binding
         }
 
         return false;
-    }
-
-    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it has no clause, it is no array
-    // annotation (InferArrayAnnotation) and it omits and declares none, so the initializer gives it nothing and a name of the local reads the Type alone. This
-    // binds that Type, since only its binding tells an omitted Origin (OmittedOrigin's atom at a part of the annotation: the local's row in
-    // originDeclarations is kept across passes, so it tells none); EntersBody, which binds nothing, takes every local as one whose declaration is
-    // demanded.
-    private bool WrittenLocal(BindingSymbol local)
-    {
-        if (local is not { Kind: BindingSymbolKind.Local, Type: null, Declaration: FieldKoto { TypeKoto: { } annotation } variable } ||
-            OriginClauses.Get(variable).Count != 0 || ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
-        {
-            return false;
-        }
-
-        this.StateAround(variable); // As BindVariable's demand.
-        return this.WrittenLocalType(annotation, local.Scope) is { } written && this.SummaryOf(written) is var origins &&
-            !Omits(origins.Nodes, annotation) && !Omits(origins.RawNodes, annotation);
-
-        static bool Omits(BoundOrigin[] origins, Koto annotation)
-        {
-            foreach (var origin in origins)
-            {
-                if (origin is { Kind: OriginKind.Inference, Open: false, Binder: { } use } && IsWithin(use, annotation))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
     // FindOriginCandidate's lookup, which demands and writes nothing: the candidate a name finds and the scope it finds it in, by OriginCandidate's
