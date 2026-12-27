@@ -1441,9 +1441,11 @@ public sealed partial class Binding
     // (OmittedOrigin).
     private void CompletePendingOrigins(OriginDeclaration declaration)
     {
-        declaration.Forming.State = 2; // Further omission performs the established position rule.
+        var forming = declaration.Forming;
+        forming.State = 2; // Further omission performs the established position rule.
         this.originStateVersion++;
-        foreach (var pending in declaration.Forming.Pending)
+        this.RestDeclaredNames(declaration, forming.Scope!, forming.Replacements);
+        foreach (var pending in forming.Pending)
         {
             var origin = this.ResolveOrigin(pending.Origin, declaration);
             if (origin.Kind != OriginKind.Unbound || !ReferenceEquals(origin, pending.Origin) || this.RestsOnFailedClause(declaration, origin))
@@ -1455,10 +1457,47 @@ public sealed partial class Binding
             var completed = this.OmittedOrigin(pending.Use, pending.Scope, pending.Context, pending.Exclusive, pending.Slot, pending.BorrowCondition);
             if (completed is not null && !ReferenceEquals(completed, origin))
             {
-                declaration.Forming.Replacements[origin] = completed;
+                forming.Replacements[origin] = completed;
                 this.originStateVersion++;
             }
         }
+    }
+
+    // SPEC 15.3.4, 23.1.2: a name that a signature declares at a slot, or at a layer that is no input's own borrow, is that place's Origin, so it rests on
+    // a failed clause that names it, as the place does where its Origin is omitted (a pending slot; PendingOrigin holds no input's own borrow).
+    private void RestDeclaredNames(OriginDeclaration declaration, BindingScope scope, Dictionary<BoundOrigin, BoundOrigin> replacements)
+    {
+        if (declaration.Forming.FailedClauses is null || !this.discoveredOrigins.TryGetValue(declaration.Owner, out var names))
+        {
+            return;
+        }
+
+        foreach (var (_, place) in ((OriginNameList)names).Places)
+        {
+            if (place is IdentifierNameKoto { Parent: { } layer } name && !IsOwnBorrow(declaration.Owner, layer) && scope.Origins?.GetValueOrDefault(name.IdentifierName) is { } origin &&
+                ReferenceEquals(this.ResolveOrigin(origin, declaration), origin) && this.RestsOnFailedClause(declaration, origin))
+            {
+                replacements[origin] = this.OriginAtom(name, OriginKind.Unbound, 0);
+                this.originStateVersion++;
+            }
+        }
+    }
+
+    // Whether a written layer is the borrow that an input itself is.
+    private static bool IsOwnBorrow(Koto owner, Koto layer)
+    {
+        for (var i = 0; layer is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } && i < InputCount(owner); i++)
+        {
+            for (var type = InputType(owner, i); type is not null; type = TypeKoto.TransparentInner(type))
+            {
+                if (ReferenceEquals(type, layer))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // The Types and the Origins that the owner's nodes outside its body hold, as the declaration's replacements give them.
