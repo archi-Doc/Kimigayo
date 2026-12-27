@@ -194,17 +194,16 @@ public sealed partial class Binding
         => written.SemanticsKind != SemanticsKind.Raw && OriginOwner(written) is { } owner &&
             owner is PropertyAccessorKoto or FunctionKoto { IsAnonymous: false, InheritsContract: false } && InSignature(written, owner) ? owner : null;
 
-    // SPEC 15.3.4: whether a written Type stands where no Origin is declared: in storage, thus a Field, a payload or a base clause (StorageType), or a
-    // Property's Type, and in the header of a specialization or an override (SPEC 8.13.2). Each Name that it declares is its own Error.
+    // SPEC 15.3.4: whether a written Type stands where no Origin is declared: outside a named callable's signature (DeclaringSignature), a clause
+    // (ClauseOf) and a local's annotation, thus in storage, a base clause, a Property's Type, an alias, an expression, an anonymous function and the
+    // header of a specialization or an override (SPEC 8.13.2). Each Name that it declares is its own Error.
     private static bool DeclaresNone(TypeSemanticsKoto written)
-        => StorageType(written) is not null || OriginOwner(written) is PropertyKoto || (OriginOwner(written) is FunctionKoto { InheritsContract: true } header && InInheritedContract(written, header));
+        => (DeclaringSignature(written) is null && ClauseOf(written) is null && AnnotatedLocal(written) is null) ||
+            (OriginOwner(written) is FunctionKoto { InheritsContract: true } header && InInheritedContract(written, header));
 
-    // SPEC 15.3.1, 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's, a clause's (ClauseOf), a
-    // local annotation's nor where none is declared. PrepareOriginDeclarations records it and no Type is formed with it (temporary but for a raw layer's:
-    // the plan Origin Brace Notation, OB-N10's commit 3, which gives each its Error).
-    private static bool Unread(TypeSemanticsKoto written)
-        => written.DeclaredOrigin is not null && DeclaringSignature(written) is null &&
-            (written.SemanticsKind == SemanticsKind.Raw || (!DeclaresNone(written) && ClauseOf(written) is null && AnnotatedLocal(written) is null));
+    // SPEC 15.3.1: whether a raw layer's list declares an Origin, which a raw layer does not take: one Error at the Type
+    // (PrepareOriginDeclarations), and no Type is formed with it.
+    private static bool Unread(TypeSemanticsKoto written) => written is { DeclaredOrigin: not null, SemanticsKind: SemanticsKind.Raw };
 
     // SPEC F.5: whether a node is a path's segment with Origin braces.
     private static bool IsBracedSegment(Koto node)
@@ -657,14 +656,14 @@ public sealed partial class Binding
                 continue;
             }
 
-            // SPEC 15.3.1: the one gate of the lists that Binding does not read (Unread): one record at the Type, before any reader of the pass, the
-            // Error of a raw layer, which declares nothing, else Unsupported_Kd. A malformed list has its syntax Error.
+            // SPEC 15.3.1: the one gate of the lists that Binding does not read (Unread): one record at the Type, before any reader of the pass. A
+            // malformed list has its syntax Error.
             var declarer = OriginOwner(node);
             var refused = IsRecovery(annotation, out _);
             if (!refused && Unread(annotation))
             {
                 refused = true;
-                this.Record(annotation, annotation.SemanticsKind == SemanticsKind.Raw ? BindingRequirement.InvalidOrigin : BindingRequirement.Unsupported, []);
+                this.Record(annotation, BindingRequirement.InvalidOrigin, []);
             }
 
             // SPEC 15.3.4: a name of a function's Constraint is the signature's where its own input or result names it. The pass visits a function's

@@ -348,7 +348,8 @@ public sealed partial class Binding
 
             if (groupType.OriginArguments.Count != (qualifier.Schema?.Origins.Count ?? 0) || groupType.OriginArguments.Contains(null!))
             {
-                this.Record(member.Left, BindingRequirement.InvalidOrigin, []);
+                // SPEC 9.7.2: a slot that the path leaves unwritten is completed first, or a group's constant asks none: valid, not read yet (temporary: PLAN G2771).
+                this.Record(member.Left, BindingRequirement.Unsupported, []);
                 return null;
             }
 

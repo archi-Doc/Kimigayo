@@ -166,16 +166,24 @@ public partial class OriginRedesignTest
     [InlineData("struct S\n    public var r: i32\n    public init(r: i32) => self.r = r\n    public computed n: i32\n        get(self: ref{origin storage}/Self) -> i32 => self.r", ": i32, none\nstorage: ref{storage}/S, none, i32\n")]
     public void WhatIsNotVisibleIsNotHidden(string source, string formed) => Assert.Equal(formed, Formed(source));
 
-    // SPEC 15.3.4: outside a named signature and a local a declaration is not read yet, or never is one: one record at its Type, on which its name rests.
+    // SPEC 15.3.4: outside a named signature, a Constraint and a local's annotation no Origin is declared: one record at its name, on which each use rests; a raw layer's is at its Type.
     [Theory]
-    [InlineData("struct Box\n    let v: i32\n    public init(v: i32) => self.v = v\n    public computed n: i32\n        get() -> i32 => Box.size<ref{origin b}/i32>()\n    public func size<T>() -> i32 => 0", "Unsupported_Kd ref{origin b}/i32")]
-    [InlineData("func size<T>() -> i32 => 0\nfunc f() -> i32 => size<ref{origin b}/i32>()", "Unsupported_Kd ref{origin b}/i32")]
+    [InlineData("struct Box\n    let v: i32\n    public init(v: i32) => self.v = v\n    public computed n: i32\n        get() -> i32 => Box.size<ref{origin b}/i32>()\n    public func size<T>() -> i32 => 0", "InvalidOriginBinding_Kd b")]
+    [InlineData("func size<T>() -> i32 => 0\nfunc f() -> i32 => size<ref{origin b}/i32>()", "InvalidOriginBinding_Kd b")]
     [InlineData("func f(p: raw{origin a}/i32, y: ref{a}/i32) -> i32 => 0", "InvalidOriginBinding_Kd raw{origin a}/i32")]
     [InlineData("func f(p: raw{origin a}/u8, r: ref/i32) -> i32\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8")]
     [InlineData("func f(n: raw/u8, r: ref/i32) -> i32\n    let p: raw{origin a}/u8 = n\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8")]
-    [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc g(r: ref/i32) -> i32\n    let h = func [] (c: Cursor{origin k}) -> i32 => 0\n    return h(Cursor.init(r))", "Unsupported_Kd Cursor{origin k}")]
+    [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc g(r: ref/i32) -> i32\n    let h = func [] (c: Cursor{origin k}) -> i32 => 0\n    return h(Cursor.init(r))", "InvalidOriginBinding_Kd k")]
     [InlineData("func pick<T>(a: ref{origin x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref{origin x}/i32) -> ref{x}/i32 => a", "InvalidOriginBinding_Kd x")]
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f(a: ref/i32, k: i32 = label w: do\n    let c: Cursor{origin z} = Cursor.init(a)\n    exit to w 0\n, z: ref/i32) -> i32 => k", "DuplicateBinding_Kd z, first declaration")]
+    [InlineData("struct Outer {origin o}\n    public let r: ref{o}/i32\n    public open struct Bare\n        public init() => ()\n    public contract K\n        func take(self: ref/Self) -> i32\n    public group Helpers\n        public func n() -> i32 => 0\nalias H => Outer{origin k}.Helpers", "InvalidOriginBinding_Kd k")]
+    [InlineData("struct Outer {origin o}\n    public let r: ref{o}/i32\n    public open struct Bare\n        public init() => ()\n    public contract K\n        func take(self: ref/Self) -> i32\n    public group Helpers\n        public func n() -> i32 => 0\ncontract Q: Outer{origin k}.K", "InvalidOriginBinding_Kd k")]
+    [InlineData("struct Outer {origin o}\n    public let r: ref{o}/i32\n    public open struct Bare\n        public init() => ()\n    public contract K\n        func take(self: ref/Self) -> i32\n    public group Helpers\n        public func n() -> i32 => 0\nfunc f() -> i32\n    let e = Option<Outer{origin k}.Bare>.None\n    return 0", "InvalidOriginBinding_Kd k")]
+    [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f() -> i32\n    let e = Option<(Cursor{origin k}) -> i32>.None\n    return 0", "InvalidOriginBinding_Kd k")]
+    [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f(d: Option<Cursor{static}> = Option<Cursor{origin k}>.None) -> i32 => 0", "InvalidOriginBinding_Kd k")]
+    [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nlet n: i32 = 1\nlet s = Cursor{origin k}.init(n@ref)", "InvalidOriginBinding_Kd k")]
+    [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f(x: ref{origin p}/i32) -> ref{p}/i32\n    let s = Cursor{origin p}.init(x)\n    return x", "InvalidOriginBinding_Kd p")]
+    [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f(x: ref/i32) -> i32\n    let s = Cursor{origin k}.init(x)\n    let z: ref{k}/i32 = x\n    return 0", "InvalidOriginBinding_Kd k")]
     public void ADeclarationOutsideASignatureIsOneRecord(string source, string records) => Assert.Equal(records, Unplaced(source));
 
     // SPEC 15.3.4, 15.4.4: an Origin that a local's annotation declares is one of the Origins that the local's declaration infers, with a Name: an
@@ -1091,7 +1099,7 @@ public partial class OriginRedesignTest
     [InlineData("func f(r: ref/i32)\n    let z = Outer{r}.In.init()", "")]
     [InlineData("func f(r: ref/i32)\n    let z = Slot{r}.init(r)", "")]
     [InlineData("func f(r: ref/i32)\n    let z = Slot{nosuch}.init(r)", "MissingOriginBinding_Kd nosuch")]
-    [InlineData("func f(r: ref/i32)\n    let z = Slot{origin k}.init(r)", "Unsupported_Kd Slot{origin k}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{origin k}.init(r)", "InvalidOriginBinding_Kd k")]
     [InlineData("func f(r: ref/i32)\n    let z = Cursor<i32>{r}.init(r)", "")]
     [InlineData("func f(r: ref/i32)\n    let z = Cursor{r}.init(r)", "")]
     [InlineData("func f(r: ref/i32)\n    let z = Cursor<i32>{r}.nosuch(r)", "UnresolvedBinding_Kd Cursor<i32>{r}.nosuch")]
@@ -1165,7 +1173,7 @@ public partial class OriginRedesignTest
     [InlineData("Source{origin a}", "InvalidEffectBound_Kd")]
     [InlineData("Source{x: a}", "InvalidEffectBound_Kd")]
     [InlineData("P<i32>{k}", "InvalidEffectBound_Kd")]
-    [InlineData("P<Slice<i32>{origin a}>", "Unsupported_Kd")]
+    [InlineData("P<Slice<i32>{origin a}>", "InvalidOriginBinding_Kd")]
     public void AnEffectSelectorTakesNoBraces(string selector, string code)
     {
         const string contracts = "contract Source\n    func take(self: ref/Self) -> i32\ncontract P<T>\n    func give(self: ref/Self, v: T) -> i32\n";
