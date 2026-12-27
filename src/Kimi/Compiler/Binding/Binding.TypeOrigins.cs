@@ -561,13 +561,23 @@ public sealed partial class Binding
     }
 
     // The one binding of an entry of a written list. A declared Name binds as a use of itself where its signature's list holds it; one that was
-    // refused gives no Origin and keeps its record, which a binding would clear; `own` and `_` name none. Null when the atom failed (its own record),
-    // but in a header that is bound first to find its original: the search reads no Origin (SPEC 8.13.1, 6.4.2), so the Type forms with one that
-    // rests on the record.
+    // refused keeps its record, which a binding would clear; `own` and `_` name none. Null when the atom failed (its own record), but where the Type forms
+    // with an Origin that rests on that record (FormsOverFailure).
     private BoundOrigin? WrittenOrigin(in OriginEntry entry, BindingScope scope)
         => (entry.Kind is OriginEntryKind.Own or OriginEntryKind.Unused || (entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value)) ? null : this.BindOrigin(entry.Value, scope)) ??
-            (this.AwaitingHeader(scope) is { } header && InInheritedContract(entry.Value, (FunctionKoto)header.Owner) && this.RecordedFailure(entry.Value) != BindingRequirement.None ?
-                this.OriginAtom(entry.Value, OriginKind.Unbound, 0) : null);
+            (this.FormsOverFailure(entry.Value, scope) && this.ReportedRecord(entry.Value) is { } record ? this.OriginAtom(record, OriginKind.Unbound, 0) : null);
+
+    // SPEC 23.1.2: whether a Type forms over an entry of it that failed, so that what does not read the entry is still judged: a Field's, an alias's target
+    // and a literal's header, each bound once, and a header that is bound first to find its original, whose search reads no Origin (SPEC 8.13.1, 6.4.2).
+    // A named header and a local that is demanded ahead of its statement are bound again there only where their Type did not form (HeaderTyped,
+    // BindVariable), and an accessor, an effect selector and a conformance compare the whole Type.
+    private bool FormsOverFailure(Koto entry, BindingScope scope) => OriginOwner(entry) switch
+    {
+        FunctionKoto { IsAnonymous: false } => this.AwaitingHeader(scope) is { } header && InInheritedContract(entry, (FunctionKoto)header.Owner),
+        FunctionKoto or AliasKoto => true,
+        PropertyKoto { Parent: StructKoto } field => IsStoredVariable(field),
+        _ => false,
+    };
 
     // SPEC 23.1.2: the Origins written on `syntax`, which formed no Type: none depends on that failure, so each that this binding of the node left
     // unbound binds here, its failure its own; a raw layer's is judged with its layer (WrittenRawOrigin). A list that the gate refused (Unread) is
