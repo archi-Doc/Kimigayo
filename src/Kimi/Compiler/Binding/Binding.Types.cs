@@ -439,13 +439,14 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2: a withheld Type's inputs, each judged after the bodies: the associated projections it holds (their conformance) and their
-    // applications to Origins (their formation). `uses`, `applied`: where the two lists stood when its binding began.
+    // applications to Origins (their formation). `uses`, `applied`: where the two lists stood when its binding began. A family's name with a list
+    // (SPEC 8.5.4) has its verdict at the node that writes the list, which alone completes its Type (CompleteOrigins).
     private ReadOnlySpan<ProblemFact> ProjectionCauses(Koto syntax, int uses, int applied)
     {
         this.projectionCauses.Clear();
         for (; uses < this.projectionUses.Count; uses++)
         {
-            Name(this.projectionUses[uses].Use);
+            Name(ListOf(this.projectionUses[uses].Use, out var writer) is null ? this.projectionUses[uses].Use : writer);
         }
 
         for (; applied < this.associatedApplications.Count; applied++)

@@ -151,6 +151,15 @@ public partial class AssociatedOriginBindingTest
         => Assert.Equal(records, Unplaced("contract L\n    associate X{origin s, origin t} is " + type +
             $"\nfunc f<T>(x: ref{{origin a}}/i32, y: ref{{origin b}}/i32, v: T.(L).X{{{applied}}}) -> i32\n    T is L\n    return 0\n"));
 
+    // SPEC 8.5.4, 23.1.2: an application inside a stored Type is judged at the node that writes its list. One that fails has its one record there, and what
+    // holds it rests; one that holds leaves the limit at the Type that the projection withholds.
+    [Theory]
+    [InlineData("", "Option<Host<ref{e}/i32>{b}.LentItem{c}>", "InvalidOriginBinding_Kd Host<ref{e}/i32>{b}.LentItem{c}")]
+    [InlineData("", "(Host<ref{e}/i32>{b}.LentItem{c}, i32)", "InvalidOriginBinding_Kd Host<ref{e}/i32>{b}.LentItem{c}")]
+    [InlineData("    origin e outlives c\n", "Option<Host<ref{e}/i32>{b}.LentItem{c}>", "Unsupported_Kd Option<Host<ref{e}/i32>{b}.LentItem{c}>")]
+    public void AWithheldTypeNamesTheListThatFailed(string clause, string type, string records)
+        => Assert.Equal(records, Unplaced("contract Lend\n    associate LentItem{origin step} for uniq{step}/Self\nstruct Host<T> {origin a}\n    origin a outlives static\n    Self is Lend\n    associate Lend.LentItem{_} is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n" + clause + $"    public let x: {type}\n"));
+
     private static string Codes(string source)
         => string.Join(' ', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n").Select(static x => x.Split(' ')[0]).Order(StringComparer.Ordinal));
 
