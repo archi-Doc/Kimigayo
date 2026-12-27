@@ -48,19 +48,44 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // SPEC 8.9.2, 15.6.4 step 1 (Binding.AgreeingRegions): what a call proves of its receiver's Type is read once for each part, over N conformances of which each holds by the next, also where the last
-    // compares two Types (Eats<T>), whose Origins the receiver keeps. Counted are the conditions that the call reads (EvidencePathWork) beside those of the same function without it.
+    // SPEC 15.6.4 step 1 (Binding.OpenOccurrence): each of N clauses compares two Types, so 2N regions are kept and each is asked for once more with the others kept. Counted are the references that the
+    // proofs of the call read (ReferenceWork) and the Types that it forms, beside those of the same function without it.
+    [Fact]
+    public void EachRegionThatAReceiverKeepsIsAskedForOnce()
+    {
+        var work = new[] { 4, 8, 16, 32 }.Select(static n => (N: n, With: Work(n, true), Without: Work(n, false))).Select(static x => (x.N, References: x.With.References - x.Without.References, Types: x.With.Types - x.Without.Types, x.With.Time)).ToArray();
+        var text = string.Join(", ", work.Select(static x => $"N {x.N}: {x.References} references, {x.Types} Types, {x.Time:0.0} ms"));
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
+        Assert.True(work[3].References - work[2].References <= (2 * (work[2].References - work[1].References)) + 4, text);
+
+        static (int References, int Types, double Time) Work(int n, bool calls)
+        {
+            string Each(Func<int, string> part) => string.Concat(Enumerable.Range(0, n).Select(part));
+            var program =
+                "contract Eats<E>\n    func eat(self: ref/Self, e: E) -> i32\nstruct It {s}\n    Self is Eats<ref/i32 during s>\n    public let y: ref/i32 during s\n    public func eat(self: ref/Self, e: ref/i32 during s) -> i32 => 1\n" +
+                $"struct V<{Each(static i => $"I{i}, T{i}, ")}X>\n{Each(static i => $"    I{i} is Eats<T{i}>\n")}    X is Copy\n{Each(static i => $"    public let i{i}: I{i}\n    public let t{i}: T{i}\n")}    public let x: X\n    public func m(self: ref/Self, x: X) -> i32 => 1\n" +
+                $"func f(v: ref/(V<{Each(static _ => "It during a, ref/i32 during a, ")}ref/i32 during a>), x: ref/i32 during c) -> i32\n    return {(calls ? "v.m(x)" : "1")}\npublic func main() => ()\n";
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var c = MinimalEmissionTest.Analyze(program);
+            var time = clock.Elapsed.TotalMilliseconds;
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return (c.Binding.ReferenceWork, c.Types.TypeCount, time);
+        }
+    }
+
+    // SPEC 8.9.2, 15.6.4 step 1 (Binding.UnprovenRegions): what a call proves of its receiver's Type is read once for each part, over N conformances of which each holds by the next, also where the last
+    // compares two Types (Eats<T>), whose Origins the receiver keeps. Counted are the references that the proofs of the call read (ReferenceWork) beside those of the same function without it: `references` for each part. A second asking of the whole reads one more for each, as what is Proven for good is kept, and is refused.
     [Theory]
-    [InlineData("F is Mark")]
-    [InlineData("F is Eats<T>")]
-    public async Task WhatAnOpenedReceiverProvesIsReadOnceForEachPart(string last)
+    [InlineData("F is Mark", 3)]
+    [InlineData("F is Eats<T>", 5)]
+    public async Task WhatAnOpenedReceiverProvesIsReadOnceForEachPart(string last, int references)
     {
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => new[] { 8, 16, 32 }.Select(n => Work(n, true) - Work(n, false)).ToArray(), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
         var work = await run;
         TestContext.Current.TestOutputHelper?.WriteLine(string.Join(", ", work));
-        Assert.True(work[0] > 0 && work[2] - work[1] <= (2 * (work[1] - work[0])) + 4, string.Join(", ", work));
+        Assert.True(work[0] > 0 && work[1] - work[0] < 8 * (references + 1) && work[2] - work[1] < 16 * (references + 1), string.Join(", ", work));
 
         int Work(int n, bool calls)
         {
@@ -71,7 +96,7 @@ public partial class TypeDagScalingTest
                 "struct V<K, X>\n    K is Gives\n    X is Copy\n    public let k: K\n    public let x: X\n    public init(k: K, x: X)\n        self.k = k@move\n        self.x = x\n    public func m(self: ref/Self, x: X) -> i32 => 1\n" +
                 $"func f(v: ref/(V<{string.Concat(Enumerable.Repeat("Wr<", n))}Wh<It during a, ref/i32 during a>{new string('>', n)}, ref/i32 during a>), x: ref/i32 during a) -> i32\n    return {(calls ? "v.m(x)" : "1")}\npublic func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-            return c.Binding.EvidencePathWork;
+            return c.Binding.ReferenceWork;
         }
     }
 }
