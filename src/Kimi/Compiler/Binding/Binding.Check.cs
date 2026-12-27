@@ -159,6 +159,7 @@ public sealed partial class Binding
         if (mode == BindingMode.Final)
         {
             this.LimitSplits(); // It reads what the pass publishes and fails no node (PLAN G2158).
+            this.MarkGiven();
             this.MarkTaken();
         }
 
