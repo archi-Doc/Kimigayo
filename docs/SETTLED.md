@@ -25,23 +25,6 @@
 - **Proposed fix:** Separate spellings, such as `T == U` for identity, `associate X = T` and an explicit Constraint-region introducer.
 - **Why not applied:** Every misuse found is rejected at compile time, none silently, and one `X is Y` form keeps Constraints readable.
 
-## Signature Origin names are introduced implicitly
-
-- **Problem:** An unbound Origin name in a function signature introduces a universal Origin (§15.3.4). A misspelled name becomes a new Origin that surfaces only as a lifetime error, and a member's name binds to a Type slot added later to the header.
-- **Example:**
-
-  ```kimi
-  // A misspelling introduces a new Origin instead of reporting an unknown name.
-  func head<T>(values: ref/Array<T> during source) -> ref/T during sorce
-      return values[0]       // Error: the result must be valid for any caller-chosen sorce
-
-  // Intended use: the caller chooses s. `during static` would require T to outlive static.
-  func empty<T>() -> Slice<T> during s
-  ```
-
-- **Proposed fix:** Reject Origin names that appear only in the result, and require member signatures to reference Type slots in a qualified form such as `self.source`.
-- **Why not applied:** A result-only Origin chosen by the caller is part of the Origin design; `static` cannot replace it when the result contains `T` or is exclusive (§3.3.2, §15.4.3). Names resolve lexically without hiding, adding a slot is already an API change (§15.3.7), and constructors have no `self`. A misspelling is still reported where it matters: the relation it fails names the introduced Origin as an end (§23.1).
-
 ## A string concatenation operator
 
 - **Problem:** `string + string` and string `+=` read naturally, and the specification once parsed them while deferring their acquisition, Loan, result-ownership and failure rules. An interpolated literal already produces an owning `string` from borrowed parts (§12.4.2), so the operator was a second form of one operation, with undefined ownership.
@@ -220,7 +203,7 @@
 - **Example:**
 
   ```kimi
-  func pick<s/T>(b: ref/Box<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c
+  func pick<s/T>(b: ref/Box<s{origin a}/T>, x: ref{a}/i32) -> ref{b}/i32
       s is owner or ref
       return x // Error: a outlives c holds only in the ref case.
   ```
@@ -234,13 +217,13 @@
 - **Example:**
 
   ```kimi
-  func detach<s/T>(b: uniq/Box<s/T during a> during c) -> uniq/T during a
+  func detach<s/T>(b: uniq/Box<s{origin a}/T>) -> uniq{a}/T
       s is uniq
       return b.item@follow@uniq // Error: the result also depends on c.
   ```
 
 - **Proposed fix:** Give the follow the slot `a` alone.
-- **Why not applied:** The concrete `uniq` follow meets every reaching borrow (§15.5, §15.6.3): `uniq/Box<uniq/i32 during a> during c` cannot return `uniq/i32 during a`, because the result would outlive the exclusive borrow `c` it was reached through. A generic body is never weaker than its concrete case (§8.15).
+- **Why not applied:** The concrete `uniq` follow meets every reaching borrow (§15.5, §15.6.3): `uniq{c}/Box<uniq{a}/i32>` cannot return `uniq{a}/i32`, because the result would outlive the exclusive borrow `c` it was reached through. A generic body is never weaker than its concrete case (§8.15).
 
 ## A conditional implicit constructor over an Unknown base premise
 
@@ -286,7 +269,7 @@
   ```
 
 - **Proposed fix:** Declare each managed Type as an ordinary struct with its storage words as Fields, so its bodies read them as ordinary Fields.
-- **Why not applied:** A struct's variance and dependencies follow its Fields (§15.3.5), and its Copy is an opt-in that its Fields must permit (§3.5.2). §22.1's rows and §3.5.2's table instead state each managed Type's facts directly: `Slice<T>` is a Copy view over `ref/T during source`, `Array<T>` is Non-Copy and Owned when `T` is, and `UniqSlice<T>` is a Non-Copy exclusive view. As ordinary structs, each fact would be stated twice, by the row and through the Fields, which the struct rules would govern. The internal representation structs (IMPL §21.1.3) give the bodies the storage words as ordinary raw Places, while the Types keep the facts §22.1 states.
+- **Why not applied:** A struct's variance and dependencies follow its Fields (§15.3.5), and its Copy is an opt-in that its Fields must permit (§3.5.2). §22.1's rows and §3.5.2's table instead state each managed Type's facts directly: `Slice<T>` is a Copy view over `ref{source}/T`, `Array<T>` is Non-Copy and Owned when `T` is, and `UniqSlice<T>` is a Non-Copy exclusive view. As ordinary structs, each fact would be stated twice, by the row and through the Fields, which the struct rules would govern. The internal representation structs (IMPL §21.1.3) give the bodies the storage words as ordinary raw Places, while the Types keep the facts §22.1 states.
 
 ## `place` as sugar for a reference followed at the call
 
@@ -295,7 +278,7 @@
 - **Example:**
 
   ```kimi
-  func slot(values: uniq/Array<i32>) -> uniq/i32 during values => values[0]@uniq
+  func slot(values: uniq/Array<i32>) -> uniq{values}/i32 => values[0]@uniq
   slot(counts@uniq)@follow += 1  // With sugar: slot(counts@uniq) += 1
   ```
 
