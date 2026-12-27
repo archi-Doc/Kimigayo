@@ -449,6 +449,9 @@ public sealed partial class Binding
             case BindingRequirement.InvalidOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 1 } typeDeclaration:
                 ReportAbsentSlot(node, store, problem, this.compilation.SyntaxOf(typeDeclaration.Site)); // Role 1: the Type that declares no such slot.
                 break;
+            case BindingRequirement.InvalidOrigin when this.FactOf(index, ProblemFactKind.Related) is { } barred:
+                this.ReportBarredOrigin(node, store, index, problem, barred); // Role 2, a local, or 3, a Closure: what a named nested function may not name.
+                break;
             case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 0 }:
                 this.ReportPerCallSlot(node, store, index, problem); // Role 0: the declaration whose Type parameter S's per-call Origins would satisfy.
                 break;
