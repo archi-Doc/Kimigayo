@@ -9,7 +9,7 @@ public class AssociatedFormationTest
 {
     private const string Nested = "contract C\n    associate Item{origin a, origin b} is ref{b}/ref{a}/i32\nstruct S\n    Self is C\n";
 
-    // SPEC 15.3.7: the published condition `a outlives b` of the result S.Item(a, b) is a premise of f and an obligation of its calls,
+    // SPEC 15.3.7: the published condition `a outlives b` of the result S.Item{a, b} is a premise of f and an obligation of its calls,
     // so f is valid with or without a clause (it was a definition obligation, and f was rejected without `a outlives b`).
     [Theory]
     [InlineData("origin a outlives b")]
@@ -75,7 +75,7 @@ public class AssociatedFormationTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 15.2.3, 8.5.4 (PLAN G2264): a borrow of `T.(J).X` says nothing of OwnedOrigins(T), which `T.(It).Y(b)` needs; one of T does.
+    // SPEC 15.2.3, 8.5.4 (PLAN G2264): a borrow of `T.(J).X` says nothing of OwnedOrigins(T), which `T.(It).Y{b}` needs; one of T does.
     [Theory]
     [InlineData("tslot-form-i", "contract J\n    associate X\ncontract It\n    associate Y{origin source} for ref{source}/Self\nfunc f<T>(t: ref{origin b}/T.(J).X, z: ref{b}/i32) -> i32\n    T is J\n    T is It\n    let w: Option<T.(It).Y{b}> = .None\n    return 0\n", "UnprovenOriginRelation_Kd: let w: Option<T.(It).Y{b}> = .None")] // the use proves the substituted formation (SPEC 8.5.4): the one failure, recorded as the unproven relation at the same site (O-757 C1; DECISIONS Q13, moved; owner O-877)
     [InlineData("tslot-form-c-v", "contract It\n    associate Y{origin source} for ref{source}/Self\nfunc f<T>(t: ref{origin b}/T, z: ref{b}/i32) -> i32\n    T is It\n    let w: Option<T.(It).Y{b}> = .None\n    return 0\n", "")]

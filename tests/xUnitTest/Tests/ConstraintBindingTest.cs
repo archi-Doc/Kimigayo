@@ -11,7 +11,7 @@ public class ConstraintBindingTest
 {
     private const string NestedSubjects = "contract K\ncontract HasItem\n    associate Item\nstruct W<T>\n    public struct Inner\n        Self is K\n        Self is HasItem\n        associate HasItem.Item is i32\n        public init() => ()\n    public struct Mid\n        public struct Inner2\n            public init() => ()\nstruct N\n    public struct Inner\n        Self is K\n        public init() => ()\nstruct D<T>\n    Self is HasItem\n    associate HasItem.Item is T\n    public init() => ()\nstruct S<Z>\n";
 
-    // Declarations a row adds after S: a nested generic B, and Containers with an Origin header for a BoundContainerQualifier.
+    // Declarations a row adds after S: a nested generic B, and Containers with an Origin header for a qualifier with Origin braces.
     private const string BoundSubjects = "struct A\n    public struct B<U>\n        public struct C\n            Self is K\n            public init() => ()\nstruct Outer<T> {origin a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct Plain {origin a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct DO<T> {origin a}\n    Self is HasItem\n    associate HasItem.Item is T\n    public init() => ()\n";
 
     private const string LateClause = """
@@ -396,17 +396,17 @@ public class ConstraintBindingTest
     public void NeverInARequirementIsFoundByOrdinaryLookup(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     // PLAN G567-a (the owner's O-249 Q2 (a)): SPEC 8.2.1: a subject whose path writes Type arguments is a Constraint subject only as an
-    // associated-Type projection; a nested Type reached through Type arguments written on any segment of its path or inside a
-    // BoundContainerQualifier, in any region that admits the subject, is none (InvalidConstraint_Kd at the clause; these were accepted,
-    // and the clause's record is the only one: a5, s3use). A nested Type written without Type arguments (Inner, Self.Inner, N.Inner,
-    // (Plain{o}).Cell) and every projection stay subjects.
+    // associated-Type projection; a nested Type reached through Type arguments written on any segment of its path or inside a qualifier
+    // with Origin braces, in any region that admits the subject, is none (InvalidConstraint_Kd at the clause; these were accepted, and the
+    // clause's record is the only one: a5, s3use). A nested Type written without Type arguments (Inner, Self.Inner, N.Inner, Plain{o}.Cell)
+    // and every projection stay subjects.
     [Theory]
     [InlineData(NestedSubjects + "    W<Z>.Inner is K\n    public init() => ()", "1*InvalidConstraint_Kd")] // s1
     [InlineData(NestedSubjects + "    W<i32>.Inner is K\n    public init() => ()", "1*InvalidConstraint_Kd")] // t1, closed
     [InlineData(NestedSubjects + "    W<Z>.Mid.Inner2 is K\n    public init() => ()", "1*InvalidConstraint_Kd")] // t3
     [InlineData("contract K\nstruct W<T>\n    W<T>.Inner is K\n    public struct Inner\n        public init() => ()", "1*InvalidConstraint_Kd")] // t7, in W's own region
     [InlineData(NestedSubjects + "    W<Z>.Inner is W<i32>.Inner\n    public init() => ()\n    public func get(z: Z) -> i32 => z@move", "1*InvalidConstraint_Kd 1*TypeMismatch_Kd")] // s3: its subject record and the body's own
-    [InlineData(NestedSubjects + "    Outer<Z>{origin o}.Cell is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a11, through a BoundContainerQualifier
+    [InlineData(NestedSubjects + "    Outer<Z>{origin o}.Cell is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a11, through a qualifier with Origin braces
     [InlineData(NestedSubjects + "    Outer<i32>{origin o}.Cell is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a18, closed
     [InlineData(NestedSubjects + "    A.B<Z>.C is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a2, Type arguments on a middle segment
     [InlineData(NestedSubjects + "    public init() => ()\ncontract C2\n    W<Self>.Inner is K", "1*InvalidConstraint_Kd")] // a8, Contract-wide
@@ -418,7 +418,7 @@ public class ConstraintBindingTest
     [InlineData(NestedSubjects + "    D<i32>.Item is Copy\n    public init() => ()", "clean")] // p5, a projection whose value is known
     [InlineData(NestedSubjects + "    D<W<Z>.Inner>.Item is K\n    public init() => ()", "clean")] // p8
     [InlineData(NestedSubjects + "    Plain{origin o}.Cell is K\n    public init() => ()\n" + BoundSubjects, "clean")] // g1, a qualifier binding Origins only
-    [InlineData(NestedSubjects + "    DO<Z>{origin o}.Item is K\n    public init() => ()\n" + BoundSubjects, "clean")] // g2, a projection through a BoundContainerQualifier
+    [InlineData(NestedSubjects + "    DO<Z>{origin o}.Item is K\n    public init() => ()\n" + BoundSubjects, "clean")] // g2, a projection through a qualifier with Origin braces
     public void ANestedTypeThroughWrittenTypeArgumentsIsNoSubject(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
@@ -662,7 +662,7 @@ public class ConstraintBindingTest
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("contract C\nstruct Box<T>\n    T is C\nstruct S\nstruct K\n    Self is C\n" + declaration + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2))).Order(StringComparer.Ordinal)));
 
     // SPEC 23.1.2, 15.3.1 (R7-V1c, F's V1c ruling 3): the walk judges a written occurrence once, at the outermost layer of it whose Type is
-    // formed. A wrapper whose `during` binds no slot (Box has none) forms no Type, so the occurrence is judged at the Type below it and
+    // formed. A wrapper whose braces bind no slot (Box has none) forms no Type, so the occurrence is judged at the Type below it and
     // both independent failures are reported, the Origin's and `S is C`'s (ee393bf26 judged nothing there); with a slot the wrapper's
     // Type, its Origin arguments included, is judged and recorded at the Type node.
     [Theory]

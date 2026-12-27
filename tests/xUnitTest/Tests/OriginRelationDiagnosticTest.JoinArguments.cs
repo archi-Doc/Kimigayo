@@ -192,11 +192,11 @@ public partial class OriginRelationDiagnosticTest
 
     // SPEC 14.9.2 steps 1 and 3, 15.6.1 (PLAN G2058): a join argument whose sources are all Places or borrow values is no one value; taken
     // through its sources, each source is borrowed or passed at the position's Type and its Origin related there (R7-O1), so the join
-    // records as its twin with each source borrowed explicitly (a9x, p1x): at `during static` the Loans of `n` and `m` cannot outlive it,
+    // records as its twin with each source borrowed explicitly (a9x, p1x): at `{static}` the Loans of `n` and `m` cannot outlive it,
     // at a call (a9i), a Tuple's part (a9t) and a payload (a9o); p's referent is not proven to outlive y (p1); a body-owned `n` returned
-    // (p3). Each `v` row's call is `during x`, its own; kc2v relates the join and another argument to that one Origin. p1's
+    // (p3). Each `v` row's call is `{x}`, its own; kc2v relates the join and another argument to that one Origin. p1's
     // UnsatisfiedOriginRelation_Kd beside its twin's record (and p3's second, at the call) is PLAN G2084's found class-3 form (a relation
-    // over a join with a `@follow` source at a `during` parameter, its valid twin rejected too), not this rule's.
+    // over a join with a `@follow` source at a parameter of a written Origin, its valid twin rejected too), not this rule's.
     [Theory]
     [InlineData("a9i", Rr + Kst + LocalN + "    return rr(kst(if a => n else => m))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => n else => m))")]
     [InlineData("a9x", Rr + Kst + LocalN + "    return rr(kst(if a => n@ref else => m@ref))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => n@ref else => m@ref))")]

@@ -123,7 +123,7 @@ public partial class CallOriginRelationTest
     }
 
     // The callee's own text alone decides: an Origin of the declaring Type, or a Type argument, that is `static` at the call bounds q by it, whichever way the
-    // callee is named (`during c`, `V`), an argument's known signature by its Item's own text too; `static` in that text gives q nothing, so the result is not Owned.
+    // callee is named (`{c}`, `V`), an argument's known signature by its Item's own text too; `static` in that text gives q nothing, so the result is not Owned.
     [Theory]
     [InlineData("method", "struct B {origin c}\n    public let v: ref{c}/i32\n    public func g(self: ref/Self, *) -> Option<ref{q}/i32>\n        return .None\n", "b: ref/B{static}", "", "b.g(.None)", "ref{c}/i32")]
     [InlineData("generic-method", "struct B<V>\n    public let v: Option<V>\n    public func g(self: ref/Self, *) -> Option<ref{q}/i32>\n        return .None\n", "b: ref/B<ref{static}/i32>", "", "b.g(.None)", "V")]
@@ -179,7 +179,7 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines("app", program, string.Empty);
     }
 
-    // SPEC 10.8 (`checkedAfter`), 15.6.4: the solution of A owes the condition that Pair's conformance publishes, c outlives d; the condition shortens no Origin of it, whether one binding gives A or two (PLAN G3408). `h` states t.b == x, so the ordinary meet of g and h gives Pair over c and (c and d), which owes nothing more.
+    // SPEC 10.8 (`checkedAfter`), 15.6.4: the solution of A owes the condition that Pair's conformance publishes, c outlives d; the condition shortens no Origin of it, whether one binding gives A or two (PLAN G3408). In `h`, Pair's b is x, so the ordinary meet of g and h gives Pair over c and (c and d), which owes nothing more.
     [Theory]
     [InlineData("ae(g", "    origin c outlives d\n", "")]
     [InlineData("ae(g", "", "UnprovenOriginRelation_Kd: let t = ae(g, p@move, q@move, .None)")]

@@ -8,7 +8,7 @@ namespace XunitTest;
 public partial class TypeDagScalingTest
 {
     // R7-P7b-3 (design-b3a §5; B's ruling (z) 6): N containers declared in reverse, each one's Function Type Field naming the previous container
-    // during its slot as an input, so each slot's variance is read through the chain (S0's input is contravariant, and each step reverses
+    // at its slot as an input, so each slot's variance is read through the chain (S0's input is contravariant, and each step reverses
     // it; SPEC 15:393, 15:387): even i widens and odd i narrows, all valid (before: UnprovenOriginRelation_Kd at each fit the chain made
     // covariant). The declaration fixed points visit each (Type, polarity, position) once (FirstVisit) and run one OccurrenceVariance per
     // slot per Function Type over its signature, so the work is O(N * k * |signature|) and the interned Types per container are equal

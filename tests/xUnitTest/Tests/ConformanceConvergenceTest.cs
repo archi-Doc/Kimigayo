@@ -847,7 +847,7 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
 
     // SPEC 8.5.5, 8.6.3, 8.3.3 (PLAN G1001; design-g1001.md and its reviews' twins, each labelled from SPEC before any run): what a source
     // wrote is read per position and as written: the environment of a nested Type (the qualifier itself, a base layer, the enclosing
-    // declaration, three levels), a root path, a Scalar, a group, a Tuple, a Semantics layer, a Function Type, an Origin application, a
+    // declaration, three levels), a root path, a Scalar, a group, a Tuple, a Semantics layer, a Function Type, Origin braces, a
     // projection's receiver and Contract argument (a refining selector at one, two and three levels, two parents), the hole inside or
     // beside a written projection, several sources, several positions and anchors (each order family one verdict). Ruling 80's family,
     // invalid by result compatibility (G629) from e2-5b 3b, is V by the SPEC revision since O-639 (e) A4 (OD-1, (4), (9)), conf-sup's
@@ -997,7 +997,7 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     [InlineData("inpjgs", "contract K2\n    associate W\ncontract C\n    property item: Box<Self>.(K2).W has get, set\nstruct Box<T>\n    Self is K2\n    associate K2.W is i32\nstruct S\n    Self is C\n    public var item: Box<S>.(K2).W\n", "")] // V (11.9.1, 11.9.2: the getter's copy and the setter's store read one written Field, one writtenParts entry, CC-60)
     // R7-C2e2 e2-5b 3b (design R3.2.3, R3.3, R3.3.4 and R3.5), labelled from SPEC before any run: result compatibility is one relation
     // (10.7), so a requirement's `Box<Self>.(K).X` meets R only through `S is C` (reqbx, ruling 80's mirror, Q13 class 1; reqbxv without
-    // `T is C`); an identical written pair is related structurally, Origins included (H: inpjw; inpjwo: R2 names no Origin, so W(b) and W(a) are both R2,
+    // `T is C`); an identical written pair is related structurally, Origins included (H: inpjw; inpjwo: R2 names no Origin, so W{b} and W{a} are both R2,
     // V by M's label, OE-372, accepted since O-639 (e) A4-2);
     // a borrow bridge reads the judge (11.9.1, 10.7, 3.8: pmb-v, R <: Q with R != Q, a named class 3 move; pmb-n; pmc-v, the Copy bridge's
     // guard); a determined Item read through a getter and a setter (11.9.2: reqps-v). raw-c C1d P3 (design-c1d §3.4, labelled from SPEC

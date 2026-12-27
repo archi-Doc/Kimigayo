@@ -54,7 +54,7 @@ public class AssociatedFormationEditingTest
 
     // SPEC 8.1.2, 8.5: editing a pair-layer family's admitted set or its specification revokes its formation, and restoring the
     // clause restores it, without any state left from the edited pass. The edited layer asks the family's own `a outlives static`, which nothing
-    // gives; `s/T during static` asks `T outlives static`, a condition that the conformance publishes and each use proves (8.5.4, 8.6.1).
+    // gives; `s{static}/T` asks `T outlives static`, a condition that the conformance publishes and each use proves (8.5.4, 8.6.1).
     [Theory]
     [InlineData("s is owner or ref", "s is owner or obj")]
     [InlineData("associate Peek.Item{origin a} is s{a}/T", "associate Peek.Item{origin a} is s{static}/ref{a}/i32")] // `a outlives static` names the family's own Origin, so no conformance publishes it (SPEC 8.5.4, 8.6.1)

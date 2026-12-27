@@ -89,7 +89,7 @@ public partial class TypeDagScalingTest
 
     // SPEC 15.6.4, DECISIONS R4-M181 (G408B-15, G408B-16): a chain of 40 stored structs passes HandedBound with (dch40f) or without
     // (dch40) a callable at its end, and both programs are valid and accepted, as on dev. The erasure's Retains of the Closure holding C1
-    // returns `()`, and dch40f's `() -> ()` has no `during` clause, so by SPEC no storage of it holds an Origin or a Loan: no holder the
+    // returns `()`, and dch40f's `() -> ()` states no Origin, so by SPEC no storage of it holds an Origin or a Loan: no holder the
     // rows name can carry one (HolderCarries), no retention verdict reads the part past the bound, and R4-M181's limit, located where a
     // check rests on the guard, does not apply. Guard rows (every record, Binding's and A5's).
     [Theory]

@@ -117,7 +117,7 @@ public class FunctionItemTest
         => AssertOwnedRecord(id, Need + body + "public func main() -> () => ()\n", at);
 
     // SPEC 15.3.4 (PLAN G230 (A), R7-O3 O3-A; BU-56's and D-990's interims removed, Q13): a nested function's written Origin naming an
-    // enclosing local (`during r`), for a `let` local as for a `var` one, names that local's region, a fixed Origin of the nested function
+    // enclosing local (`{r}`), for a `let` local as for a `var` one, names that local's region, a fixed Origin of the nested function
     // through its declaring body. y5local (invalid: pk is not Owned) keeps its Owned record alone, at the call as o1blk's, as its `var`
     // twin; y5ok2 (valid, 10.8: r read at the call is its value) is accepted. An unannotated local's Origin (D-990): a parameter and a
     // result bind alike (d990par, d990parv, d990let, d990var, d990nocall: valid, accepted; d990inv, p outlives r's region in pick: valid
@@ -249,7 +249,7 @@ public class FunctionItemTest
     // DECISIONS R7-M595): an erased function value counts what it holds, no parameter around it: a comparison held by a generic struct
     // (q1, q2), a function made in a struct with an Origin (q3) or from a Constraint alone (q4). A capture that holds T counts (q5-keeps-i), a
     // captured Function value or Item holds nothing (rev-cap-v, u3-cap-item-v) and a captured Closure what it captures (u3-cap-closure). The one
-    // form lost: `run(Table<ref/i32 during r>.label)` is ambiguous between `run` of a Function Type and `run<F>` (SPEC 10.4), as of a
+    // form lost: `run(Table<ref{r}/i32>.label)` is ambiguous between `run` of a Function Type and `run<F>` (SPEC 10.4), as of a
     // `Table<i32>` (ovl-fin); a local of the Function Type chooses the first (ovl-way-v).
     [Theory]
     [InlineData("q1-sorted", "struct Sorted<T>\n    T is Comparable\n    public var items: Array<T>\n    public var order: (ref/T, ref/T) -> i32 = func [] (a: ref/T, b: ref/T) -> i32 => a.compare(b)\n    public init(items: Array<T>) => self.items = items@move\npublic func main() => ()\n", "")]
