@@ -183,33 +183,6 @@ public partial class OriginRedesignTest
             $"Binding: {bindingBytes}; ownership: {ownershipBytes}; emission: {emissionBytes}");
     }
 
-    // SPEC 15.3.4: an Origin declared in a Constraint is its declaration's, in any order: a Constraint beside it, a relation and a payload name it,
-    // and a declaration in a nested signature belongs to the declaration that holds the Constraint, at any depth.
-    [Theory]
-    [InlineData("func f<F, T>(g: ref/F, t: ref/T, x: View<i32>{origin xs}) -> i32\n    T is ref{a}/i32\n    F is Callable<(View<i32>{origin a}) -> ()>\n    origin a == xs\n    return 0", "")]
-    [InlineData("func f<F, T>(g: ref/F, t: ref/T, x: View<i32>{origin xs}) -> i32\n    T is Source\n    T.(Source).Item is ref{a}/i32\n    F is Callable<(Option<(View<i32>{origin a}) -> ()>) -> ()>\n    origin a == xs\n    return 0", "")]
-    [InlineData("enum Choice<T> {origin h}\n    origin s == h\n    T is Source\n    T.(Source).Item is Cursor{origin s}.Item\n    One(ref{s}/i32)\n    Two", "")]
-    [InlineData("enum Choice<T> {origin h}\n    origin s == h\n    T is Source\n    T.(Source).Item is Cursor{origin s}\n    One(ref{s}/i32)\n    Two", "")]
-    public void ConstraintSetsAreTheirDeclarations(string declaration, string codes)
-        => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code)));
-
-    // SPEC 15.3.4: a declaration in a Constraint that no relation fixes is quantified, a fixed Origin that no caller substitutes in the body
-    // (OriginKind.ConstraintSet): a borrow of a local never flows into it, a local from its parameter keeps it, and a uniq parameter over it is
-    // valid. The first row is valid (one quantified declaration proves another), and refused until PLAN G3706.
-    [Theory]
-    [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is Cursor{origin k}.Item\n    return 0\nfunc g<U>(u: ref/U) -> i32\n    U is Source\n    U.(Source).Item is Cursor{origin m}.Item\n    return f(u)", "UnprovenConstraint_Kd")]
-    [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is Cursor{origin k}\n    return 0\nfunc g<U>(u: ref/U) -> i32\n    U is Source\n    U.(Source).Item is Cursor{origin m}\n    return f(u)", "UnprovenConstraint_Kd")]
-    [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is Cursor{origin k}.Item\n    var a = 1\n    let z: ref{k}/i32 = a@ref\n    return 0", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is Cursor{origin k}\n    var a = 1\n    let z: ref{k}/i32 = a@ref\n    return 0", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("func f<T>(v: ref/T, y: ref{k}/i32) -> ref{k}/i32\n    T is Source\n    T.(Source).Item is Cursor{origin k}.Item\n    let z = y\n    return z", "")]
-    [InlineData("func f<T>(v: ref/T, y: ref{k}/i32) -> ref{k}/i32\n    T is Source\n    T.(Source).Item is Cursor{origin k}\n    let z = y\n    return z", "")]
-    [InlineData("func f<T>(v: ref/T, y: uniq{k}/i32) -> i32\n    T is Source\n    T.(Source).Item is Cursor{origin k}.Item\n    y@follow += 1\n    return 0", "")]
-    [InlineData("func f<T>(v: ref/T, y: uniq{k}/i32) -> i32\n    T is Source\n    T.(Source).Item is Cursor{origin k}\n    y@follow += 1\n    return 0", "")]
-    [InlineData("func f<F>(g: ref/F) -> i32\n    F is Callable<(View<i32>{a}) -> ()>\n    return 0", "MissingOriginBinding_Kd")]
-    [InlineData("struct Plain\n    Self is Source\n    associate Item is i32\nfunc f<T>(v: ref/T, y: ref{k}/i32) -> i32\n    T is Source\n    T.(Source).Item is not Cursor{origin k}.Item\n    return 0\nfunc g(p: ref/Plain, s: ref{static}/i32) -> i32 => f(p, s)", "")] // SPEC 8.3.2, 8.3.3: Item is i32, never the borrow that Cursor{origin k}.Item is at any `k`, so the negation holds
-    public void AnUnrelatedSetIsAFixedOrigin(string declaration, string codes)
-        => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).Order(StringComparer.Ordinal)));
-
     // SPEC 6.2.2, 15.3.1, 9.7.2 (PLAN G425): a Type occurrence's Constraints hold under its whole substitution, its Origin arguments
     // included: a base clause (single-slot, set and concrete), a Field, a parameter, an enum Type, a method's own clause over its
     // declaring Type's slot and a conditional conformance's condition. A premise naming another Origin, an elided slot (`during` on
@@ -354,12 +327,6 @@ public partial class OriginRedesignTest
         Assert.True(c.Binding.Result.IsComplete);
         Assert.Empty(c.BuildMir().Findings);
     }
-
-    // SPEC 8.2.1, 15.3.4: an Origin is declared once in a `when` list.
-    [Theory]
-    [InlineData("struct W<T> {origin w}\n    public let v: i32\n    Self is Source when T is Cursor{origin k}.Item, T is Cursor{origin k}.Item\n        associate Item is i32", true)]
-    public void ASetRepeatsOnlyAcrossInvisibleDeclarations(string declaration, bool duplicate)
-        => Assert.Equal(duplicate, ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Any(static x => x.Code == nameof(DiagnosticCode.DuplicateBinding_Kd)));
 
     // SPEC 23.1.2: binding a header for its Origins keeps the header's records its own, so an invalid parameter Type and an independent
     // failure of the Constraint that triggered it each keep their record.

@@ -79,27 +79,18 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.2.1, 8.5.4, 15.3.4: the clause that `node` stands in and that owns the Origins declared there: a Constraint of a function, a struct or an
-    // enum, of a `when` list with its conformance's Contract reference, or of a Contract; or an associated Type's declaration or specification, its
-    // formation Type included. Null elsewhere: an `is` test in an expression.
-    private static Koto? ClauseOf(Koto node)
+    // SPEC 8.6.1, 8.8.1, 15.3.4: whether `node` stands in a conformance clause, `Self is C` of a struct or an enum, with `when` conditions or without: the one
+    // clause whose Contract reference declares Origins, its Type's or its block's.
+    private static bool InConformanceClause(Koto node)
     {
-        var owner = OriginOwner(node); // The clause lies between the node and its Origin owner, or is the owner (an associated Type's, a Contract-wide one).
-        for (var parent = node.Parent; parent is not null; parent = parent.Parent)
+        var parent = node.Parent;
+        while (parent is not (null or IsKoto) && !IsOriginOwner(parent))
         {
-            if (parent is IsKoto clause)
-            {
-                return clause.IsAssociatedConstraint || clause.Parent is DeclarationContainerKoto or { Akind: KotoKind.ConditionalConformance } ||
-                    (clause.Parent is FunctionKoto function && function.TypeConstraints.Contains(clause)) ? clause : null;
-            }
-
-            if (ReferenceEquals(parent, owner))
-            {
-                return parent.Akind == KotoKind.AssociatedType ? parent : null;
-            }
+            parent = parent.Parent;
         }
 
-        return null;
+        return parent is IsKoto clause && (DeclaresConformance(clause) ||
+            (IsSelfConstraint(clause) && clause.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto }));
     }
 
     // SPEC 15.3.3, 15.3.4: the declarations that own declared Origins and clauses, one row per kind; OriginOwner returns the nearest. An alias
@@ -194,11 +185,12 @@ public sealed partial class Binding
         => written.SemanticsKind != SemanticsKind.Raw && OriginOwner(written) is { } owner &&
             owner is PropertyAccessorKoto or FunctionKoto { IsAnonymous: false, InheritsContract: false } && InSignature(written, owner) ? owner : null;
 
-    // SPEC 15.3.4: whether a written Type stands where no Origin is declared: outside a named callable's signature (DeclaringSignature), a clause
-    // (ClauseOf) and a local's annotation, thus in storage, a base clause, a Property's Type, an alias, an expression, an anonymous function and the
-    // header of a specialization or an override (SPEC 8.13.2). Each Name that it declares is its own Error.
+    // SPEC 15.3.4: whether a written Type stands where no Origin is declared: outside a named callable's signature (DeclaringSignature), a conformance
+    // clause (InConformanceClause) and a local's annotation, thus in a Constraint, an associated Type's right-hand side or formation Type, storage, a base
+    // clause, a Property's Type, an alias, an expression, an anonymous function and the header of a specialization or an override (SPEC 8.13.2). Each Name
+    // that it declares is its own Error.
     private static bool DeclaresNone(TypeSemanticsKoto written)
-        => (DeclaringSignature(written) is null && ClauseOf(written) is null && AnnotatedLocal(written) is null) ||
+        => (DeclaringSignature(written) is null && !InConformanceClause(written) && AnnotatedLocal(written) is null) ||
             (OriginOwner(written) is FunctionKoto { InheritsContract: true } header && InInheritedContract(written, header));
 
     // SPEC 15.3.1: whether a raw layer's list declares an Origin, which a raw layer does not take: one Error at the Type

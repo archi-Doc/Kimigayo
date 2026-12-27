@@ -126,10 +126,6 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.1, 15.4.2: whether the braces of the written Type `use` leave `slot` unwritten, a slot that the name's own header declares: the own slots
-    // stand first, and an inherited one belongs to the segment that declares it.
-    private static bool LeavesOwnSlot(Koto use, int slot) => slot >= 0 && BracedName(use) is { } name && slot < OwnOrigins(name).Count;
-
     // Whether a written Origin atom is the spelling `static`, parentheses aside (SPEC 15.2.3), never a name whose Origin is `static`.
     private static bool SpellsStatic(TypeSemanticsKoto annotation)
         => annotation.OriginExpression is { } expression && KotoHelper.UnwrapParentheses(expression) is IdentifierNameKoto { IdentifierName: "static" };

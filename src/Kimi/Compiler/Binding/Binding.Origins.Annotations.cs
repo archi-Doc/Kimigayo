@@ -920,21 +920,11 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.Inference, aggregateSlot);
         }
 
-        // Not a conforming Type's specification: what it leaves open is a hidden Origin (SPEC 15.3.4), missing below.
-        if (context.Position == TypePosition.Explicit && ClauseOf(use) is { } clause && clause is not IsKoto { IsAssociatedConstraint: true, Parent: not ContractKoto } &&
-            (this.Declares(use) || (LeavesOwnSlot(use, aggregateSlot) && !(AssociatedFormationSyntax(clause) is { } formation && IsWithin(use, formation)))))
+        if (context.Position == TypePosition.Explicit && InConformanceClause(use) && this.Declares(use))
         {
-            // SPEC 8.5.4: what a Contract's clause leaves open for an associated Type, its formation Type included, is one unknown Origin for each
-            // projection, not one of the clause: Binding has none yet (temporary: PLAN G3690). It stays unbound, and what reads it rests on this record.
-            if (clause is not IsKoto constraint || (constraint.Parent is ContractKoto && HirTables.TypeOf(constraint.Left)?.Kind == BoundTypeKind.AssociatedProjection))
-            {
-                this.Record(use, BindingRequirement.Unsupported, []);
-                return this.OriginAtom(use, OriginKind.Unbound, aggregateSlot);
-            }
-
-            // SPEC 15.3.4, 15.4.2: an Origin that a Constraint declares and no relation fixes is quantified, a fixed Origin that no caller substitutes, and
-            // so is an own slot that braces leave unwritten there, outside a Function Type.
-            return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, (use as IdentifierNameKoto)?.IdentifierName);
+            // SPEC 15.3.4: an Origin that a conformance clause declares and no relation fixes: the conformance is declared for every choice of it, and in its
+            // Type or block it is one fixed Origin that no caller substitutes.
+            return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, ((IdentifierNameKoto)use).IdentifierName);
         }
 
         if (context.Position == TypePosition.AdaptationTarget)
