@@ -19,31 +19,31 @@ public partial class SpecializationBindingTest
     // or none of them, in any place: an input, the result, a Slot, a Slice, a nested Type, a Function Type; the Origin of a value beside them; an
     // intersection in any order; `static`; the Slot of the Type around; under an overload's other names; beside a local with the inherited name.
     [Theory]
-    [InlineData(Pick + "specialize func pick<i32>(a: ref{x}/i32, b: ref{x}/i32) -> ref{x}/i32 => b", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref{x}/i32) -> ref/i32 => b", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let z: ref{x}/i32 = b\n    return z", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData(Pick + "specialize func pick<i32>(a: ref{(x)}/i32, b: ref{x}/i32) -> ref{x}/i32 => b", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData(Pick + "specialize func pick<i32>(a => p: ref/i32, b: ref{p}/i32) -> ref{p}/i32 => b", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData(Pick + "specialize func pick<i32>(a => x: ref/i32, b: ref/i32) -> ref/i32 => b", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData("func st<T>(a: ref{static}/T) -> ref{static}/T => a\nspecialize func st<i32>(a: ref{static}/i32) -> ref/i32 => a", "ref/i32 during static, ref/i32 during static")]
-    [InlineData(Slots + "specialize func pr<i32>(k: i32, p: Pair{a: x, b: y}) -> ref{x}/i32 => p.u", "i32, Pair{a = x, b = y}, ref/i32 during x")]
-    [InlineData(Slots + "specialize func pr<i32>(k: i32, p: Pair{a: x}) -> ref/i32 => p.u", "i32, Pair{a = x, b = y}, ref/i32 during x")]
-    [InlineData("func op<T>(o: Option<ref{origin x}/T>, d: ref{x}/T) -> ref{x}/T => d\nspecialize func op<i32>(o: Option<ref{x}/i32>, d: ref{x}/i32) -> ref{x}/i32 => d", "Kimi.Option<ref/i32 during x>, ref/i32 during x, ref/i32 during x")]
-    [InlineData("func em<T>(k: T) -> Slice<i32>{origin s} => $abort(\"e\")\nspecialize func em<i32>(k: i32) -> Slice<i32>{s} => $abort(\"e\")", "i32, Kimi.Slice<i32> during s")]
-    [InlineData("func ex<T>(k: T) -> uniq{origin s}/i32 => $abort(\"e\")\nspecialize func ex<i32>(k: i32) -> uniq/i32 => $abort(\"e\")", "i32, uniq/i32 during s")]
-    [InlineData("func sl<T>(a: Slice<T>{origin s}, k: i32) -> Slice<T>{s} => a\nspecialize func sl<i32>(a: Slice<i32>{s}, k: i32) -> Slice<i32> => a", "Kimi.Slice<i32> during s, i32, Kimi.Slice<i32> during s")]
-    [InlineData("func fn<T>(k: T, a: ref{origin x}/i32, f: (ref{x}/i32) -> i32) -> i32 => f(a)\nspecialize func fn<i32>(k: i32, a: ref/i32, f: (ref{x}/i32) -> i32) -> i32 => f(a)", "i32, ref/i32 during x, (ref/i32 during x,) -> i32, i32")]
-    [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => b", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData(Meet + "specialize func me<i32>(a: ref{x}/i32, b: ref{y}/i32) -> ref{y and x}/i32 => b", "ref/i32 during x, ref/i32 during y, ref/i32 during (x and y)")]
-    [InlineData("struct Box {origin s}\n    let v: ref{s}/i32\n    func f<T>(self: ref/Self, k: T, a: ref{s}/i32) -> ref{s}/i32 => a\n    specialize func f<i32>(self: ref/Self, k: i32, a: ref{s}/i32) -> ref{s}/i32 => self.v", "ref/Box{s = s} during self, i32, ref/i32 during s, ref/i32 during s")]
-    [InlineData("struct Box\n    let v: i32\n    func f<T>(self: ref{origin s}/Self, k: T) -> ref{s}/i32 => self.v\n    specialize func f<i32>(self: ref{s}/Self, k: i32) -> ref{s}/i32 => self.v", "ref/Box during s, i32, ref/i32 during s")]
-    [InlineData("func pick<T>(a: ref{origin x}/T) -> ref{x}/T => a\nfunc pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref{x}/i32, b: ref{x}/i32) -> ref{x}/i32 => b", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData(Pick + "let x: i32 = 5\nspecialize func pick<i32>(a: ref{x}/i32, b: ref{x}/i32) -> ref{x}/i32 => b", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData(Pick + "let n: i32 = 5\nlet x: ref/i32 = n@ref\nspecialize func pick<i32>(a: ref{x}/i32, b: ref{x}/i32) -> ref{x}/i32 => b", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData(Pick + "let x: i32 = 5\nspecialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q: ref{x}/i32 = b\n    return q", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(z: ref{x}/i32) -> ref{x}/i32 => z\n    return inner(b)", "ref/i32 during x, ref/i32 during x, ref/i32 during x")]
-    [InlineData("contract Source\n    associate Item\nstruct V<T>\n    let v: T\n    public init(v: T) => self.v = v@move\n    Self is Source when T is Owned\n        associate Source.Item is i32\nfunc f<T>(k: T, b: ref{origin x}/i32, a: V<ref{x}/i32>.Item) -> i32\n    origin x == static\n    return 0\nspecialize func f<i32>(k: i32, b: ref{x}/i32, a: V<ref{x}/i32>.Item) -> i32 => 1", "i32, ref/i32 during static, i32, i32")]
-    [InlineData("contract Source\n    associate Item\nstruct V<T>\n    let v: T\n    public init(v: T) => self.v = v@move\n    Self is Source when T is Owned\n        associate Source.Item is i32\nfunc f<T>(k: T, b: ref{origin x}/i32) -> i32\n    origin x == static\n    return 0\nspecialize func f<V<ref{x}/i32>.Item>(k: i32, b: ref{x}/i32) -> i32 => 1", "i32, ref/i32 during static, i32")]
+    [InlineData(Pick + "specialize func pick<i32>(a: ref{x}/i32, b: ref{x}/i32) -> ref{x}/i32 => b", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref{x}/i32) -> ref/i32 => b", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let z: ref{x}/i32 = b\n    return z", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData(Pick + "specialize func pick<i32>(a: ref{(x)}/i32, b: ref{x}/i32) -> ref{x}/i32 => b", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData(Pick + "specialize func pick<i32>(a => p: ref/i32, b: ref{p}/i32) -> ref{p}/i32 => b", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData(Pick + "specialize func pick<i32>(a => x: ref/i32, b: ref/i32) -> ref/i32 => b", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData("func st<T>(a: ref{static}/T) -> ref{static}/T => a\nspecialize func st<i32>(a: ref{static}/i32) -> ref/i32 => a", "ref{static}/i32, ref{static}/i32")]
+    [InlineData(Slots + "specialize func pr<i32>(k: i32, p: Pair{a: x, b: y}) -> ref{x}/i32 => p.u", "i32, Pair{a: x, b: y}, ref{x}/i32")]
+    [InlineData(Slots + "specialize func pr<i32>(k: i32, p: Pair{a: x}) -> ref/i32 => p.u", "i32, Pair{a: x, b: y}, ref{x}/i32")]
+    [InlineData("func op<T>(o: Option<ref{origin x}/T>, d: ref{x}/T) -> ref{x}/T => d\nspecialize func op<i32>(o: Option<ref{x}/i32>, d: ref{x}/i32) -> ref{x}/i32 => d", "Kimi.Option<ref{x}/i32>, ref{x}/i32, ref{x}/i32")]
+    [InlineData("func em<T>(k: T) -> Slice<i32>{origin s} => $abort(\"e\")\nspecialize func em<i32>(k: i32) -> Slice<i32>{s} => $abort(\"e\")", "i32, Kimi.Slice<i32>{s}")]
+    [InlineData("func ex<T>(k: T) -> uniq{origin s}/i32 => $abort(\"e\")\nspecialize func ex<i32>(k: i32) -> uniq/i32 => $abort(\"e\")", "i32, uniq{s}/i32")]
+    [InlineData("func sl<T>(a: Slice<T>{origin s}, k: i32) -> Slice<T>{s} => a\nspecialize func sl<i32>(a: Slice<i32>{s}, k: i32) -> Slice<i32> => a", "Kimi.Slice<i32>{s}, i32, Kimi.Slice<i32>{s}")]
+    [InlineData("func fn<T>(k: T, a: ref{origin x}/i32, f: (ref{x}/i32) -> i32) -> i32 => f(a)\nspecialize func fn<i32>(k: i32, a: ref/i32, f: (ref{x}/i32) -> i32) -> i32 => f(a)", "i32, ref{x}/i32, (ref{x}/i32,) -> i32, i32")]
+    [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => b", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData(Meet + "specialize func me<i32>(a: ref{x}/i32, b: ref{y}/i32) -> ref{y and x}/i32 => b", "ref{x}/i32, ref{y}/i32, ref{x and y}/i32")]
+    [InlineData("struct Box {origin s}\n    let v: ref{s}/i32\n    func f<T>(self: ref/Self, k: T, a: ref{s}/i32) -> ref{s}/i32 => a\n    specialize func f<i32>(self: ref/Self, k: i32, a: ref{s}/i32) -> ref{s}/i32 => self.v", "ref{self}/Box{s}, i32, ref{s}/i32, ref{s}/i32")]
+    [InlineData("struct Box\n    let v: i32\n    func f<T>(self: ref{origin s}/Self, k: T) -> ref{s}/i32 => self.v\n    specialize func f<i32>(self: ref{s}/Self, k: i32) -> ref{s}/i32 => self.v", "ref{s}/Box, i32, ref{s}/i32")]
+    [InlineData("func pick<T>(a: ref{origin x}/T) -> ref{x}/T => a\nfunc pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref{x}/i32, b: ref{x}/i32) -> ref{x}/i32 => b", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData(Pick + "let x: i32 = 5\nspecialize func pick<i32>(a: ref{x}/i32, b: ref{x}/i32) -> ref{x}/i32 => b", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData(Pick + "let n: i32 = 5\nlet x: ref/i32 = n@ref\nspecialize func pick<i32>(a: ref{x}/i32, b: ref{x}/i32) -> ref{x}/i32 => b", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData(Pick + "let x: i32 = 5\nspecialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q: ref{x}/i32 = b\n    return q", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(z: ref{x}/i32) -> ref{x}/i32 => z\n    return inner(b)", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
+    [InlineData("contract Source\n    associate Item\nstruct V<T>\n    let v: T\n    public init(v: T) => self.v = v@move\n    Self is Source when T is Owned\n        associate Source.Item is i32\nfunc f<T>(k: T, b: ref{origin x}/i32, a: V<ref{x}/i32>.Item) -> i32\n    origin x == static\n    return 0\nspecialize func f<i32>(k: i32, b: ref{x}/i32, a: V<ref{x}/i32>.Item) -> i32 => 1", "i32, ref{static}/i32, i32, i32")]
+    [InlineData("contract Source\n    associate Item\nstruct V<T>\n    let v: T\n    public init(v: T) => self.v = v@move\n    Self is Source when T is Owned\n        associate Source.Item is i32\nfunc f<T>(k: T, b: ref{origin x}/i32) -> i32\n    origin x == static\n    return 0\nspecialize func f<V<ref{x}/i32>.Item>(k: i32, b: ref{x}/i32) -> i32 => 1", "i32, ref{static}/i32, i32")]
     public void AHeaderReferencesTheInheritedNames(string program, string header) => Assert.Equal(header, InheritedHeader(program));
 
     // SPEC 8.13.2, 23.1.2: a name that the original lacks is one record at the name; the header declares no name; another contract is one record at the
@@ -98,7 +98,7 @@ public partial class SpecializationBindingTest
 
     // SPEC 8.13.2, 15.3.4: the inherited names are in scope in the body, whether or not the header writes them, so a nested function that declares one
     // again is an Error at its name, at any depth, also inside a Closure or in its own Constraint; another name is free, and so is each name where the
-    // header inherits nothing. The last row (the old text, until OB-N16): `during x` references the name that the header writes, and declares none.
+    // header inherits nothing. The last row: a reference of the nested header is the inherited Origin, which a local's Loan does not reach.
     [Theory]
     [InlineData("func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(y: ref{origin x}/i32) -> ref{x}/i32 => y\n    let n: i32 = 1\n    return inner(n@ref)", "DuplicateBinding_Kd 3:30 x, first declaration")]
     [InlineData("func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(y: ref{origin x}/i32, z: ref{origin w}/i32) -> ref{w}/i32\n        origin x outlives w\n        return y\n    return a", "DuplicateBinding_Kd 3:30 x, first declaration")]
@@ -122,7 +122,7 @@ public partial class SpecializationBindingTest
     [InlineData("contract Src\n    associate Item\nfunc pick<T>(a: ref{origin x}/T, b: ref/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner<U>(u: ref/U) -> i32\n        U is Src\n        U.(Src).Item is ref{origin x}/i32\n        return 0\n    return a", "DuplicateBinding_Kd 7:36 x, first declaration")]
     [InlineData("contract Src\n    associate Item\nfunc pick<T>(a: ref{origin x}/T, b: ref/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner<U>(u: ref/U) -> i32\n        U is Src\n        U.(Src).Item is ref{origin w}/i32\n        return 0\n    return a", "")]
     [InlineData("contract Src\n    associate Item\nfunc pick<T>(a: ref{origin x}/T, b: ref/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref{x}/i64, b: ref/i32) -> ref/i32\n    func inner<U>(u: ref/U) -> i32\n        U is Src\n        U.(Src).Item is ref{origin x}/i32\n        return 0\n    return b", "SpecializationInputMismatch_Kd 4:17 pick<i32>(a: ref{x}/i64, b: ref/i32) -> ref/i32\n    func inner<U>(u: ref/U) -> i32\n        U is Src\n        U.(Src).Item is ref{origin x}/i32\n        return 0\n    return b")]
-    [InlineData("func pick<T>(a: ref/T during x, b: ref/T during x) -> ref/T during x => a\nspecialize func pick<i32>(a: ref/i32 during x, b: ref/i32) -> ref/i32\n    func inner(z: ref/i32 during x) -> i32 => 0\n    let n: i32 = 1\n    let k = inner(n@ref)\n    return b", "UnsatisfiedOriginRelation_Kd 5:19 n@ref, borrow that created the loan, ")]
+    [InlineData("func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref{x}/i32, b: ref/i32) -> ref/i32\n    func inner(z: ref{x}/i32) -> i32 => 0\n    let n: i32 = 1\n    let k = inner(n@ref)\n    return b", "UnsatisfiedOriginRelation_Kd 5:19 n@ref, borrow that created the loan, ")]
     public void ANestedFunctionCannotDeclareAnInheritedName(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
     // SPEC 15.3.4, 8.13.2: an Origin that only a Constraint of the original's declares is in scope in the clauses, the body and the nested headers, as

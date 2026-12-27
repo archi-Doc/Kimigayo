@@ -70,10 +70,10 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("struct S {origin a, §b§}", "Expected Origin slot Name")]
     [InlineData("struct S {a, §origin b§}", "Expected Origin slot Name")]
     [InlineData("struct S {§own§}", "Expected Origin slot Name")]
-    [InlineData("struct S {§own§, a}", "Expected Origin slot Name")]
-    [InlineData("struct S {§static§, a}", "Expected Origin slot Name")]
+    [InlineData("struct S {§own§, origin a}", "Expected Origin slot Name")]
+    [InlineData("struct S {§static§, origin a}", "Expected Origin slot Name")]
     [InlineData("struct S {§_§}", "Expected Origin slot Name")]
-    [InlineData("struct S {§_§, _, a}", "Expected Origin slot Name")]
+    [InlineData("struct S {§_§, _, origin a}", "Expected Origin slot Name")]
     [InlineData("struct S {§a.b§}", "Expected Origin slot Name")]
     [InlineData("struct S {§a and b§}", "Expected Origin slot Name")]
     [InlineData("struct S {§x: origin a§}", "Expected Origin slot Name")]
@@ -112,9 +112,7 @@ public sealed partial class OriginSyntaxDiagnosticTest
     // SPEC F.6.1, F.8: a header, a family's parameters and what a callable refuses are one list each, so a "{" after it is any other text there,
     // such as a body in braces.
     [Theory]
-    [InlineData("struct S {a} §{§\n    public let v: i32\n}")]
     [InlineData("struct S {origin a} §{§\n    public let v: i32\n    public let w: i32\n}")]
-    [InlineData("struct S {a} §{§}")]
     [InlineData("struct S {origin a} §{§}")]
     [InlineData("struct S {origin a}§{§b}")]
     [InlineData("contract C\n    associate X{origin a}§{§origin b}")]
