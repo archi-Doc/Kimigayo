@@ -29,23 +29,23 @@ public partial class OriginProofScalingTest
         };
 
         // SPEC 15.3.6, 15.6.5, 8.15.2 (one expectation per row kind from its label; the owner case is BorrowPattern.None, the ref case s's
-        // borrow, All): the value in each case of the region of the local `region` (x.s is h's, y.s b's, x.r x1's), `-` for none; Input0 is
+        // borrow, All): the value in each case of the region of the local `region` (x is h's or x1's, y b's), `-` for none; Input0 is
         // f's first parameter (a, or q in q14-pos-v), Input1 its second (b), a meet its operands.
         public static TheoryData<string, string, string, string> Values => new()
         {
-            // A split ring (rs-f5/check.md): where s is ref, k0 and k1 make x.s and m one variable, whose candidate is a (m = a); where s is
-            // owner only x.s outlives m (k0), and x.s, without a bound there, has no candidate and gives m none (SPEC 15.3.6 as revised for O-1106): a.
+            // A split ring (rs-f5/check.md): where s is ref, k0 and k1 make x and m one variable, whose candidate is a (m = a); where s is
+            // owner only x outlives m (k0), and x, without a bound there, has no candidate and gives m none (SPEC 15.3.6 as revised for O-1106): a.
             { "mid-ring-v", "m", "Input0", "Input0" },
-            // The mixed row (rs-f5/coverage.md): y.s outlives q and q outlives y.s, so y.s is q in each case, covariant where s is owner,
+            // The mixed row (rs-f5/coverage.md): y outlives q and q outlives y, so y is q in each case, covariant where s is owner,
             // invariant where s is ref.
             { "q14-pos-v", "b", "Input0", "Input0" },
-            // A case with no value (labels.md): where s is ref, k gives `a outlives x.s`, so x.s is a; where s is owner no fixed or finite
-            // Origin reaches x.s (15.3.6: no candidate, never `static`), while g's region is fixed at same's call (R7-M256).
+            // A case with no value (labels.md): where s is ref, k gives `a outlives x`, so x is a; where s is owner no fixed or finite
+            // Origin reaches x (15.3.6: no candidate, never `static`), while g's region is fixed at same's call (R7-M256).
             { "cf-none-v", "h", "-", "Input0" },
-            // A lower row with a reading-cycle partner (rs-3/impl-c3/labels.md): x.r reads its lower bounds, a in every case and b where s is
-            // ref (k), and wz, whose upper bound x.r is, leads to no end below it; `b outlives a`, so the strongest is a, then b (Input1).
+            // A lower row with a reading-cycle partner (rs-3/impl-c3/labels.md): x reads its lower bounds, a in every case and b where s is
+            // ref (k), and wz, whose upper bound x is, leads to no end below it; `b outlives a`, so the strongest is a, then b (Input1).
             { "lower-partner-v", "x1", "Input0", "Input1" },
-            // A published `let` (15.4.4; labels.md): x1's declaration fixes x.r at its one lower bound a in each case, and k's later bound
+            // A published `let` (15.4.4; labels.md): x1's declaration fixes x at its one lower bound a in each case, and k's later bound
             // where s is ref (`a outlives b`) does not reopen it.
             { "let-pub-v", "x1", "Input0", "Input0" },
             // A call's region, the call-fixed column's row (rs-6g/build-prep/labels.md §2; R7-M369, rs-6g ruling (i)): g5's call region has
@@ -69,13 +69,13 @@ public partial class OriginProofScalingTest
         };
 
         // RS-6b B1 (the table's Binders column, M's rulings 1.1 and rs-6a 6.2; SPEC 8.15.2, 15.3.6), one expectation per row kind from design
-        // §2 (bits by number, `.`-joined, s = 0): a row that may read its lower bounds, its request's bits (x1's x.r: k's Condition s; h's
-        // x.s: k under s); a row reading its upper bounds, its run's Split and bound Conditions (m: the ring's Split s; b: also t, the
-        // Condition of the bound x of k.s, a fellow its floor keeps as itself, rs-6b/c1b/labels.md); a published `let` value, none (x1's x.r,
+        // §2 (bits by number, `.`-joined, s = 0): a row that may read its lower bounds, its request's bits (x1's x: k's Condition s; h's
+        // x: k under s); a row reading its upper bounds, its run's Split and bound Conditions (m: the ring's Split s; b: also t, the
+        // Condition of the bound x of k, a fellow its floor keeps as itself, rs-6b/c1b/labels.md); a published `let` value, none (x1's x,
         // fixed at a); a call's region, read by its sources, their Conditions (cr-src-v's call of g6, its region labelled `call` (Label),
         // which t's `let` row publishes: v's bound u2 under s; artifacts/units/g2191/impl/twins/labels.md); a raw anchor, which no reader keyed by Binders reads by its sources (PLAN G2191;
         // DECISIONS R7-M359 as amended), none (la-v's `(*p)@ref`); a meet, read as its operands, and a Borrow's Origin, read as itself, none
-        // (lr-inv-v's `(k.s and y)`; adapt-poke-v's `slot@objuniq/Base`, golden/adaptations' poke; M's rs-6b ruling 7); a row that may read
+        // (lr-inv-v's `(k and y)`; adapt-poke-v's `slot@objuniq/Base`, golden/adaptations' poke; M's rs-6b ruling 7); a row that may read
         // its lower bounds, also every input of its ends' comparisons in any case (M's rs-6b ruling 11.1): a premise under a Condition (pv-v's
         // h: hv's `v outlives w` where s is ref), and a relation of the body that orders a raw Borrow's region among its ends (la-v's h:
         // `(u and y)`, whose u2 outlives u where s is ref, which with `w outlives u2` orders w above it there alone; PLAN G2477, M 12-18 22:05).
@@ -92,8 +92,8 @@ public partial class OriginProofScalingTest
             { "lr-inv-v", "(Input3 and kk)", string.Empty },
             { "adapt-poke-v", "slot@", string.Empty },
             { "let-pub-v", "x1", string.Empty },
-            // A published value that names a `var` region of its body, which stands there by its name and is read in turn (SPEC 15.3.6): that region's, x.r's
-            // (v.r has the bound z where s is ref). The premise graph of x.r's row interns nx's region, whose pairs are written by its entries' own numbers
+            // A published value that names a `var` region of its body, which stands there by its name and is read in turn (SPEC 15.3.6): that region's, x's
+            // (v has the bound z where s is ref). The premise graph of x's row interns nx's region, whose pairs are written by its entries' own numbers
             // (AddRegionPairs); by its Binders the two would ask each other (CheckFaulted_Kd).
             { "let-var-v", "nx", "0" },
             // D-1's pair (rs-6g/build-prep/labels.md §1): la-v with a second binder t and the anchor's third source u3 under t. A raw anchor
@@ -115,8 +115,8 @@ public partial class OriginProofScalingTest
             { "cnf-raw-v", "call", "0.0o" },
         };
 
-        // The programs of Programs and of Values, and RS-6a c3-1c's twins whose ends read a region of the body in turn (Named: lr-inv-v's x.s
-        // through its meet end's operand k.s, an upper one in lr-up-v; lr-leak2-i rejected, Read), and the cover sweep's (M's
+        // The programs of Programs and of Values, and RS-6a c3-1c's twins whose ends read a region of the body in turn (Named: lr-inv-v's x
+        // through its meet end's operand k, an upper one in lr-up-v; lr-leak2-i rejected, Read), and the cover sweep's (M's
         // rs-6b ruling 11; artifacts/units/rs-6b/cover/sweep.md): a meet end with a raw anchor that the mask case does not keep (la-v), a premise
         // under a Condition that decides the ends' comparison (pv-v), and an anchor beside a call's region, covered before (ta5-i, rejected);
         // a call's region read by its sources (cr-src-v; PLAN G2191).
@@ -185,7 +185,7 @@ public partial class OriginProofScalingTest
 
         // RS-6b c2a (rescope-c2 §1.1; M's ruling 14.1): a request is a set of cases (RegionCases), and a lower row's value is the
         // strongest end at Fixed where every case of the set has one. floor-none-v (MirOriginsTest's AVarRegionsLowerBoundsAreWhatItsRelationsLeadTo)
-        // with q.s bounded by hq.s, not known to outlive hm.s: m.s reads its lower bounds where s is owner and its upper bounds, q.s among them, where s is ref, so over the up-set of the
+        // with q bounded by hq.s, not known to outlive hm.s: m reads its lower bounds where s is owner and its upper bounds, q among them, where s is ref, so over the up-set of the
         // case with no borrow it has no value (the ref case has no strongest end), while over the owner class's case set, s fixed as no
         // borrow, it has the owner case's value, as the owner case alone does (SPEC 15.3.6, 8.15.2).
         [Fact]
@@ -209,10 +209,10 @@ public partial class OriginProofScalingTest
         }
 
         // SPEC 15.3.6, 15.6.5 (RS-6b c2a rv4 R1, PLAN G2175; labels rs-6b/q13-c2a/labels.md addendum 2, rs-6b/rv4/design.md §3): over every case, the
-        // value of x.s (h's), which reads its lower bounds, and its ceiling, the Origin that its exact test proves above x.s in each case. x.s outlives t, g6's
+        // value of x (h's), which reads its lower bounds, and its ceiling, the Origin that its exact test proves above x in each case. x outlives t, g6's
         // result over the `var` cc: "it gives neither itself nor its candidate". So m5x2-v's is the other bound w, and m5x11-i's, which has none, is none (I).
         // As "an operand of a meet alone" cc gives itself: meet-v's value is `(ha and cc)` as recorded, and its ceiling that meet with cc read in turn as y;
-        // where v is ref meet-case-v's cc is `(ha and y)`, so no one read stands above x.s in each case and the ceiling is none.
+        // where v is ref meet-case-v's cc is `(ha and y)`, so no one read stands above x in each case and the ceiling is none.
         [Theory]
         [InlineData("m5x2-v", "Input1", "Input1")]
         [InlineData("m5x11-i", "-", "-")]
@@ -271,7 +271,7 @@ public partial class OriginProofScalingTest
         // B2 (design §3.2, rev 1b's K3; SPEC 15.3.6 (D-1641), 15.6.5): a ring operand read in turn, then its plain request. RS-F3's r4 rows
         // (labels.md): mring-v, two meets naming each other's region; mring2-v, the same ring read by a Closure that carries z (d); mutual-v, a
         // ring through two Closures' carried regions; each valid. The ring's regions, named from the program (the locals whose Types hold
-        // them: z.s and w.s, or z.s and r.s), are on one reading cycle in some case (they share one set of the partition's body-time entries,
+        // them: z and w, or z and r), are on one reading cycle in some case (they share one set of the partition's body-time entries,
         // RS-4b R1; no key part of a row names a ring since RS-4b c2), and every (region, case) read forward, in reverse after each D1, and
         // each ring region's requests alone in a fresh compilation are equal. The same three orders equal the parent's (ebe512f68) on RS-1's
         // 10,485 programs (rs-3/impl-c1r/probe-*.tsv).
@@ -309,7 +309,7 @@ public partial class OriginProofScalingTest
 
         // B2's `let` fix (RS-4b c3b): a `let` close reads rows at its own key, and none of them is read after it (the steps of the key). RS-2's
         // pub-d1-v (valid; SPEC 15.6.5, 15.8.2): u's declaration is fixed by reading the published position of d, a classified Closure whose
-        // body holds the `var` regions y.s and w.s; its reads are the same in both orders.
+        // body holds the `var` regions y and w; its reads are the same in both orders.
         [Fact]
         public void ALetsFixOverAClassifiedClosureLeavesEachReadAsItIs()
         {
@@ -461,7 +461,7 @@ public partial class OriginProofScalingTest
             return d + body + "public func main() => ()\n";
         }
 
-        // RS-6b c1b's anchor twin (artifacts/units/rs-6b/c1b/p/la-v, labels.md; V): x.s told the meet of y and a raw anchor u, which has the
+        // RS-6b c1b's anchor twin (artifacts/units/rs-6b/c1b/p/la-v, labels.md; V): x told the meet of y and a raw anchor u, which has the
         // source u2 under s.
         private static string AnchorTwin()
             => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +

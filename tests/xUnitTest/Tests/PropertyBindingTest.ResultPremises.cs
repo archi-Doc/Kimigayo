@@ -19,10 +19,10 @@ public partial class PropertyBindingTest
     // proves it for the instantiated result as a named call does, its constraint verdict recorded at the read as an invocation's is at
     // the invocation (SPEC 23.1.2: a failed read is a failed node with its Type, so `t.rel.right` reads it with no internal error). Each
     // row: the program's records, a code and the text at its span. I: reads that cannot prove the premise (a record at the read, the
-    // getter accepted; on dev the getter's own records), reads of a Related{s.a, s.b} whose clause no premise proves (asi, asd2i: dev
-    // also had InternalInvariant_Kd at `t.rel.right`), and a read, an update and a write over the ill-formed W<S2>, each a use of W<S2>
-    // that reports its constraint as its method twin's call does (rcg, rcu, rcs: dev had no record there). V: getters and reads that
-    // prove it (dev rejected each but stg and scv at the getter's records), a header applying a Contract's associated Type (asv, asv0)
+    // getter accepted; on dev the getter's own records), reads of a Related{first: .., second: s} whose clause no premise proves (asi,
+    // asd2i: dev also had InternalInvariant_Kd at `t.rel.right`), and a read, an update and a write over the ill-formed W<S2>, each a use
+    // of W<S2> that reports its constraint as its method twin's call does (rcg, rcu, rcs: dev had no record there). V: getters and reads
+    // that prove it (dev rejected each but stg and scv at the getter's records), a header applying a Contract's associated Type (asv, asv0)
     // and the receiver's valid twin. The valid reads a member call's container-Origin instantiation still rejects (use, gen, rf, nbr, gread,
     // gcl; an open issue) have no row. The verdict rule is every synthesized call's: an operator whose Output is the ill-formed W<NC>
     // (rfo, I) reports its use once at `v + 1`, as its method twin (I) reports once at `v.added(1)`, where its selection fails; dev

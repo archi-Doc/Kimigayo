@@ -29,7 +29,7 @@ public partial class LocalRegionInferenceTest
 
     // SPEC 15.3.6 ("Contravariant: a lower bound proven to outlive every other lower bound"), 15.6.4 (PLAN G1421): a call's region at a contravariant input alone is the strongest of its
     // lower bounds, where one of them is a `let` region without a candidate too, so its result, a `let` slot after it and a Closure that captures the slot read it as that one. In lat and
-    // pass m is p.s, so p.s must outlive w; in cap the Closure takes a value during p.s alone. Before, the region had no candidate: the -i of lat and pass were accepted, cap-v was refused.
+    // pass m is p, so p must outlive w; in cap the Closure takes a value `{p}` alone. Before, the region had no candidate: the -i of lat and pass were accepted, cap-v was refused.
     [Theory]
     [InlineData("lat-v", "    origin p outlives w\n", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let k0: Option<ref{r.s}/i32> = .None\n    let m0: Option<ref{w}/i32> = k0\n    return 0\n", "")]
     [InlineData("lat-i", "", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let k0: Option<ref{r.s}/i32> = .None\n    let m0: Option<ref{w}/i32> = k0\n    return 0\n", "UnprovenOriginRelation_Kd: let m0: Option<ref{w}/i32> = k0")]
@@ -63,9 +63,9 @@ public partial class LocalRegionInferenceTest
     public void ACallsRegionThatASlotFixesIsTheSlotsName(string form, string premise, string origin, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, NamedByAType + "func outer<s/V>(v: s{origin o}/V, p: ref/i64, q: ref/i64) -> ref{" + origin + "}/i64\n    s is owner or ref\n" + premise + body + "public func main() => ()\n", records);
 
-    // SPEC 15.3.6, 15.6.5, 8.15.2: y.s is u where s is owner, and its bound `static`, of fs, stands where s is a borrow, so u, to which the bound is handed on,
-    // has it in no case (HandBounds), and the body's relations, which v.s's lower bounds c and (u and r0) read, hand it to the premise graph
-    // (GraphCases; before, a Debug build stopped there). v.s is c exactly where c outlives r0.
+    // SPEC 15.3.6, 15.6.5, 8.15.2: y is u where s is owner, and its bound `static`, of fs, stands where s is a borrow, so u, to which the bound is handed on,
+    // has it in no case (HandBounds), and the body's relations, which v's lower bounds c and (u and r0) read, hand it to the premise graph
+    // (GraphCases; before, a Debug build stopped there). v is c exactly where c outlives r0.
     // Labels: `artifacts/units/region-solution/t1b/attack/labels4.tsv`, lowmeetpre (V 0.7, I 0.68), without what d does not read.
     [Theory]
     [InlineData("lowmeetpre-v", "    origin c outlives r0\n", "")]
@@ -80,10 +80,10 @@ public partial class LocalRegionInferenceTest
     }
 
     // SPEC 15.3.6 ("Each case keeps its own bounds and the premises of its proofs"), 8.15.2 (PLAN G3172): what a `let` slot's declaration fixes is formed in each Semantics case from that case
-    // alone, so a program at a pair layer is accepted exactly where it is at `owner` and at `ref`. x.s is f where s is owner; where s is ref f and h are its lower bounds, in no order, and it
-    // is a region without a candidate. lgc, lgd: y.s then is g there, so g must outlive q (before, the owner case's f answered for both). chain: the same in a later slot whose bound is x.s, with
-    // no premise: y.s has no candidate in either case. bare: y.s is read as x0.s where s is owner; where s is ref it is h. rec: where s is owner k.s, over the `var` region r.s
-    // alone, has no candidate and gives w.s none, so g must outlive q; where s is ref it is f. Labels: blind for lgc-i, lgd-i (.84, .85), the others the author's, by the spelled forms.
+    // alone, so a program at a pair layer is accepted exactly where it is at `owner` and at `ref`. x is f where s is owner; where s is ref f and h are its lower bounds, in no order, and it
+    // is a region without a candidate. lgc, lgd: y then is g there, so g must outlive q (before, the owner case's f answered for both). chain: the same in a later slot whose bound is x, with
+    // no premise: y has no candidate in either case. bare: y is read as x0 where s is owner; where s is ref it is h. rec: where s is owner k, over the `var` region r
+    // alone, has no candidate and gives w none, so g must outlive q; where s is ref it is f. Labels: blind for lgc-i, lgd-i (.84, .85), the others the author's, by the spelled forms.
     [Theory]
     [InlineData("lgc-v", "    origin f outlives g\n    origin f outlives q\n    origin g outlives q\n", "    let dx: Option<D{x}> = .None\n    let cg: Option<C{g}> = .None\n    let y1: (Option<C{origin y}>, Option<D{y}>) = (cg@move, dx)\n" + ReadAtQ, "", "")]
     [InlineData("lgc-i", "    origin f outlives g\n    origin f outlives q\n", "    let dx: Option<D{x}> = .None\n    let cg: Option<C{g}> = .None\n    let y1: (Option<C{origin y}>, Option<D{y}>) = (cg@move, dx)\n" + ReadAtQ, "", "let e1")]

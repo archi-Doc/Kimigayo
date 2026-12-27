@@ -7,7 +7,7 @@ namespace XunitTest;
 // PLAN G904 (SPEC 8.10, 10.7, 15.3.4): a Function Type quantifies only the omitted Origin of its own direct inputs, under the syntax
 // that declares it (BoundType.Binder). When a named function's `b` is solved to a required signature's per-call Origin, or to a
 // written Type argument's, a nested Function Type that names `b` holds a fixed Origin, even where it sits at its own slot index:
-// `(ref/i32 during b) -> i32` (FX(b)) is not `(ref/i32) -> i32` (PC). The rows are the unit's coverage table by id (slot indexes,
+// `(ref{b}/i32) -> i32` (FX(b)) is not `(ref/i32) -> i32` (PC). The rows are the unit's coverage table by id (slot indexes,
 // layers, entries, generic forms, Closures; the o rows are the Owned judgment of a Function Type, SPEC 15.2.3, whose call signature is
 // its own at every instance). Each invalid row has one record at the converted function or the call. The rows under an invariant
 // layer (`uniq/`, `raw/`) also need PLAN G900's two-way comparison and join this table when both rules are on one base. The rows
@@ -404,7 +404,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // m0i (invalid, SPEC 10.7, 15.3.5, 8.10; with PLAN G900): a nested Type with its own per-call input and a fixed `during b` input, required uniq/PC2, b at the outer slot 1 (the fixed input at its own index 1).
+        // m0i (invalid, SPEC 10.7, 15.3.5, 8.10; with PLAN G900): a nested Type with its own per-call input and a fixed `{b}` input, required uniq/PC2, b at the outer slot 1 (the fixed input at its own index 1).
         {
             "m0i",
             """
@@ -458,7 +458,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // c2c (valid, SPEC 7.7.4; the owner's O-1202 (A), O-1238 (A)): c2v at S<ref/i32 during c>: the captured Function value holds nothing at the fixed c.
+        // c2c (valid, SPEC 7.7.4; the owner's O-1202 (A), O-1238 (A)): c2v at S<ref{c}/i32>: the captured Function value holds nothing at the fixed c.
         {
             "c2c",
             """
@@ -548,7 +548,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // t01i (invalid, SPEC 10.7, 3.8, 15.3.4): the result (ref/i32 during b, ref/i32) -> i32 against (ref/i32, ref/i32) -> i32, b at slot 0 (the record names the result's 1st parameter, the fixed input).
+        // t01i (invalid, SPEC 10.7, 3.8, 15.3.4): the result (ref{b}/i32, ref/i32) -> i32 against (ref/i32, ref/i32) -> i32, b at slot 0 (the record names the result's 1st parameter, the fixed input).
         {
             "t01i",
             """
@@ -560,7 +560,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // t05i (invalid, SPEC 10.7, 3.8): the input ((ref/i32 during b, ref/i32) -> i32) -> i32 against ((ref/i32, ref/i32) -> i32) -> i32, b at slot 0 (the record names the fixed input).
+        // t05i (invalid, SPEC 10.7, 3.8): the input ((ref{b}/i32, ref/i32) -> i32) -> i32 against ((ref/i32, ref/i32) -> i32) -> i32, b at slot 0 (the record names the fixed input).
         {
             "t05i",
             """
@@ -654,7 +654,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // x0i (invalid, SPEC 10.7, 8.10, 3.8): generic O, T written as (ref/i32, i32) -> i32; the implementation returns (ref/i32 during b, i32) -> i32.
+        // x0i (invalid, SPEC 10.7, 8.10, 3.8): generic O, T written as (ref/i32, i32) -> i32; the implementation returns (ref{b}/i32, i32) -> i32.
         {
             "x0i",
             """
@@ -678,7 +678,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // m1i (invalid, SPEC 10.7, 8.10): a nested Type with its own per-call input and a fixed `during b` input as the result, required PC2, b at the outer slot 1.
+        // m1i (invalid, SPEC 10.7, 8.10): a nested Type with its own per-call input and a fixed `{b}` input as the result, required PC2, b at the outer slot 1.
         {
             "m1i",
             """
@@ -690,7 +690,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // m4v (valid, SPEC 10.7, 8.10): nested (i32, ref/i32 during b) -> i32 (no own per-call input), b at the outer slot 1 = its index, b fixed at c.
+        // m4v (valid, SPEC 10.7, 8.10): nested (i32, ref{b}/i32) -> i32 (no own per-call input), b at the outer slot 1 = its index, b fixed at c.
         {
             "m4v",
             """
@@ -819,7 +819,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // o1i (invalid, SPEC 15.2.3, 15.3.4, 3.8): Owned: the same field at T := ref/i32 during c, a fixed Origin beside its own per-call input.
+        // o1i (invalid, SPEC 15.2.3, 15.3.4, 3.8): Owned: the same field at T := ref{c}/i32, a fixed Origin beside its own per-call input.
         {
             "o1i",
             """
@@ -888,7 +888,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // t02i (invalid, SPEC 10.7, 3.8; PLAN G913): the input (ref/i32, ref/i32 during b) -> i32 holds against (ref/i32, ref/i32) -> i32, the same result does not, b at slot 0 (the record names the result's 2nd parameter).
+        // t02i (invalid, SPEC 10.7, 3.8; PLAN G913): the input (ref/i32, ref{b}/i32) -> i32 holds against (ref/i32, ref/i32) -> i32, the same result does not, b at slot 0 (the record names the result's 2nd parameter).
         {
             "t02i",
             """
@@ -900,7 +900,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // t03i (invalid, SPEC 10.7, 3.8; PLAN G913): t02i with (ref/i32 during b, ref/i32) -> i32 and b at slot 1 (the record names the result's 1st parameter).
+        // t03i (invalid, SPEC 10.7, 3.8; PLAN G913): t02i with (ref{b}/i32, ref/i32) -> i32 and b at slot 1 (the record names the result's 1st parameter).
         {
             "t03i",
             """
@@ -912,7 +912,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // t12v (valid, SPEC 10.7, 3.8, 15.2.3; PLAN G913): the required ((ref/i32 during static, ref/i32) -> i32) -> i32 against ((ref/i32 during b, ref/i32) -> i32) -> i32, b at slot 0: `static` outlives b's Origin.
+        // t12v (valid, SPEC 10.7, 3.8, 15.2.3; PLAN G913): the required ((ref{static}/i32, ref/i32) -> i32) -> i32 against ((ref{b}/i32, ref/i32) -> i32) -> i32, b at slot 0: `static` outlives b's Origin.
         {
             "t12v",
             """
@@ -937,7 +937,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // ob1v (valid, SPEC 10.7, 3.8, 15.3.7): ob2v with the result `ref/i32 during b` at `ref/i32 during c`.
+        // ob1v (valid, SPEC 10.7, 3.8, 15.3.7): ob2v with the result `ref{b}/i32` at `ref{c}/i32`.
         {
             "ob1v",
             """
@@ -1040,7 +1040,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // t11v (valid, SPEC 10.7, 3.8, 15.2.3): t02i's shape with (ref/i32 during b, ref/i32) -> i32 and the required result (ref/i32 during static, ref/i32) -> i32.
+        // t11v (valid, SPEC 10.7, 3.8, 15.2.3): t02i's shape with (ref{b}/i32, ref/i32) -> i32 and the required result (ref{static}/i32, ref/i32) -> i32.
         {
             "t11v",
             """
@@ -1349,7 +1349,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // m0v (valid, SPEC 10.7, 15.3.5, 8.10; PLAN G913): a nested Function Type with its own per-call input AND a fixed during b input, uniq/, b fixed at c.
+        // m0v (valid, SPEC 10.7, 15.3.5, 8.10; PLAN G913): a nested Function Type with its own per-call input AND a fixed `{b}` input, uniq/, b fixed at c.
         {
             "m0v",
             """
@@ -1373,7 +1373,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // m2v (valid, SPEC 10.7, 8.10; PLAN G913): MX-like nested Type, own input at 0, fixed during b at 1, b at the outer slot 0 (index mismatch), b fixed at c, no invariant layer.
+        // m2v (valid, SPEC 10.7, 8.10; PLAN G913): MX-like nested Type, own input at 0, fixed `{b}` at 1, b at the outer slot 0 (index mismatch), b fixed at c, no invariant layer.
         {
             "m2v",
             """
@@ -1385,7 +1385,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // m3v (valid, SPEC 10.7, 8.10; PLAN G913): nested (ref/i32 during b, ref/i32) -> i32 (fixed at 0, own at 1), b at the outer slot 1, b fixed at c.
+        // m3v (valid, SPEC 10.7, 8.10; PLAN G913): nested (ref{b}/i32, ref/i32) -> i32 (fixed at 0, own at 1), b at the outer slot 1, b fixed at c.
         {
             "m3v",
             """
@@ -1549,7 +1549,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // ra2v (valid, SPEC 10.7, 3.8, 8.10; PLAN G913): a mixed nested Type MX(b) = (ref/i32, ref/i32 during b) -> i32 at d = 2, b at slot 0: its own per-call input beside the solved Origin.
+        // ra2v (valid, SPEC 10.7, 3.8, 8.10; PLAN G913): a mixed nested Type MX(b) = (ref/i32, ref{b}/i32) -> i32 at d = 2, b at slot 0: its own per-call input beside the solved Origin.
         {
             "ra2v",
             """
@@ -1561,7 +1561,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // rm0w (valid, SPEC 15.4, 10.7, 3.8; PLAN G913): a result meet holding a nested own per-call Origin and the solved one: u: (ref/i32, ref/i32 during b) -> ref/i32, b at slot 1.
+        // rm0w (valid, SPEC 15.4, 10.7, 3.8; PLAN G913): a result meet holding a nested own per-call Origin and the solved one: u: (ref/i32, ref{b}/i32) -> ref/i32, b at slot 1.
         {
             "rm0w",
             """

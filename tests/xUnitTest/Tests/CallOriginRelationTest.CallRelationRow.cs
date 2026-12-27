@@ -71,7 +71,7 @@ public partial class CallOriginRelationTest
     // read, also where the result's Type alone names a (OriginInference.NamePositions). recursive: the caller's fixed w is the same Origin as the
     // callee's variable w, and a, given at w, takes part. waited-atom: a takes no part in z's candidate beside the published
     // `s/U outlives z`, so z keeps e and the abstract Type's borrow; read at e alone it is dead storage (R7-M535's leak with one more relation
-    // of the call). pair-store: a0 is w0 where s is a borrow, so what a later use stores at the dead h.s outlives w0 there, as in the plain twin.
+    // of the call). pair-store: a0 is w0 where s is a borrow, so what a later use stores at the dead h outlives w0 there, as in the plain twin.
     // waiting-construction, waiting-join: d0's region has the bounds e's region and w, so the meet reaches w and is a bound of b (Binding.Meets' temporary arm).
     // invariant-join-v: the same at an invariant position. invariant-twice-v: there an earlier call's b1 is a lower bound of i0's region, which that use alone
     // gave it, so the second call reads its upper bounds alone.
@@ -113,7 +113,7 @@ public partial class CallOriginRelationTest
     // the meet, read from such a region, gives its operands and its ordinary bounds, never that own one (Binding.TakenBounds). Each result states the
     // cycle of two of the call's Origins by a clause and a layer (clause-upper, clause-lower, value), by its two layers alone (layers) or through Types
     // that relate or equate them (published, equal); in cycle and cycle-type an earlier `let` without a candidate is the own bound of the meet that the
-    // cycle's value is. -v holds `premise`; -i does not. equal-v is refused as before PLAN G2090: `u0.s` is the region of a
+    // cycle's value is. -v holds `premise`; -i does not. equal-v is refused as before PLAN G2090: `u0` is the region of a
     // `let` without a candidate, which a nested body does not know to outlive y; so is published-v, rightly: its value has such a region as a bound of its
     // variable (invalid, blind 0.88: `fzb-108`). Labels: blind for clause-upper, clause-lower, layers and equal
     // (`artifacts/units/m-blind-1222w`), the reviewer's (`artifacts/units/g2090/land/attack9b`, `r2-review`) for value, published, cycle and cycle-type.

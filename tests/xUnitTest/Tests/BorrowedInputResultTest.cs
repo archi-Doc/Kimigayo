@@ -7,7 +7,7 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 15.6.1 well-formedness, 15.6.4 steps 4-6: a call result over a borrowed input's Origin (`during self`) may hold what that
+// SPEC 15.6.1 well-formedness, 15.6.4 steps 4-6: a call result over a borrowed input's Origin (`{self}`) may hold what that
 // input's referent holds, so while the result lives it keeps the Loans that referent carries, such as a stored reference's.
 public class BorrowedInputResultTest
 {
@@ -17,7 +17,7 @@ public class BorrowedInputResultTest
     private const string Exclusive = "struct E {origin a}\n    public var view: uniq{a}/i32\n\n    public init(view: uniq{a}/i32) => self.view = view\n\n" +
         "    public func take(self: uniq/Self) -> uniq{self}/i32 => self.view\n    public func peek(self: ref/Self) -> ref{self}/i32 => self.view@follow@ref\n";
 
-    // SPEC 15.6.3: a Copy of a stored shared reference keeps only that reference's Origin, so `during self.a` is its contract; a
+    // SPEC 15.6.3: a Copy of a stored shared reference keeps only that reference's Origin, so `{self.a}` is its contract; a
     // shared Reborrow through a stored exclusive reference would instead be bounded by `self`.
     private const string Named = "struct E {origin a}\n    public let view: ref{a}/i32\n\n    public init(view: ref{a}/i32) => self.view = view\n\n" +
         "    public func get(self: ref/Self) -> ref{self.a}/i32 => self.view\n";

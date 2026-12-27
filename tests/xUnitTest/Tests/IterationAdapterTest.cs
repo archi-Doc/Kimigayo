@@ -67,7 +67,7 @@ public class IterationAdapterTest
     }
 
     // SPEC 8.3.3: a member declared outside the conditional block is judged under the conditions, so the forwarded
-    // `I.(LendingIterator).LentItem(step)` is the step-independent `I.Item` when `I is Iterator`.
+    // `I.(LendingIterator).LentItem{step}` is the step-independent `I.Item` when `I is Iterator`.
     [Fact]
     public void AUserWrapperDeclaresTheConditionalIterator()
     {

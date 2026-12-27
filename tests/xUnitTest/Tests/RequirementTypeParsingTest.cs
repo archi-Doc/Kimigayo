@@ -161,9 +161,9 @@ public class RequirementTypeParsingTest
 
     // SPEC F.5: one decision covers the whole qualifier, so the same Type parses in every requirement and Type position (a
     // specification, a `when` condition, a local, a parameter, a result, a Field, after a Semantics prefix, in a Type argument and an
-    // alias target), and a form outside F does not (G250 (3)'s note). Only a PathQualifier takes a PathSuffix: a BoundContainerQualifier,
-    // a Unit or Tuple Type or a grouped Function Type, so `(i32).(C).Item` and `((i32, u8)).(C).Item` end the Type at the "." (PLAN
-    // G489 D1). An OriginApplication follows the projection in each position (NamedType := NamedReference OriginApplication?; PLAN G459).
+    // alias target), and a form outside F does not (G250 (3)'s note). Only a PathQualifier takes a PathSuffix beside a path: a Unit or
+    // Tuple Type or a grouped Function Type, so `(i32).(C).Item` and `((i32, u8)).(C).Item` end the Type at the "." (PLAN G489 D1). Origin
+    // braces follow the projection in each position (F.5, PathSuffix; PLAN G459).
     [Theory]
     [InlineData("struct W {origin w}\n    associate Item is TYPE\n")]
     [InlineData("struct W<T>\n    Self is C when T is TYPE\n")]
