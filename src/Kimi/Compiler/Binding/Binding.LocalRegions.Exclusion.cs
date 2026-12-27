@@ -178,11 +178,18 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("the operand must outlive the candidate too"), 15.6.5 (PLAN G3721): a declaration or a call publishes a meet whole while its body may still give each region of
     // it a bound (Gives), and once every body has ended the value is read as what the meet gives (ValueSources). Where that is one region alone, what outlives the slot has that
     // region at its shorter end, a relation that no bound of the region says: it only checks it (MarkChecked), whoever reads the slot, as what leaves the slot leaves that region.
-    // A meet that is left is checked as a meet.
+    // A meet that is left is checked as a meet. What it gives can differ by Semantics case (8.15.2) however it was published, so a region that is read so is marked here too
+    // (LocalRegion.ByCase), with those published by case, and joins the regions that its body reads by value (ValuedRegions).
     private void MarkGiven()
     {
         foreach (var (region, row) in this.localRegions)
         {
+            row.ByCase = !this.FixedAtCall(region) && !row.Published.IsEmpty && !this.ValueNumbers(region).IsNone;
+            if (row.ByCase)
+            {
+                this.ValuedRegions(region.Body).Add(region);
+            }
+
             foreach (var entry in row.Published.IsEmpty ? [] : this.ValueSources(region))
             {
                 if (entry.Origin.Kind != OriginKind.Intersection && !row.Published.Contains(entry))

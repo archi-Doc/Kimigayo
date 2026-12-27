@@ -440,6 +440,7 @@ public partial class LocalRegionInferenceTest
     // SPEC 15.3.6 ("the operand must outlive the candidate too"), 15.6.5 (PLAN G3721): t's declaration publishes the meet of y and e0.s whole, as the body may still give each of them a
     // bound, and once the body has ended t is read as y, as e0.s has no candidate. A Closure that takes y's candidate c, through t or by y alone (own), asks it of e0.s too, and so of
     // what stands at the meet: q, which does not outlive c without the premise (-i; every form but own is a native leak, also where t's value goes on to another slot, on).
+    // Cased (8.15.2): e0.s has a candidate where s is a borrow, and none where s is an owner; t is y alone there, and q owes c, which `(c and m)` does not give.
     // Labels: blind INVALID .82 to .93 of each form but join and on, `artifacts/units/blind-b1226h/labels-jl.md`.
     [Theory]
     [InlineData("min", "ref/i32", "let b: ref/i32 during (y and e0.s) = q", "let t = b", "let h = func [t] () -> ref/i32 during c => t")]
@@ -449,14 +450,17 @@ public partial class LocalRegionInferenceTest
     [InlineData("join", "ref/i32", "", "let t = join(y, e, q)", "let h = func [t] () -> ref/i32 during c => t")]
     [InlineData("part", "ref/i32", "var b: (D during (y and e0.s), i32) = (D.init(q), 1)", "let t = b.0", "let h = func [t] () -> ref/i32 during c => t.v")]
     [InlineData("uniq", "uniq/i32", "let b: uniq/i32 during (y and e0.s) = q", "let t = b@move", "let h = func [t@move] () -> uniq/i32 during c => t@move")]
-    public void WhatStandsAtAMeetReadAsOneRegionOutlivesTheCandidateOfThatRegion(string form, string borrow, string meet, string slot, string use)
+    [InlineData("on-cased", "ref/i32", "let b: ref/i32 during (y and e0.s) = q", "let t = b", "var u = t\n    let h = func [u] () -> ref/i32 during c => u", true)]
+    [InlineData("join-cased", "ref/i32", "", "let t = join(y, e, q)", "var u = t\n    let h = func [u] () -> ref/i32 during c => u", true)]
+    public void WhatStandsAtAMeetReadAsOneRegionOutlivesTheCandidateOfThatRegion(string form, string borrow, string meet, string slot, string use, bool cased = false)
     {
         CompilationTestHelper.AssertRecordsAtLines(form + "-i", Program(string.Empty), (meet.Length == 0 ? string.Empty : $"UnprovenOriginRelation_Kd: {meet} | ") + $"UnprovenOriginRelation_Kd: {slot}");
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", Program("    origin d outlives c\n"), string.Empty);
 
         string Program(string stated)
             => CopyD + "func id<T>(a: T) -> T => a@move\nfunc join(a: ref/i32 during p, b: Option<D{r}>, v: ref/i32 during v1) -> ref/i32 during (p and r.s)\n    origin v1 outlives (p and r.s)\n    return v\n" +
-                $"func f(z: ref/i32 during c, q: {borrow} during d) -> {borrow} during c\n{stated}    var y = z\n    var e: Option<D{{e0}}> = .None\n{(meet.Length == 0 ? string.Empty : $"    {meet}\n")}    {slot}\n" +
+                $"func f{(cased ? "<s/T>" : null)}(z: ref/i32 during c, q: {borrow} during d{(cased ? ", w: ref/(s/T during m) during c" : null)}) -> {borrow} during c\n{(cased ? "    s is owner or ref\n    origin d outlives (c and m)\n" : null)}{stated}" +
+                $"    var y = z\n    var e: Option<D{{e0}}> = .None\n{(cased ? "    let g: Option<ref/(s/T during e0.s)> = .Some(w)\n" : null)}{(meet.Length == 0 ? string.Empty : $"    {meet}\n")}    {slot}\n" +
                 $"    {use}\n    return h{(form == "uniq" ? "@move" : string.Empty)}()\n" + MainDeclaration;
     }
 }
