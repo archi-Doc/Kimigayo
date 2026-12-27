@@ -368,11 +368,6 @@ public sealed partial class Binding
     private BoundType? ConstructorQualifierType(Koto syntax, BindingSymbol symbol, BindingScope scope)
     {
         var unwrapped = UnwrapTypeSyntax(syntax);
-        while (unwrapped is ParenthesizedTypeKoto grouped)
-        {
-            unwrapped = UnwrapTypeSyntax(grouped.Type);
-        }
-
         if (unwrapped is SyntaxFormKoto { Akind: KotoKind.RootName, Operands.Length: 1 } root)
         {
             unwrapped = UnwrapTypeSyntax(root.Operands[0]);

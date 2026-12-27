@@ -47,11 +47,11 @@ public sealed partial class Binding
         return callee.Parent is InvocationKoto call && ReferenceEquals(call.Method, callee);
     }
 
-    // The written part of an expression qualifier that failed although its Type completed, such as a binding set that reuses a
-    // visible name (SPEC 15.3.1).
+    // The written part of an expression qualifier that failed although its Type completed: the qualifier itself or a name that
+    // its braces stand on (SPEC 15.3.1).
     private static Koto? FailedQualifierPart(Koto qualifier)
     {
-        for (Koto? node = qualifier; node is not null; node = node switch { ParenthesizedTypeKoto grouped => grouped.Type, TypeSemanticsKoto { Type: { } inner } => inner, _ => null })
+        for (Koto? node = qualifier; node is not null; node = (node as TypeSemanticsKoto)?.Type)
         {
             if (HirTables.State(node) == BindingState.Invalid)
             {
@@ -142,10 +142,9 @@ public sealed partial class Binding
         return path is GenericsKoto generic ? UnwrapTypeSyntax(generic.Identifier) : path;
     }
 
-    // SPEC 15.4.4, 9.7.2: an Origin slot that a called member's expression qualifier omits, or names by a binding set that no clause
-    // of its declaration relates, is inferred from the call. Binding has no inference variables in bodies yet, so such a call is one
-    // Unsupported at the qualifier, never a failed selection or a missing Origin. A written part of the qualifier that failed
-    // explains the member instead (SPEC 23.1.2).
+    // SPEC 15.4.4, 9.7.2: an Origin slot that a called member's expression qualifier omits is inferred from the call. Binding has
+    // no inference variables in bodies yet, so such a call is one Unsupported at the qualifier, never a failed selection or a
+    // missing Origin. A written part of the qualifier that failed explains the member instead (SPEC 23.1.2).
     private bool RejectedOriginQualifier(MemberAccessKoto member, BoundType qualified, BindingSymbol? called)
     {
         if (FailedQualifierPart(member.Left) is { } failed)
