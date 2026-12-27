@@ -432,7 +432,7 @@ public class RuntimeTypeTest
         }
     }
 
-    // Raw C C1b-2b (SPEC 5.7, S1-h44; record selection): each alias's `raw/i32 during static` is its layer's InvalidOriginBinding_Kd,
+    // Raw C C1b-2b (SPEC 5.7, S1-h44; record selection): each alias's `raw{static}/i32` is its layer's InvalidOriginBinding_Kd,
     // and the test's InvalidTypeFormation_Kd rests on it; a named alias whose target failed leaves `H` unresolved (a record resting on
     // the failed alias, reported and counted: DECISIONS Q13).
     [Theory]

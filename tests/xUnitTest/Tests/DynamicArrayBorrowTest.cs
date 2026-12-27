@@ -52,7 +52,7 @@ public class DynamicArrayBorrowTest
         Assert.False(c.Generate(TextWriter.Null));
     }
 
-    // SPEC 4.8.4, 15.6.3, 22.2 (R8-A1d): a view keeps the Loan its function's `during a` states, also over an empty Array or `[0 of E]`, where no
+    // SPEC 4.8.4, 15.6.3, 22.2 (R8-A1d): a view keeps the Loan its function's `{a}` states, also over an empty Array or `[0 of E]`, where no
     // element backs it, reborrowed, in a generic body and through an owning iterator; each program labelled from SPEC. A function returning
     // a view with no direct borrowed input omits its slot, which defaults to `static` (SPEC 15.4.3 rule 4, shared and exclusive views
     // alike), so a local's view fails at the `return`.

@@ -8,7 +8,7 @@ namespace XunitTest;
 /// captured (SPEC 15.6.4, 15.8.2, 15.6.1; PLAN G2022, G2021; DECISIONS R7-M324).</summary>
 public sealed partial class MirBorrowsTest
 {
-    // Holders of two related Origins (`==`, outlives, the converse) and one without a clause, whose methods return during the receiver.
+    // Holders of two related Origins (`==`, outlives, converse) and one without a clause, whose methods return at the receiver's Origin.
     private const string Receivers = """
         struct Same {origin a, origin b}
             Self is Copy
@@ -95,9 +95,9 @@ public sealed partial class MirBorrowsTest
     // Since PLAN G2045: a member of a Type whose clause makes its two Origins one, over the instance (initBad), an enclosing Type's clause
     // (outerBad), and an Item that a Closure made, neither a Closure nor held, whose maker's input relates the contract's
     // regions only through a local's values (itemValueBad: a local's region is one with its candidate for a nested body, SPEC 15.6.4, 15.6.5). The raw input of rawInputBad and rawMadeBad (and of their valid twins) names b0,
-    // not the `var` region b whose value b0 is: with `during b` the call's premise at `null` (PLAN G2044) bounds b, which then is no longer
-    // b0, and their Closures are refused (PLAN G2052, whose repair restores `during b`). Until then rawFwdBad keeps G2037's later input's
-    // regions read at their values guarded with `during b`: its wrapper Closure takes the raw input as a parameter, so the inner call's
+    // not the `var` region b whose value b0 is: with `{b}` the call's premise at `null` (PLAN G2044) bounds b, which then is no longer
+    // b0, and their Closures are refused (PLAN G2052, whose repair restores `{b}`). Until then rawFwdBad keeps G2037's later input's
+    // regions read at their values guarded with `{b}`: its wrapper Closure takes the raw input as a parameter, so the inner call's
     // argument is typed and exact, asks no premise, and b stays b0; its record is the wrapper's, which has no name (": own = 8").
     // converseBad and madeConverseBad: where neither slot has a value, a has only the bound b, "read as what the row forms from them as recorded" (SPEC
     // 15.3.6, No candidate), so that t.a and t.b are "two regions that are one fixed Origin there" (15.6.4), whose relation passes the Loan both ways.

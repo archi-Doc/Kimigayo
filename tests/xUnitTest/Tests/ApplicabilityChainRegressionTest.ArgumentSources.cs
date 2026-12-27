@@ -806,7 +806,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "late-typed", LateSource + "(Option<(ref{p}/i32) -> i32>, i32), b: Option<(ref{q}/i32) -> i32>) -> i32\n    let t = (b@move, 1)\n    let r = if c => a@move else => t@move\n    return 0\n", "Unsupported_Kd: let r = if c => a@move else => t@move")]
     // SPEC 4.3.1 Places, 10.5.1, 10.8, 15.3.6, 15.6.1 (PLAN G1421): in a call's or a construction's evidence, parts whose Origins differ at a contravariant
     // position meet at a variable of the call's own solve, which every part bounds: the candidate is applicable by structure, and each unproven relation is
-    // its part's record after the selection. -ip lacks `x outlives p.s`, -iq `x outlives q.s`; cp-mix-i lacks the slot's other binding's.
+    // its part's record after the selection. -ip lacks `x outlives p`, -iq `x outlives q`; cp-mix-i lacks the slot's other binding's.
     [InlineData("G1421", "cp-arg-v", CallPlaces + "    origin x outlives p\n    origin x outlives q\n    return tellAll(listOf([a@move, b@move]), x)\n", "")]
     [InlineData("G1421", "cp-arg-ip", CallPlaces + "    origin x outlives q\n    return tellAll(listOf([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf([a@move, b@move]), x)")]
     [InlineData("G1421", "cp-arg-iq", CallPlaces + "    origin x outlives p\n    return tellAll(listOf([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf([a@move, b@move]), x)")]

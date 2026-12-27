@@ -358,7 +358,7 @@ public partial class SpecializationBindingTest
         => AssertRecords(row, specialization, located.Split('|').Select(x => (x, Kimi.DiagnosticCode.Unsupported_Kd)));
 
     // SPEC 23.1.2 (PLAN G863): independent records of one header, each at its node, in source order: the header's restriction alone, a
-    // slot written `during static` being valid (C3 i5); no target beside the limit of the restated nested layer (C19 i8); the Function Type
+    // slot written `{static}` being valid (C3 i5); no target beside the limit of the restated nested layer (C19 i8); the Function Type
     // result's limit beside the restated result's pre-existing missing Origin (C20 v18, G863's remainder (c)); a local borrow as the
     // call's Origin in the body (C10 r05; Binding records it once, the CLI's report shows it twice as for its ordinary twin: G56's row).
     // SPEC 8.13.2, 15.6 (C-331): a body that reads the call's slot as `static` (directly, through a generic call, nested, a Slice's
@@ -422,7 +422,7 @@ public partial class SpecializationBindingTest
 
     // SPEC 8.13.1-8.13.3, 15.2.3 (R8-W2 b2-1's coverage S2, Text.writer's form in user code): a group member with a Constraint,
     // specialized at an unqualified user Type whose Origin slot requires uniq, binds and runs for a local Lw, directly and after
-    // substitution (s3); the argument written `during static` restricts the original's bindings and cannot supply uniq, two
+    // substitution (s3); the argument written `{static}` restricts the original's bindings and cannot supply uniq, two
     // independent records, and the restated parameter's record rests on the argument's (s3x, its records' nodes in source order).
     private const string GroupWriter = "struct Lw {origin source}\n    Self is BufferWriter\n    let data: uniq{source}/i32\n    public init(data: uniq{source}/i32) => self.data = data\n    public func reserve(self: uniq/Self, minimum: isize) -> Result<WriteWindow, BufferFull> => .Err(BufferFull.init())\ngroup G\n    public func w<W>(d: uniq/W) -> i32\n        W is BufferWriter\n        return 0\n";
 

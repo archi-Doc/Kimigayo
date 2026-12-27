@@ -630,9 +630,9 @@ public class PathCapabilityDiagnosticTest
     // SPEC 13.5.5, 13.5.6, 15.4.2, 8.15.2 (PLAN G203 (1), DECISIONS R7-M147, R7-M176, R7-M211): a conversion target's omitted Origin is
     // the operand's, in a local's initializer too (NamesOperand's table), a case target `s/U` comparing U (8.14) and an operand's
     // selector layer the target does not mirror comparing its agreeing case (AgreeingCase), so the case route judges each complete case:
-    // a valid program is accepted (pc1o and d4own: under `owner` v stores `ref/i32 during b`; d3o3, a case target whose Core holds the
+    // a valid program is accepted (pc1o and d4own: under `owner` v stores `ref{b}/i32`; d3o3, a case target whose Core holds the
     // omission; d4oo, pc1rv, n2, n2b), and an invalid one is the case route's TypeMismatch_Kd at the conversion (pc1, pc1l, pc1r1: under
-    // `ref` v stores `ref/(ref/i32 during b)`, and a written V must be exactly the stored Type, 13.5.6; pc1r, whose V names only the ref
+    // `ref` v stores `ref/ref{b}/i32`, and a written V must be exactly the stored Type, 13.5.6; pc1r, whose V names only the ref
     // case; pc1tl: `Option<ref/i32>` is no read Type, 3.5.3, so the ref case has no Identity, 13.5.3; mcti; c3, whose owner case borrows
     // with the omission open before its ref case fails). A case target's own outer Origin is the operation's (13.5.1, 8.14: d3o4 is
     // accepted); rc3-tbg, pr2p's borrow of the parameter itself, whose V's omission NamesOperand takes, is accepted; a decided difference

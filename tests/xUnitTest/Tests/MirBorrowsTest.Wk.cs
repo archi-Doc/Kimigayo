@@ -51,7 +51,7 @@ public sealed partial class MirBorrowsTest
 
         """;
 
-    // Template C's heads (problem r2 §2): value and other `uniq/X during o`, X = `ref/i32 during a` or `Leaf during o`; other one layer
+    // Template C's heads (problem r2 §2): value and other `uniq{o}/X`, X = `ref{a}/i32` or `Leaf{o}`; other one layer
     // deeper (D3, D6).
     private const string ConcreteHead = "(value: uniq{origin o}/ref{origin a}/i32, other: uniq{o}/ref{a}/i32, x: ref{a}/i32)\n";
     private const string ConcreteTwoHead = "(value: uniq{origin o}/ref{origin a}/i32, other: uniq{origin p}/uniq{o}/ref{a}/i32, x: ref{a}/i32)\n";
@@ -445,12 +445,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("C5", "arrElemPutBad: v@follow = x 2")] // Fails on dev by design: arrElemPutOk `v@follow = x` 2.
     [InlineData("C6", "arrAppendBad: v@follow = x 2")]
     [InlineData("byValuePart", "byValuePartBad: n = 5 1")] // R4's review B3: a by-value argument's part (SPEC 15.6.4 as revised).
-    // Fails on fd4f56ae3: dictIndexBad and dictGetBad valid (a Dictionary's values were no part held by value, so `ref/V during self`
+    // Fails on fd4f56ae3: dictIndexBad and dictGetBad valid (a Dictionary's values were no part held by value, so `ref{self}/V`
     // kept only Content).
     [InlineData("C7", "dictGetBad: d.clear() CallActivationConflict_Kd 1|dictIndexBad: d.clear() CallActivationConflict_Kd 1")]
     // r2.2 (design-r2 §9b): a raw layer stating the argument's Origin, as a position, reads as the argument's borrow (DictionaryRefRemainder's
-    // `raw/u8 during source`: `ref/Dictionary<K, V>`, which holds the argument's own value), and a string holds its `u8` bytes, so
-    // Utf8Slice's `Slice<u8> during source` is a borrow of a part reached through `text`. Fails on 295224f0e (since 0fd5e2f37): every Bad
+    // `raw/u8` stated `source`: `ref/Dictionary<K, V>`, which holds the argument's own value), and a string holds its `u8` bytes, so
+    // Utf8Slice's `Slice<u8>{source}` is a borrow of a part reached through `text`. Fails on 295224f0e (since 0fd5e2f37): every Bad
     // form valid (the results kept only Content).
     [InlineData("viewHolds", "iterClearBad: d.clear() CallActivationConflict_Kd 1|iterUniqLengthBad: d.length 1|utf8MoveBad: text 1")]
     [InlineData("D4", "optEBad: v@follow = x 1")]
@@ -495,14 +495,14 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(expected, string.Join(" | ", Caused(form + tail)));
 
     // (iii), R5: a borrow formed through the argument (of its referent or of a part reached through its exclusive layers, before a shared
-    // dereference) counts as its own value where it fits, Origins fitted: `Leaf during o`'s peer (E2) and `R during o`'s (putR) hold one,
-    // `Leaf during a`'s cannot (E2a: nothing proves `o` outlives `a`). `.Some(x@uniq)` puts the Loan on x into x's own Origin (use1 to
+    // dereference) counts as its own value where it fits, Origins fitted: `Leaf{o}`'s peer (E2) and `R{o}`'s (putR) hold one,
+    // `Leaf{a}`'s cannot (E2a: nothing proves `o` outlives `a`). `.Some(x@uniq)` puts the Loan on x into x's own Origin (use1 to
     // use3Bad); reading x is its last use, and nothing that it makes is used after, so nothing conflicts (15.6, rule R).
     [Theory]
     [InlineData("E2", "recurLeafBad: v.value = 5 1")] // recurLeafOk: slot is not used after `_ = slot.value` (E3).
     [InlineData("E2a", "recurLeafDistinctBad: v.value = 5 1")] // Fails on dev by design: recurLeafDistinctOk `v.value = 5` 1.
     [InlineData("putR", "")] // V as E3.
-    // Fails on fd4f56ae3: opBad valid (the second exclusive layer over `Box2 during a` formed no source; poBad, the Tuple swapped, erred).
+    // Fails on fd4f56ae3: opBad valid (the second exclusive layer over `Box2{a}` formed no source; poBad, the Tuple swapped, erred).
     [InlineData("twoLayers", "opBad: a2@follow.inner@follow = 5 1|poBad: a2@follow.inner@follow = 5 1")]
     [InlineData("use", "")]
     public void TheBorrowsFormedThroughTheArgumentCountAsItsOwnValue(string row, string expected)
@@ -542,7 +542,7 @@ public sealed partial class MirBorrowsTest
     // where SPEC 15.6.4 applied to the callable's own signature retains it there, by its result or by its writes: Contract requirements
     // building Self from a Contract Type argument (reqArg, resultG, reqStatic), a Type containing Self (reqContains), another Type
     // parameter's requirement returning T (reqOther), an associated Type (reqAssoc), Function values as inputs and in a Tuple, an Option and
-    // a nominal Field (fnValue, resultF, fnInTuple, fnInOption, fnInStruct), a Callable bound over an aggregate fixed by `origin w.a == o`
+    // a nominal Field (fnValue, resultF, fnInTuple, fnInOption, fnInStruct), a Callable bound over an aggregate fixed by `Wrap{o}`
     // (callableBound), and writers through a requirement or a Function value (writerReq, writerFn, each with the body's own call beside
     // it). A requirement whose borrow input's Origin is universal can hold nothing of it (reqBounded, SPEC 15.3.7). Each Ok twin ends the
     // abstract local's life before the write (WkEnded).
@@ -643,7 +643,7 @@ public sealed partial class MirBorrowsTest
     private static string WkTwins(string ok, string bad, string head, string body, string use, string write)
         => WkForm(ok, head, $"{body}\n{use}\n{write}") + WkForm(bad, head, $"{body}\n{write}\n{use}");
 
-    // A builder row's twins: `v` and `slot` moved from the parameters and `child`, an exclusive reborrow of `*v` during o, passed to the call.
+    // A builder row's twins: `v` and `slot` moved from the parameters and `child`, an exclusive reborrow of `*v` as `{o}`, passed to the call.
     private static string WkBuilders(string name, string head, string call) => WkEnded($"{name}Ok", $"{name}Bad", head, WkMoved + call, "slot");
 
     // The twins over a local of an abstract, non-Copy Type: the Ok form uses the local, ends its life (`consume`) and then writes, since

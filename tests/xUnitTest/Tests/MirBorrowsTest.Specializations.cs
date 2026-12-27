@@ -30,7 +30,7 @@ public sealed partial class MirBorrowsTest
     private const string CapturedOutput = "func put<T>(out: uniq/Array<ref{origin q}/T>, e: ref{q}/i32, o: ref{q}/T) => ()\n" +
         "specialize func put<i32>(out: uniq/Array<ref{q}/i32>, e: ref{q}/i32, o: ref{q}/i32)\n    var f = func [out, {0}] () => out@follow.append({0})\n    f()\n";
 
-    // A by-value part of an open Type: `V.(Lends).X(q)`, a `ref/i32` at Cu.
+    // A by-value part of an open Type: `V.(Lends).X{q}`, a `ref/i32` at Cu.
     private const string OpenPart = "contract Lends\n    associate X{origin a}\nstruct Cu\n    Self is Lends\n    associate Lends.X{origin a} is ref{a}/i32\n    public init() => ()\n";
 
     // What a specialization may give through a callable (SPEC 8.13.2): `first` gives y, `keep` only the open part w; an object's `pick` alike, first's

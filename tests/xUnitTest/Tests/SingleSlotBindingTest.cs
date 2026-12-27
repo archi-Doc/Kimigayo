@@ -8,8 +8,8 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>SPEC 3.3.2, 15.3.1: a trailing during after a named Type binds the only slot of a one-slot schema, like a binding
-/// set with an equality relation. It adds no borrow layer; several slots, no slots and unknown schemas are rejected.</summary>
+/// <summary>SPEC 3.3.2, 15.3.1: trailing braces after a named Type bind the only slot of a one-slot schema, as a name declared
+/// there with an equality relation does. They add no borrow layer; several slots, no slots and unknown schemas are rejected.</summary>
 public class SingleSlotBindingTest
 {
     private const string View = "struct V<T> {origin source}\n    public let value: ref{source}/T\n    public init(value: ref{source}/T) => self.value = value\n";
@@ -83,9 +83,9 @@ public class SingleSlotBindingTest
     }
 
     // SPEC 3.3.2, 8.5.1 (R7-E4 E4c, TypeOrigins' written Origin over a Type that carries its own): an associated-Type projection keeps
-    // its Origin and declares no slot, so a written `during` has no target: one InvalidOriginBinding_Kd at the use, a fact-less record.
+    // its Origin and declares no slot, so written Origin braces have no target: one InvalidOriginBinding_Kd at the use, a fact-less record.
     // An unbound `q` in the signature introduces a universally quantified Origin, also when it appears only in the result (15.3.4), so
-    // `during q` has the same one failure. The projection written alone is valid.
+    // `{q}` has the same one failure. The projection written alone is valid.
     [Theory]
     [InlineData("-> Pack.Item{x}", "Pack.Item{x}")]
     [InlineData("-> Pack.Item{origin q}", "Pack.Item{origin q}")]

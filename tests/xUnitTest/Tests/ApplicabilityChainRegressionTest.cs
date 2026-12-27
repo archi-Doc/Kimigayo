@@ -771,7 +771,7 @@ public partial class ApplicabilityChainRegressionTest
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
 
-    // PLAN G729: a joined position of two references at `ref/i32 during a` (two Origins, one region covering both) allocates nothing in a
+    // PLAN G729: a joined position of two references at `ref{a}/i32` (two Origins, one region covering both) allocates nothing in a
     // warm rebind (the adapted parts' scratch, SlotSolution.InferAdaptedParts).
     [Trait("Purpose", "Allocation")]
     [Fact]

@@ -13,7 +13,7 @@ namespace XunitTest;
 /// the first line of its subject and its views.</summary>
 public sealed partial class MirEffectsTest(ITestOutputHelper output)
 {
-    // An immutable static, the source's last Property, whose Type stores a layer `s/Box<t/Item during static>` of a Type whose own argument
+    // An immutable static, the source's last Property, whose Type stores a layer `s/Box<t{static}/Item>` of a Type whose own argument
     // `X.(K).B` leaves t to no one: its Transferable proof meets that located limit (DECISIONS R7-M642, BU-22), at a valid declaration.
     internal const string Undecided = "struct Item\n    public var value: i32 = 7\n    public init() => ()\nstruct Box<T>\n    let value: T\n" +
         "    public init(value: T) => self.value = value@move\ncontract K\n    associate B\nstruct Q\n    Self is K\n    associate K.B is i32\n" +

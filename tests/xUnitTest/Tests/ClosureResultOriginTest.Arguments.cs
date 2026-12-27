@@ -74,7 +74,7 @@ public partial class ClosureResultOriginTest
     // generic `pick` (v53), never called (y1, y4 with a local, y5 from a `let`, y7 with a temporary's borrow), and as two Array elements
     // (v6); each valid form gets no Language record on the MIR side (dev's F1 Unsupported_Kd included) and D2 on the default. The invalid twins
     // are the review's v50_nopremise_bad and the test author's one-change twins: the premise removed (x3, also y1 returning its value
-    // `during q`; v53), the result `during static` (v51), the value returned `during` a parameter its other image does not outlive (y4: a
+    // `{q}`; v53), the result `{static}` (v51), the value returned at a parameter's Origin its other image does not outlive (y4: a
     // local's borrow, Refuted; y5: Unproven; y7: a temporary's borrow, Refuted, whose storage ends while `c` lives), and v6's first
     // element's Place written while the Array lives (SPEC 15.6: the Array carries both captures' Loans). Each twin's records are its flat
     // twin's on dev, with plain references in place of the Closures.

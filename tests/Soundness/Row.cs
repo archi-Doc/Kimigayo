@@ -90,7 +90,7 @@ internal sealed record UseRow(string Name, string Tags = "", string Lender = "",
 /// <param name="Tags">The tags.</param>
 /// <param name="Declarations">The declarations that its Types need.</param>
 /// <param name="Target">The Type of the input p that fixes the long Origin.</param>
-/// <param name="TargetField">The same as a Field's of a struct {b, e, s}.</param>
+/// <param name="TargetField">The same as a Field's of a struct {origin b, origin e, origin s}.</param>
 /// <param name="Helper">The lender's input for a function value that passes the borrow on.</param>
 /// <param name="HelperUse">Its argument where the caller passes its own on.</param>
 /// <param name="Result">The lender's result.</param>
@@ -133,7 +133,7 @@ internal sealed record PartsRow(string Name, string Tags = "", string Declaratio
 /// <summary>A form of the short borrow's input.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Type">The Type.</param>
-/// <param name="FieldType">The Type as a Field's of a struct {b, e, s}, where it differs.</param>
+/// <param name="FieldType">The Type as a Field's of a struct {origin b, origin e, origin s}, where it differs.</param>
 /// <param name="Lending">How the input $(v) gives the borrow.</param>
 internal sealed record LentRow(string Name, string Type, string? FieldType = null, string Lending = "$(v)") : Row(Name);
 

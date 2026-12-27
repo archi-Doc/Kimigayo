@@ -27,7 +27,7 @@ public class ScalarResultUnificationTest
     // typed Option or Tuple variable (j1, j3) included, join to their common Type (dev: TypeMismatch_Kd); an escape keeps its relation
     // (j1e, j3e, k07 with its concrete twin). A join of an invariant position whose Origins alone differ relates them: one
     // UnprovenOriginRelation_Kd per unproven direction, j5's two (before: FailJoin's located Unsupported_Kd, DECISIONS BU-156 as amended
-    // by R7-P7b-2 commit 2). owj's sources are all `during static`, one Type, so it is accepted (before: its waiting inner join's
+    // by R7-P7b-2 commit 2). owj's sources are all `{static}`, one Type, so it is accepted (before: its waiting inner join's
     // Unsupported_Kd). A source whose structure differs is a Type mismatch in any source order (15.6.1,
     // JoinFailure's rank): o3a-o3c. A join a premise proves is one Type (b1-selfjoin, `origin a == source`). Each row's records by code.
     [Theory]
@@ -46,7 +46,7 @@ public class ScalarResultUnificationTest
     [InlineData(PickPh + "    let qx = Qh<ref/i32>.init(v: x)\n    let g = if c => ps@move else if d => px@move else => qx@move\n    return 4\n", "1*TypeMismatch_Kd")] // o3a
     [InlineData(PickPh + "    let qx = Qh<ref/i32>.init(v: x)\n    let g = if c => ps@move else if d => qx@move else => px@move\n    return 4\n", "1*TypeMismatch_Kd")] // o3b
     [InlineData(PickPh + "    let qs = Qh<ref{static}/i32>.init(v: s)\n    let g = if c => px@move else if d => ps@move else => qs@move\n    return 4\n", "1*TypeMismatch_Kd")] // o3c
-    [InlineData(PhType + "func pick(c: bool, d: bool, s: ref{static}/i32, t: ref{static}/i32) -> isize\n    let ps = Ph<ref{static}/i32>.init(v: s)\n    let pt = Ph<ref{static}/i32>.init(v: t)\n    let pu = Ph<ref{static}/i32>.init(v: s)\n    let g = if c => (if d => (ps@move, 1) else => (pt@move, 2)) else => (pu@move, 3)\n    return 4\n", "clean")] // owj; R7-I2 e1 (I2D2-51 item 2, class 3 fixed under F3): every source is (Ph<ref/i32 during static>, i32).
+    [InlineData(PhType + "func pick(c: bool, d: bool, s: ref{static}/i32, t: ref{static}/i32) -> isize\n    let ps = Ph<ref{static}/i32>.init(v: s)\n    let pt = Ph<ref{static}/i32>.init(v: t)\n    let pu = Ph<ref{static}/i32>.init(v: s)\n    let g = if c => (if d => (ps@move, 1) else => (pt@move, 2)) else => (pu@move, 3)\n    return 4\n", "clean")] // owj; R7-I2 e1 (I2D2-51 item 2, class 3 fixed under F3): every source is (Ph<ref{static}/i32>, i32).
     public void SourcesThatDifferInOriginsAloneJoin(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
 

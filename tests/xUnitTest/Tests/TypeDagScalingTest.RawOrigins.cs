@@ -119,7 +119,7 @@ public partial class TypeDagScalingTest
         Assert.Equal((BoundTypeKind.Constructed, BoundTypeKind.Tuple), (kept.Kind, kept.Components[0].Kind));
     }
 
-    // The same DAG as the argument of a formation row, `One<T> during s` over a held Function Type (SPEC 15.2.3, 15.6.1; DECISIONS
+    // The same DAG as the argument of a formation row, `One<T>{s}` over a held Function Type (SPEC 15.2.3, 15.6.1; DECISIONS
     // R7-M561): the owned image is a fold of the one stored walk, which meets each distinct part once, and per-call Origins form no row.
     // The row was formed and failed before, which did not end, so the check has a deadline.
     [Fact]
@@ -135,8 +135,8 @@ public partial class TypeDagScalingTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
-    // The same DAG over an annotated-only pair argument's leaf, `Holder<ref/i32 during s> during s` (SPEC 8.1.1, 8.1.2; G1466b): Holder
-    // stores its original only as `p/T during a`, so each edge into the leaf meets the argument's outer Origin at OuterPosition
+    // The same DAG over an annotated-only pair argument's leaf, `Holder<ref{s}/i32>{s}` (SPEC 8.1.1, 8.1.2; G1466b): Holder
+    // stores its original only as `p{a}/T`, so each edge into the leaf meets the argument's outer Origin at OuterPosition
     // (Unstored) and its target at Position (Stored), walking its own layer once (SlotLayer), so each distinct part once. No
     // written Origin layer stands over the DAG: there RetainInnerOutlives takes 2^n (PLAN G309-R). Holder is Copy by its own
     // `Self is Copy`, so rd's `let v = h.x` copies.
@@ -151,9 +151,9 @@ public partial class TypeDagScalingTest
         Assert.Equal((StoragePosition.Stored, StoragePosition.Unstored), (slot.Position, slot.OuterPosition));
     }
 
-    // ReplaceHolder (SPEC 5.7, Reading a Field): a read through a dereference rebuilds only the parts holding a `during self` layer; the
+    // ReplaceHolder (SPEC 5.7, Reading a Field): a read through a dereference rebuilds only the parts holding a `{own}` layer; the
     // shared raw part beside the layer holds none and is its own image (PLAN G309). The layer's Tuple sits beside a DAG 40 deep: an
-    // instance's Field `S<T>.h: (raw/i32 during self, T)` at the end of the chain D_i, or a projection chain beside the layer in H.
+    // instance's Field `S<T>.h: (raw{own}/i32, T)` at the end of the chain D_i, or a projection chain beside the layer in H.
     [Theory]
     [InlineData("instance", 40)]
     [InlineData("projection", 40)]
@@ -174,8 +174,8 @@ public partial class TypeDagScalingTest
         Assert.Null(part.RawOrigin);
     }
 
-    // BU's projection chain (G307's design): `H {s} { x: Dup<…Dup<L>.Item…>.Item }`, n projections deep, with `associate HasItem.Item is
-    // (T, T)`, read by `rd` and passed by value to `pv`; s is a `ref` slot.
+    // BU's projection chain (G307's design): `H {origin s} { x: Dup<…Dup<L>.Item…>.Item }`, n projections deep, with `associate
+    // HasItem.Item is (T, T)`, read by `rd` and passed by value to `pv`; s is a `ref` slot.
     internal static string ProjectionChain(string leaf, int n)
     {
         var type = leaf;

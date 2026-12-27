@@ -11,7 +11,7 @@ public partial class OriginRelationDiagnosticTest
 
     // A Borrow that `match` or `for` makes of a static, each `let` form with its `var` twin: the Field, its `storage` in its own accessor, a part (an
     // element, a payload, a handle's payload: own steps, 15.6.2), a generic container's Field, and in another static's initializer. `static` satisfies the
-    // `during static` that each form asks, and the Owned environment of a returned Closure (capture). A getter's result is no static storage (getter-i).
+    // `{static}` that each form asks, and the Owned environment of a returned Closure (capture). A getter's result is no static storage (getter-i).
     // slot: the Origin is the slot's, whatever the slot stores (13.5.6), so `storage@ref` of a `var` that stores a reference is finite too, and one of an
     // instance Property's lasts as long as its receiver, not as long as the stored reference.
     // temporary: so is the Temporary Place of a value (a copy, an `if`, a getter's result, a range, a length) read from what outlives it. A common Function
@@ -98,7 +98,7 @@ public partial class OriginRelationDiagnosticTest
     public void AStaticAnchorsTheBorrowsOfItsStorage(string form, string source, string records)
         => AssertPositions(form, source, records);
 
-    // SPEC 14.8.3: a guard candidate is `ref/T during g`, whatever Origin the Subject has: a static's, a parameter's or a local's `static` is the arm's
+    // SPEC 14.8.3: a guard candidate is `ref{g}/T`, whatever Origin the Subject has: a static's, a parameter's or a local's `static` is the arm's
     // body's binding alone (body-v), and what the guard takes from the candidate, its referent or its own slot (13.5.6), is for the guard. A common
     // Function that keeps the slot has no Origin that shows it (native). The reference stored behind a candidate keeps its own Origin (stored-v).
     [Theory]

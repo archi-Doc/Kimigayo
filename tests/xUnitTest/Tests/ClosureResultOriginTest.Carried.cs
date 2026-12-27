@@ -11,9 +11,9 @@ public partial class ClosureResultOriginTest
     private const string OpenEnds = "var hh: Option<C{origin h}> = .None|var cc: Option<C{origin c}> = .None|let e4: Option<ref{h}/ref{c}/i32> = .None|let e0: Option<ref{";
     private const string OpenCarried = "var rr: Option<D{origin r}> = .Some(D.init(q))|let e7: Option<ref{r}/ref{h}/i32> = .None|return func [e4, e7] (z: ref{c}/i32) -> ref{";
 
-    // c.s, contravariant, has the lower bound b, and leads through h.s to r.s, which a Closure that carries it reads as o. No premise orders b and o, so c.s has no candidate and is a fixed
-    // Origin of its own, which b does not outlive. Published as b, the result gave b's value out at o (99 for 7 at O0 and O2 on dev). With `b outlives o` c.s is b, and each is valid.
-    // r.s may get its value behind the Closure (late), be reached through one more region (in-turn), or be carried one body further in (two-deep); the result may be a value beside it. Labels: blind, sets 1225-m-uh and -ui.
+    // c, contravariant, has the lower bound b, and leads through h to r, which a Closure that carries it reads as o. No premise orders b and o, so c has no candidate and is a fixed
+    // Origin of its own, which b does not outlive. Published as b, the result gave b's value out at o (99 for 7 at O0 and O2 on dev). With `b outlives o` c is b, and each is valid.
+    // r may get its value behind the Closure (late), be reached through one more region (in-turn), or be carried one body further in (two-deep); the result may be a value beside it. Labels: blind, sets 1225-m-uh and -ui.
     [Theory]
     [InlineData("direct", "var rr: Option<D{origin r}> = .Some(D.init(o))|let e7: Option<ref{r}/ref{h}/i32> = .None|return func [e4, e7] (z: ref{c}/i32) -> ref{o}/i32 => z", "return m(b)", "return m(b)")]
     [InlineData("stored", "var rr: Option<D{origin r}> = .Some(D.init(o))|let e7: Option<ref{r}/ref{h}/i32> = .None|return func [e4, e7] (z: ref{c}/i32, t: uniq/ref{o}/i32) => t@follow = z", "var y: ref{o}/i32 = o|m(b, y@uniq)|return y", "m(b, y@uniq)")]
@@ -58,9 +58,9 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CarriedProgram("    origin b outlives o\n", lines, use), string.Empty);
     }
 
-    // q.s, a region of f's body, has no answer yet where the nested body's result is published: it is a fixed Origin equal to its candidate there (15.6.5), which each Origin that is
-    // recorded as outliving it outlives, whatever f's body adds later. So c.s, with the bounds X and q.s, is X where X outlives o (ordered, in-turn, one-end); where no bound says so, or q.s
-    // reads its lower bounds (lower) or is bounded behind the nested body alone (bound-afterwards; valid where ordered, 15.6.5, blind .88), it is the located limit, never an Origin of its own. A later line that shortens q.s is asked of what comes out (shortened-later, in-a-loop).
+    // q, a region of f's body, has no answer yet where the nested body's result is published: it is a fixed Origin equal to its candidate there (15.6.5), which each Origin that is
+    // recorded as outliving it outlives, whatever f's body adds later. So c, with the bounds X and q, is X where X outlives o (ordered, in-turn, one-end); where no bound says so, or it
+    // reads its lower bounds (lower, where it is h) or is bounded behind the nested body alone (bound-afterwards, where it is p; valid where ordered, 15.6.5, blind .88), it is the located limit, never an Origin of its own. A later line that shortens q is asked of what comes out (shortened-later, in-a-loop).
     // Labels: blind, set 1226-m-uz, for ordered, one-end, one-region and lower; the author's for the others.
     [Theory]
     [InlineData("ordered", "var q = o", OpenEnds + "b}/ref{c}/i32> = .None|" + OpenCarried + "o}/i32 => z", "", "return g(b)", "Unsupported_Kd: var cc: Option<C{origin c}> = .None", "")]
@@ -81,7 +81,7 @@ public partial class ClosureResultOriginTest
         }
     }
 
-    // q.s lies within p.s, a second region of f's body without an answer, so h.s, which leads to both, is p.s in the nested body, whatever a later line adds; that line is asked of what comes
+    // q lies within p, a second region of f's body without an answer, so h, which leads to both, is p in the nested body, whatever a later line adds; that line is asked of what comes
     // out. Labels: blind, set 1225-m-vi, for the first; the author's for the others.
     [Theory]
     [InlineData("", "o", "")]
@@ -100,7 +100,7 @@ public partial class ClosureResultOriginTest
     }
 
     // With a source, no candidate and an exclusive input alone, 15.8.2 publishes the source, which no rule here reads yet: the located limit, never an error of the language, in whatever case the source
-    // or the bounds stand; without a source c.s is a fixed Origin of its own. Valid: b outlives o, l and p. Labels: blind, set 1226-m-uz, for source-in-ref; the author's for the others.
+    // or the bounds stand; without a source c is a fixed Origin of its own. Valid: b outlives o, l and p. Labels: blind, set 1226-m-uz, for source-in-ref; the author's for the others.
     [Theory]
     [InlineData("every-case", "ref", "Option<ref{c}/i32> = .Some(b)", "Option<s{b}/i32> = x@move", "Unsupported_Kd: var cc: Option<C{origin c}> = .None")]
     [InlineData("source-in-ref", "ref", "Option<s{c}/i32> = x@move", "Option<ref{b}/i32> = .None", "Unsupported_Kd: var cc: Option<C{origin c}> = .None")]
@@ -116,7 +116,7 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
-    // c.s in the meet of each of two exclusive inputs: neither names it whole, so each is the located limit without the clause (99 for 7 on dev). Label: Q-1628's reader.
+    // c in the meet of each of two exclusive inputs: neither names it whole, so each is the located limit without the clause (99 for 7 on dev). Label: Q-1628's reader.
     [Theory]
     [InlineData("", "Unsupported_Kd: var cc: Option<C{origin c}> = .None | UnprovenOriginRelation_Kd: m(x@uniq, y@uniq, z@uniq)")]
     [InlineData("    origin b outlives o\n", "")]
@@ -142,7 +142,7 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines($"nr-slot {clause}", program, records);
     }
 
-    // k returns at o; f's body has the regions h.s and c.s of two `.None` locals, c.s above b and h.s, and `lines`; m is f's result.
+    // k returns at o; f's body has the regions h and c of two `.None` locals, c above b and h, and `lines`; m is f's result.
     private static string CarriedProgram(string premise, string lines, string use, string pair = "", string input = "")
         => $"{SupplyTypes}func k{pair}(b: ref/i32, o: ref/i32{input}) -> ref{{o}}/i32\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{origin h}}> = .None\n        var cc: Option<C{{origin c}}> = .None\n" +
             "        let e0: Option<ref{b}/ref{c}/i32> = .None\n        let e4: Option<ref{h}/ref{c}/i32> = .None\n" +

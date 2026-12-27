@@ -165,13 +165,13 @@ public sealed partial class MirBorrowsTest
     private const string Deep34 = "(i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, i32))))))))))))))))))))))))))))))))))";
 
     // SPEC 15.6.4, 8.2.3, 15.3.5 (PLAN G2278 (c), G2301): the callable a held callee's contract hands its body is read at the instance that
-    // holds it, in the calling definition's view (TyCtxt.InstanceScope): pick at V := U, whose U.(Acc).Arg g's premise makes uniq/i32
-    // during w, so the result may hold x's target, and r may hold y's. `y@follow = 5` while r is used after is invalid; after r's last use
+    // holds it, in the calling definition's view (TyCtxt.InstanceScope): pick at V := U, whose U.(Acc).Arg g's premise makes uniq{w}/i32,
+    // so the result may hold x's target, and r may hold y's. `y@follow = 5` while r is used after is invalid; after r's last use
     // it is valid. The held rows (h-fldgen-i, which is m-heldgen4-i; h-fldord-i, h-nest-i, h-tuph2-i and r5-g-i, a member function in the place of a Field's Closure, whose
     // result names no Origin of x) were accepted on T2a 2f6467057, their natives reading freed memory; the own-frame rows (c-held-i, a
     // nested Item; h-loc-i, a local Closure; h-k-i, a requirement with no associated Type; c-clo-i, a Closure under its enclosing premises)
     // were accepted on T1 3b97be6ce. A requirement at a known Self (design-t 13.3: SPEC 8.6.1, 8.2.3) reads the Contract's signature through
-    // the reference Self's conformance states, whose argument the premise's equals: con-req-i, get at Bag<ref/i32 during w> returning what
+    // the reference Self's conformance states, whose argument the premise's equals: con-req-i, get at Bag<ref{w}/i32> returning what
     // its Self holds, so j = w and r may hold y's. The handing contract also assumes the conformance's published conditions (design-t
     // 15.1: SPEC 8.6.1, 15.6.1): cnd2-i, put at S storing x in *o under the a outlives b that S's conformance publishes for its inferred W.
     [Theory]
@@ -306,7 +306,7 @@ public sealed partial class MirBorrowsTest
     public void AHandedCallablesReceiverWritesTheStorageItsCapturesReach(string source, string expected)
         => Assert.Equal(expected, Records(source + "public func main() => ()\n"));
 
-    // SPEC 15.6.4 "through its writes" (design-t 13.1; BU-66): a writer handed `uniq/Bx<uniq/T during a>` may write its E argument into
+    // SPEC 15.6.4 "through its writes" (design-t 13.1; BU-66): a writer handed `uniq/Bx<uniq{a}/T>` may write its E argument into
     // the T behind the borrow Bx holds, so f's x keeps child, and g's other with it; v@follow = 5 while its Loan is held (r6-bxa-i, a guard
     // of the written storages each Reached entry names; its V twin r6-bxa-v is refused alike, PLAN G2301's precision gap).
     [Fact]
@@ -319,7 +319,7 @@ public sealed partial class MirBorrowsTest
             "public func main() => ()\n"));
 
     // SPEC 15.6.4, 15.6.1, O-840 (A) (design-t 14.4): a requirement at a Self with no abstract part relates only what its conformance
-    // relates, never every fixed Origin of Self to every output (R4-M52's erased relations). give at `S<uniq/i32 during w> during u`
+    // relates, never every fixed Origin of Self to every output (R4-M52's erased relations). give at `S<uniq{w}/i32>{u}`
     // relates w to nothing of u, so r holds s's Loan and not y's (t2w2-d2-opn-v on the Item Value path, d2-opnd-v by a direct call, both
     // refused before); at S2, whose give returns e's target, r holds y's (their -i twins).
     [Theory]
@@ -377,7 +377,7 @@ public sealed partial class MirBorrowsTest
             "func go<X>(x: ref/X) -> i32\n    X is Lend\n    let m: i32 = 5\n    var n: i32 = 7\n    let q0: Option<ref{static}/i32> = .None\n    var q = q0\n    let k: Option<ref/i32> = .Some(n@ref)\n" +
             $"    var s = Near.init(x.item(q, k), m@ref)\n    run(s@{borrow})\n    let w = s.y\n    n = 8\n    return w@follow\npublic func main() => ()\n"));
 
-    // As above, without an exclusive borrow (`f-repairs/specbound/p4/{q-org,e-day}-*`): Rel's Z publishes `p outlives q`, so its Y, a Cu during q, may hold what t's p borrows. A specialization
+    // As above, without an exclusive borrow (`f-repairs/specbound/p4/{q-org,e-day}-*`): Rel's Z publishes `p outlives q`, so its Y, a Cu{q}, may hold what t's p borrows. A specialization
     // may use the relation in its body; the limit that it meets today leaves the caller's record.
     [Theory]
     [InlineData("func pick<T>(t: ref/T, n: T.Y) -> T.Y\n    T is Two\n    return n@move", "pick(t@ref, Cu.init(k@ref))", "")]
@@ -402,7 +402,7 @@ public sealed partial class MirBorrowsTest
             "func go(m: ref{origin v}/i32, n: uniq{v}/Array<i32>) -> i32\n    var x: ref{v}/i32 = m\n    offer<Same<ref{v}/i32>, ref{v}/i32, ref{v}/i32>(x@uniq, n@follow[0]@ref)\n" +
             "    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
 
-    // SPEC 15.6.4, "the subject and the arguments of a Contract reference" (PLAN G3471; `g3471/p/fa-{fn,cont,when,swap,tpar}-*`): S states P at a Type during b and at one that a
+    // SPEC 15.6.4, "the subject and the arguments of a Contract reference" (PLAN G3471; `g3471/p/fa-{fn,cont,when,swap,tpar}-*`): S states P at a Type of Origin b and at one that a
     // outlives, by W, so what the call gives at Y may stand in X, whichever Constraint asks for it; where W is i32 no condition relates the two.
     [Theory]
     [InlineData("S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>", "Option<ref{b}/ref{a}/i32>", "S{a: origin a, b: origin b}", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
@@ -856,7 +856,7 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 8.6.1, 15.6.4 (PLAN G2987; `g2677/c/review2/p/r2-conv-{own,one,two}-i`, 91 for 7 before): the record of a requirement at a known
-    // Self holds what every use of the evidence for it owes, as the contract that is handed it does. S{t} is Mx<.. p, .. r> owes `p outlives r`, and
+    // Self holds what every use of the evidence for it owes, as the contract that is handed it does. S{a: p, b: r} is Mx<.. p, .. r> owes `p outlives r`, and
     // k gives `r outlives c`, so conv, which returns its x, keeps c's Loan in what get returns and in what it writes to o. In the last row
     // (`conv/review/p/tn-i`, 91 for 7) two conformances give the atom, whose references differ by an Origin that get never names.
     [Theory]
@@ -883,10 +883,10 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 8.6.1, 8.6.3, 15.6.4 (PLAN G2676; `slotuse/f5/joint/{rv2/p/{rr-req,req-*},w4/p/b1-*}-i`, 91 for 7 before): the record holds what the evidence for
     // the requirement's own clause owes too, which each call of it proves and the comparison of its implementation assumes, by the clause or by
-    // the Types that rest on it. Pair{t} is Keeper owes `a outlives b`, by which Hx's member gives e at R, so what `use` writes keeps c's
+    // the Types that rest on it. Pair{..} is Keeper owes `a outlives b`, by which Hx's member gives e at R, so what `use` writes keeps c's
     // Loan. A clause about the requirement's own Type parameter beside it, alone or with B, takes nothing from it. So it does where a Type of the
     // signature rests on the clause: Shelf<B> needs `B is Keeper`. B is an argument of use's own `X is Ho<E, B, R>` too, so in each row what use is given at e also comes to p's
-    // Pair{m} (15.6.4; PLAN G3471), whose slots no Field shows, so they are invariant (15.3.5) and stand where the value stands; m.a and m.b are fixed Origins of k, live to its
+    // Pair{a: mA, b: mB} (15.6.4; PLAN G3471), whose slots no Field shows, so they are invariant (15.3.5) and stand where the value stands; mA and mB are fixed Origins of k, live to its
     // end, so r's last use before the write frees nothing (blind label; `g3471/p/ho-{param,built}-v`). Where k builds p, the value is k's own, and that use frees c.
     [Theory]
     [InlineData("func look(self: ref/Self, e: E) -> R\n        B is Keeper", "look(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look(e@move)")]
@@ -1077,7 +1077,7 @@ public sealed partial class MirBorrowsTest
         ScalarEmissionTest.EmitFixture("KnownSelfProjections", Program(-1), string.Concat(Enumerable.Repeat("41\n", rows.Length)));
     }
 
-    // The same (SPEC 8.6.1, 8.8.2, 8.8.3, 8.9.2) where S{t}, S{u} and S{e} are Mix<.., ..> at `ends`, X, Y and what D holds, and g states
+    // The same (SPEC 8.6.1, 8.8.2, 8.8.3, 8.9.2) where the S{a: .., b: ..} are Mix<.., ..> at `ends`, X, Y and what D holds, and g states
     // `stated`: give's r may hold c's Loan where each clause names A and B itself, whether give names Tg or its child C0. D is Ng<A> by the
     // clause of In8 or In9 whose reference it is, never by one at another Origin, which is another conformance; and a condition that only a
     // use proves (In7 is Np where T is Owned, w being static) adds nothing beside C1, which owes `p outlives r`. PLAN G2923: one put serves
@@ -1120,7 +1120,7 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 8.3.3, 8.9.2 (PLAN G2677): the supply of Bo's Dq grows at each level behind K1, `X is Sealed`, whose path ends by no reading; met
-    // again within itself at a larger Type it rests, as in a use. K2, which owes what S{t} does, `a outlives` C, is the evidence. It relates A with C; with B, which
+    // again within itself at a larger Type it rests, as in a use. K2, which owes what S{a: p, b: r} does, `a outlives` C, is the evidence. It relates A with C; with B, which
     // only the call makes C's Type, a clause that writes both does (SPEC 15.6.4; PLAN G3471).
     [Theory]
     [InlineData("r", "", "")] // the memory limit before
@@ -1156,7 +1156,7 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n"));
     }
 
-    // SPEC 8.4.3, 8.6.1, 15.6.4 (PLAN G2677): Kn<Z> entails Mark<ref/Self during static, Z>, whose reference needs `a outlives static`. Where via
+    // SPEC 8.4.3, 8.6.1, 15.6.4 (PLAN G2677): Kn<Z> entails Mark<ref{static}/Self, Z>, whose reference needs `a outlives static`. Where via
     // states that (N is Mark, N is Owned), what it gives may keep b's Loan, also where Kz entails Mark with a reference that is another Type, or
     // the same but for its Origins; where it states N is Kn alone, a read before the write is accepted.
     [Theory]
@@ -1270,7 +1270,7 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 8.8.3, 8.9.2, 15.6.4 (PLAN G2242 (7)): the handing contract's `V is Tg` proves Tg's ancestor PB by the path that Tg's own clause
-    // entails, so what another clause on PB needs (`W is K` at S{u}, whose conformance has u.a outlive u.b) is no premise of the record, and r
+    // entails, so what another clause on PB needs (`W is K` at S{a: v, b: w}, whose conformance has v outlive w) is no premise of the record, and r
     // keeps nothing of y; needed by the clause on Tg itself, the call owes it, unproven here. r may hold y's where that clause relates W with both (`W is KM<.., ..>`; PLAN G3471).
     [Theory]
     [InlineData("    E is K2\n    Self is Tg<E.(K2).A, E.(K2).B>\n    public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n    Self is PB when W is K\n", "")] // ret-uncond-v

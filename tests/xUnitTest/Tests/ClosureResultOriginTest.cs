@@ -42,7 +42,7 @@ public partial class ClosureResultOriginTest
 
     private const string Captured = "let n = 7\nlet values: [1 of ref/i32] = [n@ref]\nlet f = func [values] () => values[0]\n";
 
-    // A `D {a, b}` whose second stored view needs the first's Origin to outlive its own, its clause over the two.
+    // A `D {origin a, origin b}` whose second stored view needs the first's Origin to outlive its own, its clause over the two.
     private const string Related = "struct D {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n" +
         "    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\n";
 
@@ -140,7 +140,7 @@ public partial class ClosureResultOriginTest
     [InlineData("let n = 7\nlet outer = func [n] () => func [n@ref] () => n\nlet inner = outer()")]
     [InlineData("func apply(f: () -> i32) -> i32 => f()\nlet n: i32 = 4\nlet get = func [n] () => n@ref\nlet r = apply(func [get] () => get()@follow)")]
     [InlineData("var x: i32 = 1\nlet u = x@uniq\nvar outer = func [u] () -> i32\n    let i = func [u] () => u@move\n    let p = i@move()\n    p@follow = 2\n    return 0\n_ = outer()")]
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f(t: ref/i32, p: ref/i32) -> i32\n    let k = func [p] ()\n        var a: ref/i32 = p\n        var h: Option<C{origin x}> = .None\n        let z: ref{x}/i32 = p\n        a = z\n        return a\n    return 0\nlet n = 7\nlet r = f(n@ref, n@ref)\nlet c = C.init(func (v: ref/i32) -> i32 => 5)")] // l6-resolve: V (SPEC 15.3.6, 15.6.5, 15.8.2): a = (p and x.s), x.s an inferred region, and k's result is outlived by its sources
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f(t: ref/i32, p: ref/i32) -> i32\n    let k = func [p] ()\n        var a: ref/i32 = p\n        var h: Option<C{origin x}> = .None\n        let z: ref{x}/i32 = p\n        a = z\n        return a\n    return 0\nlet n = 7\nlet r = f(n@ref, n@ref)\nlet c = C.init(func (v: ref/i32) -> i32 => 5)")] // l6-resolve: V (SPEC 15.3.6, 15.6.5, 15.8.2): a = (p and x), x an inferred region, and k's result is outlived by its sources
     public void AResultOverTheEnvironmentIsAccepted(string source)
     {
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);

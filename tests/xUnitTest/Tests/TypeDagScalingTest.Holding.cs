@@ -19,7 +19,7 @@ public partial class TypeDagScalingTest
 {
     // The forms: a generic holder of a Type argument, a holder of a raw-free written Tuple, one writing a raw layer beside a Type argument,
     // BU's written twin with Loan-holding pointees, R4's reviewer's twins (Q3: two written Tuples kept as one; SP: one written part kept
-    // alike by two instances, its `during self` layer reading each instance's Type argument) and enum E3 (one interned payload for Cases
+    // alike by two instances, its `{own}` layer reading each instance's Type argument) and enum E3 (one interned payload for Cases
     // written differently), and holders of many parts that store one Type argument.
     private const string HoldingForms = """
         struct D<T>
@@ -112,7 +112,7 @@ public partial class TypeDagScalingTest
     }
 
     // The holder decides inside the written region (implementation review 1's N1): SP<i32> and SP<B> keep one interned part with one
-    // written Type, whose `during self` layer steps Own and admits the holding instance's Type argument, B an exclusive reference to a
+    // written Type, whose `{own}` layer steps Own and admits the holding instance's Type argument, B an exclusive reference to a
     // borrow, so the pair's guard is the write fact in either order of its parts.
     [Fact]
     public void AnInlinePartInsideTheWrittenRegionIsKeyedByItsHolder()
@@ -124,7 +124,7 @@ public partial class TypeDagScalingTest
         Assert.Equal("Decided Through", Holding(c, Tuple(c, lent, plain), out _));
     }
 
-    // R3b: E3's Cases A and B keep one interned payload at `E3 during static`, written differently (raw layers over a borrow of the slot
+    // R3b: E3's Cases A and B keep one interned payload at `E3{static}`, written differently (raw layers over a borrow of the slot
     // and of `static`): the payload components are the Case's first positions, keyed by their own written Types. From raw C A3b B's raw
     // layer gives no write fact (SPEC 15.6, S2-h13): a named move of the answer from "Decided Through".
     [Fact]
