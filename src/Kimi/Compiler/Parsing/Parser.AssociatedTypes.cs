@@ -6,8 +6,7 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
-// The associated Types' syntax (Appendix F.6.2, F.8; SPEC 8.5): a Container body's associate item, its Origin parameters and the
-// Origin application of an associated Type name.
+// The associated Types' syntax (Appendix F.6.2, F.8; SPEC 8.5): a Container body's associate item and its Origin parameters.
 public static partial class Parser
 {
     /// <summary>Parses an <c>associate</c> item of a Container body (Appendix F.6.2): an associated Type requirement
@@ -28,7 +27,6 @@ public static partial class Parser
             if (associated is not null)
             {
                 associated.IsAssociatedConstraint = true;
-                ValidateAssociatedParameters(ref reader, associated.Left);
                 if (reader.TryConsume(TokenKind.For))
                 {
                     associated.FormationType = ParseType(ref reader, TypeContext.Type);
@@ -73,13 +71,7 @@ public static partial class Parser
             }
             else
             {
-                Koto head = reader.CurrentTokenKind switch
-                {
-                    TokenKind.OpenBrace => ParseAssociatedParameters(ref reader, identifier, InDeclaration),
-                    TokenKind.OpenParenthesis => ParseOriginApplication(ref reader, identifier),
-                    _ => identifier,
-                };
-                ValidateAssociatedParameters(ref reader, head);
+                Koto head = reader.CurrentTokenKind == TokenKind.OpenBrace ? ParseAssociatedParameters(ref reader, identifier, InDeclaration) : identifier;
                 var formation = reader.TryConsume(TokenKind.For) ? ParseType(ref reader, TypeContext.Type) : null;
                 var associated = new SyntaxFormKoto(
                     ref reader,
@@ -93,39 +85,6 @@ public static partial class Parser
                 container.AddLast(associated);
             }
         }
-    }
-
-    internal static OriginApplicationKoto ParseOriginApplication(ref TokenReader reader, Koto type)
-    {
-        // Each argument is a delimiter region of its own (SPEC F.4.4).
-        var region = reader.EnterRegion();
-        var open = reader.Read().Span.Start;
-        var arguments = default(TemporaryKotoList);
-        var end = reader.CurrentTokenRange.End;
-        if (reader.CurrentTokenKind == TokenKind.CloseParenthesis)
-        {
-            reader.Expect(SyntaxForm.Name);
-        }
-
-        while (reader.CanRead && reader.CurrentTokenKind is not (TokenKind.CloseParenthesis or TokenKind.Separator or TokenKind.EndBlock))
-        {
-            arguments.Add(ParseOriginAtom(ref reader));
-            if (!reader.TryConsume(TokenKind.Comma))
-            {
-                break;
-            }
-
-            if (reader.CurrentTokenKind == TokenKind.CloseParenthesis)
-            {
-                reader.Expect(SyntaxForm.Name);
-            }
-        }
-
-        reader.ExpectCloser(TokenKind.CloseParenthesis, out var close);
-        reader.RestoreRegion(region);
-        end = Math.Max(end, close.End);
-
-        return new(ref reader, SourceSpan.FromBounds(type.Span.Start, end), type, OriginEntries.Names(SourceSpan.FromBounds(open, end), arguments.ToArray()));
     }
 
     // SPEC 8.5.1: in a Contract a Name with `is` declares its associated Type with that requirement, a Constraint of the Contract; every other
@@ -156,28 +115,5 @@ public static partial class Parser
         }
 
         return new(ref reader, SourceSpan.FromBounds(name.Span.Start, entries.Span.End), name, entries);
-    }
-
-    // The parameters in parentheses (temporary: OB-N16), one record an entry, once their item is read.
-    private static void ValidateAssociatedParameters(ref TokenReader reader, Koto head)
-    {
-        while (head is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner })
-        {
-            head = inner;
-        }
-
-        if (head is OriginApplicationKoto { OriginEntries.InParentheses: true } application)
-        {
-            foreach (ref var entry in application.OriginEntries.Items.AsSpan())
-            {
-                var parameter = entry.Value;
-                if (!WritesName(entry) && parameter.Expected(SyntaxForm.Name) is { } cause)
-                {
-                    // The application keeps a recovery parameter, so Binding's own check of its Origins rests on the Error.
-                    parameter.Parent = null;
-                    entry.Value = new ErrorKoto(ref reader, parameter.Span) { Cause = cause, Parent = application };
-                }
-            }
-        }
     }
 }

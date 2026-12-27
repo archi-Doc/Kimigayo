@@ -40,8 +40,8 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("arc§{a}§/T", "BorrowOriginSemantics_Kd", null)]
     [InlineData("ref{a}§{b}§/T", "DuplicateBorrowOrigin_Kd", null)]
     [InlineData("Slice<T>{a}§{b}§", "DuplicateBorrowOrigin_Kd", null)]
-    [InlineData("ref{a}/T §during§ b", "DuplicateBorrowOrigin_Kd", null)]
-    [InlineData("Slice<T>{a} §during§ b", "DuplicateBorrowOrigin_Kd", null)]
+    [InlineData("ref{a}/T §during§ b", "ExpectedSyntax_Kd", null)]
+    [InlineData("Slice<T>{a} §during§ b", "ExpectedSyntax_Kd", null)]
     [InlineData("(T)§{a}§", "OriginBracesTarget_Kd", null)]
     [InlineData("(T, U)§{a}§", "OriginBracesTarget_Kd", null)]
     [InlineData("[2 of T]§{a}§", "OriginBracesTarget_Kd", null)]
@@ -59,26 +59,31 @@ public sealed partial class OriginSyntaxDiagnosticTest
     public void MalformedBracesAreOneRecord(string type, string code, string? message)
         => OneRecord("func f(x: " + type + ") => ()", code, message);
 
-    // SPEC 15.3.2, F.8 OriginHeader: a struct's or enum's header holds `origin` declarations, or bare names until the old notation goes, all or
-    // none; any other entry is one record, whatever stands beside it. A callable takes no header, a Contract and a group read none.
+    // SPEC 15.3.2, F.8 OriginHeader: a struct's or enum's header holds `origin` declarations alone; any other entry is one record, whatever stands
+    // beside it. A callable takes no header, a Contract and a group read none.
     [Theory]
     [InlineData("struct S {§}§", "Expected Name")]
     [InlineData("struct S {origin§}§", "Expected Name")]
     [InlineData("struct S {origin §_§}", "Expected Name")]
     [InlineData("struct S {origin §static§}", "Expected Name")]
     [InlineData("struct S {origin §own§}", "Expected Name")]
-    [InlineData("struct S {origin a, §b§}", "Expected Origin slot Name")]
-    [InlineData("struct S {a, §origin b§}", "Expected Origin slot Name")]
-    [InlineData("struct S {§own§}", "Expected Origin slot Name")]
-    [InlineData("struct S {§own§, origin a}", "Expected Origin slot Name")]
-    [InlineData("struct S {§static§, origin a}", "Expected Origin slot Name")]
-    [InlineData("struct S {§_§}", "Expected Origin slot Name")]
-    [InlineData("struct S {§_§, _, origin a}", "Expected Origin slot Name")]
-    [InlineData("struct S {§a.b§}", "Expected Origin slot Name")]
-    [InlineData("struct S {§a and b§}", "Expected Origin slot Name")]
-    [InlineData("struct S {§x: origin a§}", "Expected Origin slot Name")]
-    [InlineData("struct S {§a: b§}", "Expected Origin slot Name")]
-    [InlineData("enum E {origin a, §b§}\n    None", "Expected Origin slot Name")]
+    [InlineData("struct S {origin a, §b§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§a§, origin b}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§a§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§a§, b}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§owns§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§origins§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("enum E {§a§}\n    None", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§own§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§own§, origin a}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§static§, origin a}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§_§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§_§, _, origin a}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§a.b§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§a and b§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§x: origin a§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S {§a: b§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("enum E {origin a, §b§}\n    None", "Expected Origin declaration 'origin Name'")]
     [InlineData("struct S {origin a §b§}", "Expected '}'")]
     [InlineData("struct S {origin a§:§ b}", "Expected '}'")]
     [InlineData("contract K §{§origin a}", null)]
@@ -90,24 +95,82 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("struct S\n    public init §{§origin a}(x: i32) => ()")]
     public void ACallableTakesNoHeader(string marked) => OneRecord(marked, "CallableOriginList_Kd", null);
 
-    // SPEC 8.5.4, F.6.2: an associated Type's declaration holds `origin` declarations, its specification also `_`.
+    // SPEC F.5, F.6, F.8, F.9: no word and no parentheses after a Type give an Origin, and no group with an Origin heads a path: what stands there is
+    // any other text, whose record is the place's own. `during` and `from` are Names (2.5).
     [Theory]
-    [InlineData("contract C\n    associate X{§}§")]
-    [InlineData("contract C\n    associate X{§step§}")]
-    [InlineData("contract C\n    associate X{§step§, b}")]
-    [InlineData("contract C\n    associate X{§step§} is Copy")]
-    [InlineData("contract C\n    associate X{§_§}")]
-    [InlineData("contract C\n    associate X{§_§} is Copy")]
-    [InlineData("contract C\n    associate X{origin a, §own§}")]
-    [InlineData("contract C\n    associate X{§s: origin a§}")]
-    [InlineData("contract C\n    associate X{origin§}§")]
-    [InlineData("contract C\n    associate X{origin a, §a.b§}")]
-    [InlineData("struct S\n    associate C.X{§}§ is i32")]
-    [InlineData("struct S\n    associate C.X{§step§} is i32")]
-    [InlineData("struct S\n    associate X{_, §own§} is i32")]
-    [InlineData("struct S\n    associate (C).X{§s: _§} is i32")]
-    [InlineData("contract D: C\n    associate C.X{§step§} is i32")]
-    public void FamilyBracesAreOneRecord(string marked) => OneRecord(marked, "ExpectedSyntax_Kd", "Expected Name");
+    [InlineData("func f(x: ref/i32 §during§ a) => ()")]
+    [InlineData("func f(x: ref/i32 §from§ a) => ()")]
+    [InlineData("func f(x: ref/i32 §zuring§ a) => ()")]
+    [InlineData("func f(x: ref/i32? §during§ a) => ()")]
+    [InlineData("func f(x: raw/i32 §during§ self) => ()")]
+    [InlineData("func f(x: Slice<T> §during§ s) => ()")]
+    [InlineData("func f(x: (ref/i32 §during§ a, i32)) => ()")]
+    [InlineData("func f(x: [2 of ref/i32 §during§ a]) => ()")]
+    [InlineData("func f(x: Option<ref/i32 §during§ a>) => ()")]
+    [InlineData("func f(x: (ref/i32 §during§ a) -> i32) => ()")]
+    [InlineData("func f(x: ref/i32) -> ref/i32 §during§ x\n    return x")]
+    [InlineData("struct S\n    let r: ref/i32 §during§ a")]
+    [InlineData("struct S: B §during§ a")]
+    [InlineData("contract D: C §during§ a")]
+    [InlineData("alias Outer §during§ static")]
+    [InlineData("func f(x: ref/i32)\n    let y = x@ref/i32 §during§ x")]
+    [InlineData("func f(x: ref/i32) -> i32 => (Outer §during§ x).helper()")]
+    [InlineData("func f(x: ref/i32)\n    let y: ref/i32 = x\n    during §x§\n    return")]
+    [InlineData("func f(x: C.X§(§a)) => ()")]
+    [InlineData("func f(x: T.(C).X§(§a)) => ()")]
+    [InlineData("contract C\n    associate X§(§a)")]
+    [InlineData("func f<T>(x: T)\n    T is C§(§a)\n    return")]
+    [InlineData("func f(x: (Outer{a})§.§In) => ()")]
+    [InlineData("func f(x: i32)\n    let y = x@((Outer{a})§.§In)")]
+    public void TheOldNotationIsAnyOtherText(string marked) => OneRecord(marked, "ExpectedSyntax_Kd", null);
+
+    // The parentheses stand where the item's `is` is expected; its requirement is read from them, as from any other text there.
+    [Theory]
+    [InlineData("contract C\n    associate X§(§a) is Copy")]
+    [InlineData("struct S\n    associate C.X§(§a) is i32")]
+    [InlineData("struct S<T>\n    T.(C).X§(§a) is Copy")]
+    public void ParenthesesBeforeIsAreAnyOtherText(string marked)
+    {
+        var errors = Parse(marked.Replace("§", string.Empty, StringComparison.Ordinal)).Diagnostics.Finalize(rejected: true).Diagnostics;
+        Assert.All(errors, static x => Assert.Equal("ExpectedSyntax_Kd", x.Code));
+        Assert.Contains(errors, x => x.Span!.Value == new SourceSpan(marked.IndexOf('§', StringComparison.Ordinal), 1));
+    }
+
+    // SPEC F.6.1: an alias takes no body, whatever its lines are: one record for the block.
+    [Theory]
+    [InlineData("alias Outer§\n    origin a outlives b\n    origin b outlives a§\nfunc f() => ()", "MisplacedSyntax_Kd")]
+    public void AnAliasTakesNoBody(string marked, string code)
+        => Assert.Equal(code, Assert.Single(Parse(marked.Replace("§", string.Empty, StringComparison.Ordinal)).Diagnostics.Finalize(rejected: true).Diagnostics).Code);
+
+    // SPEC 15.3.4, F.8: `own` and `origin` name no Origin in a relation either, also in parentheses.
+    [Theory]
+    [InlineData("origin a outlives §own§")]
+    [InlineData("origin §own§ outlives a")]
+    [InlineData("origin (§own§) outlives a")]
+    [InlineData("origin a outlives (§own§ and a)")]
+    [InlineData("origin a == a.§own§")]
+    [InlineData("origin §origin§ outlives a")]
+    public void ARelationNamesNoOriginOwn(string clause) => OneRecord("func f(x: ref{origin a}/i32)\n    " + clause + "\n    return", "ExpectedSyntax_Kd", "Expected Name");
+
+    // SPEC 8.5.4, F.6.2: an associated Type's declaration is a header too; its specification also holds `_`.
+    [Theory]
+    [InlineData("contract C\n    associate X{§}§", "Expected Name")]
+    [InlineData("contract C\n    associate X{§step§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("contract C\n    associate X{§step§, b}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("contract C\n    associate X{§step§} is Copy", "Expected Origin declaration 'origin Name'")]
+    [InlineData("contract C\n    associate X{§_§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("contract C\n    associate X{§_§} is Copy", "Expected Origin declaration 'origin Name'")]
+    [InlineData("contract C\n    associate X{origin a, §own§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("contract C\n    associate X{§s: origin a§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("contract C\n    associate X{origin§}§", "Expected Name")]
+    [InlineData("contract C\n    associate X{origin a, §a.b§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S\n    associate C.X{§}§ is i32", "Expected Name")]
+    [InlineData("struct S\n    associate C.X{§step§} is i32", "Expected Name")]
+    [InlineData("struct S\n    associate C.X{§s: step§} is i32", "Expected Name")]
+    [InlineData("struct S\n    associate X{_, §own§} is i32", "Expected Name")]
+    [InlineData("struct S\n    associate (C).X{§s: _§} is i32", "Expected Name")]
+    [InlineData("contract D: C\n    associate C.X{§step§} is i32", "Expected Name")]
+    public void FamilyBracesAreOneRecord(string marked, string message) => OneRecord(marked, "ExpectedSyntax_Kd", message);
 
     // SPEC F.6.1, F.8: a header, a family's parameters and what a callable refuses are one list each, so a "{" after it is any other text there,
     // such as a body in braces.
@@ -196,6 +259,7 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [Theory]
     [InlineData("owner{}/T", "BorrowOriginSemantics_Kd ExpectedSyntax_Kd")] // The Semantics and the list fail independently.
     [InlineData("(T){a b}", "OriginBracesTarget_Kd ExpectedSyntax_Kd")]
+    [InlineData("(Outer during a).In", "ExpectedSyntax_Kd ExpectedSyntax_Kd")] // The word, and the path of a group.
     [InlineData("(ref{a, b}/T, Slice<T>{}, ref{a}{b}/T)", "DuplicateBorrowOrigin_Kd ExpectedSyntax_Kd DuplicateBorrowOrigin_Kd")]
     public void IndependentFailuresOfBracesEachReport(string type, string codes)
         => Assert.Equal(codes, string.Join(' ', Parse("func f(x: " + type + ") => ()").Diagnostics.Finalize(rejected: true).Diagnostics.Select(static x => x.Code)));

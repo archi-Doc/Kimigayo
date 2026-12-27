@@ -241,13 +241,6 @@ public static partial class Parser
             open = typeKoto is not ErrorKoto && reader.PeekKind(-1) is not (TokenKind.CloseParenthesis or TokenKind.CloseBracket);
         }
 
-        if (reader.IsCurrentIdentifier("during"))
-        {
-            reader.Unexpected(SyntaxForm.AdaptationDuring);
-            reader.Advance();
-            _ = ParseOriginAtom(ref reader);
-        }
-
         Koto conversion = new ConversionKoto(
             ref reader,
             SourceSpan.FromBounds(left.Span.Start, Math.Max(atToken.Span.End, typeKoto.Span.End)),
@@ -528,7 +521,7 @@ Nest:
                     var operatorRange = reader.CurrentTokenRange;
                     reader.Advance();
 
-                    // SPEC F.9.1: PostfixSuffix "." "(" ContractReference ")" "." Name (also a BoundContainerExpression's), the grouped
+                    // SPEC F.9.1: PostfixSuffix "." "(" ContractReference ")" "." Name, the grouped
                     // Contract's one reader and F.5's one ".(C).Name" rule: a grouped Contract carries its ". Name".
                     var accessor = reader.CurrentTokenKind == TokenKind.OpenParenthesis
                         ? ParseContractGroup(ref reader)
