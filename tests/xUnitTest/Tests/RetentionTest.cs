@@ -3738,6 +3738,7 @@ public sealed partial class RetentionTest
     // inline, through a handle, in an instance or a Type argument, or an Origin that did not bind) is Rejected storage, no limit: the part
     // holds nothing, and the call keeps the rows that hold whatever it is, its repaired program's (fail-before: CallRetention.Limit). An
     // enum's other Cases are such rows' storage, also inside a struct (G242, DECISIONS BU-37; fail-before: no row).
+    // Selection: a row that rests on the failed part is none: its repair by `source` alone gives `result {0 Content}`, by `static` nothing.
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
     [InlineData(Handle, "Missing", "i32", "f", "")]
@@ -3750,7 +3751,7 @@ public sealed partial class RetentionTest
     [InlineData("struct Sx\n    public var m: MISSING\n    public var p: raw/i32\nfunc f(s: uniq/Sx, q: raw/i32) => ()\nfunc g(s: uniq/Sx) => f(s, null)\n", "Missing", "i32", "f", "store 0: own {1 Value}, reached {}")]
     [InlineData(Keep2, "Missing", "i32", "keep2", "result {0 Value}")]
     [InlineData(Stash, "Missing", "i32", "stash", "store 0: own {0 Content, 1 Value}, reached {}")]
-    [InlineData(Selection, "missing", "source", "choose", "result {0 Content}")]
+    [InlineData(Selection, "missing", "static", "choose", "")]
     [InlineData(Pick, "missing", "s", "choose", "")]
     [InlineData(Fielded, "C{x}\n        origin x.s == zz", "C{x}\n        origin x.s == s", "init", "result {0 Value} | result {0 Value}")]
     [InlineData(Fielded, "Missing", "C{x}\n        origin x.s == s", "init", "result {0 Value} | result {0 Value}")]
