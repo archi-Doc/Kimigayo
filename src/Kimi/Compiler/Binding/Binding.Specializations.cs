@@ -238,6 +238,7 @@ public sealed partial class Binding
             Koto? failed = null;
             Koto? failedLength = null;
             var scope = this.scopes[function];
+            var uses = this.projectionUses.Count;
             for (var i = 0; i < arguments.Length; i++)
             {
                 // SPEC 8.13: a length slot takes an evaluated constant (LengthKey(N)); a Type slot takes one closed Type.
@@ -258,6 +259,13 @@ public sealed partial class Binding
             if (RestsOn(function, failed))
             {
                 continue; // SPEC 23.1.2: the closedness verdict over an argument that failed to bind.
+            }
+
+            // SPEC 8.13.2: a projection whose receiver has a relation that the header alone does not give closes no argument. Its selection left the relation
+            // open (HeadConditions), and an argument is no part of the signature, whose projections are judged later (ProjectionDeclarationOwner).
+            for (var pending = false; closed && uses < this.projectionUses.Count; uses++)
+            {
+                closed = this.RelationConditions(this.projectionUses[uses].Type, function, HeadMatchKind.Selected, ref pending) == HeadMatchKind.Selected;
             }
 
             // SPEC 23.1.2: a length argument that failed to bind is the verdict's input where every other argument is closed. Numbered: the

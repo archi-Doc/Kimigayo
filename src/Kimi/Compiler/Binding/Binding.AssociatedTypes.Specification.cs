@@ -712,8 +712,15 @@ public sealed partial class Binding
             }
         }
 
-        var declaration = member.Symbol!.Declaration;
-        if (!this.originDeclarations.TryGetValue(declaration, out var origins))
+        // SPEC 8.13.2: while a header that restates its original's contract forms, what it omits is not the original's yet: the relations of a receiver
+        // in it are judged once it is (CheckProjectionInputs, in a specialization's Type argument PrepareSpecializations).
+        return view.Owner is FunctionKoto { InheritsContract: true } && !this.formingBody.IsBody ? kind : this.RelationConditions(member, view.Owner, kind, ref pending);
+    }
+
+    // The `origin` relations alone of the declaration of `member` under its Origins, as `owner` entails them.
+    private HeadMatchKind RelationConditions(BoundType member, Koto owner, HeadMatchKind kind, ref bool pending)
+    {
+        if (member.Symbol is not { Declaration: { } declaration } || !this.originDeclarations.TryGetValue(declaration, out var origins))
         {
             return kind;
         }
@@ -725,7 +732,7 @@ public sealed partial class Binding
             var longer = this.SubstituteStoredOrigin(relation.Longer, declaration, arguments);
             var shorter = this.SubstituteStoredOrigin(relation.Shorter, declaration, arguments);
             var provisional = false;
-            if (!this.OriginOutlivesAt(longer, shorter, view.Owner, ref provisional) || (relation.Equality && !this.OriginOutlivesAt(shorter, longer, view.Owner, ref provisional)))
+            if (!this.OriginOutlivesAt(longer, shorter, owner, ref provisional) || (relation.Equality && !this.OriginOutlivesAt(shorter, longer, owner, ref provisional)))
             {
                 pending |= provisional;
                 kind &= ~HeadMatchKind.Selected;
