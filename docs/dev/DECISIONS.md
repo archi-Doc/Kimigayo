@@ -914,6 +914,21 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     valid program that is accepted today would be refused.
   - Reason (the owner's proposal): fewer rounds and fewer questions, and no rule written twice.
 
+- **Q48 Origin declarations are simplified once Origin Brace Notation has landed** (2026-12-27, the owner in K's dialog: O-1298, 22:46, verbatim
+  「規則 A と規則 B の直しをやめて、この23本を「まだ対応していない」として進めてよい 了承します。」; O-1299, 22:58, verbatim 「Origin Brace Notation の着地後に、この案で SPEC と
+  コンパイラを簡略化してよいですか？ / お願いします。」; O-1300, 23:13, verbatim 「この5つも着地後の簡略化に加えてよいです」).
+  - Until then: SPEC 15.3.4 reads an Origin that a Constraint declares and nothing fixes as "every choice that the relations allow". The programs
+    that need this reading at a function literal's own result end in `Unsupported_Kd`; no repair of the reading goes on.
+  - After the landing, as one unit: (1) no Origin is declared in a Constraint; the other Origin is written there itself, and that reading goes with
+    its part of the compiler. (2) An Origin that a Contract's right-hand side or clause declares and nothing fixes is an error; the family declares
+    a parameter. (3) No `origin` clause under a Field or an enum Case; it stands in the Type's header. (4) No `origin` clause under a local; the
+    Origin stands in the braces. (5) No `==` in an `origin` clause; one name is written in both places, and `outlives` stays.
+  - A program that is VALID and accepted before the unit and that cannot be rewritten stops its point and goes to the owner by name.
+  - Reason: one form for each meaning. The Library and the milestones use none of the first four; a body can hardly call a function
+    that is given for "every choice". Pages: `artifacts/units/k-owner/o1298/{simplify,others}.md`.
+  - Not taken: Origins that a result alone declares, those in a conformance's Contract reference, parameters of associated Types, slots of a
+    header and `origin x` in a local's annotation; each is used or has no other spelling.
+
 ## Code rules (2026-10-12)
 
 CR-R1 supersedes only the analyzer enforcement, Report and approval requirements in CR-A0–CR-A9b below.
