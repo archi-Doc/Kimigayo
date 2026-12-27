@@ -348,6 +348,10 @@ public class AcquisitionCorrelationTest
     [InlineData("let r: Option<i32> = f(if c => [n] else => make(), 0)", "1*NoApplicableOverload_Kd")]
     [InlineData("let r = f(if c => [x] else => (if d => [z] else => make()), 0)", "1*NoApplicableOverload_Kd")]
     [InlineData("let r = f(if c => [make()] else => make(), 0)", "2*UnboundTypeArgument_Kd")]
+    [InlineData("let r = f([[make()], make()], 0)", "2*UnboundTypeArgument_Kd")]
+    [InlineData("let r = f([make(), [make()]], 0)", "2*UnboundTypeArgument_Kd")]
+    [InlineData("let r = f([[make()], make(), [1]], 0)", "clean")]
+    [InlineData("let r = f([[1], make(), [make()]], 0)", "clean")]
     [InlineData("let r = f(if c => [x] else => undefinedName, 0)", "1*UnresolvedBinding_Kd")]
     [InlineData("let r = t((if c => (undefinedName, 1) else => x..10, 2), 0)", "1*NoApplicableOverload_Kd 1*UnresolvedBinding_Kd")]
     public void APlaceBelowAStructureIsEvidenceBesideAWaitingSource(string use, string records)
