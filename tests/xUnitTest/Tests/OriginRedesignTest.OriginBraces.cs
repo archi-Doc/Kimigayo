@@ -183,6 +183,7 @@ public partial class OriginRedesignTest
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f(d: Option<Cursor{static}> = Option<Cursor{origin k}>.None) -> i32 => 0", "InvalidOriginBinding_Kd k")]
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f(x: ref{origin p}/i32) -> ref{p}/i32\n    let s = Cursor{origin p}.init(x)\n    return x", "InvalidOriginBinding_Kd p")]
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f(x: ref/i32) -> i32\n    let s = Cursor{origin k}.init(x)\n    let z: ref{k}/i32 = x\n    return 0", "InvalidOriginBinding_Kd k")]
+    [InlineData("func f() -> i32\n    let y = Option<Slice<i32>{origin a}>.None\n    return 0", "InvalidOriginBinding_Kd a")]
     public void ADeclarationOutsideASignatureIsOneRecord(string source, string records) => Assert.Equal(records, Unplaced(source));
 
     // SPEC 15.3.4, 15.4.4: an Origin that a local's annotation declares is one of the Origins that the local's declaration infers, with a Name: an
@@ -1010,12 +1011,6 @@ public partial class OriginRedesignTest
     [InlineData("func w<length N>(x: [N of i32]) -> i32 => 0\nfunc f<length N>(y: [N of i32]) -> i32 => w<N{a: static, b: static}>(y)", "PrerequisiteUnavailable_Kd")]
     [InlineData("func f<length N>(y: [N{static} of i32]) -> i32 => 0", "ExpectedSyntax_Kd")]
     public void AListOnANameWithoutSlotsIsRefused(string source, string code) => Assert.Contains(code, Codes(source), StringComparison.Ordinal);
-
-    // What Binding does not read yet is one Unsupported_Kd at its Type, and what names it rests on that record.
-    [Theory]
-    [InlineData("func f() -> i32\n    let y = Option<Slice<i32>{origin a}>.None\n    return 0", "Slice<i32>{origin a}")]
-    public void UnreadBracesAreUnsupportedOnce(string source, string at)
-        => Assert.Equal(string.Join(" | ", at.Split(" | ").Select(static x => "Unsupported_Kd " + x)), Unplaced(Containers + source));
 
     // SPEC 15.3.1, 9.7.1, 9.7.2, 23.1.2 (PLAN G3714, G3733): the slots of a name stay open where its list fails, and those that a path omits at the
     // qualifier that leaves them. The completion of a declaration's Origins rewrites every Type of it and leaves an open slot open: the list's
