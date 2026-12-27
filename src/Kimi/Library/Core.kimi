@@ -261,23 +261,23 @@ public struct Range<S, E>
         return writer.write(self.end)
 
     Self is Iterable when S is PrimitiveInteger, E is S
-        associate Iterable.IteratorType(source) is RangeIterator<S>
+        associate Iterable.IteratorType{_} is RangeIterator<S>
 
         /// Starts a shared enumeration from `start` upward; the iterator keeps no borrow of the range.
         ///
         /// - abort: `start > end`.
         #CallerLocation
-        public func iterate(self: ref/Self during source) -> RangeIterator<S>
+        public func iterate(self: ref/Self) -> RangeIterator<S>
             return RangeIterator<S>.starting(self.start, self.end)
 
     Self is UniqIterable when S is PrimitiveInteger, E is S
-        associate UniqIterable.IteratorType(source) is RangeIterator<S>
+        associate UniqIterable.IteratorType{_} is RangeIterator<S>
 
         /// Starts an enumeration through an exclusive borrow; the range itself does not change.
         ///
         /// - abort: `start > end`.
         #CallerLocation
-        public func iterateUniq(self: uniq/Self during source) -> RangeIterator<S>
+        public func iterateUniq(self: uniq/Self) -> RangeIterator<S>
             return RangeIterator<S>.starting(self.start, self.end)
 
     Self is IntoIterable when S is PrimitiveInteger, E is S
@@ -341,23 +341,23 @@ public struct ClosedRange<S, E>
         return writer.write(self.end)
 
     Self is Iterable when S is PrimitiveInteger, E is S
-        associate Iterable.IteratorType(source) is ClosedRangeIterator<S>
+        associate Iterable.IteratorType{_} is ClosedRangeIterator<S>
 
         /// Starts a shared enumeration from `start` through `end`; the iterator keeps no borrow of the range.
         ///
         /// - abort: `start > end`.
         #CallerLocation
-        public func iterate(self: ref/Self during source) -> ClosedRangeIterator<S>
+        public func iterate(self: ref/Self) -> ClosedRangeIterator<S>
             return ClosedRangeIterator<S>.starting(self.start, self.end)
 
     Self is UniqIterable when S is PrimitiveInteger, E is S
-        associate UniqIterable.IteratorType(source) is ClosedRangeIterator<S>
+        associate UniqIterable.IteratorType{_} is ClosedRangeIterator<S>
 
         /// Starts an enumeration through an exclusive borrow; the range itself does not change.
         ///
         /// - abort: `start > end`.
         #CallerLocation
-        public func iterateUniq(self: uniq/Self during source) -> ClosedRangeIterator<S>
+        public func iterateUniq(self: uniq/Self) -> ClosedRangeIterator<S>
             return ClosedRangeIterator<S>.starting(self.start, self.end)
 
     Self is IntoIterable when S is PrimitiveInteger, E is S
@@ -516,9 +516,9 @@ public struct ResolvedRange
     Self is Equatable
     Self is PositionRange
     Self is Iterable
-    associate Iterable.IteratorType(source) is RangeIterator<isize>
+    associate Iterable.IteratorType{_} is RangeIterator<isize>
     Self is UniqIterable
-    associate UniqIterable.IteratorType(source) is RangeIterator<isize>
+    associate UniqIterable.IteratorType{_} is RangeIterator<isize>
     Self is IntoIterable
     associate IntoIterable.IteratorType is RangeIterator<isize>
     public let start: isize
@@ -568,11 +568,11 @@ public struct ResolvedRange
         return writer.write(self.end)
 
     /// Returns an iterator over the positions `start` through `end - 1`; it keeps no borrow of the interval.
-    public func iterate(self: ref/Self during source) -> RangeIterator<isize>
+    public func iterate(self: ref/Self) -> RangeIterator<isize>
         return RangeIterator<isize>.unchecked(self.start, self.end)
 
     /// Returns an iterator over the positions `start` through `end - 1`; it keeps no borrow of the interval.
-    public func iterateUniq(self: uniq/Self during source) -> RangeIterator<isize>
+    public func iterateUniq(self: uniq/Self) -> RangeIterator<isize>
         return RangeIterator<isize>.unchecked(self.start, self.end)
 
     /// Returns an iterator over the positions `start` through `end - 1`.

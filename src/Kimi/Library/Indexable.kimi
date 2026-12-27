@@ -12,7 +12,7 @@ public contract Indexable<Key>
     ///
     /// - return: A shared reference to the element that depends on `self`; `receiver[key]` designates its referent.
     /// - abort: `key` selects no element.
-    func index(self: ref/Self, key: ref/Key) -> ref/Element during self
+    func index(self: ref/Self, key: ref/Key) -> ref{self}/Element
 
 /// The exclusive indexing Contract: updates and exclusive borrows of `receiver[key]` select `indexUniq`.
 ///
@@ -23,4 +23,4 @@ public contract UniqIndexable<Key>: Indexable<Key>
     ///
     /// - return: An exclusive reference to the element that depends on `self`.
     /// - abort: `key` selects no element.
-    func indexUniq(self: uniq/Self, key: ref/Key) -> uniq/Element during self
+    func indexUniq(self: uniq/Self, key: ref/Key) -> uniq{self}/Element

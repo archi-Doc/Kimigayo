@@ -27,9 +27,9 @@ public partial class KimiLibraryShapeTest
     private static readonly (WitnessMembers Group, KimiDeclarationId Contract, string Header)[] WitnessRequirements =
     [
         (WitnessMembers.FixedArrayEntries, KimiDeclarationId.Iterable,
-            "public func iterate<E, length N>(self: ref/[N of E] during source) -> ArrayIterator<E> during source"),
+            "public func iterate<E, length N>(self: ref/[N of E]) -> ArrayIterator<E>{self}"),
         (WitnessMembers.FixedArrayEntries, KimiDeclarationId.UniqIterable,
-            "public func iterateUniq<E, length N>(self: uniq/[N of E] during source) -> ArrayUniqIterator<E> during source"),
+            "public func iterateUniq<E, length N>(self: uniq/[N of E]) -> ArrayUniqIterator<E>{self}"),
         (WitnessMembers.FixedArrayEntries, KimiDeclarationId.IntoIterable,
             "public func intoIterator<E, length N>(self: [N of E]) -> FixedArrayOwningIterator<E, [N of E]>"),
         (WitnessMembers.IntegerPosition, KimiDeclarationId.Position, "public func tryResolve<I>(self: I, length: isize) -> Option<isize>"),
@@ -61,7 +61,7 @@ public partial class KimiLibraryShapeTest
         (KimiDeclarationId.StorageTransferBytes, "internal unsafe func transferBytes(destination: raw/u8, source: raw/u8, count: isize)"),
         (KimiDeclarationId.RawRelease, "public unsafe func release<T>(storage: raw/T)"),
         (KimiDeclarationId.RawInitialize, "public unsafe func initialize<T>(storage: raw/T, value: T)"),
-        (KimiDeclarationId.RawSlice, "public unsafe func slice<T>(storage: raw/T, length: isize) -> Slice<T> during s"),
+        (KimiDeclarationId.RawSlice, "public unsafe func slice<T>(storage: raw/T, length: isize) -> Slice<T>{origin s}"),
         (KimiDeclarationId.ViewStart, "internal unsafe func viewStart<P, R>(storage: P, start: isize) -> P\nR is PositionRange"), // The builder's Form (L2).
         (KimiDeclarationId.RawReadVolatile, "public unsafe func readVolatile<T>(storage: raw/T) -> T\nT is PrimitiveInteger"),
     ];
@@ -88,7 +88,7 @@ public partial class KimiLibraryShapeTest
         ("Storage.tryAllocateBytes", "internal func tryAllocateBytes(bytes: isize) -> raw/u8", null),
         ("Storage.stride", "internal func stride<T>() -> isize", null),
         ("Storage.destroyValues", "internal unsafe func destroyValues<T>(storage: raw/u8, count: isize)", null),
-        ("Storage.erasedReserve", "internal func erasedReserve(writer: uniq/Utf8Writer, minimum: isize) -> Result<WriteWindow during writer.target, BufferFull>", null),
+        ("Storage.erasedReserve", "internal func erasedReserve(writer: uniq/Utf8Writer, minimum: isize) -> Result<WriteWindow{writer.target}, BufferFull>", null),
         ("Storage.reserveDispatch", "internal func reserveDispatch<W>() -> raw/u8\nW is BufferWriter", null),
         ("Storage.formatFloat", "internal func formatFloat(bits: u64 ! narrow: bool, destination: uniq/[24 of u8]) -> isize", null),
         ("Storage.formatInteger128", "internal func formatInteger128(value: u128 ! destination: uniq/[40 of u8]) -> isize", null),
@@ -567,12 +567,12 @@ public partial class KimiLibraryShapeTest
 
         Assert.Equal(
             [
-                "ResolvedRange: public func iterateUniq(self: uniq/Self during source) -> RangeIterator<isize>",
-                "Slice: public func iterateUniq(self: uniq/Self during handle) -> SliceIterator<T> during source",
-                "UniqSlice: public func sliceUniq(self: uniq/Self) -> UniqSlice<T> during self",
-                "UniqSlice: public func sliceUniq<R>(self: uniq/Self, range: R) -> UniqSlice<T> during self",
-                "UniqSlice: public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self",
-                "UniqSlice: internal func indexPositionUniq<P>(self: uniq/Self, key: P) -> uniq/T during self",
+                "ResolvedRange: public func iterateUniq(self: uniq/Self) -> RangeIterator<isize>",
+                "Slice: public func iterateUniq(self: uniq/Self) -> SliceIterator<T>{source}",
+                "UniqSlice: public func sliceUniq(self: uniq/Self) -> UniqSlice<T>{self}",
+                "UniqSlice: public func sliceUniq<R>(self: uniq/Self, range: R) -> UniqSlice<T>{self}",
+                "UniqSlice: public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T",
+                "UniqSlice: internal func indexPositionUniq<P>(self: uniq/Self, key: P) -> uniq{self}/T",
             ],
             covered);
     }
@@ -605,12 +605,12 @@ public partial class KimiLibraryShapeTest
     [InlineData(KimiDeclarationId.StorageDestroyDictionary, "internal unsafe func destroyDictionary<K, V>(handle: raw/DictionaryStorage.Handle)")]
     [InlineData(KimiDeclarationId.StorageReleaseDictionary, "internal unsafe func releaseDictionary(handle: raw/DictionaryStorage.Handle)")]
     [InlineData(KimiDeclarationId.DictionaryStorageInitialize, "unsafe func initialize(handle: raw/Handle)")]
-    [InlineData(KimiDeclarationId.StorageArrayCapacity, "internal func arrayCapacity<E>(value: ref/Array<E> during a) -> isize")]
-    [InlineData(KimiDeclarationId.DictionaryStorageCapacity, "internal func capacity<K, V>(value: ref/Dictionary<K, V> during a) -> isize")]
+    [InlineData(KimiDeclarationId.StorageArrayCapacity, "internal func arrayCapacity<E>(value: ref/Array<E>) -> isize")]
+    [InlineData(KimiDeclarationId.DictionaryStorageCapacity, "internal func capacity<K, V>(value: ref/Dictionary<K, V>) -> isize")]
     [InlineData(KimiDeclarationId.TextHeap, "public func heap(capacity: isize) -> HeapBuffer")]
     [InlineData(KimiDeclarationId.TextWriter, "public func writer<W>(destination: uniq/W) -> Utf8Writer\nW is BufferWriter")] // R8-W2 b2-1.
     [InlineData(KimiDeclarationId.TextToString, "public func toString<T>(value: ref/T) -> string\nT is Utf8Format")]
-    [InlineData(KimiDeclarationId.TextTryFormat, "public func tryFormat<T, length N>(\nvalue: ref/T, destination: uniq/[N of u8]\n) -> Result<Utf8Slice during destination, BufferFull>\nT is Utf8Format")]
+    [InlineData(KimiDeclarationId.TextTryFormat, "public func tryFormat<T, length N>(\nvalue: ref/T, destination: uniq/[N of u8]\n) -> Result<Utf8Slice{destination}, BufferFull>\nT is Utf8Format")]
     [InlineData(KimiDeclarationId.WriteLineUtf8, "public func writeLine(text: Text.Utf8Slice)")]
     [InlineData(KimiDeclarationId.WriteLine, "public func writeLine(text: ref/string) => Console.writeLine(Text.utf8(text))")]
     public void OperationBodiesKeepTheirHeaders(KimiDeclarationId id, string header)
@@ -626,7 +626,7 @@ public partial class KimiLibraryShapeTest
     [InlineData("Text.FixedBuffer", "validate", "public func validate(self: uniq/Self) -> Result<(), Text.InvalidUtf8>")]
     [InlineData("Text.FixedBuffer", "clear", "public func clear(self: uniq/Self)")]
     [InlineData("Text.FixedBuffer", "reserve", "public func reserve(self: uniq/Self, minimum: isize) -> Result<WriteWindow, BufferFull>")]
-    [InlineData("Text.FixedBuffer", "intoText", "public func intoText(self: owner/Self) -> Result<Text.Utf8Slice during self.source, Text.InvalidUtf8>")]
+    [InlineData("Text.FixedBuffer", "intoText", "public func intoText(self: owner/Self) -> Result<Text.Utf8Slice{self.source}, Text.InvalidUtf8>")]
     [InlineData("Text.HeapBuffer", "bytes", "public func bytes(self: ref/Self) -> Slice<u8>")]
     [InlineData("Text.HeapBuffer", "text", "public func text(self: ref/Self) -> Result<Text.Utf8Slice, Text.InvalidUtf8>")]
     [InlineData("Text.HeapBuffer", "validate", "public func validate(self: uniq/Self) -> Result<(), Text.InvalidUtf8>")]
@@ -635,13 +635,13 @@ public partial class KimiLibraryShapeTest
     [InlineData("Text.HeapBuffer", "intoString", "public func intoString(self: owner/Self) -> Result<string, Text.InvalidUtf8>")]
     [InlineData("WriteWindow", "push", "public func push(self: uniq/Self, byte: u8) -> Result<(), BufferFull>")]
     [InlineData("WriteWindow", "append", "public func append(self: uniq/Self, bytes: Slice<u8>) -> Result<(), BufferFull>")]
-    [InlineData("WriteWindow", "limit", "public func limit(self: owner/Self, maximum: isize) -> WriteWindow during self.source")]
+    [InlineData("WriteWindow", "limit", "public func limit(self: owner/Self, maximum: isize) -> Self{self.source}")]
     [InlineData("WriteWindow", "commit", "public func commit(self: owner/Self) -> isize")]
     [InlineData("Utf8Writer", "write", "public func write<T>(self: uniq/Self, value: ref/T) -> Result<(), BufferFull>\nT is Utf8Format")]
     [InlineData("Utf8Writer", "status", "public func status(self: ref/Self) -> Result<(), BufferFull>")]
     [InlineData("Text", "fixed", "public func fixed<length N>(destination: uniq/[N of u8]) -> FixedBuffer")]
     [InlineData("Text", "utf8", "public func utf8(text: ref/string) -> Utf8Slice")]
-    [InlineData("Text", "validateUtf8", "public func validateUtf8(bytes: Slice<u8>) -> Result<Utf8Slice during bytes.source, InvalidUtf8>")]
+    [InlineData("Text", "validateUtf8", "public func validateUtf8(bytes: Slice<u8>) -> Result<Utf8Slice{bytes.source}, InvalidUtf8>")]
     public void BufferOperationsKeepTheirHeaders(string container, string name, string header)
         => Assert.Equal(header, HeaderLines(Assert.Single(Record(container).Members.OfType<FunctionKoto>(), x => x.Name == name), header));
 
@@ -667,12 +667,12 @@ public partial class KimiLibraryShapeTest
     [InlineData(KimiDeclarationId.LeftDividable, "public contract LeftDividable<Lhs>\nassociate Output\nfunc dividedFrom(left: ref/Lhs, self: ref/Self) -> Self.Output")]
     [InlineData(KimiDeclarationId.LeftRemainderProvider, "public contract LeftRemainderProvider<Lhs>\nassociate Output\nfunc remainderFrom(left: ref/Lhs, self: ref/Self) -> Self.Output")]
     [InlineData(KimiDeclarationId.Negatable, "public contract Negatable\nassociate Output\nfunc negated(self: ref/Self) -> Self.Output")]
-    [InlineData(KimiDeclarationId.Indexable, "public contract Indexable<Key>\nassociate Element\nfunc index(self: ref/Self, key: ref/Key) -> ref/Element during self")]
-    [InlineData(KimiDeclarationId.UniqIndexable, "public contract UniqIndexable<Key>: Indexable<Key>\nfunc indexUniq(self: uniq/Self, key: ref/Key) -> uniq/Element during self")]
-    [InlineData(KimiDeclarationId.LendingIterator, "public contract LendingIterator\nassociate LentItem(step) for uniq/Self during step\nfunc next(self: uniq/Self during step) -> Option<Self.LentItem(step)>")]
-    [InlineData(KimiDeclarationId.Iterator, "public contract Iterator: LendingIterator\nassociate Item\nassociate LendingIterator.LentItem(step) is Item")]
-    [InlineData(KimiDeclarationId.Iterable, "public contract Iterable\nassociate IteratorType(source) is ::Kimi.LendingIterator for ref/Self during source\nfunc iterate(self: ref/Self during source) -> Self.IteratorType(source)")]
-    [InlineData(KimiDeclarationId.UniqIterable, "public contract UniqIterable\nassociate IteratorType(source) is ::Kimi.LendingIterator for uniq/Self during source\nfunc iterateUniq(self: uniq/Self during source) -> Self.IteratorType(source)")]
+    [InlineData(KimiDeclarationId.Indexable, "public contract Indexable<Key>\nassociate Element\nfunc index(self: ref/Self, key: ref/Key) -> ref{self}/Element")]
+    [InlineData(KimiDeclarationId.UniqIndexable, "public contract UniqIndexable<Key>: Indexable<Key>\nfunc indexUniq(self: uniq/Self, key: ref/Key) -> uniq{self}/Element")]
+    [InlineData(KimiDeclarationId.LendingIterator, "public contract LendingIterator\nassociate LentItem{origin step} for uniq{step}/Self\nfunc next(self: uniq/Self) -> Option<Self.LentItem{self}>")]
+    [InlineData(KimiDeclarationId.Iterator, "public contract Iterator: LendingIterator\nassociate Item\nassociate LendingIterator.LentItem{_} is Item")]
+    [InlineData(KimiDeclarationId.Iterable, "public contract Iterable\nassociate IteratorType{origin source} is ::Kimi.LendingIterator for ref{source}/Self\nfunc iterate(self: ref/Self) -> Self.IteratorType{self}")]
+    [InlineData(KimiDeclarationId.UniqIterable, "public contract UniqIterable\nassociate IteratorType{origin source} is ::Kimi.LendingIterator for uniq{source}/Self\nfunc iterateUniq(self: uniq/Self) -> Self.IteratorType{self}")]
     [InlineData(KimiDeclarationId.IntoIterable, "public contract IntoIterable\nassociate IteratorType is ::Kimi.LendingIterator\nfunc intoIterator(self: Self) -> Self.IteratorType")]
     [InlineData(KimiDeclarationId.Position, "public contract Position: Equatable, Utf8Format, Copy, Owned\neffect Utf8Format.format confined\nfunc tryResolve(self: Self, length: isize) -> Option<isize>")]
     [InlineData(KimiDeclarationId.PositionRange, "public contract PositionRange: Equatable, Utf8Format, Copy, Owned\neffect Utf8Format.format confined\nfunc tryResolve(self: Self, length: isize) -> Option<ResolvedRange>")]
@@ -749,19 +749,19 @@ public partial class KimiLibraryShapeTest
     // Code generation addresses these records' stored Fields by name, in this order, and runs their drop; a record without Fields stays
     // zero-sized.
     [Theory]
-    [InlineData("Storage.RefRemainder", "internal struct RefRemainder<E> {source}\ninternal let storage: raw/E\ninternal var position: isize = 0\ninternal var count: isize\ninternal let loan: Loan<ref/E during source>")]
-    [InlineData("Storage.UniqRemainder", "internal struct UniqRemainder<E> {source}\ninternal var storage: raw/E\ninternal var count: isize\ninternal let loan: Loan<uniq/E during source>")]
+    [InlineData("Storage.RefRemainder", "internal struct RefRemainder<E> {origin source}\ninternal let storage: raw/E\ninternal var position: isize = 0\ninternal var count: isize\ninternal let loan: Loan<ref{source}/E>")]
+    [InlineData("Storage.UniqRemainder", "internal struct UniqRemainder<E> {origin source}\ninternal var storage: raw/E\ninternal var count: isize\ninternal let loan: Loan<uniq{source}/E>")]
     [InlineData("ArrayOwningIterator", "public struct ArrayOwningIterator<T>\nvar array: Storage.ArrayRepr<T>\nvar position: isize = 0\nvar count: isize\ndrop")]
-    [InlineData("Storage.DictionaryRefRemainder", "internal struct DictionaryRefRemainder<K, V> {source}\ninternal let storage: raw/u8\ninternal var link: isize\ninternal var count: isize\ninternal let loan: Loan<ref/(K, V) during source>")]
-    [InlineData("Storage.DictionaryUniqRemainder", "internal struct DictionaryUniqRemainder<K, V> {source}\ninternal let storage: raw/u8\ninternal var link: isize\ninternal var count: isize\ninternal let loan: Loan<uniq/(K, V) during source>")]
-    [InlineData("Storage.DictionaryOwnedRemainder", "internal struct DictionaryOwnedRemainder<K, V>\ninternal var buffer: raw/(K, V) during self\ninternal var used: isize\ninternal var capacity: isize\ninternal var length: isize\ninternal var head: isize\ninternal var tail: isize\ninternal var free: isize\ndrop")]
-    [InlineData("DictionaryStorage.Handle", "internal struct Handle\npublic var buffer: raw/u8 during self\npublic var used: isize\npublic var capacity: isize\npublic var length: isize\npublic var head: isize\npublic var tail: isize\npublic var free: isize")]
-    [InlineData("Storage.ArrayRepr", "internal struct ArrayRepr<T>\ninternal var data: raw/T during self\ninternal var length: isize\ninternal var capacity: isize")]
+    [InlineData("Storage.DictionaryRefRemainder", "internal struct DictionaryRefRemainder<K, V> {origin source}\ninternal let storage: raw/u8\ninternal var link: isize\ninternal var count: isize\ninternal let loan: Loan<ref{source}/(K, V)>")]
+    [InlineData("Storage.DictionaryUniqRemainder", "internal struct DictionaryUniqRemainder<K, V> {origin source}\ninternal let storage: raw/u8\ninternal var link: isize\ninternal var count: isize\ninternal let loan: Loan<uniq{source}/(K, V)>")]
+    [InlineData("Storage.DictionaryOwnedRemainder", "internal struct DictionaryOwnedRemainder<K, V>\ninternal var buffer: raw{own}/(K, V)\ninternal var used: isize\ninternal var capacity: isize\ninternal var length: isize\ninternal var head: isize\ninternal var tail: isize\ninternal var free: isize\ndrop")]
+    [InlineData("DictionaryStorage.Handle", "internal struct Handle\npublic var buffer: raw{own}/u8\npublic var used: isize\npublic var capacity: isize\npublic var length: isize\npublic var head: isize\npublic var tail: isize\npublic var free: isize")]
+    [InlineData("Storage.ArrayRepr", "internal struct ArrayRepr<T>\ninternal var data: raw{own}/T\ninternal var length: isize\ninternal var capacity: isize")]
     [InlineData("Storage.SliceRepr", "internal struct SliceRepr<T>\ninternal var data: raw/T\ninternal var length: isize")]
     [InlineData("Storage.StringRepr", "internal struct StringRepr\ninternal var data: raw/u8\ninternal var length: isize\ninternal var releaseKind: u8")]
     [InlineData("Storage.InlineStorage", "internal struct InlineStorage<A>\ninternal var value: A")]
     [InlineData("Storage.FixedOwnedRemainder", "internal struct FixedOwnedRemainder<E, A>\ninternal var storage: InlineStorage<A>\ninternal var position: isize = 0\ninternal var count: isize\ndrop")]
-    [InlineData("UniqSlice", "public struct UniqSlice<T> {source}\ninternal let storage: raw/T\ninternal let count: isize\ninternal let loan: Loan<uniq/T during source>")]
+    [InlineData("UniqSlice", "public struct UniqSlice<T> {origin source}\ninternal let storage: raw/T\ninternal let count: isize\ninternal let loan: Loan<uniq{source}/T>")]
     [InlineData("ResolvedRange", "public struct ResolvedRange\npublic let start: isize\npublic let end: isize")]
     [InlineData("FromEnd", "public struct FromEnd<T>\npublic let offset: T")]
     [InlineData("Range", "public struct Range<S, E>\npublic let start: S\npublic let end: E")]
@@ -771,11 +771,11 @@ public partial class KimiLibraryShapeTest
     [InlineData("Loan", "public struct Loan<T>")]
     [InlineData("Wrapping", "public struct Wrapping<T>")]
     [InlineData("BufferFull", "public struct BufferFull")]
-    [InlineData("WriteWindow", "public struct WriteWindow {source}\nlet state: raw/u8\nlet start: isize\npublic var written: isize\npublic var remaining: isize\nlet loan: Loan<uniq/u8 during source>")]
-    [InlineData("Utf8Writer", "public struct Utf8Writer {target}\nlet destination: raw/u8\nlet dispatch: raw/u8\nlet kind: WriterDestination\nvar failed: bool\ninternal var hint: isize\nvar pending: raw/u8\nvar pendingLength: isize\nlet loan: Loan<uniq/u8 during target>")]
-    [InlineData("Text.FixedBuffer", "public struct FixedBuffer {source}\nlet data: raw/u8\npublic let capacity: isize\npublic var length: isize\nvar validated: isize\nlet loan: Loan<uniq/u8 during source>")]
-    [InlineData("Text.HeapBuffer", "public struct HeapBuffer\nvar data: raw/u8 during self\npublic var capacity: isize\npublic var length: isize\nvar validated: isize\ndrop")]
-    [InlineData("Text.Utf8Slice", "public struct Utf8Slice {source}\nlet value: Slice<u8> during source")]
+    [InlineData("WriteWindow", "public struct WriteWindow {origin source}\nlet state: raw/u8\nlet start: isize\npublic var written: isize\npublic var remaining: isize\nlet loan: Loan<uniq{source}/u8>")]
+    [InlineData("Utf8Writer", "public struct Utf8Writer {origin target}\nlet destination: raw/u8\nlet dispatch: raw/u8\nlet kind: WriterDestination\nvar failed: bool\ninternal var hint: isize\nvar pending: raw/u8\nvar pendingLength: isize\nlet loan: Loan<uniq{target}/u8>")]
+    [InlineData("Text.FixedBuffer", "public struct FixedBuffer {origin source}\nlet data: raw/u8\npublic let capacity: isize\npublic var length: isize\nvar validated: isize\nlet loan: Loan<uniq{source}/u8>")]
+    [InlineData("Text.HeapBuffer", "public struct HeapBuffer\nvar data: raw{own}/u8\npublic var capacity: isize\npublic var length: isize\nvar validated: isize\ndrop")]
+    [InlineData("Text.Utf8Slice", "public struct Utf8Slice {origin source}\nlet value: Slice<u8>{source}")]
     [InlineData("Text.InvalidUtf8", "public struct InvalidUtf8")]
     // SPEC 6.3.6, 22.1: no Field initializer, so neither has a constructor; only the runtime creates a Boot (IMPL 21.6).
     [InlineData("Boot", "public struct Boot\npublic let directMapOffset: usize\npublic let regions: raw/raw/Boot.Region\npublic let regionCount: isize")]
