@@ -408,7 +408,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>", "Option<ref{b}/ref{a}/i32>", "S{a: origin a, b: origin b}", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
     [InlineData("S {origin a, origin b}\n    Self is Q<ref{a}/i32, ref{b}/i32>", "Option<ref{b}/ref{a}/i32>", "S{a: origin a, b: origin b}", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is Q<Y, X>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
     [InlineData("S<T> {origin o}\n    Self is P<ref{o}/i32, T>", "Option<ref{o}/T>", "S<ref{origin a}/i32>{origin b}", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
-    [InlineData("S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>", "Option<ref{b}/ref{a}/i32>", "S{a: origin a, b: origin b}", "struct G<E, X, Y>\n    E is P<X, Y>\n    public init() => ()\n    public func run(self: ref/Self, e: ref/E, x: uniq/X, y: Y) -> () => ()", "let g: G<S{a: origin uA, b: origin uB}, ref{b}/i32, ref{a}/i32> = G.init()\n        origin uA == a\n        origin uB == b\n    g.run(s@ref, x@uniq, n@follow[0]@ref)")]
+    [InlineData("S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>", "Option<ref{b}/ref{a}/i32>", "S{a: origin a, b: origin b}", "struct G<E, X, Y>\n    E is P<X, Y>\n    public init() => ()\n    public func run(self: ref/Self, e: ref/E, x: uniq/X, y: Y) -> () => ()", "let g: G<S{a: a, b: b}, ref{b}/i32, ref{a}/i32> = G.init()\n    g.run(s@ref, x@uniq, n@follow[0]@ref)")]
     [InlineData("S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>", "Option<ref{b}/ref{a}/i32>", "S{a: origin a, b: origin b}", "contract K\nstruct D<E, X, Y>\n    Self is K when E is P<X, Y>\n    public var e: E\n    public var x: X\n    public var y: Y\n    public init(e: E, x: X, y: Y)\n        self.e = e@move\n        self.x = x@move\n        self.y = y@move\nfunc run<F>(d: uniq/F) -> ()\n    F is K\n    return", "var d: D<S{a: origin uA, b: origin uB}, ref{b}/i32, ref{a}/i32> = D.init(s@move, m, n@follow[0]@ref)\n        origin uA == a\n        origin uB == b\n    run(d@uniq)\n    x = d.x")]
     public void AConstraintOfACalleeRelatesTheArgumentsOfItsReference(string subject, string related, string given, string callee, string call)
     {
@@ -670,7 +670,7 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
             $"contract P<Y>\n{associated}struct S {{origin a, origin b}}\n    Self is P<ref{{a}}/i32>\n{(associated.Length == 0 ? string.Empty : "    associate W is Option<ref{b}/ref{a}/i32>\n")}    {member}\n" +
             "func run<E, Y>(e: uniq/E, y: Y) -> ()\n    E is P<Y>\n    return\nfunc go(s: S{a: a, b: origin t}, n: uniq{origin a}/Array<i32>) -> ()\n    origin a outlives t\n" +
-            "    var q: S{a: origin uA, b: origin uB} = s@move\n        origin uA == a\n        origin uB == t\n    run(q@uniq, n@follow[0]@ref)\n    n@follow = [1, 2]\npublic func main() => ()\n"));
+            "    var q: S{a: a, b: t} = s@move\n    run(q@uniq, n@follow[0]@ref)\n    n@follow = [1, 2]\npublic func main() => ()\n"));
 
     // As above, SPEC 8.9.2 (`g3471/p/pt-{mix,free}-*`): of the paths that the use has, whatever their order, what each needs is related at X, a Type with both places: x.w may hold what x.v does.
     [Theory]
@@ -684,7 +684,7 @@ public sealed partial class MirBorrowsTest
             "    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\ncontract P<U>\ncontract A<U>: P<U>\ncontract B<U>: P<U>\n" +
             $"struct D<T, K>\n    {one}\n    {other}\n    public var t: Option<T>\n    public var k: Option<K>\n    public init(t: Option<T>, k: Option<K>)\n        self.t = t@move\n        self.k = k@move\n" +
             "func need<E, X>(d: ref/E, x: uniq/X) -> ()\n    E is P<X>\n    return\nfunc go(d: ref/D<S{a: a, b: b}, i32>, m: ref{origin b}/i32, n: uniq{origin a}/Array<i32>) -> i32\n    origin a outlives b\n" +
-            "    var x: S{a: origin uA, b: origin uB} = S.init(n@follow[0]@ref, m)\n        origin uA == a\n        origin uB == b\n    need(d, x@uniq)\n    let q = x.w\n    n@follow = [1, 2]\n    return q@follow\npublic func main() => ()\n"));
+            "    var x: S{a: a, b: b} = S.init(n@follow[0]@ref, m)\n    need(d, x@uniq)\n    let q = x.w\n    n@follow = [1, 2]\n    return q@follow\npublic func main() => ()\n"));
 
     // SPEC 15.6.1, 15.6.4, 8.9.2 (PLAN G2242; `g2677/review3/p/ty-i`): the record of put at Wr<S{..}, ..> reads what the formation of its Self needs: the
     // evidence for Wr's own Constraint, `a outlives b`, which lets mix store x in *o, so r keeps c's Loan, however many paths S has to Mix.
@@ -918,7 +918,7 @@ public sealed partial class MirBorrowsTest
                 "func k(c: uniq{origin q}/Array<i32>, o: ref{origin w}/i32, p: Option<Pair{a: q, b: w}>, h: ref/Hx{a: q, b: w}) -> i32\n    origin q outlives w\n" +
                 "    var r: ref{w}/i32 = o\n    use(h, r@uniq, c@follow[0]@ref, p@move)\n").Replace("@A", "ref{a}/i32").Replace("@B", "ref{b}/i32").Replace("@O", "\n");
             const string After = "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n", Before = "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n";
-            var built = source.Replace(", p: Option<Pair{a: q, b: w}>", string.Empty).Replace("    use(h, r", "    let p: Option<Pair{a: origin mA, b: origin mB}> = .Some(Pair.init())\n        origin mA == q\n        origin mB == w\n    use(h, r");
+            var built = source.Replace(", p: Option<Pair{a: q, b: w}>", string.Empty).Replace("    use(h, r", "    let p: Option<Pair{a: q, b: w}> = .Some(Pair.init())\n    use(h, r");
             Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(source + After)));
             Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(source + Before)));
             Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(built + After)));
