@@ -32,7 +32,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [InlineData("View<i32>{_}", "ExpectedSyntax_Kd")]
     [InlineData("View<i32>{a => static}", "ExpectedSyntax_Kd")]
     [InlineData("(ref/i32){a}", "OriginBracesTarget_Kd")]
-    [InlineData("[2 of i32]{a}", "OriginBracesTarget_Kd")]
+    [InlineData("[2 of i32]{origin a}", "OriginBracesTarget_Kd")]
     [InlineData("ref/i32 during a and b", "BorrowOriginIntersection_Kd")]
     [InlineData("i32 during a", "BorrowOriginTarget_Kd")]
     [InlineData("ref/i32 during a?", "BorrowOriginSuffixOrder_Kd")]
@@ -91,7 +91,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
 
     [Theory]
     [InlineData("func f(x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during b\n    origin a = b\n    return x")]
-    [InlineData("func f(x: [2 of i32]{a}) => ()\nlet values = [1, 2]\nf(values)")]
+    [InlineData("func f(x: [2 of i32]{origin a}) => ()\nlet values = [1, 2]\nf(values)")]
     public void UsesOfAnInvalidOriginContractRestOnItsCause(string source)
     {
         var c = MinimalEmissionTest.Analyze(source + "\nlet wrong: i32 = true");
@@ -285,14 +285,14 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [Fact]
     public void CliAndLspExplainTheAnnotationCause()
     {
-        const string Source = "func f(x: [2 of i32]{a}) => ()\nlet wrong: i32 = true";
+        const string Source = "func f(x: [2 of i32]{origin a}) => ()\nlet wrong: i32 = true";
         var path = Path.GetFullPath("origin-recovery.kimi");
         var c = MinimalEmissionTest.Analyze(Source, path);
         c.Binding.ReportDiagnostics();
         c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
         var result = c.Diagnostics.Finalize(rejected: true);
         Assert.Equal(["OriginBracesTarget_Kd", "TypeMismatch_Kd"], result.Diagnostics.Select(static x => x.Code));
-        Assert.Equal(new SourceSpan(Source.IndexOf("{a}", StringComparison.Ordinal), 3), result.Diagnostics[0].Span);
+        Assert.Equal(new SourceSpan(Source.IndexOf("{origin a}", StringComparison.Ordinal), 10), result.Diagnostics[0].Span);
         var console = new DiagnosticContractTest.DiagnosticConsole();
         new Kimigayo(console).Render(result, string.Empty);
         output.WriteLine(console.Text);
