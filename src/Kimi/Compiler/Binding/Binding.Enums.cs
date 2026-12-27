@@ -832,7 +832,13 @@ public sealed partial class Binding
                 }
             }
 
+            // This pass binds F alone: S was formed at the solved Origins, and each payload is judged at them by its own fit (CompletePayloads).
+            var origins = solution.Origins[..solution.OriginCount];
+            var solvedOrigins = this.originScratch.Rent(origins.Length);
+            origins.CopyTo(solvedOrigins);
             var inferred = this.InferPayloads(use, payload, ref solution, solved, ref sources, false);
+            solvedOrigins.AsSpan(0, origins.Length).CopyTo(origins);
+            this.originScratch.Return(solvedOrigins, clearArray: true);
             solution.Contribute(); // F's rows.
             return inferred;
         }
