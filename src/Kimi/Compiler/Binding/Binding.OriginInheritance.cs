@@ -318,6 +318,23 @@ public sealed partial class Binding
                 }
             }
 
+            // What the first binding filed of its projections names that binding's Origins, as its obligations do (Reset): each part files them again.
+            for (var i = this.projectionUses.Count - 1; i >= 0; i--)
+            {
+                if (ReferenceEquals(FunctionSignatureOwner(this.projectionUses[i].Use), function))
+                {
+                    this.projectionUses.RemoveAt(i);
+                }
+            }
+
+            for (var i = this.writtenProjections.Count - 1; i >= 0; i--)
+            {
+                if (ReferenceEquals(this.writtenProjections[i].Signature, function))
+                {
+                    this.writtenProjections.RemoveAt(i);
+                }
+            }
+
             // The names in the Type arguments are looked up again as well; an override has none.
             for (var i = 0; i < arguments.Length; i++)
             {
@@ -357,6 +374,27 @@ public sealed partial class Binding
             else if ((result = BindContractType(output)) is null)
             {
                 valid &= failed is not null;
+            }
+
+            var projections = originalDeclaration is null ? default : originalDeclaration.ContractProjections;
+            var subjects = this.RentTypes(projections.Length);
+            try
+            {
+                var bound = 0;
+                foreach (var (subject, contract) in projections)
+                {
+                    if (BindContractType(this.RewriteOrigins(subject, originalDeclaration!)) is { } inherited)
+                    {
+                        this.writtenProjections.Add((function, inherited, contract, function)); // Stated as the header's (StatesPremise).
+                        subjects[bound++] = inherited;
+                    }
+                }
+
+                forming.Restated = bound == 0 ? null : this.SignatureType(subjects.AsSpan(0, bound), null);
+            }
+            finally
+            {
+                this.typeScratch.Return(subjects, clearArray: true);
             }
 
             // Every preliminary Type, the result's too, goes before an input is bound again, and every part is bound before one is compared, so an Origin
