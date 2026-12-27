@@ -682,6 +682,6 @@ The source library currently has the following differences from the required API
 
 | Source interface | Difference and intended treatment |
 | --- | --- |
-| `Slice.iterate(self: Self) -> SliceIterator<T>{self.source}` and `SliceIterator.init(values: Slice<T>{source})` in [Slice.kimi](../src/Kimi/Library/Slice.kimi) | Source convenience interfaces. The required iteration entries and item guarantees are in §2; no concrete iterator constructor is required. |
+| `Slice.intoIterator(self: Self) -> SliceIterator<T>{source}` and `SliceIterator.init(values: Slice<T>{source})` in [Slice.kimi](../src/Kimi/Library/Slice.kimi) | Source convenience interfaces. The required iteration entries and item guarantees are in §2; no concrete iterator constructor is required. |
 
 `SliceIterator<T> {origin source}` is the current public concrete Slice iterator. Its `next(self: uniq/Self) -> Option<ref{source}/T>` returns elements in order and retains the backing Loan. Source declaration shape and compiler-provided support may differ during implementation; use [STATUS.md](STATUS.md) to assess support.

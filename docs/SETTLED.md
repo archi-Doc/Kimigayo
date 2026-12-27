@@ -205,11 +205,11 @@
   ```kimi
   func pick<s/T>(b: ref/Box<s{origin a}/T>, x: ref{a}/i32) -> ref{b}/i32
       s is owner or ref
-      return x // Error: a outlives c holds only in the ref case.
+      return x // Error: a outlives b holds only in the ref case.
   ```
 
-- **Proposed fix:** Treat the slot's relations, such as `a outlives c` above, as premises in every admitted case.
-- **Why not applied:** It is unsound. In the `owner` case nothing stores `a` in `b`, so the call `pick(b, m@ref)` with a local `m` would return a reference to `m` as one that outlives `c`; through a Function Item value call such a program read a dead local (§8.1.2, §8.15, §15.3.7).
+- **Proposed fix:** Treat the slot's relations, such as `a outlives b` above, as premises in every admitted case.
+- **Why not applied:** It is unsound. In the `owner` case nothing stores `a` in `b`, so the call `pick(b, m@ref)` with a local `m` would return a reference to `m` as one that outlives `b`; through a Function Item value call such a program read a dead local (§8.1.2, §8.15, §15.3.7).
 
 ## A borrow-only uniq pair follow bounded by its slot alone
 
@@ -219,11 +219,11 @@
   ```kimi
   func detach<s/T>(b: uniq/Box<s{origin a}/T>) -> uniq{a}/T
       s is uniq
-      return b.item@follow@uniq // Error: the result also depends on c.
+      return b.item@follow@uniq // Error: the result also depends on b.
   ```
 
 - **Proposed fix:** Give the follow the slot `a` alone.
-- **Why not applied:** The concrete `uniq` follow meets every reaching borrow (§15.5, §15.6.3): `uniq{c}/Box<uniq{a}/i32>` cannot return `uniq{a}/i32`, because the result would outlive the exclusive borrow `c` it was reached through. A generic body is never weaker than its concrete case (§8.15).
+- **Why not applied:** The concrete `uniq` follow meets every reaching borrow (§15.5, §15.6.3): `uniq{b}/Box<uniq{a}/i32>` cannot return `uniq{a}/i32`, because the result would outlive the exclusive borrow `b` it was reached through. A generic body is never weaker than its concrete case (§8.15).
 
 ## A conditional implicit constructor over an Unknown base premise
 

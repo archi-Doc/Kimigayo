@@ -903,7 +903,8 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q46 The landing route of Origin Brace Notation** (2026-12-26, the owner's orders of 21:22 and 21:56, Q45; the plan's Q2 (A), the owner's word of 2026-12-25).
   - Rule, the trunk: the plan's units land through `claude/f-ob-trunk`, begun at W-690's landing (2bb1a5508b), whose Session stands for it. A
     compiler or document unit joins it after its own review and checks; it moves forward by merge only, never rewritten or force-pushed; a fix to a
-    joined unit is a new commit of that unit. dev takes the notation in one window.
+    joined unit is a new commit of that unit. The pass count of the converted suite does not fall when a unit joins. The trunk's parser keeps the
+    old forms that do not collide until OB-N16 and OB-N17; dev never holds both notations. dev takes the notation in one window.
   - Rule, the corpora: the tool converts them (`tool/origin-brace-migration`, never merged) and converts them again at each merge of dev; nobody
     edits a generated file by hand. Hand conversions stand in the override file.
   - Exceptions that Q2 (A) includes: the notation lands as one unit with several acceptance movers of one area, and the A5 oracle and the Middle's
@@ -5551,8 +5552,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   vocabulary entry, 「(a) 新しい Origin の種類を足す で決定します」 (board O-18); R4's consent C-19 for the view row) SPEC 15.3.2,
   15.3.4. The cause it removes: the omitted slot of a set that no relation equates had no completion, so it kept
   `MissingOriginBinding_Kd` and its declaration's Constraints their dependent `InvalidConstraint_Kd`, though SPEC 15.3.4 makes such
-  a set quantify every choice of its Origins. Superseded in part by R7-M754: there are no sets; the kind is that of an Origin that a Constraint
-  declares and that no relation of its declaration equates with another.
+  a set quantify every choice of its Origins. Superseded in part by R7-M754: there are no sets; the kind is that of a slot or a
+  declaration of a Constraint that no relation of its declaration equates with another and that the signature does not use.
   - The kind's one contract: the Origin of a slot of a binding set that a Constraint names (not an associated specification),
     that its owner's declaration holds and that no relation fixes. It is a fixed Origin about which only its declaration's
     clauses say anything (P(ρ0)). No caller, conformance or nested signature substitutes it, so a caller proves a Constraint over
