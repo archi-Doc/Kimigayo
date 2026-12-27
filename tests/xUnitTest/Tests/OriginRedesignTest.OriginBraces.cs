@@ -180,7 +180,6 @@ public partial class OriginRedesignTest
     [InlineData("struct Box\n    let v: i32\n    public init(v: i32) => self.v = v\n    public computed n: i32\n        get() -> i32 => Box.size<ref{origin b}/i32>()\n    public func size<T>() -> i32 => 0", "Unsupported_Kd ref{origin b}/i32")]
     [InlineData("func size<T>() -> i32 => 0\nfunc f() -> i32 => size<ref{origin b}/i32>()", "Unsupported_Kd ref{origin b}/i32")]
     [InlineData("func f(p: raw{origin a}/i32, y: ref{a}/i32) -> i32 => 0", "InvalidOriginBinding_Kd raw{origin a}/i32")]
-    [InlineData("contract Source\n    associate Item\nstruct Z\n    Self is Source\n    associate Item is ref{origin k}/i32", "Unsupported_Kd ref{origin k}/i32")]
     [InlineData("func f(p: raw{origin a}/u8, r: ref/i32) -> i32\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8")]
     [InlineData("func f(n: raw/u8, r: ref/i32) -> i32\n    let p: raw{origin a}/u8 = n\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8")]
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc g(r: ref/i32) -> i32\n    let h = func [] (c: Cursor{origin k}) -> i32 => 0\n    return h(Cursor.init(r))", "Unsupported_Kd Cursor{origin k}")]
@@ -406,7 +405,7 @@ public partial class OriginRedesignTest
 
     // SPEC 8.5.4: an Origin that a Contract's clause leaves open for an associated Type is one unknown Origin for each projection, which Binding does not
     // have yet (PLAN G3690), so B's Item never passes for A's: one Unsupported_Kd, at the declared name or at the Type whose slot is unwritten, and none
-    // at a use that rests on it. Where a local has Origins of its own (`var p = x.get()`), the program is valid and unsupported.
+    // at a use that rests on it. A formation Type declares so too, but states every slot (SPEC 15.4.2). Where a local has Origins of its own (`var p = x.get()`), the program is valid and unsupported.
     [Theory]
     [InlineData("contract L\n    associate Item is Pair{a: static}\n    func get(self: ref/Self) -> Self.Item", "Unsupported_Kd 2:23")]
     [InlineData("contract L\n    associate Item is rc/Pair{a: static}\n    func get(self: ref/Self) -> Self.Item", "Unsupported_Kd 2:26")]
@@ -433,7 +432,30 @@ public partial class OriginRedesignTest
     [InlineData("struct S {origin x}\n    Self is Src\n    associate Src.Item is Pair{a: static, b: x}\n    public let v: ref{x}/i32", "")]
     [InlineData("contract L\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nfunc f<T>(x: ref/T) -> i32\n    T is L\n    T.(L).Item is Pair{a: static}\n    let p = x.get()\n    return 0", "")]
     [InlineData("contract L<X>\n    X is Pair{a: static}\n    func get(self: ref/Self) -> i32", "")]
+    [InlineData("contract L\n    associate Item is Cur{origin k}\n    func put(self: ref/Self, v: Self.Item)", "Unsupported_Kd 2:34")]
+    [InlineData("contract L\n    associate V{origin s} is Cur{origin k}\n        origin s outlives k\n    func view(self: ref{origin s}/Self, x: ref/i32) -> Self.V{s}\nstruct S\n    Self is L\n    public func view(self: ref{origin s}/Self, x: ref{origin t}/i32) -> Cur{t} => Cur.init(x)", "Unsupported_Kd 2:41")]
+    [InlineData("contract L\n    associate V{origin s} for ref{origin k}/ref{s}/i32", "Unsupported_Kd 2:42")]
+    [InlineData("contract L\n    associate V{origin s} is Copy for ref{origin k}/ref{s}/i32\n    func get(self: ref{origin s}/Self) -> Self.V{s}\nstruct R\n    Self is L\n    associate L.V{origin s} is ref{s}/i32\n    public let i: i32\n    public func get(self: ref{origin s}/Self) -> ref{s}/i32 => self.i@ref", "Unsupported_Kd 2:50")]
+    [InlineData("contract L\n    associate V{origin s} for ref{origin k}/i32\n        origin k == s", "")]
+    [InlineData("contract L\n    associate V{origin s} is Copy for Cur{origin k}\n        origin k == s", "")]
+    [InlineData("contract L\n    associate V{origin s} is Copy for Pair{a: s}", "MissingOriginBinding_Kd 2:39")]
     public void AnOpenOriginOfAnAssociatedTypeIsUnsupported(string source, string records) => Assert.Equal(records, Placed(source));
+
+    // SPEC 8.5.4, 15.3.4: in a conforming Type's specification a relation fixes each Origin that the right-hand side declares; one that none fixes is a
+    // hidden Origin, an Error at its name.
+    [Theory]
+    [InlineData("struct S {origin at}\n    Self is Src\n    associate Src.Item is Cur{origin k}\n        origin k == at\n    public let v: ref{at}/i32", "")]
+    [InlineData("struct S\n    Self is Src\n    associate Src.Item is Cur{origin k}\n        origin k == static", "")]
+    [InlineData("struct S\n    Self is Src\n    associate Src.Item is Cur{origin k}", "MissingOriginBinding_Kd 3:38")]
+    [InlineData("struct S {origin at}\n    Self is Src\n    associate Src.Item is Cur{origin k}\n        origin at outlives k\n    public let v: ref{at}/i32", "MissingOriginBinding_Kd 3:38")]
+    [InlineData("struct S\n    Self is Src\n    associate Src.Item is Pair{a: origin j, b: origin k}\n        origin j == k", "MissingOriginBinding_Kd 3:42")]
+    [InlineData("struct S {origin at}\n    Self is Src\n    associate Src.Item is Cur{origin at}\n    public let v: ref{at}/i32", "DuplicateBinding_Kd 3:38")]
+    [InlineData("contract P\n    associate V{origin a}\nstruct S\n    Self is P\n    associate P.V{origin s} is Cur{origin s}", "DuplicateBinding_Kd 5:43")]
+    [InlineData("contract P\n    associate V{origin a}\nstruct S\n    Self is P\n    associate P.V{origin s} is Cur{origin k}\n        origin k == s\nfunc f(x: ref{origin a}/i32, p: S.(P).V{a}) -> ref{a}/i32 => p.item", "")]
+    [InlineData("contract P\n    associate V{origin a}\nstruct S\n    Self is P\n    associate P.V{origin s} is Cur{origin k}\n        origin k == s\nfunc f(x: ref{origin a}/i32, y: ref{origin b}/i32, p: S.(P).V{b}) -> ref{a}/i32 => p.item", "UnprovenOriginRelation_Kd 7:84")]
+    [InlineData("struct B<T> {origin at}\n    Self is Src when T is Copy\n        associate Src.Item is Cur{origin k}\n            origin k == at\n    public let v: ref{at}/i32\n    public let t: T", "")]
+    [InlineData("struct B<T> {origin at}\n    Self is Src when T is Copy\n        associate Src.Item is Cur{origin k}\n    public let v: ref{at}/i32\n    public let t: T", "MissingOriginBinding_Kd 3:42")]
+    public void AConformersSpecificationFixesItsOrigins(string source, string records) => Assert.Equal(records, Placed(source));
 
     // SPEC 23.1: a relation on a slot that braces leave unwritten names the slot, so two of one Type read apart.
     [Theory]

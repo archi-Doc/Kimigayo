@@ -79,24 +79,23 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.2.1, 15.3.4: the Constraint that `node` stands in: a clause of a function, a struct or an enum, of a `when` list with its conformance's
-    // Contract reference, or of a Contract, its associated-Type requirements included. Null elsewhere: an `is` test in an expression, a conforming
-    // Type's specification and a formation Type (SPEC 8.5.4) are none.
-    private static IsKoto? ConstraintOf(Koto node)
+    // SPEC 8.2.1, 8.5.4, 15.3.4: the clause that `node` stands in and that owns the Origins declared there: a Constraint of a function, a struct or an
+    // enum, of a `when` list with its conformance's Contract reference, or of a Contract; or an associated Type's declaration or specification, its
+    // formation Type included. Null elsewhere: an `is` test in an expression.
+    private static Koto? ClauseOf(Koto node)
     {
-        var owner = OriginOwner(node); // The clause lies between the node and its Origin owner, or is the owner (a Contract-wide clause).
-        for (var (part, parent) = (node, node.Parent); parent is not null; (part, parent) = (parent, parent.Parent))
+        var owner = OriginOwner(node); // The clause lies between the node and its Origin owner, or is the owner (an associated Type's, a Contract-wide one).
+        for (var parent = node.Parent; parent is not null; parent = parent.Parent)
         {
             if (parent is IsKoto clause)
             {
-                return !ReferenceEquals(part, clause.FormationType) && (clause.IsAssociatedConstraint ? clause.Parent is ContractKoto
-                    : clause.Parent is DeclarationContainerKoto or { Akind: KotoKind.ConditionalConformance } || (clause.Parent is FunctionKoto function && function.TypeConstraints.Contains(clause)))
-                    ? clause : null;
+                return clause.IsAssociatedConstraint || clause.Parent is DeclarationContainerKoto or { Akind: KotoKind.ConditionalConformance } ||
+                    (clause.Parent is FunctionKoto function && function.TypeConstraints.Contains(clause)) ? clause : null;
             }
 
             if (ReferenceEquals(parent, owner))
             {
-                break;
+                return parent.Akind == KotoKind.AssociatedType ? parent : null;
             }
         }
 
@@ -199,12 +198,12 @@ public sealed partial class Binding
     private static bool DeclaresNone(TypeSemanticsKoto written)
         => StorageType(written) is not null || OriginOwner(written) is PropertyKoto || (OriginOwner(written) is FunctionKoto { InheritsContract: true } header && InInheritedContract(written, header));
 
-    // SPEC 15.3.1, 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's, a Constraint's nor
+    // SPEC 15.3.1, 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's, a clause's (ClauseOf) nor
     // where none is declared, or, by its place, a list on a path's segment. PrepareOriginDeclarations records it and no Type is formed with it
     // (temporary but for a raw layer's: the plan Origin Brace Notation, OB-N9 to OB-N11, whose units read each position or give it its Error).
     private static bool Unread(TypeSemanticsKoto written)
         => (written.DeclaredOrigin is not null && DeclaringSignature(written) is null &&
-            (written.SemanticsKind == SemanticsKind.Raw || (!DeclaresNone(written) && ConstraintOf(written) is null))) || IsBracedSegment(written);
+            (written.SemanticsKind == SemanticsKind.Raw || (!DeclaresNone(written) && ClauseOf(written) is null))) || IsBracedSegment(written);
 
     // SPEC F.5: whether a node is a path's segment with Origin braces; an effect item's selector indexes these for the gate.
     private static bool IsBracedSegment(Koto node)

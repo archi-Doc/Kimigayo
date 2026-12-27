@@ -556,8 +556,8 @@ public sealed partial class Binding
         return longer.Operands.Count != 0;
     }
 
-    // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms, CheckTypeOriginRelations and
-    // AssociatedOriginsOutlive); every other reader needs the proof alone.
+    // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms, and AnswerFormed for
+    // CheckTypeOriginRelations and AssociatedOriginsOutlive); every other reader needs the proof alone.
     private OriginEntailment AnswerOriginOutlives(
         BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, RegionCases cases, OriginPremiseRules excluded)
     {
@@ -1053,6 +1053,12 @@ public sealed partial class Binding
         return image.Cases.Fixed == BorrowPattern.All || !image.Cases.IsEmpty; // A slot of the borrow cases has no row in the others.
     }
 
+    // SPEC 15.6.1, 23.1.2: AnswerOriginOutlives for a relation that a Type's formation needs at its use: one that lacks only the proof of an end which
+    // rests on a failed part (HoldsResting) holds, since that part has its record.
+    private OriginEntailment AnswerFormed(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, BorrowPattern condition)
+        => this.AnswerOriginOutlives(longer, shorter, use, body, default, new(condition), default) is var answer && answer == OriginEntailment.Unproven &&
+            this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, use, body, default)) ? OriginEntailment.Proven : answer;
+
     // SPEC 15.3.3, 15.6.1: the declared Origin relations of an instantiated Type, proven from the premises at `at` (a scope's owner for
     // a Type formed in a scope, the occurrence for an associated formation, whose walk reaches a header's getter, HeaderGetter); Unknown
     // when one is not. A relation of `body`, the one that judges the Type (ConstrainsRegions: an end is a region, a finite Origin or an
@@ -1067,8 +1073,8 @@ public sealed partial class Binding
             var (a, b) = (clause.Longer, clause.Shorter);
             if (!ConstrainsRegions(a, b, body))
             {
-                least = Least(least, this.AnswerOriginOutlives(a, b, at, body, default, new(RequiredCondition(clause.Cases.Fixed)), default));
-                least = clause.Equality ? Least(least, this.AnswerOriginOutlives(b, a, at, body, default, new(RequiredCondition(clause.Cases.Fixed)), default)) : least;
+                least = Least(least, this.AnswerFormed(a, b, at, body, RequiredCondition(clause.Cases.Fixed)));
+                least = clause.Equality ? Least(least, this.AnswerFormed(b, a, at, body, RequiredCondition(clause.Cases.Fixed))) : least;
             }
         }
 
