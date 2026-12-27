@@ -1449,3 +1449,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3680** (Front; class 1 by acceptance) by Q-1692 (W-696, DECISIONS R7-M745): a Case takes the Origins of the Containers on its path.
   - **G3707** (Front; class 3; a Case of an enum in a Container with Origins ended in an internal error) by Q-1692 (W-696, DECISIONS R7-M745): the solve of a construction reads the enum's clauses, formation and payloads at the Origins of its path.
   - **G3471**, **G3501**, **G3507**, **G3135** (Back; class 1 by acceptance, no leak known) by Q-1672 (W-696, DECISIONS R7-M744): what the scope of a conformance proves relates the arguments of the reference that a call asks by. G3686 holds the eight VALID programs it refuses, G3711 its limit.
+  - **G3724** (Back; compile time, a regression of W-696) by Q-1696 (W-697): the walks that go on past the bound of 1,024 places have the same bound.

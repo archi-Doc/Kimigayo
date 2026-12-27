@@ -682,7 +682,7 @@ public sealed partial class Binding
             }
 
             var baseType = this.BaseType(structure, syntax);
-            if (baseType is null || this.KeptType(baseType, layer) is not { } substituted)
+            if (baseType is null || this.OpenBase(structure, baseType) || this.KeptType(baseType, layer) is not { } substituted)
             {
                 return new(null, layer, path, Pending: true);
             }

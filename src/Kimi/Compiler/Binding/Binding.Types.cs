@@ -122,9 +122,9 @@ public sealed partial class Binding
             return this.CompleteUntyped(syntax, this.UntypedPart(syntax));
         }
 
-        if (!this.Withholds(type))
+        if (!this.Withholds(type) || this.RestedForm(type, this.ConstraintScope(syntax)))
         {
-            return Complete(syntax, type);
+            return Complete(syntax, type); // A held Type here is a rested form, final (RestedForm).
         }
 
         this.withheldTypes++;
@@ -248,7 +248,7 @@ public sealed partial class Binding
             }
 
             FormedTypeRows.Add(syntax, this.formingBody);
-            _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, final (RestedForm).
+            _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, decided above in the premises it is formed in (`scope`: an override header's are not its node's).
             this.CompleteOriginDeclaration(originDeclaration);
             return HirTables.TypeOf(syntax);
         }

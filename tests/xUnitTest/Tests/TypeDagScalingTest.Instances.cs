@@ -51,6 +51,30 @@ public partial class TypeDagScalingTest
         Assert.Equal(form == "enum" ? "g f" : "g f, k h, copies cp", string.Join(", ", calls));
     }
 
+    // SPEC 15.6.4 (PLAN G3471; Q-1672): a call's contract reads the Types that it takes with their places apart (Binding.PlacesApart), alone (`g`) or through a Contract (`f`). `Two` names its part
+    // twice and stores none of it, so level 28 has 2^28 places: past TyCtxt.FlowBound the call is one limit, and nothing further is read of the Type (read once per path, a row ends at the time limit).
+    // No position stands at `static`, at an Origin that a call of a callable chooses, or in a callable's signature, and these calls keep no Loan, so they are accepted.
+    [Theory(Timeout = 120000)]
+    [InlineData("one", "g(a28@ref)", true)]
+    [InlineData("one", "f(Z.init(a28@ref)@ref, a28@ref)", true)]
+    [InlineData("still", "g(a28@ref)", false)]
+    [InlineData("still", "f(Z.init(a28@ref)@ref, a28@ref)", false)]
+    [InlineData("callee", "g(a28@ref)", false)]
+    [InlineData("callee", "f(Z.init(a28@ref)@ref, a28@ref)", false)]
+    [InlineData("named", "g(a28@ref)", false)]
+    [InlineData("named", "f(Z.init(a28@ref)@ref, a28@ref)", false)]
+    public async Task ATypeWithManyPlacesIsReadOncePerPart(string leaf, string call, bool past)
+    {
+        var records = await Task.Run(
+            () => MirBorrowsTest.Records(
+                "contract Kk<F>\nstruct Two<X, Y>\n    public init() => ()\nstruct Z<X>\n    Self is Kk<X>\n    public init(x: ref/X) => ()\nfunc two<X>(x: ref/X) -> Two<X, X> => Two<X, X>.init()\n" +
+                "func f<T, X>(t: ref/T, x: ref/X)\n    T is Kk<X>\n    return\nfunc g<X>(x: ref/X)\n    return\n" +
+                "func go(one: ref/i32 during a, still: Option<ref/i32 during static>, callee: Option<ref/((ref/i32) -> ref/i32) during static>, named: Option<() -> ref/i32 during a>)\n" +
+                $"    let a0 = two({leaf}@ref)\n{string.Concat(Enumerable.Range(1, 28).Select(static i => $"    let a{i} = two(a{i - 1}@ref)\n"))}    {call}\npublic func main() => ()\n"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(past ? string.Concat(Enumerable.Range(10, 19).Select(static i => $"Unsupported_Kd two(a{i - 1}@ref); ")) + $"Unsupported_Kd {call}" : string.Empty, records);
+    }
+
     // DECISIONS R7-M153: n generic functions, each declared in the previous one's body and called there, so level k's instance holds k
     // columns (its own, then its chain's, TyCtxt.Chain): the collector admits one item per level, each without a record, with O(n²)
     // columns in all (Compose's and HolderInstance's suffixes).
