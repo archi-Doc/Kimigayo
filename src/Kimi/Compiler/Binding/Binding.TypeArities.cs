@@ -65,15 +65,15 @@ public sealed partial class Binding
         var omitted = arity is Omitted or OmittedBeforeMember;
         result.BeforeMember = arity == OmittedBeforeMember;
         var member = result.BeforeMember && head is not null ? MemberAfter(use) : null;
+        var declared = head is not null && InBaseHead(use); // SPEC 6.2.2: found by its names; access that a derivation gives is asked afterwards.
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
-            if (!HasLookupRole(candidate, role) || !this.Accessible(candidate, scope))
+            if (!HasLookupRole(candidate, role) || !(declared ? this.InPosition(candidate, scope) : this.Accessible(candidate, scope)))
             {
                 continue;
             }
 
             result.First ??= candidate;
-            this.NoteAnswer(import);
             if (member is not null && !result.CaseSeen)
             {
                 result.CaseSeen = this.CaseIn(candidate, member);
@@ -94,7 +94,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var same = ReferenceEquals(result.Kept, candidate) && ReferenceEquals(result.Witness.Environment, import.Environment);
+            var same = ReferenceEquals(result.Kept, candidate); // Two environments differ where the reference is formed (ImportedEnvironment).
             if (result.Kept is not null && !same)
             {
                 result.Several = true;

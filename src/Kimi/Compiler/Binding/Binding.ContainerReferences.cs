@@ -215,7 +215,16 @@ public sealed partial class Binding
             return this.RecordArity(syntax, symbol, declaration.GenericParameterNodes.Count, own.Length);
         }
 
-        BoundType? environment = this.ImportedContainer(syntax).Environment;
+        BoundType? environment = null;
+        if (this.ImportedContainer(syntax) is { Declaration: not null } import)
+        {
+            environment = this.ImportEnvironment(syntax, import, BindingRequirement.Ambiguous);
+            if (environment is null)
+            {
+                return null;
+            }
+        }
+
         if (ReferenceEquals(environment?.Symbol, symbol) && own.IsEmpty)
         {
             return environment;

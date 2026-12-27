@@ -114,12 +114,6 @@ public sealed partial class Binding
             var type = this.BindType(syntax, scope);
             var parent = type is { Kind: BoundTypeKind.Nominal or BoundTypeKind.Constructed, Symbol.Declaration: StructKoto declaration } ? declaration : null;
             valid = type is not null && ((HirTables.State(syntax) != BindingState.Invalid && this.RecordedFailure(syntax) == BindingRequirement.None) || this.ResourceFailed(syntax));
-            if (valid && parent is null && type!.Kind == BoundTypeKind.AssociatedProjection && this.ContractType(type, scope).Symbol?.Declaration is StructKoto)
-            {
-                this.Record(syntax, BindingRequirement.Unsupported, []); // SPEC 8.5.5: a base that inference determines is valid, and no rule here forms it.
-                valid = false;
-            }
-
             if (valid && (parent is null || (parent.Modifier & ModifierKind.Open) == 0 || !this.Accessible(HirTables.Symbol(parent)!, scope) || !this.TypeAccessCovers(type!, symbol, symbol)))
             {
                 this.Record(syntax, BindingRequirement.InvalidTypeFormation, parent is null ? [] : [new(ProblemFactKind.Related, this.FactSite(parent), 0)]);
@@ -366,12 +360,19 @@ public sealed partial class Binding
     // class's form in the use's view (ClassForm, SPEC 8.2.3: a Type's members are those of the Type its identities make it; R7-N1 c-b).
     private SideSelection QualifierSelection(MemberAccessKoto member, BindingSymbol? qualifier, string name, BindingScope scope, BoundType? type)
     {
+        var side = this.QualifierFinding(member, qualifier, name, scope, type);
+        return side.Selection.Layers == 0 ? side : this.Formed(side.Selection, side.Over) is { Member: not null } formed ? side with { Selection = formed } : new(null, new(null, side.Over, null, Pending: true), side.Over);
+    }
+
+    // The same, its member found and no layer formed: what a Type path's verdict reads (TypePathMember).
+    private SideSelection QualifierFinding(MemberAccessKoto member, BindingSymbol? qualifier, string name, BindingScope scope, BoundType? type)
+    {
         type = type is null ? null : this.ClassForm(type, scope, out _);
         var requirementType = qualifier is null ? type : qualifier.IsContract ? null : qualifier.Named.Type;
         var requirement = requirementType is null ? null : this.RequirementMember(member, scope, requirementType);
         if (type is not null && (qualifier is null || qualifier.Type is not null || qualifier.Declaration is GroupKoto))
         {
-            var selection = this.LookupMember(type, name, scope, LookupRole.Value);
+            var selection = this.FindMember(type, name, scope, LookupRole.Value);
             return new(selection.Member ?? (qualifier is null || qualifier.Type is not null ? requirement : null), selection, type);
         }
 
@@ -631,6 +632,22 @@ public sealed partial class Binding
     // SPEC 9.6: the layer walk of a member lookup in a role (SPEC 9.2), its namespace the role's: the first layer with accessible,
     // role-compatible declarations. Receiver/argument/accessor checks never reopen it.
     private MemberSelection LookupMember(BoundType type, string name, BindingScope use, LookupRole role, BoundType? receiver = null, BoundMemberPath? path = null)
+        => this.Formed(this.FindMember(type, name, use, role, receiver, path), type);
+
+    // A found member with its layer's Type and path formed, the Types of the bases below it alone asked; pending where one gives none.
+    private MemberSelection Formed(in MemberSelection found, BoundType? type)
+    {
+        if (found.Layers == 0)
+        {
+            return found;
+        }
+
+        var path = found.Path;
+        return this.FormLayer(type!, found.Layers, ref path) is { } layer ? new(found.Member, layer, path) : new(null, type, found.Path, Pending: true);
+    }
+
+    // SPEC 9.6: the member found, by declarations alone: a verdict that needs no Type of a layer asks this.
+    private MemberSelection FindMember(BoundType type, string name, BindingScope use, LookupRole role, BoundType? receiver = null, BoundMemberPath? path = null)
     {
         // SPEC 22.1 (PLAN G32): a fixed array has no declaration; its members are the functions of the Kimi member group.
         var values = InValueNamespace(role);
@@ -646,15 +663,13 @@ public sealed partial class Binding
             return default;
         }
 
-        // SPEC 6.2.2: one clause per struct, so the layers are a chain of declarations (Binding.BaseLayers); the Type of each is its
-        // clause's, substituted. A layer that names no struct ends the walk: a clause SPEC 6.2.2 rejects has no layers above it.
+        // SPEC 6.2.2, 9.6: the layers are a chain of declarations, searched by the declarations that the base clauses name (DirectBase); the
+        // Types up to the layer that has the member are formed then, so a name that no layer has asks for no base's Type.
         BindingSymbol? hidden = null;
         var walk = new BaseWalk(start);
-        var layer = type;
-        while (true)
+        for (var (symbol, depth) = (start, 0); ; depth++)
         {
             this.memberWalks++;
-            var symbol = layer.Symbol!;
             var scope = this.scopes[symbol.Declaration];
             for (var candidate = (values ? scope.Values : scope.Types).GetValueOrDefault(name); candidate is not null; candidate = candidate.Next)
             {
@@ -665,7 +680,7 @@ public sealed partial class Binding
 
                 if (this.Accessible(candidate, use, receiverType: receiver))
                 {
-                    return new(candidate, layer, path);
+                    return new(candidate, type, path, Layers: depth);
                 }
 
                 // Inaccessible declarations are diagnostic evidence, never a layer that stops lookup (SPEC 9.4).
@@ -674,36 +689,48 @@ public sealed partial class Binding
 
             if (symbol.Declaration is not StructKoto structure)
             {
-                return ReferenceEquals(layer, type) ? new(null, type, path, Hidden: hidden) : new(null, null, null, Hidden: hidden);
+                return new(null, type, path, Hidden: hidden);
             }
 
-            if (structure.BaseClause is not { } syntax)
+            if (structure.BaseClause is not { } clause)
             {
                 return new(null, null, null, Hidden: hidden);
             }
 
-            var baseType = this.BaseType(structure, syntax);
-            if (baseType is null || this.OpenBase(structure, baseType) || this.KeptType(baseType, layer) is not { } substituted)
+            if (this.DirectBase(structure) is not { } next)
             {
-                return new(null, layer, path, Pending: true);
-            }
-
-            if (baseType.Symbol is not { Declaration: StructKoto } next)
-            {
-                return new(null, null, null, Hidden: hidden);
+                return this.BaseType(structure, clause) is null ? new(null, type, path, Pending: true) : new(null, null, null, Hidden: hidden);
             }
 
             if (walk.Repeats(next))
             {
-                return new(null, layer, path, true);
+                return new(null, type, path, true);
             }
 
-            path = this.MemberPath(path, syntax, substituted);
-            layer = substituted;
+            symbol = next;
         }
     }
 
-    internal readonly record struct MemberSelection(BindingSymbol? Member, BoundType? DeclaringType, BoundMemberPath? Path, bool Ambiguous = false, bool Pending = false, BindingSymbol? Hidden = null);
+    // The Type of the layer `depth` bases above `type`, each clause's Type substituted into the one below, its steps added to `path`; null where a clause gives none.
+    private BoundType? FormLayer(BoundType type, int depth, ref BoundMemberPath? path)
+    {
+        var layer = type;
+        for (; depth > 0; depth--)
+        {
+            var structure = (StructKoto)layer.Symbol!.Declaration;
+            if (this.BaseType(structure, structure.BaseClause!) is not { } formed || this.KeptType(formed, layer) is not { } substituted)
+            {
+                return null;
+            }
+
+            path = this.MemberPath(path, structure.BaseClause!, substituted);
+            layer = substituted;
+        }
+
+        return layer;
+    }
+
+    internal readonly record struct MemberSelection(BindingSymbol? Member, BoundType? DeclaringType, BoundMemberPath? Path, bool Ambiguous = false, bool Pending = false, BindingSymbol? Hidden = null, int Layers = 0);
 
     // One path of a member access (SPEC 9.6): the member it found (a requirement member or a nested declaration when its lookup found
     // none), its member lookup and, for a Type path's lookup over a Type, that Type in its class form (Over); default when the path is not

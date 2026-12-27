@@ -32,7 +32,7 @@ public sealed partial class Binding
     // container slots and every Declaring read meet one normal value.
     private BoundType? DeclaringOccurrence(Koto? name, BindingSymbol member, BindingScope scope)
         => (name is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType
-            : name is not null && this.ImportedContainer(name).Environment is { } environment ? environment
+            : name is not null && this.ImportedEnvironment(this.ImportedContainer(name)) is { } environment ? environment
             : this.HoldingType(member) is { } holder && TyCtxt.HasInstance(holder) ? this.SelfType(holder) : null)
             is { } declaringType ? this.ContractType(declaringType, scope) : null;
 

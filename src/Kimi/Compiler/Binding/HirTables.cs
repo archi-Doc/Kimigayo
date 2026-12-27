@@ -355,7 +355,7 @@ internal struct NodeColumns
     internal PagedColumn<PatternPlan?> MatchPlans; // Kept: the plan object a match keeps across rebinds (Binding.Patterns.cs).
     internal PagedColumn<Binding.Refusal?> Refusals; // Kept: the refusal a refused analysis's site holds (Binding.ConstraintValidation.Proofs.cs).
     internal PagedColumn<Binding.TypeRoleCause> FormationCauses; // Kept: a pair occurrence's Language formation causes, emptied at each Final check (Binding.ConstraintValidation.cs).
-    internal StampedColumn<(bool Started, BindingScope? Scope), Binding.PassCounter> AliasTargets; // Pass: an alias's container scope (Binding.Aliases.cs).
+    internal StampedColumn<(bool Found, BindingSymbol? Target, byte Stage), Binding.PassCounter> AliasTargets; // Pass: an alias's container scope (Binding.Aliases.cs).
     internal StampedColumn<Binding.AliasImport, Binding.PassCounter> ImportedContainers; // Pass: the alias import a qualifier's head selected (Binding.Aliases.cs).
     internal StampedColumn<Koto?, Binding.PassCounter> FailingSteps; // Pass: the step a use's published failing (Unresolved, Ambiguous, Refused) lookup failed at, where it is not the use (Binding.ResolvePath.cs).
     internal StampedColumn<(Binding.QualificationFact Value, Binding.QualificationFact Type), Binding.PassCounter> QualificationStops; // Work: a use's provisional qualification stop in each namespace, read by the resolver's miss, the running pass's working state, released at the freeze (Binding.Qualification.cs).
@@ -378,7 +378,6 @@ internal struct NodeColumns
     internal StampedColumn<(uint Publication, HirAdjust Take, bool Input), Binding.PassCounter> FormReads; // Work: the HIR publisher's (Binding.Hir.cs) publication in which its Error's form took a node, the take that read its whole Place (else default) and whether it was an invocation's input, a row of another publication absent, released at the freeze (Binding.Hir.Adjust.cs; DECISIONS D-986).
     internal StampedColumn<bool, Binding.PassCounter> JudgedOccurrences; // Work: whether JudgeOccurrence judged a written Type occurrence in the running pass, its per-pass query's memo, released at the freeze (Binding.ConstraintValidation.cs).
     internal PagedColumn<Binding.Specialization?> SpecializationStorage; // Kept: a specialization's entry, its slot arrays reused by every pass (Binding.Specializations.cs).
-    internal PagedColumn<(BoundType? Type, Binding.KnownBase State)> KnownBases; // Kept: a struct's base clause's Type that a run read too early, learned at its end, and beside one a plain clause's and an alias's target, each with its state, emptied by a Bind not started from it and by an edit (Binding.BaseLayers.cs).
     internal StampedColumn<bool, Binding.PassCounter> ResolvedSlices; // Work: whether a selection applies one ResolvedRange value, the running pass's working state, released at the freeze (Binding.Ranges.cs).
     internal StampedColumn<(int Start, int Count), Binding.PassCounter> Prerequisites; // Work: a node's rest row in the pass's rest store (its reads, identity site and parts, R7-E5 rest-0), the running pass's dependence store, released at the freeze (Binding.Diagnostics.Prerequisites.cs).
     internal StampedColumn<uint, Binding.PassCounter> PrerequisiteVisits; // Work: the publication walks' visited set (RestHolding, AddPendingKeys), a row carrying the walk's number, a row of another walk absent, released at the freeze (Binding.Diagnostics.Prerequisites.cs).
@@ -453,7 +452,6 @@ internal struct NodeColumns
         this.FormReads.Grow(length);
         this.JudgedOccurrences.Grow(length);
         this.SpecializationStorage.Grow(length);
-        this.KnownBases.Grow(length);
         this.ResolvedSlices.Grow(length);
         this.Prerequisites.Grow(length);
         this.PrerequisiteVisits.Grow(length);
@@ -582,7 +580,6 @@ internal struct NodeColumns
             FormReads = this.FormReads.Renumbered(length),
             JudgedOccurrences = this.JudgedOccurrences.Renumbered(length),
             SpecializationStorage = this.SpecializationStorage.Renumbered(length),
-            KnownBases = this.KnownBases.Renumbered(length),
             ResolvedSlices = this.ResolvedSlices.Renumbered(length),
             Prerequisites = this.Prerequisites.Renumbered(length),
             PrerequisiteVisits = this.PrerequisiteVisits.Renumbered(length),
@@ -627,7 +624,6 @@ internal struct NodeColumns
         this.Refusals.Retire();
         this.FormationCauses.Retire();
         this.SpecializationStorage.Retire();
-        this.KnownBases.Retire();
         this.GatheredGroups.Retire();
         this.IndexedPatterns.Retire();
         this.FormedTypes.Retire();
@@ -663,7 +659,6 @@ internal struct NodeColumns
         this.Refusals.MoveTo(ref target.Refusals, from, to);
         this.FormationCauses.MoveTo(ref target.FormationCauses, from, to);
         this.SpecializationStorage.MoveTo(ref target.SpecializationStorage, from, to);
-        this.KnownBases.MoveTo(ref target.KnownBases, from, to);
         this.GatheredGroups.MoveTo(ref target.GatheredGroups, from, to);
         this.IndexedPatterns.MoveTo(ref target.IndexedPatterns, from, to);
         this.FormedTypes.MoveTo(ref target.FormedTypes, from, to);

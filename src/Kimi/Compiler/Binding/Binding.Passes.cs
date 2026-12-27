@@ -131,7 +131,6 @@ public sealed partial class Binding
         this.Result = default;
         this.compilation.Diagnostics.InvalidateSemantics();
         this.compilation.InvalidateMir();
-        this.StartRuns(mode);
     }
 
     // Per run, a restart's included, and per edit (Invalidate): a new counter value, so no stamp of an earlier run reads current, and

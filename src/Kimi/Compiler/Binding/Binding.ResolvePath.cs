@@ -182,6 +182,40 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 6.2.2: whether `use` is a component of the path that a base clause names, its Type arguments not included.
+    private static bool InBaseHead(Koto? use)
+    {
+        for (var node = use; node?.Parent is { } parent; node = parent)
+        {
+            if (parent is StructKoto structure)
+            {
+                return ReferenceEquals(structure.BaseClause, node);
+            }
+
+            if (parent is not (MemberAccessKoto or TypeSemanticsKoto { IsTransparentWrapper: true } or ParenthesizedTypeKoto or SyntaxFormKoto { Akind: KotoKind.RootName }) &&
+                !(parent is GenericsKoto generic && ReferenceEquals(generic.Identifier, node)))
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    // SPEC 9.5: whether `use` stands in a base clause, whose names resolve without any base layer.
+    private static bool InBaseClause(Koto use)
+    {
+        for (var node = use; node.Parent is { } parent; node = parent)
+        {
+            if (parent is StructKoto structure)
+            {
+                return ReferenceEquals(structure.BaseClause, node);
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 9.2: the one table of a Type-name use's row, by its syntactic position (the position seen through parentheses and transparent
     // wrappers). A new form adds a row here; NamePath asks no caller.
     private static LookupRole UseRow(Koto use)
@@ -365,9 +399,10 @@ public sealed partial class Binding
                 case NameStepKind.Head:
                     GatheredGroupRows.GetValueOrDefault(step.Use)?.Clear();
                     this.qualificationStops.Remove((step.Use, !InValueNamespace(step.Role)));
-                    if (step.Import.Environment is not null)
+                    if (this.Binds(step.Import))
                     {
                         this.importedContainers[step.Use] = step.Import;
+                        targetFailed |= InValueNamespace(step.Role) && path.Symbol is not null && this.ImportEnvironment(step.Use, step.Import, BindingRequirement.Unsupported) is null;
                     }
 
                     break;
@@ -438,7 +473,7 @@ public sealed partial class Binding
                     break;
                 case NameStepKind.AdaptationTarget:
                     // A target that already failed selects nothing (SPEC 13.5.1: fitting never reopens the search).
-                    targetFailed = HirTables.State(step.Use) == BindingState.Invalid;
+                    targetFailed |= HirTables.State(step.Use) == BindingState.Invalid;
                     if (!targetFailed)
                     {
                         HirTables.WriteSymbol(step.Use, step.Symbol);
@@ -683,7 +718,7 @@ public sealed partial class Binding
     // PickReading and by LeftValue (a step naming a static value of its prefix's Type).
     private BindingSymbol? TypePathMember(MemberAccessKoto step, BindingSymbol? qualifier, BoundType? type, string name, BindingScope scope)
     {
-        var side = this.QualifierSelection(step, qualifier, name, scope, type);
+        var side = this.QualifierFinding(step, qualifier, name, scope, type);
         return this.TypePathFailure(side, scope, out _) == BindingRequirement.None ? side.Member : null;
     }
 
@@ -846,7 +881,7 @@ public sealed partial class Binding
             return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference!), environment), environment, out _);
         }
 
-        return end == PathEnd.Projection && contract is null && this.LookupMember(type, name, scope, LookupRole.Qualifier).Member is { } nested ? this.OwnType(nested) : null;
+        return end == PathEnd.Projection && contract is null && this.FindMember(type, name, scope, LookupRole.Qualifier).Member is { } nested ? this.OwnType(nested) : null;
     }
 
     // How the Type walk above `mark` ended for a path's left `prefix` and what it selected (its Qualifier step), searched below `step`,
@@ -966,7 +1001,7 @@ public sealed partial class Binding
             return new(PathEnd.Selected, reference, use, null);
         }
 
-        if (this.aliasResolutionDepth != 0)
+        if (InAliasTarget(use, scope))
         {
             return new(PathEnd.Unresolved, null, use, null);
         }
@@ -1032,7 +1067,7 @@ public sealed partial class Binding
         // Selected(First) is PLAN G1576, removed when a populated stage without a Match ends as a ¶1 mismatch instead. A populated nearer
         // stage must never fall through to an outer or default stage.
         var symbol = candidates.Match ?? candidates.First;
-        if (candidates.Import.Environment is not null)
+        if (candidates.Import.Declaration is not null)
         {
             this.nameSteps[step] = this.nameSteps[step] with { Import = candidates.Import };
         }
@@ -1050,6 +1085,11 @@ public sealed partial class Binding
         // parameter, a pair target and `Self` included) or a Type the walk names no symbol of (a built-in, a tuple, an array, or a missing
         // name: Unresolved), which the former binds by BindType with its own records. A left that ended with its own record (Ambiguous,
         // QualificationStop) keeps that end; a selected non-Core (a group, a Contract) is no projection base.
+        if (member.Right is ParenthesizedTypeKoto && InBaseHead(member))
+        {
+            return new(PathEnd.Unresolved, null, member, null);
+        }
+
         if (member.Right is ParenthesizedTypeKoto)
         {
             return qualifier.End switch
@@ -1092,13 +1132,13 @@ public sealed partial class Binding
             }
         }
 
-        if (InAliasTarget(member, scope))
+        if (InAliasTarget(member, scope) || InBaseHead(member))
         {
             // The miss read `left`'s own declarations, never its base clause, so of its failures it rests on a recovery's alone (SPEC 23.1.2).
             return new(PathEnd.Unresolved, null, member, IsRecovery(left.Declaration, out _) ? left : null);
         }
 
-        if (left.Declaration is StructKoto && this.LookupMember(this.SelfType(left), name, scope, role) is { Member: { } inherited })
+        if (left.Declaration is StructKoto && this.FindMember(this.SelfType(left), name, scope, role) is { Member: { } inherited })
         {
             this.nameSteps.Add(new(NameStepKind.InheritedMember, member, inherited, left, default, default, default, null, null, null));
             candidates = default;

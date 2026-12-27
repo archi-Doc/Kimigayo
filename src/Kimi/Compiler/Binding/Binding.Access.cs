@@ -572,6 +572,20 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 6.2.2, 9.4.1: whether no private or internal level bars the use; a union with Derived is asked once the bases are found.
+    private bool InPosition(BindingSymbol symbol, BindingScope use)
+    {
+        foreach (var (level, union) in new AccessUnions(symbol, null))
+        {
+            if (union is ModifierKind.Private or ModifierKind.Internal && !this.UnionIncluded(ModifierKind.Private, use, union, level))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private bool Accessible(BindingSymbol symbol, BindingScope use, ModifierKind? operationAccess = null, BoundType? receiverType = null, bool declarationOnly = false)
     {
         if (symbol.LibraryDeclaration == KimiDeclarationId.TestTempDirectory && (!this.compilation.IsTestBuild || !TestDefinition.IsTestOnly(use.Owner)))

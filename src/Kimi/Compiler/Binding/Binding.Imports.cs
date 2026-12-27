@@ -28,7 +28,6 @@ public sealed partial class Binding
     // evaluated where every alias is (PrepareAliases, AliasTarget), so its records, its rest and its import (its environment included)
     // are a source alias's; the module root is not failed. A use's miss rests on a failed one (ImportMiss). A required path's row is the
     // library's (Compilation.DefaultAliases; the owner's O-511 (a)), evaluated in the library's pass, so AliasTarget reads its frozen target.
-    private (BindingScope? Target, AliasImport Import) DefaultAliasTarget(Compilation.DefaultAlias row) => this.EvaluateAlias(row.Alias);
 
     // SPEC 9.5.1: function groups from several sources of one stage gather into one group (an ImportGroup step); any other kind beside a
     // source is ambiguous, which the caller returns.
@@ -79,16 +78,16 @@ public sealed partial class Binding
         var candidates = default(TypeCandidates);
         var documentAliases = use.CodeContext.SourceDocument is { } document ? this.aliasesByDocument.GetValueOrDefault(document) : null;
         if (use.CodeContext.SourceDocument is { } source &&
-            this.namedAliases.TryGetValue((source, name), out var named) && HirTables.State(named.Declaration!) == BindingState.Resolved)
+            this.namedAliases.TryGetValue((source, name), out var named) && HirTables.State(named.Declaration!) != BindingState.Invalid)
         {
-            this.AddTypeCandidates(ref candidates, HirTables.Symbol(named.Declaration!), scope, role, arity, use, named);
+            this.AddTypeCandidates(ref candidates, this.AliasTarget(named.Declaration!), scope, role, arity, use, named);
         }
 
         Koto? failed = null;
         for (var i = 0; documentAliases is not null && i < documentAliases.Count; i++)
         {
             var alias = documentAliases[i];
-            var target = this.AliasTarget(alias.Declaration!);
+            var target = this.AliasScope(alias.Declaration!);
             failed ??= target is null ? alias.Declaration : null;
             if (target is not null)
             {
@@ -103,7 +102,7 @@ public sealed partial class Binding
 
         foreach (var row in this.compilation.DefaultAliases(use.CodeContext.Kotonoha))
         {
-            var (target, import) = this.DefaultAliasTarget(row);
+            var (target, import) = (this.AliasScope(row.Alias), ImportOf(row.Alias));
             failed ??= target is null ? import.Declaration : null;
             this.AddTypeCandidates(ref candidates, target is null ? null : MemberTypes(target, name), scope, role, arity, use, import);
         }
@@ -121,9 +120,9 @@ public sealed partial class Binding
         for (var i = 0; !stage.Ends && documentAliases is not null && i < documentAliases.Count; i++)
         {
             var alias = documentAliases[i];
-            var target = this.AliasTarget(alias.Declaration!);
+            var target = this.AliasScope(alias.Declaration!);
             failed ??= target is null ? alias.Declaration : null;
-            this.AddImport(ref stage, target, alias, name, scope, use);
+            this.AddImport(ref stage, target, alias, name, scope, use, ref failed);
         }
 
         // Stage 6, the configured default aliases, when stage 5 imported nothing (SPEC 9.5).
@@ -134,13 +133,13 @@ public sealed partial class Binding
                 break;
             }
 
-            var (target, import) = this.DefaultAliasTarget(row);
+            var (target, import) = (this.AliasScope(row.Alias), ImportOf(row.Alias));
             failed ??= target is null ? import.Declaration : null;
-            this.AddImport(ref stage, target, import, name, scope, use);
+            this.AddImport(ref stage, target, import, name, scope, use, ref failed);
         }
 
         // The sources merged before an ambiguity keep their environment as the use's import, a configured source's too (N1-13 B2).
-        if (stage.Import.Environment is not null)
+        if (stage.Import.Declaration is not null)
         {
             this.nameSteps[step] = this.nameSteps[step] with { Import = stage.Import };
         }
@@ -170,29 +169,26 @@ public sealed partial class Binding
 
     // One opened source's same-name declarations join its stage (SPEC 9.5, 9.5.1): every accessible one takes part in the stage's
     // conflict check, Cases and members needing a receiver too (9.2: the Value role admits all value declarations).
-    private void AddImport(ref ValueImports stage, BindingScope? target, in AliasImport alias, string name, BindingScope scope, Koto use)
+    private void AddImport(ref ValueImports stage, BindingScope? target, in AliasImport alias, string name, BindingScope scope, Koto use, ref Koto? failed)
     {
         if (target is null || !target.Values.TryGetValue(name, out var candidate) || this.AccessibleImport(candidate, scope) is not { } accessible)
         {
             return;
         }
 
-        this.NoteAnswer(alias);
         var imported = stage.Imported;
         var ambiguous = !this.MergeImport(use, accessible, ref imported);
-        var limited = !ambiguous && alias.Environment is { } environment && stage.Import.Environment is { } previous && !ReferenceEquals(previous, environment);
         stage = stage with
         {
             Imported = imported,
             Source = stage.Source ?? target,
             Selectable = stage.Selectable || this.HasUnqualifiedCandidate(candidate, scope),
             Ambiguous = ambiguous,
-            Limited = stage.Limited || limited,
         };
 
-        if (!ambiguous && !limited && alias.Environment is not null)
+        if (!ambiguous && this.Binds(alias))
         {
-            stage = stage with { Import = stage.Import.Environment is null ? alias : stage.Import.MergeWitness(alias) };
+            stage = stage with { Import = stage.Import.Declaration is null ? alias : stage.Import.MergeWitness(alias) };
         }
     }
 

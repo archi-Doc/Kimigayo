@@ -181,8 +181,7 @@ public sealed partial class Binding
     // base step reads a failed clause (R7-N3b, R7-N2c); none where the clause names no Type or one a limit left open (OpenBase), or the
     // struct lies on an inline cycle (AdtDef.Base's reading), which no selection reads past.
     private BoundType? SelectionBase(StructKoto declaration)
-        => declaration.BaseClause is { } clause && HirTables.Symbol(declaration)!.Adt is not { InlineCycle: true } &&
-            !(HirTables.TypeOf(clause) is { } type && this.OpenBase(declaration, type))
+        => declaration.BaseClause is { } clause && HirTables.Symbol(declaration)!.Adt is not { InlineCycle: true } 
             ? this.KeptPart(clause, this.SelfType(HirTables.Symbol(declaration)!)).View : null;
 
     // A declared Field's or base clause's two stored forms under an instance (AdtDef.InstanceStorage): its kept part with the raw Origins

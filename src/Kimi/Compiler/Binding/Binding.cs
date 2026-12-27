@@ -113,7 +113,6 @@ public sealed partial class Binding
         this.qualificationStops = new(this);
         this.formationCauses = new(this);
         this.judgedOccurrences = new(this);
-        this.knownBases = new(this);
         this.resolvedSlices = new(this);
         this.matchPlans = new(this);
         this.indexedPatterns = new(this);
@@ -202,7 +201,6 @@ public sealed partial class Binding
             if (this.Run(mode))
             {
                 this.Result = this.ComposeResult();
-                this.knownMode = mode; // knownBases, if any, are this completed Bind's (StartRuns).
             }
 
             // A refused library pass (Run false; PLAN G949 Stage 2 U2a, C2) leaves no Result, as a pass that does not finish.
@@ -246,7 +244,6 @@ public sealed partial class Binding
         // with the atoms their plans hold at library binders (programAtoms, G949 ruling 205 N4), the signature parts as written
         // (writtenParts, and programParts at frozen library signatures) and the Type context's view memos.
         this.edit++;
-        this.knownBases.Empty();
         this.localRegions.Clear();
         this.memberPaths.Clear();
         this.writtenParts.Clear();
@@ -299,11 +296,6 @@ public sealed partial class Binding
         this.ValidateVirtualDeclarations();
         this.ValidateLayoutFragments();
         this.ValidateBaseDeclarations();
-        if (this.LearnBases())
-        {
-            return false;
-        }
-
         // SPEC 15.3.2, 15.3.3 (O-757 (A); PLAN G2426): every Type's formation exists before any body binds, by this order, so a part whose
         // binding can enter a body binds after it: a body's functions' Constraints and headers, and a stored Property's accessors (with the
         // bodies, BindStoredParts). The order is the rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
