@@ -7209,7 +7209,8 @@ public sealed partial class Binding
         internal ulong Taken { get; set; }
 
         // SPEC 15.3.6 ("What is only checked"), 15.6.5 (PLAN G2658): whether a relation of its body that gives it no bound, as every region there had closed
-        // (completedBody), has it at its shorter end: no candidate read that relation, so A5 checks it against the region's value (ReadsShorter).
+        // (completedBody) or as a slot's meet gives it alone at the end (MarkGiven), has it at its shorter end: no candidate read that relation, so A5 checks it against the
+        // region's value (ReadsShorter).
         internal bool OnlyChecked { get; set; }
 
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,
