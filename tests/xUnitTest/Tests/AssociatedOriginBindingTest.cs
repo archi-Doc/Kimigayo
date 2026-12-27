@@ -27,7 +27,7 @@ public partial class AssociatedOriginBindingTest
 
     public static TheoryData<string, bool> ValidBases => Spellings(
         Base + "func f(a: ref/i32) -> ref{a}/i32\n    let w: S#Item = a\n    return w\n",
-        Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let w: (S#Item, C{origin x}) = (a, C.init(a))\n        origin x == a\n    return w.1.r\n",
+        Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let w: (S#Item, C{a}) = (a, C.init(a))\n    return w.1.r\n",
         Base + "func g(x: S#Item) -> S#Item => x\nfunc f(a: ref/i32) -> ref{a}/i32 => g(a)\n",
         Base + "func g(x: ref/i32) -> S#Item => x\nfunc f(a: ref/i32) -> ref{a}/i32 => g(a)\n",
         Base + "func f(a: ref/i32) -> i32\n    let h = func [] (x: S#Item) -> i32 => 0\n    return h(a)\n",
