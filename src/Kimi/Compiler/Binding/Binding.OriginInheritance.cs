@@ -136,11 +136,12 @@ public sealed partial class Binding
     // SPEC 8.13.2, 15.4.2: each Origin that a part of `declaration`'s header omits is the one that the inherited contract has at the same position: input
     // `index`'s, or that of another part (-1). Its place holds an atom that stands there alone, an input's own borrow's or a pending slot's; it is
     // replaced (a written name of it, `{x.s}`, elsewhere too), so what was formed over it reads the inherited Origin. One place that the part's Type has
-    // at two positions with two Origins takes the first; the comparison finds the other. A slot that no position gives stays pending, and so does each of
-    // a nested signature, which the contract does not give: its omitted Origins are its own (SPEC 15.4.2).
+    // at two positions with two Origins takes the first; the comparison finds the other. A position is the same only where the two Types have one form
+    // (SameExceptOrigins, as RestatesType asks): the parts of a projection still held are no positions of the Type that it will be. A slot that no
+    // position gives stays pending, and so does each of a nested signature, which the contract does not give: its omitted Origins are its own (SPEC 15.4.2).
     private void InheritPlaces(OriginDeclaration declaration, Koto syntax, int index, BoundType inherited, BoundType written)
     {
-        if (written.Kind == BoundTypeKind.Function)
+        if (written.Kind == BoundTypeKind.Function || !this.types.SameExceptOrigins(inherited, written))
         {
             return;
         }

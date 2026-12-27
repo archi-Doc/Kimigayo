@@ -26,7 +26,7 @@ public sealed partial class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
         var c = MinimalEmissionTest.Analyze(source);
         c.Binding.ReportDiagnostics();
         var result = c.Diagnostics.Finalize(rejected: true);
-        Assert.Equal(["DuplicateBorrowOrigin_Kd", "TypeMismatch_Kd"], result.Diagnostics.Select(static x => x.Code));
+        Assert.Equal(["MissingOriginBinding_Kd", "DuplicateBorrowOrigin_Kd", "MissingOriginBinding_Kd", "TypeMismatch_Kd"], result.Diagnostics.Select(static x => x.Code));
         Assert.False(c.Generate(TextWriter.Null));
         c.Bind();
         c.Binding.ReportDiagnostics();

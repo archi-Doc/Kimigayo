@@ -211,6 +211,7 @@ public sealed partial class Binding
             if (IsRecovery(syntax, out _))
             {
                 // The children were checked in their Type/length contexts; the rejected combination establishes no Type.
+                this.BindLeftOrigins(syntax, scope);
                 RestPendingOn(originDeclaration, syntax);
                 this.CompleteUntyped(syntax);
 

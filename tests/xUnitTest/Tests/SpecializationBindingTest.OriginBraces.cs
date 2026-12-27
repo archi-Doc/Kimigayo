@@ -11,6 +11,7 @@ public partial class SpecializationBindingTest
 {
     internal const string Projected = "struct V {origin s}\n    public let r: ref{s}/i32\ncontract C\n    associate Item\nstruct Q {origin c}\n    Self is C\n    associate C.Item is V{c}\n    public let q: ref{c}/i32\n";
     internal const string View = "struct V {origin s}\n    public let r: ref{s}/i32\n";
+    internal const string Related = "struct J {origin a, origin b}\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\ncontract C\n    associate Item\nstruct Q {origin c, origin d}\n    origin d outlives c\n    Self is C\n    associate C.Item is (J{a: c, b: d}, i32)\n    public let q: ref{c}/i32\n    public let k: ref{d}/i32\n";
 
     private const string Pick = "func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\n";
     private const string Two = "func two<T>(a: ref{origin x}/T, b: ref{origin y}/T) -> ref{x}/T => a\n";
@@ -104,6 +105,8 @@ public partial class SpecializationBindingTest
     [InlineData(View + "contract C\n    associate Item\nstruct Q {origin c}\n    origin c outlives static\n    Self is C\n    associate C.Item is V{c}\n    public let q: ref{c}/i32\nfunc g<T>(t: T, x: V{static}) -> V{static} => x@move\nspecialize func g<i32>(t: i32, x: V{static}) -> Q.(C).Item => x@move", "")]
     [InlineData(View + "func g<T>(t: T, x: V) -> V{origin r}\n    origin r == x.s\n    return x@move\nspecialize func g<i32>(t: i32, x: V) -> V{origin r} => x@move", "InvalidOriginBinding_Kd 6:50 r")]
     [InlineData(View + "func g<T>(t: T, x: V) -> V{origin r}\n    origin r == x.s\n    return x@move\nspecialize func g<i32>(t: i32, x: V) -> V{r} => x@move", "")]
+    [InlineData(View + "contract C\n    associate Item\nstruct Q {origin c}\n    origin c == static\n    Self is C\n    associate C.Item is (V{c}, i32)\n    public let q: ref{c}/i32\nfunc g<T>(t: T, x: V{origin p}) -> (V{p}, i32) => (x@move, 1)\nspecialize func g<i32>(t: i32, x: V) -> Q.(C).Item => (x@move, 1)", "MissingOriginBinding_Kd 11:41 Q")]
+    [InlineData(Related + "func g<T>(t: T, x: J{a: origin p, b: origin q}) -> (J{a: p, b: q}, i32) => (x@move, 1)\nspecialize func g<i32>(t: i32, x: J) -> Q.(C).Item => (x@move, 1)", "MissingOriginBinding_Kd 13:41 Q")]
     public void AHeaderIsItsOriginalsContract(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
     // SPEC 8.13.2: a specialization writes no relation: each clause is one syntax record, whatever it names.
