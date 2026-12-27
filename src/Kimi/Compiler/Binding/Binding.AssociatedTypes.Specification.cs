@@ -317,12 +317,18 @@ public sealed partial class Binding
             }
 
             BoundRequirement selected = new(associated, path.Contract); // `associated`'s own Contract is the path's (ConformancesTo)
-            var answer = this.ResolveAssociated(path, selected); // the binding's state: pending, held, failed (unchanged)
-            var formed = answer.Type is null ? null : this.FormedBinding(path, selected); // the binding as formed (FormedBinding; R7-M271)
+            var formed = this.FormedBinding(path, selected); // the binding as formed (FormedBinding; R7-M271)
+            var answer = default(ProjectionOutcome);
+            if (formed is null || !this.HasImage(path, selected))
+            {
+                answer = this.ResolveAssociated(path, selected); // the binding's state for this reader: pending, held, failed
+                formed = answer.Type is null ? null : formed;
+            }
+
             var instance = formed is not null ? this.StoredType(this.SubstituteStoredOrigins(formed, associated.Declaration, (BoundOrigin[])projection.OriginArguments), member) : null;
             if (instance is null)
             {
-                pending |= answer.Type is not null || answer.Pending; // a refused instance is pending, as ContractTypeCore's route
+                pending |= formed is not null || answer.Type is not null || answer.Pending; // a refused instance is pending, as ContractTypeCore's route
                 rests |= answer.Pending && this.InferenceRequestOpen; // RS's base: a value held pending in this view (8.5.5)
                 this.bindingScratch.Add(new(path, selected, null, null) { Failed = answer.Failed, Undecided = answer.Undecided }); // why it has no Type
                 continue;
@@ -337,6 +343,34 @@ public sealed partial class Binding
         this.pathReads.RemoveRange(kinds + first, end - first);
         paths.RemoveRange(first, end - first);
         return read with { Rests = rests, Pending = pending, Limited = limited, Error = error, Candidates = end > first };
+    }
+
+    // Whether the requirement's evidence in progress reads a Type for the binding, one that has a Type as formed, whatever it holds pending: a
+    // written binding's is its first candidate's form, an inferred one's the join of its sources' (InferredEvidence), and a source gives one
+    // where it stands at the value itself. False: only the image tells (each source gives the value below a written part of another shape, a
+    // held clause's grouping, an inherited path's sources). The selection asks this alone, since it reads no part of the image: formed there,
+    // the images of a chain of values would enter one another, as deep as the program is long (IMPL A.4).
+    private bool HasImage(BoundConformancePath path, BoundRequirement identity)
+    {
+        if (this.FormationRead)
+        {
+            return true;
+        }
+
+        if (path.InheritedFrom is not null || this.AssociatedBindingOf(path.RootPath, identity) is not { } binding)
+        {
+            return false;
+        }
+
+        foreach (var source in binding.EvidenceSources)
+        {
+            if (this.InferenceHoleOf(source.Path, source.Required) == source.Identity)
+            {
+                return true;
+            }
+        }
+
+        return binding.Candidates.Count != 0;
     }
 
     // An own selection outside any read (O-639 (e) A2): BindingGrounds' and TestRests' gate for their node (asker n), and ContractTypeCore's Member
