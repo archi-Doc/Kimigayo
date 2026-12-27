@@ -165,6 +165,22 @@ public sealed partial class Binding
         return target.Parent is ConversionKoto conversion && ReferenceEquals(conversion.Right, target);
     }
 
+    // SPEC 18.2.1 (O-1292): whether a use resolved in `scope` is written in an alias's target, its Type arguments included. The position
+    // decides, whoever asks: a constant that a target's length names is written elsewhere. A target resolves in its module's root scope,
+    // so any other scope answers at once; the walk ends within the syntax nesting limit (SyntaxNesting).
+    private static bool InAliasTarget(Koto use, BindingScope scope)
+    {
+        for (var node = scope.Parent is null ? use : null; node is not null; node = node.Parent)
+        {
+            if (node is AliasKoto)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 9.2: the one table of a Type-name use's row, by its syntactic position (the position seen through parentheses and transparent
     // wrappers). A new form adds a row here; NamePath asks no caller.
     private static LookupRole UseRow(Koto use)
@@ -1025,7 +1041,7 @@ public sealed partial class Binding
 
     // SPEC 9.1, 9.6: the later components search the selected target's members; a qualified Type name never selects a generic parameter;
     // the declaration's own Type selects an inherited member, so a qualifier's arguments and Origins never change the selection. In an
-    // alias's target (InAliasTarget) only a direct member is selected: an inherited one and a projection are missing (SPEC 18.2.1).
+    // alias's target (InAliasTarget) a Name selects only a direct member (SPEC 18.2.1), and a projection's former forms nothing.
     private ResolvedPath ResolveMember(MemberAccessKoto member, in ResolvedPath qualifier, BindingScope scope, LookupRole role, int arity)
     {
         this.nameWalks++;
@@ -1033,7 +1049,7 @@ public sealed partial class Binding
         // parameter, a pair target and `Self` included) or a Type the walk names no symbol of (a built-in, a tuple, an array, or a missing
         // name: Unresolved), which the former binds by BindType with its own records. A left that ended with its own record (Ambiguous,
         // QualificationStop) keeps that end; a selected non-Core (a group, a Contract) is no projection base.
-        if (member.Right is ParenthesizedTypeKoto && !InAliasTarget(member, scope))
+        if (member.Right is ParenthesizedTypeKoto)
         {
             return qualifier.End switch
             {
@@ -1102,22 +1118,6 @@ public sealed partial class Binding
         var associable = IsCore(left) && (left.Declaration is not (StructKoto or EnumKoto) || left.Kind != BindingSymbolKind.Type || !this.conformancesRegistered ||
             (left.Named.Type is { } leftType && this.SearchAssociatedUse(leftType, scope, name, null, member).Found is not null));
         return new(associable ? PathEnd.Projection : PathEnd.Unresolved, null, member, associable ? null : left);
-    }
-
-    // SPEC 18.2.1 (O-1292): whether a use resolved in `scope` is written in an alias's target, its Type arguments included. The position
-    // decides, whoever asks: a constant that a target's length names is written elsewhere. A target resolves in its module's root scope,
-    // so any other scope answers at once; the walk ends within the syntax nesting limit (SyntaxNesting).
-    private static bool InAliasTarget(Koto use, BindingScope scope)
-    {
-        for (var node = scope.Parent is null ? use : null; node is not null; node = node.Parent)
-        {
-            if (node is AliasKoto)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // SPEC 9.6: `::A.B` starts at the Compilation root of the use's Kotonoha, ignoring locals and aliases. A component, completed: judged
