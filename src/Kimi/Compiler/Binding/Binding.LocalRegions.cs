@@ -7144,8 +7144,7 @@ public sealed partial class Binding
         // with the value (PublishRegionValue resets it).
         internal bool Merged { get; set; }
 
-        // SPEC 15.3.1, 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"): whether a binding set
-        // of the local's declaration names the region, a slot of the set's Type (`y.s` after `D{y}`). Written where the declaration forms the
+        // SPEC 15.3.4, 15.4.4: whether a Name that the local's annotation declares stands for the region. Written where the declaration forms the
         // region of an Origin it leaves open (DeclaredRegion), reset with the values; read by MarkMerged.
         internal bool Named { get; set; }
 

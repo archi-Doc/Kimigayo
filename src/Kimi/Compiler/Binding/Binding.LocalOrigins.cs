@@ -185,11 +185,11 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4: the region `slot` of `local`, with its row, that `variable`, an Origin its declaration leaves open, becomes: an
     // Origin its initializer infers, a slot its annotation omits or one an equality fixes (FixedRegion). The one formation of such a region,
-    // which publishes whether a binding set names it (LocalRegion.Named).
+    // which publishes whether a declared Name stands for it (LocalRegion.Named).
     private BoundOrigin DeclaredRegion(Koto local, int slot, RegionRow row, BoundOrigin variable)
     {
         var region = this.LocalRegionSlot(local, slot, row);
-        this.Region(region)!.Named = variable.Binder is TypeSemanticsKoto { DeclaredOrigin: not null };
+        this.Region(region)!.Named = this.Declares(variable.Binder!);
         return region;
     }
 

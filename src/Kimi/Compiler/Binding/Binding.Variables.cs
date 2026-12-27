@@ -121,6 +121,11 @@ public sealed partial class Binding
         var declared = symbol.Property is not null ? symbol.Type : variable.TypeKoto is { } type ? this.WrittenLocalType(type, scope) : null;
         if (originDeclaration is not null)
         {
+            if (declared is null && variable.TypeKoto is { } failed)
+            {
+                RestPendingOn(originDeclaration, failed);
+            }
+
             this.CompleteOriginDeclaration(originDeclaration);
             declared = (variable.TypeKoto is { } written ? this.WrittenLocalType(written, scope) : null) ?? declared; // Its regions are its clauses'.
         }

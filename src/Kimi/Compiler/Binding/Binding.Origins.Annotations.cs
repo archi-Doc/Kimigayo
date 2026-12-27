@@ -554,7 +554,8 @@ public sealed partial class Binding
                 }
             }
 
-            refused = this.RefusalOf(declared);
+            // SPEC 23.1.2: an annotation that failed gives its names no Origin, so they rest on it; one that its local still binds has no failure yet.
+            refused = this.RefusalOf(declared) ?? (target.Symbol?.Declaration is VariableKoto { TypeKoto: { } annotation } && this.HasFailureCauses(annotation) ? annotation : null);
             if (refused is not null)
             {
                 return true; // The name has its record.
@@ -569,7 +570,7 @@ public sealed partial class Binding
 
         if (target.Kind == OriginTargetKind.Declared)
         {
-            scalar = this.ConstraintOrigin(target.Declared!, current);
+            scalar = this.DeclaredOrigin(target.Declared!, current);
             return true;
         }
 
@@ -606,15 +607,15 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it has no set or clause, it is no array
-    // annotation (InferArrayAnnotation) and it omits none, so the initializer gives it nothing and a name of the local reads the Type alone. This
+    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it has no clause, it is no array
+    // annotation (InferArrayAnnotation) and it omits and declares none, so the initializer gives it nothing and a name of the local reads the Type alone. This
     // binds that Type, since only its binding tells an omitted Origin (OmittedOrigin's atom at a part of the annotation: the local's row in
     // originDeclarations is kept across passes, so it tells none); EntersBody, which binds nothing, takes every local as one whose declaration is
     // demanded.
     private bool WrittenLocal(BindingSymbol local)
     {
         if (local is not { Kind: BindingSymbolKind.Local, Type: null, Declaration: FieldKoto { TypeKoto: { } annotation } variable } ||
-            OriginClauses.Get(variable).Count != 0 || this.originDeclarations.GetValueOrDefault(variable) is { HasSets: true } || ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
+            OriginClauses.Get(variable).Count != 0 || ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
         {
             return false;
         }
@@ -934,8 +935,9 @@ public sealed partial class Binding
 
         // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers. A slot beside written braces has
         // its rule in a nested signature's input, a new Origin for each call, and in an expression, inferred (SPEC 15.3.4, 15.4.4; temporary: PLAN G2974,
-        // OB-N10).
-        this.Record(use, context.Position is TypePosition.Parameter or TypePosition.Expression && BracedName(use) is not null ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
+        // OB-N10); so has one that a local without an initializer declares, whose first assignments infer it (temporary: PLAN G2976).
+        var unread = (context.Position is TypePosition.Parameter or TypePosition.Expression && BracedName(use) is not null) || this.Declares(use);
+        this.Record(use, unread ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
         return null;
 
         // SPEC 15.4.4 (R7-O2 O2-F): the slot's provisional Origin over its default `basis` (static, or the borrowed inputs' meet): with a
