@@ -12,6 +12,7 @@ public partial class SpecializationBindingTest
     internal const string Projected = "struct V {origin s}\n    public let r: ref{s}/i32\ncontract C\n    associate Item\nstruct Q {origin c}\n    Self is C\n    associate C.Item is V{c}\n    public let q: ref{c}/i32\n";
     internal const string View = "struct V {origin s}\n    public let r: ref{s}/i32\n";
     internal const string Static = "struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\ncontract C\n    associate Item\nstruct Q {origin c}\n    origin c == static\n    Self is C\n    associate C.Item is V{c}\n    public let q: ref{c}/i32\n";
+    internal const string Fielded = "contract C\n    associate Item\nstruct W<T> {origin b}\n    Self is C\n    associate C.Item is ref{b}/i32\n    public let f: ref{b}/T\n";
     internal const string Related = "struct J {origin a, origin b}\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\ncontract C\n    associate Item\nstruct Q {origin c, origin d}\n    origin d outlives c\n    Self is C\n    associate C.Item is (J{a: c, b: d}, i32)\n    public let q: ref{c}/i32\n    public let k: ref{d}/i32\n";
 
     private const string Pick = "func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\n";
@@ -114,6 +115,20 @@ public partial class SpecializationBindingTest
     [InlineData(Static + "func g<T>(t: T, x: V{origin p}) -> V{p}\n    origin p == static\n    return x\nspecialize func g<i32>(t: i32, x: V) -> Q{p}.(C).Item => x", "")]
     [InlineData(Static + "func g<T>(t: T, x: V{origin p}, y: i32) -> V{p} => x\nspecialize func g<i32>(t: i32, x: V, y: i64) -> Q{p}.(C).Item => $abort(\"no\")", "SpecializationInputMismatch_Kd 12:17 g<i32>(t: i32, x: V, y: i64) -> Q{p}.(C).Item => $abort(\"no\")")]
     public void AHeaderIsItsOriginalsContract(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
+
+    // SPEC 8.13.2, 15.6.1: what a header's projection needs is a premise where the original writes the projection too, and is not judged again; any other
+    // projection of the header adds no premise, to its own Types or to the body, so what it needs follows from the original's or is unproven.
+    [Theory]
+    [InlineData(Fielded + "func g<T>(t: T, x: ref{origin p}/i32, y: ref{origin q}/i32) -> W<ref{q}/i32>{p}.(C).Item => x\nspecialize func g<i32>(t: i32, x: ref/i32, y: ref/i32) -> W<ref{q}/i32>{p}.(C).Item => x", "")]
+    [InlineData(Fielded + "func g<T>(t: T, x: ref{origin p}/i32, y: ref{origin q}/i32) -> ref{p}/i32 => x\nspecialize func g<i32>(t: i32, x: ref/i32, y: ref/i32) -> W<ref{q}/i32>{p}.(C).Item => x", "UnprovenConstraint_Kd 8:17 g<i32>(t: i32, x: ref/i32, y: ref/i32) -> W<ref{q}/i32>{p}.(C).Item => x")]
+    [InlineData(Fielded + "func g<T>(t: T, x: ref{origin p}/i32, y: ref{origin q}/i32) -> (W<ref{q}/i32>{p}.(C).Item, ref{p}/i32) => (x, x)\nspecialize func g<i32>(t: i32, x: ref/i32, y: ref/i32) -> (W<ref{q}/i32>{p}.(C).Item, ref{p}/i32) => (x, y)", "UnprovenOriginRelation_Kd 8:102 (x, y)")]
+    [InlineData(Fielded + "func g<T>(t: T, x: ref{origin p}/i32, y: ref{origin q}/i32) -> (W<ref{q}/i32>{p}.(C).Item, ref{q}/i32) => (x, y)\nspecialize func g<i32>(t: i32, x: ref/i32, y: ref/i32) -> (W<ref{q}/i32>{p}.(C).Item, W<ref{p}/i32>{q}.(C).Item) => (x, y)", "UnprovenConstraint_Kd 8:17 g<i32>(t: i32, x: ref/i32, y: ref/i32) -> (W<ref{q}/i32>{p}.(C).Item, W<ref{p}/i32>{q}.(C).Item) => (x, y)")]
+    [InlineData(Fielded + "func g<T>(t: T, x: ref{origin p}/i32, y: ref{origin q}/i32, z: W<ref{q}/i32>{p}.(C).Item) -> i32 => 0\nspecialize func g<i32>(t: i32, x: ref/i32, y: ref/i32, z: W<ref{q}/i32>{p}.(C).Item) -> i32 => 1", "")]
+    [InlineData(Static + "contract D\n    associate X\nstruct Z {origin e}\n    Self is D\n    associate D.X is Q{e}\n    public let q: ref{e}/i32\nfunc g<T>(t: T, x: V{origin p}, k: ref{static}/i32) -> (V{p}, ref{static}/i32) => (x, k)\nspecialize func g<i32>(t: i32, x: V, k: ref{static}/i32) -> (Z{p}.(D).X.(C).Item, ref{static}/i32) => (x, x.r)", "UnprovenOriginRelation_Kd 18:62 Z{p}.(D).X,  | UnprovenOriginRelation_Kd 18:103 (x, x.r)")]
+    [InlineData(Static + "contract D\n    associate X\nstruct Z {origin e}\n    Self is D\n    associate D.X is Q{e}\n    public let q: ref{e}/i32\nfunc g<T>(t: T, x: V{origin p}, k: ref{static}/i32) -> (Z{p}.(D).X.(C).Item, ref{static}/i32) => (x, k)\nspecialize func g<i32>(t: i32, x: V, k: ref{static}/i32) -> (Z{p}.(D).X.(C).Item, ref{static}/i32) => (x, k)", "")]
+    [InlineData(Fielded + "open struct A\n    public init() => ()\n    public virtual func g(self: objref/Self, x: ref{origin p}/i32, y: ref{origin q}/i32) -> W<ref{q}/i32>{p}.(C).Item\n        origin q outlives p\n        return x\nstruct D : A\n    public init() : base() => ()\n    override func g(self: objref/Self, x: ref/i32, y: ref/i32) -> W<ref{q}/i32>{p}.(C).Item => y", "")]
+    [InlineData(Fielded + "open struct A\n    public init() => ()\n    public virtual func g(self: objref/Self, x: ref{origin p}/i32, y: ref{origin q}/i32) -> ref{p}/i32 => x\nstruct D : A\n    public init() : base() => ()\n    override func g(self: objref/Self, x: ref/i32, y: ref/i32) -> W<ref{q}/i32>{p}.(C).Item => x", "UnprovenConstraint_Kd 12:19 g(self: objref/Self, x: ref/i32, y: ref/i32) -> W<ref{q}/i32>{p}.(C).Item => x")]
+    public void AHeadersProjectionAddsNoPremise(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
     // SPEC 8.13.2: a specialization writes no relation: each clause is one syntax record, whatever it names.
     [Theory]

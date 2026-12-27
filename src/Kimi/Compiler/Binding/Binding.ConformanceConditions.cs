@@ -1005,7 +1005,7 @@ public sealed partial class Binding
     private List<OriginRelation> SignatureEvidence(Koto signature)
     {
         this.AddSignatureParts(signature);
-        foreach (var projection in this.writtenProjections.Where(x => ReferenceEquals(x.Signature, signature)).ToList())
+        foreach (var projection in this.writtenProjections.Where(x => ReferenceEquals(x.Signature, signature) && this.InheritsProjection(x.Subject, x.Contract, signature) != false).ToList())
         {
             this.AddProjectionParts(projection, null, signature, signature);
         }

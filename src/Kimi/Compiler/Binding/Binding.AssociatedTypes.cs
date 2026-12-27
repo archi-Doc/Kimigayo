@@ -483,6 +483,10 @@ public sealed partial class Binding
             // SPEC 8.5.5 (C4 rulings 8-9; O-639 (e) Reach r2.2): a withheld receiver (Withheld) is published by no Type (PublishType), so
             // no use either: the binding after the requests forms the projection again and registers it.
             this.projectionUses.Add((syntax, type, evidence));
+            if (FunctionSignatureOwner(syntax) is { InheritsContract: false } original)
+            {
+                this.OriginDeclarationFor(original).AddProjection(type, evidence);
+            }
         }
 
         this.SupplyUse(type, evidence, scope, syntax);

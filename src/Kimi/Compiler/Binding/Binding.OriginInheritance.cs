@@ -359,6 +359,14 @@ public sealed partial class Binding
                 valid &= failed is not null;
             }
 
+            foreach (var (subject, contract) in originalDeclaration is null ? default : originalDeclaration.ContractProjections)
+            {
+                if (BindContractType(subject) is { } inherited)
+                {
+                    inheritedDeclaration.AddProjection(inherited, contract);
+                }
+            }
+
             // Every preliminary Type, the result's too, goes before an input is bound again, and every part is bound before one is compared, so an Origin
             // that a header names through another input or through the result, a later one included, is that part's inherited one.
             for (var i = 0; i < definition.Parameters.Count; i++)

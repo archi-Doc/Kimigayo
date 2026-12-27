@@ -120,8 +120,8 @@ public sealed partial class Binding
     {
         if (((Koto?)FunctionSignatureOwner(use) ?? PropertySignatureOwner(use)) is { } signature)
         {
-            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: the original's premises prove its Types. No
-            // other function of a document's scope or a body is (PLAN G3020).
+            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: the original's premises prove what it
+            // writes beside the original (InheritsProjection). No other function of a document's scope or a body is (PLAN G3020).
             return signature is FunctionKoto { InheritsContract: false } function && !HasApiSignature(function) ? null : signature;
         }
 
@@ -385,7 +385,7 @@ public sealed partial class Binding
     {
         foreach (var use in this.projectionUses)
         {
-            if (ProjectionDeclarationOwner(use.Use) is { } declaration)
+            if (ProjectionDeclarationOwner(use.Use) is { } declaration && this.InheritsProjection(use.Type, use.Contract, declaration) != true)
             {
                 this.failedCause = null; // the input's own check (InputRestsOnLimit)
                 var frame = this.BeginSite(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).

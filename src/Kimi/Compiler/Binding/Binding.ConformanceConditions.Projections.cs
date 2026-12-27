@@ -102,6 +102,12 @@ public sealed partial class Binding
         return writes;
     }
 
+    // SPEC 8.13.2, 15.6.1: whether the original of the header `signature` writes the projection too, null for a signature that states its own contract. What
+    // such a projection needs is a premise of the original, judged there. Any other of a header adds no premise: its needs follow from the original's.
+    private bool? InheritsProjection(BoundType subject, BindingSymbol contract, Koto signature)
+        => signature is FunctionKoto { InheritsContract: true }
+            ? this.originDeclarations.TryGetValue(signature, out var declaration) && declaration.ContractProjections.IndexOf((subject, contract)) >= 0 : null;
+
     // Those of `signature`, as its Types' (StateEvidence), or at the publication (null) of each signature stated by then; any other waits for its
     // own signature's statement, which reads that signature's complete premises. One in a nested result, or in no signature, is owed where it
     // is written, at the publication (HoldEvidence), or at once after it. Each written projection is stated once.
@@ -125,7 +131,7 @@ public sealed partial class Binding
             }
 
             this.evidenceParts.Clear();
-            if (root is not null && owner is not null)
+            if (root is not null && owner is not null && this.InheritsProjection(projection.Subject, projection.Contract, owner) != false)
             {
                 var clauses = this.FormingEvidence(owner, false);
                 var count = clauses.Count;

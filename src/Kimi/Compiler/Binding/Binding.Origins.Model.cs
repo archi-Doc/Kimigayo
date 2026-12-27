@@ -851,6 +851,7 @@ public sealed partial class Binding
         private readonly List<OriginRelation> relations = new(2);
         private List<OriginRelation>? formation;
         private List<OriginRelation>? evidence;
+        private List<(BoundType Subject, BindingSymbol Contract)>? projections;
         private bool published;
         private BindingScope? scope;
 
@@ -911,6 +912,10 @@ public sealed partial class Binding
         // and assumed where it is assumed well formed, as every row of the one list (Binding.NextClause). A signature's are those of its Relations that
         // its written projections use (Binding.StateProjections): no part of its resolved Types shows them to a solve (CollectDeclaredRelations).
         internal ReadOnlySpan<OriginRelation> FormationEvidence => CollectionsMarshal.AsSpan(this.evidence);
+
+        // The projections that a function's contract writes in its signature, in its own terms: as they are bound, or for a header that restates its
+        // original's contract (SPEC 8.13.2) the original's (CompleteImplementationOrigins).
+        internal ReadOnlySpan<(BoundType Subject, BindingSymbol Contract)> ContractProjections => CollectionsMarshal.AsSpan(this.projections);
 
         // Whether the declaration judge published its formation (PublishFormations ended, its one writer; false for every other owner):
         // before it the formation is no premise (rule W, DECISIONS R7-M422), which its two premise readers test (ExtractOriginPremises' own
@@ -975,6 +980,8 @@ public sealed partial class Binding
             return null;
         }
 
+        internal void AddProjection(BoundType subject, BindingSymbol contract) => (this.projections ??= new(1)).Add((subject, contract));
+
         internal void Reset()
         {
             this.state = 0;
@@ -990,6 +997,7 @@ public sealed partial class Binding
             this.relations.Clear();
             this.formation?.Clear();
             this.evidence?.Clear();
+            this.projections?.Clear();
             this.published = false;
         }
 
