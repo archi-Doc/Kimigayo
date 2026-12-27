@@ -189,7 +189,7 @@ public sealed partial class Binding
             if (this.HiddenBy(declared.IdentifierName, signature, scope) is { } hidden)
             {
                 this.RecordReusedName(declared, hidden);
-                this.DeclareRefused(declared, signature);
+                this.MakeKnown(declared, signature);
             }
             else
             {
@@ -451,7 +451,7 @@ public sealed partial class Binding
             {
                 foreach (var (name, declared) in originalDeclaration.DeclaredNames)
                 {
-                    if (this.RefusalOf(declared) is null && this.ConstraintOrigin(declared, this.scopes[definition]) is { } origin)
+                    if (this.RefusalOf(declared) is null && this.DeclaredOrigin(declared, this.scopes[definition]) is { } origin)
                     {
                         (scope.Origins ??= new(StringComparer.Ordinal))[name] = BindContractOrigin(origin);
                         _ = (scope.ConstraintNames ??= new(StringComparer.Ordinal)).Add(name);

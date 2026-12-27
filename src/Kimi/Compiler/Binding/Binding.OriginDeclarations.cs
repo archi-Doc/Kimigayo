@@ -14,7 +14,7 @@ public sealed partial class Binding
     private const byte NestedResult = 4;
 
     // Persist declaration storage across provisional/final binding passes. No environment is
-    // allocated for declarations with neither written relations nor binding-set names.
+    // allocated for declarations with neither written relations nor declared names.
     private readonly OriginDeclarationRows originDeclarations;
 
     private readonly DiscoveredOriginRows discoveredOrigins;
@@ -102,13 +102,13 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.3, 15.3.4: the declarations that own Origin sets and clauses, one row per kind; OriginOwner returns the nearest.
+    // SPEC 15.3.3, 15.3.4: the declarations that own declared Origins and clauses, one row per kind; OriginOwner returns the nearest.
     private static bool IsOriginOwner(Koto node) => node switch
     {
         FunctionKoto or PropertyAccessorKoto or AliasKoto or VariableKoto => true,
         DeclarationContainerKoto or IsKoto { IsAssociatedConstraint: true } => true,
 
-        // SPEC 15.3.4: a set named in a Constraint is its declaration's; a conditional conformance owns its `when` list's and its
+        // SPEC 15.3.4: a name declared in a Constraint is its declaration's; a conditional conformance owns its `when` list's and its
         // implementation block's, and a Contract-wide clause its own (a Contract has no Origins).
         IsKoto { Parent: ContractKoto } or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto } => true,
         _ => node.Akind is KotoKind.EnumCase or KotoKind.AssociatedType,
@@ -198,12 +198,12 @@ public sealed partial class Binding
     private static bool DeclaresNone(TypeSemanticsKoto written)
         => StorageType(written) is not null || OriginOwner(written) is PropertyKoto || (OriginOwner(written) is FunctionKoto { InheritsContract: true } header && InInheritedContract(written, header));
 
-    // SPEC 15.3.1, 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's, a clause's (ClauseOf) nor
-    // where none is declared, or, by its place, a list on a path's segment. PrepareOriginDeclarations records it and no Type is formed with it
+    // SPEC 15.3.1, 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's, a clause's (ClauseOf), a
+    // local annotation's nor where none is declared, or, by its place, a list on a path's segment. PrepareOriginDeclarations records it and no Type is formed with it
     // (temporary but for a raw layer's: the plan Origin Brace Notation, OB-N9 to OB-N11, whose units read each position or give it its Error).
     private static bool Unread(TypeSemanticsKoto written)
         => (written.DeclaredOrigin is not null && DeclaringSignature(written) is null &&
-            (written.SemanticsKind == SemanticsKind.Raw || (!DeclaresNone(written) && ClauseOf(written) is null))) || IsBracedSegment(written);
+            (written.SemanticsKind == SemanticsKind.Raw || (!DeclaresNone(written) && ClauseOf(written) is null && AnnotatedLocal(written) is null))) || IsBracedSegment(written);
 
     // SPEC F.5: whether a node is a path's segment with Origin braces; an effect item's selector indexes these for the gate.
     private static bool IsBracedSegment(Koto node)
@@ -668,12 +668,12 @@ public sealed partial class Binding
 
                 if (refused)
                 {
-                    this.DeclareRefused(name, declarer);
+                    this.MakeKnown(name, declarer);
                 }
                 else if (DeclaresNone(annotation))
                 {
                     this.Record(name, BindingRequirement.InvalidOrigin, []);
-                    this.DeclareRefused(name, declarer);
+                    this.MakeKnown(name, declarer);
                 }
                 else if (DeclaringSignature(annotation) is not null)
                 {
@@ -681,7 +681,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.DeclareInConstraint(name, declarer);
+                    this.Declare(name, declarer);
                 }
             }
 
@@ -789,20 +789,21 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.4: a Constraint of `owner` declares the Origin that `name` names, once in the declaration. ConstraintOrigin gives it.
-    private void DeclareInConstraint(IdentifierNameKoto name, Koto owner)
+    // SPEC 15.3.4: a Constraint of `owner`, or the annotation of the local `owner`, declares the Origin that `name` names, once in the declaration.
+    // DeclaredOrigin gives it.
+    private void Declare(IdentifierNameKoto name, Koto owner)
     {
-        var known = this.OriginDeclarationFor(owner).Forming.Declared;
-        if (!this.MakeKnown(name, known))
+        if (!this.MakeKnown(name, owner))
         {
-            this.RecordReusedName(name, (known[name.IdentifierName], null, 1));
+            this.RecordReusedName(name, (this.OriginDeclarationFor(owner).DeclaredAt(name.IdentifierName)!, null, 1));
         }
     }
 
-    // SPEC 15.3.4: the Origin of a good Name that a Constraint declares, for its own place and every use, asked once its declaration forms or has formed
-    // (FormDeclarationOf): a pending one while its clauses may fix it, which the completion rewrites, then what they fixed, else quantified
-    // (OmittedOrigin). It belongs to the declaration, whatever body names it.
-    private BoundOrigin? ConstraintOrigin(IdentifierNameKoto name, BindingScope scope)
+    // SPEC 8.2.1, 15.3.4, 15.4.4: the Origin of a good Name that a Constraint or a local's annotation declares, for its own place and every use, asked once
+    // its declaration forms or has formed (FormDeclarationOf, a local's by its Type's demand): a pending one while its clauses may fix it, which the
+    // completion rewrites, then what they fixed, else what OmittedOrigin gives at the Name's place: quantified in a Constraint, inferred in a local, whose
+    // other omitted Origins it joins. It belongs to the declaration, whatever body names it.
+    private BoundOrigin? DeclaredOrigin(IdentifierNameKoto name, BindingScope scope)
     {
         if (HirTables.Meaning(name) is BoundOrigin known)
         {
@@ -867,15 +868,16 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.1, 15.3.4, 23.1.2: a refused declared name is known where its declaration's names are looked up, a local's in its block too, so a
-    // reference to it rests on its record (RefusalOf).
-    private void DeclareRefused(IdentifierNameKoto name, Koto owner)
+    // SPEC 15.3.1, 15.3.4, 23.1.2: makes a declared name known where the names of `owner` are looked up: at its declaration, a local's in its block too,
+    // for what follows it; a refused one as well, so a reference to it rests on its record (RefusalOf). Whether the declaration knows this one now.
+    private bool MakeKnown(IdentifierNameKoto name, Koto owner)
     {
-        this.MakeKnown(name, this.OriginDeclarationFor(owner).Forming.Declared);
         if (owner is VariableKoto and not PropertyKoto && HirTables.Symbol(owner) is { } local)
         {
             this.MakeKnown(name, local.Scope.DeclaredOrigins ??= new(StringComparer.Ordinal));
         }
+
+        return this.MakeKnown(name, this.OriginDeclarationFor(owner).Forming.Declared);
     }
 
     // Whether `name` is the one that references know now: of equal names the first, but one that hides before one that does not (Hides).
@@ -917,7 +919,7 @@ public sealed partial class Binding
                 }
 
                 this.RecordReusedName(declared, hidden.Value);
-                this.DeclareRefused(declared, owner);
+                this.MakeKnown(declared, owner);
             }
             else if (hidden is null && this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(names[i]) is null)
             {
@@ -946,7 +948,7 @@ public sealed partial class Binding
     // signature's names were asked for, RefuseInheritedNames; before that a name there that is no slot is a mark, UnboundOrigin, and binds nothing);
     // a parameter, its function and its Name's span, but a receiver `self`, a setter's `value` and a stored accessor's `storage` at their own
     // callable alone (SPEC 7.3.1, 9.3); a local, or a name that its annotation declares, whose declaration ends before the owner, since a local's
-    // initializer sees neither (SPEC 9.3); a name that an enclosing declaration declares outside its signature (both by Hides). `owner`'s own
+    // initializer sees neither (SPEC 9.3), and the local that declares the name itself (SPEC 15.3.4); a name that an enclosing declaration declares outside its signature (both by Hides). `owner`'s own
     // declared names are its caller's question. Bound is not visible: a later parameter of a function whose default holds the owner is bound here
     // though no lookup may select it (SPEC 7.2.3, ParameterVisible), the reading the owner's D-1236 (A) requires: its name introduces nothing and
     // selects nothing, so it fails where it is written. A captured variable is met where it is declared: an environment forms after every signature.
@@ -975,7 +977,7 @@ public sealed partial class Binding
                 {
                     BindingSymbolKind.Parameter => ReferenceEquals(current, scope) || !IsContextualBinding(value),
                     BindingSymbolKind.Storage => ReferenceEquals(current, scope),
-                    BindingSymbolKind.Local => value.Declaration.Span.End <= owner.Span.Start,
+                    BindingSymbolKind.Local => value.Declaration.Span.End <= owner.Span.Start || ReferenceEquals(value.Declaration, owner),
                     _ => false,
                 })
             {
@@ -1096,6 +1098,7 @@ public sealed partial class Binding
             return;
         }
 
+        var rests = declaration.PendingCause is not null; // A failed clause rests its slots too, below.
         var clauses = OriginClauses.Get(declaration.Owner);
         for (var i = 0; i < clauses.Count; i++)
         {
@@ -1111,6 +1114,14 @@ public sealed partial class Binding
                 declaration.Forming.Relations.Add(new(a, b, clause.IsEquality, clause));
                 HirTables.WriteState(clause, BindingState.Resolved);
             }
+        }
+
+        if (rests)
+        {
+            // SPEC 23.1.2: the declaration's Type failed, so nothing gives what it leaves open: each pending Origin rests on that Type, the clauses judged.
+            declaration.Forming.State = 3;
+            this.originStateVersion++;
+            return;
         }
 
         this.SubstituteOriginEqualities(declaration);
@@ -1203,7 +1214,7 @@ public sealed partial class Binding
     // Equalities are substitutions before result defaulting. Outside a local declaration, revisit equations after each substitution so
     // chains are independent of clause order: an equality of an unfixed slot (Flexibility above 0) with an Origin that is no unfixed slot
     // substitutes it. A local's slots are its regions (DECISIONS R8-M56) and its clause a check that assumes nothing (SPEC 15.3.3): each
-    // equality that follows from its relations and the clauses of the declared Types in which its slots stand, taken together (SPEC
+    // equality that follows from its relations and the clauses of the declared Types in its written Type, taken together (SPEC
     // 15.3.6 "Equalities of a local declaration or call"; the owner's O-1042 (A); CloseEqualities), fixes each unfixed slot (an Unbound
     // Origin) of a set with an Origin that is no unfixed slot to the set's value: the slot's region, numbered first (FixedRegions), whose
     // value is that Origin as the body reads it (FixedRegion; SPEC 15.3.6 "Unless fixed by equality", 15.4.4), so its own body reads the
@@ -1250,8 +1261,8 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.6 (the owner's O-835 (A), O-1042 (A)): a local's relations and the clauses of the declared Types in which its slots
-        // stand (NextClause, a formation's rows of every Semantics case; a nested signature's input gives none), taken together: each
+        // SPEC 15.3.6 (the owner's O-835 (A), O-1042 (A)): a local's relations and the clauses of the declared Types in its written Type
+        // (AddPublished: NextClause, a formation's rows of every Semantics case), taken together: each
         // equality that follows from them fixes its slots (CloseEqualities, which also decides where a published condition is proven at its
         // use: ProvenAtUse), and each slot they put above `static` is `static`, as a written
         // equality does, from `static` and each end equal to it by no clause (StaticEnd). They stay obligations (ValidateOriginRelations,
@@ -1263,20 +1274,16 @@ public sealed partial class Binding
         }
 
         var written = this.staticClauses.Count;
-        Koto? read = null; // The slots of one Type use follow each other, and its clauses are the same for each.
-        foreach (var pending in slots)
+        if (declaration.IsLocal && slots.Count != 0 && ((VariableKoto)declaration.Owner).TypeKoto is { } annotation && AnnotationType(annotation) is { } type)
         {
-            if (!ReferenceEquals(pending.Use, read) && Own(pending) is { } type)
+            var query = this.visitedParts.Begin(this.storageVersion);
+            try
             {
-                read = pending.Use;
-                var cursor = ClausesOf(type);
-                while (this.NextClause(type, ref cursor, pending.Use, default, out var clause))
-                {
-                    if (clause.Cases.Fixed.IsNone)
-                    {
-                        AddClause(clause);
-                    }
-                }
+                AddPublished(type, annotation, query);
+            }
+            finally
+            {
+                this.visitedParts.End(query);
             }
         }
 
@@ -1301,7 +1308,8 @@ public sealed partial class Binding
         this.staticClauses.RemoveRange(start, this.staticClauses.Count - start);
         foreach (var pending in slots)
         {
-            if (Own(pending) is not null && this.ResolveOrigin(pending.Origin, declaration) is { Kind: OriginKind.Unbound } slot && this.statics.ContainsKey(slot))
+            if (declaration.IsLocal && ReferenceEquals(pending.Context.Owner, declaration.Owner) &&
+                this.ResolveOrigin(pending.Origin, declaration) is { Kind: OriginKind.Unbound } slot && this.statics.ContainsKey(slot))
             {
                 Substitute(slot, BoundOrigin.Static);
             }
@@ -1345,8 +1353,33 @@ public sealed partial class Binding
             }
         }
 
-        // The Type in which a pending slot of a local's own Type stands; none in a nested signature.
-        BoundType? Own(PendingOriginSlot pending) => declaration.IsLocal && ReferenceEquals(pending.Context.Owner, declaration.Owner) ? HirTables.TypeOf(pending.Use) : null;
+        // The Type of a local's annotation, or, of an array whose hole its elements have yet to fill (InferArrayAnnotation), that of its innermost element.
+        static BoundType? AnnotationType(Koto annotation)
+            => HirTables.TypeOf(annotation) ?? (ArrayShapeSyntax(annotation) is var shape && shape is FixedArrayTypeKoto array ? AnnotationType(array.ElementType) : HirTables.TypeOf(shape));
+
+        // SPEC 15.3.6, 15.3.4: the conditions of every declared Type in the local's written Type. A nested signature's input gives none; its result gives
+        // those that name no Origin of a call.
+        void AddPublished(BoundType type, Koto annotation, uint query)
+        {
+            if (!this.FirstVisit(type, query))
+            {
+                return;
+            }
+
+            var cursor = ClausesOf(type);
+            while (this.NextClause(type, ref cursor, annotation, default, out var clause))
+            {
+                if (clause.Cases.Fixed.IsNone && OriginVisible(clause.Longer, declaration.Owner) && OriginVisible(clause.Shorter, declaration.Owner))
+                {
+                    AddClause(clause);
+                }
+            }
+
+            for (var i = type.Kind == BoundTypeKind.Function ? 1 : 0; i < type.Components.Count; i++)
+            {
+                AddPublished(type.Components[i], annotation, query);
+            }
+        }
 
         int Flexibility(BoundOrigin origin)
         {

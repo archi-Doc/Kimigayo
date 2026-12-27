@@ -923,7 +923,7 @@ public sealed partial class Binding
         // One step of ResolveOrigin: the Origin an equality, a completed pending slot or an inferred bound substitutes for `origin`.
         internal BoundOrigin? Substitution(BoundOrigin origin) => this.replacements.GetValueOrDefault(origin);
 
-        // Whether the declaration's own Types name a binding set (SPEC 15.3.4).
+        // Whether the declaration declares a name outside a signature's list (DeclaredAt).
         internal bool HasSets => this.declared.Count != 0;
 
         // The Name that declares the Origin `name` in the declaration outside a signature's list (SPEC 15.3.4), a refused one among them, whatever its
