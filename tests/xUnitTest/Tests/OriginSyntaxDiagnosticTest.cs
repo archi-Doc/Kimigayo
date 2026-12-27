@@ -42,6 +42,7 @@ public sealed partial class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a <= b\n    ()", "<= b", "OriginRelationOperator_Kd")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a >= b\n    ()", ">= b", "OriginRelationOperator_Kd")]
     [InlineData("func f(x: ref/i32)\n    var pending: ref/i32\n        let y = 1", "let y", "MisplacedSyntax_Kd")]
+    [InlineData("contract C\n    associate Item{origin a}\n        let y = 1", "let y", "AttachedOriginRelation_Kd")]
     [InlineData("func f(x: (ref/i32)?{a}) => ()", "{", "ExpectedSyntax_Kd")]
     public void ExplainsOriginGrammarWithoutDelimiterCascades(string source, string marked, string code)
     {

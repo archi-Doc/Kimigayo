@@ -63,7 +63,7 @@ public sealed partial class Binding
         // fails over an Origin that another input of the call supplied, so its Borrow is found in that call.
         var borrow = this.BorrowSource(relation.At, relation.Supplier) ??
             (relation.WellFormed && EnclosingCall(relation.At) is { } call ? this.BorrowSource(call, relation.Supplier) : null);
-        // A clause of a Field or Case names its Type's own slots as written there, without `self.`; a Type's clause substituted at
+        // A clause of a declaration in a Type names its Type's own slots as written there, without `self.`; a Type's clause substituted at
         // a use in a body names the substituted Origins as that body does.
         var typeLevel = relation.Clause is not null && !relation.Substituted && TypeLevelClause(relation.At);
         var longer = OriginDisplay(relation.Longer, borrow, typeLevel, relation.LongerNode);
@@ -132,7 +132,7 @@ public sealed partial class Binding
         return null;
     }
 
-    // Whether a clause belongs to a Field or Case, whose Type's premises decide it, rather than to a local of a function or accessor.
+    // Whether a clause's record is at a declaration in a Type, whose premises decide it, rather than in a function or accessor.
     private static bool TypeLevelClause(Koto clause)
     {
         for (var node = clause.Parent; node is not null and not DeclarationContainerKoto; node = node.Parent)

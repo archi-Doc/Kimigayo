@@ -980,7 +980,7 @@ public sealed partial class Binding
             return null;
         }
 
-        (declaration.Forming.Scope, declaration.Forming.Body, declaration.Forming.State) = (scope, this.formingBody, 1);
+        (declaration.Forming.Scope, declaration.Forming.State) = (scope, 1);
         this.originStateVersion++;
         foreach (var (text, name) in declaration.Forming.Declared)
         {
@@ -1184,14 +1184,13 @@ public sealed partial class Binding
 
     // Equalities are substitutions before result defaulting. Outside a local declaration, revisit equations after each substitution so
     // chains are independent of clause order: an equality of an unfixed slot (Flexibility above 0) with an Origin that is no unfixed slot
-    // substitutes it. A local's slots are its regions (DECISIONS R8-M56) and its clause a check that assumes nothing (SPEC 15.3.3): each
-    // equality that follows from its relations and the clauses of the declared Types in its written Type, taken together (SPEC
+    // substitutes it. A local has no clause (SPEC 15.3.3) and its slots are its regions (DECISIONS R8-M56): each
+    // equality that follows from the clauses of the declared Types in its written Type, taken together (SPEC
     // 15.3.6 "Equalities of a local declaration or call"; the owner's O-1042 (A); CloseEqualities), fixes each unfixed slot (an Unbound
     // Origin) of a set with an Origin that is no unfixed slot to the set's value: the slot's region, numbered first (FixedRegions), whose
     // value is that Origin as the body reads it (FixedRegion; SPEC 15.3.6 "Unless fixed by equality", 15.4.4), so its own body reads the
     // value and a nested signature or body the region, fixed there with no premise (SPEC 15.3.4, 15.6.1, 15.6.5); two unfixed slots of a set
-    // with no such Origin are one variable (Equal); a slot no equality fixes completes as its own region. The clause is judged against the
-    // initializer (ValidateOriginRelations).
+    // with no such Origin are one variable (Equal); a slot no equality fixes completes as its own region.
     private void SubstituteOriginEqualities(OriginDeclaration declaration)
     {
         var forming = declaration.Forming;
@@ -1232,20 +1231,12 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.6 (the owner's O-835 (A), O-1042 (A)): a local's relations and the clauses of the declared Types in its written Type
+        // SPEC 15.3.6 (the owner's O-835 (A), O-1042 (A)): the clauses of the declared Types in a local's written Type
         // (AddPublished: NextClause, a formation's rows of every Semantics case), taken together: each
-        // equality that follows from them fixes its slots (CloseEqualities, which also decides where a published condition is proven at its
-        // use: ProvenAtUse), and each slot they put above `static` is `static`, as a written
-        // equality does, from `static` and each end equal to it by no clause (StaticEnd). An equality may follow through an Origin
-        // omitted in a nested result, but none fixes it (PendingOriginSlot.Inferred). They stay obligations (ValidateOriginRelations,
-        // AddTypeClauseObligations).
+        // equality that follows from them fixes its slots (CloseEqualities), and each slot they put above `static` is `static`,
+        // from `static` and each end equal to it by no clause (StaticEnd). An equality may follow through an Origin
+        // omitted in a nested result, but none fixes it (PendingOriginSlot.Inferred). They stay obligations (AddTypeClauseObligations).
         var start = this.staticClauses.Count;
-        for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
-        {
-            AddClause(declaration.Relations[i]);
-        }
-
-        var written = this.staticClauses.Count;
         if (declaration.IsLocal && slots.Count != 0 && ((VariableKoto)declaration.Owner).TypeKoto is { } annotation && AnnotationType(annotation) is { } type)
         {
             var query = this.visitedParts.Begin(this.storageVersion);
@@ -1259,20 +1250,12 @@ public sealed partial class Binding
             }
         }
 
-        var fixes = declaration.IsLocal ? this.CloseEqualities(this.staticClauses, start, written, declaration) : default;
+        var fixes = declaration.IsLocal ? this.CloseEqualities(this.staticClauses, start, declaration) : default;
         for (var i = 0; i < fixes.Length; i++)
         {
             if (fixes[i] is var at and >= 0 && this.equalityEnds[i] is { Kind: OriginKind.Unbound } slot && !ContainsOrigin(this.equalityEnds[at], slot) && Inferred(slot))
             {
                 Substitute(slot, this.equalityEnds[at]);
-            }
-        }
-
-        for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
-        {
-            if (declaration.Relations[i] is var relation && declaration.ProvenAtUse(relation.Syntax) is not null)
-            {
-                forming.Relations[i] = relation with { Longer = this.OneOrigin(relation.Longer), Shorter = this.OneOrigin(relation.Shorter) };
             }
         }
 
@@ -1287,7 +1270,7 @@ public sealed partial class Binding
             }
         }
 
-        // Whether an equality of a local's clauses fixes `slot`, an open end of them: every one but a pending slot that is not Inferred.
+        // Whether an equality that a local's Types publish fixes `slot`, an open end of their clauses: every one but a pending slot that is not Inferred.
         bool Inferred(BoundOrigin slot)
         {
             foreach (var pending in slots)
@@ -1396,7 +1379,7 @@ public sealed partial class Binding
     // initializer's written Type) is invariant, as SPEC 15.3.5 compares an unused position (ComposeVariance, ClosureArgumentOccurrence);
     // publishing `value` as the region's value (DECISIONS R8-M56 as amended, C-548, C-554). The region is `value`, so the published value,
     // `value` as the body reads it, is an equality, unless `value` holds a region of the body published as an inclusion (ReadsLetValue),
-    // which the region then is: an inclusion (`origin k.at == r` with `let r = p` publishes p as an inclusion, as r's region does; with a
+    // which the region then is: an inclusion (`P{a: r, b: origin k}` whose P states `a == b`, with `let r = p`, publishes p as an inclusion, as r's region does; with a
     // region published as an equality the equality composes). Where the published value is a `var` region of the body, the slot is one
     // variable with it (SPEC 15.3.6, the owner's O-725 (a); M's ruling 21 (1)) and its positions join that region's row, as two clauses join them.
     private BoundOrigin FixedRegion(Koto local, BoundOrigin pending, BoundOrigin value, int slot)

@@ -6,7 +6,7 @@
 //   Property's initializer, ValidateOriginRelations, and a local's declaration: BindVariable and BindType, PLAN G1369), each through
 //   EnterBody, with the one value of each body (FunctionBody, a default template's, AccessorBody, InitializerBody).
 // - Outputs: BindingObligation.Body (AddObligation), BoundOrigin.Body (OriginAtom, OpenOrigin; defined for non-declaration binders),
-//   OriginDeclaration.Body (BeginOriginDeclaration), BindingSymbol.DeclaringBody (the index walk's: a Closure's, a named function's
+//   BindingSymbol.DeclaringBody (the index walk's: a Closure's, a named function's
 //   and a local's, IndexNode and DeclareFunction), the frame of a FormedTypes row (FormationFrame, which each producer writes from the
 //   frame it forms the node in, FormedTypeRows), and the decision-time rule's scope (BindNode's end asks FailedWrittenType for a use
 //   bound in a body only, E3e).

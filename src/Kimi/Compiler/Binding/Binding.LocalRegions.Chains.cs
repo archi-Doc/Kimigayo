@@ -1239,7 +1239,7 @@ public sealed partial class Binding
         return this.endSets[set];
     }
 
-    // SPEC 15.3.6: the regions of a body that outlive each other in every case are one variable (ChainSet's members), a clause attached to a local included: the least
+    // SPEC 15.3.6: the regions of a body that outlive each other in every case are one variable (ChainSet's members): the least
     // of them names it where it has no candidate. Any other Origin is its own name, and in a body nested in theirs, `body`, so is a `let` local's region: a later use may
     // have made it one with another (SPEC 15.6.5).
     private BoundOrigin VariableName(BoundOrigin origin, ExecutableBody body)
