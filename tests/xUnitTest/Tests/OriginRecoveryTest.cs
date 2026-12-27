@@ -98,7 +98,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
         c.Binding.ReportDiagnostics();
         var errors = c.Diagnostics.Finalize(rejected: true).Diagnostics;
         output.WriteLine(string.Join("\n", errors.Select(static x => x.Code + " " + x.Span + " " + x.Message)));
-        Assert.Equal([source.Contains("origin a = b", StringComparison.Ordinal) ? "OriginRelationOperator_Kd" : "OriginBracesTarget_Kd", "TypeMismatch_Kd"], errors.Select(static x => x.Code));
+        Assert.Equal([source.Contains("    origin ", StringComparison.Ordinal) ? "OriginRelationOperator_Kd" : "OriginBracesTarget_Kd", "TypeMismatch_Kd"], errors.Select(static x => x.Code));
     }
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G530): a function reference whose structure fits and whose comparison names no fact read

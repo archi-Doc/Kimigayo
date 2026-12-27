@@ -293,10 +293,11 @@ public partial class SpecializationBindingTest
     // one-key specializations included); so do C-331's: `static` over a direct input, a parameter's Origin in a method original, a
     // fresh binder in a restated input's inner or outer layer, a parameter's Origin inside a Function Type argument. An
     // Origin-carrying argument still meets the target search, the inherited Constraints (q1i: q1n's Origin-free control) and the one
-    // key. The review's rows (G888 Xn): a borrow's at a Function Type input (X19: any variance); the Origin-free twin X24 under an
-    // undecided inherited Constraint (the Constraint's record). Each row lists its records' nodes in source order. From raw C C1b-2b a
-    // raw layer states no Origin but the owning mark (SPEC 5.7, S1-h44): PLAN G888's rows stating a raw layer's Origin went with that
-    // rule (each such layer is one InvalidOriginBinding_Kd, ARawLayerStatesOnlyTheOwningMark); R16 states a pointee's slot.
+    // key. The review's rows (G888 Xn): a borrow's at a Function Type input (X19: any variance); the Origin-free twin X24 under a
+    // refuted inherited Constraint, and at a fixed array, undecided until PLAN G715 (b) (the Constraint's record). Each row lists its
+    // records' nodes in source order. From raw C C1b-2b a raw layer states no Origin but the owning mark (SPEC 5.7, S1-h44): PLAN G888's
+    // rows stating a raw layer's Origin went with that rule (each such layer is one InvalidOriginBinding_Kd,
+    // ARawLayerStatesOnlyTheOwningMark); R16 states a pointee's slot.
     [Theory]
     [InlineData("C1 i2", "specialize func f<Box during static>(x: ref/Box) -> i32 => 1", "specialize func f<Box during static>(x: ref/Box) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C4 r13", "specialize func f<Option<Box during static>>(x: ref/Option<Box>) -> i32 => 1", "specialize func f<Option<Box during static>>(x: ref/Option<Box>) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
@@ -319,7 +320,8 @@ public partial class SpecializationBindingTest
     [InlineData("C23 i4", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box during static>(x: ref/Box) -> i32 => 2", "specialize func f<Box during static>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C23 i6", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box>(x: ref/Box) -> i32 => 2", "specialize func f<Box>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("G888 R16", "func h<T>(x: T) -> i32 => 0\nspecialize func h<raw/(Box during static)>(x: raw/(Box during static)) -> i32 => 1", "specialize func h<raw/(Box during static)>(x: raw/(Box during static)) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
-    [InlineData("G888 X24", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", "specialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", Kimi.DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("G888 X24", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", "specialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
+    [InlineData("G888 X24 array", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", "specialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", Kimi.DiagnosticCode.UnprovenConstraint_Kd)]
     [InlineData("G888 X19", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(ref/i32 during static) -> i32>(f: (ref/i32 during static) -> i32) -> i32 => 1", "specialize func apply<(ref/i32 during static) -> i32>(f: (ref/i32 during static) -> i32) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("G3420 input", "func with<T>(t: T, g: (ref/i32) -> i32) -> i32 => 0\nspecialize func with<i32>(t: i32, g: (ref/i32 during static) -> i32) -> i32 => 1", "specialize func with<i32>(t: i32, g: (ref/i32 during static) -> i32) -> i32 => 1", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
     [InlineData("G3420 T", "func mk<T>(x: T) -> T => x@move\nspecialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", "specialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]

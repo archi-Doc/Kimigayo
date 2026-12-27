@@ -113,14 +113,32 @@ internal static class AssociatedInferenceWorkloads
             string.Concat(Enumerable.Range(0, n).Select(i => $"struct H{i}\n    Self is HC\n    public func a(self: ref/Self) -> {(i + 1 < n ? $"H{i + 1}.(HC).X" : "D.(C).X")} => $abort(\"a\")\n")) + "()";
 
     // O-639 (e) A1e d2 (twin d2-src; valid by SPEC 8.4.3, 8.6.2, 8.5.5: X is Option<bool>, E's Tag bool): Da's eligibility judge verifies its
-    // source, Db's inherited path, whose heir names E's hole only through C's parent G<E>, so Db's paths are entries only when discovery walks a
-    // bound parent reference's Type arguments.
-    internal static string HeirThroughParentArgument()
+    // source, its base's inherited path, whose heir names E's hole only through C's parent G<E>, so the n heirs below Da have entries only when
+    // discovery walks a bound parent reference's Type arguments.
+    internal static string HeirThroughParentArgument(int n)
         => "contract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract G<T>\n    T is Kind\n" +
             "    func get(self: ref/Self) -> Option<T.(Kind).Tag>\ncontract C: G<E>\n    associate X\nopen struct B\n    Self is C\n" +
-            "    associate C.X is Option<bool>\n    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\nopen struct Db : B\n" +
-            "struct Da : Db\n    public func h(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"h\")\n" +
+            "    associate C.X is Option<bool>\n    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n" +
+            string.Concat(Enumerable.Range(0, n).Select(i => $"open struct D{i} : {(i == 0 ? "B" : $"D{i - 1}")}\n")) +
+            $"struct Da : D{n - 1}\n" + "    public func h(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"h\")\n" +
             "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> Da.(C).X => $abort(\"tag\")\n()";
+
+    // PLAN G3554 (review 2, point 3; valid by SPEC 8.5.5: D's X is i32 by its unconditional source, whatever the other's condition is): the other
+    // source's condition asks one conformance at every occurrence of a Type that recurs twice at each of n levels: a premise binds each parameter to
+    // `P<next, next>`, whose own condition asks both (Terms), or each Contract states two associated Types of the next one, `Copy` at the last, which
+    // no run decides (Contracts).
+    internal static string SharedConditionTerms(int n)
+        => SharedCondition(
+            $"struct D<{string.Join(", ", Enumerable.Range(0, n + 1).Select(static i => $"T{i}"))}>\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    T{i} is P<T{i + 1}, T{i + 1}>\n")) + $"    T{n} is M\n",
+            "T0 is Flag") +
+            "contract Flag\nstruct P<A, B>\n    Self is Flag when A is Flag, B is Flag\nstruct M\n    Self is Flag\n()";
+
+    internal static string SharedConditionContracts(int n)
+        => SharedCondition("struct D<T>\n    T is B0\n", "T is K0") +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"contract K{i}\n    associate V is K{i + 1}\n    associate W is K{i + 1}\n" +
+                $"struct B{i}\n    Self is K{i}\n    associate K{i}.V is B{i + 1}\n    associate K{i}.W is B{i + 1}\n")) +
+            $"contract K{n}\n    associate V is Copy\nstruct B{n}\n    Self is K{n}\n    associate K{n}.V is M\nstruct M\n    Self is Copy\n()";
 
     // O-639 (e) A1e C2 (twin c2-form; valid by SPEC 8.5.4, 8.6.2, 8.9.2, 8.5.5: X is Option<bool>, E's Tag bool): D's two paths to C
     // (its explicit one and B's inherited one), whose closure names E's hole only in C's `associate V(a) is K for ref/E during a`, so D's
@@ -360,4 +378,9 @@ internal static class AssociatedInferenceWorkloads
             $"{indent}    public func b(self: ref/Self) -> {next}.(RC).Y => $abort(\"b\")\n" +
             $"{indent}    public func c(self: ref/Self) -> i32 => 0\n" +
             $"{indent}    public func d(self: ref/Self) -> {next}.(RC).X => $abort(\"d\")\n";
+
+    private static string SharedCondition(string head, string condition)
+        => "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\ncontract C3: C\n    func c(self: ref/Self) -> Self.X\n" + head +
+            $"    Self is C\n    Self is C2 when {condition}\n        public func b(self: ref/Self) -> i32 => $abort(\"b\")\n" +
+            "    Self is C3\n    public func c(self: ref/Self) -> i32 => $abort(\"c\")\n";
 }
