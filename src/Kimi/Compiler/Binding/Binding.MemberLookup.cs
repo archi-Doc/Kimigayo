@@ -284,7 +284,7 @@ public sealed partial class Binding
             // requirements: the Type path over the formed projection; construction (`.init`) is ConstructorMember's. A member missing
             // through a projection that stays one rests on the projection's use (SPEC 23.1.2; as ConstructorMember, DECISIONS BU-184):
             // an unsatisfied conformance is that use's record, the miss's input whatever its state is now (FailUnselected).
-            this.PublishType(member.Left, projected);
+            this.PublishLevels(member.Left, projected);
             var selected = this.SelectMember(member, null, this.QualifierSelection(member, null, name, scope, projected), default, scope, out recorded);
             if (selected is null && projected.Kind == BoundTypeKind.AssociatedProjection)
             {
@@ -311,7 +311,10 @@ public sealed partial class Binding
     {
         if (qualifier is null || !this.FormsOwnType(qualifier))
         {
-            return this.QualifierSelection(member, qualifier, name, scope, null);
+            // SPEC 15.3.1: such a left forms no Type for its member; the lists on its path are read all the same.
+            return qualifier is not null && HasBracedSegment(member.Left) &&
+                this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope)) is null
+                ? null : this.QualifierSelection(member, qualifier, name, scope, null);
         }
 
         if (qualifier.Type is not null)
@@ -336,7 +339,7 @@ public sealed partial class Binding
                 ? null : selection;
         }
 
-        if (qualifier.Declaration is GroupKoto { IsRoot: false })
+        if (qualifier.Declaration is GroupKoto group && (!group.IsRoot || BracedName(member.Left) is not null))
         {
             if (this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope)) is not { } groupType)
             {
@@ -476,6 +479,14 @@ public sealed partial class Binding
                     ?? (receiver is not null && HirTables.TypeOf(receiver) is null ? receiver : null);
             }
 
+            return null;
+        }
+
+        if (typeMember?.EnumCase is not null && qualifier?.Declaration is EnumKoto && BracedName(member.Left) is not null)
+        {
+            // SPEC 6.5.2: a Case reference writes no Origins on its enum, whose own slots are inferred; the segments before it may.
+            this.Record(member.Left, BindingRequirement.InvalidOrigin, []);
+            recorded = member.Left;
             return null;
         }
 

@@ -142,6 +142,24 @@ public sealed partial class Binding
         return path is GenericsKoto generic ? UnwrapTypeSyntax(generic.Identifier) : path;
     }
 
+    // SPEC 15.3.1 "Path segments": whether a segment of a path, or of the Contract that a projection on it names, writes Origins; those in a Type
+    // argument are not the path's.
+    private static bool HasBracedSegment(Koto path)
+    {
+        for (Koto? segment = path; segment is not null;)
+        {
+            var member = ContainerPath(UseNode(segment)) as MemberAccessKoto;
+            if (BracedName(segment) is not null || (member?.Right is ParenthesizedTypeKoto contract && HasBracedSegment(contract)))
+            {
+                return true;
+            }
+
+            segment = member?.Left;
+        }
+
+        return false;
+    }
+
     // SPEC 15.4.4, 9.7.2: an Origin slot that a called member's expression qualifier omits, or names by a binding set that no clause
     // of its declaration relates, is inferred from the call. Binding has no inference variables in bodies yet, so such a call is one
     // Unsupported at the qualifier, never a failed selection or a missing Origin. A written part of the qualifier that failed
@@ -199,6 +217,11 @@ public sealed partial class Binding
         var own = ((DeclarationContainerKoto)symbol.Declaration).GenericParameterNodes.Count;
         var arguments = own == 0 ? default : ((BoundType[])(supplied ?? this.SelfType(symbol)).Components).AsSpan(0, own);
         var type = this.BindContainerReference(syntax, symbol, scope, this.TypeContext(syntax, scope), arguments);
+        if (type is not null && BracedName(syntax) is { } written)
+        {
+            type = this.FillSlots(type, written, syntax, scope); // SPEC 15.3.1: `Gen{r}.init(r)`; a slot that the list leaves is inferred.
+        }
+
         if (type is not null && own == 0)
         {
             FormedTypeRows.Add(syntax, this.formingBody);
@@ -230,7 +253,7 @@ public sealed partial class Binding
         if (ContainerPath(syntax) is MemberAccessKoto member)
         {
             var qualifier = this.TypeName(member.Left, scope);
-            if (qualifier?.Declaration is DeclarationContainerKoto container && !container.IsRoot)
+            if (qualifier?.Declaration is DeclarationContainerKoto container && (!container.IsRoot || BracedName(member.Left) is not null))
             {
                 environment = this.BindContainerQualifier(member.Left, qualifier, scope, context);
                 if (environment is null)

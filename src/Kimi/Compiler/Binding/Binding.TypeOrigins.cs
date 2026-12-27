@@ -426,7 +426,25 @@ public sealed partial class Binding
             }
         }
 
-        // Transparent syntax must expose the same completed type as its normalized owner.
+        this.CompleteLevels(use, type);
+        return type;
+    }
+
+    // The Type of an occurrence that is formed outside BindType, with its levels.
+    private BoundType? PublishLevels(Koto use, BoundType? type)
+    {
+        var published = this.PublishType(use, type);
+        if (published is not null && !Withheld(use, published))
+        {
+            this.CompleteLevels(use, published);
+        }
+
+        return published;
+    }
+
+    // The levels of a written Type below its occurrence `use`: transparent syntax exposes the same completed Type as its normalized owner.
+    private void CompleteLevels(Koto use, BoundType type)
+    {
         var node = use;
         for (; TypeKoto.TransparentInner(node) is { } inner; node = inner)
         {
@@ -434,7 +452,6 @@ public sealed partial class Binding
         }
 
         this.CompleteRootedLevels(node, type);
-        return type;
     }
 
     // SPEC 9.6: the levels between a root-name form and its application are the form, as an application without the root is: each forms the

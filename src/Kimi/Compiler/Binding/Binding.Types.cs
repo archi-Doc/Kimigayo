@@ -62,6 +62,17 @@ public sealed partial class Binding
         return syntax;
     }
 
+    // The same down to a wrapper that writes Origins, which is a part of the name that it wraps (SPEC 15.3.1).
+    private static Koto UnwrapUnbraced(Koto syntax)
+    {
+        while (syntax is TypeSemanticsKoto { IsTransparentWrapper: true, HasOrigin: false, Type: { } inner })
+        {
+            syntax = inner;
+        }
+
+        return syntax;
+    }
+
     private static string? TypeSpelling(Koto syntax) => syntax switch
     {
         IdentifierNameKoto identifier => identifier.IdentifierName,
@@ -82,7 +93,7 @@ public sealed partial class Binding
     // pair target written with Type arguments included (SPEC 8.1.3; C6B-F7), is bound as written.
     private BoundType? SubjectType(Koto syntax, BindingSymbol? symbol, BindingScope scope, TypeBindingContext context)
     {
-        if (symbol?.Kind != BindingSymbolKind.SemanticsTarget || TypeSpelling(UseNode(syntax)) is null)
+        if (symbol?.Kind != BindingSymbolKind.SemanticsTarget || TypeSpelling(UseNode(syntax)) is null || BracedName(syntax) is not null)
         {
             return this.BindType(syntax, scope, context);
         }

@@ -199,13 +199,13 @@ public sealed partial class Binding
         => StorageType(written) is not null || OriginOwner(written) is PropertyKoto || (OriginOwner(written) is FunctionKoto { InheritsContract: true } header && InInheritedContract(written, header));
 
     // SPEC 15.3.1, 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's, a clause's (ClauseOf), a
-    // local annotation's nor where none is declared, or, by its place, a list on a path's segment. PrepareOriginDeclarations records it and no Type is formed with it
-    // (temporary but for a raw layer's: the plan Origin Brace Notation, OB-N9 to OB-N11, whose units read each position or give it its Error).
+    // local annotation's nor where none is declared. PrepareOriginDeclarations records it and no Type is formed with it (temporary but for a raw layer's:
+    // the plan Origin Brace Notation, OB-N10 and OB-N11, whose units read each position or give it its Error).
     private static bool Unread(TypeSemanticsKoto written)
-        => (written.DeclaredOrigin is not null && DeclaringSignature(written) is null &&
-            (written.SemanticsKind == SemanticsKind.Raw || (!DeclaresNone(written) && ClauseOf(written) is null && AnnotatedLocal(written) is null))) || IsBracedSegment(written);
+        => written.DeclaredOrigin is not null && DeclaringSignature(written) is null &&
+            (written.SemanticsKind == SemanticsKind.Raw || (!DeclaresNone(written) && ClauseOf(written) is null && AnnotatedLocal(written) is null));
 
-    // SPEC F.5: whether a node is a path's segment with Origin braces; an effect item's selector indexes these for the gate.
+    // SPEC F.5: whether a node is a path's segment with Origin braces.
     private static bool IsBracedSegment(Koto node)
         => node is TypeSemanticsKoto { HasOrigin: true, Parent: MemberAccessKoto path } && ReferenceEquals(path.Left, node);
 
