@@ -22,14 +22,14 @@ internal static partial class FrameP
         new(
             "receiver",
             Lender: """
-                struct Rc {a}
-                    public let q9: ref/i32 during a
-                    public init(q9: ref/i32 during a) => self.q9 = q9
-                    public func pick(self: ref/Self during z, $(par))$(res)
+                struct Rc {origin a}
+                    public let q9: ref{a}/i32
+                    public init(q9: ref{a}/i32) => self.q9 = q9
+                    public func pick(self: ref{z}/Self, $(par))$(res)
                         $(+body)
                 """,
             Call: "r0.pick($(args))",
-            CallerInputs: [new("r0", "ref/(Rc during m) during e", "r1")],
+            CallerInputs: [new("r0", "ref{e}/Rc{m}", "r1")],
             Locals: """
                 let r8 = Rc.init(one@ref)
                 let r1 = r8@ref
@@ -52,7 +52,7 @@ internal static partial class FrameP
             "container",
             "clause",
             Lender: """
-                struct M {a, z}
+                struct M {origin a, origin z}
                     origin a outlives z
                     public func pick$(gen)($(par))$(res)
                         $(+cls)
@@ -63,9 +63,8 @@ internal static partial class FrameP
             "field",
             "type",
             Declarations: """
-                struct Fh {a, z}
+                struct Fh {origin a, origin z}
                     public let w: $(W)
-                        $(+Wset)
                 """),
         new("captured", "type"),
     ];
@@ -73,12 +72,12 @@ internal static partial class FrameP
     /// <summary>How the lent borrow leaves the lender, and how the frame reads it.</summary>
     internal static readonly RouteRow[] Routes =
     [
-        new("returned", Target: "ref/i32 during $(e)", Result: "ref/i32 during $(e)", Returned: "$(u)", Locals: "let one: i32 = 1", Long: "one@ref", Initial: "one@ref", Read: "d@follow"),
+        new("returned", Target: "ref{$(e)}/i32", Result: "ref{$(e)}/i32", Returned: "$(u)", Locals: "let one: i32 = 1", Long: "one@ref", Initial: "one@ref", Read: "d@follow"),
         new(
             "stored",
             "store",
-            Target: "uniq/(ref/i32 during $(e))",
-            TargetField: "uniq/(ref/i32 during $(e)) during s",
+            Target: "uniq/ref{$(e)}/i32",
+            TargetField: "uniq{s}/ref{$(e)}/i32",
             Store: "$(p)@follow = $(u)",
             LongValue: "p@follow",
             Locals: """
@@ -90,13 +89,13 @@ internal static partial class FrameP
         new(
             "inStruct",
             Declarations: """
-                struct Kp {at}
+                struct Kp {origin at}
                     Self is Copy
-                    public let r: ref/i32 during at
-                    public init(r: ref/i32 during at) => self.r = r
+                    public let r: ref{at}/i32
+                    public init(r: ref{at}/i32) => self.r = r
                 """,
-            Target: "ref/i32 during $(e)",
-            Result: "Kp during $(e)",
+            Target: "ref{$(e)}/i32",
+            Result: "Kp{$(e)}",
             Returned: "Kp.init($(u))",
             Locals: "let one: i32 = 1",
             Long: "one@ref",
@@ -104,9 +103,9 @@ internal static partial class FrameP
             Read: "d.r@follow"),
         new(
             "closureBody",
-            Target: "ref/i32 during $(e)",
-            Result: "ref/i32 during $(e)",
-            Before: "let c9 = func [$(v)$(mv)] () -> ref/i32 during $(e) => $(u)",
+            Target: "ref{$(e)}/i32",
+            Result: "ref{$(e)}/i32",
+            Before: "let c9 = func [$(v)$(mv)] () -> ref{$(e)}/i32 => $(u)",
             Returned: "c9()",
             Locals: "let one: i32 = 1",
             Long: "one@ref",
@@ -115,8 +114,8 @@ internal static partial class FrameP
         new(
             "pushed",
             "store",
-            Target: "uniq/Array<ref/i32 during $(e)>",
-            TargetField: "uniq/Array<ref/i32 during $(e)> during s",
+            Target: "uniq/Array<ref{$(e)}/i32>",
+            TargetField: "uniq{s}/Array<ref{$(e)}/i32>",
             Store: "$(p).append($(u))",
             LongValue: "p[0]",
             Locals: """
@@ -127,11 +126,11 @@ internal static partial class FrameP
             Read: "slot[1]@follow"),
         new(
             "erasedSink",
-            Declarations: "func same(x: ref/i32 during a) -> ref/i32 during a => x",
-            Target: "ref/i32 during $(e)",
-            Helper: new("k0", "(ref/i32 during $(e)) -> ref/i32 during $(e)", "same"),
+            Declarations: "func same(x: ref{origin a}/i32) -> ref{a}/i32 => x",
+            Target: "ref{$(e)}/i32",
+            Helper: new("k0", "(ref{$(e)}/i32) -> ref{$(e)}/i32", "same"),
             HelperUse: "k0@move",
-            Result: "ref/i32 during $(e)",
+            Result: "ref{$(e)}/i32",
             Returned: "k0($(u))",
             Locals: "let one: i32 = 1",
             Long: "one@ref",
@@ -142,18 +141,18 @@ internal static partial class FrameP
     /// <summary>The borrow layer over the Source's Type $(V).</summary>
     internal static readonly LayerRow[] Layers =
     [
-        new("ref", Type: "ref/($(V)) during $(e)"),
-        new("uniq", "target=0", Type: "uniq/($(V)) during $(e)"),
-        new("objref", Declarations: ObjectPayload, Type: "objref/Ob<$(V)> during $(e)"),
-        new("objuniq", "target=0", Declarations: ObjectPayload, Type: "objuniq/Ob<$(V)> during $(e)"),
+        new("ref", Type: "ref{$(e)}/($(V))"),
+        new("uniq", "target=0", Type: "uniq{$(e)}/($(V))"),
+        new("objref", Declarations: ObjectPayload, Type: "objref{$(e)}/Ob<$(V)>"),
+        new("objuniq", "target=0", Declarations: ObjectPayload, Type: "objuniq{$(e)}/Ob<$(V)>"),
         new(
             "pairRefUniq",
             "target=0 binder",
-            Type: "s0/($(V)) during $(e)",
-            TypeConcrete: "ref/($(V)) during $(e)",
+            Type: "s0{$(e)}/($(V))",
+            TypeConcrete: "ref{$(e)}/($(V))",
             Generic: "s0/S0",
             Constraints: "s0 is ref or uniq",
-            Instance: "ref/i32 during static"),
+            Instance: "ref{static}/i32"),
         new("-"),
     ];
 
@@ -191,10 +190,10 @@ internal static partial class FrameP
     /// <summary>The form of the short borrow's input.</summary>
     internal static readonly LentRow[] Lents =
     [
-        new("shared", "ref/i32 during $(b)"),
-        new("fixed", "uniq/(ref/i32 during $(b))", FieldType: "uniq/(ref/i32 during $(b)) during s", Lending: "$(v)@follow"),
-        new("omitted", "ref/i32 during $(b)"),
-        new("perCall", "ref/i32 during $(b)"),
+        new("shared", "ref{$(b)}/i32"),
+        new("fixed", "uniq/ref{$(b)}/i32", FieldType: "uniq{s}/ref{$(b)}/i32", Lending: "$(v)@follow"),
+        new("omitted", "ref{$(b)}/i32"),
+        new("perCall", "ref{$(b)}/i32"),
     ];
 
     /// <summary>The argument at the input that states the relation.</summary>
@@ -247,13 +246,9 @@ internal static partial class FrameP
         new(
             "slotOfResult",
             "slot",
-            Declarations: "func viaResult<E>(f: (ref/i32 during x, ref/i32 during y) -> E, x8: ref/i32 during x, x9: ref/i32 during y) -> E => f(x8, x9)",
+            Declarations: "func viaResult<E>(f: (ref{x}/i32, ref{y}/i32) -> E, x8: ref{origin x}/i32, x9: ref{origin y}/i32) -> E => f(x8, x9)",
             Before: "let w1 = viaResult(mk7, $(o8), $(q9))",
-            Function: """
-                func mk7(x8: ref/i32, x9: ref/i32) -> Option<$(w)>
-                    $(+wset)
-                    return .None
-                """,
+            Function: "func mk7(x8: ref/i32, x9: ref/i32) -> Option<$(w)> => .None",
             FunctionOrigins: new("x8", "x9")),
         new("-"),
     ];

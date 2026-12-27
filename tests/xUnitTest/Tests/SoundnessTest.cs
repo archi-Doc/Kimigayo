@@ -33,6 +33,16 @@ public class SoundnessTest
         Assert.Contains("'gne'", Assert.Throws<InvalidOperationException>(static () => Template.Fill("$(+gne)", [])).Message);
     }
 
+    // A signature declares each Origin once, at its first mention, unless an input or what stands around it gives the name.
+    [Fact]
+    public void ASignatureDeclaresItsOriginsOnce()
+    {
+        var signature = new Signature { Result = "ref{e}/i32", Visible = { "m" } };
+        signature.Inputs.AddRange([new("o", "Option<ref{e}/Dc{a: b, z: e}>"), new("k", "(ref{b}/i32, ref{o}/i32) -> ref{static}/Rc{m}")]);
+        Assert.Equal("func f(o: Option<ref{origin e}/Dc{a: origin b, z: e}>, k: (ref{b}/i32, ref{o}/i32) -> ref{static}/Rc{m}) -> ref{e}/i32\n    ()", signature.Function("f", "()"));
+        Assert.Equal(["a", "z", "s"], Origins.DeclaredIn("struct M {origin a, origin z}\n    origin a outlives z\n    func f(x: ref{origin s}/i32)"));
+    }
+
     // The writer says with its text what each row states: no two combinations have one text. Of the open twin: the closed one of lent=perCall is that of
     // lent=shared.
     [Fact]
@@ -119,11 +129,11 @@ public class SoundnessTest
     public void ATwinStatesTheRelationOrNot()
     {
         var c = Validity.Tables.Complete(Combination.Parse("route=stored"));
-        const string Head = "group G\n    func pick(w: Option<ref/(ref/i32 during a) during z>, v: ref/i32 during a, p: uniq/(ref/i32 during z))\n        p@follow = v\n" +
-            "    func carry(o: ref/i32 during b, p: uniq/(ref/i32 during e))\n";
+        const string Head = "group G\n    func pick(w: Option<ref{origin z}/(ref{origin a}/i32)>, v: ref{a}/i32, p: uniq/ref{z}/i32)\n        p@follow = v\n" +
+            "    func carry(o: ref{origin b}/i32, p: uniq/ref{origin e}/i32)\n";
         const string Clause = "        origin b outlives e\n";
         const string Read = "        return slot@follow\n";
-        const string Dies = "        pick(.None, o, p)\n    func outer(p: uniq/(ref/i32 during e))\n        let short: i32 = 7\n        carry(short@ref, p)\n" +
+        const string Dies = "        pick(.None, o, p)\n    func outer(p: uniq/ref{origin e}/i32)\n        let short: i32 = 7\n        carry(short@ref, p)\n" +
             "    public func run() -> i32\n        let one: i32 = 1\n        var slot: ref/i32 = one@ref\n        outer(slot@uniq)\n" + Read;
         Assert.Equal(Head + Dies, TwinWriter.Write(c, Twin.Open, "G"));
         Assert.Equal(Head + Clause + Dies, TwinWriter.Write(c, Twin.Cut, "G"));

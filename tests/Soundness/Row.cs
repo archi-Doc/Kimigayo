@@ -33,7 +33,7 @@ internal record Row(string Name, string Tags = "")
 /// <param name="StoredConcrete"><paramref name="Stored"/>, and the lent value's Type, over the concrete T.</param>
 /// <param name="Whole">The whole Type, layer included, of a Source without <paramref name="Stored"/>.</param>
 /// <param name="WholeConcrete"><paramref name="Whole"/> over the concrete T.</param>
-/// <param name="SetClauses">The clauses of the set $(h) that the Type names.</param>
+/// <param name="Slots">The braces $(h) of a Type with several slots.</param>
 /// <param name="Generic">The Type parameter.</param>
 /// <param name="Constraints">Its Constraints.</param>
 /// <param name="Lent">The lent value's Type.</param>
@@ -45,7 +45,7 @@ internal record Row(string Name, string Tags = "")
 /// <param name="CallerLent">The lent value's Type over it.</param>
 /// <param name="CallerInputs">Inputs that an abstract caller needs to fix its Type parameter.</param>
 /// <param name="CallerLocal">The local that their arguments read.</param>
-internal sealed record SourceRow(string Name, string Tags, string Declarations = "", string? Stored = null, string? StoredConcrete = null, string? Whole = null, string? WholeConcrete = null, string SetClauses = "", string? Generic = null, string Constraints = "", string? Lent = null, string? Lending = null, string? Instance = null, string? FrameInstance = null, string? CallerGeneric = null, string? CallerConstraints = null, string? CallerLent = null, Input[]? CallerInputs = null, string CallerLocal = "") : Row(Name, Tags)
+internal sealed record SourceRow(string Name, string Tags, string Declarations = "", string? Stored = null, string? StoredConcrete = null, string? Whole = null, string? WholeConcrete = null, string Slots = "", string? Generic = null, string Constraints = "", string? Lent = null, string? Lending = null, string? Instance = null, string? FrameInstance = null, string? CallerGeneric = null, string? CallerConstraints = null, string? CallerLent = null, Input[]? CallerInputs = null, string CallerLocal = "") : Row(Name, Tags)
 {
     /// <summary>Gets the kind of fact that states the relation, by which the covering set counts some tuples.</summary>
     public string Group { get; } = Tags.Split(' ').First(static x => x.StartsWith("group=", StringComparison.Ordinal));
@@ -80,8 +80,7 @@ internal sealed record PositionRow(string Name, string Tags = "", string Declara
 /// <param name="CallerGeneric">A Type parameter of the caller.</param>
 /// <param name="CallerInputs">The caller's inputs.</param>
 /// <param name="CallerConstraints">The caller's Constraints.</param>
-/// <param name="CallerSets">The clauses of the Origin sets that the caller's inputs name.</param>
-internal sealed record UseRow(string Name, string Tags = "", string Lender = "", string Helper = "", string Before = "", string Call = "", string? CallerGeneric = null, Input[]? CallerInputs = null, string CallerConstraints = "", string CallerSets = "") : Row(Name, Tags)
+internal sealed record UseRow(string Name, string Tags = "", string Lender = "", string Helper = "", string Before = "", string Call = "", string? CallerGeneric = null, Input[]? CallerInputs = null, string CallerConstraints = "") : Row(Name, Tags)
 {
     protected override string Texts => string.Concat([this.Lender, this.Helper, this.Before, this.Call, .. (this.CallerInputs ?? []).Select(static x => x.Type + x.Argument + x.Default)]);
 }

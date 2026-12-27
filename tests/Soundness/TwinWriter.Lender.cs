@@ -44,7 +44,7 @@ internal sealed partial class TwinWriter
         this.required = this.Contract(DefinitionOrigins, concrete: false, this.Weakened(this.rows.Position.IsResult, DefinitionOrigins));
         if (this.needsMeet)
         {
-            var meet = new Input("q0", $"ref/i32 during {Origins.Meet}");
+            var meet = new Input("q0", $"ref{{{Origins.Meet}}}/i32");
             this.lender.Inputs.Add(meet);
             this.required.Inputs.Add(meet);
             this.required.Relations.AddRange(this.lendsT ? [] : [Outlives(DefinitionOrigins.Short, Origins.Meet)]);
@@ -81,6 +81,8 @@ internal sealed partial class TwinWriter
     private void DeclareLender()
     {
         var (use, route) = (this.rows.Use, this.rows.Route);
+        var text = this.rows.Position.Lender ?? use.Lender;
+        this.lender.Visible.AddRange(this.isAnonymous ? this.lender.Named : Origins.DeclaredIn(text)); // An anonymous function declares none.
         var asUsed = this.Contract(CarryOrigins, concrete: !this.keepsT);
         var relation = this.isRelated ? CarryOrigins.Clause : string.Empty;
         this.AddHoles(new()
@@ -94,7 +96,7 @@ internal sealed partial class TwinWriter
             ["cresc"] = this.lender.ResultType,
             ["cls"] = this.lender.Clauses,
             ["tcons"] = Template.Lines(this.lender.Constraints),
-            ["rel"] = Template.Lines([.. this.lender.Sets, .. this.lender.Relations]),
+            ["rel"] = Template.Lines(this.lender.Relations),
             ["body"] = this.lenderBody,
             ["cbody"] = this.lenderBody.Length == 0 ? "()" : this.lenderBody,
             ["caps"] = this.rows.Position.Name == "captured" ? "w0@move" : string.Empty,
@@ -113,11 +115,9 @@ internal sealed partial class TwinWriter
             // The contract as carry sees it, and a helper that takes the lender as a function value.
             ["ptypes"] = asUsed.InputTypes,
             ["resc"] = asUsed.ResultType,
-            ["tset"] = Template.Lines(asUsed.Sets),
             ["anames"] = this.Passed(asUsed),
             ["ares"] = route.Result is { } result ? $" -> {CarryOrigins.Write(result)}" : string.Empty,
-            ["acls"] = Template.Lines([.. asUsed.Sets, relation]),
-            ["ecls"] = Template.Lines([.. this.rows.Position.IsResult ? [] : asUsed.Sets, relation]), // where E stands for the result
+            ["acls"] = relation,
             ["abody"] = $"{(route.Result is not null ? "return " : asUsed.Result is not null ? "let r9 = " : string.Empty)}g({this.Passed(asUsed)}){this.FirstOfResult()}",
         });
         if (this.required is { } required)
@@ -126,11 +126,10 @@ internal sealed partial class TwinWriter
             {
                 ["rptypes"] = required.InputTypes,
                 ["rresc"] = required.ResultType,
-                ["rtset"] = Template.Lines(required.Sets),
                 ["rpar"] = required.InputText,
                 ["rres"] = required.ResultText,
                 ["rcls"] = required.Clauses,
-                ["rrel"] = Template.Lines([.. required.Sets, .. required.Relations]),
+                ["rrel"] = Template.Lines(required.Relations),
                 ["rargs"] = this.Passed(required),
             });
         }
@@ -145,7 +144,7 @@ internal sealed partial class TwinWriter
         }
 
         this.DemandPlaces(this.rows.Position.Lender is null ? use : this.rows.Position);
-        this.declarations.Add(Template.Fill(this.rows.Position.Lender ?? use.Lender, this.holes));
+        this.declarations.Add(Template.Fill(text, this.holes));
         this.declarations.Add(Template.Fill(use.Helper, this.holes));
     }
 
@@ -156,7 +155,7 @@ internal sealed partial class TwinWriter
         if (text.Has("par"))
         {
             Demand(this.lender.Generics.Count != 0, "a Type parameter", "gen");
-            Demand(this.lender.Sets.Count + this.lender.Relations.Count != 0, "a clause", "cls", "rel");
+            Demand(this.lender.Relations.Count != 0, "a clause", "cls", "rel");
             Demand(this.lender.Result is not null, "a result", "res", "cresc", "val");
             Demand(this.rows.Position.Name == "captured", "a capture", "caps");
         }
@@ -170,22 +169,16 @@ internal sealed partial class TwinWriter
         }
     }
 
-    // The getter's struct writes the Type three times: in the Contract's Property, in the computed Property and in its getter.
+    // The getter's struct writes the Type at the required side, and at its own in the computed Property and in the getter.
     private void AddGetterHoles()
     {
-        var weakened = Weakening.Of(this.rows, isResult: true, CarryOrigins)!.Value;
-        foreach (var (hole, at) in new[] { ("rw", weakened), ("cw", CarryOrigins), ("cw2", CarryOrigins) })
-        {
-            List<string> sets = [];
-            this.holes[hole] = this.InResult(this.Carrier(at, concrete: false, sets));
-            this.holes[hole + "set"] = Template.Lines(sets);
-        }
-
+        this.holes["rw"] = this.InResult(this.Carrier(Weakening.Of(this.rows, isResult: true, CarryOrigins)!.Value, concrete: false));
+        this.holes["cw"] = this.InResult(this.Carrier(CarryOrigins, concrete: false));
         this.holes["lit"] = this.rows.Position.Name == "result" ? this.Literal : ".None";
         this.holes["hcls"] = this.isRelated ? CarryOrigins.Clause : string.Empty;
     }
 
-    // A destructor has no inputs: the struct {b, e, s} holds them as Fields, whose own borrows live for s.
+    // A destructor has no inputs: the struct with the slots b, e and s holds them as Fields, whose own borrows live for s.
     private void AddDestructorHoles()
     {
         var contract = this.Contract(CarryOrigins, concrete: false);
@@ -198,9 +191,9 @@ internal sealed partial class TwinWriter
         this.AddHoles(new()
         {
             ["dcls"] = this.rows.Position.Name == "clause" ? CarryOrigins.Clause : string.Empty,
-            ["fields"] = Template.Lines(fields.Select(x => Template.Lines($"public {(x.Name == "p" ? "var" : "let")} {x}", x.Name == "w" && contract.Sets.Count != 0 ? Template.Indent(Template.Lines(contract.Sets)) : string.Empty))),
+            ["fields"] = Template.Lines(fields.Select(static x => $"public {(x.Name == "p" ? "var" : "let")} {x}")),
             ["cfpar"] = string.Join(", ", fields),
-            ["inits"] = Template.Lines([.. contract.Sets, .. fields.Select(static x => $"self.{x.Name} = {x.Name}@move")]),
+            ["inits"] = Template.Lines(fields.Select(static x => $"self.{x.Name} = {x.Name}@move")),
             ["dbody"] = this.lenderBody,
         });
     }

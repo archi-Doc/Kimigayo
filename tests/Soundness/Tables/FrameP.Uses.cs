@@ -41,7 +41,7 @@ internal static partial class FrameP
             "init",
             "needsR",
             Lender: """
-                struct H {z}
+                struct H {origin z}
                     public let r: $(R)
                     public init($(par))
                         $(+cls)
@@ -63,7 +63,7 @@ internal static partial class FrameP
             "initGeneric",
             "needsR genericOnly",
             Lender: """
-                struct H$(gen) {z}
+                struct H$(gen) {origin z}
                     $(+tcons)
                     public let r: $(R)
                     public init($(par))
@@ -77,10 +77,7 @@ internal static partial class FrameP
         new(
             "erasedValue",
             Lender: NamedLender,
-            Before: """
-                let g: ($(ptypes)) -> $(resc) = $(pick)$(inst)
-                    $(+tset)
-                """,
+            Before: "let g: ($(ptypes)) -> $(resc) = $(pick)$(inst)",
             Call: "g($(args))"),
         new(
             "parameterValue",
@@ -90,19 +87,16 @@ internal static partial class FrameP
                     $(+acls)
                     $(+abody)
                 """,
-            Before: """
-                let g: ($(ptypes)) -> $(resc) = $(pick)$(inst)
-                    $(+tset)
-                """,
+            Before: "let g: ($(ptypes)) -> $(resc) = $(pick)$(inst)",
             Call: "app($(aargs), g@move)"),
-        new("signatureParameter", "concreteLender step", Lender: NamedLender, Call: "g($(args))", CallerInputs: [new("g", "($(ptypes)) -> $(resc)", "$(pick)")], CallerSets: "$(+tset)"),
+        new("signatureParameter", "concreteLender step", Lender: NamedLender, Call: "g($(args))", CallerInputs: [new("g", "($(ptypes)) -> $(resc)", "$(pick)")]),
         new(
             "selfSolved",
             "needsStore",
             Lender: NamedLender,
             Helper: """
                 func app<E>(f: ($(ptypes)) -> E, $(apar))
-                    $(+ecls)
+                    $(+acls)
                     let r9 = f($(anames))
                 """,
             Call: "app($(pick)$(inst), $(aargs))"),
@@ -165,7 +159,7 @@ internal static partial class FrameP
             "drop",
             "needsStore",
             Lender: """
-                struct H {b, e, s}
+                struct H {origin b, origin e, origin s}
                     origin e outlives s
                     origin b outlives s
                     $(+dcls)
@@ -180,10 +174,7 @@ internal static partial class FrameP
             "functionReference",
             "compare",
             Lender: NamedLender,
-            Before: """
-                let g: ($(rptypes)) -> $(rresc) = $(pick)$(inst)
-                    $(+rtset)
-                """,
+            Before: "let g: ($(rptypes)) -> $(rresc) = $(pick)$(inst)",
             Call: "g($(rargs))"),
         new(
             "conformance",
@@ -230,24 +221,21 @@ internal static partial class FrameP
                 contract K
                     associate Item
                     property value: Self.Item has get
-                struct H {b, e, q}
+                struct H {origin b, origin e, origin q}
                     origin b outlives q
                     origin e outlives q
                     $(+hcls)
                     Self is K
-                    associate K.Item is ($(rw), ref/i32 during e)
-                        $(+rwset)
-                    public let x: ref/i32 during b
-                    public let y: ref/i32 during e
-                    public let z: ref/i32 during q
-                    public init(x: ref/i32 during b, y: ref/i32 during e, z: ref/i32 during q)
+                    associate K.Item is ($(rw), ref{e}/i32)
+                    public let x: ref{b}/i32
+                    public let y: ref{e}/i32
+                    public let z: ref{q}/i32
+                    public init(x: ref{b}/i32, y: ref{e}/i32, z: ref{q}/i32)
                         self.x = x
                         self.y = y
                         self.z = z
-                    public computed value: ($(cw), ref/i32 during e)
-                        $(+cwset)
-                        get() -> ($(cw2), ref/i32 during e)
-                            $(+cw2set)
+                    public computed value: ($(cw), ref{e}/i32)
+                        get() -> ($(cw), ref{e}/i32)
                             return ($(lit), self.x)
                 func readValue<T>(t: ref/T) -> T.(K).Item
                     T is K

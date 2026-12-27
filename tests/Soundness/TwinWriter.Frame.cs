@@ -25,7 +25,7 @@ internal sealed partial class TwinWriter
             this.AddInputs(source.CallerInputs);
             if (this.isRelated)
             {
-                carry.Inputs.Add(new("w8", $"Option<ref/({this.AbstractLent}) during e>", ".None"));
+                carry.Inputs.Add(new("w8", $"Option<ref{{{CarryOrigins.Long}}}/({this.AbstractLent})>", ".None"));
             }
         }
         else if (this.isRelated)
@@ -36,11 +36,10 @@ internal sealed partial class TwinWriter
         this.AddInputs(position.CallerInputs);
         this.AddInputs(use.CallerInputs);
         carry.Constraints.Add(Template.Fill(use.CallerConstraints, this.holes));
-        carry.Sets.Add(Template.Fill(use.CallerSets, this.holes));
         if (this.needsMeet)
         {
             // No clause of an abstract carry can name b.
-            carry.Inputs.Add(new("q0", $"ref/i32 during {Origins.Meet}", "$(meet)"));
+            carry.Inputs.Add(new("q0", $"ref{{{Origins.Meet}}}/i32", "$(meet)"));
             carry.Relations.InsertRange(0, [.. this.isAbstract ? [] : new[] { Outlives(CarryOrigins.Short, Origins.Meet) }, Outlives(CarryOrigins.Long, Origins.Meet)]);
         }
 
@@ -80,10 +79,10 @@ internal sealed partial class TwinWriter
                 body = Template.Lines($"var z9 = func [{captures}] () -> {carry.ResultType}", Template.Indent(body), this.Return + "z9@move()");
                 break;
             case "nested":
-                // Its header repeats carry's, where a name of carry's is visible: its Origin sets take other names.
+                // Its header repeats carry's, whose Origins it sees.
                 var inner = new Signature { Result = carry.Result };
-                inner.Inputs.AddRange(carry.Inputs.Select(static x => x with { Type = Renamed(x.Type) }));
-                inner.Sets.AddRange(carry.Sets.Select(Renamed));
+                inner.Inputs.AddRange(carry.Inputs);
+                inner.Visible.AddRange(carry.Named);
                 body = Template.Lines(inner.Function("inner", body), $"{this.Return}inner({carry.Arguments(static x => x.IsCopy || x.Name == "p" ? x.Name : x.Name + "@move")})");
                 break;
             case "method":
@@ -94,8 +93,6 @@ internal sealed partial class TwinWriter
         }
 
         this.declarations.Add(carry.Function("carry", body));
-
-        static string Renamed(string text) => text.Replace("{h", "{hn").Replace("origin h", "origin hn");
     }
 
     private void DeclareRun()
