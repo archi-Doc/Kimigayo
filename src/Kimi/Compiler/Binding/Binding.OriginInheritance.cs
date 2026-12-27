@@ -515,6 +515,17 @@ public sealed partial class Binding
             var visitor = this.propertyTypeVisitor ??= new(this);
             var start = visitor.Snapshots.Count;
             visitor.Visit(syntax);
+            for (var i = start; i < visitor.Snapshots.Count; i++)
+            {
+                // The pass refused a declared name before any binding (DeclaresNone); no binding records it again.
+                var saved = visitor.Snapshots[i];
+                if (saved.Node is IdentifierNameKoto && EntryKindOf(saved.Node) == OriginEntryKind.Declaration)
+                {
+                    HirTables.WriteState(saved.Node, saved.State);
+                    this.RestoreProblems(saved.Node, saved.Problems);
+                }
+            }
+
             // These preliminary signatures supplied only input structure. Retain
             // the newly completed contract instead of restoring old elision.
             visitor.Snapshots.RemoveRange(start, visitor.Snapshots.Count - start);

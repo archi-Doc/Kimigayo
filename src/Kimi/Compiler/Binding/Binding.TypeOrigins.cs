@@ -537,6 +537,23 @@ public sealed partial class Binding
     private BoundOrigin? WrittenOrigin(in OriginEntry entry, BindingScope scope)
         => entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? null : this.BindOrigin(entry.Value, scope);
 
+    // The kind of the entry of a written list that a node stands in, or null outside every list.
+    private static OriginEntryKind? EntryKindOf(Koto node)
+    {
+        for (; node.Parent is { } parent && parent is not DeclarationKoto; node = parent)
+        {
+            foreach (ref readonly var entry in EntriesOf(parent))
+            {
+                if (ReferenceEquals(entry.Value, node))
+                {
+                    return entry.Kind;
+                }
+            }
+        }
+
+        return null;
+    }
+
     // SPEC 23.1.2: the Origins written on `syntax`, which formed no Type: none depends on that failure, so each that this binding of the node left
     // unbound binds here, its failure its own; a raw layer's is judged with its layer (WrittenRawOrigin). A list that the gate refused (Unread) is
     // not read.

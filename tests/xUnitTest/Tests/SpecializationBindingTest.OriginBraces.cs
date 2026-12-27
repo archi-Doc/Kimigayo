@@ -13,6 +13,7 @@ public partial class SpecializationBindingTest
     private const string Two = "func two<T>(a: ref{origin x}/T, b: ref{origin y}/T) -> ref{x}/T => a\n";
     private const string Slots = "struct Pair {origin a, origin b}\n    public let u: ref{a}/i32\n    public let v: ref{b}/i32\nfunc pr<T>(k: T, p: Pair{a: origin x, b: origin y}) -> ref{x}/i32 => p.u\n";
     private const string Equal = "func eq<T>(k: T, a: ref{origin x}/i32, b: ref{origin y}/i32) -> ref{x}/i32\n    origin x == y\n    return a\n";
+    internal const string View = "struct V {origin s}\n    public let r: ref{s}/i32\n";
     private const string Meet = "func me<T>(a: ref{origin x}/T, b: ref{origin y}/T) -> ref{x and y}/T => a\n";
 
     // SPEC 8.13.2: the original's Origin names are in scope in the header and the body, nearer than every name around them. The header names all, some
@@ -86,6 +87,8 @@ public partial class SpecializationBindingTest
     [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(z: ref{x}/i32) -> i32 => 0\n    let n: i32 = 1\n    let k = inner(n@ref)\n    return b", "UnsatisfiedOriginRelation_Kd 5:19 n@ref, borrow that created the loan, ")]
     [InlineData(Two + "specialize func two<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q: ref{x}/i32 = b\n    return q", "UnprovenOriginRelation_Kd 3:25 b")]
     [InlineData("contract Src\n    associate Item\nstruct S<T>\n    let v: i32\n    public func f<U>(self: ref/Self, k: U, a: ref{origin x}/i32) -> i32\n        return 0\n    specialize func f<i32>(self: ref/Self, k: i32, a: ref/i32) -> i32\n        T is Src\n        T.(Src).Item is ref{z}/i32\n        return 1", "IncompatibleContractImplementation_Kd 7:21 f<i32>(self: ref/Self, k: i32, a: ref/i32) -> i32\n        T is Src\n        T.(Src).Item is ref{z}/i32\n        return 1")]
+    [InlineData(View + "func g<T>(t: T, x: V) -> V{origin r}\n    origin r == x.s\n    return x@move\nspecialize func g<i32>(t: i32, x: V) -> V{origin r} => x@move", "InvalidOriginBinding_Kd 6:50 r")]
+    [InlineData(View + "func g<T>(t: T, x: V) -> V{origin r}\n    origin r == x.s\n    return x@move\nspecialize func g<i32>(t: i32, x: V) -> V{r} => x@move", "")]
     public void AHeaderIsItsOriginalsContract(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
     // SPEC 8.13.2: a specialization writes no relation: each clause is one syntax record, whatever it names.
