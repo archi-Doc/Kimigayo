@@ -390,7 +390,7 @@ public sealed partial class Binding
                 this.failedCause = null; // the input's own check (InputRestsOnLimit)
                 var frame = this.BeginSite(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).
                 var proof = this.CheckProjectionInputs(use, declaration);
-                if (proof == ConstraintProof.Unknown && this.AwaitingHeader(this.ConstraintScope(use.Use)) is not null)
+                if (proof == ConstraintProof.Unknown && this.AwaitingHeader(this.ConstraintScope(use.Use)) is { } awaiting && this.HasFailureCauses(awaiting.Owner))
                 {
                     _ = this.TakeUnknownFact(); // SPEC 23.1.2: a header that found no original lacks its premises, so the Unknown rests on that record.
                     this.EndSite(frame);

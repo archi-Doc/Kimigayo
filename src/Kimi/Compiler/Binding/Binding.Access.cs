@@ -506,6 +506,7 @@ public sealed partial class Binding
 
         // Normalization can replace S.C.Element with its concrete binding. The
         // retained projection use still owns the qualifier and requirement domains.
+        // What its subject needs is judged once, by ValidateDeclarationProjectionInputs.
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
             var use = this.projectionUses[i];
@@ -519,8 +520,6 @@ public sealed partial class Binding
             {
                 this.RecordAccess(function, inaccessible, use.Use);
             }
-
-            this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
         }
 
         this.ValidateEnumProjections(mode);
