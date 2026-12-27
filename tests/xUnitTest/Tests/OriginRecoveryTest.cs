@@ -182,7 +182,8 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
 
     // SPEC 15.3.4, 23.1.2: a name that a signature declares at a slot or in its result rests on a failed clause that names it, as the place does where
     // its Origin is omitted (the third row beside the second), so its uses record nothing. An input's own borrow does not rest, nor does a name that an
-    // equality fixes to one (the last rows), and what no failed clause names is judged.
+    // equality fixes to one, or to an Origin that an input states and no failed clause writes; what no failed clause names is judged. In the last rows the
+    // clause writes the input's name, the equality gives a meet, and it joins two names of the result: they rest.
     [Theory]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(v: V) -> V{origin r}\n    origin r == v.zz\n    return v@move", "InvalidOriginBinding_Kd 4:19 zz, the Origin header")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(a: V{origin p}, b: ref/i32) -> ref{b}/i32\n    origin p outlives zz\n    return a.r", "MissingOriginBinding_Kd 4:23 zz")]
@@ -205,8 +206,14 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{origin r}/i32\n    origin r == x\n    origin r outlives zz\n    let k: ref{y}/i32 = x\n    return x", "MissingOriginBinding_Kd 3:23 zz | UnprovenOriginRelation_Kd 4:25 x")]
     [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{origin r}/i32\n    origin r == x\n    origin x outlives zz\n    return y", "MissingOriginBinding_Kd 3:23 zz | UnprovenOriginRelation_Kd 4:12 y")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(v: V{origin r}, x: ref{origin p}/i32, y: ref/i32) -> ref{r}/i32\n    origin r == p\n    origin r outlives zz\n    return y", "MissingOriginBinding_Kd 5:23 zz | UnprovenOriginRelation_Kd 6:12 y")]
-    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc f(v: V{origin p}, y: ref{p}/i32, z: ref/i32) -> V{origin r}\n    origin r == p\n    origin r outlives zz\n    return V.init(z)", "MissingOriginBinding_Kd 6:23 zz")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc f(v: V{origin p}, y: ref{p}/i32, z: ref/i32) -> V{origin r}\n    origin r == p\n    origin r outlives zz\n    return V.init(z)", "MissingOriginBinding_Kd 6:23 zz | UnprovenOriginRelation_Kd 7:12 V.init(z)")]
     [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{origin r}/i32\n    origin r == x\n    origin r outlives x\n    return x", "")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(x: V, y: V) -> V{origin r}\n    origin r == x.s\n    origin r outlives zz\n    return y@move", "MissingOriginBinding_Kd 5:23 zz | UnprovenOriginRelation_Kd 6:12 y@move")]
+    [InlineData("struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\nfunc f(x: V{origin a}, y: V) -> V{origin r}\n    origin r outlives zz\n    origin r == a\n    let k: V{a} = y\n    return x", "MissingOriginBinding_Kd 5:23 zz | UnprovenOriginRelation_Kd 7:19 y")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\ncontract K\n    func f(self: ref/Self, x: V, y: V) -> V{origin r}\n        origin r == x.s\n        origin r outlives zz\nstruct S\n    Self is K\n    public func f(self: ref/Self, x: V, y: V) -> V{y.s} => y@move", "MissingOriginBinding_Kd 6:27 zz | IncompatibleContractImplementation_Kd 8:5 Self is K, ")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(x: V{origin a}, y: V) -> V{origin r}\n    origin r == a\n    origin a outlives zz\n    return y@move", "MissingOriginBinding_Kd 5:23 zz")]
+    [InlineData("struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\nfunc f(x: V, w: V, y: V) -> V{origin r}\n    origin r == (x.s and w.s)\n    origin r outlives zz\n    return y", "MissingOriginBinding_Kd 6:23 zz")]
+    [InlineData("func f(x: ref/i32) -> (ref{origin r}/i32, ref{origin s}/i32)\n    origin r == s\n    origin s == zz\n    return (x, x)", "MissingOriginBinding_Kd 3:17 zz")]
     public void ADeclaredNameRestsOnAFailedClauseThatNamesIt(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
     // SPEC 23.1.2: three independent records. R7-O1 H: the relation is A5's one record (Binding's twin went), so the analysis's records
