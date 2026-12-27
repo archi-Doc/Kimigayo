@@ -59,6 +59,9 @@ public sealed partial class Binding
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): whether an end rests (RestingPart).
     private bool Rests(BoundOrigin origin) => this.RestingPart(origin) is not null;
 
+    // Whether an Origin of `type` rests.
+    private bool Rests(BoundType type) => this.RestingPart(type) is not null;
+
     // The part that the first resting Origin of `type` rests on, or none.
     private Koto? RestingPart(BoundType? type)
     {

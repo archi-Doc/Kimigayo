@@ -160,6 +160,25 @@ public partial class AssociatedOriginBindingTest
     public void AWithheldTypeNamesTheListThatFailed(string clause, string type, string records)
         => Assert.Equal(records, Unplaced("contract Lend\n    associate LentItem{origin step} for uniq{step}/Self\nstruct Host<T> {origin a}\n    origin a outlives static\n    Self is Lend\n    associate Lend.LentItem{_} is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n" + clause + $"    public let x: {type}\n"));
 
+    // SPEC 15.4.1, 15.3.4, 8.13.2: a projection is judged with the Origins that its declaration gives the slots of its subject, also where that declaration
+    // completes them after its clauses or its original's contract: here the result of a Function Type, which follows that Type's own input.
+    [Theory]
+    [InlineData("func h(x: $, y: ref{origin a}/i32, z: ref{origin b}/i32) -> i32\n    origin a outlives b\n    return 0\n")]
+    [InlineData("func h(x: V, y: ref{origin a}/i32, z: ref{origin b}/i32) -> $\n    origin a outlives b\n    return x\n")]
+    [InlineData("struct S\n    public func h(self: ref/Self, x: $, y: ref{origin a}/i32, z: ref{origin b}/i32) -> i32\n        origin a outlives b\n        return 0\n")]
+    [InlineData("func h(v: V, y: ref/i32) -> i32\n    let k: ($, ref{origin a}/i32) = (v, y)\n        origin y outlives a\n    return 0\n")]
+    [InlineData("enum E {origin a, origin b}\n    origin a outlives b\n    One($, ref{a}/i32, ref{b}/i32)\n        origin a outlives b\n    None\n")]
+    [InlineData("func g<T>(t: T, x: V) -> i32 => 0\nspecialize func g<i32>(t: i32, x: $) -> i32 => 0\n")]
+    [InlineData("open struct Base\n    public init() => ()\n    public virtual func f(self: objref/Self, x: V) -> i32 => 0\nstruct D : Base\n    public init() : base() => ()\n    override func f(self: objref/Self, x: $) -> i32 => 0\n")]
+    public void AProjectionIsJudgedWithTheOriginsOfItsCompletedDeclaration(string program)
+    {
+        Assert.Equal(string.Empty, Codes(Called("Iv")));
+        Assert.Equal("UnprovenConstraint_Kd UnprovenConstraint_Kd", Codes(Called("Iv{static}"))); // At the Type and at its projection.
+
+        string Called(string result) => "struct V\n    Self is Copy\n    public let r: i32\ncontract C\n    associate Item\nstruct Iv {origin s}\n    public let c: (ref{s}/i32) -> ref{s}/i32\nstruct Wi<F>\n    F is Callable<(ref/i32) -> Iv>\n    Self is C\n    associate Item is V\n    public let j: F\n"
+            + program.Replace("$", $"Wi<(ref/i32) -> {result}>.(C).Item");
+    }
+
     private static string Codes(string source)
         => string.Join(' ', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n").Select(static x => x.Split(' ')[0]).Order(StringComparer.Ordinal));
 

@@ -390,9 +390,9 @@ public sealed partial class Binding
                 this.failedCause = null; // the input's own check (InputRestsOnLimit)
                 var frame = this.BeginSite(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).
                 var proof = this.CheckProjectionInputs(use, declaration);
-                if (proof == ConstraintProof.Unknown && this.AwaitingHeader(this.ConstraintScope(use.Use)) is { } awaiting && this.HasFailureCauses(awaiting.Owner))
+                if (proof == ConstraintProof.Unknown && this.AwaitingHeader(this.ConstraintScope(use.Use)) is not null)
                 {
-                    _ = this.TakeUnknownFact(); // SPEC 23.1.2: a header that found no original lacks its premises, so the Unknown rests on that record.
+                    _ = this.TakeUnknownFact(); // SPEC 23.1.2: a header that found no original rests on that record; an API signature is proven alone (ValidateApiAccess).
                     this.EndSite(frame);
                 }
                 else if (!this.InputRestsOnLimit(proof, frame))
@@ -499,7 +499,7 @@ public sealed partial class Binding
 
         if (proof == ConstraintProof.Unknown)
         {
-            environment.NameUnprovenInput(use.Type, use.Contract, declaration);
+            environment.NameUnprovenInput(this.CompletedSubject(use.Use, use.Type), use.Contract, declaration);
             this.premiseFailures++; // The Failed state's census (ConstraintEnvironment's contract).
             return false;
         }
@@ -565,11 +565,9 @@ public sealed partial class Binding
         var published = OutsideRoot(use.Use) is { } root && FormationEnd(root).Parent is IsKoto { IsAssociatedConstraint: true } clause &&
             HirTables.Constraint(clause)?.Kind == ConstraintKind.TypeIdentity;
 
-        // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract, its subject with the Origins that the header has
-        // inherited: what a pending one owes is no premise's to decide (CheckTypeOriginRelations).
-        var header = FunctionSignatureOwner(use.Use) is { InheritsContract: true } function ? function : null;
-        var subject = header is null ? use.Type : this.RewriteOrigins(use.Type, this.OriginDeclarationFor(header));
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(header)), this.ProveConformance(subject, use.Contract, scope, site), true);
+        // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
+        var subject = this.CompletedSubject(use.Use, use.Type);
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(FunctionSignatureOwner(use.Use))), this.ProveConformance(subject, use.Contract, scope, site), true);
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)
@@ -758,13 +756,8 @@ public sealed partial class Binding
                 if (parent is IsKoto clause && HirTables.Constraint(clause) is { } fact && scope.Constraints is { } environment)
                 {
                     // R7-C3: the clause's own judgment fails its premise; a conformance binding's clause is no premise (not in Facts:
-                    // FailPremise does nothing), its failure being its path's state (design-c31b §3 (c)). The declaration has no record of
-                    // it, so what rests on the failed premise rests on the occurrence's (SPEC 23.1.2).
-                    if (this.FailPremise(environment, fact, scope.Owner))
-                    {
-                        this.AddPrerequisite(scope.Owner, node);
-                    }
-
+                    // FailPremise does nothing), its failure being its path's state (design-c31b §3 (c)).
+                    this.FailPremise(environment, fact, scope.Owner);
                     break;
                 }
 

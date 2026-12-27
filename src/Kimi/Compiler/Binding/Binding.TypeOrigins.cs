@@ -573,15 +573,18 @@ public sealed partial class Binding
     private Koto? RefusedName(Koto entry)
         => this.RestHolding(entry, static (binding, part) => EntryKindOf(part) == OriginEntryKind.Declaration && binding.RecordedFailure(part) != BindingRequirement.None);
 
-    // SPEC 23.1.2: whether a Type forms over an entry of it that failed, so that what does not read the entry is still judged: a Field's, an alias's target
-    // and a literal's header, each bound once, and a header that is bound first to find its original, whose search reads no Origin (SPEC 8.13.1, 6.4.2).
-    // A named header and a local that is demanded ahead of its statement are bound again there only where their Type did not form (HeaderTyped,
-    // BindVariable), and an accessor, an effect selector and a conformance compare the whole Type.
+    // SPEC 23.1.2: whether a Type forms over an entry of it that failed, so that what does not read the entry is still judged: where it is bound once and not
+    // compared whole. That is a stored Type (a Field's, a payload's, a base), a specification's right-hand side, an alias's target and a literal's header; and
+    // a header that is bound first to find its original, whose search reads no Origin (SPEC 8.13.1, 6.4.2). Elsewhere a named header and a local that is
+    // demanded ahead of its statement are bound again there only where their Type did not form (HeaderTyped, BindVariable), and an accessor, an effect
+    // selector and a conformance compare the whole Type.
     private bool FormsOverFailure(Koto entry, BindingScope scope) => OriginOwner(entry) switch
     {
         FunctionKoto { IsAnonymous: false } => this.AwaitingHeader(scope) is { } header && InInheritedContract(entry, (FunctionKoto)header.Owner),
-        FunctionKoto or AliasKoto => true,
         PropertyKoto { Parent: StructKoto } field => IsStoredVariable(field),
+        FunctionKoto or AliasKoto or { Akind: KotoKind.EnumCase } => true,
+        StructKoto { BaseClause: { } clause } => IsWithin(entry, clause),
+        IsKoto { IsAssociatedConstraint: true } specification => IsWithin(entry, specification.Right),
         _ => false,
     };
 
