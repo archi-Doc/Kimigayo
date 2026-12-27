@@ -272,8 +272,8 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 4.3.1 Places, 14.9.2 step 3, 10.5.1 (PLAN G3354, G3702, G1874): the parts of one place take one Type at a slot that nothing binds, as they do
     // behind a `let`: the literals that the slot takes whole, from every argument, and the sources of a selection at one position. A literal's
     // default or the Type that one call takes alone reaches every other part, whatever the order; where that Type names an Origin, or two calls
-    // have it in different reference layers over one read Type, those calls alone give it. Two Types, and two arguments at one slot that are no
-    // whole, are an error.
+    // have it in different reference layers over one read Type, those calls alone give it; a literal beside one such call takes its read Type,
+    // as it does beside a typed part. Two Types, and two arguments at one slot that are no whole, are an error.
     [Theory]
     [InlineData("list", "let r = identity([same(if d => 5 else => 6), wrap(5)])", "")]
     [InlineData("list-last", "let r = identity([wrap(5), same(if d => 5 else => 6)])", "")]
@@ -334,6 +334,11 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("layers-selection", "let r = identity(if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(if d => 5 else => 6)))", "")]
     [InlineData("layers-selection-let", "let r = if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(if d => 5 else => 6))", "")]
     [InlineData("layers-selection-types", "let r = identity(if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(\"a\")))", "NoApplicableOverload_Kd: let r = identity(if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(\"a\")))")]
+    [InlineData("layers-literal", "let r = identity([5, lent(lent(wrap(5)))])", "")]
+    [InlineData("layers-literal-let", "let r = [5, lent(lent(wrap(5)))]", "")]
+    [InlineData("layers-literal-types", "let r = identity([2.5, lent(lent(wrap(5)))])", "NoApplicableOverload_Kd: let r = identity([2.5, lent(lent(wrap(5)))])")]
+    [InlineData("layers-literal-arguments", "let r = first([lent(lent(wrap(5)))], [5])", "")]
+    [InlineData("layers-literal-selection", "let r = identity(if c => (lent(lent(wrap(5))), 1) else => (5, 2))", "")]
     [InlineData("component-origins", "let r = identity([(lent(same(if d => 5 else => 6)), 1), (lent(wrap(5)), 2)])", "")]
     [InlineData("component-origins-let", "let r = [(lent(same(if d => 5 else => 6)), 1), (lent(wrap(5)), 2)]", "")]
     [InlineData("component-origins-types", "let r = identity([(lent(same(if d => 5 else => 6)), 1), (lent(same(\"a\")), 2)])", "NoApplicableOverload_Kd: let r = identity([(lent(same(if d => 5 else => 6)), 1), (lent(same(\"a\")), 2)])")]

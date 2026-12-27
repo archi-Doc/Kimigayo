@@ -433,11 +433,11 @@ public sealed partial class Binding
 
     // SPEC 14.9.2 step 3: the Type of a place without a typed part, and the parts that give it (ownTypeParts from `own` on): the one that
     // its literals or the places below give (`formed`), where every other part checks there; else the one Type that a call there has
-    // alone (KindRecord.Alone) and at which every other part checks, which the calls of that Type give. Where more are, they are reference
-    // layers over one read Type, which meet as in step 2 (LayeredType), or no one Type is: null is returned and their calls give, each its
-    // own Type, which step 2 judges. A Type that names an Origin is returned as a structure, and the calls that have it give it with
-    // whatever else does, since only their own binding gives the Origin. Where no such Type is, `formed` stands with its givers and the
-    // misfit is its part's record. No part is queried where the calls' own Types are `formed`.
+    // alone (KindRecord.Alone) and at which every other part checks, which the calls of that Type give. Where reference layers over one read
+    // Type meet there as in step 2 (LayeredType), or no one Type is, null is returned and their calls give, each its own Type, which step 2
+    // judges. A Type that names an Origin is returned as a structure, and the calls that have it give it with whatever else does, since only
+    // their own binding gives the Origin; without one they would add nothing, so they are not gathered. Where no such Type is, `formed`
+    // stands with its givers and the misfit is its part's record. No part is queried where the calls' own Types are `formed`.
     private BoundType? OneSourceType(int start, BoundType? formed, int own)
     {
         var agree = formed is not null;
@@ -491,9 +491,10 @@ public sealed partial class Binding
         return other is null ? one : null;
     }
 
-    // SPEC 14.9.2 step 3: the read Type in which the calls' own Types meet as in step 2, where they are different safe reference layers over
-    // it and every part of the place from `start` on checks there; null where none is. Layers over two read Types have none: a call whose
-    // result is a reference takes nothing from an expected read Type (10.3), so it checks at its own alone.
+    // SPEC 14.9.2 step 3: the read Type in which the calls' own Types meet as in step 2, where they are safe reference layers over it beside
+    // other layers, that Type itself or a literal, and every part of the place from `start` on checks there; null where none is. Layers over
+    // two read Types have none: a call whose result is a reference takes nothing from an expected read Type (10.3), so it checks at its own
+    // alone.
     private BoundType? LayeredType(int start)
     {
         BoundType? layered = null, read = null;
@@ -517,6 +518,10 @@ public sealed partial class Binding
                 }
 
                 differ |= other is not null || this.SameAlone(alone, read);
+            }
+            else
+            {
+                differ |= IsUnfittedLiteral(part);
             }
         }
 
