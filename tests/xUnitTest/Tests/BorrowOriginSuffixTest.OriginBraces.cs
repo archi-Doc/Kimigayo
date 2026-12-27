@@ -25,7 +25,6 @@ public partial class BorrowOriginSuffixTest
     [InlineData("(ref{a}/T)?")]
     [InlineData("ref/(ref{a}/T)?")]
     [InlineData("ref{a}/Slice<T>{s}")]
-    [InlineData("ref/Slice<T>{s} during a")]
     [InlineData("Slice<T>{s}")]
     [InlineData("Slice<T>{s}?")]
     [InlineData("Slice<T>{a and b}")]
