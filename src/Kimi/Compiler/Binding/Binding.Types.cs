@@ -201,7 +201,15 @@ public sealed partial class Binding
             {
                 // The children were checked in their Type/length contexts; the rejected combination establishes no Type.
                 RestPendingOn(originDeclaration, syntax);
-                return this.CompleteUntyped(syntax);
+                this.CompleteUntyped(syntax);
+
+                // SPEC 23.1.2: a slot that it leaves open is what the rejected wrapper had written, so that Type rests on the wrapper.
+                for (var inner = TypeKoto.TransparentInner(syntax); inner is not null && HirTables.TypeOf(inner)?.OriginArguments.Contains(null!) == true; inner = TypeKoto.TransparentInner(inner))
+                {
+                    this.CompleteDependent(inner, syntax);
+                }
+
+                return null;
             }
 
             if (type is null)
@@ -276,7 +284,7 @@ public sealed partial class Binding
                 if (semantics.Type is not null)
                 {
                     var transparent = TypeKoto.TransparentInner(semantics) is not null;
-                    var innerContext = !transparent ? context.Nested : IsRecovery(semantics, out _) ? context : context with { SuppressOuter = true }; // A rejected wrapper completes no slot.
+                    var innerContext = transparent ? context with { SuppressOuter = true } : context.Nested;
                     // A pair target is a projection, not a complete value type until its role is proved.
                     BoundType? inner;
                     if (!semantics.IsTransparentWrapper && semantics.SemanticsParameter is not null)
