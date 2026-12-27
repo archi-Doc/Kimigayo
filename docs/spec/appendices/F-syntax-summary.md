@@ -143,7 +143,7 @@ This table is exhaustive.
 | `Callable` | At the start of a RequirementAtom or ConformanceAtom when followed by `<`. |
 | `effect` `confined` | `effect` when it starts an item and is followed on the same line by `confined`, or, in a Contract item, by a ContractSelector; `confined` only after `effect`. Effect items are valid in a requirement's Constraint region, a Contract `EffectSpecification`, a Callable effect list and the leading region of an original virtual function body ([§8.11.1](../08-generics-constraints-and-contracts.md#8111-declarations)). |
 | `outlives` `static` | `outlives` inside an OriginRelation; `static` as an OriginAtom. |
-| `origin` | When it starts an item in a position that admits an OriginRelation: an attached clause list; a struct or enum body (ContainerItem, EnumItem); a requirement Constraint region; or the leading region of a function, constructor or accessor body ([§7.5](../07-functions-and-callable-values.md#75-function-constraints)). There the item is always an OriginRelation, including `origin (...) == ...`. It also begins an OriginDeclaration inside an OriginHeader, OriginBraces or SpecificationParameterList ([§F.8](#f8-origins)). |
+| `origin` | When it starts an item in a position that admits an OriginRelation: an attached clause list; a struct or enum body (ContainerItem, EnumItem); a requirement Constraint region; or the leading region of a function, constructor or accessor body ([§7.5](../07-functions-and-callable-values.md#75-function-constraints)). There the item is always an OriginRelation, including `origin (...) outlives ...`. It also begins an OriginDeclaration inside an OriginHeader, OriginBraces or SpecificationParameterList ([§F.8](#f8-origins)). |
 | `own` | The only entry of OriginBraces on a raw layer, the owning mark ([§5.7](../05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)). Inside any other OriginBraces it is an error; elsewhere it is a Name. |
 | `owner` `ref` `uniq` `obj` `rc` `arc` `objref` `objuniq` `raw` | In Semantics positions: Types, requirements, CallableReceiver, Capture operations and adaptation targets. Elsewhere they are Names, such as a Field `raw`. |
 | `value` `valueborrow` `object` `objectborrow` `borrow` `owning` `reference` | As a SemanticsCategory in a requirement. |
@@ -158,7 +158,8 @@ A body's leading region is defined in [§7.5](../07-functions-and-callable-value
 
 ```kimi
 func pick(a: ref/i32, b: ref/i32) -> ref{a}/i32
-    origin(b) == a          // An Origin relation: it starts an item in the leading region
+    origin(b) outlives a    // An Origin relation: it starts an item in the leading region
+    // origin(b) == a       // Error: an Origin relation too, and it has no `==`
     return a
 
 let effect = 1              // An ordinary Name: no bound word follows
@@ -549,7 +550,7 @@ OriginItem        := OriginDeclaration | OriginExpression | "own"
 OriginDeclaration := "origin" Name
 OriginExpression  := OriginAtom ("and" OriginAtom)*
 OriginAtom        := Name ("." Name)? | "static" | "(" OriginExpression ")"
-OriginRelation    := "origin" OriginExpression ("==" | "outlives") OriginExpression
+OriginRelation    := "origin" OriginExpression "outlives" OriginExpression
 OriginClauses     := IndentedList<OriginRelation>
 ```
 
