@@ -179,8 +179,8 @@ public class BaseInputFormationBindingTest
     [InlineData("alias Late.G\n" + Moved + MovedV + MovedU + LateD + One, "", "", "Late.G LateP.G")]
     [InlineData("alias Late.G\n" + One, Moved + MovedV + MovedU + LateD, "", "Late.G LateP.G")]
     [InlineData("alias Late.G\n" + Moved + MovedV + MovedU + LateD + "        public open struct Oq\n            public init() => ()\nstruct Other: Oq\n    public init(): base() => ()\n" + One, "", "", "Late.G LateP.G")]
-    [InlineData("alias R.T.W.G\n" + Rx4Contracts + PlainG + "            public open struct Oq: Q\n                public init(): base() => ()\n" + BoxP + "open struct Q: R\n    protected group Kn\n        public let n: isize = 3\n    public init(): base() => ()\nopen struct R\n    private group Kn\n        public let n: isize = 2\n    public init() => ()\n    internal open struct T: Oq\n        public init(): base() => ()\n        internal struct S3\n            Self is HasBase\n            associate HasBase.Parent is Box<[Q.Kn.n of i32]>\n        internal open struct U: Box<[Q.Kn.n of i32]>\n            public init(): base() => ()\n        internal struct S4\n            Self is HasBase\n            associate HasBase.Parent is U.K\n        internal struct W: Plain.K\n            public init(): base() => ()\n" + One, "", "", "R.T.W.G Plain.K.G")]
-    [InlineData("alias W.G\n" + Rx4Contracts + "group Names\n    public let m: isize = 2\n" + PlainG + "            public let m: isize = 3\n" + BoxP + "group Kc\n    public let n: isize = m\nstruct S3\n    Self is HasBase\n    associate HasBase.Parent is Box<[Kc.n of i32]>\nopen struct U: Box<[Kc.n of i32]>\n    public init(): base() => ()\nstruct S4\n    Self is HasBase\n    associate HasBase.Parent is U.K\nstruct W: Plain.K\n    public init(): base() => ()\n" + One, "", "Names", "W.G Plain.K.G")]
+    [InlineData("alias R.T.W.G\n" + Rx4Contracts + PlainG + "            public open struct Oq: Q\n                public init(): base() => ()\n" + BoxP + "open struct Q: R\n    protected group Kn\n        public let n: isize = 3\n    public init(): base() => ()\nopen struct R\n    private group Kn\n        public let n: isize = 2\n    public init() => ()\n    internal open struct T: Oq\n        public init(): base() => ()\n        internal struct S3\n            Self is HasBase\n            associate HasBase.Parent is Box<[Q.Kn.n of i32]>\n        internal open struct U: S3.(HasBase).Parent\n            public init(): base() => ()\n        internal struct S4\n            Self is HasBase\n            associate HasBase.Parent is U.K\n        internal struct W: S4.(HasBase).Parent\n            public init(): base() => ()\n" + One, "", "", "R.T.W.G Plain.K.G")]
+    [InlineData("alias W.G\n" + Rx4Contracts + "group Names\n    public let m: isize = 2\n" + PlainG + "            public let m: isize = 3\n" + BoxP + "group Kc\n    public let n: isize = m\nstruct S3\n    Self is HasBase\n    associate HasBase.Parent is Box<[Kc.n of i32]>\nopen struct U: S3.(HasBase).Parent\n    public init(): base() => ()\nstruct S4\n    Self is HasBase\n    associate HasBase.Parent is U.K\nstruct W: S4.(HasBase).Parent\n    public init(): base() => ()\n" + One, "", "Names", "W.G Plain.K.G")]
     [InlineData("alias R.T.W.G\n" + PlainOq + "        public group G\n            public func one() -> i32 => 1\n            public open struct Oq: Q\n                public init(): base() => ()\n" + PlainQ + One, "", "Names", "R.T.W.G Plain.K.G")]
     [InlineData("alias R.T.W.K2.G\n" + PlainOq + DeepG + PlainQ + One, "", "Names", "R.T.W.K2 Plain.K.KP")]
     [InlineData(PlainOq + DeepG + PlainQ + "public func main() => ()\n", "", "Names", "")]
@@ -244,12 +244,12 @@ public class BaseInputFormationBindingTest
         static string Indent(int level) => new(' ', level * 4);
     }
 
-    // SPEC 9.4.2 (R7-N2d): T derives from Q through its projected base, so Q's own protected N is reached, not R's private one, which was
-    // selected before: in T's own Constraint (rx1) and in a struct nested in T (rx1b).
+    // SPEC 9.4.2, 9.6: T derives from Q, so Q's own protected N is reached, not R's private one: in T's own Constraint (rx1) and in a
+    // struct nested in T (rx1b).
     [Theory]
     [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q: R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct T: Q\n        Self is K<Q.N>\n        public init(): base() => ()", "T")]
     [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q: R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct T: Q\n        public init(): base() => ()\n        struct U\n            Self is K<Q.N>", "U")]
-    public void AConstraintThroughAProjectedBaseSelectsTheNearDeclaration(string source, string owner)
+    public void AConstraintInADerivedStructSelectsTheNearDeclaration(string source, string owner)
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -411,15 +411,15 @@ public class BaseInputFormationBindingTest
 
     private const string PlainOq = "contract HasBase\n    associate Parent\ngroup Names\n    public open struct Oq: R\n        public init(): base() => ()\nopen struct Plain\n    public init() => ()\n    public open struct K\n        public init() => ()\n";
 
-    private const string DeepG = "        public struct SK\n            Self is HasBase\n            associate HasBase.Parent is R.T.W.KP\n        public open struct KP\n            public init() => ()\n            public group G\n                public func one() -> i32 => 1\n                public open struct Oq: Q\n                    public init(): base() => ()\n        public open struct K2: KP\n            public init(): base() => ()\n";
+    private const string DeepG = "        public struct SK\n            Self is HasBase\n            associate HasBase.Parent is R.T.W.KP\n        public open struct KP\n            public init() => ()\n            public group G\n                public func one() -> i32 => 1\n                public open struct Oq: Q\n                    public init(): base() => ()\n        public open struct K2: SK.(HasBase).Parent\n            public init(): base() => ()\n";
 
-    private const string PlainQ = "open struct Q: R\n    protected open struct N: Plain\n        public init(): base() => ()\n    public init(): base() => ()\nopen struct R\n    private open struct N: Plain\n        public init(): base() => ()\n    public init() => ()\n    internal open struct T: Oq\n        public init(): base() => ()\n        internal struct S4\n            Self is HasBase\n            associate HasBase.Parent is Q.N.K\n        internal struct W: Plain.K\n            public init(): base() => ()\n";
+    private const string PlainQ = "open struct Q: R\n    protected open struct N: Plain\n        public init(): base() => ()\n    public init(): base() => ()\nopen struct R\n    private open struct N: Plain\n        public init(): base() => ()\n    public init() => ()\n    internal open struct T: Oq\n        public init(): base() => ()\n        internal struct S4\n            Self is HasBase\n            associate HasBase.Parent is Q.N.K\n        internal struct W: S4.(HasBase).Parent\n            public init(): base() => ()\n";
 
     private const string OtherG = "open struct Other\n    public init() => ()\n    public open struct K\n        public init() => ()\n        public group G\n            public func two() -> i32 => 2\n";
 
     private const string OtherR = "open struct Q: R\n    protected open struct N: Plain\n        public init(): base() => ()\n    public init(): base() => ()\nopen struct R\n    private open struct N: Other\n        public init(): base() => ()\n    public init() => ()\n    internal open struct T: ";
 
-    private const string OtherW = "        public init(): base() => ()\n        internal struct W: Plain.K\n            public init(): base() => ()\n";
+    private const string OtherW = "        public init(): base() => ()\n        internal struct W: Q.N.K\n            public init(): base() => ()\n";
 
     private const string NamesOq = "group Names\n    public open struct Oq: Q\n        public init(): base() => ()\n";
 
@@ -436,7 +436,7 @@ public class BaseInputFormationBindingTest
 
     private const string OpenedHeir = "            public open struct Q: Names.Q\n                public init(): base() => ()\n";
 
-    private const string ProjectedD = "        public init() => ()\nstruct D: Q\n    public init(): base() => ()\n";
+    private const string ProjectedD = "        public init() => ()\nstruct D: Source.(HasBase).Parent\n    public init(): base() => ()\n";
 
     private const string OpenedR = "            public open struct R\n                public init() => ()\n                public group H\n                    public func two() -> i32 => 2\n";
 

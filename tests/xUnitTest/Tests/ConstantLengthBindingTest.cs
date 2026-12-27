@@ -177,7 +177,7 @@ public class ConstantLengthBindingTest
     [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + InheritedK + FamilyH + UseF + "    let y = D.G.k\n", "")]
     [InlineData("alias Family<[Limits.n of i32]>\n" + LimitsN + "D.G.k\n" + InheritedK + "struct Family<T>\n    public func f() -> i32 => 1\n" + UseF, "")]
     [InlineData("alias Family<[Limits.n of i32]>.H\nalias Names\n" + LimitsN + "D.G.k\ngroup Names\n    public open struct Q\n        public group G\n            public let k: isize = 3\nstruct D: Q\n" + FamilyH + UseF, "")]
-    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\ncontract C\n    associate Y\nstruct Outer\n    Self is C\n    associate Y is B1\nopen struct B1\n    public group G\n        public let k: isize = 3\nstruct D: B1\n" + FamilyH + UseF, "")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\ncontract C\n    associate Y\nstruct Outer\n    Self is C\n    associate Y is B1\nopen struct B1\n    public group G\n        public let k: isize = 3\nstruct D: Outer.(C).Y\n" + FamilyH + UseF, "")]
     [InlineData("alias Family<[D.G.k of i32]>.H\n" + InheritedK + FamilyH + UseF, "UnresolvedBinding_Kd D.G.k")]
     [InlineData("alias Family<[Base.G.k of i32]>.H\n" + InheritedK + FamilyH + UseF, "")]
     [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "k\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "InvalidTypeFormation_Kd Limits.n")]

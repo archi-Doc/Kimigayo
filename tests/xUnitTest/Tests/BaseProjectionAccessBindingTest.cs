@@ -23,7 +23,6 @@ public class BaseProjectionAccessBindingTest
 
     [Theory]
     [InlineData("GenericBase<Source.Element>")]
-    [InlineData("GenericBase<Source.(C).Element>")]
     [InlineData("GenericBase<(i32, Source.(C).Element)>")]
     public void NestedBaseProjectionsRetainAccess(string type)
         => Check(Prefix + "public open struct GenericBase<T>\npublic struct Api: " + type, false);
