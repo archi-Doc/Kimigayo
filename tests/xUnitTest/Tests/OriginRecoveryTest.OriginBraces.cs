@@ -47,7 +47,7 @@ public partial class OriginRecoveryTest
 
     // SPEC 23.1.2: a stored Type (a Field's, a payload's, a base), a specification's right-hand side, an alias's target and a literal's header form over an
     // entry that failed, so a slot that the list omits where none may be has its own record, and a literal has none for what its header gives it. With every
-    // other slot written, the entry's record stands alone; a written accessor is not compared with a Field's Type that rests on it.
+    // other slot written, the entry's record stands alone.
     [Theory]
     [InlineData("struct P {origin s, origin t}\n    public let x: ref{s}/i32\n    public let y: ref{t}/i32\nstruct F\n    public let p: P{s: nosuch}", "MissingOriginBinding_Kd 5:19 P{s: nosuch} | MissingOriginBinding_Kd 5:24 nosuch, the Type, which writes no Origin header")]
     [InlineData("struct P {origin s, origin t}\n    public let x: ref{s}/i32\n    public let y: ref{t}/i32\nstruct F\n    public let p: P{s: nosuch, t: static}", "MissingOriginBinding_Kd 5:24 nosuch, the Type, which writes no Origin header")]
@@ -67,6 +67,25 @@ public partial class OriginRecoveryTest
     [InlineData("func f(q: ref/i32) -> i32\n    let e = func [] () -> Option<ref{static}/i32> => .None\n    return 0", "")]
     public void AFailedEntryRestsAndItsTypeForms(string program, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
+
+    // SPEC 11.3, 23.1.2: an accessor's Type beside its Property's. Where one of them rests on a failed entry their Origins are not compared; two Types that
+    // differ in more than their Origins, at any depth, are a mismatch of their own.
+    [Theory]
+    [InlineData("let x: V{nosuch}\n        get() -> i32 => 0", "MissingOriginBinding_Kd 8:21 | TypeMismatch_Kd 9:9")]
+    [InlineData("var x: V{nosuch}\n        get\n        set(value: i32) -> () => ()", "MissingOriginBinding_Kd 8:21 | TypeMismatch_Kd 10:9")]
+    [InlineData("computed x: Option<V{q}>\n        get() -> Option<V{p}> => .None", "TypeMismatch_Kd 9:9")]
+    [InlineData("let x: Option<V{nosuch}>\n        get() -> Option<i32> => .None", "MissingOriginBinding_Kd 8:28 | TypeMismatch_Kd 9:9")]
+    [InlineData("var x: V{nosuch}\n        get\n        set(value: V{q}) -> () => ()", "MissingOriginBinding_Kd 8:21")]
+    [InlineData("computed x: Option<V{nosuch}>\n        get() -> Option<V{q}> => .None", "MissingOriginBinding_Kd 8:33")]
+    [InlineData("let x: V{q}\n        get() -> V{nosuch} => storage", "MissingOriginBinding_Kd 9:20")]
+    [InlineData("let x: V{nosuch}\n        get() -> V{nosuch} => storage", "MissingOriginBinding_Kd 8:21 | MissingOriginBinding_Kd 9:20")]
+    [InlineData("let x: Option<V{q}>\n        get() -> Option<V{p}> => .None", "TypeMismatch_Kd 9:9")]
+    [InlineData("computed x: Option<ref/i32>\n        get(self: ref{origin a}/Self) -> Option<ref{origin r}/i32>\n            origin r == nosuch\n            return .None", "MissingOriginBinding_Kd 10:25")]
+    [InlineData("computed x: Option<ref/i32>\n        get(self: ref{origin a}/Self) -> Option<ref{origin r}/i32>\n            origin r == a\n            return .None", "")]
+    [InlineData("computed x: (V{q}, V{q})\n        get(self: ref{origin a}/Self) -> (V{p}, V{origin r})\n            origin r == nosuch\n            return $abort(\"no\")", "TypeMismatch_Kd 9:9 | MissingOriginBinding_Kd 10:25")]
+    [InlineData("computed x: (V{q}, V{q})\n        get(self: ref{origin a}/Self) -> (V{q}, V{origin r})\n            origin r == nosuch\n            return $abort(\"no\")", "MissingOriginBinding_Kd 10:25")]
+    public void AnAccessorsTypeIsComparedButForAnOriginThatRests(string property, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct S {origin q, origin p}\n    public let a: ref{q}/i32\n    public let b: ref{p}/i32\n    public " + property + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
 
     // SPEC 15.3.4, 23.1.2: an entry in a nested header, or in a local that such a header names, is bound before the value that it reads has a Type; its
     // failure there is no record, and the binding at the statement decides.

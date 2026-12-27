@@ -61,12 +61,13 @@ public sealed partial class Binding
         => !accessor.Property.IsStored ? null : accessor.Kind == PropertyAccessorKind.Set ? accessor.Declaration!.ValueType : accessor.Declaration!.ReturnType;
 
     // SPEC 11.3, 11.4: the Type an accessor's use takes, a `get` result or a stored `set` input, is its Property's Type. A mismatch is
-    // judged between formed Types only (one whose formation fails, that rests on a failed entry (FormsOverFailure) or that holds a value a limit
-    // left open judges nothing), once per pass, so the declaration check that reports it (ValidateAccessor) and the uses that take the Property's
-    // Type instead (BindPropertyCall) agree.
+    // judged between formed Types only (one whose formation fails or that holds a value a limit left open judges nothing), once per pass, so the
+    // declaration check that reports it (ValidateAccessor) and the uses that take the Property's Type instead (BindPropertyCall) agree. Where an
+    // Origin of either rests on a failed entry (FormsOverFailure), that position holds and every other is compared, both ways (FitOrigin; SPEC 23.1.2).
     private bool AccessorTypeMismatch(BoundAccessor accessor)
         => accessor.TypeMismatch ??= accessor.Declaration is { } syntax && UsedType(accessor) is { } used &&
-            accessor.Property.Type is { } type && !ReferenceEquals(used, type) && !this.Rests(type) &&
+            accessor.Property.Type is { } type && !ReferenceEquals(used, type) &&
+            (!(this.Rests(type) || this.Rests(used)) || !this.IsSubtypeAt(used, type, syntax, default) || !this.IsSubtypeAt(type, used, syntax, default)) &&
             !this.ContractType(used, this.scopes[syntax]).ContainsRested && !this.ContractType(type, this.scopes[syntax]).ContainsRested &&
             this.CheckTypeConstraints(used, this.scopes[syntax], syntax) == ConstraintProof.Proven && this.CheckTypeConstraints(type, this.scopes[syntax], syntax) == ConstraintProof.Proven;
 
