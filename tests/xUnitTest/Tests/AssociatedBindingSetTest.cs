@@ -8,23 +8,23 @@ namespace XunitTest;
 
 public class AssociatedBindingSetTest
 {
-    private const string Related = "struct Related {first, second}\n    origin first outlives second\n    public let left: ref/i32 during first\n    public let right: ref/i32 during second\n";
-    private const string Family = "contract C\n    associate Item(a, b) is Related{view}\n        origin view.first == a\n        origin view.second == b\nstruct S\n    Self is C\n";
+    private const string Related = "struct Related {origin first, origin second}\n    origin first outlives second\n    public let left: ref{first}/i32\n    public let right: ref{second}/i32\n";
+    private const string Family = "contract C\n    associate Item{origin a, origin b} is Related{first: a, second: b}\nstruct S\n    Self is C\n";
 
     // A result in the family's applied spelling and in the direct one it denotes (SPEC 8.5.1), each before its relation line.
-    private const string Applied = "func f(x: ref/i32 during a, y: ref/i32 during b) -> S.Item(a, b)\n";
-    private const string Direct = "func f(x: ref/i32 during a, y: ref/i32 during b) -> Related{s}\n    origin s.first == a\n    origin s.second == b\n";
+    private const string Applied = "func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}\n";
+    private const string Direct = "func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> Related{first: a, second: b}\n";
 
     // Callers of f: one whose clause proves p outlives q, one without it, and one passing a single Origin.
-    private const string Proving = "func g(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    origin p outlives q\n    let t = f(p, q)\n    return t.right\n";
-    private const string Unproving = "func g(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    let t = f(p, q)\n    return t.right\n";
-    private const string OneOrigin = "func g(p: ref/i32) -> ref/i32 during p\n    let t = f(p, p)\n    return t.right\n";
+    private const string Proving = "func g(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    origin p outlives q\n    let t = f(p, q)\n    return t.right\n";
+    private const string Unproving = "func g(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let t = f(p, q)\n    return t.right\n";
+    private const string OneOrigin = "func g(p: ref/i32) -> ref{p}/i32\n    let t = f(p, p)\n    return t.right\n";
     private const string Main = "public func main() => ()\n";
 
     [Fact]
     public void BoundNominalFamilyExecutes()
     {
-        const string source = "struct View {source}\n    public let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\ncontract C\n    associate Item(a) is View{view}\n        origin view.source == a\nstruct S\n    Self is C\nfunc wrap(value: ref/i32 during a) -> S.Item(a) => View.init(value)\nvar value = 7\nlet view = wrap(value@ref)\nrequire view.value == 7 else => $abort(\"view\")\nvalue = 9\nConsole.writeLine(\"bound\")";
+        const string source = "struct View {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\ncontract C\n    associate Item{origin a} is View{a}\nstruct S\n    Self is C\nfunc wrap(value: ref{origin a}/i32) -> S.Item{a} => View.init(value)\nvar value = 7\nlet view = wrap(value@ref)\nrequire view.value == 7 else => $abort(\"view\")\nvalue = 9\nConsole.writeLine(\"bound\")";
         ScalarEmissionTest.EmitFixture("AssociatedBindingSet", source, "bound\n");
     }
 
@@ -67,12 +67,12 @@ public class AssociatedBindingSetTest
     // The same reading at the signature's other positions (SPEC 8.2.3, 15.6.1): a method's, a Contract requirement's and a nested result,
     // and an input; an application in a body under the direct result's premise, and one under `-> i32`, where nothing gives the domain.
     [Theory]
-    [InlineData("struct H\n    public func get(self: ref/Self, x: ref/i32 during a, y: ref/i32 during b) -> S.Item(a, b)\n        $abort(\"unused\")", true)]
-    [InlineData("contract D\n    func make(self: ref/Self, x: ref/i32 during a, y: ref/i32 during b) -> S.Item(a, b)", true)]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during b) -> Option<S.Item(a, b)>\n    return .None", true)]
-    [InlineData("func g(x: ref/i32 during a, y: ref/i32 during b, z: S.Item(a, b)) -> i32\n    return 0", true)]
-    [InlineData("func k(x: ref/i32 during a, y: ref/i32 during b) -> Related{s}\n    origin s.first == a\n    origin s.second == b\n    let o: Option<S.Item(a, b)> = .None\n    $abort(\"unused\")", true)]
-    [InlineData("func k(x: ref/i32 during a, y: ref/i32 during b) -> i32\n    let o: Option<S.Item(a, b)> = .None\n    return 0", false)]
+    [InlineData("struct H\n    public func get(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}\n        $abort(\"unused\")", true)]
+    [InlineData("contract D\n    func make(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}", true)]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> Option<S.Item{a, b}>\n    return .None", true)]
+    [InlineData("func g(x: ref{origin a}/i32, y: ref{origin b}/i32, z: S.Item{a, b}) -> i32\n    return 0", true)]
+    [InlineData("func k(x: ref{origin a}/i32, y: ref{origin b}/i32) -> Related{first: a, second: b}\n    let o: Option<S.Item{a, b}> = .None\n    $abort(\"unused\")", true)]
+    [InlineData("func k(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    let o: Option<S.Item{a, b}> = .None\n    return 0", false)]
     public void ASignaturesApplicationAssumesItsDomain(string declaration, bool valid)
     {
         var source = Related + Family + declaration;
@@ -87,7 +87,7 @@ public class AssociatedBindingSetTest
     [InlineData("", false)]
     public void ImplementationCannotAddTheNominalDomain(string relation, bool valid)
     {
-        var source = Related + "contract C\n    associate Item(a, b)\n        " + relation + "\nstruct S\n    Self is C\n    associate C.Item(a, b) is Related{view}\n        origin view.first == a\n        origin view.second == b";
+        var source = Related + "contract C\n    associate Item{origin a, origin b}\n        " + relation + "\nstruct S\n    Self is C\n    associate C.Item{origin a, origin b} is Related{first: a, second: b}\n";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(valid == c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }

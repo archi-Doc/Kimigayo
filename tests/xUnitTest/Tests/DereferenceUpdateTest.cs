@@ -14,19 +14,19 @@ namespace XunitTest;
 public class DereferenceUpdateTest
 {
     private const string Source =
-        "func pick(r: uniq/i32, c: uniq/i32) -> uniq/i32 during r\n    c@follow += 1\n    return r@move\n" +
+        "func pick(r: uniq/i32, c: uniq/i32) -> uniq{r}/i32\n    c@follow += 1\n    return r@move\n" +
         "var x: i32 = 1\nvar count: i32 = 0\npick(x@uniq, count@uniq)@follow += 10\n" +
         "require x == 11 and count == 1 else => $abort(\"once\")\nlet target = x@uniq\ntarget@follow *= 2\ntarget@follow += 1\n" +
         "require x == 23 else => $abort(\"local\")\nConsole.writeLine(\"ok\")";
 
-    private const string First = "func first<T>(values: ref/Array<T>) -> ref/T during values\n    return values[0]@ref\n";
+    private const string First = "func first<T>(values: ref/Array<T>) -> ref{values}/T\n    return values[0]@ref\n";
 
-    private const string Slot = "func slot(values: uniq/Array<i32>) -> uniq/i32 during values\n    return values[0]@uniq\n";
+    private const string Slot = "func slot(values: uniq/Array<i32>) -> uniq{values}/i32\n    return values[0]@uniq\n";
 
     private const string Cell =
         "struct Cell\n    public var count: i32\n    var name: string\n    public init(count: i32, name: string)\n        self.count = count\n        self.name = name@move\n" +
-        "    public func counter(self: uniq/Self) -> uniq/i32 during self => self.count@uniq\n" +
-        "    public func label(self) -> ref/string during self => self.name@ref\n";
+        "    public func counter(self: uniq/Self) -> uniq{self}/i32 => self.count@uniq\n" +
+        "    public func label(self) -> ref{self}/string => self.name@ref\n";
 
     // A Copy referent is read by @follow or by a value read at a fixed read Type; the reference itself is kept or passed as is.
     private const string Read = First +
@@ -43,22 +43,22 @@ public class DereferenceUpdateTest
         "Console.writeLine(cell.label())\nrequire cell.counter() == 6 else => $abort(\"counter\")\nConsole.writeLine(first(make()))";
 
     private const string Forwarded = First + Slot +
-        "func second<T>(values: ref/Array<T>) -> ref/T during values\n    return first(values)\nfunc view<T>(values: ref/Array<T>) -> ref/T during values => first(values)@follow@ref\n" +
-        "func exclusive(values: uniq/Array<i32>) -> uniq/i32 during values => slot(values)@follow@uniq\nlet names: Array<string> = [\"only\"]\nConsole.writeLine(second(names))\n" +
+        "func second<T>(values: ref/Array<T>) -> ref{values}/T\n    return first(values)\nfunc view<T>(values: ref/Array<T>) -> ref{values}/T => first(values)@follow@ref\n" +
+        "func exclusive(values: uniq/Array<i32>) -> uniq{values}/i32 => slot(values)@follow@uniq\nlet names: Array<string> = [\"only\"]\nConsole.writeLine(second(names))\n" +
         "Console.writeLine(view(names))\nvar values: Array<i32> = [1]\nexclusive(values@uniq)@follow = 42\nrequire values[0] == 42 else => $abort(\"forward\")";
 
     // SPEC 3.4.3, 7.7.3: member access, indexing, method receivers and calls of a Function value select through the reference.
     private const string Projections = Cell +
-        "func pairOf(values: ref/Array<(i32, string)>) -> ref/(i32, string) during values => values[0]@ref\n" +
-        "func rows(values: ref/Array<Array<i32>>) -> ref/Array<i32> during values => values[0]@ref\nfunc cellOf(values: uniq/Array<Cell>) -> uniq/Cell during values => values[0]@uniq\n" +
-        "func inc(v: i32) -> i32 => v + 1\nfunc firstFn(values: ref/Array<(i32) -> i32>) -> ref/((i32) -> i32) during values => values[0]@ref\n" +
+        "func pairOf(values: ref/Array<(i32, string)>) -> ref{values}/(i32, string) => values[0]@ref\n" +
+        "func rows(values: ref/Array<Array<i32>>) -> ref{values}/Array<i32> => values[0]@ref\nfunc cellOf(values: uniq/Array<Cell>) -> uniq{values}/Cell => values[0]@uniq\n" +
+        "func inc(v: i32) -> i32 => v + 1\nfunc firstFn(values: ref/Array<(i32) -> i32>) -> ref{values}/((i32) -> i32) => values[0]@ref\n" +
         "let pairs: Array<(i32, string)> = [(1, \"p\")]\nrequire pairOf(pairs).0 == 1 else => $abort(\"tuple\")\nConsole.writeLine(pairOf(pairs).1)\nlet grid: Array<Array<i32>> = [[5, 6]]\n" +
         "require rows(grid)[1] == 6 else => $abort(\"index\")\nvar cells: Array<Cell> = [Cell.init(2, \"c\")]\ncellOf(cells@uniq).count += 1\ncellOf(cells@uniq).counter()@follow += 1\n" +
         "require cells[0].count == 4 else => $abort(\"field\")\nlet f: (i32) -> i32 = inc\nvar fs: Array<(i32) -> i32> = []\nfs.append(f@move)\nrequire firstFn(fs@ref)(5) == 6 else => $abort(\"callee\")";
 
     // SPEC 15.1.6: a followed referent is a bare Place Subject (Shared); the returned uniq/T value itself is an Exclusive Subject.
     private const string Subjects =
-        "func pairOf(values: ref/Array<(i32, string)>) -> ref/(i32, string) during values => values[0]@ref\nfunc bins(values: uniq/Array<Array<i32>>) -> uniq/Array<i32> during values => values[0]@uniq\n" +
+        "func pairOf(values: ref/Array<(i32, string)>) -> ref{values}/(i32, string) => values[0]@ref\nfunc bins(values: uniq/Array<Array<i32>>) -> uniq{values}/Array<i32> => values[0]@uniq\n" +
         "let pairs: Array<(i32, string)> = [(1, \"p\")]\nmatch pairOf(pairs)@follow\n    (let n, let s) => Console.writeLine(s)\nvar grid: Array<Array<i32>> = [[1, 2]]\nfor x in bins(grid@uniq)@follow\n" +
         "    Console.writeLine(\"\\(x)\")\nfor x in bins(grid@uniq)\n    x@follow += 1\nlet row = bins(grid@uniq)@follow@ref\nrequire row[0] == 2 and row[1] == 3 else => $abort(\"for\")";
 
@@ -75,7 +75,7 @@ public class DereferenceUpdateTest
         "let g: (uniq/Array<()>) -> uniq/() = func (v) -> uniq/() => v[0]@uniq\nvar b: Array<()> = [()]\ng(b@uniq)@follow = ()\nlet r = g(b@uniq)@follow@uniq\nr@follow = ()\nConsole.writeLine(\"ok\")";
 
     private const string LengthItem =
-        "func first<length N, T>(values: ref/[N of T]) -> ref/T during values => values[0]@ref\nlet f = first<2, i32>\nlet g: (ref/[2 of i32]) -> ref/i32 = first\n" +
+        "func first<length N, T>(values: ref/[N of T]) -> ref{values}/T => values[0]@ref\nlet f = first<2, i32>\nlet g: (ref/[2 of i32]) -> ref/i32 = first\n" +
         "let a: [2 of i32] = [21, 7]\nrequire f(a) + g(a) == 42 else => $abort(\"length\")\nConsole.writeLine(\"ok\")";
 
     private const string ErasedProjection =
@@ -83,15 +83,15 @@ public class DereferenceUpdateTest
         "f(a@uniq).0 += 2\nrequire a[0].0 == 42 else => $abort(\"projection\")\nConsole.writeLine(\"ok\")";
 
     private const string NestedReference = First +
-        "func run(n: ref/i32 during a) -> i32\n    let values: Array<ref/i32 during a> = [n]\n" +
-        "    let f: (ref/Array<ref/i32 during a>) -> ref/(ref/i32 during a) = func (v) -> ref/(ref/i32 during a) => v[0]@ref\n    let item = first<ref/i32 during a>\n" +
+        "func run(n: ref{origin a}/i32) -> i32\n    let values: Array<ref{a}/i32> = [n]\n" +
+        "    let f: (ref/Array<ref{a}/i32>) -> ref/ref{a}/i32 = func (v) -> ref/ref{a}/i32 => v[0]@ref\n    let item = first<ref{a}/i32>\n" +
         "    let held = f(values)@follow@ref\n    let read = f(values)@follow\n    return held@follow@follow + read@follow + item(values)@follow@follow - n@follow\n" +
         "func same(n: ref/i32) -> ref/i32 => n\nfunc readVia<T, F>(f: ref/F, value: ref/T) -> T\n    T is Copy\n    F is Callable<(ref/T) -> ref/T>\n    F is Callable<(ref/i32) -> ref/i32>\n" +
         "    return f(value)@follow\nlet n = 21\nrequire run(n@ref) == 42 and readVia(same, n@ref) == 21 else => $abort(\"nested\")\nConsole.writeLine(\"ok\")";
 
     // SPEC 13.7.2: the right-hand side is secured before the call that locates the target.
     private const string UpdateOrder =
-        "func slot(a: uniq/Array<i32>) -> uniq/i32 during a\n    Console.writeLine(\"call\")\n    return a[0]@uniq\nfunc rhs() -> i32\n    Console.writeLine(\"rhs\")\n    return 2\n" +
+        "func slot(a: uniq/Array<i32>) -> uniq{a}/i32\n    Console.writeLine(\"call\")\n    return a[0]@uniq\nfunc rhs() -> i32\n    Console.writeLine(\"rhs\")\n    return 2\n" +
         "let f: (uniq/Array<i32>) -> uniq/i32 = slot\nvar a: Array<i32> = [40]\nf(a@uniq)@follow += rhs()\nrequire a[0] == 42 else => $abort(\"once\")";
 
     public static TheoryData<string, string, string> Fixtures => new()
@@ -143,7 +143,7 @@ public class DereferenceUpdateTest
     [InlineData("let a: i32 = only()", false)]
     public void AResultOnlyTypeArgumentNeedsExplicitOrReferenceEvidence(string use, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("func only<T>() -> ref/T during static => $abort(\"never\")\n" + use);
+        var c = MinimalEmissionTest.Analyze("func only<T>() -> ref{static}/T => $abort(\"never\")\n" + use);
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         Assert.Equal(valid, !c.Binding.Issues.Any(x => x.Code == DiagnosticCode.NoApplicableOverload_Kd));
     }

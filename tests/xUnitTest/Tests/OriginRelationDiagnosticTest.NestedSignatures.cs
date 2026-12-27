@@ -17,21 +17,21 @@ public partial class OriginRelationDiagnosticTest
 {
     internal const string IndependentConflict = "    var x = 1\n    let w = x@ref\n    x = 2\n    let u = w@follow\n";
 
-    private const string NestedHead = "func k(q: ref/i32, r: ref/i32) -> ref/i32 during r\n";
+    private const string NestedHead = "func k(q: ref/i32, r: ref/i32) -> ref{r}/i32\n";
 
-    private const string NestedInner = "    func inner(p: Option<ref/(ref/i32 during q) during r>, x: ref/i32 during q) -> ref/i32 during r => x\n";
+    private const string NestedInner = "    func inner(p: Option<ref{r}/ref{q}/i32>, x: ref{q}/i32) -> ref{r}/i32 => x\n";
 
-    private const string GenericLayer = "func f<E>(x: E, y: ref/E during c, z: uniq/(ref/i32 during c)) -> () => ()\n";
+    private const string GenericLayer = "func f<E>(x: E, y: ref{origin c}/E, z: uniq/ref{c}/i32) -> () => ()\n";
 
     private const string LayerBox = "struct Box<T>\n    public let item: T\n    public init(item: T) => self.item = item@move\n";
 
-    private const string Container = "struct H {a, b}\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" +
-        "    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n" +
-        "    public func m(self: ref/Self, w: Option<ref/(ref/i32 during a) during b>, p: uniq/(ref/i32 during b)) -> ()\n        p@follow = self.x\n";
+    private const string Container = "struct H {origin a, origin b}\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +
+        "    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n" +
+        "    public func m(self: ref/Self, w: Option<ref{b}/ref{a}/i32>, p: uniq/ref{b}/i32) -> ()\n        p@follow = self.x\n";
 
-    private const string StoreHead = "func k(q: ref/i32, r: ref/i32, s: uniq/(ref/i32 during r)) -> ()\n";
+    private const string StoreHead = "func k(q: ref/i32, r: ref/i32, s: uniq/ref{r}/i32) -> ()\n";
 
-    private const string StoreInner = "    func inner(w: Option<ref/(ref/i32 during q) during r>, x: ref/i32 during q, p: uniq/(ref/i32 during r)) -> ()\n" +
+    private const string StoreInner = "    func inner(w: Option<ref{r}/ref{q}/i32>, x: ref{q}/i32, p: uniq/ref{r}/i32) -> ()\n" +
         "        p@follow = x\n    inner(Option.None, q, s)\n";
 
     // A body that reads `slot` after `short` ends, which k may store into it only through a relation q outlives r.
@@ -40,33 +40,33 @@ public partial class OriginRelationDiagnosticTest
 
     private const string FixedHead = "func k(q: ref/i32, r: ref/i32) -> i32\n";
 
-    private const string FixedClosure = "    let c = func [] (p: Option<ref/(ref/i32 during q) during r>) -> i32 => 0\n";
+    private const string FixedClosure = "    let c = func [] (p: Option<ref{r}/ref{q}/i32>) -> i32 => 0\n";
 
-    private const string FixedNone = "    let none: Option<ref/(ref/i32 during q) during r> = Option.None\n";
+    private const string FixedNone = "    let none: Option<ref{r}/ref{q}/i32> = Option.None\n";
 
-    private const string TypedOwn = "func h(q: ref/i32, r: ref/i32, x: Option<ref/(ref/i32 during q) during r>) -> ref/i32 during r\n    return q\n" +
-        "func k(a: ref/i32, b: ref/i32) -> ref/i32 during b\n";
+    private const string TypedOwn = "func h(q: ref/i32, r: ref/i32, x: Option<ref{r}/ref{q}/i32>) -> ref{r}/i32\n    return q\n" +
+        "func k(a: ref/i32, b: ref/i32) -> ref{b}/i32\n";
 
-    private const string ImpliedStore = "func put2(slot: uniq/(ref/i32 during a), v: ref/i32 during b, w: Option<ref/(ref/i32 during b) during a>)\n    slot@follow = v\n";
+    private const string ImpliedStore = "func put2(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: Option<ref{a}/ref{b}/i32>)\n    slot@follow = v\n";
 
-    private const string ImpliedCheck = "func chk(w: Option<ref/(ref/i32 during b) during a>, s: uniq/(ref/i32 during a), v: ref/i32 during b) -> i32\n    return 0\n";
+    private const string ImpliedCheck = "func chk(w: Option<ref{origin a}/ref{origin b}/i32>, s: uniq/ref{a}/i32, v: ref{b}/i32) -> i32\n    return 0\n";
 
-    private const string ShortBody = "func bad(p: uniq/(ref/i32 during q)) -> i32\n    let short = 2\n    let sr = short@ref\n";
+    private const string ShortBody = "func bad(p: uniq/ref{origin q}/i32) -> i32\n    let short = 2\n    let sr = short@ref\n";
 
-    private const string LongBody = "func bad(p: uniq/(ref/i32 during q), v: ref/i32 during q) -> i32\n";
+    private const string LongBody = "func bad(p: uniq/ref{origin q}/i32, v: ref{q}/i32) -> i32\n";
 
-    private const string ClauseStruct = "struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\n";
+    private const string ClauseStruct = "struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n";
 
-    private const string H4Head = "struct E<T>\n    public init() => ()\nfunc h4(q: ref/i32, r: ref/i32, x: E<Option<ref/(ref/i32 during q) during r>>) -> ref/i32 during r\n    return q\n";
+    private const string H4Head = "struct E<T>\n    public init() => ()\nfunc h4(q: ref/i32, r: ref/i32, x: E<Option<ref{r}/ref{q}/i32>>) -> ref{r}/i32\n    return q\n";
 
-    private const string PickHead = "func pick(q: ref/i32, r: ref/i32) -> ref/i32 during r\n    origin q outlives r\n    return q\n";
+    private const string PickHead = "func pick(q: ref/i32, r: ref/i32) -> ref{r}/i32\n    origin q outlives r\n    return q\n";
 
     // ClauseStruct without its clause.
-    private const string FreeStruct = "struct U {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\n";
+    private const string FreeStruct = "struct U {origin a}\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n";
 
     private const string LiteralHead = "func k(p: ref/i32) -> i32\n";
 
-    private const string StaticApp = "func app(f: (ref/i32, U during static) -> i32) -> i32 => 0\n\n";
+    private const string StaticApp = "func app(f: (ref/i32, U{static}) -> i32) -> i32 => 0\n\n";
 
     // Nested inputs (the owner's (A); SPEC 15.6.4 step 3): each call proves its callee's input well-formedness for the instantiated Types,
     // at the argument whose Type it is (DIAGNOSTICS: an instantiated parameter Type's well-formedness is judged at its argument), also
@@ -74,10 +74,10 @@ public partial class OriginRelationDiagnosticTest
     // neither assumes it nor owes it at the nested declaration. A generic layer (g1, g2, g4) errs at `q` as dev does. Each valid twin
     // states the relation; nn1x's moves the obligation to the caller, whose `short` then ends while `slot` borrows it.
     [Theory]
-    [InlineData("g1", GenericLayer + "func g(q: ref/(ref/i32 during s) during t, w: uniq/(ref/i32 during t)) -> ()\n    let m: i32 = 5\n    f(m@ref, q, w)\n", "UnsatisfiedOriginRelation_Kd q", "requires the borrow m@ref outlives t, which is false")]
-    [InlineData("g2", LayerBox + "func f<E>(x: E, y: ref/Box<E> during c, z: uniq/(ref/i32 during c)) -> () => ()\nfunc g(q: ref/Box<ref/i32 during s> during t, w: uniq/(ref/i32 during t)) -> ()\n    let m: i32 = 5\n    f(m@ref, q, w)\n", "UnsatisfiedOriginRelation_Kd q", "requires the borrow m@ref outlives t, which is false")]
-    [InlineData("g4", GenericLayer + "func g(v: ref/i32, q: ref/(ref/i32 during s) during t, w: uniq/(ref/i32 during t)) -> ()\n    f(v, q, w)\n", "UnprovenOriginRelation_Kd q", "requires v outlives t, which is not proven")]
-    [InlineData("g1ok", GenericLayer + "func g(v: ref/i32 during s, q: ref/(ref/i32 during s) during t, w: uniq/(ref/i32 during t)) -> ()\n    f(v, q, w)\n", "", null)]
+    [InlineData("g1", GenericLayer + "func g(q: ref{origin t}/ref{origin s}/i32, w: uniq/ref{t}/i32) -> ()\n    let m: i32 = 5\n    f(m@ref, q, w)\n", "UnsatisfiedOriginRelation_Kd q", "requires the borrow m@ref outlives t, which is false")]
+    [InlineData("g2", LayerBox + "func f<E>(x: E, y: ref{origin c}/Box<E>, z: uniq/ref{c}/i32) -> () => ()\nfunc g(q: ref{origin t}/Box<ref{origin s}/i32>, w: uniq/ref{t}/i32) -> ()\n    let m: i32 = 5\n    f(m@ref, q, w)\n", "UnsatisfiedOriginRelation_Kd q", "requires the borrow m@ref outlives t, which is false")]
+    [InlineData("g4", GenericLayer + "func g(v: ref/i32, q: ref{origin t}/ref{origin s}/i32, w: uniq/ref{t}/i32) -> ()\n    f(v, q, w)\n", "UnprovenOriginRelation_Kd q", "requires v outlives t, which is not proven")]
+    [InlineData("g1ok", GenericLayer + "func g(v: ref{origin s}/i32, q: ref{origin t}/ref{s}/i32, w: uniq/ref{t}/i32) -> ()\n    f(v, q, w)\n", "", null)]
     [InlineData("nn1", NestedHead + NestedInner + "    return inner(Option.None, q)\n", "UnprovenOriginRelation_Kd Option.None", null)]
     [InlineData("nn1b", NestedHead + NestedInner + "    return inner(.None, q)\n", "UnprovenOriginRelation_Kd .None", null)]
     [InlineData("nn1ok", NestedHead + "    origin q outlives r\n" + NestedInner + "    return inner(Option.None, q)\n", "", null)]
@@ -94,9 +94,9 @@ public partial class OriginRelationDiagnosticTest
     // Each twin states the relation and keeps the independent records.
     [Theory]
     [InlineData("n7g2_c", FixedHead + "    origin q outlives r\n" + FixedClosure + IndependentConflict + "    return c(Option.None)\n", "ComparisonLoanConflict_Kd x = 2")]
-    [InlineData("n7h2", FixedHead + FixedClosure + FixedNone + IndependentConflict + "    return c(none)\n", "ComparisonLoanConflict_Kd x = 2; UnprovenOriginRelation_Kd ref/(ref/i32 during q) during r")]
+    [InlineData("n7h2", FixedHead + FixedClosure + FixedNone + IndependentConflict + "    return c(none)\n", "ComparisonLoanConflict_Kd x = 2; UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
     [InlineData("n7h2_c", FixedHead + "    origin q outlives r\n" + FixedClosure + FixedNone + IndependentConflict + "    return c(none)\n", "ComparisonLoanConflict_Kd x = 2")]
-    [InlineData("p1b_c", TypedOwn + "    origin a outlives b\n    let none: Option<ref/(ref/i32 during a) during b> = Option.None\n    return h(a, b, none)\n", "")]
+    [InlineData("p1b_c", TypedOwn + "    origin a outlives b\n    let none: Option<ref{b}/ref{a}/i32> = Option.None\n    return h(a, b, none)\n", "")]
     public void ALocatedRecordThatDoesNotFailBindingIsReported(string form, string body, string records)
         => AssertRecords(form, body, records, null);
 
@@ -122,8 +122,8 @@ public partial class OriginRelationDiagnosticTest
     // `return` through `keep`, which no choice of regions allows: the Loan conflict at `short` (SPEC 15.6.6; rejected since R6-check H5,
     // when the MIR decides acceptance). h6 declares the relation with `origin q outlives r`, and h9 assigns the result to another local.
     [Theory]
-    [InlineData("U2.1", "s4u", ClauseStruct + "func k(q: ref/i32) -> i32\n    let c = func [] () -> Option<T during q> => .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<T during q>")]
-    [InlineData("U2.3", "s4c", ClauseStruct + "func k(q: ref/i32) -> i32\n    let c = func [] () -> Option<T during q> => .None\n    let o = c()\n    return 0\n", "UnprovenOriginRelation_Kd Option<T during q>")]
+    [InlineData("U2.1", "s4u", ClauseStruct + "func k(q: ref/i32) -> i32\n    let c = func [] () -> Option<T{q}> => .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<T{q}>")]
+    [InlineData("U2.3", "s4c", ClauseStruct + "func k(q: ref/i32) -> i32\n    let c = func [] () -> Option<T{q}> => .None\n    let o = c()\n    return 0\n", "UnprovenOriginRelation_Kd Option<T{q}>")]
     [InlineData("U2.2", "h4", H4Head + "func ok(b: ref/i32) -> i32\n    let long = 1\n    let x = h4(long@ref, b, E.init())\n    return x@follow\n", "")]
     [InlineData("U2.2", "h4_n", H4Head + "func bad() -> i32\n    let long = 1\n    var keep = long@ref\n    if true\n        let short = 2\n        keep = h4(short@ref, keep, E.init())\n    return keep@follow\n", "ComparisonLoanConflict_Kd let short = 2")]
     [InlineData("U2.2", "h6", PickHead + "func bad() -> i32\n    let long = 1\n    var keep = long@ref\n    if true\n        let short = 2\n        keep = pick(short@ref, keep)\n    return keep@follow\n", "ComparisonLoanConflict_Kd let short = 2")]
@@ -145,32 +145,32 @@ public partial class OriginRelationDiagnosticTest
     // (r14, v10's inner literal), a named signature (v7); v12b is n11b's twin, h2 a Function Type's sibling input over a set fixed by
     // equality to an outer Origin (8.10).
     [Theory]
-    [InlineData("n1", ClauseStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: T during x) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n2", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U during x) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n3", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: Option<U during x>) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("r6", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U, y: U during x) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n9", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U during (x and p)) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n10", FreeStruct + LiteralHead + "    let c = func [] (y: U during x, x: ref/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("g216", "func g() -> i32\n    let h = func [] (p: ref/i32, r: ref/(ref/i32 during p)) -> i32 => 1\n    return 0\n", "InvalidOriginBinding_Kd p")]
-    [InlineData("n5", LiteralHead + "    let c = func [] (x: ref/i32, y: Option<ref/i32 during x>) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n6", LiteralHead + "    let c = func [] (x: ref/i32, y: ref/i32 during x) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n7", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, f: (U during x) -> i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n7r", LiteralHead + "    let c = func [] (x: ref/i32, f: () -> ref/i32 during x) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n8", FreeStruct + LiteralHead + "    let c: (ref/i32, U) -> i32 = func [] (x: ref/i32, y: U during x) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")] // G972's record alone: the comparison holds under the solve (F's G972 ruling 6 (1) (i); board D-822)
-    [InlineData("n11b", FreeStruct + StaticApp + LiteralHead + "    let r = app(func [] (x: ref/i32, y: U during x) -> i32 => 0)\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n15", FreeStruct + "func mk<V>(v: ref/V) -> i32\n    let c = func [] (x: ref/V, y: U during x) -> i32 => 0\n    return 0\n\n" + LiteralHead + "    let a = mk(p)\n    let bv: bool = true\n    let b = mk(bv@ref)\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("loc", "struct H {s}\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\n\nfunc f() -> i32\n    let g = func (a: ref/i32 during b, b: ref/i32) -> i32\n        let h0 = H.init(a)\n        let h: H{x} = h0@move\n            origin x.s outlives b\n        return h.item@follow\n    return 0\n", "InvalidOriginBinding_Kd b")]
-    [InlineData("g905", "func f(c: ref/i32) -> i32\n    let k: (ref/i32 during c, uniq/((ref/i32 during c) -> i32)) -> i32 = func (b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) => 0\n    return 0\n", "InvalidOriginBinding_Kd b")] // G972's record alone: the comparison holds under the solve (F's G972 ruling 6 (1) (i); board D-822)
-    [InlineData("a15", FreeStruct + "func apply(q: ref/i32, f: (ref/i32, U during q) -> i32) -> i32 => 0\n\n" + LiteralHead + "    return apply(p, func [] (x: ref/i32, y: U during x) -> i32 => 0)\n", "InvalidOriginBinding_Kd x")] // G972's record alone: the comparison holds under the solve (F's G972 ruling 6 (1) (i); board D-822)
-    [InlineData("v1", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U during p) -> i32 => 0\n    return 0\n", "")]
-    [InlineData("v1t", ClauseStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: T during p) -> i32 => 0\n    return 0\n", "")]
-    [InlineData("v4", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U, y: U during x.a) -> i32 => 0\n    return 0\n", "")]
-    [InlineData("r1", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> ((U during x) -> i32) => $abort(\"no\")\n    return 0\n", "")]
-    [InlineData("r14", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> i32\n        let g: Option<(U during x) -> i32> = .None\n        return 0\n    return 0\n", "")]
-    [InlineData("v10", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> i32\n        let d = func [] (y: U during x) -> i32 => 0\n        return 0\n    return 0\n", "")]
-    [InlineData("v7", FreeStruct + LiteralHead + "    func inner(x: ref/i32, y: U during x) -> i32 => 0\n    return 0\n", "")]
-    [InlineData("v12b", FreeStruct + StaticApp + LiteralHead + "    let r = app(func [] (x: ref/i32, y: U during static) -> i32 => 0)\n    return 0\n", "")]
-    [InlineData("h2", FreeStruct + "func h2(x: ref/i32, cb: (U{c}, ref/i32 during c.a) -> ())\n    origin c.a == x\n    return\n\n" + LiteralHead + "    return 0\n", "")]
+    [InlineData("n1", ClauseStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: T{x}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("n2", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U{x}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("n3", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: Option<U{x}>) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("r6", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U, y: U{x}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("n9", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U{x and p}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("n10", FreeStruct + LiteralHead + "    let c = func [] (y: U{x}, x: ref/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("g216", "func g() -> i32\n    let h = func [] (p: ref/i32, r: ref/ref{p}/i32) -> i32 => 1\n    return 0\n", "InvalidOriginBinding_Kd p")]
+    [InlineData("n5", LiteralHead + "    let c = func [] (x: ref/i32, y: Option<ref{x}/i32>) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("n6", LiteralHead + "    let c = func [] (x: ref/i32, y: ref{x}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("n7", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, f: (U{x}) -> i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("n7r", LiteralHead + "    let c = func [] (x: ref/i32, f: () -> ref{x}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("n8", FreeStruct + LiteralHead + "    let c: (ref/i32, U) -> i32 = func [] (x: ref/i32, y: U{x}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")] // G972's record alone: the comparison holds under the solve (F's G972 ruling 6 (1) (i); board D-822)
+    [InlineData("n11b", FreeStruct + StaticApp + LiteralHead + "    let r = app(func [] (x: ref/i32, y: U{x}) -> i32 => 0)\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("n15", FreeStruct + "func mk<V>(v: ref/V) -> i32\n    let c = func [] (x: ref/V, y: U{x}) -> i32 => 0\n    return 0\n\n" + LiteralHead + "    let a = mk(p)\n    let bv: bool = true\n    let b = mk(bv@ref)\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("loc", "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n\nfunc f() -> i32\n    let g = func (a: ref{b}/i32, b: ref/i32) -> i32\n        let h0 = H.init(a)\n        let h: H{origin x} = h0@move\n            origin x outlives b\n        return h.item@follow\n    return 0\n", "InvalidOriginBinding_Kd b")]
+    [InlineData("g905", "func f(c: ref/i32) -> i32\n    let k: (ref{c}/i32, uniq/((ref{c}/i32) -> i32)) -> i32 = func (b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) => 0\n    return 0\n", "InvalidOriginBinding_Kd b")] // G972's record alone: the comparison holds under the solve (F's G972 ruling 6 (1) (i); board D-822)
+    [InlineData("a15", FreeStruct + "func apply(q: ref/i32, f: (ref/i32, U{q}) -> i32) -> i32 => 0\n\n" + LiteralHead + "    return apply(p, func [] (x: ref/i32, y: U{x}) -> i32 => 0)\n", "InvalidOriginBinding_Kd x")] // G972's record alone: the comparison holds under the solve (F's G972 ruling 6 (1) (i); board D-822)
+    [InlineData("v1", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U{p}) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("v1t", ClauseStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: T{p}) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("v4", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U, y: U{x.a}) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("r1", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> ((U{x}) -> i32) => $abort(\"no\")\n    return 0\n", "")]
+    [InlineData("r14", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> i32\n        let g: Option<(U{x}) -> i32> = .None\n        return 0\n    return 0\n", "")]
+    [InlineData("v10", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> i32\n        let d = func [] (y: U{x}) -> i32 => 0\n        return 0\n    return 0\n", "")]
+    [InlineData("v7", FreeStruct + LiteralHead + "    func inner(x: ref/i32, y: U{x}) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("v12b", FreeStruct + StaticApp + LiteralHead + "    let r = app(func [] (x: ref/i32, y: U{static}) -> i32 => 0)\n    return 0\n", "")]
+    [InlineData("h2", FreeStruct + "func h2(x: ref/i32, cb: (U{x}, ref{x}/i32) -> ())\n    return\n\n" + LiteralHead + "    return 0\n", "")]
     public void ANestedSignaturesInputNamesNoPerCallOriginOfItsSignature(string form, string body, string records)
         => AssertRecords(form, body, records, null);
 
@@ -180,15 +180,15 @@ public partial class OriginRelationDiagnosticTest
     // solved); no other row pins its form. Its twins: g's omitted Origin on the required side (t4-long), two separate variables (t4-two), and fixed Origins (t4-fixed: q
     // outlives p is not proven).
     [Theory]
-    [InlineData("guard", "t4-short", "func use(p: ref/i32) -> i32\n    let h = func [] (o: Option<ref/i32>) -> i32 => 0\n    let k: (Option<ref/i32 during p>) -> i32 = h@move\n    return 0\n", "")]
-    [InlineData("guard", "t4-long", "func use(p: ref/i32) -> i32\n    let f = func [] (o: Option<ref/i32 during p>) -> i32 => 0\n    let g: (Option<ref/i32>) -> i32 = f@move\n    return 0\n", "")]
-    [InlineData("guard", "t4-two", "func use(p: ref/i32, q: ref/i32) -> i32\n    let f = func [] (o: Option<ref/i32 during p>, r: Option<ref/i32 during q>) -> i32 => 0\n    let g: (Option<ref/i32>, Option<ref/i32>) -> i32 = f@move\n    return 0\n", "")]
-    [InlineData("guard", "t4-fixed", "func use(p: ref/i32, q: ref/i32) -> i32\n    let s: (Option<ref/i32 during q>) -> i32 = func [] (o: Option<ref/i32 during p>) -> i32 => 0\n    return 0\n", "UnprovenOriginContract_Kd: let s: (Option<ref/i32 during q>) -> i32 = func [] (o: Option<ref/i32 during p>) -> i32 => 0")]
+    [InlineData("guard", "t4-short", "func use(p: ref/i32) -> i32\n    let h = func [] (o: Option<ref/i32>) -> i32 => 0\n    let k: (Option<ref{p}/i32>) -> i32 = h@move\n    return 0\n", "")]
+    [InlineData("guard", "t4-long", "func use(p: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    let g: (Option<ref/i32>) -> i32 = f@move\n    return 0\n", "")]
+    [InlineData("guard", "t4-two", "func use(p: ref/i32, q: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>, r: Option<ref{q}/i32>) -> i32 => 0\n    let g: (Option<ref/i32>, Option<ref/i32>) -> i32 = f@move\n    return 0\n", "")]
+    [InlineData("guard", "t4-fixed", "func use(p: ref/i32, q: ref/i32) -> i32\n    let s: (Option<ref{q}/i32>) -> i32 = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginContract_Kd: let s: (Option<ref{q}/i32>) -> i32 = func [] (o: Option<ref{p}/i32>) -> i32 => 0")]
     public void ABodyInferenceVariableIsSolvedOnEitherSideOfAContractComparison(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
     // The G216 (a) acceptance check: the program parses without a record, and its Error records are exactly `records` (each `Code text`,
-    // ordinal order, "; " between them; empty for a valid program), one of them labelled `label` when it is given.
+    // in any order, "; " between them; empty for a valid program), one of them labelled `label` when it is given.
     internal static void AssertRecords(string form, string body, string records, string? label)
     {
         var source = body + Main;
@@ -196,6 +196,6 @@ public partial class OriginRelationDiagnosticTest
         var errors = ContextualCaptureTest.PublishedRecords(source).Where(static x => x.Severity == DiagnosticSeverity.Error).ToArray();
         var shown = string.Join("; ", errors.Select(static x => $"{x.Code} {(x.Text ?? string.Empty).Split('\n')[0]}").Order(StringComparer.Ordinal));
         var labelled = label is null || errors.Any(x => x.Label == label);
-        Assert.True(shown == records && labelled, $"{form}: expected [{records}]{(label is null ? string.Empty : $" labelled '{label}'")}, found [{shown}] (labels: {string.Join("; ", errors.Select(static x => x.Label))})");
+        Assert.True(shown == string.Join("; ", records.Split("; ").Order(StringComparer.Ordinal)) && labelled, $"{form}: expected [{records}]{(label is null ? string.Empty : $" labelled '{label}'")}, found [{shown}] (labels: {string.Join("; ", errors.Select(static x => x.Label))})");
     }
 }

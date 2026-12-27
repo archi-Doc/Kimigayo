@@ -55,7 +55,7 @@ public class DisjointSplitLoanTest(ITestOutputHelper output)
         var source = $$"""
             struct Item
                 public var value: i32 = 1
-            func child(value: {{mode}}/Item) -> {{mode}}/Item during value => value
+            func child(value: {{mode}}/Item) -> {{mode}}{value}/Item => value
             var values: Array<Item> = [Item.init(), Item.init()]
             match values.tryGetPairUniq(first: 0, second: 1)
                 .Some((let a, let b))
@@ -71,7 +71,7 @@ public class DisjointSplitLoanTest(ITestOutputHelper output)
     [Fact]
     public void ReturnedChildrenStillSuspendTheirOwnParent()
     {
-        const string Source = "struct Item\n    public var value: i32 = 1\nfunc child(value: ref/Item) -> ref/Item during value => value\nvar values: Array<Item> = [Item.init(), Item.init()]\nmatch values.tryGetPairUniq(first: 0, second: 1)\n    .Some((let a, let b))\n        let first = child(a)\n        a.value = 3\n        b.value = 4\n        require first.value == 1 else => $abort(\"child\")\n    .None => ()";
+        const string Source = "struct Item\n    public var value: i32 = 1\nfunc child(value: ref/Item) -> ref{value}/Item => value\nvar values: Array<Item> = [Item.init(), Item.init()]\nmatch values.tryGetPairUniq(first: 0, second: 1)\n    .Some((let a, let b))\n        let first = child(a)\n        a.value = 3\n        b.value = 4\n        require first.value == 1 else => $abort(\"child\")\n    .None => ()";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         c.ReportAnalysis();
@@ -89,7 +89,7 @@ public class DisjointSplitLoanTest(ITestOutputHelper output)
         var c = MinimalEmissionTest.Analyze($$"""
             struct Item
                 public var value: i32 = 1
-            func choose(left: ref/Item, right: ref/Item) -> ref/Item during (left and right) => left
+            func choose(left: ref/Item, right: ref/Item) -> ref{left and right}/Item => left
             var values: Array<Item> = [Item.init(), Item.init()]
             match values.tryGetPairUniq(first: 0, second: 1)
                 .Some((let a, let b))

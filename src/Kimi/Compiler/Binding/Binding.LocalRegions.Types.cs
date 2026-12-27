@@ -173,7 +173,7 @@ public sealed partial class Binding
         var parts = this.PartsOf(type);
         for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (HasLocalRegion(parts.Origins[i]))
+            if (parts.Origins[i] is { } argument && HasLocalRegion(argument))
             {
                 return true;
             }
@@ -365,8 +365,8 @@ public sealed partial class Binding
 
     // DECISIONS R8-M56 (PLAN G922 U1, the owner's O-534 (a) interim): the regions of `owner`'s opened part that its opening met again on
     // another path merge those paths, each marked Merged for the name limit (UnmergedSelection); each distinct part is walked once per
-    // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`. A region that a binding set of the
-    // declaration names (LocalRegion.Named) is one variable at each place of the Type, in the annotated spelling too, so it merges no paths.
+    // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`. A region that a declared Name
+    // stands for (LocalRegion.Named) is one variable at each place of the Type, in the annotated spelling too, so it merges no paths.
     private void MarkMerged(BoundType part, Koto owner, uint query)
     {
         if (!part.RelatesOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
@@ -420,7 +420,7 @@ public sealed partial class Binding
 
                 for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = this.AsksPlace(parts.Origins[i]) ? parts.Origins[i] : this.RegionValueAtUse(parts.Origins[i], use, RegionCases.Every);
+                    arguments[i] = parts.Origins[i] is { } argument && !this.AsksPlace(argument) ? this.RegionValueAtUse(argument, use, RegionCases.Every) : parts.Origins[i];
                 }
 
                 var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, RegionCases.Every) : null;

@@ -13,9 +13,9 @@ public class StoredReborrowAncestryTest(ITestOutputHelper output)
     private const string Types = """
         struct Resource
             public var value: i32 = 7
-        struct View {source}
-            public let item: ref/Resource during source
-            public init(item: ref/Resource during source) => self.item = item
+        struct View {origin source}
+            public let item: ref{source}/Resource
+            public init(item: ref{source}/Resource) => self.item = item
         """;
 
     [Theory]
@@ -75,7 +75,7 @@ public class StoredReborrowAncestryTest(ITestOutputHelper output)
     [InlineData(true)]
     public void EqualOriginNamesDoNotAuthorizeSiblingAccess(bool conflict)
     {
-        var source = Types + "\nfunc run(left: uniq/Resource during a, right: uniq/Resource during a) -> i32\n    let view = View.init(left@follow@ref)\n    " +
+        var source = Types + "\nfunc run(left: uniq{origin a}/Resource, right: uniq{a}/Resource) -> i32\n    let view = View.init(left@follow@ref)\n    " +
             (conflict ? "left" : "right") + ".value = 9\n    return view.item.value\npublic func main() => ()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));

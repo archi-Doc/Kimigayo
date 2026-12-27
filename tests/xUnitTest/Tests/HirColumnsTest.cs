@@ -141,9 +141,9 @@ public sealed class HirColumnsTest
                         public var both: i32 = 0
             struct Derived: Cache<string>
                 public init(): base() => ()
-            func body<U>(x: ref/U, y: ref/i32 during a) -> ()
+            func body<U>(x: ref/U, y: ref{origin a}/i32) -> ()
                 Cache<U>.S.hits = 1
-                Cache<ref/i32 during a>.S.R.deep = 1
+                Cache<ref{a}/i32>.S.R.deep = 1
             public func main()
                 CS.hits = 1
                 hits = 1

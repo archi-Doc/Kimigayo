@@ -13,8 +13,8 @@ public class BorrowingIterationTest
         var entry = exclusive ? "UniqIterable" : "Iterable";
         var method = exclusive ? "iterateUniq" : "iterate";
         var mode = exclusive ? "uniq" : "ref";
-        var item = lending ? "ref/i32 during step" : "i32";
-        return "struct Cursor {source}\n    Self is LendingIterator\n    associate LentItem(step) is " + item + "\n    let value: ref/i32 during source\n    var count: i32 = 0\n    public init(value: ref/i32 during source) => self.value = value\n    public func next(self: uniq/Self during step) -> Option<" + item + ">\n        if self.count == 3 => return .None\n        self.count += 1\n        return .Some(self.value)\nstruct Values\n    Self is " + entry + "\n    associate " + entry + ".IteratorType(source) is Cursor during source\n    var value: i32 = 7\n    public init() => ()\n    public func " + method + "(self: " + mode + "/Self during source) -> Cursor during source => Cursor.init(self.value@ref)\n";
+        var item = lending ? "ref{step}/i32" : "i32";
+        return "struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{" + (lending ? "origin step" : "_") + "} is " + item + "\n    let value: ref{source}/i32\n    var count: i32 = 0\n    public init(value: ref{source}/i32) => self.value = value\n    public func next(self: uniq{origin step}/Self) -> Option<" + item + ">\n        if self.count == 3 => return .None\n        self.count += 1\n        return .Some(self.value)\nstruct Values\n    Self is " + entry + "\n    associate " + entry + ".IteratorType{origin source} is Cursor{source}\n    var value: i32 = 7\n    public init() => ()\n    public func " + method + "(self: " + mode + "{origin source}/Self) -> Cursor{source} => Cursor.init(self.value@ref)\n";
     }
 
     [Theory]
@@ -103,8 +103,8 @@ public class BorrowingIterationTest
     [InlineData("<T>(first: T, second: T)\n    T is CopyLens", "let v = local.look()", null)]
     public void AnAbstractHolderMayObserveItsLoansWhenDestroyed(string signature, string hold, string? loan, string g416 = "")
     {
-        var source = Declarations(false) + "contract Lens\n    associate View(source)\n    func look(self: ref/Self during source) -> Self.View(source)\n" +
-            "contract CopyLens\n    associate View(source) is Copy\n    func look(self: ref/Self during source) -> Self.View(source)\n" +
+        var source = Declarations(false) + "contract Lens\n    associate View{origin source}\n    func look(self: ref{origin source}/Self) -> Self.View{source}\n" +
+            "contract CopyLens\n    associate View{origin source} is Copy\n    func look(self: ref{origin source}/Self) -> Self.View{source}\n" +
             "func hold" + signature + "\n    var local = first@move\n    " + hold + "\n    local = second@move\npublic func main() => ()\n";
         AssertSourceReplacement(source, loan, g416);
     }
@@ -146,7 +146,7 @@ public class BorrowingIterationTest
     [InlineData("origin b outlives a", false)]
     public void EnumPayloadShorteningNeedsProof(string relation, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("func f(value: ref/i32 during a, other: ref/i32 during b) -> Option<ref/i32 during b>\n    " + relation + "\n    return .Some(value)");
+        var c = MinimalEmissionTest.Analyze("func f(value: ref{origin a}/i32, other: ref{origin b}/i32) -> Option<ref{b}/i32>\n    " + relation + "\n    return .Some(value)");
         Assert.True(valid == (c.Binding.Result.IsComplete && c.Analysis.IsVerified), MinimalEmissionTest.Describe(c)); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
     }
 

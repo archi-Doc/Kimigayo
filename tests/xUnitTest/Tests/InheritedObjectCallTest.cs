@@ -24,7 +24,7 @@ public class InheritedObjectCallTest(ITestOutputHelper output)
     [InlineData("Erased", "let owner = Leaf<i32>.init()@obj\nlet r = owner@objref/Base\nrequire r.read() == 7 else => $abort(\"erased\")")]
     [InlineData("Tuple", "let owner = (Leaf<i32>.init()@obj, 1)\nrequire owner.0.read() == 7 else => $abort(\"tuple\")")]
     [InlineData("Stored", "func read(r: ref/(obj/Leaf<i32>)) -> i32 => r.read()\nlet owner = Leaf<i32>.init()@obj\nrequire read(owner@ref) == 7 else => $abort(\"stored\")")]
-    [InlineData("StoredView", "func read(r: ref/(objref/Leaf<i32> during a)) -> i32 => r.read()\nlet owner = Leaf<i32>.init()@obj\nlet view = owner@objref\nrequire read(view@ref) == 7 else => $abort(\"stored view\")")]
+    [InlineData("StoredView", "func read(r: ref/objref{origin a}/Leaf<i32>) -> i32 => r.read()\nlet owner = Leaf<i32>.init()@obj\nlet view = owner@objref\nrequire read(view@ref) == 7 else => $abort(\"stored view\")")]
     [InlineData("Generic", "func read<T>(r: objref/Leaf<T>) -> i32\n    T is Owned\n    return r.read()\nlet owner = Leaf<i32>.init()@obj\nrequire read(owner@objref) == 7 else => $abort(\"generic\")")]
     public void SharedObjectBaseCallsUseTheOriginalHeaderAndLoan(string name, string body)
         => ScalarEmissionTest.EmitFixture("InheritedObject" + name, Types + body, string.Empty);
@@ -32,8 +32,8 @@ public class InheritedObjectCallTest(ITestOutputHelper output)
     // SPEC 3.4.3, 9.6.1, 13.5.5 (E9, PLAN U7's R1; DECISIONS R5-M114): an inherited base getter and ref/Self method reached through
     // reference layers read the base subobject of the value or object below them, and a virtual call there dispatches on that object.
     [Theory]
-    [InlineData("RefRef", "ref/(ref/Leaf during a)", "var owner = Leaf.init()\nlet view = owner@ref\n", "view@ref", false)]
-    [InlineData("UniqUniq", "uniq/(uniq/Leaf during a)", "var owner = Leaf.init()\nvar view = owner@uniq\n", "view@uniq", false)]
+    [InlineData("RefRef", "ref/ref{origin a}/Leaf", "var owner = Leaf.init()\nlet view = owner@ref\n", "view@ref", false)]
+    [InlineData("UniqUniq", "uniq/uniq{origin a}/Leaf", "var owner = Leaf.init()\nvar view = owner@uniq\n", "view@uniq", false)]
     [InlineData("RefObj", "ref/(obj/Leaf)", "var owner = Leaf.init()@obj\n", "owner@ref", true)]
     [InlineData("RefRc", "ref/(rc/Leaf)", "let owner = Leaf.init()@rc\n", "owner@ref", true)]
     [InlineData("UniqObj", "uniq/(obj/Leaf)", "var owner = Leaf.init()@obj\n", "owner@uniq", true)]
@@ -70,7 +70,7 @@ public class InheritedObjectCallTest(ITestOutputHelper output)
 
     [Theory]
     [InlineData("func bad<T>(r: objref/Leaf<T>) -> i32 => r.read()", "UnprovenConstraint_Kd")]
-    [InlineData("func bad(n: ref/i32, r: objref/Leaf<ref/i32 during n>) -> i32 => r.read()", "UnprovenConstraint_Kd")]
+    [InlineData("func bad(n: ref/i32, r: objref/Leaf<ref{n}/i32>) -> i32 => r.read()", "UnprovenConstraint_Kd")]
     public void ErasureRequiresOwnedAfterSelectingTheMember(string source, string code)
     {
         var path = Path.GetFullPath("object-base-erasure.kimi");
@@ -189,8 +189,8 @@ public class InheritedObjectCallTest(ITestOutputHelper output)
         var shapes = "open struct Shape\n    public var count: i32 = 3\n    public init() => ()\n" +
             "    public virtual func side(self: objref/Self) -> ref/i32 => $abort(\"none\")\n    public virtual func relay(self: objref/Self) -> ref/i32 => self.side()\n" +
             "    public func look(self: objref/Self) -> ref/i32 => self.side()\n    public func me(self: objref/Self) -> objref/Shape => self\n" +
-            "    public func pick(self: objref/Self, r: ref/i32 during self = self.look()) -> ref/i32 during self => r\n" +
-            "    public func keep(self: objref/Self, bag: uniq/Array<ref/i32 during self>) => bag.append(self.side())\n" +
+            "    public func pick(self: objref/Self, r: ref{self}/i32 = self.look()) -> ref{self}/i32 => r\n" +
+            "    public func keep(self: objref/Self, bag: uniq/Array<ref{self}/i32>) => bag.append(self.side())\n" +
             "    public func view(self: objref/Self) -> ref/i32 => self.count@ref\n    public func peek(self: ref/Self) -> ref/i32 => self.count@ref\n" +
             "    public func both(self: objref/Self, other: uniq/Array<i32>) -> i32\n        let r = self.side()\n        other@follow = [9]\n        return r@follow\n" +
             "struct Square : Shape\n    public var items: Array<i32>\n    public init() : base() => self.items = [7]\n    override func side(self: objref/Self) -> ref/i32 => self.items[0]@ref\n" +

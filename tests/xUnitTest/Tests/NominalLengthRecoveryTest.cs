@@ -11,10 +11,10 @@ namespace XunitTest;
 public class NominalLengthRecoveryTest
 {
     [Theory]
-    [InlineData("struct Cursor<length N> {source}\n    let value: ref/i32 during source\n    public func read(self: ref/Self) -> i32 => self.value")]
-    [InlineData("enum Cursor<length N> {source}\n    Some(ref/i32 during source)\n    public func read(self: ref/Self) -> i32 => 0")]
-    [InlineData("contract Cursor<length N> {source}\n    func read(self: ref/Self) -> i32")]
-    [InlineData("struct Outer<length N> {source}\n    struct Cursor\n        let value: ref/i32 during source\n        public func read(self: ref/Self) -> i32 => self.value")]
+    [InlineData("struct Cursor<length N> {origin source}\n    let value: ref{source}/i32\n    public func read(self: ref/Self) -> i32 => self.value")]
+    [InlineData("enum Cursor<length N> {origin source}\n    Some(ref{source}/i32)\n    public func read(self: ref/Self) -> i32 => 0")]
+    [InlineData("contract Cursor<length N> {origin source}\n    func read(self: ref/Self) -> i32")]
+    [InlineData("struct Outer<length N> {origin source}\n    struct Cursor\n        let value: ref{source}/i32\n        public func read(self: ref/Self) -> i32 => self.value")]
     [InlineData("struct Cursor<length N>\n    public init() => ()")]
     public void InvalidNominalLengthsNeverEnterTypeComponents(string source)
     {
@@ -36,7 +36,7 @@ public class NominalLengthRecoveryTest
     [Fact]
     public void AnEnumWithoutACaseIsReportedBesideItsLengthSlot()
     {
-        var c = MinimalEmissionTest.Analyze("enum Cursor<length N> {source}\n    case Some(ref/i32 during source)\n    public func read(self: ref/Self) -> i32 => 0");
+        var c = MinimalEmissionTest.Analyze("enum Cursor<length N> {origin source}\n    case Some(ref{source}/i32)\n    public func read(self: ref/Self) -> i32 => 0");
         for (var i = 0; i < 3; i++)
         {
             Assert.False(c.Bind().IsComplete);

@@ -1,0 +1,160 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi;
+using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
+using Xunit;
+
+namespace XunitTest;
+
+// SPEC 15.3.1: the Origins of a Type that the compiler displays, in the braces in which a program writes them.
+public partial class OriginRedesignTest
+{
+    private const string Main = "\npublic func main() => ()\n";
+
+    private const string Nested = "struct Outer<T> {origin o}\n    public let r: ref{o}/T\n    public struct In<U> {origin i}\n        public let n: ref{i}/U\n        public let m: ref{o}/T\n" +
+        "    public struct Bare<U>\n        public let q: ref{o}/T\n        public let v: U\n    public struct Two<U, V> {origin i, origin j}\n        public let n: ref{i}/U\n        public let l: ref{j}/V\n        public let m: ref{o}/T\n";
+
+    private const string Source = "contract Source\n    associate Item\n";
+
+    private const string Peek = "contract Peek\n    associate Item{origin o}\n    func peek(self: ref/Self) -> Self.Item{self}\n";
+
+    // Hover shows every Origin of a Type (Binding.HoverTypeName): the parameters and the result of `f`, wherever it stands.
+    [Theory]
+    [InlineData("layer", "func f(x: ref/i32) -> ref{x}/i32 => x", "ref{x}/i32, ref{x}/i32")]
+    [InlineData("layer, a declared Origin", "func f(x: ref{origin a}/i32) -> ref{a}/i32 => x", "ref{a}/i32, ref{a}/i32")]
+    [InlineData("layers", "func f(x: uniq{origin a}/ref{origin b}/i32) -> ref{static}/ref{static}/i32 => $abort(\"x\")", "uniq{a}/ref{b}/i32, ref{static}/ref{static}/i32")]
+    [InlineData("pair layers", "func f<s/T>(a: ref/i32, x: s{a}/T, y: s{a}/i32) -> i32\n    s is ref\n    0", "ref{a}/i32, s{a}/T, s{a}/i32, i32")]
+    [InlineData("a Slice", "func f(x: ref/i32, v: Slice<i32>{x}) -> i32 => 0", "ref{x}/i32, Kimi.Slice<i32>{x}, i32")]
+    [InlineData("one slot", "func f(x: ref/i32, v: S{x}, w: Option<S{static}>) -> i32 => 0", "ref{x}/i32, S{x}, Kimi.Option<S{static}>, i32")]
+    [InlineData("two slots", TwoSlots + "func f(x: ref/i32, v: Pair{b: x, a: static}) -> i32 => 0", "ref{x}/i32, Pair{a: static, b: x}, i32")]
+    [InlineData("segments", Nested + "    func f(self: ref/Self, q: ref/i32, w: In<bool>{q}) -> i32 => 0", "ref{self}/Outer<T>{o}, ref{q}/i32, Outer<T>{o}.In<bool>{q}, i32")]
+    [InlineData("a segment without slots", Nested + "    func f(q: ref/i32, w: Bare<bool>, x: Option<Bare<Self>>) -> i32 => 0", "ref{q}/i32, Outer<T>{o}.Bare<bool>, Kimi.Option<Outer<T>{o}.Bare<Outer<T>{o}>>, i32")]
+    [InlineData("a segment with two slots", Nested + "    func f(q: ref/i32, w: Two<bool, char>{j: q, i: static}) -> i32 => 0", "ref{q}/i32, Outer<T>{o}.Two<bool, char>{i: static, j: q}, i32")]
+    [InlineData("a projection", "contract Peek\n    associate Item{origin o}\nfunc f<T>(x: ref/T, y: T.Item{x}, z: T.Item{static}) -> i32\n    T is Peek\n    0", "ref{x}/T, T.Item{x}, T.Item{static}, i32")]
+    [InlineData("a meet", "func f(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => x", "ref{x}/i32, ref{y}/i32, ref{x and y}/i32")]
+    [InlineData("a slot of the Type itself", TwoSlots + "    func f(self: ref/Self) -> ref{self.b}/i32 => self.right", "ref{self}/Pair{a: a, b: b}, ref{b}/i32")]
+    [InlineData("a Function Type below a layer", "func f(g: ref/(() -> i32)) -> i32 => 0", "ref{g}/(() -> i32), i32")]
+    [InlineData("a per-call Origin", "func f(g: (ref/i32) -> i32) -> i32 => 0", "(ref{<omitted origin: ref/i32>}/i32,) -> i32, i32")]
+    [InlineData("an omitted slot", TwoSlots + "func f(x: ref/i32, v: Pair{a: x}) -> i32 => 0", "ref{x}/i32, Pair{a: x, b: v.b}, i32")]
+    [InlineData("a requirement's own Origins", "contract Q\n    func f(self: ref{origin k}/Self, x: ref{origin l}/i32) -> ref{k and l}/i32", "ref{k}/Self, ref{l}/i32, ref{k and l}/i32")]
+    public void HoverShowsEveryOriginInBraces(string form, string source, string types)
+    {
+        var c = Bound(source);
+        var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f");
+        Assert.Equal((form, types), (form, string.Join(", ", function.Parameters.Select(static x => x.Type).Append(function.ReturnType!).Select(x => c.Binding.HoverTypeName(x.TypeOf()!)))));
+    }
+
+    // SPEC 5.7: an owning raw layer shows its mark. A constructor's receiver is `self`, and an inferred region its place: no name.
+    // SPEC 15.3.4: an Origin that a Constraint declares shows its name.
+    [Theory]
+    [InlineData("struct B {origin b}\n    let data: raw{own}/ref{b}/u8", "data", "raw{own}/ref{b}/u8")]
+    [InlineData("func f(x: ref/i32) -> i32\n    let v = S.init(x)\n    return v.v@follow", "v", "S{<inference origin at 5:5>}")]
+    [InlineData("func f(x: ref/i32) -> i32\n    let v: S{x} = S.init(x)\n    return v.v@follow", "v", "S{x}")]
+    [InlineData(Source + "func f<T>(v: ref/T, x: T.(Source).Item) -> i32\n    T is Source\n    T.(Source).Item is S{origin k}\n    let z: ref{k}/i32 = x.v\n    return 0", "z", "ref{k}/i32")]
+    public void HoverShowsTheOriginsOfAVariable(string source, string name, string type)
+    {
+        var c = Bound(source);
+        var variable = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Last(x => x.NameKoto.IdentifierName == name);
+        Assert.Equal(type, c.Binding.HoverTypeName(HirTables.Symbol(variable)!.Type!));
+    }
+
+    // SPEC 15.3.1: a path's qualifier has no Origin in a slot that its own segment leaves open (BindContainerQualifier): the slot is not shown,
+    // and no braces where none is left.
+    [Fact]
+    public void AnOpenSlotOfAQualifierIsNotShown()
+    {
+        var c = Bound(Nested + "    func f(q: ref/i32, w: Two<bool, char>{j: q, i: static}) -> i32 => 0");
+        var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[1].Type.TypeOf()!;
+        Assert.Equal("Outer<T>{o}.Two<bool, char>{j: q}, Outer<T>{o}.Two<bool, char>", string.Join(", ", Open(1), Open(2)));
+
+        string Open(int count) => c.Binding.HoverTypeName(c.Types.Intern(type.Kind, type.Symbol, type.Semantics, (BoundType[])type.Components, originArguments: [.. Enumerable.Repeat<BoundOrigin>(null!, count), .. type.OriginArguments.Skip(count)]));
+    }
+
+    // A record's Type shows the Origin of the borrow layer that failed, a projection its arguments; an Origin without a name has a sign that no
+    // program can write.
+    [Theory]
+    [InlineData("the layer", "func f(p: ref/i32, q: ref/i32) -> i32\n    let r: ref{p}/i32 = q\n    return 0", "ref{p}/i32")]
+    [InlineData("static", "func f(q: ref/i32) -> ref{static}/i32 => q", "ref{static}/i32")]
+    [InlineData("the outer layer", "func f(q: ref/ref{static}/i32, p: ref/i32) -> ref{p}/ref{static}/i32 => q", "ref{p}/ref/i32")]
+    [InlineData("the inner layer", "func needs(x: uniq/ref{static}/i32) -> () => ()\nfunc f(p: ref/i32) -> i32\n    var y = p\n    needs(y@uniq)\n    return 1", "uniq/ref{static}/i32")]
+    [InlineData("a layer in an argument", "func needs(x: ref/Option<ref{static}/i32>) -> i32 => 1\nfunc f(p: ref/i32) -> i32\n    let o: Option<ref/i32> = .Some(p)\n    return needs(o@ref)", "ref/Option<ref{static}/i32>")]
+    [InlineData("a meet", "func f(p: ref/i32, q: ref/i32, r: ref/i32) -> ref{p and q}/i32 => r", "ref{p and q}/i32")]
+    [InlineData("a slot of the receiver", TwoSlots + "    func f(self: ref/Self, x: ref/i32) -> ref{self.a}/i32 => x", "ref{self.a}/i32")]
+    [InlineData("a Function Type", "func f(a: ref/((i32) -> i32), b: ref/i32) -> i32\n    let c: ref{b}/((i32) -> i32) = a\n    return 0", "ref{b}/((i32) -> i32)")]
+    [InlineData("a meet with an unnamed Origin", "func f<s/T>(x: s/T, y: ref/i32) -> ref/i32\n    s is ref\n    let l = 1\n    return l@ref", "ref{<omitted origin: s/T> and y}/i32")]
+    [InlineData("an Origin that a Constraint declares", Source + "func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is ref{origin k}/i32\n    let z: ref{k}/i32 = y\n    return 0", "ref{k}/i32")]
+    public void ARecordShowsTheOriginOfTheFailedLayer(string form, string source, string destination)
+    {
+        var record = Assert.Single(DiagnosticCorpus.Check(source + Main).Diagnostics);
+        Assert.Equal((form, destination), (form, record.Reason!.Single(static x => x.Name == "destination").Value));
+    }
+
+    // SPEC 8.5: the arguments of a projection by their names, never by the kind of an atom.
+    [Theory]
+    [InlineData("a: ref/T", "a.peek()", "T.Item{a}")]
+    [InlineData("a: ref/T, b: ref/T, c: bool", "(if c => a else => b).peek()", "T.Item{a and b}")]
+    [InlineData("a: ref{static}/T", "a.peek()", "T.Item{static}")]
+    public void ARecordShowsTheArgumentsOfAProjection(string inputs, string call, string actual)
+    {
+        var record = Assert.Single(DiagnosticCorpus.Check(Peek + "func f<T>(" + inputs + ") -> i32\n    T is Peek\n    let v = " + call + "\n    let y: i32 = v\n    return 0" + Main).Diagnostics);
+        Assert.Equal(("TypeMismatch_Kd", $"expected i32, found {actual}"), (record.Code, record.Label));
+    }
+
+    // SPEC 15.3.6: where the parts of a function reference's required Type bind one slot apart, the slot holds an Origin of the reference, which has
+    // no name: a record about it shows its place.
+    [Fact]
+    public void ARecordShowsTheOriginOfAReferencesSlot()
+    {
+        var records = DiagnosticCorpus.Check(Peek + "contract Mark\n    func mark(self: ref/Self) -> i32\nfunc gen<U>(a: U, b: U) -> ()\n    U is Mark\n    $abort(\"x\")\nfunc f<T>(x: ref/i32, y: ref/i32) -> i32\n    T is Peek\n    let g: (T.Item{x}, T.Item{y}) -> () = gen\n    return 0" + Main).Diagnostics;
+        Assert.Equal(["UnprovenConstraint_Kd", "UnprovenOriginContract_Kd"], records.Select(static x => x.Code));
+        Assert.Contains("this condition cannot be proven for T.Item{<input origin at 11:43>}", records[0].Note, StringComparison.Ordinal);
+    }
+
+    // SPEC 15.6.4: two choices of a contract, `static` and a placeholder are four Origins, and a projection's display tells them apart.
+    [Fact]
+    public void AProjectionTellsAChoiceFromStatic()
+    {
+        var c = Bound("contract Peek\n    associate Item{origin o}\nfunc f<T>(x: T.Item{static}) -> i32\n    T is Peek\n    0");
+        var item = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
+        Assert.Equal("T.Item{static}, T.Item{some1}, T.Item{some2}", string.Join(", ", item, Of(c.Types.Choice(1)), Of(c.Types.Choice(2))));
+
+        BoundType Of(BoundOrigin origin) => c.Types.Intern(item.Kind, item.Symbol, item.Semantics, (BoundType[])item.Components, originArguments: [origin]);
+    }
+
+    // SPEC 15.3.1, 15.3.4: what is displayed can be written: a local whose annotation is the displayed Type of a parameter takes that parameter,
+    // and has the same Type.
+    [Theory]
+    [InlineData("x: ref/i32", "x")]
+    [InlineData("x: ref{origin a}/ref{origin b}/i32", "x")]
+    [InlineData("x: ref/i32, y: ref/i32, v: Slice<i32>{x and y}", "v")]
+    [InlineData("x: ref/i32, v: S{x}", "v@move")]
+    [InlineData("x: ref/i32, v: Pair{b: x, a: static}", "v@move")]
+    [InlineData("x: ref/i32, v: Option<Pair{b: x, a: x}>", "v@move")]
+    [InlineData("x: ref/i32, v: (S{x}, ref{x}/bool)", "v@move")]
+    [InlineData("x: ref/((i32) -> i32)", "x")]
+    [InlineData("x: raw/ref{origin a}/i32", "x")]
+    public void ADisplayedTypeCanBeWritten(string inputs, string value)
+    {
+        var head = TwoSlots + "func f(" + inputs + ") -> i32\n";
+        var c = Bound(head + "    return 0");
+        var displayed = c.Binding.HoverTypeName(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters.Single(x => value.StartsWith(x.InternalName, StringComparison.Ordinal)).Type.TypeOf()!);
+        c = Bound($"{head}    let again: {displayed} = {value}\n    return 0");
+        Assert.Equal(displayed, c.Binding.HoverTypeName(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "again").TypeKoto!.TypeOf()!));
+    }
+
+    // SPEC F.8: no entry of a list begins with `<`, so the sign of an Origin without a name is no Origin of a program.
+    [Theory]
+    [InlineData("func f(g: (ref{<omitted origin: ref/i32>}/i32) -> i32) -> i32 => 0")]
+    [InlineData("func f(g: S{<inference origin at 5:5>}) -> i32 => 0")]
+    public void TheSignOfAnUnnamedOriginIsNoSyntax(string source)
+        => Assert.Contains(DiagnosticCorpus.Check(OneSlot + source + Main).Diagnostics, static x => x.Code == "ExpectedSyntax_Kd");
+
+    private static Compilation Bound(string source)
+    {
+        var c = MinimalEmissionTest.Analyze(OneSlot + source + Main);
+        Assert.True(c.Binding.Result.IsComplete, source + "\n" + string.Join("\n", c.Binding.Issues));
+        return c;
+    }
+}

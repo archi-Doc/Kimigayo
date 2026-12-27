@@ -6,11 +6,11 @@ namespace XunitTest;
 
 public partial class AssociatedOriginDomainTest
 {
-    private const string Related = "contract C\n    associate Item(a, b) is ref/i32 during b\n        origin a outlives b\nstruct S\n    Self is C\n";
+    private const string Related = "contract C\n    associate Item{origin a, origin b} is ref{b}/i32\n        origin a outlives b\nstruct S\n    Self is C\n";
 
     [Theory]
-    [InlineData("contract C\n    associate Item(a)\n        origin a outlives static")]
-    [InlineData("contract C\n    associate Item(a, b) is i32\n        origin a outlives b")]
+    [InlineData("contract C\n    associate Item{origin a}\n        origin a outlives static")]
+    [InlineData("contract C\n    associate Item{origin a, origin b} is i32\n        origin a outlives b")]
     public void RequirementPublishesOriginConditions(string source)
         => Assert.True(MinimalEmissionTest.Analyze(source).Binding.Result.IsComplete);
 
@@ -21,7 +21,7 @@ public partial class AssociatedOriginDomainTest
     [InlineData("origin b outlives a", false)]
     public void ApplicationMustProvePublishedRelations(string relation, bool valid)
     {
-        var source = Related + "func f(x: ref/i32 during a, y: ref/i32 during b) -> S.(C).Item(a, b)\n    " + relation + "\n    return y";
+        var source = Related + "func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.(C).Item{a, b}\n    " + relation + "\n    return y";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         Assert.Equal(valid, c.Bind().IsComplete);
@@ -30,14 +30,14 @@ public partial class AssociatedOriginDomainTest
     [Fact]
     public void RelatedFamilyExecutes()
     {
-        var source = Related + "func f(x: ref/i32 during a) -> S.(C).Item(a, a) => x\nlet value = 7\nlet result = f(value@ref)\nrequire result == 7 else => $abort(\"domain\")\nConsole.writeLine(\"domain\")";
+        var source = Related + "func f(x: ref{origin a}/i32) -> S.(C).Item{a, a} => x\nlet value = 7\nlet result = f(value@ref)\nrequire result == 7 else => $abort(\"domain\")\nConsole.writeLine(\"domain\")";
         ScalarEmissionTest.EmitFixture("AssociatedDomainRelation", source, "domain\n");
     }
 
     [Fact]
     public void ImplementationCannotIntroduceConditions()
     {
-        const string source = "contract C\n    associate Item(a, b)\nstruct S\n    Self is C\n    associate C.Item(a, b) is ref/i32 during b\n        origin a outlives b";
+        const string source = "contract C\n    associate Item{origin a, origin b}\nstruct S\n    Self is C\n    associate C.Item{origin a, origin b} is ref{b}/i32\n        origin a outlives b";
         Assert.False(MinimalEmissionTest.Analyze(source).Binding.Result.IsComplete);
     }
 
@@ -48,7 +48,7 @@ public partial class AssociatedOriginDomainTest
     [InlineData("origin left == right", false)]
     public void ImplementationConditionsMustFollowFromTheRequirement(string relation, bool valid)
     {
-        var source = "contract C\n    associate Item(a, b)\n        origin a outlives b\nstruct S\n    Self is C\n    associate C.Item(left, right) is ref/i32 during right\n        " + relation;
+        var source = "contract C\n    associate Item{origin a, origin b}\n        origin a outlives b\nstruct S\n    Self is C\n    associate C.Item{origin left, origin right} is ref{right}/i32\n        " + relation;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(valid == c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal(valid, c.Bind().IsComplete);

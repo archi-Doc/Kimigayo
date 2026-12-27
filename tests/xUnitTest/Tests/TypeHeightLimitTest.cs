@@ -97,9 +97,9 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // where the clause or the conformance gives its record; what the declaration owes for it is read from that form, so no reader adds a record
     // (a `when` block's specification too) or, without a site of its own, an InternalInvariant_Kd (M's r2-height; G2863 r3 before the site).
     [Theory]
-    [InlineData("contract Keep<X>\n    func size(self: ref/Self) -> i32\n", "func f<T, K>(k: ref/K, p: ref/i32 during e) -> i32\n    K is Keep<ref/({0}) during e>\n    return 0\n", "K is Keep<", 3)]
-    [InlineData("contract Gv\n    associate Got\n", "struct G<T> {c}\n    Self is Gv\n    associate Got is ref/({0}) during c\n    public init() => ()\n", "Self is Gv", 2)]
-    [InlineData("contract Mark\ncontract Gv\n    associate Got\n", "struct G<T> {c}\n    Self is Gv when T is Mark\n        associate Got is ref/({0}) during c\n    public init() => ()\n", "Self is Gv", 2)]
+    [InlineData("contract Keep<X>\n    func size(self: ref/Self) -> i32\n", "func f<T, K>(k: ref/K, p: ref{origin e}/i32) -> i32\n    K is Keep<ref{e}/({0})>\n    return 0\n", "K is Keep<", 3)]
+    [InlineData("contract Gv\n    associate Got\n", "struct G<T> {origin c}\n    Self is Gv\n    associate Got is ref{c}/({0})\n    public init() => ()\n", "Self is Gv", 2)]
+    [InlineData("contract Mark\ncontract Gv\n    associate Got\n", "struct G<T> {origin c}\n    Self is Gv when T is Mark\n        associate Got is ref{c}/({0})\n    public init() => ()\n", "Self is Gv", 2)]
     public void AStatedTypePastTheLimitIsRecordedWhereItIsFormed(string contracts, string form, string at, int count)
     {
         Assert.Empty(this.Compile(Doubling(11) + contracts + form.Replace("{0}", "D11<T>.Item", StringComparison.Ordinal) + Main).Records);
@@ -433,9 +433,9 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         Assert.EndsWith(", i32), i32), found bool", mismatch.Label, StringComparison.Ordinal);
 
         // The valid twin, and the Origin relation that fails at the outer layer of the same Type (its facts name both Types).
-        var (c, d) = ($"ref/({chain}) during c", $"ref/({chain}) during d");
-        Assert.Empty(this.Compile(Doubling(12) + $"func f(x: {c}, y: {d}) -> {c}\n    return x@move\n" + Main).Records);
-        var relation = Assert.Single(this.Compile(Doubling(12) + $"func f(x: {c}, y: {d}) -> {d}\n    return x@move\n" + Main).Records);
+        var layer = $"/({chain})";
+        Assert.Empty(this.Compile(Doubling(12) + $"func f(x: ref{{origin c}}{layer}, y: ref{{origin d}}{layer}) -> ref{{c}}{layer}\n    return x@move\n" + Main).Records);
+        var relation = Assert.Single(this.Compile(Doubling(12) + $"func f(x: ref{{origin c}}{layer}, y: ref{{origin d}}{layer}) -> ref{{d}}{layer}\n    return x@move\n" + Main).Records);
         Assert.Equal(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), relation.Code);
     }
 

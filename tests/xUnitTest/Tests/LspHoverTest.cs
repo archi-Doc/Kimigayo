@@ -116,9 +116,9 @@ public sealed class LspHoverTest : IDisposable
         await using var client = new LspTestClient();
         await client.InitializeAsync(capabilities: "{\"textDocument\":{\"hover\":{\"contentFormat\":[\"" + format + "\"]}}}");
         await client.OpenAsync(path, Text);
-        var parameter = await client.WaitForHoverAsync(path, 2, 10, "counter: ref/Counter");
+        var parameter = await client.WaitForHoverAsync(path, 2, 10, "counter: ref{counter}/Counter");
         var body = format == "markdown" ? Markdig.Markdown.ToHtml(LspTestClient.HoverText(parameter)) : LspTestClient.HoverText(parameter);
-        Assert.Contains("counter: ref/Counter during ", body);
+        Assert.Contains("counter: ref{counter}/Counter", body);
         Assert.Contains("Core: Counter", body);
         Assert.Contains("The counter.", body);
         Assert.Equal(format, parameter.GetProperty("contents").GetProperty("kind").GetString());

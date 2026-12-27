@@ -6,15 +6,15 @@ public struct Dictionary<K, V>
     Self is UniqIndexable<K>
     associate Element is V
     Self is Iterable
-    associate Iterable.IteratorType(source) is DictionaryIterator<K, V> during source
+    associate Iterable.IteratorType{origin source} is DictionaryIterator<K, V>{source}
     Self is UniqIterable
-    associate UniqIterable.IteratorType(source) is DictionaryUniqIterator<K, V> during source
+    associate UniqIterable.IteratorType{origin source} is DictionaryUniqIterator<K, V>{source}
     Self is IntoIterable
     associate IntoIterable.IteratorType is DictionaryOwningIterator<K, V>
 
     /// Lends the matching value for shared access; absence Aborts at the caller's access.
     #CallerLocation
-    public func index(self: ref/Self, key: ref/K) -> ref/V during self
+    public func index(self: ref/Self, key: ref/K) -> ref{self}/V
         match self.tryGet(key)
             .Some(let value) => return value
             .None => Storage.missingDictionaryKey()
@@ -22,7 +22,7 @@ public struct Dictionary<K, V>
     /// Lends the matching value for exclusive access; keys remain shared during lookup.
     #Lang("DictionaryIndexUniq")
     #CallerLocation
-    public func indexUniq(self: uniq/Self, key: ref/K) -> uniq/V during self
+    public func indexUniq(self: uniq/Self, key: ref/K) -> uniq{self}/V
         var state = Storage.borrowStorageUniq(self)
         loop
             match Storage.splitFirst(state@uniq)
@@ -78,7 +78,7 @@ public struct Dictionary<K, V>
 
     /// Borrows the matching value, or returns None. Only the collection, not the search key, is a result dependency.
     #Lang("DictionaryTryGet")
-    public func tryGet(self: ref/Self, key: ref/K) -> Option<ref/V during self>
+    public func tryGet(self: ref/Self, key: ref/K) -> Option<ref{self}/V>
         var state = Storage.borrowStorage(self)
         let link = Storage.findDictionaryLink(state@uniq, key)
         require link != 0 else => return .None
@@ -87,11 +87,11 @@ public struct Dictionary<K, V>
             return .Some((*DictionaryStorage.valueAt<K, V>(slot))@ref)
 
     /// Starts a shared enumeration of the entries in insertion order.
-    public func iterate(self: ref/Self during source) -> DictionaryIterator<K, V> during source
+    public func iterate(self: ref/Self) -> DictionaryIterator<K, V>{self}
         return DictionaryIterator<K, V>.init(Storage.borrowStorage(self))
 
     /// Starts an exclusive enumeration in insertion order: keys stay shared and each value is lent exclusively once.
-    public func iterateUniq(self: uniq/Self during source) -> DictionaryUniqIterator<K, V> during source
+    public func iterateUniq(self: uniq/Self) -> DictionaryUniqIterator<K, V>{self}
         return DictionaryUniqIterator<K, V>.init(Storage.borrowStorageUniq(self))
 
     /// Starts an owning enumeration: each entry is transferred out once as (key, value), and the unreturned entries are
@@ -102,23 +102,23 @@ public struct Dictionary<K, V>
 /// The standard shared Dictionary iterator: each `next` lends the key and value of the next live entry in insertion order
 /// (SPEC 14.6.2, 22.2.2).
 #Lang("DictionaryIterator")
-public struct DictionaryIterator<K, V> {source}
+public struct DictionaryIterator<K, V> {origin source}
     Self is Iterator
-    associate Iterator.Item is (ref/K during source, ref/V during source)
-    var state: Storage.DictionaryRefRemainder<K, V> during source
-    internal init(state: Storage.DictionaryRefRemainder<K, V> during source) => self.state = state@move
-    public func next(self: uniq/Self) -> Option<(ref/K during source, ref/V during source)>
+    associate Iterator.Item is (ref{source}/K, ref{source}/V)
+    var state: Storage.DictionaryRefRemainder<K, V>{source}
+    internal init(state: Storage.DictionaryRefRemainder<K, V>{source}) => self.state = state@move
+    public func next(self: uniq/Self) -> Option<(ref{source}/K, ref{source}/V)>
         return Storage.splitFirst(self.state@uniq)
 
 /// The standard exclusive Dictionary iterator: each `next` lends the next live key for shared access and splits its
 /// value off as a child Loan, so earlier items stay valid (SPEC 14.6.2, 15.6.3, 22.2).
 #Lang("DictionaryUniqIterator")
-public struct DictionaryUniqIterator<K, V> {source}
+public struct DictionaryUniqIterator<K, V> {origin source}
     Self is Iterator
-    associate Iterator.Item is (ref/K during source, uniq/V during source)
-    var state: Storage.DictionaryUniqRemainder<K, V> during source
-    internal init(state: Storage.DictionaryUniqRemainder<K, V> during source) => self.state = state@move
-    public func next(self: uniq/Self) -> Option<(ref/K during source, uniq/V during source)>
+    associate Iterator.Item is (ref{source}/K, uniq{source}/V)
+    var state: Storage.DictionaryUniqRemainder<K, V>{source}
+    internal init(state: Storage.DictionaryUniqRemainder<K, V>{source}) => self.state = state@move
+    public func next(self: uniq/Self) -> Option<(ref{source}/K, uniq{source}/V)>
         return Storage.splitFirst(self.state@uniq)
 
 /// The standard owning Dictionary iterator: each `next` transfers the next unreturned entry out (SPEC 22.2.2). It holds

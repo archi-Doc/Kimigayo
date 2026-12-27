@@ -25,7 +25,7 @@ public class SharedObjectBindingTest
     [InlineData("Arc")]
     public void CreationPreservesBorrowedPayloadTypes(string factory)
     {
-        var c = CompilationTestHelper.Parse($"struct Item {{source}}\n    public let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\nlet n = 7\nlet first = Kimi.Intrinsics.make{factory}(Item.init(n@ref))\nlet second = Kimi.Intrinsics.clone(first@ref)");
+        var c = CompilationTestHelper.Parse($"struct Item {{origin source}}\n    public let value: ref{{source}}/i32\n    public init(value: ref{{source}}/i32) => self.value = value\nlet n = 7\nlet first = Kimi.Intrinsics.make{factory}(Item.init(n@ref))\nlet second = Kimi.Intrinsics.clone(first@ref)");
         Assert.True(c.Bind().IsComplete, string.Join('\n', c.Binding.Issues));
     }
 

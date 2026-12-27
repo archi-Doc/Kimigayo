@@ -34,10 +34,9 @@ public enum OriginKind : byte
     // Types, never in an instance's stored Types; every read replaces it (Binding.ReadHolder).
     Holder,
 
-    // SPEC 15.3.4 (DECISIONS BU-100): the Origin of a slot of a binding set that a Constraint names, that its declaration holds and that
-    // no relation fixes; Binder is the set occurrence, Slot the set Type's aggregate slot, Name the set's (shown `set.slot`). A fixed
-    // Origin about which only its declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and
-    // storage rejects it.
+    // SPEC 15.3.4, 15.4.2 (DECISIONS BU-100): the Origin that a Constraint declares and no relation fixes, its Binder and Name the written Name's, or
+    // an own slot that braces leave unwritten there, its Binder the written Type and Slot that aggregate slot. A fixed Origin about which only its
+    // declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and storage rejects it.
     // SPEC 15.8.2, 15.3.6 (PLAN G1982): also the Origin that a Closure's inferred result publishes for a region of the body without a
     // value (Binding.FixedResultOrigin): Binder is the literal, Slot 0. No clause says anything about it; the literal's body holds with it at
     // `static`, so it outlives every Origin. Binding.FixedByResult tells the two producers apart by the Binder, and every reader of that rule
@@ -302,7 +301,7 @@ public enum PositionLayers : byte
     None = 0,
 
     /// <summary>A layer that is written through: `uniq`, `objuniq`, a pair layer that some case of its binder makes no shared one, or an abstract part,
-    /// which may hold one; or what the declaration does not show, which may be one: a part behind a raw layer that the value owns (`raw/T during self`),
+    /// which may hold one; or what the declaration does not show, which may be one: a part behind a raw layer that the value owns (`raw{own}/T`),
     /// what an instance puts in a projection, or what a stored Closure holds.</summary>
     Exclusive = 1,
 
@@ -514,8 +513,13 @@ public sealed class BoundOrigin
     internal Koto? Declaration { get; init; }
 
     // SPEC 15.6.5: the root occurrence of the one Borrow a Place atom names (Binding.PlaceAtom), its identity beside its binder, which
-    // stays the Place's declaration: the owner-keyed interner and CompareOrigins read `BorrowRoot ?? Binder`. Null for every other atom.
+    // stays the Place's declaration: the owner-keyed interner and CompareOrigins read `BorrowRoot ?? Binder`. So is the call of an Unbound atom that
+    // it has as its own of its callee's signature, whose binder is the part that failed there (Binding.SlotImage). Null for every other atom.
     internal Koto? BorrowRoot { get; init; }
+
+    // SPEC 15.3.4: what the Origin that a Constraint quantifies is where a use has to prove that Constraint: every choice of it (Binding.EveryChoice, its one
+    // writer). Null for the written name's own atom, one unknown fixed Origin, and for every other.
+    internal Binding.EveryChoice? Every { get; init; }
 
     // SPEC 15.3.4, 15.3.7: whether this is a comparison's rigid Origin (InputSlot), not an input's declared one.
     internal bool IsRigid => this.Kind == OriginKind.Input && this.Slot >= RigidLevel;
@@ -813,7 +817,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
     internal TypeBindingContext Nested => this with { Direct = false, SuppressOuter = false };
 }
 
-// The Origin declaration of a definition, a Type or a local (SPEC 15.3.1-15.3.6): its binding sets, the replacements that resolve its
+// The Origin declaration of a definition, a Type or a local (SPEC 15.3.1-15.3.6): the names it declares outside a signature, the replacements that resolve its
 // omitted Origins, its pending slots and its clauses, with the records they are made of (Binding.OriginDeclarations.cs binds them).
 // OriginDeclaration's contract (its state has one read path, its members below, and one formation, `Forming`):
 // - Responsibility: the state of one owner's Origin declaration across a bind, and every answer another component reads from it.
@@ -822,7 +826,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   occurrence of that name forms the declaration it names: it reads no other declaration and answers no other component.
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
 //   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`; `PendingUse`;
-//   `Set`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
+//   `DeclaredAt`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
 //   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)), and its `FormationEvidence`, the conditions of the conformances
 //   that their formation uses (SPEC 15.6.1; PublishEvidence; PLAN G2242). Each is the state as the formation left it, with no judgment.
 // - A failed clause's answers (SPEC 15.3.3, 23.1.2; H11b-0 B1): a clause that does not bind fails itself, never its owner or the
@@ -834,7 +838,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   it `Resolves` and is `Completed` as one with no failed clause, and only the pending slots a failed clause names (RestsOnFailedClause)
 //   stay Unbound, each resting on `PendingCause`: the first failed clause, or the Type, alias target or payload operand that failed
 //   before completion, or a local's initializer that gave no Type (RestPendingOn).
-// - Before completion ends: begun, `Set` answers and `Relations` is empty; during completion `Relations` holds the clauses bound so far.
+// - Before completion ends: begun, `DeclaredAt` answers and `Relations` is empty; during completion `Relations` holds the clauses bound so far.
 // - Invariants: a state member is private; every read outside the formation's files is one of the read members, so the readers of a
 //   declaration are their callers; Reset returns every answer to the unbegun declaration's (not `Resolves`, not `Completed`, empty).
 // - Prohibitions: no read member writes or decides; no second copy of a state member; `Forming` outside the formation's files.
@@ -842,12 +846,14 @@ public sealed partial class Binding
 {
     internal sealed class OriginDeclaration(Koto owner)
     {
-        private readonly Dictionary<string, TypeSemanticsKoto> sets = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, IdentifierNameKoto> declared = new(StringComparer.Ordinal);
         private readonly Dictionary<BoundOrigin, BoundOrigin> replacements = new(ReferenceEqualityComparer.Instance);
         private readonly List<PendingOriginSlot> pending = new(2);
         private readonly List<OriginRelation> relations = new(2);
         private List<OriginRelation>? formation;
         private List<OriginRelation>? evidence;
+        private List<(BoundType Subject, BindingSymbol Contract)>? projections;
+        private BoundType? restated;
         private bool published;
         private BindingScope? scope;
 
@@ -909,6 +915,15 @@ public sealed partial class Binding
         // its written projections use (Binding.StateProjections): no part of its resolved Types shows them to a solve (CollectDeclaredRelations).
         internal ReadOnlySpan<OriginRelation> FormationEvidence => CollectionsMarshal.AsSpan(this.evidence);
 
+        // The projections that a function's contract writes in its signature outside every nested result, in its own terms. A header that restates its
+        // original's contract (SPEC 8.13.2) has none: it takes the original's (CompleteImplementationOrigins).
+        internal ReadOnlySpan<(BoundType Subject, BindingSymbol Contract)> ContractProjections => CollectionsMarshal.AsSpan(this.projections);
+
+        // SPEC 8.13.2, 15.6.1: for such a header, the signature whose inputs are the subjects of these projections. The original's contract holds only where
+        // they are well formed, so what the header's own projections need is proven beside them, as in a comparison with that signature
+        // (Binding.CheckProjectionInputs). No other request sees them: no call owes what a projection drops, so no body assumes it (PLAN G3020).
+        internal BoundType? Restated => this.restated;
+
         // Whether the declaration judge published its formation (PublishFormations ended, its one writer; false for every other owner):
         // before it the formation is no premise (rule W, DECISIONS R7-M422), which its two premise readers test (ExtractOriginPremises' own
         // Type, AddTypeClausePremises' formation part); the obligation side reads the formation under construction.
@@ -920,11 +935,15 @@ public sealed partial class Binding
         // One step of ResolveOrigin: the Origin an equality, a completed pending slot or an inferred bound substitutes for `origin`.
         internal BoundOrigin? Substitution(BoundOrigin origin) => this.replacements.GetValueOrDefault(origin);
 
-        // Whether the declaration's own Types name a binding set (SPEC 15.3.4).
-        internal bool HasSets => this.sets.Count != 0;
+        // Whether the declaration declares a name outside a signature's list (DeclaredAt).
+        internal bool HasSets => this.declared.Count != 0;
 
-        // The binding set the declaration holds under `label` (SPEC 15.3.4), whatever its completion's outcome.
-        internal TypeSemanticsKoto? Set(string label) => this.sets.GetValueOrDefault(label);
+        // The Name that declares the Origin `name` in the declaration outside a signature's list (SPEC 15.3.4), a refused one among them, whatever its
+        // completion's outcome; its parent is the Type it stands in.
+        internal IdentifierNameKoto? DeclaredAt(string name) => this.declared.GetValueOrDefault(name);
+
+        // These Names, each under its name: what a function's inherited contract takes from its original's.
+        internal DeclaredNameList DeclaredNames => new(this.declared);
 
         // A local's open slots that its relations and its declared Types' clauses, taken together, make equal with no written equality (SPEC 15.3.6;
         // CloseEqualities), which FixDeclaredRegions records as written ones.
@@ -968,6 +987,8 @@ public sealed partial class Binding
             return null;
         }
 
+        internal void AddProjection(BoundType subject, BindingSymbol contract) => (this.projections ??= new(1)).Add((subject, contract));
+
         internal void Reset()
         {
             this.state = 0;
@@ -977,12 +998,14 @@ public sealed partial class Binding
             this.failedClauses?.Clear();
             this.scope = null;
             this.body = default;
-            this.sets.Clear();
+            this.declared.Clear();
             this.replacements.Clear();
             this.pending.Clear();
             this.relations.Clear();
             this.formation?.Clear();
             this.evidence?.Clear();
+            this.projections?.Clear();
+            this.restated = null;
             this.published = false;
         }
 
@@ -998,7 +1021,7 @@ public sealed partial class Binding
 
             internal ref List<(BoundOrigin? Left, BoundOrigin? Right)>? FailedClauses => ref declaration.failedClauses;
 
-            internal Dictionary<string, TypeSemanticsKoto> Sets => declaration.sets;
+            internal Dictionary<string, IdentifierNameKoto> Declared => declaration.declared;
 
             internal Dictionary<BoundOrigin, BoundOrigin> Replacements => declaration.replacements;
 
@@ -1010,6 +1033,8 @@ public sealed partial class Binding
 
             internal List<OriginRelation> FormationEvidence => declaration.evidence ??= new(2);
 
+            internal ref BoundType? Restated => ref declaration.restated;
+
             internal ref bool Published => ref declaration.published;
         }
 
@@ -1017,6 +1042,12 @@ public sealed partial class Binding
         internal readonly struct SubstitutionList(Dictionary<BoundOrigin, BoundOrigin> pairs)
         {
             public Dictionary<BoundOrigin, BoundOrigin>.Enumerator GetEnumerator() => pairs.GetEnumerator();
+        }
+
+        // The declared Names for `foreach`, as SubstitutionList.
+        internal readonly struct DeclaredNameList(Dictionary<string, IdentifierNameKoto> names)
+        {
+            public Dictionary<string, IdentifierNameKoto>.Enumerator GetEnumerator() => names.GetEnumerator();
         }
     }
 
@@ -1033,7 +1064,7 @@ public sealed partial class Binding
     // `Cases`: where the row holds. One that a borrow layer stores needs the binder's borrow (PairSlotCondition), one of a binder's `owner` case excludes its
     // numbers (AddCopyRows; never All). Every reader of a premise takes both (AddPremise), and so does a use that owes the row (BindingObligation.Cases), whose
     // judge asks it in those cases alone.
-    // `Layer`: for the row of a pair's own layer `t/X during r` (OwnLayer), t: its longer end at a use is TargetImage's.
+    // `Layer`: for the row of a pair's own layer `t{r}/X` (OwnLayer), t: its longer end at a use is TargetImage's.
     internal readonly record struct OriginRelation(
         BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, RegionCases Cases = default, OriginPremiseRule? Rule = null,
         BindingSymbol? Layer = null)

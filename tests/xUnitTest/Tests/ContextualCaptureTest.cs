@@ -209,7 +209,7 @@ public class ContextualCaptureTest
     [InlineData("        let w = Audit.same(self)\n        Pin.pin(w)\n")]
     public void AnOriginRelationOverTheHelperBorrowShowsSelf(string body)
     {
-        var source = "group Pin\n    public func pin(value: ref/Connection during static) => ()\n" + Destructor + body;
+        var source = "group Pin\n    public func pin(value: ref{static}/Connection) => ()\n" + Destructor + body;
         var error = Assert.Single(PublishedRecords(source), static x => x.Code == nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd));
         Assert.Equal(("w", "requires the borrow self outlives static, which is false"), (error.Text, error.Label));
     }

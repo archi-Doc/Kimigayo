@@ -534,7 +534,7 @@ public sealed partial class Binding
             unifies = this.UnifyTypes(new(asked, CollisionSide.None), new(stated, CollisionSide.None));
             if (exact && unifies && !this.collisionExact)
             {
-                this.collisionExact = read.Classes.Same(asked, stated, out var provisional);
+                this.collisionExact = read.Classes.Same(asked, stated, out var provisional, out _);
                 pending |= provisional; // The relation's declaration is not complete: the reader's table is Provisional (W7).
             }
         }

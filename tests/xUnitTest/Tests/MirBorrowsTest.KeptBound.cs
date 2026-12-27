@@ -65,7 +65,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["tripleDuringShownBad"] = """
-            func keepQ<T>(slot: raw/(raw/T), value: (T, ref/i32 during a, raw/u8)) => ()
+            func keepQ<T>(slot: raw/(raw/T), value: (T, ref{origin a}/i32, raw/u8)) => ()
             func tripleDuringShown(y: uniq/i32)
                 let w = y@follow@ref
                 var cell: raw/i32 = null
@@ -73,7 +73,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["tripleDuringCtlOk"] = """
-            func keepQ1(slot: raw/(raw/i32), value: (i32, ref/i32 during a, raw/u8)) => ()
+            func keepQ1(slot: raw/(raw/i32), value: (i32, ref{origin a}/i32, raw/u8)) => ()
             func tripleDuringShownCtl(y: uniq/i32)
                 let w = y@follow@ref
                 var cell: raw/i32 = null
@@ -117,9 +117,9 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["structShownBad"] = """
-            struct RefBox {a}
-                public let r: ref/i32 during a
-                public init(r: ref/i32 during a)
+            struct RefBox {origin a}
+                public let r: ref{a}/i32
+                public init(r: ref{a}/i32)
                     self.r = r
             func keepS1<T>(slot: raw/(raw/T), value: raw/T) => ()
             func structShown(y: uniq/i32)
@@ -130,9 +130,9 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["deepStructShownBad"] = """
-            struct RefBox {a}
-                public let r: ref/i32 during a
-                public init(r: ref/i32 during a)
+            struct RefBox {origin a}
+                public let r: ref{a}/i32
+                public init(r: ref{a}/i32)
                     self.r = r
             func keepS1<T>(slot: raw/(raw/T), value: raw/T) => ()
             func deepStructShown(y: uniq/i32)
@@ -155,9 +155,9 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["enumShownBad"] = """
-            enum EB {a}
+            enum EB {origin a}
                 Num(i32)
-                Ref(ref/i32 during a)
+                Ref(ref{a}/i32)
             func keepS1<T>(slot: raw/(raw/T), value: raw/T) => ()
             func enumShown(y: uniq/i32)
                 let w = y@follow@ref
@@ -360,7 +360,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["fillRefShownBad"] = """
-            func keepFR<T>(slot: raw/(raw/T), value: (ref/T during a, u8), make: (u8) -> T) => ()
+            func keepFR<T>(slot: raw/(raw/T), value: (ref{origin a}/T, u8), make: (u8) -> T) => ()
             func toI(n: u8) -> i32 => 0
             func fillRefShown(y: uniq/i32)
                 let w = y@follow@ref
@@ -369,7 +369,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["fillRefCtlOk"] = """
-            func keepFR1(slot: raw/(raw/i32), value: (ref/i32 during a, u8), make: (u8) -> i32) => ()
+            func keepFR1(slot: raw/(raw/i32), value: (ref{origin a}/i32, u8), make: (u8) -> i32) => ()
             func toI(n: u8) -> i32 => 0
             func fillRefShownCtl(y: uniq/i32)
                 let w = y@follow@ref

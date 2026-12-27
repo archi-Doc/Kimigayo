@@ -3,7 +3,7 @@
 namespace Soundness;
 
 /// <summary>Some rows of one axis, the form in which the exclusions and <c>known.tsv</c> name them: <c>axis:row,row</c>, where <c>#tag</c> stands for
-/// the rows with that tag, <c>{hole}</c> for those whose texts have that hole, <c>*</c> for every row, and a leading <c>!</c> for all rows but those
+/// the rows with that tag, <c>$(hole)</c> for those whose texts have that hole, <c>*</c> for every row, and a leading <c>!</c> for all rows but those
 /// named. An open axis is in no condition, and the row "-" of an axis that does not apply only in one that names it.</summary>
 /// <param name="Axis">The axis.</param>
 /// <param name="Rows">The rows, one bit at each row's number.</param>
@@ -22,7 +22,7 @@ internal readonly record struct Condition(Axis Axis, ulong Rows)
             {
                 "*" => every,
                 ['#', .. var tag] => Select(axis, name, x => x.Is(tag)),
-                ['{', .. var hole, '}'] => Select(axis, name, x => x.Has(hole)),
+                ['$', '(', .. var hole, ')'] => Select(axis, name, x => x.Has(hole)),
                 _ => 1ul << Number(axis, name),
             };
         }

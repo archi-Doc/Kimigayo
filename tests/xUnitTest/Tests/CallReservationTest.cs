@@ -18,7 +18,7 @@ public class CallReservationTest(ITestOutputHelper output)
     private const string Change = "func change(c: uniq/Cell) -> i32\n    c.value = 2\n    return 3\n";
     private const string Counter = "struct Counter\n    public var value: i32 = 1\n    public func add(self: uniq/Self, n: i32) => self.value += n\n    public func take(self: uniq/Self) -> i32\n        let n = self.value\n        self.value = 0\n        return n\n";
     private const string Drain = "contract Source\n    associate Item\n    func take(self: uniq/Self) -> Option<Self.Item>\nstruct Drain<J>\n    J is Iterator\n    Self is Source\n    associate Source.Item is J.Item\n    var inner: J\n    public init(inner: J) => self.inner = inner@move\n    public func take(self: uniq/Self) -> Option<J.Item> => self.inner.next()\n    public func reset(self: uniq/Self, fresh: J) => self.inner = fresh@move\n";
-    private const string Keeper = "struct Store\n    public var value: i32 = 1\n    public func lend(self: uniq/Self during source) -> Lent during source => Lent.init(self)\nstruct Lent {source}\n    var store: uniq/Store during source\n    public init(store: uniq/Store during source) => self.store = store\nstruct Keeper {source}\n    var inner: Lent during source\n    public init(inner: Lent during source) => self.inner = inner@move\n    public func reset(self: uniq/Self, fresh: Lent during source) => self.inner = fresh@move\n    public func peek(self: ref/Self) -> i32 => 1\n";
+    private const string Keeper = "struct Store\n    public var value: i32 = 1\n    public func lend(self: uniq{origin source}/Self) -> Lent{source} => Lent.init(self)\nstruct Lent {origin source}\n    var store: uniq{source}/Store\n    public init(store: uniq{source}/Store) => self.store = store\nstruct Keeper {origin source}\n    var inner: Lent{source}\n    public init(inner: Lent{source}) => self.inner = inner@move\n    public func reset(self: uniq/Self, fresh: Lent{source}) => self.inner = fresh@move\n    public func peek(self: ref/Self) -> i32 => 1\n";
     private const string ReservationConflict = "This operation conflicts with an exclusive call reservation; only shared inspection is permitted during preparation";
     private const string ActivationConflict = "An exclusive call reservation cannot activate while a conflicting argument or retained loan remains live";
     private const string LoanConflict = "This operation conflicts with an active loan";
@@ -92,7 +92,7 @@ public class CallReservationTest(ITestOutputHelper output)
     [InlineData("func both(c: uniq/Cell, other: uniq/Cell) => ()\nvar c = Cell.init()\nboth(c@uniq, c@uniq)")]
     [InlineData("var c = Cell.init()\nlet r = c@ref\nset(c@uniq, read(r))\nlet n = r.value")]
     [InlineData("func change(c: uniq/Cell) -> i32\n    c.value = 2\n    return 3\nvar c = Cell.init()\nset(c@uniq, change(c@uniq))")]
-    [InlineData("func same(c: uniq/Cell) -> uniq/Cell during c => c\nvar c = Cell.init()\nset(same(c@uniq), read(c))")]
+    [InlineData("func same(c: uniq/Cell) -> uniq{c}/Cell => c\nvar c = Cell.init()\nset(same(c@uniq), read(c))")]
     [InlineData("var c = Cell.init()\nset((if true => c@uniq else => c@uniq), read(c))")]
     [InlineData("var c = Cell.init()\nset((do => c@uniq), read(c))")]
     [InlineData("func both(other: ref/Cell, c: uniq/Cell) => ()\nvar c = Cell.init()\nboth(c@ref, c@uniq)")]
@@ -314,9 +314,9 @@ public class CallReservationTest(ITestOutputHelper output)
     {
         var declarations = generic
             ? "contract Take\n    associate Item\n    func takeWith(self: uniq/Self, f: i32) -> Option<Self.Item>\n    func clear(self: uniq/Self) -> ()\n" +
-                "func inspect<T>(value: ref/T) => ()\nfunc f<S>(a: uniq/(uniq/S during s, i32), b: uniq/(uniq/S during s, i32)) -> ()\n    S is Take\n"
+                "func inspect<T>(value: ref/T) => ()\nfunc f<S>(a: uniq/(uniq{origin s}/S, i32), b: uniq/(uniq{s}/S, i32)) -> ()\n    S is Take\n"
             : "struct Inner\n    public var v: i32 = 0\n    public init() => ()\n    public func takeWith(self: uniq/Self, f: i32) -> i32 => self.v + f\n" +
-                "    public func clear(self: uniq/Self) => self.v = 0\nfunc inspect<T>(value: ref/T) => ()\nfunc f(a: uniq/(uniq/Inner during s, i32), b: uniq/(uniq/Inner during s, i32)) -> ()\n";
+                "    public func clear(self: uniq/Self) => self.v = 0\nfunc inspect<T>(value: ref/T) => ()\nfunc f(a: uniq/(uniq{origin s}/Inner, i32), b: uniq/(uniq{s}/Inner, i32)) -> ()\n";
         var source = declarations + "    var cur = a@follow@uniq\n    let first = cur.0.takeWith(label w: do\n        cur = b@follow@uniq\n        exit to w 0\n    )\n" +
             (clear ? "    a.0.clear()\n" : string.Empty) + "    inspect(first@ref)\npublic func main() => ()\n";
         var c = MinimalEmissionTest.Analyze(source);

@@ -788,7 +788,7 @@ public partial class TypeDagScalingTest
     [Fact]
     public void ASharedPartBelowAnExclusiveLayerIsOnePosition()
     {
-        var c = MirBuildTest.Compile("func f(p: ref/i32 during a) -> i32 => 0\npublic func main() => ()\n");
+        var c = MirBuildTest.Compile("func f(p: ref{origin a}/i32) -> i32 => 0\npublic func main() => ()\n");
         var given = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f").Locals[1].Type!;
         var held = c.Types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [Dag(given, 26)], origin: given.Origin);
         Assert.Equal([(false, false), (true, true)], c.Types.Positions(held).ToArray().Select(static x => (x.Exclusive, x.Many)));
@@ -888,7 +888,7 @@ public partial class TypeDagScalingTest
     [InlineData(true, true, "ComparisonLoanConflict_Kd")]
     public void ADropThroughASharedPartObservesItsLoans(bool drop, bool written, string code)
     {
-        var source = "struct Observer {a}\n    public let value: ref/i32 during a\n    public init(value: ref/i32 during a) => self.value = value\n" + (drop ? "    drop => ()\n" : string.Empty) +
+        var source = "struct Observer {origin a}\n    public let value: ref{a}/i32\n    public init(value: ref{a}/i32) => self.value = value\n" + (drop ? "    drop => ()\n" : string.Empty) +
             "var value = 42\nlet t = ((Observer.init(value@ref), Observer.init(value@ref)), (Observer.init(value@ref), Observer.init(value@ref)))\n" +
             (written ? "value = 99\n" : string.Empty) + "require value > 0 else => $abort(\"x\")\n";
         Assert.Equal(Codes(code), Problems(Checked(source)));
@@ -1017,10 +1017,10 @@ public partial class TypeDagScalingTest
                     .Append("public func main() -> ()\n    sink(pass(mk()))\n    return\n").ToString();
             case "identityWide":
                 var binders = Enumerable.Range(1, size).ToArray();
-                text.Append($"func probe<{string.Join(", ", binders.Select(static i => $"s{i}/T{i}"))}, U>(x: ref/i32 during b, y: ref/i32 during c) -> i32\n");
+                text.Append($"func probe<{string.Join(", ", binders.Select(static i => $"s{i}/T{i}"))}, U>(x: ref{{origin b}}/i32, y: ref{{origin c}}/i32) -> i32\n");
                 text.Append(string.Concat(binders.Select(static i => $"    s{i} is owner or ref\n")));
-                text.Append($"    U is ({string.Join(", ", binders.Select(static i => $"s{i}/T{i} during c"))})\n");
-                return text.Append("    let w: Option<ref/U during b> = .None\n    return 0\npublic func main() => ()\n").ToString();
+                text.Append($"    U is ({string.Join(", ", binders.Select(static i => $"s{i}{{c}}/T{i}"))})\n");
+                return text.Append("    let w: Option<ref{b}/U> = .None\n    return 0\npublic func main() => ()\n").ToString();
             case "chain":
                 for (var i = 0; i < size; i++)
                 {
@@ -1106,7 +1106,7 @@ public partial class TypeDagScalingTest
     {
         if (shape == "meet")
         {
-            var chain = new System.Text.StringBuilder("func use(p: ref/i64, q: ref/i64, k: bool) -> ref/i64 during (p and q)\n    let a0 = p\n    let b0 = q\n");
+            var chain = new System.Text.StringBuilder("func use(p: ref/i64, q: ref/i64, k: bool) -> ref{p and q}/i64\n    let a0 = p\n    let b0 = q\n");
             for (var i = 1; i <= depth; i++)
             {
                 chain.Append($"    let a{i} = if k => a{i - 1} else => b{i - 1}\n    let b{i} = if k => b{i - 1} else => a{i - 1}\n");
@@ -1115,14 +1115,14 @@ public partial class TypeDagScalingTest
             return chain.Append($"    return a{depth}\npublic func main() => ()\n").ToString();
         }
 
-        var text = new System.Text.StringBuilder("func keep<T>(x: T) -> T\n    return x@move\nfunc use(p: ref/i64) -> ref/i64 during p\n    let t0 = (p, p)\n");
+        var text = new System.Text.StringBuilder("func keep<T>(x: T) -> T\n    return x@move\nfunc use(p: ref/i64) -> ref{p}/i64\n    let t0 = (p, p)\n");
         for (var i = 1; i <= depth; i++)
         {
             text.Append($"    let t{i} = (t{i - 1}, t{i - 1})\n");
         }
 
         var path = string.Join('.', Enumerable.Range(0, depth + 1).Select(static i => i % 2));
-        text.Append(shape == "use" ? $"    let u = keep(t{depth})\n    let w = u\n    return w.{path}\n" : $"    let f = func [t{depth}] () -> ref/i64 during p => t{depth}.{path}\n    return f()\n");
+        text.Append(shape == "use" ? $"    let u = keep(t{depth})\n    let w = u\n    return w.{path}\n" : $"    let f = func [t{depth}] () -> ref{{p}}/i64 => t{depth}.{path}\n    return f()\n");
         return text.Append("public func main() => ()\n").ToString();
     }
 

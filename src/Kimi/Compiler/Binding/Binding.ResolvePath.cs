@@ -162,7 +162,8 @@ public sealed partial class Binding
             target = wrapper;
         }
 
-        return target.Parent is ConversionKoto conversion && ReferenceEquals(conversion.Right, target);
+        // SPEC 13.5.1: only a bare name compares the two roles; a name with Origin braces is a Type name.
+        return target is not TypeSemanticsKoto { HasOrigin: true } && target.Parent is ConversionKoto conversion && ReferenceEquals(conversion.Right, target);
     }
 
     // SPEC 18.2.1 (O-1292): whether a use resolved in `scope` is written in an alias's target, its Type arguments included. The position
@@ -191,7 +192,7 @@ public sealed partial class Binding
         }
 
         var node = use;
-        var grouped = false; // `(C)`: a ContractReference in parentheses (F.6), or with an Origin binding set a bound qualifier `(S{v})`.
+        var grouped = false; // `(C)`: a ContractReference in parentheses (F.6), but none before a "." where its braces are refused (`(C{v}).Name`).
         var bound = use is TypeSemanticsKoto { HasOrigin: true };
         while (node.Parent is ParenthesizedKoto or ParenthesizedTypeKoto or TypeSemanticsKoto { IsTransparentWrapper: true })
         {
@@ -233,7 +234,7 @@ public sealed partial class Binding
     private static string? MemberAfter(Koto? use)
     {
         var node = use;
-        while (node?.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } or ParenthesizedTypeKoto or SyntaxFormKoto { Akind: KotoKind.RootName })
+        while (node?.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } or SyntaxFormKoto { Akind: KotoKind.RootName })
         {
             node = node.Parent;
         }
@@ -835,14 +836,14 @@ public sealed partial class Binding
         var search = this.SearchAssociatedUse(type, environment, name, contract, projection);
         if (search is { Found: { } associated, Alternative: null })
         {
-            if (this.UnappliedFamily(associated.Declaration, false))
+            if (this.AssociatedParameters(associated.Declaration).Length != 0)
             {
-                return null;
+                return null; // SPEC 8.5.4: a family names a Type only once its Origins are applied.
             }
 
             var evidence = ProjectionEvidence(in search, contract);
             this.SupplyUse(type, evidence, environment, projection);
-            return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference!), environment, false), environment, out _);
+            return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference!), environment), environment, out _);
         }
 
         return end == PathEnd.Projection && contract is null && this.LookupMember(type, name, scope, LookupRole.Qualifier).Member is { } nested ? this.OwnType(nested) : null;

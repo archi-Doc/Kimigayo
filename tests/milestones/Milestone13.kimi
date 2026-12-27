@@ -3,18 +3,17 @@ struct Sample
     public let value: i32
     public init(value: i32) => self.value = value
 
-struct Cursor<T> {source}
+struct Cursor<T> {origin source}
     Self is Iterator
-    associate Iterator.Item is ref/T during source
-    let values: Slice<T>{slice}
-        origin slice.source == source
+    associate Iterator.Item is ref{source}/T
+    let values: Slice<T>{source}
     var position: isize = 0
 
     public init(values: Slice<T>)
         origin values.source == source
         self.values = values
 
-    public func next(self: uniq/Self) -> Option<ref/T during source>
+    public func next(self: uniq/Self) -> Option<ref{source}/T>
         require self.position < self.values.length else => return .None
         let index = self.position
         self.position = self.position + 1

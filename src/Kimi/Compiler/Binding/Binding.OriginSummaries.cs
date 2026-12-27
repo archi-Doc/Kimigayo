@@ -4,7 +4,7 @@ namespace Kimi.Compiler;
 
 // Owns the Origin summary of an interned Type (DECISIONS BU-63): the Origin expression nodes its parts' Origins and Origin arguments
 // state (Nodes) and those its raw layers state (RawNodes), each distinct, a meet node and its operands included, in the order a walk of
-// the parts meets them first (its own Origin, its Origin arguments, then each component's), and whether it holds a `during self` layer in
+// the parts meets them first (its own Origin, its Origin arguments, then each component's), and whether it holds a `raw{own}` layer in
 // its inline storage (HoldsHolder: the layer itself, or a Tuple or fixed array with a component holding one). Binding's walks that fold a
 // test over the Origins a Type names read the summary instead of walking the parts, which an interned DAG reaches along many paths.
 // Input: an interned Type. Output: its summary, formed on its first read from its components' summaries, which are read first.

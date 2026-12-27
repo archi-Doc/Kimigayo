@@ -388,8 +388,8 @@ public sealed partial class Binding
     // SPEC 7.7.2: each explicit entry initializes one environment binding exactly as `let x = x` or `let x = x@op` would.
     // A bare entry Copies a Copy binding and Reborrows a binding storing an exclusive reference; `x@ref` and `x@uniq`
     // borrow the outer binding's slot, adding a reference layer (an exclusive one of a writable slot, which Capture judges first).
-    // A bare entry that Reborrows an enclosing Closure's environment binding `u: uniq/T during o` is contained in that Closure's call
-    // receiver too, so its binding has `uniq/T during meet(o, ρ)`, a pair layer that meet on its outer-Origin slot where its plan
+    // A bare entry that Reborrows an enclosing Closure's environment binding `u: uniq{o}/T` is contained in that Closure's call
+    // receiver too, so its binding has `uniq{o & ρ}/T`, a pair layer that meet on its outer-Origin slot where its plan
     // Reborrows the layer: the bare Reborrow's one rule, ReborrowedType (DECISIONS R4-M123's 7.7.2, R4-M126 P4, PLAN G254); an
     // enclosing local's or parameter's keeps its Type (BU-28).
     private BindingRequirement? CaptureEntry(FunctionKoto function, CaptureKoto capture, in BoundCapture row)

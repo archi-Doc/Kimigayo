@@ -304,7 +304,7 @@ public class ComparisonOperatorTest
                 public init() => ()
             func parse<T>(text: string) -> T => $abort("later")
             func make<T>(value: T) -> T => value@move
-            func later<T>() -> ref/T during static => $abort("later")
+            func later<T>() -> ref{static}/T => $abort("later")
             func f(n: i64, r: ref/i64, status: Status, statusRef: ref/Status, plain: Plain, pointer: raw/u8, pair: (i64, i64), c: bool, s: string, rs: ref/string) -> bool
                 return {{comparison}}
             """);

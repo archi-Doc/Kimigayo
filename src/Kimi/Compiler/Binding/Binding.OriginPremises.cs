@@ -807,7 +807,7 @@ public sealed partial class Binding
     // Its identities are then those of the instantiated view (CalleeFormsOf: a Contract premise supplies more than its scopes list).
     // The two images of an identity are one Type there (SPEC 8.2.3; PLAN G2515), so read in the instantiated view (InView), as the
     // contract's own Types are, they have equal Origins at each same place (ConformanceArguments), which the meets of what each side stores
-    // do not say: `T is (X, ref/i32 during a)` at `(Y, ref/i32 during c)` makes a and c one. The meets stay: they name the atoms of the
+    // do not say: `T is (X, ref{a}/i32)` at `(Y, ref{c}/i32)` makes a and c one. The meets stay: they name the atoms of the
     // images as substituted, from which the law of an unresolved projection goes on (AddFormPremises). Equal Origins say what a position
     // may keep, never that its value is an argument's, so these equalities are of rule Associated and tie nothing (TieLeavesOut).
     private void AddConstraintPremises(OriginPremiseEnvironment environment, Koto? from, Subst? types, BindingScope? within = null)
@@ -971,6 +971,7 @@ public sealed partial class Binding
         }
     }
 
+    // The laws of a graph's nodes. That of an every-choice atom: its declaration's relations (AddChoicePremises; SPEC 15.3.4). That of a projection's atom,
     // SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of what the
     // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And SPEC 8.2.3:
     // two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a == b is proven
@@ -986,6 +987,12 @@ public sealed partial class Binding
         for (; environment.Projections < closure.NodeCount; environment.Projections++)
         {
             var node = environment.Projections;
+            if (closure.Origin(node)?.Every is { } choice)
+            {
+                this.AddChoicePremises(environment, choice);
+                continue;
+            }
+
             if (closure.Origin(node)?.Projection is not { } projection)
             {
                 continue;
@@ -1508,7 +1515,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.1, 15.8.2 (DECISIONS R4-M152, PLAN G270): R2 of a Closure's call receiver `R/Env during ρ`, input 0 of its contract
+    // SPEC 15.6.1, 15.8.2 (DECISIONS R4-M152, PLAN G270): R2 of a Closure's call receiver `R{ρ}/Env`, input 0 of its contract
     // (R4-M148): its body may assume the receiver's Type well formed. Each environment binding's Type is (AddTypePremises), and under a
     // borrowed receiver every Origin stored in one outlives ρ; under `owner/Self` the receiver is the environment by value, with no layer.
     // The bindings are the components EnvironmentType interns, read here because PublishClosure forms EnvironmentType from them only after

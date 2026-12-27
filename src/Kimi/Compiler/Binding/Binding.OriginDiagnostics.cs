@@ -105,10 +105,16 @@ public sealed partial class Binding
                 return new("omitted", declaration.ToString()); // SPEC 8.1.1, 23.1: the outer Origin `o` of a pair binder.
             case OriginKind.Parameter:
                 return new("expression", origin.Binder is DeclarationContainerKoto && !typeLevel ? "self." + origin.Name : origin.Name);
+            case OriginKind.ConstraintSet when origin.Every is not null:
+                // SPEC 15.3.4: every choice of what a Constraint declares or leaves unwritten.
+                var slots = origin.Binder is TypeKoto unwritten ? HirTables.TypeOf(unwritten)?.Symbol?.Schema?.Origins : null;
+                return new("quantified", slots is null ? origin.Name : slots[origin.Slot].Name + " in " + origin.Binder);
+            case OriginKind.Input when origin is { Occurrence: null, Binder: FunctionKoto { IsAnonymous: true } literal } && origin.InputIndex >= InputCount(literal):
+                return new("quantified", origin.Name); // SPEC 7.7.1, 15.3.4: a literal's own Origin in the place of what a clause quantifies (OwnChoices).
             case OriginKind.ConstraintSet when FixedByResult(origin):
                 return new("closure", origin.Name); // SPEC 15.8.2: as the call result atom, an Origin of a Closure's inferred result.
-            case OriginKind.ConstraintSet:
-                return new("expression", SetSlotName(origin)); // SPEC 15.3.4: the set's slot as written, `m.at`.
+            case OriginKind.ConstraintSet when origin.Binder is IdentifierNameKoto:
+                return new("expression", origin.Name); // SPEC 15.3.4: the name that a Constraint declares.
             case OriginKind.Inference when origin.Occurrence is null && SubjectOf(origin) is { } subject:
                 // SPEC 15.1.6: a Subject Place's region (slot -1) by the Borrow of its Subject; a variable its held Subject forms (FormBindingTypes)
                 // as the Subject's omitted Origin.
@@ -118,13 +124,15 @@ public sealed partial class Binding
                 // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
                 // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
                 return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name);
-            case OriginKind.Input or OriginKind.Inference when OmittedAt(origin, node) is { } occurrence:
+            case OriginKind.ConstraintSet when origin.Binder is TypeKoto written && HirTables.TypeOf(written)?.Symbol?.Schema is { } schema:
+                return new("omitted", schema.Origins[origin.Slot].Name + " in " + written); // SPEC 15.4.2: a slot that braces leave unwritten there, by its name.
+            case OriginKind.Input or OriginKind.Inference or OriginKind.ConstraintSet when OmittedAt(origin, node) is { } occurrence:
                 return SlotProjection(occurrence, origin.Kind == OriginKind.Input ? origin.TargetSlot : origin.Slot) is { } projection
                     ? new("expression", projection) : new("omitted", occurrence.ToString());
             case OriginKind.Input when origin.Binder is { } binder && origin.InputIndex >= 0 && origin.InputIndex < InputCount(binder):
                 return new("expression", InputName(binder, origin.InputIndex));
             case OriginKind.Holder:
-                return new("expression", "self"); // SPEC 5.7: `during self`.
+                return new("expression", "own"); // SPEC 5.7: the owning mark.
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
                 (origin.Slot == CallResultSlot || (origin.Slot == ClosureValueSlot && value is null)): // ρ, unless a Borrow supplies it.
                 return new("closure", origin.Slot == CallResultSlot ? CallResultName : "call receiver");
@@ -141,12 +149,6 @@ public sealed partial class Binding
                 throw new InvalidOperationException($"A record names an Origin of kind {origin.Kind} that no display row shows (InternalInvariant; PLAN G239).");
         }
     }
-
-    // SPEC 15.3.4: an unrelated Constraint set's atom by its set and slot names (`m.at`), or by the set occurrence's text while its Type
-    // has no schema.
-    private static string SetSlotName(BoundOrigin origin)
-        => origin.Binder is TypeSemanticsKoto { BindingSetName: { } set } binder && HirTables.TypeOf(binder) is { Symbol.Schema.Origins: { } slots } && (uint)origin.Slot < (uint)slots.Count
-            ? set + "." + slots[origin.Slot].Name : origin.Binder!.ToString();
 
     // Whether `atom` is `whole` or one of the operands of its meet, at any depth.
     private static bool OriginIncludes(BoundOrigin whole, BoundOrigin atom)
@@ -169,7 +171,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.2: a storage name that no declaration of any role matches is reported once, at the name. The Reason says that own
     // slots are declared only in the header; the header,
-    // or the Type name without one, is the related location. `during self` is explained by the storage rule of SPEC 11.6 instead.
+    // or the Type name without one, is the related location. `{self}` is explained by the storage rule of SPEC 11.6 instead.
     private static void ReportUndeclaredStorageOrigin(IdentifierNameKoto use, DeclarationContainerKoto type, DiagnosticCollection? store, in BindingProblem problem)
     {
         var (requirement, code, condition, name) = (problem.Requirement, problem.Code, problem.Condition, use.IdentifierName);

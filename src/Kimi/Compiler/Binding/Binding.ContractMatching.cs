@@ -119,6 +119,27 @@ public sealed partial class Binding
         return failed;
     }
 
+    // The failed premise of its Contract that a conformance's check reads, as the cause that the check rests on (SPEC 8.6, 23.1.2; PLAN
+    // G3764): the written Type that failed the premise's clause (JudgeOccurrence), whose record the Contract does not hold, else the
+    // Contract's own record. No other reader of a failed premise rests on the Type: it may have a failure of its own.
+    private PremiseFailure? FailedContractPremise(BindingScope scope)
+    {
+        var failed = this.ConsultsFailedPremise(scope);
+        if (failed?.Use is DeclarationContainerKoto { ConstraintNodes: var clauses } && scope.Constraints is { } environment)
+        {
+            for (var i = 0; i < clauses.Count; i++)
+            {
+                if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } fact && environment.IsFailed(fact) &&
+                    (this.failedSignaturePartVisitor ??= new(this)).Find(clause, static (binding, node) => binding.judgedOccurrences.Contains(node) && IsInvalid(node)) is { } type)
+                {
+                    return scope.FailedCause(type);
+                }
+            }
+        }
+
+        return failed;
+    }
+
     // A path keeps Proven (IsVerified) and Invalid, and a root the limit its completed Unknown rested on (Limit, which the gate reads once
     // the clause has failed: G1585); Unknown and a non-Invalid Error are verified again at each read (its open obligation answers Unknown):
     // on-demand verification until it is a scheduler's node (PLAN G170; DECISIONS BU-59). The conforming declaration's own check is
@@ -202,7 +223,7 @@ public sealed partial class Binding
         PremiseFailure? premise = null;
         if (conformance.Invalid || HirTables.ClauseFailed(conformance.Declaration) || this.HeightRefused(conformance) ||
             !ReferenceEquals(this.FirstDuplicateDeclaration(conformance.Declaration), conformance.Declaration) ||
-            (this.scopes.TryGetValue(conformance.Contract.Declaration, out var contractScope) && (premise = this.ConsultsFailedPremise(contractScope)) is not null) ||
+            (this.scopes.TryGetValue(conformance.Contract.Declaration, out var contractScope) && (premise = this.FailedContractPremise(contractScope)) is not null) ||
             this.InvalidDeclarationContext(conformance.Contract.Declaration) || this.InvalidDeclarationContext(conformance.Type.Declaration) ||
             (!this.ChecksOwnSite(conformance.Use) && (premise = this.ConsultsFailedPremise(conformance.Scope.Parent)) is not null) ||
             this.InlineCycleAtClause(conformance.RootPath))
@@ -918,7 +939,8 @@ public sealed partial class Binding
                 this.AddConstraintFact(environment, instance);
                 if (!ReferenceEquals(instance, constraint))
                 {
-                    environment.AddStatement(instance, requirement, constraint); // at Self (SPEC 8.11.4); an unchanged one is in place
+                    var stated = this.ChoiceAt(requirement, RequirementAt(this.ReferenceOf(conformance.Contract, conformance.Type), self));
+                    environment.AddStatement(instance, requirement, constraint, stated); // at Self (SPEC 8.11.4); an unchanged one is in place
                 }
             }
 

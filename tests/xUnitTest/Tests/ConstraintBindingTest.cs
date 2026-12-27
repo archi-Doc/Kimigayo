@@ -12,7 +12,7 @@ public class ConstraintBindingTest
     private const string NestedSubjects = "contract K\ncontract HasItem\n    associate Item\nstruct W<T>\n    public struct Inner\n        Self is K\n        Self is HasItem\n        associate HasItem.Item is i32\n        public init() => ()\n    public struct Mid\n        public struct Inner2\n            public init() => ()\nstruct N\n    public struct Inner\n        Self is K\n        public init() => ()\nstruct D<T>\n    Self is HasItem\n    associate HasItem.Item is T\n    public init() => ()\nstruct S<Z>\n";
 
     // Declarations a row adds after S: a nested generic B, and Containers with an Origin header for a BoundContainerQualifier.
-    private const string BoundSubjects = "struct A\n    public struct B<U>\n        public struct C\n            Self is K\n            public init() => ()\nstruct Outer<T> {a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct Plain {a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct DO<T> {a}\n    Self is HasItem\n    associate HasItem.Item is T\n    public init() => ()\n";
+    private const string BoundSubjects = "struct A\n    public struct B<U>\n        public struct C\n            Self is K\n            public init() => ()\nstruct Outer<T> {origin a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct Plain {origin a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct DO<T> {origin a}\n    Self is HasItem\n    associate HasItem.Item is T\n    public init() => ()\n";
 
     private const string LateClause = """
         contract Z
@@ -406,8 +406,8 @@ public class ConstraintBindingTest
     [InlineData(NestedSubjects + "    W<Z>.Mid.Inner2 is K\n    public init() => ()", "1*InvalidConstraint_Kd")] // t3
     [InlineData("contract K\nstruct W<T>\n    W<T>.Inner is K\n    public struct Inner\n        public init() => ()", "1*InvalidConstraint_Kd")] // t7, in W's own region
     [InlineData(NestedSubjects + "    W<Z>.Inner is W<i32>.Inner\n    public init() => ()\n    public func get(z: Z) -> i32 => z@move", "1*InvalidConstraint_Kd 1*TypeMismatch_Kd")] // s3: its subject record and the body's own
-    [InlineData(NestedSubjects + "    (Outer<Z>{o}).Cell is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a11, through a BoundContainerQualifier
-    [InlineData(NestedSubjects + "    (Outer<i32>{o}).Cell is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a18, closed
+    [InlineData(NestedSubjects + "    Outer<Z>{origin o}.Cell is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a11, through a BoundContainerQualifier
+    [InlineData(NestedSubjects + "    Outer<i32>{origin o}.Cell is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a18, closed
     [InlineData(NestedSubjects + "    A.B<Z>.C is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a2, Type arguments on a middle segment
     [InlineData(NestedSubjects + "    public init() => ()\ncontract C2\n    W<Self>.Inner is K", "1*InvalidConstraint_Kd")] // a8, Contract-wide
     [InlineData(NestedSubjects + "    W<Z>.Inner is not K\n    public init() => ()", "1*InvalidConstraint_Kd")] // a5: the clause's record alone, none at S
@@ -417,8 +417,8 @@ public class ConstraintBindingTest
     [InlineData(NestedSubjects + "    N.Inner is K\n    public init() => ()", "clean")] // v3
     [InlineData(NestedSubjects + "    D<i32>.Item is Copy\n    public init() => ()", "clean")] // p5, a projection whose value is known
     [InlineData(NestedSubjects + "    D<W<Z>.Inner>.Item is K\n    public init() => ()", "clean")] // p8
-    [InlineData(NestedSubjects + "    (Plain{o}).Cell is K\n    public init() => ()\n" + BoundSubjects, "clean")] // g1, a qualifier binding Origins only
-    [InlineData(NestedSubjects + "    (DO<Z>{o}).Item is K\n    public init() => ()\n" + BoundSubjects, "clean")] // g2, a projection through a BoundContainerQualifier
+    [InlineData(NestedSubjects + "    Plain{origin o}.Cell is K\n    public init() => ()\n" + BoundSubjects, "clean")] // g1, a qualifier binding Origins only
+    [InlineData(NestedSubjects + "    DO<Z>{origin o}.Item is K\n    public init() => ()\n" + BoundSubjects, "clean")] // g2, a projection through a BoundContainerQualifier
     public void ANestedTypeThroughWrittenTypeArgumentsIsNoSubject(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
@@ -444,7 +444,7 @@ public class ConstraintBindingTest
     [Fact]
     public void PropositionIdentityPreservesOrigins()
     {
-        var c = Parse("func query<T>(value: T)\n    T is ref/i32 during static\n    ()\nfunc context(value: ref/i32 during a) => ()");
+        var c = Parse("func query<T>(value: T)\n    T is ref{static}/i32\n    ()\nfunc context(value: ref{origin a}/i32) => ()");
         c.Bind();
         var query = Function(c, "query");
         var context = Function(c, "context");
@@ -576,7 +576,7 @@ public class ConstraintBindingTest
     // explains none while PLAN G375's sigref1 stays open (null Note).
     [Theory]
     [InlineData(OwnedHolder + "func use(x: ref/i32) -> i32\n    let h = H.init(t: x)\n    return 0", "UnprovenConstraint_Kd", "H.init(t: x)", "Call init requires T is Owned; this condition cannot be proven for ref/i32")] // G1278-A (Q13; F's G1278-4): the inferring construction is its Type's site; its Final record names the clause (BU-136)
-    [InlineData(CallableHolder + "func use(g: (ref/i32 during static) -> i32) -> i32\n    let h = H.init(f: g@move)\n    return 0", "UnprovenConstraint_Kd", "g@move", "F is Callable<(ref/i32) -> i32> compares whole contracts and is not proven: the 1st parameter requires the omitted Origin of ref/i32 outlives static; its Origin part is judged from the premises alone (SPEC 8.10, 10.7, 15.6.1)")] // G572 U2a (Q13): the Callable record at its argument (U2a-2)
+    [InlineData(CallableHolder + "func use(g: (ref{static}/i32) -> i32) -> i32\n    let h = H.init(f: g@move)\n    return 0", "UnprovenConstraint_Kd", "g@move", "F is Callable<(ref/i32) -> i32> compares whole contracts and is not proven: the 1st parameter requires the omitted Origin of ref/i32 outlives static; its Origin part is judged from the premises alone (SPEC 8.10, 10.7, 15.6.1)")] // G572 U2a (Q13): the Callable record at its argument (U2a-2)
     [InlineData(OwnedHolder + "func mk<U>(u: U) -> H<U>\n    return H.init(t: u@move)\nfunc use(x: ref/i32) -> i32\n    let h = mk(u: x)\n    return 0", "UnprovenConstraint_Kd", "H.init(t: u@move)", "Call init requires T is Owned; this condition cannot be proven for U")] // G1278-A (Q13; F's G1278-4): the inferring construction is a site of its own and proves its own clause; mk's result carries H<U>
     [InlineData(CallableHolder + "func use(g: i32) -> i32\n    let h = H.init(f: g)\n    return 0", "NoApplicableOverload_Kd", "H.init(f: g)", "init requires F is Callable<(ref/i32) -> i32>; this condition is refuted for i32")]
     [InlineData(OwnedHolder + "func id<U>(u: U) -> i32 => 0\nfunc use() -> i32\n    let f = id<H<ref/i32>>\n    return 0", "UnprovenConstraint_Kd", "id<H<ref/i32>>", "Function Item id: H requires T is Owned; this condition cannot be proven for ref/i32")]
@@ -638,7 +638,8 @@ public class ConstraintBindingTest
     // Function at its result, a Field, a local or a parameter and their reads, a call result, an acquisition or a `let` at its expected
     // Type) is neither judged nor rested (Q13: their restating records are gone). Guards keep their independent records: a Type written
     // in an expression, a call's own clause (8.3.1), a literal and an acquisition that infer their Type (12.4, 10.8), a body's own
-    // failure. `struct H`'s 8:12 is ValidateAccessor's (PLAN G1278-B); dictann's literal 8:33, a carrier still judged, is named open.
+    // failure. A conformance whose Contract holds such a Type in a clause rests on that record; nothing else that reads the failed premise does (PLAN
+    // G3764), so a second Type that fails in the same declaration keeps its own. `struct H`'s 8:12 is ValidateAccessor's (PLAN G1278-B); dictann's literal 8:33, a carrier still judged, is named open.
     [Theory]
     [InlineData("struct H\n    public var x: Box<S>", "UnsatisfiedConstraint_Kd 8:12 | UnsatisfiedConstraint_Kd 8:19")]
     [InlineData("func g() -> Box<S> => $abort(\"no\")", "UnsatisfiedConstraint_Kd 7:13")]
@@ -653,6 +654,9 @@ public class ConstraintBindingTest
     [InlineData("func g(s: S)\n    let d = [s@move: 1]", "UnsatisfiedConstraint_Kd 8:13")]
     [InlineData("enum E<T>\n    T is C\n    A(T)\n    B\nfunc g(s: S)\n    let e = E.A(s@move)", "UnsatisfiedConstraint_Kd 12:13")]
     [InlineData("func g() -> Box<S> => 1", "TypeMismatch_Kd 7:23 | UnsatisfiedConstraint_Kd 7:13")]
+    [InlineData("contract L\n    associate Item is Box<S>\n    func get(self: ref/Self) -> i32\nstruct H\n    Self is L\n    public func get(self: ref/Self) -> i32 => 3", "UnsatisfiedConstraint_Kd 8:23")]
+    [InlineData("contract L\n    associate Item is Box<S>\n    func get(self: ref/Self) -> i32\nstruct H\n    Self is L\n    public func get(self: ref/Self) -> bool => true", "IncompatibleContractImplementation_Kd 11:5 | UnsatisfiedConstraint_Kd 8:23")]
+    [InlineData("contract Has\n    associate Out\nstruct D<A, B, X, Y>\n    A is Has\n    B is Has\n    A.(Has).Out is Box<X>\n    B.(Has).Out is Box<Y>", "InvalidConstraint_Kd 13:20 | UnprovenConstraint_Kd 12:20")]
     [InlineData("enum E<T>\n    T is C\n    A(T)\n    B\nfunc g()\n    let e: E<K> = .B", "")]
     public void AFormedTypeIsJudgedAtItsFormationSiteOnly(string declaration, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("contract C\nstruct Box<T>\n    T is C\nstruct S\nstruct K\n    Self is C\n" + declaration + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2))).Order(StringComparer.Ordinal)));
@@ -662,10 +666,10 @@ public class ConstraintBindingTest
     // both independent failures are reported, the Origin's and `S is C`'s (ee393bf26 judged nothing there); with a slot the wrapper's
     // Type, its Origin arguments included, is judged and recorded at the Type node.
     [Theory]
-    [InlineData("struct Box<T>\n    T is C", "InvalidOriginBinding_Kd 5:28 Box<S> during r | UnsatisfiedConstraint_Kd 5:28 Box<S>")]
-    [InlineData("struct Box<T> {h}\n    T is C\n    public let w: ref/i32 during h", "UnsatisfiedConstraint_Kd 6:28 Box<S>")]
+    [InlineData("struct Box<T>\n    T is C", "InvalidOriginBinding_Kd 5:27 Box<S>{r} | UnsatisfiedConstraint_Kd 5:27 Box<S>")]
+    [InlineData("struct Box<T> {origin h}\n    T is C\n    public let w: ref{h}/i32", "UnsatisfiedConstraint_Kd 6:27 Box<S>")]
     public void AnOccurrenceIsJudgedAtItsOutermostFormedLayer(string box, string records)
-        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("contract C\n" + box + "\nstruct S\nfunc g(r: ref/i32, x: ref/(Box<S> during r)) -> i32 => 0\npublic func main() => ()\n").Order(StringComparer.Ordinal)));
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("contract C\n" + box + "\nstruct S\nfunc g(r: ref/i32, x: ref/Box<S>{r}) -> i32 => 0\npublic func main() => ()\n").Order(StringComparer.Ordinal)));
 
     // SPEC 8.3.1, 23.1.2 (R7-V1c, F's V1c ruling 4): a layer whose formed Type is its operand's is that occurrence, by the Type it forms,
     // not by its syntax: an explicit `owner/` (a Type's own Semantics) over `Box<S>` is one occurrence, recorded at the Type it holds
@@ -685,9 +689,9 @@ public class ConstraintBindingTest
     [Theory]
     [InlineData("func f(b: Box<Box<string>>) -> i32 => 0\n", "2*UnsatisfiedConstraint_Kd")] // t1
     [InlineData("func f(b: Box<() -> Box<string>>) -> i32 => 0\n", "2*UnsatisfiedConstraint_Kd")] // t1f
-    [InlineData("struct H {q}\n    public let g: ref/(Box<string>, ref/i32 during q) during static\n", "2*UnsatisfiedConstraint_Kd")] // t2: the Field's `q outlives static` is H's published formation, proven at each use (O-757 (A), ruling 9.1; SPEC 15.6.1 Published conditions), so the declaration's record goes (owner O-877 (4))
-    [InlineData("struct H {q}\n    public let g: ref/(Box<string>, ref/i32 during q) during static\nfunc use(p: ref/i32) -> i32\n    let u: Option<H during p> = .None\n    return 0\n", "1*UnprovenOriginRelation_Kd 2*UnsatisfiedConstraint_Kd")] // t2-use: the use owes `p outlives static`, its own record beside the Field's two
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n\n    public init(x: ref/i32 during a) => self.x = x\nstruct H {q}\n    public let g: () -> (Box<string>, Option<T during q>)\n", "1*UnprovenOriginRelation_Kd 1*UnsatisfiedConstraint_Kd")] // t3
+    [InlineData("struct H {origin q}\n    public let g: ref{static}/(Box<string>, ref{q}/i32)\n", "2*UnsatisfiedConstraint_Kd")] // t2: the Field's `q outlives static` is H's published formation, proven at each use (O-757 (A), ruling 9.1; SPEC 15.6.1 Published conditions), so the declaration's record goes (owner O-877 (4))
+    [InlineData("struct H {origin q}\n    public let g: ref{static}/(Box<string>, ref{q}/i32)\nfunc use(p: ref/i32) -> i32\n    let u: Option<H{p}> = .None\n    return 0\n", "1*UnprovenOriginRelation_Kd 2*UnsatisfiedConstraint_Kd")] // t2-use: the use owes `p outlives static`, its own record beside the Field's two
+    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin q}\n    public let g: () -> (Box<string>, Option<T{q}>)\n", "1*UnprovenOriginRelation_Kd 1*UnsatisfiedConstraint_Kd")] // t3
     public void ALayerOverAFailedOccurrenceKeepsTheIndependentRecords(string declaration, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("struct Box<T>\n    T is i32\n" + declaration));
 
@@ -796,7 +800,7 @@ public class ConstraintBindingTest
     [Theory]
     [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Entry\n    var tag: i32 = Tags.tagOf<Entry>()\n", "")] // e1a
     [InlineData("struct Holder<T>\n    T is Owned\n    var items: Array<T>\nstruct Entry\n    var h: Holder<Entry>\n", "")] // r1
-    [InlineData("group G\n    public let n: [G.n of u8] = [0]\n", "CyclicBinding_Kd 2:12; InvalidTypeFormation_Kd 2:20")] // r2
+    [InlineData("group G\n    public let n: [G.n of u8] = [0]\n", "CyclicBinding_Kd 2:12")] // r2: the length rests on its name (SPEC 23.1.2)
     public void AFactAboutATypeContainingAStoredPropertyReadsItsWrittenType(string source, string records)
     {
         var located = DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n");
@@ -833,27 +837,27 @@ public class ConstraintBindingTest
     // table, which fills only at registration: an analysis limit, one located Unsupported_Kd (k9, u1), never a missing member. Each
     // invalid twin has its missing name's record alone (k2-u1n; SPEC 23.1.2).
     [Theory]
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<(Cursor during y).Item>\n    return 0\n", "")] // k1
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Sink<(Cursor during y).Item>\n    return 0\n", "")] // k3
-    [InlineData("struct Holder<T, V> {h}\n    origin s.at == h\n    T is Sink<(Cursor{s}).Item>\n    public let w: ref/i32 during s.at\n", "")] // k5
-    [InlineData("struct Holder<T> {h}\n    T is Sink<(Cursor during h).Item>\n    public let w: ref/i32 during h\n", "")] // p2
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is not Zbox<(Cursor during y).Item>\n    return 0\n", "")] // t1
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Zbox<(Cursor during y).Item> or Marker\n    return 0\n", "")] // t2
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<(Cursor during y).Item> or Zbox<i32>\n    return 0\n", "")] // t3
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Source and Sink<(Cursor during y).Item>\n    return 0\n", "")] // t7
-    [InlineData("struct Window {w}\n    Self is Sink<(Cursor during w).(Source).Item>\n    public let p: ref/i32 during w\n", "")] // q9
-    [InlineData("struct Window {w}\n    Self is Sink<(Cursor during w).Item>\n    public let p: ref/i32 during w\n", "Unsupported_Kd@(Cursor during w).Item")] // k9
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<Cursor{y}.Item>\n    return 0\n", "")] // k1
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Sink<Cursor{y}.Item>\n    return 0\n", "")] // k3
+    [InlineData("struct Holder<T, V> {origin h}\n    T is Sink<Cursor{h}.Item>\n    public let w: ref{h}/i32\n", "")] // k5
+    [InlineData("struct Holder<T> {origin h}\n    T is Sink<Cursor{h}.Item>\n    public let w: ref{h}/i32\n", "")] // p2
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is not Zbox<Cursor{y}.Item>\n    return 0\n", "")] // t1
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Zbox<Cursor{y}.Item> or Marker\n    return 0\n", "")] // t2
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<Cursor{y}.Item> or Zbox<i32>\n    return 0\n", "")] // t3
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Source and Sink<Cursor{y}.Item>\n    return 0\n", "")] // t7
+    [InlineData("struct Window {origin w}\n    Self is Sink<Cursor{w}.(Source).Item>\n    public let p: ref{w}/i32\n", "")] // q9
+    [InlineData("struct Window {origin w}\n    Self is Sink<Cursor{w}.Item>\n    public let p: ref{w}/i32\n", "Unsupported_Kd@Cursor{w}.Item")] // k9
     [InlineData("struct W\n    Self is Sink<Src.Item>\n", "Unsupported_Kd@Src.Item")] // u1
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<(Cursor during y).Nope>\n    return 0\n", "UnresolvedBinding_Kd@(Cursor during y).Nope")] // k2
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Sink<(Cursor during y).Nope>\n    return 0\n", "UnresolvedBinding_Kd@(Cursor during y).Nope")] // k4
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<Cursor{y}.Nope>\n    return 0\n", "UnresolvedBinding_Kd@Cursor{y}.Nope")] // k2
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Sink<Cursor{y}.Nope>\n    return 0\n", "UnresolvedBinding_Kd@Cursor{y}.Nope")] // k4
     [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T is Sink<Nosuch>\n    return 0\n", "UnresolvedBinding_Kd@Nosuch")] // t6
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is not Zbox<(Cursor during y).Nope>\n    return 0\n", "UnresolvedBinding_Kd@(Cursor during y).Nope")] // n1
-    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Zbox<(Cursor during y).Nope> or Marker\n    return 0\n", "UnresolvedBinding_Kd@(Cursor during y).Nope")] // n2
-    [InlineData("struct Window {w}\n    Self is Sink<(Cursor during w).Nope>\n    public let p: ref/i32 during w\n", "UnresolvedBinding_Kd@(Cursor during w).Nope")] // k9n
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is not Zbox<Cursor{y}.Nope>\n    return 0\n", "UnresolvedBinding_Kd@Cursor{y}.Nope")] // n1
+    [InlineData("func peek<T>(value: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is Zbox<Cursor{y}.Nope> or Marker\n    return 0\n", "UnresolvedBinding_Kd@Cursor{y}.Nope")] // n2
+    [InlineData("struct Window {origin w}\n    Self is Sink<Cursor{w}.Nope>\n    public let p: ref{w}/i32\n", "UnresolvedBinding_Kd@Cursor{w}.Nope")] // k9n
     [InlineData("struct W\n    Self is Sink<Src.Nope>\n", "UnresolvedBinding_Kd@Src.Nope")] // u1n
     public void AProjectionInARequirementWaitsUnlessItsClauseDeclaresConformance(string declaration, string expected)
     {
-        const string Prelude = "contract Source\n    associate Item\ncontract Marker\ncontract Sink<E>\nstruct Cursor {at}\n    Self is Source\n    associate Item is ref/i32 during at\nstruct Zbox<T>\nstruct Src\n    Self is Source\n    associate Item is i32\n";
+        const string Prelude = "contract Source\n    associate Item\ncontract Marker\ncontract Sink<E>\nstruct Cursor {origin at}\n    Self is Source\n    associate Item is ref{at}/i32\nstruct Zbox<T>\nstruct Src\n    Self is Source\n    associate Item is i32\n";
         var records = ContextualCaptureTest.PublishedRecords(Prelude + declaration + "public func main() => ()\n");
         Assert.Equal(expected, string.Join(' ', records.Select(static x => x.Text is { } text && !text.Contains('\n') ? x.Code + "@" + text : x.Code)));
     }
@@ -894,7 +898,7 @@ public class ConstraintBindingTest
     [Fact]
     public void EveryBindOfTheProjectionLimitReportsWhatAFreshBindReports()
     {
-        const string Source = "contract Source\n    associate Item\ncontract Sink<E>\nstruct Cursor {at}\n    Self is Source\n    associate Item is ref/i32 during at\nstruct Window {w}\n    Self is Sink<(Cursor during w).Item>\n    public let p: ref/i32 during w\npublic func main() => ()\n";
+        const string Source = "contract Source\n    associate Item\ncontract Sink<E>\nstruct Cursor {origin at}\n    Self is Source\n    associate Item is ref{at}/i32\nstruct Window {origin w}\n    Self is Sink<Cursor{w}.Item>\n    public let p: ref{w}/i32\npublic func main() => ()\n";
         var fresh = Records(MinimalEmissionTest.Analyze(Source));
         Assert.Contains("Unsupported_Kd", fresh);
         var c = MinimalEmissionTest.Analyze(Source);

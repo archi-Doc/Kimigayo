@@ -14,10 +14,10 @@ public class OriginFragmentBindingTest
     [Theory]
     [InlineData("")]
     [InlineData("a")]
-    [InlineData("a, b")]
+    [InlineData("a, origin b")]
     public void FragmentsShareSchemaAcrossSourcesAndReload(string origins)
     {
-        var header = origins.Length == 0 ? string.Empty : $" {{{origins}}}";
+        var header = origins.Length == 0 ? string.Empty : $" {{origin {origins}}}";
         foreach (var reverse in new[] { false, true })
         {
             var c = Create();
@@ -53,10 +53,10 @@ public class OriginFragmentBindingTest
     }
 
     [Theory]
-    [InlineData("struct S {a, b}", "struct S {b, a}")]
-    [InlineData("struct S {a, b}", "struct S {a, c}")]
-    [InlineData("struct S {a, b}", "struct S {a}")]
-    [InlineData("struct S", "struct S {a}")]
+    [InlineData("struct S {origin a, origin b}", "struct S {origin b, origin a}")]
+    [InlineData("struct S {origin a, origin b}", "struct S {origin a, origin c}")]
+    [InlineData("struct S {origin a, origin b}", "struct S {origin a}")]
+    [InlineData("struct S", "struct S {origin a}")]
     public void IncompatibleOrOpenFragmentsAreRejectedInEitherOrder(string first, string second)
     {
         foreach (var reverse in new[] { false, true })
@@ -71,10 +71,10 @@ public class OriginFragmentBindingTest
 
     [Theory]
     [InlineData("")]
-    [InlineData("a : static")]
-    [InlineData("a : b, b")]
-    [InlineData("static")]
-    [InlineData("a.source")]
+    [InlineData("origin a : static")]
+    [InlineData("origin a : b, origin b")]
+    [InlineData("origin static")]
+    [InlineData("origin a.source")]
     public void HeaderBoundsAndExpressionsAreRejected(string header)
         => Assert.NotEmpty(TestDiagnostics.Of(ParseTestHelper.Parse($"struct S {{{header}}}")));
 
@@ -84,10 +84,10 @@ public class OriginFragmentBindingTest
     public void OriginRelationsHaveOneSharedDefiningRegion(bool reverse)
     {
         var c = Create();
-        AddFragments(c, "struct S {a, b}\n    origin a outlives b", "struct S {a, b}", reverse);
+        AddFragments(c, "struct S {origin a, origin b}\n    origin a outlives b", "struct S {origin a, origin b}", reverse);
         Assert.True(c.Bind().IsComplete, string.Join("\n", c.Binding.Issues));
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
-        c.Kotonoha.AddSource(new SourceDocument("third.kimi", "struct S {a, b}\n    origin a outlives b"));
+        c.Kotonoha.AddSource(new SourceDocument("third.kimi", "struct S {origin a, origin b}\n    origin a outlives b"));
         Assert.True(c.Diagnostics.HasSyntaxErrors(c.Kotonoha));
     }
 
@@ -95,7 +95,7 @@ public class OriginFragmentBindingTest
     public void SameSpelledOriginsOnDifferentTypesRemainDistinct()
     {
         var c = Create();
-        AddFragments(c, "struct S {a, b}", "struct S<T> {a, b}", false);
+        AddFragments(c, "struct S {origin a, origin b}", "struct S<T> {origin a, origin b}", false);
         Assert.True(c.Bind().IsComplete);
         var declarations = c.Kotonoha.RootKoto.NestedContainers.Where(x => x.Name == "S").ToArray();
         Assert.Equal(2, declarations.Length);
@@ -107,7 +107,7 @@ public class OriginFragmentBindingTest
     public void WarmFragmentBindingAllocatesNothing()
     {
         var c = Create();
-        AddFragments(c, "struct S {a, b}\n    origin a outlives b", "struct S {a, b}", false);
+        AddFragments(c, "struct S {origin a, origin b}\n    origin a outlives b", "struct S {origin a, origin b}", false);
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

@@ -46,13 +46,13 @@ public partial class TypeDagScalingTest
             {
                 "shared" => "func some<T>(t: T) -> Option<T> => .Some(t@move)\nfunc f(c: bool, w: ref/i32) -> i32\n    let t0 = (w, w)\n" +
                     string.Concat(Enumerable.Range(0, n).Select(static i => $"    let t{i + 1} = (t{i}, t{i})\n")) + $"    let p = some(t{n})\n    let d = if c => p else => {(waits ? ".None" : "p")}\n    return 0\n",
-                "joins" => "func f(c: bool, p: Option<ref/i32 during y>, w: ref/i32, y: ref/i32) -> i32\n" +
+                "joins" => "func f(c: bool, p: Option<ref{y}/i32>, w: ref/i32, y: ref/i32) -> i32\n" +
                     string.Concat(Enumerable.Range(0, n).Select(i => $"    let d{i} = if c => p else => {(waits ? ".Some(w)" : "p")}\n")) + "    return 0\n",
-                "sink" or "sink-typed" => "struct E {s}\n    public let call: (ref/i32 during s) -> i32\nfunc twice<T>(t: T) -> Option<(T, T)> => .None\nfunc f(c: bool, a: E{p}, b: E{q}) -> i32\n" +
-                    "    origin q.s outlives p.s\n    let a0 = twice(a@move)\n    let b0 = twice(b@move)\n" +
+                "sink" or "sink-typed" => "struct E {origin s}\n    public let call: (ref{s}/i32) -> i32\nfunc twice<T>(t: T) -> Option<(T, T)> => .None\nfunc f(c: bool, a: E{origin p}, b: E{origin q}) -> i32\n" +
+                    "    origin q outlives p\n    let a0 = twice(a@move)\n    let b0 = twice(b@move)\n" +
                     string.Concat(Enumerable.Range(0, n).Select(static i => $"    let a{i + 1} = twice(a{i}@move)\n    let b{i + 1} = twice(b{i}@move)\n")) +
                     $"    let d = if c => a{n}@move else => {(!waits ? $"a{n}@move" : shape == "sink" ? ".None" : $"b{n}@move")}\n    return 0\n",
-                _ => "func f(c: bool, d0: Option<ref/i32 during y>, w: ref/i32, y: ref/i32) -> i32\n" +
+                _ => "func f(c: bool, d0: Option<ref{y}/i32>, w: ref/i32, y: ref/i32) -> i32\n" +
                     string.Concat(Enumerable.Range(0, n).Select(i => $"    let d{i + 1} = if c => d{i} else => {(waits ? ".Some(w)" : $"d{i}")}\n")) + "    return 0\n",
             };
             var c = MinimalEmissionTest.Analyze(source + "public func main() => ()\n");

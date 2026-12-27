@@ -11,7 +11,7 @@ public class Utf8ConsoleTest
 {
     [Theory]
     [InlineData("ref/string", "", KimiDeclarationId.WriteLine)]
-    [InlineData("Text.Utf8Slice{r}", "\n    origin r.source == static", KimiDeclarationId.WriteLineUtf8)]
+    [InlineData("Text.Utf8Slice{origin r}", "\n    origin r == static", KimiDeclarationId.WriteLineUtf8)]
     public void ExpectedFunctionTypeSelectsTheConsoleOverload(string parameter, string origins, KimiDeclarationId selected)
     {
         var c = MinimalEmissionTest.Analyze("alias Output => Kimi.Console\nlet print: (" + parameter + ") -> () = Output.writeLine" + origins);

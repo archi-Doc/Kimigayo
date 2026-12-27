@@ -17,7 +17,7 @@ public class FollowedReferentFieldTest(ITestOutputHelper output)
 
     [Theory]
     [InlineData("ReadWrite", "func read(p: ref/S) -> i32 => p@follow.x\nfunc deep(p: ref/S) -> i32 => p@follow.inner.1\nfunc write(p: uniq/S) => p@follow.x = 9\nfunc bump(p: uniq/S) => p@follow.inner.0 += 10\nvar s = S.init(4)\nrequire read(s@ref) == 4 and deep(s@ref) == 6 else => $abort(\"read\")\nwrite(s@uniq)\nbump(s@uniq)\nrequire s.x == 9 and s.inner.0 == 15 else => $abort(\"write\")")]
-    [InlineData("ReturnedBorrow", "func look(p: ref/S) -> ref/i32 during p => p@follow.x@ref\nvar s = S.init(4)\nlet r = look(s@ref)\nrequire r == 4 else => $abort(\"look\")")]
+    [InlineData("ReturnedBorrow", "func look(p: ref/S) -> ref{p}/i32 => p@follow.x@ref\nvar s = S.init(4)\nlet r = look(s@ref)\nrequire r == 4 else => $abort(\"look\")")]
     [InlineData("SharedReads", "func f(p: ref/S) -> i32\n    let view = p@follow.x@ref\n    let y = p@follow.x\n    return view + y\nvar s = S.init(4)\nrequire f(s@ref) == 8 else => $abort(\"read\")")]
     [InlineData("Uses", "func bump(v: uniq/i32) => v@follow += 1\nfunc same(a: ref/S, b: ref/S) -> bool => a@follow.x == b@follow.x\nfunc g(p: uniq/S) -> i32\n    bump(p@follow.x@uniq)\n    let t = p@follow.inner\n    let c = p@follow.inner.0 < p@follow.x\n    p@follow.inner = (1, 2)\n    return t.0 + p@follow.x\nvar s = S.init(4)\nvar s2 = S.init(5)\nrequire g(s@uniq) == 10 and same(s@ref, s2@ref) and s.inner.1 == 2 else => $abort(\"uses\")")]
     [InlineData("Match", "func h(p: uniq/S) -> i32\n    match p@follow.inner\n        (let a, let b) => return a + b\nvar s = S.init(4)\nrequire h(s@uniq) == 11 else => $abort(\"match\")")]

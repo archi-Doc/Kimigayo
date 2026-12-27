@@ -244,7 +244,7 @@ public class ArrayBindingTest
     [Theory]
     [InlineData("Shared", "#Layout(\"C\")\nstruct Bad\n    public var nothing: ()\n    public var value: i32\nfunc f(v: ref/Array<Bad>) -> isize\n    var it = v.iterate()\n    return 0\npublic func main()\n    let g = f\n    return\n")]
     [InlineData("Exclusive", "#Layout(\"C\")\nstruct Bad\n    public var nothing: ()\n    public var value: i32\nfunc f(v: uniq/Array<Bad>) -> isize\n    var it = v.iterateUniq()\n    return 0\npublic func main()\n    let g = f\n    return\n")]
-    [InlineData("Result", "#Layout(\"C\")\nstruct Bad\n    public var nothing: ()\n    public var value: i32\nfunc f(v: ref/Array<Bad>) -> ArrayIterator<Bad> during v\n    return v.iterate()\npublic func main()\n    let g = f\n    return\n")]
+    [InlineData("Result", "#Layout(\"C\")\nstruct Bad\n    public var nothing: ()\n    public var value: i32\nfunc f(v: ref/Array<Bad>) -> ArrayIterator<Bad>{v}\n    return v.iterate()\npublic func main()\n    let g = f\n    return\n")]
     [InlineData("Oversized", "func f(v: ref/Array<[4611686018427387904 of i64]>) -> isize\n    var it = v.iterate()\n    return 0\npublic func main()\n    let g = f\n    return\n")]
     [InlineData("OversizedExclusive", "func f(v: uniq/Array<[4611686018427387904 of i64]>) -> isize\n    var it = v.iterateUniq()\n    return 0\npublic func main()\n    let g = f\n    return\n")]
     public void AViewNeedsNoElementLayout(string name, string source)

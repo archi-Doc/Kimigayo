@@ -15,13 +15,13 @@ public partial class TypeDagScalingTest
     // part once per query. At Binding's bound 32 these two-child rows also finish without that guard, so they pin the fit's answer on a branching
     // recursion, not its cost; the guard's gain shows from three children on (review 3: 19.7 s to 1.1 s), which no row times.
     [Theory]
-    [InlineData("Array<Tree during s>")]
-    [InlineData("Option<obj/(Tree during s)>")]
+    [InlineData("Array<Tree{s}>")]
+    [InlineData("Option<obj/Tree{s}>")]
     public void AFitEntersEachPartOfABranchingRecursionOnce(string child)
     {
         var c = MinimalEmissionTest.Analyze(
-            $"struct Tree {{s}}\n    public var tag: ref/u8 during s\n    public var left: {child}\n    public var right: {child}\n" +
-            "func f(dst: uniq/(Tree during q), v: ref/i64 during q) => ()\npublic func main() => ()\n");
+            $"struct Tree {{origin s}}\n    public var tag: ref{{s}}/u8\n    public var left: {child}\n    public var right: {child}\n" +
+            "func f(dst: uniq/Tree{origin q}, v: ref{q}/i64) => ()\npublic func main() => ()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal("store 0: own {0 Content, 1 Content}, reached {}", RetentionTest.Declared(c, "f"));
     }
@@ -125,9 +125,9 @@ public partial class TypeDagScalingTest
     [Fact]
     public async Task AFormationRowsProjectionDagIsWalkedOncePerPart()
     {
-        var source = "struct One<T> {a}\n    Self is Copy\n    public let item: ref/T during a\n" + ProjectionChain("(ref/i32) -> i32", 40)
+        var source = "struct One<T> {origin a}\n    Self is Copy\n    public let item: ref{a}/T\n" + ProjectionChain("(ref/i32) -> i32", 40)
             .Replace("\n    internal var x: ", "\n    internal var x: Option<One<", StringComparison.Ordinal)
-            .Replace(">.Item\nfunc pv", ">.Item> during s>\nfunc pv", StringComparison.Ordinal);
+            .Replace(">.Item\nfunc pv", ">.Item>{s}>\nfunc pv", StringComparison.Ordinal);
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
@@ -143,8 +143,8 @@ public partial class TypeDagScalingTest
     [Fact]
     public void APairArgumentBelowAProjectionDagIsWalkedOncePerPart()
     {
-        var source = "struct Holder<p/T> {a}\n    p is ref\n    Self is Copy\n    let item: p/T during a\n" +
-            ProjectionChain("Holder<ref/i32 during s> during s", 40);
+        var source = "struct Holder<p/T> {origin a}\n    p is ref\n    Self is Copy\n    let item: p{a}/T\n" +
+            ProjectionChain("Holder<ref{s}/i32>{s}", 40);
         var c = MirBuildTest.Compile(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var slot = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<StructKoto>().Single(static x => x.Name == "Holder").SymbolOf()!.Schema!.GenericSlots[0];
@@ -185,8 +185,8 @@ public partial class TypeDagScalingTest
         }
 
         return "contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n" +
-            $"struct H {{s}}\n    internal let loan: Loan<ref/i32 during s>\n    internal var x: {type}\n" +
-            "func pv(q: ref/i32, hv: H during q) => ()\nfunc rd(q: ref/i32, h: ref/H during q) -> ()\n    let v = h.x\n    return\npublic func main() => ()\n";
+            $"struct H {{origin s}}\n    internal let loan: Loan<ref{{s}}/i32>\n    internal var x: {type}\n" +
+            "func pv(q: ref/i32, hv: H{q}) => ()\nfunc rd(q: ref/i32, h: ref{q}/H) -> ()\n    let v = h.x\n    return\npublic func main() => ()\n";
     }
 
     // The forms of AHolderReadRebuildsOnlyThePartsHoldingTheLayer, each read through `ref/`.
@@ -201,10 +201,10 @@ public partial class TypeDagScalingTest
             }
 
             return "contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n" +
-                $"struct H\n    internal var x: (raw/i32 during self, {type})\nfunc rd(h: ref/H) -> ()\n    let v = h.x\n    return\npublic func main() => ()\n";
+                $"struct H\n    internal var x: (raw{{own}}/i32, {type})\nfunc rd(h: ref/H) -> ()\n    let v = h.x\n    return\npublic func main() => ()\n";
         }
 
-        var text = new System.Text.StringBuilder("struct S<T>\n    public var h: (raw/i32 during self, T)\n");
+        var text = new System.Text.StringBuilder("struct S<T>\n    public var h: (raw{own}/i32, T)\n");
         for (var i = 1; i < n; i++)
         {
             text.Append(System.Globalization.CultureInfo.InvariantCulture, $"struct D{i}<T>\n    public var x: D{i + 1}<(T, T)>\n");

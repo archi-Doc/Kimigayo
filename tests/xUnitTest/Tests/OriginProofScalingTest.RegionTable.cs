@@ -63,9 +63,9 @@ public partial class OriginProofScalingTest
         public static TheoryData<string, string, string, string> Floors => new()
         {
             { "lower-partner-v", "x1", "Contravariant [Input0]", "Contravariant [Input1]" },
-            { "floor-var", "x1", AnyOf("Input0", "Input7", "Input9"), AnyOf("Input0", "Input1", "Input4", "Input7", "Input9") },
-            { "floor-partner", "x1", AnyOf("Input0", "Input7", "Input9"), AnyOf("Input0", "Input1", "Input4", "Input7", "Input9") },
-            { "every", "x1", "Contravariant [Input1]", "Covariant [Input2, Input4]" },
+            { "floor-var", "x1", AnyOf("Parameter0", "Input7", "Input9"), AnyOf("Parameter0", "Input1", "Input4", "Input7", "Input9") },
+            { "floor-partner", "x1", AnyOf("Parameter0", "Input7", "Input9"), AnyOf("Parameter0", "Input1", "Input4", "Input7", "Input9") },
+            { "every", "x1", "Contravariant [Parameter0]", "Covariant [Input2, Input4]" },
         };
 
         // RS-6b B1 (the table's Binders column, M's rulings 1.1 and rs-6a 6.2; SPEC 8.15.2, 15.3.6), one expectation per row kind from design
@@ -191,12 +191,12 @@ public partial class OriginProofScalingTest
         [Fact]
         public void AClassReadsALowerRowOverItsCaseSet()
         {
-            var c = Carried("public func main() => ()\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
-                "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+            var c = Carried("public func main() => ()\nstruct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
+                "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
                 "func f<s/T>(t0: ref/i32, hm: C, hd: D, hq: D) -> i32\n    s is owner or ref\n    origin hm.s outlives t0\n    origin hd.s outlives hm.s\n" +
-                "    origin hd.s outlives t0\n    origin hq.s outlives t0\n    var mk: C{m} = hm@move\n    var nk: D{n} = hd@move\n" +
-                "    var qk: Option<D{q}> = .Some(hq@move)\n    let e1: Option<ref/(ref/i32 during n.s) during m.s> = .None\n    let e2: Option<s/(ref/i32 during m.s) during n.s> = .None\n" +
-                "    let e3: Option<ref/(ref/i32 during q.s) during n.s> = .None\n    let d = func [mk@move] (y: ref/i32 during m.s) -> ref/i32 during t0 => y\n    return 0\n");
+                "    origin hd.s outlives t0\n    origin hq.s outlives t0\n    var mk: C{origin m} = hm@move\n    var nk: D{origin n} = hd@move\n" +
+                "    var qk: Option<D{origin q}> = .Some(hq@move)\n    let e1: Option<ref{m}/ref{n}/i32> = .None\n    let e2: Option<s{n}/ref{m}/i32> = .None\n" +
+                "    let e3: Option<ref{n}/ref{q}/i32> = .None\n    let d = func [mk@move] (y: ref{m}/i32) -> ref{t0}/i32 => y\n    return 0\n");
             c.Bind();
             c.Binding.CheckStartup(OutputKind.Application);
             c.Analyze();
@@ -253,8 +253,8 @@ public partial class OriginProofScalingTest
         [Fact]
         public void ARowReadBeforeADefaultIsCompletedIsNotReadAfterIt()
         {
-            const string source = "struct Box {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\npublic func main() => ()\n" +
-                "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let c = func (k: Option<ref/i32 during r>) -> Box => Box.init(r)\n" +
+            const string source = "struct Box {origin a}\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\npublic func main() => ()\n" +
+                "func f(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    var r = p\n    let c = func (k: Option<ref{r}/i32>) -> Box => Box.init(r)\n" +
                 "    r = p\n    var b = c(.None)\n    b = Box.init(p)\n    return 0\n";
             var c = Compiled(source);
             var completed = typeof(Binding).GetField("completedDefaults", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -281,20 +281,20 @@ public partial class OriginProofScalingTest
         [InlineData("mutual-v", "zk rk")]
         public void ARingOperandReadInTurnLeavesItsPlainRequestAsAFreshReadGivesIt(string program, string regions)
         {
-            const string head = "struct Sink {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
+            const string head = "struct Sink {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n";
             var body = program switch
             {
                 "mring-v" => "func f(x: ref/i32, sa: Sink, sb: Sink, a: ref/i32, b: ref/i32) -> i32\n    origin x outlives sa.s\n    origin x outlives sb.s\n" +
-                    "    var ka: Sink{z} = sa@move\n    var kb: Sink{w} = sb@move\n    let m: ref/i32 during (w.s and a) = x\n    let n: ref/i32 during (z.s and b) = x\n" +
-                    "    var q: ref/i32 during z.s = x\n    let m2: ref/i32 during (w.s and a) = q\n    var r: ref/i32 during w.s = x\n    let n2: ref/i32 during (z.s and b) = r\n    return 0\n",
-                "mring2-v" => "func f(x: ref/i32, y: ref/i32, sa: Sink, sb: Sink, a: ref/i32, b: ref/i32) -> ref/i32 during a\n    origin x outlives sa.s\n    origin sa.s outlives a\n" +
-                    "    origin y outlives sb.s\n    origin y outlives a\n    origin y outlives b\n    var ka: Sink{z} = sa@move\n    var kb: Sink{w} = sb@move\n" +
-                    "    let d = func [ka@move] (v: ref/i32 during x) -> ref/i32 during z.s => v\n    let wv: ref/i32 during w.s = y\n    let n: ref/i32 during (z.s and b) = wv\n" +
-                    "    let m: ref/i32 during (w.s and a) = d(x)\n    return m\n",
-                _ => "func f(x: ref/i32, hz: Sink, hr: Sink, t: ref/i32, t2: ref/i32) -> ref/i32 during (hr.s and t)\n    origin x outlives hz.s\n    origin hz.s outlives hr.s\n" +
-                    "    origin hr.s outlives t2\n    var zk: Sink{z} = hz@move\n    var rk: Sink{r} = hr@move\n    let e: Option<ref/(ref/i32 during r.s) during (z.s and t2)> = .None\n" +
-                    "    let d = func [zk@move] (y: ref/i32 during x) -> ref/i32 during z.s => y\n    let m: ref/i32 during (r.s and t) = d(x)\n" +
-                    "    let g = func [rk@move, m] () -> ref/i32 during (hr.s and t) => m\n    return g()\n",
+                    "    var ka: Sink{origin z} = sa@move\n    var kb: Sink{origin w} = sb@move\n    let m: ref{w and a}/i32 = x\n    let n: ref{z and b}/i32 = x\n" +
+                    "    var q: ref{z}/i32 = x\n    let m2: ref{w and a}/i32 = q\n    var r: ref{w}/i32 = x\n    let n2: ref{z and b}/i32 = r\n    return 0\n",
+                "mring2-v" => "func f(x: ref/i32, y: ref/i32, sa: Sink, sb: Sink, a: ref/i32, b: ref/i32) -> ref{a}/i32\n    origin x outlives sa.s\n    origin sa.s outlives a\n" +
+                    "    origin y outlives sb.s\n    origin y outlives a\n    origin y outlives b\n    var ka: Sink{origin z} = sa@move\n    var kb: Sink{origin w} = sb@move\n" +
+                    "    let d = func [ka@move] (v: ref{x}/i32) -> ref{z}/i32 => v\n    let wv: ref{w}/i32 = y\n    let n: ref{z and b}/i32 = wv\n" +
+                    "    let m: ref{w and a}/i32 = d(x)\n    return m\n",
+                _ => "func f(x: ref/i32, hz: Sink, hr: Sink, t: ref/i32, t2: ref/i32) -> ref{hr.s and t}/i32\n    origin x outlives hz.s\n    origin hz.s outlives hr.s\n" +
+                    "    origin hr.s outlives t2\n    var zk: Sink{origin z} = hz@move\n    var rk: Sink{origin r} = hr@move\n    let e: Option<ref{z and t2}/ref{r}/i32> = .None\n" +
+                    "    let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y\n    let m: ref{r and t}/i32 = d(x)\n" +
+                    "    let g = func [rk@move, m] () -> ref{hr.s and t}/i32 => m\n    return g()\n",
             };
             var source = head + body + "public func main() => ()\n";
             var c = Compiled(source);
@@ -313,10 +313,10 @@ public partial class OriginProofScalingTest
         [Fact]
         public void ALetsFixOverAClassifiedClosureLeavesEachReadAsItIs()
         {
-            const string source = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            const string source = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
                 "func f<s/T>(t0: ref/i32, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    origin hq.s outlives t0\n    let d = func [hq@move, z0] ()\n" +
-                "        var yk: C{y} = hq@move\n        var w: ref/i32 = z0\n        let e2: Option<s/(ref/i32 during y.s) during w> = .None\n" +
-                "        let r: Option<ref/i32 during y.s> = .None\n        return r\n    let u: Option<ref/i32 during t0> = d@move()\n    return 0\npublic func main() => ()\n";
+                "        var yk: C{origin y} = hq@move\n        var w: ref/i32 = z0\n        let e2: Option<s{w}/ref{y}/i32> = .None\n" +
+                "        let r: Option<ref{y}/i32> = .None\n        return r\n    let u: Option<ref{t0}/i32> = d@move()\n    return 0\npublic func main() => ()\n";
             Assert.Equal(Reads(Compiled(source), false), Reads(Compiled(source), true));
         }
 
@@ -364,99 +364,99 @@ public partial class OriginProofScalingTest
         // rs-6g/build-prep/p/la2-v, valid; let-var-v is g2199/u1/review/f/cpmix-0022-clet-v made small, y and z ordered.
         private static string Named(string program)
         {
-            const string d = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
-            const string c = "struct C {r}\n    public let keep: (ref/i32 during r) -> i32\n    public init(keep: (ref/i32 during r) -> i32) => self.keep = keep@move\n";
-            const string lower = "    let k: Option<s/(ref/i32 during x.r) during b> = .None\n";
+            const string d = "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
+            const string c = "struct C {origin r}\n    public let keep: (ref{r}/i32) -> i32\n    public init(keep: (ref{r}/i32) -> i32) => self.keep = keep@move\n";
+            const string lower = "    let k: Option<s{b}/ref{x}/i32> = .None\n";
             var body = program switch
             {
                 "lower-partner-v" => c + "func f<s/T>(a: ref/i32, b: ref/i32, z: ref/i32) -> i32\n    s is owner or ref\n    origin b outlives a\n" +
-                    "    var x1: Option<C{x}> = .None\n        origin x.r outlives a\n" + lower +
-                    "    var wz: ref/i32 = z\n    let az: Option<ref/(ref/i32 during x.r) during wz> = .None\n    return 0\n",
+                    "    var x1: Option<C{origin x}> = .None\n        origin x outlives a\n" + lower +
+                    "    var wz: ref/i32 = z\n    let az: Option<ref{wz}/ref{x}/i32> = .None\n    return 0\n",
                 "let-pub-v" => c + "func f<s/T>(a: ref/i32, b: ref/i32) -> i32\n    s is owner or ref\n    origin a outlives b\n" +
-                    "    let x1: Option<C{x}> = .None\n        origin x.r outlives a\n" + lower + "    return 0\n",
-                "let-var-v" => c + "func f<s/T>(y: ref/i32, z: ref/i32) -> i32\n    s is owner or ref\n    origin z outlives y\n    let ml: Option<C{l}> = .None\n" +
-                    "    var mv: Option<C{v}> = .None\n    var mq: Option<C{q}> = .None\n    var mx: Option<C{x}> = .None\n" +
-                    "    let e1: Option<ref/(ref/i32 during v.r) during y> = .None\n    let e2: Option<ref/(ref/i32 during q.r) during (v.r and x.r)> = .None\n" +
-                    "    let e3: Option<ref/(ref/i32 during x.r) during (q.r and l.r)> = .None\n    let e4: Option<s/(ref/i32 during v.r) during z> = .None\n" +
+                    "    let x1: Option<C{origin x}> = .None\n        origin x outlives a\n" + lower + "    return 0\n",
+                "let-var-v" => c + "func f<s/T>(y: ref/i32, z: ref/i32) -> i32\n    s is owner or ref\n    origin z outlives y\n    let ml: Option<C{origin l}> = .None\n" +
+                    "    var mv: Option<C{origin v}> = .None\n    var mq: Option<C{origin q}> = .None\n    var mx: Option<C{origin x}> = .None\n" +
+                    "    let e1: Option<ref{y}/ref{v}/i32> = .None\n    let e2: Option<ref{v and x}/ref{q}/i32> = .None\n" +
+                    "    let e3: Option<ref{q and l}/ref{x}/i32> = .None\n    let e4: Option<s{z}/ref{v}/i32> = .None\n" +
                     "    let nx = mx@move\n    let d = func [nx@move] () -> i32 => 0\n    return 0\n",
                 "mid-ring-v" => "func f<s/T>(a: ref/i32, t0: ref/i32, p2: ref/i32) -> i32\n    s is owner or ref\n    origin a outlives t0\n    var m: ref/i32 = a\n" +
-                    "    var h: Option<D{x}> = .None\n    let k0: Option<ref/(ref/i32 during x.s) during m> = .None\n    let k1: Option<s/(ref/i32 during m) during x.s> = .None\n" +
-                    "    let d = func [h@move] (w: Option<ref/(ref/i32 during p2) during x.s>) -> i32\n        let q: Option<s/(ref/i32 during p2) during t0> = .None\n" +
+                    "    var h: Option<D{origin x}> = .None\n    let k0: Option<ref{m}/ref{x}/i32> = .None\n    let k1: Option<s{x}/ref{m}/i32> = .None\n" +
+                    "    let d = func [h@move] (w: Option<ref{x}/ref{p2}/i32>) -> i32\n        let q: Option<s{t0}/ref{p2}/i32> = .None\n" +
                     "        return 0\n    return 0\n",
                 "split-ring3-v" => "func f<s/T>(p0: ref/i32, p1: ref/i32, p2: ref/i32, q: ref/i32) -> i32\n    s is owner or ref\n    var a0 = p0\n    var a1 = a0\n" +
-                    "    a1 = p1\n    var a2 = a1\n    a2 = p2\n    a0 = a2\n    var b = q\n    let k0: Option<ref/(ref/i32 during b) during a0> = .None\n" +
-                    "    let k1: Option<s/(ref/i32 during a0) during b> = .None\n    return 0\n",
-                "p2a-none-t-v" => "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n" +
+                    "    a1 = p1\n    var a2 = a1\n    a2 = p2\n    a0 = a2\n    var b = q\n    let k0: Option<ref{a0}/ref{b}/i32> = .None\n" +
+                    "    let k1: Option<s{b}/ref{a0}/i32> = .None\n    return 0\n",
+                "p2a-none-t-v" => "struct C {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n" +
                     "func f<s/T, t/U>(x: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n" +
-                    "    var b: ref/i32 = y\n    var kk: Option<C{k}> = .None\n    let e1: Option<ref/(ref/i32 during k.s) during b> = .None\n" +
-                    "    let w: Option<s/(ref/i32 during b) during k.s> = .None\n    let w2: Option<t/(ref/i32 during x) during k.s> = .None\n" +
-                    "    let d = func [b@move] () -> ref/i32 during x => b\n    return 0\n",
-                "lr-inv-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {s}\n    public let v: ref/i32 during s\n    public let call: (ref/i32 during s) -> i32\n    public init(v: ref/i32 during s, call: (ref/i32 during s) -> i32)\n        self.v = v\n        self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin w outlives ha\n    origin u2 outlives w\n    origin y outlives w\n    origin q0 outlives w\n    origin q0 outlives u2\n    var kk: Option<E{k}> = .None\n    var h: Option<C{x}> = .None\n    let a0: Option<ref/(ref/i32 during k.s) during ha> = .None\n    let b1: Option<s/(ref/i32 during u2) during k.s> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n",
+                    "    var b: ref/i32 = y\n    var kk: Option<C{origin k}> = .None\n    let e1: Option<ref{b}/ref{k}/i32> = .None\n" +
+                    "    let w: Option<s{k}/ref{b}/i32> = .None\n    let w2: Option<t{k}/ref{x}/i32> = .None\n" +
+                    "    let d = func [b@move] () -> ref{x}/i32 => b\n    return 0\n",
+                "lr-inv-v" => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct E {origin s}\n    public let v: ref{s}/i32\n    public let call: (ref{s}/i32) -> i32\n    public init(v: ref{s}/i32, call: (ref{s}/i32) -> i32)\n        self.v = v\n        self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin w outlives ha\n    origin u2 outlives w\n    origin y outlives w\n    origin q0 outlives w\n    origin q0 outlives u2\n    var kk: Option<E{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let b1: Option<s{k}/ref{u2}/i32> = .None\n    let k2: Option<ref{w}/ref{x}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\n",
                 "adapt-poke-v" => "open struct Base\n    public let value: i32 = 9\nstruct Derived: Base\n    public init() => ()\nfunc poke<s/T>(value: s/Derived) -> ()\n" +
                     "    s is obj or objuniq\n    var slot = value@move\n    _ = slot@objuniq/Base\n",
-                "lr-up-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct V {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f<s/T>(w: ref/i32, y: ref/i32, u1: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin u1 outlives y\n    origin y outlives w\n    origin w outlives u2\n    var kk: Option<V{k}> = .None\n    var h: Option<C{x}> = .None\n    let b0: Option<ref/(ref/i32 during u1) during k.s> = .None\n    let b1: Option<s/(ref/i32 during u2) during k.s> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\n",
-                "lr-leak2-i" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives w\n    var kk: Option<C{k}> = .None\n    var h: Option<C{x}> = .None\n    let a0: Option<ref/(ref/i32 during k.s) during ha> = .None\n    let a1: Option<s/(ref/i32 during k.s) during tt> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n",
-                "pv-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(v: ref/i32, w: ref/i32, zz: ref/i32, hv: Option<s/(ref/i32 during v) during w>, hz: Option<s/(ref/i32 during w) during zz>) -> i32\n    s is owner or ref\n    origin w outlives v\n    var h: Option<C{x}> = .None\n    let k1: Option<ref/(ref/i32 during x.s) during v> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\n",
-                "ta5-i" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc f<s/T, v/U>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, z0: ref/i32, p: ref/i32, m: ref/i32, up: raw/i32, hq: Option<s/(ref/i32 during q0) during tt>, hz: Option<v/(ref/i32 during q0) during z0>) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives ha\n    origin z0 outlives tt\n    origin z0 outlives y\n    origin p outlives w\n    origin w outlives m\n    origin tt outlives p\n    origin y outlives p\n    let ty = g6(.Some(y))\n    let e0 = p\n    var h: Option<C{x}> = .None\n    unsafe\n        let u = (*up)@ref\n        let c0: Option<ref/(ref/i32 during tt) during u> = .None\n        let c1: Option<s/(ref/i32 during ha) during u> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n        let k3: Option<ref/(ref/i32 during x.s) during e0> = .None\n        let e1: Option<ref/(ref/i32 during x.s) during (u and ty)> = .None\n        let b1: Option<v/(ref/i32 during x.s) during u> = .None\n        let b2: Option<v/(ref/i32 during x.s) during z0> = .None\n        let d = func [h@move] (zq: ref/i32 during q0) -> ref/i32 during x.s => zq\n    return 0\n",
-                "meet-v" or "meet-case-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                "lr-up-v" => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct V {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(w: ref/i32, y: ref/i32, u1: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin u1 outlives y\n    origin y outlives w\n    origin w outlives u2\n    var kk: Option<V{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let b0: Option<ref{k}/ref{u1}/i32> = .None\n    let b1: Option<s{k}/ref{u2}/i32> = .None\n    let k2: Option<ref{w}/ref{x}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{x}/i32) -> ref{w}/i32 => z\n    return 0\n",
+                "lr-leak2-i" => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives w\n    var kk: Option<C{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let a1: Option<s{tt}/ref{k}/i32> = .None\n    let k2: Option<ref{w}/ref{x}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\n",
+                "pv-v" => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(v: ref/i32, w: ref/i32, zz: ref/i32, hv: Option<s{w}/ref{v}/i32>, hz: Option<s{zz}/ref{w}/i32>) -> i32\n    s is owner or ref\n    origin w outlives v\n    var h: Option<C{origin x}> = .None\n    let k1: Option<ref{v}/ref{x}/i32> = .None\n    let k2: Option<ref{w}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{x}/i32) -> ref{w}/i32 => z\n    return 0\n",
+                "ta5-i" => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc g6(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc f<s/T, v/U>(q0: ref/i32, w: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, z0: ref/i32, p: ref/i32, m: ref/i32, up: raw/i32, hq: Option<s{tt}/ref{q0}/i32>, hz: Option<v{z0}/ref{q0}/i32>) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin tt outlives ha\n    origin w outlives ha\n    origin tt outlives w\n    origin y outlives w\n    origin q0 outlives ha\n    origin z0 outlives tt\n    origin z0 outlives y\n    origin p outlives w\n    origin w outlives m\n    origin tt outlives p\n    origin y outlives p\n    let ty = g6(.Some(y))\n    let e0 = p\n    var h: Option<C{origin x}> = .None\n    unsafe\n        let u = (*up)@ref\n        let c0: Option<ref{u}/ref{tt}/i32> = .None\n        let c1: Option<s{u}/ref{ha}/i32> = .None\n        let k2: Option<ref{w}/ref{x}/i32> = .None\n        let k3: Option<ref{e0}/ref{x}/i32> = .None\n        let e1: Option<ref{u and ty}/ref{x}/i32> = .None\n        let b1: Option<v{u}/ref{x}/i32> = .None\n        let b2: Option<v{z0}/ref{x}/i32> = .None\n        let d = func [h@move] (zq: ref{q0}/i32) -> ref{x}/i32 => zq\n    return 0\n",
+                "meet-v" or "meet-case-v" => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
                     (program == "meet-v" ? "func f(ha: ref/i32, y: ref/i32) -> i32\n    var cc = y\n" :
-                    "func f<v/U>(ha: ref/i32, y: ref/i32, z: v/U during m) -> i32\n    v is owner or ref\n    var cc = y\n    let u1: Option<v/(ref/i32 during ha) during cc> = .None\n") +
-                    "    var h: Option<C{x}> = .None\n    let k3: Option<ref/(ref/i32 during x.s) during (cc and ha)> = .None\n    return 0\n",
-                "m5x2-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
-                    "func g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return match x@move\n        .Some(let vv) => vv\n        .None => $abort(\"no\")\n" +
-                    "func f<v/U>(p: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, z: v/U during m) -> i32\n    v is owner or ref\n    origin p outlives w\n" +
-                    "    origin w outlives ha\n    origin y outlives p\n    var cc = y\n    let u1: Option<v/(ref/i32 during ha) during cc> = .None\n" +
-                    "    let t = g6(.Some(cc))\n    var h: Option<C{x}> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n" +
-                    "    let k3: Option<ref/(ref/i32 during x.s) during t> = .None\n    let d = func [h@move] (zz: ref/i32 during x.s) -> ref/i32 during w => zz\n" +
-                    "    let e = func [d@move] (vv: ref/i32 during y) -> ref/i32 during w => d(vv)\n    let r = e(y)\n    return 0\n",
-                "m5x11-i" => "struct C {s}\n" +
-                    "    public let call: (ref/i32 during s) -> i32\n" +
-                    "    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
-                    "func g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n" +
+                    "func f<v/U>(ha: ref/i32, y: ref/i32, z: v{origin m}/U) -> i32\n    v is owner or ref\n    var cc = y\n    let u1: Option<v{cc}/ref{ha}/i32> = .None\n") +
+                    "    var h: Option<C{origin x}> = .None\n    let k3: Option<ref{cc and ha}/ref{x}/i32> = .None\n    return 0\n",
+                "m5x2-v" => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
+                    "func g6(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return match x@move\n        .Some(let vv) => vv\n        .None => $abort(\"no\")\n" +
+                    "func f<v/U>(p: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, z: v{origin m}/U) -> i32\n    v is owner or ref\n    origin p outlives w\n" +
+                    "    origin w outlives ha\n    origin y outlives p\n    var cc = y\n    let u1: Option<v{cc}/ref{ha}/i32> = .None\n" +
+                    "    let t = g6(.Some(cc))\n    var h: Option<C{origin x}> = .None\n    let k2: Option<ref{w}/ref{x}/i32> = .None\n" +
+                    "    let k3: Option<ref{t}/ref{x}/i32> = .None\n    let d = func [h@move] (zz: ref{x}/i32) -> ref{w}/i32 => zz\n" +
+                    "    let e = func [d@move] (vv: ref{y}/i32) -> ref{w}/i32 => d(vv)\n    let r = e(y)\n    return 0\n",
+                "m5x11-i" => "struct C {origin s}\n" +
+                    "    public let call: (ref{s}/i32) -> i32\n" +
+                    "    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
+                    "func g6(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n" +
                     "    return match x@move\n" +
                     "        .Some(let vv) => vv\n" +
                     "        .None => $abort(\"no\")\n" +
-                    "func f<v/U>(p: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, z: v/U during m) -> i32\n" +
+                    "func f<v/U>(p: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, z: v{origin m}/U) -> i32\n" +
                     "    v is owner or ref\n" +
                     "    origin p outlives w\n" +
                     "    origin w outlives ha\n" +
                     "    origin y outlives p\n" +
                     "    var cc = y\n" +
-                    "    let u1: Option<v/(ref/i32 during ha) during cc> = .None\n" +
+                    "    let u1: Option<v{cc}/ref{ha}/i32> = .None\n" +
                     "    let t = g6(.Some(cc))\n" +
                     "    cc = p\n" +
-                    "    var h: Option<C{x}> = .None\n" +
-                    "    let k3: Option<ref/(ref/i32 during x.s) during t> = .None\n" +
-                    "    let d = func [h@move] (zz: ref/i32 during x.s) -> ref/i32 during w => zz\n" +
-                    "    let e = func [d@move] (vv: ref/i32 during y) -> ref/i32 during w => d(vv)\n" +
+                    "    var h: Option<C{origin x}> = .None\n" +
+                    "    let k3: Option<ref{t}/ref{x}/i32> = .None\n" +
+                    "    let d = func [h@move] (zz: ref{x}/i32) -> ref{w}/i32 => zz\n" +
+                    "    let e = func [d@move] (vv: ref{y}/i32) -> ref{w}/i32 => d(vv)\n" +
                     "    let r = e(y)\n" +
                     "    return 0\n",
-                "cnf-v" => "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
-                    "func k<s/T>(p: ref/i32, z: s/i32 during m, x0: s/T during static, t0: ref/i32) -> i32\n    s is owner or ref\n    origin p outlives t0\n" +
-                    "    origin m outlives t0\n    let f = func [p, z@move] (x2: s/T during static)\n        var lv: s/i32 = z@move\n" +
-                    "        let t = g5<s/i32>(.Some(p), lv@move)\n        return t\n    let g = f@move(x0@move)\n    let h: ref/i32 during t0 = g\n    return 0\n",
-                "ca-two-v" => "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
-                    "func k<s/T, t/V>(p: ref/i32, z: s/i32 during m, hm: Option<t/(ref/i32 during m) during p>) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
+                "cnf-v" => "func g5<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+                    "func k<s/T>(p: ref/i32, z: s{origin m}/i32, x0: s{static}/T, t0: ref/i32) -> i32\n    s is owner or ref\n    origin p outlives t0\n" +
+                    "    origin m outlives t0\n    let f = func [p, z@move] (x2: s{static}/T)\n        var lv: s/i32 = z@move\n" +
+                    "        let t = g5<s/i32>(.Some(p), lv@move)\n        return t\n    let g = f@move(x0@move)\n    let h: ref{t0}/i32 = g\n    return 0\n",
+                "ca-two-v" => "func g5<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+                    "func k<s/T, t/V>(p: ref/i32, z: s{origin m}/i32, hm: Option<t{p}/ref{m}/i32>) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
                     "    var lv: s/i32 = z@move\n    let r = g5<s/i32>(.Some(p), lv@move)\n    return 0\n",
-                "ca-pre-v" or "ca-pub-v" => "func g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\n" +
-                    "func f<s/T>(v: ref/i32, w: ref/i32, hv: Option<s/(ref/i32 during v) during w>) -> i32\n    s is owner or ref\n" +
+                "ca-pre-v" or "ca-pub-v" => "func g6(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\n" +
+                    "func f<s/T>(v: ref/i32, w: ref/i32, hv: Option<s{w}/ref{v}/i32>) -> i32\n    s is owner or ref\n" +
                     (program == "ca-pub-v" ? "    let t = g6(.Some(v))\n" : "    var c = v\n    let t = g6(.Some(c))\n") + "    return 0\n",
-                "la2-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                "la2-v" => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
                     "func f<s/T, t/U>(w: ref/i32, y: ref/i32, u1: ref/i32, u2: ref/i32, u3: ref/i32, p: raw/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
-                    "    origin u1 outlives y\n    origin y outlives w\n    origin w outlives u2\n    origin w outlives u3\n    var h: Option<C{x}> = .None\n" +
-                    "    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    unsafe\n        let u = (*p)@ref\n" +
-                    "        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let b1: Option<s/(ref/i32 during u2) during u> = .None\n" +
-                    "        let b2: Option<t/(ref/i32 during u3) during u> = .None\n        let e1: Option<ref/(ref/i32 during x.s) during (u and y)> = .None\n" +
-                    "        let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\n",
-                "cr-src-v" => "func g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return match x@move\n        .Some(let vv) => vv\n" +
+                    "    origin u1 outlives y\n    origin y outlives w\n    origin w outlives u2\n    origin w outlives u3\n    var h: Option<C{origin x}> = .None\n" +
+                    "    let k2: Option<ref{w}/ref{x}/i32> = .None\n    unsafe\n        let u = (*p)@ref\n" +
+                    "        let b0: Option<ref{u}/ref{u1}/i32> = .None\n        let b1: Option<s{u}/ref{u2}/i32> = .None\n" +
+                    "        let b2: Option<t{u}/ref{u3}/i32> = .None\n        let e1: Option<ref{u and y}/ref{x}/i32> = .None\n" +
+                    "        let d = func [h@move] (z: ref{x}/i32) -> ref{w}/i32 => z\n    return 0\n",
+                "cr-src-v" => "func g6(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return match x@move\n        .Some(let vv) => vv\n" +
                     "        .None => $abort(\"no\")\nfunc f<s/T>(w: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    var v = w\n" +
-                    "    let b1: Option<s/(ref/i32 during u2) during v> = .None\n    let t = g6(.Some(v))\n    return 0\n",
+                    "    let b1: Option<s{v}/ref{u2}/i32> = .None\n    let t = g6(.Some(v))\n    return 0\n",
                 "q14-pos-v" => "func f<s/T>(q: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives t0\n" +
-                    "    var b: (Option<D{y}>, Option<(s/i32 during y.s) -> i32>) = (.None, .None)\n        origin y.s outlives q\n        origin q outlives y.s\n" +
-                    "    let d = func [b@move] (z: ref/i32 during y.s) -> ref/i32 during t0 => z\n    return 0\n",
-                _ => "func same(x: Option<Option<D during q>>) -> Option<D during q> => .None\nfunc f<s/T>(a: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n" +
-                    "    origin a outlives t0\n    var h: Option<D{x}> = .None\n    let k: Option<s/(ref/i32 during a) during x.s> = .None\n" +
-                    "    var g: Option<D during t0> = same(.Some(h@move))\n    return 0\n",
+                    "    var b: (Option<D{origin y}>, Option<(s{y}/i32) -> i32>) = (.None, .None)\n        origin y outlives q\n        origin q outlives y\n" +
+                    "    let d = func [b@move] (z: ref{y}/i32) -> ref{t0}/i32 => z\n    return 0\n",
+                _ => "func same(x: Option<Option<D{origin q}>>) -> Option<D{q}> => .None\nfunc f<s/T>(a: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n" +
+                    "    origin a outlives t0\n    var h: Option<D{origin x}> = .None\n    let k: Option<s{x}/ref{a}/i32> = .None\n" +
+                    "    var g: Option<D{t0}> = same(.Some(h@move))\n    return 0\n",
             };
             return d + body + "public func main() => ()\n";
         }
@@ -464,12 +464,12 @@ public partial class OriginProofScalingTest
         // RS-6b c1b's anchor twin (artifacts/units/rs-6b/c1b/p/la-v, labels.md; V): x.s told the meet of y and a raw anchor u, which has the
         // source u2 under s.
         private static string AnchorTwin()
-            => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
                 "func f<s/T>(w: ref/i32, y: ref/i32, u1: ref/i32, u2: ref/i32, p: raw/i32) -> i32\n    s is owner or ref\n    origin u1 outlives y\n" +
-                "    origin y outlives w\n    origin w outlives u2\n    var h: Option<C{x}> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n" +
-                "    unsafe\n        let u = (*p)@ref\n        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n" +
-                "        let b1: Option<s/(ref/i32 during u2) during u> = .None\n        let e1: Option<ref/(ref/i32 during x.s) during (u and y)> = .None\n" +
-                "        let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\npublic func main() => ()\n";
+                "    origin y outlives w\n    origin w outlives u2\n    var h: Option<C{origin x}> = .None\n    let k2: Option<ref{w}/ref{x}/i32> = .None\n" +
+                "    unsafe\n        let u = (*p)@ref\n        let b0: Option<ref{u}/ref{u1}/i32> = .None\n" +
+                "        let b1: Option<s{u}/ref{u2}/i32> = .None\n        let e1: Option<ref{u and y}/ref{x}/i32> = .None\n" +
+                "        let d = func [h@move] (z: ref{x}/i32) -> ref{w}/i32 => z\n    return 0\npublic func main() => ()\n";
 
         // One Bind, CheckStartup and Analyze of a valid program.
         private static Compilation Compiled(string source)

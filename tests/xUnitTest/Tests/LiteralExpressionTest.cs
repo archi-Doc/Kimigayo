@@ -272,7 +272,7 @@ public class LiteralExpressionTest
     {
         const string Prelude = "func pk<T>(a: T, b: T) -> T => a@move\nfunc same<T>(a: T, b: T) -> () => ()\nfunc sopt<T>(a: T, b: Option<T>) -> () => ()\n" +
             "func pair<s/T>(a: s/T, b: s/T) -> () => ()\nfunc id<T>(v: T) -> T => v@move\n" +
-            "func f(c: bool, m: ref/i32 during a, om: Option<ref/i32 during a>, rp: raw/i32) -> ()\n    ";
+            "func f(c: bool, m: ref{origin a}/i32, om: Option<ref{a}/i32>, rp: raw/i32) -> ()\n    ";
         CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", string.Empty);
     }
 }

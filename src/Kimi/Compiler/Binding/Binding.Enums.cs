@@ -106,9 +106,9 @@ public sealed partial class Binding
     private static bool ConstructsCase(InvocationKoto call, BindingSymbol? selected)
         => selected?.EnumCase is not null && call.Method is MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.InferredCase };
 
-    // SPEC 6.5.2 steps 2-3, 9.7: whether a construction qualifier writes its own Type-argument list (a list, parentheses or Semantics).
+    // SPEC 6.5.2 steps 2-3, 9.7: whether a construction qualifier writes its own Type-argument list (a list or Semantics).
     private static bool WritesOwnList(Koto qualifier)
-        => qualifier is ParenthesizedTypeKoto or TypeSemanticsKoto { Type: not null } or GenericsKoto ||
+        => qualifier is TypeSemanticsKoto { Type: not null } or GenericsKoto ||
             (qualifier is SyntaxFormKoto { Akind: KotoKind.RootName } root && root.Operands.Length == 1 && UnwrapTypeSyntax(root.Operands[0]) is GenericsKoto);
 
     // SPEC 6.5.2 steps 2-3, 9.1, 9.7: whether a construction qualifier omits its own Type-argument list, so the expected owned Type of the
@@ -122,13 +122,19 @@ public sealed partial class Binding
         => symbol.Declaration is StructKoto || qualifier is MemberAccessKoto ||
             (symbol.Schema is { GenericSlots.Count: > 0 } or { Origins.Count: > 0 } && symbol.Declaration.Parent is DeclarationContainerKoto { IsRoot: false });
 
-    // SPEC 9.7.2, 15.4.4: whether an Origin of a Case's enum Type names a slot that a qualifier on the path of the construction `use` leaves
-    // open. A name that a base clause gives below such a qualifier is formed by a substitution that has no image for the slot and keeps the
-    // declaration's own parameter (SlotImage). It decides one case, the bare name inside that declaration (`D.E.Some(v)` in a member of D): there
-    // the parameter is an Origin of the body as well, which ClassedIn takes. Temporary: it goes once a qualifier's open slots are completed
-    // before the lookup (DECISIONS R7-M745 names the PLAN row).
-    private static bool LeftOpen(Koto use, BoundOrigin origin)
+    // SPEC 6.5.2, 9.7.2, 15.3.1, 15.4.4: whether the path of the construction `use` omits a slot of the Type that it forms, in which the slot has
+    // `origin`: such a slot is inferred. It has none; or an Origin that a local's initializer infers for an omitted slot of a segment, itself or in a
+    // meet, which a projection carries there (NamesOmitted); or a parameter that an open qualifier kept, on the path or in an alias's target: the
+    // substitution that forms a name of a base clause below it has no image for the slot (SlotImage). The body cannot name that parameter
+    // (ClassedIn) but in its own declaration (`D.E.Some(v)` in a member of D), where the path tells. Temporary: it goes once a qualifier's open slots
+    // are completed before the lookup (DECISIONS R7-M745 names the PLAN row).
+    private bool PathOmits(Koto use, BoundOrigin? origin)
     {
+        if (origin is null || this.NamesOmitted(origin) || !this.ClassedIn(origin, this.formingBody))
+        {
+            return true;
+        }
+
         var name = KotoHelper.UnwrapParentheses(use is InvocationKoto call ? call.Method! : use);
         for (name = (name as MemberAccessKoto)?.Left; name is not null && ContainerPath(name) is MemberAccessKoto { Left: { } qualifier }; name = qualifier)
         {
@@ -158,7 +164,7 @@ public sealed partial class Binding
     private BoundType? EnumQualifierType(Koto qualifier, BindingSymbol symbol, BindingScope scope, BoundType? expected)
     {
         BoundType? type;
-        if (qualifier is ParenthesizedTypeKoto or TypeSemanticsKoto { Type: not null })
+        if (qualifier is TypeSemanticsKoto { Type: not null } || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
         {
             type = this.BindType(qualifier, scope, this.TypeContext(qualifier, scope) with { SuppressOuter = true });
         }
@@ -224,6 +230,37 @@ public sealed partial class Binding
 
         var origins = published.OriginArguments.Count == 0 ? default : ((BoundOrigin[])published.OriginArguments).AsSpan(declaration.OriginNames.Count);
         return this.FormReference(symbol, ((BoundType[])supplied.Components).AsSpan(0, own), ((BoundType[])published.Components).AsSpan(own), origins);
+    }
+
+    // SPEC 9.7.2, 10.8.1, 15.4.4: the name of a construction, a structure's or a Case's enum, has the constructed Type `type`, whatever part of it the
+    // name writes: a part that it leaves out is open or the declaration's own parameter until then. A segment that encloses it has its part of that Type;
+    // one before a base clause keeps its open slot (temporary: PLAN G3752). A projection stands for a Type of its own (SPEC 8.5.2), which may be
+    // nested in another Type of the container that the segment before it names: that segment stays as it is formed.
+    // Where a Type argument of it still holds an Origin with no value, the Constraints of the name are judged as it is written, before it is completed
+    // (temporary: PLAN G2771, until that Origin has its value).
+    private void CompleteConstructionName(Koto name, BoundType type)
+    {
+        while (HirTables.TypeOf(name) is not null)
+        {
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                if (this.HoldsInferenceAtom(type.Components[i]))
+                {
+                    this.JudgeOccurrence(name, this.capabilityMode); // Its limit reads the slots that the name leaves out (InfersConditionOrigin).
+                    break;
+                }
+            }
+
+            Complete(name, type);
+            this.CompleteLevels(name, type);
+            if (ContainerPath(name) is not MemberAccessKoto { Left: { } qualifier } path || HirTables.LookupOf(path) == PathEnd.Projection || HirTables.TypeOf(qualifier) is not { } outer ||
+                type.Symbol?.Declaration is not DeclarationContainerKoto declaration || !ReferenceEquals(outer.Symbol?.Declaration, declaration.Parent))
+            {
+                return;
+            }
+
+            (name, type) = (qualifier, this.WithOrigins(outer, outer.Origin, ((BoundOrigin[])type.OriginArguments).AsSpan(declaration.OriginNames.Count)));
+        }
     }
 
     private BindingSymbol? InferredCase(SyntaxFormKoto reference, BindingScope scope, BoundType? expected)
@@ -331,14 +368,13 @@ public sealed partial class Binding
                 }
             }
 
-            // SPEC 6.5.2, 9.7.2: the Origins of the Containers that enclose the enum are its path's, as their Type arguments are; the enum's
-            // own are inferred (15.3.6), and so is a slot that the path leaves open. An Origin that the body cannot name is a parameter that an
-            // open qualifier kept, on the path or in an alias's target (PLAN G3703): its slot is open.
-            for (var i = declaration.OriginNames.Count; i < owner.OriginArguments.Count; i++)
+            // SPEC 6.5.2, 9.7.2: the qualifier's Type keeps its Origins, the enum's own and those of the Containers that enclose it, as it keeps
+            // its Type arguments; only a slot that the path omits is inferred (15.3.6).
+            for (var i = 0; i < owner.OriginArguments.Count; i++)
             {
-                if (owner.OriginArguments[i] is { } origin && this.ClassedIn(origin, this.formingBody) && !LeftOpen(frame.Node, origin))
+                if (!this.PathOmits(frame.Node, owner.OriginArguments[i]))
                 {
-                    origins[i] = origin;
+                    origins[i] = owner.OriginArguments[i];
                 }
             }
         }
@@ -524,7 +560,7 @@ public sealed partial class Binding
         var slots = HirTables.Symbol(declaration)!.Schema!.GenericSlots.Count;
         var originCount = CallOriginCount(declaration);
         var frame = this.infer.Rent(slots, use, scope);
-        var origins = this.originScratch.Rent(originCount);
+        var origins = this.originScratch.Rent(2 * originCount); // The construction's, then those fixed before any evidence (SlotSolution.Given).
         var operations = this.argumentOperationScratch.Rent(count);
         var settled = this.RentSlotSet(count);
         var adapted = this.typeScratch.Rent(count);
@@ -534,7 +570,7 @@ public sealed partial class Binding
         var kept = this.inferenceScratch.Rent(1);
         var childBase = this.childRows.Count;
         var positionBase = this.positionOperations.Count;
-        Array.Clear(origins, 0, originCount);
+        Array.Clear(origins, 0, 2 * originCount);
         for (var i = 0; i < count; i++)
         {
             mapping[i] = i;
@@ -569,6 +605,7 @@ public sealed partial class Binding
                 forms |= frame.Types[i] is not { } fixedSlot || IsOpenAtom(fixedSlot);
             }
 
+            origins.AsSpan(0, originCount).CopyTo(origins.AsSpan(originCount));
             for (var i = 0; i < originCount; i++)
             {
                 forms |= origins[i] is null;
@@ -584,7 +621,8 @@ public sealed partial class Binding
             solution.Mapping = mapping.AsSpan(0, count);
             solution.ChildSlice = ResetSlice(childSlice);
             solution.Kept = kept.AsSpan(0, 1);
-            if (!this.SolveConstruction(use, payload, ref solution, expected, ref settled))
+            solution.Given = origins.AsSpan(originCount, declaration.OriginNames.Count);
+            if (!this.SolveConstruction(use, payload, ref solution, expected, ref settled, ref forms))
             {
                 return null;
             }
@@ -599,24 +637,6 @@ public sealed partial class Binding
 
                 return this.RecordPending(use, BindingRequirement.MissingType, call is not null && this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
             }
-
-            // SPEC 15.6.4 steps 1, 3, 15.3.6 (F1, DECISIONS R4-M164 U4): a construction is a call. The Origins that its expected Type leaves
-            // open are solved by the call's solve, which its clauses and each Signature payload's premises bound (SolveLate).
-            solution.OpenSlotVariables(); // G1128: before the rows read the slots.
-            solution.Contribute();
-            this.RetainChildRows(ref solution); // R3: the payloads' composition, before their completion.
-            var slotted = solution.OriginInference?.SlotVariableCount > 0; // G1128 R1.3 (e) 2, as SolveLate's.
-            forms |= slotted;
-            if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotted)
-            {
-                this.SolveConstructionOrigins(ref solution);
-            }
-
-            // SPEC 6.5.2, 15.3.6 (O-1054 (L)): as every call's, an Origin the solve leaves unsolved (neither the expected Type, a payload nor
-            // the enum's clauses determine it) is, in an executable body, the construction's own region, never static (OpenUnsolvedOrigins),
-            // keyed by the construction: the call that RecordOpenings and FixCallRegions read, or a payload-free Case's member or leading-dot
-            // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)).
-            this.OpenUnsolvedOrigins(use, origins.AsSpan(0, originCount), []);
 
             // SPEC 15.6.4 steps 1, 3, 15.3.6 (J2; PLAN G2808 piece 3): as every call's judgment, the openings of its solve (SolveCallOrigins)
             // become the region graph's records before its relations (RecordOpenings, JudgeSelectedCall's first step), and its regions are fixed
@@ -687,7 +707,8 @@ public sealed partial class Binding
             }
 
             // PLAN G1278: an acquisition judges the Enum's clauses only where it forms its Type; else it carries a Type its site judges.
-            var proof = forms ? this.CheckConstraints(declaration.ConstraintNodes, new CallSubstitution(declaration, frame.Types[..slots]), scope, use) : ConstraintProof.Proven;
+            Span<BoundOrigin> single = [BoundOrigin.Static];
+            var proof = forms ? this.CheckConstraints(declaration.ConstraintNodes, OccurrenceOf(result, single), scope, use) : ConstraintProof.Proven;
             if (proof != ConstraintProof.Proven)
             {
                 return proof == ConstraintProof.Unknown ? this.FailUnprovenConstraint(use, this.TakeUnknownFact(), BindingState.Unresolved) : this.RecordConstraint(use, proof, [], BindingState.Invalid);
@@ -711,10 +732,9 @@ public sealed partial class Binding
                 HirTables.WriteCallStorage(call, null);
             }
 
-            if (inferred)
+            if (reference is MemberAccessKoto { Left: { } name })
             {
-                // SPEC 9.7, 10.8.1: an inferred qualifier names the constructed Type, as a structure's does (BindCall).
-                Complete(((MemberAccessKoto)reference).Left, result);
+                this.CompleteConstructionName(name, result);
             }
 
             HirTables.WriteSymbol(reference, symbol);
@@ -744,9 +764,9 @@ public sealed partial class Binding
     // binds waits; otherwise the parts' own Types apply step by step (OwnTypeSteps: the literals' defaults, then the waiting nested
     // calls) to the slots that neither evidence nor a waiting callable at an F binds (SPEC 10.5, TakeWaiting), and are evidence once
     // applied, each step over the slots the steps before it left unsolved. Once every other slot is bound, the waiting callables at an
-    // F are completed with S and are evidence (SPEC 10.5.4), as a call's are after selection. False when the construction is complete:
-    // failed or waiting.
-    private bool SolveConstruction(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, BoundType? expected, ref SlotSet settled)
+    // F are completed with S and are evidence (SPEC 10.5.4), as a call's are after selection: once the Origins are solved, so that S and the enum's own
+    // clauses, which are proven after it, are read at the same ones. False when the construction is complete: failed or waiting.
+    private bool SolveConstruction(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, BoundType? expected, ref SlotSet settled, ref bool forms)
     {
         for (var i = 0; i < payload.Length; i++)
         {
@@ -766,6 +786,7 @@ public sealed partial class Binding
 
         var unsolved = this.RentSlotSet(CallSlotCount(solution.Binder));
         var left = this.RentSlotSet(CallSlotCount(solution.Binder));
+        var solved = this.RentSlotSet(payload.Length);
         var sources = this.RentSlotSet(solution.First(5)); // The sources still open (SettleSources).
         (solution.WholesFrom, solution.OwnTypesFrom) = (this.wholes.Count, this.ownTypes.Count);
         try
@@ -777,6 +798,7 @@ public sealed partial class Binding
 
             if (solution.IsComplete())
             {
+                this.SolveConstructionOrigins(use, ref solution, expected, ref forms);
                 return true;
             }
 
@@ -812,14 +834,26 @@ public sealed partial class Binding
 
                 if (solution.IsComplete())
                 {
+                    this.SolveConstructionOrigins(use, ref solution, expected, ref forms);
                     return true;
                 }
 
                 this.UnsolvedSlots(solution.Call, solution.Signature, solution.Types, solution.Lengths, solution.Mapping, ref unsolved);
             }
 
-            for (var i = 0; i < payload.Length && unsolved.IsEmpty; i++)
+            if (!unsolved.IsEmpty)
             {
+                return true;
+            }
+
+            this.SolveConstructionOrigins(use, ref solution, expected, ref forms);
+            for (var i = 0; i < payload.Length; i++)
+            {
+                if (solution.FrameType(HirTables.TypeOf(payload[i])!) is not null)
+                {
+                    solved.Add(i); // It holds no F: its evidence is in the solve.
+                }
+
                 var taken = this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, solution);
                 if (!taken)
                 {
@@ -828,13 +862,22 @@ public sealed partial class Binding
                 }
             }
 
-            return !unsolved.IsEmpty || this.InferPayloads(use, payload, ref solution, settled, ref sources, false);
+            // This pass binds F alone: S was formed at the solved Origins, and each payload is judged at them by its own fit (CompletePayloads).
+            var origins = solution.Origins[..solution.OriginCount];
+            var solvedOrigins = this.originScratch.Rent(origins.Length);
+            origins.CopyTo(solvedOrigins);
+            var inferred = this.InferPayloads(use, payload, ref solution, solved, ref sources, false);
+            solvedOrigins.AsSpan(0, origins.Length).CopyTo(origins);
+            this.originScratch.Return(solvedOrigins, clearArray: true);
+            solution.Contribute(); // F's rows.
+            return inferred;
         }
         finally
         {
             this.wholes.RemoveRange(solution.WholesFrom, this.wholes.Count - solution.WholesFrom);
             this.ownTypes.RemoveRange(solution.OwnTypesFrom, this.ownTypes.Count - solution.OwnTypesFrom);
             this.ReturnSlotSet(sources);
+            this.ReturnSlotSet(solved);
             this.ReturnSlotSet(left);
             this.ReturnSlotSet(unsolved);
         }
@@ -843,12 +886,39 @@ public sealed partial class Binding
     // SPEC 15.6.4 steps 1, 3, 15.3.6 (Rule C; J2, PLAN G2808 piece 3): the call's solve of the construction's Origins, which the enum's
     // clauses and each leaf row's premises over its payload's instantiated sub-Type bound (CollectPositionPremises; PLAN G1115), through
     // the one step list of a call's solve, J2's opening included (SolveCallOrigins), as SolveLate's for a candidate. Evidence that
-    // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them.
-    private void SolveConstructionOrigins(ref SlotSolution solution)
+    // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them. An own slot that is fixed
+    // already (SlotSolution.Given) is a variable with that value, so the clauses, the evidence and the premises are judged at it.
+    // A construction is a call (F1, DECISIONS R4-M164 U4): its one solve, once each slot but a waiting callable's F is bound. An expected Type gives
+    // every Origin but a slot variable's. `forms`: the acquisition forms the Type, as a slot variable's value makes it.
+    private void SolveConstructionOrigins(Koto use, ref SlotSolution solution, BoundType? expected, ref bool forms)
     {
-        this.CollectPositionPremises(ref solution);
-        solution.BeginDeclaredInference(); // The enum's clauses bound and close its Origins with no evidence too, as a callee's (SolveLate).
-        this.SolveCallOrigins(ref solution); // The payload walk and the Type-formation check judge what it gives.
+        solution.OpenSlotVariables(); // G1128: before the rows read the slots.
+        solution.Contribute();
+        this.RetainChildRows(ref solution); // R3: the payloads' composition, before their completion.
+        var slotted = solution.OriginInference?.SlotVariableCount > 0; // G1128 R1.3 (e) 2, as SolveLate's.
+        forms |= slotted;
+        if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotted)
+        {
+            this.CollectPositionPremises(ref solution);
+            solution.BeginDeclaredInference(); // The enum's clauses bound and close its Origins with no evidence too, as a callee's (SolveLate).
+            for (var i = 0; solution.OriginInference is { } inference && i < solution.Given.Length; i++)
+            {
+                if (solution.Given[i] is { } value)
+                {
+                    var variable = HirTables.Symbol(solution.Binder)!.Schema!.Origins[i].Origin;
+                    inference.Given.Add(variable, value);
+                    AddStaticClause(inference.StaticClauses, variable, value, false, null); // One at `static` closes the clauses over it.
+                }
+            }
+
+            this.SolveCallOrigins(ref solution); // The payload walk and the Type-formation check judge what it gives.
+        }
+
+        // SPEC 6.5.2, 15.3.6 (O-1054 (L)): as every call's, an Origin the solve leaves unsolved (neither the expected Type, a payload nor
+        // the enum's clauses determine it) is, in an executable body, the construction's own region, never static (OpenUnsolvedOrigins),
+        // keyed by the construction: the call that RecordOpenings and FixCallRegions read, or a payload-free Case's member or leading-dot
+        // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)).
+        this.OpenUnsolvedOrigins(use, solution.Origins[..solution.OriginCount], []);
     }
 
     // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances
@@ -1007,7 +1077,7 @@ public sealed partial class Binding
     }
 
     // SPEC 6.5.2, 5.7: a payload's Type in the constructed Type `result`: its stored Type there (`stored`), with a Case holding
-    // `during self` constructed through no dereference.
+    // `raw{own}` constructed through no dereference.
     private BoundType PayloadTypeAt(Koto payload, BoundType result, BindingScope scope, out BoundType stored)
     {
         stored = this.PartTypeIn(payload, result, scope)!;

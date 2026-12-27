@@ -83,7 +83,7 @@ public class StructCaptureTest
     [InlineData(true)]
     public void BorrowedStructDependenciesCannotBeErased(bool erase)
     {
-        var source = "struct View {source}\n    public let item: ref/i32 during source\n    public init(item: ref/i32 during source) => self.item = item\nlet n = 7\nlet view = View.init(n@ref)\nlet f" +
+        var source = "struct View {origin source}\n    public let item: ref{source}/i32\n    public init(item: ref{source}/i32) => self.item = item\nlet n = 7\nlet view = View.init(n@ref)\nlet f" +
             (erase ? ": () -> i32" : string.Empty) + " = func [view@move] () => view.item + 1\nrequire f() == 8 else => $abort(\"view\")";
         var c = MinimalEmissionTest.Analyze(source);
         if (erase)

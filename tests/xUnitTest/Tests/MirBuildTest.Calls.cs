@@ -294,7 +294,7 @@ public sealed partial class MirBuildTest
     {
         var source = "func three(a: uniq/i32, b: i32, c: uniq/i32) => ()\nfunc f() -> i32\n    var p: i32 = 1\n    three(p@uniq, (return 1), p@uniq)\n" +
             "    return 2\nfunc pair(x: (i32, i32)) => ()\nfunc g() -> i32\n    pair((1, (return 1)))\n    return 2\n" +
-            "func keep(a: uniq/i32, b: i32) -> uniq/i32 during a => a\nfunc both(x: uniq/i32, y: uniq/i32) => ()\nfunc h() -> i32\n" +
+            "func keep(a: uniq/i32, b: i32) -> uniq{a}/i32 => a\nfunc both(x: uniq/i32, y: uniq/i32) => ()\nfunc h() -> i32\n" +
             "    var p: i32 = 1\n    both(keep(p@uniq, (return 1)), p@uniq)\n    return 0\n";
         static MirTerminator Called(MirBody body, string name) => Assert.Single(
             body.Blocks.ToArray(),
@@ -425,22 +425,22 @@ public sealed partial class MirBuildTest
     // from a borrow retyped to the premised Type (Viewed), with no finding (fail-before: InternalInvariant_Kd where the other side reaches
     // the witness, else a BinaryOp at T); a conflict through the retyped view is the analysis' record.
     [Theory]
-    [InlineData("func same<s/U, T>(x: ref/string during o, value: s/T) -> bool\n    s is ref or uniq\n    T is ref/string during o\n    return value == \"x\"\n", false)]
-    [InlineData("func same<T>(x: ref/string during o, l: T) -> bool\n    T is ref/string during o\n    return \"x\" == l\n", false)]
-    [InlineData("func same<T>(x: ref/string during o, a: ref/string, l: T) -> bool\n    T is ref/string during o\n    return a == l\n", false)]
-    [InlineData("func same<T>(x: uniq/string during o, l: T) -> bool\n    T is uniq/string during o\n    return \"x\" == l\n", false)]
-    [InlineData("func f<T>(x: ref/string during o, l: T) -> bool\n    T is ref/string during o\n    let c = func [l] () => l == \"a\"\n    return c()\n", false)]
-    [InlineData("func same<T, U>(x: ref/string during o, l: T, r: U) -> bool\n    T is ref/string during o\n    U is string\n    return l == r and r <= l\n", false)]
-    [InlineData("func pick<T>(x: ref/string during o, l: T) -> i32\n    T is ref/string during o\n    if l == \"a\" => return 1\n    match l\n        \"b\" => return 2\n        _ => return 3\n", false)]
-    [InlineData("func same<T, U>(x: ref/string during o, l: T, r: T) -> bool\n    U is string\n    T is ref/U during o\n    return l == \"a\" or l < r\n", false)]
-    [InlineData("func same<T>(x: ref/string during o, v: uniq/T) -> bool\n    T is ref/string during o\n    return v == \"a\"\n", false)]
-    [InlineData("func same<T>(x: uniq/string during o, v: ref/T) -> bool\n    T is uniq/string during o\n    return v == \"a\"\n", false)]
-    [InlineData("func same<T>(x: uniq/string during o, l: T, r: T) -> bool\n    T is uniq/string during o\n    return l == r or l < r\n", false)]
-    [InlineData("func same<T>(x: uniq/string during o, l: ref/T, r: ref/T) -> bool\n    T is uniq/string during o\n    return l == r\n", false)]
-    [InlineData("func same<T>(x: ref/string during o, l: T, r: T) -> bool\n    T is ref/(ref/string during o) during o\n    return l == r\n", false)]
-    [InlineData("func same<T, U>(x: ref/string during o, l: T, r: T) -> bool\n    U is ref/string during o\n    T is ref/U during o\n    return l == r or l < r\n", false)]
-    [InlineData("func same<T>(x: uniq/string during o, l: T, r: T) -> bool\n    T is uniq/string during o\n    return l == r\n", false)]
-    [InlineData("func f<T>(x: ref/string during o, v: uniq/T) -> bool\n    T is ref/string during o\n    let u = v@follow@uniq\n    let b = v == \"a\"\n    u@follow = x\n    return b\n", true)]
+    [InlineData("func same<s/U, T>(x: ref{origin o}/string, value: s/T) -> bool\n    s is ref or uniq\n    T is ref{o}/string\n    return value == \"x\"\n", false)]
+    [InlineData("func same<T>(x: ref{origin o}/string, l: T) -> bool\n    T is ref{o}/string\n    return \"x\" == l\n", false)]
+    [InlineData("func same<T>(x: ref{origin o}/string, a: ref/string, l: T) -> bool\n    T is ref{o}/string\n    return a == l\n", false)]
+    [InlineData("func same<T>(x: uniq{origin o}/string, l: T) -> bool\n    T is uniq{o}/string\n    return \"x\" == l\n", false)]
+    [InlineData("func f<T>(x: ref{origin o}/string, l: T) -> bool\n    T is ref{o}/string\n    let c = func [l] () => l == \"a\"\n    return c()\n", false)]
+    [InlineData("func same<T, U>(x: ref{origin o}/string, l: T, r: U) -> bool\n    T is ref{o}/string\n    U is string\n    return l == r and r <= l\n", false)]
+    [InlineData("func pick<T>(x: ref{origin o}/string, l: T) -> i32\n    T is ref{o}/string\n    if l == \"a\" => return 1\n    match l\n        \"b\" => return 2\n        _ => return 3\n", false)]
+    [InlineData("func same<T, U>(x: ref{origin o}/string, l: T, r: T) -> bool\n    U is string\n    T is ref{o}/U\n    return l == \"a\" or l < r\n", false)]
+    [InlineData("func same<T>(x: ref{origin o}/string, v: uniq/T) -> bool\n    T is ref{o}/string\n    return v == \"a\"\n", false)]
+    [InlineData("func same<T>(x: uniq{origin o}/string, v: ref/T) -> bool\n    T is uniq{o}/string\n    return v == \"a\"\n", false)]
+    [InlineData("func same<T>(x: uniq{origin o}/string, l: T, r: T) -> bool\n    T is uniq{o}/string\n    return l == r or l < r\n", false)]
+    [InlineData("func same<T>(x: uniq{origin o}/string, l: ref/T, r: ref/T) -> bool\n    T is uniq{o}/string\n    return l == r\n", false)]
+    [InlineData("func same<T>(x: ref{origin o}/string, l: T, r: T) -> bool\n    T is ref{o}/ref{o}/string\n    return l == r\n", false)]
+    [InlineData("func same<T, U>(x: ref{origin o}/string, l: T, r: T) -> bool\n    U is ref{o}/string\n    T is ref{o}/U\n    return l == r or l < r\n", false)]
+    [InlineData("func same<T>(x: uniq{origin o}/string, l: T, r: T) -> bool\n    T is uniq{o}/string\n    return l == r\n", false)]
+    [InlineData("func f<T>(x: ref{origin o}/string, v: uniq/T) -> bool\n    T is ref{o}/string\n    let u = v@follow@uniq\n    let b = v == \"a\"\n    u@follow = x\n    return b\n", true)]
     public void APremiseGivenLayerIsWalkedToTheComparedPlace(string source, bool conflict)
     {
         var program = Compile(source).BuildMir();
@@ -457,22 +457,22 @@ public sealed partial class MirBuildTest
     // the Type the body's premises make it (MirBody.AddLocal): the body validates, records nothing and copies no Place of a Type
     // parameter's own Type (fail-before: `copy _2` at T, the validator's findings, InternalInvariant_Kd).
     [Theory]
-    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return y + 1\n")]
-    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return -y * y\n")]
-    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return (y << 1@u8) + (y & 1)\n")]
-    [InlineData("func f<T>(x: ref/bool during a, y: T) -> bool\n    T is ref/bool during a\n    return not y\n")]
-    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is uniq/i32 during a\n    return y + 1\n")]
-    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> bool\n    T is uniq/i32 during a\n    return y == 1\n")]
-    [InlineData("func f<T, U>(x: ref/i32 during a, y: T) -> i32\n    T is U\n    U is ref/i32 during a\n    return y + 1 + (-y)\n")]
-    [InlineData("func f<T, U>(x: ref/i32 during a, y: T) -> i32\n    T is ref/U during a\n    U is i32\n    return y + 1\n")]
-    [InlineData("func f<T>(x: ref/bool during a, y: T) -> i32\n    T is ref/bool during a\n    if y\n        return 1\n    return 0\n")]
-    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return y\n")]
-    [InlineData("func g(v: i32) -> i32 => v\nfunc f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return g(y)\n")]
-    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    let z: i32 = y\n    return z\n")]
-    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    var s = 0\n    s = y\n    return s\n")]
-    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    var s = 0\n    for i in 0..y\n        s += i\n    return s\n")]
-    [InlineData("struct Pair\n    public var a: i32 = 0\n    public var b: i32 = 0\nfunc f<T>(w: ref/i32 during a, s: T) -> i32\n    T is ref/Pair during a\n    return s.a\n")]
-    [InlineData("struct Pair\n    public var a: i32 = 0\n    public var b: i32 = 0\nfunc f<T, U>(w: ref/i32 during a, s: T) -> i32\n    T is U\n    U is ref/Pair during a\n    return s.a\n")]
+    [InlineData("func f<T>(x: ref{origin a}/i32, y: T) -> i32\n    T is ref{a}/i32\n    return y + 1\n")]
+    [InlineData("func f<T>(x: ref{origin a}/i32, y: T) -> i32\n    T is ref{a}/i32\n    return -y * y\n")]
+    [InlineData("func f<T>(x: ref{origin a}/i32, y: T) -> i32\n    T is ref{a}/i32\n    return (y << 1@u8) + (y & 1)\n")]
+    [InlineData("func f<T>(x: ref{origin a}/bool, y: T) -> bool\n    T is ref{a}/bool\n    return not y\n")]
+    [InlineData("func f<T>(x: ref{origin a}/i32, y: T) -> i32\n    T is uniq{a}/i32\n    return y + 1\n")]
+    [InlineData("func f<T>(x: ref{origin a}/i32, y: T) -> bool\n    T is uniq{a}/i32\n    return y == 1\n")]
+    [InlineData("func f<T, U>(x: ref{origin a}/i32, y: T) -> i32\n    T is U\n    U is ref{a}/i32\n    return y + 1 + (-y)\n")]
+    [InlineData("func f<T, U>(x: ref{origin a}/i32, y: T) -> i32\n    T is ref{a}/U\n    U is i32\n    return y + 1\n")]
+    [InlineData("func f<T>(x: ref{origin a}/bool, y: T) -> i32\n    T is ref{a}/bool\n    if y\n        return 1\n    return 0\n")]
+    [InlineData("func f<T>(x: ref{origin a}/i32, y: T) -> i32\n    T is ref{a}/i32\n    return y\n")]
+    [InlineData("func g(v: i32) -> i32 => v\nfunc f<T>(x: ref{origin a}/i32, y: T) -> i32\n    T is ref{a}/i32\n    return g(y)\n")]
+    [InlineData("func f<T>(x: ref{origin a}/i32, y: T) -> i32\n    T is ref{a}/i32\n    let z: i32 = y\n    return z\n")]
+    [InlineData("func f<T>(x: ref{origin a}/i32, y: T) -> i32\n    T is ref{a}/i32\n    var s = 0\n    s = y\n    return s\n")]
+    [InlineData("func f<T>(x: ref{origin a}/i32, y: T) -> i32\n    T is ref{a}/i32\n    var s = 0\n    for i in 0..y\n        s += i\n    return s\n")]
+    [InlineData("struct Pair\n    public var a: i32 = 0\n    public var b: i32 = 0\nfunc f<T>(w: ref{origin a}/i32, s: T) -> i32\n    T is ref{a}/Pair\n    return s.a\n")]
+    [InlineData("struct Pair\n    public var a: i32 = 0\n    public var b: i32 = 0\nfunc f<T, U>(w: ref{origin a}/i32, s: T) -> i32\n    T is U\n    U is ref{a}/Pair\n    return s.a\n")]
     public void APremiseGivenLayerIsReadToItsTerminal(string source)
     {
         var program = Compile(source).BuildMir();
@@ -490,20 +490,20 @@ public sealed partial class MirBuildTest
     // its Language record (fail-before: InternalInvariant_Kd at each). r7's `p + 1` is MirValidatorTest's raw-displacement
     // body. Each row: f's premise, its parameters, its result, its statements, the module-0 problems and a text of f's MIR ("" for none).
     [Theory]
-    [InlineData("T is uniq/Meter during a", "x: T, w: ref/i32 during a", "i32", "g(x)\n    return 0", "", "")]
-    [InlineData("T is uniq/Meter during a", "x: T, w: ref/i32 during a", "i32", "x.bump()\n    return 0", "", "")]
-    [InlineData("T is uniq/Meter during a", "x: T, w: ref/i32 during a", "i32", "return x.look()", "", "")]
-    [InlineData("T is uniq/Meter during a", "x: T, w: ref/i32 during a", "i32", "return lk(x)", "", "")]
-    [InlineData("T is uniq/i32 during a", "x: T, w: ref/i32 during a", "i32", "return h(x)", "", "")]
-    [InlineData("T is ref/(ref/i32 during a) during a", "x: T, w: ref/i32 during a", "i32", "return h(x)", "", "")]
-    [InlineData("T is ref/Meter during c", "m: T, w: ref/i32 during c", "i32", "return m.look()", "", "")]
-    [InlineData("T is uniq/i32 during o", "l: T, r: T, w: ref/i32 during o", "bool", "return l == r", "", "")]
-    [InlineData("T is uniq/i32 during o", "l: T, w: ref/i32 during o", "bool", "return l == w", "", "")]
-    [InlineData("T is uniq/i32 during o", "l: T, w: ref/i32 during o", "bool", "return w == l", "", "")]
-    [InlineData("T is uniq/i32 during o", "l: T, w: ref/i32 during o", "bool", "return 1 == l", "", "")]
-    [InlineData("T is objref/string during o", "l: T, w: ref/i32 during o", "bool", "return l@follow == \"a\"", "", "")]
-    [InlineData("T is objref/string during o", "l: T, w: ref/i32 during o", "i32", "return len(l@follow)", "", "")]
-    [InlineData("T is objref/string during o", "l: T, w: ref/i32 during o", "i32", "let k = l@move\n    return len(l@follow)", "MovedPlace_Kd l@follow", "")]
+    [InlineData("T is uniq{a}/Meter", "x: T, w: ref{origin a}/i32", "i32", "g(x)\n    return 0", "", "")]
+    [InlineData("T is uniq{a}/Meter", "x: T, w: ref{origin a}/i32", "i32", "x.bump()\n    return 0", "", "")]
+    [InlineData("T is uniq{a}/Meter", "x: T, w: ref{origin a}/i32", "i32", "return x.look()", "", "")]
+    [InlineData("T is uniq{a}/Meter", "x: T, w: ref{origin a}/i32", "i32", "return lk(x)", "", "")]
+    [InlineData("T is uniq{a}/i32", "x: T, w: ref{origin a}/i32", "i32", "return h(x)", "", "")]
+    [InlineData("T is ref{a}/ref{a}/i32", "x: T, w: ref{origin a}/i32", "i32", "return h(x)", "", "")]
+    [InlineData("T is ref{c}/Meter", "m: T, w: ref{origin c}/i32", "i32", "return m.look()", "", "")]
+    [InlineData("T is uniq{o}/i32", "l: T, r: T, w: ref{origin o}/i32", "bool", "return l == r", "", "")]
+    [InlineData("T is uniq{o}/i32", "l: T, w: ref{origin o}/i32", "bool", "return l == w", "", "")]
+    [InlineData("T is uniq{o}/i32", "l: T, w: ref{origin o}/i32", "bool", "return w == l", "", "")]
+    [InlineData("T is uniq{o}/i32", "l: T, w: ref{origin o}/i32", "bool", "return 1 == l", "", "")]
+    [InlineData("T is objref{o}/string", "l: T, w: ref{origin o}/i32", "bool", "return l@follow == \"a\"", "", "")]
+    [InlineData("T is objref{o}/string", "l: T, w: ref{origin o}/i32", "i32", "return len(l@follow)", "", "")]
+    [InlineData("T is objref{o}/string", "l: T, w: ref{origin o}/i32", "i32", "let k = l@move\n    return len(l@follow)", "MovedPlace_Kd l@follow", "")]
     [InlineData("T is raw/i32", "p: T", "usize", "return p@usize", "", " as usize (Pointer)")]
     [InlineData("T is raw/i32", "p: T", "raw/u8", "return p@raw/u8", "", " as raw/u8 (Pointer)")]
     public void APremiseGivenLayerIsFollowedAsAWrittenOne(string premise, string parameters, string result, string statements, string problems, string text)
@@ -531,7 +531,7 @@ public sealed partial class MirBuildTest
     public void AFollowUnderABlockAndAMethodPremiseReachesItsTargetAsItIs()
     {
         const string Source = "contract C\nstruct S<T, U>\n    var n: i32 = 0\n    Self is C when T is U\n" +
-            "        public func f(self, l: T, w: ref/i32 during o) -> bool\n            U is objref/string during o\n" +
+            "        public func f(self, l: T, w: ref{origin o}/i32) -> bool\n            U is objref{o}/string\n" +
             "            return l@follow == \"a\"\npublic func main() => ()\n";
         var c = Compile(Source);
         Assert.Empty(c.Binding.Issues);
@@ -551,7 +551,7 @@ public sealed partial class MirBuildTest
     [Fact]
     public void ValueCalleesNameTheirSignature()
     {
-        var body = Body("func apply(f: (ref/i32) -> ref/i32, x: ref/i32) -> ref/i32 during x => f(x)\n", "apply");
+        var body = Body("func apply(f: (ref/i32) -> ref/i32, x: ref/i32) -> ref{x}/i32 => f(x)\n", "apply");
         var call = Assert.Single(body.Blocks.ToArray(), static x => x.Terminator is { Kind: MirTerminatorKind.Call, Callee.Kind: MirCalleeKind.Value });
         var signature = body.Consts[call.Terminator.Callee.Arg];
         Assert.Equal(MirConstKind.TypeToken, signature.Kind);

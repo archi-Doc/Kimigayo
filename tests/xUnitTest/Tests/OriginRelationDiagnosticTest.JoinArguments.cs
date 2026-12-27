@@ -20,9 +20,9 @@ public partial class OriginRelationDiagnosticTest
 
     private const string MatchNoneArms = "match c\n        true => .None\n        false => .None\n";
 
-    private const string DepthHead = "func k(q: ref/i32, r: ref/i32, c: bool, d: bool) -> ref/i32 during r\n";
+    private const string DepthHead = "func k(q: ref/i32, r: ref/i32, c: bool, d: bool) -> ref{r}/i32\n";
 
-    private const string InnerDepth = "    func inner(p: ((Option<ref/(ref/i32 during q) during r>, i32), i32), x: ref/i32 during q) -> ref/i32 during r => x\n";
+    private const string InnerDepth = "    func inner(p: ((Option<ref{r}/ref{q}/i32>, i32), i32), x: ref{q}/i32) -> ref{r}/i32 => x\n";
 
     private const string DepthJoin = "    return inner(if c => ((if d => .None else => .None, 1), 2) else => ((.None, 3), 4), q)\n";
 
@@ -48,13 +48,13 @@ public partial class OriginRelationDiagnosticTest
 
     private const string RunK = "func run(c: bool, k: ((i32) -> i32) -> i32) -> i32\n";
 
-    private const string Kf = "func kf(v: ref/i64 during x) -> ref/i64 during x => v\n";
+    private const string Kf = "func kf(v: ref{origin x}/i64) -> ref{x}/i64 => v\n";
 
     private const string Rr = "func rr(v: ref/i64) -> i64 => v\n";
 
-    private const string FollowP = "func g(a: bool, p: ref/i64, q: ref/i64 during y) -> ref/i64 during y\n";
+    private const string FollowP = "func g(a: bool, p: ref/i64, q: ref{origin y}/i64) -> ref{y}/i64\n";
 
-    private const string Kst = "func kst(v: ref/i64 during static) -> ref/i64 during static => v\n";
+    private const string Kst = "func kst(v: ref{static}/i64) -> ref{static}/i64 => v\n";
 
     private const string LocalN = "func f(a: bool, m: i64) -> i64\n    var n: i64 = 1\n";
 
@@ -64,7 +64,7 @@ public partial class OriginRelationDiagnosticTest
 
     private const string StaticV = "group G\n    public var s1: i64 = 7\n    public var s2: i64 = 8\n";
 
-    private const string StaticF = "func f(a: bool) -> ref/i64 during static\n";
+    private const string StaticF = "func f(a: bool) -> ref{static}/i64\n";
 
     private static readonly string[] FaultCodes = ["CheckFaulted_Kd", "InternalInvariant_Kd", "Unsupported_Kd"];
 
@@ -73,10 +73,10 @@ public partial class OriginRelationDiagnosticTest
     // a join's well-formedness is recorded once at the argument (jt2, mj2). Each `_ok` twin passes a value that outlives `q` or states the
     // relation.
     [Theory]
-    [InlineData("js2_ok", PutT + "func good(p: uniq/(Option<ref/i32 during q>), c: bool, w: ref/i32 during q) -> i32\n    put(p, if c => .Some(w) else => .None)\n    return 0\n", "", null)]
-    [InlineData("js3_ok", PutT + "func good(p: uniq/(Option<ref/i32 during q>), w: ref/i32 during q) -> i32\n    put(p, .Some(w))\n    return 0\n", "", null)]
-    [InlineData("js4_ok", PutT + "func good(p: uniq/((Option<ref/i32 during q>, i32)), w: ref/i32 during q) -> i32\n    put(p, (.Some(w), 1))\n    return 0\n", "", null)]
-    [InlineData("js5_ok", PutT + "func good(p: uniq/((Option<ref/i32 during q>, i32)), c: bool, w: ref/i32 during q) -> i32\n    put(p, (if c => .Some(w) else => .None, 1))\n    return 0\n", "", null)]
+    [InlineData("js2_ok", PutT + "func good(p: uniq/(Option<ref{origin q}/i32>), c: bool, w: ref{q}/i32) -> i32\n    put(p, if c => .Some(w) else => .None)\n    return 0\n", "", null)]
+    [InlineData("js3_ok", PutT + "func good(p: uniq/(Option<ref{origin q}/i32>), w: ref{q}/i32) -> i32\n    put(p, .Some(w))\n    return 0\n", "", null)]
+    [InlineData("js4_ok", PutT + "func good(p: uniq/((Option<ref{origin q}/i32>, i32)), w: ref{q}/i32) -> i32\n    put(p, (.Some(w), 1))\n    return 0\n", "", null)]
+    [InlineData("js5_ok", PutT + "func good(p: uniq/((Option<ref{origin q}/i32>, i32)), c: bool, w: ref{q}/i32) -> i32\n    put(p, (if c => .Some(w) else => .None, 1))\n    return 0\n", "", null)]
     [InlineData("jt2_ok", JoinHead + WithPremise + NestedInner + "    return inner(if c => .None else => .None, q)\n", "", null)]
     [InlineData("mj2_ok", JoinHead + WithPremise + NestedInner + "    return inner((" + MatchNoneArms + "    ), q)\n", "", null)]
     public void AJoinArgumentIsRecordedOnceAtTheArgument(string form, string body, string records, string? payload)
@@ -86,7 +86,7 @@ public partial class OriginRelationDiagnosticTest
     // a payload at an opened position related (dn2p, D-1); each twin states the relation or passes a value that outlives `q`.
     [Theory]
     [InlineData("dn2_ok", DepthHead + WithPremise + InnerDepth + DepthJoin, "", null)]
-    [InlineData("dn2p_ok", PutT + "func good(p: uniq/((Option<ref/i32 during q>, i32)), c: bool, d: bool, w: ref/i32 during q) -> i32\n    put(p, if c => (if d => .Some(w) else => .None, 1) else => (.None, 2))\n    return 0\n", "", null)]
+    [InlineData("dn2p_ok", PutT + "func good(p: uniq/((Option<ref{origin q}/i32>, i32)), c: bool, d: bool, w: ref{q}/i32) -> i32\n    put(p, if c => (if d => .Some(w) else => .None, 1) else => (.None, 2))\n    return 0\n", "", null)]
     public void ANestedJoinArgumentIsRecordedOnceAtTheArgument(string form, string body, string records, string? payload)
         => AssertRecordsRelating(form, body, records, payload);
 
@@ -104,7 +104,7 @@ public partial class OriginRelationDiagnosticTest
                 var (type, join) = NestedJoin(depth);
                 var parameters = string.Concat(Enumerable.Range(0, count).Select(i => $"p{i}: {type}, "));
                 var arguments = string.Concat(Enumerable.Repeat(join + ", ", count));
-                var body = JoinHead + (premise ? WithPremise : string.Empty) + $"    func inner({parameters}x: ref/i32 during q) -> ref/i32 during r => x\n    return inner({arguments}q)\n";
+                var body = JoinHead + (premise ? WithPremise : string.Empty) + $"    func inner({parameters}x: ref{{q}}/i32) -> ref{{r}}/i32 => x\n    return inner({arguments}q)\n";
                 var records = premise ? string.Empty : string.Join("; ", Enumerable.Repeat($"UnprovenOriginRelation_Kd {join}", count));
                 AssertRecords($"{form} k={count} d={depth}", body, records, null);
             }
@@ -201,14 +201,14 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("a9i", Rr + Kst + LocalN + "    return rr(kst(if a => n else => m))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => n else => m))")]
     [InlineData("a9x", Rr + Kst + LocalN + "    return rr(kst(if a => n@ref else => m@ref))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => n@ref else => m@ref))")]
     [InlineData("a9v", Rr + Kf + LocalN + "    return rr(kf(if a => n else => m))\n", "")]
-    [InlineData("a9t", Rr + "func kt(t: (ref/i64 during static, i32)) -> ref/i64 during static => t.0\n" + LocalN + "    return rr(kt((if a => n else => m, 1)))\n", "UnsatisfiedOriginRelation_Kd: return rr(kt((if a => n else => m, 1)))")]
-    [InlineData("a9tv", Rr + "func kt(t: (ref/i64 during x, i32)) -> ref/i64 during x => t.0\n" + LocalN + "    return rr(kt((if a => n else => m, 1)))\n", "")]
-    [InlineData("a9o", "func ko(o: Option<ref/i64 during static>) -> i64 => 0\n" + LocalN + "    return ko(.Some(if a => n else => m))\n", "UnsatisfiedOriginRelation_Kd: return ko(.Some(if a => n else => m))")]
-    [InlineData("a9ov", "func ko(o: Option<ref/i64 during x>) -> i64 => 0\n" + LocalN + "    return ko(.Some(if a => n else => m))\n", "")]
+    [InlineData("a9t", Rr + "func kt(t: (ref{static}/i64, i32)) -> ref{static}/i64 => t.0\n" + LocalN + "    return rr(kt((if a => n else => m, 1)))\n", "UnsatisfiedOriginRelation_Kd: return rr(kt((if a => n else => m, 1)))")]
+    [InlineData("a9tv", Rr + "func kt(t: (ref{origin x}/i64, i32)) -> ref{x}/i64 => t.0\n" + LocalN + "    return rr(kt((if a => n else => m, 1)))\n", "")]
+    [InlineData("a9o", "func ko(o: Option<ref{static}/i64>) -> i64 => 0\n" + LocalN + "    return ko(.Some(if a => n else => m))\n", "UnsatisfiedOriginRelation_Kd: return ko(.Some(if a => n else => m))")]
+    [InlineData("a9ov", "func ko(o: Option<ref{origin x}/i64>) -> i64 => 0\n" + LocalN + "    return ko(.Some(if a => n else => m))\n", "")]
     [InlineData("p1", Kf + FollowP + "    return kf(if a => p@follow else => q@follow)\n", "UnprovenOriginRelation_Kd: return kf(if a => p@follow else => q@follow) | UnsatisfiedOriginRelation_Kd: return kf(if a => p@follow else => q@follow)")]
     [InlineData("p1x", Kf + FollowP + "    return kf(if a => p@follow@ref else => q@follow@ref)\n", "UnprovenOriginRelation_Kd: return kf(if a => p@follow@ref else => q@follow@ref)")]
-    [InlineData("p3", Kf + "func g3(a: bool, q: ref/i64 during y) -> ref/i64 during y\n    var n: i64 = 1\n    return kf(if a => n else => q@follow)\n", "UnsatisfiedOriginRelation_Kd: return kf(if a => n else => q@follow)")]
-    [InlineData("kc2v", "func kc2(v: ref/i64 during x, w: ref/i64 during x) -> i64 => 0\n" + BothX + "    return kc2(if a => n else => m, sr)\n", "")]
+    [InlineData("p3", Kf + "func g3(a: bool, q: ref{origin y}/i64) -> ref{y}/i64\n    var n: i64 = 1\n    return kf(if a => n else => q@follow)\n", "UnsatisfiedOriginRelation_Kd: return kf(if a => n else => q@follow)")]
+    [InlineData("kc2v", "func kc2(v: ref{origin x}/i64, w: ref{x}/i64) -> i64 => 0\n" + BothX + "    return kc2(if a => n else => m, sr)\n", "")]
     public void AJoinTakenThroughItsSourcesRelatesEachSourceAtItsPosition(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
@@ -220,14 +220,14 @@ public partial class OriginRelationDiagnosticTest
     [Theory]
     [InlineData("st-j", StaticG + Kst + StaticF + "    return kst(if a => G.s1 else => G.s2)\n", "")]
     [InlineData("st-x", StaticG + Kst + StaticF + "    return kst(if a => G.s1@ref else => G.s2@ref)\n", "")]
-    [InlineData("st-l", StaticG + StaticF + "    let r: ref/i64 during static = if a => G.s1 else => G.s2\n    return r\n", "")]
-    [InlineData("st-t", StaticG + "func kt(t: (ref/i64 during static, i32)) -> ref/i64 during static => t.0\n" + StaticF + "    return kt((if a => G.s1 else => G.s2, 1))\n", "")]
-    [InlineData("st-o", StaticG + "func ko(o: Option<ref/i64 during static>) -> i64 => 0\nfunc f(a: bool) -> i64\n    return ko(.Some(if a => G.s1 else => G.s2))\n", "")]
+    [InlineData("st-l", StaticG + StaticF + "    let r: ref{static}/i64 = if a => G.s1 else => G.s2\n    return r\n", "")]
+    [InlineData("st-t", StaticG + "func kt(t: (ref{static}/i64, i32)) -> ref{static}/i64 => t.0\n" + StaticF + "    return kt((if a => G.s1 else => G.s2, 1))\n", "")]
+    [InlineData("st-o", StaticG + "func ko(o: Option<ref{static}/i64>) -> i64 => 0\nfunc f(a: bool) -> i64\n    return ko(.Some(if a => G.s1 else => G.s2))\n", "")]
     [InlineData("st-r", StaticG + Rr + "func f(a: bool) -> i64\n    return rr(if a => G.s1 else => G.s2)\n", "")]
     [InlineData("st-rn", StaticG + Rr + "func f(a: bool) -> i64\n    var n: i64 = 1\n    return rr(if a => G.s1 else => n)\n", "")]
     [InlineData("st-j-i", StaticG + Rr + Kst + "func f(a: bool) -> i64\n    var n: i64 = 1\n    return rr(kst(if a => G.s1 else => n))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => G.s1 else => n))")]
     [InlineData("st-j-m", StaticV + Kst + StaticF + "    return kst(if a => G.s1 else => G.s2)\n", "UnsatisfiedOriginRelation_Kd: return kst(if a => G.s1 else => G.s2)")]
-    [InlineData("st-t-m", StaticV + "func kt(t: (ref/i64 during static, i32)) -> ref/i64 during static => t.0\n" + StaticF + "    return kt((if a => G.s1 else => G.s2, 1))\n", "UnsatisfiedOriginRelation_Kd: return kt((if a => G.s1 else => G.s2, 1))")]
+    [InlineData("st-t-m", StaticV + "func kt(t: (ref{static}/i64, i32)) -> ref{static}/i64 => t.0\n" + StaticF + "    return kt((if a => G.s1 else => G.s2, 1))\n", "UnsatisfiedOriginRelation_Kd: return kt((if a => G.s1 else => G.s2, 1))")]
     [InlineData("st-r-m", StaticV + Rr + "func f(a: bool) -> i64\n    return rr(if a => G.s1 else => G.s2)\n", "")]
     public void AStaticPlaceSourceIsLentByItsMutability(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
@@ -251,7 +251,7 @@ public partial class OriginRelationDiagnosticTest
     // depth d - 1 join or a plain part of the same Type.
     private static (string Type, string Join) NestedJoin(int depth)
     {
-        var (type, join, plain) = ("Option<ref/(ref/i32 during q) during r>", ".None", ".None");
+        var (type, join, plain) = ("Option<ref{r}/ref{q}/i32>", ".None", ".None");
         for (var i = 1; i <= depth; i++)
         {
             (type, join, plain) = ($"({type}, i32)", $"if c => ({join}, {i}) else => ({plain}, 0)", $"({plain}, 0)");

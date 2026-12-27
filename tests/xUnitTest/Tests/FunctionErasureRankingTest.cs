@@ -38,7 +38,7 @@ public class FunctionErasureRankingTest(ITestOutputHelper output)
     [Fact]
     public void OtherArgumentAdvantagesCannotRankErasureAgainstAcquisition()
     {
-        const string Source = "func choose<F>(value: ref/(ref/i32 during a), action: F) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return action@move(42)\n" +
+        const string Source = "func choose<F>(value: ref/ref{origin a}/i32, action: F) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return action@move(42)\n" +
             "func choose(value: ref/i32, action: (i32) -> i32) -> i32 => action(7)\n" +
             "let value = 42\nlet view = value@ref\nlet outer = view@ref\nlet action = func [] (x: i32) => x\nlet result = choose(outer, action)";
         this.AssertAmbiguous(Source, false);

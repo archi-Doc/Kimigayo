@@ -1595,7 +1595,7 @@ public sealed partial class Binding
         inference.Partners.Clear();
         foreach (var (variable, polarity) in inference.Variables)
         {
-            if (polarity == 3 && !inference.Statics.ContainsKey(variable))
+            if (polarity == 3 && inference.StatedAt(variable) is null)
             {
                 this.ReadEquality(inference, variable);
             }
@@ -1683,7 +1683,7 @@ public sealed partial class Binding
     private bool FixedBySeveral(OriginInference inference, BoundOrigin variable)
     {
         var (binder, owner) = (inference.Binder, CallSlotOwner(inference.Binder));
-        if (inference.Statics.ContainsKey(variable) || (CandidateClauses(binder, owner, 0) is not { Count: > 0 } && CandidateClauses(binder, owner, 1) is not { Count: > 0 }))
+        if (inference.StatedAt(variable) is not null || (CandidateClauses(binder, owner, 0) is not { Count: > 0 } && CandidateClauses(binder, owner, 1) is not { Count: > 0 }))
         {
             return false;
         }

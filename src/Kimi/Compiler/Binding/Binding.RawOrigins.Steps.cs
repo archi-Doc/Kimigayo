@@ -4,7 +4,7 @@ namespace Kimi.Compiler;
 
 // Raw Origins, steps (SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-41, BU-113; contract in Binding.RawOrigins.cs): the
 // authority a raw layer's Origin can keep, which retention and the TyCtxt views read after Binding (StepOf, which the hold walk reads),
-// what a `during self` layer admits (SelfAdmitted), and the Type a declaration writes at an inline position (InlinePart, Written).
+// what a `raw{own}` layer admits (SelfAdmitted), and the Type a declaration writes at an inline position (InlinePart, Written).
 public sealed partial class Binding
 {
     // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-24; R4's constraint 2): the authority a raw layer's Origin can keep, by its Origin: `self`
@@ -12,7 +12,7 @@ public sealed partial class Binding
     // Unbound (raw-c C1b, C1d), so no other step has a row; the hold walk (RawHoldings) reads this rule.
     internal static HoldStep StepOf(BoundType layer) => layer.RawOrigin?.Kind == OriginKind.Holder ? HoldStep.Own : HoldStep.Address;
 
-    // SPEC 5.2.1 Calls (what the holding value's Type admits; the owner's Q2 (a)): what a `during self` layer of a stored part admits past
+    // SPEC 5.2.1 Calls (what the holding value's Type admits; the owner's Q2 (a)): what a `raw{own}` layer of a stored part admits past
     // it besides its pointee, the one reading of it, which RawHoldings publishes to every reader as row 13's entries: the holding instance's
     // Type arguments by their actual Types (`arguments`), or, where the instance has an Origin argument, the write fact instead (true): any
     // value at each of them.

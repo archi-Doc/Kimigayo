@@ -44,13 +44,13 @@ public sealed partial class MirBorrowsTest
             var count: i32
             public init() => self.count = 0
             public func bump(self: uniq/Self, by: i32) => self.count = self.count + by
-        struct Guard {w}
-            public let r: ref/string during w
-            public init(r: ref/string during w) => self.r = r
+        struct Guard {origin w}
+            public let r: ref{w}/string
+            public init(r: ref{w}/string) => self.r = r
             drop => ()
-        struct View {w}
-            public let r: ref/string during w
-            public init(r: ref/string during w) => self.r = r
+        struct View {origin w}
+            public let r: ref{w}/string
+            public init(r: ref{w}/string) => self.r = r
 
         """;
 
