@@ -90,7 +90,7 @@ public class SingleSlotBindingTest
     [InlineData("-> Pack.Item{x}", "Pack.Item{x}")]
     [InlineData("-> Pack.Item{origin q}", "Pack.Item{origin q}")]
     [InlineData("-> Pack.Item", null)]
-    public void AProjectionThatCarriesItsOwnOriginGivesDuringNoTarget(string result, string? use)
+    public void AProjectionThatCarriesItsOwnOriginGivesWrittenBracesNoTarget(string result, string? use)
     {
         var source = Projection + "func f(x: ref/i32) " + result + " => $abort(\"u\")\npublic func main() => ()\n";
         var records = DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code}: {(x.Span is { } span ? source.Substring(span.Start, span.Length) : string.Empty)}");
