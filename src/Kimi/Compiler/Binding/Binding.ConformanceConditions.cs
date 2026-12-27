@@ -1005,7 +1005,7 @@ public sealed partial class Binding
     private List<OriginRelation> SignatureEvidence(Koto signature)
     {
         this.AddSignatureParts(signature);
-        foreach (var projection in this.writtenProjections.Where(x => ReferenceEquals(x.Signature, signature) && this.InheritsProjection(x.Subject, x.Contract, signature) != false).ToList())
+        foreach (var projection in this.writtenProjections.Where(x => ReferenceEquals(x.Signature, signature) && StatesPremise(x)).ToList())
         {
             this.AddProjectionParts(projection, null, signature, signature);
         }
@@ -1407,7 +1407,7 @@ public sealed partial class Binding
     {
         if (constraint is not null)
         {
-            this.OweEvidence(constraint, at.Scope, at.Use);
+            this.OweEvidence(constraint, at.Scope, at.Use, at.Comparison);
         }
         else if (formed is not null)
         {
@@ -1430,20 +1430,20 @@ public sealed partial class Binding
         this.earlyEvidence.Add((constraint, formed, at, this.formingBody));
     }
 
-    private void OweEvidence(BoundConstraint constraint, BindingScope scope, Koto use)
+    private void OweEvidence(BoundConstraint constraint, BindingScope scope, Koto use, in CallableInstance comparison = default)
     {
         if (this.publishesConditions != true)
         {
             if (this.publishesConditions is null)
             {
-                this.HoldEvidence(constraint, null, new(scope, use));
+                this.HoldEvidence(constraint, null, new(scope, use, comparison));
             }
 
             this.SupplyCallable(constraint, new(scope, OutsideInputs(use))); // It rests on no column, and the publication may follow the reading of its regions.
             return;
         }
 
-        this.FormEvidence(this.OwingRows(null, constraint, new(scope, OutsideInputs(use), Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody)), use, stated: false);
+        this.FormEvidence(this.OwingRows(null, constraint, new(scope, OutsideInputs(use), comparison, Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody)), use, stated: false);
     }
 
     // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose paths leave different ones by what is open is kept for

@@ -120,8 +120,8 @@ public sealed partial class Binding
     {
         if (((Koto?)FunctionSignatureOwner(use) ?? PropertySignatureOwner(use)) is { } signature)
         {
-            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: the original's premises prove what it
-            // writes beside the original (InheritsProjection). No other function of a document's scope or a body is (PLAN G3020).
+            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: what it writes is proven
+            // from the original's contract (CheckProjectionInputs). No other function of a document's scope or a body is (PLAN G3020).
             return signature is FunctionKoto { InheritsContract: false } function && !HasApiSignature(function) ? null : signature;
         }
 
@@ -385,7 +385,7 @@ public sealed partial class Binding
     {
         foreach (var use in this.projectionUses)
         {
-            if (ProjectionDeclarationOwner(use.Use) is { } declaration && this.InheritsProjection(use.Type, use.Contract, declaration) != true)
+            if (ProjectionDeclarationOwner(use.Use) is { } declaration)
             {
                 this.failedCause = null; // the input's own check (InputRestsOnLimit)
                 var frame = this.BeginSite(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).
@@ -564,7 +564,12 @@ public sealed partial class Binding
         var scope = this.ConstraintScope(use.Use);
         var published = OutsideRoot(use.Use) is { } root && FormationEnd(root).Parent is IsKoto { IsAssociatedConstraint: true } clause &&
             HirTables.Constraint(clause)?.Kind == ConstraintKind.TypeIdentity;
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(use.Type, scope, site), this.ProveConformance(use.Type, use.Contract, scope, site), true);
+
+        // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract, its subject with the Origins that the header has
+        // inherited: what a pending one owes is no premise's to decide (CheckTypeOriginRelations).
+        var header = FunctionSignatureOwner(use.Use) is { InheritsContract: true } function ? function : null;
+        var subject = header is null ? use.Type : this.RewriteOrigins(use.Type, this.OriginDeclarationFor(header));
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(header)), this.ProveConformance(subject, use.Contract, scope, site), true);
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)

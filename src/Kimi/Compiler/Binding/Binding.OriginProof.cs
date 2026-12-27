@@ -1060,28 +1060,28 @@ public sealed partial class Binding
     // anchor of it), is not this proof's: premises never decide it, also where they prove an end alone (an anchor is above every Origin of
     // its body, and x -> anchor -> t still needs x outlives t), and it never decides applicability. It is the row of the site that forms
     // the Type there (RequireClause; DECISIONS R7-M318, PLAN G2002).
-    private OriginEntailment CheckTypeOriginRelations(BoundType type, Koto at, ExecutableBody body)
+    private OriginEntailment CheckTypeOriginRelations(BoundType type, Koto at, ExecutableBody body, in CallableInstance comparison)
     {
         var (cursor, least) = (ClausesOf(type), OriginEntailment.Proven);
-        while (least != OriginEntailment.Unproven && this.NextClause(type, ref cursor, at, default, out var clause))
+        while (least != OriginEntailment.Unproven && this.NextClause(type, ref cursor, at, comparison, out var clause))
         {
             var (a, b) = (clause.Longer, clause.Shorter);
             if (!ConstrainsRegions(a, b, body))
             {
-                least = Least(least, this.AnswerFormation(a, b, at, body, RequiredCondition(clause.Cases.Fixed)));
-                least = clause.Equality ? Least(least, this.AnswerFormation(b, a, at, body, RequiredCondition(clause.Cases.Fixed))) : least;
+                least = Least(least, this.AnswerFormation(a, b, at, body, comparison, RequiredCondition(clause.Cases.Fixed)));
+                least = clause.Equality ? Least(least, this.AnswerFormation(b, a, at, body, comparison, RequiredCondition(clause.Cases.Fixed))) : least;
             }
         }
 
         return least;
     }
 
-    // The answer to one relation that a Type's formation owes at `at`, in no comparison. One that fails by an end that rests holds here (SPEC 23.1.2, rule W;
+    // The answer to one relation that a Type's formation owes at `at`. One that fails by an end that rests holds here (SPEC 23.1.2, rule W;
     // HoldsResting): its record stands where the end rests, and the formation's other relations are judged.
-    private OriginEntailment AnswerFormation(BoundOrigin longer, BoundOrigin shorter, Koto at, ExecutableBody body, BorrowPattern condition)
+    private OriginEntailment AnswerFormation(BoundOrigin longer, BoundOrigin shorter, Koto at, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
     {
-        var answer = this.AnswerOriginOutlives(longer, shorter, at, body, default, new(condition), default);
-        return answer == OriginEntailment.Unproven && this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, at, body, default)) ? OriginEntailment.Proven : answer;
+        var answer = this.AnswerOriginOutlives(longer, shorter, at, body, comparison, new(condition), default);
+        return answer == OriginEntailment.Unproven && this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, at, body, comparison)) ? OriginEntailment.Proven : answer;
     }
 
     // SPEC 15.3.3, 15.6.1: a Type's own clauses are premises of its definition and obligations of each use, so a local annotation

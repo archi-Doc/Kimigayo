@@ -385,7 +385,7 @@ public sealed partial class Binding
 
         foreach (var (use, projection, body) in this.associatedApplications)
         {
-            var formed = this.CheckTypeOriginRelations(projection, use, body);
+            var formed = this.CheckTypeOriginRelations(projection, use, body, default);
             if (formed != OriginEntailment.Unproven && this.AppliedFormation(projection, this.ConstraintScope(use)) is { } formation)
             {
                 formed = Least(formed, this.CheckAssociatedFormation(formation, use, body));
