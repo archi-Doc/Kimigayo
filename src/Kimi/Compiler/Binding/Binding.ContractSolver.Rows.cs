@@ -589,26 +589,30 @@ public sealed partial class Binding
     }
 
     // The outermost request's view: each fact with a row atom whose reading can differ from it (R7-C2c2 c2-5c: ReadingCanDiffer, J1's test,
-    // per environment, then per fact) as the view reads it (Reading, every reader's), under the subject that it has there, added after all
+    // of the view, then of each fact) as the view reads it (Reading, every reader's), under the subject that it has there, added after all
     // are read. A reading's own demands are nested, so they read written
     // facts alone: the index does not depend on the order of the facts.
     private int IndexNormalized(ViewIndex index, EvidenceView view)
     {
+        if (!ReadingCanDiffer(view.Premises))
+        {
+            return index.Serial;
+        }
+
         int? after = index.Serial; // The loop writes nothing but through Reading.
-        var typeIdentity = HasTypeIdentity(view.Premises);
         var (start, readings) = (this.enumerateNormalized.Count, this.BeginReadings());
         try
         {
             for (var scope = view.Premises; scope is not null; scope = scope.Parent)
             {
-                if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.HasInterpretedPart, typeIdentity))
+                if (scope.Constraints is not { } environment)
                 {
                     continue;
                 }
 
                 foreach (var fact in environment.Facts)
                 {
-                    if (RowAtom(fact) is { Subject: not null } && ReadingCanDiffer(fact.HasInterpretedPart, typeIdentity) &&
+                    if (RowAtom(fact) is { Subject: not null } && ReadingCanDiffer(fact, view.Premises) &&
                         this.Reading(fact, view.Premises, ref after) is var normalized && !ReferenceEquals(normalized, fact) &&
                         RowAtom(normalized) is { Subject: { } subject })
                     {

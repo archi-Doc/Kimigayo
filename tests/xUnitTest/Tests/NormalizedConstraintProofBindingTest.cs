@@ -32,6 +32,54 @@ public class NormalizedConstraintProofBindingTest
     private const string Derived = "func both<T, U>(a: U.(Tree).Child, b: U.(Tree).Child.(Tree).Child) -> (U.(Tree).Child, U.(Tree).Child, " +
         "U.(Tree).Child.(Tree).Child, U.(Tree).Child.(Tree).Child)\n    T is U\n    T is CopyTree\n    T is K\n    return (a, a, b, b)\n";
 
+    // SPEC 8.3.1, 8.3.2 (PLAN G3285): a premise states its reading in the view, `S<U>.(Q).Z is Copy` that `Option<U>` is, for every question of
+    // it and whatever else the view holds: each row alone, beside a premise that has nothing to do with it (`V is Mk`) and beside an identity
+    // (`V is i32`), each in both orders of the declarations.
+    // The declaration's own formation (own), a Contract's clause in a header and in a body (con, body), a pair application (pair), a question
+    // inside another (in); a premise that its Type refutes (contra, flag), or that another premise does (both, sum: SPEC 13.3.4). self: what
+    // a premise states of the whole struct is no evidence for its Field's Copy (SPEC 3.5.2).
+    public static TheoryData<string, string, string, string> PremisesAreReadInTheirView()
+    {
+        const string Common = "contract Mk\ncontract Flag\ncontract Q\n    associate Z\nstruct W<U>\n    public var u: U\n    public init(u: U) => self.u = u@move\n" +
+            "struct Need<T>\n    T is Copy\n    public var n: i32\nstruct NeedOwned<T>\n    T is Owned\n    public var n: i32\n" +
+            "contract Owns<A>\n    A is Owned\ncontract Copies<A>\n    A is Copy\n";
+        const string Clause = "contract K\n    associate Y\n    S<Self.(K).Y>.(Q).Z is Copy\n";
+        const string Own = "    public func m(self: ref/Self) -> i32 => 0\n";
+        const string Field = "    public var n: i32\n";
+        const string Error = "InvalidConstraint_Kd: struct D<";
+        const string Unproven = "UnprovenConstraint_Kd: ";
+        var rows = new TheoryData<string, string, string, string>();
+        foreach (var (other, parameter, premise) in new[] { (string.Empty, string.Empty, string.Empty), ("-beside", ", V", "    V is Mk\n"), ("-identity", ", V", "    V is i32\n") })
+        {
+            Struct("own-copy", "Option<U>", "U", "S<U>.(Q).Z is Copy", Own);
+            Struct("own-owned", "W<U>", "U", "S<U>.(Q).Z is Owned", Own);
+            Struct("in", "Option<U>", "U", "S<U>.(Q).Z is Copy", "    public var n: Need<(Option<U>, i32)>\n");
+            Struct("in-none", "Option<U>", "U", "S<U>.(Q).Z is Owned", "    public var n: Need<(Option<U>, i32)>\n", Unproven + "public var n: Need<(Option<U>, i32)>");
+            Struct("pair", "U", "s/P, U, T", "s is owner|T is Owns<s/W<U>>", "    public var n: NeedOwned<s/W<U>>\n");
+            Struct("pair-none", "U", "s/P, U, T", "s is owner|T is Owns<s/U>", "    public var n: NeedOwned<s/W<P>>\n", Unproven + "public var n: NeedOwned<s/W<P>>");
+            Struct("contra-array", "Array<U>", "U", "S<U>.(Q).Z is Copy", Field, Error);
+            Struct("contra-struct", "W<U>", "U", "S<U>.(Q).Z is Copy", Field, Error);
+            Struct("flag", "W<U>", "U", "S<U>.(Q).Z is Flag", Field, Error);
+            Struct("both", "Option<U>", "U", "S<U>.(Q).Z is not Copy|S<U>.(Q).Z is Copy", Field, Error);
+            Struct("sum", "U", "U, T", "S<U>.(Q).Z is Addable<T>|S<T>.(Q).Z is LeftAddable<U>", Field, "ArithmeticDirection_Kd: struct D<");
+            Struct("self", "U", "T, U", $"S<U>.(Q).Z is Owned|T is Copies<D<T, U{parameter}>>", "    Self is Copy\n    public var t: T\n", Unproven + "Self is Copy | ...");
+            Struct("self-copy", "U", "T, U", $"S<U>.(Q).Z is Owned|T is Copies<D<T, U{parameter}>>|T is Copy", "    Self is Copy\n    public var t: T\n");
+            Add("con", "Option<U>", $"{Clause}func g<T{parameter}>(x: ref/Need<Option<T.(K).Y>>) -> ()\n    T is K\n{premise}    ()\n");
+            Add("body", "Option<U>", $"{Clause}func two<T{parameter}>(t: ref/T, v: Option<T.(K).Y>) -> (Option<T.(K).Y>, Option<T.(K).Y>)\n    T is K\n{premise}    return (v, v)\n");
+
+            void Struct(string row, string type, string parameters, string premises, string rest, string records = "")
+            {
+                var clauses = premises.Replace("|", "\n    ", StringComparison.Ordinal);
+                Add(row, type, $"struct D<{parameters}{parameter}>\n    {clauses}\n{premise}{rest}", records.EndsWith('<') ? $"{records}{parameters}{parameter}>" : records);
+            }
+
+            void Add(string row, string type, string use, string records = "")
+                => rows.Add(row + other, $"{Common}struct S<U>\n    Self is Q\n    associate Q.Z is {type}\n", use, records);
+        }
+
+        return rows;
+    }
+
     // DECISIONS R7-C2e2-1: Closure(view) forms a view's index once per view value, not once per request. n Copy requests in one view of
     // n written premises read one entry, so each added premise adds a fact to each of a few views' entries; a per-request index walks the
     // n facts once per request (4,800 more facts from 8 to 16 premises). No projection: a fill moves the view at each use.
@@ -478,6 +526,14 @@ public class NormalizedConstraintProofBindingTest
         => Assert.Equal(
             records,
             DiagnosticCorpus.RecordProfile("contract Marker\nfunc g<X>()\n    X is Marker\n    ()\nfunc f<T, V>()\n    T is Addable<T>\n    " + premises + "    g<V>()\n"));
+
+    [Theory]
+    [MemberData(nameof(PremisesAreReadInTheirView))]
+    public void APremiseIsReadInItsView(string row, string declarations, string use, string records)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(row, declarations + use + "public func main() => ()\n", records);
+        CompilationTestHelper.AssertRecordsAtLines(row + ", the use first", use + declarations + "public func main() => ()\n", records);
+    }
 
     [Trait("Purpose", "Allocation")]
     [Fact]

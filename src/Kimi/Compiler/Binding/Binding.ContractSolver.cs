@@ -382,14 +382,15 @@ public sealed partial class Binding
         return reading;
     }
 
-    // `proposition` is normalized by its caller (NormalizeProofConstraint); a fact is normalized only where its environment's reading
-    // can differ (ReadingCanDiffer).
+    // `proposition` is normalized by its caller (NormalizeProofConstraint); a fact that files no row (UnfiledFacts) is normalized only where the
+    // view's facts can read otherwise (ReadingCanDiffer). There a Contract fact is left to the judge of its Contract, who asks the rows in this
+    // view under this condition (ProveConformance in every view, WithPremises); a Callable one and a negation are ExactAssumption's below.
     private Evidence Supply(BoundConstraint proposition, EvidenceView view)
     {
         var negation = this.NegateConstraint(proposition);
         var positive = OneType(proposition);
         var negative = OneType(negation);
-        var typeIdentity = HasTypeIdentity(view.Premises);
+        var differs = ReadingCanDiffer(view.Premises);
         int? serial = null; // The loop writes nothing but through Reading.
         for (var current = view.Premises; current is not null; current = current.Parent)
         {
@@ -400,7 +401,7 @@ public sealed partial class Binding
 
             positive |= this.AvailableConstraintFact(environment, proposition, out _);
             negative |= this.AvailableConstraintFact(environment, negation, out _);
-            if (ReadingCanDiffer(environment.HasInterpretedPart, typeIdentity))
+            if (differs)
             {
                 foreach (var fact in environment.UnfiledFacts)
                 {

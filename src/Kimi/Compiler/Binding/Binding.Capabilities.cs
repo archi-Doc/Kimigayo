@@ -288,25 +288,13 @@ public sealed partial class Binding
 
         type = this.MemberOf(type, scope, out _, out _); // R7-C2c2 c2-4 (design R1.1): the capability judge's subject is its class's Member
 
-        if (!this.capabilitiesReady)
+        var leaf = ConstraintProof.Unknown;
+        var ruled = !derivation && (this.capabilitiesReady || this.running) && this.TryLeafCapability(type, intrinsic.Intrinsic, out leaf);
+        if (ruled || !this.capabilitiesReady)
         {
-            if (this.running && !derivation && this.TryLeafCapability(type, intrinsic.Intrinsic, out var concrete))
-            {
-                return this.WithClassPremises(concrete, type, intrinsic, scope);
-            }
-
-            if (this.PremiseRefines(type, intrinsic, scope))
-            {
-                return ConstraintProof.Proven; // SPEC 8.3.2: a premise needs no structure. A Contract fact is its judge's to read (Supply reads the unfiled ones).
-            }
-
-            this.unreadyReads++;
-            return ConstraintProof.Unknown;
-        }
-
-        if (!derivation && this.TryLeafCapability(type, intrinsic.Intrinsic, out var leaf))
-        {
-            return this.WithClassPremises(leaf, type, intrinsic, scope);
+            var answer = this.WithPremises(leaf, type, intrinsic, scope, derivation);
+            this.unreadyReads += !ruled && answer == ConstraintProof.Unknown ? 1 : 0;
+            return answer;
         }
 
         // SPEC 8.2.3, 8.7.3 Proof, 8.3.2 (DECISIONS R7-M224): an abstract Type (a Type parameter, a pair target, a Contract's Self, an
@@ -324,8 +312,7 @@ public sealed partial class Binding
                 this.ScopeReads.Limit ??= this.ConstraintScope(type.Rest!).FailedCause(type.Rest!);
             }
 
-            var proof = this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error
-                : this.PremiseRefines(type, intrinsic, scope) ? ConstraintProof.Proven : ConstraintProof.Unknown);
+            var proof = this.EndProof(this.WithPremises(this.OperandContexts(type).Invalid ? ConstraintProof.Error : ConstraintProof.Unknown, type, intrinsic, scope));
 
             // SPEC 15.2.3, Unresolved projections (DECISIONS R7-M595): in a proof of `is Owned`, a projection `P.(C).A(o...)` in a call signature
             // counts as Owned also when every Origin in OwnedOrigins(P) and every `o...` is `static` (those that the signature quantifies
@@ -703,13 +690,16 @@ public sealed partial class Binding
     }
 
     private ConstraintProof ComputeCapability(CapabilityWork work)
-        => this.WithClassPremises(this.CapabilityByStructure(work), work.Type, work.Intrinsic, work.Scope);
+        => this.WithPremises(this.CapabilityByStructure(work), work.Type, work.Intrinsic, work.Scope, work.Derivation);
 
-    // R7-C2c2 c2-4 (SPEC 8.2.3, 8.3.2): a constructed Type's premise rows are its identity class's (ClassKey), joined with its closed
-    // world by PremiseJoin; every answer of the capability judge for a constructed Type passes here (the leaf shortcuts and the
-    // computed work). An abstract Type reads its premises at the request boundary (RequestCapability), a pair layer in SymbolicCapability.
-    private ConstraintProof WithClassPremises(ConstraintProof proof, BoundType type, BindingSymbol intrinsic, BindingScope scope)
-        => PremiseJoin(proof != ConstraintProof.Error && !type.IsAbstract && HasTypeIdentity(scope) && this.PremiseRefines(type, intrinsic, scope), proof);
+    // SPEC 8.2.3, 8.3.2 (R7-C2c2 c2-4; PLAN G3285): the one place where the capability judge asks the premises' rows, for Supply leaves it every
+    // fact of its Contracts: `proof`, what the structure of `type` gives, joined with what the rows of its identity class (ClassKey) state. Each
+    // answer passes here once: one that needs no work (RequestCapability) and each work's (ComputeCapability), whose answer its readers in the
+    // judgment graph take from the work. An abstract Type or a pair layer has no other evidence of its own, so it asks in every view; a constructed
+    // one in a view whose facts can read otherwise than they are written (ReadingCanDiffer), the condition under which Supply left them. A derivation
+    // asks none: it proves what the storage gives (SPEC 3.5.2, 15.3.5), and a premise about the whole Type says nothing of its parts.
+    private ConstraintProof WithPremises(ConstraintProof proof, BoundType type, BindingSymbol intrinsic, BindingScope scope, bool derivation = false)
+        => PremiseJoin(!derivation && proof != ConstraintProof.Error && (type.IsAbstract || ReadingCanDiffer(scope)) && this.PremiseRefines(type, intrinsic, scope), proof);
 
     private ConstraintProof CapabilityByStructure(CapabilityWork work)
     {
@@ -960,13 +950,10 @@ public sealed partial class Binding
         return result;
     }
 
-    // A pair layer's work (BU-228): its own premises, then the verdict common to its admitted cases; an abstract Type's derivation has
-    // its premises alone.
+    // A pair layer's work (BU-228): the verdict common to its admitted cases, beside its own premises (WithPremises).
     private ConstraintProof SymbolicCapability(CapabilityWork work)
     {
-        var negative = false;
-        var subject = work.Type; // its class's Member and rows reach it through RequestCapability's MemberOf and the supply's keys
-        var positive = this.PremiseRefines(subject, work.Intrinsic, work.Scope); // SPEC 8.3.2's refinement row (ContractSolver).
+        ConstraintProof? cases = null;
         if (TryPairLayer(work.Type, out var pair, out _) && this.AdmittedSemantics(pair, work.Scope) is not SemanticsMask.None and var admitted)
         {
             // SPEC 8.15.2, 8.3.4, 15.6.1 (the owner's O-417 (a)): a pair layer is judged once over every case its binder admits here,
@@ -979,7 +966,6 @@ public sealed partial class Binding
             // target, and any other case, is in every case of the layer.
             var use = new UseScope(JudgedAt(work.Scope));
             var slot = work.Row.StaticOrigins ? RequiredCondition(this.PairSlotCondition(work.Type, ref use, default)) : BorrowPattern.None;
-            ConstraintProof? cases = null;
             for (var i = 0; i < SemanticsOrder.Length; i++)
             {
                 if ((admitted & SemanticsOrder[i].ToMask()) == 0)
@@ -1001,11 +987,8 @@ public sealed partial class Binding
 
                 cases = CommonVerdict(cases, proof);
             }
-
-            positive |= cases == ConstraintProof.Proven;
-            negative |= cases == ConstraintProof.Refuted;
         }
 
-        return positive && negative ? ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+        return cases ?? ConstraintProof.Unknown;
     }
 }
