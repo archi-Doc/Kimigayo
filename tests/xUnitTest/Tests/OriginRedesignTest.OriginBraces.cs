@@ -679,19 +679,19 @@ public partial class OriginRedesignTest
     [InlineData("struct S {origin s}\n    public let v: ref{t}/i32", "MissingOriginBinding_Kd")]
     public void ABraceHeaderDeclaresItsSlots(string source, string codes) => Assert.Equal(codes, Codes(source));
 
-    // SPEC 15.3.4: no Origin is named `own` or `origin`, so no slot is, in either spelling of a header; a Name that begins so is free. A
+    // SPEC 15.3.4: no Origin is named `own` or `origin`, so no slot is; a Name that begins so is free, but a header declares it. A
     // Contract takes no header, whatever its braces hold.
     [Theory]
     [InlineData("struct H {own}", "ExpectedSyntax_Kd")]
-    [InlineData("struct H {owns}", "")]
+    [InlineData("struct H {owns}", "ExpectedSyntax_Kd")]
     [InlineData("struct H {origin own}", "ExpectedSyntax_Kd")]
     [InlineData("struct H {origin owns}", "")]
     [InlineData("struct H {origin}", "ExpectedSyntax_Kd")]
-    [InlineData("struct H {origins}", "")]
+    [InlineData("struct H {origins}", "ExpectedSyntax_Kd")]
     [InlineData("struct H {origin origin}", "ExpectedSyntax_Kd")]
     [InlineData("struct H {origin origins}", "")]
     [InlineData("enum H {own}\n    None", "ExpectedSyntax_Kd")]
-    [InlineData("enum H {owns}\n    None", "")]
+    [InlineData("enum H {owns}\n    None", "ExpectedSyntax_Kd")]
     [InlineData("enum H {origin own}\n    None", "ExpectedSyntax_Kd")]
     [InlineData("enum H {origin owns}\n    None", "")]
     [InlineData("contract H {own}", "ExpectedSyntax_Kd")]
