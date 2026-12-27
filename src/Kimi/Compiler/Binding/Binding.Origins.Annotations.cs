@@ -445,6 +445,12 @@ public sealed partial class Binding
             throw new InvalidOperationException("A written Origin has none of SPEC 15.3.1's forms (InternalInvariant).");
         }
 
+        if (result is not null && this.StillInferred(result, syntax))
+        {
+            this.RecordLocated(syntax, syntax.Span);
+            return null;
+        }
+
         if (result is not null)
         {
             result = this.SlotAtUse(this.InitializerSlot(result), syntax);
@@ -473,6 +479,23 @@ public sealed partial class Binding
         return result;
 
         Koto? FailedOperand(Koto operand) => this.IsUnresolvedPrerequisite(operand) ? operand : null;
+    }
+
+    // SPEC 15.3.6, 15.4.4: whether `origin`, or an operand of it, is a variable that a local's declaration still infers while `use` stands outside that
+    // local: in the header of a nested function, or in another local, that the local's own clause or initializer demanded. Only the local's Type gets its
+    // solution (InferLocalOrigins), so the name has no Origin yet: a located limit. A slot that rests on a failed part names no Origin at all.
+    private bool StillInferred(BoundOrigin origin, Koto use)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.StillInferred(origin.Operands[i], use))
+            {
+                return true;
+            }
+        }
+
+        return (origin.Kind == OriginKind.Inference || (origin.Kind == OriginKind.Unbound && this.UnboundCause(origin) is null)) && !IsLocalRegion(origin) &&
+            origin.Binder is { } binder && AnnotatedLocal(binder) is { } local && !IsWithin(use, local);
     }
 
     // SPEC 23.1.2 (PLAN G2165): a written Origin's name or projection that reads a value is a use of it. Where the value has no Type
@@ -650,7 +673,7 @@ public sealed partial class Binding
     {
         var owner = OriginOwner(use);
         if (owner is not null && !ReferenceEquals(owner, scope.Owner) &&
-            this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(name) is { } own)
+            this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(name) is { } own && Sees(owner))
         {
             return new(OriginTargetKind.Declared, scope, own);
         }
@@ -675,12 +698,17 @@ public sealed partial class Binding
                 origin = null;
             }
 
-            // SPEC 15.3.4's row of a local: what its annotation declares is visible in its Type, its clauses and the following scope.
-            var visibleLocal = current.DeclaredOrigins?.TryGetValue(name, out var local) == true && OriginOwner(local) is { } localOwner &&
-                (ReferenceEquals(localOwner, owner) || localOwner.Span.End <= use.Span.Start) ? local : null;
+            // SPEC 15.3.4: a signature's names come before what the same declaration declares elsewhere, and that before what a local's annotation declares
+            // in its block, a name less near than the local that the use's own clauses name (15.4.4).
+            Koto? demanded = null;
+            if (declared is null && current.DeclaredOrigins?.TryGetValue(name, out var local) == true && OriginOwner(local) is { } declarer && Sees(declarer) &&
+                !(visibleValue && ReferenceEquals(competing!.Declaration, owner)))
+            {
+                (declared, demanded) = (local, ReferenceEquals(declarer, owner) ? null : declarer);
+            }
+
             var entry = current.Owner is FunctionKoto { IsAnonymous: true } literal && CaptureEntryOf(literal, name) is not null;
-            var pending = (entry || visibleValue || declared is not null || visibleLocal is not null || origin is not null) &&
-                this.EnvironmentPending(owner, current);
+            var pending = (entry || visibleValue || declared is not null || origin is not null) && this.EnvironmentPending(owner, current);
             if (pending && !DeclaredEntry(current, name))
             {
                 return new(OriginTargetKind.Environment, current);
@@ -689,11 +717,11 @@ public sealed partial class Binding
             // A written entry the closure header already declared (BindClosureArgument) is read on, after the environment is demanded.
             forms ??= pending ? current.Function : null;
 
-            // A signature's names come before what the same declaration declares elsewhere, and a refused name rests on its record alone, whatever
-            // value of the scope it would clash with.
+            // A refused name rests on its record alone, whatever value of the scope it would clash with.
+            var declaring = demanded is null ? null : HirTables.Symbol(demanded);
             if (visibleValue && (origin is not null || (declared is not null && this.RefusalOf(declared) is null)))
             {
-                return new(OriginTargetKind.Duplicate, current, declared) { Forms = forms };
+                return new(OriginTargetKind.Duplicate, current, declared, declaring) { Forms = forms };
             }
 
             if (origin is not null)
@@ -703,13 +731,7 @@ public sealed partial class Binding
 
             if (declared is not null)
             {
-                return new(OriginTargetKind.Declared, current, declared) { Forms = forms };
-            }
-
-            if (visibleLocal is not null)
-            {
-                var demanded = OriginOwner(visibleLocal) is { } declaring && !ReferenceEquals(declaring, owner) ? HirTables.Symbol(declaring) : null;
-                return new(OriginTargetKind.Declared, current, visibleLocal, demanded) { Forms = forms };
+                return new(OriginTargetKind.Declared, current, declared, declaring) { Forms = forms };
             }
 
             // SPEC 7.2.3 with 15.3.4 (the owner's D-1236 (A)): a parameter the position may not name, a later one in its function's
@@ -741,11 +763,16 @@ public sealed partial class Binding
 
         return new(OriginTargetKind.None) { Forms = forms };
 
+        // SPEC 15.3.4, 9.3: whether the use sees what the annotation of `local` declares: in its Type, its clauses and the following scope, not in its
+        // initializer. Every other owner's names are visible throughout it.
+        bool Sees(Koto local) => !ReferenceEquals(local, owner) ? local.Span.End <= use.Span.Start : local is not VariableKoto { InitializerKoto: { } initializer } || !IsWithin(use, initializer);
+
         // The lookup's visibility (VisibleAt; SPEC 15.8.2: the literal's own header never sees its environment bindings), and SPEC 15.4.4's
-        // Origin-name rule: a local's own attached clauses and annotation name its declared Type's slots ("in them, `view.source` names the
-        // declared Type's slot").
+        // Origin-name rule: a local's own attached clauses name its declared Type's slots ("in them, `view.source` names the declared Type's
+        // slot"). In its annotation the local's Name only bars a declared Origin (SPEC 15.3.4, HiddenBy).
         bool Visible(BindingSymbol candidate)
-            => (candidate.Kind == BindingSymbolKind.Local && ReferenceEquals(candidate.Declaration, owner)) || this.VisibleAt(candidate, use);
+            => candidate is { Kind: BindingSymbolKind.Local, Declaration: VariableKoto variable } && ReferenceEquals(variable, owner)
+                ? Sees(variable) && (variable.TypeKoto is not { } annotation || !IsWithin(use, annotation)) : this.VisibleAt(candidate, use);
     }
 
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)

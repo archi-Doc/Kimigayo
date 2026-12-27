@@ -949,7 +949,7 @@ public sealed partial class Binding
     // signature's names were asked for, RefuseInheritedNames; before that a name there that is no slot is a mark, UnboundOrigin, and binds nothing);
     // a parameter, its function and its Name's span, but a receiver `self`, a setter's `value` and a stored accessor's `storage` at their own
     // callable alone (SPEC 7.3.1, 9.3); a local, or a name that its annotation declares, whose declaration ends before the owner, since a local's
-    // initializer sees neither (SPEC 9.3); a name that an enclosing declaration declares outside its signature (both by Hides). `owner`'s own
+    // initializer sees neither (SPEC 9.3), and the local that declares the name itself (SPEC 15.3.4); a name that an enclosing declaration declares outside its signature (both by Hides). `owner`'s own
     // declared names are its caller's question. Bound is not visible: a later parameter of a function whose default holds the owner is bound here
     // though no lookup may select it (SPEC 7.2.3, ParameterVisible), the reading the owner's D-1236 (A) requires: its name introduces nothing and
     // selects nothing, so it fails where it is written. A captured variable is met where it is declared: an environment forms after every signature.
@@ -978,7 +978,7 @@ public sealed partial class Binding
                 {
                     BindingSymbolKind.Parameter => ReferenceEquals(current, scope) || !IsContextualBinding(value),
                     BindingSymbolKind.Storage => ReferenceEquals(current, scope),
-                    BindingSymbolKind.Local => value.Declaration.Span.End <= owner.Span.Start,
+                    BindingSymbolKind.Local => value.Declaration.Span.End <= owner.Span.Start || ReferenceEquals(value.Declaration, owner),
                     _ => false,
                 })
             {
