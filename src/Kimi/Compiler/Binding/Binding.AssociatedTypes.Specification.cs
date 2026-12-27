@@ -1464,8 +1464,9 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6.3, 8.3.3 Limits, 15.6.1: whether a layer that states no Origin where the other side states one is unread, as in a contract
-    // comparison's scope: a header completes its Origins with its Types (BindType), so one that waits for a value has formed none yet. The
-    // layer is counted in the held sink as a held side is, and its parts are related on, so one that fails on its own still refutes.
+    // comparison's scope: a header completes its Origins with its Types (BindType), so one that waits for a value, or holds one that failed,
+    // has formed none. The layer is counted in the held sink as a held side is, and its parts are related on, so one that fails on its own
+    // still refutes.
     private bool UnreadLoan(in CallableInstance comparison)
     {
         this.heldPairs += comparison.Scope is null ? 0 : 1;
