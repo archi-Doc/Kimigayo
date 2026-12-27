@@ -6,7 +6,7 @@ namespace Soundness;
 
 // Writes the program of one combination: rows in, the text of `group <name>` with `public func run() -> i32` out.
 // The lender's contract is composed once, by Contract, and written wherever it is needed: at the Origins of its definition, at those of the
-// caller `carry(o: ... during b, p: ... during e)` that uses it, and, for a comparison, at the weakened Origins of the required side.
+// caller `carry(o: ref{b}/.., p: ref{e}/..)` that uses it, and, for a comparison, at the weakened Origins of the required side.
 // The rest is the rows' text with its holes filled. A row is asked for by name only where its place in the program is code, not text.
 //
 // Names in a program. carry: o the lent value or its borrow, p the long input. The lender: w the input whose Type states the relation (c0 under a
@@ -43,7 +43,7 @@ internal sealed partial class TwinWriter
     private readonly bool isRelated; // carry states the relation.
 
     // SPEC gives a lender no premise from some carriers, as from a Function Type's parts (15.3.4). Where it needs the relation all the same, it
-    // states it: in a clause or, since no clause can name the Origins in T (15.2.3), by an input Option<uniq/T during e> that holds nothing (15.6.1);
+    // states it: in a clause or, since no clause can name the Origins in T (15.2.3), by an input Option<uniq{e}/T> that holds nothing (15.6.1);
     // exclusive, since a shared one would show the contract lending an exclusive layer over T through a shared layer (15.5). Where the carrier's well-formedness is an obligation that no premise gives, in a Function Type's result, judged where it stands
     // (15.3.4), or in an implementation, whose own signature is no premise there (15.3.7), a carrier over T needs OwnedOrigins(T) to outlive e
     // as well (15.2.3): a T that holds b witnesses the relation so; another T, as a projection's subject, holds none of carry's Origins and is
@@ -54,7 +54,6 @@ internal sealed partial class TwinWriter
 
     private readonly List<string> declarations = [];
     private readonly Dictionary<string, string> holes = [];
-    private int setCount;
     private bool needsMeet; // A weakened Type needs an Origin that both b and e outlive, which carry names by one more input.
 
     private TwinWriter(Combination rows, Twin twin)
@@ -75,8 +74,8 @@ internal sealed partial class TwinWriter
 
     private string Literal => this.rows.Position.Name == "field" ? ".None" : this.rows.Parts.Literal;
 
-    // The lent value, made of the short borrow {ov}.
-    private string LentValue => this.lendsT ? "Vv.init({ov})" : "o";
+    // The lent value, made of the short borrow $(ov).
+    private string LentValue => this.lendsT ? "Vv.init($(ov))" : "o";
 
     /// <summary>Writes a twin.</summary>
     /// <param name="rows">A valid combination.</param>
@@ -92,19 +91,14 @@ internal sealed partial class TwinWriter
         writer.DeclareLender();
         writer.DeclareCarry();
         writer.DeclareRun();
-        return $"group {group}\n{Template.Indent(Template.Lines(writer.declarations))}\n";
+        return Template.Fill($"group {group}\n{Template.Indent(Template.Lines(writer.declarations))}\n", []); // No hole is left.
     }
-
-    [GeneratedRegex(@"\((\w+)\{\{h\}\}\)|\{\{h\}\}")]
-    private static partial Regex NamedSet();
 
     private static string Outlives(string shorter, string longer) => new Origins(shorter, longer).Clause;
 
     private void DeclareRows()
     {
-        List<string> sets = [];
-        this.holes["W"] = this.rows.Position.Name == "field" ? this.Carrier(DefinitionOrigins, concrete: false, sets) : string.Empty;
-        this.holes["Wset"] = Template.Lines(sets);
+        this.holes["W"] = this.rows.Position.Name == "field" ? this.Carrier(DefinitionOrigins, concrete: false) : string.Empty;
         this.declarations.AddRange([this.rows.Source.Declarations, this.rows.Layer.Declarations, this.rows.Parts.Declarations, this.rows.Route.Declarations, Template.Fill(this.rows.Position.Declarations, this.holes)]);
     }
 
@@ -119,17 +113,16 @@ internal sealed partial class TwinWriter
         switch (this.rows.Position.Name)
         {
             case "input" or "field":
-                contract.Inputs.Add(new("w", this.Term(carrier ?? at, concrete, contract.Sets)));
+                contract.Inputs.Add(new("w", this.Term(carrier ?? at, concrete)));
                 break;
             case "constraint":
                 contract.Generics.Add("C0");
-                contract.Constraints.Add($"C0 is Cn<{this.Term(at, concrete, contract.Sets)}>");
+                contract.Constraints.Add($"C0 is Cn<{this.Term(at, concrete)}>");
                 contract.Inputs.Add(new("c0", "C0"));
                 break;
             case "result" or "resultInner":
-                // A local's Type omits the set of a converted function's result, which is inferred (15.4.4).
-                var sets = carrier is not null && this.rows.Use.Name == "functionReference" ? null : contract.Sets;
-                var type = this.InResult(this.Term(carrier ?? at, concrete, sets));
+                // A local's Type leaves the slots of a converted function's result unwritten, which are inferred (15.4.4).
+                var type = this.InResult(this.Term(carrier ?? at, concrete, namesSlots: carrier is null || this.rows.Use.Name != "functionReference"));
                 contract.Result = contract.Result is null ? type : $"({contract.Result}, {type})";
                 break;
         }
@@ -138,7 +131,7 @@ internal sealed partial class TwinWriter
         contract.Inputs.Add(new("v", lent));
         if (this.rows.Lent.Is("omitted"))
         {
-            contract.Inputs.Add(new("q9", at.Write(omitsLent ? "ref/i32" : "ref/i32 during {e}")));
+            contract.Inputs.Add(new("q9", at.Write(omitsLent ? "ref/i32" : "ref{$(e)}/i32")));
         }
 
         contract.Inputs.Add(new("p", at.Write(route.Target)));
@@ -150,7 +143,7 @@ internal sealed partial class TwinWriter
         if (this.lenderWitnesses || this.witnessesT)
         {
             var witnessed = this.lenderWitnesses ? lent : concrete ? source.Instance : source.Generic;
-            contract.Inputs.Add(new("x5", at.Write($"Option<uniq/({witnessed}) during {{e}}>")));
+            contract.Inputs.Add(new("x5", at.Write($"Option<uniq{{$(e)}}/({witnessed})>")));
         }
 
         return contract;
@@ -166,36 +159,20 @@ internal sealed partial class TwinWriter
         return weakened;
     }
 
-    // The Type at the contract's term: the carrier, or the struct Fh {a, z} whose Field holds it.
-    private string Term(Origins at, bool concrete, List<string>? sets)
-        => this.rows.Position.Name == "field" ? this.WriteType("Option<Fh{{h}}>", "origin {h}.a == {b}\norigin {h}.z == {e}", at, sets) : this.Carrier(at, concrete, sets);
+    // The Type at the contract's term: the carrier, or the struct Fh with the slots a and z whose Field holds it.
+    private string Term(Origins at, bool concrete, bool namesSlots = true)
+        => this.rows.Position.Name == "field" ? at.Write("Option<Fh{a: $(b), z: $(e)}>") : this.Carrier(at, concrete, namesSlots);
 
     // The carrier Type W(b, e): Parts over Layer over Source.
-    private string Carrier(Origins at, bool concrete, List<string>? sets)
-        => this.WriteType(this.rows.Parts.Type.Replace("{W}", this.Layered(concrete)), this.rows.Source.SetClauses, at, sets);
+    private string Carrier(Origins at, bool concrete, bool namesSlots = true) => at.Write(this.rows.Parts.Type.Replace("$(W)", this.Layered(concrete, namesSlots)));
 
-    private string Layered(bool concrete)
+    // Without `namesSlots` a Type with several slots omits its braces.
+    private string Layered(bool concrete, bool namesSlots = true)
     {
         var (source, layer) = (this.rows.Source, this.rows.Layer);
-        return source.Stored is null ? Of(source.Whole!, source.WholeConcrete) : Of(layer.Type, layer.TypeConcrete).Replace("{V}", Of(source.Stored, source.StoredConcrete));
+        return source.Stored is { } stored ? Of(layer.Type, layer.TypeConcrete).Replace("$(V)", Of(stored, source.StoredConcrete))
+            : Of(source.Whole!, source.WholeConcrete).Replace("$(h)", namesSlots ? source.Slots : string.Empty);
 
         string Of(string overT, string? overArgument) => concrete ? overArgument ?? overT : overT;
-    }
-
-    // Writes a Type at two Origins. One that names an Origin set gets a set of its own, with its clauses in `sets`; without `sets` it omits the set.
-    private string WriteType(string type, string setClauses, Origins at, List<string>? sets)
-    {
-        if (sets is null)
-        {
-            type = NamedSet().Replace(type, "$1");
-        }
-        else if (type.Contains("{{h}}"))
-        {
-            var set = $"h{++this.setCount}";
-            sets.Add(at.Write(setClauses.Replace("{h}", set)));
-            type = type.Replace("{{h}}", $"{{{set}}}");
-        }
-
-        return at.Write(type);
     }
 }
