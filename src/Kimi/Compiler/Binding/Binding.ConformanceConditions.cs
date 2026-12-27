@@ -1119,12 +1119,9 @@ public sealed partial class Binding
         return this.formationAtoms;
     }
 
-    // SPEC 8.3.2, 8.6.1, 15.6.4 step 1 (the owner's O-1285): the regions of `call` that it may not choose apart from its receiver, by what it proves of `type`, the Type that it opened for that receiver
-    // (OpenOccurrence): those named by a proposition that is not Proven there; null where there is none. It is asked before the call relates or gives a region (OpensFreely), so what is Proven holds for every
-    // choice of them, and nothing is said of how. The propositions: those of the formation of the parts of `type`, of `member` with its block, and the premises of the paths of `conformance`, whose requirement
-    // an operator calls. An Origin relation is a row of the call and none of them; so is the Origin part of a Callable, which is given here (openingCall) and judged with the call's own rows, as every
-    // proposition is once more (RequireCallVerdicts).
-    private HashSet<BoundOrigin>? UnprovenRegions(BoundType type, Koto call, BindingSymbol? member, BoundConformance? conformance)
+    // SPEC 8.3.2, 8.6.1, 15.6.4 step 1: the propositions that `call` proves of `type`, the Type that it opened for its receiver (OpenOccurrence), in a list of the caller's until the next call: those of the
+    // formation of the parts of `type`, of `member` with its block, and the premises of the paths of `conformance`, whose requirement an operator calls. An Origin relation is a row of the call and none of them.
+    private List<BoundConstraint> OpenedPropositions(BoundType type, Koto call, BindingSymbol? member, BoundConformance? conformance)
     {
         var (at, atoms) = (new EvidenceUse(this.RelationScope(call, default)!, call, Given: true), this.FormationAtoms(type, call));
         if (member is not null)
@@ -1143,24 +1140,33 @@ public sealed partial class Binding
             }
         }
 
-        if (atoms.Count == 0)
+        return atoms;
+    }
+
+    // SPEC 8.3.2, 8.6.1, 15.6.4 step 1 (the owner's O-1285): the regions of `call` that it may not choose apart from its receiver: each that one of `propositions` names which is not Proven, with those
+    // propositions; null where there is none. It is asked before the call relates or gives a region (OpensFreely), so what is Proven holds for every choice of them, and nothing is said of how. The Origin part
+    // of a Callable is given here (openingCall) and judged with the call's own rows, as every proposition is once more (RequireCallVerdicts).
+    private Dictionary<BoundOrigin, List<BoundConstraint>>? UnprovenRegions(List<BoundConstraint> propositions, Koto call)
+    {
+        if (propositions.Count == 0)
         {
             return null;
         }
 
         // A question of its own: it publishes nothing and leaves what the judgment in progress read as it is (BeginSelectionQuery), and a limit that it reaches is held as a trial's is.
-        HashSet<BoundOrigin>? unproven = null;
+        Dictionary<BoundOrigin, List<BoundConstraint>>? unproven = null;
+        var scope = this.RelationScope(call, default)!;
         var (query, reads, unbounded, enclosing) = (this.BeginSelectionQuery(), this.ScopeReads, this.readsUnboundedRegion, this.openingCall);
         this.candidateTrials++;
         this.openingCall = call;
         try
         {
-            foreach (var atom in (BoundConstraint[])[.. atoms])
+            foreach (var proposition in (BoundConstraint[])[.. propositions])
             {
-                var asked = this.ContractConstraint(atom, at.Scope, self: null);
-                if (this.ProveConstraint(asked, at.Scope, QuerySite.Nested) != ConstraintProof.Proven)
+                var asked = this.ContractConstraint(proposition, scope, self: null);
+                if (this.ProveConstraint(asked, scope, QuerySite.Nested) != ConstraintProof.Proven)
                 {
-                    AddNamed(asked);
+                    AddNamed(asked, proposition);
                 }
             }
 
@@ -1173,13 +1179,13 @@ public sealed partial class Binding
             (this.ScopeReads, this.readsUnboundedRegion, this.openingCall) = (reads, unbounded, enclosing);
         }
 
-        void AddNamed(BoundConstraint atom)
+        void AddNamed(BoundConstraint atom, BoundConstraint proposition)
         {
             foreach (var operand in (ReadOnlySpan<BoundConstraint?>)[atom.Left, atom.Right])
             {
                 if (operand is not null)
                 {
-                    AddNamed(operand);
+                    AddNamed(operand, proposition);
                 }
             }
 
@@ -1189,7 +1195,11 @@ public sealed partial class Binding
                 {
                     if (origin.Kind == OriginKind.Inference && ReferenceEquals(origin.Binder, call))
                     {
-                        (unproven ??= new(ReferenceEqualityComparer.Instance)).Add(origin);
+                        var naming = (unproven ??= new(ReferenceEqualityComparer.Instance)).TryGetValue(origin, out var found) ? found : unproven[origin] = [];
+                        if (naming.Count == 0 || !ReferenceEquals(naming[^1], proposition))
+                        {
+                            naming.Add(proposition);
+                        }
                     }
                 }
             }

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler;
 using Xunit;
 
 namespace XunitTest;
@@ -252,7 +253,7 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, Types + "func f" + body + Main, records);
     }
 
-    // SPEC 8.2.3, 8.3.2, 8.6.1 (the owner's O-851 (B)): the same of every proposition that needs two Types to agree of which one relates an Origin (Binding.AgreeingRegions): an identity, also through a refined
+    // SPEC 8.2.3, 8.3.2, 8.6.1 (the owner's O-851 (B)): the same of every proposition that needs two Types to agree of which one relates an Origin (Binding.UnprovenRegions): an identity, also through a refined
     // Contract, and the arguments of a Contract, wherever the call proves it: a clause of the receiver's Type, of the method, or a premise of the block or of the operator's conformance. The argument is a `var`
     // whose region the body relates: valid where it holds `x` alone, at the receiver's Origin, and refused where it also holds `w`, at an unrelated one.
     [Theory]
@@ -347,7 +348,8 @@ public partial class CallOriginRelationTest
     [InlineData("a premise with an argument", "relates", "K is Gives", "Wh<It during a, ~>")]
     [InlineData("a premise that is an identity", "relates", "K is Gives", "Wi<It during a, ~>")]
     [InlineData("two conformances deep", "relates", "K is Gives", "Wr<Wr<Wh<It during a, ~>>>")]
-    [InlineData("two paths, one with an argument", "relates", "K is Gives", "Two<It during a, ~>")]
+    [InlineData("two paths, the first proven", "relates", "K is Gives", "Th<It during a, ~, ref/i32 during b>")]
+    [InlineData("two paths, the second proven", "relates", "K is Gives", "Th<It during a, ref/i32 during b, ~>")]
     [InlineData("a Copy by a premise", "relates", "K is Copy", "Co<It during a, ~>")]
     [InlineData("a premise on one Type", "free", "K is Gives", "Wm<It during a, ~>")]
     [InlineData("a circle of premises", "free", "K is Gives", "Cy<Rn<~>, ~>")]
@@ -365,7 +367,7 @@ public partial class CallOriginRelationTest
             "    public func eat(self: ref/Self, e: ref/i32 during s) -> i32 => 1\n" +
             "struct At\n    Self is Eats<i32>\n    Self is HasItem\n    associate Item is i32\n    public init() => ()\n    public func eat(self: ref/Self, e: i32) -> i32 => e\n" +
             pair("Wh", "    Self is Gives when F is Eats<T>\n" + Out) + pair("Wi", "    F is HasItem\n    Self is Gives when F.(HasItem).Item is T\n" + Out) + pair("Wm", "    Self is Gives when F is Mark\n" + Out) +
-            pair("Two", $"    Self is Ga when F is Eats<T>\n{Out}    Self is Gb when T is Copy\n{Out}") + pair("Co", "    Self is Copy when F is Copy, T is Copy, F is Eats<T>\n") +
+            $"struct Th<F, T, U>\n    public let f: F\n    public let t: T\n    public let u: U\n    Self is Ga when F is Eats<T>\n{Out}    Self is Gb when F is Eats<U>\n{Out}" + pair("Co", "    Self is Copy when F is Copy, T is Copy, F is Eats<T>\n") +
             "struct Wr<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n    Self is Gives when F is Gives\n        associate Out is F.(Gives).Out\n" +
             "struct Rn<T>\n    Self is Keyed\n    associate Key is Cy<Rn<T>, T>\n    public let t: Option<T>\n    public init() => self.t = .None\n" +
             pair("Cy", $"    F is Keyed\n    Self is Ga when F.(Keyed).Key is Gives\n{Out}    Self is Gb when T is Copy\n{Out}") +
@@ -379,6 +381,66 @@ public partial class CallOriginRelationTest
                 ? ($"func f(v: ref/({receiver}), k0: {k}, w0: {k.Replace("during a", "during b", StringComparison.Ordinal)}) -> {k}\n    var k = k0@move\n{(valid ? string.Empty : "    k = w0@move\n")}    return v.mk(k@move)\n", "return v.mk(k@move)")
                 : ($"func f(v: ref/({receiver}), x: ref/i32 during c) -> ref/i32 during {(valid ? "(a and c)" : "a")}\n    return v.m(x)\n", "return v.m(x)");
             CompilationTestHelper.AssertRecordsAtLines($"{form}, {(valid ? "valid" : "invalid")}", types + use + Main, valid ? string.Empty : $"UnprovenOriginRelation_Kd: {line}");
+        }
+    }
+
+    // SPEC 8.3.2, 8.6.1, 10.7, 15.6.4 step 1 (the owner's O-1285): a call opens an Origin of its receiver's Type where what it proves of the opened Type is proven for any choice of it (Binding.UnprovenRegions).
+    // callable: a clause holds by a Callable, whose Origin part Final judges: the result at c is above every choice, the input at c below none. inner: the clause stands in a part of the operand alone (inner-i: no choice makes both one well-formed Type, a limit that names no relation). copy: a
+    // capability holds by the Callable. listed: beside a comparison, which keeps its own Origins alone. or: under a connective. when, block: a premise of the operator's conformance, of the method's block. part: no
+    // path compares U. compared: a comparison names the argument's own Origin, so no choice of it is proven, by an operator as by a method. two: two arguments at one shortened Type, in both orders. owned: no Origin but static. premise: the caller's own premise proves the clause, at the receiver's Origins alone.
+    // premises: an Origin inside a premise's identity. Each on a cold and on a warm pass.
+    [Theory]
+    [InlineData("callable-v", "(v: ref/(Vk<Ca<FN, RA, RA>>), k: Ca<FN, RA, RC>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "")]
+    [InlineData("callable-same-v", "(v: ref/(Vk<Ca<FN, RA, RA>>), k: Ca<FN, RA, RA>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "")]
+    [InlineData("callable-i", "(v: ref/(Vk<Ca<FN, RA, RA>>), k: Ca<FN, RC, RA>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "UnprovenConstraint_Kd: return CALL")]
+    [InlineData("inner-v", "(v: ref/(Wk<Vk<Ca<FN, RA, RA>>>), k: Vk<Ca<FN, RA, RC>>) -> i32\n    origin a outlives c", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "")]
+    [InlineData("inner-i", "(v: ref/(Wk<Vk<Ca<FN, RA, RA>>>), k: Vk<Ca<((RC) -> RC), RC, RC>>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "Unsupported_Kd: return CALL")]
+    [InlineData("copy-v", "(v: ref/(Vc<Cc<FN, RA, RA>>), k: Cc<FN, RA, RC>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "")]
+    [InlineData("copy-i", "(v: ref/(Vc<Cc<FN, RA, RA>>), k: Cc<FN, RC, RA>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "UnprovenConstraint_Kd: return CALL")]
+    [InlineData("listed-v", "(v: ref/(Vk<Cb<FN, RA, RA, It during a, RA>>), k: Cb<FN, RA, RC, It during a, RA>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "")]
+    [InlineData("listed-i", "(v: ref/(Vk<Cb<FN, RA, RA, It during a, RA>>), k: Cb<FN, RC, RA, It during a, RA>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "UnprovenConstraint_Kd: return CALL")]
+    [InlineData("or-v", "(v: ref/(Vo<FN, RA, RA>), g: FN, x: RA, e: RC) -> i32", "v + ((g@move, x, e), 2)|v.added(((g@move, x, e), 2)@ref)", "")]
+    [InlineData("or-i", "(v: ref/(Vo<FN, RA, RA>), g: FN, x: RC, e: RA) -> i32", "v + ((g@move, x, e), 2)|v.added(((g@move, x, e), 2)@ref)", "UnprovenConstraint_Kd: return CALL")]
+    [InlineData("when-v", "(v: ref/(Wn<FN, RA, RA>), g: FN, x: RA, e: RC) -> i32", "v + ((g@move, x, e), 2)|v.m(((g@move, x, e), 2)@ref)", "")]
+    [InlineData("when-i", "(v: ref/(Wn<FN, RA, RA>), g: FN, x: RC, e: RA) -> i32", "v + ((g@move, x, e), 2)|v.m(((g@move, x, e), 2)@ref)", "UnprovenConstraint_Kd: return CALL")]
+    [InlineData("part-v", "(v: ref/(Vp<W3<It during a, RA, RA>>), k: W3<It during a, RA, RC>) -> W3<It during a, RA, ref/i32 during (a and c)>", "v + (k, 2)|v.m(k)", "")]
+    [InlineData("part-i", "(v: ref/(Vp<W3<It during a, RA, RA>>), k: W3<It during a, RA, RC>) -> W3<It during a, RA, RA>", "v + (k, 2)|v.m(k)", "UnprovenOriginRelation_Kd: return CALL")]
+    [InlineData("compared-i", "(v: ref/(Zi<It during a, RA>), x: RC) -> ref/i32 during (a and c)", "v + (x, 2)|v.m(x)", "UnprovenOriginRelation_Kd: return CALL")]
+    [InlineData("two-v", "(v: ref/(Vk<Ca<FN, RA, RA>>), k: ref/(Ca<FN, RA, RC>), l: ref/(Ca<FN, RA, RA>)) -> i32", "v.both(k, l)|v.both(l, k)", "")]
+    [InlineData("two-i", "(v: ref/(Vk<Ca<FN, RA, RA>>), k: ref/(Ca<FN, RC, RA>), l: ref/(Ca<FN, RA, RA>)) -> i32", "v.both(k, l)|v.both(l, k)", "UnprovenConstraint_Kd: return CALL")]
+    [InlineData("owned-v", "(v: ref/(Vw<ref/i32 during static>), k: ref/i32 during static) -> i32", "v + (k, 2)|v.added((k, 2)@ref)", "")]
+    [InlineData("premise-v", "<S, J>(s: ref/S, v: ref/(Vq<Pr<J, RA>>), k: ref/(Pr<J, RA>)) -> bool\n    S is Src\n    S.(Src).Item is Pr<J, RA>", "v.same(k)", "")]
+    public void ACallOpensWhatItsProofNeedsNoOriginOf(string form, string head, string calls, string records)
+    {
+        var fields = (string names) => string.Concat(names.Split(' ').Select(static x => $"    public let {x[..1]}: {x[1..]}\n"));
+        const string Added = "    associate Output is i32\n    public func added(self: ref/Self, right: ref/(K, i32)) -> i32 => 1\n";
+        var types =
+            "contract Nope\ncontract Gives\ncontract HasItem\n    associate Item\ncontract Eats<E>\n    func eat(self: ref/Self, e: E) -> i32\ncontract Src\n    associate Item\n    Item is Equatable\n" +
+            "struct It {s}\n    Self is Copy\n    Self is Eats<ref/i32 during s>\n    Self is HasItem\n    associate Item is ref/i32 during s\n    public let y: ref/i32 during s\n    public func eat(self: ref/Self, e: ref/i32 during s) -> i32 => 1\n" +
+            $"struct Zi<I, X>\n    I is HasItem\n    I.(HasItem).Item is X\n    X is Copy\n    Self is Addable<(X, i32)>\n    associate Output is X\n    public func added(self: ref/Self, right: ref/(X, i32)) -> X => right.0\n    public func m(self: ref/Self, x: X) -> X => x\n{fields("iI xX")}" +
+            $"struct Ca<F, X, E>\n    Self is Gives when F is Callable<(X) -> E>\n{fields("gF xX eE")}" +
+            $"struct Cb<F, X, E, I, T>\n    Self is Gives when F is Callable<(X) -> E>, I is Eats<T>\n{fields("gF xX eE iI tT")}" +
+            $"struct Cc<F, X, E>\n    Self is Copy when X is Copy, E is Copy, F is Callable<(X) -> E>\n{fields("xX eE")}" +
+            $"struct W3<F, T, U>\n    F is Copy\n    T is Copy\n    U is Copy\n    Self is Copy\n    Self is Gives when F is Eats<T>\n{fields("fF tT uU")}" +
+            $"struct Vk<K>\n    K is Gives\n    Self is Addable<(K, i32)>\n{Added}    public func both(self: ref/Self, x: ref/K, y: ref/K) -> i32 => 1\n{fields("kK")}" +
+            $"struct Vc<K>\n    K is Copy\n    Self is Addable<(K, i32)>\n{Added}{fields("kK")}" +
+            $"struct Vw<K>\n    K is Owned\n    Self is Addable<(K, i32)>\n{Added}{fields("kK")}" +
+            $"struct Wk<K>\n    Self is Addable<(K, i32)>\n{Added}{fields("kK")}" +
+            $"struct Vp<K>\n    K is Gives\n    K is Copy\n    Self is Addable<(K, i32)>\n    associate Output is K\n    public func added(self: ref/Self, right: ref/(K, i32)) -> K => right.0\n    public func m(self: ref/Self, k: K) -> K => k\n{fields("kK")}" +
+            $"struct Vo<F, X, E>\n    F is Callable<(X) -> E> or Nope\n    Self is Addable<((F, X, E), i32)>\n{Added.Replace("(K, i32)", "((F, X, E), i32)", StringComparison.Ordinal)}{fields("gF xX eE")}" +
+            $"struct Wn<F, X, E>\n{fields("gF xX eE")}    Self is Addable<((F, X, E), i32)> when F is Callable<(X) -> E>\n        associate Output is i32\n" +
+            "        public func added(self: ref/Self, right: ref/((F, X, E), i32)) -> i32 => 1\n        public func m(self: ref/Self, right: ref/((F, X, E), i32)) -> i32 => 1\n" +
+            $"struct Pr<F, T>\n{fields("fF tT")}    Self is Equatable when F is Equatable, T is Equatable\n        public func equals(self: ref/Self, other: ref/Self) -> bool => self.t == other.t\n" +
+            $"struct Vq<K>\n    K is Equatable\n{fields("kK")}    public func same(self: ref/Self, k: ref/K) -> bool => self.k == k@follow\n";
+        var use = head.Replace("FN", "((RA) -> RA)", StringComparison.Ordinal).Replace("RA", "ref/i32 during a", StringComparison.Ordinal).Replace("RC", "ref/i32 during c", StringComparison.Ordinal);
+        foreach (var call in calls.Split('|'))
+        {
+            var (program, expected) = ($"{types}func f{use}\n    return {call}\n{Main}", records.Replace("CALL", call, StringComparison.Ordinal));
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {call}", program, expected);
+            var c = MinimalEmissionTest.Analyze(program);
+            var bound = c.Bind().IsComplete;
+            c.Binding.CheckStartup(OutputKind.Application);
+            Assert.True((c.Analyze().IsVerified && bound) == (records.Length == 0), $"{form}: {call}, the warm pass: {MinimalEmissionTest.Describe(c)}");
         }
     }
 
