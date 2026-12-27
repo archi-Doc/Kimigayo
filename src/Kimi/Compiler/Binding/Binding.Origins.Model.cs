@@ -34,9 +34,9 @@ public enum OriginKind : byte
     // Types, never in an instance's stored Types; every read replaces it (Binding.ReadHolder).
     Holder,
 
-    // SPEC 15.3.4, 15.4.2 (DECISIONS BU-100): the Origin that a Constraint declares and no relation fixes, its Binder and Name the written Name's, or
-    // an own slot that braces leave unwritten there, its Binder the written Type and Slot that aggregate slot. A fixed Origin about which only its
-    // declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and storage rejects it.
+    // SPEC 15.3.4 (DECISIONS BU-100): the Origin that a conformance clause declares and no relation fixes, its Binder and Name the written Name's. A
+    // fixed Origin about which only its declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and storage
+    // rejects it.
     // SPEC 15.8.2, 15.3.6 (PLAN G1982): also the Origin that a Closure's inferred result publishes for a region of the body without a
     // value (Binding.FixedResultOrigin): Binder is the literal, Slot 0. No clause says anything about it; the literal's body holds with it at
     // `static`, so it outlives every Origin. Binding.FixedByResult tells the two producers apart by the Binder, and every reader of that rule

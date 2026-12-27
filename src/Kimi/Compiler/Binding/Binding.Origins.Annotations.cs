@@ -692,12 +692,6 @@ public sealed partial class Binding
                 (origin, declared) = (null, null);
             }
 
-            // SPEC 15.3.4, 8.13.2: a name that a header inherits from a Constraint alone is visible in its clauses and its body, not in its Types.
-            if (current.ConstraintNames?.Contains(name) == true && current.Owner is FunctionKoto heir && InHeaderType(HeaderPart(use, heir), heir))
-            {
-                origin = null;
-            }
-
             // SPEC 15.3.4: a signature's names come before what the same declaration declares elsewhere, and that before what a local's annotation declares
             // in its block, a name less near than the local that the use's own clauses name (15.4.4).
             Koto? demanded = null;

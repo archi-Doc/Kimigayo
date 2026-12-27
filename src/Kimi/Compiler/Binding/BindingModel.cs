@@ -1392,10 +1392,6 @@ internal sealed class BindingScope(Koto owner)
 
     internal Dictionary<string, BoundOrigin>? Origins { get; set; }
 
-    // The names among Origins that a specialization's or an override's header inherits from the original's Constraints alone, which are none in the
-    // header's Types (Binding.CompleteImplementationOrigins, their one writer; SPEC 15.3.4).
-    internal HashSet<string>? ConstraintNames { get; set; }
-
     // The Origins that the annotations of the scope's locals declare (SPEC 15.3.4), the first of equal names.
     internal Dictionary<string, IdentifierNameKoto>? DeclaredOrigins { get; set; }
 
@@ -1485,7 +1481,6 @@ internal sealed class BindingScope(Koto owner)
         this.Parameters?.Values?.Clear();
         this.Values.Clear();
         this.Origins?.Clear();
-        this.ConstraintNames?.Clear();
         this.DeclaredOrigins?.Clear();
         this.Constraints?.Reset();
         this.evaluatedPremises?.Reset();

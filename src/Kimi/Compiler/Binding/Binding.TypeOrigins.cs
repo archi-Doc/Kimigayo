@@ -1085,7 +1085,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            // SPEC 15.3.2, 15.3.4: storage holds only public Origins; a written one there that a Constraint declares and no relation fixed is hidden,
+            // SPEC 15.3.2, 15.3.4: storage holds only public Origins; a written one there that a conformance clause declares and no relation fixed is hidden,
             // judged once every declaration completed.
             if (node is TypeSemanticsKoto { OriginEntries: { } entries } && StorageType(node) is not null)
             {
