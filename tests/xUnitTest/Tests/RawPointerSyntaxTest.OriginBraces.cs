@@ -12,7 +12,7 @@ public partial class RawPointerSyntaxTest
     [InlineData("struct B\n    let data: (raw{own}/u8, i32)", "")]
     [InlineData("struct B\n    let data: [2 of raw{own}/u8]", "")]
     [InlineData("struct B\n    let data: raw{self}/u8", "InvalidOriginBinding_Kd 2:15")]
-    [InlineData("struct B {a}\n    let data: raw{a}/u8", "InvalidOriginBinding_Kd 2:15")]
+    [InlineData("struct B {origin a}\n    let data: raw{a}/u8", "InvalidOriginBinding_Kd 2:15")]
     [InlineData("struct B\n    let data: raw{static}/u8", "InvalidOriginBinding_Kd 2:15")]
     [InlineData("struct B\n    let data: Option<raw{own}/u8>", "InvalidOriginBinding_Kd 2:22")]
     [InlineData("struct B\n    let data: raw{origin a}/u8", "InvalidOriginBinding_Kd 2:15")]

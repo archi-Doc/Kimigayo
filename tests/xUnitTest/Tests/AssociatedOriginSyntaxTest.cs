@@ -60,15 +60,14 @@ public class AssociatedOriginSyntaxTest
         Assert.Equal(written, ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess(written)));
     }
 
-    // An edit replaces a parameter in its own entry, whatever its spelling, and the item's text follows.
+    // An edit replaces a parameter in its own entry, and the item's text follows.
     [Theory]
     [InlineData("contract C\n    associate X{origin a, origin b}", "X{origin a, origin c}")]
-    [InlineData("contract C\n    associate X(a, b)", "X(a, c)")]
     public void AParameterIsReplacedInItsEntry(string source, string written)
     {
         var tree = ParseTestHelper.ParseSuccess(source);
         var head = Assert.Single(KotoTree.Walk(tree.RootKoto).OfType<OriginApplicationKoto>());
-        var other = Assert.Single(KotoTree.Walk(ParseTestHelper.ParseSuccess("contract C\n    associate X(c)").RootKoto).OfType<OriginApplicationKoto>());
+        var other = Assert.Single(KotoTree.Walk(ParseTestHelper.ParseSuccess("contract C\n    associate X{origin c}").RootKoto).OfType<OriginApplicationKoto>());
         var name = other.OriginEntries.Items[0].Value;
         name.Parent = null;
         Assert.True(head.ReplaceChild(head.OriginEntries.Items[1].Value, name));

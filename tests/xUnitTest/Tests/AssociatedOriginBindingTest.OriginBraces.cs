@@ -7,22 +7,21 @@ namespace XunitTest;
 // SPEC 8.5.4, F.6.2: a family's Origin parameters in braces, `origin a` in its declaration and `origin s` or `_` in its specification.
 public partial class AssociatedOriginBindingTest
 {
-    private const string Families = "contract L\n    associate View(a)\ncontract Source\n    associate Item\nstruct Cursor{at}\n    public let item: ref/i32 during at\n    public init(item: ref/i32 during at) => self.item = item\n";
+    private const string Families = "contract L\n    associate View{origin a}\ncontract Source\n    associate Item\nstruct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n";
 
-    private const string BraceFamily = "contract L\n    associate X{origin a}\n    func get(self: ref/Self during q) -> Self.X(q)\n";
+    private const string BraceFamily = "contract L\n    associate X{origin a}\n    func get(self: ref{origin q}/Self) -> Self.X{q}\n";
 
-    // The parameters are those of the old spelling, and `_` is a parameter that nothing names.
+    // A specification has as many parameters as the declaration; `_` is one that nothing names.
     [Theory]
     [InlineData("associate X{origin a}", "associate L.X{_} is i32", "")]
     [InlineData("associate X{origin a} is Copy", "associate X{_} is i32", "")]
     [InlineData("associate X{origin a, origin b}", "associate (L).X{_, _} is i32", "")]
     [InlineData("associate X{origin a} for ref{a}/Self", "associate L.X{_} is i32", "")]
-    [InlineData("associate X{origin a}", "associate L.X(s) is ref{s}/i32", "")]
-    [InlineData("associate X(a)", "associate L.X{_} is i32", "")]
+    [InlineData("associate X{origin a}", "associate L.X{origin s} is ref{s}/i32", "")]
     [InlineData("associate X{origin a, origin a}", "associate L.X{_, _} is i32", "DuplicateBinding_Kd")]
-    [InlineData("associate X{origin a}", "associate L.X{_, _} is i32", "InvalidAssociatedType_Kd InvalidAssociatedType_Kd")] // As `(s, t)`: the item and its conformance.
-    [InlineData("associate X", "associate L.X{_} is i32", "AssociatedTypeInferenceFailed_Kd InvalidAssociatedType_Kd")] // As `(s)`.
-    [InlineData("associate X{origin a}", "associate L.X{_} is ref/i32 during a", "MissingOriginBinding_Kd")]
+    [InlineData("associate X{origin a}", "associate L.X{_, _} is i32", "InvalidAssociatedType_Kd InvalidAssociatedType_Kd")] // The item and its conformance.
+    [InlineData("associate X", "associate L.X{_} is i32", "AssociatedTypeInferenceFailed_Kd InvalidAssociatedType_Kd")]
+    [InlineData("associate X{origin a}", "associate L.X{_} is ref{a}/i32", "MissingOriginBinding_Kd")]
     public void AFamilyDeclaresItsParametersInBraces(string declaration, string specification, string codes)
         => Assert.Equal(codes, Codes($"contract L\n    {declaration}\nstruct S\n    Self is L\n    {specification}\n"));
 
@@ -30,7 +29,6 @@ public partial class AssociatedOriginBindingTest
     // one record at the name, as is one that repeats or hides an Origin. A Type or a slot of that name is no use.
     [Theory]
     [InlineData("origin s", "ref{s}/i32", "")]
-    [InlineData("origin s", "ref/i32 during s", "")]
     [InlineData("origin s", "Option<(i32, ref{static and s}/i32)>", "")]
     [InlineData("origin s", "Pair{l: static, r: s}", "")]
     [InlineData("origin l", "Pair{l: static, r: l}", "")]
@@ -54,11 +52,10 @@ public partial class AssociatedOriginBindingTest
     [Theory]
     [InlineData("contract Q: L\n    associate L.X{origin s} is ref{s}/i32\n", "")]
     [InlineData("contract Q: L\n    associate L.X{origin s} is i32\n", "InvalidOriginBinding_Kd s")]
-    [InlineData("struct S<T>\n    Self is L when T is Copy\n        associate L.X{origin s} is ref{s}/i32\n    public func get(self: ref/Self during q) -> ref{q}/i32 => $abort(\"\")\n", "")]
-    [InlineData("struct S<T>\n    Self is L when T is Copy\n        associate L.X{origin s} is i32\n    public func get(self: ref/Self during q) -> i32 => 1\n", "InvalidOriginBinding_Kd s")]
+    [InlineData("struct S<T>\n    Self is L when T is Copy\n        associate L.X{origin s} is ref{s}/i32\n    public func get(self: ref{origin q}/Self) -> ref{q}/i32 => $abort(\"\")\n", "")]
+    [InlineData("struct S<T>\n    Self is L when T is Copy\n        associate L.X{origin s} is i32\n    public func get(self: ref{origin q}/Self) -> i32 => 1\n", "InvalidOriginBinding_Kd s")]
     [InlineData("contract P\n    associate Two{origin a, origin b}\nstruct S\n    Self is P\n    associate P.Two{origin s, origin t} is i32\n", "InvalidOriginBinding_Kd s | InvalidOriginBinding_Kd t")]
     [InlineData("contract P\n    associate Three{origin a, origin a, origin a}\n", "DuplicateBinding_Kd a, first declaration | DuplicateBinding_Kd a, first declaration")]
-    [InlineData("contract P\n    associate Two(a, a)\n", "DuplicateBinding_Kd a, first declaration")]
     public void AnUnusedOrRepeatedParameterIsARecordAtItsName(string source, string records)
         => Assert.Equal(records, Unplaced(BraceFamily + source));
 
@@ -66,15 +63,15 @@ public partial class AssociatedOriginBindingTest
     // still names its associated Type, so nothing that reads it adds one. What no entry writes stays missing.
     [Theory]
     [InlineData("contract K\n    associate Y{step} is ref{step}/i32\n", "")]
-    [InlineData("contract K\n    associate Y{a, b} is ref{b}/i32\n    func get(self: ref/Self during q) -> Self.Y(q, q)\n", "")]
-    [InlineData("contract K\n    associate Y{origin a b} is ref{a}/i32\n    func get(self: ref/Self during q) -> Self.Y(q)\n", "")]
-    [InlineData("contract K\n    associate Y{static} is ref/i32 during s\n", " MissingOriginBinding_Kd")]
+    [InlineData("contract K\n    associate Y{a, b} is ref{b}/i32\n    func get(self: ref{origin q}/Self) -> Self.Y{q, q}\n", "")]
+    [InlineData("contract K\n    associate Y{origin a b} is ref{a}/i32\n    func get(self: ref{origin q}/Self) -> Self.Y{q}\n", "")]
+    [InlineData("contract K\n    associate Y{static} is ref{s}/i32\n", " MissingOriginBinding_Kd")]
     [InlineData("contract K\n    associate Y{step} is ref{step}/Nosuch\n", " UnresolvedBinding_Kd")]
-    [InlineData("struct S\n    Self is L\n    associate L.X{step} is ref{step}/i32\n    public func get(self: ref/Self during q) -> ref{q}/i32 => $abort(\"\")\n", "")]
-    [InlineData("struct S\n    Self is L\n    associate L.X{own} is i32\n    public func get(self: ref/Self during q) -> i32 => 1\n", "")]
-    [InlineData("struct S\n    Self is L\n    associate L.X{} is i32\n    public func get(self: ref/Self during q) -> i32 => 1\n", "")]
-    [InlineData("struct S\n    Self is L\n    associate L.X{origin s t} is i32\n    public func get(self: ref/Self during q) -> i32 => 1\n", "")]
-    [InlineData("struct S\n    Self is L\n    associate L.X{s: origin a} is i32\n    public func get(self: ref/Self during q) -> i32 => 1\n", "")]
+    [InlineData("struct S\n    Self is L\n    associate L.X{step} is ref{step}/i32\n    public func get(self: ref{origin q}/Self) -> ref{q}/i32 => $abort(\"\")\n", "")]
+    [InlineData("struct S\n    Self is L\n    associate L.X{own} is i32\n    public func get(self: ref{origin q}/Self) -> i32 => 1\n", "")]
+    [InlineData("struct S\n    Self is L\n    associate L.X{} is i32\n    public func get(self: ref{origin q}/Self) -> i32 => 1\n", "")]
+    [InlineData("struct S\n    Self is L\n    associate L.X{origin s t} is i32\n    public func get(self: ref{origin q}/Self) -> i32 => 1\n", "")]
+    [InlineData("struct S\n    Self is L\n    associate L.X{s: origin a} is i32\n    public func get(self: ref{origin q}/Self) -> i32 => 1\n", "")]
     public void ARefusedParameterIsOneRecord(string source, string beside)
         => Assert.Equal("ExpectedSyntax_Kd" + beside, Codes(BraceFamily + source));
 
@@ -120,7 +117,6 @@ public partial class AssociatedOriginBindingTest
     [InlineData("T.X{a} is Copy", "a", "")]
     [InlineData("T.(L).X{b} is Copy", "a", "UnprovenConstraint_Kd c(y), required by the called declaration, c")]
     [InlineData("T.(L).X{nosuch} is Copy", "a", "MissingOriginBinding_Kd nosuch")]
-    [InlineData("T.(L).X(nosuch) is Copy", "a", "MissingOriginBinding_Kd nosuch")]
     [InlineData("T.(L).X{a, b} is Copy", "a", "InvalidOriginBinding_Kd T.(L).X{a, b}")]
     [InlineData("T.(L).X is Copy", "a", "InvalidAssociatedType_Kd T.(L).X")]
     [InlineData("T.(Source).Item{a} is Copy", "a", "InvalidOriginBinding_Kd T.(Source).Item{a}")]
@@ -133,7 +129,7 @@ public partial class AssociatedOriginBindingTest
     [InlineData("T.(L).X{s} is Copy")]
     [InlineData("Self is Copy when T.(L).X{s} is Copy")]
     public void ADeclarationAsksAboutAnApplication(string clause)
-        => Assert.Equal(string.Empty, Codes(BraceFamily + $"struct S<T> {{s}}\n    T is L\n    {clause}\n    public let v: ref{{s}}/i32\n"));
+        => Assert.Equal(string.Empty, Codes(BraceFamily + $"struct S<T> {{origin s}}\n    T is L\n    {clause}\n    public let v: ref{{s}}/i32\n"));
 
     // SPEC F.5, 23.1.2: a group's braces belong to no name: the parser's one record, on which a family's name in the group rests.
     [Theory]
