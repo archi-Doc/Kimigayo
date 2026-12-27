@@ -259,23 +259,6 @@ public sealed partial class Binding
 
     private static bool CountsOutside(BoundType type, byte at) => at != NestedResult && type.Kind == BoundTypeKind.AssociatedProjection;
 
-    // Whether a written layer is the borrow that an input itself is.
-    private static bool IsOwnBorrow(Koto owner, Koto layer)
-    {
-        for (var i = 0; layer is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } && i < InputCount(owner); i++)
-        {
-            for (var type = InputType(owner, i); type is not null; type = TypeKoto.TransparentInner(type))
-            {
-                if (ReferenceEquals(type, layer))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
     // SPEC 15.3.1, 23.1.2: whether a Type whose braces declare or reference Origins failed at them, in the parser or in the pass's gate
     // (PrepareOriginDeclarations): the names that it declares, and what its Origins apply to, rest on it.
     private bool RefusedOrigins(TypeSemanticsKoto annotation) => this.RecordedFailure(annotation) != BindingRequirement.None || IsRecovery(annotation, out _);
@@ -1415,8 +1398,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.4, 23.1.2: a name that a signature declares at a slot, or at a layer that is no input's own borrow, is that place's Origin, so it rests on
-    // a failed clause that names it, as the place does where its Origin is omitted (a pending slot; PendingOrigin holds no input's own borrow).
+    // SPEC 15.3.4, 23.1.2: a name that a signature declares is its place's Origin, so it rests on a failed clause that names it, as the place does where
+    // its Origin is omitted: a pending slot, unless it is, or an equality fixes it to, an input's own borrow, which PendingOrigin never holds (IsOwnBorrow).
     private void RestDeclaredNames(OriginDeclaration declaration, BindingScope scope, Dictionary<BoundOrigin, BoundOrigin> replacements)
     {
         if (declaration.Forming.FailedClauses is null || !this.discoveredOrigins.TryGetValue(declaration.Owner, out var names))
@@ -1426,13 +1409,33 @@ public sealed partial class Binding
 
         foreach (var (_, place) in ((OriginNameList)names).Places)
         {
-            if (place is IdentifierNameKoto { Parent: { } layer } name && !IsOwnBorrow(declaration.Owner, layer) && scope.Origins?.GetValueOrDefault(name.IdentifierName) is { } origin &&
-                ReferenceEquals(this.ResolveOrigin(origin, declaration), origin) && this.RestsOnFailedClause(declaration, origin))
+            if (place is IdentifierNameKoto name && scope.Origins?.GetValueOrDefault(name.IdentifierName) is { } origin && ReferenceEquals(this.ResolveOrigin(origin, declaration), origin) &&
+                this.RestsOnFailedClause(declaration, origin) && !this.IsOwnBorrow(declaration, scope, origin))
             {
                 replacements[origin] = this.OriginAtom(name, OriginKind.Unbound, 0);
                 this.originStateVersion++;
             }
         }
+    }
+
+    // Whether an Origin is, through the declaration's equalities, the borrow that an input itself is: the name declared at that layer, or the input's Origin.
+    private bool IsOwnBorrow(OriginDeclaration declaration, BindingScope scope, BoundOrigin origin)
+    {
+        for (var i = 0; i < InputCount(declaration.Owner); i++)
+        {
+            var own = this.OriginAtom(declaration.Owner, OriginKind.Input, i);
+            for (var type = InputType(declaration.Owner, i); type is not null; type = TypeKoto.TransparentInner(type))
+            {
+                own = type is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, DeclaredOrigin: { } name } ? scope.Origins?.GetValueOrDefault(name) ?? own : own;
+            }
+
+            if (ReferenceEquals(this.ResolveOrigin(own, declaration), origin))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The Types and the Origins that the owner's nodes outside its body hold, as the declaration's replacements give them.
