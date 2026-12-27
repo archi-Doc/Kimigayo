@@ -859,6 +859,14 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: ref{origin a}/i32, y: ref{b}/i32) -> ref{a}/i32 => x", "MissingOriginBinding_Kd b")]
     public void AProblemBesideRefusedBracesKeepsItsRecord(string source, string records) => Assert.Equal(records, Unplaced(source));
 
+    // SPEC F.5, 23.1.2: a group whose braces are refused completes no slot of its inner Type, and the parser's record is the one record.
+    [Theory]
+    [InlineData("(Pair{a: x}){b: x}")]
+    [InlineData("ref/(Pair{a: x}){b: x}")]
+    [InlineData("(Pair){b: x}")]
+    public void RefusedBracesCompleteNoSlot(string type)
+        => Assert.Equal("OriginBracesTarget_Kd", Codes($"struct Pair {{a, b}}\n    Self is Copy\nfunc f(x: ref/i32, v: {type}) -> i32 => 0"));
+
     // SPEC 8.12.1, 15.3.1: a Contract has no slots, so an effect item's selector writes no Origins; a Type argument's list is read as any other.
     [Theory]
     [InlineData("Source{nosuch}", "InvalidEffectBound_Kd")]
