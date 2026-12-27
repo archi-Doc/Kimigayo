@@ -42849,6 +42849,9 @@ current plan's prefix (R7-M* during R7).
   - **In a local's Function Type** a Name declared in an input takes the row of its place (`DeclaredContext`): a region of the body, fixed once for every call and read as a `var` local's, for a `let` too (SPEC 15.4.4), as an
     Origin omitted there and as before the notation; one in the result is the local's own. Rejected: every such Name as the local's own (904 VALID programs of our
     lists lost, 90 INVALID ones accepted), and a door for it in the comparison, which kept the 90 and lost 42 (`artifacts/units/ob/d1/two/grid.md`).
+    Its region has a row at no position too, where the formed Type drops the part (`S{origin k}.Item`; `LocalRegion.Named`, written by `LocalInputRows`).
+    The equalities of the declaration fix it as any other of its variables, but no Origin omitted in a nested result, which 15.4.3 completes
+    (`PendingOriginSlot.Inferred`). Rejected: a test for a missing row where it is read (the crash closes, valid programs stay refused).
 - **R7-M756 A Name whose failure is told leaves its slot an Origin that is not known, and each reader rests at that position alone** (Middle, 2026-12-28; with
   the notation, W-700; `artifacts/units/ob/refused/build.md`; amends R4-M118; SPEC 23.1.2)
   - **Rule.** (a) One place says which failure opens a slot (`UnknownCause`): the refusal of the Name's own declaration, or the failed annotation of its local.
