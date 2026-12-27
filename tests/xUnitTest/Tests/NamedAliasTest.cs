@@ -63,8 +63,8 @@ public class NamedAliasTest
 
     // SPEC 18.2.1 (the owner's O-1292): each component of a target after the first is a direct member of the one before it, in the target's
     // Type arguments too. An inherited member, an associated Type (by its Contract, by its Name or as a family's application) and a Name
-    // that only another alias opens are errors there: one record, at the first such component or at the use of a projection by its
-    // Contract, and a use of what the alias opens rests on it. `declared` is the path that names the declaration itself. An opening and a
+    // that only another alias opens are errors there: one record, at the first such component (a projection by its Contract with its
+    // Name), and a use of what the alias opens rests on it. `declared` is the path that names the declaration itself. An opening and a
     // named alias read one rule; a configured one is ModuleBindingTest's.
     [Theory]
     [InlineData("D.G", "UnresolvedBinding_Kd D.G", "Base.G")]
@@ -73,7 +73,7 @@ public class NamedAliasTest
     [InlineData("Heir.In.G", "UnresolvedBinding_Kd Heir.In", "Box<i32>.In.G")]
     [InlineData("Box<D.N>.G", "UnresolvedBinding_Kd D.N", "Box<Base.N>.G")]
     [InlineData("Box<(i32, [2 of ref/D.N during static])>.G", "UnresolvedBinding_Kd D.N", "Box<(i32, [2 of ref/Base.N during static])>.G")]
-    [InlineData("S.(C).Item.G", "UnresolvedBinding_Kd S.(C).Item.G", "Base.G")]
+    [InlineData("S.(C).Item.G", "UnresolvedBinding_Kd S.(C).Item", "Base.G")]
     [InlineData("S.Item.G", "UnresolvedBinding_Kd S.Item", "Base.G")]
     [InlineData("Box<S.(C).Item>.G", "UnresolvedBinding_Kd S.(C).Item", "Box<Base>.G")]
     [InlineData("Box<S.Item>.G", "UnresolvedBinding_Kd S.Item", "Box<Base>.G")]
