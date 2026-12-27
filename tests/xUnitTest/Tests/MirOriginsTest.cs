@@ -370,7 +370,7 @@ public sealed partial class MirOriginsTest
     [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, y: ref{c}/ref{b}/i32) -> ()\n    origin b outlives a\n    origin c outlives a\n    let z: ref/ref{a}/i32 = y\n    let w: ref{a}/ref{a}/i32 = z\n")]
     [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref{c}/ref{b}/i32) -> ref{d}/ref{a}/i32\n    origin b outlives a\n    origin c outlives d\n    let z: ref/ref{a}/i32 = y\n    let g = func [z] () -> ref{d}/ref{a}/i32 => z\n    return g()\n")]
     [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref{c}/ref{b}/i32) -> ref{d}/ref{a}/i32\n    origin b outlives a\n    origin c outlives d\n    let z: ref/ref{a}/i32 = y\n    return z\n")]
-    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref{c}/ref{b}/i32) -> ()\n    origin b outlives a\n    let z: ref/ref{a}/i32 = y\n    func lift(v: ref{z}/i32) -> ref{z}/i32 => v\n")]
+    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref{c}/ref{b}/i32) -> ()\n    origin b outlives a\n    let z: ref/ref{a}/i32 = y\n    let lift = func [] (v: ref{z}/i32) -> ref{z}/i32 => v\n")]
     [InlineData(HolderP + "    public var n: i32 = if true\n        var x = 1\n        var r = x@uniq\n        let t: ref/i32 = r@follow@ref\n        yield 0\n    else => 0\n")]
     [InlineData("struct Pair {origin a, origin b}\n    origin b outlives a\n" + PairInit)]
     [InlineData("group Util\n    public func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> i32 => x@follow\n" + NoBase + "    public var n: i32 = Util.pick(3@ref, 4@ref)\n")]

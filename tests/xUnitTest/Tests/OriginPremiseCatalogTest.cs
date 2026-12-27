@@ -166,11 +166,11 @@ public partial class OriginPremiseCatalogTest
     [InlineData("func h2(w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{c}/i64\n    origin a outlives c\n    return w@follow\n" + Outer + "    let f: (ref{z}/ref{x}/i64, ref{z}/i64) -> ref{z}/i64 = h2\n    return 0\n", null)]
     [InlineData(Outer + "    let f = func() -> i32\n        let w: ref{z}/i64 = x\n        return 0\n    return f()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Outer + "    let f = func() -> ref{z}/i64 => x\n    let k = f()\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
-    [InlineData(Outer + "    func inner(w: ref{q}/ref{z}/i64, v: ref{p}/i64) -> ref{q}/i64\n        return v\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
-    [InlineData(Annotated + "    func inner(w: ref{q}/ref{z}/i64, v: ref{p}/i64) -> ref{q}/i64\n        return v\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData(Outer + "    let inner = func [] (w: ref{q}/ref{z}/i64, v: ref{p}/i64) -> ref{q}/i64\n        return v\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData(Annotated + "    let inner = func [] (w: ref{q}/ref{z}/i64, v: ref{p}/i64) -> ref{q}/i64\n        return v\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Outer + "    let f = func(w: ref{q}/ref{z}/i64, v: ref{p}/i64) -> ref{q}/i64 => v\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Converted + Outer + "    let f: (ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
-    [InlineData(Outer + "    func inner(w: ref{q}/ref{z}/i64, v: ref{q}/i64) -> ref{p}/i64\n        return v\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData(Outer + "    let inner = func [] (w: ref{q}/ref{z}/i64, v: ref{q}/i64) -> ref{p}/i64\n        return v\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Converted + Outer + "    let f: (ref{q}/ref{p}/i64, ref{p}/i64) -> ref{q}/i64 = g\n    return 0\n", null)]
     [InlineData("func g7(u: ref{origin d}/i64, w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{b}/i64\n    origin c outlives d\n    origin c outlives b\n    return w@follow\n" + Outer + "    let f: (ref{z}/i64, ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g7\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
     public void LocalPlaceIsNoPremiseOfANestedSignatureOrBody(string body, string? code)
@@ -182,7 +182,7 @@ public partial class OriginPremiseCatalogTest
     public void ABorrowedLocalNamedInANestedSignatureIsRejectedAtItsUse()
     {
         var (codes, _, subjects) = Check("func outer(p: ref/i64, q: ref/i64) -> i32\n    let y: i64 = 1\n    let x = y@ref\n    let z = x@ref\n" +
-            "    func inner(w: ref{q}/ref{z}/i64, v: ref{x}/i64) -> ref{q}/i64\n        return v\n    return 0\n" + Main);
+            "    let inner = func [] (w: ref{q}/ref{z}/i64, v: ref{x}/i64) -> ref{q}/i64\n        return v\n    return 0\n" + Main);
         Assert.NotEmpty(codes);
         Assert.All(subjects, static x => Assert.Contains(x, new[] { "return v", "v" }));
     }

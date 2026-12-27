@@ -365,8 +365,8 @@ public class CaptureDiagnosticTest
     [InlineData("func f() -> i32\n    let a = missing\n    let g = func [a] () -> i32\n        let y = a + 1\n        return y\n    return g()\n", "UnresolvedBinding_Kd missing")]
     [InlineData("func f() -> i32\n    let b: i32 = 2\n    let g = func [nope, b] () -> i32\n        let h = func [nope2, b] () -> i32 => b + missing5\n        return h()\n    return g()\n", "InvalidCaptureBinding_Kd nope | InvalidCaptureBinding_Kd nope2 | UnresolvedBinding_Kd missing5")]
     [InlineData("func f() -> i32\n    let b: i32 = 2\n    let g = func [nope, b] () -> i32\n        let h = func [b] () -> i32 => b + missing6\n        return h()\n    return g()\n", "InvalidCaptureBinding_Kd nope | UnresolvedBinding_Kd missing6")]
-    [InlineData("func f() -> i32\n    let xs: Array<i32> = [1, 2]\n    var total: i32 = 0\n    for item in xs\n        let k = item\n        let c = func [k] () -> i32\n            func h(v: ref{k}/i32) -> i32 => v@follow\n            return h(k)\n        total = total + c()\n    return total\n", "")]
-    [InlineData("func f() -> i32\n    let t = (1, 2)\n    match t\n        (let a, _)\n            let k = a\n            let c = func [k] () -> i32\n                func h(v: ref{k}/i32) -> i32 => v@follow\n                return h(k)\n            return c()\n    return 0\n", "")]
+    [InlineData("func f() -> i32\n    let xs: Array<i32> = [1, 2]\n    var total: i32 = 0\n    for item in xs\n        let k = item\n        let c = func [k] () -> i32\n            func h(v: ref{origin o}/i32) -> i32 => v@follow\n            return h(k)\n        total = total + c()\n    return total\n", "")]
+    [InlineData("func f() -> i32\n    let t = (1, 2)\n    match t\n        (let a, _)\n            let k = a\n            let c = func [k] () -> i32\n                func h(v: ref{origin o}/i32) -> i32 => v@follow\n                return h(k)\n            return c()\n    return 0\n", "")]
     public void EveryEntryIsJudgedAndTheBodyIsBound(string source, string records)
         => Assert.Equal(records, Records(source + Main));
 

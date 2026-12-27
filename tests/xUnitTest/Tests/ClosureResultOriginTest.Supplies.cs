@@ -263,7 +263,7 @@ public partial class ClosureResultOriginTest
     [InlineData("parts", "let h5 = [(g, 1), (g, 2)]\n            _ = test(func (x) => true, h5@ref)")]
     [InlineData("called-tuple", "let h5: ((Option<ref{t}/ref{b}/i32>, i32)) -> bool = none2\n            _ = h5((g, 1))")]
     [InlineData("called-array", "let h5: ([2 of Option<ref{t}/ref{b}/i32>]) -> bool = none3\n            _ = h5([g, g])")]
-    [InlineData("nested-function", "func inner(w: Option<ref{t}/ref{b}/i32>) -> bool => true\n            _ = inner(g)")]
+    [InlineData("nested-function", "func inner(w: Option<ref{origin o2}/ref{origin o3}/i32>) -> bool => true\n            _ = inner(g)")]
     [InlineData("handed-number", "let h5 = count\n            var n = 0\n            _ = has(h5@ref, z, g@ref, n@uniq)")]
     [InlineData("converted-number", "let h5: (ref{b}/i32, ref/Option<ref{t}/ref{b}/i32>, uniq/i32) -> bool = count\n            var n = 0\n            _ = h5(z, g@ref, n@uniq)")]
     [InlineData("literal-array", "var n: Array<i32> = [1]\n            _ = has(func (x, w, s) => true, z, g@ref, n@uniq)")]

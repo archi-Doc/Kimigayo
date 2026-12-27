@@ -193,7 +193,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("field", "struct H\n    public let n: i32 = label m: do\n", 2, "        exit to m 0\n    public init() => ()\n")]
     [InlineData("default", "func h(\n    k: i32 = label m: do\n", 2, "        exit to m 0\n) -> i32 => k\n")]
     [InlineData("closure", "group G\n    public let n: i32 = label m: do\n        let b: i32 = 1\n        var ee = b@ref\n        let gg: Option<C{origin y}> = .None\n            origin y outlives ee\n        let k = func [] () -> i32\n", 3, "            return 0\n        let r = k()\n        exit to m 0\n")]
-    [InlineData("header", "func t() -> i32\n", 1, "    func h(r: ref{x}/i32) -> i32 => 0\n    return 0\nfunc u() -> i32\n    let b: i32 = 1\n    var ee = b@ref\n    let gg: Option<C{origin y}> = .None\n        origin y outlives ee\n    func h(r: ref{y}/i32) -> i32 => 0\n    return 0\n")]
+    [InlineData("header", "func t() -> i32\n", 1, "    let h = func [] (r: ref{x}/i32) -> i32 => 0\n    return 0\nfunc u() -> i32\n    let b: i32 = 1\n    var ee = b@ref\n    let gg: Option<C{origin y}> = .None\n        origin y outlives ee\n    let h = func [] (r: ref{y}/i32) -> i32 => 0\n    return 0\n")]
     public void EachBodyClosesItsWaitingSlotAtItsEnd(string form, string before, int depth, string after)
     {
         var line = new string(' ', 4 * depth);
@@ -215,7 +215,7 @@ public partial class LocalRegionInferenceTest
         const string Row = "let c: Option<P<(ref{z}/T) -> Option<ref{r}/T>>{origin x}> = .None", Var = "var e: Option<C{origin y}> = .None\n";
         foreach (var (kind, waits) in new[] { ("row", Row), ("close", Var + "let c: Option<C{origin x}> = e@move"), ("call", Var + "let c: Option<C{origin x}> = again(e@ref)") })
         {
-            var body = "var r = z\n" + waits + "\nfunc h(q: ref{x}/i32) -> i32 => 0\nreturn 0\n";
+            var body = "var r = z\n" + waits + "\nlet h = func [] (q: ref{x}/i32) -> i32 => 0\nreturn 0\n";
             Check(kind, body);
             Check(kind + "-named", "func n(z: ref/i32) -> i32\n" + Indented(body) + "return 0\n");
             Check(kind + "-in", "let k = func [z] () -> i32\n" + Indented(body) + "return 0\n");

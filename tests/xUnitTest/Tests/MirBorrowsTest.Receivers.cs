@@ -338,7 +338,7 @@ public sealed partial class MirBorrowsTest
                 func itemBad(y: ref/i32) -> i32
                     let t = Up.init(p: .None, q: .None)
                     let make = func (w: Option<ref{t.b}/ref{t.a}/i32>)
-                        func inner(z: ref{t.a}/i32) -> ref{t.b}/i32 => z
+                        let inner = func [] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                         return inner
                     let k = make(.None)
                     let g = func [k] (z: ref{t.a}/i32) -> ref{t.b}/i32 => k(z)
@@ -364,7 +364,7 @@ public sealed partial class MirBorrowsTest
                     let q: Option<ref{t.b}/i32> = .None
                     let u = Over.init(t: 1, p: p, q: q)
                     let make = func (m: Option<ref{u.b}/ref{u.a}/i32>)
-                        func inner(z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => .None
+                        let inner = func [] (z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => .None
                         return inner
                     let k = make(.None)
                     var own: i32 = 7
@@ -541,7 +541,7 @@ public sealed partial class MirBorrowsTest
                 func itemOk(y: ref/i32) -> i32
                     let t = Up.init(p: .None, q: .None)
                     let make = func (w: Option<ref{t.b}/ref{t.a}/i32>)
-                        func inner(z: ref{t.a}/i32) -> ref{t.b}/i32 => z
+                        let inner = func [] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                         return inner
                     let k = make(.None)
                     let g = func [k] (z: ref{t.a}/i32) -> ref{t.b}/i32 => k(z)
@@ -577,7 +577,7 @@ public sealed partial class MirBorrowsTest
                     let q: Option<ref{t.b}/i32> = .None
                     let u = Over.init(t: 1, p: p, q: q)
                     let make = func (m: Option<ref{u.a}/ref{u.b}/i32>)
-                        func inner(z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => .None
+                        let inner = func [] (z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => .None
                         return inner
                     let k = make(.None)
                     var own: i32 = 7

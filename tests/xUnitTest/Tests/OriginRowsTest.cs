@@ -55,11 +55,11 @@ public sealed partial class OriginRowsTest
 
     // The same in a Closure body, and a root function naming a document-local.
     private const string ClosureBodyLocal = "func leak(a: ref/i32) -> i32\n    var arr: Array<ref/i32> = []\n    arr.append(a)\n    let c = func [arr@ref] () -> i32\n" +
-        "        let r2 = arr[0]\n        func put(slot: uniq/Array<ref{r2}/i32>, v: ref{r2}/i32) => slot@follow.append(v)\n        return 0\n" +
+        "        let r2 = arr[0]\n        let put = func [] (slot: uniq/Array<ref{r2}/i32>, v: ref{r2}/i32) => slot@follow.append(v)\n        return 0\n" +
         "    _ = c()\n    return 0\n";
 
     private const string DocumentLocal = "var arr: Array<ref/i32> = []\nlet z: i32 = 0\narr.append(z@ref)\nlet r = arr[0]\n" +
-        "func put(slot: uniq/Array<ref{r}/i32>, v: ref{r}/i32) => slot@follow.append(v)\nvar other: Array<ref/i32> = []\nother.append(z@ref)\n" +
+        "let put = func [] (slot: uniq/Array<ref{r}/i32>, v: ref{r}/i32) => slot@follow.append(v)\nvar other: Array<ref/i32> = []\nother.append(z@ref)\n" +
         "put(other@uniq, r)\n";
 
     private const string AtU = "    let u = two(t, wo)\n    let g: Option<ref{u}/i32> = .Some(wy)\n    return 0\n";
@@ -145,9 +145,9 @@ public sealed partial class OriginRowsTest
     [InlineData("struct Pair {origin a, origin b}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    public computed y: Option<ref{a}/ref{b}/i32>\n        get() -> Option<ref{a}/ref{b}/i32> => Option.None\n", true)]
     [InlineData("contract C\n    func f(x: ref{origin a}/ref{origin b}/i32) -> i32\n", true)]
     [InlineData("open struct Base\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref{origin a}/ref{origin b}/i32) -> i32 => 0\nstruct Derived : Base\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref{a}/ref{b}/i32) -> i32 => 1\n", true)]
-    [InlineData(Local + "    func put(slot: uniq/Array<ref{r}/i32>) -> i32 => 0\n    return 0\n", true)]
-    [InlineData(Local + "    func k(cb: (ref/ref{r}/i32) -> Option<ref/ref{r}/i32>) -> i32 => 0\n    return 0\n", true)]
-    [InlineData(Local + "    func k(cb: (ref/i32) -> Option<ref/ref{r}/i32>) -> i32 => 0\n    return 0\n", false)]
+    [InlineData(Local + "    let put = func [] (slot: uniq/Array<ref{r}/i32>) -> i32 => 0\n    return 0\n", true)]
+    [InlineData(Local + "    let k = func [] (cb: (ref/ref{r}/i32) -> Option<ref/ref{r}/i32>) -> i32 => 0\n    return 0\n", true)]
+    [InlineData(Local + "    let k = func [] (cb: (ref/i32) -> Option<ref/ref{r}/i32>) -> i32 => 0\n    return 0\n", false)]
     [InlineData(ClosureBodyLocal, true)]
     [InlineData(DocumentLocal, true)]
     public void ADeclarationsRowsAreConsumedByBinding(string source, bool complete)
