@@ -62,8 +62,9 @@ public sealed partial class Binding
     // What `projection` uses at `use`: the conformance of its subject, and those that its subject's own formation uses.
     private void AddProjectionParts(in (Koto Use, BoundType Subject, BindingSymbol Contract, Koto? Signature) projection, BoundConformancePath? path, Koto owner, Koto use)
     {
-        this.evidenceParts.Add((path, owner, use, projection.Subject, this.Proposition(projection.Subject, projection.Contract), null, null));
-        this.AddEvidenceParts(path, owner, use, projection.Subject);
+        var subject = this.CompletedSubject(projection.Use, projection.Subject);
+        this.evidenceParts.Add((path, owner, use, subject, this.Proposition(subject, projection.Contract), null, null));
+        this.AddEvidenceParts(path, owner, use, subject);
     }
 
     // Those of a formation and of a conformance, whose rows the publication's fixed point joins (PublishEvidence).

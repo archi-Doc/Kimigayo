@@ -270,7 +270,7 @@ public sealed partial class Binding
         // Check before publishing Property verification or building conformance witnesses.
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var declaration = PropertySignatureOwner(use.Use);
             var syntax = declaration as PropertyKoto ?? declaration?.Parent as PropertyKoto;
             if (syntax is null || HirTables.Symbol(syntax)?.Property is not { } property)

@@ -565,11 +565,9 @@ public sealed partial class Binding
         var published = OutsideRoot(use.Use) is { } root && FormationEnd(root).Parent is IsKoto { IsAssociatedConstraint: true } clause &&
             HirTables.Constraint(clause)?.Kind == ConstraintKind.TypeIdentity;
 
-        // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract, its subject with the Origins that the header has
-        // inherited: what a pending one owes is no premise's to decide (CheckTypeOriginRelations).
-        var header = FunctionSignatureOwner(use.Use) is { InheritsContract: true } function ? function : null;
-        var subject = header is null ? use.Type : this.RewriteOrigins(use.Type, this.OriginDeclarationFor(header));
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(header)), this.ProveConformance(subject, use.Contract, scope, site), true);
+        // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
+        var subject = this.CompletedSubject(use.Use, use.Type);
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(FunctionSignatureOwner(use.Use))), this.ProveConformance(subject, use.Contract, scope, site), true);
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)

@@ -281,7 +281,7 @@ public sealed partial class Binding
     {
         for (var i = from; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var node = use.Use;
             while (node is not (IsKoto or FunctionKoto or DeclarationContainerKoto) && node.Parent is { } parent)
             {
@@ -398,7 +398,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var node = use.Use;
             while (node.Parent is { } parent && parent is not DeclarationContainerKoto && node is not (FunctionKoto or PropertyKoto))
             {
@@ -430,7 +430,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var node = use.Use;
             while (node.Parent is { } parent && parent is not DeclarationContainerKoto && node is not (FunctionKoto or PropertyKoto))
             {
@@ -509,7 +509,7 @@ public sealed partial class Binding
         // What its subject needs is judged once, by ValidateDeclarationProjectionInputs.
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             if (FunctionSignatureOwner(use.Use) is not { } function || !HasApiSignature(function) || HirTables.Symbol(function) is not { } symbol)
             {
                 continue;
