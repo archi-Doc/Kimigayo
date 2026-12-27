@@ -253,7 +253,7 @@ public sealed partial class Binding
             }
         }
 
-        var written = this.scopes[function].Origins; // A mark (UnboundOrigin) or, until OB-N16, a name that the header writes after `during`.
+        var written = this.scopes[function].Origins; // A mark (UnboundOrigin).
         var names = HirTables.Symbol(definition)!.Schema?.Origins ?? [];
         for (var i = 0; i < names.Count; i++)
         {

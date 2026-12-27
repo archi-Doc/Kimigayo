@@ -801,8 +801,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.1 (PLAN G567-a; the owner's O-249 Q2 (a)): whether the path of a subject that bound to no projection writes Type arguments
-    // (`W<Z>.Inner`, `A.B<i32>.C`, `::W<Z>.Inner`, `(Outer<Z>{o}).Cell`), read from its syntax; no fact is published for it. Such a path
-    // is F.5's ContainerPath in either tree: Names, Type arguments, `::`, `. Name` and `.(C). Name` suffixes and a BoundContainerQualifier's
+    // (`W<Z>.Inner`, `A.B<i32>.C`, `::W<Z>.Inner`, `Outer<Z>{o}.Cell`), read from its syntax; no fact is published for it. Such a path
+    // is F.5's ContainerPath in either tree: Names, Type arguments, `::`, `. Name` and `.(C). Name` suffixes and a Contract's
     // group, each below its transparent wrappers (UnwrapTransparentType, that rule's owner, as SubjectBase reads them). A Core head (F.5)
     // is the base of a projection only, so it or any other node here is a broken contract: the clause's InternalInvariant_Kd, its one
     // record, and no subject, never "writes none".
@@ -1216,7 +1216,7 @@ public sealed partial class Binding
 
             foreach (ref readonly var entry in EntriesOf(node))
             {
-                this.Enters |= entry.Kind is OriginEntryKind.Name or OriginEntryKind.Reference && binding.OriginAtomsEnter(entry.Value, this.Scope!);
+                this.Enters |= entry.Kind == OriginEntryKind.Reference && binding.OriginAtomsEnter(entry.Value, this.Scope!);
             }
 
             if (!this.Enters)

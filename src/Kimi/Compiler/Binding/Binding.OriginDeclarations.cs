@@ -102,7 +102,8 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.3, 15.3.4: the declarations that own declared Origins and clauses, one row per kind; OriginOwner returns the nearest.
+    // SPEC 15.3.3, 15.3.4: the declarations that own declared Origins and clauses, one row per kind; OriginOwner returns the nearest. An alias
+    // declares none: a refused name in its target is known in it alone.
     private static bool IsOriginOwner(Koto node) => node switch
     {
         FunctionKoto or PropertyAccessorKoto or AliasKoto or VariableKoto => true,
@@ -684,30 +685,6 @@ public sealed partial class Binding
                     this.Declare(name, declarer);
                 }
             }
-
-            // Braces declare with `origin` alone; `during` introduces the names that nothing binds (SPEC 15.3.4). SPEC 5.7 (design-final §0, bu19): a raw
-            // layer's Origin belongs to an input's borrow, a slot or static, so it introduces no name.
-            if (!annotation.WritesDuring || annotation.SemanticsKind == SemanticsKind.Raw || declarer is not { } owner)
-            {
-                continue;
-            }
-
-            // Only a callable signature introduces a name by writing it (SPEC 15.3.4); a Type's own slots are declared in its
-            // header alone, so storage names never become slots (SPEC 15.3.2). Nested function Types are a binding boundary.
-            var nested = false;
-            for (var parent = annotation.Parent; parent is not null && !ReferenceEquals(parent, owner); parent = parent.Parent)
-            {
-                nested |= parent is FunctionTypeKoto;
-            }
-
-            // SPEC 8.13.2: a name that the header of a specialization or an override writes stands until the original's names enter its scope, like a
-            // mark (UnboundOrigin); CompleteImplementationOrigins takes the names from the original alone.
-            if (nested || owner is not (FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto) || !InSignature(annotation, owner))
-            {
-                continue;
-            }
-
-            Discover(annotation.OriginExpression!, owner);
         }
 
         void Adopt(Koto expression, OriginDeclaration constrained)
@@ -727,33 +704,6 @@ public sealed partial class Binding
                 }
             }
         }
-
-        // A name an Origin expression writes, by BindOrigin's decomposition (OriginParts); a projection introduces none.
-        void Discover(Koto expression, Koto binder)
-        {
-            var read = OriginParts(expression, out var first, out var second, out var target);
-            if (target is not null)
-            {
-                return;
-            }
-
-            if (read is not (null or "static" or "_"))
-            {
-                var names = this.IntroducedNames(binder);
-                if (!names.Contains(read))
-                {
-                    names.Add(read, expression.Span);
-                }
-            }
-            else if (first is not null)
-            {
-                Discover(first, binder);
-                if (second is not null)
-                {
-                    Discover(second, binder);
-                }
-            }
-        }
     }
 
     // The names that a signature introduces, in order, kept with it across passes.
@@ -768,8 +718,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.4: the signature declares the Origin that `name` names (`origin a`), once: a second declaration is its own Error, and references bind
-    // to the first in the text (a function's Constraints are visited before its parameters). A name that `during` introduced before it is the same
-    // Origin and keeps its place.
+    // to the first in the text (a function's Constraints are visited before its parameters).
     private void Introduce(IdentifierNameKoto name, Koto signature)
     {
         var names = this.IntroducedNames(signature);
@@ -777,15 +726,12 @@ public sealed partial class Binding
         {
             names.Add(name.IdentifierName, name.Span, name);
         }
-        else if (names.Places[at].Name is IdentifierNameKoto known)
+        else
         {
+            var known = (IdentifierNameKoto)names.Places[at].Name!;
             var (first, second) = known.Span.Start <= name.Span.Start ? (known, name) : (name, known);
             names.Places[at] = (first.Span, first);
             this.RecordReusedName(second, (first, null, 1));
-        }
-        else
-        {
-            names.Places[at] = names.Places[at] with { Name = name };
         }
     }
 
@@ -905,29 +851,18 @@ public sealed partial class Binding
             return written;
         }
 
-        // SPEC 15.3.4: a declared name that is bound already (HiddenBy) is an Error and declares nothing. A name written after `during` that is bound
-        // already, or that a refused list of the signature declares, is a reference to it (temporary: OB-N16).
+        // SPEC 15.3.4: a declared name that is bound already (HiddenBy) is an Error and declares nothing.
         var places = ((OriginNameList)names).Places;
         for (var i = names.Count - 1; i >= 0; i--)
         {
-            var hidden = this.HiddenBy(names[i], owner, scope);
-            if (places[i].Name is IdentifierNameKoto declared)
+            if (this.HiddenBy(names[i], owner, scope) is { } hidden)
             {
-                if (hidden is null)
-                {
-                    continue;
-                }
-
-                this.RecordReusedName(declared, hidden.Value);
+                var declared = (IdentifierNameKoto)places[i].Name!;
+                this.RecordReusedName(declared, hidden);
                 this.MakeKnown(declared, owner);
+                names.RemoveAt(i);
+                places.RemoveAt(i);
             }
-            else if (hidden is null && this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(names[i]) is null)
-            {
-                continue;
-            }
-
-            names.RemoveAt(i);
-            places.RemoveAt(i);
         }
 
         if (owner is FunctionKoto function)
@@ -1030,7 +965,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.1, 23.1.2: a name that resolves to a refused declared Name names neither that Origin nor an outer one, so the Origin it would
-    // denote, as in a clause attached to the same declaration or `during a` beside it, rests on the record that `refusal` holds (RefusalOf) and
+    // denote, as in a clause attached to the same declaration or `{a}` beside it, rests on the record that `refusal` holds (RefusalOf) and
     // reports nothing of its own; it never resolves to an outer name.
     private void RestOnRefusedOrigins(Koto use, Koto refusal)
     {

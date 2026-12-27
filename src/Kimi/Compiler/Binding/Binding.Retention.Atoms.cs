@@ -22,7 +22,7 @@ public sealed partial class Binding
     private readonly List<BoundType> retentionStoredParts = new();
     private int retentionStoredDepth;
 
-    // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148, Z4-M): a Closure contract's input 0, its call receiver: `R/Env during ρ`, R the `receiver`
+    // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148, Z4-M): a Closure contract's input 0, its call receiver: `R{ρ}/Env`, R the `receiver`
     // the callee's Type admits (its one reader, TyCtxt.Retains, passes TyCtxt.ClosureReceiverIn of it: a view's case Type its case's),
     // Env the callee's Closure Type, whose environment the walk reads as the body sees it (TyCtxt.ClosureEnvironment), and ρ its receiver
     // atom (ClosureValueSlot); Env by value under `owner/Self`. The body is checked once, against the strongest receiver
@@ -420,7 +420,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 5.7 ("Reading a Field"): the Origin a raw layer of an input states as it is read at its position: a `during self` layer
+    // SPEC 5.7 ("Reading a Field"): the Origin a raw layer of an input states as it is read at its position: a `raw{own}` layer
     // (HoldsHolder: for a raw layer, the layer itself) the holder's, which past a dereference is the Origin of the nearest borrow above it
     // (`at.Layer`) and by value none; any other layer its own Origin, none for a raw layer (SPEC 5.7: it states no Origin, whoever
     // writes it).

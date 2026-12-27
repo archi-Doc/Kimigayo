@@ -74,9 +74,6 @@ public sealed class TypeSemanticsKoto : TypeKoto
     /// <summary>Gets a value indicating whether this layer writes any Origin annotation.</summary>
     internal bool HasOrigin => this.OriginEntries is not null;
 
-    /// <summary>Gets a value indicating whether the Origin is written after <c>during</c>, thus after the body and its <c>?</c>, not in braces.</summary>
-    internal bool WritesDuring => this.OriginEntries is { Items: [{ Kind: OriginEntryKind.Name }] };
-
     /// <summary>Gets the name of the first Origin that the list declares, or null.</summary>
     internal string? DeclaredOrigin
     {
@@ -98,8 +95,7 @@ public sealed class TypeSemanticsKoto : TypeKoto
 
     internal bool IsTransparentWrapper => this.isTransparentWrapper;
 
-    /// <summary>Gets a value indicating whether this node is a named Type written directly, simple, qualified or generic, so that a
-    /// trailing <c>during</c> binds the only slot of its schema (SPEC §15.3.1).</summary>
+    /// <summary>Gets a value indicating whether this node is a named Type written directly, simple, qualified or generic; no primitive one.</summary>
     internal bool IsNamedType => this.Type is null ? !this.coreTypeToken.IsPrimitiveType() : this.isTransparentWrapper && this.Type is not TypeKoto;
 
     /// <summary>Initializes a new instance of the <see cref="TypeSemanticsKoto"/> class for a simple named or primitive type with owner semantics.</summary>
@@ -182,9 +178,6 @@ public sealed class TypeSemanticsKoto : TypeKoto
 
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
-        => this.WriteTypeTo(ref builder, writeBorrowOrigin: true);
-
-    internal void WriteTypeTo(ref IndentedStringBuilder builder, bool writeBorrowOrigin)
     {
         this.WriteAttributeChainTo(ref builder, KotoWriteOptions.AppendSpace);
 
@@ -199,12 +192,11 @@ public sealed class TypeSemanticsKoto : TypeKoto
             if (!this.isTransparentWrapper)
             {
                 builder.Append(this.SemanticsKind == SemanticsKind.Parameter ? this.SemanticsParameter : this.SemanticsKind.ToText());
-                this.WriteBracesTo(ref builder);
+                this.OriginEntries?.WriteTo(ref builder);
                 builder.Append(Constants.SlashChar);
             }
 
-            var needsParentheses = !this.isTransparentWrapper && (this.Type is FunctionTypeKoto or OptionalTypeKoto ||
-                this.Type is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, WritesDuring: true });
+            var needsParentheses = !this.isTransparentWrapper && this.Type is FunctionTypeKoto or OptionalTypeKoto;
             if (needsParentheses)
             {
                 builder.Append('(');
@@ -223,12 +215,7 @@ public sealed class TypeSemanticsKoto : TypeKoto
 
         if (this.Type is null || this.isTransparentWrapper)
         {
-            this.WriteBracesTo(ref builder);
-        }
-
-        if (writeBorrowOrigin)
-        {
-            this.WriteOriginTo(ref builder);
+            this.OriginEntries?.WriteTo(ref builder);
         }
     }
 
@@ -241,35 +228,9 @@ public sealed class TypeSemanticsKoto : TypeKoto
         this.Span = SourceSpan.FromBounds(this.Span.Start, Math.Max(this.Span.End, origins.Span.End));
     }
 
-    /// <summary>Writes the Origin after <c>during</c>; nothing where none is.</summary>
-    /// <param name="builder">The text.</param>
-    internal void WriteOriginTo(ref IndentedStringBuilder builder)
-    {
-        if (!this.WritesDuring)
-        {
-            return;
-        }
-
-        var intersection = this.OriginExpression is BinaryKoto { Akind: KotoKind.And };
-        builder.Append(intersection ? " during (" : " during ");
-        this.OriginExpression!.WriteTo(ref builder);
-        if (intersection)
-        {
-            builder.Append(')');
-        }
-    }
-
     protected override void ForEachChildSlot(ref ChildSlots slots)
     {
         this.Type = slots.Slot(this.Type);
         this.OriginEntries?.Walk(ref slots);
-    }
-
-    private void WriteBracesTo(ref IndentedStringBuilder builder)
-    {
-        if (!this.WritesDuring)
-        {
-            this.OriginEntries?.WriteTo(ref builder, '{', '}');
-        }
     }
 }

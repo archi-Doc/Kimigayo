@@ -83,12 +83,6 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 3.3.2, 15.3.1 (temporary: OB-N16): whether an Origin after `during` has a slot in the denoted Type: an unbound Slice's, or that of an
-    // owner Type whose schema has one Origin, not yet bound. No other Type (a borrow, raw, pair or object layer, a Type parameter, a Tuple, a
-    // Function) has one.
-    private static bool HasOpenSlot(BoundType type) => type.Kind == BoundTypeKind.Slice ? type.Origin is null
-        : type is { Semantics: SemanticsKind.Owner, Symbol.Schema.Origins.Count: 1 } && (type.OriginArguments.Count == 0 || type.OriginArguments[0] is null);
-
     // SPEC 15.3.1 Path segments: the slots that the braces on a Type name can fill, those of the header of the declaration that the name denotes,
     // never of the Type that it results in; none for an associated Type, a Type parameter, a primitive, a Contract and its Self.
     private static IReadOnlyList<string> OwnOrigins(TypeSemanticsKoto annotation)
@@ -222,7 +216,7 @@ public sealed partial class Binding
             var (fits, bound) = (true, true);
             for (var i = 0; i < entries.Length; i++)
             {
-                var slot = !annotation.WritesDuring ? SlotOf(own, entries, i) : HasOpenSlot(type) ? 0 : -1; // Temporary (OB-N16): `during`.
+                var slot = SlotOf(own, entries, i);
                 var origin = this.WrittenOrigin(entries[i], scope);
                 fits &= slot >= 0;
                 bound &= origin is not null;
@@ -303,7 +297,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            // SPEC 15.2.3: the one check on an Origin `static` in a Type: an exclusive layer whose own annotation spells `during static`, at
+            // SPEC 15.2.3: the one check on an Origin `static` in a Type: an exclusive layer whose own annotation spells `static`, at
             // its own node. A pair layer, and a layer whose Origin is `static` by a name, a rule or a substitution, is valid: no value of
             // it exists.
             if (written && IsExclusive(type.Semantics) && SpellsStatic(annotation!))
@@ -480,7 +474,7 @@ public sealed partial class Binding
         }
 
         // A written Type's own layer at its use, in no comparison (default), as its retention below: WellFormedLayer's, so an annotated original
-        // `s/T during b` too (SPEC 8.1.2). An original without an annotation has the Origin of its argument, which formed the relation.
+        // `s{b}/T` too (SPEC 8.1.2). An original without an annotation has the Origin of its argument, which formed the relation.
         var formation = new UseScope(use);
         if (type.Origin is not null && this.WellFormedLayer(type, ref formation, default) is { } layer)
         {

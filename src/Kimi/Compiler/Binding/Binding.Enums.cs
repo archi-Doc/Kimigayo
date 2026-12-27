@@ -106,9 +106,9 @@ public sealed partial class Binding
     private static bool ConstructsCase(InvocationKoto call, BindingSymbol? selected)
         => selected?.EnumCase is not null && call.Method is MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.InferredCase };
 
-    // SPEC 6.5.2 steps 2-3, 9.7: whether a construction qualifier writes its own Type-argument list (a list, parentheses or Semantics).
+    // SPEC 6.5.2 steps 2-3, 9.7: whether a construction qualifier writes its own Type-argument list (a list or Semantics).
     private static bool WritesOwnList(Koto qualifier)
-        => qualifier is ParenthesizedTypeKoto or TypeSemanticsKoto { Type: not null } or GenericsKoto ||
+        => qualifier is TypeSemanticsKoto { Type: not null } or GenericsKoto ||
             (qualifier is SyntaxFormKoto { Akind: KotoKind.RootName } root && root.Operands.Length == 1 && UnwrapTypeSyntax(root.Operands[0]) is GenericsKoto);
 
     // SPEC 6.5.2 steps 2-3, 9.1, 9.7: whether a construction qualifier omits its own Type-argument list, so the expected owned Type of the
@@ -164,7 +164,7 @@ public sealed partial class Binding
     private BoundType? EnumQualifierType(Koto qualifier, BindingSymbol symbol, BindingScope scope, BoundType? expected)
     {
         BoundType? type;
-        if (qualifier is ParenthesizedTypeKoto or TypeSemanticsKoto { Type: not null } || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
+        if (qualifier is TypeSemanticsKoto { Type: not null } || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
         {
             type = this.BindType(qualifier, scope, this.TypeContext(qualifier, scope) with { SuppressOuter = true });
         }
@@ -1025,7 +1025,7 @@ public sealed partial class Binding
     }
 
     // SPEC 6.5.2, 5.7: a payload's Type in the constructed Type `result`: its stored Type there (`stored`), with a Case holding
-    // `during self` constructed through no dereference.
+    // `raw{own}` constructed through no dereference.
     private BoundType PayloadTypeAt(Koto payload, BoundType result, BindingScope scope, out BoundType stored)
     {
         stored = this.PartTypeIn(payload, result, scope)!;

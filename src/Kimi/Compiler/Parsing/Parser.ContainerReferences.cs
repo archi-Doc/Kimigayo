@@ -16,9 +16,9 @@ public static partial class Parser
     private static bool ContinuesGroupedType(ref TokenReader reader, Koto group)
         => reader.CurrentTokenKind == TokenKind.Dot && group is TupleTypeKoto or ParenthesizedTypeKoto { Type: FunctionTypeKoto };
 
-    // The offset after the group that opens at the offset, or -1 where an unmatched ")" or the end of the line comes
-    // first; ">>" closes two Type-argument levels. A token that the lexer rejected ends nothing.
-    private static int SkipBalanced(ref TokenReader reader, int offset, TokenKind open, TokenKind close)
+    // The offset after the braces that open at the offset, or -1 where an unmatched ")" or the end of the line comes
+    // first. A token that the lexer rejected ends nothing.
+    private static int SkipBraces(ref TokenReader reader, int offset)
     {
         for (var (depth, parentheses) = (0, 0); ; offset++)
         {
@@ -29,7 +29,7 @@ public static partial class Parser
                 return -1;
             }
 
-            depth += kind == open ? 1 : kind == close ? -1 : close == TokenKind.GreaterThan && kind == TokenKind.GreaterThanGreaterThan ? -2 : 0;
+            depth += kind == TokenKind.OpenBrace ? 1 : kind == TokenKind.CloseBrace ? -1 : 0;
             if (depth <= 0)
             {
                 return offset + 1;

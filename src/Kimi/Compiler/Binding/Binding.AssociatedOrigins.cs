@@ -33,31 +33,19 @@ public sealed partial class Binding
         return UnwrapTransparentType(head);
     }
 
-    // The Origins that a Type node writes itself: on a layer or a Type name, or as an old application (temporary: OB-N16).
-    private static ReadOnlySpan<OriginEntry> EntriesOf(Koto node) => node switch
-    {
-        TypeSemanticsKoto { OriginEntries.Items: var entries } => entries,
-        OriginApplicationKoto application => application.OriginEntries.Items,
-        _ => [],
-    };
+    // The Origins that a Type node writes itself, on a layer or a Type name.
+    private static ReadOnlySpan<OriginEntry> EntriesOf(Koto node) => node is TypeSemanticsKoto { OriginEntries.Items: var entries } ? entries : [];
 
     // SPEC 8.5.4, 15.3.1: the list of Origins written for the Type name `name`, or null, and the node that writes it: the name itself or the
-    // nearest braces around it, or an old application (temporary: OB-N16). The braces are those of a name or of a transparent wrapper, never those
-    // of a layer, `owner{a}/..` included, and what stands around a root form belongs to that form: any other parent ends the search. An Origin
-    // after `during` is no family's list and ends it too (temporary: OB-N16).
+    // nearest braces around it. The braces are those of a name or of a transparent wrapper, never those of a layer, `owner{a}/..` included, and what
+    // stands around a root form belongs to that form: any other parent ends the search.
     private static OriginEntries? ListOf(Koto name, out Koto writer)
     {
         for (writer = name; ; writer = writer.Parent!)
         {
             if (writer is TypeSemanticsKoto { HasOrigin: true } written && (written.Type is null || written.IsTransparentWrapper))
             {
-                return written.WritesDuring ? null : written.OriginEntries;
-            }
-
-            if (writer.Parent is OriginApplicationKoto old && ReferenceEquals(old.Type, writer))
-            {
-                writer = old;
-                return old.OriginEntries;
+                return written.OriginEntries;
             }
 
             if (writer.Parent is not (ParenthesizedTypeKoto or TypeSemanticsKoto { IsTransparentWrapper: true }))
@@ -219,7 +207,7 @@ public sealed partial class Binding
                 var syntax = entries[i].Value;
                 if (IsRecovery(syntax, out _))
                 {
-                    // The parser refused the entry (ValidateAssociatedParameters): the parameter keeps the family's count, and its Name where
+                    // The parser refused the entry (ParseAssociatedParameters): the parameter keeps the family's count, and its Name where
                     // it writes one, and the binder rests on the record.
                     this.Record(node, BindingRequirement.InvalidOrigin, [this.Cause(syntax)]);
                 }
@@ -270,7 +258,7 @@ public sealed partial class Binding
             return projection;
         }
 
-        if (writer is TypeSemanticsKoto braces && this.RefusedOrigins(braces))
+        if (this.RefusedOrigins((TypeSemanticsKoto)writer))
         {
             this.AddPrerequisite(name, writer);
             return null;
@@ -292,9 +280,9 @@ public sealed partial class Binding
                 }
             }
 
-            if (entries.Length == 0 || this.AssociatedParameters(projection.Symbol!.Declaration).Length != entries.Length || Array.Exists(entries, static x => x.Slot is not null))
+            if (this.AssociatedParameters(projection.Symbol!.Declaration).Length != entries.Length || Array.Exists(entries, static x => x.Slot is not null))
             {
-                this.Record(writer, writer is TypeSemanticsKoto ? BindingRequirement.InvalidOrigin : BindingRequirement.InvalidAssociatedType, []);
+                this.Record(writer, BindingRequirement.InvalidOrigin, []);
                 failed = writer;
             }
 

@@ -409,21 +409,6 @@ public sealed partial class Binding
                 }
 
                 return element is null ? null : this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
-            case OriginApplicationKoto application:
-                // Temporary (OB-N16): the name applies the list (ApplyFamily), so the application is a transparent wrapper of it.
-                var applied = this.BindType(application.Type, scope, context with { SuppressOuter = true });
-                if (applied is null)
-                {
-                    return null;
-                }
-
-                if (HirTables.Symbol(UseNode(application.Type)) is not { Kind: BindingSymbolKind.AssociatedType } associated)
-                {
-                    return this.Record(application, BindingRequirement.InvalidAssociatedType, []); // SPEC 8.5.4: Origins of no family.
-                }
-
-                HirTables.WriteSymbol(application, associated);
-                return applied;
         }
 
         return this.BindNamedType(syntax, scope, context);

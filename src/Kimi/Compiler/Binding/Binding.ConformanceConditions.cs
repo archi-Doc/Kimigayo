@@ -49,7 +49,7 @@ public sealed partial class Binding
     // SPEC 8.6.1, 8.3.3 (PLAN G2242, G2426): what a body owed before its pass published the columns, each an atom (Constraint), a Type that it
     // formed (Formed) or a Closure whose header it bound (neither: StateEvidence), with its use and body: the constant initializer of a
     // static that a header's length names binds with that header (MayBeConstant), and a qualifier written in it forms a Type
-    // (S<ref/i32 during static>.D.m), which the publication's own inputs may demand (a witness's header that PrepareAssociatedInference or
+    // (S<ref{static}/i32>.D.m), which the publication's own inputs may demand (a witness's header that PrepareAssociatedInference or
     // VerifyConformances reads), so no place of the publication precedes every such body. Owed at the publication, in its own body, as every
     // other.
     private readonly List<(BoundConstraint? Constraint, BoundType? Formed, EvidenceUse At, ExecutableBody Body)> earlyEvidence = new();
