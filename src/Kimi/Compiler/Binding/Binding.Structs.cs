@@ -605,11 +605,6 @@ public sealed partial class Binding
         var origins = this.originScratch.Rent(count);
         var declared = this.WithoutOwnOrigins(type, origins.AsSpan(0, count));
         Array.Clear(origins, 0, count);
-        for (var i = 0; i < type.OriginArguments.Count; i++)
-        {
-            origins[i] = type.OriginArguments[i];
-        }
-
         try
         {
             // SPEC 10.8.1, 10.2: each argument is adapted as the trial adapts it, at the pattern under the slots its construction Type fixes,
@@ -629,6 +624,13 @@ public sealed partial class Binding
                 {
                     this.MatchInputOrigins(this.StoredType(pattern, declared)!, adapted, owner, origins, []);
                 }
+            }
+
+            // SPEC 6.1, 15.3.1: a slot that the qualifier gives is no argument's to propose, also where it gives the declaration's own Origin (`Self`,
+            // `Cursor{self.at}`), which the pattern names like an open one.
+            for (var i = 0; i < type.OriginArguments.Count; i++)
+            {
+                origins[i] = type.OriginArguments[i] ?? origins[i];
             }
 
             type = this.SolvedConstruction(type, inferred);

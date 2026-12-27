@@ -279,6 +279,17 @@ public class ConstructorTypeInferenceTest
     public void AnOwnConstructionMeetsItsSlotsPartByPart(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1516]", program + Main, records);
 
+    // SPEC 6.1, 9.7.2, 15.3.1 (PLAN G3681): a slot that the qualifier gives is no argument's to propose, also where it gives the declaration's own
+    // Origin: `Self` holds the slots of the enclosing value, and a name below its container those of the container. The bare name leaves its own open.
+    [Theory]
+    [InlineData("self", "struct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n    func m(self: ref/Self, r: ref/i32) -> i32\n        let z = Self.init(r)\n        return 0\n", "UnprovenOriginRelation_Kd: let z = Self.init(r)")]
+    [InlineData("self-own", "struct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n    func m(self: ref/Self, r: ref/i32) -> ref{self.at}/i32 => Self.init(self.item).item\n", "")]
+    [InlineData("name", "struct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n    func m(self: ref/Self, r: ref/i32) -> i32\n        let z = Cur.init(r)\n        return z.item\n", "")]
+    [InlineData("enclosing", "struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct Own {origin w}\n        public let b: ref{w}/i32\n        public let z: ref{o}/i32\n        public init(b: ref{w}/i32, z: ref{o}/i32)\n            self.b = b\n            self.z = z\n    func mk(self: ref/Self, b: ref/i32, c: ref/i32) -> i32\n        let z = Own.init(b, c)\n        return 0\n", "UnprovenOriginRelation_Kd: let z = Own.init(b, c)")]
+    [InlineData("enclosing-own", "struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct Own {origin w}\n        public let b: ref{w}/i32\n        public let z: ref{o}/i32\n        public init(b: ref{w}/i32, z: ref{o}/i32)\n            self.b = b\n            self.z = z\n    func mk(self: ref/Self, b: ref/i32, c: ref/i32) -> i32\n        let z = Own.init(b, self.r)\n        return 0\n", "")]
+    public void AConstructionKeepsTheSlotsThatItsQualifierGives(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
     // SPEC 10.5.1, 10.8, 10.8.1 (PLAN G527): the fixed-binding check gives a completed waiting argument the context its completion used:
     // a waiting callable the fixed expected call signature S, every other part (a contextual Case) its instantiated parameter Type, so
     // waiting alone never rejects the single constructor (ConstructorSelectionChanged_Kd before, the first ten rows, the ninth at a
