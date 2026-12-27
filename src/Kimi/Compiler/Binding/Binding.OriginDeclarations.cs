@@ -1053,7 +1053,7 @@ public sealed partial class Binding
         {
             if (ReferenceEquals(declaration.Forming.Pending[i].Use, use) && declaration.Forming.Pending[i].Slot == slot)
             {
-                return declaration.Forming.Pending[i].Origin;
+                return this.ResolveOrigin(declaration.Forming.Pending[i].Origin, declaration);
             }
         }
 
@@ -1126,10 +1126,7 @@ public sealed partial class Binding
 
         this.SubstituteOriginEqualities(declaration);
         this.CompletePendingOrigins(declaration);
-        var visitor = this.originRewriteVisitor ??= new(this);
-        visitor.Declaration = declaration;
-        visitor.Visit(declaration.Owner);
-        visitor.Declaration = null;
+        this.RewriteDeclaredTypes(declaration);
         for (var i = 0; i < declaration.Forming.Relations.Count; i++)
         {
             var relation = declaration.Forming.Relations[i];
@@ -1462,6 +1459,15 @@ public sealed partial class Binding
                 this.originStateVersion++;
             }
         }
+    }
+
+    // The Types and the Origins that the owner's nodes outside its body hold, as the declaration's replacements give them.
+    private void RewriteDeclaredTypes(OriginDeclaration declaration)
+    {
+        var visitor = this.originRewriteVisitor ??= new(this);
+        visitor.Declaration = declaration;
+        visitor.Visit(declaration.Owner);
+        visitor.Declaration = null;
     }
 
     private BoundType RewriteOrigins(BoundType type, OriginDeclaration declaration)

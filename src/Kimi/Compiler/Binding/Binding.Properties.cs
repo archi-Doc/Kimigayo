@@ -142,6 +142,11 @@ public sealed partial class Binding
         }
 
         var scope = this.scopes[syntax!];
+        if (RestatedType(accessor) is not null)
+        {
+            this.OriginDeclarationFor(syntax!); // What it omits is a pending slot (BindAccessorSignature).
+        }
+
         this.BeginOriginDeclaration(syntax!, scope);
         if (syntax!.ReceiverType is { } receiver)
         {
@@ -159,6 +164,10 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 11.3: the written Type in which a stored accessor restates its Property's.
+    private static Koto? RestatedType(BoundAccessor accessor)
+        => !accessor.Property.IsStored ? null : accessor.Kind == PropertyAccessorKind.Set ? accessor.Declaration!.ValueType : accessor.Declaration!.ReturnType;
+
     private void BindAccessorSignature(BoundAccessor accessor)
     {
         if (!accessor.IsPresent)
@@ -174,15 +183,6 @@ public sealed partial class Binding
         }
 
         var scope = this.scopes[syntax!];
-        if (property.IsStored && property.Type is { } storageType)
-        {
-            var inheritedSyntax = accessor.Kind == PropertyAccessorKind.Set ? syntax!.ValueType : syntax!.ReturnType;
-            if (inheritedSyntax is not null)
-            {
-                this.InheritOriginContract(inheritedSyntax, storageType);
-            }
-        }
-
         if (accessor.Kind == PropertyAccessorKind.Set)
         {
             accessor.Input = syntax!.ValueType is { } input ? this.BindType(input, scope) : this.BindImplicitSetterInput(property, accessor, scope);
@@ -194,7 +194,13 @@ public sealed partial class Binding
 
         accessor.Result = syntax!.ReturnType is { } result ? this.BindType(result, scope) : accessor.Kind == PropertyAccessorKind.Get ? property.Type : BoundType.Unit;
         accessor.SignatureSymbol!.Type = accessor.Result;
-        this.CompleteOriginDeclaration(this.originDeclarations.GetValueOrDefault(syntax));
+        var declaration = this.originDeclarations.GetValueOrDefault(syntax);
+        if (property.Type is { } storage && RestatedType(accessor) is { } restated && HirTables.TypeOf(restated) is { } written)
+        {
+            this.InheritPlaces(declaration!, restated, 1, storage, written);
+        }
+
+        this.CompleteOriginDeclaration(declaration);
         accessor.Receiver = (syntax.ReceiverType is null ? null : HirTables.TypeOf(syntax.ReceiverType)) ?? accessor.Receiver;
         accessor.Input = (syntax.ValueType is null ? null : HirTables.TypeOf(syntax.ValueType)) ?? accessor.Input;
         accessor.Result = (syntax.ReturnType is null ? null : HirTables.TypeOf(syntax.ReturnType)) ?? accessor.Result;

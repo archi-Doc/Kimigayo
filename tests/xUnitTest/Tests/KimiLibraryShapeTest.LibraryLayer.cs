@@ -697,7 +697,7 @@ public partial class KimiLibraryShapeTest
         }
 
         // A library node family's row (FamilyRows' library module): an object field by field, a symbol's with its query states; a Type or
-        // a scalar by its printed form (G949 N5-2's InheritedOriginTypes and DeferredConstraints).
+        // a scalar by its printed form (G949 N5-2's DeferredConstraints).
         internal void FamilyRow(string family, object value)
             => this.rows.Add($"{family} {(value is BoundType || Scalar(value) ? this.Print(value, 0) : this.Fields(value, 0))}{(value is BindingSymbol s ? this.Queries(s) : string.Empty)}");
 

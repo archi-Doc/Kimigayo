@@ -606,10 +606,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1.2: the first input of a function that failed or has a failed part, on which a comparison of the inputs rests.
+    // SPEC 23.1.2: the first input of a function that failed or has a failed part, on which a comparison of the inputs rests; it reads no Origin.
     private Koto? FailedInputType(FunctionKoto function)
     {
-        var failed = this.FailedSignaturePart(function);
+        var failed = this.FailedSignaturePart(function, static (_, node) => IsInvalid(node) && EntryKindOf(node) is null);
         for (var p = 0; failed is null && p < function.Parameters.Count; p++)
         {
             failed = HirTables.State(function.Parameters[p].Type) != BindingState.Resolved ? function.Parameters[p].Type : null;

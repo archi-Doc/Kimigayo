@@ -533,9 +533,12 @@ public sealed partial class Binding
     }
 
     // The one binding of an entry of a written list. A declared Name binds as a use of itself where its signature's list holds it; one that was
-    // refused gives no Origin and keeps its record, which a binding would clear. Null when the atom failed (its own record).
+    // refused gives no Origin and keeps its record, which a binding would clear. Null when the atom failed (its own record), but in a header that is
+    // bound first to find its original: the search reads no Origin (SPEC 8.13.1, 6.4.2), so the Type forms with one that rests on the record.
     private BoundOrigin? WrittenOrigin(in OriginEntry entry, BindingScope scope)
-        => entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? null : this.BindOrigin(entry.Value, scope);
+        => (entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? null : this.BindOrigin(entry.Value, scope)) ??
+            (this.AwaitingHeader(scope) is { } header && InInheritedContract(entry.Value, (FunctionKoto)header.Owner) && this.RecordedFailure(entry.Value) != BindingRequirement.None ?
+                this.OriginAtom(entry.Value, OriginKind.Unbound, 0) : null);
 
     // The kind of the entry of a written list that a node stands in, or null outside every list.
     private static OriginEntryKind? EntryKindOf(Koto node)

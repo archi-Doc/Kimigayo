@@ -302,12 +302,12 @@ public sealed partial class Binding
     }
 
     // The first failed node inside a parameter Type whose outer layer resolved.
-    private Koto? FailedSignaturePart(FunctionKoto function)
+    private Koto? FailedSignaturePart(FunctionKoto function, Func<Binding, Koto, bool>? failed = null)
     {
         var visitor = this.failedSignaturePartVisitor ??= new(this);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            if (visitor.Find(function.Parameters[i].Type, static (_, node) => IsInvalid(node)) is { } part)
+            if (visitor.Find(function.Parameters[i].Type, failed ?? (static (_, node) => IsInvalid(node))) is { } part)
             {
                 return part;
             }

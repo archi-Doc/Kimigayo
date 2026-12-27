@@ -76,7 +76,6 @@ public sealed partial class Binding
         this.enumConstructions = new(this);
         this.copyDeclarations = new(this);
         this.copyByType = new(this);
-        this.inheritedOriginTypes = new(this);
         this.deferredConstraints = new(this);
         this.matches = new(this);
         this.adaptations = new(this);
