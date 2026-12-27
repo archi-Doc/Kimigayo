@@ -45,7 +45,8 @@ public sealed partial class Binding
     }
 
     // The part an Unbound atom rests on: its declaration's PendingFailure (paths a and c), else its binder, the slot whose own omission
-    // failed (OmittedOrigin, path b). The declaration is the atom's binder's owner (PendingOrigin made it there).
+    // failed (OmittedOrigin, path b), or the failed annotation of the local that declares it (UnknownCause). The declaration is the atom's
+    // binder's owner (PendingOrigin made it there).
     // Null when nothing failed (a pending atom of a declaration still in State 1): such an atom rests on nothing and its relation is
     // independent. A value call makes no Unbound image of a Closure's call result atom (P9 images it as the call's own result region,
     // DECISIONS R7-M101); a call's open region at a Closure's published slot does where that slot is the located limit (LocalRegions'
@@ -54,7 +55,8 @@ public sealed partial class Binding
     private Koto? UnboundCause(BoundOrigin atom)
         => atom.Binder is not { } binder ? null :
             OriginOwner(binder) is { } owner && this.originDeclarations.TryGetValue(owner, out var declaration) &&
-            declaration.PendingCause is { } failure ? failure : this.RecordedFailure(binder) != BindingRequirement.None ? binder : null;
+            declaration.PendingCause is { } failure ? failure : this.RecordedFailure(binder) != BindingRequirement.None ? binder :
+            binder is IdentifierNameKoto name ? this.UnknownCause(name) : null;
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): whether an end rests (RestingPart).
     private bool Rests(BoundOrigin origin) => this.RestingPart(origin) is not null;

@@ -562,9 +562,12 @@ public sealed partial class Binding
             return valueArgument;
         }
 
-        if (images.Call is { } call && origin is { Kind: OriginKind.Unbound, Binder: { } part } && ReferenceEquals(OriginOwner(part), binder) && this.Rests(origin))
+        // SPEC 23.1.2: a declared Name that rests on a failed clause is that Origin in a Constraint too, as in the signature (RestDeclaredNames).
+        var failed = origin.Kind == OriginKind.Parameter && this.originDeclarations.TryGetValue(binder, out var declaration) &&
+            declaration.Substitution(origin) is { Kind: OriginKind.Unbound } rested ? rested : origin;
+        if (images.Call is { } call && failed is { Kind: OriginKind.Unbound, Binder: { } part } && ReferenceEquals(OriginOwner(part), binder) && this.Rests(failed))
         {
-            return this.OriginAtom(part, OriginKind.Unbound, origin.Slot, borrowRoot: call);
+            return this.OriginAtom(part, OriginKind.Unbound, failed.Slot, borrowRoot: call);
         }
 
         if (images.Published is { } published && FixedByResult(origin) && (ReferenceEquals(origin.Binder, binder) || !IsWithin(binder, origin.Binder!)))

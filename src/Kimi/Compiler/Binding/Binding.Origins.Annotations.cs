@@ -516,7 +516,7 @@ public sealed partial class Binding
 
     // True when the name has an Origin-context candidate (its Origin, carrier or set in the outputs), false when it has none, and null when
     // the lookup itself failed the use: a same-scope conflict between value and Origin roles (SPEC 15.3.4), its DuplicateBinding_Kd.
-    // A declared name that was refused yields the node of its record as `refused` (RefusalOf, RestOnRefusedOrigins) and binds nothing.
+    // A declared Name without an Origin yields one that is not known (UnknownOrigin), or the node that failed as `refused` (RestOnRefusedOrigins), which binds nothing.
     // SPEC 15.3.4, 15.4.4 (PLAN G230-H, rule D): a name of a local, its value or its set, outside that local's own declaration reads the
     // local's declared Type, so it demands the declaration as a value use does (QueryValueType); the local forms in its declaring body
     // (FormingBodyOf), so a header bound before that body (R4-M101 E3) selects the Type and the regions the body forms. A local's own
@@ -577,9 +577,9 @@ public sealed partial class Binding
                 }
             }
 
-            // SPEC 23.1.2: an annotation that failed gives its names no Origin, so they rest on it; one that its local still binds has no failure yet.
-            refused = this.RefusalOf(declared) ?? (target.Symbol?.Declaration is VariableKoto { TypeKoto: { } annotation } && this.HasFailureCauses(annotation) ? annotation : null);
-            if (refused is not null)
+            scalar = this.UnknownOrigin(declared);
+            refused = scalar is not null ? null : this.RefusalOf(declared) ?? this.FailedAnnotation(declared);
+            if (scalar is not null || refused is not null)
             {
                 return true; // The name has its record.
             }

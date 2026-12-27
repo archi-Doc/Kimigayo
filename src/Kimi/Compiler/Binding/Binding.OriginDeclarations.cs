@@ -267,6 +267,26 @@ public sealed partial class Binding
     private Koto? RefusalOf(IdentifierNameKoto declared)
         => this.RecordedFailure(declared) != BindingRequirement.None ? declared : this.RefusedOrigins((TypeSemanticsKoto)declared.Parent!) ? declared.Parent : null;
 
+    // The annotation of the local that declares `name`, where it failed: it forms no Type, so the Name's Origin is not inferred. One that its local still binds
+    // has no failure yet. Another declaration's Name has its Origin whatever its Type.
+    private Koto? FailedAnnotation(IdentifierNameKoto name) => AnnotatedLocal(name)?.TypeKoto is { } annotation && this.HasFailureCauses(annotation) ? annotation : null;
+
+    // SPEC 15.3.2, 23.1.2: the Origin that is not known of a declared Name, for its own place and each use, or none: one Unbound Origin that rests on the
+    // record (UnboundCause), so that the Type forms with the slot and every other position is judged. The one place that says which failure opens a slot: the
+    // Name's own refusal by a Language record, or its local's failed annotation, a limit included. Behind another limit no Type forms: it stands alone.
+    private BoundOrigin? UnknownOrigin(IdentifierNameKoto? name) => name is not null && this.UnknownCause(name) is not null ? this.OriginAtom(name, OriginKind.Unbound, 0) : null;
+
+    // The failed part that a declared Name's Origin is not known by, or none.
+    private Koto? UnknownCause(IdentifierNameKoto name)
+        => this.RecordedFailure(name) == BindingRequirement.None ? this.FailedAnnotation(name) : this.LanguageRecord(name) is not null ? name : null;
+
+    // The part that an Origin which is not known rests on (RestingPart), as UnknownOrigin opens it; none for one that another limit leaves open.
+    private Koto? UnknownPart(BoundOrigin origin) => this.RestingPart(origin) is { } part && (AnnotatedLocal(part) is not null || this.LanguageRecord(part) is not null) ? part : null;
+
+    // The record of a Language failure that `node` holds or rests on (ReportedRecord), never a limit's.
+    private Koto? LanguageRecord(Koto node)
+        => this.RestHolding(node, static (binding, part) => IsRecovery(part, out _) || (binding.RecordedFailure(part) != BindingRequirement.None && !binding.LimitRecord(part)));
+
     // SPEC 15.3.1, 15.3.4: whether a declared Name that references know stands against a later declaration of the same name (HiddenBy): a refused one
     // too, since its place may hold a declaration, but not one refused as Invalid (a raw layer's, or where none is declared), which declares nothing.
     private bool Hides(IdentifierNameKoto declared)

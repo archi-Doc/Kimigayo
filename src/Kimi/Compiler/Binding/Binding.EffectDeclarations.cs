@@ -516,11 +516,12 @@ public sealed partial class Binding
         }
 
         var declaration = named.Declaration;
+        this.failedCause = null;
         if (this.NamedAncestor(shape, reference, scope, effect, out var matches) is not { } ancestor)
         {
-            if (this.RestingPart(reference.Type) is { } part)
+            if (this.TakeFailedCause().Use is { } part && matches == 0)
             {
-                this.CompleteDependent(effect, part); // SPEC 23.1.2: which reference it names reads an Origin that failed
+                this.CompleteDependent(effect, part); // SPEC 23.1.2: whether it is an ancestor's reference reads a part that failed
                 return null;
             }
 

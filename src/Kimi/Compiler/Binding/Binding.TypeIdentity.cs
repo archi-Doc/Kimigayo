@@ -987,9 +987,15 @@ public sealed partial class Binding
     private bool ClassesProven(BoundType a, BoundType b, BindingScope scope, IdentityClasses classes, out IdentityClasses? read)
     {
         read = null;
-        if (classes.Same(a, b))
+        if (classes.Same(a, b, out _, out var rests))
         {
             return true;
+        }
+
+        if (rests is not null)
+        {
+            this.ScopeReads.Limit ??= this.ConstraintScope(rests).FailedCause(rests); // SPEC 23.1.2: one Type but for an Origin that failed
+            return false;
         }
 
         this.ReadIdentityPremiseError(scope, a, b);
