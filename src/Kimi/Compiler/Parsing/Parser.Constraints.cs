@@ -174,14 +174,16 @@ public static partial class Parser
 
     // SPEC F.6's ConstraintSubject, over what HasSimpleConstraintSubject leaves to the Type path: a Type with no Type arguments (a primitive
     // Type, or a Name no `is` follows) or an AssociatedTypeReference, rooted or not, whose qualifier may be a constructed Type, ending in a
-    // Name with its Origins.
+    // Name with its Origins, which stand above a root name.
     private static bool IsConstraintSubject(Koto type)
     {
         var rooted = false;
+        var braces = false;
         while (true)
         {
-            if (type is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner } layer && (!layer.HasOrigin || inner is MemberAccessKoto))
+            if (type is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner } layer)
             {
+                braces |= layer.HasOrigin;
                 type = inner;
             }
             else if (type is SyntaxFormKoto { Akind: KotoKind.RootName } root)
@@ -195,7 +197,7 @@ public static partial class Parser
             }
         }
 
-        return type is TypeSemanticsKoto { Type: null, HasOrigin: false } name ? !rooted || name.IsNamedType :
+        return type is TypeSemanticsKoto { Type: null, HasOrigin: false } name ? !braces && (!rooted || name.IsNamedType) :
             type is MemberAccessKoto { Right: TypeSemanticsKoto { Type: null } };
     }
 
