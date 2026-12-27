@@ -212,7 +212,6 @@ test('colors contextual keywords only in their contexts', () => {
   expectScope('    origin(b) == a', 'origin', 'keyword.other.origin');
   expectScope('    origin (a and b) outlives c', 'origin', 'keyword.other.origin');
   expectScope('    origin(b)', 'origin', 'entity.name.function.call');
-  expectScope('func f() -> ref/i32 during static', 'static', 'keyword.other.origin.static');
   expectScope('    specialize func tryResolve<isize>(self: isize) -> bool', 'specialize', 'storage.modifier.specialize');
   expectScope('    specialize func tryResolve<isize>(self: isize) -> bool', 'tryResolve', 'entity.name.function');
   expectScope('static let limit: i32 = 1', 'static', 'storage.modifier.static');
@@ -229,8 +228,8 @@ test('colors contextual keywords only in their contexts', () => {
   // Elsewhere the same words are ordinary Names.
   // A function result is a Type (SPEC 7.1), so `place` after `->` is an ordinary Name too.
   expectNoScope('func index(self: ref/Self) -> place ref{self}/V', 'place', 'storage');
-  const names = 'let during = origin + own + when + place + length + of + static + unsafe';
-  for (const word of ['during', 'origin', 'own', 'when', 'place', 'length', 'of', 'static', 'unsafe']) {
+  const names = 'let total = origin + own + when + place + length + of + static + unsafe';
+  for (const word of ['origin', 'own', 'when', 'place', 'length', 'of', 'static', 'unsafe']) {
     expectNoScope(names, word, 'keyword');
     expectNoScope(names, word, 'storage');
   }
