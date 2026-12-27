@@ -6100,9 +6100,10 @@ public sealed partial class Binding
     // that value (ClassifyAtom: a fixed Origin where the value is one). Whether it still takes a bound is the recorders' test (TakesNoLaterBound).
     private bool FixedAtCall(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call };
 
-    // RS-6b (M's ruling 2.2): the call regions `body` formed that are fixed at their calls (FixedAtCall), the regions its view's row 5 reads
-    // by value (ClassifyAtom), each once, in fixing order; complete once the body is bound, the span valid until a region is fixed. Read by
-    // OriginRows (ValueBinders' row-5 half). The library layer's part first, then the running pass's (PassPart.Find, as Region).
+    // RS-6b (M's ruling 2.2): the regions `body` formed that its view's row 5 reads by value (ClassifyAtom): those fixed at their calls
+    // (FixedAtCall) and those whose value differs by case (LocalRegion.ByCase). Complete after MarkGiven, so for A5 alone; a re-check may
+    // list one twice. The span is valid until a region is added. Read by OriginRows (ValueBinders' row-5 half). The library layer's part
+    // first, then the running pass's (PassPart.Find, as Region).
     private ReadOnlySpan<BoundOrigin> CallRegionsFixedIn(ExecutableBody body)
         => PassPart.Find(PassPart.Parts(this.Library.Layer.Part.CallFixedRegions, this.callFixedRegions), body, out var regions) is null ? [] : CollectionsMarshal.AsSpan(regions);
 
