@@ -428,7 +428,7 @@ public sealed partial class Binding
         var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver, scope) with { Projected = true });
         if (InAliasTarget(syntax, scope))
         {
-            // SPEC 18.2.1 (O-1292): a target names no projection, a family's application (BindAssociatedApplication) included. Its Contract and
+            // SPEC 18.2.1 (O-1292): a target names no projection, a family's application (ApplyFamily) included. Its Contract and
             // its receiver are bound as every Type argument there, for the failures written in them, and no associated Type is searched. The miss
             // rests on a failed receiver only where no path selected one, as a missing member does (ResolveMember; SPEC 23.1.2).
             recorded = type is null && receiverSymbol is null ? receiver : null;
