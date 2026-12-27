@@ -680,7 +680,7 @@ public sealed partial class Binding
             {
                 this.BindWaiting(source, type);
             }
-            else if (this.PlaceWaited(source, this.TakenBare(source, context.Position, typed!) ? null : typed, type, PlaceAt(node), out var own) is { } formed)
+            else if (this.PlaceWaited(source, this.WaitedTypeAt(source, context.Position, typed), type, PlaceAt(node), out var own) is { } formed)
             {
                 type = formed;
                 context.Sources[i] = own; // A Type of its own, fitted as a typed source's is.
@@ -699,7 +699,7 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 steps 2-3, 4.3.1 Places, 6.5.2, 15.3.6 (PLAN G2947): a waited part of `whole`, whose places form its Type, bound at its
-    // place: `typed`, the Type that the place has from its typed parts (null: the part is taken bare, TakenBare), is what the part's form is checked against, whatever another waited one gave
+    // place: `typed`, the Type that the place has from its typed parts (null: the part is taken bare, WaitedTypeAt), is what the part's form is checked against, whatever another waited one gave
     // the place's Type so far (`place`; "independently of source order"), and the Origins of the part's Type, `own`, are regions of the part's
     // own (FormOfPlace), bounded by what it is made of, as a typed part's are its own. Returns the place's Type formed over it too, as step 2 forms it
     // over typed parts (SelectCommonType); null for a part that fails, or whose Type forms none with the place's, which its fit reports. Only a part

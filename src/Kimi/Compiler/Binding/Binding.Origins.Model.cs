@@ -42,6 +42,8 @@ public enum OriginKind : byte
     // value (Binding.FixedResultOrigin): Binder is the literal, Slot 0. No clause says anything about it; the literal's body holds with it at
     // `static`, so it outlives every Origin. Binding.FixedByResult tells the two producers apart by the Binder, and every reader of that rule
     // asks it, so the rule never reaches the first producer's Origin, whose callers prove every choice.
+    // SPEC 15.6.4 (PLAN G3471): also a place of a Type whose places are read apart (Binding.PlacesApart): Binder is the Type's declaration, Slot the
+    // place's number. It stays in that reading: every row that leaves it has the Type's own Origin instead.
     ConstraintSet,
 }
 

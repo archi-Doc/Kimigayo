@@ -44,9 +44,10 @@ public sealed partial class Binding
         };
     }
 
-    // SPEC 6.5.2, 10.8.1: a Case construction's solution: the enum owns its slots and binds its Origins; it has no Self, declaring Type,
-    // explicit Type argument or input Origin, and its Type is never inferred apart from its slots. A Case without payload has no call,
-    // and its Mapping is empty, so no reader reaches it; `use`, the construction, is where its Origins are solved in either form.
+    // SPEC 6.5.2, 10.8.1: a Case construction's solution: the enum owns its slots and binds its Origins, and gives as declaring Type itself at
+    // the Origins of its path (ConstructionOccurrence); it has no Self, explicit Type argument or input Origin, and its Type is never inferred
+    // apart from its slots. A Case without payload has no call, and its Mapping is empty, so no reader reaches it; `use`, the construction, is
+    // where its Origins are solved in either form.
     private SlotSolution Solution(
         Koto use,
         InvocationKoto? call,
@@ -60,6 +61,7 @@ public sealed partial class Binding
             Call = call!,
             Construction = use,
             Binder = enumCase.Owner.Declaration,
+            DeclaringType = this.ConstructionOccurrence(enumCase.Owner, origins),
             Signature = new(enumCase),
             Scope = scope,
             View = scope,

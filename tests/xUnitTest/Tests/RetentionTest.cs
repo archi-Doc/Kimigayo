@@ -1430,13 +1430,13 @@ public sealed partial class RetentionTest
     // identity, and an unproven absence of retention never permits access, so the write is an Error by the letter; the way out states the
     // row's Origin. The method's omitted result would name self alone (SPEC 15.4.3 rule 1), so the first form writes both.
     [Theory]
-    [InlineData("projection", "contract Shape\n    func area(self: ref/Self) -> i32\ncontract Scene\n    associate Item is Shape\n    func find(self: ref/Self, name: ref/string) -> ref/Self.Item{0}\nfunc g<S>(s: ref/S)\n    S is Scene\n", " during (self and name)", " during self", "let r = s.find(y@ref)")]
-    [InlineData("parameter", "func g<T>(xs: ref/Array<T>{0}, f: (ref/Array<T>{0}, ref/string) -> ref/T{0})\n    T is Copy\n", "", " during a", "let r = f(xs, y@ref)")]
+    [InlineData("projection", "contract Shape\n    func area(self: ref/Self) -> i32\ncontract Scene\n    associate Item is Shape\n    func find(self: ref/Self, name: ref/string) -> ref/Self.Item«0»\nfunc g<S>(s: ref/S)\n    S is Scene\n", " during (self and name)", " during self", "let r = s.find(y@ref)")]
+    [InlineData("parameter", "func g<T>(xs: ref/Array<T>«0», f: (ref/Array<T>«0», ref/string) -> ref/T«0»)\n    T is Copy\n", "", " during a", "let r = f(xs, y@ref)")]
     public void AnAbstractPartsConstraintIsNotRead(string name, string declarations, string kept, string stated, string call)
     {
         _ = name;
         string Of(string origin) => MirBorrowsTest.Records(
-            $"func see<T>(t: ref/T) => ()\n{declarations.Replace("{0}", origin, StringComparison.Ordinal)}    var y: string = \"a\"\n    {call}\n    y = \"b\"\n    see(r@ref)\npublic func main() => ()\n");
+            $"func see<T>(t: ref/T) => ()\n{declarations.Replace("«0»", origin, StringComparison.Ordinal)}    var y: string = \"a\"\n    {call}\n    y = \"b\"\n    see(r@ref)\npublic func main() => ()\n");
         Assert.Equal(("ComparisonLoanConflict_Kd y = \"b\"", string.Empty), (Of(kept), Of(stated)));
     }
 

@@ -675,6 +675,11 @@ public sealed partial class Binding
     private bool ResourceFailed(Koto node)
         => this.SlotProblem(node) is var problem and >= 0 && IsResource(this.report.Problem(problem).Code);
 
+    // SPEC 8.3.3 Limits, 23.1.2 (PLAN G3554): a node whose failure leaves what it states undecided: a reached limit's record, or the
+    // implementation's own limit (Unsupported_Kd). Read where a value or a proof rests on that record instead of failing: the rest point
+    // (ContractTypeCore), a stored Field's completion, a part without a Type (UnreadPart) and a judgment over them (ProofRestsOnLimit).
+    private bool LimitRecord(Koto node) => this.ResourceFailed(node) || this.RecordedFailure(node) == BindingRequirement.Unsupported;
+
     // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when one of its problems is Resource, whatever its
     // first record (F's ruling 339, the review's B1). A valid program has no problem and pays IsEmpty alone.
     private bool HoldsLimit(Koto node)

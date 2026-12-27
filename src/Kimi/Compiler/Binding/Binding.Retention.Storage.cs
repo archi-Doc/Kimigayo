@@ -98,6 +98,9 @@ public sealed partial class Binding
         return this.CaseType(type, view.Cases);
     }
 
+    // A Contract reference as the premises of `view` give it (InView); as it is formed where it has no abstract part, and outside a computation (no view).
+    internal BoundType Seen(BoundType reference, in RetentionView view) => reference.HasAbstractPart && view.Premises is not null ? this.InView(reference, view) : reference;
+
     // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521): the identities that a contract of `callee` can meet, with the forms that they give the abstract Types
     // of its instance `types`; the one producer for every reading of an instance.
     // Scopes: the constraint scope of `callee` and each that encloses it (its declaring Type's or Contract's, an enclosing function's), never
@@ -1245,7 +1248,7 @@ public sealed partial class Binding
             return form;
         }
 
-        this.KnownConformance(self, reference, out var known);
+        this.KnownConformance(self, reference, default, out var known);
         BoundType? one = null;
         foreach (var (identity, _) in known)
         {
