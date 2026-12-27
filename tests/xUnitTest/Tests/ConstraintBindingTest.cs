@@ -406,8 +406,8 @@ public class ConstraintBindingTest
     [InlineData(NestedSubjects + "    W<Z>.Mid.Inner2 is K\n    public init() => ()", "1*InvalidConstraint_Kd")] // t3
     [InlineData("contract K\nstruct W<T>\n    W<T>.Inner is K\n    public struct Inner\n        public init() => ()", "1*InvalidConstraint_Kd")] // t7, in W's own region
     [InlineData(NestedSubjects + "    W<Z>.Inner is W<i32>.Inner\n    public init() => ()\n    public func get(z: Z) -> i32 => z@move", "1*InvalidConstraint_Kd 1*TypeMismatch_Kd")] // s3: its subject record and the body's own
-    [InlineData(NestedSubjects + "    Outer<Z>{origin o}.Cell is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a11, through a BoundContainerQualifier
-    [InlineData(NestedSubjects + "    Outer<i32>{origin o}.Cell is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a18, closed
+    [InlineData(NestedSubjects + "    Outer<Z>{static}.Cell is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a11, through a BoundContainerQualifier
+    [InlineData(NestedSubjects + "    Outer<i32>{static}.Cell is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a18, closed
     [InlineData(NestedSubjects + "    A.B<Z>.C is K\n    public init() => ()\n" + BoundSubjects, "1*InvalidConstraint_Kd")] // a2, Type arguments on a middle segment
     [InlineData(NestedSubjects + "    public init() => ()\ncontract C2\n    W<Self>.Inner is K", "1*InvalidConstraint_Kd")] // a8, Contract-wide
     [InlineData(NestedSubjects + "    W<Z>.Inner is not K\n    public init() => ()", "1*InvalidConstraint_Kd")] // a5: the clause's record alone, none at S
@@ -417,8 +417,8 @@ public class ConstraintBindingTest
     [InlineData(NestedSubjects + "    N.Inner is K\n    public init() => ()", "clean")] // v3
     [InlineData(NestedSubjects + "    D<i32>.Item is Copy\n    public init() => ()", "clean")] // p5, a projection whose value is known
     [InlineData(NestedSubjects + "    D<W<Z>.Inner>.Item is K\n    public init() => ()", "clean")] // p8
-    [InlineData(NestedSubjects + "    Plain{origin o}.Cell is K\n    public init() => ()\n" + BoundSubjects, "clean")] // g1, a qualifier binding Origins only
-    [InlineData(NestedSubjects + "    DO<Z>{origin o}.Item is K\n    public init() => ()\n" + BoundSubjects, "clean")] // g2, a projection through a BoundContainerQualifier
+    [InlineData(NestedSubjects + "    Plain{static}.Cell is K\n    public init() => ()\n" + BoundSubjects, "clean")] // g1, a qualifier binding Origins only
+    [InlineData(NestedSubjects + "    DO<Z>{static}.Item is K\n    public init() => ()\n" + BoundSubjects, "clean")] // g2, a projection through a BoundContainerQualifier
     public void ANestedTypeThroughWrittenTypeArgumentsIsNoSubject(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
