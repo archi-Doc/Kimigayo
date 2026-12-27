@@ -84,37 +84,6 @@ public sealed partial class Binding
         return null;
     }
 
-    private static BoundOrigin? InferenceAtom(BoundType type)
-    {
-        if (!type.CarriesOrigin)
-        {
-            return null;
-        }
-
-        if (type.Origin is { } own && InferenceAtom(own) is { } atom)
-        {
-            return atom;
-        }
-
-        for (var i = 0; i < type.OriginArguments.Count; i++)
-        {
-            if (InferenceAtom(type.OriginArguments[i]) is { } argument)
-            {
-                return argument;
-            }
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            if (InferenceAtom(type.Components[i]) is { } component)
-            {
-                return component;
-            }
-        }
-
-        return null;
-    }
-
     // A lookup publishes the qualifier it selected, or an application's head (BindConstructedType, a Contract application's). Its Resolved,
     // without a Type, stands only where no binder has decided the node: a qualifier or head its binder failed (BindContainerReference's
     // 9.7.3 ambiguity at the head), directly or by resting on a part, keeps that outcome when a failed Type is bound again (BindType
@@ -159,6 +128,9 @@ public sealed partial class Binding
 
         return false;
     }
+
+    // Whether a part of a Type has an Origin that is left to inference and has no value yet (InferenceAtom), read from the Type's kept summary.
+    private bool HoldsInferenceAtom(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static origin => InferenceAtom(origin) is not null);
 
     // SPEC 15.4.4, 9.7.2: an Origin slot that a called member's expression qualifier omits is inferred from the call. Binding has
     // no inference variables in bodies yet, so such a call is one Unsupported at the qualifier, never a failed selection or a
