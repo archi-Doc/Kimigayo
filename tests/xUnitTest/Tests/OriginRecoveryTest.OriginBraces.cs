@@ -82,6 +82,8 @@ public partial class OriginRecoveryTest
     [InlineData("let x: Option<V{q}>\n        get() -> Option<V{p}> => .None", "TypeMismatch_Kd 9:9")]
     [InlineData("computed x: Option<ref/i32>\n        get(self: ref{origin a}/Self) -> Option<ref{origin r}/i32>\n            origin r == nosuch\n            return .None", "MissingOriginBinding_Kd 10:25")]
     [InlineData("computed x: Option<ref/i32>\n        get(self: ref{origin a}/Self) -> Option<ref{origin r}/i32>\n            origin r == a\n            return .None", "")]
+    [InlineData("computed x: (V{q}, V{q})\n        get(self: ref{origin a}/Self) -> (V{p}, V{origin r})\n            origin r == nosuch\n            return $abort(\"no\")", "TypeMismatch_Kd 9:9 | MissingOriginBinding_Kd 10:25")]
+    [InlineData("computed x: (V{q}, V{q})\n        get(self: ref{origin a}/Self) -> (V{q}, V{origin r})\n            origin r == nosuch\n            return $abort(\"no\")", "MissingOriginBinding_Kd 10:25")]
     public void AnAccessorsTypeIsComparedButForAnOriginThatRests(string property, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct S {origin q, origin p}\n    public let a: ref{q}/i32\n    public let b: ref{p}/i32\n    public " + property + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
 

@@ -688,12 +688,15 @@ public partial class PropertyBindingTest
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
     }
 
-    // A warm rebind of uses of a wrongly typed accessor, which rest on its declaration after validation, reuses its storage.
+    // A warm rebind of uses of a wrongly typed accessor, which rest on its declaration after validation, reuses its storage; so does the comparison of
+    // an accessor's Type in which an Origin rests, position by position.
     [Trait("Purpose", "Allocation")]
-    [Fact]
-    public void UsesOfAWronglyTypedAccessorRebindWithoutAllocating()
+    [Theory]
+    [InlineData(WrongGetter + "public func main() -> ()\n    var h = HW.init(x: 3)\n    h.x += 4\n    h.x += 1\n    let v: bool = h.x\n    return\n")]
+    [InlineData("struct S {origin q, origin p}\n    public let a: ref{q}/i32\n    public let b: ref{p}/i32\n    public computed x: (ref{q}/i32, ref{q}/i32)\n        get(self: ref{origin a}/Self) -> (ref{p}/i32, ref{origin r}/i32)\n            origin r == nosuch\n            return $abort(\"no\")\npublic func main() => ()\n")]
+    public void UsesOfAWronglyTypedAccessorRebindWithoutAllocating(string program)
     {
-        var c = MinimalEmissionTest.Analyze(WrongGetter + "public func main() -> ()\n    var h = HW.init(x: 3)\n    h.x += 4\n    h.x += 1\n    let v: bool = h.x\n    return\n");
+        var c = MinimalEmissionTest.Analyze(program);
         var allocated = AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(0, allocated);
