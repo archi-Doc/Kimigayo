@@ -358,9 +358,9 @@ public sealed partial class Binding
     // SPEC 15.3.1, 23.1.2: a written Origin expression. A parenthesis or meet whose operand did not resolve has no Origin for that
     // reason alone and rests on the operand (CompleteDependent), which reports the cause; only a failure of its own is its record. It binds
     // as the slot it names (SlotAtUse): a `let` region's value is read at each use (PLAN G492-a (ii); Binding.LocalRegions.cs's contract).
-    // A node bound again is decided again, as a header bound ahead of its locals is at its function's statement (BindFunction's Q-B row):
-    // the earlier attempt's failure leaves first, so the node keeps this attempt's outcome alone and a Resolved node no failure
-    // (Binding.Problems' invariant). Only this binder's own checks record at a written Origin node while it can be bound again.
+    // A node bound again (in a local's annotation or an associated application's list) is decided again: the earlier attempt's failure leaves
+    // first, so the node keeps this attempt's outcome alone and a Resolved node no failure (Binding.Problems' invariant). Only this binder's
+    // own checks record at a written Origin node while it can be bound again.
     private BoundOrigin? BindOrigin(Koto syntax, BindingScope scope)
     {
         if (this.RecordedFailure(syntax) != BindingRequirement.None)
