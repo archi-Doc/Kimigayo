@@ -75,9 +75,21 @@ internal static class AssociatedInferenceWorkloads
     // The same chain with a premise at each link (valid by SPEC 8.5.5, 8.3.2: every X is i32, which is Copy): C_i's result is G's binding
     // at C_(i+1)'s X, so a value waits for a premise over the next value.
     internal static string ValueAndPremiseChain(int n)
-        => "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct G<T>\n    T is Copy\n    Self is CC\n    public func a(self: ref/Self) -> T => $abort(\"a\")\n" +
-            string.Concat(Enumerable.Range(0, n).Select(static i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> G<C{i + 1}.(CC).X>.(CC).X => $abort(\"a\")\n")) +
+        => PremiseLinks(n, static i => $"G<C{i}.(CC).X>") + $"struct C{n}\n    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n()";
+
+    // The same chain (PLAN G3546; every X is i32), each second link reading the next value through G2, whose own value is its argument's: that
+    // read shows only after a substitution.
+    internal static string ValueAndPremiseChainInTurns(int n)
+        => PremiseLinks(n, static i => i % 2 == 0 ? $"G<C{i}.(CC).X>" : $"G2<C{i}>") +
+            "struct G2<T>\n    T is CC\n    Self is CC\n    public func a(self: ref/Self) -> T.(CC).X => $abort(\"a\")\n" +
             $"struct C{n}\n    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n()";
+
+    // The same chain (PLAN G3546; every X is i32) above three values that read one another, each with a second source `b` of its own: the
+    // evidence reads their ring, so no image above it is kept.
+    internal static string ValueAndPremiseChainAboveRing(int n)
+        => PremiseLinks(n, static i => $"G<C{i}.(CC).X>") + "contract CB: CC\n    func b(self: ref/Self) -> Self.X\n" +
+            string.Concat(Enumerable.Range(0, 3).Select(i => $"struct C{n + i}\n    Self is CB\n    public func a(self: ref/Self) -> G<C{n + ((i + 1) % 3)}.(CC).X>.(CC).X => $abort(\"a\")\n" +
+                "    public func b(self: ref/Self) -> i32 => 0\n")) + "()";
 
     // O-639 (e) AD-D (PLAN G1795): a chain of n definitions, each naming the next one's binding in an identity premise of its Constraints,
     // so each definition's runs read the next one's binding. Valid in prc-min-v's form (SPEC 8.5.5, 8.2.3: every X is i32, a's result):
@@ -378,6 +390,12 @@ internal static class AssociatedInferenceWorkloads
             $"{indent}    public func b(self: ref/Self) -> {next}.(RC).Y => $abort(\"b\")\n" +
             $"{indent}    public func c(self: ref/Self) -> i32 => 0\n" +
             $"{indent}    public func d(self: ref/Self) -> {next}.(RC).X => $abort(\"d\")\n";
+
+    // n links of a chain of values, each its next one's `link` (ValueAndPremiseChain), below the Contract CC and G, whose value is its
+    // argument and whose premise holds at a Copy one alone.
+    private static string PremiseLinks(int n, Func<int, string> link)
+        => "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct G<T>\n    T is Copy\n    Self is CC\n    public func a(self: ref/Self) -> T => $abort(\"a\")\n" +
+            string.Concat(Enumerable.Range(0, n).Select(i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> {link(i + 1)}.(CC).X => $abort(\"a\")\n"));
 
     private static string SharedCondition(string head, string condition)
         => "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\ncontract C3: C\n    func c(self: ref/Self) -> Self.X\n" + head +
