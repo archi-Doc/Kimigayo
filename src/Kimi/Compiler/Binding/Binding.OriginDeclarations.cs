@@ -1204,7 +1204,7 @@ public sealed partial class Binding
     // Equalities are substitutions before result defaulting. Outside a local declaration, revisit equations after each substitution so
     // chains are independent of clause order: an equality of an unfixed slot (Flexibility above 0) with an Origin that is no unfixed slot
     // substitutes it. A local's slots are its regions (DECISIONS R8-M56) and its clause a check that assumes nothing (SPEC 15.3.3): each
-    // equality that follows from its relations and the clauses of the declared Types in which its slots stand, taken together (SPEC
+    // equality that follows from its relations and the clauses of the declared Types in its written Type, taken together (SPEC
     // 15.3.6 "Equalities of a local declaration or call"; the owner's O-1042 (A); CloseEqualities), fixes each unfixed slot (an Unbound
     // Origin) of a set with an Origin that is no unfixed slot to the set's value: the slot's region, numbered first (FixedRegions), whose
     // value is that Origin as the body reads it (FixedRegion; SPEC 15.3.6 "Unless fixed by equality", 15.4.4), so its own body reads the
@@ -1251,8 +1251,8 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.6 (the owner's O-835 (A), O-1042 (A)): a local's relations and the clauses of the declared Types in which its slots
-        // stand (NextClause, a formation's rows of every Semantics case; a nested signature's input gives none), taken together: each
+        // SPEC 15.3.6 (the owner's O-835 (A), O-1042 (A)): a local's relations and the clauses of the declared Types in its written Type
+        // (AddPublished: NextClause, a formation's rows of every Semantics case), taken together: each
         // equality that follows from them fixes its slots (CloseEqualities, which also decides where a published condition is proven at its
         // use: ProvenAtUse), and each slot they put above `static` is `static`, as a written
         // equality does, from `static` and each end equal to it by no clause (StaticEnd). They stay obligations (ValidateOriginRelations,
@@ -1264,20 +1264,16 @@ public sealed partial class Binding
         }
 
         var written = this.staticClauses.Count;
-        Koto? read = null; // The slots of one Type use follow each other, and its clauses are the same for each.
-        foreach (var pending in slots)
+        if (declaration.IsLocal && slots.Count != 0 && ((VariableKoto)declaration.Owner).TypeKoto is { } annotation && AnnotationType(annotation) is { } type)
         {
-            if (!ReferenceEquals(pending.Use, read) && Own(pending) is { } type)
+            var query = this.visitedParts.Begin(this.storageVersion);
+            try
             {
-                read = pending.Use;
-                var cursor = ClausesOf(type);
-                while (this.NextClause(type, ref cursor, pending.Use, default, out var clause))
-                {
-                    if (clause.Cases.Fixed.IsNone)
-                    {
-                        AddClause(clause);
-                    }
-                }
+                AddPublished(type, annotation, query);
+            }
+            finally
+            {
+                this.visitedParts.End(query);
             }
         }
 
@@ -1302,7 +1298,8 @@ public sealed partial class Binding
         this.staticClauses.RemoveRange(start, this.staticClauses.Count - start);
         foreach (var pending in slots)
         {
-            if (Own(pending) is not null && this.ResolveOrigin(pending.Origin, declaration) is { Kind: OriginKind.Unbound } slot && this.statics.ContainsKey(slot))
+            if (declaration.IsLocal && ReferenceEquals(pending.Context.Owner, declaration.Owner) &&
+                this.ResolveOrigin(pending.Origin, declaration) is { Kind: OriginKind.Unbound } slot && this.statics.ContainsKey(slot))
             {
                 Substitute(slot, BoundOrigin.Static);
             }
@@ -1346,8 +1343,33 @@ public sealed partial class Binding
             }
         }
 
-        // The Type in which a pending slot of a local's own Type stands; none in a nested signature.
-        BoundType? Own(PendingOriginSlot pending) => declaration.IsLocal && ReferenceEquals(pending.Context.Owner, declaration.Owner) ? HirTables.TypeOf(pending.Use) : null;
+        // The Type of a local's annotation, or, of an array whose hole its elements have yet to fill (InferArrayAnnotation), that of its innermost element.
+        static BoundType? AnnotationType(Koto annotation)
+            => HirTables.TypeOf(annotation) ?? (ArrayShapeSyntax(annotation) is var shape && shape is FixedArrayTypeKoto array ? AnnotationType(array.ElementType) : HirTables.TypeOf(shape));
+
+        // SPEC 15.3.6, 15.3.4: the conditions of every declared Type in the local's written Type. A nested signature's input gives none; its result gives
+        // those that name no Origin of a call.
+        void AddPublished(BoundType type, Koto annotation, uint query)
+        {
+            if (!this.FirstVisit(type, query))
+            {
+                return;
+            }
+
+            var cursor = ClausesOf(type);
+            while (this.NextClause(type, ref cursor, annotation, default, out var clause))
+            {
+                if (clause.Cases.Fixed.IsNone && OriginVisible(clause.Longer, declaration.Owner) && OriginVisible(clause.Shorter, declaration.Owner))
+                {
+                    AddClause(clause);
+                }
+            }
+
+            for (var i = type.Kind == BoundTypeKind.Function ? 1 : 0; i < type.Components.Count; i++)
+            {
+                AddPublished(type.Components[i], annotation, query);
+            }
+        }
 
         int Flexibility(BoundOrigin origin)
         {
