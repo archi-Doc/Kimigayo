@@ -1275,7 +1275,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("lBorrowRefTypedNoPun", "")] // V (S2-h2; S1: a borrow through a raw pointer makes no storage retain anything), lBorrowRefBad's twin with a typed raw Place in place of the pun (raw C A4 G8); must not move
     [InlineData("lBorrowRefOk", "")] // V, only a u8 is stored through the row
     [InlineData("kPastRawRefOk", "")] // V, p retains spare, not used after; h is not reached
-    [InlineData("otherOriginNullOk", "")] // V by SPEC: the call's own pointer at c2's layer stores a ref/i32 during a, which v is not; accepted: stO's entry for that storage (G935's rule R, which rule 4 reads) no longer retains v
+    [InlineData("otherOriginNullOk", "")] // V by SPEC: the call's own pointer at c2's layer stores a ref{a}/i32, which v is not; accepted: stO's entry for that storage (G935's rule R, which rule 4 reads) no longer retains v
     [InlineData("otherOriginNullBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("otherOriginOwnPtrOk", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("otherOriginChainBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.

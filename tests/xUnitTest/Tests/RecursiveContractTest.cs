@@ -63,7 +63,7 @@ public sealed partial class RecursiveContractTest
     // G1418's publication rows: D conforms to Sel<i32> only.
     private const string SelD = "contract Sel<T>\n    associate Item\nstruct D\n    Self is Sel<i32>\n    associate Sel<i32>.Item is i32\n";
 
-    // G1418's Origin rows: D conforms to Sel<ref/i32 during static> only.
+    // G1418's Origin rows: D conforms to Sel<ref{static}/i32> only.
     private const string SelStatic = "contract Sel<T>\n    associate Item\nstruct D\n    Self is Sel<ref{static}/i32>\n    associate Sel<ref{static}/i32>.Item is i32\n";
 
     // G1418 r7's refinement rows: A's recovery clause fails by syntax, B's clause names nothing, and S conforms to L, which refines both.
@@ -461,7 +461,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("C2c22", "q5b-demands", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI[9]: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc both<T>(a: T.(Tree).Child, b: T.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child, T.(Tree).Child, T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias)\n    T is MTI\n    return (a, a, b, b)\n", "")]
     [InlineData("guard", "q6-shorter", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract M3[9]: Tree, Copy\n    Self.(Tree).Child is M3\n    Self.(Tree).Child.(Tree).Alias is Self.(Tree).Child\nfunc twice<T>(value: T.(Tree).Child.(Tree).Alias.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias.(Tree).Child, T.(Tree).Child.(Tree).Alias.(Tree).Child)\n    T is M3\n    return (value, value)\n", "")]
     [InlineData("guard", "q6n-shorter", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract M3[9]: Tree, Copy\n    Self.(Tree).Child is M3\nfunc twice<T>(value: T.(Tree).Child.(Tree).Alias.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias.(Tree).Child, T.(Tree).Child.(Tree).Alias.(Tree).Child)\n    T is M3\n    return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
-    // The library Iterator states `LendingIterator.LentItem(step) is Item`: a view with an Iterator premise records identity rows.
+    // The library Iterator states `LendingIterator.LentItem{_} is Item`: a view with an Iterator premise records identity rows.
     [InlineData("guard", "it1-iterator", "func twice<I>(source: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    I is Iterator\n    I.Item is Copy\n    let first = source.next()\n    return (first, first)\n", "")]
     [InlineData("guard", "it1n-iterator", "func twice<I>(source: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    I is Iterator\n    let first = source.next()\n    return (first, first)\n", "TransferRequired_Kd: return (first, first)")]
 
@@ -913,7 +913,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "np-i", SelD + "struct User<U>\n    let p: Option<D.(Sel<U>).Item>\n", "UnprovenConstraint_Kd: let p: Option<D.(Sel<U>).Item>")]
 
     // G1418's selection (SPEC 6.1.4, 8.2.3): a projection whose subject or Contract reference names an input, an Origin included, waits
-    // for its substitution, so a stored Field is selected once the instance closes it: at `User during static` (org-v) or under a declared
+    // for its substitution, so a stored Field is selected once the instance closes it: at `User{static}` (org-v) or under a declared
     // `origin q == static` (orgeq-v) it is D's binding, as at `User<i32>` (ts-v). A use whose condition D does not declare is the use's
     // error (ts-i), and without the premise there is no evidence (8.5.2, orgnp-i). In a body without Type parameters too an instance's
     // Types are erased (InstanceCollector.TypeOf), so User's constructor, whose own `a` stays open, lays out the Field as D's binding (orgctor-v).
@@ -925,8 +925,8 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "orgnp-i", SelStatic + "struct User {origin a}\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{static}) => ()\n", "UnprovenConstraint_Kd: let p: Option<D.(Sel<ref{a}/i32>).Item>")]
 
     // G1418's use proof (SPEC 6.1.4; 8.2.3: a struct without Type arguments is a constructed Type): a nominal instance's Origin-slot
-    // input condition is proven at each written use. At `User during q` it needs q == static, which no premise proves (org-i, nu-i;
-    // par-i's per-call Origin, 15.3.4; ctori-i's result `User during r`), a Proof-category record at the use; at `static` it is D's
+    // input condition is proven at each written use. At `User{q}` it needs q == static, which no premise proves (org-i, nu-i;
+    // par-i's per-call Origin, 15.3.4; ctori-i's result `User{r}`), a Proof-category record at the use; at `static` it is D's
     // declared conformance (nu-v), and a conformance generic over D's Origin selects at the definition (og-v). A `let` local's
     // omitted slot is read at the use as its value (15.3.6, 15.4.4): `x@move` makes it static (loc2-v) or q (loc2-i).
     [InlineData("G1418", "org-i", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{origin q}) => ()\n", "UnprovenConstraint_Kd: func hold(x: User{origin q}) => ()")]

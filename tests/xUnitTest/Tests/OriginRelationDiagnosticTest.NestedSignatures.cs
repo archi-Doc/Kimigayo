@@ -111,7 +111,7 @@ public partial class OriginRelationDiagnosticTest
         => AssertRecords(form, body, records, null);
 
     // G216 (a) T2: PLAN G277's (3) and (4) (e1c, G277 (2), is CallableOriginForwardingTest's U2.1 row). s4u: the written result
-    // `Option<T during q>` is formed where it is written, as a Function Type's is (FormNestedResult; the owner's O-397 (A), 2026-11-17,
+    // `Option<T{q}>` is formed where it is written, as a Function Type's is (FormNestedResult; the owner's O-397 (A), 2026-11-17,
     // PLAN G962), and T's clause `a outlives static` is not proven for q: one UnprovenOriginRelation_Kd there. The Closure body's `.None`
     // carries that Type and restates nothing (DECISIONS R7-M80 as amended by G1278-A; SPEC 9.7, 23.1.2), and a call of the Closure adds
     // none (s4c; DECISIONS R4-M162: a nested signature's result is judged where it is written). The owner's answer to G1278-A's s4

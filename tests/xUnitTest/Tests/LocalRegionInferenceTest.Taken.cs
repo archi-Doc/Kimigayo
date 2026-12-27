@@ -52,7 +52,7 @@ public partial class LocalRegionInferenceTest
         string Program(string more) => $"{TakenTypes}func mt(x: ref/i32, y: ref/i32, r: ref/i32) -> {result}\n{premise}{more}{body}public func main() => ()\n";
     }
 
-    // y.input outlives the call's region a0, whose value is a where s is a borrow and which has none where s is an owner. So a nested body may be told that y.input
+    // y outlives the call's region a0, whose value is a where s is a borrow and which has none where s is an owner. So a nested body may be told that y
     // outlives a in the one case alone (a native leak: 91 for 7 at O0 and O2), and with a borrow in every case in all (-v). What a0 has beside a, of which nothing
     // is known: the region of a maker's result, in a local and in the call itself, and of a `.None` local.
     [Theory]
@@ -70,7 +70,7 @@ public partial class LocalRegionInferenceTest
                 $"    var h: Hook{{origin y}} = mkh(wa@move, {argument})\n{use}public func main() => ()\n";
     }
 
-    // h.o is a0, whose value is the maker's own region where s is an owner and a beside it where s is a borrow: the limit of the one case leaves the bound of every
+    // wb's o is a0, whose value is the maker's own region where s is an owner and a beside it where s is a borrow: the limit of the one case leaves the bound of every
     // case in the solution (8.15.2), so nothing more is asked of it. -i: p does not outlive r. Labels: blind VALID .90, .87 (`k-eo-let-let-{ret,ci}-v`).
     [Theory]
     [InlineData("result", "    return t\n")]
@@ -87,7 +87,7 @@ public partial class LocalRegionInferenceTest
                 $"    let g = idc()\n    let t = join(p, wa@move, g@move, r)\n{use}public func main() => ()\n";
     }
 
-    // As above with nothing that says of p what the limit asks: h.o gives a0 nothing, so where s is a borrow a0 is the limit, which h.o, and so p, owes to
+    // As above with nothing that says of p what the limit asks: wb's o gives a0 nothing, so where s is a borrow a0 is the limit, which wb's o, and so p, owes to
     // outlive (the owner's O-1126 (A)), as with `ref` written; with two limits in the case it is their meet, so either premise is enough.
     [Theory]
     [InlineData("a", "", "", "")]
@@ -105,14 +105,14 @@ public partial class LocalRegionInferenceTest
     }
 
     // SPEC 8.15.2, 15.3.6, 15.6.4 step 3: such a relation is asked of the one value a0 has for every case. Asking it of each Origin that bounds a0, in the cases where
-    // it does, loses a debt: `y outlives a` leaves y, or a chain up to it, out of that value, and where s is an owner y owes to outlive the callee's m.input, or z, the
+    // it does, loses a debt: `y outlives a` leaves y, or a chain up to it, out of that value, and where s is an owner y owes to outlive the callee's m, or z, the
     // whole of a0 there (wf, value, equal, result: native leaks, 91). a0 may be held by the result too (result). The twins that state it are valid and refused too (PLAN G834-b).
     [Theory]
     [InlineData("wf", "wy: ref{w0}/i32", "ref{m}/i32", "", "return sink(z, y, wa@move, g@move, wd@move)")]
     [InlineData("value", "wy: ref{w0}/i32", "ref{m}/i32", "", "let k = sink<s/i32>\n    return k(z, y, wa@move, g@move, wd@move)")]
     [InlineData("equal", "wp: ref{origin p0}/i32", "ref{m}/i32", "    origin p0 outlives h\n", "return sink(z, y, wa@move, g@move, wd@move)")]
     [InlineData("turn", "wl: u2{origin x0}/X, wq: v2{x0}/W", "u2{m}/X", "    origin a0 outlives x0\n    origin x0 outlives m\n", "return sink(z, wl@move, wq@move, wa@move, g@move, wd@move)")]
-    [InlineData("result", "wq: ref/i32", "Conv{i: a0, o: m}", "", "let k = sink(z, z@follow, wa@move, g@move, wd@move)\n    let c = k.call@ref\n    return c@follow(y)", "return c@follow(y)")] // SPEC 15.3.6: r.i is a0, wa's a where s is a borrow, and z's own bound where not, so the call holds and y fails where it is given to c (blind .88, 1225dz)
+    [InlineData("result", "wq: ref/i32", "Conv{i: a0, o: m}", "", "let k = sink(z, z@follow, wa@move, g@move, wd@move)\n    let c = k.call@ref\n    return c@follow(y)", "return c@follow(y)")] // SPEC 15.3.6: the result's i is a0, wa's a where s is a borrow, and z's own bound where not, so the call holds and y fails where it is given to c (blind .88, 1225dz)
     public void ARelationIsAskedOfAFoldedVariablesWholeValue(string name, string input, string result, string relations, string body, string at = "(z, ")
         => CompilationTestHelper.AssertRecordsAtLines(name, FoldedVariable(name == "turn", input, result, relations, string.Empty, body), $"UnprovenOriginRelation_Kd: {body.Split('\n').First(x => x.Contains(at, StringComparison.Ordinal)).Trim()}");
 
@@ -129,8 +129,8 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines($"{name}-i", FoldedVariable(false, input, "i32", relations, string.Empty, body), "UnprovenOriginRelation_Kd: return c@follow(y) | ...");
     }
 
-    // SPEC 15.3.6 ("In a meet that is an upper bound, such an operand gives nothing as well: the other operands give the candidate"), 15.6.5: xx.s is the meet of d's region and w's,
-    // which has no candidate, so what a later relation bounds xx.s by bounds d's region too, and the Closure may not read a value of xx.s as p. -i: n does not outlive e (native leak, 91).
+    // SPEC 15.3.6 ("In a meet that is an upper bound, such an operand gives nothing as well: the other operands give the candidate"), 15.6.5: xx is the meet of d's region and w's,
+    // which has no candidate, so what a later relation bounds xx by bounds d's region too, and the Closure may not read a value of xx as p. -i: n does not outlive e (native leak, 91).
     // Every program's twin that says so is valid. Labels: blind INVALID .78 to .93.
     [Theory]
     [InlineData("nv-np", Meet, "", "let c = func [y] (z: ref{xx}/i32) -> ref{e}/i32 => z", "    let y: Option<ref{xx}/i32> = .Some(n)\n", MatchY)]
@@ -189,8 +189,8 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
-    // 15.4.4: a `let` slot bounds such an operand only once its declaration has published it: x2.s, which reads y.s's meet as its lower bound, is x1.s in the case owner and a where s is a borrow.
-    // -i: a outlives b, so b, which x2.s is where s is an owner, does not outlive a; the written cases o and r are judged alike (8.15.2).
+    // 15.4.4: a `let` slot bounds such an operand only once its declaration has published it: x2, which reads y's meet as its lower bound, is x1 in the case owner and a where s is a borrow.
+    // -i: a outlives b, so b, which x2 is where s is an owner, does not outlive a; the written cases o and r are judged alike (8.15.2).
     [Theory]
     [InlineData("s", "s{a}/i32", "s{x0}/i32", "(s{a}/i32) -> s{a}/i32", "(s{x2}/i32) -> s{x2}/i32", "UnprovenOriginRelation_Kd: let e0: Option<ref{a}/ref{x2}/i32> = .None")]
     [InlineData("o", "i32", "i32", "(i32) -> i32", "(i32) -> i32", "UnprovenOriginRelation_Kd: let e0: Option<ref{a}/ref{x2}/i32> = .None")]
@@ -206,8 +206,8 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
-    // SPEC 15.3.6 ("Lower bounds in an executable body"), 15.6.5 (PLAN G3212): c.s, contravariant, is read from below, with b among its lower bounds, and w proves its relation by `b == c.s`. But h.s
-    // bounds r, which a reader takes as o, so c.s leads to o as well: no premise orders b and o, so c.s has no candidate and w no such premise (native leaks at O0 and O2: 99 for 7). With
+    // SPEC 15.3.6 ("Lower bounds in an executable body"), 15.6.5 (PLAN G3212): c, contravariant, is read from below, with b among its lower bounds, and w proves its relation by `b == c`. But h
+    // bounds r, which a reader takes as o, so c leads to o as well: no premise orders b and o, so c has no candidate and w no such premise (native leaks at O0 and O2: 99 for 7). With
     // `b outlives o` each is valid. What w proves counts, and not what it captures: with w unused, or handing out o's value alone, nothing is asked (captured-only; ClosureResultOriginTest's stated
     // rows). The end may be reached behind w, by w's target or beside it, through a second such region, or named by w's own input. Labels: blind INVALID .85 to .96, VALID .84 to .92, sets
     // 1225-m-tm and 1225-m-tt; own-, nested- and meet-of-two on the author's.
@@ -236,7 +236,7 @@ public partial class LocalRegionInferenceTest
         string Program(string premise) => FromBelow($"func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", $"    {evidence}\n    {body}\n");
     }
 
-    // The callable's own input names the region: its call asks it of b, and e7's Type of h.s, whose end is o. Label: blind INVALID .94, set 1225-m-uh.
+    // The callable's own input names the region: its call asks it of b, and e7's Type of h, whose end is o. Label: blind INVALID .94, set 1225-m-uh.
     [Theory]
     [InlineData("", "UnprovenOriginRelation_Kd: let e7: Option<ref{r}/ref{h}/i32> = .None | UnprovenOriginRelation_Kd: let w = func [e4, e7] (z: ref{c}/i32) -> ref{o}/i32 => z")]
     [InlineData("    origin b outlives o\n", "")]
@@ -247,7 +247,7 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(premise, FromBelow($"func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", body), records);
     }
 
-    // d.s is c.s through a call, whose region c.s's bound b reaches before the call or behind it. Labels: blind INVALID .91 and .92, set 1225-m-uh.
+    // d is c through a call, whose region c's bound b reaches before the call or behind it. Labels: blind INVALID .91 and .92, set 1225-m-uh.
     [Theory]
     [InlineData("before", "    {0}    {1}")]
     [InlineData("behind", "    {1}    {0}")]
@@ -261,7 +261,7 @@ public partial class LocalRegionInferenceTest
         string Program(string premise) => FromBelow($"func idc(c: Option<C{{origin x}}>) -> Option<C{{x}}> => c@move\nfunc k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", body);
     }
 
-    // Two such regions in a row: d.s has p and o, c.s has b and p. Labels: blind INVALID .95, set 1225-m-tt; the twin on the author's.
+    // Two such regions in a row: d has p and o, c has b and p. Labels: blind INVALID .95, set 1225-m-tt; the twin on the author's.
     [Theory]
     [InlineData("two-steps", "", "UnprovenOriginRelation_Kd: let w = func [e4, e7, f4] (z: ref{b}/i32) -> ref{g}/i32 => z")]
     [InlineData("two-steps-v", "    origin b outlives p\n    origin p outlives o\n", "")]
@@ -273,7 +273,7 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(form, FromBelow($"func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref{{o}}/i32\n{premises}", body), records);
     }
 
-    // A body further out: f reads d.s of k as b only where k shows it, and without that f does not show `b outlives g.s` for its own c.s, so w's relation in f falls too. Labels: the author's.
+    // A body further out: f reads d of k as b only where k shows it, and without that f does not show `b outlives g` for its own c, so w's relation in f falls too. Labels: the author's.
     [Theory]
     [InlineData("", "UnprovenOriginRelation_Kd: let w = func [e4] (z: ref{b}/i32) -> ref{h}/i32 => z")]
     [InlineData("    origin b outlives o\n", "")]
@@ -286,7 +286,7 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(premise, FromBelow($"func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", body, string.Empty), records);
     }
 
-    // A meet gives a lower bound once for each choice of an end per operand, and h.s reaches none, so (h.s and o) and (h.s and p) give c.s none; an inferred result's Origin is none either.
+    // A meet gives a lower bound once for each choice of an end per operand, and h reaches none, so (h and o) and (h and p) give c none; an inferred result's Origin is none either.
     // Label: blind VALID .84, set 1225-m-tt.
     [Fact]
     public void AMeetWithAnOperandThatReachesNoEndIsNoLowerBound()
@@ -305,7 +305,7 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines("captured-only", FromBelow("func k(b: ref/i32, o: ref/i32, q: ref/i32) -> ref{o}/i32\n    origin q outlives o\n", body), string.Empty);
     }
 
-    // As above for a Constraint proof (15.2.3): the erased Closure is Owned, so r is read as `static`, and h.s leads there.
+    // As above for a Constraint proof (15.2.3): the erased Closure is Owned, so r is read as `static`, and h leads there.
     [Theory]
     [InlineData("", "UnprovenOriginRelation_Kd: let w = func [e4] (z: ref{b}/i32) -> ref{h}/i32 => z")]
     [InlineData("    origin b outlives static\n", "")]
@@ -316,7 +316,7 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(premise, FromBelow($"func k(b: ref/i32, o: Option<ref{{static}}/i32>) -> () -> i32\n{premise}", body), records);
     }
 
-    // d reads x.s as k, and x.s leads to (o.s and t) as well; nothing reads o.s as its candidate q, so o.s reaches no end and the meet gives none. Label: blind VALID .79 (hcown-v).
+    // d reads x as k, and x leads to (o and t) as well; nothing reads o as its candidate q, so o reaches no end and the meet gives none. Label: blind VALID .79 (hcown-v).
     [Fact]
     public void AMeetWithARegionThatNoReaderTakesIsNoLowerBound()
     {
@@ -326,14 +326,14 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines("untaken-meet", FromBelow("func f(q: ref/i32, t: ref/i32, k: ref/i32) -> i32\n", body, string.Empty), string.Empty);
     }
 
-    // A program over C, contravariant, and D, covariant, with the regions h.s and c.s of two `.None` locals.
+    // A program over C, contravariant, and D, covariant, with the regions h and c of two `.None` locals.
     private static string FromBelow(string head, string body, string regions = "    var hh: Option<C{origin h}> = .None\n    var cc: Option<C{origin c}> = .None\n")
         => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
             "func pk(own: ref{origin a}/i32, other: Option<ref{origin c}/i32>) -> ref{a and c}/i32\n    match other\n        .Some(let x) => return x\n        .None => return own\n" +
             $"{head}{regions}{body}public func main() => ()\n";
 
-    // A generic f that calls sink, whose a0 bounds its w0 and is outlived by its m.input, with y's borrow, which outlives a alone.
+    // A generic f that calls sink, whose a0 bounds its w0 and is outlived by its m, with y's borrow, which outlives a alone.
     private static string FoldedVariable(bool turn, string input, string result, string relations, string premise, string body)
         => $"{ToldTypes}struct Cell {{origin r}}\n    public var v: Option<ref{{r}}/i32>\n    public init() => self.v = .None\nfunc tie(wk: uniq/Conv{{i: origin j}}, wt: uniq/Cell{{origin t}}) -> i32\n    origin j outlives t\n    return 1\n" +
             $"func sink<s2/U{(turn ? ", u2/X, v2/W" : string.Empty)}>(wz: ref{{origin a0}}/ref{{origin w0}}/i32, {input}, wa: s2{{a0}}/U, wb: Conv{{i: origin h, o: a0}}, wd: Hook{{origin m}}) -> {result}\n    s2 is owner or ref\n{(turn ? "    u2 is owner or ref\n    v2 is owner or ref\n" : string.Empty)}" +

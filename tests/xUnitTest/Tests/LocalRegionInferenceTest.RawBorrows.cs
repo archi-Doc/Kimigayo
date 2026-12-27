@@ -28,11 +28,11 @@ public partial class LocalRegionInferenceTest
     public void ARawBorrowsRegionProvesWhatTheBodyStatesOfItAlone(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G2477]", program, records);
 
-    // SPEC 15.3.6 ("it stays an operand of a meet that names it"; PLAN G2477; M's reading, `artifacts/units/rawanchor/m-reading.md`): x.s outlives
-    // ra, the region of a raw Borrow, and `(ra and y)`. The meet is a bound that the candidate must outlive, though x.s outlives ra (yw-let-v,
+    // SPEC 15.3.6 ("it stays an operand of a meet that names it"; PLAN G2477; M's reading, `artifacts/units/rawanchor/m-reading.md`): x outlives
+    // ra, the region of a raw Borrow, and `(ra and y)`. The meet is a bound that the candidate must outlive, though x outlives ra (yw-let-v,
     // noy-let-v; nob-let-v without that bound): by what the body states of ra (st-let-v; up-let-v), or by y (wy-let-v). It may be the candidate
     // where ra takes no part (only-let-i), not where ra is a bound beside it: related to another Origin (onlyt-let-i) or finite (only-uniq-i).
-    // Without a candidate x.s still outlives its own fixed lower bounds (la0-v), and no more (lk-v).
+    // Without a candidate x still outlives its own fixed lower bounds (la0-v), and no more (lk-v).
     [Theory]
     [InlineData("yw-let-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f(q0: ref/i32, w: ref/i32, y: ref/i32, ha: ref/i32, p: raw/i32) -> i32\n    origin q0 outlives w\n    origin y outlives w\n    var h: Option<C{origin x}> = .None\n    unsafe\n        let ra = (*p)@ref\n        let e0: Option<ref{w}/ref{x}/i32> = .None\n        let e1: Option<ref{ra and y}/ref{x}/i32> = .None\n        let e2: Option<ref{ra}/ref{x}/i32> = .None\n        let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("noy-let-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f(q0: ref/i32, w: ref/i32, y: ref/i32, ha: ref/i32, p: raw/i32) -> i32\n    origin q0 outlives w\n    var h: Option<C{origin x}> = .None\n    unsafe\n        let ra = (*p)@ref\n        let e0: Option<ref{w}/ref{x}/i32> = .None\n        let e1: Option<ref{ra and y}/ref{x}/i32> = .None\n        let e2: Option<ref{ra}/ref{x}/i32> = .None\n        let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\npublic func main() => ()\n", "")]
@@ -74,7 +74,7 @@ public partial class LocalRegionInferenceTest
     public void AComparisonTakesNoRowOfARawBorrowsRegionAsAPremise(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G2477]", program, records);
 
-    // SPEC 15.3.6, 15.6.5 (PLAN G2477): the body's relations that order a raw Borrow's region lead through each inner node of a chain: through x.s
+    // SPEC 15.3.6, 15.6.5 (PLAN G2477): the body's relations that order a raw Borrow's region lead through each inner node of a chain: through x
     // itself, whose bounds are ordered (own-*), from each operand of a meet (meet-*; a meet on the right is never split: meet2-v), by what is
     // present in the asked Semantics case (case-*), the Origins that a local stores among it (part-*: lb, a Borrow of another part of l, holds no
     // relation of ra; 15.6.5's local Place), where relations lead in a circle (circle-*), and the other way, the fixed bound above it (rev-v).
@@ -106,12 +106,12 @@ public partial class LocalRegionInferenceTest
 
     // SPEC 15.3.6 ("the body's Proven relations, with the premises, also prove the one they lead from to outlive the other; they are no premise, and
     // never prove a relation between fixed Origins"), 15.6.1 (PLAN G2199 U3): a comparison reads the body's relations down from its longer end and
-    // up into its shorter one, through inner nodes, a way ending at a fixed Origin: `u.s > z > w3.s > y` orders no u.s above y, as z > w3.s > y is
-    // a chain between fixed Origins (zw-i, its raw (zwr-i) and nested (nzw-i) forms; zwu-i the other way), so x.s has no candidate and d's record
+    // up into its shorter one, through inner nodes, a way ending at a fixed Origin: `u > z > w3 > y` orders no u above y, as z > w3 > y is
+    // a chain between fixed Origins (zw-i, its raw (zwr-i) and nested (nzw-i) forms; zwu-i the other way), so x has no candidate and d's record
     // stands beside the chain's; with `z outlives y` a premise joins the ways (zw2-i). A way that passes a region that stands reads on (dn-i;
     // dn-v, refused as on dev, is an open class-3 row) and keeps each relation's Condition (ru-c-*). R5 is a step of the way up: a Borrow of a
-    // part of l lies below w.s, which l stores, so `u.s > z > w.s >R5 lb` orders u.s above lb (fzr-i) and above t.s below lb (fzt2-i); a Borrow
-    // of a local that stores nothing gives no step (fz-i), nor a way that reaches w.s only from y (fzt-i).
+    // part of l lies below w, which l stores, so `u > z > w >R5 lb` orders u above lb (fzr-i) and above t below lb (fzt2-i); a Borrow
+    // of a local that stores nothing gives no step (fz-i), nor a way that reaches w only from y (fzt-i).
     [Theory]
     [InlineData("zw-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(z: ref/i32, y: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    var k2: Option<C{origin w2}> = .None\n    var k3: Option<D{origin w3}> = .None\n    let b: Option<D{origin u}> = .None\n    let r0: Option<ref{w2}/ref{u}/i32> = .None\n    let r1: Option<ref{w2}/ref{w3}/i32> = .None\n    let r2: Option<ref{y}/ref{w3}/i32> = .None\n    let r3: Option<ref{w3}/ref{z}/i32> = .None\n    let r4: Option<ref{z}/ref{u}/i32> = .None\n    let r5: Option<ref{u}/ref{x}/i32> = .None\n    let r6: Option<ref{y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{u}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let r2: Option<ref{y}/ref{w3}/i32> = .None | UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref{u}/i32) -> ref{x}/i32 => w")]
     [InlineData("zw2-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(z: ref/i32, y: ref/i32) -> i32\n    origin z outlives y\n    var h: Option<C{origin x}> = .None\n    var k2: Option<C{origin w2}> = .None\n    var k3: Option<D{origin w3}> = .None\n    let b: Option<D{origin u}> = .None\n    let r0: Option<ref{w2}/ref{u}/i32> = .None\n    let r1: Option<ref{w2}/ref{w3}/i32> = .None\n    let r2: Option<ref{y}/ref{w3}/i32> = .None\n    let r3: Option<ref{w3}/ref{z}/i32> = .None\n    let r4: Option<ref{z}/ref{u}/i32> = .None\n    let r5: Option<ref{u}/ref{x}/i32> = .None\n    let r6: Option<ref{y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{u}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref{u}/i32) -> ref{x}/i32 => w")]
@@ -162,9 +162,9 @@ public partial class LocalRegionInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     // SPEC 15.3.6, 15.6.5 (PLAN G2469, G2458): lower bounds over a raw Borrow's region ra and a cycle of meets, found on G2477's step 2, which no
-    // longer reads ra as the longest Origin. cmix-02345: the reading cycle was kept by a variable's number, so v.s read itself without end
-    // (a stack overflow); x.s is w3. bmix-01245: an operand with no candidate left its meet an end, a located limit with no record
-    // (CheckFaulted_Kd); x.s is w3. braw-0424-i: u.s's one bound names u.s, so (u.s and t2) is no bound, and x.s is (ra and z).
+    // longer reads ra as the longest Origin. cmix-02345: the reading cycle was kept by a variable's number, so v read itself without end
+    // (a stack overflow); x is w3. bmix-01245: an operand with no candidate left its meet an end, a located limit with no record
+    // (CheckFaulted_Kd); x is w3. braw-0424-i: u's one bound names u, so (u and t2) is no bound, and x is (ra and z).
     [Theory]
     [InlineData("cmix-02345", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, z: ref/i32, w1: ref/i32, t2: ref/i32, w3: ref/i32, p: raw/i32) -> i32\n    unsafe\n        let ml: Option<D{origin l}> = .None\n        var ra = (*p)@ref\n        var mu: Option<C{origin u}> = .None\n        var mx: Option<C{origin x}> = .None\n        var mv: Option<C{origin v}> = .None\n        let e0: Option<ref{l}/ref{u}/i32> = .None\n        let e2: Option<ref{u and t2 and w1}/ref{v}/i32> = .None\n        let e3: Option<ref{w3 and ra}/ref{x}/i32> = .None\n        let e4: Option<ref{w3}/ref{x}/i32> = .None\n        let e5: Option<ref{v and t2}/ref{u}/i32> = .None\n        let d = func [mx@move] (w: ref{w3}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("bmix-01245", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, z: ref/i32, w1: ref/i32, t2: ref/i32, w3: ref/i32, p: raw/i32) -> i32\n    unsafe\n        let ra = (*p)@ref\n        var mv: Option<C{origin v}> = .None\n        var mx: Option<C{origin x}> = .None\n        var mu: Option<C{origin u}> = .None\n        let e0: Option<ref{ra and y}/ref{u}/i32> = .None\n        let e1: Option<ref{w3}/ref{x}/i32> = .None\n        let e2: Option<ref{v and ra}/ref{ra}/i32> = .None\n        let e4: Option<ref{z and y}/ref{u}/i32> = .None\n        let e5: Option<ref{t2 and u and y}/ref{v}/i32> = .None\n        let d = func [mx@move] (w: ref{w3}/i32) -> i32\n            let dd = func [mx@move] (q: ref{w3}/i32) -> ref{x}/i32 => q\n            return 0\n    return 0\npublic func main() => ()\n", "")]

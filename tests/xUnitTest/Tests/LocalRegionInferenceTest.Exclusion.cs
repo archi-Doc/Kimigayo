@@ -22,11 +22,11 @@ public partial class LocalRegionInferenceTest
     // A call whose one Origin takes its second input's bound where the pair is a borrow alone, and a use of its result.
     private const string CaseJoin = "func g5<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\n";
 
-    // CarriedCall's or2 over a written layer, for `v`'s element `ref/(ref/i32 during w)`, which gives v's region the own relation `w outlives` it.
+    // CarriedCall's or2 over a written layer, for `v`'s element `ref/ref{w}/i32`, which gives v's region the own relation `w outlives` it.
     private const string OwnLayerCall = "func or2(x: ref{origin q}/ref{origin p}/i32, y: Option<Option<ref{q}/ref{p}/i32>>) -> ref{q}/ref{p}/i32\n" +
         "    return match y\n        .Some(.Some(let v)) => v\n        _ => x\n";
 
-    // cyc4: x.s > v.s > u.s > x.s, x.s > z; b's u.s is a `let` region without a candidate on the cycle.
+    // cyc4: x > v > u > x, x > z; b's u is a `let` region without a candidate on the cycle.
     private const string Cyc4 = "    var m: Option<C{origin v}> = .None\n    let r0: Option<ref{v}/ref{x}/i32> = .None\n    let r1: Option<ref{u}/ref{v}/i32> = .None\n" +
         "    let r2: Option<ref{x}/ref{u}/i32> = .None\n    let r3: Option<ref{z}/ref{x}/i32> = .None\n";
 
@@ -106,11 +106,11 @@ public partial class LocalRegionInferenceTest
 
     // SPEC 15.3.6 (PLAN G2420; DECISIONS R7-M409): what the exclusion leaves out of a variable's candidate is checked with the candidate's own
     // input, the case variable the read takes in A5's case. Two `var`s that assign each other are one variable whose earliest member precedes
-    // `e`, so u.s, which reaches only u2.s, is left out of its candidate z and checked against it: x -> u2.s -> u.s -> z is Unknown at
+    // `e`, so u, which reaches only u2, is left out of its candidate z and checked against it: x -> u2 -> u -> z is Unknown at
     // `b = y1` (var2-i; `origin x outlives z` proves it, var2-v). The same through three members, the bound on one the Closure does not read
     // (rd3), a generic forwarder's call region in the cycle (fwdc), a `let` copy in the cycle (lc), the bound on the later member (mem),
-    // members that are one only where `s` is ref (mcase, cfw). Where v.s, the later member, reaches z in the case it is alone in, u.s recorded on
-    // w.s takes part (mcase-r0-v); recorded on v.s it is left out, and is not checked, as nobody
+    // members that are one only where `s` is ref (mcase, cfw). Where v, the later member, reaches z in the case it is alone in, u recorded on
+    // w takes part (mcase-r0-v); recorded on v it is left out, and is not checked, as nobody
     // takes the candidate (mcase-u-v; PLAN G2973). Where a `let` region's way ends below another region
     // (lk-orm) or only in one case (lk-and), what is left out carries freed storage unless it is checked. Labels: `artifacts/units/g2420/routes.md`,
     // `review/review.md` 4, `g2199/impl2/attack-members/labels.md`, `g2199/impl2/k0k3/labels.md`, `g2199/u1/review-r7/labels.md`.
@@ -154,10 +154,10 @@ public partial class LocalRegionInferenceTest
     public void AJoinsCovariantOriginLeavesOutAPartWithoutACandidate(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // SPEC 15.3.6 ("followed without passing that other or the variable itself"; PLAN G2458): a lower bound that stands, u.s, takes part in
-    // the candidate of the variable whose regions its chains form one set with (ChainSet.Members), x.s and v.s through the cycle u.s closes
-    // (f-ruling 4), so its walk passes neither: u.s reaches nothing past them and is no bound, and the variable's candidate is z (cyc4-a-v,
-    // cyc4-c-v), never u.s (cyc4-b-i: d's record). Labels: `artifacts/units/g2199/rescope/labels-own.md`.
+    // SPEC 15.3.6 ("followed without passing that other or the variable itself"; PLAN G2458): a lower bound that stands, u, takes part in
+    // the candidate of the variable whose regions its chains form one set with (ChainSet.Members), x and v through the cycle u closes
+    // (f-ruling 4), so its walk passes neither: u reaches nothing past them and is no bound, and the variable's candidate is z (cyc4-a-v,
+    // cyc4-c-v), never u (cyc4-b-i: d's record). Labels: `artifacts/units/g2199/rescope/labels-own.md`.
     [Theory]
     [InlineData("cyc4-a-v", Cyc4 + "    let d = func [m@move] (w: ref{z}/i32) -> ref{v}/i32 => w\n", "")]
     [InlineData("cyc4-b-i", Cyc4 + "    let d = func [m@move] (w: ref{u}/i32) -> ref{v}/i32 => w\n", "UnprovenOriginRelation_Kd: let d = func [m@move] (w: ref{u}/i32) -> ref{v}/i32 => w")]
@@ -165,10 +165,10 @@ public partial class LocalRegionInferenceTest
     public void ALowerBoundThatStandsPassesNoRegionOfItsVariable(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, LowerRows + body + "    return 0\npublic func main() => ()\n", records);
 
-    // SPEC 15.3.6 (PLAN G2199; the owner's O-962 (B)): on the way from u.s, which may be excluded, a region that its own row solves from its lower
+    // SPEC 15.3.6 (PLAN G2199; the owner's O-962 (B)): on the way from u, which may be excluded, a region that its own row solves from its lower
     // bounds is read by the ends the body's relations lead to below it through the inner nodes of a chain ("are instead"), none of those nodes
-    // by its own row: v.s's t.s is read downward and reaches nothing though a1 lies above it (orm: u.s is no bound, x.s = z), and t.s leads
-    // through v.s to a1 (cyo: u.s takes part, x.s = u.s). Labels: `artifacts/units/g2199/u4/orq/labels.md`, reading (B).
+    // by its own row: v's t is read downward and reaches nothing though a1 lies above it (orm: u is no bound, x = z), and t leads
+    // through v to a1 (cyo: u takes part, x = u). Labels: `artifacts/units/g2199/u4/orq/labels.md`, reading (B).
     [Theory]
     [InlineData("orm-z", "    var m: Option<C{origin v}> = .None\n    var n: Option<D{origin t}> = .None\n    let gv: Option<ref{u}/ref{v}/i32> = .None\n    let gt: Option<ref{t}/ref{v}/i32> = .None\n    let gz: Option<ref{t}/ref{a1}/i32> = .None\n    let e1: Option<ref{u}/ref{x}/i32> = .None\n    let ez: Option<ref{z}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n", "")]
     [InlineData("orm-u", "    var m: Option<C{origin v}> = .None\n    var n: Option<D{origin t}> = .None\n    let gv: Option<ref{u}/ref{v}/i32> = .None\n    let gt: Option<ref{t}/ref{v}/i32> = .None\n    let gz: Option<ref{t}/ref{a1}/i32> = .None\n    let e1: Option<ref{u}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{u}/i32) -> ref{x}/i32 => w\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref{u}/i32) -> ref{x}/i32 => w")]
@@ -177,9 +177,9 @@ public partial class LocalRegionInferenceTest
     public void ARegionSolvedFromItsLowerBoundsIsFollowedToItsChainsEnds(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, LowerRows + body + "    return 0\npublic func main() => ()\n", records);
 
-    // SPEC 15.3.6, 15.6.5 ("also gives that candidate as a choice"; PLAN G2199 U4, O-962 (B)): a meet below such a region is one end, so t.s, an
-    // operand with the candidate a1, is read as a1: v.s's way reaches a1 and u.s takes part (mt; fc: the meet that pk's call fixed), as v.s's own
-    // candidate (n.s and a1) says (mt-form). Labels: `artifacts/units/g2199/u4/nodeof/labels.md`.
+    // SPEC 15.3.6, 15.6.5 ("also gives that candidate as a choice"; PLAN G2199 U4, O-962 (B)): a meet below such a region is one end, so t, an
+    // operand with the candidate a1, is read as a1: v's way reaches a1 and u takes part (mt; fc: the meet that pk's call fixed), as v's own
+    // candidate (n and a1) says (mt-form). Labels: `artifacts/units/g2199/u4/nodeof/labels.md`.
     [Theory]
     [InlineData("mt-u-i", "    var m: Option<C{origin v}> = .None\n    let n0: Option<D{origin n}> = .None\n    var w1: Option<D{origin t}> = .Some(D.init(v: a1))\n    let gv: Option<ref{u}/ref{v}/i32> = .None\n    let gt: Option<ref{n and t}/ref{v}/i32> = .None\n    let e1: Option<ref{u}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{u}/i32) -> ref{x}/i32 => w\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref{u}/i32) -> ref{x}/i32 => w")]
     [InlineData("mt-z-v", "    var m: Option<C{origin v}> = .None\n    let n0: Option<D{origin n}> = .None\n    var w1: Option<D{origin t}> = .Some(D.init(v: a1))\n    let gv: Option<ref{u}/ref{v}/i32> = .None\n    let gt: Option<ref{n and t}/ref{v}/i32> = .None\n    let e1: Option<ref{u}/ref{x}/i32> = .None\n    let ez: Option<ref{z}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n", "")]
@@ -190,7 +190,7 @@ public partial class LocalRegionInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines(
             form, "func pk(x: Option<D{origin q}>, y: Option<D{q}>) -> Option<D{q}> => x@move\n" + LowerRows + body + "    return 0\npublic func main() => ()\n", records);
 
-    // SPEC 15.3.6 (the owner's O-1008 (a); units/k-owner/spec-read-1220, section 3): a meet each operand of which is left out of x.s's candidate is no bound of
+    // SPEC 15.3.6 (the owner's O-1008 (a); units/k-owner/spec-read-1220, section 3): a meet each operand of which is left out of x's candidate is no bound of
     // it either (q1), unless the body's relations lead from an operand, down the inner nodes of a chain, to another Origin that stays a bound: the region of
     // a `let` local without a candidate that is declared before h (early2, half: one operand is enough; hop: through another one). One declared later (late2),
     // one that lies above the operand (up) and meets that lead only to one another (cycle) do not stay; an upper bound is each of its operands (upmeet).
@@ -207,10 +207,10 @@ public partial class LocalRegionInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines(
             form, SlotOwners + "func two(x: Option<D{origin q}>, y: Option<D{q}>) -> Option<D{q}> => x@move\nfunc f(z: ref/i32, a1: ref/i32) -> i32\n" + body + "    return 0\npublic func main() => ()\n", records);
 
-    // SPEC 15.3.6 ("in every admitted Semantics case, its own bounds present in that case"; PLAN G2199 U4): u.s's bounds are followed in each case
-    // apart, each region met by its own row there: v.s upward where u0.s bounds it, in both cases (and), where s is ref alone (dcase: where s
-    // is owner it has no bound but u.s; or: there it leads down to t.s, whose a1 is no end of its chain), and v.s and t.s as one variable
-    // where s is ref (cyg: gc closes their cycle, whose upper bound is u0.s). u.s is no bound in any, so x.s = z; the -i twins hold a1 or u.s
+    // SPEC 15.3.6 ("in every admitted Semantics case, its own bounds present in that case"; PLAN G2199 U4): u's bounds are followed in each case
+    // apart, each region met by its own row there: v upward where u0 bounds it, in both cases (and), where s is ref alone (dcase: where s
+    // is owner it has no bound but u; or: there it leads down to t, whose a1 is no end of its chain), and v and t as one variable
+    // where s is ref (cyg: gc closes their cycle, whose upper bound is u0). u is no bound in any, so x = z; the -i twins hold a1 or u
     // there instead. Labels: `artifacts/units/g2199/u4/labels.md` (or: reading (B)), `g2199/p/labels.md`.
     [Theory]
     [InlineData("and-v", "    let b0: Option<D{origin u0}> = .None\n    var m: Option<V{origin v}> = .None\n    var n: Option<D{origin t}> = .None\n    let gq: Option<ref{v}/ref{u0}/i32> = .None\n    let gv: Option<ref{u}/ref{v}/i32> = .None\n    let gt: Option<ref{t}/ref{v}/i32> = .None\n    let gz: Option<ref{t}/ref{a1}/i32> = .None\n    let e1: Option<ref{u}/ref{x}/i32> = .None\n    let ez: Option<ref{z}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n", "")]
@@ -224,8 +224,8 @@ public partial class LocalRegionInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines(
             form, LowerRows.Replace("func f(z: ref/i32, a1: ref/i32) -> i32\n", "func f<s/T>(z: ref/i32, a1: ref/i32) -> i32\n    s is owner or ref\n", StringComparison.Ordinal) + body + "    return 0\npublic func main() => ()\n", records);
 
-    // SPEC 15.3.6, 23.1.2 (PLAN G2458; design-k0k3 section 8): u.s's way leads to a region of a local whose declaration failed (c2's
-    // initializer, its clauses, its rows; d0's capture), which ends the way as no Origin reached: u.s is no bound, x.s = z and d holds, so the
+    // SPEC 15.3.6, 23.1.2 (PLAN G2458; design-k0k3 section 8): u's way leads to a region of a local whose declaration failed (c2's
+    // initializer, its clauses, its rows; d0's capture), which ends the way as no Origin reached: u is no bound, x = z and d holds, so the
     // failure's record stands alone (res-*); an independent record at d stays beside it (res-find-i). Labels: `units/g2199/impl/labels.md`.
     [Theory]
     [InlineData("res-fail", "    let c2: Option<ref/ref{u}/i32> = nope()\n    let r0: Option<ref{u}/ref{x}/i32> = .None\n    let r1: Option<ref{z}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n", "UnresolvedBinding_Kd: let c2: Option<ref/ref{u}/i32> = nope()")]
@@ -437,10 +437,10 @@ public partial class LocalRegionInferenceTest
                 "    let t = g5<s/i32>(v0, z@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    let r = h(n)\n    return 0\n" + MainDeclaration;
     }
 
-    // SPEC 15.3.6 ("the operand must outlive the candidate too"), 15.6.5 (PLAN G3721): t's declaration publishes the meet of y and e0.s whole, as the body may still give each of them a
-    // bound, and once the body has ended t is read as y, as e0.s has no candidate. A Closure that takes y's candidate c, through t or by y alone (own), asks it of e0.s too, and so of
+    // SPEC 15.3.6 ("the operand must outlive the candidate too"), 15.6.5 (PLAN G3721): t's declaration publishes the meet of y and e0 whole, as the body may still give each of them a
+    // bound, and once the body has ended t is read as y, as e0 has no candidate. A Closure that takes y's candidate c, through t or by y alone (own), asks it of e0 too, and so of
     // what stands at the meet: q, which does not outlive c without the premise (-i; every form but own is a native leak, also where t's value goes on to another slot, on).
-    // Cased (8.15.2): e0.s has a candidate where s is a borrow, and none where s is an owner; t is y alone there, and q owes c, which `(c and m)` does not give.
+    // Cased (8.15.2): e0 has a candidate where s is a borrow, and none where s is an owner; t is y alone there, and q owes c, which `(c and m)` does not give.
     // Labels: blind INVALID .82 to .93 of each form but join and on, `artifacts/units/blind-b1226h/labels-jl.md`.
     [Theory]
     [InlineData("min", "ref", "let b: ref{y and e0}/i32 = q", "let t = b", "let h = func [t] () -> ref{c}/i32 => t")]

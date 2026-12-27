@@ -12,8 +12,8 @@ public partial class ResultPremiseTest
 
     private const string Incompatible = nameof(DiagnosticCode.IncompatibleContractImplementation_Kd) + "|";
 
-    // SPEC 15.3.7, 15.6.1 (RR-1 c2 commit 4; routes R26 to R32, artifacts/units/g269c/routes.md): `leakc` / `leakr0` return v (during c) as
-    // `during x` on the premise that their held input's fixed Origin c outlives x. A whole-contract comparison owes that part of the
+    // SPEC 15.3.7, 15.6.1 (RR-1 c2 commit 4; routes R26 to R32, artifacts/units/g269c/routes.md): `leakc` / `leakr0` return v (`{c}`) as
+    // `{x}` on the premise that their held input's fixed Origin c outlives x. A whole-contract comparison owes that part of the
     // implementation's input as every call does, whatever converts the Function Item: a declaration, a call argument, a return, a default,
     // a Tuple element, a payload, an assignment, a Field, a Function Type value, a requirement's witness, an anonymous function. Each
     // invalid row but cmp-arg (its call's record) was accepted before commit 4. The valid rows (O-802 (A)'s -h0-v) compare a held part

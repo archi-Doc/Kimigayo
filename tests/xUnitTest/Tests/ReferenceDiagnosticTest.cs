@@ -110,7 +110,7 @@ public class ReferenceDiagnosticTest
         Assert.Empty(DiagnosticCorpus.Check(asked.Replace("T is Comparable", "T is Comparable and Owned", StringComparison.Ordinal)).Diagnostics);
     }
 
-    // SPEC 15.4.4, 9.7.2, 23.1.1: an Origin slot that a called member's expression qualifier omits, or names by a binding set that no
+    // SPEC 15.4.4, 9.7.2, 23.1.1: an Origin slot that a called member's expression qualifier omits, or names by an Origin that no
     // clause relates, is inferred from the call. Binding infers it only in a local initializer, for a called function that is neither
     // generic nor a member of a generic Type, from an argument lent at a parameter's own borrow Origin, so any other such call is one
     // location-only Unsupported_Kd at the qualifier. These were NoApplicableOverload_Kd, MissingOriginBinding_Kd or UnprovenConstraint_Kd
@@ -327,8 +327,8 @@ public class ReferenceDiagnosticTest
         ScalarEmissionTest.EmitFixture("OriginQualifierStoredArguments", Tag + Stored + Slot + Body, string.Empty);
     }
 
-    // SPEC 15.3.1, 23.1.2: a set that failed as a repeat declares nothing, and a name that resolves to it, in a clause attached to
-    // the same declaration, in a later declaration or as `during a` beside it, rests on its DuplicateBinding_Kd. Resolving the name to
+    // SPEC 15.3.1, 23.1.2: a name that failed as a repeat declares nothing, and a name that resolves to it, in a clause attached to
+    // the same declaration, in a later declaration or as `{a}` beside it, rests on its DuplicateBinding_Kd. Resolving the name to
     // the outer declaration it repeats instead reported relations the program never wrote (UnprovenOriginRelation_Kd "requires
     // h.a == static", InvalidOriginBinding_Kd at a Field's clause).
     [Theory]
@@ -424,9 +424,9 @@ public class ReferenceDiagnosticTest
         ScalarEmissionTest.EmitFixture("OriginQualifierGeneric", View + Pin + Outer + Related + Body, string.Empty);
     }
 
-    // SPEC 15.3.1: like a value, a local's binding set is visible only to the declarations after it, so a function's set is not a repeat
-    // of a later top-level local's set of the same name (it was a DuplicateBinding_Kd on the function's set); an earlier local's set
-    // still is.
+    // SPEC 15.3.1: like a value, an Origin that a local declares is visible only to the declarations after it, so a
+    // function's is not a repeat of a later top-level local's of the same name (it was a DuplicateBinding_Kd on the
+    // function's); an earlier local's still is.
     [Fact]
     public void ALaterLocalSetIsNotARepeat()
     {

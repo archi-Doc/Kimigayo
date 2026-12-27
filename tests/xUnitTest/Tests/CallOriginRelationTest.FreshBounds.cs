@@ -123,7 +123,7 @@ public partial class CallOriginRelationTest
     }
 
     // The callee's own text alone decides: an Origin of the declaring Type, or a Type argument, that is `static` at the call bounds q by it, whichever way the
-    // callee is named (`during c`, `V`), an argument's known signature by its Item's own text too; `static` in that text gives q nothing, so the result is not Owned.
+    // callee is named (`{c}`, `V`), an argument's known signature by its Item's own text too; `static` in that text gives q nothing, so the result is not Owned.
     [Theory]
     [InlineData("method", "struct B {origin c}\n    public let v: ref{c}/i32\n    public func g(self: ref/Self, *) -> Option<ref{q}/i32>\n        return .None\n", "b: ref/B{static}", "", "b.g(.None)", "ref{c}/i32")]
     [InlineData("generic-method", "struct B<V>\n    public let v: Option<V>\n    public func g(self: ref/Self, *) -> Option<ref{q}/i32>\n        return .None\n", "b: ref/B<ref{static}/i32>", "", "b.g(.None)", "V")]

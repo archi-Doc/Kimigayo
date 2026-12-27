@@ -27,7 +27,7 @@ public partial class ResultPremiseTest
 
     private const string Pinned = "func caller(h: ref{origin s}/Holder, x: ref/i32, keep: uniq/ref{s}/i32) -> i32\n    origin h.a outlives x\n    let r = pickInto(p: h, q: x, keep: keep)\n    return r@follow@follow\n";
 
-    // The body returns q at `during p` under the premise q outlives p; every use of the Function Item must prove it.
+    // The body returns q at `{p}` under the premise q outlives p; every use of the Function Item must prove it.
     private const string LeakItem = "func leak(p: ref/i32, q: ref/i32) -> (Option<ref{p}/ref{q}/i32>, ref{p}/i32)\n    return (.None, q)\n\n";
 
     private const string LeakEscape = "func escape(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 99\n    let fr = leak\n    let pair = fr(x, local@ref)\n    return pair.1\n";
@@ -151,7 +151,7 @@ public partial class ResultPremiseTest
         "    let pair = g(s)\n    return pair.1\n\nfunc mk(x: ref/i32) -> (Option<ref{static}/ref{x}/i32>, ref{static}/i32) => (.None, x)\n\n" +
         "func caller(s: ref{static}/i32) -> ref{static}/i32\n    return use(mk, s)\n\n";
 
-    // A result holding a Function Type that writes a fixed Origin, b, below a borrow layer during q: OwnedOrigins of the Function Type is
+    // A result holding a Function Type that writes a fixed Origin, b, below a borrow layer `{q}`: OwnedOrigins of the Function Type is
     // {b} (SPEC 15.2.3), so the result's well-formedness is b outlives q.
     private const string HeldFixed = "func mk(b: ref/i32, q: ref/i32) -> Option<ref{q}/((ref{b}/i32) -> i32)>\n";
 
@@ -160,7 +160,7 @@ public partial class ResultPremiseTest
 
     private const string Loan = nameof(DiagnosticCode.ComparisonLoanConflict_Kd) + "|";
 
-    // leak_mk: mk stores b in the caller's array as `during q` on its result premise; leak_use calls it with a local borrow.
+    // leak_mk: mk stores b in the caller's array as `{q}` on its result premise; leak_use calls it with a local borrow.
     private const string HeldLeak = "func mk(b: ref/i32, q: ref/i32, slot: uniq/Array<ref{q}/i32>) -> Option<ref{q}/((ref{b}/i32) -> i32)>\n    slot@follow.append(b)\n    return .None\n\n";
 
     private const string StoredLeak = "func mk(b: ref/i32, q: ref/i32, slot: uniq/Array<ref{q}/i32>) -> Option<ref{q}/ref{b}/i32>\n    slot@follow.append(b)\n    return .None\n\n";
@@ -171,7 +171,7 @@ public partial class ResultPremiseTest
     private const string StoredLeakUse = "func use(x: ref/i32) -> i32\n    var arr: Array<ref{x}/i32> = []\n    arr.append(x)\n    if true\n        let local: i32 = 41\n" +
         "        let o: Option<ref{x}/ref{x}/i32> = mk(local@ref, x, arr@uniq)\n    let old: i32 = arr[1]@follow\n    return old\n\n";
 
-    // ret_mk: mk returns b as `during q` on its result premise; ret_use calls it with a local borrow.
+    // ret_mk: mk returns b as `{q}` on its result premise; ret_use calls it with a local borrow.
     private const string HeldPair = "func mk(b: ref/i32, q: ref/i32) -> (Option<ref{q}/((ref{b}/i32) -> i32)>, ref{q}/i32)\n    return (.None, b)\n\n";
 
     private const string StoredPair = "func mk(b: ref/i32, q: ref/i32) -> (Option<ref{q}/ref{b}/i32>, ref{q}/i32)\n    return (.None, b)\n\n";
@@ -186,7 +186,7 @@ public partial class ResultPremiseTest
 
     private const string Unsatisfied = nameof(DiagnosticCode.UnsatisfiedConstraint_Kd) + "|";
 
-    // PairLayerRows' parts: a result whose pair layer stores q below `static` where s is ref, a body that needs x.s Owned with x.s's upper
+    // PairLayerRows' parts: a result whose pair layer stores q below `static` where s is ref, a body that needs x Owned with x's upper
     // bounds r (every case) and q (where s is ref), and a caller that keeps the call's result.
     private const string PairResult = "func f<s/T>(q: ref/i32) -> Option<s{static}/ref{q}/i32>\n    s is owner or ref\n    return .None\n";
 
@@ -214,7 +214,7 @@ public partial class ResultPremiseTest
         }
     }
 
-    // SPEC 15.6.4: the body may return q at `during p` under the premise, so the call's outer Origin is solved as the meet with the
+    // SPEC 15.6.4: the body may return q at `{p}` under the premise, so the call's outer Origin is solved as the meet with the
     // inner one; the Tuple part typed by it keeps the inner borrow's Loan after the Tuple is taken apart.
     [Fact]
     public void AResultPartOverTheOuterOriginKeepsTheInnerLoan()
@@ -234,7 +234,7 @@ public partial class ResultPremiseTest
     }
 
     // SPEC 15.3.7: a method's premise may name its container's slot; the call relates the receiver Type's argument instead. viaSlot's
-    // result `ref/(ref/i32 during a) during q` names q, so z carries `other`'s Loan and `other = 4` conflicts: "the signature and the
+    // result `ref{q}/ref{a}/i32` names q, so z carries `other`'s Loan and `other = 4` conflicts: "the signature and the
     // Type arguments of the call alone say where Loans go" (15.6.4; rule R, PLAN G3008, which replaces the reading (iii) of DECISIONS
     // R4-M154); what z's referent can hold is not asked.
     [Fact]
@@ -386,7 +386,7 @@ public partial class ResultPremiseTest
         var argument = Assert.Single(DiagnosticCorpus.Check(callable).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), DiagnosticCategory.Proof, "pin@ref"), (argument.Code, argument.Category, Text(callable, argument.Span)));
         Assert.Equal(["F is Callable<(ref/i32) -> ref/i32>", "the clause 'origin p outlives static'", "outlives", "ref/i32", "static"], argument.Reason!.Skip(1).Select(static x => x.Value));
- // SPEC 8.10: a Callable signature writes no `during`.
+ // SPEC 8.10: a Callable signature writes no Origin braces.
         Assert.Equal([("constraint", "F is Callable<(ref/i32) -> ref/i32>"), ("origin", "ref/i32")], argument.Related!.Select(x => (x.Role, Text(callable, x.Span))));
         Assert.True(DiagnosticCorpus.Check(callable.Replace(Pin, "func pin(p: ref/i32) -> ref{p}/i32 => p\n\n", StringComparison.Ordinal)).Accepted);
     }
@@ -522,8 +522,8 @@ public partial class ResultPremiseTest
         }
     }
 
-    // SPEC 15.3.7 (PLAN G1084's input half): a reference's comparison that fails an input's clause, here `s.m outlives s.n` read as
-    // `h.m outlives h.n` with h's Origins only equal to t's, is the comparison's record, as the result's is; never an internal error.
+    // SPEC 15.3.7 (PLAN G1084's input half): a reference's comparison that fails an input's clause, here `sM outlives sN` read as
+    // `hM outlives hN` with h's Origins only equal to t's, is the comparison's record, as the result's is; never an internal error.
     [Fact]
     public void AnInputClausesFailureIsTheComparisonsRecord()
     {
@@ -857,7 +857,7 @@ public partial class ResultPremiseTest
     }
 
     // SPEC 15.6.1, 15.6.5, 8.15.2 (PLAN G1945, G503; DECISIONS R7-M358): a definition assumes its result's pair layer well formed in the
-    // layer's borrow cases, as an input's (WellFormedLayer): `Option<s/(ref/i32 during q) during static>` gives `q outlives static` where s
+    // layer's borrow cases, as an input's (WellFormedLayer): `Option<s{static}/ref{q}/i32>` gives `q outlives static` where s
     // is ref, so the result Type has no record (decl, every, method, nested, and a pair target's own layer: pair-target, X-5 N3's H0) and
     // need's case proof reads it (slot). It is no premise of a case without the slot (every-i: e's Type needs it where s is owner), nor of
     // another Origin (slot-i: r2's), nor of the body's return (pair-target-i: `b outlives a`). A call's retention environment reads it by

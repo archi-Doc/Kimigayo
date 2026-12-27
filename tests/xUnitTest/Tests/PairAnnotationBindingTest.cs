@@ -188,7 +188,7 @@ public partial class PairAnnotationBindingTest
         Assert.Equal([DiagnosticCode.MissingOriginBinding_Kd], c.Binding.Issues.Select(static x => x.Code));
     }
 
-    // SPEC 15.2.3: a pair layer is valid during `static` whatever its binder admits, no value of it existing where that is exclusive.
+    // SPEC 15.2.3: a pair layer is valid at `{static}` whatever its binder admits, no value of it existing where that is exclusive.
     [Theory]
     [InlineData("s{static}/T", "uniq")]
     [InlineData("s{static}/U", "owner or uniq")]
@@ -408,7 +408,7 @@ public partial class PairAnnotationBindingTest
         => Assert.Equal(profile, DiagnosticCorpus.RecordProfile(program));
 
     // G812 ruling 156 (BoundTypeKind.Open's contract): no node publishes a Type holding a split's mark. A waiting call whose inference
-    // slot takes the mark (qP7d, valid: `mk2(.None) -> (T, T)` at `(s0/Box during a, s0/Box during a)`) and its `.None` publish the
+    // slot takes the mark (qP7d, valid: `mk2(.None) -> (T, T)` at `(s0{a}/Box, s0{a}/Box)`) and its `.None` publish the
     // canonical case's Types (the split call's completion unmarks them, CompleteOnSplit; G812 ruling 158), and the HIR publisher lists a
     // node holding one as Broken (InternalInvariant_Kd at MIR build). e446d93a5 published `(Open, Open)` and `Option<Open>` on them.
     [Fact]
