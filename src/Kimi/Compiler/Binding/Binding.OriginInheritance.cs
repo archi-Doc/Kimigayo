@@ -385,7 +385,6 @@ public sealed partial class Binding
                 {
                     if (BindContractType(this.RewriteOrigins(subject, originalDeclaration!)) is { } inherited)
                     {
-                        inheritedDeclaration.AddProjection(inherited, contract);
                         this.writtenProjections.Add((function, inherited, contract, function)); // Stated as the header's (StatesPremise).
                         subjects[bound++] = inherited;
                     }

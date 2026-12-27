@@ -914,8 +914,8 @@ public sealed partial class Binding
         // its written projections use (Binding.StateProjections): no part of its resolved Types shows them to a solve (CollectDeclaredRelations).
         internal ReadOnlySpan<OriginRelation> FormationEvidence => CollectionsMarshal.AsSpan(this.evidence);
 
-        // The projections that a function's contract writes in its signature outside every nested result, in its own terms: as they are bound, or for a
-        // header that restates its original's contract (SPEC 8.13.2) the original's (CompleteImplementationOrigins).
+        // The projections that a function's contract writes in its signature outside every nested result, in its own terms. A header that restates its
+        // original's contract (SPEC 8.13.2) has none: it takes the original's (CompleteImplementationOrigins).
         internal ReadOnlySpan<(BoundType Subject, BindingSymbol Contract)> ContractProjections => CollectionsMarshal.AsSpan(this.projections);
 
         // SPEC 8.13.2, 15.6.1: for such a header, the signature whose inputs are the subjects of these projections. The original's contract holds only where
