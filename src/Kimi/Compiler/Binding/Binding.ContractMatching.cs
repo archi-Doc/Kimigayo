@@ -879,6 +879,9 @@ public sealed partial class Binding
     // carries: a return without a verdict carries none.
     private (ConstraintProof Proof, IsKoto? Bound) CompatibleRequirement(BoundConformancePath conformance, FunctionKoto requirement, FunctionKoto implementation, BoundType self, BindingScope scope, MemberSelection selection)
     {
+        // As a Property's (VerifyPropertyRequirement): a header that waited for a value while it was bound or identified completes here.
+        this.BindHeader(HirTables.Symbol(requirement)!);
+        this.BindHeader(HirTables.Symbol(implementation)!);
         if (this.SuppliesNoEvidence(new(requirement), new(implementation)) || ((implementation.Modifier & ModifierKind.Unsafe) != 0 && (requirement.Modifier & ModifierKind.Unsafe) == 0) || !this.ConformanceAccessible(conformance, implementation))
         {
             return (ConstraintProof.Error, null);

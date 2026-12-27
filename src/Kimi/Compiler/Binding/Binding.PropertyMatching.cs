@@ -154,16 +154,13 @@ public sealed partial class Binding
                     ? CombineProof(this.RestsOnHeld(held, ConstraintProof.Proven), this.ProveCopy(field, scope, conformance.Use), true)
                     : ConstraintProof.Refuted;
             }
-            else if (result is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref, Origin: { } resultOrigin } && receiver.Origin is { } receiverOrigin && OriginOutlives(receiverOrigin, resultOrigin))
+            else if (result is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref } && receiver.Origin is { } receiverOrigin &&
+                (result.Origin is { } resultOrigin ? OriginOutlives(receiverOrigin, resultOrigin) : this.UnreadLoan(Bridge())))
             {
                 // SPEC 11.9.1, 10.7, 3.8 (R7-C2e2 e2-5b, design R3.3): a borrowed Field fits a `ref` result whose target it is a subtype of,
                 // the judge's relation (the two may differ in Origin bindings); a fit that read a held pair supplies no evidence (RestsOnHeld).
                 kind = PropertyWitnessKind.StorageBorrow;
                 proof = this.IsSubtypeAt(field, result.Components[0], conformance.Use, Bridge()) ? this.RestsOnHeld(held, ConstraintProof.Proven) : ConstraintProof.Refuted;
-            }
-            else if (result is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref, Origin: null })
-            {
-                proof = this.UnreadPart(requirement.Property.Declaration.TypeKoto); // A held `ref` Type has no Origin yet (BindType), so the loan is unread.
             }
             else
             {
