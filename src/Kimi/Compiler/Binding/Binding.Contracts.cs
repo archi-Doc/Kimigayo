@@ -348,12 +348,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var name = syntax;
-            while (name is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner, HasOrigin: false })
-            {
-                name = inner;
-            }
-
+            var name = UnwrapUnbraced(syntax);
             var generic = ContractApplication(name);
             var parentPath = this.NamePath(name, this.scopes[contract]);
             var parent = parentPath.Symbol;

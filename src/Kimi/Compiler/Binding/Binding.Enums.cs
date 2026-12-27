@@ -164,7 +164,7 @@ public sealed partial class Binding
     private BoundType? EnumQualifierType(Koto qualifier, BindingSymbol symbol, BindingScope scope, BoundType? expected)
     {
         BoundType? type;
-        if (qualifier is ParenthesizedTypeKoto or TypeSemanticsKoto { Type: not null })
+        if (qualifier is ParenthesizedTypeKoto or TypeSemanticsKoto { Type: not null } || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
         {
             type = this.BindType(qualifier, scope, this.TypeContext(qualifier, scope) with { SuppressOuter = true });
         }
