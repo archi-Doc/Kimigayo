@@ -146,6 +146,11 @@ public sealed partial class Binding
         return this.DirectBase(structure) is not null ? this.knownBases.GetValueOrDefault(structure) ?? this.BindType(clause, scope) : open ? this.BindType(clause, scope) : null;
     }
 
+    // SPEC 8.3.3 Limits, 23.1.2 (PLAN G3554): whether the base `type` of `structure` is itself a value that a limit left open. What it declares
+    // is not known, so a member lookup is pending there and a constructor's selection has no base, as at a clause without a Type. A base
+    // that only names such a value declares what its own declaration does.
+    private bool OpenBase(StructKoto structure, BoundType type) => this.ContractType(type, this.scopes[structure]).Kind == BoundTypeKind.RestedProjection;
+
     // Binds a base clause on demand: it is its declaration's, never the demander's prerequisite.
     private BoundType? BindBase(StructKoto structure, Koto clause)
     {
