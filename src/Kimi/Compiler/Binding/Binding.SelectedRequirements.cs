@@ -26,6 +26,10 @@ public sealed partial class Binding
             HirTables.WriteCallStorage(call, plan = new());
         }
 
+        // A cached call has no answer of the last pass from here on: its Type would make a region of it complete (CallRegionComplete) while its receiver opens.
+        HirTables.WriteState(call, BindingState.Unvisited);
+        HirTables.WriteMeaning(call, null);
+        HirTables.WriteSymbol(call, null);
         var occurrence = self;
         if (written is not null && this.OpenOccurrence(self, call, OriginVariance.Covariant, null, written) is var opened && this.ReferenceAt(written.Contract, opened, opened) is { } reference && !ReferenceEquals(reference, contract))
         {
@@ -44,10 +48,7 @@ public sealed partial class Binding
         }
 
         arguments.CopyTo((Koto[])call.ArgumentNodes);
-        HirTables.WriteState(call, BindingState.Unvisited);
         this.ClearFailure(call);
-        HirTables.WriteMeaning(call, null);
-        HirTables.WriteSymbol(call, null);
         plan.Pin = new(requirement, null, receiver, Unrestricted: false, [], group);
         this.BindSynthesizedCall(root, call, scope);
         if (this.CallOf(call) is not { } selected)
