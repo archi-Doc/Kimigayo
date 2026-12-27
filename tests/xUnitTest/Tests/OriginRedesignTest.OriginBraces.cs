@@ -421,6 +421,7 @@ public partial class OriginRedesignTest
 
     // SPEC 7.7.1, 15.3.4: an omitted input of a Closure takes the Origin that the callee's Callable clause has there at the use: every choice of one that
     // the callee quantifies, as the clause is proven, so the body is checked for each. A parameter's own Function Type has the one Origin that the call solves.
+    // A Case construction solves its Origins before its Closures take that signature, as a call does (15.6.4).
     [Theory]
     [InlineData("func each<F>(f: F, s: ref{static}/i32) -> i32\n    F is Callable<owner, (ref{origin q}/i32) -> i32>\n    return f@move(s)\nfunc g(s: ref{static}/i32) -> i32 => each(func [] (v) => v@follow, s)", "")]
     [InlineData("func each<F>(f: F, s: ref{static}/i32) -> i32\n    F is Callable<owner, (ref{origin q}/i32) -> i32>\n    return f@move(s)\nfunc g(l: uniq/ref{origin p}/i32, s: ref{static}/i32) -> i32\n    return each(func [l@move] (v)\n        l@follow = v\n        return 0\n    , s)", "UnprovenOriginRelation_Kd 6:20")]
@@ -435,6 +436,11 @@ public partial class OriginRedesignTest
     [InlineData("struct Hd<T>\n    T is K<Cur{origin j}>\n    public func each<F>(self: ref/Self, f: F)\n        F is Callable<owner, (Cur{j}) -> ()>\n        return\n    public func m<G>(self: ref/Self, g: G)\n        G is Callable<owner, (Cur{j}) -> ()>\n        self.each(g@move)", "")]
     [InlineData("struct Hs<F>\n    F is Callable<owner, (ref{origin q}/i32) -> ()>\n    public let f: F\n    public init(f: F) => self.f = f@move\n    public func again(self: ref/Self) -> i32\n        let h = Hs.init(func [] (v) => ())\n        return 0", "")]
     [InlineData("enum En<F> {origin h}\n    F is Callable<owner, (ref{origin j}/i32) -> ref{h}/i32>\n    One(F, ref{h}/i32)\nfunc g(n: ref/i32)\n    let e = En.One(func [] (v) => v, n)", "UnprovenOriginRelation_Kd 5:35")]
+    [InlineData("enum En<F> {origin h}\n    F is Callable<owner, (ref{origin j}/i32) -> ()>\n    origin j outlives h\n    One(F, ref{h}/i32)\nfunc g(n: ref/i32)\n    let e = En.One(func [] (v) => (), n)", "")]
+    [InlineData("enum En<F> {origin h}\n    F is Callable<owner, (ref{origin j}/i32) -> ref{h}/i32>\n    origin j outlives h\n    One(F, ref{h}/i32)\nfunc g(n: ref/i32)\n    let e = En.One(func [] (v) => v, n)", "")]
+    [InlineData("enum En<F> {origin h}\n    F is Callable<owner, (ref{origin j}/i32) -> ()>\n    origin j outlives h\n    One(F)\n    Two(ref{h}/i32)\nfunc g()\n    let e = En.One(func [] (v) => ())", "")]
+    [InlineData("enum En<F, G> {origin h}\n    F is Callable<owner, (ref{origin q}/i32) -> i32>\n    G is Callable<owner, (ref{origin p}/i32) -> i32>\n    origin q outlives h\n    origin p outlives h\n    One(F, ref{h}/i32, G)\nfunc g(n: ref/i32, r: ref/i32)\n    let e = En.One(func [r] (x) => r@follow + x@follow, n, func [] (y) => y@follow)", "")]
+    [InlineData("enum En<F> {origin h}\n    F is Callable<owner, (ref{origin j}/i32) -> ()>\n    origin j outlives h\n    One(F, ref{h}/i32)\nfunc g(l: uniq/ref{origin p}/i32, n: ref/i32)\n    let e = En.One(func [l@move] (v) => l@follow = v, n)", "UnprovenOriginRelation_Kd 6:52")]
     [InlineData("struct Rs<F, G> {origin h}\n    F is Callable<owner, (ref{origin q}/i32) -> ref{h}/i32>\n    G is Callable<owner, (ref{origin p}/i32) -> ref{h}/i32>\n    origin q outlives h\n    origin p outlives h\n    public let r: ref{h}/i32\n    public init(r: ref{h}/i32, f: F, g: G) => self.r = r\nfunc g(n: ref/i32)\n    let e = Rs.init(n, func [] (x) => x, func [] (y) => y)", "")]
     public void AnOmittedInputTakesEveryChoice(string source, string records) => Assert.Equal(records, Placed(source));
 

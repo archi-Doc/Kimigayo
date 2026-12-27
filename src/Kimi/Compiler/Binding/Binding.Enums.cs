@@ -591,7 +591,7 @@ public sealed partial class Binding
             solution.ChildSlice = ResetSlice(childSlice);
             solution.Kept = kept.AsSpan(0, 1);
             solution.Given = origins.AsSpan(originCount, declaration.OriginNames.Count);
-            if (!this.SolveConstruction(use, payload, ref solution, expected, ref settled))
+            if (!this.SolveConstruction(use, payload, ref solution, expected, ref settled, ref forms))
             {
                 return null;
             }
@@ -606,24 +606,6 @@ public sealed partial class Binding
 
                 return this.RecordPending(use, BindingRequirement.MissingType, call is not null && this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
             }
-
-            // SPEC 15.6.4 steps 1, 3, 15.3.6 (F1, DECISIONS R4-M164 U4): a construction is a call. The Origins that its expected Type leaves
-            // open are solved by the call's solve, which its clauses and each Signature payload's premises bound (SolveLate).
-            solution.OpenSlotVariables(); // G1128: before the rows read the slots.
-            solution.Contribute();
-            this.RetainChildRows(ref solution); // R3: the payloads' composition, before their completion.
-            var slotted = solution.OriginInference?.SlotVariableCount > 0; // G1128 R1.3 (e) 2, as SolveLate's.
-            forms |= slotted;
-            if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotted)
-            {
-                this.SolveConstructionOrigins(ref solution);
-            }
-
-            // SPEC 6.5.2, 15.3.6 (O-1054 (L)): as every call's, an Origin the solve leaves unsolved (neither the expected Type, a payload nor
-            // the enum's clauses determine it) is, in an executable body, the construction's own region, never static (OpenUnsolvedOrigins),
-            // keyed by the construction: the call that RecordOpenings and FixCallRegions read, or a payload-free Case's member or leading-dot
-            // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)).
-            this.OpenUnsolvedOrigins(use, origins.AsSpan(0, originCount), []);
 
             // SPEC 15.6.4 steps 1, 3, 15.3.6 (J2; PLAN G2808 piece 3): as every call's judgment, the openings of its solve (SolveCallOrigins)
             // become the region graph's records before its relations (RecordOpenings, JudgeSelectedCall's first step), and its regions are fixed
@@ -752,9 +734,9 @@ public sealed partial class Binding
     // binds waits; otherwise the parts' own Types apply step by step (OwnTypeSteps: the literals' defaults, then the waiting nested
     // calls) to the slots that neither evidence nor a waiting callable at an F binds (SPEC 10.5, TakeWaiting), and are evidence once
     // applied, each step over the slots the steps before it left unsolved. Once every other slot is bound, the waiting callables at an
-    // F are completed with S and are evidence (SPEC 10.5.4), as a call's are after selection. False when the construction is complete:
-    // failed or waiting.
-    private bool SolveConstruction(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, BoundType? expected, ref SlotSet settled)
+    // F are completed with S and are evidence (SPEC 10.5.4), as a call's are after selection: once the Origins are solved, so that S and the enum's own
+    // clauses, which are proven after it, are read at the same ones. False when the construction is complete: failed or waiting.
+    private bool SolveConstruction(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, BoundType? expected, ref SlotSet settled, ref bool forms)
     {
         for (var i = 0; i < payload.Length; i++)
         {
@@ -774,6 +756,7 @@ public sealed partial class Binding
 
         var unsolved = this.RentSlotSet(CallSlotCount(solution.Binder));
         var left = this.RentSlotSet(CallSlotCount(solution.Binder));
+        var solved = this.RentSlotSet(payload.Length);
         var sources = this.RentSlotSet(solution.First(5)); // The sources still open (SettleSources).
         (solution.WholesFrom, solution.OwnTypesFrom) = (this.wholes.Count, this.ownTypes.Count);
         try
@@ -785,6 +768,7 @@ public sealed partial class Binding
 
             if (solution.IsComplete())
             {
+                this.SolveConstructionOrigins(use, ref solution, expected, ref forms);
                 return true;
             }
 
@@ -820,14 +804,26 @@ public sealed partial class Binding
 
                 if (solution.IsComplete())
                 {
+                    this.SolveConstructionOrigins(use, ref solution, expected, ref forms);
                     return true;
                 }
 
                 this.UnsolvedSlots(solution.Call, solution.Signature, solution.Types, solution.Lengths, solution.Mapping, ref unsolved);
             }
 
-            for (var i = 0; i < payload.Length && unsolved.IsEmpty; i++)
+            if (!unsolved.IsEmpty)
             {
+                return true;
+            }
+
+            this.SolveConstructionOrigins(use, ref solution, expected, ref forms);
+            for (var i = 0; i < payload.Length; i++)
+            {
+                if (solution.FrameType(HirTables.TypeOf(payload[i])!) is not null)
+                {
+                    solved.Add(i); // It holds no F: its evidence is in the solve.
+                }
+
                 var taken = this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, solution);
                 if (!taken)
                 {
@@ -836,13 +832,16 @@ public sealed partial class Binding
                 }
             }
 
-            return !unsolved.IsEmpty || this.InferPayloads(use, payload, ref solution, settled, ref sources, false);
+            var inferred = this.InferPayloads(use, payload, ref solution, solved, ref sources, false);
+            solution.Contribute(); // F's rows.
+            return inferred;
         }
         finally
         {
             this.wholes.RemoveRange(solution.WholesFrom, this.wholes.Count - solution.WholesFrom);
             this.ownTypes.RemoveRange(solution.OwnTypesFrom, this.ownTypes.Count - solution.OwnTypesFrom);
             this.ReturnSlotSet(sources);
+            this.ReturnSlotSet(solved);
             this.ReturnSlotSet(left);
             this.ReturnSlotSet(unsolved);
         }
@@ -853,21 +852,37 @@ public sealed partial class Binding
     // the one step list of a call's solve, J2's opening included (SolveCallOrigins), as SolveLate's for a candidate. Evidence that
     // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them. An own slot that is fixed
     // already (SlotSolution.Given) is a variable with that value, so the clauses, the evidence and the premises are judged at it.
-    private void SolveConstructionOrigins(ref SlotSolution solution)
+    // A construction is a call (F1, DECISIONS R4-M164 U4): its one solve, once each slot but a waiting callable's F is bound. An expected Type gives
+    // every Origin but a slot variable's. `forms`: the acquisition forms the Type, as a slot variable's value makes it.
+    private void SolveConstructionOrigins(Koto use, ref SlotSolution solution, BoundType? expected, ref bool forms)
     {
-        this.CollectPositionPremises(ref solution);
-        solution.BeginDeclaredInference(); // The enum's clauses bound and close its Origins with no evidence too, as a callee's (SolveLate).
-        for (var i = 0; solution.OriginInference is { } inference && i < solution.Given.Length; i++)
+        solution.OpenSlotVariables(); // G1128: before the rows read the slots.
+        solution.Contribute();
+        this.RetainChildRows(ref solution); // R3: the payloads' composition, before their completion.
+        var slotted = solution.OriginInference?.SlotVariableCount > 0; // G1128 R1.3 (e) 2, as SolveLate's.
+        forms |= slotted;
+        if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotted)
         {
-            if (solution.Given[i] is { } value)
+            this.CollectPositionPremises(ref solution);
+            solution.BeginDeclaredInference(); // The enum's clauses bound and close its Origins with no evidence too, as a callee's (SolveLate).
+            for (var i = 0; solution.OriginInference is { } inference && i < solution.Given.Length; i++)
             {
-                var variable = HirTables.Symbol(solution.Binder)!.Schema!.Origins[i].Origin;
-                inference.Given.Add(variable, value);
-                AddStaticClause(inference.StaticClauses, variable, value, false, null); // One at `static` closes the clauses over it.
+                if (solution.Given[i] is { } value)
+                {
+                    var variable = HirTables.Symbol(solution.Binder)!.Schema!.Origins[i].Origin;
+                    inference.Given.Add(variable, value);
+                    AddStaticClause(inference.StaticClauses, variable, value, false, null); // One at `static` closes the clauses over it.
+                }
             }
+
+            this.SolveCallOrigins(ref solution); // The payload walk and the Type-formation check judge what it gives.
         }
 
-        this.SolveCallOrigins(ref solution); // The payload walk and the Type-formation check judge what it gives.
+        // SPEC 6.5.2, 15.3.6 (O-1054 (L)): as every call's, an Origin the solve leaves unsolved (neither the expected Type, a payload nor
+        // the enum's clauses determine it) is, in an executable body, the construction's own region, never static (OpenUnsolvedOrigins),
+        // keyed by the construction: the call that RecordOpenings and FixCallRegions read, or a payload-free Case's member or leading-dot
+        // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)).
+        this.OpenUnsolvedOrigins(use, solution.Origins[..solution.OriginCount], []);
     }
 
     // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances
