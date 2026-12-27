@@ -50,8 +50,8 @@ public partial class TypeDagScalingTest
             string Each(string part, string between) => string.Join(between, Enumerable.Range(0, n).Select(i => string.Format(part, i)));
             var c = MinimalEmissionTest.Analyze(
                 "struct Cur {origin at}\n    public let item: ref{at}/i32\ncontract Fm\n    associate V{origin a}\n" +
-                "struct Wr<T>\n    T is Fm\n    Self is Fm\n    associate V(a) is T.(Fm).V(a)\nstruct Fixd<T>\n    Self is Fm\n    associate V(a) is Cur{static}\n" +
-                $"struct R<{Each("T{0}", ", ")}>\n{Each("    T{0} is Fm\n    T{0}.(Fm).V(j{0}) is Cur{{origin j{0}}}\n", string.Empty)}" +
+                "struct Wr<T>\n    T is Fm\n    Self is Fm\n    associate V{origin a} is T.(Fm).V{a}\nstruct Fixd<T>\n    Self is Fm\n    associate V{_} is Cur{static}\n" +
+                $"struct R<{Each("T{0}", ", ")}>\n{Each("    T{0} is Fm\n    T{0}.(Fm).V{{j{0}}} is Cur{{origin j{0}}}\n", string.Empty)}" +
                 $"    public func m(self: ref/Self, {Each($"o{{0}}: ref/R<{Each(argument, ", ")}>", ", ")}) -> i32 => 0\npublic func main() => ()\n");
             Assert.Equal(proven, c.Binding.Result.IsComplete);
             return c.Binding.ContractPartWork;
