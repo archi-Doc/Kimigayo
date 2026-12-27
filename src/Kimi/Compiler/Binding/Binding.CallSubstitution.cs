@@ -44,7 +44,7 @@ namespace Kimi.Compiler;
 //   - an associated Type's formation under its projection (AssociatedOrigins): the projection's substitution, not a call's;
 //   - PLAN G2852, a staged removal: an instance's conforming Self (SubstitutionOf(Subst) sets none), a requirement Item's and a
 //     requirement's accessor's, which DeclaredImage applies after the pass (its `self`). In the pass an instance's projection of Self (a
-//     library witness's `Self.LentItem(step)`) becomes `[2 of i32].LentItem(step)`, which only ContractType's Self arm normalizes here.
+//     library witness's `Self.LentItem{step}`) becomes `[2 of i32].LentItem{step}`, which only ContractType's Self arm normalizes here.
 //     Removed in one step of the Front joint's merge of dev, or of a later unit: SubstitutionOf(Subst) sets Self = subst.Self, ItemType's
 //     and the accessor's substitution Self = the conforming Type, DeclaredImage and ConformProjections drop `self`, and CallerType its
 //     `with { Self = call.Self }` (PLAN G2883; the joint still

@@ -94,7 +94,7 @@ public static partial class Parser
 
         while (reader.TryConsume(TokenKind.Dot))
         {
-            // SPEC 8.5: a Contract-qualified projection such as I.(LendingIterator).LentItem(step) names its Contract in parentheses.
+            // SPEC 8.5: a Contract-qualified projection such as I.(LendingIterator).LentItem{step} names its Contract in parentheses.
             var member = reader.CurrentTokenKind == TokenKind.OpenParenthesis
                 ? ParseContractGroup(ref reader)
                 : ParseName(ref reader);

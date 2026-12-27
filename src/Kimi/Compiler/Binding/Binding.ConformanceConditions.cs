@@ -2104,7 +2104,7 @@ public sealed partial class Binding
         }
     }
 
-    // An abstract Type, `X.Item(o)`, with what stood at its places before PlacesApart, each part made once.
+    // An abstract Type, `X.Item{o}`, with what stood at its places before PlacesApart, each part made once.
     private struct PlacesAgain(Binding binding, PlacesApart apart) : IPartRewrite
     {
         private readonly Dictionary<BoundType, BoundType> made = [];

@@ -201,7 +201,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.1, 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's, a clause's (ClauseOf), a
     // local annotation's nor where none is declared. PrepareOriginDeclarations records it and no Type is formed with it (temporary but for a raw layer's:
-    // the plan Origin Brace Notation, OB-N10 and OB-N11, whose units read each position or give it its Error).
+    // the plan Origin Brace Notation, OB-N10's commit 3, which gives each its Error).
     private static bool Unread(TypeSemanticsKoto written)
         => written.DeclaredOrigin is not null && DeclaringSignature(written) is null &&
             (written.SemanticsKind == SemanticsKind.Raw || (!DeclaresNone(written) && ClauseOf(written) is null && AnnotatedLocal(written) is null));
