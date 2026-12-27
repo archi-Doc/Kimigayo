@@ -839,6 +839,37 @@ public partial class OriginRedesignTest
             "    struct Two<U> {origin a, origin b}\n        let v: ref{a}/U\n        let w: ref{b}/U\n    struct Mid<U> {origin m}\n        let v: ref{m}/U\n        public struct Leaf<V> {origin l}\n            let x: ref{l}/V\n" +
             "        public group Gr\n            public struct Dot<V> {origin d}\n                let x: ref{d}/V\n    struct Plain {origin p}\n        let v: ref{p}/i32\n        public struct In {origin n}\n            let x: ref{n}/i32\n    " + member));
 
+    // SPEC 6.1.5, 9.7.2, 15.3.1, 23.1.2 (PLAN G3729): a name's Constraints are judged with its open slots, which have no region: those of a name in the
+    // body of its own container, whose construction asks what is owed once the slot is filled, and those of a list that failed, whose record stands beside.
+    [Theory]
+    [InlineData("func mk(x: ref{origin c}/i32) -> i32\n            let e = Own.One(x)\n            return 0", "")]
+    [InlineData("func mk(x: ref{origin c}/i32) -> i32\n            let e = Own.None\n            return 0", "")]
+    [InlineData("func mk(x: ref{origin c}/i32) -> i32\n            let e = In.init(x)\n            return 0", "")]
+    [InlineData("func mk(x: ref{origin c}/i32) -> ref{c}/i32 => In.init(x).q", "")]
+    [InlineData("func mk(x: ref{origin c}/i32) -> ref{w}/i32 => In.init(x).q", "UnprovenOriginRelation_Kd In.init(x).q")]
+    [InlineData("func mk(x: ref{origin c}/i32) -> i32\n            var n: i32 = 1\n            let e = In.init(n@ref)\n            let z = e.q@copy\n            n = 2\n            return 0", "")]
+    [InlineData("func mk(x: ref{origin c}/i32) -> i32\n            var n: i32 = 1\n            let e = In.init(n@ref)\n            n = 2\n            return e.q@copy", "ComparisonLoanConflict_Kd n = 2, borrow that created the loan, later use of the value retaining the conflicting loan")]
+    [InlineData("func mk(x: ref/i32, y: ref{o}/i32) -> i32\n            let e = Own.Both(y, x)\n            return 0", "")]
+    [InlineData("func mk(x: ref/i32, y: ref{o}/i32) -> i32\n            let e = Own.Both(x, y)\n            return 0", "UnprovenOriginRelation_Kd x")]
+    [InlineData("func mk(x: ref{origin c}/i32) -> ref{c}/i32\n            origin o outlives c\n            return Rel.init(x).q", "")]
+    [InlineData("func mk(x: ref{origin c}/i32) -> ref{c}/i32 => Rel.init(x).q", "UnprovenOriginRelation_Kd Rel.init(x).q")]
+    [InlineData("func mk(x: ref{origin c}/i32, t: ref/H{c}) -> ref{c}/i32 => Of.init(t, x).q", "")]
+    [InlineData("func mk(x: ref{origin c}/i32, t: ref/H{origin d}) -> ref{c}/i32 => Of.init(t, x).q", "UnprovenConstraint_Kd Of.init(t, x), required by the called declaration, init")]
+    [InlineData("func mk(w: Mk<M>{nosuch}) -> i32 => 0", "MissingOriginBinding_Kd nosuch")]
+    [InlineData("func mk(w: Mk<bool>{nosuch}) -> i32 => 0", "UnsatisfiedConstraint_Kd Mk<bool> | MissingOriginBinding_Kd nosuch")]
+    [InlineData("func mk(x: ref/i32, w: Of<H{x}>{nosuch}) -> i32 => 0", "Unsupported_Kd Of<H{x}> | MissingOriginBinding_Kd nosuch")]
+    [InlineData("func mk(x: ref/i32, w: Ow<ref{x}/i32>{nosuch}) -> i32 => 0", "UnprovenConstraint_Kd Ow<ref{x}/i32> | MissingOriginBinding_Kd nosuch")]
+    [InlineData("func mk(w: Mid<M>.Leaf<M>) -> i32 => 0", "")]
+    [InlineData("func mk(w: Mid<bool>.Leaf<M>) -> i32 => 0", "UnsatisfiedConstraint_Kd Mid<bool>")]
+    public void AnOpenSlotUnderAConstraintStaysOpen(string member, string records)
+        => Assert.Equal(records, Unplaced("contract L\n    associate View\ncontract Mark\nstruct M\n    Self is Mark\ncontract Holds<A>\n    func hold(self: ref/Self) -> i32\nstruct H {origin h}\n    Self is Holds<ref{h}/i32>\n    public let k: ref{h}/i32\n    public func hold(self: ref/Self) -> i32 => 0\nstruct Outer {origin o}\n    public let r: ref{o}/i32\n" +
+            "    public enum Own {origin w}\n        Self is L\n        associate L.View is Own{w}\n        None\n        One(ref{w}/i32)\n        Both(ref{o}/i32, ref{w}/i32)\n" +
+            "    public struct Rel {origin w}\n        origin o outlives w\n        public let q: ref{w}/i32\n        public init(q: ref{w}/i32) => self.q = q\n" +
+            "    public struct Of<T> {origin w}\n        T is Holds<ref{w}/i32>\n        public let q: ref{w}/i32\n        public init(t: ref/T, q: ref{w}/i32) => self.q = q\n" +
+            "    public struct Mk<T> {origin a}\n        T is Mark\n        public let v: ref{a}/T\n    public struct Ow<T> {origin a}\n        T is Owned\n        public let v: ref{a}/i32\n" +
+            "    public struct Mid<U> {origin m}\n        U is Mark\n        public let v: ref{m}/U\n        public struct Leaf<V> {origin l}\n            V is Mark\n            public let x: ref{l}/V\n" +
+            "    public struct In {origin w}\n        Self is L\n        associate L.View is In{w}\n        public let q: ref{w}/i32\n        public init(q: ref{w}/i32) => self.q = q\n        public " + member));
+
     // SPEC 15.3.1, 9.7.1: a path's segment is read by its own unit (OB-N10): one record at the segment, whatever its list holds, and the path,
     // its last list and what uses it rest on that.
     [Theory]

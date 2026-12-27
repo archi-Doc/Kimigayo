@@ -811,7 +811,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < origins.Count; i++)
         {
-            if (i < type.OriginArguments.Count && type.OriginArguments[i].Kind != OriginKind.Inference)
+            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { Kind: not OriginKind.Inference })
             {
                 continue;
             }

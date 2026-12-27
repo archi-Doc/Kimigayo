@@ -173,7 +173,7 @@ public sealed partial class Binding
         var parts = this.PartsOf(type);
         for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (HasLocalRegion(parts.Origins[i]))
+            if (parts.Origins[i] is { } argument && HasLocalRegion(argument))
             {
                 return true;
             }
@@ -420,7 +420,7 @@ public sealed partial class Binding
 
                 for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = this.AsksPlace(parts.Origins[i]) ? parts.Origins[i] : this.RegionValueAtUse(parts.Origins[i], use, RegionCases.Every);
+                    arguments[i] = parts.Origins[i] is { } argument && !this.AsksPlace(argument) ? this.RegionValueAtUse(argument, use, RegionCases.Every) : parts.Origins[i];
                 }
 
                 var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, RegionCases.Every) : null;
