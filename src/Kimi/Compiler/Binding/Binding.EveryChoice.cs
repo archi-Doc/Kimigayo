@@ -122,7 +122,8 @@ public sealed partial class Binding
     // SPEC 7.7.1, 15.8.2: the expected signature as the header of `literal` takes it from a clause that quantifies an Origin. Each such Origin is a per-call
     // Origin of the literal's own, as its per-call inputs are (ClosureExpectation), so no body names a question's atom. No relation of the clause is a premise
     // of the body: a result Type that the literal omits is guided by the expected Type's form alone (ResultForm), so its Origins are what the body gives,
-    // which the literal relates to the ones asked there (OpenParts.Asked; StatedResult), and the proof of the Constraint, which has the relations, compares.
+    // stated as the ones asked there where the fit of its values is to answer (OpenParts.Asked; StatedResult), and the proof of the Constraint, which has the
+    // relations, compares.
     private BoundType OwnChoices(FunctionKoto literal, BoundType signature, ref OpenParts open)
     {
         var symbol = this.symbols[literal];
