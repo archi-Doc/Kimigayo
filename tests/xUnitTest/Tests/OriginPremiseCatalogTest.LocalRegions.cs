@@ -357,11 +357,11 @@ public partial class OriginPremiseCatalogTest
         // PLAN G1369 (SPEC 15.3.6 "Unless fixed by equality", 15.3.7, 15.6.5; DECISIONS R8-M56 as amended, C-548): a slot c's equality
         // fixes to p is a region equal to its value, so the comparison decides by the value, the limit only for an inclusion: rv_cmp
         // (invalid, q outlives p Unknown) keeps the contract record, as its `var` twin x_cmp_var does; x_cmp_res, the region at the longer
-        // end, too; x_cmp_ok and x_cmp_res_ok are valid. x_cmp_incl, rv_cmp without the clause (k.at an inclusion: its value p), keeps the
-        // located limit. A slot fixed equal to a region published as an inclusion is one too (FixedRegion): k.at == r with `let r = p`
-        // (rvi_eq_let) and k.at == m.at with a's inclusion (rvi_eq_set) are valid (15.3.6's `let` sentence: in the comparison r's region
+        // end, too; x_cmp_ok and x_cmp_res_ok are valid. x_cmp_incl, rv_cmp without the clause (k an inclusion: its value p), keeps the
+        // located limit. A slot fixed equal to a region published as an inclusion is one too (FixedRegion): k == r with `let r = p`
+        // (rvi_eq_let) and k == m with a's inclusion (rvi_eq_set) are valid (15.3.6's `let` sentence: in the comparison r's region
         // may lie inside p) and keep the limit, as naming r does (rvi_direct_r); an equality with an equality-fixed region is an equality
-        // (rvi_eq_chain, invalid: k.at is p); an equality region at the longer end with a `let` region at the shorter (rvi_res_let, valid)
+        // (rvi_eq_chain, invalid: k is p); an equality region at the longer end with a `let` region at the shorter (rvi_res_let, valid)
         // keeps the limit.
         { "rv_cmp", LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> i32\n    let c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n    let h = func [] (v: ref{k}/i32) -> i32 => 0\n    let g: (ref{q}/i32) -> i32 = h@move\n    return 0\n", "UnprovenOriginContract_Kd@8:34" },
         { "x_cmp_var", LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> i32\n    var c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n    let h = func [] (v: ref{k}/i32) -> i32 => 0\n    let g: (ref{q}/i32) -> i32 = h@move\n    return 0\n", "UnprovenOriginContract_Kd@8:34" },
