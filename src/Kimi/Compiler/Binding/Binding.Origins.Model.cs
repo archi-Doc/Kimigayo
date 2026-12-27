@@ -1051,7 +1051,13 @@ public sealed partial class Binding
         }
     }
 
-    internal readonly record struct PendingOriginSlot(Koto Use, BindingScope Scope, TypeBindingContext Context, bool Exclusive, int Slot, BoundOrigin Origin, BindingSymbol? BorrowCondition);
+    internal readonly record struct PendingOriginSlot(Koto Use, BindingScope Scope, TypeBindingContext Context, bool Exclusive, int Slot, BoundOrigin Origin, BindingSymbol? BorrowCondition)
+    {
+        // SPEC 15.3.4, 15.3.6, 15.4.3: whether a slot of a local's written Type is one of the local's inference variables, which the equalities of its
+        // declaration fix: one of its own Type or of a nested signature's input. An Origin omitted in a nested result is none: the result's defaults
+        // complete it (OmittedOrigin), with an Origin of each call or `static`, whatever a condition says of it.
+        internal bool Inferred => this.Context.Position != TypePosition.Result;
+    }
 
     // A clause (Syntax its OriginRelationKoto, every case) or a formation row (Syntax the stored Type's layer node, Cases its Semantics
     // cases in its declaration's pair binders, SPEC 15.6.5).

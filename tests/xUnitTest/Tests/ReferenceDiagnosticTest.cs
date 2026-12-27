@@ -332,7 +332,6 @@ public class ReferenceDiagnosticTest
     // the outer declaration it repeats instead reported relations the program never wrote (UnprovenOriginRelation_Kd "requires
     // h.a == static", InvalidOriginBinding_Kd at a Field's clause).
     [Theory]
-    [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{origin x} = h\n        origin x == static\n    return k.peek()\n" + RunTail, "x} = h")]
     [InlineData(Holder + "func run(h: ref/Holder{origin x}, g: ref/Holder{origin y}) -> i32\n    let k: ref/Holder{origin y} = h\n        origin y == x\n    return k.peek()\nlet n = 3\nlet h = Holder.init(n@ref)\nrequire run(h@ref, h@ref) == 3 else => $abort(\"run\")", "y} = h")]
     [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{origin x} = h\n    let j: ref{x}/i32 = k.item\n    return j@follow\n" + RunTail, "x} = h")]
     [InlineData(Holder + "struct Box {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func make(value: ref{a}/i32) -> Holder{origin a}\n        origin a == a\n        return Holder.init(value)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "a}\n        origin a ==")]
@@ -342,9 +341,11 @@ public class ReferenceDiagnosticTest
         Assert.Equal((nameof(DiagnosticCode.DuplicateBinding_Kd), new SourceSpan(source.IndexOf(set, StringComparison.Ordinal), 1)), (error.Code, error.Span!.Value));
     }
 
-    // SPEC 23.1.2: a problem of a clause that does not rest on the repeated name stays visible beside the repeat, as in the program
-    // without the repeat: an unresolved Origin name, a slot name the set's Type does not declare, and an independent Type mismatch.
+    // SPEC 23.1.2: a problem that does not rest on the repeated name stays visible beside the repeat, as in the program without the repeat: a
+    // relation that a clause and the initializer give whatever the name is, an unresolved Origin name, a slot name the set's Type does not declare,
+    // and an independent Type mismatch.
     [Theory]
+    [InlineData("origin x == static\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "h\n        origin x")]
     [InlineData("origin x == nosuch\n", nameof(DiagnosticCode.MissingOriginBinding_Kd), "nosuch")]
     [InlineData("origin h.b == static\n", nameof(DiagnosticCode.InvalidOriginBinding_Kd), "b == static")]
     [InlineData("origin x == x\n    let m: bool = 3\n", nameof(DiagnosticCode.TypeMismatch_Kd), "3\n    return")]
