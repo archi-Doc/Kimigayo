@@ -122,6 +122,34 @@ public sealed partial class Binding
         => symbol.Declaration is StructKoto || qualifier is MemberAccessKoto ||
             (symbol.Schema is { GenericSlots.Count: > 0 } or { Origins.Count: > 0 } && symbol.Declaration.Parent is DeclarationContainerKoto { IsRoot: false });
 
+    // SPEC 9.7.2, 15.4.4: whether an Origin of a Case's enum Type names a slot that a qualifier on the path of the construction `use` leaves
+    // open. A name that a base clause gives below such a qualifier is formed by a substitution that has no image for the slot and keeps the
+    // declaration's own parameter (SlotImage). It decides one case, the bare name inside that declaration (`D.E.Some(v)` in a member of D): there
+    // the parameter is an Origin of the body as well, which ClassedIn takes. Temporary: it goes once a qualifier's open slots are completed
+    // before the lookup (DECISIONS R7-M745 names the PLAN row).
+    private static bool LeftOpen(Koto use, BoundOrigin origin)
+    {
+        var name = KotoHelper.UnwrapParentheses(use is InvocationKoto call ? call.Method! : use);
+        for (name = (name as MemberAccessKoto)?.Left; name is not null && ContainerPath(name) is MemberAccessKoto { Left: { } qualifier }; name = qualifier)
+        {
+            if (HirTables.TypeOf(qualifier) is not { Symbol: { Schema: { } schema } container } type ||
+                ReferenceEquals(HirTables.TypeOf(name)?.Symbol?.Declaration.Parent, container.Declaration))
+            {
+                continue; // The qualifier declares the name: its arguments are the name's, an open one null.
+            }
+
+            for (var i = 0; i < schema.Origins.Count; i++)
+            {
+                if ((i >= type.OriginArguments.Count || type.OriginArguments[i] is null) && ContainsOrigin(origin, schema.Origins[i].Origin))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 6.5.2 item 2, 9.7.1, 10.8.1: the owned Type of `symbol` that an expected Type supplies to a construction qualifier (U at an
     // expected `ref/U`), or null.
     private BoundType? SuppliedOwner(BindingSymbol symbol, BoundType? expected)
@@ -302,6 +330,17 @@ public sealed partial class Binding
                     frame.SetType(i, owner.Components[i]);
                 }
             }
+
+            // SPEC 6.5.2, 9.7.2: the Origins of the Containers that enclose the enum are its path's, as their Type arguments are; the enum's
+            // own are inferred (15.3.6), and so is a slot that the path leaves open. An Origin that the body cannot name is a parameter that an
+            // open qualifier kept, on the path or in an alias's target (PLAN G3703): its slot is open.
+            for (var i = declaration.OriginNames.Count; i < owner.OriginArguments.Count; i++)
+            {
+                if (owner.OriginArguments[i] is { } origin && this.ClassedIn(origin, this.formingBody) && !LeftOpen(frame.Node, origin))
+                {
+                    origins[i] = origin;
+                }
+            }
         }
 
         if (expected is null || ReferenceEquals(expected, BoundType.Never))
@@ -340,10 +379,25 @@ public sealed partial class Binding
 
         for (var i = 0; i < Math.Min(HirTables.Symbol(declaration)!.Schema!.Origins.Count, supplied.Count); i++)
         {
-            origins[i] = supplied[i];
+            origins[i] ??= supplied[i];
         }
 
         return true;
+    }
+
+    // SPEC 6.5.2, 9.7.2, 15.6.4: the occurrence at which a construction's solve reads the enum's clauses, formation and payloads, as a member's
+    // call does at its declaring Type (CallSubstitution.Declaring): the Origins of the enclosing Containers are the construction's (`origins`), the
+    // enum's own its own parameters, the variables of the solve. Null where no enclosing Container has an Origin.
+    private BoundType? ConstructionOccurrence(BindingSymbol enumeration, BoundOrigin[] origins)
+    {
+        var (own, count) = (((EnumKoto)enumeration.Declaration).OriginNames.Count, enumeration.Schema!.Origins.Count);
+        if (own == count)
+        {
+            return null;
+        }
+
+        var self = this.SelfType(enumeration);
+        return this.WithOrigins(self, null, [.. ((BoundOrigin[])self.OriginArguments).AsSpan(0, own), .. origins.AsSpan(own, count - own)]);
     }
 
     // SPEC 6.5.2: the constructed Type of an enum from its solved slots and Origins.
@@ -518,6 +572,10 @@ public sealed partial class Binding
             for (var i = 0; i < originCount; i++)
             {
                 forms |= origins[i] is null;
+                if (i >= declaration.OriginNames.Count)
+                {
+                    origins[i] ??= this.CallRegion(use, i); // No variable of the solve (ConstructionOccurrence): the region of OpenUnsolvedOrigins, before it.
+                }
             }
 
             var solution = this.Solution(use, call, enumeration, scope, frame, origins);
@@ -798,7 +856,7 @@ public sealed partial class Binding
     // Origins bounds none (O-831 (B)). The construction owes the same list (FormOwnClauses).
     private void CollectFormationBounds(OriginInference inference, InvocationKoto call, in CallSubstitution pairs)
     {
-        var self = this.SelfType(HirTables.Symbol(inference.Binder)!);
+        var self = pairs.Declaring ?? this.SelfType(HirTables.Symbol(inference.Binder)!);
         for (var (i, rows) = (0, this.BoundingEvidence(self, inference.Binder, pairs, call, default)); i < rows?.Count; i++)
         {
             this.BoundOrigins(inference, (rows[i].Longer, false, rows[i].Shorter, false), rows[i].Equality, result: false, rows[i].Cases);
