@@ -137,7 +137,7 @@ public sealed partial class Binding
         => constraint is { Kind: ConstraintKind.Callable } || (constraint is { Kind: ConstraintKind.And } && (NamesCallable(constraint.Left) || NamesCallable(constraint.Right)));
 
     // `type` with a number at each position of it with its places apart (PlacesApart, bound to `declaration`), the first behind those that `behind` has; it takes what `type` has at each. An
-    // Origin that stands at no position, behind a raw layer or in a signature, is `type`'s own.
+    // Origin that stands at no position, behind a raw layer or in a signature, is `type`'s own. Past FlowBound the reader numbers nothing (TyCtxt.NumberedInstance).
     internal BoundType Apart(BoundType type, Koto declaration, List<BoundOrigin?> behind)
     {
         var (apart, first) = (new PlacesApart(this, declaration), behind.Count);
@@ -147,7 +147,7 @@ public sealed partial class Binding
             behind.Add(place.Origin is { } atom ? apart.Of(atom) : null);
         }
 
-        return new PlacesAgain(this, apart).Part(this.types.Numbered(made, first), default);
+        return behind.Count > TyCtxt.FlowBound ? type : new PlacesAgain(this, apart).Part(this.types.Numbered(made, first), default);
     }
 
     // NamesCallable of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
@@ -1939,7 +1939,12 @@ public sealed partial class Binding
         var (view, apart) = (this.retentionViews.Instantiated, new PlacesApart(this, type.Symbol!.Declaration));
         var form = new FormEndImage(this, view, at);
         var self = apart.Part(type, default);
-        this.retentionUnsupported |= apart.Places.Count > TyCtxt.FlowBound;
+        if (apart.Places.Count > TyCtxt.FlowBound)
+        {
+            this.retentionUnsupported = true;
+            return [];
+        }
+
         (var awaits, this.evidenceAwaits) = (this.evidenceAwaits, []);
         var scope = this.ScopeRows(self, at);
         this.evidenceAwaits = awaits; // The scope holds on the path, whatever its evidence waits for.
@@ -2055,7 +2060,7 @@ public sealed partial class Binding
 
     // A Type with a fixed Origin of `declaration` at each place (Part), and of each the Origin that the Type has there (Of). One at `static` stays, as no Loan stands there, and so
     // does one that a call of a part chooses. A Type that names one part twice at each level has more places than its reading is worth: past FlowBound the rest stays, and the
-    // reader is Unsupported (PlacedRows, TyCtxt.NumberedInstance).
+    // reader is Unsupported and reads nothing further (PlacedRows; Apart, by the positions, which are fewer: a callable's signature has none).
     private struct PlacesApart(Binding binding, Koto declaration) : IPartRewrite, IOriginImage
     {
         internal readonly List<(BoundOrigin Held, BoundOrigin Atom)> Places = [];
