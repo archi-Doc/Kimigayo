@@ -15,9 +15,9 @@ namespace Kimi.Compiler;
 // - Outputs: OriginDeclaration.Relations, complete where the query is Done; what is Done before the publication takes its conditions there
 //   (PublishEvidence), and a use before it owes each path's (EvidenceUse.Every).
 // - Invariants: no reader has a clause list that is not complete. Where the signature is still being formed (a Constraint not bound yet, its
-//   header Running or waiting for an associated Type that is not inferred, or, in a body, an input or its result without a Type), its solve
-//   reads none, and what the use owes, asked after the solve, is its located limit (OwedClauses). A retention assumes none there, and a
-//   conformance, which is no use, is Unknown there without a limit (CompareCallableContracts). The limit is any call or conversion of the
+//   header Running or waiting for an associated Type that is not inferred), its solve reads none, and what the use owes, asked after the
+//   solve, is its located limit (OwedClauses). A retention assumes none there, and a conformance, which is no use, is Unknown there without
+//   a limit (CompareCallableContracts). The limit is any call or conversion of the
 //   signature in the initializer of a local that one of its own clauses names, or of a local that this initializer needs in turn, unless
 //   the local's written Type alone states its Origins (WrittenLocal): what the use gives the local, if anything, is known only once that
 //   initializer is bound, and the list, which the use owes whatever it gives, is complete only after the local. Naming the signature owes
@@ -90,9 +90,10 @@ public sealed partial class Binding
     }
 
     // The steps of a signature's clauses, each reading those before it: the signatures around it, its own premises, its header with its written
-    // clauses, its domains, its conformances' conditions. False at the first whose input is still being formed, in a body an input or a result
-    // without a Type included, whose domain would be missing (HeaderTyped). The answer for the signatures around is not read: where a clause of
-    // theirs is not bound yet, what binds early in its body assumes less, never more, and the Types published by it are published again with the rank.
+    // clauses, its domains, its conformances' conditions. False at the first whose input is still being formed. A header binds once, so an input or
+    // a result without a Type has failed at that annotation, whose record its uses read (SPEC 23.1.2): the list is what the rest of the header states.
+    // The answer for the signatures around is not read: where a clause of theirs is not bound yet, what binds early in its body assumes less, never
+    // more, and the Types published by it are published again with the rank.
     private bool StateInOrder(Koto signature, BindingSymbol symbol)
     {
         this.StateAround(signature);
@@ -104,13 +105,6 @@ public sealed partial class Binding
         var header = signature is PropertyAccessorKoto accessor ? Accessor(accessor).Property.Symbol : symbol;
         this.BindHeader(header);
         if (this.QueryOpen(header, DeclQueryKind.Signature))
-        {
-            return false;
-        }
-
-        // Only a body gives a header a Type later (HeaderTyped's Temporary case). A Container's header without one has failed at that
-        // annotation, whose record its uses read (SPEC 23.1.2): its list is what the rest of the header states.
-        if (signature is FunctionKoto typed && !this.HeaderTyped(typed, symbol) && BodyFunction(typed))
         {
             return false;
         }
