@@ -44,4 +44,27 @@ public partial class OriginRecoveryTest
     [InlineData("owner{nope}/P<i32>", "BorrowOriginSemantics_Kd {nope}, MissingOriginBinding_Kd nope")]
     public void ARejectedListLeavesNoOmittedSlot(string type, string records)
         => Assert.Equal(records, string.Join(", ", DiagnosticCorpus.LocatedRecords("struct P<T> {origin s}\n    public let r: ref{s}/T\nstruct S\n    public let x: " + type + "\npublic func main() => ()\n").Select(static x => x.Split(' ', 3)).Select(static x => $"{x[0]} {x[2].Split(',')[0]}")));
+
+    // SPEC 23.1.2: a Field's Type, an alias's target and a literal's header form over an entry that failed, so a slot that the list omits where none may be
+    // has its own record, and a literal has none for what its header gives it. With every other slot written, the entry's record stands alone.
+    [Theory]
+    [InlineData("struct P {origin s, origin t}\n    public let x: ref{s}/i32\n    public let y: ref{t}/i32\nstruct F\n    public let p: P{s: nosuch}", "MissingOriginBinding_Kd 5:19 P{s: nosuch} | MissingOriginBinding_Kd 5:24 nosuch, the Type, which writes no Origin header")]
+    [InlineData("struct P {origin s, origin t}\n    public let x: ref{s}/i32\n    public let y: ref{t}/i32\nstruct F\n    public let p: P{s: nosuch, t: static}", "MissingOriginBinding_Kd 5:24 nosuch, the Type, which writes no Origin header")]
+    [InlineData("struct P {origin s, origin t}\n    public let x: ref{s}/i32\n    public let y: ref{t}/i32\nstruct F {origin q}\n    public let p: P{s: q.zz}", "MissingOriginBinding_Kd 5:19 P{s: q.zz} | InvalidOriginBinding_Kd 5:24 q.zz")]
+    [InlineData("struct P {origin s, origin t}\n    public let x: ref{s}/i32\n    public let y: ref{t}/i32\nstruct F\n    public let p: obj/P{s: nosuch}", "MissingOriginBinding_Kd 5:23 P{s: nosuch} | MissingOriginBinding_Kd 5:28 nosuch, the Type, which writes no Origin header")]
+    [InlineData("alias H => Outer<i32>{s: nosuch}.Helpers\nstruct Outer<T> {origin s, origin t}\n    public group Helpers\n        public func identity(value: T) -> T => value@move", "InvalidOriginBinding_Kd 1:1 alias | MissingOriginBinding_Kd 1:26 nosuch")]
+    [InlineData("alias H => Outer<i32>{s: nosuch, t: static}.Helpers\nstruct Outer<T> {origin s, origin t}\n    public group Helpers\n        public func identity(value: T) -> T => value@move", "MissingOriginBinding_Kd 1:26 nosuch")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let e = func [] () -> Option<ref{nosuch}/i32> => .None\n    return 0", "MissingOriginBinding_Kd 2:38 nosuch")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let e = func [] () -> Option<ref{q and nosuch}/i32> => .None\n    return 0", "MissingOriginBinding_Kd 2:44 nosuch")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let e = func [] () -> Option<ref{static}/i32> => .None\n    return 0", "")]
+    public void AFailedEntryRestsAndItsTypeForms(string program, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
+
+    // SPEC 15.3.4, 23.1.2: an entry in a nested header, or in a local that such a header names, is bound before the value that it reads has a Type; its
+    // failure there is no record, and the binding at the statement decides.
+    [Theory]
+    [InlineData("func f() -> i32\n    let xs: Array<i32> = [1, 2]\n    var total: i32 = 0\n    for item in xs\n        func h(v: ref{item}/i32) -> i32 => v@follow\n        total = total + h(item)\n    return total")]
+    [InlineData("func f() -> i32\n    let xs: Array<i32> = [1, 2]\n    var total: i32 = 0\n    for item in xs\n        let r: ref{item}/i32 = item\n        func h(v: ref{r}/i32) -> i32 => v@follow\n        total = total + h(r)\n    return total")]
+    public void AnEntryBoundBeforeItsValueIsDecidedAtTheStatement(string program)
+        => Assert.Empty(DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n"));
 }

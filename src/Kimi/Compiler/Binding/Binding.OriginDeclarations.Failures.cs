@@ -145,19 +145,50 @@ public sealed partial class Binding
         RestPendingOn(declaration, clause);
     }
 
-    // Whether a pending slot's atom rests on a failed clause: a bound Origin of the clause names it, through the declaration's
-    // equalities. The atom then stays Unbound, resting on PendingFailure (path a).
+    // Whether an atom rests on a failed clause: a bound Origin of the clause names it, through the declaration's equalities. The atom then stays Unbound,
+    // resting on PendingFailure (path a), but where a good equality fixes it to an Origin that an input states and no failed clause writes: that one is
+    // known without them, so what reads it is judged (SPEC 15.3.3, 23.1.2).
     private bool RestsOnFailedClause(OriginDeclaration declaration, BoundOrigin atom)
     {
-        if (declaration.Forming.FailedClauses is { } failed)
+        var failed = declaration.Forming.FailedClauses;
+        var rests = false;
+        for (var i = 0; !rests && i < failed?.Count; i++)
         {
-            foreach (var (left, right) in failed)
+            rests = Names((Resolved(failed[i].Left), Resolved(failed[i].Right)), atom);
+        }
+
+        foreach (var relation in rests ? declaration.Relations : default)
+        {
+            rests = rests && !(relation.Equality && (Fixes(relation.Longer) || Fixes(relation.Shorter)));
+        }
+
+        return rests;
+
+        bool Fixes(BoundOrigin end)
+        {
+            var known = ReferenceEquals(Resolved(end), atom) && this.InputStates(declaration.Owner, end);
+            for (var i = 0; known && i < failed!.Count; i++)
             {
-                if ((left is not null && ContainsOrigin(this.ResolveOrigin(left, declaration), atom)) ||
-                    (right is not null && ContainsOrigin(this.ResolveOrigin(right, declaration), atom)))
-                {
-                    return true;
-                }
+                known = !Names(failed[i], end);
+            }
+
+            return known;
+        }
+
+        BoundOrigin? Resolved(BoundOrigin? end) => end is null ? null : this.ResolveOrigin(end, declaration);
+
+        static bool Names((BoundOrigin? Left, BoundOrigin? Right) clause, BoundOrigin origin)
+            => (clause.Left is { } left && ContainsOrigin(left, origin)) || (clause.Right is { } right && ContainsOrigin(right, origin));
+    }
+
+    // Whether the Type of an input of `owner` states `origin`.
+    private bool InputStates(Koto owner, BoundOrigin origin)
+    {
+        for (var i = 0; i < InputCount(owner); i++)
+        {
+            if (this.BoundInputType(owner, i) is { } type && this.MentionsOrigin(type, origin))
+            {
+                return true;
             }
         }
 
