@@ -124,15 +124,24 @@ public sealed partial class Binding
         }
 
         var own = this.SelfType(instance.Symbol);
-        var components = own.Components.ToArray();
-        for (var i = 0; i < components.Length; i++)
+        var components = this.RentTypes(own.Components.Count);
+        try
         {
-            components[i] = instance.Components[i] is { CarriesAnyOrigin: false } closed ? closed : components[i]; // The Contract reference may name it (`T.(K<U>).Next`).
+            for (var i = 0; i < own.Components.Count; i++)
+            {
+                components[i] = instance.Components[i] is { CarriesAnyOrigin: false } closed ? closed : own.Components[i]; // The Contract reference may name it (`T.(K<U>).Next`).
+            }
+
+            components[slot] = this.SelfType(symbol);
+            own = this.types.Rebuild(own, components.AsSpan(0, own.Components.Count), own.Origin, (BoundOrigin[])own.OriginArguments);
+        }
+        finally
+        {
+            this.typeScratch.Return(components, clearArray: true);
         }
 
-        components[slot] = this.SelfType(symbol);
         var scope = this.ConstraintScope(declaration);
-        return this.StoredType(stored, this.types.Rebuild(own, components, own.Origin, own.OriginArguments.ToArray())) is { } projected &&
+        return this.StoredType(stored, own) is { } projected &&
             this.CallableContractType(projected, scope) is var bound &&
             (this.RequestCapability(bound, work.Intrinsic, scope, QuerySite.Nested) == ConstraintProof.Proven || this.ArgumentDeclares(bound, argument, work));
     }

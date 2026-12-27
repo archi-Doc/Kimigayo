@@ -158,6 +158,19 @@ public class SelectionViewTest
     public void SelectionReadsNoOrigin(string id, string program, string records)
         => Assert.Equal((id, records), (id, Records(program)));
 
+    // A warm Bind asks a stored projection's argument at its declaration (Binding.ArgumentDeclares), here twice in a row, and allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmBindOfAProjectedArgumentAllocatesNothing()
+    {
+        var c = MinimalEmissionTest.Analyze(
+            "contract K\n    associate Next\nstruct N\n    Self is K\n    associate K.Next is ref/i32 during static\n    public init() => ()\nstruct B<U>\n    U is K\n    Self is K\n    associate K.Next is U.(K).Next\n    public init() => ()\nstruct Hold<T>\n    T is K\n    public let x: Option<T.(K).Next>\n    public init() => self.x = .None\nfunc put<T>(v: ref/T) -> ()\n    T is not Owned\nfunc put<T>(v: ref/T, tag: i32 = 0) -> () => ()\nfunc host(h: ref/Hold<B<N>>)\n    put(h)\npublic func main() => ()");
+        var valid = c.Binding.Result.IsComplete;
+        var allocated = AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete);
+        Assert.True(valid);
+        Assert.Equal(0, allocated);
+    }
+
     // SPEC 8.3.2 "Negation applies to the result so combined", 8.15.2: an atom over a pair is judged over its Semantics cases together, then negated. Cases that differ leave it Unknown,
     // and so its negation: the first candidate stays and owes it, whatever the one case says.
     [Theory]

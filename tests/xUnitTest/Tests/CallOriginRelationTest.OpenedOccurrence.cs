@@ -315,23 +315,34 @@ public partial class CallOriginRelationTest
     }
 
     // A warm Bind of N opened calls allocates nothing where no conformance has a condition. The conditions of a conformance that the opened Type uses are formed
-    // for each call, at its own regions (OweOccurrence, BoundOwnSlots): what a further call costs does not grow with the calls before it.
+    // for each call, at its own regions (OweOccurrence, BoundOwnSlots): what a further call costs does not grow with the calls before it. What the call asks of the opened Type (UnprovenRegions) costs nothing,
+    // also where a clause that compares two of its Types keeps the receiver's Origins (identity, KeepUnproven) and where a Callable one relates them (callable, BoundOccurrence).
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData("clause", "v.see((n, 1))", false)]
     [InlineData("clause", "seeF(v, (n, 1))", false)]
     [InlineData("clause", "v + (n, 1)", false)]
+    [InlineData("identity", "v.see((n, 1))", false)]
+    [InlineData("identity", "v + (n, 1)", false)]
+    [InlineData("callable", "v.see((n, 1))", false)]
     [InlineData("own", "v.see((n, 1))", true)]
     [InlineData("own", "v + (n, 1)", true)]
     public void AWarmBindOfOpenedCallsAllocatesForTheirConditionsAlone(string types, string call, bool conditions)
     {
+        var head = types switch
+        {
+            "own" => "func f(v: ref/CF{k}, n: ref/i32 during c) -> ()\n    origin k.a outlives k.b\n",
+            "identity" => "func f(v: ref/ZI<It during c, ref/i32 during c>, n: ref/i32 during c) -> ()\n",
+            "callable" => "func f(v: ref/CL<((ref/i32 during c) -> ref/i32 during c), ref/i32 during c, ref/i32 during c>, n: ref/i32 during c) -> ()\n",
+            _ => "func f(v: ref/PP{k}, n: ref/i32 during c) -> ()\n",
+        };
         var (one, two, four) = (Allocated(1), Allocated(2), Allocated(4));
         Assert.True(conditions ? two > one && four - two <= (two - one) * 2.2 : (one, two, four) == (0, 0, 0), $"{call}: {one} at 1, {two} at 2, {four} at 4");
 
         long Allocated(int n)
         {
             var c = MinimalEmissionTest.Analyze(
-                Provider(types) + (conditions ? "func f(v: ref/CF{k}, n: ref/i32 during c) -> ()\n    origin k.a outlives k.b\n" : "func f(v: ref/PP{k}, n: ref/i32 during c) -> ()\n") +
+                Provider(types) + head +
                 string.Concat(Enumerable.Range(0, n).Select(i => $"    let r{i} = {call}\n")) + Main);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             var valid = true;
@@ -555,6 +566,7 @@ public partial class CallOriginRelationTest
         "identity" => "contract HasItem\n    associate Item\nstruct It {s}\n    Self is Copy\n    Self is HasItem\n    associate Item is ref/i32 during s\n    public let y: ref/i32 during s\n    public init(y: ref/i32 during s) => self.y = y\n" +
             "struct ZI<I, X>\n    I is HasItem\n    I.Item is X\n    X is Copy\n    Self is Addable<(X, i32)>\n    associate Output is X\n    public let i: I\n    public let x: X\n    public init(i: I, x: X)\n        self.i = i@move\n        self.x = x\n" +
             "    public func added(self: ref/Self, right: ref/(X, i32)) -> X => right.0\n    public func see(self: ref/Self, right: ref/(X, i32)) -> X => right.0\n",
+        "callable" => "struct CL<F, X, R>\n    F is Callable<(X) -> R>\n    public let f: F\n    public func see(self: ref/Self, right: ref/(X, i32)) -> i32 => right.1\n",
         "reader" => "struct FN {s}\n    Self is Addable<((ref/i32 during s) -> i32, i32)>\n    associate Output is i32\n    public var g: (ref/i32 during s) -> i32\n    public init(g: (ref/i32 during s) -> i32) => self.g = g@move\n" +
             "    public func added(self: ref/Self, right: ref/((ref/i32 during s) -> i32, i32)) -> i32 => right.1\n    public func see(self: ref/Self, right: ref/((ref/i32 during s) -> i32, i32)) -> i32 => right.1\n" +
             "    public func put(self: uniq/Self, h: (ref/i32 during s) -> i32) -> () => self.g = h@move\n    public func call(self: ref/Self, h: (ref/i32 during s) -> i32, x: ref/i32 during s) -> i32 => h(x) + self.g(x)\n" +
