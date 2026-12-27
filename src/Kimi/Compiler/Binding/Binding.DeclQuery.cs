@@ -195,7 +195,7 @@ public sealed partial class Binding
     // Whether a query has no answer in the pass yet, not started or still being computed, read after a demand of it (StateClauses).
     private bool QueryOpen(BindingSymbol symbol, DeclQueryKind kind) => this.QueryState(symbol, kind) is DeclState.NotStarted or DeclState.Running;
 
-    // Whether a query has not started this pass, read by a lookup that demands nothing (EnvironmentPending: OriginTargetOf's, PLAN G2497).
+    // Whether a query has not started this pass, read by what demands nothing.
     private bool QueryNotStarted(BindingSymbol symbol, DeclQueryKind kind) => this.QueryState(symbol, kind) == DeclState.NotStarted;
 
     // The library's symbols whose query states the freeze keeps (FreezeLibrary, in the library pass): every library symbol the layer
