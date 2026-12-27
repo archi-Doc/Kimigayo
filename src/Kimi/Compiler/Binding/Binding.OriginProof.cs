@@ -259,7 +259,8 @@ public sealed partial class Binding
     // fixed with no premise (15.6.5). Two qualifiers: one that the body carries stays open, since 15.6.5 makes it "a fixed Origin equal to its
     // candidate" and the comparison does not read that candidate (MayCarryRegion; PLAN G2397's second form is to read it); and a longer end
     // that no relation of the body names, operand by operand (ClassedIn), is decided, since 15.6.1 says of the required signature's per-call
-    // Origin: "it follows from premises alone". Every other direction is decided here: its failure keeps its record.
+    // Origin: "it follows from premises alone", as every choice of a quantified Origin does that no relation bounds (15.3.4). Every other
+    // direction is decided here: its failure keeps its record.
     private bool ComparedAtRegion(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         var bound = this.LiftedShorter(shorter, use, comparison, condition);
@@ -285,7 +286,7 @@ public sealed partial class Binding
             }
 
             var judgment = this.JudgeCompared(operand, bound, use, comparison, condition);
-            if (!this.ClassedIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
+            if (operand.Every is { Relations.Length: 0 } || !this.ClassedIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
             {
                 return false;
             }
@@ -556,8 +557,8 @@ public sealed partial class Binding
         return longer.Operands.Count != 0;
     }
 
-    // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms, and AnswerFormed for
-    // CheckTypeOriginRelations and AssociatedOriginsOutlive); every other reader needs the proof alone.
+    // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms and
+    // AnswerFormation); every other reader needs the proof alone.
     private OriginEntailment AnswerOriginOutlives(
         BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, RegionCases cases, OriginPremiseRules excluded)
     {
@@ -1053,12 +1054,6 @@ public sealed partial class Binding
         return image.Cases.Fixed == BorrowPattern.All || !image.Cases.IsEmpty; // A slot of the borrow cases has no row in the others.
     }
 
-    // SPEC 15.6.1, 23.1.2: AnswerOriginOutlives for a relation that a Type's formation needs at its use: one that lacks only the proof of an end which
-    // rests on a failed part (HoldsResting) holds, since that part has its record.
-    private OriginEntailment AnswerFormed(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, BorrowPattern condition)
-        => this.AnswerOriginOutlives(longer, shorter, use, body, default, new(condition), default) is var answer && answer == OriginEntailment.Unproven &&
-            this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, use, body, default)) ? OriginEntailment.Proven : answer;
-
     // SPEC 15.3.3, 15.6.1: the declared Origin relations of an instantiated Type, proven from the premises at `at` (a scope's owner for
     // a Type formed in a scope, the occurrence for an associated formation, whose walk reaches a header's getter, HeaderGetter); Unknown
     // when one is not. A relation of `body`, the one that judges the Type (ConstrainsRegions: an end is a region, a finite Origin or an
@@ -1073,12 +1068,20 @@ public sealed partial class Binding
             var (a, b) = (clause.Longer, clause.Shorter);
             if (!ConstrainsRegions(a, b, body))
             {
-                least = Least(least, this.AnswerFormed(a, b, at, body, RequiredCondition(clause.Cases.Fixed)));
-                least = clause.Equality ? Least(least, this.AnswerFormed(b, a, at, body, RequiredCondition(clause.Cases.Fixed))) : least;
+                least = Least(least, this.AnswerFormation(a, b, at, body, RequiredCondition(clause.Cases.Fixed)));
+                least = clause.Equality ? Least(least, this.AnswerFormation(b, a, at, body, RequiredCondition(clause.Cases.Fixed))) : least;
             }
         }
 
         return least;
+    }
+
+    // The answer to one relation that a Type's formation owes at `at`, in no comparison. One that fails by an end that rests holds here (SPEC 23.1.2, rule W;
+    // HoldsResting): its record stands where the end rests, and the formation's other relations are judged.
+    private OriginEntailment AnswerFormation(BoundOrigin longer, BoundOrigin shorter, Koto at, ExecutableBody body, BorrowPattern condition)
+    {
+        var answer = this.AnswerOriginOutlives(longer, shorter, at, body, default, new(condition), default);
+        return answer == OriginEntailment.Unproven && this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, at, body, default)) ? OriginEntailment.Proven : answer;
     }
 
     // SPEC 15.3.3, 15.6.1: a Type's own clauses are premises of its definition and obligations of each use, so a local annotation
