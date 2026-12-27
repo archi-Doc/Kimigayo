@@ -17,9 +17,10 @@ namespace Kimi.Compiler;
 // find (Region) and written through one create (WrittenRegion); whether a bound is recorded on it is one read (HasRecordedBound).
 // A local input (BoundOrigin.IsLocalInput: SPEC 15.3.4's body inference variable in a local's initialized Type or an anonymous function's
 // parameter) is a region variable as a slot is (RegionVariable; PLAN G1756 B): its row is its variance in its declaration's Type, written
-// where the Type is bound (LocalInputRows), it records lower bounds, its body is the one that formed it (RegionBody; a literal's parameter's
-// is the literal's evaluating body), and it takes RegionValue's `var` path; its Type occurrence stays its proof site (VarCandidate
-// and EveryCase read the premises and pair binders visible there, its declaring body's).
+// where the Type is bound (LocalInputRows; one that a Name declares has a row where the Type kept no position of it too), it records lower
+// bounds, its body is the one that formed it (RegionBody; a literal's parameter's is the literal's evaluating body), and it takes
+// RegionValue's `var` path; its Type occurrence stays its proof site (VarCandidate and EveryCase read the premises and pair binders visible
+// there, its declaring body's).
 // The rows are a pass part's (PassPart.Regions; DECISIONS BU-220's D-9 line): the find reads the library layer's part first, then the
 // running pass's, and a new row goes into the running pass's. The Types that carry the regions are Binding.LocalRegions.Types.cs's.
 // Output (PLAN G492-a (ii); R7-O2 A1, A4-L): a `let` local's region has a value, the Origin its declaration fixes for the slot
@@ -1165,11 +1166,12 @@ public sealed partial class Binding
     private static bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
         => RegionVariable(origin) && VarRegion(origin) && WrittenRow(origin, region) && region.Published.IsEmpty;
 
-    // Whether a region variable has a row: a local input's is written where its declaration binds its Type (LocalInputRows), so a missing or
-    // Unused one is no position there (the Type failed, or normalised the part away; PLAN G1964): no candidate, never read as a covariant row
+    // Whether a region variable has a row: a local input's is written where its declaration binds its Type (LocalInputRows). One that a Name
+    // stands for (LocalRegion.Named) has it at no position too, as a `var` local's region (SPEC 15.4.4); any other that is missing or Unused is
+    // no position there (the Type failed, or normalised the part away; PLAN G1964): no candidate, never read as a covariant row
     // (ReadsLowerBounds). Read before its declaration bound its occurrence (Unvisited), it is a broken contract (InternalInvariant).
     private static bool WrittenRow(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
-        => !origin.IsLocalInput || (region is not null && region.Row != default) ? region is not null
+        => !origin.IsLocalInput || (region is not null && (region.Named || region.Row != default)) ? region is not null
             : HirTables.State(origin.Binder!) == BindingState.Unvisited
             ? throw new InvalidOperationException("A local input's row was read before its declaration bound its Type (InternalInvariant; PLAN G1756 B).")
             : false;
@@ -6270,9 +6272,21 @@ public sealed partial class Binding
     // names an omitted slot again, also at a pair layer's outer slot and in another parameter, SPEC 15.3.4) at the Type's own position in
     // its declaration (a local's Type covariant, an anonymous function's parameter contravariant). A Type that names another declaration's
     // local input gives it bounds, no position (15.4.4: later uses constrain it without reopening inference). Each distinct part once
-    // (DECISIONS BU-19).
+    // (DECISIONS BU-19). One that a Name of `declaration` declares has its row, marked so (LocalRegion.Named), whether or not `type` still has
+    // a position for it (a projection's Item drops its Self): what follows names it.
     private void LocalInputRows(BoundType type, Koto declaration)
     {
+        if (this.originDeclarations.GetValueOrDefault(declaration) is { HasSets: true } names)
+        {
+            foreach (var (_, name) in names.DeclaredNames)
+            {
+                if (HirTables.Meaning(name) is BoundOrigin { IsLocalInput: true, Binder: { } occurrence } input && ReferenceEquals(OriginOwner(occurrence), declaration))
+                {
+                    this.WrittenRegion(input).Named = true;
+                }
+            }
+        }
+
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
@@ -7132,7 +7146,8 @@ public sealed partial class Binding
         internal bool Merged { get; set; }
 
         // SPEC 15.3.4, 15.4.4: whether a Name that the local's annotation declares stands for the region. Written where the declaration forms the
-        // region of an Origin it leaves open (DeclaredRegion), reset with the values; read by MarkMerged.
+        // region of an Origin it leaves open (DeclaredRegion) or a local input's row (LocalInputRows), reset with the values; read by MarkMerged
+        // and WrittenRow.
         internal bool Named { get; set; }
 
         // SPEC 15.3.6, 15.4.4 (DECISIONS R8-M56, R7-M225, R7-M256 as amended, R7-M305): whether a `let` region's declaration has fixed it

@@ -1236,7 +1236,8 @@ public sealed partial class Binding
         // (AddPublished: NextClause, a formation's rows of every Semantics case), taken together: each
         // equality that follows from them fixes its slots (CloseEqualities, which also decides where a published condition is proven at its
         // use: ProvenAtUse), and each slot they put above `static` is `static`, as a written
-        // equality does, from `static` and each end equal to it by no clause (StaticEnd). They stay obligations (ValidateOriginRelations,
+        // equality does, from `static` and each end equal to it by no clause (StaticEnd). An equality may follow through an Origin
+        // omitted in a nested result, but none fixes it (PendingOriginSlot.Inferred). They stay obligations (ValidateOriginRelations,
         // AddTypeClauseObligations).
         var start = this.staticClauses.Count;
         for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
@@ -1261,7 +1262,7 @@ public sealed partial class Binding
         var fixes = declaration.IsLocal ? this.CloseEqualities(this.staticClauses, start, written, declaration) : default;
         for (var i = 0; i < fixes.Length; i++)
         {
-            if (fixes[i] is var at and >= 0 && this.equalityEnds[i] is { Kind: OriginKind.Unbound } slot && !ContainsOrigin(this.equalityEnds[at], slot))
+            if (fixes[i] is var at and >= 0 && this.equalityEnds[i] is { Kind: OriginKind.Unbound } slot && !ContainsOrigin(this.equalityEnds[at], slot) && Inferred(slot))
             {
                 Substitute(slot, this.equalityEnds[at]);
             }
@@ -1279,11 +1280,25 @@ public sealed partial class Binding
         this.staticClauses.RemoveRange(start, this.staticClauses.Count - start);
         foreach (var pending in slots)
         {
-            if (declaration.IsLocal && ReferenceEquals(pending.Context.Owner, declaration.Owner) &&
+            if (declaration.IsLocal && pending.Inferred &&
                 this.ResolveOrigin(pending.Origin, declaration) is { Kind: OriginKind.Unbound } slot && this.statics.ContainsKey(slot))
             {
                 Substitute(slot, BoundOrigin.Static);
             }
+        }
+
+        // Whether an equality of a local's clauses fixes `slot`, an open end of them: every one but a pending slot that is not Inferred.
+        bool Inferred(BoundOrigin slot)
+        {
+            foreach (var pending in slots)
+            {
+                if (ReferenceEquals(pending.Origin, slot))
+                {
+                    return pending.Inferred;
+                }
+            }
+
+            return true;
         }
 
         // An unfixed slot takes `value`: a local's its region, which has that value (FixedRegion).
