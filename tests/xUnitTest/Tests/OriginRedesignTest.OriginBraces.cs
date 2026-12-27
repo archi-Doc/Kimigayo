@@ -382,7 +382,7 @@ public partial class OriginRedesignTest
     [InlineData("func g() -> i32\n    let v = func [] (n: i32) => true\n    let f: (i32) -> i32 = v@move\n    return 0", "TypeMismatch_Kd 3:27")]
     public void AFailedErasureAtALocalsOriginIsOneRecord(string source, string records) => Assert.Equal(records, Placed(source, Copied));
 
-    // SPEC 15.3.4, 15.4.2, 15.4.4: an Origin declared in an input of a local's annotated Function Type is that place's, as an omitted one: what the
+    // SPEC 15.3.4, 15.4.2, 15.4.4: an Origin declared in an input of a local's annotated Function Type is fixed for every call: what the
     // initializer asks of it, a named function, a written input, a payload or an argument alike, is judged with each use. What a literal's own body asks
     // of it gives it no bound (15.6.5).
     [Theory]
@@ -426,6 +426,12 @@ public partial class OriginRedesignTest
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = putS\n        origin k == q\n    return 0", "UnprovenOriginContract_Kd 2:37")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n    let r: ref{q}/i32 = f(Cur.init(q), q)\n    return 0", "")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n    let r: ref{q}/i32 = f(Cur.init(q), t)\n    return 0", "UnprovenOriginRelation_Kd 3:25")]
+    // The innermost Function Type around the Name decides: an input inside a result, an input inside an input, and a result inside an input that names it.
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Cur{q}) -> i32 => 0\n    func u() -> ((Cur{q}) -> i32) => h\n    let f: () -> ((Cur{origin k}) -> i32) = u\n    let e = f()\n    let i = e(Cur.init(q))\n    return 0", "")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Cur{q}) -> i32 => 0\n    func u() -> ((Cur{q}) -> i32) => h\n    let f: () -> ((Cur{origin k}) -> i32) = u\n    let e = f()\n    let i = e(Cur.init(t))\n    return 0", "UnprovenOriginRelation_Kd 4:45")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Cur{q}) -> i32 => 0\n    func u(c: (Cur{q}) -> i32) -> i32 => 0\n    let f: ((Cur{origin k}) -> i32) -> i32 = u\n    let i = f(h)\n    return 0", "")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Cur{static}) -> i32 => 0\n    func u(c: (Cur{q}) -> i32) -> i32 => 0\n    let f: ((Cur{origin k}) -> i32) -> i32 = u\n    let i = f(h)\n    return 0", "UnprovenOriginRelation_Kd 5:15")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func u(c: Cur{q}, r: () -> Cur{q}) -> i32 => 0\n    let f: (Cur{origin k}, () -> Cur{k}) -> i32 = u\n    return 0", "")]
     public void AnOriginDeclaredInAFunctionTypesInputIsItsPlaces(string source, string records) => Assert.Equal(records, Placed(source, Lowered));
 
     // SPEC 15.3.4, 9.3: it is visible in the annotation, the clauses and the following scope, not in the local's initializer. A value and an Origin of one
