@@ -75,8 +75,8 @@ internal sealed partial class TwinWriter
 
     private string Literal => this.rows.Position.Name == "field" ? ".None" : this.rows.Parts.Literal;
 
-    // The lent value, made of the short borrow {ov}.
-    private string LentValue => this.lendsT ? "Vv.init({ov})" : "o";
+    // The lent value, made of the short borrow $(ov).
+    private string LentValue => this.lendsT ? "Vv.init($(ov))" : "o";
 
     /// <summary>Writes a twin.</summary>
     /// <param name="rows">A valid combination.</param>
@@ -92,10 +92,10 @@ internal sealed partial class TwinWriter
         writer.DeclareLender();
         writer.DeclareCarry();
         writer.DeclareRun();
-        return $"group {group}\n{Template.Indent(Template.Lines(writer.declarations))}\n";
+        return Template.Fill($"group {group}\n{Template.Indent(Template.Lines(writer.declarations))}\n", []); // No hole is left.
     }
 
-    [GeneratedRegex(@"\((\w+)\{\{h\}\}\)|\{\{h\}\}")]
+    [GeneratedRegex(@"\((\w+)\{\$\(h\)\}\)|\{\$\(h\)\}")]
     private static partial Regex NamedSet();
 
     private static string Outlives(string shorter, string longer) => new Origins(shorter, longer).Clause;
@@ -138,7 +138,7 @@ internal sealed partial class TwinWriter
         contract.Inputs.Add(new("v", lent));
         if (this.rows.Lent.Is("omitted"))
         {
-            contract.Inputs.Add(new("q9", at.Write(omitsLent ? "ref/i32" : "ref/i32 during {e}")));
+            contract.Inputs.Add(new("q9", at.Write(omitsLent ? "ref/i32" : "ref/i32 during $(e)")));
         }
 
         contract.Inputs.Add(new("p", at.Write(route.Target)));
@@ -150,7 +150,7 @@ internal sealed partial class TwinWriter
         if (this.lenderWitnesses || this.witnessesT)
         {
             var witnessed = this.lenderWitnesses ? lent : concrete ? source.Instance : source.Generic;
-            contract.Inputs.Add(new("x5", at.Write($"Option<uniq/({witnessed}) during {{e}}>")));
+            contract.Inputs.Add(new("x5", at.Write($"Option<uniq/({witnessed}) during $(e)>")));
         }
 
         return contract;
@@ -168,16 +168,16 @@ internal sealed partial class TwinWriter
 
     // The Type at the contract's term: the carrier, or the struct Fh {a, z} whose Field holds it.
     private string Term(Origins at, bool concrete, List<string>? sets)
-        => this.rows.Position.Name == "field" ? this.WriteType("Option<Fh{{h}}>", "origin {h}.a == {b}\norigin {h}.z == {e}", at, sets) : this.Carrier(at, concrete, sets);
+        => this.rows.Position.Name == "field" ? this.WriteType("Option<Fh{$(h)}>", "origin $(h).a == $(b)\norigin $(h).z == $(e)", at, sets) : this.Carrier(at, concrete, sets);
 
     // The carrier Type W(b, e): Parts over Layer over Source.
     private string Carrier(Origins at, bool concrete, List<string>? sets)
-        => this.WriteType(this.rows.Parts.Type.Replace("{W}", this.Layered(concrete)), this.rows.Source.SetClauses, at, sets);
+        => this.WriteType(this.rows.Parts.Type.Replace("$(W)", this.Layered(concrete)), this.rows.Source.SetClauses, at, sets);
 
     private string Layered(bool concrete)
     {
         var (source, layer) = (this.rows.Source, this.rows.Layer);
-        return source.Stored is null ? Of(source.Whole!, source.WholeConcrete) : Of(layer.Type, layer.TypeConcrete).Replace("{V}", Of(source.Stored, source.StoredConcrete));
+        return source.Stored is null ? Of(source.Whole!, source.WholeConcrete) : Of(layer.Type, layer.TypeConcrete).Replace("$(V)", Of(source.Stored, source.StoredConcrete));
 
         string Of(string overT, string? overArgument) => concrete ? overArgument ?? overT : overT;
     }
@@ -189,11 +189,11 @@ internal sealed partial class TwinWriter
         {
             type = NamedSet().Replace(type, "$1");
         }
-        else if (type.Contains("{{h}}"))
+        else if (type.Contains("{$(h)}"))
         {
             var set = $"h{++this.setCount}";
-            sets.Add(at.Write(setClauses.Replace("{h}", set)));
-            type = type.Replace("{{h}}", $"{{{set}}}");
+            sets.Add(at.Write(setClauses.Replace("$(h)", set)));
+            type = type.Replace("$(h)", set);
         }
 
         return at.Write(type);

@@ -9,117 +9,117 @@ internal static partial class FrameP
 {
     // The lender as a function of the group.
     internal const string NamedLender = """
-        func pick{gen}({par}){res}
-            {+cls}
-            {+body}
+        func pick$(gen)($(par))$(res)
+            $(+cls)
+            $(+body)
         """;
 
     /// <summary>The contract's form and the operation that reaches it.</summary>
     internal static readonly UseRow[] Uses =
     [
-        new("call", Lender: NamedLender, Call: "{pick}{inst}({args})"),
+        new("call", Lender: NamedLender, Call: "$(pick)$(inst)($(args))"),
         new(
             "method",
             Lender: """
                 struct M
                     public init() => ()
-                    public func pick{gen}(self: ref/Self, {par}){res}
-                        {+cls}
-                        {+body}
+                    public func pick$(gen)(self: ref/Self, $(par))$(res)
+                        $(+cls)
+                        $(+body)
                 """,
-            Call: "M.init().pick{inst}({args})"),
+            Call: "M.init().pick$(inst)($(args))"),
         new(
             "typeFunction",
             Lender: """
                 struct M
-                    public func pick{gen}({par}){res}
-                        {+cls}
-                        {+body}
+                    public func pick$(gen)($(par))$(res)
+                        $(+cls)
+                        $(+body)
                 """,
-            Call: "M.pick{inst}({args})"),
+            Call: "M.pick$(inst)($(args))"),
         new(
             "init",
             "needsR",
             Lender: """
                 struct H {z}
-                    public let r: {R}
-                    public init({par})
-                        {+cls}
-                        {+pre}
-                        self.r = {val}
+                    public let r: $(R)
+                    public init($(par))
+                        $(+cls)
+                        $(+pre)
+                        self.r = $(val)
                 """,
-            Call: "H.init({args}).r"),
+            Call: "H.init($(args)).r"),
         new(
             "initStore",
             "needsStore",
             Lender: """
                 struct H
-                    public init({par})
-                        {+cls}
-                        {+body}
+                    public init($(par))
+                        $(+cls)
+                        $(+body)
                 """,
-            Call: "H.init({args})"),
+            Call: "H.init($(args))"),
         new(
             "initGeneric",
             "needsR genericOnly",
             Lender: """
-                struct H{gen} {z}
-                    {+tcons}
-                    public let r: {R}
-                    public init({par})
-                        {+rel}
-                        {+pre}
-                        self.r = {val}
+                struct H$(gen) {z}
+                    $(+tcons)
+                    public let r: $(R)
+                    public init($(par))
+                        $(+rel)
+                        $(+pre)
+                        self.r = $(val)
                 """,
-            Call: "H{inst}.init({args}).r"),
-        new("selfRequirement", Call: "{va}.lend({aw})"),
-        new("itemValue", Lender: NamedLender, Before: "let g = {pick}{inst}", Call: "g({args})"),
+            Call: "H$(inst).init($(args)).r"),
+        new("selfRequirement", Call: "$(va).lend($(aw))"),
+        new("itemValue", Lender: NamedLender, Before: "let g = $(pick)$(inst)", Call: "g($(args))"),
         new(
             "erasedValue",
             Lender: NamedLender,
             Before: """
-                let g: ({ptypes}) -> {resc} = {pick}{inst}
-                    {+tset}
+                let g: ($(ptypes)) -> $(resc) = $(pick)$(inst)
+                    $(+tset)
                 """,
-            Call: "g({args})"),
+            Call: "g($(args))"),
         new(
             "parameterValue",
             Lender: NamedLender,
             Helper: """
-                func app({apar}, g: ({ptypes}) -> {resc}){ares}
-                    {+acls}
-                    {+abody}
+                func app($(apar), g: ($(ptypes)) -> $(resc))$(ares)
+                    $(+acls)
+                    $(+abody)
                 """,
             Before: """
-                let g: ({ptypes}) -> {resc} = {pick}{inst}
-                    {+tset}
+                let g: ($(ptypes)) -> $(resc) = $(pick)$(inst)
+                    $(+tset)
                 """,
-            Call: "app({aargs}, g@move)"),
-        new("signatureParameter", "concreteLender step", Lender: NamedLender, Call: "g({args})", CallerInputs: [new("g", "({ptypes}) -> {resc}", "{pick}")], CallerSets: "{+tset}"),
+            Call: "app($(aargs), g@move)"),
+        new("signatureParameter", "concreteLender step", Lender: NamedLender, Call: "g($(args))", CallerInputs: [new("g", "($(ptypes)) -> $(resc)", "$(pick)")], CallerSets: "$(+tset)"),
         new(
             "selfSolved",
             "needsStore",
             Lender: NamedLender,
             Helper: """
-                func app<E>(f: ({ptypes}) -> E, {apar})
-                    {+ecls}
-                    let r9 = f({anames})
+                func app<E>(f: ($(ptypes)) -> E, $(apar))
+                    $(+ecls)
+                    let r9 = f($(anames))
                 """,
-            Call: "app({pick}{inst}, {aargs})"),
+            Call: "app($(pick)$(inst), $(aargs))"),
         new(
             "requirement",
             Lender: """
                 contract K
-                    func pick{gen}({par}){res}
-                        {+cls}
+                    func pick$(gen)($(par))$(res)
+                        $(+cls)
                 struct M
                     Self is K
                     public init() => ()
-                    public func pick{gen}({par}){res}
-                        {+cls}
-                        {+body}
+                    public func pick$(gen)($(par))$(res)
+                        $(+cls)
+                        $(+body)
                 """,
-            Call: "C.pick{inst}({args})",
+            Call: "C.pick$(inst)($(args))",
             CallerGeneric: "C",
             CallerInputs: [new("t", "ref/C", "M.init()@ref")],
             CallerConstraints: "C is K"),
@@ -128,39 +128,39 @@ internal static partial class FrameP
             Lender: """
                 open struct Vb
                     public init() => ()
-                    public virtual func pick(self: objref/Self, {par}){res}
-                        {+cls}
-                        {+body}
+                    public virtual func pick(self: objref/Self, $(par))$(res)
+                        $(+cls)
+                        $(+body)
                 """,
             Before: "let d0 = Vb.init()@obj",
-            Call: "d0.pick({args})"),
+            Call: "d0.pick($(args))"),
         new(
             "override",
             Lender: """
                 open struct Vb
                     public init() => ()
-                    public virtual func pick(self: objref/Self, {par}){res}
-                        {+cls}
-                        {+body}
+                    public virtual func pick(self: objref/Self, $(par))$(res)
+                        $(+cls)
+                        $(+body)
                 struct Vd : Vb
                     public init() : base() => ()
-                    override func pick(self: objref/Self, {npar}){res}
-                        {+cls}
-                        {+body}
+                    override func pick(self: objref/Self, $(npar))$(res)
+                        $(+cls)
+                        $(+body)
                 """,
             Before: "let d0 = Vd.init()@obj",
-            Call: "d0.pick({args})"),
+            Call: "d0.pick($(args))"),
         new(
             "specialization",
             Lender: """
-                func pick<G0>(s0: G0, {par}){res}
-                    {+cls}
-                    {+body}
-                specialize func pick<i32>(s0: i32, {npar}){res}
-                    {+body}
+                func pick<G0>(s0: G0, $(par))$(res)
+                    $(+cls)
+                    $(+body)
+                specialize func pick<i32>(s0: i32, $(npar))$(res)
+                    $(+body)
                 """,
-            Call: "pick(0, {args})"),
-        new("defaultArgument", "needsR", Lender: NamedLender, Call: "rd@move", CallerInputs: [new("rd", "{Re}", Default: "{pick}{inst}({args}){dot}")]),
+            Call: "pick(0, $(args))"),
+        new("defaultArgument", "needsR", Lender: NamedLender, Call: "rd@move", CallerInputs: [new("rd", "$(Re)", Default: "$(pick)$(inst)($(args))$(dot)")]),
         new(
             "drop",
             "needsStore",
@@ -168,38 +168,38 @@ internal static partial class FrameP
                 struct H {b, e, s}
                     origin e outlives s
                     origin b outlives s
-                    {+dcls}
-                    {+fields}
-                    public init({cfpar})
-                        {+inits}
+                    $(+dcls)
+                    $(+fields)
+                    public init($(cfpar))
+                        $(+inits)
                     drop
-                        {+dbody}
+                        $(+dbody)
                 """,
-            Call: "H.init({args})"),
+            Call: "H.init($(args))"),
         new(
             "functionReference",
             "compare",
             Lender: NamedLender,
             Before: """
-                let g: ({rptypes}) -> {rresc} = {pick}{inst}
-                    {+rtset}
+                let g: ($(rptypes)) -> $(rresc) = $(pick)$(inst)
+                    $(+rtset)
                 """,
-            Call: "g({rargs})"),
+            Call: "g($(rargs))"),
         new(
             "conformance",
             "compare",
             Lender: """
                 contract K
-                    func pick{gen}({rpar}){rres}
-                        {+rcls}
+                    func pick$(gen)($(rpar))$(rres)
+                        $(+rcls)
                 struct M
                     Self is K
                     public init() => ()
-                    public func pick{gen}({par}){res}
-                        {+cls}
-                        {+body}
+                    public func pick$(gen)($(par))$(res)
+                        $(+cls)
+                        $(+body)
                 """,
-            Call: "C.pick{inst}({rargs})",
+            Call: "C.pick$(inst)($(rargs))",
             CallerGeneric: "C",
             CallerInputs: [new("t", "ref/C", "M.init()@ref")],
             CallerConstraints: "C is K"),
@@ -207,22 +207,22 @@ internal static partial class FrameP
             "conformanceGeneric",
             "compare genericOnly step",
             Lender: """
-                contract K{gen}
-                    {+tcons}
-                    func pick({rpar}){rres}
-                        {+rrel}
-                struct M{gen}
-                    {+tcons}
-                    Self is K{gen}
+                contract K$(gen)
+                    $(+tcons)
+                    func pick($(rpar))$(rres)
+                        $(+rrel)
+                struct M$(gen)
+                    $(+tcons)
+                    Self is K$(gen)
                     public init() => ()
-                    public func pick({par}){res}
-                        {+rel}
-                        {+body}
+                    public func pick($(par))$(res)
+                        $(+rel)
+                        $(+body)
                 """,
-            Call: "C.pick({rargs})",
+            Call: "C.pick($(rargs))",
             CallerGeneric: "C",
-            CallerInputs: [new("t", "ref/C", "M{cinst}.init()@ref")],
-            CallerConstraints: "C is K{inst}"),
+            CallerInputs: [new("t", "ref/C", "M$(cinst).init()@ref")],
+            CallerConstraints: "C is K$(inst)"),
         new(
             "getter",
             "compare oneOrigin",
@@ -233,10 +233,10 @@ internal static partial class FrameP
                 struct H {b, e, q}
                     origin b outlives q
                     origin e outlives q
-                    {+hcls}
+                    $(+hcls)
                     Self is K
-                    associate K.Item is ({rw}, ref/i32 during e)
-                        {+rwset}
+                    associate K.Item is ($(rw), ref/i32 during e)
+                        $(+rwset)
                     public let x: ref/i32 during b
                     public let y: ref/i32 during e
                     public let z: ref/i32 during q
@@ -244,17 +244,17 @@ internal static partial class FrameP
                         self.x = x
                         self.y = y
                         self.z = z
-                    public computed value: ({cw}, ref/i32 during e)
-                        {+cwset}
-                        get() -> ({cw2}, ref/i32 during e)
-                            {+cw2set}
-                            return ({lit}, self.x)
+                    public computed value: ($(cw), ref/i32 during e)
+                        $(+cwset)
+                        get() -> ($(cw2), ref/i32 during e)
+                            $(+cw2set)
+                            return ($(lit), self.x)
                 func readValue<T>(t: ref/T) -> T.(K).Item
                     T is K
                     return t.value
                 """,
             Before: """
-                let s0 = H.init({ov}, p, {ov})
+                let s0 = H.init($(ov), p, $(ov))
                 let i0 = readValue(s0@ref)
                 """,
             Call: "i0.1"),
@@ -262,26 +262,26 @@ internal static partial class FrameP
             "closureCall",
             "closure",
             Before: """
-                let g = func [{caps}] ({par}) -> {cresc}
-                    {+cbody}
+                let g = func [$(caps)] ($(par)) -> $(cresc)
+                    $(+cbody)
                 """,
-            Call: "g({args})"),
+            Call: "g($(args))"),
         new(
             "closureInPlace",
             "closure compare",
             Before: """
-                let g: ({rptypes}) -> {rresc} = func [{caps}] ({par}) -> {cresc}
-                    {+cbody}
+                let g: ($(rptypes)) -> $(rresc) = func [$(caps)] ($(par)) -> $(cresc)
+                    $(+cbody)
                 """,
-            Call: "g({rargs})"),
+            Call: "g($(rargs))"),
         new(
             "closureFromLocal",
             "closure compare",
             Before: """
-                let c0 = func [{caps}] ({par}) -> {cresc}
-                    {+cbody}
-                let g: ({rptypes}) -> {rresc} = c0@move
+                let c0 = func [$(caps)] ($(par)) -> $(cresc)
+                    $(+cbody)
+                let g: ($(rptypes)) -> $(rresc) = c0@move
                 """,
-            Call: "g({rargs})"),
+            Call: "g($(rargs))"),
     ];
 }

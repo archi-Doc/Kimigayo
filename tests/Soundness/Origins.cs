@@ -15,10 +15,10 @@ internal readonly record struct Origins(string Short, string Long)
     /// <summary>Gets the clause that states the relation.</summary>
     public string Clause => $"origin {this.Short} outlives {this.Long}";
 
-    /// <summary>Writes a text's holes {b} and {e}.</summary>
+    /// <summary>Writes a text's holes $(b) and $(e).</summary>
     /// <param name="text">The text.</param>
     /// <returns>The text at these Origins.</returns>
-    public string Write(string text) => text.Replace("{b}", this.Short).Replace("{e}", this.Long);
+    public string Write(string text) => text.Replace("$(b)", this.Short).Replace("$(e)", this.Long);
 }
 
 /// <summary>The weakened Type: the same Type at other Origins, which still fits where the contract's Type stands and states nothing about them.</summary>

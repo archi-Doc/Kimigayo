@@ -69,7 +69,7 @@ internal sealed partial class TwinWriter
             ["p"] = target,
             ["mv"] = this.lendsT || this.rows.Lent.Is("fixed") ? "@move" : string.Empty,
         };
-        values["u"] = Template.Fill(this.rows.Source.Lending ?? (this.lendsT ? "{v}.lend(.None)" : this.rows.Lent.Lending), values);
+        values["u"] = Template.Fill(this.rows.Source.Lending ?? (this.lendsT ? "$(v).lend(.None)" : this.rows.Lent.Lending), values);
         var returned = Template.Fill(route.Returned, values);
         this.holes["pre"] = Template.Fill(definition.Write(route.Before), values);
         this.holes["val"] = returned;
@@ -150,7 +150,7 @@ internal sealed partial class TwinWriter
     }
 
     // A part of the contract that the text has no place for is never left out: Refused excludes the combination, or the tables contradict it. A text
-    // without {par} writes a contract of its own, which Refused holds to the rows that it states.
+    // without $(par) writes a contract of its own, which Refused holds to the rows that it states.
     private void DemandPlaces(Row text)
     {
         if (text.Has("par"))

@@ -8,7 +8,7 @@ internal sealed partial class TwinWriter
     // What carry passes to the lender, by the lender's input.
     private readonly Dictionary<string, string> arguments = [];
 
-    // carry's contract; each input has the argument that the frame passes, with the holes {lent}, {long} and {meet}.
+    // carry's contract; each input has the argument that the frame passes, with the holes $(lent), $(long) and $(meet).
     private readonly Signature carry = new();
     private readonly List<string> statements = [];
 
@@ -26,15 +26,15 @@ internal sealed partial class TwinWriter
     private void ComposeArguments()
     {
         var route = this.rows.Route;
-        this.arguments["v"] = this.isAbstract ? "o@move" : this.LentValue.Replace("{ov}", this.ShortBorrow);
+        this.arguments["v"] = this.isAbstract ? "o@move" : this.LentValue.Replace("$(ov)", this.ShortBorrow);
         this.arguments["x5"] = ".None";
         this.arguments["p"] = "p";
         this.arguments["q0"] = "q0";
         this.arguments["q9"] = route.LongValue;
         this.arguments["k0"] = route.HelperUse;
 
-        this.carry.Inputs.Add(this.isAbstract ? new("o", this.AbstractLent, this.LentValue.Replace("{ov}", "{lent}")) : new("o", this.HeaderOrigins.Write(this.rows.Lent.Type), "{lent}"));
-        this.carry.Inputs.Add(new("p", CarryOrigins.Write(route.Target), "{long}"));
+        this.carry.Inputs.Add(this.isAbstract ? new("o", this.AbstractLent, this.LentValue.Replace("$(ov)", "$(lent)")) : new("o", this.HeaderOrigins.Write(this.rows.Lent.Type), "$(lent)"));
+        this.carry.Inputs.Add(new("p", CarryOrigins.Write(route.Target), "$(long)"));
         if (route.Helper is { } helper)
         {
             this.carry.Inputs.Add(helper with { Type = CarryOrigins.Write(helper.Type) });
@@ -48,11 +48,11 @@ internal sealed partial class TwinWriter
                 this.arguments["w"] = this.ComposeEvidence();
                 break;
             case "constraint":
-                this.statements.Add(this.Local("c7", "Cz<{W}>", "Cz.init()"));
+                this.statements.Add(this.Local("c7", "Cz<$(W)>", "Cz.init()"));
                 this.arguments["c0"] = "c7@move";
                 break;
             case "captured":
-                this.statements.Add(this.Local("w0", "{W}", this.Literal));
+                this.statements.Add(this.Local("w0", "$(W)", this.Literal));
                 break;
         }
     }
@@ -74,7 +74,7 @@ internal sealed partial class TwinWriter
             case "callResult":
                 return this.CallMaker(literal);
             case "annotatedLet":
-                this.statements.Add(this.Local("w1", "{W}", literal));
+                this.statements.Add(this.Local("w1", "$(W)", literal));
                 break;
             case "inferredLet":
                 this.statements.Add($"let w1 = {this.CallMaker(literal)}");
@@ -132,7 +132,7 @@ internal sealed partial class TwinWriter
     private string Local(string name, string form, string value)
     {
         List<string> sets = [];
-        var type = form.Replace("{W}", this.Term(CarryOrigins, !this.keepsT, sets));
+        var type = form.Replace("$(W)", this.Term(CarryOrigins, !this.keepsT, sets));
         return Template.Lines($"let {name}: {type} = {value}", sets.Count == 0 ? string.Empty : Template.Indent(Template.Lines(sets)));
     }
 

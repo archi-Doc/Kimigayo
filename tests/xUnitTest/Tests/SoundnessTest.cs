@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Text.RegularExpressions;
 using Soundness;
 using Xunit;
 
@@ -8,7 +7,7 @@ namespace XunitTest;
 
 /// <summary>The leak generator's own rules (tests/Soundness, PLAN G2257): its tables admit every row, its covering set holds every tuple, and its report
 /// neither hides a family nor keeps a closed one. What its programs make of the compiler is the tool's run, not a test.</summary>
-public partial class SoundnessTest
+public class SoundnessTest
 {
     // An exclusion too many would silently take a row out of every run.
     [Fact]
@@ -21,12 +20,21 @@ public partial class SoundnessTest
     [Theory]
     [InlineData("source:#generik")]
     [InlineData("source:borow")]
-    [InlineData("use:{gne}")]
+    [InlineData("use:$(gne)")]
     [InlineData("sauce:borrow")]
     public void AConditionNamesRows(string condition) => Assert.Throws<FormatException>(() => Condition.Parse(condition));
 
-    // The writer says with its text what each row states: no two combinations have one text, and no hole stays open. Of the open twin: the closed one
-    // of lent=perCall is that of lent=shared.
+    // A misspelled hole would else stand in every program of its row. The writer lets none stand open.
+    [Fact]
+    public void AnUnknownHoleIsRefusedByItsName()
+    {
+        Assert.Equal("ref{b}/T\n  x\n  y", Template.Fill("ref{$(b)}/T\n  $(+lines)\n  $(+none)", new() { ["b"] = "b", ["lines"] = "x\ny", ["none"] = string.Empty }));
+        Assert.Contains("'gne'", Assert.Throws<InvalidOperationException>(static () => Template.Fill("pick$(gne)()", new() { ["gen"] = "<T>" })).Message);
+        Assert.Contains("'gne'", Assert.Throws<InvalidOperationException>(static () => Template.Fill("$(+gne)", [])).Message);
+    }
+
+    // The writer says with its text what each row states: no two combinations have one text. Of the open twin: the closed one of lent=perCall is that of
+    // lent=shared.
     [Fact]
     public void EachCombinationHasATextOfItsOwn()
     {
@@ -38,7 +46,6 @@ public partial class SoundnessTest
         {
             var text = TwinWriter.Write(c, Twin.Open, "G");
             Assert.True(texts.TryAdd(text, c), $"{c}\nhas the text of\n{texts[text]}");
-            Assert.DoesNotMatch(Hole(), text);
         });
     }
 
@@ -184,8 +191,4 @@ public partial class SoundnessTest
         (pair.Open.Verdict, pair.Closed.Verdict) = (open, closed);
         return pair;
     }
-
-    // Braces that are no program's: not after a declaration's name, and not a set's.
-    [GeneratedRegex(@"(?<!(struct|enum) \w+(<[^>\n]*>)? )\{(?!hn?\d)\+?\w+\}")]
-    private static partial Regex Hole();
 }
