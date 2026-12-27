@@ -323,7 +323,23 @@ public sealed partial class Binding
         }
 
         var opened = this.OpenOccurrence(type, call, null);
+        Debug.Assert(this.FailureReported(call) || this.OpensFreely(opened, call), "A receiver opens before its call has a relation or a Type, so what is proven at the opened Type holds for every choice of its regions (InternalInvariant).");
         return this.AgreeingRegions(opened, call, member, conformance) is { Count: not 0 } kept ? this.OpenOccurrence(type, call, kept) : opened;
+    }
+
+    // Whether nothing relates or gives a region of `call` that `opened` names, and the call has no Type, which would complete one (CallRegionComplete).
+    private bool OpensFreely(BoundType opened, Koto call)
+    {
+        foreach (var origin in this.NamedOrigins(opened))
+        {
+            if (origin.Kind == OriginKind.Inference && ReferenceEquals(origin.Binder, call) &&
+                this.Region(origin) is { } row && (!row.Published.IsEmpty || row.FixedBy != RegionFixing.None || row.Parents.Count != 0 || row.BelowCount != 0 || row.AtCall is not null))
+            {
+                return false;
+            }
+        }
+
+        return HirTables.TypeOf(call) is null;
     }
 
     // `kept`: the regions whose positions keep the receiver's Origins, or null.
