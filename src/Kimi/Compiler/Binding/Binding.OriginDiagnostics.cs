@@ -126,7 +126,7 @@ public sealed partial class Binding
             case OriginKind.Input when origin.Binder is { } binder && origin.InputIndex >= 0 && origin.InputIndex < InputCount(binder):
                 return new("expression", InputName(binder, origin.InputIndex));
             case OriginKind.Holder:
-                return new("expression", "self"); // SPEC 5.7: `during self`.
+                return new("expression", "own"); // SPEC 5.7: the owning mark.
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
                 (origin.Slot == CallResultSlot || (origin.Slot == ClosureValueSlot && value is null)): // ρ, unless a Borrow supplies it.
                 return new("closure", origin.Slot == CallResultSlot ? CallResultName : "call receiver");

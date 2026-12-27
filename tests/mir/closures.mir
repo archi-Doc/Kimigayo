@@ -89,12 +89,12 @@ fn run @26
   _21: i32 temp @110 s1
   _22: ref/closure () -> i32 temp @111 s1
   _23: i32 temp @112 s1
-  _24: ref/(i32) -> i32 temp @113 s1
+  _24: ref/((i32) -> i32) temp @113 s1
   _25: i32 temp @115 s1
   _26: ref/closure () -> i32 temp @116 s1
   _27: i32 temp @117 s1
   _28: (i32) -> i32 temp @118 s1
-  _29: ref/(i32) -> i32 temp @118 s1
+  _29: ref/((i32) -> i32) temp @118 s1
   _30: i32 temp (Result) @26
   s1: lexical in s0 @28
   bb0:
@@ -150,7 +150,7 @@ fn run @26
       _18 = Add(move _19, move _21) @107 s1
       StorageLive(_23) @112 s1
       StorageLive(_24) @113 s1
-      _24 = &_12: ref/(i32) -> i32 @113 s1
+      _24 = &_12: ref/((i32) -> i32) @113 s1
       _23 = value const type (i32) -> i32 move _24(const 1_i32) -> bb5 @112 s1
   bb5:
       _17 = Add(move _18, move _23) @106 s1
@@ -165,7 +165,7 @@ fn run @26
       _28 = makeAdder(const 1_i32) -> bb7 @118 s1
   bb7:
       StorageLive(_29) @118 s1
-      _29 = &_28: ref/(i32) -> i32 @118 s1
+      _29 = &_28: ref/((i32) -> i32) @118 s1
       _27 = value const type (i32) -> i32 move _29(const 2_i32) -> bb8 @117 s1
   bb8:
       _15 = Add(move _16, move _27) @104 s1

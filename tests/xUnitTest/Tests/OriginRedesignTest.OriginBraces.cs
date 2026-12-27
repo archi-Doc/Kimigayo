@@ -655,7 +655,7 @@ public partial class OriginRedesignTest
     {
         const string source = "func f(x: ref/i32, y: ref/i32, p: Pair{b: y, a: x}) -> Pair{b: y, a: x} => p@move";
         var types = Signature(TwoSlots + source);
-        Assert.EndsWith("Pair{a = x, b = y}, Pair{a = x, b = y}", types, StringComparison.Ordinal);
+        Assert.EndsWith("Pair{a: x, b: y}, Pair{a: x, b: y}", types, StringComparison.Ordinal);
         Assert.Equal(types, Signature(TwoSlots + source.Replace("{b: y, a: x}", "{a: x, b: y}", StringComparison.Ordinal)));
     }
 
