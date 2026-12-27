@@ -215,7 +215,7 @@ public partial class ModuleBindingTest
     [InlineData("d05v", "Base.Node", "func g() -> i32 => make()", null, null)]
     [InlineData("d05ai", "Box<Derived.Node>", "func g() -> i32 => make()", "UnresolvedBinding_Kd", "Derived.Node")]
     [InlineData("d05av", "Box<Base.Node>", "func g() -> i32 => make()", null, null)]
-    [InlineData("d09i", "Source.(HasPart).Part.Node", "func g() -> i32 => make()", "UnresolvedBinding_Kd", "Source.(HasPart)")]
+    [InlineData("d09i", "Source.(HasPart).Part.Node", "func g() -> i32 => make()", "UnresolvedBinding_Kd", "Source.(HasPart).Part.Node")]
     [InlineData("d09ai", "Box<Source.Part>", "func g() -> i32 => make()", "UnresolvedBinding_Kd", "Source.Part")]
     [InlineData("d09av", "Box<Base>", "func g() -> i32 => make()", null, null)]
     [InlineData("d10i", "Console", "func g() => ()", "UnresolvedBinding_Kd", "Console")]
