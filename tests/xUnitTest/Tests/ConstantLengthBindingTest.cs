@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.RegularExpressions;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -25,6 +26,11 @@ public class ConstantLengthBindingTest
         public func main() => ()
 
         """;
+
+    private const string LimitsN = "group Limits\n    public let n: isize = ";
+    private const string InheritedK = "open struct Base\n    public group G\n        public let k: isize = 3\nstruct D: Base\n";
+    private const string FamilyH = "struct Family<T>\n    public group H\n        public func f() -> i32 => 1\n";
+    private const string UseF = "public func main() -> ()\n    let x = f()\n";
 
     [Theory]
     [InlineData("let Width: isize = 4\nlet row: [Width of u8] = [1, 2, 3, 4]", 4)]
@@ -151,16 +157,46 @@ public class ConstantLengthBindingTest
     [InlineData("func f() -> ()\n    let a: [(1 - (-nosuch)) of i32] = [1]\n", "UnresolvedBinding_Kd 2:20 nosuch")]
     [InlineData("func f() -> ()\n    let a = take([(nosuch + 1) of 0])\nfunc take(a: [2 of i32]) -> i32 => 0\n", "UnresolvedBinding_Kd 2:20 nosuch")]
     [InlineData("func f() -> ()\n    let a = take([(PP.P + 1) of 0])\nfunc take(a: [2 of i32]) -> i32 => 0\ngroup PP\n    private let P: isize = 2\n", "InaccessibleBinding_Kd 2:20 PP.P, inaccessible declaration 'P'")]
-    [InlineData("func f() -> ()\n    let a = [Outer.Helpers.N of 0]\n", "InvalidOriginBinding_Kd 2:14 Outer.Helpers")]
-    [InlineData("func f() -> ()\n    let a = [(Outer.Helpers.N + 1) of 0]\n", "InvalidOriginBinding_Kd 2:15 Outer.Helpers")]
-    [InlineData("func f() -> ()\n    let a: [Outer.Helpers.N of i32] = [1]\n", "InvalidOriginBinding_Kd 2:13 Outer.Helpers")]
-    [InlineData("struct W\n    public let b: [Outer.Helpers.N of i32]\n    public init() => $abort(\"\")\n", "InvalidOriginBinding_Kd 2:20 Outer.Helpers")]
+    [InlineData("func f() -> ()\n    let a = [Outer.Helpers.N of 0]\n", "Unsupported_Kd 2:14 Outer.Helpers")]
+    [InlineData("func f() -> ()\n    let a = [(Outer.Helpers.N + 1) of 0]\n", "Unsupported_Kd 2:15 Outer.Helpers")]
+    [InlineData("func f() -> ()\n    let a: [Outer.Helpers.N of i32] = [1]\n", "Unsupported_Kd 2:13 Outer.Helpers")]
+    [InlineData("struct W\n    public let b: [Outer.Helpers.N of i32]\n    public init() => $abort(\"\")\n", "Unsupported_Kd 2:20 Outer.Helpers")]
     [InlineData("func f() -> ()\n    let m: Nosuch = 3\n    let a = [m of 0]\n", "UnresolvedBinding_Kd 2:12 Nosuch")]
     [InlineData("func f() -> i32\n    let m: Nosuch = 3\n    return g<m>()\n", "UnresolvedBinding_Kd 2:12 Nosuch | NoApplicableOverload_Kd 3:12 g<m>(), g")]
     [InlineData("func f() -> i32 => g<HH.N>()\ngroup HH\n    public let N: Nosuch = 3\n", "NoApplicableOverload_Kd 1:20 g<HH.N>(), g | UnresolvedBinding_Kd 3:19 Nosuch")]
     [InlineData("func f() -> ()\n    let a = [HH.N of 0]\ngroup HH\n    public let N: isize = nosuch\n", "InvalidTypeFormation_Kd 2:14 HH.N | UnresolvedBinding_Kd 4:27 nosuch")]
     [InlineData("func f() -> ()\n    let N: isize = 3\n    let a = [(N + HH.N) of 0]\ngroup HH\n    public let N: i32 = 3\n", "InvalidTypeFormation_Kd 3:14 (N + HH.N)")]
     public void ALengthRestsOnItsFailedName(string source, string records) => AssertLengthRecords(source, records);
+
+    // SPEC 4.2, 18.2.1 (the owner's O-1292): a length in an alias's target names direct members alone, but a constant that it names is read
+    // where it is declared, by the ordinary rules: through a member that D inherits, whose base another alias opens or a projection gives.
+    // A constant that needs the alias itself, directly, through another alias or through a base clause, forms no length. No order of the
+    // aliases or the declarations changes an answer.
+    [Theory]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + InheritedK + FamilyH + UseF, "")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + InheritedK + FamilyH + UseF + "    let y = D.G.k\n", "")]
+    [InlineData("alias Family<[Limits.n of i32]>\n" + LimitsN + "D.G.k\n" + InheritedK + "struct Family<T>\n    public func f() -> i32 => 1\n" + UseF, "")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\nalias Names\n" + LimitsN + "D.G.k\ngroup Names\n    public open struct Q\n        public group G\n            public let k: isize = 3\nstruct D: Q\n" + FamilyH + UseF, "")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\ncontract C\n    associate Y\nstruct Outer\n    Self is C\n    associate Y is B1\nopen struct B1\n    public group G\n        public let k: isize = 3\nstruct D: Outer.(C).Y\n" + FamilyH + UseF, "")]
+    [InlineData("alias Family<[D.G.k of i32]>.H\n" + InheritedK + FamilyH + UseF, "UnresolvedBinding_Kd D.G.k")]
+    [InlineData("alias Family<[Base.G.k of i32]>.H\n" + InheritedK + FamilyH + UseF, "")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "k\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "InvalidTypeFormation_Kd Limits.n")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\nalias Other<[Limits.p of i32]>.J\n" + LimitsN + "j\n    public let p: isize = k\nstruct Other<T>\n    public group J\n        public let j: isize = 3\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "InvalidTypeFormation_Kd Limits.n|InvalidTypeFormation_Kd Limits.p")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + FamilyH + "        public open struct Q\n            public group G\n                public let k: isize = 3\nstruct D: Q\n" + UseF, "InvalidTypeFormation_Kd Limits.n|UnresolvedBinding_Kd D.G.k")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\ncontract C\n    associate Y\nopen struct B1\n    public group G\n        public let k: isize = 3\n" + FamilyH + "        public struct Outer\n            Self is C\n            associate Y is B1\nstruct D: Outer.(C).Y\n" + UseF, "InvalidTypeFormation_Kd Limits.n|UnresolvedBinding_Kd D.G.k")]
+    public void ATargetsLengthReadsItsConstantWhereItIsDeclared(string source, string records)
+    {
+        var parts = Regex.Split(source.TrimEnd('\n'), "\n(?! )");
+        string[] reversed = [.. parts.Where(IsAlias).Reverse(), .. parts.Where(static x => !IsAlias(x)).Reverse()];
+        foreach (var program in new[] { source, string.Join('\n', reversed) })
+        {
+            var c = CompilationTestHelper.Parse(program);
+            Assert.Equal(records.Length == 0, c.Bind().IsComplete);
+            Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+        }
+
+        static bool IsAlias(string part) => part.StartsWith("alias ", StringComparison.Ordinal);
+    }
 
     [Fact]
     public void AdaptationSyntaxIsNotPartOfLengthExpressions()

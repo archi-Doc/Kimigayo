@@ -52,11 +52,6 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (!HasApiSignature(function))
-            {
-                return null;
-            }
-
             if (ReferenceEquals(node, function.ReturnType))
             {
                 return function;
@@ -514,7 +509,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
             var use = this.projectionUses[i];
-            if (FunctionSignatureOwner(use.Use) is not { } function || HirTables.Symbol(function) is not { } symbol)
+            if (FunctionSignatureOwner(use.Use) is not { } function || !HasApiSignature(function) || HirTables.Symbol(function) is not { } symbol)
             {
                 continue;
             }

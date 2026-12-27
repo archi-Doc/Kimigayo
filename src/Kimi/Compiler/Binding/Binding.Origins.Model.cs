@@ -851,6 +851,8 @@ public sealed partial class Binding
         private readonly List<OriginRelation> relations = new(2);
         private List<OriginRelation>? formation;
         private List<OriginRelation>? evidence;
+        private List<(BoundType Subject, BindingSymbol Contract)>? projections;
+        private BoundType? restated;
         private bool published;
         private BindingScope? scope;
 
@@ -911,6 +913,15 @@ public sealed partial class Binding
         // and assumed where it is assumed well formed, as every row of the one list (Binding.NextClause). A signature's are those of its Relations that
         // its written projections use (Binding.StateProjections): no part of its resolved Types shows them to a solve (CollectDeclaredRelations).
         internal ReadOnlySpan<OriginRelation> FormationEvidence => CollectionsMarshal.AsSpan(this.evidence);
+
+        // The projections that a function's contract writes in its signature outside every nested result, in its own terms. A header that restates its
+        // original's contract (SPEC 8.13.2) has none: it takes the original's (CompleteImplementationOrigins).
+        internal ReadOnlySpan<(BoundType Subject, BindingSymbol Contract)> ContractProjections => CollectionsMarshal.AsSpan(this.projections);
+
+        // SPEC 8.13.2, 15.6.1: for such a header, the signature whose inputs are the subjects of these projections. The original's contract holds only where
+        // they are well formed, so what the header's own projections need is proven beside them, as in a comparison with that signature
+        // (Binding.CheckProjectionInputs). No other request sees them: no call owes what a projection drops, so no body assumes it (PLAN G3020).
+        internal BoundType? Restated => this.restated;
 
         // Whether the declaration judge published its formation (PublishFormations ended, its one writer; false for every other owner):
         // before it the formation is no premise (rule W, DECISIONS R7-M422), which its two premise readers test (ExtractOriginPremises' own
@@ -975,6 +986,8 @@ public sealed partial class Binding
             return null;
         }
 
+        internal void AddProjection(BoundType subject, BindingSymbol contract) => (this.projections ??= new(1)).Add((subject, contract));
+
         internal void Reset()
         {
             this.state = 0;
@@ -990,6 +1003,8 @@ public sealed partial class Binding
             this.relations.Clear();
             this.formation?.Clear();
             this.evidence?.Clear();
+            this.projections?.Clear();
+            this.restated = null;
             this.published = false;
         }
 
@@ -1016,6 +1031,8 @@ public sealed partial class Binding
             internal List<OriginRelation> FormationRows => declaration.formation ??= new(2);
 
             internal List<OriginRelation> FormationEvidence => declaration.evidence ??= new(2);
+
+            internal ref BoundType? Restated => ref declaration.restated;
 
             internal ref bool Published => ref declaration.published;
         }

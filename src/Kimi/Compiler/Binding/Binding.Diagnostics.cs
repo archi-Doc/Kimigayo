@@ -784,17 +784,18 @@ public sealed partial class Binding
     // explains the miss, a Limited reading of the search's rows (`read`: a requirement's or an associated Type's) is the limit's
     // (ReadIdentityLimit, SPEC 8.3.3), otherwise it is the resolver's miss (FailUnselected, with what the lookup `recorded`).
     private BoundType? FailMissing(Koto name, BindingScope scope, BindingRequirement missing, IdentityClasses? read, Koto? recorded)
-        => this.ReportUnavailableQualifier(name, scope) is { } qualifier ? this.CompleteDependent(name, qualifier)
+        => this.ReportUnavailableQualifier(name, scope, missing) is { } qualifier ? this.CompleteDependent(name, qualifier)
             : this.ReadIdentityLimit(name, scope, read) ? null : this.FailUnselected(name, this.MissingFailure(name, missing), recorded);
 
     // Called only after both value and Type lookup failed. A tentative Type path must not
     // publish access errors when a valid value path exists in the other namespace.
-    // Returns the inaccessible qualifier it failed, which explains the failed lookup; binds the qualifier of an inaccessible or a missing member.
-    private Koto? ReportUnavailableQualifier(Koto syntax, BindingScope scope)
+    // Returns the inaccessible qualifier it failed, which explains the failed lookup; binds the qualifier of a member that is inaccessible,
+    // missing, or of a role that the position does not take.
+    private Koto? ReportUnavailableQualifier(Koto syntax, BindingScope scope, BindingRequirement missing)
     {
         if (syntax is GenericsKoto generic)
         {
-            return this.ReportUnavailableQualifier(generic.Identifier, scope);
+            return this.ReportUnavailableQualifier(generic.Identifier, scope, missing);
         }
 
         if (syntax is not MemberAccessKoto member)
@@ -802,7 +803,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (this.ReportUnavailableQualifier(member.Left, scope) is { } inner)
+        if (this.ReportUnavailableQualifier(member.Left, scope, missing) is { } inner)
         {
             return inner;
         }
@@ -814,33 +815,31 @@ public sealed partial class Binding
         }
 
         var first = MemberTypes(members, name);
-        var missing = first is null;
-
-        for (var candidate = first; candidate is not null; candidate = candidate.Next)
+        var accessible = first;
+        while (accessible is not null && !this.Accessible(accessible, scope))
         {
-            if (this.Accessible(candidate, scope))
-            {
-                return null;
-            }
+            accessible = accessible.Next;
         }
 
-        // An inaccessible member is still the qualifier's nested declaration (SPEC 9.4), and a missing one selects no other role, so a
-        // qualifier no form has bound (a projection base is bound by its projection) is bound in its container role, as
-        // BindContainerReference binds it for an accessible member, its own failures included (SPEC 9.7.1, 23.1.2; PLAN G250, G481).
-        // Only a group or a struct declares nested Containers (SPEC 6.1's table; an enum has none by 6.5.1, a Contract only
-        // requirements, associated Types and parents), so no other qualifier has that role.
-        if (HirTables.State(member.Left) == BindingState.Unvisited && qualifier.Declaration is GroupKoto { IsRoot: false } or StructKoto)
+        // An inaccessible member is still the qualifier's nested declaration (SPEC 9.4), so is an accessible one that the position does not
+        // take (a group where a Type stands), and a missing one selects no other role, so a qualifier no form has bound (a projection base is
+        // bound by its projection) is bound in its container role, as BindContainerReference binds it for an accessible member, its own
+        // failures included (SPEC 9.7.1, 23.1.2; PLAN G250, G481). Only a group or a struct declares nested Containers (SPEC 6.1's table; an
+        // enum has none by 6.5.1, a Contract only requirements, associated Types and parents), so no other qualifier has that role; but where a
+        // Type is missing, an enum's is formed too, since only a Case of an expression or a Pattern may leave its arguments out (SPEC 9.7).
+        if (HirTables.State(member.Left) == BindingState.Unvisited &&
+            (qualifier.Declaration is GroupKoto { IsRoot: false } or StructKoto || (qualifier.Declaration is EnumKoto && missing == BindingRequirement.MissingType)))
         {
             HirTables.WriteSymbol(member.Left, qualifier);
             this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope));
         }
 
-        if (missing)
+        if (first is null || accessible is not null)
         {
             return null;
         }
 
-        this.RecordAccess(member, first!, null); // SPEC 9.4: every candidate is inaccessible; the first the walk met is related.
+        this.RecordAccess(member, first, null); // SPEC 9.4: every candidate is inaccessible; the first the walk met is related.
         return member;
     }
 

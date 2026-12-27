@@ -75,7 +75,7 @@ public sealed partial class Binding
     private OriginEntailment CheckAssociatedFormation(BoundType type, Koto use, ExecutableBody body)
     {
         var at = new UseScope(use);
-        var least = this.CheckTypeOriginRelations(type, use, body);
+        var least = this.CheckTypeOriginRelations(type, use, body, default);
 
         // SPEC 8.1.2: a pair layer's active slot is a conditional borrow layer whose target's Origins outlive it in its binder's borrow
         // cases. Formation is judged at its use, in no comparison (default).
@@ -109,7 +109,7 @@ public sealed partial class Binding
         {
             if (stored.Origin is { } origin)
             {
-                least = Least(least, this.AnswerFormation(origin, outer, use, body, condition | RequiredCondition(stored.Case)));
+                least = Least(least, this.AnswerFormation(origin, outer, use, body, default, condition | RequiredCondition(stored.Case)));
             }
 
             if (least == OriginEntailment.Unproven)

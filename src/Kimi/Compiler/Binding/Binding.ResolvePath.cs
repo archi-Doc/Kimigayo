@@ -166,6 +166,22 @@ public sealed partial class Binding
         return target is not TypeSemanticsKoto { HasOrigin: true } && target.Parent is ConversionKoto conversion && ReferenceEquals(conversion.Right, target);
     }
 
+    // SPEC 18.2.1 (O-1292): whether a use resolved in `scope` is written in an alias's target, its Type arguments included. The position
+    // decides, whoever asks: a constant that a target's length names is written elsewhere. A target resolves in its module's root scope,
+    // so any other scope answers at once; the walk ends within the syntax nesting limit (SyntaxNesting).
+    private static bool InAliasTarget(Koto use, BindingScope scope)
+    {
+        for (var node = scope.Parent is null ? use : null; node is not null; node = node.Parent)
+        {
+            if (node is AliasKoto)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 9.2: the one table of a Type-name use's row, by its syntactic position (the position seen through parentheses and transparent
     // wrappers). A new form adds a row here; NamePath asks no caller.
     private static LookupRole UseRow(Koto use)
@@ -1025,7 +1041,8 @@ public sealed partial class Binding
     }
 
     // SPEC 9.1, 9.6: the later components search the selected target's members; a qualified Type name never selects a generic parameter;
-    // the declaration's own Type selects an inherited member, so a qualifier's arguments and Origins never change the selection.
+    // the declaration's own Type selects an inherited member, so a qualifier's arguments and Origins never change the selection. In an
+    // alias's target (InAliasTarget) a Name selects only a direct member (SPEC 18.2.1), and a projection's former forms nothing.
     private ResolvedPath ResolveMember(MemberAccessKoto member, in ResolvedPath qualifier, BindingScope scope, LookupRole role, int arity)
     {
         this.nameWalks++;
@@ -1073,6 +1090,12 @@ public sealed partial class Binding
                 this.nameSteps.Add(new(NameStepKind.Member, member, target, left, default, default, default, null, null, null));
                 return new(PathEnd.Selected, target, member, null);
             }
+        }
+
+        if (InAliasTarget(member, scope))
+        {
+            // The miss read `left`'s own declarations, never its base clause, so of its failures it rests on a recovery's alone (SPEC 23.1.2).
+            return new(PathEnd.Unresolved, null, member, IsRecovery(left.Declaration, out _) ? left : null);
         }
 
         if (left.Declaration is StructKoto && this.LookupMember(this.SelfType(left), name, scope, role) is { Member: { } inherited })

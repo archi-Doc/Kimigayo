@@ -457,6 +457,19 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         Assert.EndsWith(" -> i32) -> i32) -> i32", mismatch.Label, StringComparison.Ordinal);
     }
 
+    // SPEC 8.3.2, 8.2.3, 8.3.3 Limits, 23.1.2 (PLAN G3546): D's value is its V2's first argument, so its evidence never reads P's paths: P's
+    // height record, on a path that D's formation does not select, takes no place of D's own, the clause on that value left unproven.
+    [Fact]
+    public void AnotherConformancesHeightRecordLeavesAnUnprovenClausesOwn()
+    {
+        var program = Doubling(12) + "contract Flag\ncontract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\ncontract C3: C\n    associate Y\n    func c(self: ref/Self) -> Self.X\n" +
+            "contract CD: C\n    Self.(C).X is Flag\n    func b(self: ref/Self) -> Self.X\nstruct V2<A, B>\n    Self is C2\n    public func b(self: ref/Self) -> A => $abort(\"b\")\n" +
+            "struct D<T>\n    Self is CD\n    public func b(self: ref/Self) -> V2<T, P<i32>.(C).X>.(C).X => $abort(\"b\")\n" +
+            "struct P<T>\n    Self is C2 when T is i32\n        public func b(self: ref/Self) -> i32 => 0\n    Self is C3 when T is string\n        associate C3.Y is Option<D12<D12<i32>.Item>.Item>\n" +
+            "        public func c(self: ref/Self) -> string => $abort(\"c\")\n()";
+        CompilationTestHelper.AssertRecordsAtLines("tall-gu", program, "TypeHeightLimit_Kd: Self is C3 when T is string | UnprovenConstraint_Kd: Self is CD");
+    }
+
     // D0's Item is (T, i32); each D_i's is D_{i-1}<D_{i-1}<T>.Item>.Item, so D_n<i32>.Item has height 2^n.
     internal static string Doubling(int n)
     {

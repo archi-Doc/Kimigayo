@@ -23,6 +23,16 @@ public partial class OriginRedesignTest
 
     private const string Fed = "contract Feed\n    associate Item\nstruct Cell {origin at}\n    Self is Feed\n    associate Item is ref{at}/i32\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Two {origin a, origin b}\n    Self is Feed\n    associate Item is ref{a}/i32\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\nstruct Plain\n    Self is Feed\n    associate Item is i32\n";
 
+    private const string Related = "struct Rel {origin a, origin b, origin c}\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public let u: ref{c}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32, u: ref{c}/i32)\n        self.v = v\n        self.w = w\n        self.u = u\n";
+
+    private const string CopiedPair = "struct Con<T> {origin a, origin b}\n    T is Copy\n    origin a outlives b\n    public let v: ref{a}/T\n    public let w: ref{b}/T\n    public init(v: ref{a}/T, w: ref{b}/T)\n        self.v = v\n        self.w = w\n";
+
+    private const string Judged = "contract Holds<A>\n    func hold(self: ref/Self) -> i32\nstruct Im {origin p}\n    Self is Holds<ref{p}/i32>\n    public let l: ref{p}/i32\n    public func hold(self: ref/Self) -> i32 => 0\nstruct Hd<T> {origin a, origin b}\n    T is Holds<ref{a}/i32>\n    public let v: ref{a}/T\n    public let w: ref{b}/i32\n    public init(v: ref{a}/T, w: ref{b}/i32)\n        self.v = v\n        self.w = w\nstruct Ot {origin o}\n    let r: ref{o}/i32\n    public struct In<T> {origin a}\n        T is Holds<ref{a}/i32>\n        public let v: ref{a}/T\n        public init(v: ref{a}/T) => self.v = v\n";
+
+    private const string JudgedForms = Judged + "struct Is\n    Self is Holds<ref{static}/i32>\n    public func hold(self: ref/Self) -> i32 => 0\ncontract Feed\n    associate Item\ncontract Mark\n    func mark(self: ref/Self) -> i32\nenum Ct<T> {origin a}\n    T is Holds<ref{a}/i32>\n    So(ref{a}/T)\n    No\nstruct Hv<T> {origin a, origin b}\n    T is Holds<ref{a}/i32>\n    public let v: T\n    public let u: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: T, u: ref{a}/i32, w: ref{b}/i32)\n        self.v = v@move\n        self.u = u\n        self.w = w\nstruct Dv<T, U> {origin b}\n    T is Mark\n    public let t: T\n    public let u: U\n    public let w: ref{b}/i32\n    public init(t: T, u: U, w: ref{b}/i32)\n        self.t = t@move\n        self.u = u@move\n        self.w = w\nstruct Hz<T> {origin a, origin b}\n    Self is Feed\n    T is Holds<ref{a}/i32>\n    associate Item is Hz<Is>{a: static, b: a}.In\n    public let r: ref{a}/i32\n    public let s: ref{b}/i32\n    public struct In\n        public let n: ref{b}/i32\n        public init(n: ref{b}/i32) => self.n = n\nopen struct Bs {origin a, origin b}\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n    public struct Mb\n        public let v: ref{a}/i32\n        public let w: ref{b}/i32\n        public init(v: ref{a}/i32, w: ref{b}/i32)\n            self.v = v\n            self.w = w\nstruct De<T> {origin d, origin e} : Bs{a: e, b: d}\n    T is Holds<ref{d}/i32>\n    public init(v: ref{e}/i32, w: ref{d}/i32) : base(v, w) => ()\n";
+
+    private const string Enclosing = "struct Ou {origin o}\n    public let r: ref{o}/i32\n    public struct In {origin w}\n        origin o outlives w\n        public let r: ref{o}/i32\n        public let s: ref{w}/i32\n        public init(r: ref{o}/i32, s: ref{w}/i32)\n            self.r = r\n            self.s = s\n    public enum Ca {origin w}\n        origin o outlives w\n        No\n        Two(ref{o}/i32, ref{w}/i32)\n";
+
     [Theory]
     [InlineData("a01", Cursor + "func f(r: ref/i32) -> ref{r}/i32\n    let d = Cur{r}.init(r)\n    return d.item\n()")]
     [InlineData("a06", Generic + "func f(r: ref/i32) -> ref{r}/i32\n    let d = Gen{r}.init(r)\n    return d.item\n()")]
@@ -125,6 +135,8 @@ public partial class OriginRedesignTest
     [InlineData("c07", "enum Held {origin a}\n    None\n    Some(ref{a}/i32)\n    public func zero() -> i32 => 0\nfunc f(a: ref/i32) -> i32\n    let e = Held{a}.Some(a)\n    return 0\n()", "InvalidOriginBinding_Kd: let e = Held{a}.Some(a)")]
     [InlineData("c08", "enum Held {origin a}\n    None\n    Some(ref{a}/i32)\n    public func zero() -> i32 => 0\nfunc f(a: ref/i32) -> i32\n    let e = Held{a}.None\n    return 0\n()", "InvalidOriginBinding_Kd: let e = Held{a}.None")]
     [InlineData("c09", Path + "func f(x: ref/i32) -> i32\n    let e = Outer{x}.E{x}.Some(x)\n    return 0\n()", "InvalidOriginBinding_Kd: let e = Outer{x}.E{x}.Some(x)")]
+    [InlineData("c09-own", Enclosing + "func f(x: ref{origin p}/i32, t: ref{origin q}/i32) -> i32\n    origin p outlives q\n    let o = Ou.Ca{q}.Two(x, t)\n    return 0\n()", "InvalidOriginBinding_Kd: let o = Ou.Ca{q}.Two(x, t)")] // SPEC 6.5.2: also where the enum has a slot.
+    [InlineData("a05-root", Cursor + "let n: i32 = 1\nlet s = Cur{origin k}.init(n@ref)\n()", "InvalidOriginBinding_Kd: let s = Cur{origin k}.init(n@ref)")]
     [InlineData("c10", "enum Held {origin a}\n    None\n    Some(ref{a}/i32)\n    public func mk(v: ref{a}/i32) -> Self => Self{a}.Some(v)\n()", "InvalidOriginBinding_Kd: public func mk(v: ref{a}/i32) -> Self => Self{a}.Some(v)")]
     [InlineData("c12", Path + "func f(x: ref/i32) -> i32\n    let e = Outer{nosuch}.E.None\n    return 0\n()", "MissingOriginBinding_Kd: let e = Outer{nosuch}.E.None")]
     [InlineData("c14", Path + "func f(x: ref/i32, e: Outer{x}.E) -> i32\n    return match e\n        Outer{x}.E.Some(let v) => 1\n        _ => 0\n()", "ExpectedSyntax_Kd: Outer{x}.E.Some(let v) => 1")]
@@ -309,7 +321,45 @@ public partial class OriginRedesignTest
     [InlineData("w07", "struct Held {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\nstruct Pair {origin o, origin w}\n    origin o outlives w\n    public let q: ref{w}/i32\n    public init(q: ref{w}/i32) => self.q = q\nfunc f(y: ref/i32) -> i32\n    var n: i32 = 1\n    let v = Held.init(n@ref)\n    let e = Pair{o: v.o, w: y}.init(y)\n    n = 2\n    return e.q@follow\n()", "UnsatisfiedOriginRelation_Kd: let e = Pair{o: v.o, w: y}.init(y)")]
     [InlineData("w08", "struct Held {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\nstruct Via {origin o, origin w}\n    origin o outlives w\n    public let q: ref{w}/i32\n    public init(p: ref{o}/i32, q: ref{w}/i32) => self.q = p\nfunc f(y: ref/i32) -> i32\n    var n: i32 = 1\n    let v = Held.init(n@ref)\n    let e = Via.init(v.r, y)\n    n = 2\n    return e.q@follow\n()", "ComparisonLoanConflict_Kd: n = 2")]
     [InlineData("w09", "struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct In {origin w}\n        origin o outlives w\n        public let q: ref{w}/i32\n        public init(q: ref{w}/i32) => self.q = q\n    public group Make\n        public func opt(k: i32) -> Option<ref{o}/i32> => .None\nfunc f(y: ref/i32) -> i32\n    var n: i32 = 1\n    let v = Outer.init(n@ref)\n    let e = Outer{v.o}.In.init(y)\n    n = 2\n    return e.q@follow\n()", "")]
+    [InlineData("judged-slot-v", Judged + "func f(x: ref{origin p}/i32, y: ref{origin q}/i32, i: ref{q}/Im{p}) -> i32\n    origin q outlives p\n    let k = Hd<Im{p}>{b: q}.init(i, y)\n    return 0\n()", "")]
+    [InlineData("judged-slot-i", Judged + "func f(x: ref{origin p}/i32, y: ref{origin q}/i32, i: ref{q}/Im{p}) -> i32\n    let k = Hd<Im{p}>{b: q}.init(i, y)\n    return 0\n()", "UnprovenConstraint_Kd: let k = Hd<Im{p}>{b: q}.init(i, y)")]
+    [InlineData("judged-path-v", Judged + "func f(x: ref{origin p}/i32, y: ref{origin q}/i32, i: ref{q}/Im{p}) -> i32\n    origin q outlives p\n    let k = Ot{x}.In<Im{p}>.init(i)\n    return 0\n()", "")]
+    [InlineData("judged-path-i", Judged + "func f(x: ref{origin p}/i32, y: ref{origin q}/i32, i: ref{q}/Im{p}) -> i32\n    let k = Ot{x}.In<Im{p}>.init(i)\n    return 0\n()", "UnprovenConstraint_Kd: let k = Ot{x}.In<Im{p}>.init(i)")]
+    [InlineData("judged-bare-v", Judged + "func f(x: ref{origin p}/i32, y: ref{origin q}/i32, i: ref{q}/Im{p}) -> i32\n    origin q outlives p\n    let k = Hd<Im{p}>.init(i, y)\n    return 0\n()", "")]
+    [InlineData("judged-bare-i", Judged + "func f(x: ref{origin p}/i32, y: ref{origin q}/i32, i: ref{q}/Im{p}) -> i32\n    let k = Hd<Im{p}>.init(i, y)\n    return 0\n()", "UnprovenConstraint_Kd: let k = Hd<Im{p}>.init(i, y)")]
+    [InlineData("judged-case-v", JudgedForms + "func f(x: ref{origin p}/i32, y: ref{origin q}/i32, i: ref{q}/Im{p}) -> i32\n    origin q outlives p\n    let k = Ct<Im{p}>.So(i)\n    return 0\n()", "")]
+    [InlineData("judged-projection-v", JudgedForms + "func f(x: ref{origin p}/i32, y: ref{origin q}/i32, i: ref{q}/Im{p}) -> i32\n    let k = Hz<Im{p}>{a: p, b: q}.Item.init(x)\n    return 0\n()", "")] // SPEC 8.5.2: `Hz<Is>{a: static, b: p}.In` says nothing of the segment before it.
+    [InlineData("judged-base-v", JudgedForms + "func f(x: ref{origin p}/i32, y: ref{origin q}/i32, i: ref{q}/Im{p}) -> i32\n    let k = De<Im{p}>{d: p, e: q}.Mb.init(y, x)\n    return 0\n()", "")] // SPEC 9.7.2: De takes no Origin from Bs, whose slots stand the other way round.
+    [InlineData("judged-base-i", JudgedForms + "func f(x: ref{origin p}/i32, y: ref{origin q}/i32, i: ref{q}/Im{p}) -> i32\n    let k = De<Im{p}>{d: q, e: p}.Mb.init(x, y)\n    return 0\n()", "UnprovenConstraint_Kd: let k = De<Im{p}>{d: q, e: p}.Mb.init(x, y)")]
+    [InlineData("judged-argument-v", JudgedForms + "func f(m: Im{origin p}, u: ref{origin s}/i32, y: ref{origin q}/i32) -> i32\n    origin p == s\n    let k = Hv<Im>{b: q}.init(m@move, u, y)\n    return 0\n()", "Unsupported_Kd: let k = Hv<Im>{b: q}.init(m@move, u, y)")] // Valid: the omitted slot of Im is inferred (temporary: PLAN G1418-B1, G2771).
+    [InlineData("judged-argument-none-v", JudgedForms + "func f(m: Im{origin p}, u: ref{origin s}/i32, y: ref{origin q}/i32) -> i32\n    origin p == s\n    let k = Hv{b: q}.init(m@move, u, y)\n    return 0\n()", "")]
+    [InlineData("judged-argument-other-i", JudgedForms + "func f<X>(t: X, m: Im{origin p}, y: ref{origin q}/i32) -> i32\n    let k = Dv<X, Im>{q}.init(t@move, m@move, y)\n    return 0\n()", "UnprovenConstraint_Kd: let k = Dv<X, Im>{q}.init(t@move, m@move, y)")] // No clause reads the slot of Im.
+    [InlineData("judged-argument-both-i", JudgedForms + "struct Dw<T, U> {origin a}\n    T is Mark\n    U is Holds<ref{a}/i32>\n    public let t: T\n    public let u: U\n    public let r: ref{a}/i32\n    public init(t: T, u: U, r: ref{a}/i32)\n        self.t = t@move\n        self.u = u@move\n        self.r = r\nfunc f<X>(t: X, m: Im{origin p}, r: ref{origin s}/i32) -> i32\n    origin p == s\n    let k = Dw<X, Im>{s}.init(t@move, m@move, r)\n    return 0\n()", "UnprovenConstraint_Kd: let k = Dw<X, Im>{s}.init(t@move, m@move, r)")] // X is no Mark, whatever the slot of Im gets.
+    [InlineData("judged-held-i", JudgedForms + "func f(m: Im{origin p}, u: ref{origin s}/i32, y: ref{origin q}/i32) -> i32\n    origin s outlives p\n    let k = Hv<Im{p}>{b: q}.init(m@move, u, y)\n    return 0\n()", "UnprovenConstraint_Kd: let k = Hv<Im{p}>{b: q}.init(m@move, u, y)")] // SPEC 15.3.6: `a` is s, and the Constraint infers no Origin.
+    [InlineData("judged-premise-i", Judged + "func f<T>(i: ref{origin q}/T, y: ref{origin r}/i32) -> i32\n    T is Holds<ref{r}/i32>\n    origin q outlives r\n    let k = Hd<T>{b: r}.init(i, y)\n    return 0\n()", "UnprovenConstraint_Kd: let k = Hd<T>{b: r}.init(i, y)")] // `a` is q, and the premise is at r.
     public void AQualifierOwesItsRelationsAtTheWrittenOrigins(string form, string program, string records) => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 9.7.2, 10.8.1, 15.4.4: the construction infers each slot that its path leaves open: no segment of the name keeps an open one.
+    [Theory]
+    [InlineData("one of three", Related, "Rel{b: q}.init(v: x, w: t, u: t)")]
+    [InlineData("two of three", Related, "Rel{a: p, c: q}.init(v: x, w: t, u: t)")]
+    [InlineData("no slot", Related, "Rel.init(v: x, w: t, u: t)")]
+    [InlineData("beside a Constraint", CopiedPair, "Con<i32>{b: q}.init(v: x, w: t)")]
+    [InlineData("Type arguments too", CopiedPair, "Con{b: q}.init(v: x, w: t)")]
+    [InlineData("the last segment", Enclosing, "Ou.In{q}.init(x, t)")]
+    [InlineData("the enclosing segment", Enclosing, "Ou{p}.In.init(x, t)")]
+    [InlineData("no segment", Enclosing, "Ou.In.init(x, t)")]
+    [InlineData("one slot of the enclosing segment", Slots, "Pair{a: x}.init(x, t)")]
+    [InlineData("a path of two open segments", Slots, "Outer.Two{a: x}.init(x, t, t)")]
+    [InlineData("a Case, the enclosing segment", Enclosing, "Ou{p}.Ca.Two(x, t)")]
+    [InlineData("a Case, no segment", Enclosing, "Ou.Ca.Two(x, t)")]
+    public void AConstructionLeavesNoSlotOfItsNameOpen(string form, string types, string construction)
+    {
+        var source = types + "func f(x: ref{origin p}/i32, t: ref{origin q}/i32) -> i32\n    origin p outlives q\n    let o = " + construction + "\n    return 0\npublic func main() => ()\n";
+        var c = MinimalEmissionTest.Analyze(source);
+        var open = KotoTree.Walk(c.Kotonoha.RootKoto).Where(static x => x.TypeOf() is { } type && type.OriginArguments.Contains(null!)).Select(x => source.Substring(x.Span.Start, x.Span.Length));
+        Assert.Equal((form, string.Empty, string.Empty), (form, string.Join(", ", DiagnosticCorpus.LocatedRecords(source)), string.Join(", ", open)));
+    }
 
     [Fact]
     public void PathSegmentsExecute()

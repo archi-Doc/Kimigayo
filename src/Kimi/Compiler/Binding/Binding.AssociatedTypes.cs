@@ -426,6 +426,15 @@ public sealed partial class Binding
         }
 
         var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver, scope) with { Projected = true });
+        if (InAliasTarget(syntax, scope))
+        {
+            // SPEC 18.2.1 (O-1292): a target names no projection, a family's application (ApplyFamily) included. Its Contract and
+            // its receiver are bound as every Type argument there, for the failures written in them, and no associated Type is searched. The miss
+            // rests on a failed receiver only where no path selected one, as a missing member does (ResolveMember; SPEC 23.1.2).
+            recorded = type is null && receiverSymbol is null ? receiver : null;
+            return null;
+        }
+
         if (type is null || type.Semantics != SemanticsKind.Owner)
         {
             recorded = type is null ? receiver : null; // The receiver's BindType failed there.
@@ -483,6 +492,10 @@ public sealed partial class Binding
             // SPEC 8.5.5 (C4 rulings 8-9; O-639 (e) Reach r2.2): a withheld receiver (Withheld) is published by no Type (PublishType), so
             // no use either: the binding after the requests forms the projection again and registers it.
             this.projectionUses.Add((syntax, type, evidence));
+            if (FunctionSignatureOwner(syntax) is { InheritsContract: false, IsAnonymous: false } original && OutsideRoot(syntax) is not null)
+            {
+                (this.originDeclarations.GetValueOrDefault(original) ?? this.FormationDeclaration(original)).AddProjection(type, evidence);
+            }
         }
 
         this.SupplyUse(type, evidence, scope, syntax);

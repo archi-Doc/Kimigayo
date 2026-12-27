@@ -44,7 +44,7 @@ Source names only directly referenced Kotonoha, by their reference names. Extern
 - **Placement.** Aliases appear at the top level of a SourceDocument, before any ordinary declaration or executable item. The order is judged in source order over selected and excluded items alike ([§19.4](19-compile-time-directives.md#194-excluded-syntax)); an alias in a root directive target or arm is a top-level item. Nested aliases and access modifiers on aliases are errors.
 - **Opening target.** `alias Path` opens a Kotonoha reference or any fully bound Declaration Container (group, struct, enum or contract). Its direct members join lookup stage 5 ([§9.5](09-names-signatures-and-access.md#95-unqualified-lookup)) in their own namespaces. Formal parameters, Origins and `Self` are not opened. Lookup of opened members, including the qualification they need for Cases and receiver members, follows [§9.5](09-names-signatures-and-access.md#95-unqualified-lookup).
 - **Named target.** `alias Name => Path` targets only a Kotonoha or a group, including a group under an instantiated parent with all Type and Origin arguments bound. It does not open the target's members, has no generic parameters, and creates no Core, value, storage or declaration identity.
-- **Resolution.** The whole target, including Type arguments and Origin specifications, resolves from the Compilation root of the alias's Kotonoha ([§18.1](#181-modules-and-source-environments)), without source or default aliases. A leading `::` is optional. Built-in syntax such as `i32` and `{static}` stays valid. A target never names an alias, so there are no alias chains; a base clause that it passes through keeps its own lookup, which may search aliases ([§9.5.1](09-names-signatures-and-access.md#951-aliases)). Alias order does not affect resolution.
+- **Resolution.** The whole target, including Type arguments and Origin specifications, resolves from the Compilation root of the alias's Kotonoha ([§18.1](#181-modules-and-source-environments)), without source or default aliases. A leading `::` is optional. Built-in syntax such as `i32` and `{static}` stays valid. Each component of a path after the first, also of a path in a Type argument, is a direct member of the one before it: an inherited member and an associated-Type projection are errors. These names, with each segment's arity ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)), alone find the declarations of the target; everything else about it, such as a length, a Constraint or an Origin condition, is checked afterwards and never changes which declarations they are. A constant that a length of the target names ([§4.2](04-arrays-indexing-and-slices.md#42-length-expressions)) is read where it is declared, by the rules of that place, aliases included; no declaration reference ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)) formed for this may take an argument from the same alias, directly or through other declarations. Alias order does not affect resolution.
 
 Neither form adds Container placements or ways to instantiate Containers ([§6.1](06-declarations-and-containers.md#61-declaration-containers)). The right side is a Container reference, not an expression.
 
@@ -71,6 +71,27 @@ alias f => Kimi.Console.writeLine  // Error: a function is not a Container.
 alias Number = i32                 // Error: there is no Type-alias syntax.
 ```
 
+```kimi
+alias Control.Sizes                    // Valid: Control declares Sizes.
+alias Button.Sizes                     // Error: Button inherits Sizes; write Control.Sizes.
+alias Grid<[Board.side of u8]>.Tools   // Valid: side is read where it is declared.
+alias Grid<[Board.rim of u8]>.Cells    // Error: rim is width, which this same alias opens.
+
+public open struct Control
+    public group Sizes
+
+public struct Button : Control
+
+group Board
+    public let side: isize = 8
+    public let rim: isize = width
+
+struct Grid<T>
+    public group Tools
+    public group Cells
+        public let width: isize = 8
+```
+
 ### 18.2.2. Meaning and scope
 
 An alias fixes its reference at the declaration: the original declaration identity and its argument bindings. It is neither path substitution nor reinference at the use. The alias declaration checks access, Type formation, input conditions and Origin obligations of the target and its intermediate qualifiers, and proofs follow Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)). Member access and use conditions are checked again at each use; an alias supplies neither access rights nor conformance evidence.
@@ -93,7 +114,7 @@ group Use
 
 ### 18.2.3. Default aliases
 
-Every SourceDocument, including dependency and generated sources, has a mandatory default alias that opens the reserved Kimi Kotonoha selected for the graph. Configuration cannot remove it or change its target. A module may configure additional default aliases ([§20.2](../impl/20-compilation-configuration.md#202-settings)); they apply to that module's documents only.
+Every SourceDocument, including dependency and generated sources, has a mandatory default alias that opens the reserved Kimi Kotonoha selected for the graph. Configuration cannot remove it or change its target. A module may configure additional default aliases ([§20.2](../impl/20-compilation-configuration.md#202-settings)); their targets follow [§18.2.1](#1821-forms-and-targets), and they apply to that module's documents only.
 
 Mandatory and additional default aliases form lookup stage 6 together, and identical resolved references are deduplicated within that stage. Explicit source aliases form the earlier stage 5, so a source `alias Kimi` can change precedence. Adding a default alias that is already mandatory changes nothing.
 
