@@ -295,6 +295,11 @@ public sealed partial class Binding
                 return this.WithClassPremises(concrete, type, intrinsic, scope);
             }
 
+            if (this.PremiseRefines(type, intrinsic, scope))
+            {
+                return ConstraintProof.Proven; // SPEC 8.3.2: a premise needs no structure. A Contract fact is its judge's to read (Supply reads the unfiled ones).
+            }
+
             this.unreadyReads++;
             return ConstraintProof.Unknown;
         }
