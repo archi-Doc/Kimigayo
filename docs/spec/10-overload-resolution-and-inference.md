@@ -2,7 +2,7 @@
 
 [Specification index](../SPEC.md)
 
-This chapter selects the declaration that a call, function reference or construction uses and infers its own Type, Semantics, length and Origin arguments. Container qualifiers are resolved first ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)); an omitted outer Container environment is never inferred, and a later failure never reopens qualifier lookup. Argument adaptation, expected-result compatibility and acquisition legality are separate judgments ([§3.8](03-types-and-values.md#38-type-relations-and-operations)). Associated-Type inference ([§8.5.5](08-generics-constraints-and-contracts.md#855-inference)) does not change the rules of this chapter.
+This chapter selects the declaration that a call, function reference or construction uses and infers its own Type, Semantics, length and Origin arguments. Container qualifiers are resolved first ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)); omitted outer Container Type arguments are never inferred, and a later failure never reopens qualifier lookup. Argument adaptation, expected-result compatibility and acquisition legality are separate judgments ([§3.8](03-types-and-values.md#38-type-relations-and-operations)). Associated-Type inference ([§8.5.5](08-generics-constraints-and-contracts.md#855-inference)) does not change the rules of this chapter.
 
 ## 10.1. Candidate applicability
 

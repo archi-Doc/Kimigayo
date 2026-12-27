@@ -197,7 +197,7 @@ let entry = Entry.init("item", 1)
 
 A qualified Type-shaped path followed by `.init(` is always a construction expression; the qualifier may begin with `::` and contain Type arguments. A qualifier that resolves only to a value is an error.
 
-`Type.init(arguments)` constructs a fresh owner of exactly the resolved Type. The structure and its outer environment are resolved first ([§9.7](09-names-signatures-and-access.md#97-type-name-selection)); then one of its own accessible constructors is selected ([§10](10-overload-resolution-and-inference.md#10-overload-resolution-and-inference)). Its own Type-argument list may be omitted ([§10.8.1](10-overload-resolution-and-inference.md#1081-constructor-type-inference)); the result is as if the inferred arguments were written. Arguments and the expected Type never select another declaration or infer an outer Container.
+`Type.init(arguments)` constructs a fresh owner of exactly the resolved Type. The structure and its outer environment are resolved first ([§9.7](09-names-signatures-and-access.md#97-type-name-selection)); then one of its own accessible constructors is selected ([§10](10-overload-resolution-and-inference.md#10-overload-resolution-and-inference)). Its own Type-argument list may be omitted ([§10.8.1](10-overload-resolution-and-inference.md#1081-constructor-type-inference)); the result is as if the inferred arguments were written. Arguments and the expected Type never select another declaration or infer outer Container Type arguments.
 
 ```kimi
 struct Box<T>
