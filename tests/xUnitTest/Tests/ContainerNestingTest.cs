@@ -233,6 +233,31 @@ public class ContainerNestingTest
         Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
     }
 
+    // SPEC 9.7.1, 23.1.2 (O-1292): so is the qualifier of an accessible member that the position does not take, a group where a Type stands
+    // (a parameter, a local, a base clause, an alias's target): its own failure is reported beside the member's, once each. An
+    // enum's Type is formed there too: only a Case of an expression or a Pattern may leave its arguments out (9.7). A sound qualifier adds nothing.
+    [Theory]
+    [InlineData("", "func f(x: T<Nope>.G) => ()\n", "UnresolvedBinding_Kd Nope|UnresolvedBinding_Kd T<Nope>.G")]
+    [InlineData("", "func f(x: T<i32, bool>.G) => ()\n", "InvalidTypeFormation_Kd T<i32, bool>|UnresolvedBinding_Kd T<i32, bool>.G")]
+    [InlineData("", "func f(x: T.G) => ()\n", "InvalidTypeFormation_Kd T|UnresolvedBinding_Kd T.G")]
+    [InlineData("", "func f(y: i32)\n    let x: T<Nope>.G = y\n", "UnresolvedBinding_Kd Nope|UnresolvedBinding_Kd T<Nope>.G")]
+    [InlineData("", "struct D: T<Nope>.G\n", "UnresolvedBinding_Kd Nope|UnresolvedBinding_Kd T<Nope>.G")]
+    [InlineData("alias Box<T<Nope>.G>.H\n", "struct Box<U>\n    public group H\n", "UnresolvedBinding_Kd Nope|UnresolvedBinding_Kd T<Nope>.G")]
+    [InlineData("", "func f(x: T<i32>.G) => ()\n", "UnresolvedBinding_Kd T<i32>.G")]
+    [InlineData("alias Box<T<i32>.G>.H\n", "struct Box<U>\n    public group H\n", "UnresolvedBinding_Kd T<i32>.G")]
+    [InlineData("", "enum E<U>\n    A(U)\nfunc f(x: E<Nope>.A) => ()\n", "UnresolvedBinding_Kd E<Nope>.A|UnresolvedBinding_Kd Nope")]
+    [InlineData("", "enum E<U>\n    A(U)\nfunc f(x: E<i32, bool>.Miss) => ()\n", "InvalidTypeFormation_Kd E<i32, bool>|UnresolvedBinding_Kd E<i32, bool>.Miss")]
+    [InlineData("alias Box<E<Nope>.Miss>.H\n", "struct Box<U>\n    public group H\nenum E<U>\n    A(U)\n", "UnresolvedBinding_Kd E<Nope>.Miss|UnresolvedBinding_Kd Nope")]
+    [InlineData("alias E<Nope>.A\n", "enum E<U>\n    A(U)\n", "UnresolvedBinding_Kd E<Nope>.A|UnresolvedBinding_Kd Nope")]
+    [InlineData("", "enum E<U>\n    A(U)\nfunc f(x: E.A) => ()\n", "InvalidTypeFormation_Kd E|UnresolvedBinding_Kd E.A")]
+    [InlineData("alias O<Nope>.E.A\n", "struct O<U>\n    public enum E\n        A\n", "UnresolvedBinding_Kd Nope|UnresolvedBinding_Kd O<Nope>.E.A")]
+    public void TheQualifierOfANameThatTheTypePositionDoesNotTakeReportsItsOwnFailure(string alias, string use, string records)
+    {
+        var c = CompilationTestHelper.Parse(alias + "struct T<U>\n    public group G\n" + use);
+        Assert.False(c.Bind().IsComplete);
+        Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+    }
+
     // SPEC 9.6, 7.3.4, 6.5.2 (R7-N1 c-b): a member access's left is read by its sole successful path, each reading evaluated before
     // either publishes. A Type function reached as the Type reading and through a value of the Type counts once (k20v, rb06v, rb35v);
     // a receiver function reached with a receiver and without one is two paths (O-431 (a): k20i, rb07a, rb07b, rb34g, rb73i). Q1's
