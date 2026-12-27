@@ -120,7 +120,7 @@ public sealed partial class Binding
             var lender = this.FactOf(index, ProblemFactKind.Related) is { } input ? this.compilation.SyntaxOf(input.Site) : at;
             var nonStatic = relation?.Longer;
             var shown = nonStatic is null ? (DiagnosticOrigin?)null : OriginDisplay(nonStatic, null, node: relation?.LongerNode);
-            var referent = shown is { } entering ? DiagnosticTypeName(subjectType, nonStatic, entering.Text) : DiagnosticTypeName(subjectType);
+            var referent = shown is not null ? DiagnosticTypeName(subjectType, nonStatic, Braced(nonStatic!, null, typeLevel: false, relation?.LongerNode)) : DiagnosticTypeName(subjectType);
             var lending = "Exclusive lending through shared access requires an Owned referent (SPEC 15.5, 15.2.3); " +
                 $"input {n + 1} may lend this exclusive layer only past a shared layer, and {referent} " +
                 (shown is { } enters ? $"names the Origin {enters.Text}, which is not static" : "is not proven Owned");
@@ -202,6 +202,7 @@ public sealed partial class Binding
             "borrow" => "the borrow " + origin.Text,
             "omitted" => "the omitted Origin of " + origin.Text,
             "closure" => "the closure's " + origin.Text,
+            "quantified" => "every choice of " + origin.Text,
             _ => origin.Text,
         };
     }

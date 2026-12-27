@@ -1403,7 +1403,7 @@ public sealed partial class Binding
         // J2 (SPEC 15.3.6; PLAN G936, G441): whether `variable` is one the call may open as its region: an own variable of the
         // binder, not given, that no argument's evidence fixes or bounds from below (polarity 0, named by a premise, a clause or
         // the expected result alone, or 1; SlotSolution.OpenWaited): the one shape test of an opening.
-        internal bool Openable((BoundOrigin Origin, int Polarity) variable) => variable.Polarity is 0 or 1 && IsOwnVariable(variable.Origin, this.Binder) && !this.Given.ContainsKey(variable.Origin);
+        internal bool Openable((BoundOrigin Origin, int Polarity) variable) => variable.Polarity is 0 or 1 && IsOwnVariable(variable.Origin, this.Binder);
 
         // Whether `origin` is a variable of this solve: the binder's own (IsOwnVariable), or a call's slot variable it values
         // (SolvesSlotVariable): the one test of Discover, the solver's Resolve and NamesVariable.

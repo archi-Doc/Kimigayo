@@ -105,6 +105,10 @@ public sealed partial class Binding
                 return new("omitted", declaration.ToString()); // SPEC 8.1.1, 23.1: the outer Origin `o` of a pair binder.
             case OriginKind.Parameter:
                 return new("expression", origin.Binder is DeclarationContainerKoto && !typeLevel ? "self." + origin.Name : origin.Name);
+            case OriginKind.ConstraintSet when origin.Every is not null:
+                // SPEC 15.3.4: every choice of what a Constraint declares or leaves unwritten.
+                var slots = origin.Binder is TypeKoto unwritten ? HirTables.TypeOf(unwritten)?.Symbol?.Schema?.Origins : null;
+                return new("quantified", slots is null ? origin.Name : slots[origin.Slot].Name + " in " + origin.Binder);
             case OriginKind.ConstraintSet when FixedByResult(origin):
                 return new("closure", origin.Name); // SPEC 15.8.2: as the call result atom, an Origin of a Closure's inferred result.
             case OriginKind.ConstraintSet when origin.Binder is IdentifierNameKoto:
@@ -126,7 +130,7 @@ public sealed partial class Binding
             case OriginKind.Input when origin.Binder is { } binder && origin.InputIndex >= 0 && origin.InputIndex < InputCount(binder):
                 return new("expression", InputName(binder, origin.InputIndex));
             case OriginKind.Holder:
-                return new("expression", "self"); // SPEC 5.7: `during self`.
+                return new("expression", "own"); // SPEC 5.7: the owning mark.
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
                 (origin.Slot == CallResultSlot || (origin.Slot == ClosureValueSlot && value is null)): // ρ, unless a Borrow supplies it.
                 return new("closure", origin.Slot == CallResultSlot ? CallResultName : "call receiver");

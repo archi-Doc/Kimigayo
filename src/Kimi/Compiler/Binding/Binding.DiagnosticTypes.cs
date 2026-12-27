@@ -13,8 +13,8 @@ public sealed partial class Binding
     // Kimi position/range identities are qualified even when a user declaration hides their normal alias.
     internal static string DiagnosticTypeName(object value) => DiagnosticTypeName(value, null, null);
 
-    // SPEC 23.1: `shown`, when given, is the one Origin the display writes, at the first borrow layer that has it, as `during
-    // shownText`; a layer below another borrow layer is parenthesized, as in `uniq/(ref/i32 during static)`.
+    // `shown`, when given, is the one Origin the display writes, at the first borrow layer that has it, as `shownText` in the layer's
+    // braces (SPEC 15.3.1), as in `uniq/ref{static}/i32`.
     internal static string DiagnosticTypeName(object value, BoundOrigin? shown, string? shownText)
         => DisplayTypeName(value, shown, shownText, null);
 
@@ -56,7 +56,7 @@ public sealed partial class Binding
             return (string)value;
         }
 
-        // SPEC 23.1: a pair target is shown as its pair, `s/T`, which an ordinary diagnostic writes without its outer Origin.
+        // SPEC 8.1.2: a pair target is shown as its pair, `s/T`, which an ordinary diagnostic writes without its outer Origin.
         if (type.Kind is BoundTypeKind.Primitive or BoundTypeKind.Parameter && (!complete || (!type.CarriesOrigin && type.Symbol?.Kind != BindingSymbolKind.SemanticsTarget)))
         {
             return type.Symbol is { Kind: BindingSymbolKind.SemanticsTarget, Pair: { } pair } && type.Kind == BoundTypeKind.Parameter ? pair.Name + "/" + type.Name : type.Name;
@@ -79,13 +79,13 @@ public sealed partial class Binding
             switch (part.Value)
             {
                 case BoundType inner:
-                    Show(inner, part.UnderBorrow);
+                    Show(inner);
                     break;
                 case string piece:
                     text.Append(piece);
                     break;
                 case BoundOrigin origin:
-                    text.Append(HoverOriginName(hover!.CompletedOrigin(origin), budget!));
+                    text.Append(DisplayOrigin(hover?.CompletedOrigin(origin) ?? origin, budget));
                     break;
                 case BoundLength length:
                     AppendDiagnosticLength(text, length, budget);
@@ -103,7 +103,7 @@ public sealed partial class Binding
         return text.ToString();
 
         // Notes the next parts of the form Show is reading: a text is written at once while nothing of its form waits before it; a
-        // Type, an Origin (its Hover name), a length or a declaration is shown after the parts noted before it; null adds nothing.
+        // Type, an Origin (DisplayOrigin), a length or a declaration is shown after the parts noted before it; null adds nothing.
         void Emit(params ReadOnlySpan<object?> items)
         {
             foreach (var item in items)
@@ -123,9 +123,9 @@ public sealed partial class Binding
         // in a body, is one per Type instance it holds, so it shows that instance after its form, as `closure (T) -> T in Box<i32>`
         // (DIAGNOSTICS: a mismatch's Types keep their differing parts); a context a function's instance made, and none, add nothing.
         // Here, not in the Closure arm: a held Item has the Closure's fact (BU-222), so that arm alone would need a copy in the Item arm.
-        void Show(BoundType current, bool underBorrow)
+        void Show(BoundType current)
         {
-            ShowForm(current, underBorrow);
+            ShowForm(current);
 
             // HeldInstance's first term (design-b2a N2's one exception, B's ruling (m)): the display holds no TyCtxt, and without a context
             // HeldInstance's fallback names no instance to show.
@@ -135,13 +135,13 @@ public sealed partial class Binding
             }
         }
 
-        void ShowForm(BoundType current, bool underBorrow)
+        void ShowForm(BoundType current)
         {
             if (current is { Kind: BoundTypeKind.Open or BoundTypeKind.RestedProjection, Components: [var formed] })
             {
                 // DECISIONS BU-240: a position a split binding decides shows the canonical case's Type; a rested projection shows its
                 // projection as written (SPEC 8.2.3; the owner's O-690 (a)).
-                Show(formed, underBorrow);
+                Show(formed);
                 return;
             }
 
@@ -149,47 +149,19 @@ public sealed partial class Binding
             budget?.Charge(current.Name.Length);
             if (current is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget, Pair: { } semantics } })
             {
-                Emit(semantics.Name, "/");
+                Emit(semantics.Name);
+                Braces(complete ? current.Origin : null);
+                Emit("/", current.Name);
+                return;
             }
 
             if (current.Kind is BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication && current.Components.Count == 1)
             {
-                // SPEC 5.7: a raw layer shows the region its Origin names.
-                var layer = current.Origin ?? current.RawOrigin;
-                var mark = complete ? layer is not null : shown is not null && ReferenceEquals(layer, shown);
-                if (mark)
-                {
-                    shown = null;
-                    if (underBorrow)
-                    {
-                        Emit("(");
-                    }
-                }
-
-                Emit(
-                    current.Kind == BoundTypeKind.Semantics ? current.Semantics.ToText() : current.Symbol?.Pair?.Name ?? current.Symbol?.Name ?? current.Name,
-                    "/");
-                var group = complete && current.Components[0].Kind == BoundTypeKind.Function;
-                if (group)
-                {
-                    Emit("(");
-                }
-
-                parts.Add(new(current.Components[0], depth, UnderBorrow: true));
-                if (group)
-                {
-                    Emit(")");
-                }
-
-                if (mark)
-                {
-                    Emit(" during ", complete ? layer : shownText);
-                    if (underBorrow)
-                    {
-                        Emit(")");
-                    }
-                }
-
+                // SPEC 5.7: a raw layer shows its owning mark.
+                var group = current.Components[0].Kind == BoundTypeKind.Function;
+                Emit(current.Kind == BoundTypeKind.Semantics ? current.Semantics.ToText() : current.Symbol?.Pair?.Name ?? current.Symbol?.Name ?? current.Name);
+                Braces(current.Origin ?? current.RawOrigin);
+                Emit(group ? "/(" : "/", current.Components[0], group ? ")" : null);
                 return;
             }
 
@@ -216,16 +188,16 @@ public sealed partial class Binding
 
             if (current.Kind == BoundTypeKind.AssociatedProjection && current.Components.Count != 0)
             {
-                // SPEC 8.5: a projection reads as written, T.Item or Self.LentItem(step).
+                // SPEC 8.5: a projection reads as written, T.Item or Self.LentItem{step}.
                 Emit(current.Components[0], ".", current.Name);
                 for (var i = 0; i < current.OriginArguments.Count; i++)
                 {
-                    Emit(i == 0 ? "(" : ", ", complete ? current.OriginArguments[i] : current.OriginArguments[i].Name);
+                    Emit(i == 0 ? "{" : ", ", current.OriginArguments[i]);
                 }
 
                 if (current.OriginArguments.Count != 0)
                 {
-                    Emit(")");
+                    Emit("}");
                 }
 
                 return;
@@ -292,22 +264,22 @@ public sealed partial class Binding
                 return;
             }
 
+            if (complete && current.Symbol is { } nominal && (nominal.Kind == BindingSymbolKind.Type || current.OriginArguments.Count != 0))
+            {
+                Path(nominal, current, 0, 0);
+                Braces(current.Origin); // A Slice's slot is its own Origin.
+                return;
+            }
+
             if (current.Kind != BoundTypeKind.Tuple)
             {
-                if (complete && current.Symbol is { Kind: BindingSymbolKind.Type } nominal)
+                if (current.Symbol?.LibraryDeclaration is KimiDeclarationId.FromEnd or KimiDeclarationId.Start or KimiDeclarationId.End or
+                    KimiDeclarationId.Range or KimiDeclarationId.ClosedRange or KimiDeclarationId.ResolvedRange)
                 {
-                    Emit(nominal);
+                    Emit("Kimi.");
                 }
-                else
-                {
-                    if (current.Symbol?.LibraryDeclaration is KimiDeclarationId.FromEnd or KimiDeclarationId.Start or KimiDeclarationId.End or
-                        KimiDeclarationId.Range or KimiDeclarationId.ClosedRange or KimiDeclarationId.ResolvedRange)
-                    {
-                        Emit("Kimi.");
-                    }
 
-                    Emit(current.Name);
-                }
+                Emit(current.Name);
             }
 
             if (current.Components.Count != 0 || current.Kind == BoundTypeKind.Tuple)
@@ -326,30 +298,69 @@ public sealed partial class Binding
                 Emit(current.Kind == BoundTypeKind.Tuple ? ")" : ">");
             }
 
-            if (complete && current.OriginArguments.Count != 0)
+            Braces(complete ? current.Origin : null);
+        }
+
+        // SPEC 15.3.1: an Origin in the braces of the word or name before it. An ordinary display writes the one the record names, once.
+        void Braces(BoundOrigin? origin)
+        {
+            if (origin is not null && (complete || ReferenceEquals(origin, shown)))
             {
-                Emit("{");
-                for (var i = 0; i < current.OriginArguments.Count; i++)
+                Emit("{", complete ? origin : shownText, "}");
+                shown = null;
+            }
+        }
+
+        // SPEC 15.3.1, F.5: a nominal Type's path. Each segment shows the arguments and the slots that its own header declares; a Type lists its
+        // own first and then those of its enclosing declaration (Binding.Origins.Schemas), so an enclosing segment's stand behind them. A
+        // qualifier's open slot (BindContainerQualifier) has no Origin and is left out.
+        void Path(BindingSymbol symbol, BoundType type, int argument, int slot)
+        {
+            using var guard = budget?.Enter();
+            budget?.Charge(symbol.Name.Length);
+            var header = symbol.Declaration as DeclarationContainerKoto;
+            var (arguments, slots) = (header?.GenericParameterNodes.Count ?? 0, header?.OriginNames.Count ?? 0);
+            if (DeclaringOwner(symbol) is { } owner)
+            {
+                if (owner.Declaration is DeclarationContainerKoto)
                 {
-                    Emit(i == 0 ? null : ", ", current.Symbol?.Schema?.Origins[i].Name ?? "origin", " = ", current.OriginArguments[i]);
+                    Path(owner, type, argument + arguments, slot + slots);
+                }
+                else
+                {
+                    Emit(owner);
                 }
 
-                Emit("}");
+                Emit(".");
             }
 
-            if (complete && current.Origin is { } ownOrigin)
+            Emit(symbol.Name);
+            var shows = false;
+            for (var i = argument; i < Math.Min(argument + arguments, type.Components.Count); i++)
             {
-                Emit(" during ", ownOrigin);
+                Emit(shows ? ", " : "<", type.Components[i]);
+                shows = true;
             }
+
+            Emit(shows ? ">" : null);
+            shows = false;
+            for (var i = slot; i < Math.Min(slot + slots, type.OriginArguments.Count); i++)
+            {
+                if (type.OriginArguments[i] is { } origin)
+                {
+                    Emit(shows ? ", " : "{", slots == 1 ? null : header!.OriginNames[i - slot] + ": ", origin);
+                    shows = true;
+                }
+            }
+
+            Emit(shows ? "}" : null);
         }
 
         void AppendDeclaration(BindingSymbol symbol)
         {
             using var guard = budget?.Enter();
             budget?.Charge(symbol.Name.Length);
-            // Equal call signatures and short names do not identify equal Item Types. Keep the declaring containers.
-            if (HirTables.Symbol(symbol.Scope.Owner) is { Name.Length: > 0 } owner && !ReferenceEquals(owner, symbol) &&
-                owner.Kind is BindingSymbolKind.Container or BindingSymbolKind.Type or BindingSymbolKind.Function)
+            if (DeclaringOwner(symbol) is { } owner)
             {
                 AppendDeclaration(owner);
                 text.Append('.');
@@ -357,37 +368,45 @@ public sealed partial class Binding
 
             text.Append(symbol.Name);
         }
+
+        // Equal call signatures and short names do not identify equal Item Types. Keep the declaring containers.
+        static BindingSymbol? DeclaringOwner(BindingSymbol symbol)
+            => HirTables.Symbol(symbol.Scope.Owner) is { Name.Length: > 0, Kind: BindingSymbolKind.Container or BindingSymbolKind.Type or BindingSymbolKind.Function } owner &&
+                !ReferenceEquals(owner, symbol) ? owner : null;
     }
 
-    private static string HoverOriginName(BoundOrigin origin, HoverBudget budget)
+    // An Origin's text in braces (SPEC 15.3.1, F.8): an expression, a meet by its operands and without the grouping that a relation's operand
+    // has; for one that is no expression, a sign that no program can write.
+    private static string Braced(BoundOrigin origin, Koto? value, bool typeLevel, Koto? node)
+        => origin.Kind == OriginKind.Intersection ? string.Join(" and ", origin.Operands.Select(x => Braced(x, null, typeLevel, null)))
+            : OriginDisplay(origin, value, typeLevel, node) is var display && display.Kind == "expression" ? display.Text : $"<{display.Kind} origin: {display.Text}>";
+
+    // The text of an Origin that a display writes for itself: every one in Hover, a projection's arguments in a record. An unnamed Origin
+    // of a body shows its place, in a sign as Braced's.
+    private static string DisplayOrigin(BoundOrigin origin, HoverBudget? budget)
     {
-        using var guard = budget.Enter();
-        budget.Charge(origin.Name.Length);
-        if (origin is { Kind: OriginKind.Holder } or { Kind: OriginKind.Projection, Slot: ReceiverSlot })
+        using var guard = budget?.Enter();
+        budget?.Charge(origin.Name.Length);
+        if (origin.Kind == OriginKind.Static || origin is { Kind: OriginKind.Input, Binder: null })
         {
-            return "self"; // SPEC 5.7: the holding value, and a constructor's or destructor's receiver.
+            return origin.Name; // `static`, or an atom of the contract flow by its own name: a choice or a placeholder (TyCtxt.ContractFlow).
         }
 
-        if (origin.Kind is OriginKind.Static or OriginKind.Parameter or OriginKind.Input or OriginKind.ConstraintSet)
+        if (origin is { Kind: OriginKind.Projection, Slot: ReceiverSlot })
         {
-            var display = OriginDisplay(origin, null, typeLevel: true);
-            return display.Kind == "expression" ? display.Text : "<" + display.Kind + " origin: " + display.Text + ">";
+            return "self"; // A constructor's or destructor's receiver.
+        }
+
+        // An input's Origin has a text only where its binder has that input: a function reference's own (ReferenceSlots.None) shows its place.
+        if (origin.Kind is OriginKind.Parameter or OriginKind.ConstraintSet or OriginKind.Holder ||
+            (origin.Kind == OriginKind.Input && (origin.Occurrence is not null || (uint)origin.InputIndex < (uint)InputCount(origin.Binder!))))
+        {
+            return Braced(origin, null, typeLevel: true, null);
         }
 
         if (origin.Kind == OriginKind.Intersection)
         {
-            var text = new StringBuilder("(");
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (i != 0)
-                {
-                    text.Append(" and ");
-                }
-
-                text.Append(HoverOriginName(origin.Operands[i], budget));
-            }
-
-            return text.Append(')').ToString();
+            return string.Join(" and ", origin.Operands.Select(x => DisplayOrigin(x, budget)));
         }
 
         var at = origin.Occurrence ?? origin.Binder;
@@ -397,9 +416,8 @@ public sealed partial class Binding
             : $"<{origin.Kind.ToString().ToLowerInvariant()} origin>";
     }
 
-    // A part of a Type's display still to show: a text, a Type, an Origin (its Hover name), a length or a declaration, at its
-    // Hover depth; UnderBorrow marks a borrow layer's referent.
-    private readonly record struct DisplayPart(object Value, int Depth, bool UnderBorrow = false);
+    // A part of a Type's display still to show: a text, a Type, an Origin (DisplayOrigin), a length or a declaration, at its Hover depth.
+    private readonly record struct DisplayPart(object Value, int Depth);
 
     private static void AppendDiagnosticLength(StringBuilder text, BoundLength length, HoverBudget? budget = null)
     {

@@ -931,11 +931,13 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.Inference, aggregateSlot);
         }
 
-        if (context.Position == TypePosition.Explicit && (this.Declares(use) || LeavesOwnSlot(use, aggregateSlot)) && ConstraintOf(use) is { } clause)
+        // Not a conforming Type's specification: what it leaves open is a hidden Origin (SPEC 15.3.4), missing below.
+        if (context.Position == TypePosition.Explicit && ClauseOf(use) is { } clause && clause is not IsKoto { IsAssociatedConstraint: true, Parent: not ContractKoto } &&
+            (this.Declares(use) || (LeavesOwnSlot(use, aggregateSlot) && !(AssociatedFormationSyntax(clause) is { } formation && IsWithin(use, formation)))))
         {
-            // SPEC 8.5.4: what a Contract's clause leaves open for an associated Type is one unknown Origin for each projection, not one of the clause:
-            // Binding has none yet (temporary: PLAN G3690). It stays unbound, and what reads it rests on this record.
-            if (clause.Parent is ContractKoto && HirTables.TypeOf(clause.Left)?.Kind == BoundTypeKind.AssociatedProjection)
+            // SPEC 8.5.4: what a Contract's clause leaves open for an associated Type, its formation Type included, is one unknown Origin for each
+            // projection, not one of the clause: Binding has none yet (temporary: PLAN G3690). It stays unbound, and what reads it rests on this record.
+            if (clause is not IsKoto constraint || (constraint.Parent is ContractKoto && HirTables.TypeOf(constraint.Left)?.Kind == BoundTypeKind.AssociatedProjection))
             {
                 this.Record(use, BindingRequirement.Unsupported, []);
                 return this.OriginAtom(use, OriginKind.Unbound, aggregateSlot);
@@ -963,7 +965,7 @@ public sealed partial class Binding
         // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers. A slot beside written braces has
         // its rule in a nested signature's input, a new Origin for each call, and in an expression, inferred (SPEC 15.3.4, 15.4.4; temporary: PLAN G2974,
         // OB-N10); so has one that a local without an initializer declares, whose first assignments infer it (temporary: PLAN G2976).
-        var unread = (context.Position is TypePosition.Parameter or TypePosition.Expression && BracedName(use) is not null) || this.Declares(use);
+        var unread = (context.Position is TypePosition.Parameter or TypePosition.Expression && BracedName(use) is not null) || (AnnotatedLocal(use) is not null && this.Declares(use));
         this.Record(use, unread ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
         return null;
 

@@ -967,6 +967,7 @@ public sealed partial class Binding
         }
     }
 
+    // The laws of a graph's nodes. That of an every-choice atom: its declaration's relations (AddChoicePremises; SPEC 15.3.4). That of a projection's atom,
     // SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of what the
     // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And SPEC 8.2.3:
     // two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a == b is proven
@@ -982,6 +983,12 @@ public sealed partial class Binding
         for (; environment.Projections < closure.NodeCount; environment.Projections++)
         {
             var node = environment.Projections;
+            if (closure.Origin(node)?.Every is { } choice)
+            {
+                this.AddChoicePremises(environment, choice);
+                continue;
+            }
+
             if (closure.Origin(node)?.Projection is not { } projection)
             {
                 continue;

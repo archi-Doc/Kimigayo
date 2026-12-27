@@ -527,12 +527,20 @@ public sealed partial class Binding
         }
 
         this.BeginProof(site); // The conditions are a clause list, judged clause by clause as any other (JudgeClause; G351a).
+        Span<BoundOrigin> single = [BoundOrigin.Static];
         var result = ConstraintProof.Proven;
         ClauseFact? conditions = null;
         for (var i = 0; i < premises.Operands.Length; i++)
         {
             var condition = (IsKoto)premises.Operands[i];
-            var judged = this.JudgeClause(condition, HirTables.Constraint(condition), this.SubstitutedPremise(condition, type, scope), scope);
+            var written = HirTables.Constraint(condition);
+            BoundConstraint? asked = null;
+            if (written is not null && (asked = this.AskedConstraint(condition, written, OccurrenceOf(type, single), scope)) is null)
+            {
+                continue;
+            }
+
+            var judged = this.JudgeClause(condition, written, asked, scope);
             conditions = FirstAtVerdict(conditions, judged with { Order = i });
             result = CombineProof(result, judged.Outcome, true);
         }

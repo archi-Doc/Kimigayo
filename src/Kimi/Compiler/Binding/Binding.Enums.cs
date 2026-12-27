@@ -122,13 +122,19 @@ public sealed partial class Binding
         => symbol.Declaration is StructKoto || qualifier is MemberAccessKoto ||
             (symbol.Schema is { GenericSlots.Count: > 0 } or { Origins.Count: > 0 } && symbol.Declaration.Parent is DeclarationContainerKoto { IsRoot: false });
 
-    // SPEC 9.7.2, 15.4.4: whether an Origin of a Case's enum Type names a slot that a qualifier on the path of the construction `use` leaves
-    // open. A name that a base clause gives below such a qualifier is formed by a substitution that has no image for the slot and keeps the
-    // declaration's own parameter (SlotImage). It decides one case, the bare name inside that declaration (`D.E.Some(v)` in a member of D): there
-    // the parameter is an Origin of the body as well, which ClassedIn takes. Temporary: it goes once a qualifier's open slots are completed
-    // before the lookup (DECISIONS R7-M745 names the PLAN row).
-    private static bool LeftOpen(Koto use, BoundOrigin origin)
+    // SPEC 6.5.2, 9.7.2, 15.3.1, 15.4.4: whether the path of the construction `use` omits a slot of the Type that it forms, in which the slot has
+    // `origin`: such a slot is inferred. It has none; or an Origin that a local's initializer infers for an omitted slot of a segment, itself or in a
+    // meet, which a projection carries there (NamesOmitted); or a parameter that an open qualifier kept, on the path or in an alias's target: the
+    // substitution that forms a name of a base clause below it has no image for the slot (SlotImage). The body cannot name that parameter
+    // (ClassedIn) but in its own declaration (`D.E.Some(v)` in a member of D), where the path tells. Temporary: it goes once a qualifier's open slots
+    // are completed before the lookup (DECISIONS R7-M745 names the PLAN row).
+    private bool PathOmits(Koto use, BoundOrigin? origin)
     {
+        if (origin is null || this.NamesOmitted(origin) || !this.ClassedIn(origin, this.formingBody))
+        {
+            return true;
+        }
+
         var name = KotoHelper.UnwrapParentheses(use is InvocationKoto call ? call.Method! : use);
         for (name = (name as MemberAccessKoto)?.Left; name is not null && ContainerPath(name) is MemberAccessKoto { Left: { } qualifier }; name = qualifier)
         {
@@ -332,13 +338,12 @@ public sealed partial class Binding
             }
 
             // SPEC 6.5.2, 9.7.2: the qualifier's Type keeps its Origins, the enum's own and those of the Containers that enclose it, as it keeps
-            // its Type arguments; only a slot that the path omits is inferred (15.3.6). An Origin that the body cannot name is a parameter that an
-            // open qualifier kept, on the path or in an alias's target (PLAN G3703): its slot is open.
+            // its Type arguments; only a slot that the path omits is inferred (15.3.6).
             for (var i = 0; i < owner.OriginArguments.Count; i++)
             {
-                if (owner.OriginArguments[i] is { } origin && this.ClassedIn(origin, this.formingBody) && !LeftOpen(frame.Node, origin))
+                if (!this.PathOmits(frame.Node, owner.OriginArguments[i]))
                 {
-                    origins[i] = origin;
+                    origins[i] = owner.OriginArguments[i];
                 }
             }
         }
