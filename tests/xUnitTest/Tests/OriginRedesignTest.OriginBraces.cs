@@ -426,7 +426,8 @@ public partial class OriginRedesignTest
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = putS\n        origin k == q\n    return 0", "UnprovenOriginContract_Kd 2:37")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n    let r: ref{q}/i32 = f(Cur.init(q), q)\n    return 0", "")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n    let r: ref{q}/i32 = f(Cur.init(q), t)\n    return 0", "UnprovenOriginRelation_Kd 3:25")]
-    // The innermost Function Type around the Name decides: an input inside a result, an input inside an input, and a result inside an input that names it.
+    // One Function Type inside another: the Name is declared in an input inside a result, where the innermost Function Type decides, in an input inside an
+    // input, and in an input beside one whose result names it.
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Cur{q}) -> i32 => 0\n    func u() -> ((Cur{q}) -> i32) => h\n    let f: () -> ((Cur{origin k}) -> i32) = u\n    let e = f()\n    let i = e(Cur.init(q))\n    return 0", "")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Cur{q}) -> i32 => 0\n    func u() -> ((Cur{q}) -> i32) => h\n    let f: () -> ((Cur{origin k}) -> i32) = u\n    let e = f()\n    let i = e(Cur.init(t))\n    return 0", "UnprovenOriginRelation_Kd 4:45")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Cur{q}) -> i32 => 0\n    func u(c: (Cur{q}) -> i32) -> i32 => 0\n    let f: ((Cur{origin k}) -> i32) -> i32 = u\n    let i = f(h)\n    return 0", "")]

@@ -59,8 +59,8 @@ public partial class ClosureResultOriginTest
     }
 
     // q, a region of f's body, has no answer yet where the nested body's result is published: it is a fixed Origin equal to its candidate there (15.6.5), which each Origin that is
-    // recorded as outliving it outlives, whatever f's body adds later. So c, with the bounds X and q, is X where X outlives o (ordered, in-turn, one-end); where no bound says so, or q
-    // reads its lower bounds (lower) or is bounded behind the nested body alone (bound-afterwards; valid where ordered, 15.6.5, blind .88), it is the located limit, never an Origin of its own. A later line that shortens q is asked of what comes out (shortened-later, in-a-loop).
+    // recorded as outliving it outlives, whatever f's body adds later. So c, with the bounds X and q, is X where X outlives o (ordered, in-turn, one-end); where no bound says so, or it
+    // reads its lower bounds (lower, where it is h) or is bounded behind the nested body alone (bound-afterwards, where it is p; valid where ordered, 15.6.5, blind .88), it is the located limit, never an Origin of its own. A later line that shortens q is asked of what comes out (shortened-later, in-a-loop).
     // Labels: blind, set 1226-m-uz, for ordered, one-end, one-region and lower; the author's for the others.
     [Theory]
     [InlineData("ordered", "var q = o", OpenEnds + "b}/ref{c}/i32> = .None|" + OpenCarried + "o}/i32 => z", "", "return g(b)", "Unsupported_Kd: var cc: Option<C{origin c}> = .None", "")]

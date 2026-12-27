@@ -116,9 +116,9 @@ public partial class LocalRegionInferenceTest
     public void ARelationIsAskedOfAFoldedVariablesWholeValue(string name, string input, string result, string relations, string body, string at = "(z, ")
         => CompilationTestHelper.AssertRecordsAtLines(name, FoldedVariable(name == "turn", input, result, relations, string.Empty, body), $"UnprovenOriginRelation_Kd: {body.Split('\n').First(x => x.Contains(at, StringComparison.Ordinal)).Trim()}");
 
-    // SPEC 15.3.6, 15.6.5: a region of the `var` d (uniq), or of e, which a later call ties to d's (late), is an upper bound of a0 too. It has the candidate c.input, and in a0 it "stays
-    // that variable, whose own candidate is read in turn", so what y owes to a0 "for each choice of one fixed or finite Origin per operand" it owes to a meet that holds c.input. The
-    // premise that y outlives c.input proves it (-v); without the premise the read through d is not proven where s is an owner (-i). Labels, blind (b1225eg): late VALID .85,
+    // SPEC 15.3.6, 15.6.5: a region of the `var` d (uniq), or of e, which a later call ties to d's (late), is an upper bound of a0 too. It has the candidate c, and in a0 it "stays
+    // that variable, whose own candidate is read in turn", so what y owes to a0 "for each choice of one fixed or finite Origin per operand" it owes to a meet that holds c. The
+    // premise that y outlives c proves it (-v); without the premise the read through d is not proven where s is an owner (-i). Labels, blind (b1225eg): late VALID .85,
     // uniq VALID .86, the twins INVALID .93.
     [Theory]
     [InlineData("late", "wk: uniq/Cell{origin t}", "    origin t outlives a0\n", "var e = Cell.init()\n    let n = sink(z, e@uniq, wa@move, g@move, wd@move)\n    let n0 = tie(d@uniq, e@uniq)\n    let c = d.call@ref\n    return c@follow(y)")]

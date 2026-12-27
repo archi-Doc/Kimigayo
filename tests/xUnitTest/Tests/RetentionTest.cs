@@ -2742,7 +2742,7 @@ public sealed partial class RetentionTest
         => Assert.Equal([expected], Calls(Bind(source), "f"));
 
     // Review r3's B3: an erased callable's carrier output is a fixed Origin its fixed inputs reach, so `mk`'s result `a` retains the
-    // View borrowing `*q` (under `v.source == c`, `use`'s result retains `q`), and a generic caller passing its own carriers to `map`
+    // View borrowing `*q` (under `View<i32>{c}`, `use`'s result retains `q`), and a generic caller passing its own carriers to `map`
     // retains `a` through the bound `map`'s call instantiates; `g` takes the T by value and writes what it hides (PLAN G963: the
     // generic call's `store 1`, map's body call's `store 1`). Each bounded call has its callee's call receiver at input 0 (SPEC 15.6.4,
     // 8.10; PLAN G2296), whose environment the result may hold (0 Content), and so do the bounded callees' own records (8.10, 15.8.2).

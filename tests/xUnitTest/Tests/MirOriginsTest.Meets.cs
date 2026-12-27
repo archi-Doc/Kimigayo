@@ -159,15 +159,15 @@ public sealed partial class MirOriginsTest
     // `Owned` and by a published result, its callee called by value, with two such arguments, through a clause, and over another call's
     // region. So is one that a `var` holds, which no declaration fixes, as the candidate (p and that region) names it (the rows with
     // `var t`: no reader, a Closure, a published result, and a bound that a later use gives), and one that a region read by its
-    // lower bound names (the rows on Lower, the last of them over two such regions, and `inner`'s, whose header reads k.s before its
+    // lower bound names (the rows on Lower, the last of them over two such regions, and `inner`'s, whose header reads k before its
     // variance is known; PLAN G1973): j1's region, which t's `let` fixes, takes no later bound through t's solution (SPEC 15.3.6,
-    // O-747 (A)), so k.s keeps its value y in the Closure and each Lower row's premise twin holds there. Where t's evidence is `static` (the
-    // rows on w), j1's region is its own solution, which the `let` fixes, and the walk for k.s's lower ends ends there as at a region
-    // fixed at its call (O-751 (a)): k.s is `static` in the Closure, read by `let u`, with an invariant holder, both arguments evidence,
+    // O-747 (A)), so k keeps its value y in the Closure and each Lower row's premise twin holds there. Where t's evidence is `static` (the
+    // rows on w), j1's region is its own solution, which the `let` fixes, and the walk for k's lower ends ends there as at a region
+    // fixed at its call (O-751 (a)): k is `static` in the Closure, read by `let u`, with an invariant holder, both arguments evidence,
     // through a call's candidate, by a nested Closure, at the Closure's parameter and through a `let` chain; each `-i` has its one record at
     // q. Where t's call is bounded by a `var` whose pair slot exists where s is ref alone (the rows on g5 with lv: one or two pair
     // binders, `let u`, a nested Closure, the Closure's parameter), the owner case's meet has no such operand (SPEC 8.15.2, 15.6.5;
-    // O-751 (a)): k.s is y there and (y and m) where s is ref. A region that a candidate names
+    // O-751 (a)): k is y there and (y and m) where s is ref. A region that a candidate names
     // gives its own candidate and not its ends g and h besides (sib).
     // A holder's region equal to such a call's region, read by a Closure, gives that call's bounds: a `var` holder's region at the owner
     // argument (G2033's a-lm-w-i; a-lm-v its twin), and a call's open region met with q there (a-cr3-i; a-cr2-v's premise). A `var`

@@ -179,7 +179,7 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines("app", program, string.Empty);
     }
 
-    // SPEC 10.8 (`checkedAfter`), 15.6.4: the solution of A owes the condition that Pair's conformance publishes, c outlives d; the condition shortens no Origin of it, whether one binding gives A or two (PLAN G3408). `h` states t.b == x, so the ordinary meet of g and h gives Pair over c and (c and d), which owes nothing more.
+    // SPEC 10.8 (`checkedAfter`), 15.6.4: the solution of A owes the condition that Pair's conformance publishes, c outlives d; the condition shortens no Origin of it, whether one binding gives A or two (PLAN G3408). In `h`, Pair's b is x, so the ordinary meet of g and h gives Pair over c and (c and d), which owes nothing more.
     [Theory]
     [InlineData("ae(g", "    origin c outlives d\n", "")]
     [InlineData("ae(g", "", "UnprovenOriginRelation_Kd: let t = ae(g, p@move, q@move, .None)")]
