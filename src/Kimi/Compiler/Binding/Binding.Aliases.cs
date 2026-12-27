@@ -188,10 +188,8 @@ public sealed partial class Binding
             reference = HirTables.TypeOf(alias)!;
             if (reference.OriginArguments.Count != (symbol.Schema?.Origins.Count ?? 0) || reference.OriginArguments.Contains(null!))
             {
-                // SPEC 18.2.1, 23.1.2 (R7-E5 c2-org): a missing Origin argument is a parent slot no binding set names (without a set the
-                // qualifier keeps omitted slots null: ContainerReferences' SuppressOuter), so no clause binds it, a failed one included: the
-                // alias's own record. A slot a clause names exists only under a set, as a pending atom that stays Unbound over a failed
-                // clause, so it never reaches this arm; its readers rest on the clause (UnboundCause).
+                // SPEC 18.2.1, 23.1.2 (R7-E5 c2-org): a missing Origin argument is a slot that the target omits, which the qualifier keeps null
+                // (ContainerReferences' SuppressOuter): the alias's own record.
                 this.Record(alias, BindingRequirement.InvalidOrigin, []);
                 return null;
             }

@@ -864,7 +864,7 @@ internal sealed partial class TyCtxt
     // its one answer: the premise scope a callee's instance is read under, one rule for its four sources (a call's Subst, an Item's
     // SubstOfItem, a Closure's context, and the instance that holds a held callee, HeldType, which that context or substitution holds as
     // its Declaring): `premises`, the calling definition's (EffectPremises), where the instance brings an abstract part (a requirement on an
-    // abstract Self: `I.Item`, not `I.LentItem(step)`, under `I is Iterator`; a Closure held in `H<U>`, whose `U.(Acc).Arg` only the
+    // abstract Self: `I.Item`, not `I.LentItem{step}`, under `I is Iterator`; a Closure held in `H<U>`, whose `U.(Acc).Arg` only the
     // calling definition's premises identify), else the callee's own (`declaration`'s constraint scope), whose declaration names every
     // abstract Type left (its declared signature with no Subst, `T is U`: slot's T and y's U; its enclosing function's). TyCtxt.Premised's
     // rule: identical Types are one Type there, so one carrier. ContractRetains and the Value path read it, each into its key's View, the

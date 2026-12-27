@@ -221,8 +221,8 @@ public sealed partial class Binding
     // One step of ContainedOrigin from `path` to `next`, met into `walk`; whether it ends the walk. A follow dereferences its operand's
     // outer layer, a member or a borrowed element every layer of its receiver's own Type (SPEC 3.4.3), a pair follow its slot by its
     // admitted cases (SPEC 13.5.5): on unless shared. A user index's element is the referent of its published result, an Array or
-    // UniqSlice element of a reference to the receiver's Borrow, a Slice element of `ref/E during s.source` (SPEC 4.7.1), a guard candidate
-    // `ref/T during g` (SPEC 14.8): each names its receiver or is shared, and ends it. An inline part goes on; a root, a special receiver
+    // UniqSlice element of a reference to the receiver's Borrow, a Slice element of `ref{s.source}/E` (SPEC 4.7.1), a guard candidate
+    // `ref{g}/T` (SPEC 14.8): each names its receiver or is shared, and ends it. An inline part goes on; a root, a special receiver
     // and a raw dereference end it, a root reached through a met layer met with its containment (EnvironmentContainment), or with its
     // own atom while an admitted case has dereferenced nothing (that case's Place is the root's).
     private bool MeetStep(PathStep step, Koto path, Koto next, ref ContainmentWalk walk)

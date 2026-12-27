@@ -9,12 +9,13 @@ namespace XunitTest;
 // The header of a specialization in the notation with braces (SPEC 8.13.2, 15.3.4; F.6.2, F.6.3).
 public partial class SpecializationBindingTest
 {
+    internal const string Projected = "struct V {origin s}\n    public let r: ref{s}/i32\ncontract C\n    associate Item\nstruct Q {origin c}\n    Self is C\n    associate C.Item is V{c}\n    public let q: ref{c}/i32\n";
+    internal const string View = "struct V {origin s}\n    public let r: ref{s}/i32\n";
+
     private const string Pick = "func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\n";
     private const string Two = "func two<T>(a: ref{origin x}/T, b: ref{origin y}/T) -> ref{x}/T => a\n";
     private const string Slots = "struct Pair {origin a, origin b}\n    public let u: ref{a}/i32\n    public let v: ref{b}/i32\nfunc pr<T>(k: T, p: Pair{a: origin x, b: origin y}) -> ref{x}/i32 => p.u\n";
     private const string Equal = "func eq<T>(k: T, a: ref{origin x}/i32, b: ref{origin y}/i32) -> ref{x}/i32\n    origin x == y\n    return a\n";
-    internal const string Projected = "struct V {origin s}\n    public let r: ref{s}/i32\ncontract C\n    associate Item\nstruct Q {origin c}\n    Self is C\n    associate C.Item is V{c}\n    public let q: ref{c}/i32\n";
-    internal const string View = "struct V {origin s}\n    public let r: ref{s}/i32\n";
     private const string Meet = "func me<T>(a: ref{origin x}/T, b: ref{origin y}/T) -> ref{x and y}/T => a\n";
 
     // SPEC 8.13.2: the original's Origin names are in scope in the header and the body, nearer than every name around them. The header names all, some

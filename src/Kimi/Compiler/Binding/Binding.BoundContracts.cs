@@ -48,24 +48,20 @@ public sealed partial class Binding
     {
         if (name is SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } rooted] })
         {
-            name = rooted;
-            while (name is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner, HasOrigin: false })
-            {
-                name = inner;
-            }
+            name = UnwrapUnbraced(rooted);
         }
 
         return name as GenericsKoto;
     }
 
     // SPEC F.5, F.6.2: the reference a Contract selector or a `.(C).` suffix writes, below its transparent wrappers and its own group, for
-    // its formation (QualifierReference); a ContractReference is a NamedReference, so a group inside that group (`((C))`) writes none.
+    // its formation (QualifierReference); a ContractReference is a ContainerPath, so a group inside that group (`((C))`) writes none.
     private static Koto? WrittenReference(Koto selector)
     {
-        var syntax = UnwrapTransparentType(selector)!;
+        var syntax = UnwrapUnbraced(selector);
         if (syntax is ParenthesizedTypeKoto group)
         {
-            syntax = UnwrapTransparentType(group.Type)!;
+            syntax = UnwrapUnbraced(group.Type);
         }
 
         return syntax is ParenthesizedTypeKoto ? null : syntax;
@@ -131,7 +127,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (declaration.Schema is not { GenericSlots.Count: > 0 } and not { Origins.Count: > 0 })
+        if (declaration.Schema is not { GenericSlots.Count: > 0 } and not { Origins.Count: > 0 } && !HasBracedSegment(syntax))
         {
             return declaration;
         }
@@ -189,7 +185,7 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.2: a Contract declares no Origin slots, so CompleteOrigins returns null only after recording at `syntax` itself
-        // (a binding set, TypeOrigins 109; B-4).
+        // (its braces, FillSlots; B-4).
         reference = this.CompleteOrigins(reference, syntax as TypeSemanticsKoto, syntax, scope, context);
         if (reference is null)
         {

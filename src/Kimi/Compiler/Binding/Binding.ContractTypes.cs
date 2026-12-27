@@ -113,8 +113,8 @@ public sealed partial class Binding
     // its associated projections normalized; t-restart revision 1, R1.1): of `reference`'s Contract declaration, and one Type with
     // `reference` but for Origins, which the handing contract relates at each same place (ConformanceArguments). `Self is Multipliable<f64>`
     // and `Self is Multipliable<Vec2>` are two conformances, told apart by their Type arguments. Not SelectConformance: it compares
-    // complete Types, Origins included (SameCompleteType), and the reference's Origins are the handing callee's own (`Src<ref/i32 during
-    // j>` at a conformance `Src<ref/i32 during w>`), so it selects none. Exact by 8.9.1: two conformances differing by Origins alone
+    // complete Types, Origins included (SameCompleteType), and the reference's Origins are the handing callee's own (`Src<ref{j}/i32>`
+    // at a conformance `Src<ref{w}/i32>`), so it selects none. Exact by 8.9.1: two conformances differing by Origins alone
     // collide, so two matches with different references select none (M's C12 guard), never the first; members naming one reference are
     // one conformance (SelectConformance's set), the first its representative. Null where `self` declares none. Two that differ by
     // Origins alone may be given by refinements (`Np<A>` and `Np<C>`; 8.9.1 compares the direct ones): `known` lists every match, of which a
@@ -440,9 +440,9 @@ public sealed partial class Binding
 
                 // SPEC 8.2.3, 8.3.3 Limits, 23.1.2 (the owner's O-690 (a) and O-691 (a), DECISIONS R7-M271, R7-M275): the one rest
                 // point, which decides once by the record's category. A projection left unresolved on a reached limit's record
-                // (ResourceFailed) is its rested form, which carries that record to every reader of the image; on a Language record it
+                // (LimitRecord) is its rested form, which carries that record to every reader of the image; on a Language record it
                 // stays the projection, with the record kept for the query's scope (contractRests).
-                if (rest is not null && this.ResourceFailed(rest))
+                if (rest is not null && this.LimitRecord(rest))
                 {
                     return (this.types.Rested(result, rest), completion);
                 }

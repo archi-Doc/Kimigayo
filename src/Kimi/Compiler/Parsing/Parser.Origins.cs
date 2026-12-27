@@ -7,7 +7,7 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // Origin syntax (SPEC 8.1.2, 15.3.1, Appendix F.8): relations and attached relation blocks, Origin braces after a Type's or an associated
-// Type's declared Name, a Semantics word or a Type, which one reader reads (ParseOriginBraces), borrow suffixes, and the rejection of the
+// Type's declared Name, a Semantics word or a Type, which one reader reads (ParseOriginBraces), and the rejection of the
 // lists a Callable or an adaptation target takes none of.
 // Input: a reader at the Origin syntax, or a parsed Type it annotates. Output: the nodes of the annotation, or the annotated Type.
 // Invariants: an item before text that a list's recovery skipped is a recovery (Parser.Recovery).
@@ -16,7 +16,7 @@ public static partial class Parser
 {
     // What a place admits in braces (SPEC 15.3.1, 8.5.4, Admits): a Type name and a layer; an associated Type's declaration; its specification.
     private const OriginEntryKind InType = OriginEntryKind.Reference | OriginEntryKind.Declaration;
-    private const OriginEntryKind InDeclaration = OriginEntryKind.Declaration;
+    private const OriginEntryKind InDeclaration = OriginEntryKind.Declaration; // OriginHeader (F.8), of a struct, an enum or an associated Type.
     private const OriginEntryKind InSpecification = OriginEntryKind.Declaration | OriginEntryKind.Unused;
 
     internal static bool IsOriginRelationStart(ref TokenReader reader)
@@ -141,79 +141,6 @@ public static partial class Parser
         }
     }
 
-    private static void ParseBorrowOriginSuffix(ref TokenReader reader, Koto type)
-    {
-        if (!reader.IsCurrentIdentifier("during") && !reader.IsCurrentIdentifier("from"))
-        {
-            return;
-        }
-
-        var keyword = reader.Read();
-        if (reader.GetSpan(keyword) is "from")
-        {
-            // SPEC 3.3.2, 23.1.3: the annotation keyword is during; the repair candidate replaces the former spelling.
-            reader.Diagnostic.AddSyntax(keyword.Span, DiagnosticCode.BorrowOriginKeyword_Kd, repairs: reader.ReplaceToken(keyword.Span, "during"));
-            RecoverItem(ref reader, type, reader.Diagnostic.LastError);
-        }
-
-        var expression = ParseOriginAtom(ref reader);
-        RecoverItem(ref reader, type, expression is ErrorKoto error ? error.Cause : reader.CodeContext.RecoveryCause(expression));
-        if (reader.CurrentTokenKind == TokenKind.And && !reader.ConstraintRequirement)
-        {
-            reader.AddDiagnostic(DiagnosticCode.BorrowOriginIntersection_Kd);
-            RecoverItem(ref reader, type, reader.Diagnostic.LastError);
-            // Recover the whole malformed intersection here, retaining the first annotation. The enclosing
-            // parameter/Type delimiter is still available and is not itself missing.
-            while (reader.TryConsume(TokenKind.And))
-            {
-                _ = ParseOriginAtom(ref reader);
-            }
-        }
-
-        var span = SourceSpan.FromBounds(keyword.Span.Start, Math.Max(keyword.Span.End, expression.Span.End));
-        var origins = new OriginEntries(span, new OriginEntry(OriginEntryKind.Name, expression.Span, expression));
-        if (type is TypeSemanticsKoto { HasOrigin: true })
-        {
-            reader.Diagnostic.Add(keyword.Span, DiagnosticCode.DuplicateBorrowOrigin_Kd); // The Type has braces, which stay.
-            RecoverItem(ref reader, type, reader.Diagnostic.LastError);
-        }
-        else if (type is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } target)
-        {
-            // SPEC 3.3.2: during is accepted on the borrow Semantics, raw (an optional Origin, SPEC 5.7) and a pair binder.
-            target.SetOrigins(origins);
-            if (!CarriesOrigin(target.SemanticsKind))
-            {
-                reader.Diagnostic.Add(keyword.Span, DiagnosticCode.BorrowOriginSemantics_Kd);
-                RecoverItem(ref reader, type, reader.Diagnostic.LastError);
-            }
-        }
-        else if (type is TypeSemanticsKoto { IsNamedType: true } named)
-        {
-            // SPEC 3.3.2, 15.3.1: after a named Type, during binds the only slot of a one-slot schema; Binding checks the schema.
-            named.SetOrigins(origins);
-        }
-        else
-        {
-            reader.Diagnostic.Add(keyword.Span, DiagnosticCode.BorrowOriginTarget_Kd);
-            RecoverItem(ref reader, type, reader.Diagnostic.LastError);
-        }
-
-        // Consume malformed repetitions locally without changing the first annotation.
-        while (reader.IsCurrentIdentifier("during") || reader.CurrentTokenKind == TokenKind.Question)
-        {
-            var extra = reader.Read();
-            var code = extra.Kind == TokenKind.Question
-                ? DiagnosticCode.BorrowOriginSuffixOrder_Kd
-                : DiagnosticCode.DuplicateBorrowOrigin_Kd;
-            reader.Diagnostic.Add(extra.Span, code);
-            RecoverItem(ref reader, type, reader.Diagnostic.LastError);
-            if (extra.Kind != TokenKind.Question)
-            {
-                _ = ParseOriginAtom(ref reader);
-            }
-        }
-    }
-
     /// <summary>Reports and consumes an Origin header written after a function or accessor Name; callables declare no Origin slots (SPEC 15.3.2).</summary>
     /// <param name="reader">The token reader.</param>
     private static void RejectCallableOriginList(ref TokenReader reader)
@@ -225,9 +152,9 @@ public static partial class Parser
         }
     }
 
-    // SPEC 15.3.2, F.8 OriginHeader := "{" TrailingList<OriginDeclaration> "}", or bare names, all or none (temporary: OB-N16). One record a
-    // header at its first other entry; every name that an entry writes stays a slot, so what uses the slot keeps its meaning, and a check
-    // that counts the slots rests on the record (OriginNameList.Cause).
+    // SPEC 15.3.2, F.8 OriginHeader := "{" TrailingList<OriginDeclaration> "}". One record a header at its first other entry; every name that an
+    // entry writes stays a slot, so what uses the slot keeps its meaning, and a check that counts the slots rests on the record
+    // (OriginNameList.Cause).
     private static OriginNameList? ParseOriginHeader(ref TokenReader reader)
     {
         if (reader.CurrentTokenKind != TokenKind.OpenBrace)
@@ -236,30 +163,24 @@ public static partial class Parser
         }
 
         var entries = ParseOriginBraces(ref reader, out var cause);
-        var names = new OriginNameList { HeaderSpan = entries.Span, Bare = entries.Items[0].Kind != OriginEntryKind.Declaration };
+        cause ??= RejectEntry(ref reader, entries, InDeclaration);
+        var names = new OriginNameList { HeaderSpan = entries.Span, Cause = cause };
         foreach (var entry in entries.Items)
         {
-            var name = WritesName(entry);
-            if (cause is null && (!name || entry.Slot is not null || names.Bare != (entry.Kind == OriginEntryKind.Reference)))
+            if (WritesName(entry))
             {
-                cause = reader.Expect(SyntaxForm.OriginSlotName, new(TokenKind.Identifier, entry.Span));
-            }
-
-            if (name)
-            {
+                // `a: b` writes the slot's name before its colon.
                 var reference = entry.Kind == OriginEntryKind.Reference;
                 names.Add((reference ? entry.Slot : null) ?? ((IdentifierNameKoto)entry.Value).IdentifierName, reference ? entry.Span : entry.Value.Span);
             }
         }
 
-        names.Cause = cause;
         return names;
     }
 
-    /// <summary>Judges an adaptation target read as a Type by SPEC 13.5.1's two rules of its own chain, through grouping and Semantics
-    /// layers down to its Core: no Origin annotation on a borrow layer, and no bound Container qualifier as the head of the Core's
-    /// path (F.5). Types nested in the Core keep both forms. Each form written is one record, and the Type it writes, the annotated
-    /// layer or the Core's path, is a written Type outside its grammar (RecoverWrittenType); a recovered part ends the walk.</summary>
+    /// <summary>Judges an adaptation target read as a Type by SPEC 13.5.1's rule of its own chain, through grouping and Semantics layers down
+    /// to its Core: no Origin on a layer. Types nested in the Core keep theirs. Each is one record, and the annotated layer is a written
+    /// Type outside its grammar (RecoverWrittenType); a recovered part ends the walk.</summary>
     /// <param name="reader">The token reader.</param>
     /// <param name="type">The parsed target.</param>
     private static void CheckAdaptationTarget(ref TokenReader reader, Koto type)
@@ -284,14 +205,6 @@ public static partial class Parser
             {
                 // Stop at a Core. Payloads and function contracts contain independent
                 // complete Types; their annotations do not prescribe this operation's borrow.
-                // SPEC 13.5.1, F.5: a bound Container qualifier is unavailable as the head of the target's own path, even through
-                // grouping. A path's grouped head that is no Function Type is one (ContinuesGroupedType; a Tuple or Unit head is its own node).
-                var head = ContainerPathHead(type);
-                if (!ReferenceEquals(head, type) && head is ParenthesizedTypeKoto { Type: not FunctionTypeKoto })
-                {
-                    RecoverWrittenType(ref reader, type, head.Unexpected(SyntaxForm.AdaptationQualifier));
-                }
-
                 return;
             }
         }
@@ -308,7 +221,7 @@ public static partial class Parser
     {
         while (offset >= 0 && reader.PeekKind(offset) == TokenKind.OpenBrace)
         {
-            offset = SkipBalanced(ref reader, offset, TokenKind.OpenBrace, TokenKind.CloseBrace);
+            offset = SkipBraces(ref reader, offset);
         }
 
         return offset < 0 ? TokenKind.Invalid : reader.PeekKind(offset);
@@ -395,7 +308,7 @@ public static partial class Parser
     private static bool NamesSlot(ref TokenReader reader) => reader.CurrentTokenKind.IsIdentifierOrContextualKeyword() && reader.PeekKind(1) == TokenKind.Colon;
 
     // SPEC 15.3.1 OriginEntry := (Name ":")? ("origin" Name | OriginExpression | "own" | "_"). Inside braces `origin` always begins a
-    // declaration and `own` is always the owning mark, so neither names an Origin, also where a value has that name (SPEC 15.3.4).
+    // declaration, and `own` alone is the owning mark.
     private static OriginEntry ParseOriginEntry(ref TokenReader reader, out DiagnosticKey? cause)
     {
         cause = null;
@@ -428,16 +341,7 @@ public static partial class Parser
         }
         else
         {
-            var first = reader.Position;
             value = ParseOriginExpression(ref reader);
-            for (var i = first - reader.Position; i < 0; i++)
-            {
-                if (IsReserved(ref reader, reader.PeekToken(i)))
-                {
-                    value = NoOrigin(ref reader, reader.PeekToken(i));
-                    break;
-                }
-            }
         }
 
         if (OriginFailure(ref reader, value) is { } failed)
@@ -447,11 +351,12 @@ public static partial class Parser
         }
 
         return new(kind, SourceSpan.FromBounds(start, Math.Max(start, value.Span.End)), value, slot);
-
-        static bool IsReserved(ref TokenReader reader, Token token) => reader.IsIdentifierToken(token, "own") || reader.IsIdentifierToken(token, "origin");
-
-        static Koto NoOrigin(ref TokenReader reader, Token found) => new ErrorKoto(ref reader, found.Span) { Cause = reader.Expect(SyntaxForm.Name, found) };
     }
+
+    // SPEC 15.3.4: `own` and `origin` name no Origin, in braces or in a relation, also where a value has that name.
+    private static bool IsReserved(ref TokenReader reader, Token token) => reader.IsIdentifierToken(token, "own") || reader.IsIdentifierToken(token, "origin");
+
+    private static Koto NoOrigin(ref TokenReader reader, Token found) => new ErrorKoto(ref reader, found.Span) { Cause = reader.Expect(SyntaxForm.Name, found) };
 
     // The Error of the part of an Origin expression that failed, or null.
     private static DiagnosticKey? OriginFailure(ref TokenReader reader, Koto origin)
@@ -474,14 +379,16 @@ public static partial class Parser
     private static bool Admits(OriginEntryKind admitted, in OriginEntry entry)
         => (entry.Kind & admitted) != 0 && (entry.Slot is null || (admitted & OriginEntryKind.Reference) != 0);
 
-    // The first entry that its place does not admit is one record; a malformed list, whose record stands, is not judged.
+    // The first entry that its place does not admit is one record; a malformed list, whose record stands, is not judged. An OriginHeader
+    // expects a declaration, whatever stands there; any other place a Name. Where no entry names a slot, the entry is refused whole.
     private static DiagnosticKey? RejectEntry(ref TokenReader reader, OriginEntries list, OriginEntryKind admitted)
     {
+        var form = admitted == InDeclaration ? SyntaxForm.OriginDeclaration : SyntaxForm.Name;
         foreach (var entry in list.Items)
         {
             if (!Admits(admitted, entry))
             {
-                return (entry.Kind & admitted) == 0 ? entry.Value.Expected(SyntaxForm.Name) : reader.Expect(SyntaxForm.Name, new(TokenKind.Identifier, entry.Span));
+                return reader.Expect(form, new(TokenKind.Identifier, (admitted & OriginEntryKind.Reference) == 0 ? entry.Span : entry.Value.Span));
             }
         }
 
@@ -563,6 +470,7 @@ public static partial class Parser
         }
 
         Koto left = name;
+        var reserved = IsReserved(ref reader, token);
         if (reader.TryConsume(TokenKind.Dot))
         {
             if (!reader.CurrentTokenKind.IsIdentifierOrContextualKeyword())
@@ -578,8 +486,12 @@ public static partial class Parser
             }
 
             left = new MemberAccessKoto(ref reader, SourceSpan.FromBounds(left.Span.Start, right.Span.End), left, right);
+            if (!reserved && IsReserved(ref reader, member))
+            {
+                (reserved, token) = (true, member);
+            }
         }
 
-        return left;
+        return reserved ? NoOrigin(ref reader, token) : left;
     }
 }

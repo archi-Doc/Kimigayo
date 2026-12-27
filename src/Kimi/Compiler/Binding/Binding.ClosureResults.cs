@@ -73,7 +73,7 @@ public sealed partial class Binding
 
     // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M529): the per-call table. By the one variance of
     // X's positions in the published Type (RegionPosition.Types: places of the Type, not premise sides), the bounds of a region X stands for
-    // (BoundsOf) that keep X from being a per-call Origin, which each call solves: none at a covariant position (`C during X` is a `C during c`
+    // (BoundsOf) that keep X from being a per-call Origin, which each call solves: none at a covariant position (`C{X}` is a `C{c}`
     // there for every c); an upper bound, or a lower one that leads to a fixed or finite Origin (LowersLead), at a contravariant one (O-1028 (B);
     // where no such Origin leads to the region by its upper bounds the refusal is temporary, until PLAN G2769's chain read); a source or such a
     // lower bound at an invariant one (15.8.2: "no source, from which the body's relations lead to no fixed or finite Origin"). The source column

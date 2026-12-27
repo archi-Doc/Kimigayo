@@ -37,7 +37,7 @@ internal enum HoldStep : byte
     /// <summary>A raw layer stating no Origin: the pointer reaches what its value carries, storage the layer does not state.</summary>
     Address,
 
-    /// <summary>An own step past a layer: `during self` in a stored shape, an owning handle's payload, a collection's elements.</summary>
+    /// <summary>An own step past a layer: `raw{own}` in a stored shape, an owning handle's payload, a collection's elements.</summary>
     Own,
 
     /// <summary>A shared dereference.</summary>
@@ -58,7 +58,7 @@ internal enum HoldStep : byte
     /// <summary>What a binding hides (SPEC 8.15.1).</summary>
     Abstract,
 
-    /// <summary>OwnLayers' undecided step: a part Binding did not bind and a `during self` layer read through a U2 path (PLAN D-947);
+    /// <summary>OwnLayers' undecided step: a part Binding did not bind and a `raw{own}` layer read through a U2 path (PLAN D-947);
     /// Holdings never gives it.</summary>
     Unsupported,
 }
@@ -263,7 +263,7 @@ public sealed partial class Binding
         }
     }
 
-    // The one enumeration of what a `during self` layer's AnyOf entry admits (row 13): any value of the holder's Origin arguments, U4 widening
+    // The one enumeration of what a `raw{own}` layer's AnyOf entry admits (row 13): any value of the holder's Origin arguments, U4 widening
     // it to every Origin of its Type. Each fold reads this, never the arguments.
     private static IReadOnlyList<BoundOrigin> AnyOfOrigins(BoundType holder) => holder.OriginArguments;
 

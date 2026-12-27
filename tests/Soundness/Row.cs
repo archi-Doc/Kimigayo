@@ -11,12 +11,12 @@ internal record Row(string Name, string Tags = "")
 {
     private readonly string[] tags = Tags.Split(' ');
 
-    /// <summary>Gets the texts into which the writer puts the parts of a contract; a condition reads their holes as <c>{hole}</c>.</summary>
+    /// <summary>Gets the texts into which the writer puts the parts of a contract; a condition reads their holes as <c>$(hole)</c>.</summary>
     protected virtual string Texts => string.Empty;
 
     public bool Is(string word) => this.Name == word || this.tags.Contains(word);
 
-    public bool Has(string hole) => this.Texts.Contains($"{{{hole}}}") || this.Texts.Contains($"{{+{hole}}}");
+    public bool Has(string hole) => this.Texts.Contains($"$({hole})") || this.Texts.Contains($"$(+{hole})");
 
     /// <summary>Reads a variance: 1 covariant, where the tags say nothing, -1 contravariant, 0 invariant.</summary>
     /// <param name="key">The key of the tag.</param>
@@ -33,11 +33,11 @@ internal record Row(string Name, string Tags = "")
 /// <param name="StoredConcrete"><paramref name="Stored"/>, and the lent value's Type, over the concrete T.</param>
 /// <param name="Whole">The whole Type, layer included, of a Source without <paramref name="Stored"/>.</param>
 /// <param name="WholeConcrete"><paramref name="Whole"/> over the concrete T.</param>
-/// <param name="SetClauses">The clauses of the set {h} that the Type names.</param>
+/// <param name="Slots">The braces $(h) of a Type with several slots.</param>
 /// <param name="Generic">The Type parameter.</param>
 /// <param name="Constraints">Its Constraints.</param>
 /// <param name="Lent">The lent value's Type.</param>
-/// <param name="Lending">How the lent value {v} gives its borrow, where not through Lend.</param>
+/// <param name="Lending">How the lent value $(v) gives its borrow, where not through Lend.</param>
 /// <param name="Instance">The concrete Type argument.</param>
 /// <param name="FrameInstance">The same as the frame writes it, where <paramref name="Instance"/> names a Type parameter of the caller's.</param>
 /// <param name="CallerGeneric">The abstract caller's own Type parameter, where it is not the Source's.</param>
@@ -45,7 +45,7 @@ internal record Row(string Name, string Tags = "")
 /// <param name="CallerLent">The lent value's Type over it.</param>
 /// <param name="CallerInputs">Inputs that an abstract caller needs to fix its Type parameter.</param>
 /// <param name="CallerLocal">The local that their arguments read.</param>
-internal sealed record SourceRow(string Name, string Tags, string Declarations = "", string? Stored = null, string? StoredConcrete = null, string? Whole = null, string? WholeConcrete = null, string SetClauses = "", string? Generic = null, string Constraints = "", string? Lent = null, string? Lending = null, string? Instance = null, string? FrameInstance = null, string? CallerGeneric = null, string? CallerConstraints = null, string? CallerLent = null, Input[]? CallerInputs = null, string CallerLocal = "") : Row(Name, Tags)
+internal sealed record SourceRow(string Name, string Tags, string Declarations = "", string? Stored = null, string? StoredConcrete = null, string? Whole = null, string? WholeConcrete = null, string Slots = "", string? Generic = null, string Constraints = "", string? Lent = null, string? Lending = null, string? Instance = null, string? FrameInstance = null, string? CallerGeneric = null, string? CallerConstraints = null, string? CallerLent = null, Input[]? CallerInputs = null, string CallerLocal = "") : Row(Name, Tags)
 {
     /// <summary>Gets the kind of fact that states the relation, by which the covering set counts some tuples.</summary>
     public string Group { get; } = Tags.Split(' ').First(static x => x.StartsWith("group=", StringComparison.Ordinal));
@@ -59,7 +59,7 @@ internal sealed record SourceRow(string Name, string Tags, string Declarations =
 /// <param name="Tags">The tags.</param>
 /// <param name="Declarations">The declarations that its Types need.</param>
 /// <param name="Lender">The lender's declaration, in place of the Use's.</param>
-/// <param name="Pick">The lender's name at the use, {pick}.</param>
+/// <param name="Pick">The lender's name at the use, $(pick).</param>
 /// <param name="Call">The call, in place of the Use's.</param>
 /// <param name="CallerInputs">The caller's input that the call needs.</param>
 /// <param name="Locals">The locals that its argument reads.</param>
@@ -80,13 +80,12 @@ internal sealed record PositionRow(string Name, string Tags = "", string Declara
 /// <param name="CallerGeneric">A Type parameter of the caller.</param>
 /// <param name="CallerInputs">The caller's inputs.</param>
 /// <param name="CallerConstraints">The caller's Constraints.</param>
-/// <param name="CallerSets">The clauses of the Origin sets that the caller's inputs name.</param>
-internal sealed record UseRow(string Name, string Tags = "", string Lender = "", string Helper = "", string Before = "", string Call = "", string? CallerGeneric = null, Input[]? CallerInputs = null, string CallerConstraints = "", string CallerSets = "") : Row(Name, Tags)
+internal sealed record UseRow(string Name, string Tags = "", string Lender = "", string Helper = "", string Before = "", string Call = "", string? CallerGeneric = null, Input[]? CallerInputs = null, string CallerConstraints = "") : Row(Name, Tags)
 {
     protected override string Texts => string.Concat([this.Lender, this.Helper, this.Before, this.Call, .. (this.CallerInputs ?? []).Select(static x => x.Type + x.Argument + x.Default)]);
 }
 
-/// <summary>A Route. A row without a result, tag <c>store</c>, stores the borrow through its target. {u} is the lent borrow.</summary>
+/// <summary>A Route. A row without a result, tag <c>store</c>, stores the borrow through its target. $(u) is the lent borrow.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Tags">The tags.</param>
 /// <param name="Declarations">The declarations that its Types need.</param>
@@ -105,7 +104,7 @@ internal sealed record UseRow(string Name, string Tags = "", string Lender = "",
 /// <param name="Read">The expression that reads the borrow.</param>
 internal sealed record RouteRow(string Name, string Tags = "", string Declarations = "", string Target = "", string TargetField = "", Input? Helper = null, string HelperUse = "", string? Result = null, string Before = "", string Returned = "", string Store = "", string LongValue = "p", string Locals = "", string Long = "", string Initial = "", string Read = "") : Row(Name, Tags);
 
-/// <summary>A Layer over the stored Type {V}. Every Layer is covariant in its own Origin, the long one.</summary>
+/// <summary>A Layer over the stored Type $(V). Every Layer is covariant in its own Origin, the long one.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Tags">The tags.</param>
 /// <param name="Declarations">The declarations that its Type needs.</param>
@@ -114,19 +113,19 @@ internal sealed record RouteRow(string Name, string Tags = "", string Declaratio
 /// <param name="Generic">The pair parameter.</param>
 /// <param name="Constraints">Its Constraints.</param>
 /// <param name="Instance">Its argument.</param>
-internal sealed record LayerRow(string Name, string Tags = "", string Declarations = "", string Type = "{V}", string? TypeConcrete = null, string? Generic = null, string Constraints = "", string? Instance = null) : Row(Name, Tags)
+internal sealed record LayerRow(string Name, string Tags = "", string Declarations = "", string Type = "$(V)", string? TypeConcrete = null, string? Generic = null, string Constraints = "", string? Instance = null) : Row(Name, Tags)
 {
     /// <summary>Gets the variance in the stored Type.</summary>
     public int TargetVariance => this.VarianceOf("target");
 }
 
-/// <summary>The Parts around the layered Type {W}.</summary>
+/// <summary>The Parts around the layered Type $(W).</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Tags">The tags.</param>
 /// <param name="Declarations">The declarations that its Type needs.</param>
 /// <param name="Type">The Type.</param>
 /// <param name="Literal">A value of the Type that holds no borrow.</param>
-internal sealed record PartsRow(string Name, string Tags = "", string Declarations = "", string Type = "{W}", string Literal = "") : Row(Name, Tags)
+internal sealed record PartsRow(string Name, string Tags = "", string Declarations = "", string Type = "$(W)", string Literal = "") : Row(Name, Tags)
 {
     public int Variance => this.VarianceOf("var");
 }
@@ -135,10 +134,10 @@ internal sealed record PartsRow(string Name, string Tags = "", string Declaratio
 /// <param name="Name">The name.</param>
 /// <param name="Type">The Type.</param>
 /// <param name="FieldType">The Type as a Field's of a struct {b, e, s}, where it differs.</param>
-/// <param name="Lending">How the input {v} gives the borrow.</param>
-internal sealed record LentRow(string Name, string Type, string? FieldType = null, string Lending = "{v}") : Row(Name);
+/// <param name="Lending">How the input $(v) gives the borrow.</param>
+internal sealed record LentRow(string Name, string Type, string? FieldType = null, string Lending = "$(v)") : Row(Name);
 
-/// <summary>An Evidence. A row with the tag <c>slot</c> has texts: a function whose Type slot only a signature with the layered Type {w} binds.</summary>
+/// <summary>An Evidence. A row with the tag <c>slot</c> has texts: a function whose Type slot only a signature with the layered Type $(w) binds.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Tags">The tags.</param>
 /// <param name="Declarations">The function.</param>

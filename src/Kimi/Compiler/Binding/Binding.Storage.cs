@@ -178,10 +178,11 @@ public sealed partial class Binding
 
     // SPEC 6.3.3 (G651 a2-2): the base a constructor's selection reads: the base clause under the struct's Self as Substitute forms Base
     // (KeptPart's view), also where the instance does not store it, so an independent selection failure stays judged, as LookupMember's
-    // base step reads a failed clause (R7-N3b, R7-N2c); none where the clause names no Type or the struct lies on an inline cycle
-    // (AdtDef.Base's reading), which no selection reads past.
+    // base step reads a failed clause (R7-N3b, R7-N2c); none where the clause names no Type or one a limit left open (OpenBase), or the
+    // struct lies on an inline cycle (AdtDef.Base's reading), which no selection reads past.
     private BoundType? SelectionBase(StructKoto declaration)
-        => declaration.BaseClause is { } clause && HirTables.Symbol(declaration)!.Adt is not { InlineCycle: true }
+        => declaration.BaseClause is { } clause && HirTables.Symbol(declaration)!.Adt is not { InlineCycle: true } &&
+            !(HirTables.TypeOf(clause) is { } type && this.OpenBase(declaration, type))
             ? this.KeptPart(clause, this.SelfType(HirTables.Symbol(declaration)!)).View : null;
 
     // A declared Field's or base clause's two stored forms under an instance (AdtDef.InstanceStorage): its kept part with the raw Origins
@@ -228,7 +229,7 @@ public sealed partial class Binding
 
     // SPEC 5.7, 8.2.3, 18.2.2: the Type a member access `node` of `symbol`, or a static's bare name, reads in `scope`: the stored part of
     // the declaring Type its selection or its import gives (DeclaringOccurrence), as a body reads it (PartTypeIn), else the symbol's Type;
-    // its `during self` layer read as `raw/T` (ReadHolder).
+    // its `raw{own}` layer read as `raw/T` (ReadHolder).
     private BoundType? MemberRead(Koto node, BindingSymbol symbol, BindingScope scope)
     {
         var type = symbol.Type is { } declared && this.DeclaringOccurrence(node, symbol, scope) is { } owner ? this.PartTypeIn(declared, owner, scope) : symbol.Type;
@@ -337,7 +338,7 @@ public sealed partial class Binding
         var outcome = this.ProjectionSpecification(projection, this.scopes[declaration], declaration);
         if (outcome.Type is not { } specified)
         {
-            return outcome.Pending || (outcome.Rest is { } rest && this.ResourceFailed(rest)) ? projection : null;
+            return outcome.Pending || (outcome.Rest is { } rest && this.LimitRecord(rest)) ? projection : null;
         }
 
         if (outcome.Subject is not { } subject)

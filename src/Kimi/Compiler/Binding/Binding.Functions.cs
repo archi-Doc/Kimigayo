@@ -239,7 +239,7 @@ public sealed partial class Binding
         // formed there is refused at the function.
         var frame = this.BeginSite(function);
         // The indexing pass only had the nominal shell. A constructor's or destructor's header, whose inputs may name a slot through it
-        // (`during self.t`), and its body see the complete Self, including its Type parameters and Origins, just as an explicit receiver does.
+        // (`ref{self.t}/..`), and its body see the complete Self, including its Type parameters and Origins, just as an explicit receiver does.
         if (this.SpecialReceiver(function) is { } special && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
         {
             special.Type = this.DeclarationSelf(owner);

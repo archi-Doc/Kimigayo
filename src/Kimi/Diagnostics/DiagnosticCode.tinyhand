@@ -15,35 +15,15 @@
     Label="qualify {0} explicitly"
     Note="An unqualified Name never selects an enum Case, supplies no receiver and cannot select an inherited declaration; lookup stops at this Container"
 
-  + Name="BorrowOriginKeyword_Kd"
-    Category="Language"
-    Message="Borrow Origin annotations start with 'during'"
-    Label="expected 'during' here"
-
   + Name="BorrowOriginSemantics_Kd"
     Category="Language"
     Message="A borrow Origin annotation requires safe-borrow Semantics"
     Label="this Semantics cannot carry a borrow Origin"
 
-  + Name="BorrowOriginTarget_Kd"
-    Category="Language"
-    Message="This Origin annotation has no syntactic target"
-    Label="no annotation target outside this grouping or Type"
-
-  + Name="BorrowOriginSuffixOrder_Kd"
-    Category="Language"
-    Message="An optional suffix cannot follow an Origin annotation in the same Type"
-    Label="optional suffix follows the annotation"
-
   + Name="DuplicateBorrowOrigin_Kd"
     Category="Language"
     Message="Only one Origin annotation is permitted in the same Type"
     Label="another Origin annotation is already present"
-
-  + Name="BorrowOriginIntersection_Kd"
-    Category="Language"
-    Message="An Origin intersection after 'during' requires parentheses"
-    Label="intersection is outside parentheses"
 
   + Name="OriginRelationOperator_Kd"
     Category="Language"

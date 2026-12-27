@@ -197,6 +197,7 @@ public sealed partial class Binding
     // pass's column (PairOuterImage; R7-M153).
     private BoundOrigin? AtomImage(BoundOrigin origin, in CallSubstitution substitution)
         => (substitution.Every is { } every && Quantified(origin, every.Declaration) ? every.Of(origin) : null) ??
+            substitution.Owned?.GetValueOrDefault(origin) ??
             (substitution.Origins.IsEmpty && substitution.Images.IsEmpty ? null : this.SlotImage(origin, substitution.Binder, substitution.Origins, substitution.Images, default)) ??
             this.PairOuterImage(origin, substitution) ??
             (substitution.Declaring is null ? null : this.DeclaringImage(origin, substitution.Declaring));

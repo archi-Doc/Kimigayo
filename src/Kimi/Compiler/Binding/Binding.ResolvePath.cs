@@ -176,7 +176,7 @@ public sealed partial class Binding
         }
 
         var node = use;
-        var grouped = false; // `(C)`: a ContractReference in parentheses (F.6), or with an Origin binding set a bound qualifier `(S{v})`.
+        var grouped = false; // `(C)`: a ContractReference in parentheses (F.6), but none before a "." where its braces are refused (`(C{v}).Name`).
         var bound = use is TypeSemanticsKoto { HasOrigin: true };
         while (node.Parent is ParenthesizedKoto or ParenthesizedTypeKoto or TypeSemanticsKoto { IsTransparentWrapper: true })
         {
@@ -218,7 +218,7 @@ public sealed partial class Binding
     private static string? MemberAfter(Koto? use)
     {
         var node = use;
-        while (node?.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } or ParenthesizedTypeKoto or SyntaxFormKoto { Akind: KotoKind.RootName })
+        while (node?.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } or SyntaxFormKoto { Akind: KotoKind.RootName })
         {
             node = node.Parent;
         }

@@ -151,11 +151,11 @@
     Phrase="base list with other than one base"
 
   + Name="Syntax.InheritanceReference"
-    Description="a base and a Contract parent are inheritance references: a Container path with at most Origin braces or a during binding"
+    Description="a base and a Contract parent are inheritance references: a Container path with at most Origin braces"
     Phrase="inheritance reference"
 
   + Name="Syntax.ContractReference"
-    Description="a Contract reference is a Container path with at most Origin braces: no Semantics prefix, group, '?', during binding, operator or other Type"
+    Description="a Contract reference is a Container path with at most Origin braces: no Semantics prefix, group, '?', operator or other Type"
     Phrase="contract reference"
 
   + Name="Syntax.ContractMember"
@@ -279,20 +279,12 @@
     Phrase="'move' or 'copy' as a Semantics prefix"
 
   + Name="Syntax.AdaptationOrigin"
-    Description="the adaptation infers its borrow Origin"
-    Phrase="Origin annotation on an adaptation's borrow layer"
-
-  + Name="Syntax.AdaptationQualifier"
-    Description="a bound Container qualifier is a Type-side form, unavailable as the head of an adaptation target's path"
-    Phrase="bound Container qualifier in an adaptation target"
+    Description="the adaptation infers the Origins of its layers"
+    Phrase="Origin annotation on an adaptation's layer"
 
   + Name="Syntax.RuntimeTypeTestOrigin"
     Description="the runtime Type-test target writes no Origin annotation at any depth"
     Phrase="Origin annotation in a runtime Type-test target"
-
-  + Name="Syntax.AdaptationDuring"
-    Description="an annotated adaptation target is grouped"
-    Phrase="'during' after an ungrouped adaptation target"
 
   + Name="Syntax.OpenTargetSuffix"
     Description="a postfix suffix follows only a closed adaptation target; group the adaptation first"
@@ -342,10 +334,6 @@
     Description="the wildcard binds nothing"
     Phrase="'var' on the wildcard '_'"
 
-  + Name="Syntax.DetachedDuring"
-    Description="a 'during' annotation stays on the Type's line"
-    Phrase="'during' annotation on its own line"
-
   + Name="Syntax.CaptureOperation"
     Description="a capture names its operation"
     Phrase="'move', 'ref' or 'uniq' as the capture operation"
@@ -387,8 +375,12 @@
     Phrase="effect item"
 
   + Name="Syntax.OriginSlotName"
-    Description="an Origin header, and the braces of a Type with several slots, name each slot"
+    Description="the braces of a Type with several slots name each slot"
     Phrase="Origin slot Name"
+
+  + Name="Syntax.OriginDeclaration"
+    Description="an Origin header declares each of its slots"
+    Phrase="Origin declaration 'origin Name'"
 
   + Name="Syntax.AmpersandAmpersand"
     Description="logical conjunction is written 'and', not '&&'"
