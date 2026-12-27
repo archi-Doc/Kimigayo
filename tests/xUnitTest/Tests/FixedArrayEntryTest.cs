@@ -205,6 +205,15 @@ public class FixedArrayEntryTest
     public void AUseOfTheEntryIteratorTypeProvesItsFormation(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
+    // SPEC 22.2.1, 14.6.2, 15.3.5: an item of a loop over a fixed array lives as long as the Subject's borrow, a Field's, an exclusive one's and
+    // a local array's alike, whether the library's witness declares that Origin or names its input: the last twin's write ends it.
+    [Theory]
+    [InlineData("public struct Three\n    public let values: [3 of i32]\n    public init() => self.values = [1, 2, 3]\n    public func first(self: ref/Self) -> ref{self}/i32\n        for value in self.values\n            return value\n        return self.values[0]@ref\npublic func main() => require Three.init().first()@follow == 1 else => $abort(\"three\")", "")]
+    [InlineData("func bumped(values: uniq/[3 of i32]) -> uniq{values}/i32\n    for value in values@follow@uniq\n        value@follow = value@follow + 1\n        return value\n    $abort(\"empty\")\npublic func main()\n    var values: [3 of i32] = [1, 2, 3]\n    require bumped(values@uniq)@follow == 2 else => $abort(\"bumped\")", "")]
+    [InlineData("public func main()\n    var values: [3 of i32] = [1, 2, 3]\n    let other: i32 = 7\n    var kept: ref/i32 = other@ref\n    for value in values@ref\n        kept = value\n    values[0] = 9\n    require kept == 9 else => $abort(\"kept\")", "ComparisonLoanConflict_Kd 7:5")]
+    public void AnItemLivesAsLongAsTheBorrowOfItsArray(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+
     // SPEC 15.6.1: the iterator a header's applied family names keeps the source Loan, so a write while it lives conflicts.
     [Fact]
     public void AHeaderIteratorKeepsItsSourceLoan()
