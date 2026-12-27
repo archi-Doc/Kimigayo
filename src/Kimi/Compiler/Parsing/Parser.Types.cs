@@ -24,20 +24,17 @@ public static partial class Parser
         /// <summary>A complete Type, a Function Type or an AnnotatedType, in a declaration slot.</summary>
         Type,
 
-        /// <summary>A complete Type inside a delimiter, where an <c>and</c> continues a BorrowOrigin, never an enclosing requirement (SPEC F.6.2).</summary>
-        Element,
-
-        /// <summary>A GenericArgument: an ArrayLength, or else an Element.</summary>
+        /// <summary>A GenericArgument: an ArrayLength, or else a complete Type.</summary>
         Argument,
 
         /// <summary>An AnnotatedType, which leaves a following <c>-&gt;</c> to its enclosing construct.</summary>
         AnnotatedType,
 
-        /// <summary>An adaptation's OpenTarget (SPEC F.9.4): <c>&lt;</c> takes Type arguments only adjacent; no OriginApplication or BorrowOrigin;
+        /// <summary>An adaptation's OpenTarget (SPEC F.9.4): <c>&lt;</c> takes Type arguments only adjacent;
         /// a group or a fixed array is a DelimitedTarget, which takes no PathSuffix.</summary>
         Target,
 
-        /// <summary>The SemanticsType after <c>Semantics /</c>, whose <c>?</c> and BorrowOrigin belong to the enclosing AnnotatedType.</summary>
+        /// <summary>The SemanticsType after <c>Semantics /</c>, whose <c>?</c> belongs to the enclosing AnnotatedType.</summary>
         SemanticsOperand,
 
         /// <summary>A SemanticsOperand inside a Target.</summary>
@@ -50,18 +47,14 @@ public static partial class Parser
     /// <returns>The parsed Type, an ArrayLength in an Argument, or an <see cref="ErrorKoto"/>.</returns>
     internal static Koto ParseType(ref TokenReader reader, TypeContext context)
     {
-        if (context == TypeContext.Argument && (reader.CurrentTokenKind == TokenKind.NumericLiteral || IsLengthExpression(ref reader)))
+        if (context == TypeContext.Argument)
         {
-            return ParseArrayLength(ref reader);
-        }
+            if (reader.CurrentTokenKind == TokenKind.NumericLiteral || IsLengthExpression(ref reader))
+            {
+                return ParseArrayLength(ref reader);
+            }
 
-        if (context is TypeContext.Element or TypeContext.Argument)
-        {
-            var requirement = reader.ConstraintRequirement;
-            reader.ConstraintRequirement = false;
-            var element = ParseType(ref reader, TypeContext.Type);
-            reader.ConstraintRequirement = requirement;
-            return element;
+            context = TypeContext.Type;
         }
 
         var type = ParseAnnotatedType(ref reader, context, out var parameterList);
@@ -110,7 +103,7 @@ public static partial class Parser
         return type;
     }
 
-    // SPEC F.5: AnnotatedType := SemanticsType "?"* BorrowOrigin?, with the parts its context admits; parameterList reports a bare group,
+    // SPEC F.5: AnnotatedType := SemanticsType "?"*, with the parts its context admits; parameterList reports a bare group,
     // which can be a Function Type's FunctionParameters.
     private static Koto ParseAnnotatedType(ref TokenReader reader, TypeContext context, out bool parameterList)
     {
@@ -125,10 +118,9 @@ public static partial class Parser
         if (grouped)
         {
             // SPEC F.5: a grouped head takes suffixes only as ContinuesGroupedType allows.
-            var qualifier = !delimitedTarget && IsBoundContainerQualifier(ref reader);
             type = ParseBareParenthesizedType(ref reader);
             parameterList = true;
-            if (!delimitedTarget && ContinuesGroupedType(ref reader, type, qualifier))
+            if (!delimitedTarget && ContinuesGroupedType(ref reader, type))
             {
                 type = ParseTypeSuffixes(ref reader, type, target);
                 parameterList = false;
@@ -145,7 +137,7 @@ public static partial class Parser
         }
 
         // A head that read no Type ends the Type at its Error; a failed member Name is a recovered Type (ParseTypeSuffixes), which reads
-        // its Origin, '?' and BorrowOrigin as any Type does.
+        // its Origin and '?' as any Type does.
         if (type is ErrorKoto)
         {
             return type;
@@ -165,8 +157,8 @@ public static partial class Parser
             return annotated;
         }
 
-        parameterList &= !(reader.CurrentTokenKind == TokenKind.Question || reader.IsCurrentIdentifier("during") || reader.IsCurrentIdentifier("from"));
-        return ParseOptionalSuffix(ref reader, annotated, parseBorrowOrigin: !target);
+        parameterList &= reader.CurrentTokenKind != TokenKind.Question;
+        return ParseOptionalSuffix(ref reader, annotated);
     }
 
     // A Type's head (SPEC F.5): a root-qualified path, a fixed array, a Name, a primitive Type or Self, or a Semantics prefix and its
@@ -282,7 +274,7 @@ public static partial class Parser
         return new TypeSemanticsKoto(ref reader, token);
     }
 
-    private static Koto ParseOptionalSuffix(ref TokenReader reader, Koto type, bool parseBorrowOrigin = false)
+    private static Koto ParseOptionalSuffix(ref TokenReader reader, Koto type)
     {
         var count = 0;
         var suffixPosition = reader.Position;
@@ -293,14 +285,6 @@ public static partial class Parser
             count++;
         }
 
-        if (parseBorrowOrigin)
-        {
-            ParseBorrowOriginSuffix(ref reader, type);
-        }
-
-        // Build Optional only after attaching the suffix to the explicit head. All
-        // parent ranges include the annotation; no wrapper search or tree copy is needed.
-        end = Math.Max(end, type.Span.End);
         for (var i = 0; i < count; i++)
         {
             type = new OptionalTypeKoto(ref reader, SourceSpan.FromBounds(type.Span.Start, end), type);
@@ -375,7 +359,7 @@ public static partial class Parser
         reader.Depth++; // The elements lie one level below their group (DECISIONS BU-112).
         while (reader.CanRead && reader.CurrentTokenKind is not (TokenKind.CloseParenthesis or TokenKind.Separator or TokenKind.EndBlock))
         {
-            var element = reader.PastLimit ? reader.SkipPastLimit() : ParseType(ref reader, TypeContext.Element);
+            var element = reader.PastLimit ? reader.SkipPastLimit() : ParseType(ref reader, TypeContext.Type);
             firstElement ??= element;
             lastEnd = element.Span.End;
             elements.Add(element);

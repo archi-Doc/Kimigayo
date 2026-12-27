@@ -55,7 +55,6 @@ public partial class BorrowOriginSuffixTest
     [InlineData("raw{own}/T", "Own|-|own|own")]
     [InlineData("s{origin a}/T", "Declaration|-|a|origin a")]
     [InlineData("Slice<T>{static}", "Reference|-|static|static")]
-    [InlineData("Slice<T> during s", "Name|-|s|s")]
     [InlineData("Pair{x, origin y}", "Reference|-|x|x; Declaration|-|y|origin y")]
     [InlineData("Pair{a: x, b: origin y}", "Reference|a|x|a: x; Declaration|b|y|b: origin y")]
     public void EachEntryHasItsKindAndSpan(string type, string entries)
@@ -67,15 +66,13 @@ public partial class BorrowOriginSuffixTest
         Assert.Equal(source.IndexOf(type, StringComparison.Ordinal) + type.Length, annotated.Span.End);
     }
 
-    // SPEC 15.3.2, 8.5.4: the headers and the families keep their spelling, a bare header and parentheses included until the old notation goes.
+    // SPEC 15.3.2, 8.5.4: the headers and the families keep their spelling.
     [Theory]
     [InlineData("struct S<T> {origin a, origin b}")]
-    [InlineData("struct S {a, b}")]
     [InlineData("enum E {origin a}\n    None")]
     [InlineData("associate X{origin a, origin b}")]
     [InlineData("associate X{origin a} is Copy")]
     [InlineData("associate X{origin a} for uniq{a}/Self")]
-    [InlineData("associate X(a)")]
     [InlineData("associate C.X{_} is i32")]
     [InlineData("associate C.X{origin s, _} is ref{s}/i32")]
     [InlineData("associate (C).X{_} is i32")]

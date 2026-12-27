@@ -149,8 +149,6 @@ public ref partial struct TokenReader
     /// <summary>Gets a value indicating whether the position lies in a statement header, where a body-bearing expression is misplaced.</summary>
     internal readonly bool HeaderRegion => this.region.Header;
 
-    internal bool ConstraintRequirement { get; set; }
-
     /// <summary>
     /// Enters a new delimiter region (SPEC F.4.4), which lifts every restriction of the enclosing one: a grouped expression, each
     /// argument or element in parentheses or brackets, an indented body, whose items are regions of their own, and a match arm.

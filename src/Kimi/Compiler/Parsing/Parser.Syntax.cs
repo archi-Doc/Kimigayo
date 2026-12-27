@@ -14,9 +14,9 @@ public static partial class Parser
 {
     private static bool IsParenthesizedTypeRequirement(ref TokenReader reader)
     {
-        // A Unit Type and a BoundContainerQualifier, as in (S during y).Item (SPEC F.5), are Types; a comma at this level
-        // identifies a Tuple, and an arrow after the closing parenthesis a Function Parameter List. Nested Types own their commas.
-        if (reader.PeekKind() == TokenKind.CloseParenthesis || IsBoundContainerQualifier(ref reader))
+        // "()" is the Unit Type; a comma at this level identifies a Tuple, and an arrow after the closing parenthesis a Function Parameter
+        // List. Nested Types own their commas.
+        if (reader.PeekKind() == TokenKind.CloseParenthesis)
         {
             return true;
         }
@@ -369,7 +369,7 @@ public static partial class Parser
             var allowInference = reader.AllowArrayElementInference;
             reader.AllowArrayElementInference = allowInference && reader.CurrentTokenKind == TokenKind.OpenBracket;
             reader.Depth++; // The element lies one level below its array (DECISIONS BU-112).
-            element = reader.PastLimit ? reader.SkipPastLimit() : ParseType(ref reader, TypeContext.Element);
+            element = reader.PastLimit ? reader.SkipPastLimit() : ParseType(ref reader, TypeContext.Type);
             reader.Depth--;
             reader.AllowArrayElementInference = allowInference;
         }

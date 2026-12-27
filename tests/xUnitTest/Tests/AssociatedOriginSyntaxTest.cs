@@ -48,7 +48,6 @@ public class AssociatedOriginSyntaxTest
     [InlineData("struct S\n    associate C<i32>.X{_} is i32", "_:Unused")]
     [InlineData("struct S\n    associate (C).X{_} is i32", "_:Unused")]
     [InlineData("contract D: C\n    associate C.X{_} is i32", "_:Unused")]
-    [InlineData("contract C\n    associate X(a)", "a:Name")]
     public void AnItemsHeadHoldsItsParameters(string source, string entries)
     {
         var tree = ParseTestHelper.ParseSuccess(source);
