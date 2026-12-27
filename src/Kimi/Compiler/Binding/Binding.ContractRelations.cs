@@ -463,7 +463,7 @@ public sealed partial class Binding
     //   it but with no row (CallableInstance.MeetOperand), or whole, by a premise that names the meet (ProvesOriginOutlives);
     // - SPEC 15.3.7: a required per-call Origin at either end relates to another only through the comparison's row (LeavesBodyRows) or the
     //   required signatures' own well-formedness (ProvesOriginOutlives), so no fit bounds an open initializer with it (FitOrigin's
-    //   BoundedInitializer).
+    //   BoundedInitializer); an end that rests on a failed part holds there as in the fit (HoldsResting).
     // - SPEC 15.6.1 (DECISIONS R7-M516, PLAN G2819): each asks LeavesBodyRows first, as FitOrigin does, and the premises decide only a
     //   conjunct that leaves no row.
     // - the ends are read first (ComparedEnd): a region read as a meet is that meet, one end for the steps below (15.3.6).
@@ -489,7 +489,8 @@ public sealed partial class Binding
         if (shorter.Kind != OriginKind.Intersection && longer.Kind != OriginKind.Intersection)
         {
             return comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter)
-                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition))
+                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
+                    this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, use, this.formingBody, comparison))
                 : this.FitOrigin(longer, shorter, use, comparison, condition);
         }
 

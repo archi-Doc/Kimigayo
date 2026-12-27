@@ -103,13 +103,13 @@ public sealed partial class Binding
             return least;
         }
 
-        // Formation's own relation, at its use and in no comparison (default).
+        // Formation's own relations, at its use (AnswerFormation).
         var at = new UseScope(use);
         foreach (var stored in new StoredOrigins(this, type, ref at, default))
         {
             if (stored.Origin is { } origin)
             {
-                least = Least(least, this.AnswerOriginOutlives(origin, outer, use, body, default, new(condition | RequiredCondition(stored.Case)), default));
+                least = Least(least, this.AnswerFormation(origin, outer, use, body, condition | RequiredCondition(stored.Case)));
             }
 
             if (least == OriginEntailment.Unproven)

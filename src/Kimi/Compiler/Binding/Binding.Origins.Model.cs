@@ -514,6 +514,10 @@ public sealed class BoundOrigin
     // stays the Place's declaration: the owner-keyed interner and CompareOrigins read `BorrowRoot ?? Binder`. Null for every other atom.
     internal Koto? BorrowRoot { get; init; }
 
+    // SPEC 15.3.4: what the Origin that a Constraint quantifies is where a use has to prove that Constraint: every choice of it (Binding.EveryChoice, its one
+    // writer). Null for the written name's own atom, one unknown fixed Origin, and for every other.
+    internal Binding.EveryChoice? Every { get; init; }
+
     // SPEC 15.3.4, 15.3.7: whether this is a comparison's rigid Origin (InputSlot), not an input's declared one.
     internal bool IsRigid => this.Kind == OriginKind.Input && this.Slot >= RigidLevel;
 

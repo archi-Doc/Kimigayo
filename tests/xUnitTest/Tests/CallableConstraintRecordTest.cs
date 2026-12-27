@@ -61,6 +61,16 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         Assert.Equal(new SourceSpan(source.IndexOf("view =", StringComparison.Ordinal), 4), Assert.Single(error.Related!, static x => x.Role == "origin").Span);
     }
 
+    // SPEC 15.3.4: a use's failed condition over an Origin that the clause quantifies names every choice of it, whose proof takes premises alone.
+    [Fact]
+    public void AQuantifiedOriginIsNamedAsEveryChoice()
+    {
+        const string source = "func f<F>(f: F, r: ref{origin h}/i32)\n    F is Callable<(ref{origin j}/i32) -> ref{h}/i32>\nfunc same(x: ref/i32) -> ref/i32 => x\nfunc u(r: ref/i32) => f(same, r)\npublic func main() => ()\n";
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "same"), (error.Code, Text(source, error.Span)));
+        Assert.Contains("requires every choice of j outlives", error.Note, StringComparison.Ordinal);
+    }
+
     // SPEC 10.5, 8.3: an Unknown Constraint proves neither applicability nor its negation, so another applicable candidate is not selected;
     // the one pending candidate's record explains the call.
     [Fact]

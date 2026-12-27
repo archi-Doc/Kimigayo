@@ -903,11 +903,13 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.Inference, aggregateSlot);
         }
 
-        if (context.Position == TypePosition.Explicit && (this.Declares(use) || LeavesOwnSlot(use, aggregateSlot)) && ConstraintOf(use) is { } clause)
+        // Not a conforming Type's specification: what it leaves open is a hidden Origin (SPEC 15.3.4), missing below.
+        if (context.Position == TypePosition.Explicit && ClauseOf(use) is { } clause && clause is not IsKoto { IsAssociatedConstraint: true, Parent: not ContractKoto } &&
+            (this.Declares(use) || (LeavesOwnSlot(use, aggregateSlot) && !(AssociatedFormationSyntax(clause) is { } formation && IsWithin(use, formation)))))
         {
-            // SPEC 8.5.4: what a Contract's clause leaves open for an associated Type is one unknown Origin for each projection, not one of the clause:
-            // Binding has none yet (temporary: PLAN G3690). It stays unbound, and what reads it rests on this record.
-            if (clause.Parent is ContractKoto && HirTables.TypeOf(clause.Left)?.Kind == BoundTypeKind.AssociatedProjection)
+            // SPEC 8.5.4: what a Contract's clause leaves open for an associated Type, its formation Type included, is one unknown Origin for each
+            // projection, not one of the clause: Binding has none yet (temporary: PLAN G3690). It stays unbound, and what reads it rests on this record.
+            if (clause is not IsKoto constraint || (constraint.Parent is ContractKoto && HirTables.TypeOf(constraint.Left)?.Kind == BoundTypeKind.AssociatedProjection))
             {
                 this.Record(use, BindingRequirement.Unsupported, []);
                 return this.OriginAtom(use, OriginKind.Unbound, aggregateSlot);

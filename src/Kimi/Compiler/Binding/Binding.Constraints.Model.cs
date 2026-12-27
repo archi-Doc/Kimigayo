@@ -358,6 +358,18 @@ internal sealed class ConstraintEnvironment
     internal bool States(BoundConstraint fact, Koto scopeOwner, Koto owner, BoundConstraint written)
         => (ReferenceEquals(owner, scopeOwner) && ReferenceEquals(written, fact)) || this.Recorded(fact, owner, written);
 
+    /// <summary>Gets whether `fact` instantiates a premise that `owner` states (SPEC 15.3.4: only such a one holds for every choice of what `owner` quantifies):
+    /// the scope's owner writing it, a recorded Statement, or a clause that a derivation instantiates.</summary>
+    /// <param name="fact">A fact of this environment.</param>
+    /// <param name="scopeOwner">The owner of the scope holding this environment.</param>
+    /// <param name="owner">The declaration asked about.</param>
+    /// <param name="declaring">Gives a clause's declaration.</param>
+    /// <returns>Whether `owner` states it.</returns>
+    internal bool StatedBy(BoundConstraint fact, Koto scopeOwner, Koto owner, Func<Koto, Koto?> declaring)
+        => (ReferenceEquals(owner, scopeOwner) && this.DirectFacts.Contains(fact)) ||
+            this.statements?.Exists(x => ReferenceEquals(x.Fact, fact) && ReferenceEquals(x.Owner, owner)) == true ||
+            this.DerivedFacts.Exists(x => ReferenceEquals(x.Fact, fact) && x.Origin is { } origin && ReferenceEquals(declaring(origin), owner));
+
     /// <summary>Gets a value indicating whether a premise of this environment failed (R7-C3, F's C2 rulings 272-273): its one state, read
     /// by the one consult (Binding.AvailableConstraintFact).</summary>
     /// <param name="fact">The premise.</param>

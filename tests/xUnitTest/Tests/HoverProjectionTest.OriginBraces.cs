@@ -26,7 +26,7 @@ public sealed partial class HoverProjectionTest
         Assert.Equal("struct View {origin a, origin b}", Assert.Single(At(snapshot, text.IndexOf("View", StringComparison.Ordinal)).Declarations).Header);
     }
 
-    // SPEC 15.3.1: the names in a list's entries answer as the parameters that they name; a slot's word has no entry yet (temporary: OB-N15).
+    // SPEC 15.3.1: the names in a list's entries answer as the parameters that they name; a slot's word has no entry of its own (PLAN G3691).
     [Fact]
     public void TheNamesInEntriesAnswer()
     {
@@ -37,11 +37,18 @@ public sealed partial class HoverProjectionTest
         var list = text.IndexOf("{a: x", StringComparison.Ordinal);
         foreach (var name in "xyz")
         {
-            Assert.StartsWith($"{name}: ref/i32", At(snapshot, text.IndexOf(name, list)).Variable!.Declaration.Header, StringComparison.Ordinal);
+            Assert.StartsWith($"{name}: ref{{{name}}}/i32", At(snapshot, text.IndexOf(name, list)).Variable!.Declaration.Header, StringComparison.Ordinal);
         }
 
-        Assert.StartsWith("p: Pair", At(snapshot, text.IndexOf("p: Pair", StringComparison.Ordinal)).Variable!.Declaration.Header, StringComparison.Ordinal);
+        Assert.StartsWith("p: Pair{a: x, b: y and z}", At(snapshot, text.IndexOf("p: Pair", StringComparison.Ordinal)).Variable!.Declaration.Header, StringComparison.Ordinal);
     }
+
+    // SPEC 15.3.1: a variable's Type shows its Origins in braces, also that of a constructor's receiver.
+    [Theory]
+    [InlineData("func f(x: ref/i32, y: Slice<ref{static}/i32>{x}) -> () => ()\n", "y: ", "y: Kimi.Slice<ref{static}/i32>{x}")]
+    [InlineData("struct B\n    let v: i32\n    public init()\n        self.v = 1\n        let r: ref{self}/i32 = self.v@ref\n        _ = r\n", "r\n", "r: ref{self}/i32")]
+    public void ATypeShowsItsOriginsInBraces(string text, string target, string header)
+        => Assert.Contains(header, At(Project(text), text.IndexOf(target, StringComparison.Ordinal)).Variable!.Declaration.Header, StringComparison.Ordinal);
 
     // SPEC 15.3.4: a declared Name answers as a reference to its Origin does.
     [Fact]
