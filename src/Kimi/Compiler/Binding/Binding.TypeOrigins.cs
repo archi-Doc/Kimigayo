@@ -561,11 +561,17 @@ public sealed partial class Binding
     }
 
     // The one binding of an entry of a written list. A declared Name binds as a use of itself where its signature's list holds it; one that was
-    // refused keeps its record, which a binding would clear; `own` and `_` name none. Null when the atom failed (its own record), but where the Type forms
-    // with an Origin that rests on that record (FormsOverFailure).
+    // refused keeps its record, which a binding would clear; `own` and `_` name none. SPEC 15.3.2, 23.1.2: a refused Name leaves the slot an Origin that is
+    // not known, never the Type without the slot, so the entry that declares it and each that names it are one Unbound Origin that rests on its record
+    // (UnboundCause): the refusal precedes the Type and stands in each binding of it. Null when the atom failed otherwise (its own record), but where the
+    // Type forms with an Origin that rests on that record too (FormsOverFailure).
     private BoundOrigin? WrittenOrigin(in OriginEntry entry, BindingScope scope)
         => (entry.Kind is OriginEntryKind.Own or OriginEntryKind.Unused || (entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value)) ? null : this.BindOrigin(entry.Value, scope)) ??
-            (this.FormsOverFailure(entry.Value, scope) && this.ReportedRecord(entry.Value) is { } record ? this.OriginAtom(record, OriginKind.Unbound, 0) : null);
+            ((this.RefusedName(entry.Value) ?? (this.FormsOverFailure(entry.Value, scope) ? this.ReportedRecord(entry.Value) : null)) is { } record ? this.OriginAtom(record, OriginKind.Unbound, 0) : null);
+
+    // The refused Name that an entry declares or rests on.
+    private Koto? RefusedName(Koto entry)
+        => this.RestHolding(entry, static (binding, part) => EntryKindOf(part) == OriginEntryKind.Declaration && binding.RecordedFailure(part) != BindingRequirement.None);
 
     // SPEC 23.1.2: whether a Type forms over an entry of it that failed, so that what does not read the entry is still judged: a Field's, an alias's target
     // and a literal's header, each bound once, and a header that is bound first to find its original, whose search reads no Origin (SPEC 8.13.1, 6.4.2).

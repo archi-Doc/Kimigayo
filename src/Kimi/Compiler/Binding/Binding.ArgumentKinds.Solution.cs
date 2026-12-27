@@ -293,7 +293,7 @@ public sealed partial class Binding
         // The candidate's substitution over `slots`, its Type slots as solved or as a proof supposes them, a requirement's Self its column
         // (Binding.CallSubstitution).
         internal readonly CallSubstitution Substitution(ReadOnlySpan<BoundType?> slots)
-            => SubstitutionOf(this.Binder, this.DeclaringType, slots, this.Lengths, this.Origins, this.Inputs) with { Self = this.Self, Selectors = this.Frame.IsSet ? this.Frame.Selectors : default };
+            => SubstitutionOf(this.Binder, this.DeclaringType, slots, this.Lengths, this.Origins, this.Inputs, this.Call) with { Self = this.Self, Selectors = this.Frame.IsSet ? this.Frame.Selectors : default };
 
         // SPEC 10.8, 9.7.1, 8.6.4 (selfcall F1, PLAN G2798): a pattern under the frame's Type and length slots alone, a method's container
         // slots read from the declaring occurrence its frame is seeded from (CallSubstitution.Slot) and a requirement's Self from its
@@ -714,7 +714,7 @@ public sealed partial class Binding
         private readonly BoundType? Form(BoundType pattern, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
         {
             var (binding, width) = (this.Binding, this.Origins.Length);
-            var type = binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, this.Origins, this.Inputs, this.DeclaringType, lengths);
+            var type = binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, this.Origins, this.Inputs, this.DeclaringType, lengths, this.Call);
             if (type is not { NamesAssociatedProjection: true } || this.Kept is not [{ Opened.Count: not 0 } solved])
             {
                 return type;
@@ -728,7 +728,7 @@ public sealed partial class Binding
                     columns[i] = (i < width ? this.Origins[i] : this.Inputs[i - width]) is { } origin ? binding.MeetImage(origin, ref image, out _) : null!;
                 }
 
-                return binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths);
+                return binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths, this.Call);
             }
             finally
             {

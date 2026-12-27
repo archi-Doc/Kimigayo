@@ -158,9 +158,10 @@ public partial class SpecializationBindingTest
 
     // SPEC 8.13.2, 15.3.4: the inherited names are in scope in the body, whether or not the header writes them, so a nested function that declares one
     // again is an Error at its name, at any depth, also inside a Closure or in its own Constraint; another name is free, and so is each name where the
-    // header inherits nothing. The last row: a reference of the nested header is the inherited Origin, which a local's Loan does not reach.
+    // header inherits nothing. The first row: a Loan that leaves through the refused Name leaves whatever it stands for. The last row: a reference of the
+    // nested header is the inherited Origin, which a local's Loan does not reach.
     [Theory]
-    [InlineData("func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(y: ref{origin x}/i32) -> ref{x}/i32 => y\n    let n: i32 = 1\n    return inner(n@ref)", "DuplicateBinding_Kd 3:30 x, first declaration")]
+    [InlineData("func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(y: ref{origin x}/i32) -> ref{x}/i32 => y\n    let n: i32 = 1\n    return inner(n@ref)", "DuplicateBinding_Kd 3:30 x, first declaration | UnsatisfiedOriginRelation_Kd 5:12 inner(n@ref), borrow that created the loan, ")]
     [InlineData("func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(y: ref{origin x}/i32, z: ref{origin w}/i32) -> ref{w}/i32\n        origin x outlives w\n        return y\n    return a", "DuplicateBinding_Kd 3:30 x, first declaration")]
     [InlineData("func pick<T>(a: ref{origin x}/T, b: ref/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(y: ref{origin x}/i32) -> i32 => 0\n    _ = inner(b)\n    return a", "DuplicateBinding_Kd 3:30 x, first declaration")]
     [InlineData("func pick<T>(a: ref{origin x}/T, b: ref/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(y: ref{origin w}/i32) -> i32 => 0\n    _ = inner(b)\n    return a", "")]

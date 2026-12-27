@@ -518,6 +518,12 @@ public sealed partial class Binding
         var declaration = named.Declaration;
         if (this.NamedAncestor(shape, reference, scope, effect, out var matches) is not { } ancestor)
         {
+            if (this.RestingPart(reference.Type) is { } part)
+            {
+                this.CompleteDependent(effect, part); // SPEC 23.1.2: which reference it names reads an Origin that failed
+                return null;
+            }
+
             var kind = matches > 1 ? EffectRejection.AmbiguousAncestor : ReferenceEquals(declaration, shape.Symbol.Declaration) ? EffectRejection.OwnContract : EffectRejection.NotAncestor;
             // The Contract the cause names (none for OwnContract, whose cause is the selector itself).
             this.RejectEffectBound(effect, new(kind, Symbol: kind == EffectRejection.OwnContract ? null : matches > 1 ? named : shape.Symbol, Count: matches));

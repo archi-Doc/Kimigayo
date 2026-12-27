@@ -66,8 +66,9 @@ public sealed partial class Binding
         ReadOnlySpan<BoundType?> types,
         ReadOnlySpan<BoundLength?> lengths,
         ReadOnlySpan<BoundOrigin> origins = default,
-        ReadOnlySpan<BoundOrigin> inputs = default)
-        => new(binder, types, lengths, origins) { Images = inputs, Declaring = declaring };
+        ReadOnlySpan<BoundOrigin> inputs = default,
+        Koto? call = null)
+        => new(binder, types, lengths, origins) { Images = new(inputs, null, null, call: call), Declaring = declaring };
 
     // A selected call's substitution, from its plan's columns (a requirement call's conforming Type its Self).
     private static CallSubstitution SubstitutionOf(FunctionKoto function, CallPlan call)
@@ -168,7 +169,7 @@ public sealed partial class Binding
 
         internal ReadOnlySpan<BoundOrigin> Origins { get; }
 
-        // The images of the binder's per-call atoms: its inputs and, at a value call of a Closure, its reserved atoms.
+        // The images of the binder's per-call atoms: its inputs, at a value call of a Closure its reserved atoms, and those that failed.
         internal PerCallImages Images { get; init; }
 
         // R7-M153: the slot owner's chain, whose columns follow its own; set by SubstitutionOf(Subst) alone (a length term's slots copy it).

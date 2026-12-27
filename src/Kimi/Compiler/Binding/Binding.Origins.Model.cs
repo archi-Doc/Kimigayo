@@ -513,7 +513,8 @@ public sealed class BoundOrigin
     internal Koto? Declaration { get; init; }
 
     // SPEC 15.6.5: the root occurrence of the one Borrow a Place atom names (Binding.PlaceAtom), its identity beside its binder, which
-    // stays the Place's declaration: the owner-keyed interner and CompareOrigins read `BorrowRoot ?? Binder`. Null for every other atom.
+    // stays the Place's declaration: the owner-keyed interner and CompareOrigins read `BorrowRoot ?? Binder`. So is the call of an Unbound atom that
+    // it has as its own of its callee's signature, whose binder is the part that failed there (Binding.SlotImage). Null for every other atom.
     internal Koto? BorrowRoot { get; init; }
 
     // SPEC 15.3.4: what the Origin that a Constraint quantifies is where a use has to prove that Constraint: every choice of it (Binding.EveryChoice, its one

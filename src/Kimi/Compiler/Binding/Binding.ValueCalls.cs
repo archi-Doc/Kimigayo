@@ -579,7 +579,7 @@ public sealed partial class Binding
                 }
 
                 var parameter = ownBinder is null ? declared :
-                    this.SubstituteStoredOrigins(declared, ownBinder, origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount));
+                    this.SubstituteStoredOrigins(declared, ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, null, call: call));
                 if (operations[i].AdaptedType is null)
                 {
                     this.AcquireValueCallPart(call, i, parameter, scope, operations, instantiated, ref formed);
@@ -652,7 +652,7 @@ public sealed partial class Binding
 
             if (ownBinder is FunctionKoto definition)
             {
-                this.FormCallClauses(call, definition, new(definition), operations.AsSpan(0, count + 1), SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins, argumentOrigins), solved);
+                this.FormCallClauses(call, definition, new(definition), operations.AsSpan(0, count + 1), SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins, argumentOrigins, call), solved);
             }
 
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.
@@ -674,7 +674,7 @@ public sealed partial class Binding
             if (ownBinder is FunctionKoto callee)
             {
                 var instance = itemInstance is null ? result
-                    : this.SubstituteStoredOrigins(itemInstance.Components[1], ownBinder, origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount));
+                    : this.SubstituteStoredOrigins(itemInstance.Components[1], ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, null, call: call));
                 this.RequireResultPremises(callee, instance, call, pairs);
             }
 
@@ -836,7 +836,7 @@ public sealed partial class Binding
 
         var image = (atoms & CallAtoms.Receiver) != 0 ? this.ReceiverImage(call, receiver, acquisition) : null;
         var resultImage = (atoms & CallAtoms.Result) != 0 ? this.CallResultRegion(call) : null;
-        var images = new PerCallImages(inputs, image, resultImage);
+        var images = new PerCallImages(inputs, image, resultImage, call: call);
         var imaged = this.LacksImage(result, ownBinder, origins, images)
             ? this.Record(call, BindingRequirement.Unsupported, []) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)

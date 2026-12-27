@@ -49,8 +49,8 @@ public sealed partial class Binding
     // Null when nothing failed (a pending atom of a declaration still in State 1): such an atom rests on nothing and its relation is
     // independent. A value call makes no Unbound image of a Closure's call result atom (P9 images it as the call's own result region,
     // DECISIONS R7-M101); a call's open region at a Closure's published slot does where that slot is the located limit (LocalRegions'
-    // RegionLimit, DECISIONS R7-M251), and the image rests on the call's own failure. An image a Closure publishes (R7-M277) reaches
-    // its calls as it is and rests on its binder's failure.
+    // RegionLimit, DECISIONS R7-M251), and the image rests on the call's own failure. An image a Closure publishes (R7-M277) rests on its
+    // binder's failure, and so does each call's own of an Unbound atom of its callee's signature (SlotImage).
     private Koto? UnboundCause(BoundOrigin atom)
         => atom.Binder is not { } binder ? null :
             OriginOwner(binder) is { } owner && this.originDeclarations.TryGetValue(owner, out var declaration) &&
@@ -58,6 +58,20 @@ public sealed partial class Binding
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): whether an end rests (RestingPart).
     private bool Rests(BoundOrigin origin) => this.RestingPart(origin) is not null;
+
+    // The part that the first resting Origin of `type` rests on, or none.
+    private Koto? RestingPart(BoundType? type)
+    {
+        for (var i = 0; type is { CarriesAnyOrigin: true } && i < this.SummaryOf(type).Nodes.Length; i++)
+        {
+            if (this.RestingPart(this.SummaryOf(type).Nodes[i]) is { } part)
+            {
+                return part;
+            }
+        }
+
+        return null;
+    }
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): the part an end rests on: that of its first Unbound atom that rests on a failed part
     // (UnboundCause), or none. A `let` region rests as its published value does (PLAN G492-a (ii)): the value is the one input its
