@@ -9,6 +9,9 @@ namespace XunitTest;
 // The header of a specialization in the notation with braces (SPEC 8.13.2, 15.3.4; F.6.2, F.6.3).
 public partial class SpecializationBindingTest
 {
+    internal const string Projected = "struct V {origin s}\n    public let r: ref{s}/i32\ncontract C\n    associate Item\nstruct Q {origin c}\n    Self is C\n    associate C.Item is V{c}\n    public let q: ref{c}/i32\n";
+    internal const string View = "struct V {origin s}\n    public let r: ref{s}/i32\n";
+
     private const string Pick = "func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\n";
     private const string Two = "func two<T>(a: ref{origin x}/T, b: ref{origin y}/T) -> ref{x}/T => a\n";
     private const string Slots = "struct Pair {origin a, origin b}\n    public let u: ref{a}/i32\n    public let v: ref{b}/i32\nfunc pr<T>(k: T, p: Pair{a: origin x, b: origin y}) -> ref{x}/i32 => p.u\n";
@@ -44,6 +47,10 @@ public partial class SpecializationBindingTest
     [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(z: ref{x}/i32) -> ref{x}/i32 => z\n    return inner(b)", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
     [InlineData("contract Source\n    associate Item\nstruct V<T>\n    let v: T\n    public init(v: T) => self.v = v@move\n    Self is Source when T is Owned\n        associate Source.Item is i32\nfunc f<T>(k: T, b: ref{origin x}/i32, a: V<ref{x}/i32>.Item) -> i32\n    origin x == static\n    return 0\nspecialize func f<i32>(k: i32, b: ref{x}/i32, a: V<ref{x}/i32>.Item) -> i32 => 1", "i32, ref{static}/i32, i32, i32")]
     [InlineData("contract Source\n    associate Item\nstruct V<T>\n    let v: T\n    public init(v: T) => self.v = v@move\n    Self is Source when T is Owned\n        associate Source.Item is i32\nfunc f<T>(k: T, b: ref{origin x}/i32) -> i32\n    origin x == static\n    return 0\nspecialize func f<V<ref{x}/i32>.Item>(k: i32, b: ref{x}/i32) -> i32 => 1", "i32, ref{static}/i32, i32")]
+    [InlineData(Projected + "func g<T>(t: T, x: V{origin v}) -> ref{v}/i32 => x.r\nspecialize func g<i32>(t: i32, x: Q.(C).Item) -> ref/i32 => x.r", "i32, V{v}, ref{v}/i32")]
+    [InlineData(View + "func g<T>(t: T, x: V{origin v}?, k: ref{v}/i32) -> ref{v}/i32 => k\nspecialize func g<i32>(t: i32, x: V?, k: ref/i32) -> ref/i32 => k", "i32, Kimi.Option<V{v}>, ref{v}/i32, ref{v}/i32")]
+    [InlineData(Projected + "func g<T>(t: T, x: ref{origin k}/V{origin v}) -> ref{v}/i32 => x.r\nspecialize func g<i32>(t: i32, x: ref/Q.(C).Item) -> ref/i32 => x.r", "i32, ref{k}/V{v}, ref{v}/i32")]
+    [InlineData(Projected + "func g<T>(t: T, x: V{origin v}, y: V) -> V{v} => x@move\nspecialize func g<i32>(t: i32, x: V, y: V) -> Q.(C).Item => x@move", "i32, V{v}, V{y.s}, V{v}")]
     public void AHeaderReferencesTheInheritedNames(string program, string header) => Assert.Equal(header, InheritedHeader(program));
 
     // SPEC 8.13.2, 23.1.2: a name that the original lacks is one record at the name; the header declares no name; another contract is one record at the
@@ -86,6 +93,17 @@ public partial class SpecializationBindingTest
     [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    func inner(z: ref{x}/i32) -> i32 => 0\n    let n: i32 = 1\n    let k = inner(n@ref)\n    return b", "UnsatisfiedOriginRelation_Kd 5:19 n@ref, borrow that created the loan, ")]
     [InlineData(Two + "specialize func two<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q: ref{x}/i32 = b\n    return q", "UnprovenOriginRelation_Kd 3:25 b")]
     [InlineData("contract Src\n    associate Item\nstruct S<T>\n    let v: i32\n    public func f<U>(self: ref/Self, k: U, a: ref{origin x}/i32) -> i32\n        return 0\n    specialize func f<i32>(self: ref/Self, k: i32, a: ref/i32) -> i32\n        T is Src\n        T.(Src).Item is ref{z}/i32\n        return 1", "IncompatibleContractImplementation_Kd 7:21 f<i32>(self: ref/Self, k: i32, a: ref/i32) -> i32\n        T is Src\n        T.(Src).Item is ref{z}/i32\n        return 1")]
+    [InlineData(Projected + "func g<T>(t: T, x: V{origin v}, y: V) -> V{v} => x@move\nspecialize func g<i32>(t: i32, x: V, y: V) -> Q.(C).Item => y@move", "UnprovenOriginRelation_Kd 10:61 y@move")]
+    [InlineData(Projected + "func g<T>(t: T, x: V{origin v}, y: V) -> ref{v}/i32 => x.r\nspecialize func g<i32>(t: i32, x: Q.(C).Item, y: V) -> ref/i32 => y.r", "UnprovenOriginRelation_Kd 10:67 y.r")]
+    [InlineData(View + "func m<T>(t: T, x: V{origin v}, y: V{v}) -> i32 => 0\nspecialize func m<i32>(t: i32, x: V{w.s}, y: V{u}) -> i32 => 0", "InvalidOriginBinding_Kd 4:37 w.s | MissingOriginBinding_Kd 4:48 u")]
+    [InlineData(View + "func m<T>(t: T, x: V{origin v}, y: V{v}) -> ref{v}/i32 => x.r\nspecialize func m<i32>(t: i32, x: V{origin k}, y: V{u}) -> ref/i32 => $abort(\"no\")", "InvalidOriginBinding_Kd 4:44 k | MissingOriginBinding_Kd 4:53 u")]
+    [InlineData(View + "func m<T>(t: T, x: V{origin v}, y: V{v}) -> ref{v}/i32 => x.r\nspecialize func m<i32>(t: i32, x: V{w.s}, y: V) -> ref/i32\n    let n: bool = 1\n    return y.r", "InvalidOriginBinding_Kd 4:37 w.s | TypeMismatch_Kd 5:19 1")]
+    [InlineData(View + "func m<T>(t: T, x: V{origin v}, y: V{v}) -> ref{v}/i32 => x.r\nspecialize func m<i32>(t: i32, x: V{w.s}, y: i64) -> ref/i32 => $abort(\"no\")", "SpecializationInputMismatch_Kd 4:17 m<i32>(t: i32, x: V{w.s}, y: i64) -> ref/i32 => $abort(\"no\") | InvalidOriginBinding_Kd 4:37 w.s")]
+    [InlineData(Projected + "func k<T>(x: T) -> T => x@move\nspecialize func k<Q.(C).Item>(x: Q.(C).Item) -> Q.(C).Item => x@move\nfunc h(x: V{origin w}) -> V{w} => k(x@move)", "")]
+    [InlineData(Projected + "func k<T>(x: T) -> T => x@move\nspecialize func k<Q.(C).Item>(x: Q.(C).Item) -> Q.(C).Item => x@move\nfunc h(x: V{origin w}) -> V{static} => k(x@move)", "UnprovenOriginRelation_Kd 11:40 k(x@move)")]
+    [InlineData(View + "contract C\n    associate Item\nstruct Q {origin c}\n    origin c outlives static\n    Self is C\n    associate C.Item is V{c}\n    public let q: ref{c}/i32\nfunc g<T>(t: T, x: V{static}) -> V{static} => x@move\nspecialize func g<i32>(t: i32, x: V{static}) -> Q.(C).Item => x@move", "")]
+    [InlineData(View + "func g<T>(t: T, x: V) -> V{origin r}\n    origin r == x.s\n    return x@move\nspecialize func g<i32>(t: i32, x: V) -> V{origin r} => x@move", "InvalidOriginBinding_Kd 6:50 r")]
+    [InlineData(View + "func g<T>(t: T, x: V) -> V{origin r}\n    origin r == x.s\n    return x@move\nspecialize func g<i32>(t: i32, x: V) -> V{r} => x@move", "")]
     public void AHeaderIsItsOriginalsContract(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
     // SPEC 8.13.2: a specialization writes no relation: each clause is one syntax record, whatever it names.

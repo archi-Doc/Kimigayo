@@ -777,17 +777,6 @@ public sealed partial class Binding
 
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
     {
-        if (this.inheritedOriginTypes.TryGetValue(use, out var inherited))
-        {
-            // A Slice's aggregate slot 0 is its Origin (CompleteOrigins).
-            var origin = aggregateSlot < 0 || inherited.Kind == BoundTypeKind.Slice ? inherited.Origin
-                : aggregateSlot < inherited.OriginArguments.Count ? inherited.OriginArguments[aggregateSlot] : null;
-            if (origin is not null)
-            {
-                return origin;
-            }
-        }
-
         if (this.PendingOrigin(use, scope, context, exclusive, aggregateSlot, borrowCondition) is { } pending)
         {
             return pending;

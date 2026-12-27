@@ -154,6 +154,23 @@ public sealed partial class Binding
     private static VariableKoto? AnnotatedLocal(Koto use)
         => OriginOwner(use) is VariableKoto { TypeKoto: { } annotation } local and not PropertyKoto && IsWithin(use, annotation) ? local : null;
 
+    // The kind of the entry of a written list that a node stands in, or null outside every list.
+    private static OriginEntryKind? EntryKindOf(Koto node)
+    {
+        for (; node.Parent is { } parent && parent is not DeclarationKoto; node = parent)
+        {
+            foreach (ref readonly var entry in EntriesOf(parent))
+            {
+                if (ReferenceEquals(entry.Value, node))
+                {
+                    return entry.Kind;
+                }
+            }
+        }
+
+        return null;
+    }
+
     // SPEC 15.3.5, Phantom Origins' last sentence (PLAN G2278): a virtual slot is no storage and does not by itself remove a Phantom slot's
     // invariance, so a join at Virtual into a Phantom slot (OriginParameter.Phantom, GenericSlot.Phantom) is none, its variance and its
     // occurrence alike. The Fields' walk alone writes what Phantom reads, before the virtuals in each visit, so a slot that storage reaches
@@ -544,9 +561,12 @@ public sealed partial class Binding
     }
 
     // The one binding of an entry of a written list. A declared Name binds as a use of itself where its signature's list holds it; one that was
-    // refused gives no Origin and keeps its record, which a binding would clear. Null when the atom failed (its own record).
+    // refused gives no Origin and keeps its record, which a binding would clear. Null when the atom failed (its own record), but in a header that is
+    // bound first to find its original: the search reads no Origin (SPEC 8.13.1, 6.4.2), so the Type forms with one that rests on the record.
     private BoundOrigin? WrittenOrigin(in OriginEntry entry, BindingScope scope)
-        => entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? null : this.BindOrigin(entry.Value, scope);
+        => (entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? null : this.BindOrigin(entry.Value, scope)) ??
+            (this.AwaitingHeader(scope) is { } header && InInheritedContract(entry.Value, (FunctionKoto)header.Owner) && this.RecordedFailure(entry.Value) != BindingRequirement.None ?
+                this.OriginAtom(entry.Value, OriginKind.Unbound, 0) : null);
 
     // SPEC 23.1.2: the Origins written on `syntax`, which formed no Type: none depends on that failure, so each that this binding of the node left
     // unbound binds here, its failure its own; a raw layer's is judged with its layer (WrittenRawOrigin). A list that the gate refused (Unread) is
