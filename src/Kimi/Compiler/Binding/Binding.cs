@@ -256,10 +256,10 @@ public sealed partial class Binding
         this.types.ResetViews();
     }
 
-    // SPEC 15.3.2, 15.3.4 (PLAN G2426, G2437, G2588): a header's rank in BindDeclarations: a function declared in an executable body
-    // after every step of the Container declarations, since its Types may name that body's locals, whose bodies read those steps' gates: a
-    // root function's is its document's top-level statements (SPEC 6.1.1, 22.4.1), then a definition's (a function's, a Closure's or an
-    // accessor's), whose locals may read what a function around declares; every other header before them.
+    // SPEC 9.3, 8.13.2 (PLAN G2426, G2437, G2588): a header's rank in BindDeclarations: a function declared in an executable body after every
+    // step of the Container declarations: one in its document's top-level statements, a root function (SPEC 6.1.1, 22.4.1), then one in a
+    // definition's body (a function's, a Closure's or an accessor's), whose header reads what the functions around it declare; every other
+    // header before them. No header waits for a statement: it names no Origin of a local around it (SPEC 15.3.4).
     private static int HeaderRank(BindingSymbol symbol) => symbol switch
     {
         { Kind: BindingSymbolKind.Function, DeclaringBody.Definition: not null } => BodyRank,
@@ -304,9 +304,9 @@ public sealed partial class Binding
             return false;
         }
 
-        // SPEC 15.3.2, 15.3.3 (O-757 (A); PLAN G2426): every Type's formation exists before any body binds, by this order, so a part whose
-        // binding can enter a body binds after it: a body's functions' Constraints and headers, and a stored Property's accessors (with the
-        // bodies, BindStoredParts). The order is the rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
+        // SPEC 15.3.2, 15.3.3 (O-757 (A); PLAN G2426): every Type's formation exists before any body binds, by this order, so a stored
+        // Property's accessors bind after it (with the bodies, BindStoredParts), and so do a body's functions' Constraints and headers
+        // (HeaderRank). The order is the rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
         this.PublishStatedTypes();
         this.FormDeferredLayers();
         this.PublishFormations();
@@ -316,9 +316,9 @@ public sealed partial class Binding
         // body is given but its conformances' conditions, whose publication solves again.
         this.ComputeSlotProperties();
         // SPEC 8.3.3, 23.1.2 (PLAN G2588, G2628): the steps over the Container declarations' ranks, the gates a body reads among them (the
-        // capabilities, the proofs from contractHeadersReady, the groups' shape contracts), all before any body a document-local
-        // declaration demands. Before them only the initializer of a length's static binds, where it may be a constant (MayBeConstant): constant
-        // arithmetic, and a path behind a projection, a constant or not.
+        // capabilities, the proofs from contractHeadersReady, the groups' shape contracts), all before any body. Before them
+        // only the initializer of a length's static binds, where it may be a constant (MayBeConstant): constant arithmetic, and a path behind
+        // a projection, a constant or not.
         this.ValidateInlineLayouts();
         this.ValidateSignatures(DeclarationRank, DeclarationRank);
         this.PrepareVirtualOverrides();
@@ -341,12 +341,9 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.3.4, 9.3 (DECISIONS BU-264; PLAN G2426): a body's function may name a body local in its Constraints and header, whose
-    // declaration then binds in its body, after every step of the Container declarations (PLAN G2588), so a demanded body reads what its
-    // statement reads. The root functions are complete before any nested one, as every other declaration is: a local that a nested one
-    // demands may read a parameter of a function around it or call a root function, in any order of declaration (PLAN G2437), and its
-    // header reads the names that a root specialization around it inherits (SPEC 8.13.2). So each rank takes every step before the next;
-    // ValidateLibraryImports' walk meets a root function's attribute.
+    // SPEC 9.3, 8.13.2 (PLAN G2426, G2437, G2588): the functions declared in a body, after every step of the Container declarations. The root
+    // functions are complete before any nested one, as every other declaration is: a nested header reads the names that a root specialization
+    // around it inherits. So each rank takes every step before the next; ValidateLibraryImports' walk meets a root function's attribute.
     // A header's supply writes its own scope, and so does an effect selector's (PrepareCallableEffects), so the identity filings made
     // under an earlier serial are cut where these writers end, before SettlePremiseFailures reads them, as the capability phase's first
     // publication cuts the Container ranks' (E27-BOUND (P), G2588).
