@@ -233,17 +233,16 @@ public sealed partial class Binding
     // literals defaulting); and, at a join's position its literals and calls leave without a Type (JoinOwnTypeRows; R7-M221), a
     // waiting anonymous function's binding with no expected Type (7.7.1: a typed one's Concrete Closure Type; an untyped one's record),
     // which no call's step takes (10.5.4); none for any other part. `result`: the position whose value the part is part of, taken bare,
-    // which excludes the call's candidates it admits not (10.3: a source of one value at `objref/U`, 14.9.2 step 3); `expected`: the Type
-    // that the part's place takes (DefaultParts). A failure is the part's own record and never reselects. The resolved part awaits no
-    // more, whatever the resolution gave it (EndAwait).
-    private BoundType? OwnType(Koto part, BindingScope scope, BoundType? expected = null, BoundType? result = null)
+    // which excludes the call's candidates it admits not (10.3: a source of one value at `objref/U`, 14.9.2 step 3). A failure is the part's own record and never reselects. The
+    // resolved part awaits no more, whatever the resolution gave it (EndAwait).
+    private BoundType? OwnType(Koto part, BindingScope scope, BoundType? result = null)
     {
         switch (this.KindOf(part))
         {
             case PartKind.Literal:
                 return this.PartDefault(part);
             case PartKind.Call or PartKind.Function when this.AwaitsCall(part):
-                var type = this.BindNode(part, scope, expected, result);
+                var type = this.BindNode(part, scope, null, result);
                 this.EndAwait(part);
                 return type;
             default:

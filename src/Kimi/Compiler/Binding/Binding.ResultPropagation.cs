@@ -545,18 +545,23 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M221): at a join that decides as a root, each waiting part its formation gathered from
-    // `start` takes its own Type (OwnType: a nested call resolved alone, no expected result, its own literals defaulting; an anonymous
+    // `start` without a Type takes its own (OwnType: a nested call resolved alone, no expected result, its own literals defaulting; an anonymous
     // function bound with no expected Type; its join no longer collects, so it is at no classified position). `result`: the `objref/U` at
     // which the join is one value of its sources' common Type (TargetAt), null for any other root. A nested join reached
     // meanwhile closes its own range above. Returns whether one was gathered.
     private bool TakeOwnTypes(int start, BoundType? result)
     {
+        var taken = false;
         for (var i = start; i < this.ownTypeParts.Count; i++)
         {
-            _ = this.OwnType(this.ownTypeParts[i], this.ConstraintScope(this.ownTypeParts[i]), result: result);
+            if (this.ownTypeParts[i] is (var part, null))
+            {
+                taken = true;
+                _ = this.OwnType(part, this.ConstraintScope(part), result);
+            }
         }
 
-        return this.ownTypeParts.Count > start;
+        return taken;
     }
 
     // SPEC 23.1.2 (rule W; R7-M221; F's ruling 197): where a waited source's core failed, bound apart from the forms that deliver it

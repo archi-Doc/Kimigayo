@@ -297,23 +297,26 @@ public sealed partial class Binding
     private bool SameBinding(BoundType a, BoundType b) => ReferenceEquals(a, b) || (this.SameStructuralPart(a, b) && this.SameStructuralPart(b, a));
 
     // SPEC 10.2.1 (O-341 (a)): a hole's own Type in the late pass: the common Type of its parts' own Types (DefaultOf), none when a part
-    // has none (an anonymous function, an empty literal's element) or they differ in structure (the place then unbound, as before).
+    // has none (an anonymous function, an empty literal's element) or they differ in structure (the place then unbound, as before). A
+    // call that waits beside literals that gave the place's Type (DefaultParts) is checked at it.
     private BoundType? PlaceOwnType(int start, int end, PlaceSite site)
     {
         var types = this.partTypes;
         types.Clear();
         for (var i = start; i < end; i++)
         {
-            if (this.DefaultOf(Core(this.positionParts[i])) is not { } own)
+            if (this.DefaultOf(Core(this.positionParts[i])) is { } own)
+            {
+                types.Add(own);
+            }
+            else if (!this.IsCheckedCall(this.positionParts[i].Node!))
             {
                 types.Clear();
                 return null;
             }
-
-            types.Add(own);
         }
 
-        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start].Location), site, out _);
+        var common = types.Count == 0 ? null : this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start].Location), site, out _);
         types.Clear();
         return common;
     }
@@ -428,12 +431,13 @@ public sealed partial class Binding
         return this.OneSourceType(start, common, own);
     }
 
-    // SPEC 14.9.2 step 3: the Type of a place without a typed part: the one its literals give (`formed`), where every other part checks
-    // there; else the one Type that a call there has alone (KindRecord.Alone) and at which every other part checks. Where more are, they
-    // are reference layers over one read Type, which meet as in step 2, or no one Type is: null is returned and their calls take their own
-    // Types (ownTypeParts from `own` on, TakeOwnTypes), which step 2 judges. A Type that names an Origin is returned as a structure and its
-    // calls are gathered so too, since only their own binding gives the Origin. Where no such Type is, `formed` stands and the misfit is
-    // its part's record. No part is queried where the calls' own Types are `formed`.
+    // SPEC 14.9.2 step 3: the Type of a place without a typed part, and the parts that give it (ownTypeParts from `own` on): the one that
+    // its literals or the places below give (`formed`), where every other part checks there; else the one Type that a call there has
+    // alone (KindRecord.Alone) and at which every other part checks, which the calls of that Type give. Where more are, they are reference
+    // layers over one read Type, which meet as in step 2 (LayeredType), or no one Type is: null is returned and their calls give, each its
+    // own Type, which step 2 judges. A Type that names an Origin is returned as a structure, and the calls that have it give it with
+    // whatever else does, since only their own binding gives the Origin. Where no such Type is, `formed` stands with its givers and the
+    // misfit is its part's record. No part is queried where the calls' own Types are `formed`.
     private BoundType? OneSourceType(int start, BoundType? formed, int own)
     {
         var agree = formed is not null;
@@ -445,11 +449,20 @@ public sealed partial class Binding
 
         if (agree || (formed is not null && this.ChecksAt(start, formed)))
         {
+            for (var i = start; formed!.CarriesAnyOrigin && i < this.positionParts.Count; i++)
+            {
+                if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && this.SameAlone(alone, formed))
+                {
+                    this.ownTypeParts.Add((this.positionParts[i].Node!, formed));
+                }
+            }
+
             return formed;
         }
 
         BoundType? one = null, other = null, tried = null;
-        for (var i = start; other is null && i < this.positionParts.Count; i++)
+        var read = this.LayeredType(start);
+        for (var i = start; read is null && other is null && i < this.positionParts.Count; i++)
         {
             if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && !this.SameAlone(alone, one) && !this.SameAlone(alone, tried))
             {
@@ -458,21 +471,56 @@ public sealed partial class Binding
             }
         }
 
-        if (one is null)
+        if ((one ?? read) is null)
         {
             return formed;
         }
 
         this.CloseOwnTypes(own);
-        for (var i = start; (other is not null || one.CarriesAnyOrigin) && i < this.positionParts.Count; i++)
+        var known = other is null && one is { CarriesAnyOrigin: false } ? one : null;
+        for (var i = start; i < this.positionParts.Count; i++)
         {
-            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && (this.SameAlone(alone, one) || this.SameAlone(alone, other)))
+            var part = this.positionParts[i].Node!;
+            if (this.RecordedPart(part).Alone is { } alone &&
+                (this.SameAlone(alone, one) || this.SameAlone(alone, other) || (read is not null && this.SameAlone(this.ReadTypeReferent(alone, part) ?? alone, read))))
             {
-                this.ownTypeParts.Add(this.positionParts[i].Node!);
+                this.ownTypeParts.Add((part, known));
             }
         }
 
         return other is null ? one : null;
+    }
+
+    // SPEC 14.9.2 step 3: the read Type in which the calls' own Types meet as in step 2, where they are different safe reference layers over
+    // it and every part of the place from `start` on checks there; null where none is. Layers over two read Types have none: a call whose
+    // result is a reference takes nothing from an expected read Type (10.3), so it checks at its own alone.
+    private BoundType? LayeredType(int start)
+    {
+        BoundType? layered = null, read = null;
+        for (var i = start; read is null && i < this.positionParts.Count; i++)
+        {
+            var part = this.positionParts[i].Node!;
+            layered = this.RecordedPart(part).Alone;
+            read = this.ReadTypeReferent(layered, part);
+        }
+
+        var differ = false;
+        for (var i = start; read is not null && i < this.positionParts.Count; i++)
+        {
+            var part = this.positionParts[i].Node!;
+            if (this.RecordedPart(part).Alone is { } alone && !this.SameAlone(alone, layered))
+            {
+                var other = this.ReadTypeReferent(alone, part);
+                if (other is not null && !this.SameAlone(other, read))
+                {
+                    return null;
+                }
+
+                differ |= other is not null || this.SameAlone(alone, read);
+            }
+        }
+
+        return differ && this.ChecksAt(start, read!) ? read : null;
     }
 
     private bool SameAlone(BoundType alone, BoundType? type) => type is not null && this.SameStructuralPart(alone, type);
@@ -481,10 +529,18 @@ public sealed partial class Binding
     // where they conflict, one failed or only binding them tells. Binds nothing.
     private BoundType? PlaceAlone(int start, BindingScope scope, QuerySite site)
     {
-        var (own, conflict, failure) = (this.ownTypeParts.Count, PartsConflict.None, ComparisonFailureKind.None);
+        var own = this.ownTypeParts.Count;
+        var type = this.FormAlone(start, scope, site);
+        this.CloseOwnTypes(own);
+        return type;
+    }
+
+    // As PlaceAlone, the parts that give the Type left in ownTypeParts, for a reader that binds them (SlotSolution.DefaultParts).
+    private BoundType? FormAlone(int start, BindingScope scope, QuerySite site)
+    {
+        var (conflict, failure) = (PartsConflict.None, ComparisonFailureKind.None);
         Koto? cause = null;
         var type = this.FormPlaces(start, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
-        this.CloseOwnTypes(own);
         return conflict == PartsConflict.None && failure == ComparisonFailureKind.None ? type : null;
     }
 
@@ -492,8 +548,8 @@ public sealed partial class Binding
     // Types of [start, end): its literals' defaults (at every place, a whole's included, they apply first and reach a nested call
     // checkable against them: SPEC 4.3.1 bullet 3, 14.9.2 step 3); with none, those of its waiting parts of the first row of
     // JoinOwnTypeRows that holds one (its nested calls typed by their literals' defaults, else its nested calls, else its anonymous
-    // functions), which only binding them alone gives, so the walk
-    // gathers them (ownTypeParts) and forms none now, their root taking them (TakeOwnTypes). Never with no part; `conflicts` tells
+    // functions), which only binding them alone gives, so the walk forms none now. It gathers the parts of either (ownTypeParts), a
+    // literal with the default that the place takes, its first literal's. Never with no part; `conflicts` tells
     // whether the defaults conflict. A literal without a default (`null`), an empty literal, a waiting Case and a reference that needs S
     // have none: step 3 checks them.
     private BoundType? DefaultsType(int start, int end, BindingScope scope, QuerySite site, out bool conflicts)
@@ -518,12 +574,20 @@ public sealed partial class Binding
                 {
                     if (this.AwaitsCall(this.positionParts[i]) && this.TakesOwnType(this.positionParts[i].Node!, JoinOwnTypeRows[row]))
                     {
-                        this.ownTypeParts.Add(this.positionParts[i].Node!);
+                        this.ownTypeParts.Add((this.positionParts[i].Node!, null));
                     }
                 }
             }
 
             return end == start ? BoundType.Never : null;
+        }
+
+        for (var i = start; i < end; i++)
+        {
+            if (IsUnfittedLiteral(this.positionParts[i].Node!))
+            {
+                this.ownTypeParts.Add((this.positionParts[i].Node!, types[0]));
+            }
         }
 
         var common = this.SelectCommonType(types, scope, site, out _);

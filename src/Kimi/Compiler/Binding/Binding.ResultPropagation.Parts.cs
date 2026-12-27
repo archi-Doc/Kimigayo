@@ -29,14 +29,16 @@ public sealed partial class Binding
     // stacks above it.
     private readonly List<Koto> heldParts = new();
 
-    // SPEC 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M221): the waiting parts of a row of JoinOwnTypeRows (nested calls, constructions
-    // included, else anonymous functions) at the positions where a join's formation found no Type in its typed parts, shapes or literals'
-    // defaults (DefaultsType), appended by that walk, which binds nothing; the join that decides as a root takes their own Types
-    // (TakeOwnTypes), and each reader closes its own range (CloseOwnTypes).
+    // SPEC 14.9.2 step 3, 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M221): the parts that give the places without a typed part their Types,
+    // gathered by their formation (FormPlaces: DefaultsType, OneSourceType), which binds nothing: a place's literals, each with the
+    // default that the place takes, or its waiting calls (constructions included, else anonymous functions), each with the place's Type,
+    // or with none where only its own binding tells it. The join that decides as a root binds the latter and forms its places again
+    // (TakeOwnTypes); a call's step after selection takes the own Type of each (SlotSolution.DefaultParts). Each reader closes its own
+    // range (CloseOwnTypes).
     // They are not SlotSolution's `ownTypes` (PLAN G1266, DECISIONS BU-268): those calls have taken their own Types already and are
     // gathered with their positions' patterns and arguments as a candidate's late evidence (InferGathered); these still await, and their
     // join resolves them (OwnType).
-    private readonly List<Koto> ownTypeParts = new();
+    private readonly List<(Koto Part, BoundType? Type)> ownTypeParts = new();
 
     // The child positions of aggregate parts of one shape: a Tuple's elements, an array's or fill's element, a Dictionary's key and value.
     private static int ShapeChildren(Koto shape) => shape switch
@@ -257,6 +259,19 @@ public sealed partial class Binding
     private void CloseHeldParts(int start) => this.heldParts.RemoveRange(start, this.heldParts.Count - start);
 
     private void CloseOwnTypes(int start) => this.ownTypeParts.RemoveRange(start, this.ownTypeParts.Count - start);
+
+    // Of the parts gathered from `own` on that give the Type of the open place from `start` on, the first of its own parts: those of the
+    // places below it, which its formation gathers first, stand before it (OneSourceType).
+    private int FirstGiver(int start, int own)
+    {
+        var first = this.ownTypeParts.Count;
+        for (var i = this.positionParts.Count - 1; first > own && i >= start; i--)
+        {
+            first -= ReferenceEquals(this.positionParts[i].Node, this.ownTypeParts[first - 1].Part) ? 1 : 0;
+        }
+
+        return first;
+    }
 
     // SPEC 10.5.1 (DECISIONS BU-43): whether a join's results hold a part that awaits its call (AwaitsCall).
     private bool HoldsPartAwaitingCall(Koto join)

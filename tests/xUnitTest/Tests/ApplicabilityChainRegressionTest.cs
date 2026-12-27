@@ -39,9 +39,10 @@ public partial class ApplicabilityChainRegressionTest
         "struct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc cell<T>(v: T) -> obj/Cell<T> => Cell<T>.init(v@move)@obj\n" +
         "func none<T>(v: Option<T>) -> obj/Cell<T> => $abort(\"none\")\nfunc stop() -> Never => $abort(\"stop\")\nfunc identity<T>(v: T) -> T => v@move\n" +
         "func same<T>(v: T) -> T => v@move\nfunc wrap<T>(v: T) -> Wrapping<T>\n    T is PrimitiveInteger\n    return $abort(\"wrap\")\n" +
-        "func lent<T>(v: T) -> ref/T during static => $abort(\"lent\")\nfunc first<T>(a: T, b: T) -> T => a@move\n" +
+        "func lent<T>(v: T) -> ref/T during static => $abort(\"lent\")\nfunc lend<T>(v: T, q: ref/i64) -> ref/T during q => $abort(\"lend\")\n" +
+        "func pair<T>(v: T, q: ref/i64) -> (T, ref/i64 during q) => $abort(\"pair\")\nfunc first<T>(a: T, b: T) -> T => a@move\n" +
         "func under<s/T, X>(a: s/T, b: s/(ref/X during c) during c) -> i32\n    s is owner or ref\n    return 0\n" +
-        "func seeAny<T>(x: objref/Cell<T>) -> i32 => 1\nfunc seeNever(x: objref/Cell<Never>) -> i32 => 1\nfunc t(c: bool, d: bool) -> i32\n";
+        "func seeAny<T>(x: objref/Cell<T>) -> i32 => 1\nfunc seeNever(x: objref/Cell<Never>) -> i32 => 1\nfunc t(c: bool, d: bool, q: ref/i64) -> i32\n";
 
     private const string WrapOpt = "func wrapOpt<T>(o: Option<T>) -> Option<T> => o@move\n";
 
@@ -270,8 +271,9 @@ public partial class ApplicabilityChainRegressionTest
 
     // SPEC 4.3.1 Places, 14.9.2 step 3, 10.5.1 (PLAN G3354, G3702, G1874): the parts of one place take one Type at a slot that nothing binds, as they do
     // behind a `let`: the literals that the slot takes whole, from every argument, and the sources of a selection at one position. A literal's
-    // default or the Type that one call takes alone reaches every other part, whatever the order. Two Types, and two arguments at one slot that
-    // are no whole, are an error.
+    // default or the Type that one call takes alone reaches every other part, whatever the order; where that Type names an Origin, or two calls
+    // have it in different reference layers over one read Type, those calls alone give it. Two Types, and two arguments at one slot that are no
+    // whole, are an error.
     [Theory]
     [InlineData("list", "let r = identity([same(if d => 5 else => 6), wrap(5)])", "")]
     [InlineData("list-last", "let r = identity([wrap(5), same(if d => 5 else => 6)])", "")]
@@ -300,6 +302,41 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("never", "let r = seeAny(if c => cell(stop()) else => cell(5))", "")]
     [InlineData("never-alone", "let r = seeNever(if c => cell(stop()) else => none(.None))", "NoApplicableOverload_Kd: let r = seeNever(if c => cell(stop()) else => none(.None))")]
     [InlineData("never-sources", "let r = seeNever(if c => cell(if d => stop() else => stop()) else => none(.None))", "NoApplicableOverload_Kd: let r = seeNever(if c => cell(if d => stop() else => stop()) else => none(.None))")]
+    [InlineData("origin-list", "let r = identity([lent(same(if d => 5 else => 6)), lent(wrap(5))])", "")]
+    [InlineData("origin-list-let", "let r = [lent(same(if d => 5 else => 6)), lent(wrap(5))]", "")]
+    [InlineData("origin-list-types", "let r = identity([lent(same(if d => 5 else => 6)), lent(same(\"a\"))])", "NoApplicableOverload_Kd: let r = identity([lent(same(if d => 5 else => 6)), lent(same(\"a\"))])")]
+    [InlineData("origin-list-last", "let r = identity([lent(wrap(5)), lent(same(5))])", "")]
+    [InlineData("origin-list-last-let", "let r = [lent(wrap(5)), lent(same(5))]", "")]
+    [InlineData("origin-list-last-types", "let r = identity([lent(same(\"a\")), lent(same(5))])", "NoApplicableOverload_Kd: let r = identity([lent(same(\"a\")), lent(same(5))])")]
+    [InlineData("origin-selection", "let r = identity(if c => lent(same(if d => 5 else => 6)) else => lent(wrap(5)))", "")]
+    [InlineData("origin-selection-let", "let r = if c => lent(same(if d => 5 else => 6)) else => lent(wrap(5))", "")]
+    [InlineData("origin-selection-types", "let r = identity(if c => lent(same(if d => 5 else => 6)) else => lent(same(\"a\")))", "NoApplicableOverload_Kd: let r = identity(if c => lent(same(if d => 5 else => 6)) else => lent(same(\"a\")))")]
+    [InlineData("origin-lists", "let r = identity(if c => [lent(same(if d => 5 else => 6))] else => [lent(wrap(5))])", "")]
+    [InlineData("origin-lists-let", "let r = if c => [lent(same(if d => 5 else => 6))] else => [lent(wrap(5))]", "")]
+    [InlineData("origin-lists-types", "let r = identity(if c => [lent(same(if d => 5 else => 6))] else => [lent(same(\"a\"))])", "NoApplicableOverload_Kd: let r = identity(if c => [lent(same(if d => 5 else => 6))] else => [lent(same(\"a\"))])")]
+    [InlineData("origin-arguments", "let r = first([lent(same(if d => 5 else => 6))], [lent(wrap(5))])", "")]
+    [InlineData("origin-arguments-types", "let r = first([lent(same(if d => 5 else => 6))], [lent(same(\"a\"))])", "NoApplicableOverload_Kd: let r = first([lent(same(if d => 5 else => 6))], [lent(same(\"a\"))])")]
+    [InlineData("neighbour", "let r = identity(if c => (wrap(5), q) else => pair(same(if d => 5 else => 6), q))", "")]
+    [InlineData("neighbour-let", "let r = if c => (wrap(5), q) else => pair(same(if d => 5 else => 6), q)", "")]
+    [InlineData("neighbour-types", "let r = identity(if c => (wrap(5), q) else => pair(same(\"a\"), q))", "NoApplicableOverload_Kd: let r = identity(if c => (wrap(5), q) else => pair(same(\"a\"), q))")]
+    [InlineData("neighbour-list", "let r = identity([pair(same(if d => 5 else => 6), q), (wrap(5), q)])", "")]
+    [InlineData("neighbour-list-let", "let r = [pair(same(if d => 5 else => 6), q), (wrap(5), q)]", "")]
+    [InlineData("neighbour-list-types", "let r = identity([pair(same(\"a\"), q), (wrap(5), q)])", "NoApplicableOverload_Kd: let r = identity([pair(same(\"a\"), q), (wrap(5), q)])")]
+    [InlineData("neighbour-origins", "let r = identity(if c => (lent(wrap(5)), q) else => pair(lend(wrap(5), q), q))", "")]
+    [InlineData("neighbour-origins-let", "let r = if c => (lent(wrap(5)), q) else => pair(lend(wrap(5), q), q)", "")]
+    [InlineData("neighbour-origins-types", "let r = identity(if c => (lent(wrap(5)), q) else => pair(lend(same(\"a\"), q), q))", "NoApplicableOverload_Kd: let r = identity(if c => (lent(wrap(5)), q) else => pair(lend(same(\"a\"), q), q))")]
+    [InlineData("layers", "let r = identity([lent(wrap(5)), wrap(5), same(if d => 5 else => 6)])", "")]
+    [InlineData("layers-let", "let r = [lent(wrap(5)), wrap(5), same(if d => 5 else => 6)]", "")]
+    [InlineData("layers-types", "let r = identity([lent(wrap(5)), wrap(5), same(\"a\")])", "NoApplicableOverload_Kd: let r = identity([lent(wrap(5)), wrap(5), same(\"a\")])")]
+    [InlineData("layers-last", "let r = identity([same(if d => 5 else => 6), lent(lent(wrap(5))), lent(wrap(5))])", "")]
+    [InlineData("layers-last-let", "let r = [same(if d => 5 else => 6), lent(lent(wrap(5))), lent(wrap(5))]", "")]
+    [InlineData("layers-last-types", "let r = identity([same(\"a\"), lent(lent(wrap(5))), lent(wrap(5))])", "NoApplicableOverload_Kd: let r = identity([same(\"a\"), lent(lent(wrap(5))), lent(wrap(5))])")]
+    [InlineData("layers-selection", "let r = identity(if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(if d => 5 else => 6)))", "")]
+    [InlineData("layers-selection-let", "let r = if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(if d => 5 else => 6))", "")]
+    [InlineData("layers-selection-types", "let r = identity(if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(\"a\")))", "NoApplicableOverload_Kd: let r = identity(if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(\"a\")))")]
+    [InlineData("component-origins", "let r = identity([(lent(same(if d => 5 else => 6)), 1), (lent(wrap(5)), 2)])", "")]
+    [InlineData("component-origins-let", "let r = [(lent(same(if d => 5 else => 6)), 1), (lent(wrap(5)), 2)]", "")]
+    [InlineData("component-origins-types", "let r = identity([(lent(same(if d => 5 else => 6)), 1), (lent(same(\"a\")), 2)])", "NoApplicableOverload_Kd: let r = identity([(lent(same(if d => 5 else => 6)), 1), (lent(same(\"a\")), 2)])")]
     public void ThePartsOfOnePlaceTakeOneTypeAtASlot(string form, string statement, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, OnePlace + "    " + statement + "\n    return 0\n()", records);
 
