@@ -390,9 +390,9 @@ public sealed partial class Binding
                 this.failedCause = null; // the input's own check (InputRestsOnLimit)
                 var frame = this.BeginSite(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).
                 var proof = this.CheckProjectionInputs(use, declaration);
-                if (proof == ConstraintProof.Unknown && this.AwaitingHeader(this.ConstraintScope(use.Use)) is { } awaiting && this.HasFailureCauses(awaiting.Owner))
+                if (proof == ConstraintProof.Unknown && this.AwaitingHeader(this.ConstraintScope(use.Use)) is not null)
                 {
-                    _ = this.TakeUnknownFact(); // SPEC 23.1.2: a header that found no original lacks its premises, so the Unknown rests on that record.
+                    _ = this.TakeUnknownFact(); // SPEC 23.1.2: a header that found no original rests on that record; an API signature is proven alone (ValidateApiAccess).
                     this.EndSite(frame);
                 }
                 else if (!this.InputRestsOnLimit(proof, frame))
@@ -499,7 +499,7 @@ public sealed partial class Binding
 
         if (proof == ConstraintProof.Unknown)
         {
-            environment.NameUnprovenInput(use.Type, use.Contract, declaration);
+            environment.NameUnprovenInput(this.CompletedSubject(use.Use, use.Type), use.Contract, declaration);
             this.premiseFailures++; // The Failed state's census (ConstraintEnvironment's contract).
             return false;
         }
