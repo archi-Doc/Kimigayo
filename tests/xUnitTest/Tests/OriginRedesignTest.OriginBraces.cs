@@ -392,6 +392,25 @@ public partial class OriginRedesignTest
     [InlineData("contract L\n    associate Item is Cur", "InvalidConstraint_Kd 1:1 | MissingOriginBinding_Kd 2:23")]
     public void AnUnwrittenSlotOfAConstraintIsQuantified(string source, string records) => Assert.Equal(records, Placed(source));
 
+    // SPEC 15.3.4: a use proves a clause for every choice of the Origins that it quantifies, where the declaration's relations hold at the use's own
+    // Origins: a scope's relation, a use's Origin beside it or a premise about the declaration's own choice is none. SPEC 8.2.3: a premise of the scope,
+    // inherited or stated through an identity, proves the clause that states the same.
+    [Theory]
+    [InlineData("struct R<F> {origin h}\n    F is Callable<(ref{origin j}/i32) -> i32>\n    origin j outlives h\n    public let r: ref{h}/i32\nfunc f(o: ref/R<(ref{origin b}/i32) -> i32>{b}) => ()", "")]
+    [InlineData("struct R<F> {origin h}\n    F is Callable<(ref{origin j}/i32) -> i32>\n    origin j outlives h\n    public let r: ref{h}/i32\nfunc f(p: ref/R<(ref{origin b}/i32) -> i32>{b}, o: ref/R<(ref{b}/i32) -> i32>{origin a}) => ()", "UnprovenConstraint_Kd 5:56")]
+    [InlineData("struct R<F> {origin h}\n    F is Callable<(ref{origin j}/i32) -> i32>\n    origin j outlives h\n    public let r: ref{h}/i32\n    public func m(self: ref/Self, o: ref/R<(ref{h}/i32) -> i32>{origin a}) => ()", "UnprovenConstraint_Kd 5:42")]
+    [InlineData("struct R<F> {origin h}\n    F is Callable<(ref{origin j}/i32, ref{origin k}/i32) -> i32>\n    origin j outlives k\n    origin k outlives h\n    public let r: ref{h}/i32\nfunc f(o: ref/R<(ref{origin a}/i32, ref{a}/i32) -> i32>{a}) => ()", "")]
+    [InlineData("struct R<F> {origin h}\n    F is Callable<(ref{origin j}/i32, ref{origin k}/i32) -> i32>\n    origin j outlives k\n    public let r: ref{h}/i32\nfunc f(o: ref/R<(ref{origin a}/i32, ref{a}/i32) -> i32>{a}) => ()", "UnprovenConstraint_Kd 5:15")]
+    [InlineData("struct R<F> {origin h}\n    F is Callable<(ref{origin j}/i32) -> ref{static}/i32>\n    origin j outlives h\n    public let r: ref{h}/i32\n    public func m(self: ref/Self, o: ref/R<F>{origin a}) -> i32\n        origin a outlives h\n        return 0", "")]
+    [InlineData("struct R<F> {origin h}\n    F is Callable<(ref{origin j}/i32) -> ref{static}/i32>\n    origin j outlives h\n    public let r: ref{h}/i32\n    public func m(self: ref/Self, o: ref/R<F>{origin a}) -> i32\n        return 0", "UnprovenConstraint_Kd 5:42")]
+    [InlineData("struct H<T>\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public func m<S>(self: ref/Self, o: ref/H<S>) -> i32\n        S is T\n        return 0", "")]
+    [InlineData("struct H<T>\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public func m<S>(self: ref/Self, o: ref/H<S>) -> i32\n        S is Src\n        S.(Src).Item is Cur{j}\n        return 0", "UnprovenConstraint_Kd 4:45")]
+    [InlineData("struct C<F>\n    F is Callable<(ref{origin j}/i32) -> i32>\n    public func m<S>(self: ref/Self, o: ref/C<S.(Src).Item>) -> i32\n        S is Src\n        S.(Src).Item is F\n        return 0", "")]
+    [InlineData("struct C<F>\n    F is Callable<(ref{origin j}/i32) -> i32>\n    public func m<S>(self: ref/Self, o: ref/C<S.(Src).Item>) -> i32\n        S is Src\n        S.(Src).Item is (ref{j}/i32) -> i32\n        return 0", "UnprovenConstraint_Kd 3:45")]
+    [InlineData("open struct B<T>\n    public init() => ()\n    public virtual func pick(self: objref/Self, n: i32) -> i32\n        T is K<Cur{origin k}>\n        return 0\nstruct D<T> : B<T>\n    public init() : base() => ()\n    override func pick(self: objref/Self, n: i32) -> i32\n        if n == 0 => return 0\n        return self.pick(n - 1)", "")]
+    [InlineData("contract G\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct P {origin a, origin b}\n    Self is G\n    associate Item is Pair{a: a, b: b}\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\n    public init(l: ref{a}/i32, r: ref{b}/i32)\n        self.l = l\n        self.r = r\n    public func get(self: ref/Self) -> Pair{a: a, b: b} => Pair.init(self.l, self.r)\nfunc f<T>(t: ref/T, n: i32) -> i32\n    T is G\n    T.(G).Item is Pair{a: static}\n    let c = t.get()\n    let o = P.init(c.left, c.right)\n    return f(o@ref, n)", "UnprovenConstraint_Kd 18:12")]
+    public void AQuantifiedOriginIsEveryChoiceAtAUse(string source, string records) => Assert.Equal(records, Placed(source));
+
     // SPEC 15.4.2, 15.3.4: a Type in a Constraint written without braces leaves no slot to the Constraint: its missing Origin is the record at the
     // Type, whichever declaration's clause it stands in.
     [Theory]

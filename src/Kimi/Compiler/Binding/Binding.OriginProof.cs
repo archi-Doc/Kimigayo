@@ -259,7 +259,8 @@ public sealed partial class Binding
     // fixed with no premise (15.6.5). Two qualifiers: one that the body carries stays open, since 15.6.5 makes it "a fixed Origin equal to its
     // candidate" and the comparison does not read that candidate (MayCarryRegion; PLAN G2397's second form is to read it); and a longer end
     // that no relation of the body names, operand by operand (ClassedIn), is decided, since 15.6.1 says of the required signature's per-call
-    // Origin: "it follows from premises alone". Every other direction is decided here: its failure keeps its record.
+    // Origin: "it follows from premises alone", as every choice of a quantified Origin does that no relation bounds (15.3.4). Every other
+    // direction is decided here: its failure keeps its record.
     private bool ComparedAtRegion(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         var bound = this.LiftedShorter(shorter, use, comparison, condition);
@@ -285,7 +286,7 @@ public sealed partial class Binding
             }
 
             var judgment = this.JudgeCompared(operand, bound, use, comparison, condition);
-            if (!this.ClassedIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
+            if (operand.Every is { Relations.Length: 0 } || !this.ClassedIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
             {
                 return false;
             }
