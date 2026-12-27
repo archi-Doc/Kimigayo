@@ -928,9 +928,11 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 
 - **Q48 Origin declarations are simplified once Origin Brace Notation has landed** (2026-12-27, the owner in K's dialog: O-1298, 22:46, verbatim
   「規則 A と規則 B の直しをやめて、この23本を「まだ対応していない」として進めてよい 了承します。」; O-1299, 22:58, verbatim 「Origin Brace Notation の着地後に、この案で SPEC と
-  コンパイラを簡略化してよいですか？ / お願いします。」; O-1300, 23:13, verbatim 「この5つも着地後の簡略化に加えてよいです」).
+  コンパイラを簡略化してよいですか？ / お願いします。」; O-1300, 23:13, verbatim 「この5つも着地後の簡略化に加えてよいです」; O-1301, 12-28 00:18, verbatim 「O-1301 / 了承します」).
   - Until then: SPEC 15.3.4 reads an Origin that a Constraint declares and nothing fixes as "every choice that the relations allow". The programs
-    that need this reading at a function literal's own result end in `Unsupported_Kd`; no repair of the reading goes on.
+    that need this reading at a function literal's own result end in `Unsupported_Kd`; no repair of the reading goes on. By O-1301 the notation lands
+    with three kinds of VALID programs refused that dev accepted, never as a mistake of the program: 189 of this one (PLAN G3818), 13 of a
+    Contract's own clause (PLAN G3690) and 5 whose nested function names the local that its own call initializes (PLAN G3687, G3814).
   - After the landing, as one unit: (1) no Origin is declared in a Constraint; the other Origin is written there itself, and that reading goes with
     its part of the compiler. (2) An Origin that a Contract's right-hand side or clause declares and nothing fixes is an error; the family declares
     a parameter. (3) No `origin` clause under a Field or an enum Case; it stands in the Type's header. (4) No `origin` clause under a local; the
@@ -42781,6 +42783,19 @@ current plan's prefix (R7-M* during R7).
   - **Rejected.** `static` as one end among the others (it is below every Origin, so each Owned argument would be related with all). The scope's relations as one more path (a path that needs nothing would free them). Part of an argument as its name. Parts that share their places past a bound.
   - **Price** (the owner's O-1280): refused though VALID, eight programs of three forms: `artifacts/units/g3471/rv/r1/free-one-v` with `rv2/p/{free-child,free-in,fw-order}-v` and `gives/rv3/p/{fr2,fr11}-v` (a free path whose condition names the Type's Origins a second time), `gives/pair/p/{zr-stat,zr-t}-v` (a place that the call alone makes `static`); each form has a way out that ran. PLAN G3686 gives them back.
   - **Limit** (the owner's O-1280): the subject and the arguments of one use together name at most 1,024 Origins (`TyCtxt.FlowBound`, older than the unit); past that the call is the located `Unsupported_Kd` (PLAN G3711). Before the unit each value was counted alone.
+- **R7-M747 A failure at an Origin that only stands for one not inferred is the located limit** (Front, 2026-12-27; Binding, A5; W-700; the owner's O-1298
+  and O-1301, 12-28, verbatim 「O-1301 / 了承します」; an acceptance mover: 189 VALID programs that dev accepted are refused; SPEC 15.3.4, 15.8.2, 23.1.1; temporary).
+  - **Rule.** Three Origins stand for one that the compiler does not infer yet: the fixed Origin of a function literal's result (`FixedByResult`), an Origin
+    that a callee's Constraint quantifies above one of the callee's own, which the call's solve takes as a bound, and the open region of an outer literal's
+    result in an inner body. Where a relation fails at one of them, at the shorter end for the first, at the longer for the second, the record is
+    `Unsupported_Kd`. The mirror of the second, a callee's relation that puts a quantified Origin BELOW another (`origin u outlives k`), is not here: PLAN G3708.
+  - **Owners.** `ComparedAtRegion` for a Callable comparison; `NestedLimit` (with `BoundByQuantified`) and `EnclosingUnread` for A5.
+  - **Why.** The failure tells nothing of the program, and SPEC 23.1.1 asks for the limit. An INVALID program whose failure is the first or the third gets it too.
+    Among them is one that SPEC 15.8.2 decides itself, a region at a contravariant position with lower bounds and no candidate (its example `unordered`), whose
+    fixed Origin is `FixedByResult` too. This departs from WORKFLOW, Review, "Replacing an independent Language record with `Unsupported_Kd` is regression 3",
+    until PLAN G3818 closes: 37 programs of our lists have a Language record on dev and the limit here. All of them stay refused.
+  - **Rejected.** The repairs A, B1 and B2 (ended by O-1298); a mark on the literal's rows; a limit where the result is stated, which refuses up to 380 programs
+    that are accepted.
 - **R7-M749 A value at the implementation's limit is a failed input, as one at a reached limit is** (Middle, 2026-12-27; Q-1694a, W-697; PLAN G3554, G1913; Binding, associated Type inference and conformances; no verdict moves; SPEC 8.3.3 Limits, 11.9.2, 23.1.2; the plan G172, 4.4)
   - **Why.** An associated value that inference leaves undecided is recorded at its own conformance (`Unsupported_Kd`, R7-M725). Its readers did not take that record: a value fit in a body gave a `TypeMismatch_Kd`, a Property typed by it an `UnprovenConstraint_Kd` and an `IncompatibleContractImplementation_Kd`, and where the Property decided the value itself the order of the declarations chose the record at the definition.
   - **Rule.** A projection whose binding failed at the limit rests on the limit's record place (`RejectedRest`), and takes its rested form there, as it does on a Resource record (`LimitRecord`, R7-M271). The predicate is read only where a value or a proof rests on a record: the rest point, a stored Field's completion, a part without a Type and a judgment over them. The base rule, the case limits and the inference's own wait keep `ResourceFailed`: there an `Unsupported_Kd` is the declaration's own failure.
