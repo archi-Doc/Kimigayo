@@ -493,7 +493,7 @@ internal sealed partial class TyCtxt
                     }
 
                     Binding.HandedCallable? itself = erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null;
-                    itself = itself is { Member.Types.IsEmpty: false } given ? binding.WithFixed(given, view) : itself;
+                    itself = itself is { Member.Types.IsEmpty: false } given ? binding.WithWays(given, view) : itself;
                     var handed = this.HandedBy(inputs, result, types?.Declaring, itself, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
                 }
