@@ -25,6 +25,11 @@ public partial class OriginRedesignTest
     private const string Asked = "func owns<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc same<T>(t: T) -> i32\n    T is Option<(ref{static}/i32, ref{static}/i32)>\n    return 0\n" +
         "func cb<F>(f: F) -> i32\n    F is Callable<(ref/i32) -> (ref{static}/i32, ref{static}/i32)>\n    return 0\nfunc fit(x: Option<(ref{static}/i32, ref{static}/i32)>) -> i32 => 0\n";
 
+    private const string AboveStatic = "struct R {origin s}\n    Self is Src\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func read(self: ref/Self) -> ref{s}/i32 => self.v\n" +
+        "struct H<T>\n    Self is Src\n    public var v: Option<T>\n    public init() => self.v = .None\n    public func read(self: ref/Self) -> i32 => 1\n" +
+        "struct Q {origin s}\n    origin s outlives static\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
+        "struct E {origin s}\n    origin s == static\n    public let v: ref{s}/i32\nstruct Pair {origin a, origin b}\n    origin a == b\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\n";
+
     private const string Segments = "struct Outer {origin o}\n    public contract K\n        func take(self: ref/Self) -> i32\nstruct Slot {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func one() -> i32 => 1\nstruct Cursor<T> {origin at}\n    public let v: ref{at}/T\n    public init(v: ref{at}/T) => self.v = v\n";
     private const string OneSlot = "struct S {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
     private const string InvariantAsked = "struct Inv<T>\n    public var f: Option<(T) -> T>\n    public init() => self.f = .None\nfunc mk(v: ref{origin r}/i32) -> Inv<ref{r}/i32> => Inv.init()\n" +
@@ -434,6 +439,36 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: ref/i32, t: ref/i32) -> i32\n    var g: Option<(S{origin k}.Item) -> i32> = .None\n    let r: ref{k}/i32 = x\n    let e = func [r] () -> ref{t}/i32 => r\n    return 0", "UnprovenOriginRelation_Kd 4:42")]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f() -> i32\n    let g: Option<(S{origin k}.Item) -> i32> = .None\n        origin k outlives static\n    var v: Option<ref{k}/i32> = .None\n    need(v)\n    return 0", "")]
     public void AnOriginDeclaredInAFunctionTypesInputIsItsPlaces(string source, string records) => Assert.Equal(records, Placed(source, Lowered));
+
+    // SPEC 15.2.3, 15.3.6: a local's Origin that a clause of it, or a condition its Type publishes, puts above `static` is `static`, wherever the Name stands and
+    // whatever position the formed Type keeps of it. A nested signature's input publishes nothing to the local (15.3.4), and an Origin omitted in a nested
+    // result is completed by its defaults (15.4.3), whatever Name stands beside it: no published condition, `outlives static` or an equality, fixes it.
+    [Theory]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((R{origin k}.Item) -> i32) -> i32> = .None\n        origin k outlives static\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(S{origin k}.Item) -> ref{k}/i32> = .None\n        origin k outlives static\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(H<(S{origin k}) -> i32>.Item) -> i32> = .None\n        origin k outlives static\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((S{origin k}) -> i32) -> i32> = .None\n        origin k outlives static\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((R{origin k}.Item) -> i32) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(S{origin k}.Item) -> ref{k}/i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(H<(S{origin k}) -> i32>.Item) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((S{origin k}) -> i32) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((R{origin k}.Item) -> i32) -> i32> = .None\n        origin k outlives q\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 5:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(S{origin k}.Item) -> ref{k}/i32> = .None\n        origin k outlives q\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 5:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(H<(S{origin k}) -> i32>.Item) -> i32> = .None\n        origin k outlives q\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 5:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((S{origin k}) -> i32) -> i32> = .None\n        origin k outlives q\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 5:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<() -> Q{origin k}> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(Q{origin k}) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(ref/i32, Cur{origin k}) -> Q> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(i32, Cur{origin k}) -> Q> = .None\n    return 0", "MissingOriginBinding_Kd 2:43")]
+    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> E> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47")]
+    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> E{static}> = .None\n    return 0", "")]
+    [InlineData("func f() -> i32\n    let g: Option<(Cur{origin j}, (ref/i32) -> E)> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:48")]
+    [InlineData("func f() -> i32\n    let g: Option<(Cur{origin j}, (ref/i32) -> E{static})> = .None\n    return 0", "")]
+    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> (i32, E)> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47")]
+    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> Pair{a: static}> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47")]
+    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> Pair{a: static, b: static}> = .None\n    return 0", "")]
+    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> Pair> = .None\n    return 0", "")]
+    public void AnOriginAboveStaticIsStatic(string source, string records) => Assert.Equal(records, Placed(source, Lowered + Asked + AboveStatic));
 
     // SPEC 15.3.4, 9.3: it is visible in the annotation, the clauses and the following scope, not in the local's initializer. A value and an Origin of one
     // name in one block clash where a reference meets both; the local itself is found in its clauses, not in its annotation.
