@@ -541,17 +541,18 @@ public sealed partial class Binding
     // SPEC 8.2.3, 8.6.1 (design-t 13.3): a Contract argument is invariant, so at a Self with no abstract part the premise's reference and
     // the reference the Self's conformance states are one: `agreed` takes the Origins at each same place of the two, which are related both
     // ways, with the entry's other relations, so the Whole closure, the gate's, joins them and the Own closure does not. The two sides of a
-    // Type identity are related by the same walk (AddConstraintPremises, EvidenceRows, OwnWay).
+    // Type identity are related by the same walk (AddConstraintPremises, EvidenceRows, OwnWay). Two parts side by side are read once.
     private static List<(BoundOrigin Reference, BoundOrigin Conformance)> ConformanceArguments(BoundType reference, BoundType conformance)
     {
         List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
-        ConformanceArguments(agreed, reference, conformance);
+        ConformanceArguments(agreed, [], reference, conformance);
         return agreed;
     }
 
-    private static void ConformanceArguments(List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed, BoundType reference, BoundType conformance)
+    private static void ConformanceArguments(
+        List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed, HashSet<(BoundType Reference, BoundType Conformance)> met, BoundType reference, BoundType conformance)
     {
-        if (reference.IsAbstractType || conformance.IsAbstractType)
+        if (reference.IsAbstractType || conformance.IsAbstractType || !met.Add((reference, conformance)))
         {
             return; // An abstract Type has no places: identical projections identify neither subjects nor arguments (SPEC 8.2.3).
         }
@@ -568,7 +569,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < reference.Components.Count && i < conformance.Components.Count; i++)
         {
-            ConformanceArguments(agreed, reference.Components[i], conformance.Components[i]);
+            ConformanceArguments(agreed, met, reference.Components[i], conformance.Components[i]);
         }
     }
 

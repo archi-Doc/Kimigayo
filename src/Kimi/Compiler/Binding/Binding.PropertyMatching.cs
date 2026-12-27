@@ -87,12 +87,12 @@ public sealed partial class Binding
 
         if (this.SuppliesNoEvidence(new(requirement), new(implementation)))
         {
-            return ConstraintProof.Error;
+            return ConstraintProof.Refuted; // As a function's (VerifyConformance): the clause's own record. An Error is a part's, whose record is its cause.
         }
 
         if (requirement.Receiver is not { } receiver || requirement.Result is not { } result)
         {
-            return ConstraintProof.Unknown; // An early Unknown (R2.1): every later part reads the receiver and the result.
+            return this.UnreadPart(requirement.Property.Declaration.TypeKoto); // An early answer (R2.1): every later part reads the receiver and the result.
         }
 
         // R7-C2e2 e2-5b (design R3.3.6): the requirement's parts as written, formed in the comparison, as the implementation's are.
@@ -119,7 +119,7 @@ public sealed partial class Binding
             if (selection.DeclaringType is null || this.WrittenSignaturePart(signature, signature.InputCount + 1) is not { } storageType || // the Field, as written
                 this.PartTypeIn(storageType, selection.DeclaringType, scope) is not { } stored)
             {
-                return ConstraintProof.Unknown; // An early Unknown (R2.1): every later part reads the Field's Type.
+                return this.UnreadPart(implementation.Property.Declaration.TypeKoto); // An early answer (R2.1): every later part reads the Field's Type.
             }
 
             // SPEC 5.7 Reading and Writing a Field: a bridge reads and writes the Field's Place as `raw/T`, whatever layer it holds.
@@ -154,7 +154,8 @@ public sealed partial class Binding
                     ? CombineProof(this.RestsOnHeld(held, ConstraintProof.Proven), this.ProveCopy(field, scope, conformance.Use), true)
                     : ConstraintProof.Refuted;
             }
-            else if (result is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref, Origin: { } resultOrigin } && receiver.Origin is { } receiverOrigin && OriginOutlives(receiverOrigin, resultOrigin))
+            else if (result is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref } && receiver.Origin is { } receiverOrigin &&
+                (result.Origin is { } resultOrigin ? OriginOutlives(receiverOrigin, resultOrigin) : this.UnreadLoan(Bridge())))
             {
                 // SPEC 11.9.1, 10.7, 3.8 (R7-C2e2 e2-5b, design R3.3): a borrowed Field fits a `ref` result whose target it is a subtype of,
                 // the judge's relation (the two may differ in Origin bindings); a fit that read a held pair supplies no evidence (RestsOnHeld).

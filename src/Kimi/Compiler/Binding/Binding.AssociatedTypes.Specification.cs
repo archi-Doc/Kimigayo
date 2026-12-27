@@ -1445,7 +1445,7 @@ public sealed partial class Binding
     // is a projection that has no Type for good: a rested one (its record a reached limit's) or, in a comparison's scope, one whose rest is a
     // Language record (ContractRestRead). That record joins the open proof's limit, so an answer the valid facts leave open rests on it
     // (8.3.2: an independent Refuted or Error still decides). Read per part: a side holding a rested
-    // projection below its root is related part by part. The held sink's one writer (heldPairs): a side with such a record is counted, so a
+    // projection below its root is related part by part. The held sink's writer (heldPairs), with UnreadLoan for a layer: a side with such a record is counted, so a
     // comparison that read one is Unknown, never Proven (RestsOnHeld), and settles on the joined record; an Undecided side is counted
     // inside an inference request alone, whose evidence would otherwise determine the value it waits for (8.5.5 Completion; PLAN G3554):
     // outside one the run that decides it (8.3.3 Finality) reads the comparison again.
@@ -1461,6 +1461,16 @@ public sealed partial class Binding
         this.ScopeReads.Limit ??= rest;
         this.heldPairs++;
         return true;
+    }
+
+    // SPEC 8.6.3, 8.3.3 Limits, 15.6.1: whether a layer that states no Origin where the other side states one is unread, as in a contract
+    // comparison's scope: a header completes its Origins with its Types (BindType), so one that waits for a value, or holds one that failed,
+    // has formed none. The layer is counted in the held sink as a held side is, and its parts are related on, so one that fails on its own
+    // still refutes.
+    private bool UnreadLoan(in CallableInstance comparison)
+    {
+        this.heldPairs += comparison.Scope is null ? 0 : 1;
+        return comparison.Scope is not null;
     }
 
     // SPEC 8.5.5, 8.6.3 (R7-C2e2 e2-5b, design R3.3.5, CC-57 item 3; O-639 (e) A4-2): whether `type` is a projection whose binding depends
@@ -1501,10 +1511,11 @@ public sealed partial class Binding
         internal Koto? Rest { get; init; }
     }
 
-    // The record place a rejected binding's Failed outcome rests on (DECISIONS R7-M233): its record place (BindingSite) where that failed,
-    // else its path's use.
+    // The record place a rejected binding's Failed outcome rests on (DECISIONS R7-M233): the place of its limit's record where its value is
+    // at the limit (AtLimit), else its record place (BindingSite) where that failed, else its path's use.
     private Koto RejectedRest(BoundConformancePath path, BoundRequirement identity)
-        => this.BindingSite(path, identity) is { } site && HirTables.State(site) == BindingState.Invalid ? site : path.Use;
+        => path.InheritedFrom is null && this.AssociatedBindingOf(path.RootPath, identity) is { AtLimit: true, ProblemDetail: { } limit } ? limit
+            : this.BindingSite(path, identity) is { } site && HirTables.State(site) == BindingState.Invalid ? site : path.Use;
 
     // An own-selection read (ReadProjections): the read it was made under (Parent, its frame; -1 none); the walk whose own pass made it (Walk,
     // that walk's walkReads: one MatchHead's head terms and their recursion); the table, asker, projection and member it reads; readInstances'
