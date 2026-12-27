@@ -1,5 +1,10 @@
 # Change Log
 
+## 0.0.12
+
+- Color Origin braces: `origin`, `own` and `static` inside them, the Semantics word before them, and a Type name after `}.`. `during` is no longer a keyword.
+- `place`, `++` and `--` are no longer colored.
+
 ## 0.0.11
 
 - Color Kimi sources with a TextMate grammar: keywords, contextual keywords in their positions, comments and `///` documentation, escaped and raw strings with interpolation, numbers, Attributes, directives, Semantics, explicit operations, enum Case references, and UpperCamelCase names as Types. Mark the unavailable `;`, `&&` and `||`.

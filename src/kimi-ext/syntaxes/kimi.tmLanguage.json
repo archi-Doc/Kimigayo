@@ -177,14 +177,14 @@
           "captures": { "2": { "name": "storage.modifier.length.kimi" } }
         },
         {
-          "match": "(?<![\\w.])(during|outlives)\\s+(static)\\b",
+          "match": "(?<![\\w.])(outlives)\\s+(static)\\b",
           "captures": {
             "1": { "name": "keyword.other.origin.kimi" },
             "2": { "name": "keyword.other.origin.static.kimi" }
           }
         },
         {
-          "match": "(?<![\\w.])(during|outlives)(?=\\s+[\\p{L}\\p{Nl}_])",
+          "match": "(?<![\\w.])(outlives)(?=\\s+[\\p{L}\\p{Nl}_])",
           "name": "keyword.other.origin.kimi"
         },
         {
