@@ -158,14 +158,13 @@ public class EnumLocalOriginTest
     public void APathsOriginLeavesTheRestInferred(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
 
-    // SPEC 9.7.2 (PLAN G3703): an alias to a name below an open base clause keeps that clause's own parameter, which no body of a use can name. Whether
-    // the alias itself is an error is that row's; the constructed Type never carries the parameter, so its readers give an answer.
-    [Fact]
-    public void ACaseThroughAnAliasNamesNoForeignOrigin()
-    {
-        var c = MinimalEmissionTest.Analyze("alias H => D.Gp\n" + Bases + Derived + "func f(x: ref/i32 during p) -> ref/i32 during p\n    let e = H.E8.No\n    match e\n        .So(let b) => return b\n        .No => return x\n()");
-        Assert.DoesNotContain(CompilationTestHelper.PublishedErrors(c), x => x.Code == nameof(DiagnosticCode.InternalInvariant_Kd));
-    }
+    // SPEC 9.7.2, 18.2.1 (PLAN G3703): a base clause's own Origin parameter is one that no body of a use can name, and no alias carries it:
+    // Gp, which D inherits, is no target (the owner's O-1292), and the path to its declaration binds the Origin in the target itself.
+    [Theory]
+    [InlineData("D.Gp", "UnresolvedBinding_Kd: alias H => D.Gp | ...")]
+    [InlineData("(Outer during static).B9.Gp", "")]
+    public void ACaseThroughAnAliasNamesNoForeignOrigin(string target, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(target, "alias H => " + target + "\n" + Bases + Derived + "func f(x: ref/i32 during p) -> ref/i32 during p\n    let e = H.E8.No\n    match e\n        .So(let b) => return b\n        .No => return x\n()", records);
 
     [Fact]
     public void ACaseOfAFixedPathRuns()

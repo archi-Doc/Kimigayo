@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.RegularExpressions;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -9,6 +10,11 @@ namespace XunitTest;
 
 public class ConstantLengthBindingTest
 {
+    private const string LimitsN = "group Limits\n    public let n: isize = ";
+    private const string InheritedK = "open struct Base\n    public group G\n        public let k: isize = 3\nstruct D: Base\n";
+    private const string FamilyH = "struct Family<T>\n    public group H\n        public func f() -> i32 => 1\n";
+    private const string UseF = "public func main() -> ()\n    let x = f()\n";
+
     [Theory]
     [InlineData("let Width: isize = 4\nlet row: [Width of u8] = [1, 2, 3, 4]", 4)]
     [InlineData("let Small = 4\nlet row: [(Small * 2) of u8]", 8)]
@@ -90,6 +96,36 @@ public class ConstantLengthBindingTest
         var c = CompilationTestHelper.Parse(source);
         Assert.Equal(records.Length == 0, c.Bind().IsComplete);
         Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+    }
+
+    // SPEC 4.2, 18.2.1 (the owner's O-1292): a length in an alias's target names direct members alone, but a constant that it names is read
+    // where it is declared, by the ordinary rules: through a member that D inherits, whose base another alias opens or a projection gives.
+    // A constant that needs the alias itself, directly, through another alias or through a base clause, forms no length. No order of the
+    // aliases or the declarations changes an answer.
+    [Theory]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + InheritedK + FamilyH + UseF, "")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + InheritedK + FamilyH + UseF + "    let y = D.G.k\n", "")]
+    [InlineData("alias Family<[Limits.n of i32]>\n" + LimitsN + "D.G.k\n" + InheritedK + "struct Family<T>\n    public func f() -> i32 => 1\n" + UseF, "")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\nalias Names\n" + LimitsN + "D.G.k\ngroup Names\n    public open struct Q\n        public group G\n            public let k: isize = 3\nstruct D: Q\n" + FamilyH + UseF, "")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\ncontract C\n    associate Y\nstruct Outer\n    Self is C\n    associate Y is B1\nopen struct B1\n    public group G\n        public let k: isize = 3\nstruct D: Outer.(C).Y\n" + FamilyH + UseF, "")]
+    [InlineData("alias Family<[D.G.k of i32]>.H\n" + InheritedK + FamilyH + UseF, "UnresolvedBinding_Kd D.G.k")]
+    [InlineData("alias Family<[Base.G.k of i32]>.H\n" + InheritedK + FamilyH + UseF, "")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "k\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "InvalidTypeFormation_Kd Limits.n")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\nalias Other<[Limits.p of i32]>.J\n" + LimitsN + "j\n    public let p: isize = k\nstruct Other<T>\n    public group J\n        public let j: isize = 3\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "InvalidTypeFormation_Kd Limits.n|InvalidTypeFormation_Kd Limits.p")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + FamilyH + "        public open struct Q\n            public group G\n                public let k: isize = 3\nstruct D: Q\n" + UseF, "InvalidTypeFormation_Kd Limits.n|UnresolvedBinding_Kd D.G.k")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\ncontract C\n    associate Y\nopen struct B1\n    public group G\n        public let k: isize = 3\n" + FamilyH + "        public struct Outer\n            Self is C\n            associate Y is B1\nstruct D: Outer.(C).Y\n" + UseF, "InvalidTypeFormation_Kd Limits.n|UnresolvedBinding_Kd D.G.k")]
+    public void ATargetsLengthReadsItsConstantWhereItIsDeclared(string source, string records)
+    {
+        var parts = Regex.Split(source.TrimEnd('\n'), "\n(?! )");
+        string[] reversed = [.. parts.Where(IsAlias).Reverse(), .. parts.Where(static x => !IsAlias(x)).Reverse()];
+        foreach (var program in new[] { source, string.Join('\n', reversed) })
+        {
+            var c = CompilationTestHelper.Parse(program);
+            Assert.Equal(records.Length == 0, c.Bind().IsComplete);
+            Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+        }
+
+        static bool IsAlias(string part) => part.StartsWith("alias ", StringComparison.Ordinal);
     }
 
     [Fact]
