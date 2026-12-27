@@ -190,20 +190,6 @@ public sealed partial class Binding
         use.ReportIn(store, requirement, code, note: note, evidence: [$"{name} is not a declared Origin slot"], condition: condition, relatedSpans: [related]);
     }
 
-    // SPEC 15.3.4: a name in a named nested function whose candidate is a local's or a Closure's (FindOriginCandidate's record: role 2 or 3), with
-    // the declaration it finds related, at its part where the record has a Span fact.
-    private void ReportBarredOrigin(Koto use, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact found)
-    {
-        var at = this.compilation.SyntaxOf(found.Site);
-        use.ReportIn(
-            store,
-            problem.Requirement,
-            problem.Code,
-            evidence: [$"a named nested function names no Origin of a {(found.Value == 2 ? "local" : "Closure")} around it"],
-            condition: problem.Condition,
-            relatedSpans: [("declaration", at, this.LocatedPart(index) ?? DuplicateSpan(at), null)]);
-    }
-
     // SPEC 15.3.2: a projection of a slot that its Type does not declare, once per projection at the slot name, relating the
     // Type's header and listing the declared slots, read from the related declaration (BindOrigin's record, role 1). BindOrigin records
     // only at a `value.slot` projection of a Type with a schema, so another node or declaration is a broken contract.
@@ -227,6 +213,20 @@ public sealed partial class Binding
             ? [declaration.OriginNames is OriginNameList { HeaderSpan.Length: > 0 } written ? ("header", declaration, written.HeaderSpan, "the Origin header") : ("type", declaration, TypeNameSpan(declaration), "the Type, which writes no Origin header")]
             : null;
         node.ReportIn(store, requirement, code, note: note, at: slot, evidence: [$"{symbol.Name} has no Origin slot {slot.IdentifierName}"], condition: problem.Condition, relatedSpans: related);
+    }
+
+    // SPEC 15.3.4: a name in a named nested function whose candidate is a local's or a Closure's (FindOriginCandidate's record: role 2 or 3), with
+    // the declaration it finds related, at its part where the record has a Span fact.
+    private void ReportBarredOrigin(Koto use, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact found)
+    {
+        var at = this.compilation.SyntaxOf(found.Site);
+        use.ReportIn(
+            store,
+            problem.Requirement,
+            problem.Code,
+            evidence: [$"a named nested function names no Origin of a {(found.Value == 2 ? "local" : "Closure")} around it"],
+            condition: problem.Condition,
+            relatedSpans: [("declaration", at, this.LocatedPart(index) ?? DuplicateSpan(at), null)]);
     }
 
     // The part of RowSupplier's `supplied` whose receiver resolution (ResolveReceiver, the step after SuppliedAtUse; DECISIONS R4-M133)
