@@ -259,8 +259,10 @@ public sealed partial class Binding
     // fixed with no premise (15.6.5). Two qualifiers: one that the body carries stays open, since 15.6.5 makes it "a fixed Origin equal to its
     // candidate" and the comparison does not read that candidate (MayCarryRegion; PLAN G2397's second form is to read it); and a longer end
     // that no relation of the body names, operand by operand (ClassedIn), is decided, since 15.6.1 says of the required signature's per-call
-    // Origin: "it follows from premises alone", as every choice of a quantified Origin does that no relation bounds (15.3.4). Every other
-    // direction is decided here: its failure keeps its record.
+    // Origin: "it follows from premises alone", as every choice of a quantified Origin does that no relation bounds (15.3.4). Nor does the
+    // comparison decide a direction that fails only at an Origin that stands for one not inferred: at the shorter end the literal's own
+    // result Origin (FixedByResult), which is only too long, and at the longer end a quantified one that the call took as a bound
+    // (BoundByQuantified), which is only too short. Every other direction is decided here: its failure keeps its record.
     private bool ComparedAtRegion(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         var bound = this.LiftedShorter(shorter, use, comparison, condition);
@@ -270,12 +272,14 @@ public sealed partial class Binding
             return valued;
         }
 
-        if (bound is null || !(valued || HasLocalRegionIn(this.OriginAtUse(bound, use, new(condition)), this.formingBody) || this.Anchored(bound)))
+        if (shorter.Kind != OriginKind.Static && HasTop(shorter))
         {
-            return false;
+            return true;
         }
 
-        var carried = this.MayCarryRegion(this.OriginAtUse(bound, use, new(condition)), this.formingBody);
+        var region = bound is not null && (valued || HasLocalRegionIn(this.OriginAtUse(bound, use, new(condition)), this.formingBody) || this.Anchored(bound));
+        var carried = region && this.MayCarryRegion(this.OriginAtUse(bound!, use, new(condition)), this.formingBody);
+        var quantified = false;
         var conjuncts = longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1;
         for (var i = 0; i < conjuncts; i++)
         {
@@ -285,14 +289,25 @@ public sealed partial class Binding
                 continue;
             }
 
-            var judgment = this.JudgeCompared(operand, bound, use, comparison, condition);
+            if (this.BoundByQuantified(operand, this.formingBody))
+            {
+                quantified = true;
+                continue;
+            }
+
+            if (!region)
+            {
+                return false;
+            }
+
+            var judgment = this.JudgeCompared(operand, bound!, use, comparison, condition);
             if (operand.Every is { Relations.Length: 0 } || !this.ClassedIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
             {
                 return false;
             }
         }
 
-        return true;
+        return region || quantified;
     }
 
     // ComparedRegionLimit's one question to the relation judge (OJ4), of a whole direction or of a conjunct: what the body that forms the

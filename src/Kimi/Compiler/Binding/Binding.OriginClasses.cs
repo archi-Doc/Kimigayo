@@ -285,6 +285,29 @@ public sealed partial class Binding
             ((role == ProjectionRole.ClosureValue && PendingAtom(origin)) || OwnCallAtom(origin, body) || RootOf(origin, role, body) || EnclosingAtom(origin, body));
     }
 
+    // SPEC 15.3.3, 15.3.4: whether `origin` is one that a Constraint of a declaration outside `body`'s contract quantifies and that a relation there puts above another. The
+    // solve of a call takes it as a bound of that other (CollectDeclaredRelations), though the relation bounds nothing at a use, so a value that meets it is shorter than what
+    // the use gives, and a relation that fails at it alone, at the longer end, is not decided (ComparedAtRegion; A5's located limit). Temporary: goes when no use reads such a
+    // relation as a bound (the owner's O-1298).
+    internal bool BoundByQuantified(BoundOrigin origin, ExecutableBody body)
+    {
+        if (origin.Kind != OriginKind.ConstraintSet || OriginOwner(origin.Binder!) is not { } owner || !Quantified(origin, owner) || this.InContract(owner, body) ||
+            !this.originDeclarations.TryGetValue(owner, out var declared))
+        {
+            return false;
+        }
+
+        foreach (var relation in declared.Relations)
+        {
+            if (ContainsOrigin(relation.Longer, origin))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 15.3.6, 15.4.4, 15.6.5's Closure sentence (PLAN G450, G1544, G936): whether `origin` is, or has as a meet operand, a call's
     // region still forming, whose bounds the waiting part gives after selection: in a nested body only its own body's rows decide a
     // relation over it (the view's row 6, EnclosingUnread; A5's nested-body limit). A value that names it is read as recorded, with

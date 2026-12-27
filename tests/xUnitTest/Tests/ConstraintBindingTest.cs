@@ -638,7 +638,7 @@ public class ConstraintBindingTest
     // Function at its result, a Field, a local or a parameter and their reads, a call result, an acquisition or a `let` at its expected
     // Type) is neither judged nor rested (Q13: their restating records are gone). Guards keep their independent records: a Type written
     // in an expression, a call's own clause (8.3.1), a literal and an acquisition that infer their Type (12.4, 10.8), a body's own
-    // failure. `struct H`'s 8:12 is ValidateAccessor's (PLAN G1278-B); dictann's literal 8:33, a carrier still judged, is named open.
+    // failure. A conformance whose Contract holds such a Type in a clause rests on that record too. `struct H`'s 8:12 is ValidateAccessor's (PLAN G1278-B); dictann's literal 8:33, a carrier still judged, is named open.
     [Theory]
     [InlineData("struct H\n    public var x: Box<S>", "UnsatisfiedConstraint_Kd 8:12 | UnsatisfiedConstraint_Kd 8:19")]
     [InlineData("func g() -> Box<S> => $abort(\"no\")", "UnsatisfiedConstraint_Kd 7:13")]
@@ -653,6 +653,8 @@ public class ConstraintBindingTest
     [InlineData("func g(s: S)\n    let d = [s@move: 1]", "UnsatisfiedConstraint_Kd 8:13")]
     [InlineData("enum E<T>\n    T is C\n    A(T)\n    B\nfunc g(s: S)\n    let e = E.A(s@move)", "UnsatisfiedConstraint_Kd 12:13")]
     [InlineData("func g() -> Box<S> => 1", "TypeMismatch_Kd 7:23 | UnsatisfiedConstraint_Kd 7:13")]
+    [InlineData("contract L\n    associate Item is Box<S>\n    func get(self: ref/Self) -> i32\nstruct H\n    Self is L\n    public func get(self: ref/Self) -> i32 => 3", "UnsatisfiedConstraint_Kd 8:23")]
+    [InlineData("contract L\n    associate Item is Box<S>\n    func get(self: ref/Self) -> i32\nstruct H\n    Self is L\n    public func get(self: ref/Self) -> bool => true", "IncompatibleContractImplementation_Kd 11:5 | UnsatisfiedConstraint_Kd 8:23")]
     [InlineData("enum E<T>\n    T is C\n    A(T)\n    B\nfunc g()\n    let e: E<K> = .B", "")]
     public void AFormedTypeIsJudgedAtItsFormationSiteOnly(string declaration, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("contract C\nstruct Box<T>\n    T is C\nstruct S\nstruct K\n    Self is C\n" + declaration + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2))).Order(StringComparer.Ordinal)));

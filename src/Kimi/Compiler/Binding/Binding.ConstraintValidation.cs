@@ -758,8 +758,13 @@ public sealed partial class Binding
                 if (parent is IsKoto clause && HirTables.Constraint(clause) is { } fact && scope.Constraints is { } environment)
                 {
                     // R7-C3: the clause's own judgment fails its premise; a conformance binding's clause is no premise (not in Facts:
-                    // FailPremise does nothing), its failure being its path's state (design-c31b §3 (c)).
-                    this.FailPremise(environment, fact, scope.Owner);
+                    // FailPremise does nothing), its failure being its path's state (design-c31b §3 (c)). The declaration has no record of
+                    // it, so what rests on the failed premise rests on the occurrence's (SPEC 23.1.2).
+                    if (this.FailPremise(environment, fact, scope.Owner))
+                    {
+                        this.AddPrerequisite(scope.Owner, node);
+                    }
+
                     break;
                 }
 
