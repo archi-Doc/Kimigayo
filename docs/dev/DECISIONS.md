@@ -42793,7 +42793,7 @@ current plan's prefix (R7-M* during R7).
   - **Why.** The failure tells nothing of the program, and SPEC 23.1.1 asks for the limit. An INVALID program whose failure is the first or the third gets it too.
     Among them is one that SPEC 15.8.2 decides itself, a region at a contravariant position with lower bounds and no candidate (its example `unordered`), whose
     fixed Origin is `FixedByResult` too. This departs from WORKFLOW, Review, "Replacing an independent Language record with `Unsupported_Kd` is regression 3",
-    until PLAN G3818 closes: 37 programs of our lists have a Language record on dev and the limit here. All of them stay refused.
+    until PLAN G3818 closes: about 40 programs of our lists have a Language record on dev and the limit here. All of them stay refused.
   - **Rejected.** The repairs A, B1 and B2 (ended by O-1298); a mark on the literal's rows; a limit where the result is stated, which refuses up to 380 programs
     that are accepted.
 - **R7-M749 A value at the implementation's limit is a failed input, as one at a reached limit is** (Middle, 2026-12-27; Q-1694a, W-697; PLAN G3554, G1913; Binding, associated Type inference and conformances; no verdict moves; SPEC 8.3.3 Limits, 11.9.2, 23.1.2; the plan G172, 4.4)
