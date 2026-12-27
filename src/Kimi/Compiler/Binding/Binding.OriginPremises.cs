@@ -1070,8 +1070,9 @@ public sealed partial class Binding
 
     // SPEC 8.2.3, 15.2.3 (PLAN G3285): an unresolved projection is one Type with the key of its class in the view whose premises the graph holds
     // (Premised; ClassKey, the view's one table, Origins kept), so their atoms outlive each other, however many identities stand between them. The
-    // edges are of rule Identity, as a written identity's (IdentityPremises), so identity's own Origin judgment sets them aside; one that a fact
-    // about the two has written is not written again. None from a table cut at a limit (Limited), nor from a class in error, which has no key.
+    // edges are of rule Identity, as a written identity's (IdentityPremises), so identity's own Origin judgment sets them aside. A fact
+    // about the two has written both already (AddMeetPremises, AddStoredPremises), so one is looked for, at the projection's end, whose incoming
+    // edges are few: a key's are as many as its class has projections. None from a table cut at a limit (Limited), nor from a class in error, which has no key.
     // A graph extended while that table is being built or read, which asks for Origins, waits: the nodes from Keyed on are read at the next request.
     // True where a node was added.
     private bool AddKeyPremises(OriginPremiseEnvironment environment)
@@ -1104,22 +1105,14 @@ public sealed partial class Binding
             {
                 this.AddClassPremises(environment, projection, scope);
             }
-            else
+            else if (!closure.HasEdge(other, environment.Keyed, OriginPremiseRule.Identity))
             {
-                AddKeyEdge(closure, environment.Keyed, other);
-                AddKeyEdge(closure, other, environment.Keyed);
+                AddPremiseEdge(closure, environment.Keyed, other, OriginPremiseRule.Identity, RegionCases.Every);
+                AddPremiseEdge(closure, other, environment.Keyed, OriginPremiseRule.Identity, RegionCases.Every);
             }
         }
 
         return closure.NodeCount != count;
-
-        static void AddKeyEdge(OriginPremiseClosure closure, int longer, int shorter)
-        {
-            if (!closure.HasEdge(longer, shorter, OriginPremiseRule.Identity))
-            {
-                AddPremiseEdge(closure, longer, shorter, OriginPremiseRule.Identity, RegionCases.Every);
-            }
-        }
     }
 
     // SPEC 8.2.3, 8.3.2: the premises of the Contract facts that the view gives the class of `key` where no list holds them: the declarations may give
