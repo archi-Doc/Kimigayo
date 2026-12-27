@@ -24,7 +24,7 @@ tests and plan references use the new IDs; there are no compatibility aliases. P
 | [2](Milestone2.kimi) | 2 | `let`/`var`, `i32`, arithmetic, `while`, `if`/`else`, `$abort` |
 | [3](Milestone3.kimi) | 3 | Explicit `main`, function calls, arguments/results, `return`, `defer` |
 | [4](Milestone4.kimi) | 4 | `struct`, `init`, fields, whole-value Move, owned parameters, `drop` |
-| [5](Milestone5.kimi) | 5 | `uniq`/`ref`, returned borrow, `during`, scope and destruction lifetimes |
+| [5](Milestone5.kimi) | 5 | `uniq`/`ref`, returned borrow, Origin arguments, scope and destruction lifetimes |
 | [6](Milestone6.kimi) | 6 | Value-producing `loop`, guarded `match`, `continue`, named `exit`, `yield`, `require` |
 | [7](Milestone7.kimi) | 7 | Fixed-array inference, borrowed `noinit` writes, nested `for`, cross-loop transfers, Slice reads |
 | [8](Milestone8.kimi) | 8 | Groups nested in a struct, generic struct/function, generic Copy/Move acquisition |
@@ -190,7 +190,7 @@ Renumbering preserves each program body except these authoring corrections:
 Specification respellings:
 
 - Programs 27 and 28 (2026-10-16, Place result removal, SPEC §7.1 and §4.7.1): `index` and `indexUniq` return
-  `ref/T during self` and `uniq/T during self` and borrow explicitly (`self.first@ref`, `self.items[key]@uniq`), and
+  `ref{self}/T` and `uniq{self}/T` and borrow explicitly (`self.first@ref`, `self.items[key]@uniq`), and
   Program 27's `firstPlace` returns `items[0]@ref`. The uses, including `firstPlace(counts) == 42` (a comparison through
   the reference), and the expected output are unchanged.
 - Program 27 (2026-10-17, S1 and design A3's loss P4, SPEC §15.6 and §15.6.4; owner decision O3, DECISIONS R4-M64):
@@ -250,7 +250,7 @@ Done.
 
 ### Milestone 5
 
-[Source](Milestone5.kimi) — `uniq`/`ref`, returned borrow, `during`, scope and destruction lifetimes.
+[Source](Milestone5.kimi) — `uniq`/`ref`, returned borrow, Origin arguments, scope and destruction lifetimes.
 
 ```text
 Borrowed sum is 55.
