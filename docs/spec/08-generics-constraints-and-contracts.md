@@ -13,7 +13,7 @@ Type slots `<T>` and pair parameters `<s/T>` each consume one complete Type argu
 - `<T>` binds `T` to `W`, a complete value Type, not only a Core.
 - `<s/T>` splits the outer layer of `W`: `s` is the **pair binder** (the outer Semantics) and `T` is the **pair target** (the direct target). The original `s/T` still denotes `W`. When the outer layer is a safe borrow, `W` has an outer Origin `o`, which has no source name. `o` is one fixed Origin of the body ([§15.6.5](15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations)) per pair binder, shared by every occurrence of the original `s/T` and present only in the admitted borrow cases of `s`.
 
-Before splitting, aliases, projections with a selected binding ([§8.2.3](#823-type-identity-and-identity-premises)), grouping and redundant `owner/` are normalized; alias cycles are errors. `ref/(uniq/i32 during b) during a` gives `s = ref`, `T = uniq/i32 during b` and outer Origin `a`; `owner/(ref/i32 during a)` has outer Semantics `ref`.
+Before splitting, aliases, projections with a selected binding ([§8.2.3](#823-type-identity-and-identity-premises)), grouping and redundant `owner/` are normalized. `ref/(uniq/i32 during b) during a` gives `s = ref`, `T = uniq/i32 during b` and outer Origin `a`; `owner/(ref/i32 during a)` has outer Semantics `ref`.
 
 | Outer Semantics | Pair target; requirement for applying `s` to another `U` | Outer Origin |
 | --- | --- | --- |

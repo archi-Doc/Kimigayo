@@ -407,6 +407,290 @@ public sealed partial class MirBorrowsTest
             "func go(m: ref/i32 during v, n: uniq/Array<i32> during v) -> i32\n    var x: ref/i32 during v = m\n    offer<Same<ref/i32 during v>, ref/i32 during v, ref/i32 during v>(x@uniq, n@follow[0]@ref)\n" +
             "    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
 
+    // SPEC 15.6.4, "the subject and the arguments of a Contract reference" (PLAN G3471; `g3471/p/fa-{fn,cont,when,swap,tpar}-*`): S states P at a Type during b and at one that a
+    // outlives, by W, so what the call gives at Y may stand in X, whichever Constraint asks for it; where W is i32 no condition relates the two.
+    [Theory]
+    [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
+    [InlineData("S {a, b}\n    Self is Q<ref/i32 during a, ref/i32 during b>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is Q<Y, X>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
+    [InlineData("S<T> {o}\n    Self is P<ref/i32 during o, T>", "Option<ref/T during o>", "S<ref/i32 during a> during b", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
+    [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "struct G<E, X, Y>\n    E is P<X, Y>\n    public init() => ()\n    public func run(self: ref/Self, e: ref/E, x: uniq/X, y: Y) -> () => ()", "let g: G<S{u}, ref/i32 during b, ref/i32 during a> = G.init()\n        origin u.a == a\n        origin u.b == b\n    g.run(s@ref, x@uniq, n@follow[0]@ref)")]
+    [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "contract K\nstruct D<E, X, Y>\n    Self is K when E is P<X, Y>\n    public var e: E\n    public var x: X\n    public var y: Y\n    public init(e: E, x: X, y: Y)\n        self.e = e@move\n        self.x = x@move\n        self.y = y@move\nfunc run<F>(d: uniq/F) -> ()\n    F is K\n    return", "var d: D<S{u}, ref/i32 during b, ref/i32 during a> = D.init(s@move, m, n@follow[0]@ref)\n        origin u.a == a\n        origin u.b == b\n    run(d@uniq)\n    x = d.x")]
+    public void AConstraintOfACalleeRelatesTheArgumentsOfItsReference(string subject, string related, string given, string callee, string call)
+    {
+        string At(string bound) => Records(
+            $"contract P<X, Y>\n    associate W\ncontract Q<A, B>: P<B, A>\nstruct {subject}\n    associate W is {bound}\n    public init() => ()\n{callee}\n" +
+            $"func go(s: {given}, m: ref/i32 during b, n: uniq/Array<i32> during a) -> i32\n    origin a outlives b\n{(given == "S{t}" ? "    origin t.a == a\n    origin t.b == b\n" : string.Empty)}" +
+            $"    var x: ref/i32 during b = m\n    {call}\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n");
+        Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", At(related));
+        Assert.Equal(string.Empty, At("i32"));
+    }
+
+    // As above, the owner's O-1214 (A) (`g3471/rv/p/{col-i,col-rev-v,mg-gen-*}`): the condition relates places of the conformance as it is declared. Where the call makes a and b one
+    // Origin, X is still related to Y and Y not to X; where it makes K and V one Type, a condition on V relates nothing at K; where it makes c one with both, Y at c reaches no slot
+    // that a condition leads on to X (`g3471/rv/r1/life-v`). What an heir's own clauses make one is one Origin of its conformance, whose base's condition relates two (the owner's
+    // O-1258 (A): "between two different Origins"; `g3471/rv/r1/inh1-i`).
+    [Theory]
+    [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref", true)]
+    [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "x: X, y: uniq/Y", "n@follow[0]@ref, x@uniq", false)]
+    [InlineData("S<K, V> {o}\n    Self is P<ref/i32 during o, K>", "Option<ref/K during o>", "S<ref/i32 during a, ref/i32 during a> during b", "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref", true)]
+    [InlineData("S<K, V> {o}\n    Self is P<ref/i32 during o, K>", "Option<ref/V during o>", "S<ref/i32 during a, ref/i32 during a> during b", "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref", false)]
+    [InlineData("S {a, b, c}\n    Self is P<ref/i32 during b, ref/i32 during c>", "Option<ref/(ref/i32 during a) during b>", "S{t}", "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref", false)]
+    [InlineData("S {o}: B{h}\n    origin h.a == o\n    origin h.b == o\n    public init() => ()\nopen struct B {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "S during a", "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref", false)]
+    public void AConditionRelatesThePlacesOfItsDeclaration(string subject, string related, string given, string parameters, string arguments, bool kept)
+    {
+        var held = given.EndsWith("during b", StringComparison.Ordinal) ? "b" : "a";
+        var origins = given == "S{t}" ? string.Join("\n    ", subject[3..subject.IndexOf('}')].Split(", ").Select(static x => $"origin t.{x} == a")) : $"origin a outlives {held}";
+        Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
+            $"contract P<X, Y>\n    associate W\nstruct {subject}\n    associate W is {related}\n    public init() => ()\nfunc run<E, X, Y>(e: ref/E, {parameters}) -> ()\n    E is P<X, Y>\n    return\n" +
+            $"func go(s: {given}, m: ref/i32 during {held}, n: uniq/Array<i32> during a) -> i32\n    {origins}\n    var x: ref/i32 during {held} = m\n    run(s@ref, {arguments})\n    let r = x\n" +
+            "    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
+    }
+
+    // As above, SPEC 15.6.4, the owner's O-1258 (A) (PLAN G3501, G3135; `g3471/ask/p/clause`, `g3471/ev/p`): a relation that the scope of S proves counts as one that S publishes: its own
+    // clause, a Field, a Constraint's evidence, an identity, an Owned, a clause of its base or of an heir; and (`g3471/gives/rv/p/{q1n,s12c}-i`) a relation
+    // of a reference that names no Origin, an Owned that a Contract's clause supplies. In each what stands at Y outlives what stands at X, all at one lifetime of the call, so y's
+    // Loan reaches x, and what is given at X never reaches a slot at Y.
+    [Theory]
+    [InlineData("struct S {a, b}\n    origin a outlives b\n    Self is P<ref/i32 during b, ref/i32 during a>", "S{t}", "origin t.a == a\n    origin t.b == a")]
+    [InlineData("struct S<K> {b}\n    Self is P<ref/i32 during b, K>\n    public let v: ref/K during b", "S<ref/i32 during a>{t}", "origin t.b == a")]
+    [InlineData("struct S<Z, A, B>\n    Z is Mix<A, B>\n    Self is P<B, A>", "S<M{t}, ref/i32 during a, ref/i32 during a>", "origin t.a == a\n    origin t.b == a")]
+    [InlineData("struct S<Z, A, B>\n    Z is Mix<A, B>\n    Self is P<B, A>", "S<M{t}, F, G>", "F is ref/i32 during a\n    G is ref/i32 during a\n    origin t.a == a\n    origin t.b == a")]
+    [InlineData("struct S<Z, A, B, C>\n    Self is P<B, A> when C is B, Z is Mix<A, C>", "S<M{t}, ref/i32 during a, ref/i32 during a, ref/i32 during a>", "origin t.a == a\n    origin t.b == a")]
+    [InlineData("struct S<A, B>\n    Self is P<A, B> when B is Owned", "S<ref/i32 during a, ref/i32 during a>", "origin a outlives static")]
+    [InlineData("struct S<A, B>\n    B is Owned\n    Self is P<A, B>", "S<ref/i32 during a, ref/i32 during a>", "origin a outlives static")]
+    [InlineData("open struct R {a, b}\n    origin a outlives b\n    Self is P<ref/i32 during b, ref/i32 during a>\n    associate W is i32\n    protected init() => ()\nstruct S {c, d}: R{h}\n    origin h.a == c\n    origin h.b == d", "S{t}", "origin t.c == a\n    origin t.d == a")]
+    [InlineData("open struct R {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>\n    associate W is i32\n    protected init() => ()\nstruct S {c, d}: R{h}\n    origin h.a == c\n    origin h.b == d\n    origin c outlives d", "S{t}", "origin t.c == a\n    origin t.d == a")]
+    [InlineData("contract KJ\n    associate I\n    associate J\nstruct Mj {a, b}\n    origin a outlives b\n    Self is KJ\n    associate I is ref/i32 during a\n    associate J is ref/i32 during b\n    public init() => ()\nstruct S<Z>\n    Z is KJ\n    Self is P<Z.J, Z.I>", "S<Mj{k}>", "origin k.a == a\n    origin k.b == a")]
+    [InlineData("contract Own<B>\n    B is Owned\nstruct Ow<B>\n    B is Owned\n    Self is Own<B>\n    public init() => ()\nstruct S<Z, A, B>\n    Z is Own<B>\n    Self is P<A, B>", "S<Ow<ref/i32 during a>, ref/i32 during a, ref/i32 during a>", "origin a outlives static")]
+    public void WhatTheScopeOfAConformanceProvesRelatesTheArgumentsOfItsReference(string subject, string given, string origins)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", Scoped(subject, given, origins, "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref"));
+        Assert.Equal(string.Empty, Scoped(subject, given, origins, "x: X, y: uniq/Y", "n@follow[0]@ref, x@uniq"));
+    }
+
+    // As above, of the ways that may serve the call (SPEC 8.9.2): a relation counts where each of two paths proves it over the scope's clause (`g3471/gives/rv/p/a1-i`), and where each of
+    // two references that differ by Origins alone does (`g3471/gives/rv/p/rr1-i`).
+    [Theory]
+    [InlineData("U is Mix<ref/i32 during a, ref/i32 during b>", true)]
+    [InlineData("U is Mix<ref/i32 during b, ref/i32 during b>", false)]
+    public void ARelationThatOnePathLacksRelatesNoArguments(string condition, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Scoped(
+            "contract A1<X, Y>: P<X, Y>\ncontract B1<X, Y>: P<X, Y>\nstruct S<T, U> {a, c, b}\n    origin c outlives b\n    Self is A1<ref/i32 during b, ref/i32 during a> when T is Mix<ref/i32 during a, ref/i32 during c>\n" +
+            $"    Self is B1<ref/i32 during b, ref/i32 during a> when {condition}",
+            "S<M{k}, M{l}>{t}",
+            "origin t.a == a\n    origin t.b == a\n    origin t.c == a\n    origin k.a == a\n    origin k.b == a\n    origin l.a == a\n    origin l.b == a",
+            "x: uniq/X, y: Y",
+            "x@uniq, n@follow[0]@ref"));
+
+    [Theory]
+    [InlineData("\n    origin c outlives b", true)]
+    [InlineData("", false)]
+    public void ARelationThatOneReferenceLacksRelatesNoArguments(string clause, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Scoped(
+            $"contract Q<X, Y>\ncontract Q1<X, Y>: Q<X, Y>\ncontract Q2<X, Y>: Q<X, Y>\nstruct S {{a, c, b}}\n    origin a outlives b{clause}\n" +
+            "    Self is Q1<ref/i32 during b, ref/i32 during a>\n    Self is Q2<ref/i32 during b, ref/i32 during c>\n    Self is P<i32, i32>",
+            "S{t}",
+            "origin t.a == a\n    origin t.b == a\n    origin t.c == a",
+            "x: uniq/X, y: Y",
+            "x@uniq, n@follow[0]@ref",
+            "Q<X, Y>"));
+
+    // As above, SPEC 8.9.2 (`g3471/gives/rv4/p/jm-hdr-{i,free-v}`): an alternative of S's own `or` relates what its evidence does, and frees the arguments where the Type has the other
+    // too, which relates nothing.
+    [Theory]
+    [InlineData("M", true)]
+    [InlineData("Mz", false)]
+    public void AnAlternativeThatRelatesNothingFreesTheArguments(string type, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Scoped(
+            "contract Zz9\nstruct Mz {a, b}\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n    associate V is Option<ref/(ref/i32 during a) during b>\n    Self is Zz9\n    public init() => ()\n" +
+            "struct S<D> {a, b}\n    D is Mix<ref/i32 during a, ref/i32 during b> or Zz9\n    Self is P<ref/i32 during b, ref/i32 during a>",
+            $"S<{type}{{u}}>{{t}}",
+            "origin t.a == a\n    origin t.b == a\n    origin u.a == a\n    origin u.b == a",
+            "x: uniq/X, y: Y",
+            "x@uniq, n@follow[0]@ref"));
+
+    // As above, SPEC 8.3.2 (`g3471/gives/rv/p/s9-i`): what Z is SameT<A, B> supplies.
+    [Theory]
+    [InlineData("\n    A is B", true)]
+    [InlineData("", false)]
+    public void AnIdentityThatAContractSuppliesRelatesTheArguments(string clause, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Scoped(
+            $"contract SameT<A, B>{clause}\nstruct Eq<A>\n    Self is SameT<A, A>\n    public init() => ()\nstruct S<Z, A, B>\n    Z is SameT<A, B>\n    Self is P<A, B>",
+            "S<Eq<ref/i32 during a>, ref/i32 during a, ref/i32 during a>",
+            "origin a outlives a",
+            "x: uniq/X, y: Y",
+            "x@uniq, n@follow[0]@ref"));
+
+    // As above, with many places beside those of the relation (PlacesApart; `g3471/gives/rv/p/e65{w-i,n-v}`): each stands by itself, and past FlowBound the call is Unsupported.
+    [Theory]
+    [InlineData("Z is Mix<A, B>", 70, "ComparisonLoanConflict_Kd n@follow = [1, 2]")]
+    [InlineData("Z is Mix<A, A>", 70, "")]
+    [InlineData("Z is Mix<A, B>", 1100, "Unsupported_Kd run(e, x@uniq, n@follow[0]@ref)")]
+    public void ManyPlacesLoseNoRelationOfTheScope(string clause, int places, string records)
+        => Assert.Equal(records, Scoped(
+            $"struct S<Big, Z, A, B>\n    {clause}\n    Self is P<B, A>",
+            $"S<({string.Join(", ", Enumerable.Repeat("ref/i32 during a", places))}), M{{t}}, ref/i32 during a, ref/i32 during a>",
+            "origin t.a == a\n    origin t.b == a",
+            "x: uniq/X, y: Y",
+            "x@uniq, n@follow[0]@ref"));
+
+    // As above, two parameters that are one Function Type at the call (`g3471/gives/rv/p/fn1-i`): each has places of its own.
+    [Theory]
+    [InlineData("Z is Mix<A, B>", true)]
+    [InlineData("Z is Mix<A, A>", false)]
+    public void TheFixedOriginsOfAFunctionTypeAreToldApart(string clause, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Scoped(
+            $"struct F {{a, b}}\n    Self is Mix<() -> ref/i32 during a, () -> ref/i32 during b>\n    associate V is Option<ref/(ref/i32 during a) during b>\n    public init() => ()\nstruct S<Z, A, B>\n    {clause}\n    Self is P<B, A>",
+            "S<F{t}, () -> ref/i32 during a, () -> ref/i32 during a>",
+            "origin t.a == a\n    origin t.b == a",
+            "x: uniq/X, y: Y",
+            "x@uniq, n@follow[0]@ref",
+            "P<() -> X, () -> Y>"));
+
+    // As above: what stands at one Origin or one Type parameter of the conformance is related by no such relation, whatever the scope proves of it (`g3471/gives/p/own-one-*`,
+    // `g3471/ev/p/one-v`, `g3471/rv/r1/{inh1,whn1}-*`). The subject carries no Loan from the one to the other either: at a place that the scope makes one with this one, as an identity, a clause
+    // and an Owned do, it is given none (Q-1672; `g3471/gives/rv3/p/{sh1,nat6}-v`, `g3471/gives/p/{eq-one,c-own2}-p`).
+    [Theory]
+    [InlineData("contract Source\n    associate Item\nstruct Walk {k}\n    Self is Source\n    associate Item is ref/i32 during k\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    I.Item is T\n    Self is P<T, T>", "S<Walk during a, ref/i32 during a>", "origin a outlives a")] // refused before
+    [InlineData("struct S {o, q}\n    origin o == q\n    Self is P<ref/i32 during o, ref/i32 during o>", "S{t}", "origin t.o == a\n    origin t.q == a")] // refused before
+    [InlineData("struct S<T> {o}\n    Self is P<T, T> when T is ref/i32 during o", "S<ref/i32 during a>{t}", "origin t.o == a")] // refused before
+    [InlineData("struct S<T, U>\n    Self is P<T, T> when T is Owned, U is Owned", "S<ref/i32 during a, ref/i32 during a>", "origin a outlives static")] // refused before
+    [InlineData("struct S {a}\n    Self is P<ref/i32 during a, ref/i32 during a>", "S{t}", "origin t.a == a")]
+    [InlineData("struct S<B>\n    Self is P<B, B> when B is Owned", "S<ref/i32 during a>", "origin a outlives static")]
+    [InlineData("struct S<B>\n    B is Owned\n    Self is P<B, B>", "S<ref/i32 during a>", "origin a outlives static")]
+    [InlineData("struct S<Z> {o}\n    Self is P<ref/i32 during o, ref/i32 during o> when Z is Mix<ref/i32 during o, ref/i32 during o>", "S<M{t}>{u}", "origin t.a == a\n    origin t.b == a\n    origin u.o == a")]
+    [InlineData("open struct R {a, b}\n    origin a outlives b\n    Self is P<ref/i32 during b, ref/i32 during a>\n    associate W is i32\n    protected init() => ()\nstruct S {o}: R{h}\n    origin h.a == o\n    origin h.b == o", "S{t}", "origin t.o == a")]
+    public void WhatStandsAtOneOriginOfAConformanceIsNotRelated(string subject, string given, string origins)
+    {
+        Assert.Equal(string.Empty, Scoped(subject, given, origins, "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref"));
+        Assert.Equal(string.Empty, Scoped(subject, given, origins, "x: X, y: uniq/Y", "n@follow[0]@ref, x@uniq"));
+    }
+
+    // As above: two Origins or Type parameters are two names also where the scope makes them one, and so is a projection beside the parameter that it is (`g3471/gives/pair/p/nb5{u-i,w-v}`,
+    // `g3471/gives/rv3/p/nb5-v`): what stands at the one reaches the other either way, also through a third argument (`tri-uniq-i`). Without `relation` nothing relates them.
+    [Theory]
+    [InlineData("struct S<T, U>\n    U is T\n    Self is P<T, U>", "\n    U is T", "S<ref/i32 during a, ref/i32 during a>", "origin a outlives a", "P<X, Y>")]
+    [InlineData("struct S {o, q}\n    origin o == q\n    Self is P<ref/i32 during o, ref/i32 during q>", "\n    origin o == q", "S{t}", "origin t.o == a\n    origin t.q == a", "P<X, Y>")]
+    [InlineData("contract Source\n    associate Item\nstruct Walk {k}\n    Self is Source\n    associate Item is ref/i32 during k\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    I.Item is T\n    Self is P<T, I.Item>", "\n    I.Item is T", "S<Walk during a, ref/i32 during a>", "origin a outlives a", "P<X, Y>")]
+    [InlineData("contract Source\n    associate Item\nstruct Walk {k}\n    Self is Source\n    associate Item is ref/i32 during k\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    Self is P<T, I.Item> when I.Item is T", " when I.Item is T", "S<Walk during a, ref/i32 during a>", "origin a outlives a", "P<X, Y>")]
+    [InlineData("struct S {o}\n    origin o outlives static\n    Self is P<ref/i32 during static, ref/i32 during o>", "\n    origin o outlives static", "S{t}", "origin a outlives static\n    origin t.o == a", "P<X, Y>")]
+    [InlineData("contract Q<X, Z, Y>\nstruct S<T, U>\n    U is T\n    Self is Q<T, U, T>\n    Self is P<i32, i32>", "\n    U is T", "S<ref/i32 during a, ref/i32 during a>", "origin a outlives a", "Q<X, X, Y>")]
+    public void TwoNamesThatTheScopeMakesOneAreRelated(string subject, string relation, string given, string origins, string asked)
+    {
+        foreach (var (parameters, arguments) in new[] { ("x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref"), ("x: X, y: uniq/Y", "n@follow[0]@ref, x@uniq") })
+        {
+            Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", Scoped(subject, given, origins, parameters, arguments, asked));
+            Assert.Equal(string.Empty, Scoped(subject.Replace(relation, string.Empty, StringComparison.Ordinal), given, origins, parameters, arguments, asked));
+        }
+    }
+
+    // As above, an argument that has a name at two of its places has it at each (`g3471/gives/rv4/p/{da1,da1c,da2,da2c,db1}-*`): the first of the two and the second are read alike.
+    [Theory]
+    [InlineData("a outlives b", "ref/i32 during b, (ref/i32 during a, ref/i32 during a)", "X, (Y, Z)", "n@follow[0]@ref, m")]
+    [InlineData("a outlives b", "ref/i32 during b, (ref/i32 during a, ref/i32 during a)", "X, (Y, Z)", "m, n@follow[0]@ref")]
+    [InlineData("a outlives b", "(ref/i32 during b, ref/i32 during b), ref/i32 during a", "(X, V), Y", "n@follow[0]@ref, m")]
+    [InlineData("a outlives b", "(ref/i32 during b, ref/i32 during b), ref/i32 during a", "(V, X), Y", "n@follow[0]@ref, m")]
+    [InlineData("a == b", "(ref/i32 during a, ref/i32 during a), (ref/i32 during a, ref/i32 during b)", "(V, X), (Y, Z)", "m, n@follow[0]@ref")]
+    public void AnArgumentHasANameAtEachOfItsPlaces(string relation, string stated, string asked, string arguments)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", Records(Text($"\n    origin {relation}")));
+        Assert.Equal(string.Empty, Records(Text(string.Empty)));
+
+        string Text(string clause)
+            => $"contract P<X, Y>\nstruct S {{a, b}}{clause}\n    Self is P<{stated}>\n    public init() => ()\nfunc run<E, V, X, Y, Z>(e: ref/E, v: uniq/V, x: uniq/X, y: Y, z: Z) -> ()\n    E is P<{asked}>\n" +
+                "    return\nfunc go(e: ref/S{t}, m: ref/i32 during a, n: uniq/Array<i32> during a) -> i32\n    origin t.a == a\n    origin t.b == a\n    var v: ref/i32 during a = m\n" +
+                $"    var x: ref/i32 during a = m\n    run(e, v@uniq, x@uniq, {arguments})\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n";
+    }
+
+    // As above, two Origins inside one Type parameter are two names (`g3471/gives/pair/p/wide-{own,none}-v`): what y has at the first of T reaches x at the second where T is Owned.
+    [Theory]
+    [InlineData(" when T is Owned", true)]
+    [InlineData("", false)]
+    public void TwoOriginsInsideOneTypeParameterAreTwoNames(string condition, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
+            $"contract P<X, Y>\nstruct S<T>\n    Self is P<T, T>{condition}\n    public init() => ()\nfunc run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return\n" +
+            "func go(e: ref/S<(ref/i32 during a, ref/i32 during b)>, m: ref/i32 during a, z: ref/i32 during b, n: uniq/Array<i32> during a) -> i32\n    origin a outlives static\n    origin b outlives static\n" +
+            "    var x: (ref/i32 during a, ref/i32 during b) = (m, z)\n    run(e, x@uniq, (n@follow[0]@ref, z))\n    let r = x.1\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
+
+    // As above, the subject's associated Type at the place of an argument, in an adapter over a source of T (`g3471/gives/pair/p/as-{cmp-v,put-i}`): only a requirement that gives the one to
+    // the other relates them.
+    [Theory]
+    [InlineData("a: ref/X, b: ref/Self.U", "a: ref/T, b: ref/T", "()", "x@follow@ref, y@ref", false)] // refused before
+    [InlineData("a: uniq/X, b: Self.U", "a: uniq/T, b: T", "a@follow = b@move", "x@move, y@move", true)]
+    public void AnAssociatedTypeAtThePlaceOfAnArgumentIsRelatedByRequirements(string required, string parameters, string body, string arguments, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
+            $"contract Source\n    associate Item\ncontract Sink<X>\n    associate U\n    func take(self: ref/Self, {required}) -> ()\nstruct Walk {{k}}\n    Self is Source\n    associate Item is ref/i32 during k\n" +
+            $"    public init() => ()\nstruct Map<I, T>\n    I is Source\n    I.Item is T\n    Self is Sink<T>\n    associate U is T\n    public func take(self: ref/Self, {parameters}) -> () => {body}\n    public init() => ()\n" +
+            $"func run<E, X>(e: ref/E, x: uniq/X, y: E.U) -> ()\n    E is Sink<X>\n    e.take({arguments})\n" +
+            "func go(e: ref/Map<Walk during a, ref/i32 during a>, m: ref/i32 during a, n: uniq/Array<i32> during a) -> i32\n    var x: ref/i32 during a = m\n    run(e, x@uniq, n@follow[0]@ref)\n" +
+            "    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
+
+    // As above, SPEC 15.6.4 (2) (`k-owner/w694/put/{put-one-i,put-none-v}`): the conformance has one Origin at both arguments, and the Constraint asks `static` at the second. Only a requirement that
+    // takes a value at the one and a borrow at the other hands the value on; without it nothing relates the two.
+    [Theory]
+    [InlineData("\n    func put(y: X, w: uniq/Y)", "    public func put(y: ref/i32 during o, w: uniq/(ref/i32 during o)) => ()\n", true)]
+    [InlineData("", "", false)]
+    public void OneOriginAtTwoArgumentsIsRelatedByARequirementThatHandsItOn(string required, string body, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
+            $"contract P<X, Y>{required}\nstruct S {{o}}\n    Self is P<ref/i32 during o, ref/i32 during o>\n{body}    public init() => ()\n" +
+            "func run<E, Y, Z>(e: ref/E, y: Y, z: uniq/Z) -> ()\n    E is P<Y, ref/i32 during static>\n    return\n" +
+            "func go(e: ref/(S{t}), m: ref/i32 during a, n: uniq/Array<i32> during a) -> i32\n    origin a outlives static\n    origin t.o == a\n    var x: ref/i32 during a = m\n" +
+            "    run(e, n@follow[0]@ref, x@uniq)\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
+
+    // As above, SPEC 8.2.3 (PLAN G3507; `g3471/rv/p/{aprojg,sprojg}-*`): the reference that the call asks by and the one that the conformance states are read by the premises of the
+    // caller, which alone resolve F.I. Where W is i32 nothing relates the two.
+    [Theory]
+    [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "x: uniq/F.I, y: Y", "P<F.I, Y>", "S{t}", "F.I is ref/i32 during b\n    origin t.a == a\n    origin t.b == b")]
+    [InlineData("S {a, b}\n    Self is P<ref/i32 during b, ref/i32 during a>", "Option<ref/(ref/i32 during a) during b>", "x: uniq/X, y: F.I", "P<X, F.I>", "S{t}", "F.I is ref/i32 during a\n    origin t.a == a\n    origin t.b == b")]
+    [InlineData("S<T> {o}\n    T is K\n    Self is P<ref/i32 during o, T.I>", "Option<ref/T.I during o>", "x: uniq/X, y: Y", "P<X, Y>", "S<F>{t}", "F.I is ref/i32 during a\n    origin t.o == b")]
+    public void AConformancesReferenceIsReadByTheCallersPremises(string subject, string related, string parameters, string asked, string given, string premises)
+    {
+        string At(string bound) => Records(
+            $"contract K\n    associate I\ncontract P<X, Y>\n    associate W\nstruct {subject}\n    associate W is {bound}\n    public init() => ()\n" +
+            $"func run<E, F, X, Y>(e: ref/E, f: ref/F, {parameters}, z: ref/(X, Y)) -> ()\n    F is K\n    E is {asked}\n    return\n" +
+            $"func go<F>(s: ref/{given}, f: ref/F, z: ref/(ref/i32 during b, ref/i32 during a), m: ref/i32 during b, n: uniq/Array<i32> during a) -> i32\n    F is K\n    {premises}\n    origin a outlives b\n" +
+            "    var x: ref/i32 during b = m\n    run(s, f, x@uniq, n@follow[0]@ref, z)\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n");
+        Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", At(related));
+        Assert.Equal(string.Empty, At("i32"));
+    }
+
+    // As above, SPEC 15.3.5, 15.6 (`g3471/ex/short-arg-*`): the condition reaches a slot in an argument. One that no Field shows is invariant, so p's stays its parameter's fixed Origin wherever p is moved, and
+    // the Loan put there is live to the end; a Field shows M covariant, and what the body builds has a slot of its own.
+    [Theory]
+    [InlineData("public init() => ()", "p@move", true)]
+    [InlineData("public var v: ref/i32 during o\n    public init(v: ref/i32 during o) => self.v = v", "p@move", false)]
+    [InlineData("public init() => ()", "M.init()", false)]
+    public void AConditionReachesASlotOfAnArgument(string member, string value, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
+            $"contract P<Y, Z>\n    associate W\nstruct M {{o}}\n    {member}\nstruct S {{a, b}}\n    Self is P<ref/i32 during a, M during b>\n    associate W is Option<ref/(ref/i32 during a) during b>\n" +
+            "func run<E, Y, Z>(e: ref/E, z: uniq/Z, y: Y) -> ()\n    E is P<Y, Z>\n    return\nfunc go(s: ref/S{t}, p: M during b, n: uniq/Array<i32> during a) -> ()\n    origin t.a == a\n    origin t.b == b\n" +
+            $"    origin a outlives b\n    var q: M during b = {value}\n    run(s, q@uniq, n@follow[0]@ref)\n    n@follow = [1, 2]\npublic func main() => ()\n"));
+
+    // As above at the subject's own slot (`g3471/ex/short-moved-*`). Without W no condition relates the two, though S names a in its reference.
+    [Theory]
+    [InlineData("    associate W\n", "public init() => ()", true)] // refused before
+    [InlineData("    associate W\n", "public var v: ref/i32 during a\n    public var w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w", false)]
+    [InlineData("", "public init() => ()", false)]
+    public void AConditionReachesASlotOfItsSubject(string associated, string member, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
+            $"contract P<Y>\n{associated}struct S {{a, b}}\n    Self is P<ref/i32 during a>\n{(associated.Length == 0 ? string.Empty : "    associate W is Option<ref/(ref/i32 during a) during b>\n")}    {member}\n" +
+            "func run<E, Y>(e: uniq/E, y: Y) -> ()\n    E is P<Y>\n    return\nfunc go(s: S{t}, n: uniq/Array<i32> during a) -> ()\n    origin t.a == a\n    origin a outlives t.b\n" +
+            "    var q: S{u} = s@move\n        origin u.a == a\n        origin u.b == t.b\n    run(q@uniq, n@follow[0]@ref)\n    n@follow = [1, 2]\npublic func main() => ()\n"));
+
+    // As above, SPEC 8.9.2 (`g3471/p/pt-{mix,free}-*`): of the paths that the use has, whatever their order, what each needs is related at X, a Type with both places: x.w may hold what x.v does.
+    [Theory]
+    [InlineData("Self is A<T> when T is Mix", "Self is B<T> when K is Copy, T is Mix", true)]
+    [InlineData("Self is B<T> when K is Copy, T is Mix", "Self is A<T> when T is Mix", true)]
+    [InlineData("Self is A<T> when T is Mix", "Self is B<T> when K is Copy", false)]
+    [InlineData("Self is B<T> when K is Copy", "Self is A<T> when T is Mix", false)]
+    public void AConstraintOfACalleeRelatesTheArgumentsByWhatEachPathNeeds(string one, string other, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
+            "contract Mix\n    associate W\nstruct S {a, b}\n    Self is Copy\n    Self is Mix\n    associate Mix.W is Option<ref/(ref/i32 during a) during b>\n    public var v: ref/i32 during a\n    public var w: ref/i32 during b\n" +
+            "    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\ncontract P<U>\ncontract A<U>: P<U>\ncontract B<U>: P<U>\n" +
+            $"struct D<T, K>\n    {one}\n    {other}\n    public var t: Option<T>\n    public var k: Option<K>\n    public init(t: Option<T>, k: Option<K>)\n        self.t = t@move\n        self.k = k@move\n" +
+            "func need<E, X>(d: ref/E, x: uniq/X) -> ()\n    E is P<X>\n    return\nfunc go(d: ref/D<S{t}, i32>, m: ref/i32 during b, n: uniq/Array<i32> during a) -> i32\n    origin a outlives b\n    origin t.a == a\n    origin t.b == b\n" +
+            "    var x: S{u} = S.init(n@follow[0]@ref, m)\n        origin u.a == a\n        origin u.b == b\n    need(d, x@uniq)\n    let q = x.w\n    n@follow = [1, 2]\n    return q@follow\npublic func main() => ()\n"));
+
     // SPEC 15.6.1, 15.6.4, 8.9.2 (PLAN G2242; `g2677/review3/p/ty-i`): the record of put at Wr<S{..}, ..> reads what the formation of its Self needs: the
     // evidence for Wr's own Constraint, `a outlives b`, which lets mix store x in *o, so r keeps c's Loan, however many paths S has to Mix.
     [Theory]
@@ -475,16 +759,20 @@ public sealed partial class MirBorrowsTest
     // one (8.2.3); G2 at the asked one frees the call. A supply that grows at each level (Gr<Bo<..>> by Dq) is read as far as the free path
     // beside it (8.3.3). Beside `X is Mix<A, B>, D is Copy` the path by `D is Owned` counts also where the record's key, which knows no premise of
     // g, leaves it open: one put serves both paths and is checked under each. KA and KB give one conformance to Kz<i32> (Two), so its paths are
-    // read together too. The Copy of a Tuple, of an array and of an Option of one rests on that of its parts (SPEC 3.5.2, PLAN G3105; the first three were accepted before).
+    // read together too. The Copy of a Tuple, of an array and of an Option of one rests on that of its parts (SPEC 3.5.2, PLAN G3105). A clause relates
+    // A and B only where it writes both: what D's own evidence owes stands at D's arguments, which the call alone makes A and B (PLAN G3471, the owner's O-1082 (A)).
     [Theory]
-    [InlineData("D is Copy", "(Cy<S{u}, ref/i32 during p, ref/i32 during q>, i32)", true)]
-    [InlineData("D is Copy", "[2 of Cy<S{u}, ref/i32 during p, ref/i32 during q>]", true)]
-    [InlineData("D is Copy", "Option<(i32, Cy<S{u}, ref/i32 during p, ref/i32 during q>)>", true)]
+    [InlineData("D is Copy, X is Mix<A, B>", "(Cy<S{u}, ref/i32 during p, ref/i32 during q>, i32)", true)]
+    [InlineData("D is Np, X is Mix<A, B>", "In1<S{u}, ref/i32 during p, ref/i32 during q>", true)]
+    [InlineData("D is Ng<A>, X is Mix<A, B>", "In5<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during q>", true)]
+    [InlineData("D is Copy", "(Cy<S{u}, ref/i32 during p, ref/i32 during q>, i32)", false)]
+    [InlineData("D is Copy", "[2 of Cy<S{u}, ref/i32 during p, ref/i32 during q>]", false)]
+    [InlineData("D is Copy", "Option<(i32, Cy<S{u}, ref/i32 during p, ref/i32 during q>)>", false)]
     [InlineData("D is Copy|X is Mark", "(Cy<S{u}, ref/i32 during p, ref/i32 during q>, i32)", false)]
     [InlineData("X is Mix<A, B>, D is Copy|D is Owned", "ref/i32 during w", false)] // refused before
     [InlineData("X is Mix<A, B>, D is Copy|D is Owned, X is Mix<A, B>", "ref/i32 during w", true)]
     [InlineData("D is Kz<i32>", "Two<ref/i32 during w, S{u}, ref/i32 during p, ref/i32 during q, i32, i32>", false)] // refused before
-    [InlineData("D is Kz<i32>", "Tw2<ref/i32 during w, S{u}, ref/i32 during p, ref/i32 during q, i32, i32>", true)]
+    [InlineData("D is Kz<i32>", "Tw2<ref/i32 during w, S{u}, ref/i32 during p, ref/i32 during q, i32, i32>", false)]
     [InlineData("D is Copy, X is Mix<A, B>", "i32", true)]
     [InlineData("X is Mix<A, B>, D is Owned", "i32", true)]
     [InlineData("D is PrimitiveInteger, X is Mix<A, B>", "i32", true)]
@@ -496,8 +784,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("D is Copy, X is Mix<A, B>|X is Mark", "Array<i32>", false)]
     [InlineData("D is Owned, X is Mix<A, B>|X is Mark", "ref/i32 during q", false)]
     [InlineData("X is Mix<A, B>|X is Dep<Wr<X, A, B, D>, A, B>", "i32", true)]
-    [InlineData("D is Np", "In1<S{u}, ref/i32 during p, ref/i32 during q>", true)]
-    [InlineData("D is Sealed, D is Np", "In1<S{u}, ref/i32 during p, ref/i32 during q>", true)]
+    [InlineData("D is Np", "In1<S{u}, ref/i32 during p, ref/i32 during q>", false)]
+    [InlineData("D is Sealed, D is Np", "In1<S{u}, ref/i32 during p, ref/i32 during q>", false)]
     [InlineData("D is Sealed, D is Np", "In2<S{u}, ref/i32 during p, ref/i32 during q>", false)]
     [InlineData("D is Owned, X is Mix<A, B>|X is Mx2<A, B>", "ref/i32 during static", false)] // refused before
     [InlineData("D is Owned, X is Mix<A, B>|X is Mx2<A, B>", "i32", false)] // refused before
@@ -506,8 +794,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("D is Nq<X, A, B>", "In3<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during p, ref/i32 during q>", true)]
     [InlineData("D is Nq<X, A, B>", "In3<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during q, ref/i32 during q>", true)]
     [InlineData("D is Nq<X, A, B>, X is Mark", "In3<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during q, ref/i32 during q>", true)]
-    [InlineData("D is Ng<A>", "In4<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during q>", true)]
-    [InlineData("D is Ng<A>", "In5<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during q>", true)]
+    [InlineData("D is Ng<A>", "In4<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during q>", false)]
+    [InlineData("D is Ng<A>", "In5<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during q>", false)]
     [InlineData("D is Ng<A>", "In5<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during p>", false)]
     [InlineData("D is Tg<A, B>, X is Mix<A, B>|D is Tg<A, B>", "In6<S{u}, ref/i32 during p, ref/i32 during q>", true)]
     [InlineData("D is Owned, D is Dq<Gr<Bo<D>>>", "Bo<i32>", false)]
@@ -601,9 +889,9 @@ public sealed partial class MirBorrowsTest
     // the requirement's own clause owes too, which each call of it proves and the comparison of its implementation assumes, by the clause or by
     // the Types that rest on it. Pair{t} is Keeper owes `a outlives b`, by which Hx's member gives e at R, so what `use` writes keeps c's
     // Loan. A clause about the requirement's own Type parameter beside it, alone or with B, takes nothing from it. So it does where a Type of the
-    // signature rests on the clause: Shelf<B> needs `B is Keeper`. There B stands in an input of the requirement, so what use is given comes to p's Pair{m}
-    // too, whose slots no Field shows (15.6: they stand where the value stands, given by value); m.a and m.b are fixed Origins of k, live to its end, so r's
-    // last use before the write frees nothing.
+    // signature rests on the clause: Shelf<B> needs `B is Keeper`. B is an argument of use's own `X is Ho<E, B, R>` too, so in each row what use is given at e also comes to p's
+    // Pair{m} (15.6.4; PLAN G3471), whose slots no Field shows, so they are invariant (15.3.5) and stand where the value stands; m.a and m.b are fixed Origins of k, live to its
+    // end, so r's last use before the write frees nothing (blind label; `g3471/p/ho-{param,built}-v`). Where k builds p its slots are k's own, and that use frees c.
     [Theory]
     [InlineData("func look(self: ref/Self, e: E) -> R\n        B is Keeper", "look(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look(e@move)")]
     [InlineData("func put(self: ref/Self, s: uniq/R, e: E)\n        B is Keeper", "put(self: ref/Self, s: uniq/(@B), e: @B) => s@follow = e", "x.put(s, e@move)")]
@@ -633,10 +921,13 @@ public sealed partial class MirBorrowsTest
                 $"{relay}func use{use}{call}\n" +
                 "func k(c: uniq/Array<i32> during q, o: ref/i32 during w, p: Option<Pair{m}>, h: ref/Hx{s}) -> i32\n    origin q outlives w\n    origin m.a == q\n    origin m.b == w\n    origin s.a == q\n    origin s.b == w\n" +
                 "    var r: ref/i32 during w = o\n    use(h, r@uniq, c@follow[0]@ref, p@move)\n").Replace("@A", "ref/i32 during a").Replace("@B", "ref/i32 during b").Replace("@O", "\n        origin u.a == a\n        origin u.b == b\n");
-            Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n")));
-            Assert.Equal(
-                (heir, requirement.Contains("Shelf<B>", StringComparison.Ordinal) ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty),
-                (heir, Records(source + "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n")));
+            const string After = "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n", Before = "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n";
+            const string Parts = "    origin m.a == q\n    origin m.b == w\n";
+            var built = source.Replace(", p: Option<Pair{m}>", string.Empty).Replace(Parts, string.Empty).Replace("    use(h, r", "    let p: Option<Pair{m}> = .Some(Pair.init())\n        origin m.a == q\n        origin m.b == w\n    use(h, r");
+            Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(source + After)));
+            Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(source + Before)));
+            Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(built + After)));
+            Assert.Equal((heir, string.Empty), (heir, Records(built + Before)));
         }
     }
 
@@ -1258,16 +1549,18 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 8.3.3, 8.9.2 (PLAN G2677): the supply of Bo's Dq grows at each level behind K1, `X is Sealed`, whose path ends by no reading; met
-    // again within itself at a larger Type it rests, as in a use. K2, which owes what S{t} does, `a outlives` C, is the evidence.
+    // again within itself at a larger Type it rests, as in a use. K2, which owes what S{t} does, `a outlives` C, is the evidence. It relates A with C; with B, which
+    // only the call makes C's Type, a clause that writes both does (SPEC 15.6.4; PLAN G3471).
     [Theory]
-    [InlineData("r", "")] // the memory limit before
-    [InlineData("q", "ComparisonLoanConflict_Kd c@follow = 5")]
-    public void ASupplyThatGrowsBesideAPathThatOwesRests(string r, string expected)
+    [InlineData("r", "", "")] // the memory limit before
+    [InlineData("q", "", "")]
+    [InlineData("q", ", Y is Mix<A, B>", "ComparisonLoanConflict_Kd c@follow = 5")]
+    public void ASupplyThatGrowsBesideAPathThatOwesRests(string r, string named, string expected)
         => Assert.Equal(expected, Records("contract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\ncontract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\ncontract K\ncontract K1: K\ncontract K2: K\ncontract Dq<E>\n    E is K\n" +
             "struct S {a, b}\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
             "struct G<X, Y, A, C>\n    Y is Mix<A, C>\n    Self is K2 when Y is Mix<A, C>\n    Self is K1 when X is Dq<G<Bo<X, Y, A, C>, Y, A, C>>, X is Sealed\n    public let n: i32\n" +
             "struct Bo<T, Y, A, C>\n    Y is Mix<A, C>\n    Self is Dq<G<Bo<Bo<T, Y, A, C>, Y, A, C>, Y, A, C>>\n    public let n: i32\n" +
-            "struct Wr<X, Y, A, B, C, D>\n    Y is Mix<A, C>\n    Self is Tg<A, B> when D is Copy, X is Dq<G<Bo<X, Y, A, C>, Y, A, C>>\n    public let n: i32\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
+            $"struct Wr<X, Y, A, B, C, D>\n    Y is Mix<A, C>\n    Self is Tg<A, B> when D is Copy, X is Dq<G<Bo<X, Y, A, C>, Y, A, C>>{named}\n    public let n: i32\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
             "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
             $"func g(s: ref/Wr<Bo<i32, S{{t}}, ref/i32 during p, ref/i32 during {r}>, S{{u}}, ref/i32 during p, ref/i32 during q, ref/i32 during {r}, i32>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n" +
             $"    origin t.a == p\n    origin t.b == {r}\n    origin u.a == p\n    origin u.b == {r}\n    origin p outlives {r}\n    var r0: ref/i32 during q = m\n    give(s, r0@uniq, c@follow@ref)\n    c@follow = 5\n    return r0@follow\npublic func main() => ()\n"));
@@ -1407,18 +1700,19 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 8.8.3, 8.9.2, 15.6.4 (PLAN G2242 (7)): the handing contract's `V is Tg` proves Tg's ancestor PB by the path that Tg's own clause
     // entails, so what another clause on PB needs (`W is K` at S{u}, whose conformance has u.a outlive u.b) is no premise of the record, and r
-    // keeps nothing of y; needed by the clause on Tg itself, the call owes it, unproven here, and r may hold y's.
+    // keeps nothing of y; needed by the clause on Tg itself, the call owes it, unproven here. r may hold y's where that clause relates W with both (`W is KM<.., ..>`; PLAN G3471).
     [Theory]
     [InlineData("    E is K2\n    Self is Tg<E.(K2).A, E.(K2).B>\n    public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n    Self is PB when W is K\n", "")] // ret-uncond-v
     [InlineData("    Self is Tg<E.(K2).A, E.(K2).B> when E is K2\n        public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n    Self is PB when W is K\n", "")] // ret-pardirect-v
-    [InlineData("    Self is Tg<E.(K2).A, E.(K2).B> when W is K, E is K2\n        public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n", "UnprovenOriginRelation_Kd give(s, r@uniq, y@follow@ref); ComparisonLoanConflict_Kd y@follow = 5")] // ret-when-i
+    [InlineData("    Self is Tg<E.(K2).A, E.(K2).B> when W is K, E is K2\n        public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n", "UnprovenOriginRelation_Kd give(s, r@uniq, y@follow@ref)")] // ret-when-i
+    [InlineData("    Self is Tg<E.(K2).A, E.(K2).B> when E is K2, W is KM<E.(K2).A, E.(K2).B>\n        public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n", "UnprovenOriginRelation_Kd give(s, r@uniq, y@follow@ref); ComparisonLoanConflict_Kd y@follow = 5")]
     public void AnAncestorIsProvenByTheChildsOwnPath(string conformance, string expected)
-        => Assert.Equal(expected, Records("contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\n" +
+        => Assert.Equal(expected, Records("contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\ncontract KM<A, B>\n    associate M\n    func mm(self: ref/Self) -> Self.M\n" +
             "contract K2\n    associate A\n    associate B\n    func ka(self: ref/Self) -> Self.A\n    func kb(self: ref/Self) -> Self.B\n" +
             "contract PB\ncontract Tg<A, B> : PB\n    func put(self: ref/Self, o: uniq/B, x: A)\n" +
-            "struct S {a, b}\n    Self is K\n    Self is K2\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n" +
+            "struct S {a, b}\n    Self is K\n    Self is K2\n    Self is KM<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n" +
             "    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\n" +
-            "    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
+            "    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func mm(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
             "    public func ka(self: ref/Self) -> ref/i32 during a => self.v\n    public func kb(self: ref/Self) -> ref/i32 during b => self.w\n" +
             "struct Wr<W, E> {w}\n    public let v: ref/(Option<W>, Option<E>) during w\n    public init(v: ref/(Option<W>, Option<E>) during w) => self.v = v\n" + conformance +
             "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
@@ -1730,6 +2024,15 @@ public sealed partial class MirBorrowsTest
     private static string Associates(string last)
         => "contract Of<X>\n    func put(self: uniq/Self, x: X)\ncontract Rule<X>\n    func ok(self: ref/Self, x: ref/X) -> bool\ncontract Mv<X, Y>\n    func mv(r: uniq/Y, x: X)\ncontract Mr<X, Y>\n    func mr(r: ref/Y, x: X)\n" +
             $"contract H1<X, Y>\n    associate A is {last}\ncontract H2<X, Y>\n    associate B is H1<X, Y>\n    associate C is H1<X, Y>\n";
+
+    // `run` asks `E is P<X, Y>`, or `asked`, at a `given` of `subject`, and takes and gives at X and Y by `parameters` what `arguments` hand it: x, which is read after n, that y or X borrows from, is written.
+    private static string Scoped(string subject, string given, string origins, string parameters, string arguments, string asked = "P<X, Y>")
+        => Records(
+            "contract P<X, Y>\n    associate W\ncontract Mix<A, B>\n    associate V\nstruct M {a, b}\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n" +
+            $"    associate V is Option<ref/(ref/i32 during a) during b>\n    public init() => ()\n{subject}\n    associate W is i32\n" +
+            $"func run<E, X, Y>(e: ref/E, {parameters}) -> ()\n    E is {asked}\n    return\n" +
+            $"func go{(given.Contains("F, G", StringComparison.Ordinal) ? "<F, G>" : string.Empty)}(e: ref/({given}), m: ref/i32 during a, n: uniq/Array<i32> during a) -> i32\n    {origins}\n" +
+            $"    var x: ref/i32 during a = m\n    run(e, {arguments})\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n");
 
     private static string OpaqueLender(string declarations, string arguments, string use)
         => $"func see<T>(t: ref/T) -> i32 => 1\nfunc idt<T>(x: ref/T during p) -> ref/T during p => x\n{declarations}" +

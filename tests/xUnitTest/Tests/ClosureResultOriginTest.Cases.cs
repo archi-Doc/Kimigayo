@@ -992,6 +992,7 @@ public partial class ClosureResultOriginTest
             ["none, u, invariant"] = ($"{LetU} | UnprovenOriginRelation_Kd: let x = I.init(u)", string.Empty),
             ["none, w, result"] = ($"{LetU} | {VarW} | {ReturnX}", string.Empty),
             ["none, w, input and result"] = ($"{LetU} | {VarW} | {ReturnX}", string.Empty),
+            ["case, u, covariant"] = ($"{LetU} | UnprovenOriginRelation_Kd: let x = u | {ReturnX}", string.Empty),
             ["case, u, invariant"] = ($"{LetU} | UnprovenOriginRelation_Kd: let x = I.init(u) | {ReturnX}", string.Empty),
             ["case, u, input and result"] = ($"{LetU} | Unsupported_Kd: var t = pk(z@move)", "Unsupported_Kd: var t = pk(z@move)"),
             ["case, u, contravariant"] = ($"{LetU} | Unsupported_Kd: var t = pk(z@move)", "Unsupported_Kd: var t = pk(z@move)"),

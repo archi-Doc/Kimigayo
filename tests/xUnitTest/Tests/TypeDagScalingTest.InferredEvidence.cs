@@ -182,4 +182,19 @@ public partial class TypeDagScalingTest
             return c.Binding.InferredEvidenceWork;
         }
     }
+
+    // PLAN G3546 (SPEC 8.5.5, 8.3.2: valid; IMPL A.4): in a chain of values as long as the program, each reading the next one under a
+    // premise, no value's evidence is formed inside another's (Binding.HasImage). Formed so, each shape passes the compile stack at this length.
+    [Theory]
+    [InlineData("chain")]
+    [InlineData("turns")]
+    [InlineData("ring")]
+    public void ALongChainOfPremisesEntersNoEvidenceInAnother(string shape)
+        => Assert.Empty(CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(shape switch
+        {
+            "chain" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChain(30_000),
+            "turns" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChainInTurns(30_000),
+            "ring" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChainAboveRing(30_000),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+        })));
 }
