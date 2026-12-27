@@ -117,6 +117,14 @@ public sealed partial class Binding
         return this.Choice(declaration, CollectionsMarshal.AsSpan(this.allowedRelations));
     }
 
+    // `atom` of the choice whose relations are its own with their ends under `image`.
+    private BoundOrigin ChoiceImaged<TImage>(BoundOrigin atom, TImage image)
+        where TImage : struct, IOriginImage
+    {
+        var relations = Array.ConvertAll(atom.Every!.Relations, x => x with { Longer = this.MeetImage(x.Longer, ref image, out _), Shorter = this.MeetImage(x.Shorter, ref image, out _) });
+        return this.Choice(atom.Every.Declaration, relations).Of(atom);
+    }
+
     private EveryChoice Choice(Koto declaration, ReadOnlySpan<OriginRelation> relations)
     {
         var key = default(HashCode);
