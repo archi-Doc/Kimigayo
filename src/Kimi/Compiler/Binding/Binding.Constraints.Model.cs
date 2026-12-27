@@ -190,11 +190,12 @@ internal sealed class ConstraintEnvironment
     private List<(BoundConstraint Fact, IsKoto Origin)>? origins;
 
     // SPEC 6.4.2 step 3, 8.11.4: the Statements recorded for direct facts, a set: the declaration stating a premise this environment
-    // holds as Fact under a substitution, and the premise as written there (whose clauses carry its bound list, States). The premise a
+    // holds as Fact under a substitution, the premise as written there (whose clauses carry its bound list, States), and the choices of what
+    // that declaration quantifies which the premise holds for, at the same substitution (SPEC 15.3.4; Binding.ChoiceAt). The premise a
     // fact instantiates, as a derived fact's Origin is; they differ because an Origin is the one clause a derived fact's failure names
     // (DerivedFailure), while one direct fact can instantiate several written premises (interning makes them one) and one premise can be
     // written in several clauses. Allocated at the first Statement and kept across passes (warm Bind allocates nothing, BU-64).
-    private List<(BoundConstraint Fact, Koto Owner, BoundConstraint Written)>? statements;
+    private List<(BoundConstraint Fact, Koto Owner, BoundConstraint Written, Binding.EveryChoice Choice)>? statements;
 
     private Dictionary<BoundType, BoundType>? stated; // Stated's forms, allocated at the first one
 
@@ -340,11 +341,12 @@ internal sealed class ConstraintEnvironment
     /// <param name="fact">The fact as this environment holds it.</param>
     /// <param name="owner">The declaration stating the premise.</param>
     /// <param name="written">The premise as that declaration writes it.</param>
-    internal void AddStatement(BoundConstraint fact, Koto owner, BoundConstraint written)
+    /// <param name="choice">Every choice of what `owner` quantifies at the instance.</param>
+    internal void AddStatement(BoundConstraint fact, Koto owner, BoundConstraint written, Binding.EveryChoice choice)
     {
-        if (!this.Recorded(fact, owner, written))
+        if (this.statements?.Contains((fact, owner, written, choice)) != true)
         {
-            (this.statements ??= new()).Add((fact, owner, written));
+            (this.statements ??= new()).Add((fact, owner, written, choice));
         }
     }
 
@@ -358,17 +360,20 @@ internal sealed class ConstraintEnvironment
     internal bool States(BoundConstraint fact, Koto scopeOwner, Koto owner, BoundConstraint written)
         => (ReferenceEquals(owner, scopeOwner) && ReferenceEquals(written, fact)) || this.Recorded(fact, owner, written);
 
-    /// <summary>Gets whether `fact` instantiates a premise that `owner` states (SPEC 15.3.4: only such a one holds for every choice of what `owner` quantifies):
-    /// the scope's owner writing it, a recorded Statement, or a clause that a derivation instantiates.</summary>
+    /// <summary>Gets the choices (SPEC 15.3.4) that a premise of `owner` holds for where this environment holds it as `fact`: one for each Statement.</summary>
     /// <param name="fact">A fact of this environment.</param>
-    /// <param name="scopeOwner">The owner of the scope holding this environment.</param>
     /// <param name="owner">The declaration asked about.</param>
-    /// <param name="declaring">Gives a clause's declaration.</param>
-    /// <returns>Whether `owner` states it.</returns>
-    internal bool StatedBy(BoundConstraint fact, Koto scopeOwner, Koto owner, Func<Koto, Koto?> declaring)
-        => (ReferenceEquals(owner, scopeOwner) && this.DirectFacts.Contains(fact)) ||
-            this.statements?.Exists(x => ReferenceEquals(x.Fact, fact) && ReferenceEquals(x.Owner, owner)) == true ||
-            this.DerivedFacts.Exists(x => ReferenceEquals(x.Fact, fact) && x.Origin is { } origin && ReferenceEquals(declaring(origin), owner));
+    /// <returns>The choices.</returns>
+    internal IEnumerable<Binding.EveryChoice> StatedChoices(BoundConstraint fact, Koto owner)
+    {
+        for (var i = 0; i < (this.statements?.Count ?? 0); i++)
+        {
+            if (this.statements![i] is var statement && ReferenceEquals(statement.Fact, fact) && ReferenceEquals(statement.Owner, owner))
+            {
+                yield return statement.Choice;
+            }
+        }
+    }
 
     /// <summary>Gets a value indicating whether a premise of this environment failed (R7-C3, F's C2 rulings 272-273): its one state, read
     /// by the one consult (Binding.AvailableConstraintFact).</summary>
