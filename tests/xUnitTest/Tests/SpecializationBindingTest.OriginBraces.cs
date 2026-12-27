@@ -11,6 +11,7 @@ public partial class SpecializationBindingTest
 {
     internal const string Projected = "struct V {origin s}\n    public let r: ref{s}/i32\ncontract C\n    associate Item\nstruct Q {origin c}\n    Self is C\n    associate C.Item is V{c}\n    public let q: ref{c}/i32\n";
     internal const string View = "struct V {origin s}\n    public let r: ref{s}/i32\n";
+    internal const string Hiding = "struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\nstruct N\n    public let n: i32\ncontract C\n    associate Item\ncontract E\n    associate Item\nstruct Fre {origin a, origin b}\n    Self is C\n    associate C.Item is V{a}\n    Self is E\n    associate E.Item is V{a}\n    public let i: ref{a}/i32\n    public let j: ref{b}/i32\nstruct Rel {origin a, origin b}\n    origin a outlives b\n    Self is C\n    associate Item is V{a}\n    public let i: ref{a}/i32\n    public let j: ref{b}/i32\nstruct Both {origin a, origin b}\n    Self is C\n    associate Item is N\n    public let i: ref{a}/i32\n    public let j: ref{b}/i32\nstruct Wr<T>\n    Self is C\n    associate Item is N\n    public let t: Option<T>\n";
     internal const string Static = "struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\ncontract C\n    associate Item\nstruct Q {origin c}\n    origin c == static\n    Self is C\n    associate C.Item is V{c}\n    public let q: ref{c}/i32\n";
     internal const string Fielded = "contract C\n    associate Item\nstruct W<T> {origin b}\n    Self is C\n    associate C.Item is ref{b}/i32\n    public let f: ref{b}/T\n";
     internal const string Related = "struct J {origin a, origin b}\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\ncontract C\n    associate Item\nstruct Q {origin c, origin d}\n    origin d outlives c\n    Self is C\n    associate C.Item is (J{a: c, b: d}, i32)\n    public let q: ref{c}/i32\n    public let k: ref{d}/i32\n";
@@ -214,6 +215,37 @@ public partial class SpecializationBindingTest
     [InlineData("contract Src\n    associate Item\nstruct Fix\n    Self is Src\n    associate Item is ref{static}/i32\n    let n: i32\nstruct Cur {origin s}\n    let v: ref{s}/i32\nstruct Wr<T>\n    Self is Src\n    associate Item is Fix\n    let n: i32\nfunc g<T>(v: ref/T, y: i32) -> i32\n    origin k == static\n    T is Src\n    T.(Src).Item is ref{origin k}/i32\n    return 0\nspecialize func g<Wr<ref{k}/i32>.Item>(v: ref/Fix, y: i32) -> i32\n    return 1", "MissingOriginBinding_Kd 18:26 k")]
     [InlineData("contract Src\n    associate Item\nstruct Fix\n    Self is Src\n    associate Item is ref{static}/i32\n    let n: i32\nstruct Cur {origin s}\n    let v: ref{s}/i32\nstruct Wr<T>\n    Self is Src\n    associate Item is Fix\n    let n: i32\nfunc g<T>(v: ref/T, y: i32) -> i32\n    origin k == static\n    T is Src\n    T.(Src).Item is ref{origin k}/i32\n    return 0\nspecialize func g<Wr<ref{static}/i32>.Item>(v: ref/Fix, y: i32) -> i32\n    return 1", "")]
     public void TheNamesOfTheOriginalsConstraintsStandBehindTheHeader(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
+
+    // SPEC 8.13.2: a header infers no Origin of its own. An Origin that a projection's receiver hides is written, unless the original writes the same projection at
+    // the same place; an Origin that the Type shows is the original's; a Function Type's is its own. Each omitted one is one record at its place, and
+    // the ways out are the original's own Type and the Origin written.
+    [Theory]
+    [InlineData(Hiding + "func g<T>(t: T, x: Option<V>) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Option<Fre.(C).Item>) -> i32 => 1", "MissingOriginBinding_Kd 33:42 Fre, the original")]
+    [InlineData(Hiding + "func g<T>(t: T, x: Option<V>) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Option<V>) -> i32 => 1", "")]
+    [InlineData(Hiding + "func g<T>(t: T, x: Option<V>) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Option<Rel.(C).Item>) -> i32 => 1", "MissingOriginBinding_Kd 33:42 Rel, the original")]
+    [InlineData(Hiding + "func g<T>(t: T, x: N, y: V{origin p}) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Wr<uniq{p}/i32>.(C).Item, y: V) -> i32 => 1", "")]
+    [InlineData(Hiding + "func g<T>(t: T, x: N) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Wr<ref{static}/i32>.(C).Item) -> i32 => 1", "")]
+    [InlineData(Hiding + "func g<T>(t: T, x: N) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Both.(C).Item) -> i32 => 1", "MissingOriginBinding_Kd 33:35 Both, the original | MissingOriginBinding_Kd 33:35 Both, the original")]
+    [InlineData(Hiding + "func g<T>(t: T, x: N) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Wr<Wr<Fre{a: static}.(C).Item>.(C).Item>.(C).Item) -> i32 => 1", "MissingOriginBinding_Kd 33:41 Fre{a: static}, the original")]
+    [InlineData(Hiding + "func g<T>(t: T, x: V{origin p}, y: V{origin q}) -> i32\n    origin p outlives q\n    return 0\nspecialize func g<i32>(t: i32, x: Rel{b: q}.(C).Item, y: V) -> i32 => 1", "")]
+    [InlineData(Hiding + "func g<T>(t: T, x: V{origin p}, y: V{origin q}) -> i32\n    origin p outlives q\n    return 0\nspecialize func g<i32>(t: i32, x: Rel{a: p, b: q}.(C).Item, y: V) -> i32 => 1", "")]
+    [InlineData(Hiding + "func g<T>(t: T, x: V{origin p}, y: V{origin q}) -> i32\n    origin p outlives q\n    return 0\nspecialize func g<i32>(t: i32, x: Rel.(C).Item, y: V) -> i32 => 1", "MissingOriginBinding_Kd 35:35 Rel, the original")]
+    [InlineData(Hiding + "func g<T>(t: T, x: Fre.(C).Item, y: V) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Fre.(C).Item, y: Fre.(C).Item) -> i32 => 1", "MissingOriginBinding_Kd 33:52 Fre, the original")]
+    [InlineData(Hiding + "func g<T>(t: T, x: Option<Fre.(C).Item>) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Option<Fre.(C).Item>) -> i32 => 1", "")]
+    [InlineData(Hiding + "func g<T>(t: T, x: Fre.(C).Item) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Fre.(E).Item) -> i32 => 1", "MissingOriginBinding_Kd 33:35 Fre, the original")]
+    [InlineData(Hiding + "func g<T>(t: T, x: V{origin p}) -> Fre{a: p, b: static}.(C).Item => x\nspecialize func g<i32>(t: i32, x: V) -> Fre.(C).Item => x", "")]
+    [InlineData(Hiding + "func g<T>(t: T, h: () -> N) -> i32 => 0\nspecialize func g<i32>(t: i32, h: () -> Both.(C).Item) -> i32 => 1", "")]
+    [InlineData("func g<T>(t: T) => ()\nspecialize func g<i32>(t: i32) -> () => ()", "")]
+    [InlineData(Hiding + "func g<T>(t: T) -> i32 => 0\nspecialize func g<Fre.(C).Item>(t: V) -> i32 => 1", "MissingOriginBinding_Kd 33:19 Fre, the original")]
+    [InlineData(Hiding + "func g<T>(t: T) -> i32 => 0\nspecialize func g<V>(t: V) -> i32 => 1", "")]
+    [InlineData(Hiding + "func g<T>(t: T) -> i32 => 0\nspecialize func g<Fre{b: static}.(C).Item>(t: V) -> i32 => 1", "")]
+    [InlineData(Hiding + "func g<T>(t: T) -> i32 => 0\nspecialize func g<Rel{b: static}.(C).Item>(t: V) -> i32 => 1", "InvalidTypeFormation_Kd 33:17 g<Rel{b: static}.(C).Item>(t: V) -> i32 => 1")]
+    [InlineData(Hiding + "func g<T>(t: T, x: Wr<T>.(C).Item) -> i32 => 0\nspecialize func g<V>(t: V, x: Wr<V>.(C).Item) -> i32 => 1", "")]
+    public void AHeaderInfersNoOriginOfItsOwn(string program, string records)
+    {
+        Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
+        Assert.All(DiagnosticCorpus.Check(program + "\npublic func main() => ()\n").Diagnostics.Where(static x => x.Code == "MissingOriginBinding_Kd"), static x => Assert.Equal("the original's contract has no Origin at this place", x.Label));
+    }
 
     // The Types of the last header of 8.13.2 in a program that is complete.
     internal static string InheritedHeader(string program)
