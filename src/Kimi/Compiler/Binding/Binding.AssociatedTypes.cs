@@ -384,9 +384,9 @@ public sealed partial class Binding
     private BoundType? FormAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
     {
         recorded = null;
-        if (InAliasTarget(syntax, scope) || TypeSpelling(syntax.Right) is not { } name)
+        if (TypeSpelling(syntax.Right) is not { } name)
         {
-            return null; // SPEC 18.2.1 (O-1292): an alias's target names no projection, a family's application (BindAssociatedApplication) included.
+            return null;
         }
 
         Koto receiver = syntax.Left;
@@ -429,6 +429,15 @@ public sealed partial class Binding
         }
 
         var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver, scope) with { Projected = true });
+        if (InAliasTarget(syntax, scope))
+        {
+            // SPEC 18.2.1 (O-1292): a target names no projection, a family's application (BindAssociatedApplication) included. Its Contract and
+            // its receiver are bound as every Type argument there, for the failures written in them, and no conformance is searched. The miss
+            // rests on a failed receiver only where no path selected one, as a missing member does (ResolveMember; SPEC 23.1.2).
+            recorded = type is null && receiverSymbol is null ? receiver : null;
+            return null;
+        }
+
         if (type is null || type.Semantics != SemanticsKind.Owner)
         {
             recorded = type is null ? receiver : null; // The receiver's BindType failed there.
