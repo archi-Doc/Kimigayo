@@ -89,6 +89,10 @@ public sealed partial class Binding
     // Whether a Type's given conditions are being read (GivenEvidence): a proof that forms its Contract references rests on none of them.
     private bool readsGiven;
 
+    // The call that asks what is proven of the Type which it opens for its receiver (UnprovenRegions), null outside that question: a Callable over its regions holds there by its structural part, since its Origin
+    // part is what the call's own rows judge (JudgeConstraintAtom). Such an answer is of that question alone, so none is kept (ReadBodyBinding).
+    private Koto? openingCall;
+
     // How often a Type's given conditions were asked: what they are is of that moment (readsGiven, the publication, the regions so far), so a position
     // formed over them is not kept (SlotOf).
     private int givenReads;
@@ -163,9 +167,8 @@ public sealed partial class Binding
     // Callable condition that it rests on leaves its rows and supplies there (OweCallable). Available: Given, by the paths available there: in a verification (Verified) the conditions that a use would
     // owe (TakenEvidence), else what each of them gives (GivenEvidence, Assumed); without it, what each path gives that a use may take (ByEach).
     // Closed: the body of a use that the Final check judges, whose regions have closed and which is entered no more (JudgeOpenUses).
-    // Agreeing: no use, which owes nothing and takes nothing: the regions named by the Types that the walk finds compared, which it adds here (AgreeingRegions).
     private readonly record struct EvidenceUse(
-        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Available = false, ExecutableBody Closed = default, HashSet<BoundOrigin>? Agreeing = null)
+        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Available = false, ExecutableBody Closed = default)
     {
         internal bool ByEach => this.Given && !this.Available;
 
@@ -1116,13 +1119,12 @@ public sealed partial class Binding
         return this.formationAtoms;
     }
 
-    // SPEC 8.2.3, 8.3.2, 8.6.1, 15.6.1 (the owner's O-851 (B)): the regions of `call` that two Types name of which one must be the other, by what the call proves of `type`, the Type that it opened for its receiver
-    // (OpenOccurrence): the sides of an identity, or the arguments of a Contract and those of the reference that proves it; null where the call proves nothing. The premises alone prove that, before the call fixes a
-    // region, so it holds at the receiver's Origins and may fail at the call's. Asked of the propositions formed at `type`: those of its parts' formation, of `member` with its block, and the premises of the paths of
-    // `conformance`, whose requirement an operator calls; each is followed through every path that may prove it by the walk of the evidence, Given (EvidenceUse.Agreeing), which meets an atom once, so a circle of
-    // premises adds nothing. A Callable is checked by relations, which the call holds (OweCallable), as every Origin relation is, also one between a region that is named here and another; and what stays a parameter
-    // of `member` relates no Origin of `type`.
-    private HashSet<BoundOrigin>? AgreeingRegions(BoundType type, Koto call, BindingSymbol? member, BoundConformance? conformance)
+    // SPEC 8.3.2, 8.6.1, 15.6.4 step 1 (the owner's O-1285): the regions of `call` that it may not choose apart from its receiver, by what it proves of `type`, the Type that it opened for that receiver
+    // (OpenOccurrence): those named by a proposition that is not Proven there; null where there is none. It is asked before the call relates or gives a region (OpensFreely), so what is Proven holds for every
+    // choice of them, and nothing is said of how. The propositions: those of the formation of the parts of `type`, of `member` with its block, and the premises of the paths of `conformance`, whose requirement
+    // an operator calls. An Origin relation is a row of the call and none of them; so is the Origin part of a Callable, which is given here (openingCall) and judged with the call's own rows, as every
+    // proposition is once more (RequireCallVerdicts).
+    private HashSet<BoundOrigin>? UnprovenRegions(BoundType type, Koto call, BindingSymbol? member, BoundConformance? conformance)
     {
         var (at, atoms) = (new EvidenceUse(this.RelationScope(call, default)!, call, Given: true), this.FormationAtoms(type, call));
         if (member is not null)
@@ -1146,27 +1148,50 @@ public sealed partial class Binding
             return null;
         }
 
-        var (agreeing, enclosing) = (new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance), (this.readsGiven, this.evidenceAwaits));
-        (this.readsGiven, this.evidenceAwaits) = (true, []);
+        // A question of its own: it publishes nothing and leaves what the judgment in progress read as it is (BeginSelectionQuery), and a limit that it reaches is held as a trial's is.
+        HashSet<BoundOrigin>? unproven = null;
+        var (query, reads, unbounded, enclosing) = (this.BeginSelectionQuery(), this.ScopeReads, this.readsUnboundedRegion, this.openingCall);
+        this.candidateTrials++;
+        this.openingCall = call;
         try
         {
-            this.EvidenceOf([.. atoms], at with { Agreeing = agreeing });
-            return agreeing;
+            foreach (var atom in (BoundConstraint[])[.. atoms])
+            {
+                var asked = this.ContractConstraint(atom, at.Scope, self: null);
+                if (this.ProveConstraint(asked, at.Scope, QuerySite.Nested) != ConstraintProof.Proven)
+                {
+                    AddNamed(asked);
+                }
+            }
+
+            return unproven;
         }
         finally
         {
-            (this.readsGiven, this.evidenceAwaits) = enclosing;
+            this.candidateTrials--;
+            this.EndSelectionQuery(query);
+            (this.ScopeReads, this.readsUnboundedRegion, this.openingCall) = (reads, unbounded, enclosing);
         }
-    }
 
-    // Where `at` asks for them, the regions of the call that `type`, a side of a comparison, names (AgreeingRegions).
-    private void Agree(BoundType? type, in EvidenceUse at)
-    {
-        foreach (var origin in at.Agreeing is null ? [] : this.NamedOrigins(type))
+        void AddNamed(BoundConstraint atom)
         {
-            if (origin.Kind == OriginKind.Inference && ReferenceEquals(origin.Binder, at.Use))
+            foreach (var operand in (ReadOnlySpan<BoundConstraint?>)[atom.Left, atom.Right])
             {
-                at.Agreeing!.Add(origin);
+                if (operand is not null)
+                {
+                    AddNamed(operand);
+                }
+            }
+
+            foreach (var named in (ReadOnlySpan<BoundType?>)[atom.Subject, atom.RequiredType, atom.Contract?.Type])
+            {
+                foreach (var origin in this.NamedOrigins(named))
+                {
+                    if (origin.Kind == OriginKind.Inference && ReferenceEquals(origin.Binder, call))
+                    {
+                        (unproven ??= new(ReferenceEqualityComparer.Instance)).Add(origin);
+                    }
+                }
             }
         }
     }
@@ -1609,17 +1634,9 @@ public sealed partial class Binding
             this.OweCallable(constraint, at);
         }
 
-        if (constraint.Kind == ConstraintKind.TypeIdentity)
-        {
-            this.Agree(constraint.Subject, at);
-            this.Agree(constraint.RequiredType, at);
-        }
-
         return constraint switch
         {
             { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => [.. this.EvidenceRows(left, at), .. this.EvidenceRows(right, at)],
-            { Kind: ConstraintKind.Or, Left: { } left, Right: { } right } when at.Agreeing is not null => [.. this.EvidenceRows(left, at), .. this.EvidenceRows(right, at)],
-            { Kind: ConstraintKind.Not, Left: { } denied } when at.Agreeing is not null => this.EvidenceRows(denied, at),
             { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } => this.EvidenceRows(subject, contract, at),
             _ => [],
         };
@@ -1703,7 +1720,6 @@ public sealed partial class Binding
             this.ConformanceInput(ref type, ref contract, at.Scope);
         }
 
-        this.Agree(contract.Type, at);
         if (this.evidenceRows.TryGetValue((type, contract), out var known))
         {
             this.evidenceAwaits.UnionWith(known.Awaits);
@@ -1779,11 +1795,6 @@ public sealed partial class Binding
         if (type.Symbol is not null && (open || at.Given))
         {
             selected = this.KnownConformance(type, contract.Type!, out known)?.Identity;
-            foreach (var (_, reference) in known)
-            {
-                this.Agree(reference, at);
-            }
-
             if (open && selected is null && known.Count != 0)
             {
                 this.evidenceAwaits.Add(new(Undecided: true)); // Which of several references it is, the Final check knows.

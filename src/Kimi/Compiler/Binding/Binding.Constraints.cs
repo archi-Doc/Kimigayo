@@ -332,6 +332,15 @@ public sealed partial class Binding
                 return ConstraintProof.Proven;
             }
 
+            // SPEC 15.6.4 step 1: so does it over a region of the call that asks what holds of its opened receiver (UnprovenRegions), for that question alone.
+            if (this.openingCall is { } opening && (this.HasOpenOriginOf(subject, opening) || this.HasOpenOriginOf(proposition.RequiredType, opening)) &&
+                this.FitsStructuralPartAt(signature, this.CompatibleSignature(signature, proposition.RequiredType), JudgedAt(scope), scope))
+            {
+                this.readsUnboundedRegion = true;
+                this.ReadBodyBinding();
+                return ConstraintProof.Proven;
+            }
+
             // SPEC 15.6.1, 8.3: once the structural part of the whole-contract comparison holds, its Origin part is Proven or Unknown,
             // never Refuted (CallableOriginFailure explains it), over an open region too, where a call asks its per-call stand-in after the
             // Unknown (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
