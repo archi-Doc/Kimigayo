@@ -694,7 +694,8 @@ public sealed partial class Binding
             }
 
             // PLAN G1278: an acquisition judges the Enum's clauses only where it forms its Type; else it carries a Type its site judges.
-            var proof = forms ? this.CheckConstraints(declaration.ConstraintNodes, new CallSubstitution(declaration, frame.Types[..slots]), scope, use) : ConstraintProof.Proven;
+            Span<BoundOrigin> single = [BoundOrigin.Static];
+            var proof = forms ? this.CheckConstraints(declaration.ConstraintNodes, OccurrenceOf(result, single), scope, use) : ConstraintProof.Proven;
             if (proof != ConstraintProof.Proven)
             {
                 return proof == ConstraintProof.Unknown ? this.FailUnprovenConstraint(use, this.TakeUnknownFact(), BindingState.Unresolved) : this.RecordConstraint(use, proof, [], BindingState.Invalid);

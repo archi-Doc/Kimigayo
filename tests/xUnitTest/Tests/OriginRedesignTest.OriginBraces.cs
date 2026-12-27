@@ -419,6 +419,25 @@ public partial class OriginRedesignTest
     [InlineData("struct Dd<T>\n    T is Cur{origin j}\n    public func m(self: ref/Self, o: ref/Dd<T>) -> i32 => 0", "")]
     public void AQuantifiedOriginIsEveryChoiceAtAUse(string source, string records) => Assert.Equal(records, Placed(source));
 
+    // SPEC 7.7.1, 15.3.4: an omitted input of a Closure takes the Origin that the callee's Callable clause has there at the use: every choice of one that
+    // the callee quantifies, as the clause is proven, so the body is checked for each. A parameter's own Function Type has the one Origin that the call solves.
+    [Theory]
+    [InlineData("func each<F>(f: F, s: ref{static}/i32) -> i32\n    F is Callable<owner, (ref{origin q}/i32) -> i32>\n    return f@move(s)\nfunc g(s: ref{static}/i32) -> i32 => each(func [] (v) => v@follow, s)", "")]
+    [InlineData("func each<F>(f: F, s: ref{static}/i32) -> i32\n    F is Callable<owner, (ref{origin q}/i32) -> i32>\n    return f@move(s)\nfunc g(l: uniq/ref{origin p}/i32, s: ref{static}/i32) -> i32\n    return each(func [l@move] (v)\n        l@follow = v\n        return 0\n    , s)", "UnprovenOriginRelation_Kd 6:20")]
+    [InlineData("func each<F>(f: F, y: ref/i32, s: ref{static}/i32) -> i32\n    F is Callable<owner, (ref{origin q}/i32) -> i32>\n    origin q outlives y\n    return f@move(s)\nfunc g(y: ref/i32, s: ref{static}/i32) -> i32 => each(func [] (v) => v@follow, y, s)", "")]
+    [InlineData("func each<F>(f: F, y: ref{origin h}/i32, z: ref{h}/i32, s: ref{static}/i32) -> i32\n    F is Callable<owner, (ref{origin q}/i32) -> i32>\n    origin q outlives h\n    return f@move(s)\nfunc g(y: ref/i32, z: ref/i32, s: ref{static}/i32) -> i32 => each(func [] (v) => v@follow, y, z, s)", "")]
+    [InlineData("func each<F>(f: F, y: ref/i32, s: ref{static}/i32) -> i32\n    F is Callable<owner, (ref{origin q}/i32) -> i32>\n    origin q outlives y\n    return f@move(s)\nfunc g(a: ref/i32, b: ref/i32, s: ref{static}/i32) -> i32\n    return each(func [a, b, s] (x) => each(func [x, a] (y) => (if a@follow > 1 => x else => y)@follow, b, s), a, s)", "")]
+    [InlineData("struct R<F> {origin h}\n    F is Callable<(ref{origin q}/i32) -> i32>\n    origin q outlives h\n    public let f: F\n    public let r: ref{h}/i32\n    public init(r: ref{h}/i32, f: F)\n        self.r = r\n        self.f = f@move\nfunc g(a: ref/i32)\n    let r = R.init(a, func [] (x) => x@follow)", "")]
+    [InlineData("func pair<F>(f: F, g: (ref{origin k}/i32) -> i32, v: ref{k}/i32) -> i32\n    F is Callable<owner, (ref{origin q}/i32) -> i32>\n    return g(v)\nfunc g(a: ref/i32) -> i32 => pair(func [] (x) => x@follow, func [] (y) => y@follow, a)", "")]
+    [InlineData("contract Fm\n    associate V{origin a}\nstruct Id\n    Self is Fm\n    associate V(a) is Cur{a}\nstruct Hd<T>\n    T is Fm\n    T.(Fm).V(j) is Cur{origin j}\n    public func each<F>(self: ref/Self, f: F)\n        F is Callable<owner, (Cur{origin q}) -> ()>\n        ()\nfunc g(h: ref/Hd<Id>) => h.each(func [] (x) => ())", "")]
+    [InlineData("struct Hd<T>\n    T is K<Cur{origin j}>\n    origin j outlives static\n    public func each<F>(self: ref/Self, f: F)\n        F is Callable<owner, (Cur{origin k}, Cur{j}) -> ()>\n        return\n    public func m(self: ref/Self) => self.each(func [] (a, b) => ())", "")]
+    [InlineData("struct Hd<T>\n    T is K<Cur{origin j}>\n    public func each<F>(self: ref/Self, f: F)\n        F is Callable<owner, (Cur{j}) -> ()>\n        return\n    public func m(self: ref/Self) => self.each(func [] (b) => ())", "")]
+    [InlineData("struct Hd<T>\n    T is K<Cur{origin j}>\n    public func each<F>(self: ref/Self, f: F)\n        F is Callable<owner, (Cur{j}) -> ()>\n        return\n    public func m<G>(self: ref/Self, g: G)\n        G is Callable<owner, (Cur{j}) -> ()>\n        self.each(g@move)", "")]
+    [InlineData("struct Hs<F>\n    F is Callable<owner, (ref{origin q}/i32) -> ()>\n    public let f: F\n    public init(f: F) => self.f = f@move\n    public func again(self: ref/Self) -> i32\n        let h = Hs.init(func [] (v) => ())\n        return 0", "")]
+    [InlineData("enum En<F> {origin h}\n    F is Callable<owner, (ref{origin j}/i32) -> ref{h}/i32>\n    One(F, ref{h}/i32)\nfunc g(n: ref/i32)\n    let e = En.One(func [] (v) => v, n)", "UnprovenOriginRelation_Kd 5:35")]
+    [InlineData("struct Rs<F, G> {origin h}\n    F is Callable<owner, (ref{origin q}/i32) -> ref{h}/i32>\n    G is Callable<owner, (ref{origin p}/i32) -> ref{h}/i32>\n    origin q outlives h\n    origin p outlives h\n    public let r: ref{h}/i32\n    public init(r: ref{h}/i32, f: F, g: G) => self.r = r\nfunc g(n: ref/i32)\n    let e = Rs.init(n, func [] (x) => x, func [] (y) => y)", "")]
+    public void AnOmittedInputTakesEveryChoice(string source, string records) => Assert.Equal(records, Placed(source));
+
     // SPEC 15.4.2, 15.3.4: a Type in a Constraint written without braces leaves no slot to the Constraint: its missing Origin is the record at the
     // Type, whichever declaration's clause it stands in.
     [Theory]

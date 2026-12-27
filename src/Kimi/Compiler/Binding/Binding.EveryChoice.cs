@@ -8,9 +8,10 @@
 //   other premise names it: a relation of the scope is one of the written name.
 // - Its premises: a clause of the declaration that holds in the scope holds for every choice (BeyondPremises), the one comparison of such a premise with
 //   the question; 8.2.3's judgment (IdentityProven) decides whether two of their Types are one.
-// - Its readers: whoever reads such a clause at a use reads it at the use's choice, one object for one substitution: the proof (AskedConstraint) and a
-//   premise's instance in another declaration's scope (ConstraintEnvironment.AddStatement). What else
-//   names the Origin, a parameter's Type or a relation that the use owes, names the one fixed Origin.
+// - Its readers: whoever reads such a clause at a use reads it at the use's choice, one object for one substitution: the proof (AskedConstraint), a premise's
+//   instance in another declaration's scope (ConstraintEnvironment.AddStatement) and the expected call signature (SlotSolution.ExpectedSignature). What else
+//   names the Origin, a parameter's Type or a relation that the use owes, names the one fixed Origin. The use's substitution holds the images of the
+//   declaration's own Origins, as far as they are solved: a reader without them would name another choice than the rest.
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
@@ -79,6 +80,20 @@ public sealed partial class Binding
 
     // What `every`'s declaration writes, at its choices and otherwise as written: `clause`, a node inside it, binds no slot and no Origin.
     private static CallSubstitution AtChoice(EveryChoice every, Koto clause) => new(clause, default) { Every = every };
+
+    // `type`, of a clause on a slot of `declaration`, at every choice of what the declaration quantifies at a use under `substitution`.
+    private BoundType? AtChoice(BoundType type, Koto declaration, in CallSubstitution substitution)
+    {
+        foreach (var origin in this.SummaryOf(type).Nodes)
+        {
+            if (QuantifiedIn(origin, declaration) is { } quantified)
+            {
+                return this.Substitute(type, AtChoice(this.ChoiceAt(declaration, substitution), quantified.Binder!));
+            }
+        }
+
+        return type;
+    }
 
     // Every choice of what `declaration` quantifies where its other Origins are what `substitution` makes them.
     private EveryChoice ChoiceAt(Koto declaration, in CallSubstitution substitution)
