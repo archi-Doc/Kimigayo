@@ -164,6 +164,10 @@ public sealed partial class Binding
     // It is never `static` itself: Owned of a value that names it is never proven (NeverStatic).
     internal static bool FixedByResult(BoundOrigin origin) => origin is { Kind: OriginKind.ConstraintSet, Binder: Parsing.FunctionKoto { IsAnonymous: true } };
 
+    // SPEC 15.6.4 (PLAN G3471): whether `origin` is a place of a Type read apart (PlacesApart), bound to a declaration. No record names one: a display inside that reading
+    // (OwnedOrigin's name) shows where the declaration stands.
+    internal static bool IsPlaceApart(BoundOrigin origin) => origin is { Kind: OriginKind.ConstraintSet, Binder: Parsing.DeclarationKoto } && !FixedByResult(origin);
+
     // SPEC 15.3.6's solver rule for `static` (OriginPremiseRule.Top): whether `origin` outlives every Origin wherever it is read: `static`, or a
     // Closure result's fixed Origin (FixedByResult). No Loan is held at either, so the retention's walks ask this too.
     internal static bool IsTop(BoundOrigin origin) => origin.Kind == OriginKind.Static || FixedByResult(origin);

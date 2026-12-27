@@ -398,7 +398,7 @@ public sealed partial class Binding
         }
 
         // An input's Origin has a text only where its binder has that input: a function reference's own (ReferenceSlots.None) shows its place.
-        if (origin.Kind is OriginKind.Parameter or OriginKind.ConstraintSet or OriginKind.Holder ||
+        if (origin.Kind is OriginKind.Parameter or OriginKind.Holder || (origin.Kind == OriginKind.ConstraintSet && !IsPlaceApart(origin)) ||
             (origin.Kind == OriginKind.Input && (origin.Occurrence is not null || (uint)origin.InputIndex < (uint)InputCount(origin.Binder!))))
         {
             return Braced(origin, null, typeLevel: true, null);
