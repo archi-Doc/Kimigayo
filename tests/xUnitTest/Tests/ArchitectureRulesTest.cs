@@ -316,6 +316,7 @@ public class ArchitectureRulesTest
         "Binding.ComponentSummaries.cs:Antisubstitute=2 unchanged",
         "Binding.ConditionalConformances.cs:SameConformanceType=1 sufficient",
         "Binding.ConformanceConditions.cs:PublishConformanceConditions=1 declared", // PLAN G3020: a projection's subject against the declaration's Self: another instance's binding is not the column's
+        "Binding.ConformanceConditions.cs:Part=1 key", // PLAN G3471 (Q-1672): PlacesApart's parts in which no place stands, a repeated one once (interned)
         "Binding.ConstraintValidation.Proofs.cs:UnprovenInputRead=1 sufficient",
         "Binding.ConstraintValidation.cs:SameTypeOperand=1 unchanged",
         "Binding.ConstraintValidation.cs:SemanticsPremise=1 declared",
@@ -365,9 +366,9 @@ public class ArchitectureRulesTest
         "Binding.Elements.cs:BindElement=3 kind",
         "Binding.Elements.cs:BindElement=1 unchanged",
         "Binding.Enums.cs:BindEnumConstruction=1 declared",
-        "Binding.Enums.cs:BindEnumConstruction=1 kind",
         "Binding.Enums.cs:FixConstructionSlots=1 kind",
         "Binding.Enums.cs:QualifiedEnumAt=1 declared",
+        "Binding.Enums.cs:SolveConstructionOrigins=1 kind",
         "Binding.ExplicitAdaptations.cs:BindSemanticsAdaptation=1 kind",
         "Binding.ExplicitAdaptations.cs:BindSemanticsAdaptation=2 unchanged",
         "Binding.ExplicitAdaptations.cs:CheckAdaptationRows=2 unchanged",
@@ -811,8 +812,9 @@ public class ArchitectureRulesTest
     // PLAN G2857: SubstituteOriginEqualities also writes the ends of the clauses that CloseEqualities moved to the use, and names its
     // formation once (29 -> 28). OB-N4: BeginOriginDeclaration lost its walk over the declared names (28 -> 27).
     // OB-N8: the binding sets' own reader and binder went (27 -> 25); a Constraint's names are declared, formed and
-    // checked against what they would hide (25 -> 29).
-    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=29;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
+    // checked against what they would hide (25 -> 29). OB-N18: `Binding.OriginInheritance.cs` names each header's formation once (6 -> 2) and
+    // CompletePendingOrigins its own (29 -> 28).
+    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.Origins.Model.cs=4")]
     // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
     // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
     // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).

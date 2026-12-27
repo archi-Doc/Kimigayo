@@ -690,7 +690,7 @@ public sealed partial class Binding
             return classes;
         }
 
-        // R7-C3 (design §3 R1; SPEC 8.2.3 Projections, 8.5.4): a Contract binds a family "for every a" (Iterator's `LentItem(step) is
+        // R7-C3 (design §3 R1; SPEC 8.2.3 Projections, 8.5.4): a Contract binds a family "for every a" (Iterator's `LentItem{step} is
         // Item`). Close publishes each family node at its own binder parameters (the clause a `T is C` premise supplies; IsFamily) by its
         // FamilyKey (the head and its components' classes, no Origin arguments). Once closed, an application with Origin arguments of no
         // node of its own whose FamilyKey has an entry in a final One class reads as that class's least non-family member by Order

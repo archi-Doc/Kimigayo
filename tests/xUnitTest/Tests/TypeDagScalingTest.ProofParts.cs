@@ -32,4 +32,29 @@ public partial class TypeDagScalingTest
                 string.Concat(Enumerable.Range(1, n).Select(static k => $"struct L{k}\n    Self is D\n    associate D.Y is P<L{k - 1}.(D).Y, L{k - 1}.(D).Y>\n")) +
                 $"struct S\n    Self is C\n    associate C.Item is L{n}.(D).Y\n";
     }
+
+    // SPEC 15.3.4: of n premises that each quantify an Origin, n uses of their declaration ask n x n questions. The premise that is the question itself is
+    // found by reference, over a wrapper once the question is normalized, and one whose subject ends elsewhere compares with none: a question normalizes
+    // its own parts, never each premise's (Binding.BeyondPremises), so the work follows the questions.
+    [Theory]
+    [InlineData("T{0}", true)]
+    [InlineData("Wr<T{0}>", true)]
+    [InlineData("Fixd<T{0}>", false)]
+    public void AQuestionForEveryChoiceIsNormalizedOnce(string argument, bool proven)
+    {
+        var (w5, w10, w20) = (Work(5), Work(10), Work(20));
+        Assert.True(w5 < w10 && w20 - w10 <= 5 * (w10 - w5), $"{w5} at 5, {w10} at 10, {w20} at 20");
+
+        int Work(int n)
+        {
+            string Each(string part, string between) => string.Join(between, Enumerable.Range(0, n).Select(i => string.Format(part, i)));
+            var c = MinimalEmissionTest.Analyze(
+                "struct Cur {origin at}\n    public let item: ref{at}/i32\ncontract Fm\n    associate V{origin a}\n" +
+                "struct Wr<T>\n    T is Fm\n    Self is Fm\n    associate V(a) is T.(Fm).V(a)\nstruct Fixd<T>\n    Self is Fm\n    associate V(a) is Cur{static}\n" +
+                $"struct R<{Each("T{0}", ", ")}>\n{Each("    T{0} is Fm\n    T{0}.(Fm).V(j{0}) is Cur{{origin j{0}}}\n", string.Empty)}" +
+                $"    public func m(self: ref/Self, {Each($"o{{0}}: ref/R<{Each(argument, ", ")}>", ", ")}) -> i32 => 0\npublic func main() => ()\n");
+            Assert.Equal(proven, c.Binding.Result.IsComplete);
+            return c.Binding.ContractPartWork;
+        }
+    }
 }

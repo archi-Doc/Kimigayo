@@ -281,6 +281,14 @@ public partial class PropertyBindingTest
         Assert.Equal(valid, c.Bind().IsComplete);
     }
 
+    // SPEC 11.3, 15.4.2: a stored accessor's Type that omits an Origin has the one of its storage at that place, also behind a projection, where the
+    // place is no node of the header; an Origin that it writes is compared.
+    [Theory]
+    [InlineData("struct H {origin h}\n    public var p: V{h}\n        set(self: uniq/Self, value: Q.(C).Item) -> ()\n            storage = value@move\n    public init(p: V{h}) => self.p = p@move", "")]
+    [InlineData("struct H {origin h}\n    public var p: V{h}\n        set(self: uniq/Self, value: V) -> ()\n            storage = value@move\n    public init(p: V{h}) => self.p = p@move", "")]
+    [InlineData("struct H {origin h}\n    public var p: V{h}\n        set(self: uniq/Self, value: V{static}) -> ()\n            storage = value@move\n    public init(p: V{h}) => self.p = p@move", "TypeMismatch_Kd 11:9 set(self: uniq/Self, value: V{static}) -> ()\n            storage = value@move")]
+    public void AStoredAccessorsOmittedOriginIsItsStorages(string property, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(SpecializationBindingTest.Projected + property + "\npublic func main() => ()\n")));
+
     [Fact]
     public void ReceiverOriginPathsRetainTheAccessorInputIdentity()
     {

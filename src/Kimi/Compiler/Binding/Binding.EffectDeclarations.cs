@@ -454,14 +454,15 @@ public sealed partial class Binding
         named = found;
         if (WritesOrigins(selector))
         {
-            this.BindUnappliedArguments(ContractApplication(syntax), scope, this.TypeContext(selector, scope).Nested);
+            this.BindUnappliedArguments(ContractApplication(UnwrapTransparentType(syntax)!), scope, this.TypeContext(selector, scope).Nested);
             return new(EffectRejection.NotReference, Symbol: found);
         }
 
         if (this.QualifierReference(syntax, found, scope) is not { } formed)
         {
-            // SPEC 23.1.2: a segment that failed at its braces has the gate's record (PrepareOriginDeclarations), or their own Error.
-            if (this.RestHolding(syntax, static (binding, part) => IsBracedSegment(part) && binding.RefusedOrigins((TypeSemanticsKoto)part)) is { } segment)
+            // SPEC 23.1.2: a segment that failed at its braces has a record there: the list's own or an Origin's in it.
+            if (this.RestHolding(syntax, static (binding, part) => IsSegmentOrigin(part) ? binding.FailureReported(part) :
+                IsBracedSegment(part) && binding.RefusedOrigins((TypeSemanticsKoto)part)) is { } segment)
             {
                 this.CompleteDependent(effect, segment);
                 return null;

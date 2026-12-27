@@ -62,6 +62,17 @@ public sealed partial class Binding
         return syntax;
     }
 
+    // The same down to a wrapper that writes Origins, which is a part of the name that it wraps (SPEC 15.3.1).
+    private static Koto UnwrapUnbraced(Koto syntax)
+    {
+        while (syntax is TypeSemanticsKoto { IsTransparentWrapper: true, HasOrigin: false, Type: { } inner })
+        {
+            syntax = inner;
+        }
+
+        return syntax;
+    }
+
     private static string? TypeSpelling(Koto syntax) => syntax switch
     {
         IdentifierNameKoto identifier => identifier.IdentifierName,
@@ -82,7 +93,7 @@ public sealed partial class Binding
     // pair target written with Type arguments included (SPEC 8.1.3; C6B-F7), is bound as written.
     private BoundType? SubjectType(Koto syntax, BindingSymbol? symbol, BindingScope scope, TypeBindingContext context)
     {
-        if (symbol?.Kind != BindingSymbolKind.SemanticsTarget || TypeSpelling(UseNode(syntax)) is null)
+        if (symbol?.Kind != BindingSymbolKind.SemanticsTarget || TypeSpelling(UseNode(syntax)) is null || BracedName(syntax) is not null)
         {
             return this.BindType(syntax, scope, context);
         }
@@ -111,9 +122,9 @@ public sealed partial class Binding
             return this.CompleteUntyped(syntax, this.UntypedPart(syntax));
         }
 
-        if (!this.Withholds(type))
+        if (!this.Withholds(type) || this.RestedForm(type, this.ConstraintScope(syntax)))
         {
-            return Complete(syntax, type);
+            return Complete(syntax, type); // A held Type here is a rested form, final (RestedForm).
         }
 
         this.withheldTypes++;
@@ -202,7 +213,15 @@ public sealed partial class Binding
                 // The children were checked in their Type/length contexts; the rejected combination establishes no Type.
                 this.BindLeftOrigins(syntax, scope);
                 RestPendingOn(originDeclaration, syntax);
-                return this.CompleteUntyped(syntax);
+                this.CompleteUntyped(syntax);
+
+                // SPEC 23.1.2: a slot that it leaves open is what the rejected wrapper had written, so that Type rests on the wrapper.
+                for (var inner = TypeKoto.TransparentInner(syntax); inner is not null && HirTables.TypeOf(inner)?.OriginArguments.Contains(null!) == true; inner = TypeKoto.TransparentInner(inner))
+                {
+                    this.CompleteDependent(inner, syntax);
+                }
+
+                return null;
             }
 
             if (type is null)
@@ -238,7 +257,7 @@ public sealed partial class Binding
             }
 
             FormedTypeRows.Add(syntax, this.formingBody);
-            _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, final (RestedForm).
+            _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, decided above in the premises it is formed in (`scope`: an override header's are not its node's).
             this.CompleteOriginDeclaration(originDeclaration);
             return HirTables.TypeOf(syntax);
         }
@@ -278,7 +297,7 @@ public sealed partial class Binding
                 if (semantics.Type is not null)
                 {
                     var transparent = TypeKoto.TransparentInner(semantics) is not null;
-                    var innerContext = !transparent ? context.Nested : IsRecovery(semantics, out _) && semantics is not { HasOrigin: true, IsNamedType: true } ? context : context with { SuppressOuter = true }; // A rejected wrapper completes no slot, but a list written on a Type's name omits none.
+                    var innerContext = transparent ? context with { SuppressOuter = true } : context.Nested;
                     // A pair target is a projection, not a complete value type until its role is proved.
                     BoundType? inner;
                     if (!semantics.IsTransparentWrapper && semantics.SemanticsParameter is not null)

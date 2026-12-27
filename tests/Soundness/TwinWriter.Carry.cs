@@ -8,7 +8,7 @@ internal sealed partial class TwinWriter
     // What carry passes to the lender, by the lender's input.
     private readonly Dictionary<string, string> arguments = [];
 
-    // carry's contract; each input has the argument that the frame passes, with the holes {lent}, {long} and {meet}.
+    // carry's contract; each input has the argument that the frame passes, with the holes $(lent), $(long) and $(meet).
     private readonly Signature carry = new();
     private readonly List<string> statements = [];
 
@@ -26,15 +26,15 @@ internal sealed partial class TwinWriter
     private void ComposeArguments()
     {
         var route = this.rows.Route;
-        this.arguments["v"] = this.isAbstract ? "o@move" : this.LentValue.Replace("{ov}", this.ShortBorrow);
+        this.arguments["v"] = this.isAbstract ? "o@move" : this.LentValue.Replace("$(ov)", this.ShortBorrow);
         this.arguments["x5"] = ".None";
         this.arguments["p"] = "p";
         this.arguments["q0"] = "q0";
         this.arguments["q9"] = route.LongValue;
         this.arguments["k0"] = route.HelperUse;
 
-        this.carry.Inputs.Add(this.isAbstract ? new("o", this.AbstractLent, this.LentValue.Replace("{ov}", "{lent}")) : new("o", this.HeaderOrigins.Write(this.rows.Lent.Type), "{lent}"));
-        this.carry.Inputs.Add(new("p", CarryOrigins.Write(route.Target), "{long}"));
+        this.carry.Inputs.Add(this.isAbstract ? new("o", this.AbstractLent, this.LentValue.Replace("$(ov)", "$(lent)")) : new("o", this.HeaderOrigins.Write(this.rows.Lent.Type), "$(lent)"));
+        this.carry.Inputs.Add(new("p", CarryOrigins.Write(route.Target), "$(long)"));
         if (route.Helper is { } helper)
         {
             this.carry.Inputs.Add(helper with { Type = CarryOrigins.Write(helper.Type) });
@@ -48,11 +48,11 @@ internal sealed partial class TwinWriter
                 this.arguments["w"] = this.ComposeEvidence();
                 break;
             case "constraint":
-                this.statements.Add(this.Local("c7", "Cz<{W}>", "Cz.init()"));
+                this.statements.Add(this.Local("c7", "Cz<$(W)>", "Cz.init()"));
                 this.arguments["c0"] = "c7@move";
                 break;
             case "captured":
-                this.statements.Add(this.Local("w0", "{W}", this.Literal));
+                this.statements.Add(this.Local("w0", "$(W)", this.Literal));
                 break;
         }
     }
@@ -74,13 +74,13 @@ internal sealed partial class TwinWriter
             case "callResult":
                 return this.CallMaker(literal);
             case "annotatedLet":
-                this.statements.Add(this.Local("w1", "{W}", literal));
+                this.statements.Add(this.Local("w1", "$(W)", literal));
                 break;
             case "inferredLet":
                 this.statements.Add($"let w1 = {this.CallMaker(literal)}");
                 break;
             case "place":
-                this.carry.Inputs.Add(new("w1", this.Term(this.Weakened(isResult: false, CarryOrigins), !this.keepsT, this.carry.Sets), literal));
+                this.carry.Inputs.Add(new("w1", this.Term(this.Weakened(isResult: false, CarryOrigins), !this.keepsT), literal));
                 break;
             default:
                 this.ComposeSlot(this.rows.Evidence);
@@ -97,8 +97,7 @@ internal sealed partial class TwinWriter
         var maker = new Signature { Result = contract.Inputs[0].Type };
         maker.Generics.AddRange(contract.Generics);
         maker.Constraints.AddRange(contract.Constraints);
-        maker.Sets.AddRange(contract.Sets);
-        maker.Inputs.Add(new("x8", "ref/i32 during a", this.MakerBorrow));
+        maker.Inputs.Add(new("x8", $"ref{{{DefinitionOrigins.Short}}}/i32", this.MakerBorrow));
         maker.Inputs.Add(contract.Inputs.Find(static x => x.Name == "p") with { Name = "x9", Argument = "p" });
         maker.Inputs.AddRange(contract.Inputs.Where(static x => x.Name == "x5").Select(static x => x with { Argument = ".None" }));
         if (this.lenderStates)
@@ -113,28 +112,22 @@ internal sealed partial class TwinWriter
     // A value whose Type slot only a signature binds: that signature holds the layered Type.
     private void ComposeSlot(EvidenceRow slot)
     {
-        List<string> sets = [];
+        var at = slot.FunctionOrigins ?? DefinitionOrigins;
+        var layered = at.Write(this.Layered(concrete: true));
         this.declarations.Add(slot.Declarations);
-        this.declarations.Add(Template.Fill(slot.Function, new() { ["w"] = Type(slot.FunctionOrigins ?? DefinitionOrigins, concrete: true, sets), ["wset"] = Template.Lines(sets) }));
-        this.holes["w"] = Type(CarryOrigins, !this.keepsT, sets: null);
+        this.declarations.Add(Template.Fill(slot.Function, new() { ["w"] = Origins.Declare(layered, [Origins.Static, .. slot.FunctionOrigins is null ? [] : new[] { at.Short, at.Long }]) }));
+        this.holes["w"] = CarryOrigins.Write(this.Layered(!this.keepsT, namesSlots: false));
         this.holes["o8"] = this.MakerBorrow;
         this.holes["q9"] = this.rows.Route.LongValue;
         this.statements.Add(Template.Fill(slot.Before, this.holes));
         this.AddInputs(slot.CallerInputs);
-
-        string Type(Origins at, bool concrete, List<string>? sets) => this.WriteType(this.Layered(concrete), this.rows.Source.SetClauses, at, sets);
     }
 
     private void AddInputs(Input[]? inputs)
         => this.carry.Inputs.AddRange((inputs ?? []).Select(x => new Input(x.Name, Template.Fill(x.Type, this.holes), Template.Fill(x.Argument, this.holes), x.Default is null ? null : Template.Fill(x.Default, this.holes))));
 
     // `let name: form = value`, with the carrier of carry's Origins in the form.
-    private string Local(string name, string form, string value)
-    {
-        List<string> sets = [];
-        var type = form.Replace("{W}", this.Term(CarryOrigins, !this.keepsT, sets));
-        return Template.Lines($"let {name}: {type} = {value}", sets.Count == 0 ? string.Empty : Template.Indent(Template.Lines(sets)));
-    }
+    private string Local(string name, string form, string value) => $"let {name}: {form.Replace("$(W)", this.Term(CarryOrigins, !this.keepsT))} = {value}";
 
     private string Passed(Signature contract) => contract.Arguments(x => this.arguments[x.Name]);
 
@@ -151,7 +144,7 @@ internal sealed partial class TwinWriter
 
         if (this.rows.Position.Name == "constraint")
         {
-            types.Add($"Cz<{this.Term(CarryOrigins, concrete: true, sets: null)}>");
+            types.Add($"Cz<{this.Term(CarryOrigins, concrete: true, namesSlots: false)}>");
         }
 
         return $"<{string.Join(", ", types)}>";

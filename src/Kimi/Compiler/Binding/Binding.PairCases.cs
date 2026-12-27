@@ -209,6 +209,7 @@ public sealed partial class Binding
             return null;
         }
 
+        type = this.types.Unrested(type); // A rested projection stores what its projection does: one atom.
         var root = type.AtomRoot;
         var binder = root is null ? type.Symbol?.Scope.Owner as ContractKoto : root.Symbol?.Declaration;
         if (binder is null or FunctionKoto or FunctionTypeKoto)

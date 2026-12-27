@@ -89,7 +89,6 @@ internal static partial class Checker
     [GeneratedRegex(@"^    (public )?func (outer|run)\(", RegexOptions.Multiline)]
     private static partial Regex FrameStart();
 
-    // With the clauses of the Type's Origin set, one a line.
-    [GeneratedRegex(@"^ +let (w0|w1|w2|c7)\b.*(\n +origin .*)*", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^ +let (w0|w1|w2|c7)\b.*", RegexOptions.Multiline)]
     private static partial Regex CarrierLet();
 }

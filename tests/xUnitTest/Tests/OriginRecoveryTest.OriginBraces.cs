@@ -37,11 +37,11 @@ public partial class OriginRecoveryTest
     public void ATypeBesideARejectedPartKeepsTheRecordsOfItsNames(string type, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("struct V {origin s}\nfunc f(v: " + type + ") => ()\npublic func main() => ()\n")));
 
-    // A list written on a Type's name omits no slot of it, also where the text cuts it; one on a layer above the name is not the name's.
+    // Beside a list that the text cuts, or braces refused on a layer above it, a Type's name has no omitted slot of its own; the names in them bind.
     [Theory]
     [InlineData("P<i32>{static b}", "ExpectedSyntax_Kd b")]
     [InlineData("P<i32>{a b}", "MissingOriginBinding_Kd a, ExpectedSyntax_Kd b")]
-    [InlineData("owner{static}/P<i32>", "BorrowOriginSemantics_Kd {static}, MissingOriginBinding_Kd P<i32>")]
-    public void OnlyAListOnTheNameWritesItsSlots(string type, string records)
+    [InlineData("owner{nope}/P<i32>", "BorrowOriginSemantics_Kd {nope}, MissingOriginBinding_Kd nope")]
+    public void ARejectedListLeavesNoOmittedSlot(string type, string records)
         => Assert.Equal(records, string.Join(", ", DiagnosticCorpus.LocatedRecords("struct P<T> {origin s}\n    public let r: ref{s}/T\nstruct S\n    public let x: " + type + "\npublic func main() => ()\n").Select(static x => x.Split(' ', 3)).Select(static x => $"{x[0]} {x[2].Split(',')[0]}")));
 }

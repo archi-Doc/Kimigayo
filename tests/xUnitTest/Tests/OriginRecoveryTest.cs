@@ -184,6 +184,27 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
             errors.Select(x => x.Code + " " + (x.Span is { } span ? source.Substring(span.Start, span.Length) : string.Empty)));
     }
 
+    // SPEC 15.3.4, 23.1.2: a name that a signature declares at a slot or in its result rests on a failed clause that names it, as the place does where
+    // its Origin is omitted (the third row beside the second), so its uses record nothing. An input's own borrow is no such place, and what no failed
+    // clause names is judged.
+    [Theory]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(v: V) -> V{origin r}\n    origin r == v.zz\n    return v@move", "InvalidOriginBinding_Kd 4:19 zz, the Origin header")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(a: V{origin p}, b: ref/i32) -> ref{b}/i32\n    origin p outlives zz\n    return a.r", "MissingOriginBinding_Kd 4:23 zz")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(a: V, b: ref/i32) -> ref{b}/i32\n    origin a.s outlives zz\n    return a.r", "MissingOriginBinding_Kd 4:25 zz")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(v: V) -> Option<V{origin r}>\n    origin r == zz\n    return .Some(v@move)", "MissingOriginBinding_Kd 4:17 zz")]
+    [InlineData("func f(v: ref/i32) -> ref{origin r}/i32\n    origin r == zz\n    return v", "MissingOriginBinding_Kd 2:17 zz")]
+    [InlineData("func f(v: ref/i32) -> ref{origin r}/i32\n    origin r == zz\n    let q: ref{r}/i32 = v\n    return q", "MissingOriginBinding_Kd 2:17 zz")]
+    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32) -> ref{b}/i32\n    origin a outlives zz\n    return c", "MissingOriginBinding_Kd 2:23 zz | UnprovenOriginRelation_Kd 3:12 c")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(v: V, w: V) -> V{origin r}\n    origin r == v.zz\n    let k: ref{r}/i32 = w.r\n    let n: bool = 1\n    return v@move", "InvalidOriginBinding_Kd 4:19 zz, the Origin header | TypeMismatch_Kd 6:19 1")]
+    [InlineData("func f(v: ref/i32) -> ref{origin r}/i32\n    origin r == v\n    return v", "")]
+    [InlineData("func f(v: ref/i32, w: ref/i32) -> ref{origin r}/i32\n    origin r == v\n    return w", "UnprovenOriginRelation_Kd 3:12 w")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nopen struct Base\n    public init() => ()\n    public virtual func m(self: objref/Self, x: V, y: V) -> V{origin r}\n        origin r == zz\n        return x@move\nstruct Leaf : Base\n    public init() : base() => ()\n    override func m(self: objref/Self, x: V, y: V) -> V{x.s} => x@move", "MissingOriginBinding_Kd 6:21 zz")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nopen struct Base\n    public init() => ()\n    public virtual func m(self: objref/Self, x: V{origin p}, y: V) -> i32\n        origin p outlives zz\n        return 0\nstruct Leaf : Base\n    public init() : base() => ()\n    override func m(self: objref/Self, x: V{y.s}, y: V) -> i32 => 0", "MissingOriginBinding_Kd 6:27 zz")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nopen struct Base\n    public init() => ()\n    public virtual func m(self: objref/Self, x: V, y: V) -> Option<V{origin r}>\n        origin r == zz\n        return .Some(x@move)\nstruct Leaf : Base\n    public init() : base() => ()\n    override func m(self: objref/Self, x: V, y: V) -> Option<V{x.s}> => .Some(x@move)", "MissingOriginBinding_Kd 6:21 zz")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nopen struct Base\n    public init() => ()\n    public virtual func m(self: objref/Self, x: V, y: V) -> V{origin r}\n        origin r == zz\n        return x@move\nstruct Leaf : Base\n    public init() : base() => ()\n    override func m(self: objref/Self, x: V{y.s}, y: V) -> V{x.s} => x@move", "MissingOriginBinding_Kd 6:21 zz | UnprovenOriginContract_Kd 10:43 V{y.s}, the original implementation contract")]
+    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc g<T>(t: T, x: V) -> V{origin r}\n    origin r == zz\n    return x@move\nspecialize func g<i32>(t: i32, x: V) -> V{x.s} => x@move", "MissingOriginBinding_Kd 4:17 zz")]
+    public void ADeclaredNameRestsOnAFailedClauseThatNamesIt(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
+
     // SPEC 23.1.2: three independent records. R7-O1 H: the relation is A5's one record (Binding's twin went), so the analysis's records
     // are published beside Binding's (ReportAnalysis).
     [Fact]

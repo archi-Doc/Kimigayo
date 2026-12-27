@@ -194,8 +194,7 @@ public partial class SyntaxIdTest
     // G949 D2b-d's d10, per pass or edit family: an edit's renumbering hands the family's column over, stale, so the Bind after each
     // edit empties it at its first write and rewrites its rows in the same arena (AssociatedOrigins: an associated Type's Origin
     // parameters; ShapeContractHeads: the shape contracts of an overload group whose every pair shares a slot; ObjectErasures: an
-    // override's call through its receiver's erased view, VirtualEntryErasureTest's program; InheritedOriginTypes: Milestone11's omitted
-    // inherited Origins; DeferredConstraints: Milestone10's clause decisions; Matches: Milestone10's match plans; Adaptations: Milestone10's
+    // override's call through its receiver's erased view, VirtualEntryErasureTest's program; DeferredConstraints: Milestone10's clause decisions; Matches: Milestone10's match plans; Adaptations: Milestone10's
     // implicit adaptations; VirtualOverrides: that program's override; AliasTargets and ImportedContainers: an unnamed alias of a
     // generic container's group whose struct a parameter names; FailingSteps: a path whose qualifier is missing (N1-13 B1);
     // R7-N5's: PairFollows, a `@follow` of a pair layer;
@@ -225,7 +224,6 @@ public partial class SyntaxIdTest
     [InlineData("AssociatedOrigins", "contract C\n    associate Item(a) for ref/i32 during a\n")]
     [InlineData("ShapeContractHeads", "candidates")]
     [InlineData("ObjectErasures", "open struct Base<T>\n    public func ordinary(self: objref/Self) -> i32 => 1\n    public virtual func read(self: objref/Self, other: objref/Leaf<T>) -> i32 => 1\nstruct Leaf<T> : Base<T>\n    override func read(self: objref/Self, other: objref/Leaf<T>) -> i32\n        return self.ordinary()\n()")]
-    [InlineData("InheritedOriginTypes", "milestone:Milestone11")]
     [InlineData("DeferredConstraints", "milestone:Milestone10")]
     [InlineData("Matches", "milestone:Milestone10")]
     [InlineData("Adaptations", "milestone:Milestone10")]

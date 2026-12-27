@@ -44,7 +44,7 @@ namespace Kimi.Compiler;
 //   - an associated Type's formation under its projection (AssociatedOrigins): the projection's substitution, not a call's;
 //   - PLAN G2852, a staged removal: an instance's conforming Self (SubstitutionOf(Subst) sets none), a requirement Item's and a
 //     requirement's accessor's, which DeclaredImage applies after the pass (its `self`). In the pass an instance's projection of Self (a
-//     library witness's `Self.LentItem(step)`) becomes `[2 of i32].LentItem(step)`, which only ContractType's Self arm normalizes here.
+//     library witness's `Self.LentItem{step}`) becomes `[2 of i32].LentItem{step}`, which only ContractType's Self arm normalizes here.
 //     Removed in one step of the Front joint's merge of dev, or of a later unit: SubstitutionOf(Subst) sets Self = subst.Self, ItemType's
 //     and the accessor's substitution Self = the conforming Type, DeclaredImage and ConformProjections drop `self`, and CallerType its
 //     `with { Self = call.Self }` (PLAN G2883; the joint still
@@ -193,6 +193,9 @@ public sealed partial class Binding
         // SPEC 15.3.4: where a Constraint is asked at a use, every choice of the Origins that its declaration quantifies, whatever Origin of the same name the
         // arguments hold (Binding.EveryChoice). Null where a clause is read as a premise or anything else is substituted: the name is one unknown fixed Origin.
         internal EveryChoice? Every { get; init; }
+
+        // The per-call Origin that an anonymous function has as its own for each atom of a choice in its expected signature (OwnChoices).
+        internal Dictionary<BoundOrigin, BoundOrigin>? Owned { get; init; }
 
         // SPEC 8.1.1, 10.8 (PLAN G2793): a candidate trial's selector evidence per frame slot (SlotFrame.Selectors), a pair binder a source
         // fixed while its slot is unbound; empty in every other substitution. Read by SubstituteConstraint alone (Selector).

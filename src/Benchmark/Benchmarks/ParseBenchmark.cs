@@ -13,7 +13,7 @@ namespace Benchmark;
 public class ParseBenchmark
 {
     private readonly Compilation compilation;
-    private readonly string sourceText = $"""
+    private readonly string sourceText = """
             alias Playground.A
 
             // Single-line comment
@@ -38,7 +38,7 @@ public class ParseBenchmark
                     public func set<T>(array: uniq/Array<T>, index: isize, obj: T)
                         array[index] = obj@move
 
-                    public func get<T>(array: ref/Array<T>, index: isize) -> ref/T during array
+                    public func get<T>(array: ref/Array<T>, index: isize) -> ref{array}/T
                         return array[index]
 
                     public func method1() -> i32 => 1

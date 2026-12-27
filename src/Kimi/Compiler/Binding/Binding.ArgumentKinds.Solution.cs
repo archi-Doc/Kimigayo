@@ -305,6 +305,15 @@ public sealed partial class Binding
         internal readonly BoundType? Type(BoundType pattern)
             => this.Form(pattern, this.Types, this.Lengths);
 
+        // The expected call signature S of a waiting callable at `pattern` (Binding.ExpectedCallSignature), as Type forms it: a Callable clause on F at every
+        // choice of what F's declaration quantifies, as the clause is proven at this use (SPEC 7.7.1, 15.3.4; Binding.ChoiceAt).
+        internal readonly BoundType? ExpectedSignature(BoundType pattern)
+        {
+            var signature = this.Binding.ExpectedCallSignature(this.Binder, pattern);
+            return signature is null || this.CallableSlot(pattern) is null
+                ? signature : this.Binding.AtChoice(signature, this.SlotOwner, this.Substitution(this.Types));
+        }
+
         // Whether every own slot is bound.
         internal readonly bool IsComplete()
         {

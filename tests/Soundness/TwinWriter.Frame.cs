@@ -5,10 +5,10 @@ namespace Soundness;
 // The functions around the use: carry itself with its Caller, and `run`, which holds the long storage and lets the short one die or live.
 internal sealed partial class TwinWriter
 {
-    // Both storages alive at the call; {+outer} is the long one's, where the same function holds it.
-    private const string Alive = "let short: i32 = 7\n{+locals}\n{+outer}\n{get}{call}";
+    // Both storages alive at the call; $(+outer) is the long one's, where the same function holds it.
+    private const string Alive = "let short: i32 = 7\n$(+locals)\n$(+outer)\n$(get)$(call)";
 
-    // The call of carry, with the holes {lent}, {long} and {meet}.
+    // The call of carry, with the holes $(lent), $(long) and $(meet).
     private string carryCall = string.Empty;
 
     private string Return => this.carry.Result is null ? string.Empty : "return ";
@@ -25,7 +25,7 @@ internal sealed partial class TwinWriter
             this.AddInputs(source.CallerInputs);
             if (this.isRelated)
             {
-                carry.Inputs.Add(new("w8", $"Option<ref/({this.AbstractLent}) during e>", ".None"));
+                carry.Inputs.Add(new("w8", $"Option<ref{{{CarryOrigins.Long}}}/({this.AbstractLent})>", ".None"));
             }
         }
         else if (this.isRelated)
@@ -36,11 +36,10 @@ internal sealed partial class TwinWriter
         this.AddInputs(position.CallerInputs);
         this.AddInputs(use.CallerInputs);
         carry.Constraints.Add(Template.Fill(use.CallerConstraints, this.holes));
-        carry.Sets.Add(Template.Fill(use.CallerSets, this.holes));
         if (this.needsMeet)
         {
             // No clause of an abstract carry can name b.
-            carry.Inputs.Add(new("q0", $"ref/i32 during {Origins.Meet}", "{meet}"));
+            carry.Inputs.Add(new("q0", $"ref{{{Origins.Meet}}}/i32", "$(meet)"));
             carry.Relations.InsertRange(0, [.. this.isAbstract ? [] : new[] { Outlives(CarryOrigins.Short, Origins.Meet) }, Outlives(CarryOrigins.Long, Origins.Meet)]);
         }
 
@@ -80,10 +79,10 @@ internal sealed partial class TwinWriter
                 body = Template.Lines($"var z9 = func [{captures}] () -> {carry.ResultType}", Template.Indent(body), this.Return + "z9@move()");
                 break;
             case "nested":
-                // Its header repeats carry's, where a name of carry's is visible: its Origin sets take other names.
+                // Its header repeats carry's, whose Origins it sees.
                 var inner = new Signature { Result = carry.Result };
-                inner.Inputs.AddRange(carry.Inputs.Select(static x => x with { Type = Renamed(x.Type) }));
-                inner.Sets.AddRange(carry.Sets.Select(Renamed));
+                inner.Inputs.AddRange(carry.Inputs);
+                inner.Visible.AddRange(carry.Named);
                 body = Template.Lines(inner.Function("inner", body), $"{this.Return}inner({carry.Arguments(static x => x.IsCopy || x.Name == "p" ? x.Name : x.Name + "@move")})");
                 break;
             case "method":
@@ -94,8 +93,6 @@ internal sealed partial class TwinWriter
         }
 
         this.declarations.Add(carry.Function("carry", body));
-
-        static string Renamed(string text) => text.Replace("{h", "{hn").Replace("origin h", "origin hn");
     }
 
     private void DeclareRun()
@@ -103,10 +100,10 @@ internal sealed partial class TwinWriter
         var (position, route, death) = (this.rows.Position, this.rows.Route, this.rows.Death);
         var isFixed = this.rows.Lent.Is("fixed");
         var lent = this.isAbstract ? this.rows.Source.CallerLocal : string.Empty;
-        var locals = Template.Lines(isFixed ? "var sr: ref/i32 = {short}" : string.Empty, lent);
+        var locals = Template.Lines(isFixed ? "var sr: ref/i32 = $(short)" : string.Empty, lent);
         if (this.rows.Use.Is("step"))
         {
-            this.DeclareStep(Template.Lines(lent.Replace("{short}", this.ShortBorrow), isFixed && this.needsMeet ? "let q7 = o@follow" : string.Empty), isFixed ? "q7" : "o");
+            this.DeclareStep(Template.Lines(lent.Replace("$(short)", this.ShortBorrow), isFixed && this.needsMeet ? "let q7 = o@follow" : string.Empty), isFixed ? "q7" : "o");
         }
 
         var storage = this.dies ? death.Short : "short@ref";
@@ -136,10 +133,10 @@ internal sealed partial class TwinWriter
         string Call(string text, string longBorrow, string get, string outerLocals = "")
             => Template.Fill(text, new()
             {
-                ["locals"] = locals.Replace("{short}", storage),
+                ["locals"] = locals.Replace("$(short)", storage),
                 ["outer"] = outerLocals,
                 ["get"] = get,
-                ["call"] = this.carryCall.Replace("{lent}", isFixed ? "sr@uniq" : storage).Replace("{long}", longBorrow).Replace("{meet}", isFixed ? "sr" : storage),
+                ["call"] = this.carryCall.Replace("$(lent)", isFixed ? "sr@uniq" : storage).Replace("$(long)", longBorrow).Replace("$(meet)", isFixed ? "sr" : storage),
             });
     }
 
@@ -148,14 +145,14 @@ internal sealed partial class TwinWriter
     private void DeclareStep(string locals, string meet)
     {
         var step = new Signature { Result = this.carry.Result };
-        step.Inputs.Add(new("o", CarryOrigins.Write(this.rows.Lent.Type), "{lent}"));
-        step.Inputs.Add(new("p", CarryOrigins.Write(this.rows.Route.Target), "{long}"));
+        step.Inputs.Add(new("o", CarryOrigins.Write(this.rows.Lent.Type), "$(lent)"));
+        step.Inputs.Add(new("p", CarryOrigins.Write(this.rows.Route.Target), "$(long)"));
         if (this.isRelated)
         {
             step.Relations.Add(CarryOrigins.Clause);
         }
 
-        this.declarations.Add(step.Function("step", Template.Lines(locals, this.Return + this.carryCall.Replace("{lent}", "o").Replace("{long}", "p").Replace("{meet}", meet))));
+        this.declarations.Add(step.Function("step", Template.Lines(locals, this.Return + this.carryCall.Replace("$(lent)", "o").Replace("$(long)", "p").Replace("$(meet)", meet))));
         this.carryCall = $"step({step.Arguments(static x => x.Argument)})";
     }
 }

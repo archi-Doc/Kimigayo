@@ -237,7 +237,7 @@ public sealed partial class Binding
                 return binding.BindNode(part, this.Scope, this.Type(position)) is not null;
             }
 
-            var signature = binding.TryCallable(slot, binding.ConstraintScope(this.Binder), out var required, out _) ? this.Type(required) : null;
+            var signature = this.ExpectedSignature(slot) is { } required ? this.Type(required) : null;
             return binding.CompleteWaitingPart(part, position, this.SlotOwner, signature, this.Scope) is not null;
         }
 
