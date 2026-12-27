@@ -113,6 +113,15 @@ public class NamedAliasTest
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
+    // SPEC 23.1.2: a projection that a target may not name (O-1292) hides no other failure written in it.
+    [Fact]
+    public void ARefusedProjectionKeepsTheFailureWrittenInIt()
+    {
+        var c = Parse("alias Box<Box<Nope>.(C).Item>.G\ncontract C\n    associate Item\nstruct Box<T>\n    Self is C\n    associate C.Item is T\n    public group G\n");
+        Assert.False(c.Bind().IsComplete);
+        Assert.Equal(["UnresolvedBinding_Kd Box<Nope>.(C).Item", "UnresolvedBinding_Kd Nope"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal));
+    }
+
     // SPEC 18.2.1's example (O-1292), its aliases in both orders: Button inherits the Sizes that Control declares, and Board.rim, which a
     // length of the last target names, is a member that this same alias opens; Board.side is read where it is declared.
     [Theory]
