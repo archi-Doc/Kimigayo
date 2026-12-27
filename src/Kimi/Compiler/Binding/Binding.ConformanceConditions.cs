@@ -2060,10 +2060,12 @@ public sealed partial class Binding
 
     // A Type with a fixed Origin of `declaration` at each place (Part), and of each the Origin that the Type has there (Of). One at `static` stays, as no Loan stands there, and so
     // does one that a call of a part chooses. A Type that names one part twice at each level has more places than its reading is worth: past FlowBound the rest stays, and the
-    // reader is Unsupported and reads nothing further (PlacedRows; Apart, by the positions, which are fewer: a callable's signature has none).
+    // reader is Unsupported and reads nothing further (PlacedRows; Apart, by the positions, which are fewer: a callable's signature has none). A part
+    // in which no place stands is read once; any other makes new places wherever it stands.
     private struct PlacesApart(Binding binding, Koto declaration) : IPartRewrite, IOriginImage
     {
         internal readonly List<(BoundOrigin Held, BoundOrigin Atom)> Places = [];
+        private readonly HashSet<BoundType> without = [];
 
         public readonly BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
@@ -2078,7 +2080,16 @@ public sealed partial class Binding
         }
 
         public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default)
-            => !part.CarriesOrigin || this.Places.Count > TyCtxt.FlowBound ? part : binding.RebuildEachPart(part, row, ref this);
+        {
+            if (!part.CarriesOrigin || this.Places.Count > TyCtxt.FlowBound || this.without.Contains(part))
+            {
+                return part;
+            }
+
+            var (count, made) = (this.Places.Count, binding.RebuildEachPart(part, row, ref this));
+            _ = this.Places.Count == count && this.without.Add(part);
+            return made;
+        }
 
         public readonly BoundOrigin Of(BoundOrigin atom)
         {
@@ -2092,12 +2103,15 @@ public sealed partial class Binding
         }
     }
 
-    // An abstract Type, `X.Item(o)`, with what stood at its places before PlacesApart.
+    // An abstract Type, `X.Item(o)`, with what stood at its places before PlacesApart, each part made once.
     private struct PlacesAgain(Binding binding, PlacesApart apart) : IPartRewrite
     {
+        private readonly Dictionary<BoundType, BoundType> made = [];
+
         public readonly BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1) => apart.Of(origin);
 
-        public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default) => part.CarriesOrigin ? binding.RebuildEachPart(part, row, ref this) : part;
+        public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default)
+            => !part.CarriesOrigin ? part : this.made.TryGetValue(part, out var again) ? again : this.made[part] = binding.RebuildEachPart(part, row, ref this);
     }
 
     // The conditions of one path at `type` (PathConditions; the proof of the path's conditions formed its declared Self) and of the evidence
