@@ -1268,8 +1268,7 @@ public class ClosureEnvironmentOriginTest
     // omitted slot is the local's own region, PLAN G492-a (ii), and a nested signature naming it at a fixed end is the located
     // `Unsupported_Kd` its `var` twin has, a1p's limit; the store's relation reads `slot`'s Type from that signature, a resting input,
     // so its Unknown at `v`, d6b's, is not reported beside it), an enclosing contract's (SPEC 15.3.4's `pass`),
-    // an unannotated local's value, whose declaration the header demands (d6u, PLAN G230-H's rule D; LocalRegionCompletionTest's
-    // NestedNamedFinite; its input row is the signature's premise, DECISIONS BU-89, and a call that cannot prove it keeps the call's
+    // an unannotated local's value, whose declaration the header demands (d6u, PLAN G230-H's rule D; its input row is the signature's premise, DECISIONS BU-89, and a call that cannot prove it keeps the call's
     // record, `put(rr)`), a name that selects no Origin (a non-borrow local, an absent slot: InvalidOriginBinding_Kd, SPEC 15.2.1,
     // 15.3.1) and a Closure header naming the same Origin, bound in its evaluating body (BU-28's EnclosingAtom: storing the call's own
     // input is Unknown, the valid twin is accepted).

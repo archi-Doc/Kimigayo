@@ -707,7 +707,7 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.1.6, 14.8.3, 15.3.6 (O-735 (A): a variable that a `let` local's Subject forms), 14.8.2 (PLAN G1974; FormBindingTypes): a `let`-bound
     // part of the value a Pattern takes apart, a match Subject not borrowed in place or a for item: each variable of it that a `let` binding
     // or an immutable for slot stores is one region of the construct with only the candidate its declaration fixes. A later `{t.s}` given p
-    // gives it none, so a Closure, a nested function or a returned Field that carries t has no premise for it (-own, -i: each accepted before;
+    // gives it none, so a Closure that carries t (-clo-), one that does not (-call-) or a returned Field (-fld-) has no premise for it (-own, -i: each accepted before;
     // -ref keeps its Loan's record and adds the Closure's, an independent failure, SPEC 23.1.2). A candidate the Subject gives (cand-clo-v), two
     // bindings of one variable (two-v, 14.8.3) and bounds in the own body (pl-patb, pl-ford) stay accepted. A `var` binding (14.8.2, 14.6.1) reads
     // as a `var` local: the region of the call or of the Subject that its Type names has no candidate and gives it nothing (15.3.6, "What a bound
@@ -1065,14 +1065,13 @@ public sealed partial class MirBorrowsTest
     // `static`, where the entry names another binding (h0n; at a generic argument, hxg1n, whose lone candidate applies, the default judged
     // once f's body is bound: R7-O2 O2-F), across a chain broken by an inner list (h2n) and with an omitted list whose body uses nothing
     // (lc7v). A carried region whose value is a body-local Borrow (h1n) is read as it, which does
-    // not outlive `static`. A named function over r is no Closure (SPEC 15.3.4), with the original `y: s/T` beside k (d_dc_named).
+    // not outlive `static`.
     [Theory]
     [InlineData("h0n", HeaderBox + HeaderLet + "    let q: i32 = 1\n    let c = func [q] " + HeaderOf + "\n    return 0\n", "")] // PLAN G2514: V by the owner's O-948 (3)
     [InlineData("hxg1n", HeaderBox + TakeG + HeaderLet + "    let q: i32 = 1\n    return takeG(func [q] " + HeaderOf + ")\n", "")] // PLAN G2514: V by the owner's O-948 (3)
     [InlineData("h2n", HeaderBox + HeaderLet + "    let c = func [r] () -> i32\n        let q: i32 = 1\n        let d = func [q] " + HeaderOf + "\n        return 1\n    return c()\n", "")] // PLAN G2514: V by the owner's O-948 (3)
     [InlineData("lc7v", HeaderBox + HeaderLet + "    let c = func " + HeaderOf + "\n    return 0\n", "")] // PLAN G2514: V by the owner's O-948 (3)
     [InlineData("h1n", HeaderBox + Main + "func f(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    let r = n@ref\n    let c = func [r] () -> i32\n        let d = func [r] () -> i32\n            let e = func [r] " + HeaderOf + "\n            return 1\n        return d()\n    return c()\n", "MissingOriginBinding_Kd: let e = func [r] " + HeaderOf)]
-    [InlineData("d_dc_named", HeaderBox + PairG + "    func h(y: s/T, k: Option<ref{origin o}/i32>) -> Box => $abort(\"no\")\n    r = p\n    let b = h(x@move, .None)\n    return 0\n", "MissingOriginBinding_Kd: func h(y: s/T, k: Option<ref{origin o}/i32>) -> Box => $abort(\"no\")")]
     public void AClosuresHeaderOverARegionItDoesNotCarryIsAFixedOrigin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 

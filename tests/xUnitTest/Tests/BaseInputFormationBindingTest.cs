@@ -372,7 +372,7 @@ public class BaseInputFormationBindingTest
     internal const string J4 = "contract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Middle\nopen struct Middle\n    public func m(self) -> i32 => 1\n    protected func pm(self) -> i32 => 1\n    protected struct N\n        public init() => ()\n    public init() => ()\ncontract K<T>\nstruct D: Source.(HasBase).Parent\n    Self is K<D.N>\n    public init(): base() => ()";
 
     private const string EarlyLocal = "struct Zs<T> {origin s}\n    public let d: ref{static}/T\n    public let v: ref{s}/i32\nfunc f(o: ref/i32) -> i32\n" +
-        "    var w: Option<Zs<ref{o}/i32>{origin k}> = .None\n    func inner(y: Option<ref{origin o2}/i32>) -> i32 => 0\n    return 0";
+        "    var w: Option<Zs<ref{o}/i32>{origin k}> = .None\n    func inner(y: Option<ref{k}/i32>) -> i32 => 0\n    return 0";
 
     private const string Rx4Contracts = "contract K<T>\ncontract HasBase\n    associate Parent\n";
 
