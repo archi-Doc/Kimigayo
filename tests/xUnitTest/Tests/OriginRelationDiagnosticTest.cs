@@ -20,7 +20,7 @@ public partial class OriginRelationDiagnosticTest
 
     private const string Holder = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n";
 
-    // Host {a, b} formed at input Origins a0 and b0 that nothing relates (UseOf's form, as a constant for InlineData).
+    // Host {a, b} formed at input Origins a0 and b0 that nothing relates (a constant, for InlineData).
     private const string UseHostAB = "func use(pa: ref{origin a0}/i32, pb: ref{origin b0}/i32) -> i32\n    let h: Option<Host{a: a0, b: b0}> = .None\n    return 0\n";
 
     private const string Bad = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    let r = local@ref\n    return r\n";

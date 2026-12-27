@@ -887,7 +887,7 @@ public sealed partial class MirBorrowsTest
     // Loan. A clause about the requirement's own Type parameter beside it, alone or with B, takes nothing from it. So it does where a Type of the
     // signature rests on the clause: Shelf<B> needs `B is Keeper`. B is an argument of use's own `X is Ho<E, B, R>` too, so in each row what use is given at e also comes to p's
     // Pair{m} (15.6.4; PLAN G3471), whose slots no Field shows, so they are invariant (15.3.5) and stand where the value stands; m.a and m.b are fixed Origins of k, live to its
-    // end, so r's last use before the write frees nothing (blind label; `g3471/p/ho-{param,built}-v`). Where k builds p its slots are k's own, and that use frees c.
+    // end, so r's last use before the write frees nothing (blind label; `g3471/p/ho-{param,built}-v`). Where k builds p, the value is k's own, and that use frees c.
     [Theory]
     [InlineData("func look(self: ref/Self, e: E) -> R\n        B is Keeper", "look(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look(e@move)")]
     [InlineData("func put(self: ref/Self, s: uniq/R, e: E)\n        B is Keeper", "put(self: ref/Self, s: uniq/@B, e: @B) => s@follow = e", "x.put(s, e@move)")]
