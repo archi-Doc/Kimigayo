@@ -365,6 +365,22 @@ public partial class OriginRedesignTest
     [InlineData("func g(r: ref/i32) -> i32\n    let c: (Option<Cur{origin k}>, Option<() -> Option<Kept{k}>>) = (.None, .None)\n    let z: Option<ref{k}/i32> = .Some(r)\n    return 0", "UnprovenOriginRelation_Kd 3:39")]
     public void ALocalsOriginInAFunctionTypeIsOne(string source, string records) => Assert.Equal(records, Placed(source, Copied));
 
+    // SPEC 7.7.4, 15.4.4, 23.1: a closure that does not convert to the annotation's Function Type is one record at the value, by the part that failed (the
+    // receiver, the signature, Owned), whether the annotation declares an Origin or none; an internal error stood where the Origin was the local's own.
+    [Theory]
+    [InlineData("func g(s: uniq/Option<i32>) -> i32\n    var f: (Cur{origin k}) -> i32 = func [s] (c)\n        s@follow = .None\n        return 0\n    return 0", "TypeMismatch_Kd 2:37")]
+    [InlineData("func g(s: uniq/Option<i32>) -> i32\n    let f: (i32) -> Option<Cur{origin k}> = func [s] (c)\n        s@follow = .None\n        return .None\n    return 0", "TypeMismatch_Kd 2:45")]
+    [InlineData("func g() -> i32\n    let v = func [] (c: Cur) => true\n    let f: (Cur{origin k}) -> i32 = v@move\n    return 0", "TypeMismatch_Kd 3:37")]
+    [InlineData("func g() -> i32\n    let v = func [] (n: i32) => true\n    var f: (i32) -> Cur{origin k} = v@move\n    return 0", "TypeMismatch_Kd 3:37")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let v = func [] (p: Pair) => true\n    let f: (Pair{a: origin j, b: origin k}) -> i32 = (v@move)\n        origin r outlives j\n        origin k outlives j\n    return 0", "TypeMismatch_Kd 3:54")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let v = func [] (c: Cur) => true\n    let f: (Cur{origin k}) -> i32 = v@move\n        origin k == r\n    return 0", "TypeMismatch_Kd 3:37")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = func [r] (c) => r@follow\n    return 0", "UnprovenConstraint_Kd 2:37")]
+    [InlineData("func g(r: ref/i32) -> i32\n    var f: (i32) -> Option<Cur{origin k}> = func [r] (n)\n        let m = r@follow\n        return .None\n    return 0", "UnprovenConstraint_Kd 2:45")]
+    [InlineData("func g() -> i32\n    let h = func [] () -> i32\n        let v = func [] (c: Cur) => true\n        let f: (Cur{origin k}) -> i32 = v@move\n        return 0\n    return h()", "TypeMismatch_Kd 4:41")]
+    [InlineData("func g(s: uniq/Option<i32>) -> i32\n    var f: (Cur) -> i32 = func [s] (c)\n        s@follow = .None\n        return 0\n    return 0", "TypeMismatch_Kd 2:27")]
+    [InlineData("func g() -> i32\n    let v = func [] (n: i32) => true\n    let f: (i32) -> i32 = v@move\n    return 0", "TypeMismatch_Kd 3:27")]
+    public void AFailedErasureAtALocalsOriginIsOneRecord(string source, string records) => Assert.Equal(records, Placed(source, Copied));
+
     // SPEC 15.3.4, 9.3: it is visible in the annotation, the clauses and the following scope, not in the local's initializer. A value and an Origin of one
     // name in one block clash where a reference meets both; the local itself is found in its clauses, not in its annotation.
     [Theory]
