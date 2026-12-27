@@ -9,7 +9,7 @@ A concise reference to the public Kimi APIs required by the language specificati
 
 Names are relative to `Kimi`. The default alias opens its root, but not nested groups such as `Text` or `Intrinsics`. Use group-qualified names for their members.
 
-Tables omit `public` and may omit `func`. Each signature includes its receiver and result; `Self` denotes the containing Type. Properties are read-only unless stated otherwise. An argument Type written as `A or B` abbreviates two overloads, not a union Type. `during` annotations identify result dependencies; they never extend storage lifetimes.
+Tables omit `public` and may omit `func`. Each signature includes its receiver and result; `Self` denotes the containing Type. Properties are read-only unless stated otherwise. An argument Type written as `A or B` abbreviates two overloads, not a union Type. Origin braces identify result dependencies; they never extend storage lifetimes.
 
 This reference lists required constructors and named operations, and describes common conformances once. Concrete iterator constructors and compiler-internal helpers are not required APIs. Current source-only interfaces are noted in §11. Detailed syntax, effect bounds and compiler operations remain in the linked specification.
 
@@ -95,12 +95,12 @@ The wrapping conversion `@wrap<U>` and the bit conversion `@bits<U>` are languag
 
 ```kimi
 contract LendingIterator
-    associate LentItem(step) for uniq/Self during step
-    func next(self: uniq/Self during step) -> Option<Self.LentItem(step)>
+    associate LentItem{origin step} for uniq{step}/Self
+    func next(self: uniq/Self) -> Option<Self.LentItem{self}>
 
 contract Iterator: LendingIterator
     associate Item
-    associate LendingIterator.LentItem(step) is Item
+    associate LendingIterator.LentItem{_} is Item
 ```
 
 `next` exclusively borrows the iterator so it can advance its state. A lending item may borrow that call's receiver and prevent another call while retained. Iterator instead publishes a step-independent Item, so an item keeps no Loan of the borrow its call forms on the receiver and callers may retain earlier items across later calls ([§22.2.3](spec/22-core-execution-and-foreign-functions.md#2223-iterator-independence)). External source dependencies still apply.
@@ -113,12 +113,12 @@ contract Iterator: LendingIterator
 
 ```kimi
 contract Iterable
-    associate IteratorType(source) is LendingIterator for ref/Self during source
-    func iterate(self: ref/Self during source) -> Self.IteratorType(source)
+    associate IteratorType{origin source} is LendingIterator for ref{source}/Self
+    func iterate(self: ref/Self) -> Self.IteratorType{self}
 
 contract UniqIterable
-    associate IteratorType(source) is LendingIterator for uniq/Self during source
-    func iterateUniq(self: uniq/Self during source) -> Self.IteratorType(source)
+    associate IteratorType{origin source} is LendingIterator for uniq{source}/Self
+    func iterateUniq(self: uniq/Self) -> Self.IteratorType{self}
 
 contract IntoIterable
     associate IteratorType is LendingIterator
@@ -132,9 +132,9 @@ The `Iteration` group provides the following adapters, where `I is LendingIterat
 | Declaration | Guarantee |
 | --- | --- |
 | `struct OwningIterator<I>` | Owns and forwards to an iterator; an Iterator with `I`'s Item when `I` is an Iterator. |
-| `struct BorrowingIterator<I> {source}` | Exclusively borrows and forwards to an iterator; an Iterator with `I`'s Item when `I` is an Iterator. |
+| `struct BorrowingIterator<I> {origin source}` | Exclusively borrows and forwards to an iterator; an Iterator with `I`'s Item when `I` is an Iterator. |
 | `owning<I>(iterator: I) -> OwningIterator<I>` | Transfers the iterator into an adapter. |
-| `borrowing<I>(iterator: uniq/I during source) -> BorrowingIterator<I> during source` | Creates an adapter retaining the receiver Loan. |
+| `borrowing<I>(iterator: uniq/I) -> BorrowingIterator<I>{iterator}` | Creates an adapter retaining the receiver Loan. |
 
 Both adapters conform to LendingIterator, IntoIterable and UniqIterable, and to Iterator when I does. They preserve the wrapped item's actual dependencies and exhaustion behavior, without allocation, reference-count updates or collecting items in advance.
 
@@ -146,9 +146,9 @@ For an owning collection `values`, a bare subject uses Iterable, `values@uniq` u
 
 | Subject Type | Shared item | Exclusive item | By-value item |
 | --- | --- | --- | --- |
-| `Array<E>`, `[N of E]` | `ref/E during a` | `uniq/E during a` | `E` |
-| `Dictionary<K, V>` | `(ref/K during a, ref/V during a)` | `(ref/K during a, uniq/V during a)` | `(K, V)` |
-| `Slice<E>` | `ref/E during s` | `ref/E during s` | `ref/E during s` |
+| `Array<E>`, `[N of E]` | `ref{a}/E` | `uniq{a}/E` | `E` |
+| `Dictionary<K, V>` | `(ref{a}/K, ref{a}/V)` | `(ref{a}/K, uniq{a}/V)` | `(K, V)` |
+| `Slice<E>` | `ref{s}/E` | `ref{s}/E` | `ref{s}/E` |
 | `Range<T, T>`, `ClosedRange<T, T>`, `T is PrimitiveInteger` | `T` | `T` | `T` |
 | `ResolvedRange` | `isize` | `isize` | `isize` |
 
@@ -161,10 +161,10 @@ Sequence iteration uses index order; Dictionary iteration uses insertion order. 
 ```kimi
 contract Indexable<Key>
     associate Element
-    func index(self: ref/Self, key: ref/Key) -> ref/Element during self
+    func index(self: ref/Self, key: ref/Key) -> ref{self}/Element
 
 contract UniqIndexable<Key>: Indexable<Key>
-    func indexUniq(self: uniq/Self, key: ref/Key) -> uniq/Element during self
+    func indexUniq(self: uniq/Self, key: ref/Key) -> uniq{self}/Element
 ```
 
 These Contracts return a shared or exclusive reference to the element a key selects; `receiver[key]` designates its referent, while a written `index` or `indexUniq` call returns the reference itself. The key borrow is not a result dependency. Standard out-of-bounds indexing and missing Dictionary keys Abort; optional lookup uses the named `try` operations below.
@@ -201,7 +201,7 @@ Prefix `^` and range syntax are the only constructors of `FromEnd<T>`, `Start`, 
 
 `^0` is the end boundary, not an element. Applying a ResolvedRange to storage rechecks that storage's bounds. Equality compares boundaries of one Type; ranges of different shapes or boundary Types cannot be compared.
 
-### 3.2. Slice<T> {source}
+### 3.2. Slice<T> {origin source}
 
 [Specification: Slice operations](spec/04-arrays-indexing-and-slices.md#482-slice-operations) and [storage and permissions](spec/04-arrays-indexing-and-slices.md#481-slice).
 
@@ -212,28 +212,28 @@ In the table, `source` means the backing Origin `self.source`, not a borrow of t
 | Member | Guarantee |
 | --- | --- |
 | `length: isize`, `isEmpty: bool`, `indices: ResolvedRange` | Metadata without element access. |
-| `s[i]`, where i is a position | The referent of `ref/T during source`; invalid element bounds Abort. |
-| `s[r]`, where r is a range | `Slice<T> during source`; invalid range bounds Abort. |
-| `index(self: ref/Self, key: ref/isize) -> ref/T during source` | Shared Indexable element access; invalid bounds Abort. |
-| `slice(self: Self) -> Slice<T> during source` | Copies the whole shared view, without element copies. |
-| `slice<R>(self: Self, range: R) -> Slice<T> during source`, `R is PositionRange` | Shared subview, equivalent to range subscripting. O(1), no allocation. |
+| `s[i]`, where i is a position | The referent of `ref{source}/T`; invalid element bounds Abort. |
+| `s[r]`, where r is a range | `Slice<T>{source}`; invalid range bounds Abort. |
+| `index(self: ref/Self, key: ref/isize) -> ref{source}/T` | Shared Indexable element access; invalid bounds Abort. |
+| `slice(self: Self) -> Slice<T>{source}` | Copies the whole shared view, without element copies. |
+| `slice<R>(self: Self, range: R) -> Slice<T>{source}`, `R is PositionRange` | Shared subview, equivalent to range subscripting. O(1), no allocation. |
 | `toArray(self: Self) -> Array<T>`, `T is Copy` | Independent element storage, one ordered shallow Copy per element. O(n), at most one element-storage allocation (zero when empty), no intermediate growth. Inner element dependencies remain. |
-| `tryGet<P>(self: Self, index: P) -> Option<ref/T during source>`, `P is Position` | None unless `index` resolves to an element position. |
-| `trySlice<R>(self: Self, range: R) -> Option<Slice<T> during source>`, `R is PositionRange` | None when `range` does not resolve against the length. |
-| `splitAt<P>(self: Self, index: P) -> (Slice<T> during source, Slice<T> during source)`, `P is Position` | Splits into `[0, p)` and `[p, length)`; invalid boundaries Abort. |
-| `trySplitAt<P>(self: Self, index: P) -> Option<(Slice<T> during source, Slice<T> during source)>`, `P is Position` | The same split, returning None for an invalid boundary. |
+| `tryGet<P>(self: Self, index: P) -> Option<ref{source}/T>`, `P is Position` | None unless `index` resolves to an element position. |
+| `trySlice<R>(self: Self, range: R) -> Option<Slice<T>{source}>`, `R is PositionRange` | None when `range` does not resolve against the length. |
+| `splitAt<P>(self: Self, index: P) -> (Slice<T>{source}, Slice<T>{source})`, `P is Position` | Splits into `[0, p)` and `[p, length)`; invalid boundaries Abort. |
+| `trySplitAt<P>(self: Self, index: P) -> Option<(Slice<T>{source}, Slice<T>{source})>`, `P is Position` | The same split, returning None for an invalid boundary. |
 | `contains(self: Self, value: ref/T) -> bool`, `T is Equatable` | Whether some element equals `value`; visits elements in index order and stops at the first match. |
 | `firstIndex(self: Self, of: ref/T) -> Option<isize>`, `T is Equatable` | The first index whose element equals the value, or None. |
 | `firstIndexWhere<F>(self: Self, predicate: F) -> Option<isize>`, `F is Callable<(ref/T) -> bool>` | The first index for which `predicate` returns true, or None. |
-| `iterate(self: ref/Self during handle) -> SliceIterator<T> during source` | The Iterable entry: a shared enumeration in index order. Items keep `source`, not the borrow of the handle. |
-| `iterateUniq(self: uniq/Self during handle) -> SliceIterator<T> during source` | The UniqIterable entry: exclusive access lends only the handle, so the items stay shared. |
-| `intoIterator(self: Self) -> SliceIterator<T> during source` | The IntoIterable entry: the same shared enumeration from a Slice value, such as a range selection. |
+| `iterate(self: ref/Self) -> SliceIterator<T>{source}` | The Iterable entry: a shared enumeration in index order. Items keep `source`, not the borrow of the handle. |
+| `iterateUniq(self: uniq/Self) -> SliceIterator<T>{source}` | The UniqIterable entry: exclusive access lends only the handle, so the items stay shared. |
+| `intoIterator(self: Self) -> SliceIterator<T>{source}` | The IntoIterable entry: the same shared enumeration from a Slice value, such as a range selection. |
 
-Split boundaries include zero and length. Both results retain the source dependency, including empty results. `SliceIterator<T> {source}` is an `Iterator` whose `Item` is `ref/T during source`; it copies the handle and keeps a position. Indexable and the iteration modes follow §2.
+Split boundaries include zero and length. Both results retain the source dependency, including empty results. `SliceIterator<T> {origin source}` is an `Iterator` whose `Item` is `ref{source}/T`; it copies the handle and keeps a position. Indexable and the iteration modes follow §2.
 
 Try-prefixed operations handle only their own bounds failures: `tryGet(-1)` and `tryGet(^(-1))` return None, but an Abort while evaluating an argument still Aborts.
 
-### 3.2.1. UniqSlice<T> {source}
+### 3.2.1. UniqSlice<T> {origin source}
 
 [Specification: exclusive view methods and dependencies](spec/04-arrays-indexing-and-slices.md#484-views-and-uniqslice).
 
@@ -244,12 +244,12 @@ operations. Formation and reslicing are O(1), with no element copies or heap all
 | Member | Guarantee |
 | --- | --- |
 | `length: isize`, `isEmpty: bool`, `indices: ResolvedRange` | Read-only metadata, sharing the handle without reading elements. |
-| `index(self: ref/Self, key: ref/isize) -> ref/T during self` | Shared Indexable element access; invalid bounds Abort. |
-| `indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self` | Exclusive UniqIndexable element access; no hole-producing Move. |
-| `slice(self: ref/Self) -> Slice<T> during self` | Shared child view of the whole region. |
-| `slice<R>(self: ref/Self, range: R) -> Slice<T> during self`, `R is PositionRange` | Shared child subview, also selected by range subscripting. |
-| `sliceUniq(self: uniq/Self) -> UniqSlice<T> during self` | Exclusive child view of the whole region. |
-| `sliceUniq<R>(self: uniq/Self, range: R) -> UniqSlice<T> during self`, `R is PositionRange` | Exclusive child subview; invalid bounds Abort. |
+| `index(self: ref/Self, key: ref/isize) -> ref{self}/T` | Shared Indexable element access; invalid bounds Abort. |
+| `indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T` | Exclusive UniqIndexable element access; no hole-producing Move. |
+| `slice(self: ref/Self) -> Slice<T>{self}` | Shared child view of the whole region. |
+| `slice<R>(self: ref/Self, range: R) -> Slice<T>{self}`, `R is PositionRange` | Shared child subview, also selected by range subscripting. |
+| `sliceUniq(self: uniq/Self) -> UniqSlice<T>{self}` | Exclusive child view of the whole region. |
+| `sliceUniq<R>(self: uniq/Self, range: R) -> UniqSlice<T>{self}`, `R is PositionRange` | Exclusive child subview; invalid bounds Abort. |
 
 Position subscripts normalize under §4.7.1. There is no iteration conformance or direct `toArray`; use
 `view.slice().toArray()` for Copy elements. Ordinary explicit `@move` transfers the owning view.
@@ -287,24 +287,24 @@ An ordered, growable sequence constructed with `[]`, `[a, b, ...]`, `init(! capa
 | `indices: ResolvedRange` | The interval `[0, length)`. |
 | `values[i]`, where i is a position | An element Place: shared for reads, exclusive for mutation; invalid bounds Abort. |
 | `values[r]`, where r is a range | A shared Slice; invalid bounds Abort. |
-| `index(self: ref/Self, key: ref/isize) -> ref/T during self` | Shared Indexable element access; invalid bounds Abort. |
-| `indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self` | Exclusive UniqIndexable element access; invalid bounds Abort. |
-| `slice(self: ref/Self) -> Slice<T> during self` | Shares the whole array without element copies. |
-| `slice<R>(self: ref/Self, range: R) -> Slice<T> during self`, `R is PositionRange` | Shares a subrange; invalid bounds Abort. O(1), no allocation. |
-| `sliceUniq(self: uniq/Self) -> UniqSlice<T> during self` | Exclusively lends the whole array without element copies. |
-| `sliceUniq<R>(self: uniq/Self, range: R) -> UniqSlice<T> during self`, `R is PositionRange` | Exclusive subview; retains the whole-array Loan. O(1), no allocation. |
+| `index(self: ref/Self, key: ref/isize) -> ref{self}/T` | Shared Indexable element access; invalid bounds Abort. |
+| `indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T` | Exclusive UniqIndexable element access; invalid bounds Abort. |
+| `slice(self: ref/Self) -> Slice<T>{self}` | Shares the whole array without element copies. |
+| `slice<R>(self: ref/Self, range: R) -> Slice<T>{self}`, `R is PositionRange` | Shares a subrange; invalid bounds Abort. O(1), no allocation. |
+| `sliceUniq(self: uniq/Self) -> UniqSlice<T>{self}` | Exclusively lends the whole array without element copies. |
+| `sliceUniq<R>(self: uniq/Self, range: R) -> UniqSlice<T>{self}`, `R is PositionRange` | Exclusive subview; retains the whole-array Loan. O(1), no allocation. |
 | `append(self: uniq/Self, value: T) -> ()` | Adds at the end; amortized O(1). |
 | `insert<P>(self: uniq/Self, index: P, value: T) -> ()`, `P is Position` | Inserts at the resolved boundary in `[0, length]`, preserving order; invalid bounds Abort. O(1 + n). |
 | `pop(self: uniq/Self) -> Option<T>` | Returns the last element, or None when empty. O(1). |
 | `remove<P>(self: uniq/Self, index: P) -> T`, `P is Position` | Returns the element at the resolved element position, preserving order; invalid bounds Abort. O(1 + n). |
 | `clear(self: uniq/Self) -> ()` | Destroys elements in reverse index order and retains capacity. |
 | `isEmpty: bool` | Whether `length` is zero. |
-| `first`, `last: Option<ref/T during self>` | The first or last element, or None when empty. |
-| `tryGet<P>(self, index: P) -> Option<ref/T during self>`, `P is Position` | A shared element reference, or None for an invalid position. O(1). |
-| `trySlice<R>(self, range: R) -> Option<Slice<T> during self>`, `R is PositionRange` | A shared Slice, or None when `range` does not resolve. O(1). |
-| `splitAt<P>(self, index: P)`, `trySplitAt<P>(self, index: P)`, `P is Position` | The splits of §3.2 on `self[..]`, with results `during self`. |
-| `tryGetUniq<P>(self: uniq/Self, index: P) -> Option<uniq/T during self>`, `P is Position` | An exclusive element reference, or None for an invalid position. O(1). |
-| `tryGetPairUniq<P, Q>(self: uniq/Self ! first: P, second: Q)`, `P is Position`, `Q is Position` | `Option<(uniq/T during self, uniq/T during self)>` in argument order; None for invalid or equal resolved positions. O(1), no allocation. |
+| `first`, `last: Option<ref{self}/T>` | The first or last element, or None when empty. |
+| `tryGet<P>(self, index: P) -> Option<ref{self}/T>`, `P is Position` | A shared element reference, or None for an invalid position. O(1). |
+| `trySlice<R>(self, range: R) -> Option<Slice<T>{self}>`, `R is PositionRange` | A shared Slice, or None when `range` does not resolve. O(1). |
+| `splitAt<P>(self, index: P)`, `trySplitAt<P>(self, index: P)`, `P is Position` | The splits of §3.2 on `self[..]`, with results at `{self}`. |
+| `tryGetUniq<P>(self: uniq/Self, index: P) -> Option<uniq{self}/T>`, `P is Position` | An exclusive element reference, or None for an invalid position. O(1). |
+| `tryGetPairUniq<P, Q>(self: uniq/Self ! first: P, second: Q)`, `P is Position`, `Q is Position` | `Option<(uniq{self}/T, uniq{self}/T)>` in argument order; None for invalid or equal resolved positions. O(1), no allocation. |
 | `swap<P, Q>(self: uniq/Self, first: P, second: Q) -> ()`, `P is Position`, `Q is Position` | Exchanges two elements without Copy or destruction; positions resolving to one element change nothing; invalid positions Abort. O(1). |
 | `swapRemove<P>(self: uniq/Self, index: P) -> T`, `P is Position` | Removes the element; the last element takes its position. O(1), order not preserved. |
 | `truncate(self: uniq/Self, length: isize) -> ()` | Destroys the elements from `length` in decreasing index order; a negative length Aborts. |
@@ -314,24 +314,24 @@ An ordered, growable sequence constructed with `[]`, `[a, b, ...]`, `init(! capa
 | `removeAll<F>(self: uniq/Self, matching: F) -> ()`, `F is Callable<(ref/T) -> bool>` | Removes matching elements, keeping the others' order. |
 | `sort(self: uniq/Self) -> ()`, `T is Comparable` | Kimigayo heapsort in nondecreasing `compare` order; not stable, no allocation or element Copy/destruction. |
 | `sort<F>(self: uniq/Self, by: F) -> ()`, `F is Callable<(ref/T, ref/T) -> i32>` | The same with `by` as the comparison. |
-| `iterate(self: ref/Self during source) -> ArrayIterator<T> during source` | The Iterable entry: a shared enumeration in index order. |
-| `iterateUniq(self: uniq/Self during source) -> ArrayUniqIterator<T> during source` | The UniqIterable entry: each element is lent exclusively exactly once, so earlier items stay valid across later steps. |
+| `iterate(self: ref/Self) -> ArrayIterator<T>{self}` | The Iterable entry: a shared enumeration in index order. |
+| `iterateUniq(self: uniq/Self) -> ArrayUniqIterator<T>{self}` | The UniqIterable entry: each element is lent exclusively exactly once, so earlier items stay valid across later steps. |
 | `intoIterator(self: Self) -> ArrayOwningIterator<T>` | The IntoIterable entry: each element is transferred out once; the iterator destroys the unreturned elements in reverse index order and frees the buffer. |
 
-`ArrayIterator<T> {source}`, `ArrayUniqIterator<T> {source}` and `ArrayOwningIterator<T>` are the standard Array iterators: each is an `Iterator` whose `Item` is `ref/T during source`, `uniq/T during source` or `T`, `next` returns the next untaken element and stays `None` once exhausted, and each keeps the internal storage boundary (SPEC §22.2) in private Fields. Capacity operations are in §3.3; indexing Contracts and iteration modes are in §2.
+`ArrayIterator<T> {origin source}`, `ArrayUniqIterator<T> {origin source}` and `ArrayOwningIterator<T>` are the standard Array iterators: each is an `Iterator` whose `Item` is `ref{source}/T`, `uniq{source}/T` or `T`, `next` returns the next untaken element and stays `None` once exhausted, and each keeps the internal storage boundary (SPEC §22.2) in private Fields. Capacity operations are in §3.3; indexing Contracts and iteration modes are in §2.
 
 A fixed array `[N of T]` has no source declaration. Its members are the receiver functions of the internal group `Kimi.Storage.FixedArray`, public on any `[N of T]` receiver (SPEC §22.1). Its iteration entries are built-in conformances, used by `for` and through a Constraint such as `C is Iterable`; their witnesses, the internal group `Kimi.Storage.FixedArrayEntries`, are no members.
 
 | Member | Guarantee |
 | --- | --- |
 | `slice`, `slice<R>`, `sliceUniq`, `sliceUniq<R>` | The Array view signatures and guarantees above, with `Self = [N of T]` and functions generic over T and `length N`. |
-| `tryGet<P>`, `trySlice<R>`, `splitAt<P>`, `trySplitAt<P>` with `self: ref/Self during source` | The read operations of §3.2 on `self[..]`, with results `during source`. |
-| `tryGetPairUniq<P, Q>(self: uniq/Self during source ! first: P, second: Q)`, `P is Position`, `Q is Position` | `Option<(uniq/T during source, uniq/T during source)>` in argument order; None for invalid or equal resolved positions. O(1), no allocation, including zero-sized elements. |
+| `tryGet<P>`, `trySlice<R>`, `splitAt<P>`, `trySplitAt<P>` with `self: ref/Self` | The read operations of §3.2 on `self[..]`, with results at `{self}`. |
+| `tryGetPairUniq<P, Q>(self: uniq/Self ! first: P, second: Q)`, `P is Position`, `Q is Position` | `Option<(uniq{self}/T, uniq{self}/T)>` in argument order; None for invalid or equal resolved positions. O(1), no allocation, including zero-sized elements. |
 
 | Entry witness | Guarantee |
 | --- | --- |
-| `iterate(self: ref/Self during source) -> ArrayIterator<T> during source` | The Iterable entry: a shared enumeration in index order. |
-| `iterateUniq(self: uniq/Self during source) -> ArrayUniqIterator<T> during source` | The UniqIterable entry: each element is lent exclusively exactly once. |
+| `iterate(self: ref/Self) -> ArrayIterator<T>{self}` | The Iterable entry: a shared enumeration in index order. |
+| `iterateUniq(self: uniq/Self) -> ArrayUniqIterator<T>{self}` | The UniqIterable entry: each element is lent exclusively exactly once. |
 | `intoIterator(self: Self) -> FixedArrayOwningIterator<T, [N of T]>` | The IntoIterable entry: each element is transferred out once; the iterator destroys the unreturned elements in reverse index order. Iterator operations allocate no heap storage; element movement and destruction costs are separate ([§4.8.6](spec/04-arrays-indexing-and-slices.md#486-costs)). |
 
 `FixedArrayOwningIterator<T, A>` is the standard owning fixed-array iterator: an `Iterator` whose `Item` is `T`, holding the array `A` inline. For `A = [N of T]`, its `N * stride(T)` bytes of element storage are separate from O(1) bookkeeping. It names the array Type `A` rather than `N` because only functions have length slots (SPEC §4.4).
@@ -344,19 +344,19 @@ An owning map constructed with `[:]` or `[k: v, ...]`. It preserves insertion or
 
 | Member | Guarantee |
 | --- | --- |
-| `index(self: ref/Self, key: ref/K) -> ref/V during self` | The Indexable entry lends the existing value; an absent key Aborts at the access. |
-| `indexUniq(self: uniq/Self, key: ref/K) -> uniq/V during self` | The UniqIndexable entry lends the value exclusively; the search key is not a result dependency. |
+| `index(self: ref/Self, key: ref/K) -> ref{self}/V` | The Indexable entry lends the existing value; an absent key Aborts at the access. |
+| `indexUniq(self: uniq/Self, key: ref/K) -> uniq{self}/V` | The UniqIndexable entry lends the value exclusively; the search key is not a result dependency. |
 | `dict[key]` | A Place for the existing value; an absent key Aborts. Indexed replacement preserves the stored key and position. |
 | `tryInsert(self: uniq/Self, key: K, value: V) -> Result<(), (K, V)>` | Appends a new entry; a duplicate returns both inputs in Err and leaves the collection unchanged. |
 | `insertOrReplace(self: uniq/Self, key: K, value: V) -> Option<V>` | A new entry returns None. Replacement returns the old value, retains the stored key and position, and destroys the unused input key. |
 | `remove(self: uniq/Self, key: ref/K) -> Option<(K, V)>` | Returns the stored pair, or None when absent. |
-| `tryGet(self: ref/Self, key: ref/K) -> Option<ref/V during self>` | Returns a shared value reference, or None when absent. |
+| `tryGet(self: ref/Self, key: ref/K) -> Option<ref{self}/V>` | Returns a shared value reference, or None when absent. |
 | `clear(self: uniq/Self) -> ()` | Destroys entries in reverse insertion order, each value before its key; retains capacity. |
-| `iterate(self: ref/Self during source) -> DictionaryIterator<K, V> during source` | The Iterable entry: a shared enumeration of the live entries in insertion order. |
-| `iterateUniq(self: uniq/Self during source) -> DictionaryUniqIterator<K, V> during source` | The UniqIterable entry: keys stay shared and each value is lent exclusively exactly once, so earlier items stay valid across later steps. |
+| `iterate(self: ref/Self) -> DictionaryIterator<K, V>{self}` | The Iterable entry: a shared enumeration of the live entries in insertion order. |
+| `iterateUniq(self: uniq/Self) -> DictionaryUniqIterator<K, V>{self}` | The UniqIterable entry: keys stay shared and each value is lent exclusively exactly once, so earlier items stay valid across later steps. |
 | `intoIterator(self: Self) -> DictionaryOwningIterator<K, V>` | The IntoIterable entry: each entry is transferred out once as `(K, V)`; unreturned entries are destroyed with the iterator in reverse insertion order, each value before its key. |
 
-`DictionaryIterator<K, V> {source}` and `DictionaryUniqIterator<K, V> {source}` are the standard borrowing Dictionary iterators and `DictionaryOwningIterator<K, V>` (with `K is Equatable`) the owning one: each is an `Iterator` whose `Item` is `(ref/K during source, ref/V during source)`, `(ref/K during source, uniq/V during source)` or `(K, V)`; `next` lends the next live entry once, stays `None` once exhausted, and keeps the internal storage boundary (SPEC §22.2) in a private Field. `for` over a Dictionary selects these entries by its Subject mode.
+`DictionaryIterator<K, V> {origin source}` and `DictionaryUniqIterator<K, V> {origin source}` are the standard borrowing Dictionary iterators and `DictionaryOwningIterator<K, V>` (with `K is Equatable`) the owning one: each is an `Iterator` whose `Item` is `(ref{source}/K, ref{source}/V)`, `(ref{source}/K, uniq{source}/V)` or `(K, V)`; `next` lends the next live entry once, stays `None` once exhausted, and keeps the internal storage boundary (SPEC §22.2) in a private Field. `for` over a Dictionary selects these entries by its Subject mode.
 
 Duplicate literal keys in the specification's statically comparable literal forms are compile-time errors. Other duplicates Abort at runtime after evaluating the key, before its value or later entries. Capacity operations are in §3.3; iteration modes are in §2.
 
@@ -376,7 +376,7 @@ All lengths and capacities here are byte counts of Type `isize`. [The formatting
 
 User formatting may allocate or have side effects. Each adapter write calls it once, without a size pre-pass or retry. Success must not abbreviate output to fit.
 
-### 4.2. WriteWindow {source}
+### 4.2. WriteWindow {origin source}
 
 [Specification: Window operations](spec/22-core-execution-and-foreign-functions.md#2294-reservation-and-windows).
 
@@ -392,7 +392,7 @@ A Non-Copy reservation over a destination's uncommitted suffix. It requires an e
 
 Limiting neither enlarges nor commits. Dropping an uncommitted Window makes no buffer-state change. Window management allocates nothing.
 
-### 4.3. Utf8Writer {target}
+### 4.3. Utf8Writer {origin target}
 
 [Specification: adapter operations](spec/22-core-execution-and-foreign-functions.md#22101-writer-adapter) and [write failures](spec/22-core-execution-and-foreign-functions.md#22101-writer-adapter).
 
@@ -417,15 +417,15 @@ All names in this subsection belong to `Text`.
 | `heap(capacity: isize) -> HeapBuffer` | Length zero, capacity at least the request; zero starts unallocated. Negative capacity, invalid allocation size or required allocation failure Aborts. |
 | `writer<W>(destination: uniq/W) -> Utf8Writer`, where `W is BufferWriter` | Creates an adapter dependent on destination, with no recorded failure. |
 | `utf8(text: ref/string) -> Utf8Slice` | Borrows string bytes without allocation, copying or validation; the result depends on text. |
-| `validateUtf8(bytes: Slice<u8>) -> Result<Utf8Slice during bytes.source, InvalidUtf8>` | Validates once without allocation or copying. |
+| `validateUtf8(bytes: Slice<u8>) -> Result<Utf8Slice{bytes.source}, InvalidUtf8>` | Validates once without allocation or copying. |
 | `toString<T>(value: ref/T) -> string`, where `T is Utf8Format` | Formats once into an owning string; BufferFull Aborts. Also the standard string-copy operation. Private output storage needs at most one heap allocation when built-in formatting reserves the whole output once; other counts are implementation-defined, excluding user-formatter allocations ([§22.10.5](spec/22-core-execution-and-foreign-functions.md#22105-allocation)). |
-| `tryFormat<T, length N>(value: ref/T, destination: uniq/[N of u8]) -> Result<Utf8Slice during destination, BufferFull>`, where `T is Utf8Format` | Formats once into the fixed array. Partial bytes may remain on failure. Source Loan rules are in §4.5. |
+| `tryFormat<T, length N>(value: ref/T, destination: uniq/[N of u8]) -> Result<Utf8Slice{destination}, BufferFull>`, where `T is Utf8Format` | Formats once into the fixed array. Partial bytes may remain on failure. Source Loan rules are in §4.5. |
 
 | Type | Member | Guarantee |
 | --- | --- | --- |
 | `struct InvalidUtf8` | `init()` | Stateless Copy error for invalid UTF-8. |
-| `struct Utf8Slice {source}` | `length: isize` (getter, `self: Self`) | Copy validated view; reports its byte length without owning the source; formatted as its bytes (Utf8Format). |
-| | `bytes(self: Self) -> Slice<u8> during self.source` | Returns the backing bytes without copying. |
+| `struct Utf8Slice {origin source}` | `length: isize` (getter, `self: Self`) | Copy validated view; reports its byte length without owning the source; formatted as its bytes (Utf8Format). |
+| | `bytes(self: Self) -> Slice<u8>{self.source}` | Returns the backing bytes without copying. |
 
 Validation accepts Unicode scalar encodings exactly; it rejects malformed UTF-8 without replacement or normalization. NUL is data. A byte subrange is not automatically a validated view.
 
@@ -433,22 +433,22 @@ Validation accepts Unicode scalar encodings exactly; it rejects malformed UTF-8 
 
 [Specification: standard buffers](spec/22-core-execution-and-foreign-functions.md#2293-buffers-and-validation), [reservation](spec/22-core-execution-and-foreign-functions.md#2294-reservation-and-windows) and [validation and destruction](spec/22-core-execution-and-foreign-functions.md#2293-buffers-and-validation).
 
-`FixedBuffer {source}` is Non-Copy, retains an exclusive array Loan and opts out of ObjectPayload. `HeapBuffer` is Non-Copy and owns its allocation. Both conform to BufferWriter and are created by Text functions, without public initializers.
+`FixedBuffer {origin source}` is Non-Copy, retains an exclusive array Loan and opts out of ObjectPayload. `HeapBuffer` is Non-Copy and owns its allocation. Both conform to BufferWriter and are created by Text functions, without public initializers.
 
 | Common member | Guarantee |
 | --- | --- |
 | `length: isize`, `capacity: isize` (getters, `ref/Self`) | Committed byte count and total capacity. |
-| `bytes(self: ref/Self) -> Slice<u8> during self` | Views committed bytes only. |
-| `text(self: ref/Self) -> Result<Text.Utf8Slice during self, Text.InvalidUtf8>` | Validates the unvalidated suffix without recording success. |
+| `bytes(self: ref/Self) -> Slice<u8>{self}` | Views committed bytes only. |
+| `text(self: ref/Self) -> Result<Text.Utf8Slice{self}, Text.InvalidUtf8>` | Validates the unvalidated suffix without recording success. |
 | `validate(self: uniq/Self) -> Result<(), Text.InvalidUtf8>` | Records validation only on complete success; failure changes nothing. |
 | `clear(self: uniq/Self) -> ()` | Resets committed and validated lengths, retaining capacity; erasure is not promised. |
-| `reserve(self: uniq/Self, minimum: isize) -> Result<WriteWindow during self, BufferFull>` | Negative input Aborts. Success leaves committed data unchanged and returns a Window with written zero and remaining at least minimum. |
+| `reserve(self: uniq/Self, minimum: isize) -> Result<WriteWindow{self}, BufferFull>` | Negative input Aborts. Success leaves committed data unchanged and returns a Window with written zero and remaining at least minimum. |
 
 FixedBuffer returns BufferFull when unused capacity is insufficient. HeapBuffer grows when necessary; required allocation and size failures Abort rather than returning BufferFull. Zero alone causes no allocation.
 
 | Type | Consuming member | Guarantee |
 | --- | --- | --- |
-| `FixedBuffer` | `intoText(self: owner/Self) -> Result<Text.Utf8Slice during self.source, Text.InvalidUtf8>` | Validates the remaining suffix, then returns a view of the original source. |
+| `FixedBuffer` | `intoText(self: owner/Self) -> Result<Text.Utf8Slice{self.source}, Text.InvalidUtf8>` | Validates the remaining suffix, then returns a view of the original source. |
 | `HeapBuffer` | `intoString(self: owner/Self) -> Result<string, Text.InvalidUtf8>` | Validates the remaining suffix, then transfers the allocation and sole release responsibility without copying. |
 
 Both conversions consume the buffer on success and failure. Failed intoString destroys the consumed buffer; FixedBuffer never frees its source. An unallocated empty HeapBuffer becomes a Static string. An allocated empty buffer retains its allocation.
@@ -514,7 +514,7 @@ Cyclic construction calls build once. Upgrading its Weak returns None while cons
 | `allocate<T>(count: isize) -> raw/T` | Safe. Allocates raw storage for `count` elements; it holds no value. A negative count, an overflow of `count * stride(T)` or an allocation failure Aborts. Zero bytes allocate nothing and return a nonnull address aligned for `T`, with provenance of its own. An element alignment above 16 is unsupported at compile time. |
 | `unsafe release<T>(storage: raw/T) -> ()` | Releases an `allocate` result at its start address without destroying any value. Null is ignored, and nothing is freed for a zero-byte result, which may be released again. Every Non-Copy value placed in the storage must already be destroyed, taken or relocated, whole or, if destroying it whole would only destroy its components, by its remaining Non-Copy components under the same rule (SPEC §5.6). |
 | `unsafe initialize<T>(storage: raw/T, value: T) -> ()` | Moves `value` into a Place of `T` at `storage`, an existing one or, in raw storage, a new one, destroying nothing. The write meets the raw access conditions: `storage` is live, aligned and writable, the Place lies within its provenance, and no live Loan conflicts. The Place holds no value, and no Initialized Place other than its ancestors holds any of its bytes (SPEC §5.2, §5.2.1). |
-| `unsafe slice<T>(storage: raw/T, length: isize) -> Slice<T> during s` | Forms a shared Slice of `length` elements at `storage` without reading them; `s` is fixed by the caller's expected Type and has a fresh anchor (SPEC §5.2.2). A positive length requires a nonnull, aligned `storage` with `length * stride(T)` fitting in `isize`, such that each `storage[i]` below `length` designates a distinct Place that holds a complete, valid value or belongs to a `noinit` array, and no element is written for `s`; a zero length accepts any storage. |
+| `unsafe slice<T>(storage: raw/T, length: isize) -> Slice<T>{origin s}` | Forms a shared Slice of `length` elements at `storage` without reading them; `s` is fixed by the caller's expected Type and has a fresh anchor (SPEC §5.2.2). A positive length requires a nonnull, aligned `storage` with `length * stride(T)` fitting in `isize`, such that each `storage[i]` below `length` designates a distinct Place that holds a complete, valid value or belongs to a `noinit` array, and no element is written for `s`; a zero length accepts any storage. |
 | `unsafe readVolatile<T>(storage: raw/T) -> T`, where `T is PrimitiveInteger` | Reads the `T` at `storage` with one volatile access (two 8-byte accesses in an unspecified order for `i128` and `u128`), which the compiler never merges, removes, duplicates, splits further or reorders with another volatile access. The read meets the raw access conditions: `storage` is live, aligned for `T` and readable, it holds a valid, initialized value of `T` within its provenance, and no live Loan conflicts (SPEC §5.2.1, §5.6). |
 | `unsafe writeVolatile<T>(storage: raw/T, value: T) -> ()`, where `T is PrimitiveInteger` | Writes `value` to the Place of `T` at `storage` with a volatile access, ordered as `readVolatile`'s; the Place may hold a value or none. The write meets the raw access conditions: `storage` is live, aligned for `T` and writable, the Place lies within its provenance, and no live Loan conflicts (SPEC §5.2.1, §5.6). A volatile access is not atomic. |
 
@@ -674,14 +674,14 @@ Only the structured operations above request cancellation, for the children they
 
 The source library currently has the following differences from the required API. These entries record public source interfaces without changing the specification.
 
-[LendingIterator.kimi](../src/Kimi/Library/LendingIterator.kimi) declares the specified `LentItem(step)` formation domain and `next` signature; direct and generic calls preserve borrowed Option payloads and their Loans. [Iterator.kimi](../src/Kimi/Library/Iterator.kimi) refines it by fixing every `LentItem(step)` to `Item`.
+[LendingIterator.kimi](../src/Kimi/Library/LendingIterator.kimi) declares the specified `LentItem{origin step}` formation domain and `next` signature; direct and generic calls preserve borrowed Option payloads and their Loans. [Iterator.kimi](../src/Kimi/Library/Iterator.kimi) refines it by fixing every `LentItem` to `Item`.
 
-[Iterable.kimi](../src/Kimi/Library/Iterable.kimi) and [UniqIterable.kimi](../src/Kimi/Library/UniqIterable.kimi) declare the borrowing entries of §2: `IteratorType(source)` requires LendingIterator and publishes the shared or exclusive Self formation domain. Direct and generic entry calls and user `for` dispatch preserve the source borrow and the item Type returned by `next`; standard storage/adapter migration remains P29 work.
+[Iterable.kimi](../src/Kimi/Library/Iterable.kimi) and [UniqIterable.kimi](../src/Kimi/Library/UniqIterable.kimi) declare the borrowing entries of §2: `IteratorType{origin source}` requires LendingIterator and publishes the shared or exclusive Self formation domain. Direct and generic entry calls and user `for` dispatch preserve the source borrow and the item Type returned by `next`; standard storage/adapter migration remains P29 work.
 
 [IntoIterable.kimi](../src/Kimi/Library/IntoIterable.kimi) accepts any LendingIterator for `IteratorType`. Concrete and generic owned loops support items borrowing the iterator, including cleanup before backedges and `continue`.
 
 | Source interface | Difference and intended treatment |
 | --- | --- |
-| `Slice.iterate(self: Self) -> SliceIterator<T> during self.source` and `SliceIterator.init(values: Slice<T> during source)` in [Slice.kimi](../src/Kimi/Library/Slice.kimi) | Source convenience interfaces. The required iteration entries and item guarantees are in §2; no concrete iterator constructor is required. |
+| `Slice.intoIterator(self: Self) -> SliceIterator<T>{source}` and `SliceIterator.init(values: Slice<T>{source})` in [Slice.kimi](../src/Kimi/Library/Slice.kimi) | Source convenience interfaces. The required iteration entries and item guarantees are in §2; no concrete iterator constructor is required. |
 
-`SliceIterator<T> {source}` is the current public concrete Slice iterator. Its `next(self: uniq/Self) -> Option<ref/T during source>` returns elements in order and retains the backing Loan. Source declaration shape and compiler-provided support may differ during implementation; use [STATUS.md](STATUS.md) to assess support.
+`SliceIterator<T> {origin source}` is the current public concrete Slice iterator. Its `next(self: uniq/Self) -> Option<ref{source}/T>` returns elements in order and retains the backing Loan. Source declaration shape and compiler-provided support may differ during implementation; use [STATUS.md](STATUS.md) to assess support.

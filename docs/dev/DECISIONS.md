@@ -863,7 +863,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - R7-C2 b3 (PLAN G375, G382), a failed declaration's answer given once and read by every use, leaves R7. Until it lands a use may report the declaration's error again; the same programs are accepted, with the same code. What of R7-P3 g waited for it closes in its present form.
   - The located `Unsupported_Kd` at a conformance clause that names a projection of the Struct's own clause (`Self is Sink<Src.Item>`, PLAN G621) stays past R7's exit; `Src.(Source).Item` is accepted.
   - Rejected (B): b3 in R7 (a new design, about 17 files, only the number of records on refused programs moves); a second round for such clauses in R7 (about 20 lines, and a chain of them stays unsupported).
-- **Q38 The second run of the declarations stays, as the rule for a base written as a projection** (2026-12-24, the owner in K's dialog, O-1166 (A), verbatim 「A」)
+- **Q38 The second run of the declarations stays, as the rule for a base written as a projection** (until Q49 (c) is built, which forbids such a base; 2026-12-24, the owner in K's dialog, O-1166 (A), verbatim 「A」)
   - Rule: a base such as `struct D: Source<Q>.(HasBase).Parent` is known only once the whole program's conformances are. A run of the declarations learns such a base, and the declarations run once more with it, until a run learns none. The notes of early reads, the reread and the comparison go (R7-D2 d3, C3). Q36's queries stay as they are.
   - Reason: the Type of a base is decided by one reader, whichever way it is spelled; dev judges such a declaration by its first run and accepts invalid programs (PLAN G3268).
   - Rejected (B): no second run, a second reader of the `associate` lines for bases alone (two readers for one decision; it refuses the spellings it has no rule for); (C): the present form as an exception of R7's exit.
@@ -900,6 +900,18 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Order (the owner, 21:56, verbatim 「今後の作業は、Intrinsic Contract ParentsとOrigin Brace Notationが最優先です。問題なければ、W-690着地後から作業開始してください。新規のclass 1や漏れの修正作業は開始しません。」): from W-690's landing on, these two plans come before everything else in progress: a seat, a heavy run or a window goes to them first; no running agent is stopped, and what Q44 names goes on in what is left. Contract Parents goes first, on dev; the notation is built beside it on a branch of its own (`claude/f-ob-trunk`) with a tool that never reaches dev, and lands once, converted. OB-N9, N10, S4, S5 and S8 wait for Contract Parents.
   - Origin Brace Notation has two exceptions, which its Q2 (A) holds (the owner, 2026-12-25, verbatim 「Brace Q1〜Q4とQ6を推奨で確定し、開始時期の2問は未決のまま残します。」): one window takes several acceptance movers of one area as one unit, and the oracle and the Middle's consent run once for the whole branch. While it lands, for at most six hours, no other window opens.
 
+- **Q46 The landing route of Origin Brace Notation** (2026-12-26, the owner's orders of 21:22 and 21:56, Q45; the plan's Q2 (A), the owner's word of 2026-12-25).
+  - Rule, the trunk: the plan's units land through `claude/f-ob-trunk`, begun at W-690's landing (2bb1a5508b), whose Session stands for it. A
+    compiler or document unit joins it after its own review and checks; it moves forward by merge only, never rewritten or force-pushed; a fix to a
+    joined unit is a new commit of that unit. The pass count of the converted suite does not fall when a unit joins. The trunk's parser keeps the
+    old forms that do not collide until OB-N16 and OB-N17; dev never holds both notations. dev takes the notation in one window.
+  - Rule, the corpora: the tool converts them (`tool/origin-brace-migration`, never merged) and converts them again at each merge of dev; nobody
+    edits a generated file by hand. Hand conversions stand in the override file.
+  - Exceptions that Q2 (A) includes: the notation lands as one unit with several acceptance movers of one area, and the A5 oracle and the Middle's
+    consent (Q23) run once, for the whole.
+  - Not taken over from Q29: the exemption from Q12's hour.
+  - End: the rules end when the notation lands on dev and the branches of that day are converted.
+
 - **Q47 AGENTS: a chapter for agents, one proposal in place of options, and shorter design rules** (2026-12-27, the owner in K's dialog; on the
   Coordinator's evaluation and draft, verbatim 「AGENTS.md の変更案 推奨の内容でOKです。変更作業を開始してください。」; amends the text of Q9, Q11, Q14 and
   Q33, whose rules stand but for what is named here).
@@ -913,6 +925,38 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     disputed reading of SPEC goes to an independent reader: the text decides, or a sentence that this reader accepts; the owner is asked where a
     valid program that is accepted today would be refused.
   - Reason (the owner's proposal): fewer rounds and fewer questions, and no rule written twice.
+
+- **Q48 Origin declarations are simplified once Origin Brace Notation has landed** (2026-12-27, the owner in K's dialog: O-1298, 22:46, verbatim
+  「規則 A と規則 B の直しをやめて、この23本を「まだ対応していない」として進めてよい 了承します。」; O-1299, 22:58, verbatim 「Origin Brace Notation の着地後に、この案で SPEC と
+  コンパイラを簡略化してよいですか？ / お願いします。」; O-1300, 23:13, verbatim 「この5つも着地後の簡略化に加えてよいです」; O-1301, 12-28 00:18, verbatim 「O-1301 / 了承します」).
+  - Until then: SPEC 15.3.4 reads an Origin that a Constraint declares and nothing fixes as "every choice that the relations allow". The programs
+    that need this reading at a function literal's own result end in `Unsupported_Kd`; no repair of the reading goes on. By O-1301 the notation lands
+    with three kinds of VALID programs refused that dev accepted, never as a mistake of the program: 189 of this one (PLAN G3818), 13 of a
+    Contract's own clause (PLAN G3690) and 5 whose nested function names the local that its own call initializes (PLAN G3687, G3814).
+  - After the landing, as one unit: (1) no Origin is declared in a Constraint; the other Origin is written there itself, and that reading goes with
+    its part of the compiler. (2) An Origin that a Contract's right-hand side or clause declares and nothing fixes is an error; the family declares
+    a parameter. (3) No `origin` clause under a Field or an enum Case; it stands in the Type's header. (4) No `origin` clause under a local; the
+    Origin stands in the braces. (5) No `==` in an `origin` clause; one name is written in both places, and `outlives` stays.
+  - A program that is VALID and accepted before the unit and that cannot be rewritten stops its point and goes to the owner by name.
+  - Reason: one form for each meaning. The Library and the milestones use none of the first four; a body can hardly call a function
+    that is given for "every choice". Pages: `artifacts/units/k-owner/o1298/{simplify,others}.md`.
+  - Not taken: Origins that a result alone declares, those in a conformance's Contract reference, parameters of associated Types, slots of a
+    header and `origin x` in a local's annotation; each is used or has no other spelling.
+- **Q49 The simplification of Q48 takes in five more rules, and nothing else is worked on beside it** (2026-12-28, the owner in K's dialog, 00:32, verbatim
+  「先ほどのSPEC簡略化案6項目について。採用します。新記法の着地後に、作業を開始してください。class 1や漏れの修正は開始せず、簡略化案のみ作業してください。」 and, of the five,
+  「評価して、問題がなければ採用して、先ほどの簡略化案と同時に作業を開始してください。」; the whole text: `artifacts/units/k-owner/simplify/owner-1228.md`). Extends Q48; replaces Q42's order for the time of
+  the simplification: the open plans and every repair wait.
+  - (a) A slot that written braces leave out in a Constraint's Type is an error. An Origin omitted in an input of a Function Type or of `Callable` stays one for each call.
+  - (b) The equality of two Origins stays a notion: `a outlives b` and `b outlives a` together make them equal, in every reading. Only the spelling `==` goes (Q48 (5)).
+  - (c) A base is a directly declared Type (SPEC 6.2.2, 9.5, 9.6): no projection and no inherited member leads to it. Its Type arguments may hold projections.
+  - (d) The signature and the Constraints of a named nested function name no Origin of an outer `let` or `var`, of a `for` or Pattern binding, or of a Closure around it
+    (SPEC 9.3, 15.3.4, 15.4.4); its own inputs, an outer named function's signature, a container's Origin and `static` stay.
+  - (e) A specialization or an override infers no Origin of its own (SPEC 6.4.1, 8.13.2): it leaves out only what the original's contract gives uniquely, and its header gives no premise.
+  - **Evaluated** the same day by readers who had proposed none of it: no objection to any of the five (`simplify/{points,base,nested,spec}/eval.md`, beside the owner's text). A VALID
+    form that falls beyond the owner's text goes to the owner by name first.
+  - **Replaced in part:** O-1166 (A) and Q38 (the second run of the base layers) by (c); O-249 Q1 (a) and O-1117 (A), where a header names a local's Origin, by (d); the answers 21 and 28 (1)
+    of Origin Brace Notation's plan by (a).
+  - **Evaluated and not proposed:** a rule of SPEC against the circle of Q-1633 (the owner's question of 01:04): it refuses everyday data (`simplify/circle/eval.md`, `simplify/circle/attack/attack.md`).
 
 ## Code rules (2026-10-12)
 
@@ -5525,7 +5569,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   vocabulary entry, 「(a) 新しい Origin の種類を足す で決定します」 (board O-18); R4's consent C-19 for the view row) SPEC 15.3.2,
   15.3.4. The cause it removes: the omitted slot of a set that no relation equates had no completion, so it kept
   `MissingOriginBinding_Kd` and its declaration's Constraints their dependent `InvalidConstraint_Kd`, though SPEC 15.3.4 makes such
-  a set quantify every choice of its Origins.
+  a set quantify every choice of its Origins. Superseded in part by R7-M754: there are no sets; the kind is that of a slot or a
+  declaration of a Constraint that no relation of its declaration equates with another and that the signature does not use.
   - The kind's one contract: the Origin of a slot of a binding set that a Constraint names (not an associated specification),
     that its owner's declaration holds and that no relation fixes. It is a fixed Origin about which only its declaration's
     clauses say anything (P(ρ0)). No caller, conformance or nested signature substitutes it, so a caller proves a Constraint over
@@ -12141,7 +12186,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Open: PLAN G1375 (a new set or Origin name in a default equal to a later parameter's; R5's "hides"),
     G1376 (a capture entry that selects nothing is located at its Closure).
 - **BU-298 Inside a default, a later parameter's name counts as bound for both SPEC 15.3.4 decisions (PLAN G1375; the owner's
-  O-578 (B))** (2026-11-29; Front, Binding: Origin declarations).
+  O-578 (B))** (2026-11-29; Front, Binding: Origin declarations). Superseded in part by R7-M754: there are no set names, and a name is declared with `origin`.
   - **Rule.** In a default (SPEC 7.2.3), a later parameter cannot be used. Its name still counts as bound for 15.3.4's
     "introduces" (D-1236 (A): a `during z` in the default introduces no new z) and for its "hides" (bullet 2: a new set or
     Origin name equal to it is a duplicate).
@@ -23200,7 +23245,7 @@ Closure row of `MirCases.Branch`).
     representations); a part index on each position (the part's own range is the one form R4's per-path re-read reads); keeping R2's
     corners (a second rule for what ends the decomposition).
   - Open: C-b, C-e, C-f and P3 g (design Part 2 P2.1).
-- **R7-M235 A raw layer's `during` is the owning mark or an error; a claim is an adaptation Origin; no value Type holds a raw Origin; `Cover` goes** (Front, 2026-12-04; raw-c C1b, commits C1b-1, C1b-2a, C1b-2b and C1b-3; Major, an acceptance mover; O-603, Q5; Q-1059, D-1639) SPEC 3.3.2, 5.7 (S1-h33 to h46), 13.5.1 (S3-h25), 15.6 (S2-h21 to h30); DECISIONS R7-M195.
+- **R7-M235 A raw layer's `during` is the owning mark or an error; a claim is an adaptation Origin; no value Type holds a raw Origin; `Cover` goes** (Front, 2026-12-04; raw-c C1b, commits C1b-1, C1b-2a, C1b-2b and C1b-3; Major, an acceptance mover; O-603, Q5; Q-1059, D-1639) SPEC 3.3.2, 5.7 (S1-h33 to h46), 13.5.1 (S3-h25), 15.6 (S2-h21 to h30); DECISIONS R7-M195. The spelling `during self` of the owning mark: superseded by R7-M754, `raw{own}/T`.
   - **Rule (R7-M195's Q5 part).** The owner is `Binding.WrittenRawOrigin`: the bare `self` (or `(self)`), with no Origin arguments, on a raw layer in a struct's or enum's inline storage binds the holding value (Holder); every other written raw Origin (a name, a projection, `static`, a meet, `self` elsewhere) is one `InvalidOriginBinding_Kd` at the layer, with no name lookup (`FailOrigin`). Claims are `Syntax.AdaptationOrigin`: `Parser.CheckAdaptationTarget` loses the outer-raw exemption, so `E@(raw/U during o)` is one `MisplacedSyntax_Kd` at the claim's layer, in or outside an unsafe context, and Binding rests on the recovered layer. A raw layer's Origin on a runtime Type test is recovered as written (`RecoverWrittenType`, `Parser.RuntimeTypeTests.cs`), so its `InvalidOriginBinding_Kd` rests on the `MisplacedSyntax_Kd`.
   - **No value Type holds a raw Origin.** A read of an owning layer is `raw/T` (`ReadHolder` is one line), an address `P@raw` is `raw/V` (`BindAddress` gives `Pointer(stored, null)`), a pointer conversion keeps no raw Origin (`CompletePointerConversion` completes to the target), `PayloadRead` is inlined into the pattern binder, and `MemberRead` and `PastThrough` read the Type alone (F-3). `LayerStep` gives `declared == Own && PathAt(at).Dereferences is null ? Unsupported : declared`: a `during self` layer is Own on every path (RC-F82; supersedes design §5.4's Address arm).
   - **Removed (code).** `RawClaim` (`RawClaim.cs`, `BinaryKoto.RawClaim` with its Transitional tag, the HIR slot `PlanRow.RawClaim` and its reset), `CheckPointerClaim` and its call, `RequiresUnsafe`'s claim arm, `LimitMarks.Claimed`, `ClaimedOrigin`, `ReceiverHolds`, `SharedAddress` (`MarkLimits`, `LimitMarks.SharedAddress`, `LimitsBinder`'s arm and `members` parameter), `PathPrefix.Conformance`, the N13 named limit, and **`RecordResolvedOrigin`** (R4): AddObligation's Refuted-Unstated branch is now `InternalInvariant_Kd` at the use, since no producer is left. Ratchets lowered only: RawOriginRoleSites Conversions.Raw.cs 4 -> 1 and RawOrigins.Borrows.cs 1 -> 0; "Binding's Origin relation records" Records.cs 3 -> 2 and Obligations.cs 1 -> 0.
@@ -23629,7 +23674,7 @@ Closure row of `MirCases.Branch`).
   - Amended by R7-M658: the last Node rows are Stated; `KeepsFirst` holds the first-failure rule that is left (PLAN G262).
 - **R7-M241 raw-c C1c: Raw Origins reduced to the owning mark** (Front, Binding, 2026-12-04; raw-c C1c P1 72a41ed2ee, P2a f19924ed42,
   P2b cf9c496b38, P3 3796b0091; the owner's C plan, O-603; behaviour-preserving: every phase 0 diagnostic, 0 semantic, natives and
-  compare-fixtures IDENTICAL against the previous one, the A5 oracle 0).
+  compare-fixtures IDENTICAL against the previous one, the A5 oracle 0). The spelling of the owning mark: superseded by R7-M754.
   - **Removed:** the stated-layer retention rows (`retentionStated`, `StatedFits`, `retentionRawStated`, `RawContent`, `Members`,
     `ContractMembers`, the binder readings and scopes), Holdings' Static and Members arms (`HoldContent.Members`), Steps' `RawStepAt`,
     `SignatureStep`, `Statements`, `BoundElsewhere`, `LimitsBinder`, `Marks`, `BinderReading`, `BinderStep` (P1); `Binding.RawOrigins.Borrows.cs`
@@ -35992,7 +36037,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     slot of the header's (loses `x: S.Item`, whose slot no syntax walk reaches); giving back a slot taken twice instead of fixing the order (accepts a wrong reference to a later input, refuses a right one).
   - **Moves** (dev bb7bcf58f against the landing head, the unit's and the review's lists): 146 invalid programs refused, 21 valid gained, none lost. Other units: 4 invalid accepted (`g2447/review-f-r2/p/ov-clo-i`, `ov-fun-i`,
     `ov-val-i`, `vw-ovr-i`: an override now reaches PLAN G2447's open hole) and 6 records of refused programs (`g2515/review/p/`).
-  - **Names (the owner's O-988, (A) and (A)).** An inherited name is in scope in the body whether or not the header writes it; a name that the header writes restates the original's at its position; an annotation that selects through a value or
+  - **Names (the owner's O-988, (A) and (A); no set names since R7-M754).** An inherited name is in scope in the body whether or not the header writes it; a name that the header writes restates the original's at its position; an annotation that selects through a value or
     a set (`x: View during w.source, y: View{w}`) writes no name and is compared as a contract, through a later input too (`oq-23-{o,s}-r`, accepted since this unit). Two names of one proven-equal Origin that a header swaps are still accepted: PLAN G2623.
 - **R7-M459 An object borrow lends the object, whichever view of it the reference is (PLAN G2617)** (Front for the Back, 2026-12-19; Q-1368, D-2004, W-606; class 1, native use after free in safe code; Major, an acceptance mover, invalid accepted to rejected; `83a3a81df`; `artifacts/units/obj-dispatch/`: labels.md, routes.md, cause.md, gen.py) SPEC 3.4.2, 6.4.5, 7.3.3, 9.6.1, 13.6.1, 15.6.2, 15.6.4. Amends R5-M49.
   - **Rule.** `MirBuilder.Ref`, the one rule of every borrow, forms an `objref` or `objuniq` at a base view as the borrow of the whole payload in the view's Semantics and Origin, upcast to the view (`Cast` Upcast), so its Loan covers the derived Fields. A `ref/B` or `uniq/B` lends the base subobject as before (9.6.1). No call kind is read: a virtual, a nonvirtual and a direct base call, and the projected receiver of a default's copy, take the one rule.
@@ -42753,6 +42798,19 @@ current plan's prefix (R7-M* during R7).
   - **Rejected.** `static` as one end among the others (it is below every Origin, so each Owned argument would be related with all). The scope's relations as one more path (a path that needs nothing would free them). Part of an argument as its name. Parts that share their places past a bound.
   - **Price** (the owner's O-1280): refused though VALID, eight programs of three forms: `artifacts/units/g3471/rv/r1/free-one-v` with `rv2/p/{free-child,free-in,fw-order}-v` and `gives/rv3/p/{fr2,fr11}-v` (a free path whose condition names the Type's Origins a second time), `gives/pair/p/{zr-stat,zr-t}-v` (a place that the call alone makes `static`); each form has a way out that ran. PLAN G3686 gives them back.
   - **Limit** (the owner's O-1280): the subject and the arguments of one use together name at most 1,024 Origins (`TyCtxt.FlowBound`, older than the unit); past that the call is the located `Unsupported_Kd` (PLAN G3711). Before the unit each value was counted alone.
+- **R7-M747 A failure at an Origin that only stands for one not inferred is the located limit** (Front, 2026-12-27; Binding, A5; W-700; the owner's O-1298
+  and O-1301, 12-28, verbatim 「O-1301 / 了承します」; an acceptance mover: 189 VALID programs that dev accepted are refused; SPEC 15.3.4, 15.8.2, 23.1.1; temporary).
+  - **Rule.** Three Origins stand for one that the compiler does not infer yet: the fixed Origin of a function literal's result (`FixedByResult`), an Origin
+    that a callee's Constraint quantifies above one of the callee's own, which the call's solve takes as a bound, and the open region of an outer literal's
+    result in an inner body. Where a relation fails at one of them, at the shorter end for the first, at the longer for the second, the record is
+    `Unsupported_Kd`. The mirror of the second, a callee's relation that puts a quantified Origin BELOW another (`origin u outlives k`), is not here: PLAN G3708.
+  - **Owners.** `ComparedAtRegion` for a Callable comparison; `NestedLimit` (with `BoundByQuantified`) and `EnclosingUnread` for A5.
+  - **Why.** The failure tells nothing of the program, and SPEC 23.1.1 asks for the limit. An INVALID program whose failure is the first or the third gets it too.
+    Among them is one that SPEC 15.8.2 decides itself, a region at a contravariant position with lower bounds and no candidate (its example `unordered`), whose
+    fixed Origin is `FixedByResult` too. This departs from WORKFLOW, Review, "Replacing an independent Language record with `Unsupported_Kd` is regression 3",
+    until PLAN G3818 closes: about 40 programs of our lists have a Language record on dev and the limit here. All of them stay refused.
+  - **Rejected.** The repairs A, B1 and B2 (ended by O-1298); a mark on the literal's rows; a limit where the result is stated, which refuses up to 380 programs
+    that are accepted.
 - **R7-M749 A value at the implementation's limit is a failed input, as one at a reached limit is** (Middle, 2026-12-27; Q-1694a, W-697; PLAN G3554, G1913; Binding, associated Type inference and conformances; no verdict moves; SPEC 8.3.3 Limits, 11.9.2, 23.1.2; the plan G172, 4.4)
   - **Why.** An associated value that inference leaves undecided is recorded at its own conformance (`Unsupported_Kd`, R7-M725). Its readers did not take that record: a value fit in a body gave a `TypeMismatch_Kd`, a Property typed by it an `UnprovenConstraint_Kd` and an `IncompatibleContractImplementation_Kd`, and where the Property decided the value itself the order of the declarations chose the record at the definition.
   - **Rule.** A projection whose binding failed at the limit rests on the limit's record place (`RejectedRest`), and takes its rested form there, as it does on a Resource record (`LimitRecord`, R7-M271). The predicate is read only where a value or a proof rests on a record: the rest point, a stored Field's completion, a part without a Type and a judgment over them. The base rule, the case limits and the inference's own wait keep `ResourceFailed`: there an `Unsupported_Kd` is the declaration's own failure.
@@ -42780,6 +42838,33 @@ current plan's prefix (R7-M* during R7).
   - **Moves.** Refused now, accepted before: 443 of our generated programs and eleven rows of dev's tests, each with an inherited member in a target and the declaring path as its way out; no Library file, milestone or example. Also refused now, INVALID by blind words: G3309's programs of names and a family's application written as a projection (`z-base-i`, `lf-own-i`). Accepted now, refused before: none.
   - **Rejected.** Forms A to C of Q-1587 (a walk of the founded aliases after the last run, about 190 lines): they find the circle afterwards and keep it possible. A rule that forbids inherited members in constants that a length of a target names: it refuses five programs that the compiler accepts.
   - **Not yet** (the second unit; PLAN G3786, G3309): `aliasResolutionDepth`, `NoteAnswer`, `answerCounted` and the rows Named of aliases stay, since a length in a target may still read a constant through a base.
+- **R7-M754 Origin braces replace `during`, Origin parentheses and binding sets** (owner, 2026-11-29; verbatim 「3つの推奨を全て採用します。」 and 「全て推奨の内容でOKです。」; the owning mark's spelling by O-626, 2026-12-03, verbatim 「所有層の記法は、raw{own}/T です。」; the plan's Q1 to Q4 and Q6 as recommended, 2026-12-25, verbatim 「Brace Q1〜Q4とQ6を推奨で確定し、開始時期の2問は未決のまま残します。」; the plan Origin Brace Notation; Front, Middle, Back and Coordinator, W-700, 2026-12) SPEC 3.3.2, 5.7, 6, 8.5, 8.13.2, 15.2 to 15.4, 15.8.2, F.5, F.9.
+  - **Rule.** Braces bind syntactically to what precedes them: after a Semantics word or pair binder they give the layer's Origin (`ref{a}/T`), after a Type name the slots its own header declares (`Slice<T>{s}`), after an associated Type's name its Origin parameters (`Self.LentItem{self}`); on a raw layer they hold only the owning mark (`raw{own}/T`). Inside braces a bare name references an Origin, `origin a` declares one and `own` is the owning mark; an unbound reference is an error, so signatures no longer introduce Origins implicitly.
+  - **Entries.** Single-slot Types take one entry, multi-slot Types `slot: entry` entries with unwritten slots completed as if omitted (in a nested signature's input, a per-call Origin), associated Types positional entries with `_` required for an unused specification parameter. Headers write `{origin a, origin b}`.
+  - **Places.** Declarations are permitted in headers, associated-Type declarations and specifications (their right-hand sides included), named callable signatures (their Function Types included, where they belong to the enclosing declaration), Constraints and local annotations; a Constraint's declaration that the signature uses is an Origin of the signature (Q3). A specialization or override header references the names it inherits (Q1). An adaptation target's Core and View Target may carry slots; only its outer Semantics chain may not (Q4).
+  - **Gone.** SPEC 15.4.1's class rule for equal unresolved result slots is removed; such slots write their default. Container aliases lose their Origin clauses, which could state only tautologies, and expressions lose binding sets, which a local's annotation replaces.
+  - **Supersedes:** the proposal 2026-09-23 Borrow Origin Suffix (`docs/archive/Changes`, INTEGRATED's 2026-09-23 entry; `during`: its reasons (1) and (3) no longer hold once braces have one role and identical contents, and (2) is outweighed by braces binding to their neighbour); the 2026-09-21 Origin System Redesign (`docs/archive/Design`) §2.1 (no `_` for Origins) and §2.4 (set naming, no positional or named application); SETTLED "Signature Origin names are introduced implicitly" (an explicit `{origin s}` keeps caller-chosen result Origins); the spelling `during self` of R4-M95, which R7-M195 and R7-M235 kept as the owning mark (R7-M241), now `raw{own}/T`; in part BU-100 (`ConstraintSet` is now the Origin of a slot or declaration of a Constraint that no relation of its declaration equates with another and that Q3 does not give to the signature; its second producer, a Closure's inferred result, R7-M529, stands), BU-298 (inside a default, a declared Origin name repeats a later parameter's; there are no set names) and R7-M458's O-988 clause ("through a value or a set" is now "through a value").
+  - **Rejected:** postfix braces with `during`'s attachment rule (`ref/Slice<T>{s}` would bind to `ref`); attachment decided by name resolution (adding a slot would silently move it); positional multi-slot application (slot order would become API, and an entry would not show locally which slot it fills); `{{v}}` set naming (per-slot declarations replace sets); `{let a}` (reads as a variable declaration); `raw{self}/T` for the owning mark (O-626); a transition in which dev accepts both notations (Q2: two spellings change meaning, `Type{name}` and `X.F{name}`, and every test is converted twice).
+  - **Beside the plan's text,** which is frozen: `artifacts/units/ob/departures.md` names each place where SPEC and the compiler departed from it, with its reason. An Origin that a Constraint declares and nothing fixes is not read at a function literal's own result (Q48).
+  - **In a local's Function Type** a Name declared in an input takes the row of its place (`DeclaredContext`): a region of the body, fixed once for every call and read as a `var` local's, for a `let` too (SPEC 15.4.4), as an
+    Origin omitted there and as before the notation; one in the result is the local's own. Rejected: every such Name as the local's own (904 VALID programs of our
+    lists lost, 90 INVALID ones accepted), and a door for it in the comparison, which kept the 90 and lost 42 (`artifacts/units/ob/d1/two/grid.md`).
+    Its region has a row at no position too, where the formed Type drops the part (`S{origin k}.Item`; `LocalRegion.Named`, written by `LocalInputRows`).
+    The equalities of the declaration fix it as any other of its variables, but no Origin omitted in a nested result, which 15.4.3 completes
+    (`PendingOriginSlot.Inferred`). Rejected: a test for a missing row where it is read (the crash closes, valid programs stay refused).
+- **R7-M756 A Name whose failure is told leaves its slot an Origin that is not known, and each reader rests at that position alone** (Middle, 2026-12-28; with
+  the notation, W-700; `artifacts/units/ob/refused/build.md`; amends R4-M118; SPEC 23.1.2)
+  - **Rule.** (a) One place says which failure opens a slot (`UnknownCause`): the refusal of the Name's own declaration, or the failed annotation of its local.
+    The Name and each use of it are then one `Unbound` Origin, the Type around it forms, and every other position is judged. Behind a limit no Type forms as
+    before, but for a Name in a local's annotation: its position rests on the limit, which stands alone in a valid program. (b) Whoever compares or proves a
+    Type rests at that position alone: the identity judge passes such a pair and notes it (`IdentityClasses.OriginMeet`), a question answers no and names the
+    part, a table joins nothing. No reader has an arm of its own.
+  - **A call** has an unknown Origin of its callee's signature as its own (`PerCallImages.Call`, `SlotImage`; the atom's `BorrowRoot` is the call), so a chain through
+    it is judged within one call and never across two.
+  - **Why.** The Type failed whole before, and an independent wrong slot beside the refused Name had a bare record or, in a body, none.
+  - **Rejected:** no relation at a resting end (14 programs lost a relation that fails for every value of the Origin); an open proof that rests for the whole Type
+    (it hid independent `UnprovenConstraint_Kd` at other positions); a repair for each of the four places where a review found a lost or a false record.
+  - **Not covered:** an unknown Origin name (PLAN G3826) and a failed annotation whose Name has a clause (PLAN G3830).
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
