@@ -384,9 +384,9 @@ public sealed partial class Binding
     private BoundType? FormAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
     {
         recorded = null;
-        if (TypeSpelling(syntax.Right) is not { } name)
+        if (InAliasTarget(syntax, scope) || TypeSpelling(syntax.Right) is not { } name)
         {
-            return null;
+            return null; // SPEC 18.2.1 (O-1292): an alias's target names no projection, a family's application (BindAssociatedApplication) included.
         }
 
         Koto receiver = syntax.Left;
