@@ -1451,7 +1451,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                arguments[i] = this.ResolveOrigin(parts.Origins[i], declaration);
+                arguments[i] = parts.Origins[i] is { } argument ? this.ResolveOrigin(argument, declaration) : null!; // An open slot stays open.
             }
 
             var origin = type.Origin is { } outer ? this.ResolveOrigin(outer, declaration) : null;
