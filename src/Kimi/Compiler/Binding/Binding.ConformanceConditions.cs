@@ -2059,9 +2059,10 @@ public sealed partial class Binding
     }
 
     // A Type with a fixed Origin of `declaration` at each place (Part), and of each the Origin that the Type has there (Of). One at `static` stays, as no Loan stands there, and so
-    // does one that a call of a part chooses. A Type that names one part twice at each level has more places than its reading is worth: past FlowBound the rest stays, and the
-    // reader is Unsupported and reads nothing further (PlacedRows; Apart, by the positions, which are fewer: a callable's signature has none). A part
-    // in which no place stands is read once; any other makes new places wherever it stands.
+    // does one that a call of a part chooses. A Type that names one part twice at each level has more places than its reading is worth: past FlowBound the rest stays.
+    // PlacedRows is then Unsupported and reads nothing further. Apart asks by the positions, which are fewer (a callable's signature and a raw layer have none):
+    // between the two it numbers the rest as it stands, two places at one Origin as one, so the call relates more than it should, never less.
+    // A part in which no place stands is read once; any other makes new places wherever it stands.
     private struct PlacesApart(Binding binding, Koto declaration) : IPartRewrite, IOriginImage
     {
         internal readonly List<(BoundOrigin Held, BoundOrigin Atom)> Places = [];
