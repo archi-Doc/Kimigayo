@@ -775,10 +775,11 @@ public sealed partial class Binding
             return known;
         }
 
-        var frame = this.EnterBody(default);
+        var context = this.DeclaredContext(name, scope);
+        var frame = this.EnterBody(context.Owner is FunctionTypeKoto ? this.FormingBodyOf(OriginOwner(name)) : default); // A local input is its body's.
         try
         {
-            var origin = this.OmittedOrigin(name, scope, this.DeclarationContext(name, scope), exclusive: false, 0);
+            var origin = this.OmittedOrigin(name, scope, context, exclusive: false, 0);
             if (origin is not null)
             {
                 HirTables.WriteMeaning(name, origin);
@@ -790,6 +791,25 @@ public sealed partial class Binding
         {
             this.formingBody = frame;
         }
+    }
+
+    // SPEC 15.3.4, 15.4.2, 15.4.4: the declaration row of a declared Name's place, as of an Origin omitted there (BindFunctionType): in the annotation of a
+    // local with an initializer, an input of the innermost Function Type around the Name; DeclarationContext's elsewhere.
+    private TypeBindingContext DeclaredContext(IdentifierNameKoto name, BindingScope scope)
+    {
+        var context = this.DeclarationContext(name, scope);
+        if (context.Owner is VariableKoto { InitializerKoto: not null, TypeKoto: { } annotation } && context.Position == TypePosition.Local)
+        {
+            for (Koto current = name; !ReferenceEquals(current, annotation); current = current.Parent!)
+            {
+                if (current.Parent is FunctionTypeKoto function)
+                {
+                    return ReferenceEquals(function.ReturnType, current) ? context : new(TypePosition.Parameter, function);
+                }
+            }
+        }
+
+        return context;
     }
 
     // SPEC 15.3.4: the declaration whose Constraint declares a name forms before the name is read, since its clauses fix the name in any order: a
