@@ -918,7 +918,8 @@ public sealed partial class Binding
                 this.AddConstraintFact(environment, instance);
                 if (!ReferenceEquals(instance, constraint))
                 {
-                    environment.AddStatement(instance, requirement, constraint); // at Self (SPEC 8.11.4); an unchanged one is in place
+                    var stated = this.ChoiceAt(requirement, RequirementAt(this.ReferenceOf(conformance.Contract, conformance.Type), self));
+                    environment.AddStatement(instance, requirement, constraint, stated); // at Self (SPEC 8.11.4); an unchanged one is in place
                 }
             }
 

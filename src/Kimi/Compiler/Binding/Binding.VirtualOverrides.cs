@@ -519,6 +519,7 @@ public sealed partial class Binding
             return;
         }
 
+        var stated = this.ChoiceAt(source.Owner, inherited);
         foreach (var fact in environment.DirectFacts)
         {
             var bound = this.SubstituteConstraint(fact, inherited);
@@ -529,7 +530,7 @@ public sealed partial class Binding
             // proof that reads it rests on the override's record and none of it is evidence.
             var proof = this.ProveConstraint(bound, premises, function);
             this.AddConstraintFact(premises.Constraints!, bound);
-            premises.Constraints!.AddStatement(bound, source.Owner, fact); // the slot's premise as written (SPEC 6.4.2 step 3, 8.11.4)
+            premises.Constraints!.AddStatement(bound, source.Owner, fact, stated); // the slot's premise as written (SPEC 6.4.2 step 3, 8.11.4)
             if (proof is ConstraintProof.Refuted or ConstraintProof.Error)
             {
                 if (this.FindConformanceDiagnosticCause(source.Owner, fact) is { } part)
