@@ -700,11 +700,11 @@ public partial class CallableOriginForwardingTest
     // and e-ows are the Closure form of t_b5 and t_b6, shape from the 11-07 board, sources lost); alone, the Unknown is the obligation's
     // record (e-owpl) and the Proven valid (e-owsl). PLAN G492-a (ii) (B's rulings 28 (1), 30 (1); the Front's C-395 twins): a `let`
     // region's value is read where the judged Origin is a value the program stores, a capture's part (e-owsl) or a capture's unwritten slot
-    // inside a nested body (e-owsinx), and in x's own body a written `during x` reads as x's value (e-owsly valid; e-owply, `x = p`, the
+    // inside a nested body (e-owsinx), and in x's own body a written `{x}` reads as x's value (e-owsly valid; e-owply, `x = p`, the
     // Unknown's record), also as a Closure's fixed signature Origin (e-owsig, 15.3.4: like any value whose Type names it). e-owsin, an
     // Owned judgment inside c of a capture whose Type names x through c's signature, is invalid: a region a signature names stays the
     // region there, which c does not carry (SPEC 15.3.4, 15.6.5's Closure sentence; R7-O2 A1's CarriedRegion closes D-862). Its
-    // relation form (C-488, the Front's O3 census): a_nf_lift_clo returns v, whose Type names r through lift's signature, as `during p`;
+    // relation form (C-488, the Front's O3 census): a_nf_lift_clo returns v, whose Type names r through lift's signature, as `{p}`;
     // lift carries nothing, so `r outlives p` has no premise there (R8-M56, O-443 (a)).
     [Theory]
     [InlineData("sel2", MkC + MkT + CallMk, "AmbiguousBinding_Kd mk(1, a, b, c)")]
@@ -1313,7 +1313,7 @@ public partial class CallableOriginForwardingTest
     // arg2_nn and its second in arg2_n-sw and arg2_nn-sw (a second one is recorded since ruling 59; before, it was dropped, so the -sw
     // rows held at any polarity). At both the variable is invariant, and without a proven equality it takes the covariant candidate
     // `b`, checked against `a`. Without a clause that check is the one record, `b outlives a` (arg2_nn, arg2_nn-sw; with the header
-    // recorded as an upper bound it read `(b and a) outlives a`). With `b outlives a` T is `ref/(ref/i32 during b) during w` (arg2_n,
+    // recorded as an upper bound it read `(b and a) outlives a`). With `b outlives a` T is `ref{w}/ref{b}/i32` (arg2_n,
     // arg2_n-sw, valid by SPEC 15.3.7: the Closure's per-call input is bounded by its input's well-formedness), which the Closure's
     // comparison's solve reads (the owner's O-802 (A), RR-1 c2 commit 3; before it, that well-formedness, `a outlives w`, was judged at
     // the per-call input, one record in both orders).
@@ -1328,9 +1328,9 @@ public partial class CallableOriginForwardingTest
     // G1128 (SPEC 10.8 as revised: traversal order never chooses a solution; 10.5.4; G147 ruling 59): a known signature's binding of a
     // slot, an anonymous function's written header (hr, dn, dq: its result, or a parameter of its parameter at +1) or the signature an
     // `F` slot's Callable Constraint gives an anonymous function or a typed value there (cf-anon, cf-t: InferCallableSignature), bounds
-    // the slot whether it is the slot's first binding or a later one. T meets the header's `a` and s's `b`, `ref/i32 during (a and b)`,
+    // the slot whether it is the slot's first binding or a later one. T meets the header's `a` and s's `b`, `ref{a and b}/i32`,
     // in both orders (before ruling 59 a later known-signature binding was dropped, so T was s's Type alone and the -sw forms and cf-t
-    // were rejected: dev rejected them too, as NoApplicableOverload_Kd). dn and dn-t take the binding two reversals deep (ruling 52's composition: ba2365da9 rejected dn). The invalid twins return T `during a`, which needs
+    // were rejected: dev rejected them too, as NoApplicableOverload_Kd). dn and dn-t take the binding two reversals deep (ruling 52's composition: ba2365da9 rejected dn). The invalid twins return T `{a}`, which needs
     // `b outlives a` (hr-ret-n, cf-ret-n, each order); under `uniq/T` T's Origin is b's, checked against the header's `a` (dq, dq-sw), and
     // `origin a outlives b` proves it (dq-c, dq-c-sw).
     [Theory]
@@ -1381,14 +1381,14 @@ public partial class CallableOriginForwardingTest
     // does not enter: k's clause record at `s` stays beside it for a nested identical Function Type (pk_noclause, written in
     // pk_noclause_int), a non-identical one (pk_nonid) and a body TypeMismatch (pk_tm), and a body-local input refutes it (pk_local). A
     // `static` input proves the clause (pk_static, valid; pk_static_nonid keeps only the Closure's annotation record). pk_noclause_int's
-    // annotation record at `Option<T during s>` is the Closure's own (DECISIONS R5-M184). Neither completion stops at a failed part:
+    // annotation record at `Option<T{s}>` is the Closure's own (DECISIONS R5-M184). Neither completion stops at a failed part:
     // a contextual Case beside the Closure (s_first_q, t_none; r_case's failed `.Some(undefinedName)` keeps the Closure's own record),
     // a second Closure (r_two) and another input's fit (r_fit) keep theirs. A clause located at the failed Closure is published with its
     // record (pk_first). PLAN G464 (SPEC 15.6.1, 15.3.4, 15.6.4 step 3): a nested signature's inputs are its premises, proven at its
     // calls, and its result is judged where it is written, so no use forms either: a Function value argument over a nested input or
     // result (g464v, g464v2), a Type slot bound to its Type (g464u, g464u2) and a Case payload (g464e) are valid, as through a value
     // (g464vv), beside an input premise (g464s) and in a local annotation (g464l); g464 keeps host's record at its written
-    // `Option<T during s>` and k's clause record at `s`, and the call's UnprovenConstraint_Kd that restated the first goes (DECISIONS
+    // `Option<T{s}>` and k's clause record at `s`, and the call's UnprovenConstraint_Kd that restated the first goes (DECISIONS
     // Q13, rule W); a value call proves its input (g464c: its UnprovenOriginRelation_Kd at `.None`, which carries the call's instantiated
     // input, so its UnprovenConstraint_Kd, the same clause's second record there, goes: PLAN G1278, G1278-A, Q13, F-2, as r4 below).
     // A Case construction is a call (PLAN G418 (2)): after a failed payload it still judges its Constraints over the solution it fixed,
@@ -1451,7 +1451,7 @@ public partial class CallableOriginForwardingTest
     // PLAN G494 (SPEC 10.5.1, 10.5.4, 7.7.4, 15.6.4 steps 1-3): a value call completes its waiting parts and erases its callables at its
     // instantiated parameters, after solving the callee's Origins, as a named call does after selection; no Type of the caller names the
     // callee's own `q`. Valid at a generic instance (gv), a method value (mv), a Function Item (fi, k3), a Closure value (cl) and an
-    // anonymous function, also without a clause (v8: `(ref/i32 during q) -> i32` at a free `s`) and through a join of Items (vj); dev
+    // anonymous function, also without a clause (v8: `(ref{q}/i32) -> i32` at a free `s`) and through a join of Items (vj); dev
     // crashed (InternalInvariant_Kd) on v_fi_ok, gv_fi_ok, mv_fi_ok, v3_ok and vcl2_ok. A written header keeps only its own annotation
     // record (v_static_nonid, as pk_static_nonid). An erasure is decided once, under the use's premises (r04_cvprem: the caller's clause
     // admits a Closure value; dev crashed). The invalid twins keep their records, now over `s`, and beside a failed fit k's clause
@@ -1613,14 +1613,14 @@ public partial class CallableOriginForwardingTest
 
     // PLAN G2819, G2827 (DECISIONS R7-M516; SPEC 15.6.1, 15.4.4, 15.6.5): a comparison's conjunct over a region of the body is that body's
     // relation, which bounds the region as a later use does, whether or not the premises at the use prove it, unless the requirement's own
-    // premises do (CallableInstance.RequirementAlone). `var w: D{r} = D.init(.None)` gives r.p no bound but such a conjunct, and c's
-    // `.Some(k)` into `during static` needs r.p outlives static. With `origin b outlives static` the conjunct `b outlives r.p` that an
-    // erasure (erase), a Field store (field), a capture-free literal (free), an invariant position (eq: `b == r.p`) or a nested signature
-    // (nested) forms bounds r.p by b, as a direct call's fit does (R7-M170): dev let f's premise prove it with no row, so r.p had no
+    // premises do (CallableInstance.RequirementAlone). `var w: D{origin r} = D.init(.None)` gives r no bound but such a conjunct, and c's
+    // `.Some(k)` into `{static}` needs r outlives static. With `origin b outlives static` the conjunct `b outlives r` that an
+    // erasure (erase), a Field store (field), a capture-free literal (free), an invariant position (eq: `b == r`) or a nested signature
+    // (nested) forms bounds r by b, as a direct call's fit does (R7-M170): dev let f's premise prove it with no row, so r had no
     // candidate and these VALID programs were refused. A conjunct proven at the use only with a relation of the body is no more exempt
-    // (joint_i, rc_i, and at a Case payload and a local Closure's call argument, pay_i and aparg_i: J1's `s outlives r.p` joined with the
+    // (joint_i, rc_i, and at a Case payload and a local Closure's call argument, pay_i and aparg_i: J1's `s outlives r` joined with the
     // requirement's `a outlives s`; INVALID, accepted on dev: PLAN G2827), and is VALID where f states the bound's premise (joint_v).
-    // Guards that stay refused: the requirement's own well-formedness exempts (wf_i), `static outlives r.p` is premise-free and exempt
+    // Guards that stay refused: the requirement's own well-formedness exempts (wf_i), `static outlives r` is premise-free and exempt
     // (erasest_i), a nested body's comparison bounds no enclosing region (nest_i), a local Borrow stored before (storeleak_i), a per-call
     // Origin at the longer end (pc_i), a meet at the shorter end bounds no operand (meet_i).
     [Theory]
@@ -1646,7 +1646,7 @@ public partial class CallableOriginForwardingTest
     // PLAN G2819 (DECISIONS R7-M516; design r2.1 N1): a request of the requirement alone has its own premise environment at the use, keyed
     // apart from its full comparison's (OriginPremiseSession's key), in either order of the two requests: o_first asks the requirement
     // alone first (an input meet at the shorter end), then f's premise `b outlives s` proves the result's fixed conjunct; o_second asks the
-    // full comparison first (a fixed input), then `b outlives r.p` is the body's row. One shared environment would refuse o_first (the
+    // full comparison first (a fixed input), then `b outlives r` is the body's row. One shared environment would refuse o_first (the
     // result loses f's premise) or leave o_second refused (the exemption would read f's premise). The session's retained environments
     // count the separate one: 3, where a key without the marker (or dev, which has no such request) retains 2.
     [Theory]

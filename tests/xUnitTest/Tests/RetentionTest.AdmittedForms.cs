@@ -20,7 +20,7 @@ public sealed partial class RetentionTest
     private const string OverriddenPick = "open struct Base<T>\n    public init() => ()\n    public virtual func pick(self: objref/Self, e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\n" +
         "struct D : Base<i32>\n    public init() : base() => ()\n    override func pick(self: objref/Self, e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e\n";
 
-    // The same over a cell, T being an `Option<ref/i32 during static>`: an Owned Type that states an Origin.
+    // The same over a cell, T being an `Option<ref{static}/i32>`: an Owned Type that states an Origin.
     private const string OverriddenCell = "open struct Base<T>\n    public init() => ()\n    public virtual func pick(self: objref/Self, e: ref{origin q}/Option<ref{origin b}/i32>, o: ref{q}/T) -> ref{q}/T\n" +
         "        origin b outlives static\n        return o\nstruct D : Base<Option<ref{static}/i32>>\n    public init() : base() => ()\n" +
         "    override func pick(self: objref/Self, e: ref{q}/Option<ref{b}/i32>, o: ref{q}/Option<ref{static}/i32>) -> ref{q}/Option<ref{static}/i32>\n" +
@@ -320,8 +320,8 @@ public sealed partial class RetentionTest
         Assert.Equal(string.Empty, Ordered(program, "let e = eat<s/i32>(w@move)", write, "    "));
     }
 
-    // SPEC 15.6.4 ("a region that call fixed is read as the value the call fixed"), 15.3.6 ("a region without a candidate gives the candidate nothing"), 8.15.2: q.s is a, o or their meet in the cases where s or t is a
-    // borrow, and has no candidate where neither is (two), or e0's region, without one, where s is an owner (form); there wy leaves at z by h.s and needs `y outlives z`. Labels, blind: .86 / .92 (1225-m-ru).
+    // SPEC 15.6.4 ("a region that call fixed is read as the value the call fixed"), 15.3.6 ("a region without a candidate gives the candidate nothing"), 8.15.2: q is a, o or their meet in the cases where s or t is a
+    // borrow, and has no candidate where neither is (two), or e0's region, without one, where s is an owner (form); there wy leaves at z by h and needs `y outlives z`. Labels, blind: .86 / .92 (1225-m-ru).
     [Theory]
     [InlineData("two-v", CallOriginRelationTest.WaitsPick + "func mk<s/T, t/U>(v: s{origin a0}/T, vo: t{a0}/U) -> Option<D{origin q0}>\n    s is owner or ref\n    t is owner or ref\n    origin a0 outlives q0\n    return .None\nfunc f<s/T, t/U>(wv: s{origin a}/i32, wo: t{origin o}/i32, wy: ref{origin y}/i32, wz: ref{origin z}/i32, wk: Option<ref{z}/s{a}/i32>, wl: Option<ref{z}/t{o}/i32>) -> Option<ref{z}/i32>\n    s is owner or ref\n    t is owner or ref\n    origin y outlives a\n    origin y outlives o\n#    let b: Option<D{origin q}> = mk(wv@move, wo@move)\n" + ReadEntries, "    origin y outlives z\n", "")]
     [InlineData("two-i", CallOriginRelationTest.WaitsPick + "func mk<s/T, t/U>(v: s{origin a0}/T, vo: t{a0}/U) -> Option<D{origin q0}>\n    s is owner or ref\n    t is owner or ref\n    origin a0 outlives q0\n    return .None\nfunc f<s/T, t/U>(wv: s{origin a}/i32, wo: t{origin o}/i32, wy: ref{origin y}/i32, wz: ref{origin z}/i32, wk: Option<ref{z}/s{a}/i32>, wl: Option<ref{z}/t{o}/i32>) -> Option<ref{z}/i32>\n    s is owner or ref\n    t is owner or ref\n    origin y outlives a\n    origin y outlives o\n#    let b: Option<D{origin q}> = mk(wv@move, wo@move)\n" + ReadEntries, "", "UnprovenOriginRelation_Kd: return d()")]

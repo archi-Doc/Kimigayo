@@ -357,7 +357,7 @@ public sealed partial class MirBorrowsTest
 
     // What a `drop` relates its value's giver has tied, and it lasts after the value: a payload out of a call's result, a Field moved out, a base part
     // (an erased part is Owned, SPEC 15.2.3); what `d.b` is given after the `init` reaches what `d.a` was given through `d` alone, which is dead
-    // (`uniq/(ref/i32 during x) during m` is formed with `x outlives m`, so what is in x is in m too).
+    // (`uniq{m}/ref{x}/i32` is formed with `x outlives m`, so what is in x is in m too).
     [InlineData("", "do\n        let x = Both.init(a@uniq, b@uniq)\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; p.0: a; p.1: a b k one")]
     [InlineData("", "match make(a@uniq, b@uniq)\n        .Some(let y) => ()\n        .None => ()\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; p.0: a; p.1: a b k one")]
     [InlineData("", "do\n        let x = Cup.init(Both.init(a@uniq, b@uniq))\n        let y = x.item@move\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow) //!", "a.0: a b k one; b.0: a b k one; p.0: a; p.1: a b k one")]

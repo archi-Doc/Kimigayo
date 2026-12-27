@@ -125,7 +125,7 @@ public class PairFollowTest
         "    var d = Coin.init(5)\n    var n: i32 = 0\n    require spend(d@uniq, n@uniq) == 5 and d.n == 5 else => $abort(\"uniq\")\n" +
         "    Console.writeLine(\"Spent.\")\n";
 
-    // SPEC 13.5.5, 10.2: adapting s/(ref/V during a) to ref/V Copies the inner ref, so the result depends only on a and the
+    // SPEC 13.5.5, 10.2: adapting s/ref{a}/V to ref/V Copies the inner ref, so the result depends only on a and the
     // slot holding the reference may change while the result is live.
     private const string Inner =
         "struct Node\n    public var weight: i32\n    public init(weight: i32) => self.weight = weight\n" +
@@ -1023,7 +1023,7 @@ public class PairFollowTest
     // PLAN G794 (SPEC 10.2, 3.4.3, 13.5.5, 15.6.1): the shared-reference row, a ref/Self receiver, a borrowing `for` and a member Borrow
     // through a qualifying pair layer below ref or uniq layers, and an index key through one (SPEC 4.7.1: a Dictionary's and a user
     // Type's ref/Key), as a Non-Copy key through two concrete layers is. Below a met layer the slot of an owner- or uniq-admitting pair is
-    // implied by well-formedness, so `during x` holds in every case and `during m0` only where ref alone is admitted. PLAN G1122 (labels
+    // implied by well-formedness, so `{x}` holds in every case and `{m0}` only where ref alone is admitted. PLAN G1122 (labels
     // from SPEC 13.5.5, 10.2, 15.6.3): a receiver through several layers depends on the Place itself where every layer admits only owner,
     // and on the path it is reached through (a shared `x` or a ref case), as its concrete `ref/Box<uniq/(uniq/Meter)>` twin does. A
     // `for` below such a pair, Shared or Exclusive, calls its entry on the Subject as the written call does, over an Array and over a
@@ -1112,7 +1112,7 @@ public class PairFollowTest
     // or without `@follow`, through nested Fields, two outer layers, a root pair or a pair layer stored in a Field, derives from its last
     // shared dereference and the layers after it in each admitted case: the owner case from the operand Place, the ref case from the
     // slot, the uniq case from the layers outside it and the slot. Below a met layer a slot that does not restart is implied by
-    // well-formedness in its borrow cases (`during b` holds where owner is admitted too); an outer pair layer admitting owner bounds the
+    // well-formedness in its borrow cases (`{b}` holds where owner is admitted too); an outer pair layer admitting owner bounds the
     // inner slot only in its borrow cases, so the inner slot alone bounds the owner case's Borrow: used locally it needs no relation
     // (the Middle's C-291 rows), returned it needs the inner slot to outlive the result (`origin m1 outlives m0`).
     [Theory]

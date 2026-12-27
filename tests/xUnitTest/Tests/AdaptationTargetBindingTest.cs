@@ -102,8 +102,8 @@ public class AdaptationTargetBindingTest
 
     // SPEC 13.5.1, 15.4.2, 8.15.2 (PLAN G203 (1), DECISIONS R7-M147, R7-M211): outside a local, every target but an object form's takes
     // the operand's Origins (NamesOperand's table), so another target's omitted Origin is the operand's: rev7v (also d3-q2 B), rev7
-    // (whose `during c` names takeO's fresh region, which meets b as `Option` is covariant, 15.6.4, 15.3.6), nbb, and escn, esc3 and
-    // esc4 with their v twins (a callee's `during c` is its fresh region) are accepted, and a relation the operand's Origin breaks is
+    // (whose `{c}` names takeO's fresh region, which meets b as `Option` is covariant, 15.6.4, 15.3.6), nbb, and escn, esc3 and
+    // esc4 with their v twins (a callee's `{c}` is its fresh region) are accepted, and a relation the operand's Origin breaks is
     // that relation's record (esc1, escr, esc3r: UnprovenOriginRelation_Kd at the returned conversion). A selector layer on the operand
     // alone takes b in every case of a second binder below it: twv is accepted and twi is the relation's record (dev gave
     // InternalInvariant_Kd on both). A case target whose pair binder admits one Semantics has that head (8.2.3), which no Type

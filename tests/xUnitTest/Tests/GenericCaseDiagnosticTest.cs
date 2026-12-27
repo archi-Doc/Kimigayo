@@ -301,10 +301,10 @@ public sealed class GenericCaseDiagnosticTest
     // result may carry a Loan, each call retention computed in the view its key holds. Every program is valid in each case; its permitted
     // outcomes are acceptance or the OwnershipDepthLimit_Kd record at the call (Resource), and the row asserts this compiler's. T1, a
     // recursive generic call, and T2, the same callee called from another binder's body: the limit, since f's declared `d` is a Kept
-    // subject read in `[]` (the union), which can carry under uniq. T3, a BU-60 Closure's call: the limit, since its `Holder<s/i64 during p>`
+    // subject read in `[]` (the union), which can carry under uniq. T3, a BU-60 Closure's call: the limit, since its `Holder<s{p}/i64>`
     // part stays formed in every case (its `held` is [s]), so the Closure contract's depth walk reads it 34 entries down (PLAN G1514's open
     // issue of the formed instance's component readers). T4, a generic struct's method: accepted, its declaring Type's
-    // part read in Instantiated's cases. caller<s/T>, a Closure capturing `h@ref` of a `Holder<s/i64 during p>` whose signature names no
+    // part read in Instantiated's cases. caller<s/T>, a Closure capturing `h@ref` of a `Holder<s{p}/i64>` whose signature names no
     // pair binder: accepted, the environment read in each case (PLAN G1514: a nested Type's key holds the whole view).
     [Theory]
     [InlineData("func f<s/T>(w: s/T, d: " + Nest + "s{origin p}/i64" + Close + ", r: ref{origin q}/i32) -> ref{q}/i32\n    s is owner or uniq\n    T is Copy\n    return f(w, d@move, r)\n", "f(w, d@move, r)")]

@@ -38,7 +38,7 @@ internal static class OriginProofWorkloads
         var source = new StringBuilder(Holder);
         if (family == "where")
         {
-            // The chain of `chain` by the Types that g's where clause names (SPEC 15.6.1): each Ti is `ref/(ref/bool during oi) during o(i+1)`,
+            // The chain of `chain` by the Types that g's where clause names (SPEC 15.6.1): each Ti is `ref{o(i+1)}/ref{oi}/bool`,
             // so `o0 outlives oN` is a premise of g's body, a relation its call owes and one its contract keeps o0 by (PLAN G2479).
             var origins = string.Join(", ", Enumerable.Range(0, size + 1).Select(static i => $"o{i}: ref/i32"));
             var links = Enumerable.Range(0, size).ToArray();

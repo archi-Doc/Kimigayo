@@ -107,7 +107,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         "func caller(x: ref/i32, y: ref/i32, w: ref/i32, p: uniq/ref{x}/i32, q: uniq/ref{y}/i32, r: uniq/ref{w}/i32) -> i32\n";
 
     // PLAN G3122's callees: an Origin `q` invariant at two places, the first of which takes `x` by a clause (put), an input's premise (putw) or a clause through another
-    // Origin (putr); same relates the places alone. Their caller has two slots whose Origins are regions of its body, y and z, and one during o, e.
+    // Origin (putr); same relates the places alone. Their caller has two slots whose Origins are regions of its body, y and z, and one `{o}`, e.
     private const string Places = "func put(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, t: uniq/ref{q}/i32) -> ()\n    origin p outlives q\n    s@follow = x\n" +
         "func putw(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, t: uniq/ref{q}/i32, w: Option<ref{q}/ref{p}/i32>) -> () => s@follow = x\n" +
         "func putr(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, t: uniq/ref{q}/i32, u: uniq/ref{origin r}/i32) -> ()\n    origin p outlives r\n    origin r outlives q\n    u@follow = x\n" +
@@ -179,7 +179,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     private const string EnumTwo = "enum E {origin a, origin u, origin k}\n    origin k outlives a\n    origin a outlives u\n    Two(uniq{u}/ref{a}/i32, uniq{u}/ref{a}/i32, ref{k}/i32)\n\n" +
         "func caller(x: ref/i32, y: ref/i32, w: ref/i32, p: uniq/ref{x}/i32, q: uniq/ref{y}/i32) -> i32\n    origin w outlives y\n";
 
-    // PLAN G1115 (review B1): an argument whose Type stores an Origin only through an identity premise (`T is uniq/Meter during a`).
+    // PLAN G1115 (review B1): an argument whose Type stores an Origin only through an identity premise (`T is uniq{a}/Meter`).
     private const string OneOf = "func iu<S>(o: uniq/One<S>, key: ref/isize) -> uniq{o}/S => $abort(\"no\")\n" +
         "func ir<S>(o: ref/One<S>, key: ref/isize) -> ref{o}/S => $abort(\"no\")\n" +
         "struct Meter\n    public var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\n" +
@@ -208,24 +208,24 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // stores c, and m, md fix c and d invariantly, so a call that passes md for m binds the callee's c to the caller's d.
     private const string CrossedInputs = "u: V, w: raw/s{origin b}/ref{origin c}/V, y: ref{b}/i32, m: uniq/ref{c}/i32, md: uniq/ref{origin d}/i32, pc: ref{c}/i32, pd: ref{d}/i32, n: i32) -> i32\n";
 
-    // A callee whose result `s/(ref/i32 during a) during b` needs `a outlives b`, which w's premise gives its definition
+    // A callee whose result `s{b}/ref{a}/i32` needs `a outlives b`, which w's premise gives its definition
     // (AResultPremiseTheDefinitionProvesAddsNoRecordAtTheCall).
     private const string ResultPair = "func g<s/T>(t: s/T, z: uniq/ref{origin a}/i32, w: raw/ref{origin b}/ref{a}/i32, y: uniq/ref{b}/i32) -> Option<s{b}/ref{a}/i32>\n" +
         "    s is ref or uniq\n    return .None\n";
 
-    // A callee whose pair application `s/V during e` an owner binding of s leaves as the slot V below w's layer b
+    // A callee whose pair application `s{e}/V` an owner binding of s leaves as the slot V below w's layer b
     // (ASlotTheCallsBindingLeavesIsItsSolutionBelowTheLayer).
     private const string OwnerSlot = "func k<s/T, V>(t: s/T, u: V, w: raw/ref{origin b}/s{origin e}/V, y: uniq/ref{b}/i32) -> i32\n    s is owner or ref\n    return 0\n";
 
-    // Its caller's header: pa fixes V := `ref/i32 during a`, yb the layer b; `%` is the place of its twin's clause.
+    // Its caller's header: pa fixes V := `ref{a}/i32`, yb the layer b; `%` is the place of its twin's clause.
     private const string OwnerSlotCaller = "func f(pa: ref{origin a}/i32, yb: uniq/ref{origin b}/i32) -> i32\n%";
 
-    // A Struct whose layer stores its Origin a, and a callee whose waiting input `Option<s2/U during q>` forms its own layer q over U
+    // A Struct whose layer stores its Origin a, and a callee whose waiting input `Option<s2{q}/U>` forms its own layer q over U
     // (AnAnnotatedOriginalIsTheLayerItsCallsBindingForms).
     private const string AnnBox = "struct Bx {origin a}\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n";
     private const string AnnG = "func g<s2/U>(x: ref{origin q}/i32, y: Option<s2{q}/U>) -> ref{q}/i32\n    s2 is ref\n    return x\n";
 
-    // Callees whose result `Option<s2/U during q>` forms its own layer q over U (ACallsResultPremiseBoundsItsRegionUnderItsBinding).
+    // Callees whose result `Option<s2{q}/U>` forms its own layer q over U (ACallsResultPremiseBoundsItsRegionUnderItsBinding).
     private const string AnnR = "func r<s2/U>(x: ref{origin q}/i32) -> Option<s2{q}/U>\n    s2 is ref\n    return .None\n";
     private const string AnnR2 = "func r2<s2/U>(x: ref{origin q}/i32) -> (ref{q}/i32, Option<s2{q}/U>)\n    s2 is ref\n    return (x, .None)\n";
 
@@ -235,13 +235,13 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // The caller's header; `$` is the place of its twin's clause, and the call binds t.
     private const string AnnK = "func k(p: ref{origin e}/i32, o: ref/i32) -> i32\n$";
 
-    // A constructor whose waiting input `Option<s2/U during q>` forms its own layer q over U.
+    // A constructor whose waiting input `Option<s2{q}/U>` forms its own layer q over U.
     private const string AnnGc = "struct Gc<s2/U> {origin q}\n    s2 is ref\n    public let x: ref{q}/i32\n    public init(x: ref{q}/i32, y: Option<s2{q}/U>) => self.x = x\n";
 
     // A Struct whose s its declaring occurrence `P<i32>` binds to owner.
     private const string OwnerOrRefP = "struct P<s/T>\n    s is owner or ref\n    public var t: s/T\n    public init(t: s/T) => self.t = t@move\n";
 
-    // A Struct that holds `uniq/i32 during o` and its maker, by which a callee returns its `uniq/i32 during c` input as `Cell during c`.
+    // A Struct that holds `uniq{o}/i32` and its maker, by which a callee returns its `uniq{c}/i32` input as `Cell{c}`.
     private const string OwnCell = "struct Cell {origin o}\n    public var v: Option<uniq{o}/i32>\n    public init() => self.v = .None\n" +
         "group U\n    public func mk(x: uniq/i32) -> Cell{x}\n        var c = Cell.init()\n        c.v = .Some(x@move)\n        return c@move\n";
 
@@ -252,7 +252,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string G5W = "func g5w<s2/U>(x: Option<ref{origin q}/i32>, y: Option<s2{q}/U>) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n";
 
-    // M's rs-6g ruling 08:5x item 4's twins (rs-6g/impl/labels-p5.md): keep's `T is Owned` over g6's result `s2/U during q`, whose slot
+    // M's rs-6g ruling 08:5x item 4's twins (rs-6g/impl/labels-p5.md): keep's `T is Owned` over g6's result `s2{q}/U`, whose slot
     // exists only where s2 is ref, with q's source y only where a2 is ref; the caller's signature, then its body.
     private const string KeepG6 = "func keep<T>(value: T) -> isize\n    T is Owned\n    return 1\nfunc one() -> ref{static}/i32 => $abort(\"no\")\nfunc g6<s2/U, a2/W>(x: Option<ref{origin q}/i32>, y: a2{q}/W) -> s2{q}/U\n    s2 is owner or ref\n    a2 is owner or ref\n    return $abort(\"no\")\n";
 
@@ -264,8 +264,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string Pub3F = "    let f = func [p, e] (x2: s{m}/i32)\n        let t = g5<s/i32>(.Some(p), x2@move)\n        return func [e, t] (y: ref{t and e}/i32) -> ref{e}/i32 => y\n    let g = f(z@move)\n    return g(v)\n";
 
-    // x.s of `var h: Option<C{x}>` in f's body, a `var` region with a lower end (k2's w) and no candidate: its caller k, then f's body with
-    // x.s as t's argument (XsArgF) or as v's upper bound where s is ref (XsBoundF, over nn's `let l`, which has no candidate).
+    // x of `var h: Option<C{origin x}>` in f's body, a `var` region with a lower end (k2's w) and no candidate: its caller k, then f's
+    // body with x as t's argument (XsArgF) or as v's upper bound where s is ref (XsBoundF, over nn's `let l`, which has no candidate).
     private const string XsK = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" + G5 + "func k<s/T>(z: s{origin m}/i32, w: ref/i32, u: uniq/ref{w}/i32) -> i32\n    s is owner or ref\n";
 
     private const string XsArgF = "    let f = func [] (x2: s{m}/i32)\n        var h: Option<C{origin x}> = .None\n        let k2: Option<ref{w}/ref{x}/i32> = .None\n        let a: Option<ref{x}/i32> = .None\n        let t = g5<s/i32>(a, x2@move)\n        return func [] (y: uniq/ref{t}/i32) -> i32 => 0\n    let g = f(z@move)\n    return g(u@move)\n";
@@ -300,7 +300,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string Holds = "contract Holds<X>\nstruct S\n    Self is Holds<ref{static}/i32>\n    public init() => ()\n";
 
-    // A callee whose result stores d's Origin o below q only where s2 is a borrow (`Option<ref/(s2/i32 during o) during q>`, SPEC 15.6.1),
+    // A callee whose result stores d's Origin o below q only where s2 is a borrow (`Option<ref{q}/s2{o}/i32>`, SPEC 15.6.1),
     // a premise of that case alone, and its caller k, which reads the call's q at `h(n)` (RS-6h's K2 twins, artifacts/units/rs-6h/k2/).
     private const string ResB = "func g<s2/U>(b: ref{origin q}/i32, d: ref{origin o}/i32) -> (ref{q}/i32, Option<ref{q}/s2{o}/i32>)\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + ResK;
 
@@ -317,7 +317,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     private const string ReadT = "    let d = func [t] (w: ref{t and r}/i32) -> ref{r}/i32 => w\n    return d(n)\n";
 
     // PLAN G2059 (A)'s callees and callers: q's result read as a Function Type (gw), q in a tuple's layer (g5t, gwt); a caller with a join's
-    // condition `b`, z of `s/T` or annotated `during m` (with `n outlives m`).
+    // condition `b`, z of `s/T` or annotated `{m}` (with `n outlives m`).
     private const string GW = "func gw<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> (ref{q}/i32) -> i32\n    s2 is owner or ref\n    return $abort(\"no\")\n";
 
     private const string G5T = "func g5t<s2/U>(x: (Option<ref{origin q}/i32>, i32), y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n";
@@ -412,7 +412,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
             "    t is owner or ref\n    s is owner or ref\n    return put(a, b@move, c@move)\n"));
 
     // SPEC 8.15.2, 15.3.6, 15.6.5 (PLAN G1801 (13); DECISIONS R7-M256): a callee Origin whose limits only some Semantics cases require
-    // (`a: s2/U during q` given `s/T during o`, beside `b` given `static`) is the call's region, whose value is that case's meet in each
+    // (`a: s2{origin q}/U` given `s{o}/T`, beside `b` given `static`) is the call's region, whose value is that case's meet in each
     // case: `static` where s is owner, `o` where s is ref. So a use needing `static` fails where s is ref (tw-call-body) and one needing
     // `o` holds in both (tw-call-body-v). A callee variable bounded through it (`origin q outlives r`) reads that value in turn (SPEC
     // 15.3.6; R7-M266): tw-call-clause, tw-call-clause-v; tw-cd-two at `v`; a chain of three, tw-cd-three; the clause on a nested call,
@@ -665,7 +665,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(G5 + CallG5 + "    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5 + CallG5 + "    origin n outlives m\n    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n" + NeedsT, "")]
     // r4-vars-out-i, r4-vars-c-i (I; brief c1b-3 r4, labels-r2.md "## r4"): r-vars-i's region read against c, where t's candidate p is
-    // checked against c (`.Some(t)` at `during c`), and in a Closure that carries t (`c outlives t`, no premise); both Unknown
+    // checked against c (`.Some(t)` at `{c}`), and in a Closure that carries t (`c outlives t`, no premise); both Unknown
     [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, n: ref{origin c}/i32) -> i32\n    s is owner or ref\n    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n    let e: Option<ref{c}/i32> = .Some(t)\n    return 0\n", "UnprovenOriginRelation_Kd@t)|UnprovenOriginRelation_Kd@t)")]
     [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, n: ref{origin c}/i32) -> i32\n    s is owner or ref\n    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n    let h = func [t@move] (y: ref{c}/i32) -> ref{t}/i32 => y\n    return 0\n", "UnprovenOriginRelation_Kd@y")]
     [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, nz: s{origin nn}/i32) -> i32\n    s is owner or ref\n    var lv: s/i32 = z@move\n    let t = g5<s/i32>(.Some(p), lv@move)\n    var e: Option<s{t}/i32> = .None\n    e = .Some(nz@move)\n    return 0\n", "UnprovenOriginRelation_Kd@nz@move)")]
@@ -677,11 +677,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("func nn() -> ref{origin q}/i32 => $abort(\"no\")\n" + G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, n: ref{origin c}/i32) -> i32\n    s is owner or ref\n    let t = g5<s/i32>(.Some(nn()), z@move)\n    let h = func [t@move] (y: ref{c}/i32) -> ref{t}/i32 => y\n    return 0\n", "UnprovenOriginRelation_Kd@y")]
     // mv-fvw-v
     [InlineData(G5W + CallG5 + "    origin n outlives m\n    var b = p\n    let t = g5w<s/i32>(.Some(b), .Some(z@move))\n" + NeedsT, "")]
-    // The region read through a Closure, where an accepted program returned `n` during r with nothing between them: the call's value (np), a limit
+    // The region read through a Closure, where an accepted program returned `n` as `{r}` with nothing between them: the call's value (np), a limit
     // whose own region is the every-case bound (w-chain), no every-case bound (r-none: the region has no candidate where s is owner, so the
     // Closure has no premise; where s is ref its candidate m is a choice at `d(n)`, n outlives (m and r), a record of its own: SPEC 15.6.5,
     // O-728 (A), 23.1.2), the same named by the input's well-formedness in a `let` (cn-app2-i) and a `var` (cn-var2-i): in both, where s is
-    // owner the call's region, and so t's slot, has no bound and no candidate (15.3.6), so the Closure has no premise for it and `x.s outlives
+    // owner the call's region, and so t's slot, has no bound and no candidate (15.3.6), so the Closure has no premise for it and `x outlives
     // r` is Unknown at w, one record (15.6.5; the `var`'s was the located limit until RS-7f c1b-1's 526509187; label rs-7/c1b-r4/review/labels-r7.md)
     // In both the call puts a varying s at p0's split-reading slot, the located limit of its own (PLAN G2158; counted, DECISIONS Q13).
     [InlineData(G5 + CallR + "    origin p outlives r\n    let t = g5<s/i32>(.Some(p), z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@n)")]
@@ -718,7 +718,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // r-fn2-i (accepted before) and f4-fn2-v: the limit in a Function Type argument is the located limit there, as where p is typed (R7-M256), a narrowing
     [InlineData("func gf2<s2/U>(x: Option<ref{origin q}/i32>, y: () -> s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    U is Owned\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z0: s{origin m}/i32, g: () -> s{m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = gf2<s/i32>(.Some(p), g@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "Unsupported_Kd@g@move)|UnprovenOriginRelation_Kd@n)")]
     [InlineData("func gf<s2/U>(x: Option<ref{origin q}/i32>, y: () -> s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    U is Owned\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32, z: ref{origin m}/i32, h: () -> s{m}/i32) -> i32\n    s is owner or ref\n    let t = gf<s/i32>(.Some(p), h@move)\n    return 0\n", "Unsupported_Kd@h@move)")]
-    // An input's well-formedness that exists only where s is ref (`i outlives q` of `x: s2/(ref/i32 during i) during q`) is a limit of that
+    // An input's well-formedness that exists only where s is ref (`i outlives q` of `x: s2{origin q}/ref{origin i}/i32`) is a limit of that
     // case too: g-wf-i, and f4-wf2-i, where z's own Origin m outlives p and i's value alone shortens q (both accepted before); f4-wfcyc-i:
     // `origin q outlives i` makes q and i one variable there
     [InlineData("func wf<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives a\n    let t = wf<s/i32>(z@move, p)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
@@ -736,7 +736,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(ResB + "    s is owner\n    origin n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
     [InlineData(ResB + "    s is owner or ref\n    origin n outlives p\n    let t = g<s/i32>(p, d)\n" + NeedsR, "")]
     [InlineData(ResB + "    s is ref\n    origin n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "")]
-    // The same premise from a pair layer of the result (ResI's `Option<s2/(ref/i32 during i) during q>`), which the definition assumes as an
+    // The same premise from a pair layer of the result (ResI's `Option<s2{q}/ref{i}/i32>`), which the definition assumes as an
     // input's (PLAN G1945): g-rp-i, its value call and its method at `h(n)`, g-rp-v and the value call with `s is ref` accepted (before:
     // UnprovenOriginRelation_Kd at g's result Type alone, rp's record that hid g-rp-i's owner case)
     [InlineData(ResI + ResK + "    s is owner or ref\n    origin n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
@@ -750,7 +750,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("func one() -> ref{static}/i32 => $abort(\"no\")\nfunc g5r<s2/U>(x: () -> ref{q}/i32, y: s2{origin q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = g5r<s/i32>(one, z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
     // PLAN G2059 (A) (artifacts/units/wait-i/vc/cause.md): a value call's q, bounded in every case only by its waiting part, read by a later
     // relation; before, the fold made z's limit q's E, so its region was Opened, left free by FixCallRegions, and `n` recorded on it, not
-    // judged (accepted). e-join2-i's value call (a join), rv3-wait-vc-i (the result a Function Type), and with `z: s/i32 during m` beside
+    // judged (accepted). e-join2-i's value call (a join), rv3-wait-vc-i (the result a Function Type), and with `z: s{origin m}/i32` beside
     // f4-vr5f-i: a join, a tuple, the result; each -v twin with `n outlives p`
     [InlineData(G5 + CallB + "    let fv = g5<s/T>\n    let t = fv(if b => .Some(p) else => .None, z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5 + CallB + "    origin n outlives p\n    let fv = g5<s/T>\n    let t = fv(if b => .Some(p) else => .None, z@move)\n" + NeedsT, "")]
@@ -801,12 +801,12 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // pub3-v, pub3-i (M's rs-6g ruling 13:5x): t is a meet operand of the slot (t and e), one Origin e in every case; t's floor over the
     // up-set is proven once, at Weakest, against the slot's value (`m outlives (p and e)`), so -v is accepted and -i keeps its record at
     // `g(v)` (before, the call-fixed column's own floor, `m outlives p`, set the located limit at t).
-    // lwc-v, lwc-i: an invariant slot names t whole, whose argument's Origin is x.s, w by its lower bound, so t is w where s is owner and (w and m) where
+    // lwc-v, lwc-i: an invariant slot names t whole, whose argument's Origin is x, w by its lower bound, so t is w where s is owner and (w and m) where
     // s is ref (SPEC 15.3.6, 15.8.2). With `m outlives w` (-v) both are w. -i is invalid where s is ref and takes the located limit at `let t`, whose
     // Origin differs by case at a published slot (DECISIONS R7-M251). Owed: `m outlives w`, at `u@move` (16:14).
     // n1-v, n1-i (the floor-once review's N1; labels rs-6g/impl/floor-once/n1/labels.md): an invariant
     // slot names v whole, whose least-case meet is t alone, unfloored over the up-set (l, a `let` with no candidate, and m where s is ref),
-    // and whose entries read x.s's lower bounds where s is ref: v's value differs by case (l where s is owner, (l and m and x.s) where ref), so the
+    // and whose entries read x's lower bounds where s is ref: v's value differs by case (l where s is owner, (l and m and x) where ref), so the
     // invariant slot has no one Origin: R7-M251's located limit at `var v` (O-656 (A); the owner's O-1068 (A), G2601's strictness), on which
     // -i's record at `g(u@move)` rests (DECISIONS Q13). Before G2601, LowerWithoutCandidate's walk ended at t's `every`, l, with no limit.
     [InlineData(Pub3K + "    origin v outlives e\n" + Pub3F, "")]
@@ -866,10 +866,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.4 step 3, 15.3.6, 10.8 (PLAN G1115): an input's well-formedness over a slot's solution bounds the per-call Origin of the
-    // layer above it, so `pick(x, y)` with `T = ref/i32 during (a and b)` (the covariant meet) or an invariant binding beside a longer
+    // layer above it, so `pick(x, y)` with `T = ref{a and b}/i32` (the covariant meet) or an invariant binding beside a longer
     // covariant one is valid, and an invalid twin keeps only its own failure, never a well-formedness record against the argument's own
-    // outer Origin (`b outlives x`). Every premise bounds, whatever the argument's own Type keeps: `iu(one, 0)` under `T is uniq/Meter
-    // during a` takes `a` from OwnedOrigins(One<T>) into o's per-call Origin, `(one and a)`, as its receiver twin `one.indexUniq(0)` does.
+    // outer Origin (`b outlives x`). Every premise bounds, whatever the argument's own Type keeps: `iu(one, 0)` under `T is uniq{a}/Meter`
+    // takes `a` from OwnedOrigins(One<T>) into o's per-call Origin, `(one and a)`, as its receiver twin `one.indexUniq(0)` does.
     [Theory]
     [InlineData(PickTwo + "i32\n    let r = pick(x, y)\n    return 0\n", "clean")]
     [InlineData(PickTwo + "i32\n    let r = pick(y, x)\n    return 0\n", "clean")]
@@ -890,7 +890,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(OneOf + "ref{w}/T\n    T is uniq{a}/Meter\n    return ir(one, 0)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(OneOf + "uniq{w}/T\n    T is uniq{a}/Meter\n    return iu(one, 0)\n", "1*UnprovenOriginRelation_Kd")]
     // R7-C3 (F's C2 ruling 307 (2); SPEC 8.2.3, 15.6.1): Type identity decides the structure, the Origin relation the Origins. Under the
-    // identity premise the result's Type is T's, so an Origin difference stays the relation's record (`during a`: `(one and a)` needs
+    // identity premise the result's Type is T's, so an Origin difference stays the relation's record (`{a}`: `(one and a)` needs
     // `one outlives a`), it holds under `origin a outlives one`, and only a structure that differs is a Type mismatch. R7-O1 H: the
     // mismatch's outer layer is a position of its own, `(one and a)` into `one`, which A5 judges at the value (SPEC 23.1.2); the premise
     // below proves it.
@@ -898,7 +898,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(OneOf + "ref{one}/T\n    T is uniq{a}/Meter\n    origin a outlives one\n    return ir(one, 0)\n", "clean")]
     [InlineData(OneOf + "ref{one}/i32\n    T is uniq{a}/Meter\n    let r = ir(one, 0)\n    return r\n", "1*TypeMismatch_Kd")]
     // O-757 C1 2b (SPEC 15.6.1, 8.2.3): `uniq/One<T>` is well formed only where OwnedOrigins(T) outlives `one`, and the identity puts `a`
-    // among them, so `a outlives one` needs no clause; the same use without the identity, or at `during w`, is unproven.
+    // among them, so `a outlives one` needs no clause; the same use without the identity, or at `{w}`, is unproven.
     [InlineData(OneOf + "ref{one}/T\n    T is uniq{a}/Meter\n    let r = ir(one, 0)\n    return r\n", "clean")]
     [InlineData(OneOf + "ref{w}/T\n    T is uniq{a}/Meter\n    let r = ir(one, 0)\n    return r\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(OneOf + "i32\n    T is uniq{a}/Meter\n    let v: Option<ref{one}/i32> = .Some(w)\n    return 0\n", "clean")]
@@ -935,7 +935,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 23.1: at an inner position of a Borrow argument, the failing Origin is the stored Borrow, not the argument's own one: the
     // record names that Borrow and relates it, and the destination shows only the Origin at the failed position. A shorter end that an
-    // equality fixed to another argument's stored Borrow is shown and related the same way, and never written as `during` a borrow.
+    // equality fixed to another argument's stored Borrow is shown and related the same way, and never written in braces as a borrow.
     [Theory]
     [InlineData("func needs(x: uniq/ref{static}/i32) -> () => ()\nfunc g() -> i32\n    let local: i32 = 1\n    var y = local@ref\n    needs(y@uniq)\n    return 1\n", "y@uniq", "requires the borrow local@ref outlives static, which is false", "uniq/ref{static}/i32")]
     [InlineData("func needs(x: ref/Option<ref{static}/i32>) -> i32 => 1\nfunc g() -> i32\n    let local: i32 = 1\n    let o: Option<ref/i32> = .Some(local@ref)\n    return needs(o@ref)\n", "o@ref", "requires the borrow local@ref outlives static, which is false", "ref/Option<ref{static}/i32>")]
@@ -1098,7 +1098,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     // SPEC 15.3.6 ("No candidate"), 15.3.5, 10.8: E's Origin stands at a contravariant place, so p and q, which nothing orders, give T's Origin no
-    // value. It has none; it does not wait for one: a, which T's Type bounds in `ref/T during a`, is r, and F's Constraint holds. A result that needs
+    // value. It has none; it does not wait for one: a, which T's Type bounds in `ref{a}/T`, is r, and F's Constraint holds. A result that needs
     // T's Origin to be p fails alone.
     [Theory]
     [InlineData("slot-none-v", "i32", "0", "i32", "")]
@@ -1113,7 +1113,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.1 ("equal to several fixed Origins, those must be equal"), 15.3.6's invariant row: q, which cell's region and cp's fixed w bound
-    // from both sides, is w whatever the argument order, and the region, equal to it, is checked against it (own), so a nested body reads j.s
+    // from both sides, is w whatever the argument order, and the region, equal to it, is checked against it (own), so a nested body reads j
     // as w. With cell's argument first q was that region, and each -v but pc and pcc was UnprovenOriginRelation_Kd. Two fixed Origins that
     // are not equal fail at the call in either order (two). A region of an enclosing body is fixed in a nested one (15.6.5; reg).
     [Theory]
@@ -1426,7 +1426,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n")).Diagnostics);
     }
 
-    // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pair layer `s/(ref/i32 during a) during b` whose s another input fixes (`q@uniq`, `q@ref`,
+    // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pair layer `s{b}/ref{a}/i32` whose s another input fixes (`q@uniq`, `q@ref`,
     // a receiver) is the layer that binding forms there, and the call proves it as one written so (G2044): `null` alone, in a Tuple or in
     // control flow, `.None`, a default, the layer below another, a result-only b, the owner-or-uniq binder fixed to uniq, the owner-or-ref
     // binder fixed to ref (n), a call's result beside the callee's clause (g), and an owner binding over the caller's pair application (h),
@@ -1466,10 +1466,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n")).Diagnostics);
     }
 
-    // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pair application `p/(ref/i32 during a) during c` that the call binds to an application of
+    // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pair application `p{c}/ref{a}/i32` that the call binds to an application of
     // the caller's own pair of the same binder s (`OwnPair` under s := owner, p := the caller's s: a recursive call, a method of the same
     // Struct called from another, a method called on a value the caller made) is the Type that binding forms there, whose slot c the
-    // callee returns as `Cell during b`; the call proves `c outlives b` as for any other binding. Each program's `%` line is the caller's
+    // callee returns as `Cell{b}`; the call proves `c outlives b` as for any other binding. Each program's `%` line is the caller's
     // clause, indented as `indent`.
     [Theory]
     [InlineData(
@@ -1503,7 +1503,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.1, 15.6.4 step 3 (PLAN G2094): a Type slot V inside a pair application at a Signature position (`null`, in control
-    // flow, at a temporary) is the formed Type's, walked over its solution `ref/i32 during e` (the typed input r): the call proves both
+    // flow, at a temporary) is the formed Type's, walked over its solution `ref{e}/i32` (the typed input r): the call proves both
     // relations of e and a to the layer b, one record each, the one of e alone where the caller states `a outlives b`. Before, the walk
     // met the application beside its Type at the use and proved neither, so the callee returned z without its Loan.
     [Theory]
@@ -1547,10 +1547,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin c == a\n    origin a outlives b\n")).Diagnostics);
     }
 
-    // SPEC 10.1 step 5, 15.6.4, 23.1.2 (PLAN G2106; DECISIONS Q13, BU-241 as R7-M617 amends it): v.a is fixed to c and to d at
-    // invariant inputs, so `c == d` fails at m2, and P's clause `v.a outlives v.b` at q reads v.a, the failed equality's variable, at
+    // SPEC 10.1 step 5, 15.6.4, 23.1.2 (PLAN G2106; DECISIONS Q13, BU-241 as R7-M617 amends it): vA is fixed to c and to d at
+    // invariant inputs, so `c == d` fails at m2, and P's clause `vA outlives vB` at q reads vA, the failed equality's variable, at
     // its fixed partners, since a clause premise states its ends in the callee pattern's terms, as a layer's does (WellFormedPremise's
-    // contract). v.a's value c bounds v.b, so v.b is `c and q.b` (15.3.6; PLAN G3104): the call reports the equality and, at q,
+    // contract). vA's value c bounds vB, so vB is `c and q.b` (15.3.6; PLAN G3104): the call reports the equality and, at q,
     // `d outlives (c and q.b)`, half of it again (a dependent record, Q13): with `c == d` stated alone the program is valid.
     [Fact]
     public void AClausePremiseOverAFailedEqualityRestsOnIt()
@@ -1568,14 +1568,14 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin wA outlives c\n    origin c outlives wB\n")).Diagnostics);
         Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin wA outlives c\n    origin wA outlives d\n")).Diagnostics);
 
-        // v.b fixed at w.b by an exclusive input, no meet: `c outlives w.b` and `d outlives w.b` fail whatever the equality (independent).
+        // vB fixed at wB by an exclusive input, no meet: `c outlives wB` and `d outlives wB` fail whatever the equality (independent).
         string Fixed(string clauses) => Source(clauses).Replace("y: ref{vB}/i32", "y: uniq/ref{vB}/i32").Replace("y: ref{wB}/i32", "y: uniq/ref{wB}/i32").Replace(", y)\n", ", y@move)\n");
         source = Fixed("    origin wA outlives c\n    origin wA outlives d\n");
         Assert.Equal([(unproven, "q@move"), (unproven, "q@move"), (unproven, "m2@move")], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
         Assert.Empty(DiagnosticCorpus.Check(Fixed("    origin c == d\n    origin wA outlives c\n    origin c outlives wB\n")).Diagnostics);
     }
 
-    // SPEC 15.6.4 step 3 (PLAN G2094): at a recursive call V := `ref/i32 during c` (the caller's c) and the callee's c := the caller's d
+    // SPEC 15.6.4 step 3 (PLAN G2094): at a recursive call V := `ref{c}/i32` (the caller's c) and the callee's c := the caller's d
     // (m's invariant fit), so w stores the caller's c below the callee's c: `c outlives d` at `null`, one record. The premise is stated in
     // the callee pattern's own terms (none inside V's solution) and checked in the use's, so the caller's c and the callee's c, one
     // object, never meet in one comparison: k states nothing, k states c and d outlive b, s := a local's uniq borrow, a method of
@@ -1603,7 +1603,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // SPEC 15.3.7, 15.6.4 step 3 (PLAN G2094): w at `null` needs `a outlives b`, unproven (one record); g's result premise for
-    // `s/(ref/i32 during a) during b` is the same relation, which g's definition proves from w's premise, so the call adds no second
+    // `s{b}/ref{a}/i32` is the same relation, which g's definition proves from w's premise, so the call adds no second
     // record: g's definition is asked in its own pattern terms. s := a local's uniq borrow, the caller's pair r, and a recursive call that
     // swaps a and b. Each program's `%` is the place of its twin's clause (accepted).
     [Theory]
@@ -1624,7 +1624,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): the walk applies the call's binding first, then the structure, so a slot the binding leaves
-    // (an owner binding of `s/V during e` is V, formed in turn) is its solution `ref/i32 during a`, walked below the layer: `a outlives b`
+    // (an owner binding of `s{e}/V` is V, formed in turn) is its solution `ref{a}/i32`, walked below the layer: `a outlives b`
     // at w's argument, one record (in recursion `c outlives d`, the callee's c := the caller's d). s := owner by 7, by P<i32>'s declaring
     // occurrence, by a caller's PrimitiveInteger X; an array child; recursion; an owner, a ref or a caller's pair over the owner (dev asked
     // none of the nested ref forms). Each program's `%` is the place of its twin's clause (accepted).
@@ -1683,10 +1683,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Empty(DiagnosticCorpus.Check(Source(clause)).Diagnostics);
     }
 
-    // SPEC 8.1.2, 15.6.4 step 3, 15.3.6 (PLAN G2130): `s2/U during q` forms its own layer q over the binding's target, as `s2/U during q`
+    // SPEC 8.1.2, 15.6.4 step 3, 15.3.6 (PLAN G2130): `s2{q}/U` forms its own layer q over the binding's target, as `s2{q}/U`
     // of another U does, and a pair target below a formed layer is a slot whose solution is walked, so the call proves `o outlives q'` at a
     // waiting or default position: q' = `e and o`. Its use at e is one record (`o outlives e`), none with `origin o outlives e` (`$`),
-    // and `let u: ref/i32 during t = o` holds (on dev q' kept no o: the first rejected, the last accepted). The forms: Option, Array, a
+    // and `let u: ref{t}/i32 = o` holds (on dev q' kept no o: the first rejected, the last accepted). The forms: Option, Array, a
     // nested Option, a default, an application to a pair target (concrete, and the caller's pair), a Container method, a constructor.
     [Theory]
     [InlineData(AnnBox + AnnG + AnnK + "    let t = g<ref{o}/Bx{o}>(p, .None)\n")]
@@ -1730,7 +1730,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.4 step 3, 15.3.6, 10.5.3 (PLAN G2130): a call's result premise over a slot's solution (`o outlives q'` for
-    // `Option<ref/U during q>`, a pair-free layer, an annotated original, a member's, a value call's, a recursive call's) bounds the call's
+    // `Option<ref{q}/U>`, a pair-free layer, an annotated original, a member's, a value call's, a recursive call's) bounds the call's
     // region as it obliges it: q' = `e and o`, so a call whose result nothing else uses holds, and a use of q' at e is the use's record (on
     // dev the solve read no binding: a record at the call; a value call obliged nothing). One candidate of an overload stays applicable.
     // It bounds q' only in its Condition's cases (SPEC 15.6.5, RS-6h c3): with V := `s/T`, take's result stores the pair's Origin below
@@ -2065,7 +2065,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // J2 (SPEC 10.5.1, 10.8, 15.3.6, 15.2.2; the owner's O-358 (a) and O-362 (a); PLAN G936): a callee variable that covariant evidence
     // binds and a waiting argument also names, a Type argument's Origin at a covariant position or a written Origin parameter, is a region
-    // of the call that both bound, T = ref/i32 during (R_a and R_b): over two `var` captures in a Closure (rc3v; rc5v in an array literal,
+    // of the call that both bound, T = ref{R_a and R_b}/i32: over two `var` captures in a Closure (rc3v; rc5v in an array literal,
     // tp1 in a Tuple literal), the arguments swapped (j2b), two evidence (e2v, e2m) or two waiting arguments (w2v), the result kept (k1v)
     // or nested as evidence (k2v), two unrelated inputs (j2p), with a second overload (ov1), a written Origin parameter (o2v, o4v), and
     // the body chain and Loans that the old relation hid (k4v, l1v: Unsupported_Kd before). A Function Type T keeps its contravariant
@@ -2129,8 +2129,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // tw-call-fn-nobound
     [InlineData("func fw4(x: Option<ref{origin k}/i32>, h: (ref{k}/i32) -> ref{k}/i32) => ()\nfunc id(y: ref/i32) -> ref/i32 => y\nfunc use(p: ref/i32) -> i32\n    fw4(.Some(p), id)\n    return 0\n")]
     // k3d (PLAN G1127 R1; D-882's cw_k3d): the evidence `q`'s inner Origin is an anonymous function parameter's omitted nested Origin,
-    // fixed in the Closure body (SPEC 15 Nested signatures), so it opens as rc3v's capture does: T = `ref/i32 during (i and region)`.
-    // k3i below is its invalid twin, the result returned `during q`.
+    // fixed in the Closure body (SPEC 15 Nested signatures), so it opens as rc3v's capture does: T = `ref{i and region}/i32`.
+    // k3i below is its invalid twin, the result returned `{q}`.
     [InlineData("func keep<T>(x: Option<ref{origin c}/T>, y: ref{c}/T) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    let f = func [a] (q: ref/(ref/i32)) -> i32\n        let r = keep(.Some(a@ref), q)\n        return 0\n    return 0\n")]
     // A join argument whose sources wait (PLAN G1127 R2; SPEC 10.5.1: each source is classified as it would be as that argument): its
     // Evidence root is read through its Signature leaves, so T and c open as for one leading-dot Case. j1, j5 (a match), j8 (`a
@@ -2157,7 +2157,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // operand (l1i, l2i: ComparisonLoanConflict_Kd at the write, Unsupported_Kd before), a Function Type T's contravariant Origin without
     // a candidate (fn1i), T named by a Callable Constraint, outside the rule (af2), and a slot `T is Owned` reads, which keeps the
     // evidence's binding (rv18; O-368 (a)). Each record: its code and the source at its span. Since PLAN G942 a variable named inside a
-    // Function Type opens too (rv25's rule above): rv09 (rv08's result returned `during q`, so `p outlives q`, Unknown, SPEC 15.6.5) has
+    // Function Type opens too (rv25's rule above): rv09 (rv08's result returned `{q}`, so `p outlives q`, Unknown, SPEC 15.6.5) has
     // its one record at the result (one UnprovenOriginContract_Kd at h@move before G942). Where the call fixes its region (PLAN G1921),
     // the waiting fit holds against its value (15.3.6: `x outlives (x and y)`), so k3i, o2i, o3i, o4i and rv09 lose the second record at
     // the waiting part that SPEC does not give (rule W (2)); af1 and af1i (invalid by 7.7.4: the Closure's environment `a` is not Owned)
@@ -2193,10 +2193,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // af2
     [InlineData("func app<T, F>(g: F, y: T) -> i32\n    F is Callable<() -> T>\n    return 0\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    let a = p\n    return app(func [a] () => a, q)\n", "UnprovenOriginRelation_Kd@a, q)")]
     // f4i, f5i (PLAN G1127 R1's Fill, the invalid twins of ALocalInputOriginIsNeverFilledByAnotherArgument's rows): the meet returned
-    // `during b` needs `i outlives b` once, at the returned value.
+    // `{b}` needs `i outlives b` once, at the returned value.
     [InlineData("func pick3<T>(x: T, y: T) -> T => $abort(\"no\")\nfunc use(p: ref/ref{origin b}/i32) -> i32\n    let f = func [p] (q: ref/(ref/i32)) -> ref{b}/i32\n        let r = pick3(q, p)\n        return r@follow\n    return 0\n", "UnprovenOriginRelation_Kd@r@follow")]
     [InlineData("func pick3<T>(x: T, y: T) -> T => $abort(\"no\")\nfunc use(p: ref/ref{origin b}/i32) -> i32\n    let f = func [p] (q: ref/(ref/i32)) -> ref{b}/i32\n        let r = pick3(p, q)\n        return r@follow\n    return 0\n", "UnprovenOriginRelation_Kd@r@follow")]
-    // j7 (PLAN G1127 R2, j1's invalid twin): the result returned `during b` needs `a outlives b` once (the region lies between b and a);
+    // j7 (PLAN G1127 R2, j1's invalid twin): the result returned `{b}` needs `a outlives b` once (the region lies between b and a);
     // the call records it once (G1115's S3: SPEC counts one), the payload's second record gone with PLAN G1921.
     [InlineData("func keep<T>(x: Option<ref{origin c}/T>, y: ref{c}/T) -> T => $abort(\"no\")\nfunc two(flag: bool, x: ref/ref{origin a}/i32, y: ref/ref{origin b}/i32) -> ref{b}/i32\n    return keep(if flag => .Some(x) else => .None, y)\n", "UnprovenOriginRelation_Kd@keep(if flag => .Som")]
     // ja1 (the Middle's RP17 C2, ja2's invalid twin): `m = 5` while r, carrying the payload's Loan on m through the opened region, is
@@ -2218,8 +2218,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("func fun<T>(x: Option<T>, y: T) => ()\nfunc use(p: ref/i32, q: ref/i32, h: () -> ref{p}/i32, g: () -> ref{q}/i32) -> i32\n    fun(.Some(h@move), g@move)\n    return 0\n", "UnprovenOriginContract_Kd@h@move), g@move)")]
     // PLAN G2352 (SPEC 15.3.4 Nested signatures, 15.6.5; DECISIONS BU-28): the waiting Closure's body is bound against the call's
     // solution `(b1 and region)`, a meet of enclosing atoms, fixed in that body, so the Closure's return relation never bounds the call's
-    // region: x-pc-i, some-pc-i (f's per-call input returned `during b`, which no input of f gives) and nest-pc-i (the call in a Closure)
-    // have their UnprovenOriginRelation_Kd at the returned value (CheckFaulted_Kd before); x-nam-v and nest-out-v (`ref/i32 during b`)
+    // region: x-pc-i, some-pc-i (f's per-call input returned `{b}`, which no input of f gives) and nest-pc-i (the call in a Closure)
+    // have their UnprovenOriginRelation_Kd at the returned value (CheckFaulted_Kd before); x-nam-v and nest-out-v (`ref{b}/i32`)
     // are their valid twins.
     // x-pc-i
     [InlineData("func run4(x: ref{origin b}/i32, f: (ref/i32) -> ref{b}/i32) -> i32 => 0\nfunc use(b: ref{origin b1}/i32) -> i32\n    return run4(b, func [] (x) => x)\n", "UnprovenOriginRelation_Kd@x)")]
@@ -2232,7 +2232,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // nest-out-v
     [InlineData("func run4(x: ref{origin b}/i32, f: (ref{b}/i32) -> ref{b}/i32) -> i32 => 0\nfunc use(b: ref{origin b1}/i32) -> i32\n    let g = func [b] () -> i32\n        return run4(b, func [] (x) => x)\n    return g()\n", "")]
     // PLAN G2352 with SPEC 10.8 (Solving; DECISIONS BU-223 D1c): a fit formed in the waiting Closure's body whose longer end the use
-    // classes (here the solution of a, `(b1 and region)`) still bounds the call's solution, so b lies within b1 and the return `during b2`
+    // classes (here the solution of a, `(b1 and region)`) still bounds the call's solution, so b lies within b1 and the return `{b2}`
     // keeps its record: y-ab1-ret-i at the call, and q-id-ret-i through a `let` and `id(z)` at the returned r. In the Closure's body a and
     // b are read as the values the call fixed (SPEC 15.6.5), so `z`'s `a outlives b` is a link of the call's one chain b1 -> a -> b -> b2,
     // no record of its own (PLAN G2514: the blind label, one record each; two more at `z` before). y-ab1-ret-v (`origin b1 outlives b2`)
@@ -2371,12 +2371,12 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.True(check.Accepted, string.Join("\n", check.Diagnostics.Select(static x => $"{x.Code}: {x.Label}")));
     }
 
-    // Their invalid twins (SPEC 15.6.4, 15.6.1): the call's region holds `short`'s Loan and the result is returned at `during r`, so each keeps
+    // Their invalid twins (SPEC 15.6.4, 15.6.1): the call's region holds `short`'s Loan and the result is returned at `{r}`, so each keeps
     // the unsatisfied relation's record, alone: the failed relation passes no Loan (15.6.5; rule R, PLAN G3008). Since PLAN G441 `s` is the
     // call's region although only a waiting part names it, so the payload fits and the relation's record stands at the result's use, the
     // call, where the payload had it before (counted, DECISIONS Q13).
     [Theory]
-    // t_ret_escape: a join whose `s` holds `short`'s Loan, returned at `during r`
+    // t_ret_escape: a join whose `s` holds `short`'s Loan, returned at `{r}`
     [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref{r}/i32>\n    func f(w: Option<ref{origin s}/i32>) -> Option<ref{s}/i32> => w\n    let short = 2\n    return f(if c => .Some(short@ref) else => .None)\n", "UnsatisfiedOriginRelation_Kd@f(if c => .Some(shor")]
     // i_join_escape_none: the same, f returning `.None`
     [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc k(r: ref/i32, c: bool, d: bool) -> Option<ref{r}/i32>\n    func f(w: Option<ref{origin s}/i32>) -> Option<ref{s}/i32> => .None\n    let short = 2\n    return f(if c => .Some(short@ref) else => .None)\n", "UnsatisfiedOriginRelation_Kd@f(if c => .Some(shor")]
@@ -2397,9 +2397,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 15.3.6, 15.4.4 and 15.6.5's Closure sentence (PLAN G1544, G450): `let k = constant()` fixes k's region to the call's region
     // for `s`, on which no bound is recorded in the body, so `s` has no candidate and a Closure body that carries k's region reads that
-    // region as a fixed Origin with no premise, judged there: g239-a's `during static` result is Unknown at `k` (the nested-body limit's
-    // Unsupported_Kd at `k` before), and g239-i's `during k` result holds (k's region is a fixed Origin equal to its value, which outlives
-    // itself). g239-j's `.None` gives none0's `k` no bound either, so its `during static` result is Unknown at `k` too.
+    // region as a fixed Origin with no premise, judged there: g239-a's `{static}` result is Unknown at `k` (the nested-body limit's
+    // Unsupported_Kd at `k` before), and g239-i's `{k}` result holds (k's region is a fixed Origin equal to its value, which outlives
+    // itself). g239-j's `.None` gives none0's `k` no bound either, so its `{static}` result is Unknown at `k` too.
     [Theory]
     // g239-a
     [InlineData("func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc f() -> i32\n    let k = constant()\n    let g = func () -> ref{static}/i32 => k\n    return 0\n", "UnprovenOriginRelation_Kd@k")]
@@ -2538,7 +2538,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc g5() -> ref{origin q}/i32\n    return $abort(\"no\")\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let t = g5()\n    let b1: Option<ref{t}/ref{a1}/i32> = .None\n    let s = g4(.Some(t))\n    let e1: Option<ref{s}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
     // vp1b-i
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    let b2: Option<D{origin u2}> = b@move\n    var m: Option<D{origin v}> = .None\n    let g0: Option<ref{v}/ref{u2}/i32> = .None\n    let g1: Option<ref{u2}/ref{a1}/i32> = .None\n    let e1: Option<ref{v and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
-    // vp1b-i: INVALID, blind .80: v.s leads to no fixed Origin, so (v.s and y) gives x.s nothing
+    // vp1b-i: INVALID, blind .80: v leads to no fixed Origin, so (v and y) gives x nothing
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    let b2: Option<D{origin u2}> = b@move\n    var m: Option<D{origin v}> = .None\n    let g0: Option<ref{v}/ref{u2}/i32> = .None\n    let g1: Option<ref{u2}/ref{a1}/i32> = .None\n    let e1: Option<ref{v and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{y}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
     // r06-i
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc f(y: ref/i32, a1: uniq/Array<i32>) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    var ml: Option<C{origin vl}> = .None\n    let gl: Option<ref{u}/ref{vl}/i32> = .None\n    var m2: Option<D{origin v2}> = .None\n    let h2: Option<ref{v2}/ref{vl}/i32> = .None\n    var m1: Option<D{origin v1}> = .None\n    let h1: Option<ref{v1}/ref{v2}/i32> = .None\n    let ts: Option<ref{v1}/i32> = .None\n    let c = func [ts@move] () => g4(ts@move)\n    let s = c@move()\n    let g1: Option<ref{vl}/ref{a1}/i32> = .None\n    let e1: Option<ref{s and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    let r = d(a1@follow[0]@ref)\n    a1@follow = [7, 8, 9]\n    return r@follow\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
@@ -2546,7 +2546,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc f(y: ref/i32, a1: uniq/Array<i32>) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    var ml: Option<C{origin vl}> = .None\n    let gl: Option<ref{u}/ref{vl}/i32> = .None\n    var m2: Option<D{origin v2}> = .None\n    let h2: Option<ref{v2}/ref{vl}/i32> = .None\n    var m1: Option<D{origin v1}> = .None\n    let h1: Option<ref{v1}/ref{v2}/i32> = .None\n    let ts: Option<ref{v1}/i32> = .None\n    let c = func [ts@move] () => g4(ts@move)\n    let s = c@move()\n    let g1: Option<ref{vl}/ref{a1}/i32> = .None\n    let e1: Option<ref{s and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{y}/i32) -> ref{x}/i32 => w\n    let r = d(y)\n    a1@follow = [7, 8, 9]\n    return r@follow\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
     // r33-i
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    var ml: Option<C{origin vl}> = .None\n    let gl: Option<ref{u}/ref{vl}/i32> = .None\n    var m: Option<D{origin v}> = .None\n    let g0: Option<ref{v}/ref{vl}/i32> = .None\n    let g1: Option<ref{vl}/ref{a1}/i32> = .None\n    let e1: Option<ref{v and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
-    // r33-i: INVALID, blind .79: the same of v.s
+    // r33-i: INVALID, blind .79: the same of v
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    var ml: Option<C{origin vl}> = .None\n    let gl: Option<ref{u}/ref{vl}/i32> = .None\n    var m: Option<D{origin v}> = .None\n    let g0: Option<ref{v}/ref{vl}/i32> = .None\n    let g1: Option<ref{vl}/ref{a1}/i32> = .None\n    let e1: Option<ref{v and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{y}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
     // lv-i
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    var m: Option<D{origin v}> = .None\n    let b: Option<D{origin u}> = .None\n    var w0: Option<D{origin v0}> = .None\n    let g00: Option<ref{v0}/ref{u}/i32> = .None\n    let b2: Option<D{origin u2}> = w0@move\n    let g1: Option<ref{u2}/ref{a1}/i32> = .None\n    let g0: Option<ref{v}/ref{u2}/i32> = .None\n    let e1: Option<ref{v and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
@@ -2574,11 +2574,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // meet end of a `var` region, an operand of which is a region that reads its lower bounds and has no candidate, is no bound of it: what the
     // operand's own chains reach stands in its place, none where they reach none. Labelled from SPEC before any build's output
     // (artifacts/units/g2199/u1/review-r7/labels.md), each the located limit before G2458.
-    // - lowv, lowvd (native leaks in the uqa form), t9a-i: v.s gives no choice, so there is no meet and x.s has no candidate (the file labels
-    //   lowv-v and lowvd-v are older than that reading); t9a-v: x.s outlives x.s.
-    // - r27, r15: x.s is (u.s and y); y outlives it, a1 does not. c33q-ii-v: (a1 and y) is y by the premise, and outlives (z and y); c33q-hop-v:
-    //   x.s outlives x.s.
-    // - c34, the last four: k.s has upper bounds alone, so m.s has no candidate, and an argument is then not known to outlive the region itself
+    // - lowv, lowvd (native leaks in the uqa form), t9a-i: v gives no choice, so there is no meet and x has no candidate (the file labels
+    //   lowv-v and lowvd-v are older than that reading); t9a-v: x outlives x.
+    // - r27, r15: x is (u and y); y outlives it, a1 does not. c33q-ii-v: (a1 and y) is y by the premise, and outlives (z and y); c33q-hop-v:
+    //   x outlives x.
+    // - c34, the last four: k has upper bounds alone, so m has no candidate, and an argument is then not known to outlive the region itself
     //   (15.8.2, the owner's O-824 (A)).
     [Theory]
     // lowv-uqa
@@ -2599,11 +2599,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, z: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    var m: Option<C{origin v}> = .None\n    let e1: Option<ref{v and y}/ref{x}/i32> = .None\n    let e2: Option<ref{v and y and z}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{x}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
     // r27-i
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    var ml: Option<C{origin vl}> = .None\n    let gl: Option<ref{u}/ref{vl}/i32> = .None\n    let ts: Option<ref{vl}/i32> = .None\n    let s = g4(ts)\n    let g1: Option<ref{vl}/ref{a1}/i32> = .None\n    let e1: Option<ref{s and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
-    // r27-i: INVALID, blind .79: s is read as vl.s, which leads to no fixed Origin
+    // r27-i: INVALID, blind .79: s is read as vl, which leads to no fixed Origin
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    var ml: Option<C{origin vl}> = .None\n    let gl: Option<ref{u}/ref{vl}/i32> = .None\n    let ts: Option<ref{vl}/i32> = .None\n    let s = g4(ts)\n    let g1: Option<ref{vl}/ref{a1}/i32> = .None\n    let e1: Option<ref{s and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{y}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
     // r15-i
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    var ml: Option<C{origin vl}> = .None\n    let gl: Option<ref{u}/ref{vl}/i32> = .None\n    let bl: Option<C{origin w}> = ml@move\n    let g1: Option<ref{u}/ref{a1}/i32> = .None\n    let e1: Option<ref{w and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
-    // r15-i: INVALID, blind .79: w.s is read as vl.s, which leads to none
+    // r15-i: INVALID, blind .79: w is read as vl, which leads to none
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    var ml: Option<C{origin vl}> = .None\n    let gl: Option<ref{u}/ref{vl}/i32> = .None\n    let bl: Option<C{origin w}> = ml@move\n    let g1: Option<ref{u}/ref{a1}/i32> = .None\n    let e1: Option<ref{w and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{y}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
     // c33q-ii-v
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, z: ref/i32, a1: ref/i32) -> i32\n    origin a1 outlives y\n    var h: Option<C{origin x}> = .None\n    var m: Option<C{origin v}> = .None\n    let g0: Option<ref{a1}/ref{v}/i32> = .None\n    let g2: Option<ref{z}/ref{v}/i32> = .None\n    let e1: Option<ref{v and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{y}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
@@ -2626,8 +2626,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // SPEC 15.3.6, 8.15.2, 15.2.2 (RS-6a c3-3; PLAN G2191): the other end of a request over several cases is the region's end at the least case, where it is proven,
     // read in each case, to outlive that case's end; else the request has none, and no end of another case stands for it. Labelled from SPEC before any
     // build's output (artifacts/units/rs-6a/c3-3/prep-r24.md, review-f/labels.md, review-1219/labels_d.tsv).
-    // - fb: x.s is z where s is owner, and u.s, a `let` region without a candidate, where it is ref; that u.s outlives z is a relation of f, no premise of d.
-    // - c33c-xm, c33c-2b: x.s is (ha and y), and (tt and y) where s (or t) is ref; q0 outlives each in its own case, by hq's Type where the binder is ref,
+    // - fb: x is z where s is owner, and u, a `let` region without a candidate, where it is ref; that u outlives z is a relation of f, no premise of d.
+    // - c33c-xm, c33c-2b: x is (ha and y), and (tt and y) where s (or t) is ref; q0 outlives each in its own case, by hq's Type where the binder is ref,
     //   so each case proves it by its own end. Without hq (c33-xm-i, c33r-2b-i) it fails where that binder is ref, without `q0 outlives ha` (c33c-xm-i) where s is
     //   owner, and the record names that case alone.
     [Theory]
@@ -2642,10 +2642,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // PLAN G1862 commit 2 (DECISIONS R7-M278; SPEC 10.8, 15.3.6, 7.7.4): a call's expected result is evidence for its callee's Origins
     // on both call forms, a named call and a value call of a Function Item (which keeps its contract, 7.7.4), and a result reverses the
-    // bound: the destination `Callback during n` at the result's contravariant slot gives q the upper bound n beside the waiting part's
+    // bound: the destination `Callback{n}` at the result's contravariant slot gives q the upper bound n beside the waiting part's
     // w, so q = (w and n) and every fit holds. Labelled from SPEC before any build's output (artifacts/units/g1862/twins/LABELS.md):
     // vres-n-v, vres-e-v and vres-p-v were rejected before (UnprovenOriginRelation_Kd at the declaration); vres-v and vres-ref-v (the
-    // destination `ref/(Callback during n)`, an owner temporary, 10.2.2 item 2) are their guards.
+    // destination `ref/Callback{n}`, an owner temporary, 10.2.2 item 2) are their guards.
     [Theory]
     // g1862-vres-v
     [InlineData("struct Callback {origin input}\n    let call: (ref{input}/i32) -> i32\nfunc mk(x: Option<ref{origin q}/i32>) -> Callback{q}\n    return $abort(\"no\")\nfunc k(w: ref/i32, n: ref/i32) -> i32\n    let g = mk\n    let cb: Callback{n} = g(.Some(w))\n    return 0\n\n", "")]
@@ -2666,8 +2666,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // PLAN G1862 commit 3 (DECISIONS R7-M278; SPEC 10.8, 10.8.1, 15.3.6, 15.4.4, 15.6.5): a call's open region with an upper bound
     // recorded at its call is fixed at the call, and a later relation over it is judged against its value, the meet of the call's bounds:
-    // `let t = g4(.Some(w))` reads q = w, so `h(v)` at `(ref/i32 during t) -> i32` needs `n outlives w`, Unknown at `v` (bu104), and
-    // holds with `v: ref/i32 during w` (bu104-v). A region with no bound at its call stays a local region (DECISIONS BU-104). The forms:
+    // `let t = g4(.Some(w))` reads q = w, so `h(v)` at `(ref{t}/i32) -> i32` needs `n outlives w`, Unknown at `v` (bu104), and
+    // holds with `v: ref{w}/i32` (bu104-v). A region with no bound at its call stays a local region (DECISIONS BU-104). The forms:
     // a construction's own slot (ctor), an annotated outer region (ann, ann-y), a Borrow of a local (loc), a Closure capture (nest,
     // clo-v) and a callee that is a call's result (callee-v2); each I row beside its V twin. A region its call opened beside its evidence
     // candidate E is fixed there too, E a bound in every case, with every waiting fit in its value (PLAN G1921): adv-contra-j2 and
@@ -2818,7 +2818,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // PLAN G2000 (DECISIONS R7-M315; SPEC 10.8, 15.3.6): each Origin of a generic call's Type argument is a variable that every binding
     // bounds, so its covariant candidate is the meet of all of them, whatever region another call opened they hold: T here is
-    // `(p and n and q)`, and a Closure that returns it during m needs `q outlives m`, Unknown at the use. Accepted before (fail-first on
+    // `(p and n and q)`, and a Closure that returns it as `{m}` needs `q outlives m`, Unknown at the use. Accepted before (fail-first on
     // a360d8ee6): a position whose every binding was such a meet took no variable, T kept the first argument's Origin and q was lost, so a
     // function returned a borrow of q's dead storage. Closed where every binding of the slot is covariant and the slot step opens it.
     // -i: q unrelated to m; -v and -r, its valid twins: `q outlives m`, or T only read in its own body. The joined value as two arguments,

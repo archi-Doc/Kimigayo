@@ -9,7 +9,7 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 15.3.6: in an executable body, a callee Origin that nothing at the call bounds, such as the result-only `s` of
-// `none() -> Option<ref/i32 during s>` at a call whose result initializes an unannotated local, is a local region of the call. It needs
+// `none() -> Option<ref{origin s}/i32>` at a call whose result initializes an unannotated local, is a local region of the call. It needs
 // no annotation, is never replaced by static and never makes the candidate pending; no input supplies it, so it holds no Loans. A use
 // that stores a borrow contributes its Loan to the local region.
 public class ResultOnlyOriginTest

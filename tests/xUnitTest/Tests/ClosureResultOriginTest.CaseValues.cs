@@ -20,16 +20,16 @@ public partial class ClosureResultOriginTest
     // located limit in both (var, let, call, chain, deep), at an input alone too (input-var, input-let), at an invariant slot (inv), in a meet
     // at any variance (meet, inv-meet, result-meet, two-places), through a second Closure (handed, at its region too), whatever its lower
     // bounds name (end-meet, end-none), and where a lower bound alone gives its value there
-    // (cov-var, INVALID with the clause too, blind .80: where s is owner c.s has no candidate, and nothing shows that it outlives k.s). One that has the Origin o in every case, and b besides where b is proven to outlive o, is o (cov-let). A `let` region
+    // (cov-var, INVALID with the clause too, blind .80: where s is owner c has no candidate, and nothing shows that it outlives k). One that has the Origin o in every case, and b besides where b is proven to outlive o, is o (cov-let). A `let` region
     // without a candidate is read by its sources (let-source); a region solved from its lower bounds above it joins them at its candidate
-    // and is none alone (no-source). An argument is a source of what it comes out as: where it comes in at c.s, whose one
-    // bound is a lower one, the result holds c.s's Origin through a region of any kind (arg-var, arg-alone, arg-through, arg-call, arg-meet), also
-    // where a local Closure's Type names c.s (arg-local). Where c.s's lower bounds give it the candidate b where s is ref alone, an input that
-    // reads it has no one Origin in every case that has it (15.8.2, 8.15.2): the located limit at c.s (lower, lower-cov, arg-raw, left-out and,
-    // at an invariant slot, left-out-inv; c.s has a fixed lower bound, so 15.8.2's per-call Origin is not its reading); their valid twins take that
-    // limit on the base since PLAN G2267's 3e9ec3d99, a price that is not this unit's, but left-out's and left-out-inv's: c.s is b (blind .75, .78). A `let` region with no source and no lower bound at an invariant slot
-    // is one per-call Origin, whatever c.s above it is in a case (15.8.2; the owner's O-1024 (B)): valid with or without the clause (no-arg).
-    // Where the Closure carries k.s, whose candidate is o, what the input leads to has o where s is ref alone too: the same limit beside the call's record (left-out, left-out-inv, no-source; PLAN G3429).
+    // and is none alone (no-source). An argument is a source of what it comes out as: where it comes in at c, whose one
+    // bound is a lower one, the result holds c's Origin through a region of any kind (arg-var, arg-alone, arg-through, arg-call, arg-meet), also
+    // where a local Closure's Type names c (arg-local). Where c's lower bounds give it the candidate b where s is ref alone, an input that
+    // reads it has no one Origin in every case that has it (15.8.2, 8.15.2): the located limit at c (lower, lower-cov, arg-raw, left-out and,
+    // at an invariant slot, left-out-inv; c has a fixed lower bound, so 15.8.2's per-call Origin is not its reading); their valid twins take that
+    // limit on the base since PLAN G2267's 3e9ec3d99, a price that is not this unit's, but left-out's and left-out-inv's: c is b (blind .75, .78). A `let` region with no source and no lower bound at an invariant slot
+    // is one per-call Origin, whatever c above it is in a case (15.8.2; the owner's O-1024 (B)): valid with or without the clause (no-arg).
+    // Where the Closure carries k, whose candidate is o, what the input leads to has o where s is ref alone too: the same limit beside the call's record (left-out, left-out-inv, no-source; PLAN G3429).
     [Theory]
     [InlineData("var", "        var tt: Option<D{origin t}> = .None\n        let e2: Option<s{t}/ref{b}/i32> = .None\n        let e9: Option<ref{o}/ref{t}/i32> = .None\n        return func [e9@move] (z: ref{t}/i32) -> ref{o}/i32 => z\n", "return g(b)", "Unsupported_Kd: var tt: Option<D{origin t}> = .None", "origin b outlives o", "Unsupported_Kd: var tt: Option<D{origin t}> = .None")]
     [InlineData("let", "        let tt: Option<D{origin t}> = .None\n        let e2: Option<s{t}/ref{b}/i32> = .None\n        let e9: Option<ref{o}/ref{t}/i32> = .None\n        return func [e9@move] (z: ref{t}/i32) -> ref{o}/i32 => z\n", "return g(b)", "Unsupported_Kd: let tt: Option<D{origin t}> = .None", "origin b outlives o", "Unsupported_Kd: let tt: Option<D{origin t}> = .None")]

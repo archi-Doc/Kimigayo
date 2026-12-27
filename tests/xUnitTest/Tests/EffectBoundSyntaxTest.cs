@@ -39,7 +39,7 @@ public class EffectBoundSyntaxTest
         AssertRoundTrip(tree);
     }
 
-    // SPEC F.6.2 (PB3, F's ruling 16): a ContractSelector's group holds a ContractReference, a NamedReference, so a group inside it is
+    // SPEC F.6.2 (PB3, F's ruling 16): a ContractSelector's group holds a ContractReference, a ContainerPath, so a group inside it is
     // invalid syntax: one record at the inner group (Binding rejected the form on base too, so no acceptance changes).
     [Fact]
     public void AGroupInAnEffectSelectorGroupIsOneSyntaxRecord()
