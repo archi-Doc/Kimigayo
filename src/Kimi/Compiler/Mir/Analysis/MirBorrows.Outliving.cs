@@ -14,7 +14,7 @@ namespace Kimi.Compiler.Mir;
 // (E) are Fixed; a marked input's slot takes every Loan.
 // Must not: be asked before the view has its slots, leave out a marker, or decide alone: some Loans come over a call without a relation of the body, which
 // the run before, without names, keeps. That run is temporary (PLAN G3360): it goes when the origin judge has these relations of 15.6.4, of a callable that
-// is handed on with what it captures, of the identity that a `when` clause gives, and of a projection that is read with an Origin (`P during a`).
+// is handed on with what it captures, of the identity that a `when` clause gives, and of a projection that is read with an Origin (`ref{a}/P`).
 internal sealed partial class MirBorrows
 {
     private readonly List<(int Member, int Choice, BoundOrigin? Origin)> slotEnds = []; // Each Loan's own Origin, then a slot's.

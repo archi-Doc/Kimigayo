@@ -169,7 +169,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.2: a storage name that no declaration of any role matches is reported once, at the name. The Reason says that own
     // slots are declared only in the header; the header,
-    // or the Type name without one, is the related location. `during self` is explained by the storage rule of SPEC 11.6 instead.
+    // or the Type name without one, is the related location. `{self}` is explained by the storage rule of SPEC 11.6 instead.
     private static void ReportUndeclaredStorageOrigin(IdentifierNameKoto use, DeclarationContainerKoto type, DiagnosticCollection? store, in BindingProblem problem)
     {
         var (requirement, code, condition, name) = (problem.Requirement, problem.Code, problem.Condition, use.IdentifierName);

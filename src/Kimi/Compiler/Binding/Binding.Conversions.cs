@@ -277,7 +277,7 @@ public sealed partial class Binding
     }
 
     // SPEC 13.5.3: @move of a Place of Type Never keeps its Move (IsNeverValue; SPEC 14.10.3: x@move Moves x on an assumed path),
-    // whose Type alone makes it supply no normal completion (SPEC 14.9.3). SPEC 5.7: a Move of a `during self` layer's Place or of an
+    // whose Type alone makes it supply no normal completion (SPEC 14.9.3). SPEC 5.7: a Move of a `raw{own}` layer's Place or of an
     // enclosing one is a read, so `type` is the Place's read Type (ReadHolder), element by element (DECISIONS R4-M117 item 6).
     private BoundType? CompleteTransfer(ConversionKoto conversion, BoundType type, BindingScope scope)
     {

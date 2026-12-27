@@ -241,7 +241,7 @@ public sealed partial class Binding
             (OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 || this.ReadsTypeArguments(type));
 
     // Whether `type`'s clauses (NextClause) read its Type arguments: its declaration publishes a formation, which its Type arguments alone
-    // may instantiate (O-757 (A): `Z<ref/i32 during o>`). Its declared relations and its containers' clauses read its Origin arguments alone.
+    // may instantiate (O-757 (A): `Z<ref{o}/i32>`). Its declared relations and its containers' clauses read its Origin arguments alone.
     private bool ReadsTypeArguments(BoundType type)
         => type.Symbol?.Declaration is { } declaration && this.originDeclarations.TryGetValue(declaration, out var stated) && stated.FormationRows.Length != 0;
 
@@ -1024,7 +1024,7 @@ public sealed partial class Binding
     // forms no row (false), never `static outlives o`, so no reader (a call's solve, its rows, FixCallRegions through them) takes it as a
     // limit or a candidate; its slots still follow. A non-empty image's row is the instantiated well-formedness of 15.6.4 step 3: an upper
     // bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed value. A written `static` makes the image non-empty (as for
-    // `ref/i32 during static`): its row holds by itself, and gives the region its candidate. Its readers: NextClause and RelationImages.
+    // `ref{static}/i32`): its row holds by itself, and gives the region its candidate. Its readers: NextClause and RelationImages.
     private bool RelationAt(in CallSubstitution occurrence, in OriginRelation relation, int slot, Koto use, in CallableInstance comparison, out OriginRelation image, out int next)
     {
         image = default;

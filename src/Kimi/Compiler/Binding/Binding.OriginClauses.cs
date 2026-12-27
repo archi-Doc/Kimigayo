@@ -8,8 +8,8 @@ namespace Kimi.Compiler;
 
 // Binding's own judgment of declared Origin relations (SPEC 15.3.3, 15.3.6, 15.6.1, 15.6.5; DECISIONS BU-26, R4-M101, R7-M66): once
 // per pass, after the bodies, the clauses of each completed declaration that proof alone does not establish, then the declaration rows.
-// - Responsibility: ValidateOriginRelations takes a clause proof alone does not establish by its owner's part: a Field's, Case's,
-//   alias's or associated formation's it judges over FailedDeclaredRelation (JudgeDeclaredRelation), a local's it forms as the clause's
+// - Responsibility: ValidateOriginRelations takes a clause proof alone does not establish by its owner's part: a Field's, Case's
+//   or associated formation's it judges over FailedDeclaredRelation (JudgeDeclaredRelation), a local's it forms as the clause's
 //   row (FormLocalClause, a body relation A5 judges); and it forms the own clauses' rows of each written Type formed in a declaration
 //   frame at its root (DeclarationTypeRoot, AddTypeClauseObligations); PublishFormations, after the declaration headers and before every
 //   body (PLAN G2426), decides which declaration rows are a struct's or enum's published formation (FormationOwner; SPEC 15.3.2, 15.3.3,
@@ -225,7 +225,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.3: the clauses of each completed declaration that proof alone does not establish, in declaration order, taken by
     // their owner's part: a local's (a FieldKoto, the parser's local declaration) formed as its row by the local part, FormLocalClause,
-    // and any other owner's, a Field's, Case's, alias's or associated formation's, judged by the declaration part, JudgeDeclaredRelation:
+    // and any other owner's, a Field's, Case's or associated formation's, judged by the declaration part, JudgeDeclaredRelation:
     // a declaration's own clause, which Binding alone judges. Then the declaration's rows, JudgeDeclarationRows.
     private void ValidateOriginRelations()
     {
@@ -372,7 +372,7 @@ public sealed partial class Binding
 
             // SPEC 22.1, 15.3.5, 15.3.2 (DECISIONS R7-M460): the own rule of a representation the compiler manages
             // (ManagesRepresentation) is its formation: the layer its Type forms at every occurrence (WellFormedLayer), each Origin stored
-            // below it outliving the layer's Origin. Slice<T>{source} views `ref/T during source`; the others form no layer.
+            // below it outliving the layer's Origin. Slice<T>{source} views `ref{source}/T`; the others form no layer.
             foreach (var node in this.nodes)
             {
                 var at = new UseScope(node);
@@ -817,7 +817,7 @@ public sealed partial class Binding
             use, longer, this.SuppliedAtUse(written, use, RegionCases.Every), shorter, relation.Equality, null, refuted, use, LongerNode: this.StandInNode(longer), ShorterNode: this.StandInNode(shorter));
     }
 
-    // The declaration part: a Field's, Case's, alias's or associated formation's own clause, which Binding alone judges, is recorded
+    // The declaration part: a Field's, Case's or associated formation's own clause, which Binding alone judges, is recorded
     // at the clause.
     private void JudgeDeclaredRelation(OriginRelation relation)
     {

@@ -7,7 +7,7 @@ namespace Kimi.Compiler.Parsing;
 /// <summary>Preserves Origin declaration locations without allocating storage on Origin-free nodes.</summary>
 internal sealed class OriginNameList : List<string>
 {
-    /// <summary>Gets each name's place: its span, and the written Name that declares it (<c>origin a</c>), whose parent is the Type it stands in; no Name for a header's slot and for a name that <c>during</c> introduces.</summary>
+    /// <summary>Gets each name's place: its span, and the written Name that declares it (<c>origin a</c>), whose parent is the Type it stands in; no Name for a header's slot.</summary>
     internal List<(SourceSpan Span, Koto? Name)> Places { get; } = new();
 
     /// <summary>Gets or sets the written header, braces included, of a struct or enum Origin header.</summary>

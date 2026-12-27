@@ -77,7 +77,7 @@ internal sealed partial class MirValidator
                 ((uint)text.Arg >= (uint)body.Consts.Length || body.Consts[text.Arg].IsRecord));
 
         // A Fn call of a declared function, not a default template's (Compared's is one), and the two facts a Loan would otherwise carry: the
-        // parameter is not `during static`, an Origin bound that TyCtxt.Retains does not judge, and the call keeps nothing of the input, by that
+        // parameter's Origin is not `static`, an Origin bound that TyCtxt.Retains does not judge, and the call keeps nothing of the input, by that
         // fact, the old record (PLAN G3008; A5 follows Loans by Binding.ContractFlow). A Value callee has no declaration to read, a default template's call no contract and an intrinsic an operand beyond
         // its declaration (its row's Retained), and nothing is built with a record at a Requirement or Virtual call.
         private readonly bool Clears(in MirCallee callee, int position)

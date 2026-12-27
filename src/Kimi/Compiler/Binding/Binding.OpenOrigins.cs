@@ -236,7 +236,7 @@ public sealed partial class Binding
     // until a `let` declaration fixes it (SPEC 15.4.4: the local's own region then, with no candidate where none is recorded, Reaches)
     // where its call recorded no upper bound on it, and fixed at its call where it did
     // (FixCallRegions, PLAN G1862); the premises the call's judgment visits over it, the waiting part's fit
-    // included, are that region's bounds, recorded on its row (a result-only `s` of `constant() -> ref/i32 during s`, one only a default
+    // included, are that region's bounds, recorded on its row (a result-only `s` of `constant() -> ref{s}/i32`, one only a default
     // names, the Origins only a join's or an aggregate's `.None` leaves name), and whether it has a candidate (SPEC 15.3.6) is read
     // from those bounds: one with none recorded has none. One that a `let` declaration or its call fixes (LocalRegion.FixedBy) is no
     // call region still forming (OriginClasses' FormingCallRegion), so a Closure body that carries it reads it through those bounds, or
@@ -710,7 +710,7 @@ public sealed partial class Binding
     // SPEC 15.3.6, 10.8: `type` with each evidence variable of `source` for its k-th per-call input (EvidenceOf; PLAN G2342)
     // replaced by the outer Origin of the k-th input of `signature`, the required call signature at that parameter: the per-call Origin
     // that alone would satisfy the slot. Null when `type` holds no such open region. With `fixedOnly`, only a required input over a
-    // fixed Origin, such as the callee's `x` of `(ref/i32 during x) -> T`, replaces its open region: SPEC 10.7 instantiates the
+    // fixed Origin, such as the callee's `x` of `(ref{x}/i32) -> T`, replaces its open region: SPEC 10.7 instantiates the
     // argument's per-call input to that Origin, which is then a solution of the slot, not a per-call Origin.
     private BoundType? PerCallStandIn(BoundType type, Koto source, BoundType signature, bool fixedOnly = false)
     {

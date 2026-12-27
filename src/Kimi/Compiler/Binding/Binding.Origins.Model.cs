@@ -301,7 +301,7 @@ public enum PositionLayers : byte
     None = 0,
 
     /// <summary>A layer that is written through: `uniq`, `objuniq`, a pair layer that some case of its binder makes no shared one, or an abstract part,
-    /// which may hold one; or what the declaration does not show, which may be one: a part behind a raw layer that the value owns (`raw/T during self`),
+    /// which may hold one; or what the declaration does not show, which may be one: a part behind a raw layer that the value owns (`raw{own}/T`),
     /// what an instance puts in a projection, or what a stored Closure holds.</summary>
     Exclusive = 1,
 
@@ -1046,7 +1046,7 @@ public sealed partial class Binding
     // `Cases`: where the row holds. One that a borrow layer stores needs the binder's borrow (PairSlotCondition), one of a binder's `owner` case excludes its
     // numbers (AddCopyRows; never All). Every reader of a premise takes both (AddPremise), and so does a use that owes the row (BindingObligation.Cases), whose
     // judge asks it in those cases alone.
-    // `Layer`: for the row of a pair's own layer `t/X during r` (OwnLayer), t: its longer end at a use is TargetImage's.
+    // `Layer`: for the row of a pair's own layer `t{r}/X` (OwnLayer), t: its longer end at a use is TargetImage's.
     internal readonly record struct OriginRelation(
         BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, RegionCases Cases = default, OriginPremiseRule? Rule = null,
         BindingSymbol? Layer = null)

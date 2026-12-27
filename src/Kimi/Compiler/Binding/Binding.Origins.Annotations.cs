@@ -441,7 +441,7 @@ public sealed partial class Binding
         }
         else
         {
-            // The parser builds no other form (ParseOriginAtom, AsConstraintSubject); an ErrorKoto is a recovery, answered above.
+            // The parser builds no other form (ParseOriginAtom); an ErrorKoto is a recovery, answered above.
             throw new InvalidOperationException("A written Origin has none of SPEC 15.3.1's forms (InternalInvariant).");
         }
 

@@ -9,7 +9,7 @@ namespace Kimi.Compiler;
 // Place to that root (IsRawPlace: a Take without state tracking; IsRawRooted: a borrow, an address and place-ness), which the Place
 // classification, the conversions, the unsafe-context rule and the HIR publisher read; and what a Place's path reaches (PathOrigin),
 // in one walk over NextPathStep:
-// the Origin it is reached through, which a `during self` layer is read with (ReadHolder) and a typed path states (BindAddress), and
+// the Origin it is reached through, which a `raw{own}` layer is read with (ReadHolder) and a typed path states (BindAddress), and
 // the stored Field it is or lies inline in, which a write to a layer (HolderPlace) and an exclusive borrow of one (OwningLayerBorrow, the
 // verdict of J4) read.
 // Each walks syntax only, every step to a strict descendant, so it has no bound of its own: a published tree's depth is at most
