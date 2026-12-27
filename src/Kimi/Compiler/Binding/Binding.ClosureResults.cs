@@ -239,7 +239,6 @@ public sealed partial class Binding
     // positions, the Origin that `asked`, the expected result, has there, where the literal answers for it (StatedOrigin). The two are one form.
     private BoundType StatedResult(FunctionKoto literal, BoundType asked, BoundType published)
     {
-        Debug.Assert(this.RecordsFacts, "A literal's body is bound for its selected call, so a relation formed at the literal is kept (InternalInvariant).");
         var query = this.partForms.Begin(this.storageVersion);
         try
         {
@@ -253,10 +252,11 @@ public sealed partial class Binding
         }
     }
 
-    // One such position. An Origin that no source gives is the one asked: the body holds with any (PerCallRows), and its values are fitted to that one. A source's
-    // relation to it is formed here, at the literal, in the body around it: 15.6.1's body relation, at whose ends a local region of that body is, is that
-    // body's to judge, of a `let`, a `var` or a borrowed place alike (15.6.5), so the literal states the Origin asked; so it does where the premises there prove
-    // the relation. Any other source stands, and the proof of the Constraint refuses it. The literal's own Origins are no Origins of that body: one that
+    // One such position. An Origin that no source gives is the one asked: the body holds with any (PerCallRows). So is one whose relation to a source the premises
+    // of the body around the literal prove, or cannot judge: 15.6.1's body relation, at whose ends a local region of that body is, of a `let`, a `var` or a
+    // borrowed place alike. The returned values are fitted to the Origin so stated in the literal's own body (FitResultSources), which reads such a region as its
+    // candidate (15.6.5). No row is formed around the literal: it would bound the region, and so make the candidate that the fit reads.
+    // Any other source stands, and the proof of the Constraint refuses it. The literal's own Origins are no Origins of that body: one that
     // stands is the proof's, which has the clause's relations; one that is asked, which every choice may be, leaves the rest of its meet to be outlived, `static` where
     // nothing is left, and at a position of another variance the source stands.
     private BoundOrigin StatedOrigin(FunctionKoto literal, BoundOrigin asked, BoundOrigin published, OriginVariance row)
@@ -276,14 +276,14 @@ public sealed partial class Binding
         if (row != OriginVariance.Covariant)
         {
             var (longer, shorter) = row == OriginVariance.Invariant ? (published, asked) : (asked, published);
-            return ReferenceEquals(around, asked) && !NamesOwn(published) && Relates(longer, shorter, row == OriginVariance.Invariant) ? asked : published;
+            return ReferenceEquals(around, asked) && !NamesOwn(published) && Relates(longer, shorter) ? asked : published;
         }
 
         BoundOrigin? stated = null;
         for (var i = 0; i < Math.Max(published.Operands.Count, 1); i++)
         {
             var source = published.Kind == OriginKind.Intersection ? published.Operands[i] : published;
-            source = !NamesOwn(source) && Relates(source, around ?? BoundOrigin.Static, false) ? asked : source;
+            source = !NamesOwn(source) && Relates(source, around ?? BoundOrigin.Static) ? asked : source;
             stated = stated is null ? source : this.Meet(stated, source);
         }
 
@@ -302,16 +302,9 @@ public sealed partial class Binding
             return origin.Binder == literal;
         }
 
-        bool Relates(BoundOrigin longer, BoundOrigin shorter, bool equality)
-        {
-            if (!this.IsBodyChain(longer, shorter, literal, RegionCases.Every))
-            {
-                return this.ProvesOriginOutlives(longer, shorter, literal, this.formingBody) && (!equality || this.ProvesOriginOutlives(shorter, longer, literal, this.formingBody));
-            }
-
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, literal, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality));
-            return true;
-        }
+        bool Relates(BoundOrigin longer, BoundOrigin shorter)
+            => this.IsBodyChain(longer, shorter, literal, RegionCases.Every) || (this.ProvesOriginOutlives(longer, shorter, literal, this.formingBody) &&
+                (row != OriginVariance.Invariant || this.ProvesOriginOutlives(shorter, longer, literal, this.formingBody)));
     }
 
     private struct ResultStatement(Binding binding, FunctionKoto literal, BoundType published, uint query) : IPartRewrite

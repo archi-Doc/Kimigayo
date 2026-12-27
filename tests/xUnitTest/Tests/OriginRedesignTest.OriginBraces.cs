@@ -21,6 +21,8 @@ public partial class OriginRedesignTest
     private const string Copied = "struct Cur {origin at}\n    Self is Copy\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Pair {origin a, origin b}\n    Self is Copy\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public init(left: ref{a}/i32, right: ref{b}/i32)\n        self.left = left\n        self.right = right\nstruct Kept {origin s}\n    Self is Copy\n    origin s outlives static\n    public let p: Option<ref{s}/i32>\n    public init(p: Option<ref{s}/i32>) => self.p = p\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc size(c: Cur, v: ref/i32) -> i32 => v@follow\n";
     private const string Segments = "struct Outer {origin o}\n    public contract K\n        func take(self: ref/Self) -> i32\nstruct Slot {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func one() -> i32 => 1\nstruct Cursor<T> {origin at}\n    public let v: ref{at}/T\n    public init(v: ref{at}/T) => self.v = v\n";
     private const string OneSlot = "struct S {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
+    private const string InvariantAsked = "struct Inv<T>\n    public var f: Option<(T) -> T>\n    public init() => self.f = .None\nfunc mk(v: ref{origin r}/i32) -> Inv<ref{r}/i32> => Inv.init()\n" +
+        "func run<F>(g: F, v: ref{origin h}/i32) -> i32\n    F is Callable<owner, (ref{origin q}/i32) -> Inv<ref{h}/i32>>\n    return 0\nfunc f(a: ref{origin x}/i32, b: ref{origin y}/i32) -> i32\n    origin x outlives y\n    var s = a\n";
 
     // SPEC 15.3.1: a reference in braces is the Origin that it names, at a borrow, in a raw target, on a Type and under a binder: the Types of `f`.
     [Theory]
@@ -642,6 +644,17 @@ public partial class OriginRedesignTest
     [InlineData("struct Inv<T>\n    public var f: Option<(T) -> T>\n    public init() => self.f = .None\nfunc mk(v: ref{origin r}/i32) -> Inv<ref{r}/i32> => Inv.init()\nfunc run<F>(g: F, v: ref{origin h}/i32) -> i32\n    F is Callable<owner, (ref{origin q}/i32) -> Inv<ref{h}/i32>>\n    origin q outlives h\n    return 0\nfunc f(a: ref{origin x}/i32, b: ref{origin y}/i32) -> i32\n    origin x outlives y\n    return run(func [a] (z) => mk(a), b)", "UnprovenConstraint_Kd 11:16")]
     [InlineData("struct Inj<T>\n    public var f: Option<(T) -> T>\n    public let t: T\n    public init(t: T)\n        self.f = .None\n        self.t = t@move\nfunc mk(v: ref{origin r}/i32) -> Inj<ref{r}/i32> => Inj.init(v)\nfunc make<F>(g: F, v: ref{origin h}/i32) -> Inj<ref{h}/i32>\n    F is Callable<owner, (ref{origin q}/i32) -> Inj<ref{h}/i32>>\n    return $abort(\"no\")\nfunc f() -> i32\n    let n = 1\n    let m = 2\n    var s = n@ref\n    let t = s\n    s = m@ref\n    let u = s\n    let i = make(func [u, t] (x) => make(func [u] (y) => mk(u), t), t)\n    return i.t@follow", "Unsupported_Kd 18:58")]
     public void ARelationAtAnOriginNotInferredIsALimit(string source, string records) => Assert.Equal(records, Placed(source));
+
+    // SPEC 15.6.5, 15.8.2, 10.7: such a result is asked of the values that the Closure returns, in its own body, where the region of a `var` around it is its
+    // candidate, statements after the Closure included; the comparison bounds no region of the body around.
+    [Theory]
+    [InlineData("    return run(func [s] (z)\n        let c = mk(s)\n        return c@move\n    , b)", "UnprovenOriginRelation_Kd 13:16")]
+    [InlineData("    return run(func [s] (z)\n        let c = mk(s)\n        return c@move\n    , a)", "")]
+    [InlineData("    let n = run(func [s] (z)\n        let c = mk(s)\n        return c@move\n    , b)\n    s = b\n    return n", "")]
+    [InlineData("    let n = run(func [s] (z)\n        let c = mk(s)\n        return c@move\n    , a)\n    s = b\n    return n", "UnprovenOriginRelation_Kd 13:16")]
+    [InlineData("    var t = b\n    return run(func [s] (z) => mk(s), t)", "UnprovenOriginRelation_Kd 12:32")]
+    [InlineData("    var t = a\n    return run(func [s, t] (z) => mk(s), t)", "")]
+    public void AnInvariantResultIsAskedInTheClosuresBody(string lines, string records) => Assert.Equal(records, Placed(InvariantAsked + lines));
 
     // SPEC 15.4.2, 15.3.4: a Type in a Constraint written without braces leaves no slot to the Constraint: its missing Origin is the record at the
     // Type, whichever declaration's clause it stands in.
