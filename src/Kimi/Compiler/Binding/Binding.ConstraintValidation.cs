@@ -798,44 +798,54 @@ public sealed partial class Binding
         => HirTables.TypeOf(node) is { Symbol: { Declaration: DeclarationContainerKoto { ConstraintNodes.Count: not 0 }, Schema: { } schema } } type &&
             type.Components.Count == schema.GenericSlots.Count && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
 
-    // PLAN G1418-B1 (SPEC 15.3.4, 15.3.6): whether the occurrence `type` leaves to its body's inference an Origin slot of its declaration
-    // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom with no value at the use) that a
-    // clause's Formed part names (ConditionNames). Per declaration, not per failing clause: where such a slot exists, an Unknown from a
-    // Type-argument clause at the occurrence is the limit too, and the program is still rejected.
+    // PLAN G1418-B1 (SPEC 15.3.4, 15.3.6, 15.4.4): whether the occurrence `type` leaves to its body's inference an Origin that a clause of its declaration
+    // `container` reads in its Formed part: an Origin slot that is omitted, as a construction qualifier's, or holds an Inference atom with no value at the
+    // use; or such an atom in the Type argument of a slot (`Hold<View>`, where `View` has an Origin). Per declaration, not per failing clause: where
+    // one clause reads such an Origin, an Unknown of another clause at the occurrence is the limit too, and the program is still rejected.
     private bool InfersConditionOrigin(BoundType type, DeclarationContainerKoto container)
     {
-        if (type.Symbol?.Schema is not { Origins: { Count: not 0 } origins })
+        var origins = type.Symbol!.Schema!.Origins;
+        var slots = NewSlotSet(type.Components.Count);
+        for (var i = 0; i < type.Components.Count; i++)
         {
-            return false;
+            if (InferenceAtom(type.Components[i]) is not null)
+            {
+                slots.Add(i);
+            }
         }
 
-        for (var i = 0; i < origins.Count; i++)
+        for (var i = 0; i < container.ConstraintNodes.Count; i++)
         {
-            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { Kind: not OriginKind.Inference })
+            var clause = container.ConstraintNodes[i];
+            if (HirTables.Constraint(clause) is { } bound && ReadsOpen(this.RolePart(clause, bound, RoleColumn.Formed)))
             {
-                continue;
-            }
-
-            for (var j = 0; j < container.ConstraintNodes.Count; j++)
-            {
-                var clause = container.ConstraintNodes[j];
-                if (HirTables.Constraint(clause) is { } bound && this.RolePart(clause, bound, RoleColumn.Formed) is { } formed &&
-                    this.ConditionNames(formed, origins[i].Origin))
-                {
-                    return true;
-                }
+                return true;
             }
         }
 
         return false;
-    }
 
-    // Whether a condition's Types (its subject, its required Type, its Contract reference, its operands') name `origin` (MentionsOrigin).
-    private bool ConditionNames(BoundConstraint? condition, BoundOrigin origin)
-        => condition is not null && ((condition.Subject is { } subject && this.MentionsOrigin(subject, origin)) ||
-            (condition.RequiredType is { } required && this.MentionsOrigin(required, origin)) ||
-            (condition.Contract?.Type is { } reference && this.MentionsOrigin(reference, origin)) ||
-            this.ConditionNames(condition.Left, origin) || this.ConditionNames(condition.Right, origin));
+        bool ReadsOpen(BoundConstraint? condition)
+            => condition is not null && (Names(condition.Subject) || Names(condition.RequiredType) || Names(condition.Contract?.Type) || ReadsOpen(condition.Left) || ReadsOpen(condition.Right));
+
+        bool Names(BoundType? part)
+        {
+            if (part is null)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < origins.Count; i++)
+            {
+                if ((i >= type.OriginArguments.Count || type.OriginArguments[i] is null or { Kind: OriginKind.Inference }) && this.MentionsOrigin(part, origins[i].Origin))
+                {
+                    return true;
+                }
+            }
+
+            return this.MentionsSlots(part, container, slots);
+        }
+    }
 
     // SPEC 23.1.2 (rule W): the layers of a written Type occurrence from its judged node down to its Type node `written` are that Type;
     // when the Type's judgment leaves it failed or unproven, a layer with no failure of its own rests on it (RestOnPart) or takes its
