@@ -204,7 +204,7 @@ public enum SyntaxForm : ushort
     /// <summary>The value parameter of a setter.</summary>
     SetterValueParameter,
 
-    /// <summary>An 'origin' clause after an accessor or an executable item.</summary>
+    /// <summary>An 'origin' clause after an accessor or an executable item, or under a stored Property, an enum Case or a local, which own none.</summary>
     OriginClause,
 
     /// <summary>A Constraint prefix after an executable item, or in a destructor's or an accessor's body, which takes none.</summary>

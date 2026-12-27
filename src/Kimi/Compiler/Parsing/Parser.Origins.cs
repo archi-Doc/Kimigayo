@@ -141,6 +141,36 @@ public static partial class Parser
         }
     }
 
+    // SPEC 15.3.3: a local and an enum Case own no block. Each `origin` clause below one is an Error of its own, as any misplaced one, and the Type of the
+    // declaration stays as written; any other item there is that of an indented body without a header.
+    private static void RejectAttachedBlock(ref TokenReader reader)
+    {
+        if (!reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
+        {
+            return;
+        }
+
+        reader.Advance();
+        while (reader.CanRead)
+        {
+            reader.SkipSeparators();
+            if (reader.TryConsume(TokenKind.EndBlock))
+            {
+                return;
+            }
+
+            if (IsOriginRelationStart(ref reader))
+            {
+                ParseOriginRelation(ref reader).Unexpected(SyntaxForm.OriginClause);
+            }
+            else
+            {
+                reader.Unexpected(SyntaxForm.IndentedBody);
+                SkipItemForRecovery(ref reader);
+            }
+        }
+    }
+
     /// <summary>Reports and consumes an Origin header written after a function or accessor Name; callables declare no Origin slots (SPEC 15.3.2).</summary>
     /// <param name="reader">The token reader.</param>
     private static void RejectCallableOriginList(ref TokenReader reader)

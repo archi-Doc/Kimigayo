@@ -91,8 +91,6 @@ public abstract class VariableKoto : DeclarationKoto
             builder.Append(" = ");
             this.InitializerKoto.WriteTo(ref builder);
         }
-
-        OriginClauses.Write(this, ref builder);
     }
 
     protected override void ForEachChildSlot(ref ChildSlots slots)
