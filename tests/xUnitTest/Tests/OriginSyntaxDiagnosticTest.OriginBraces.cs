@@ -120,6 +120,8 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("func f(x: T.(C).X§(§a)) => ()")]
     [InlineData("contract C\n    associate X§(§a)")]
     [InlineData("func f<T>(x: T)\n    T is C§(§a)\n    return")]
+    [InlineData("struct S: B§(§a)")]
+    [InlineData("struct S<U>\n    Self is X§(§a) when U is Copy")]
     [InlineData("func f(x: (Outer{a})§.§In) => ()")]
     [InlineData("func f(x: i32)\n    let y = x@((Outer{a})§.§In)")]
     public void TheOldNotationIsAnyOtherText(string marked) => OneRecord(marked, "ExpectedSyntax_Kd", null);
