@@ -527,9 +527,9 @@ public sealed partial class Binding
     }
 
     // The one binding of an entry of a written list. A declared Name binds as a use of itself where its signature's list holds it; one that was
-    // refused gives no Origin and keeps its record, which a binding would clear. Null when the atom failed (its own record).
+    // refused gives no Origin and keeps its record, which a binding would clear; `own` and `_` name none. Null when the atom failed (its own record).
     private BoundOrigin? WrittenOrigin(in OriginEntry entry, BindingScope scope)
-        => entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? null : this.BindOrigin(entry.Value, scope);
+        => entry.Kind is OriginEntryKind.Own or OriginEntryKind.Unused || (entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value)) ? null : this.BindOrigin(entry.Value, scope);
 
     // SPEC 23.1.2: the Origins written on `syntax`, which formed no Type: none depends on that failure, so each that this binding of the node left
     // unbound binds here, its failure its own; a raw layer's is judged with its layer (WrittenRawOrigin). A list that the gate refused (Unread) is

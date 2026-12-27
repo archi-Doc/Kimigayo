@@ -196,7 +196,7 @@ public static partial class Parser
                 // SPEC 13.5.1: the chain's Origins are inferred, so no layer of it states one, a raw layer included.
                 if (!layer.IsTransparentWrapper && layer.HasOrigin)
                 {
-                    RecoverWrittenType(ref reader, layer, Refuse(ref reader, layer.OriginEntries!, layer.Unexpected(SyntaxForm.AdaptationOrigin)));
+                    RecoverWrittenType(ref reader, layer, layer.Unexpected(SyntaxForm.AdaptationOrigin));
                 }
 
                 type = inner;
@@ -238,13 +238,13 @@ public static partial class Parser
 
         var origins = ParseTypeBraces(ref reader, out var cause);
         var end = type is MemberAccessKoto { Right: ErrorKoto name } ? name : type; // A path whose last Name failed names nothing.
-        cause ??= Refuse(ref reader, origins, RejectEntry(ref reader, origins, InType)) ?? (end is ErrorKoto error ? error.Cause : reader.CodeContext.RecoveryCause(type));
+        cause ??= RejectEntry(ref reader, origins, InType) ?? (end is ErrorKoto error ? error.Cause : reader.CodeContext.RecoveryCause(type));
         var annotated = type as TypeSemanticsKoto ?? new TypeSemanticsKoto(ref reader, type.Span, type);
         RecoverItem(ref reader, annotated, cause);
         if (!IsRecoveredType(ref reader, end) && !EndsInName(type))
         {
             reader.Diagnostic.Add(origins.Span, DiagnosticCode.OriginBracesTarget_Kd);
-            RecoverItem(ref reader, annotated, Refuse(ref reader, origins, reader.Diagnostic.LastError));
+            RecoverItem(ref reader, annotated, reader.Diagnostic.LastError);
         }
 
         annotated.SetOrigins(origins);
@@ -266,7 +266,7 @@ public static partial class Parser
         {
             var further = ParseOriginBraces(ref reader, out var malformed);
             reader.Diagnostic.Add(further.Span, DiagnosticCode.DuplicateBorrowOrigin_Kd);
-            cause ??= malformed ?? Refuse(ref reader, origins, reader.Diagnostic.LastError);
+            cause ??= malformed ?? reader.Diagnostic.LastError;
         }
 
         return origins;
@@ -281,7 +281,6 @@ public static partial class Parser
         var items = new OriginEntry[1];
         var count = 0;
         cause = null;
-        DiagnosticKey? mixed = null;
         do
         {
             if (count == items.Length)
@@ -291,7 +290,7 @@ public static partial class Parser
 
             if (count != 0 && cause is null && NamesSlot(ref reader) != (items[0].Slot is not null))
             {
-                cause = mixed = items[0].Slot is null ? reader.Unexpected(SyntaxForm.OriginSlotName) : reader.Expect(SyntaxForm.OriginSlotName);
+                cause = items[0].Slot is null ? reader.Unexpected(SyntaxForm.OriginSlotName) : reader.Expect(SyntaxForm.OriginSlotName);
             }
 
             items[count++] = ParseOriginEntry(ref reader, out var failed);
@@ -302,24 +301,7 @@ public static partial class Parser
         var unclosed = reader.ExpectCloser(TokenKind.CloseBrace, out var close);
         cause ??= unclosed;
         Array.Resize(ref items, count);
-        var list = new OriginEntries(SourceSpan.FromBounds(open.Start, Math.Max(items[^1].Span.End, close.End)), items);
-        Refuse(ref reader, list, mixed);
-        return list;
-    }
-
-    // A list that its `cause` refuses whole, by its place, its form or a second list: no reference of it is judged beside that one record. A list
-    // that the text cuts is not refused: its complete entries keep their own records (SPEC 23.1.2; Binding's BindLeftOrigins). Returns the cause.
-    private static DiagnosticKey? Refuse(ref TokenReader reader, OriginEntries list, DiagnosticKey? cause)
-    {
-        foreach (var entry in list.Items)
-        {
-            if (entry.Kind != OriginEntryKind.Declaration)
-            {
-                RecoverItem(ref reader, entry.Value, cause);
-            }
-        }
-
-        return cause;
+        return new(SourceSpan.FromBounds(open.Start, Math.Max(items[^1].Span.End, close.End)), items);
     }
 
     // Whether the entry at the reader begins with a slot's Name and ":".
@@ -422,26 +404,29 @@ public static partial class Parser
     // rests on.
     private static DiagnosticKey? CheckLayerOrigin(ref TokenReader reader, OriginEntries origins, SemanticsKind semantics, DiagnosticKey? failed)
     {
-        var refused = failed is null ? RejectEntry(ref reader, origins, semantics == SemanticsKind.Raw ? InType | OriginEntryKind.Own : InType) : null;
+        failed ??= RejectEntry(ref reader, origins, semantics == SemanticsKind.Raw ? InType | OriginEntryKind.Own : InType);
         if (!CarriesOrigin(semantics))
         {
             reader.Diagnostic.Add(origins.Span, DiagnosticCode.BorrowOriginSemantics_Kd);
-            refused ??= reader.Diagnostic.LastError;
         }
-        else if (failed is null && refused is null)
+        else if (failed is not null)
         {
-            if (origins.Items[0] is { Slot: not null } named)
-            {
-                refused = reader.Unexpected(SyntaxForm.OriginSlotName, named.Span);
-            }
-            else if (origins.Items is [_, var second, ..])
-            {
-                reader.Diagnostic.Add(second.Span, DiagnosticCode.DuplicateBorrowOrigin_Kd);
-                refused = reader.Diagnostic.LastError;
-            }
+            return failed;
+        }
+        else if (origins.Items[0] is { Slot: not null } named)
+        {
+            return reader.Unexpected(SyntaxForm.OriginSlotName, named.Span);
+        }
+        else if (origins.Items is [_, var second, ..])
+        {
+            reader.Diagnostic.Add(second.Span, DiagnosticCode.DuplicateBorrowOrigin_Kd);
+        }
+        else
+        {
+            return null;
         }
 
-        return failed ?? Refuse(ref reader, origins, refused);
+        return failed ?? reader.Diagnostic.LastError;
     }
 
     private static Koto ParseOriginExpression(ref TokenReader reader)

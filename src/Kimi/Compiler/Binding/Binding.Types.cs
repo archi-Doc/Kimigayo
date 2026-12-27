@@ -278,7 +278,7 @@ public sealed partial class Binding
                 if (semantics.Type is not null)
                 {
                     var transparent = TypeKoto.TransparentInner(semantics) is not null;
-                    var innerContext = !transparent ? context.Nested : IsRecovery(semantics, out _) && !semantics.HasOrigin ? context : context with { SuppressOuter = true }; // A rejected wrapper without braces completes no slot.
+                    var innerContext = !transparent ? context.Nested : IsRecovery(semantics, out _) && semantics is not { HasOrigin: true, IsNamedType: true } ? context : context with { SuppressOuter = true }; // A rejected wrapper completes no slot, but a list written on a Type's name omits none.
                     // A pair target is a projection, not a complete value type until its role is proved.
                     BoundType? inner;
                     if (!semantics.IsTransparentWrapper && semantics.SemanticsParameter is not null)
