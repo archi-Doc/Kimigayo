@@ -863,7 +863,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - R7-C2 b3 (PLAN G375, G382), a failed declaration's answer given once and read by every use, leaves R7. Until it lands a use may report the declaration's error again; the same programs are accepted, with the same code. What of R7-P3 g waited for it closes in its present form.
   - The located `Unsupported_Kd` at a conformance clause that names a projection of the Struct's own clause (`Self is Sink<Src.Item>`, PLAN G621) stays past R7's exit; `Src.(Source).Item` is accepted.
   - Rejected (B): b3 in R7 (a new design, about 17 files, only the number of records on refused programs moves); a second round for such clauses in R7 (about 20 lines, and a chain of them stays unsupported).
-- **Q38 The second run of the declarations stays, as the rule for a base written as a projection** (2026-12-24, the owner in K's dialog, O-1166 (A), verbatim 「A」)
+- **Q38 The second run of the declarations stays, as the rule for a base written as a projection** (until Q49 (c) is built, which forbids such a base; 2026-12-24, the owner in K's dialog, O-1166 (A), verbatim 「A」)
   - Rule: a base such as `struct D: Source<Q>.(HasBase).Parent` is known only once the whole program's conformances are. A run of the declarations learns such a base, and the declarations run once more with it, until a run learns none. The notes of early reads, the reread and the comparison go (R7-D2 d3, C3). Q36's queries stay as they are.
   - Reason: the Type of a base is decided by one reader, whichever way it is spelled; dev judges such a declaration by its first run and accepts invalid programs (PLAN G3268).
   - Rejected (B): no second run, a second reader of the `associate` lines for bases alone (two readers for one decision; it refuses the spellings it has no rule for); (C): the present form as an exception of R7's exit.
@@ -942,6 +942,21 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     that is given for "every choice". Pages: `artifacts/units/k-owner/o1298/{simplify,others}.md`.
   - Not taken: Origins that a result alone declares, those in a conformance's Contract reference, parameters of associated Types, slots of a
     header and `origin x` in a local's annotation; each is used or has no other spelling.
+- **Q49 The simplification of Q48 takes in five more rules, and nothing else is worked on beside it** (2026-12-28, the owner in K's dialog, 00:32, verbatim
+  「先ほどのSPEC簡略化案6項目について。採用します。新記法の着地後に、作業を開始してください。class 1や漏れの修正は開始せず、簡略化案のみ作業してください。」 and, of the five,
+  「評価して、問題がなければ採用して、先ほどの簡略化案と同時に作業を開始してください。」; the whole text: `artifacts/units/k-owner/simplify/owner-1228.md`). Extends Q48; replaces Q42's order for the time of
+  the simplification: the open plans and every repair wait.
+  - (a) A slot that written braces leave out in a Constraint's Type is an error. An Origin omitted in an input of a Function Type or of `Callable` stays one for each call.
+  - (b) The equality of two Origins stays a notion: `a outlives b` and `b outlives a` together make them equal, in every reading. Only the spelling `==` goes (Q48 (5)).
+  - (c) A base is a directly declared Type (SPEC 6.2.2, 9.5, 9.6): no projection and no inherited member leads to it. Its Type arguments may hold projections.
+  - (d) The signature and the Constraints of a named nested function name no Origin of an outer `let` or `var`, of a `for` or Pattern binding, or of a Closure around it
+    (SPEC 9.3, 15.3.4, 15.4.4); its own inputs, an outer named function's signature, a container's Origin and `static` stay.
+  - (e) A specialization or an override infers no Origin of its own (SPEC 6.4.1, 8.13.2): it leaves out only what the original's contract gives uniquely, and its header gives no premise.
+  - **Evaluated** the same day by readers who had proposed none of it: no objection to any of the five (`simplify/{points,base,nested,spec}/eval.md`, beside the owner's text). A VALID
+    form that falls beyond the owner's text goes to the owner by name first.
+  - **Replaced in part:** O-1166 (A) and Q38 (the second run of the base layers) by (c); O-249 Q1 (a) and O-1117 (A), where a header names a local's Origin, by (d); the answers 21 and 28 (1)
+    of Origin Brace Notation's plan by (a).
+  - **Evaluated and not proposed:** a rule of SPEC against the circle of Q-1633 (the owner's question of 01:04): it refuses everyday data (`simplify/circle/eval.md`, `simplify/circle/attack/attack.md`).
 
 ## Code rules (2026-10-12)
 
