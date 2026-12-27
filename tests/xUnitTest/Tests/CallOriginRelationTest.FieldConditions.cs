@@ -8,11 +8,11 @@ namespace XunitTest;
 public partial class CallOriginRelationTest
 {
     // SPEC 15.6.1, 15.3.3, 15.6.4 step 3 (PLAN G2138, O-757 C1): a Type's published Field condition, `OwnedOrigins(T) outlives b` of
-    // `R<T> during b` with Field `d: ref/T during b`, is part of its well-formedness, so each call that instantiates a signature holding the
+    // `R<T>{b}` with Field `d: ref{b}/T`, is part of its well-formedness, so each call that instantiates a signature holding the
     // Type proves it for the instantiated Types: at a concrete or generic argument (k, g), a stored or late-bound result (st, lp), a
     // pattern, a projection, Self, a conversion, an enum, a uniq layer, an associated Type and a method (f-*-i, each with its V twin's
     // shape: f-gr-v, f-gr-kv, f-self-v, f-conv-v), and a constructor's or a function's owner Type that holds a projection
-    // (x-ctor*, x-mk*: `W<T>`'s `Option<ref/T.(Source).Item during z>`). Labels from SPEC before any build's output:
+    // (x-ctor*, x-mk*: `W<T>`'s `Option<ref{z}/T.(Source).Item>`). Labels from SPEC before any build's output:
     // `artifacts/units/g2138/labels.md`, `case-arg/attack/labels.md`; the I forms read a dead frame natively on dev
     // (`g2138/attack.md`, `case-arg/attack/attack.md`). Fail first on dev: every -i row was accepted but f-self-k-i, f-self-g-i and
     // f-conv-k-i (rejected at another use) and f-asc-k-i (the same record), and f-self-v and f-conv-v were rejected.

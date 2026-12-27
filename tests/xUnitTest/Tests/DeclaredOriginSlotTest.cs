@@ -81,7 +81,7 @@ public class DeclaredOriginSlotTest
         Assert.Equal(related, Text(source, location.Span));
     }
 
-    // SPEC 11.6: `during self` in storage is explained by the storage rule, not as an undeclared slot.
+    // SPEC 11.6: `{self}` in storage is explained by the storage rule, not as an undeclared slot.
     [Fact]
     public void SelfInStorageKeepsTheStorageRule()
     {
@@ -153,7 +153,7 @@ public class DeclaredOriginSlotTest
     // SPEC 23.1.2, 15.3.1 (PLAN G312): a parenthesis or meet whose operand failed, and an associated Type application whose Origin
     // argument failed, rest on that operand, so a written Origin reports each cause once, at the operand: a non-borrow name, an absent
     // slot (also nested, and in a clause) and a missing Name; a meet whose two operands fail keeps both records, and the valid twins bind.
-    // A parenthesized set projection of a body local (x.s) names the local's region, so put's store of its own input is the relation's
+    // The Origin that a body local declares (x) names the local's region, so put's store of its own input is the relation's
     // record at `v` (SPEC 15.3.4, 15.6.5; R7-O3 O3-A removed BU-56's located Unsupported_Kd there, Q13).
     [Theory]
     [InlineData("func f(a: ref/i32, n: i32, b: ref{n and a}/i32) => ()", "InvalidOriginBinding_Kd: n")]

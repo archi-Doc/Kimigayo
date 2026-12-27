@@ -18,8 +18,8 @@ public class MemberThroughLayersTest
         "let t: (i32, i32) = (1, 2)\nlet tuples = [t@ref]\nfor r in tuples\n    require r.0 + r.1 == 3 else => $abort(\"tuple\")\nConsole.writeLine(\"ok\")";
 
     // SPEC 3.4.3, 14.6.2, 15.6 Liveness: the exclusive iteration's Loans are dead at the shared one, since `next` writes only its iterator
-    // (15.6.4, S2-h2: `UniqRemainder.storage` is a raw layer stating no Origin, which adds no reach; 15.3.5: the `Loan<uniq/E during
-    // source>` Field has no address), and no iterator or item is used after the first loop. The ends of `b` and `exclusive` observe no
+    // (15.6.4, S2-h2: `UniqRemainder.storage` is a raw layer stating no Origin, which adds no reach; 15.3.5: the `Loan<uniq{source}/E>`
+    // Field has no address), and no iterator or item is used after the first loop. The ends of `b` and `exclusive` observe no
     // Loan: each storage end replaces its holder, the only value that carries the Loan on it (15.6: "other than those P replaces";
     // 15.6.3), and b's storage, of a Type that holds no Loan, retains nothing (MirBorrowsTest's exclusiveElements). The program runs to
     // "a\nok\n" (b.v = 1 + 10 + 1 = 12): H5's (e) re-pointing (the owner, 2026-11-03, board O-1), restored at raw-c C1d (PLAN G1742).

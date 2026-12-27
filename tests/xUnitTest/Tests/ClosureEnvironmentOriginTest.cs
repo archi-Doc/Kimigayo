@@ -93,7 +93,7 @@ public class ClosureEnvironmentOriginTest
         "    let f = func [q] (y: ref/i32) -> i32\n        let h: H{origin x} = H.init(y)\n            origin x outlives q\n        return h.item@follow\n" +
         "    let a: i32 = 1\n    return f(a@ref)\npublic func main() => ()\n";
 
-    // PLAN G230's d6 family (G227's design B): `leak` and a `var w` whose Type names the set `x`; the nested functions name `x.s` or `w.s`.
+    // PLAN G230's d6 family (G227's design B): `leak` and a `var w` whose Type declares `x`; the nested functions name `x` or `w.s`.
     private const string WStruct = "struct W {origin s}\n    public var items: Array<ref{s}/i32>\n" +
         "    public init(items: Array<ref{s}/i32>) => self.items = items@move\n";
 
@@ -101,7 +101,7 @@ public class ClosureEnvironmentOriginTest
 
     private const string NestedHead = WStruct + Leak + "    var w: W{origin x} = W.init(items: arr@move)\n";
 
-    // d6's `put` stores its own input into `x.s`; d6c's input is `during x.s` too.
+    // d6's `put` stores its own input into `{x}`; d6c's input is `{x}` too.
     private const string PutSignatureStore = "(slot: uniq/Array<ref{x}/i32>, v: ref/i32) => slot@follow.append(v)\n";
 
     private const string PutSignatureBoth = "(slot: uniq/Array<ref{x}/i32>, v: ref{x}/i32) => slot@follow.append(v)\n";
@@ -128,14 +128,14 @@ public class ClosureEnvironmentOriginTest
     // A Property initializer's Closure literal's local `r` (SPEC 7.7), which the functions declared there name.
     private const string PropertyLocal = "group K\n    public let v: i32 = run(func [] () -> i32\n        let y: i32 = 1\n        let r = y@ref\n";
 
-    // T1's and T2's reborrow of a `during r` input passed to `read`.
+    // T1's and T2's reborrow of a `{r}` input passed to `read`.
     private const string Peek = "func peek(v: ref{r}/i32) -> i32 => read(v@follow@ref)\nlet k = peek(r)\n";
 
     private const string ReadInGetter = "            func h(x: ref{r}/i32) -> i32 => read(x@follow@ref)\n            return h(r)\npublic func main() => ()\n";
 
     private const string Read = "func read(x: ref/i32) -> i32 => x@follow\n";
 
-    // PLAN G1369's rows: a `let` local whose clause equates its set's slot with f's input (the Cursor: LocalOriginClauseTest.CursorType).
+    // PLAN G1369's rows: a `let` local whose clause equates the Origin `k` with f's input (the Cursor: LocalOriginClauseTest.CursorType).
     private const string CursorLocal = LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    let c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n";
 
     // PLAN G2514's chain rows (fix-eq): mid's `let h = r`, carried by g, whose `let h2 = h` a body nested in g names; with mid's clause
@@ -214,7 +214,7 @@ public class ClosureEnvironmentOriginTest
     private const string ArgumentStore = "func run<T, F>(value: T, action: F) -> T\n    F is Callable<uniq, (T) -> ()>\n    return value\n" + G6Single +
         "    let n = run(1, func [p@move, q@move] (y)\n        q@follow = p\n        let k = y\n    )\n    return n\n";
 
-    // G254b's rows (APairLayerAcquiredByCaseIsReborrowedWithinTheLayersThatReachIt): a pair layer whose owner case is `uniq/U during b`,
+    // G254b's rows (APairLayerAcquiredByCaseIsReborrowedWithinTheLayersThatReachIt): a pair layer whose owner case is `uniq{b}/U`,
     // reached through `h`'s exclusive layer `c`; the same layer as a Type; two binders over three layers; a struct with an exclusive receiver
     // (ConditionalCaptureTest's) and one with a getter.
     private const string NestedH = "h: uniq{origin c}/s{origin a}/uniq{origin b}/U";
@@ -496,7 +496,7 @@ public class ClosureEnvironmentOriginTest
         => Assert.Empty(DiagnosticCorpus.Check("func keep2(s: string, v: uniq/i32) -> uniq{v}/i32 => v\n" + Main + body).Diagnostics);
 
     // PLAN G257's forms (SPEC 15.8.2, 15.6.5, 15.4.3): a Borrow of an environment binding through a Shared receiver lies in the receiver
-    // Origin, so a branch meet returned `during p` needs it to outlive p (branch); an annotated result uses ordinary elision without the
+    // Origin, so a branch meet returned `{p}` needs it to outlive p (branch); an annotated result uses ordinary elision without the
     // hidden receiver, so it defaults to static (omitted, SPEC 15.8.2's own example; each Borrow its record); an omitted result's Origins are
     // per-call Origins of the call contract (omitted_ok), and the meet passed to a Closure's input is valid (arg).
     [Theory]
@@ -540,7 +540,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData(CapturedBorrow, Unproven, "r)")]
     [InlineData(StaticThroughLocal, Unproven, "tmp[0]\n")]
     [InlineData(StaticDirect, Unproven, "arr[0]\n")]
-    // A local clause whose end `x.s` the initializer supplies is recorded at the initializer (R7-O1 H's D5, H11b T9), as
+    // A local clause whose end `x` the initializer supplies is recorded at the initializer (R7-O1 H's D5, H11b T9), as
     // ClauseOverCaptureFromInput's; with PLAN G492-a (ii) the `let` local's slot is its region in the Closure body too, so the end is the
     // inferred one there (the merge of W-279).
     [InlineData(ClauseOverParameter, Unproven, "H.init(r)")]
@@ -555,7 +555,7 @@ public class ClosureEnvironmentOriginTest
     }
 
     // SPEC 15.6.5's Closure sentence (R7-O2 A1; the owner's O-440 (a), class S's split): p stored into a captured `var` array whose element
-    // region's one bound is p, by the call's input during p (InputDuringP, c20), by a captured p (cs_u2) or through a `let` of p (cs_u3):
+    // region's one bound is p, by the call's input `{p}` (InputDuringP, c20), by a captured p (cs_u2) or through a `let` of p (cs_u3):
     // the body carries the region, read at its value p. Each was UnprovenOriginRelation_Kd before (BU-28's class S); CapturedParameter, the
     // array without a bound (cs_u1), keeps its record above.
     [Theory]
@@ -586,7 +586,7 @@ public class ClosureEnvironmentOriginTest
 
     // SPEC 15.3.6, 15.6.5's Closure sentence (PLAN G2678): t, of `g4(.None)`, a call's region without a source, has the meet of what it records
     // and that region as its value, so a body that carries t reads it so, as recorded: z outlives t by its own bound (ft1), in turn through
-    // u.s (ctd) or as t's assigned value (ft7); a1 does not (ctd-i, ft1-i). Each -v was UnprovenOriginRelation_Kd before.
+    // u (ctd) or as t's assigned value (ft7); a1 does not (ctd-i, ft1-i). Each -v was UnprovenOriginRelation_Kd before.
     [Theory]
     [InlineData("ctd-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc put(dst: uniq/(Option<ref{origin a}/i32>), src: ref{origin b}/i32) -> ()\n    origin b outlives a\n    dst@follow = .Some(src)\nfunc f(y: ref/i32, z: ref/i32, a1: ref/i32, q0: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    var t = g4(.None)\n    var ku: Option<D{origin u}> = .None\n    let e0: Option<ref{u}/ref{z}/i32> = .None\n    let e1: Option<ref{t}/ref{u}/i32> = .None\n    let e2: Option<ref{t and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{z}/i32) -> ref{t}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("ctd-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc put(dst: uniq/(Option<ref{origin a}/i32>), src: ref{origin b}/i32) -> ()\n    origin b outlives a\n    dst@follow = .Some(src)\nfunc f(y: ref/i32, z: ref/i32, a1: ref/i32, q0: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    var t = g4(.None)\n    var ku: Option<D{origin u}> = .None\n    let e0: Option<ref{u}/ref{z}/i32> = .None\n    let e1: Option<ref{t}/ref{u}/i32> = .None\n    let e2: Option<ref{t and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{t}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref{a1}/i32) -> ref{t}/i32 => w")]
@@ -604,7 +604,7 @@ public class ClosureEnvironmentOriginTest
     // written Borrow (wmix), and a Borrow beside a capture entry of its Place (rent, wrentr). Valid: a construction over two such captured
     // Borrows, whose clause `a outlives b` bounds its own `b` to the meet of both, which leaves nowhere (cl2, SPEC 15.6.4 step 3; PLAN G966
     // supersedes ruling G922-37, which read the argument's Origin as the slot's), one Borrow reached twice (rloopv, rgenv, rparv, in2v, dr2v), the referent of a reference (rgenf) or of the receiver (sti), the environment
-    // (om1s), `static` (stlv, and an immutable static's Borrow, sfl), one meet in either order (wmeet), `during self`, the receiver's one atom
+    // (om1s), `static` (stlv, and an immutable static's Borrow, sfl), one meet in either order (wmeet), `{self}`, the receiver's one atom
     // (win2d), and a comparison reading a parameter or a local through beside, or as, a Borrow of it (rrp, rrl, rrs; ruling G922-19: the atoms
     // stay apart). A static var (sfm) and its `storage` in its accessor are such roots (stv, stv32; one Borrow of it, valid: stv1; SPEC
     // 15.2.3). Pinned at their records: inw and drw. Two environment bindings' Borrows under a borrowed receiver are both its receiver Origin
@@ -676,8 +676,8 @@ public class ClosureEnvironmentOriginTest
     // `var` w-nvar-i, beside an unrelated Origin w-nw-i), proven by a premise in the V twins; a raw anchor's region has no candidate, so
     // f owes nothing and the carrying body has no premise (w0-nann-i, rejected at k alone;
     // artifacts/units/g2163/ns-call-attack/labels.md). The head attack's routes, each accepted on
-    // d5a10082a and I (artifacts/units/g2164/head-attack/labels.md; hr-late by M's ruling 3: `hold = u1` into `during U` needs `u1
-    // outlives y` whatever the order): Closures nested twice (hd-cap, hd-cap-re, hd-k0), an alias (hl-alias), and a `during u` value
+    // d5a10082a and I (artifacts/units/g2164/head-attack/labels.md; hr-late by M's ruling 3: `hold = u1` into `{U}` needs `u1
+    // outlives y` whatever the order): Closures nested twice (hd-cap, hd-cap-re, hd-k0), an alias (hl-alias), and a `{u}` value
     // through a call, a `var`, a meet, a Field, a dereference and a later assignment (hr-*). The owner's O-770 (B2): the anchor takes no
     // candidate from its referent Type's well-formedness, a declaration-time bound included (wfraw, and with a later use's bound
     // wfraw-later, I); stating the outer Borrow's Origin carries it (wfraw-ow-v; artifacts/units/g2164/labels.md).
@@ -754,7 +754,7 @@ public class ClosureEnvironmentOriginTest
     // call receiver ρ, so a Borrow of the literal, a literal argument's implicit Borrow and a Shared call's receiver Borrow are
     // body-local. Unsatisfied where such a Borrow reaches the returned value, directly, through a projection's result (rc3, rc4, rc3s;
     // a Tuple temporary alike, rc3t), from a named Closure (rcl), in a nested body (rcn, rcns, nt), through one shared Origin (ar1) or
-    // into `during static` (st2, where the environment holds no Origin; st1 beside its `p`'s Unproven record, ruling G922-42's N2); a
+    // into `{static}` (st2, where the environment holds no Origin; st1 beside its `p`'s Unproven record, ruling G922-42's N2); a
     // Loan conflict where it outlives the statement (rck, and rcse beside its Unsatisfied record; G922-42 as amended). Valid
     // when the result does not depend on it (rcc) or it ends within the statement (rcsw, rcsi, sh1, cs1).
     [Theory]
@@ -850,7 +850,7 @@ public class ClosureEnvironmentOriginTest
 
     // The valid twins: reading the environment, also into an inferred result or a body local, storing the environment's own Origin back,
     // an outer store after a Copy capture, two levels of Closures, a raw pointer over a `var` region kept unused and an element written
-    // `during static`, over a parameter (p3, p3d), a local (r4), a set slot (k5) or an enclosing premise (r6; PLAN G229) are accepted.
+    // `{static}`, over a parameter (p3, p3d), a local (r4), a local's Origin (k5) or an enclosing premise (r6; PLAN G229) are accepted.
     [Theory]
     [InlineData("func ok() -> isize\n    let arr: Array<ref/i32> = []\n    var f = func [var arr@move] () -> isize => arr.length\n    return f@uniq()\n")]
     [InlineData("func ok() -> i32\n    let a: Option<ref/i32> = .None\n    var f = func [var a] (n: i32) -> i32 => n\n    return f@uniq(2)\n")]
@@ -880,29 +880,29 @@ public class ClosureEnvironmentOriginTest
     }
 
     // SPEC 15.3.4, 15.6.5 (PLAN G230 (A), R7-O3 O3-A; BU-56's interim removed, Q13): a named nested function's signature that names an
-    // enclosing body local's set or annotated value names that local's region, a fixed Origin of the nested function with no premise. d6
-    // (put stores its own input into `x.s`), the `w.s` and `r` forms: the relation's record at `v` in put; d6c (`v` during `x.s`): the
+    // enclosing body local's Origin or annotated value names that local's region, a fixed Origin of the nested function with no premise. d6
+    // (put stores its own input into `{x}`), the `w.s` and `r` forms: the relation's record at `v` in put; d6c (`v` at `{x}`): the
     // call's store of the block's `inner` is the leak's Loan record; d6v and the reading `first` are valid. A function the walk declares in a
     // module's top-level statements or an accessor body has that body as its declaring body (SPEC 6.1.1, 11.3; PLAN G230-R), so the root
     // form (a top-level function naming a top-level statement's local: F's O3-16 (1)), a function nested in one (rf_nest) and one in a
     // getter naming the getter's local (acc_inv) are d6's: the relation's record at the input alone, the root form's call storing no
     // borrow of `inner` since put's signature relates `v` to nothing (SPEC 15.4, 15.6.4). A root function passing its own input to one
-    // that needs it `during r` (rv2_relay_inv) and one returning its own input as `during r` of a top-level `var` r (rv8_var_bound: no
+    // that needs it `{r}` (rv2_relay_inv) and one returning its own input as `{r}` of a top-level `var` r (rv8_var_bound: no
     // record in the module body, the relation bounding no top-level region there) are the relation's record at the input alone. Their
     // valid twins (rf_ok, acc_ok, pi_ok3, T2b_group, T3) read r at MIR sites, where a broken contract throws since Z9 c2; pi3 is
     // acc_inv's form in a Property initializer's literal, and x1 a meet with the enclosing body's r (SPEC 15.4.3 rule 2). A
     // Reborrow through such an input passed on is valid (T1, T2b; SPEC 15.6.3, 15.6.4) and an independent error beside it is its own
     // record alone (T1x; T2, whose getter sees no document-local `read`, SPEC 6.1.1). The default template's edge (SPEC 7.2.3; F's O3-21
     // (4)): g, declared in a capture-free Closure literal that is f's default for `action`, has the Closure as its declaring body, whose
-    // evaluating body is (f, 1): g's `during r` and `during q` name the Closure's `let` local regions, in g fixed Origins equal to their
-    // candidate, y's Borrow (SPEC 15.6.5; the owner's O-948 (3)), so returning x as `during q` (dt_lift4) is valid as the pass-through twin
+    // evaluating body is (f, 1): g's `{r}` and `{q}` name the Closure's `let` local regions, in g fixed Origins equal to their
+    // candidate, y's Borrow (SPEC 15.6.5; the owner's O-948 (3)), so returning x as `{q}` (dt_lift4) is valid as the pass-through twin
     // is (dt_ok4); dev gave both the located limit. The counted moves pinned (F's O3-22 C5; labels from SPEC 15.3.4, 15.6.5 written before
     // their runs, o3\labels.tsv, z9r and the review's rv-impl\labels.tsv): a name of the enclosing f's `let` local reached through two named
     // levels (nest2) or a Closure (clo), an annotated local (ann, a_ann_res) and a function value (a_fval): r's region is a fixed Origin
-    // equal to p there, so each `lift` twin returning it `during p` is valid (a_nf_lift_nest2, nest2_lift, clo_lift, ann_lift; PLAN G2514:
+    // equal to p there, so each `lift` twin returning it `{p}` is valid (a_nf_lift_nest2, nest2_lift, clo_lift, ann_lift; PLAN G2514:
     // V by the blind label, each refused before), as each pass-through twin is; the borrowed local bl, whose candidate is y's Borrow, keeps
     // the relation's record at the returned value (z_bl). A member of a Type declared in a body (C6's form) is misplaced syntax, so the
-    // declaring-body chain is the only answer RegionBounded reads. A call of such a function in r's own body reads `during r` there as r's
+    // declaring-body chain is the only answer RegionBounded reads. A call of such a function in r's own body reads `{r}` there as r's
     // value (DECISIONS R8-M56; SPEC 15.4.4), so passing a block's borrow is Refuted for a `let` r (t7d_fn, t7e_blk,
     // t7_leak beside its Loan conflict, F's O3-25) and judged through the region for a `var` r (t7v_fn, t7v_leak), as for a root pass (t7c_top).
     [Theory]
@@ -976,10 +976,10 @@ public class ClosureEnvironmentOriginTest
     [InlineData("func f(p: ref/i32) -> i32\n    var r = p\n    func pass(v: ref{r}/i32) -> ref{r}/i32 => v\n    let inner: i32 = 41\n    let k = pass(inner@ref)\n    return k@follow\npublic func main() => ()\n")] // t7v_fn
     [InlineData("func f(p: ref/i32) -> i32\n    var r = p\n    func pass(v: ref{r}/i32) -> ref{r}/i32 => v\n    var keep = r\n" + PassBlock, "ComparisonLoanConflict_Kd let inner")] // t7v_leak
     // PLAN G1369 (SPEC 15.3.3's Local row, 15.6.1) and PLAN G2514 (SPEC 15.3.6, 15.6.5; the owner's O-948 (3)): a local's clause
-    // assumes nothing in a nested signature, but its equality fixes k.at to p, and a `let` local's region with a candidate is a fixed
-    // Origin equal to it in a nested body, so lift's `k.at outlives p` holds (t4_clause: V by the blind label, refused from G1369 to
-    // G2514). lift's own clause is its contract (15.3.3's function row): a premise of lift's body (t4_sig). A nested clause naming a local's omitted set slot demands the
-    // local (PLAN G230-H's rule D), so k.at is c's region with the initializer's value: lift's requirement `k.at outlives p` holds at the
+    // assumes nothing in a nested signature, but its equality fixes k to p, and a `let` local's region with a candidate is a fixed
+    // Origin equal to it in a nested body, so lift's `k outlives p` holds (t4_clause: V by the blind label, refused from G1369 to
+    // G2514). lift's own clause is its contract (15.3.3's function row): a premise of lift's body (t4_sig). A nested clause naming a local's declared Origin demands the
+    // local (PLAN G230-H's rule D), so k is c's region with the initializer's value: lift's requirement `k outlives p` holds at the
     // call for c of p (t4_fwd_ok, valid) and is Unknown there for c of q (t4_fwd, one record at the call; SPEC 15.3.3, 15.6.5).
     [InlineData(CursorLocal + "    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_clause: PLAN G2514, V by the blind label
     [InlineData(CursorLocal + "    func lift(v: ref{k}/i32) -> ref{p}/i32\n        origin k outlives p\n        return v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_sig
@@ -997,7 +997,7 @@ public class ClosureEnvironmentOriginTest
     // an error without the equality (q-var-noeq), with an equality to a `var` local's region, which remains that region (q-var-eqvar), and
     // where an assignment does not fit the equality, Refuted alone, for a failed relation passes no Loan (q-var-asgn); labels in
     // artifacts/units/g2514/d41/owner-q/labels.md and land/labels.md. A clause equating the slot with a `let` local of the body
-    // (t4_q) is valid: lift's header demands c, whose clause demands q (PLAN G230-H's rule D), so k.at's value is q's, p, in f's body.
+    // (t4_q) is valid: lift's header demands c, whose clause demands q (PLAN G230-H's rule D), so k's value is q's, p, in f's body.
     [InlineData(
         LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n" +
             "    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_clause_var: PLAN G2514, V by O-1042 (A)
@@ -1026,7 +1026,7 @@ public class ClosureEnvironmentOriginTest
             "public func main() => ()\n",
         "UnsatisfiedOriginRelation_Kd Cursor.init(one@ref)")] // q-var-asgn
     // The equality may follow from the declaration's relations and its declared Types' published conditions taken together (SPEC
-    // 15.3.6, 15.2.2; O-1042 (A)), each refused before: Tie's `at == h` with `k.h == p` (q-var-pub-v), Tie nested in the written Type
+    // 15.3.6, 15.2.2; O-1042 (A)), each refused before: Tie's `at == h` with `kH == p` (q-var-pub-v), Tie nested in the written Type
     // (ns-var-opt-v), a Field's condition that its Type publishes (ns-var-field-v: Wrap's `a == b`), an attached pair of relations
     // (pr-var-pair-v), one published and one attached (pr-var-pubpair-v) and a pair with a meet end, read by the solver's meet laws as
     // its written equality is (att-cyc-meet-v; pub-review-m/labels.md); accepted before, a published `outlives static`
@@ -1103,7 +1103,7 @@ public class ClosureEnvironmentOriginTest
             "    func lift(v: ref{k}/i32) -> ref{k}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_q
     // Other forms of the same rule (SPEC 15.3.6, 15.6.5; PLAN G2514: V by the blind label, each refused before): a Closure literal's
     // signature (t4_clo_sig); an equality of two slots, solved as one variable whose candidate is p, so lift reads both as fixed Origins
-    // equal to p (t4_two); an equality with another local's equality-fixed slot (rv_chain_x: m.at equal to k.at, equal to p); a top-level
+    // equal to p (t4_two); an equality with another local's equality-fixed slot (rv_chain_x: m equal to k, equal to p); a top-level
     // `let` local fixed to `static` that a Closure literal's signature names, no environment binding carrying it (rv_root_clo; lift's own
     // `=> v` needs no relation). A Closure carrying a
     // slot an equality fixes to a `var` local's region reads it at its candidate (SPEC 15.6.5's Closure sentence; DECISIONS R8-M56 (ii)
@@ -1246,7 +1246,7 @@ public class ClosureEnvironmentOriginTest
         }
     }
 
-    // A function clause naming a body local's set slot is its contract (SPEC 15.3.3, 15.3.4; PLAN G230-H's rule D demands w), so `put` is
+    // A function clause naming a body local's Origin is its contract (SPEC 15.3.3, 15.3.4; PLAN G230-H's rule D demands w), so `put` is
     // checked: the store of the block's `inner` through it is the leak's own record, which the clause-free twin reports too.
     [Fact]
     public void AClauseNamingABodyLocalsSlotLeavesTheLeaksOwnRecord()
@@ -1264,14 +1264,14 @@ public class ClosureEnvironmentOriginTest
     }
 
     // The forms BU-56 leaves to their judges: an enclosing parameter's Origin, also through a local annotated with it (d6b's store of the
-    // call's own input stays Unknown) or through a slot the local's Type completes from it (`during r.s` of `let r: ref/W during a`: the
+    // call's own input stays Unknown) or through a slot the local's Type completes from it (`{r.s}` of `let r: ref{a}/W`: the
     // omitted slot is the local's own region, PLAN G492-a (ii), and a nested signature naming it at a fixed end is the located
     // `Unsupported_Kd` its `var` twin has, a1p's limit; the store's relation reads `slot`'s Type from that signature, a resting input,
     // so its Unknown at `v`, d6b's, is not reported beside it), an enclosing contract's (SPEC 15.3.4's `pass`),
     // an unannotated local's value, whose declaration the header demands (d6u, PLAN G230-H's rule D; LocalRegionCompletionTest's
     // NestedNamedFinite; its input row is the signature's premise, DECISIONS BU-89, and a call that cannot prove it keeps the call's
     // record, `put(rr)`), a name that selects no Origin (a non-borrow local, an absent slot: InvalidOriginBinding_Kd, SPEC 15.2.1,
-    // 15.3.1) and a Closure header naming the same local set, bound in its evaluating body (BU-28's EnclosingAtom: storing the call's own
+    // 15.3.1) and a Closure header naming the same Origin, bound in its evaluating body (BU-28's EnclosingAtom: storing the call's own
     // input is Unknown, the valid twin is accepted).
     [Theory]
     [InlineData(
@@ -1323,7 +1323,7 @@ public class ClosureEnvironmentOriginTest
     // SPEC 15.8.2, 15.6.3, 7.7.2 (DECISIONS R4-M126 P3-P5; PLAN G65's G6 and n2b): an environment binding is a Field of the call receiver's
     // referent, so a Borrow through a layer stored in it is also contained in the receiver Origin ρ (a nested bare entry's binding too), and
     // a Borrow of the binding itself lies in ρ under a borrowed receiver; storing either into an Origin of the enclosing body, or returning
-    // it `during` one, is Unknown once the Closure is classified, Binding's one record. Before G65 the MIR accepted G6's stores
+    // it at one, is Unknown once the Closure is classified, Binding's one record. Before G65 the MIR accepted G6's stores
     // (g6a's use-after-free: one call stores `p[0]@uniq` into `*q`, the next appends to `p`), both pipelines the uncalled forms, and the
     // Borrows of `n` were Refuted. Each record stays beside an unrelated Binding error (SPEC 23.1.2).
     [Theory]
@@ -1356,8 +1356,8 @@ public class ClosureEnvironmentOriginTest
     }
 
     // SPEC 14.9.2 step 3, 15.8.2, 15.6.1 (PLAN G2058): a join of captured Places at a call is no one value: each source is borrowed at
-    // the parameter, a Borrow of an environment binding in the call receiver as `n@ref` above, so `during static` needs the receiver to
-    // outlive static (a9c); a parameter `during x` is the call's own (a9cv).
+    // the parameter, a Borrow of an environment binding in the call receiver as `n@ref` above, so `{static}` needs the receiver to
+    // outlive static (a9c); a parameter `{x}` is the call's own (a9cv).
     [Theory]
     [InlineData("a9c", "kst32", "UnprovenOriginRelation_Kd: let c = func [n, m, b] () -> i32 => rr32(kst32(if b => n else => m))")]
     [InlineData("a9cv", "kf32", "")]
@@ -1388,7 +1388,7 @@ public class ClosureEnvironmentOriginTest
         string From(SourceSpan? span) => span is { } value ? source[value.Start..] : string.Empty;
     }
 
-    // The call receiver's record above whose shorter end, `during u` in the inner signature, is the `let` local `u`'s own region named in a
+    // The call receiver's record above whose shorter end, `{u}` in the inner signature, is the `let` local `u`'s own region named in a
     // nested body (SPEC 15.3.4; PLAN G492-a (ii)): shown as its omitted Origin, and related at the local's name beside the Closure literal
     // (DIAGNOSTICS, Origin relations).
     [Fact]
@@ -1418,7 +1418,7 @@ public class ClosureEnvironmentOriginTest
 
     // SPEC 23.1, 15.6.5 (DECISIONS R4-M133, the owner's revised rule): a record shows and relates the Borrow that supplied its end, found
     // by identity with the atom the failing check recorded before resolution: of two environment Borrows the one the failing position
-    // reads (a Tuple's element, a call's result `during y`); an implicit Borrow argument, shown by its text (directly, through a local,
+    // reads (a Tuple's element, a call's result `{y}`); an implicit Borrow argument, shown by its text (directly, through a local,
     // stored, beside a body-local argument); a region's later assignment, its store and a meet's operand; and none when a moved capture's
     // Reborrow supplies ρ (G6's store beside an unrelated Borrow argument). A fit's record names the failing position's Type as its
     // destination, as every A5 row does (R7-O1 H, the Middle's F-H-7 (a); Binding's pending record named the fit's whole destination).
@@ -1546,7 +1546,7 @@ public class ClosureEnvironmentOriginTest
         string Text(SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;
     }
 
-    // SPEC 15.6.3, 23.1.2 (the package's r1a–r1c; R4's 2c-3B review O2): a result `during p` through the environment is Unknown in the
+    // SPEC 15.6.3, 23.1.2 (the package's r1a–r1c; R4's 2c-3B review O2): a result `{p}` through the environment is Unknown in the
     // body (its record at the returned value). Its calls bind (DECISIONS R4-M152), and in a program Binding rejects no gate runs, so the
     // body's record is the program's one; R1's located Unsupported_Kd at each call went with R1.
     [Theory]
@@ -1717,7 +1717,7 @@ public class ClosureEnvironmentOriginTest
     // interim `Unsupported_Kd`), so a Reborrow assigned or passed into it from another Origin is valid (qb1, qb3, qb-cl, qbp-put, qb4: two
     // chains, tl1).
     // G254b (SPEC 8.1.1, 8.15.2, 15.3.5, 15.6.5): in the owner case `s/X` is `X`, so where the owner case's `X` Reborrows a nested
-    // `uniq/U during b` reached through `h`'s `c`, that Reborrow is met with `c` under the owner case's own reach (o1-own: the owner case
+    // `uniq{b}/U` reached through `h`'s `c`, that Reborrow is met with `c` under the owner case's own reach (o1-own: the owner case
     // selects a root), and a fit needing `c outlives b` is the use's `UnprovenOriginRelation_Kd`, as the concrete twin cu-rt's (o1-*,
     // e-pay-r, v-call-r). Beside an invariant admitted case (`owner or uniq`, `owner or raw`) no one Type carries it once the reach
     // shortens the target: G254c's located Unsupported_Kd at the selected input, its Place Resolved (SPEC 23.1.1, 23.1.2), so every
@@ -1842,8 +1842,8 @@ public class ClosureEnvironmentOriginTest
         Assert.Equal((DiagnosticCode.Unsupported_Kd, "h@follow", BindingState.Resolved), (issue.Code, issue.Node.ToString(), issue.Node.StateOf(c)));
     }
 
-    // SPEC 15.6.5 ("the region is carried in turn"), 15.3.6 (RS-6a c3-3; PLAN G2191): a Closure nested in the one that carries x.s reads x.s's ceiling, a meet, as that
-    // case's read of it: v.s, which states no candidate of its own (foln: x.s is (k.s and y)), and an open call's region without a source (can: t outlives at most
+    // SPEC 15.6.5 ("the region is carried in turn"), 15.3.6 (RS-6a c3-3; PLAN G2191): a Closure nested in the one that carries x reads x's ceiling, a meet, as that
+    // case's read of it: v, which states no candidate of its own (foln: x is (k and y)), and an open call's region without a source (can: t outlives at most
     // z), each stand in it as a nested body can read them. Labels: `artifacts/units/rs-6a/c3-3r/labels.md`.
     [Theory]
     [InlineData("foln-v", "    var m: Option<D{origin v}> = .None\n    var k0: Option<C{origin k}> = .None\n    let e1: Option<ref{v}/ref{k}/i32> = .None\n    let e2: Option<ref{z}/ref{k}/i32> = .None\n    let e3: Option<ref{a1}/ref{k}/i32> = .None\n    let e4: Option<ref{v and y}/ref{x}/i32> = .None\n", "y", true)]
@@ -1864,8 +1864,8 @@ public class ClosureEnvironmentOriginTest
     // each case (AddRegionPairs at its interning; ValueNumbers, the numbers by which a published value differs, is E's one owner), so a
     // failing chain at it is its own record, not the located limit: ir-turn and b5-up-i (LIM before), the 16 g-*-clo2-* (all I by the
     // Middle's labels, the six named -v included; LIM before, no RS-6b cover assert in Debug), and tw-nf-v, tw-nc-v accepted (UOR before).
-    // tw-n-clo-out-i is c2-1's guard. tw-ex-two-i, tw-ord-two-i (blind .85): where s is ref u.s has two unordered lower bounds, so no candidate, and nothing
-    // shows that it outlives x.s; tw-ord-v (.80): x.s outlives each of its lower bounds. Labels:
+    // tw-n-clo-out-i is c2-1's guard. tw-ex-two-i, tw-ord-two-i (blind .85): where s is ref u has two unordered lower bounds, so no candidate, and nothing
+    // shows that it outlives x; tw-ord-v (.80): x outlives each of its lower bounds. Labels:
     // `artifacts/units/rs-7/c2/a1-m/labels.tsv`, `r5/labels.tsv`, `impl-read-b`, `review-b5`, `review-b/twins`.
     [Theory]
     [InlineData("ir-turn-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<t/U>(h1: C, r: ref/i32, wr: (t{r}/U) -> i32, wiu: t{r}/U) -> i32\n    t is owner or ref\n    let a: (C{origin x}, (t{x}/U) -> i32) = (h1@move, wr@move)\n    let b: C{origin u} = a.0@move\n    func d(w: ref{h1.s}/i32, z: Option<t{u}/ref{h1.s}/i32>) -> ref{u}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
@@ -1900,7 +1900,7 @@ public class ClosureEnvironmentOriginTest
 
     // SPEC 15.6.5, 15.3.6 (RS-7f c2, r5 §A.4 and D4, landing L4): an A5 class's binders (ValueBinders) hold Table.Binders of each
     // enclosing paired `let` region its view names, so every bit R-7's pairs are stamped on is fixed in each class and b5-up-v's pair is
-    // followed (u.s == (h.s and q) where s is ref; LIM before, refused at L3). Labels: `artifacts/units/rs-7/c2/review-b5`.
+    // followed (u == (h.s and q) where s is ref; LIM before, refused at L3). Labels: `artifacts/units/rs-7/c2/review-b5`.
     [Theory]
     [InlineData("b5-up-v", "struct S {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(h: S, q: ref/i32, x: s{q}/T) -> i32\n    s is owner or ref\n    let b: (S{origin u}, s{u}/T) = (h@move, x@move)\n    func d(w: ref{u}/i32, z: Option<s{h.s}/ref{q}/i32>) -> ref{h.s}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
     public void AnA5ClassFixesEveryBinderAnEnclosingLetRegionsPairsAreStampedOn(string form, string program, string records)
@@ -1952,7 +1952,7 @@ public class ClosureEnvironmentOriginTest
     public void AVariableThatItsOwnFloorNamesThroughARegionsValueIsReadOnce(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // `CasedSlot`: v1.s is n where s is owner, (n and m) where s is ref, in k's own body. «p»: the premises under which k is valid.
+    // `CasedSlot`: v1 is n where s is owner, (n and m) where s is ref, in k's own body. «p»: the premises under which k is valid.
     private const string SlotHead = "func k<s/T>(p: ref{origin q}/i32, n: ref{origin nn}/i32, m0: s{origin m}/i32) -> ref{q}/i32\n    s is owner or ref\n    origin nn outlives m\n«p»    let z1: Option<s{m}/i32> = .None\n";
 
     private const string SlotW1 = "    let w1: (Option<D{origin v1}>, Option<s{v1}/i32>) = (.Some(D.init(n)), z1@move)\n";
@@ -1985,9 +1985,9 @@ public class ClosureEnvironmentOriginTest
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("«p»", premises), string.Empty);
     }
 
-    // SPEC 15.3.6 ("No candidate"), 15.6.5: where s is owner, v3.s has no candidate and `e` gives it one lower bound, fixed in this body whichever it is: a region of
+    // SPEC 15.3.6 ("No candidate"), 15.6.5: where s is owner, v3 has no candidate and `e` gives it one lower bound, fixed in this body whichever it is: a region of
     // the body around it (with a value per case, with one value) or a universal Origin. Its row forms nothing, so the inner Closure has no premise about it: unproven
-    // there, not the located limit of a reading cycle (StandsUnread; v2.s was that limit). Each is valid with a candidate for v3.s and q outlives nn.
+    // there, not the located limit of a reading cycle (StandsUnread; v2 was that limit). Each is valid with a candidate for v3 and q outlives nn.
     [Theory]
     [InlineData("v1")]
     [InlineData("v2")]

@@ -389,7 +389,7 @@ public partial class OriginRedesignTest
     [InlineData("func g() -> i32\n    let v = func [] (n: i32) => true\n    let f: (i32) -> i32 = v@move\n    return 0", "TypeMismatch_Kd 3:27")]
     public void AFailedErasureAtALocalsOriginIsOneRecord(string source, string records) => Assert.Equal(records, Placed(source, Copied));
 
-    // SPEC 15.3.4, 15.4.2, 15.4.4: an Origin declared in an input of a local's annotated Function Type is that place's, as an omitted one: what the
+    // SPEC 15.3.4, 15.4.2, 15.4.4: an Origin declared in an input of a local's annotated Function Type is fixed for every call: what the
     // initializer asks of it, a named function, a written input, a payload or an argument alike, is judged with each use. What a literal's own body asks
     // of it gives it no bound (15.6.5). Where the formed Type drops the part, as a projection its Self, it is that region at no position.
     [Theory]
@@ -438,6 +438,19 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: ref/i32, t: ref/i32) -> i32\n    origin x outlives t\n    var g: Option<(S{origin k}.Item) -> i32> = .None\n    let r: ref{k}/i32 = x\n    let e = func [r] () -> ref{t}/i32 => r\n    return 0", "")]
     [InlineData("func f(x: ref/i32, t: ref/i32) -> i32\n    var g: Option<(S{origin k}.Item) -> i32> = .None\n    let r: ref{k}/i32 = x\n    let e = func [r] () -> ref{t}/i32 => r\n    return 0", "UnprovenOriginRelation_Kd 4:42")]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f() -> i32\n    let g: Option<(S{origin k}.Item) -> i32> = .None\n        origin k outlives static\n    var v: Option<ref{k}/i32> = .None\n    need(v)\n    return 0", "")]
+    // One Function Type inside another: the Name is declared in an input inside a result, where the innermost Function Type decides, in an input inside an
+    // input, and in an input beside one whose result names it. In a result inside an input (the last five) it is the
+    // local's own: a `let` fixes it, which no later line moves, and a `var` takes a later bound. The spelling before the braces refused the valid ones of the five.
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Cur{q}) -> i32 => 0\n    func u() -> ((Cur{q}) -> i32) => h\n    let f: () -> ((Cur{origin k}) -> i32) = u\n    let e = f()\n    let i = e(Cur.init(q))\n    return 0", "")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Cur{q}) -> i32 => 0\n    func u() -> ((Cur{q}) -> i32) => h\n    let f: () -> ((Cur{origin k}) -> i32) = u\n    let e = f()\n    let i = e(Cur.init(t))\n    return 0", "UnprovenOriginRelation_Kd 4:45")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Cur{q}) -> i32 => 0\n    func u(c: (Cur{q}) -> i32) -> i32 => 0\n    let f: ((Cur{origin k}) -> i32) -> i32 = u\n    let i = f(h)\n    return 0", "")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Cur{static}) -> i32 => 0\n    func u(c: (Cur{q}) -> i32) -> i32 => 0\n    let f: ((Cur{origin k}) -> i32) -> i32 = u\n    let i = f(h)\n    return 0", "UnprovenOriginRelation_Kd 5:15")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func u(c: Cur{q}, r: () -> Cur{q}) -> i32 => 0\n    let f: (Cur{origin k}, () -> Cur{k}) -> i32 = u\n    return 0", "")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, h: (() -> Cur{q}) -> i32, m: () -> Cur{q}) -> i32\n    let f: (() -> Cur{origin k}) -> i32 = h@move\n    let i = f(m@move)\n    return 0", "")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, h: (() -> Cur{q}) -> i32, x: ref/i32) -> i32\n    origin t outlives q\n    origin x outlives t\n    let f: (() -> Cur{origin k}) -> i32 = h@move\n    let r: ref{k}/i32 = x\n    let z: ref{t}/i32 = r\n    return 0", "UnprovenOriginRelation_Kd 6:25")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, h: (() -> Cur{q}) -> i32, m: () -> Cur{t}) -> i32\n    let f: (() -> Cur{origin k}) -> i32 = h@move\n    let i = f(m@move)\n    return 0", "UnprovenOriginContract_Kd 3:15")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, h: (() -> Cur{q}) -> i32, x: ref/i32) -> i32\n    origin t outlives q\n    origin x outlives t\n    var f: (() -> Cur{origin k}) -> i32 = h@move\n    let r: ref{k}/i32 = x\n    let z: ref{t}/i32 = r\n    return 0", "")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, h: (() -> Cur{q}) -> i32, x: ref/i32) -> i32\n    origin x outlives q\n    var f: (() -> Cur{origin k}) -> i32 = h@move\n    let r: ref{k}/i32 = x\n    let z: ref{t}/i32 = r\n    return 0", "UnprovenOriginRelation_Kd 5:25")]
     public void AnOriginDeclaredInAFunctionTypesInputIsItsPlaces(string source, string records) => Assert.Equal(records, Placed(source, Lowered));
 
     // SPEC 15.2.3, 15.3.6: a local's Origin that a clause of it, or a condition its Type publishes, puts above `static` is `static`, wherever the Name stands and

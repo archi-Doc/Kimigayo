@@ -29,7 +29,7 @@ public sealed partial class TyCtxtTest
 
     // SPEC 5.2.1, 5.7 Calls, 15.6.4: a raw layer at any holder by the storage walk's by-value relation (a Tuple, an Option payload, a Field
     // of T, a nested holder, an Array's elements, an enum's payload, a struct's base, an `obj/T` payload, a pair layer's owner case), a
-    // `during self` layer by its own step, a borrow element, a pair layer's borrow case, an rc view, an abstract part and a Loan<T>'s
+    // `{own}` layer by its own step, a borrow element, a pair layer's borrow case, an rc view, an abstract part and a Loan<T>'s
     // argument as a part with no layer, a Type argument and a scalar as nothing (a layer shown by its step).
     [Theory]
     [InlineData("x", "- Exclusive")]

@@ -8,7 +8,7 @@ namespace XunitTest;
 // Binding.RecordSupply), so the result publishes it.
 public partial class ClosureResultOriginTest
 {
-    // C, contravariant, so c.s's candidate is its lower bound b and h.s has none; D, covariant.
+    // C, contravariant, so c's candidate is its lower bound b and h has none; D, covariant.
     private const string SupplyTypes = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
         "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
         "func un(e: Option<ref{origin a}/i32>, d: ref{a}/i32) -> ref{a}/i32\n    match e\n        .Some(let x) => return x\n        .None => return d\n";
@@ -18,15 +18,15 @@ public partial class ClosureResultOriginTest
         "    public func mk(self: Self) -> Ou<F, A, Q, W>.In => Ou<F, A, Q, W>.In.init(self.f@move)\n    public struct In\n        Self is Go<A, Q, W>\n        public let f: F\n        public init(f: F) => self.f = f@move\n" +
         "        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n";
 
-    // A nested body that captures e assumes `c.s outlives` the name (15.6.5) and reads c.s as its candidate b, so it hands out b's value there while no
-    // relation of f's own body leads from b to h.s: `f` published o alone, and safe code read a freed value through it (`call`, O0 and O2; PLAN
+    // A nested body that captures e assumes `c outlives` the name (15.6.5) and reads c as its candidate b, so it hands out b's value there while no
+    // relation of f's own body leads from b to h: `f` published o alone, and safe code read a freed value through it (`call`, O0 and O2; PLAN
     // G3045). Each row is one body in two programs: as written, refused at the caller's use, which needs `b outlives o`, and with
     // that clause, valid. The region alone (region, region-call) gets the verdict of the meet that names it (result, call). The stated rows hold the same
     // relation, which a Type "only states", and hand out o's value alone: valid in both.
-    // before-the-value*: w supplies b at a slot whose value, h.s, is fixed only at the end of f's body; the value takes the supply too, else f publishes the
+    // before-the-value*: w supplies b at a slot whose value, h, is fixed only at the end of f's body; the value takes the supply too, else f publishes the
     // place as `(o and r)`, r the call's own Origin, and nobody asks b (native: a freed value read, O0 and O2; PLAN G3429).
-    // own-before-the-value*: w supplies b at q.s, a `var`'s region, and f itself puts q.s at `(t.s and o)` before t.s has its value, h.s: a source of the value too (PLAN G3429); own-at-the-value: at h.s itself.
-    // beside-slot-*: b goes into u.s, whose value is the meet of b and t.s: it is no source of t.s until y takes it.
+    // own-before-the-value*: w supplies b at q, a `var`'s region, and f itself puts q at `(t and o)` before t has its value, h: a source of the value too (PLAN G3429); own-at-the-value: at h itself.
+    // beside-slot-*: b goes into u, whose value is the meet of b and t: it is no source of t until y takes it.
     // capture, let, supplied-meet, own-store: the record at `let w` is one too many (PLAN G3235; one failure, at the return: SPEC 15.8.2, 23.1.2).
     [Theory]
     [InlineData("region", "ref{o}/i32", "", "h", "return func [e] (z: ref{b}/i32) -> ref{h}/i32 => z", "let g = f@move()|return g(b)", "UnprovenOriginRelation_Kd: return g(b)")]
@@ -118,7 +118,7 @@ public partial class ClosureResultOriginTest
     }
 
     // SPEC 15.6.4, 15.8.2 (PLAN G3130): what a call's result may hold is read from the callee's contract, which reads a returned Closure by the environment of its
-    // definition: t during h.s, a region of the callee's body. No bound of h.s says what w supplies there (15.6.5), so the contract held nothing of r, and safe code
+    // definition: t at `{h}`, a region of the callee's body. No bound of h says what w supplies there (15.6.5), so the contract held nothing of r, and safe code
     // read a freed value through x (O0 and O2). In each form the borrow of n, live in keep, conflicts with n's end; held in n's block alone, it does not.
     [Theory]
     [InlineData("itself", "return t", "g")]
@@ -139,8 +139,8 @@ public partial class ClosureResultOriginTest
                 $"            let w = func [e] (z: ref{{q}}/i32) -> ref{{h}}/i32 => z\n            let t = w(r)\n            {lines.Replace("|", "\n            ")}\n        let g = f@move()\n        {use}{value}\n    return keep@follow\npublic func main() => ()\n";
     }
 
-    // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a nested body calls may store z in y at t.s, a region of that body, by a clause of its own or by what
-    // it assumes of an input's Type, so b is a source of t.s, unlike where a Type or a local's clause only states the relation (the rows stated-inner and
+    // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a nested body calls may store z in y at t, a region of that body, by a clause of its own or by what
+    // it assumes of an input's Type, so b is a source of t, unlike where a Type or a local's clause only states the relation (the rows stated-inner and
     // stated-clause; BindingObligation.Stated), also where the argument's own Type proves the premise, so that the call forms no row of it (proven;
     // RecordContractSupply; PLAN G3093), and where a callee may call what the body hands it: a comparison proves what it relates (handed; SupplyCallable,
     // FormComparisonRows), also by the condition of a conformance or a Type, or by what the evidence for such a condition rests on (type-clause, contract-clause, and
@@ -148,7 +148,7 @@ public partial class ClosureResultOriginTest
     // anything calls it" (handed-uncalled; the owner's O-1132 (A)). An argument's form decides nothing: a literal that holds the place supplies as a local does (literal-*); nor does a second place
     // of the same Origin, whose equality the regions take (two-places; PLAN G3122). A callable that `=` gives to a place is handed on too (stored-*; PLAN G3445): the Type of what holds it
     // need not name it, and a destructor is no input. A struct or enum is a place where a slot of it with such an argument is not covariant (holder-*; PLAN G3106). Taken as only stated, or not at all, b came out
-    // during o alone, and safe code read a freed value (O0 and O2; PLAN G3045, G3093).
+    // as `{o}` alone, and safe code read a freed value (O0 and O2; PLAN G3045, G3093).
     [Theory]
     [InlineData("clause", "hand(z, y@uniq)")]
     [InlineData("method", "M.init(o).put(z, y@uniq)")]
@@ -199,8 +199,8 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CalleeProgram("    origin b outlives o\n", call), string.Empty);
     }
 
-    // The same where the input that relates the two is a pair's layer over an abstract P, `s/P during t.s` (SPEC 8.1.2, 15.6.1; PLAN G2134): the callable may store v, P's Origins, in y,
-    // so P's Origins are a source of t.s, as by its twin `ref/P during t.s`: where a Closure is handed to a callee that may call it (handed; Binding.Owe), and where a made Function
+    // The same where the input that relates the two is a pair's layer over an abstract P, `s{t}/P` (SPEC 8.1.2, 15.6.1; PLAN G2134): the callable may store v, P's Origins, in y,
+    // so P's Origins are a source of t, as by its twin `ref{t}/P`: where a Closure is handed to a callee that may call it (handed; Binding.Owe), and where a made Function
     // value is (handed-uncalled; SupplyHanded). Fail-before: both `s/P` rows were accepted without the clause.
     [Theory]
     [InlineData("handed", "let h = func [] (x: ref/P, a: uniq/ref{t}/i32, w: Option<LAYER{t}/P>) -> () => $abort(\"no\")\n            let y2 = y@uniq\n            _ = hold(h@ref, v@ref, y2@ref, g@ref)")]
@@ -248,10 +248,10 @@ public partial class ClosureResultOriginTest
         }
     }
 
-    // SPEC 15.8.2 ("may supply"), 15.6.4: a contract that names no place to store in and gives no Borrow back supplies nothing, though it relates b and t.s, whether it is called,
+    // SPEC 15.8.2 ("may supply"), 15.6.4: a contract that names no place to store in and gives no Borrow back supplies nothing, though it relates b and t, whether it is called,
     // converted or handed on (Binding.MayStore), and whether its argument is a literal or a local (called-*). handed-struct, handed-pointer, handed-result and literal-* above are the
     // twins of a contract that does; handed-option that of handed-number, whose slot no Borrow fits (PLAN G3106). A literal's layer has the meet of
-    // the Origins that its call signature stores, and one of them is no supply at the others there (Binding.RecordSupply). A named nested function's signature alone names b and t.s as they
+    // the Origins that its call signature stores, and one of them is no supply at the others there (Binding.RecordSupply). A named nested function's signature alone names b and t as they
     // are (15.3.4), so its call needs the same question (nested-function). An assignment asks it too (stored-number), and a holder into which no callable is put supplies nothing (stored-none; PLAN G3445).
     // A struct or enum is no place by itself: its slots are covariant here (view, union, record and stored-view; their twins are holder-* above; PLAN G3106).
     [Theory]
@@ -282,12 +282,12 @@ public partial class ClosureResultOriginTest
         => CompilationTestHelper.AssertRecordsAtLines(
             "equality", CalleeProgram(string.Empty, "var a1: ref{b}/i32 = z\n            var a2: ref{o}/i32 = o\n            two(a1@uniq, a2@uniq, y@uniq, .None)"), "UnprovenOriginRelation_Kd: two(a1@uniq, a2@uniq, y@uniq, .None)");
 
-    // SPEC 15.8.2, 8.15.2, 23.1.1 (PLAN G3045): a nested body supplies b at m.s, a `let` slot that is, where s is a borrow, h.s, met with o where a t{i} is one
+    // SPEC 15.8.2, 8.15.2, 23.1.1 (PLAN G3045): a nested body supplies b at m, a `let` slot that is, where s is a borrow, h, met with o where a t{i} is one
     // too, and has no value where s and every t{i} are none: read in each case (RecordSupply), so f's result requires `b outlives o` where s is a borrow and
-    // every t{i} is none as well, which `part`, stated where t0 is a borrow, leaves out. Where s and a t{i} are borrows m.s is o, as h.s gives nothing (15.3.6), so
-    // c.s has the lower bounds b and o, in no order, and no candidate: w's own `b outlives m.s` fails there too, a failure of its own (23.1.2), which `part` mends
+    // every t{i} is none as well, which `part`, stated where t0 is a borrow, leaves out. Where s and a t{i} are borrows m is o, as h gives nothing (15.3.6), so
+    // c has the lower bounds b and o, in no order, and no candidate: w's own `b outlives m` fails there too, a failure of its own (23.1.2), which `part` mends
     // where t0 is the one other binder. A definition beyond the case bound has its one record.
-    // `stated`: `U{i} outlives o` at the return, one for each t{i}, which SPEC does not give: `Option<t{i}/U{i} during m.s>` only states U{i} outlives m.s, and the result takes that bound as a
+    // `stated`: `U{i} outlives o` at the return, one for each t{i}, which SPEC does not give: `Option<t{i}{m}/U{i}>` only states U{i} outlives m, and the result takes that bound as a
     // source (PLAN G2769, which takes these records back). With the premise the program is VALID (blind .80, .75) and has these records alone: the owner's O-1210 (A).
     [Theory]
     [InlineData(1)]
@@ -329,9 +329,9 @@ public partial class ClosureResultOriginTest
                 $"        {lines.Replace("|", "\n        ")}\n        {end.Replace("|", "\n        ")}\n    {use.Replace("|", "\n    ")}\npublic func main() => ()\n";
     }
 
-    // SPEC 15.8.2 ("where one of these positions is contravariant, the rules above for a contravariant position decide that Origin"): j.s stands at the input
-    // y and in the covariant result, and what w and the returned literal supply there leads to no input. So y takes o where o leads to j.s, and where
-    // nothing does, j.s is an Origin of its own, which o is not proven to outlive; the region alone and the meet agree.
+    // SPEC 15.8.2 ("where one of these positions is contravariant, the rules above for a contravariant position decide that Origin"): j stands at the input
+    // y and in the covariant result, and what w and the returned literal supply there leads to no input. So y takes o where o leads to j, and where
+    // nothing does, j is an Origin of its own, which o is not proven to outlive; the region alone and the meet agree.
     [Theory]
     [InlineData("alone", "j", "", "UnprovenOriginRelation_Kd: return g(o)")]
     [InlineData("meet", "j and b", "", "UnprovenOriginRelation_Kd: return g(o)")]
@@ -389,7 +389,7 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines(form, source, records);
     }
 
-    // A supply at a slot's region that has a fixed lower bound besides (u.s outlives hb.s) is asked of the slot's Origin: refused at the store, with no located
+    // A supply at a slot's region that has a fixed lower bound besides (u outlives hb.s) is asked of the slot's Origin: refused at the store, with no located
     // limit (HeldValue) beside it.
     [Theory]
     [InlineData("slots-i", "vv@move, uu@move", "a@follow", "UnprovenOriginRelation_Kd: w@follow = a@follow")]
@@ -402,7 +402,7 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines(form, source, records);
     }
 
-    // The valid twin executes: b's value comes out through the meet as `ref/i32 during (b and o)`, and `origin b outlives o` lets the caller return it.
+    // The valid twin executes: b's value comes out through the meet as `ref{b and o}/i32`, and `origin b outlives o` lets the caller return it.
     [Fact]
     public void AValueSuppliedAtAMeetIsReturnedWhereTheClauseAllowsIt()
     {
@@ -455,7 +455,7 @@ public partial class ClosureResultOriginTest
             $"func look<E>(o: ref/Option<ref{{origin a}}/E>) -> i32 => 1\nfunc use<U, W{variables}>({parameters}) -> i32\n    W is Source\n{clauses}    var pair: (i32, i32) = (1, 2)\n" +
             $"    var kept: Option<ref/(U, W.(Source).Item)> = .None\n    {call}\n    return {result}\npublic func main() => {main}\n";
 
-    // The program of the two theories above: `call` stands in a nested body, where z, b's value, y, a slot at t.s, and g, which relates the two, are in scope.
+    // The program of the two theories above: `call` stands in a nested body, where z, b's value, y, a slot at t, and g, which relates the two, are in scope.
     private static string CalleeProgram(string premise, string call)
         => $"{SupplyTypes}func hand(x: ref{{origin p}}/i32, s: uniq/ref{{origin q}}/i32)\n    origin p outlives q\n    s@follow = x\n" +
             "func take(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x\n" +

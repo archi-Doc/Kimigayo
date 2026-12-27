@@ -198,7 +198,7 @@ public sealed class MirInitTest
 
     // SPEC 13.5.3, 15.1.1-15.1.3 (PLAN G228): `@move` marks a Copy-typed part Moved like any part: a read, a second Move or a whole use
     // after it is MovedPlace until the part is written again, also across a loop, and a Type with drop needs the part restored before
-    // the drop runs, a `during self` layer's Move restored by null included (SPEC 5.7, DECISIONS R4-M110); Copies of a part move nothing.
+    // the drop runs, a `{own}` layer's Move restored by null included (SPEC 5.7, DECISIONS R4-M110); Copies of a part move nothing.
     // Before H5 the old analysis accepted these forms; the rows pin the MIR's verdicts.
     [Fact]
     public void AMoveOfACopyTypedPartMarksItMoved()

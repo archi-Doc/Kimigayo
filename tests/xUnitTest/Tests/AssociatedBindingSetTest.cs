@@ -28,10 +28,10 @@ public class AssociatedBindingSetTest
         ScalarEmissionTest.EmitFixture("AssociatedBindingSet", source, "bound\n");
     }
 
-    // SPEC 8.5.1, 8.5.4, 8.2.3, 15.6.1, 15.3.7 (PLAN G962 rulings 11 and 18): `S.Item(a, b)` denotes Related{a, b}, and a named definition
-    // assumes its result Type well formed, the bound nominal domain `a outlives b` included, as it does for the direct `-> Related{s}`; so
-    // every row is valid. The rows "" and "origin b outlives a" were labelled invalid before that reading: a corrected label, not a
-    // weakening, since each call still proves the domain (ACallProvesTheBoundNominalDomain).
+    // SPEC 8.5.1, 8.5.4, 8.2.3, 15.6.1, 15.3.7 (PLAN G962 rulings 11 and 18): `S.Item{a, b}` denotes Related{first: a, second: b}, and a
+    // named definition assumes its result Type well formed, the bound nominal domain `a outlives b` included, as it does for the direct `->
+    // Related{first: a, second: b}`; so every row is valid. The rows "" and "origin b outlives a" were labelled invalid before that
+    // reading: a corrected label, not a weakening, since each call still proves the domain (ACallProvesTheBoundNominalDomain).
     [Theory]
     [InlineData("origin a outlives b")]
     [InlineData("")]
@@ -46,7 +46,7 @@ public class AssociatedBindingSetTest
 
     // SPEC 8.5.4 ("A use proves the substituted conditions"), 15.6.4 step 3, 8.2.3: a call proves the instantiated domain, in the applied
     // and the direct spelling alike. The domain bounds the call's solve as its result's other relations do (SPEC 15.3.6; PLAN G990's D2,
-    // DECISIONS R7-M318), so `f(p, q)` gives b = (p and q) and is well formed; returning t.right as `ref/i32 during q` then needs p outlives
+    // DECISIONS R7-M318), so `f(p, q)` gives b = (p and q) and is well formed; returning t.right as `ref{q}/i32` then needs p outlives
     // q: the caller's clause proves it, else the read has the record, once; with one Origin both relations hold.
     [Theory]
     [InlineData("", false, Proving, null)]

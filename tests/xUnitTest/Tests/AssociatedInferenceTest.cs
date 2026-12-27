@@ -743,7 +743,7 @@ public partial class AssociatedInferenceTest
     }
 
     // R7-N6 (SPEC 8.3.3 Limits, 8.5.4, 23.1.2): in a ring whose component reaches its limit at R0, each Ri's own InvalidAssociatedType
-    // for P(a), never inferred and unspecified, stays beside the one AnalysisLimit; R1-R8's limit rests and the results' InvalidConstraint
+    // for P{a}, never inferred and unspecified, stays beside the one AnalysisLimit; R1-R8's limit rests and the results' InvalidConstraint
     // records rest on reported failures (rule W, DECISIONS Q13: -48 InvalidConstraint_Kd). The controls report the limit alone.
     [Theory]
     [InlineData("t-s3", "    associate P{origin a}\n", "", "1*AnalysisLimit_Kd 9*InvalidAssociatedType_Kd")]
@@ -752,8 +752,8 @@ public partial class AssociatedInferenceTest
     public void AConformancesOwnRecordStaysBesideItsComponentsLimit(string form, string contract, string conformance, string records)
         => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile(Ring(contract, conformance), "Application"));
 
-    // R7-N6 (SPEC 8.5.4, 15.3.3, 23.1.2): B's absence rests on its failed specification (its rest's own input), and Item(a)'s own record,
-    // which reads nothing of B's specification, stays direct beside it (t-s4m); without Item(a) only the name's record stands.
+    // R7-N6 (SPEC 8.5.4, 15.3.3, 23.1.2): B's absence rests on its failed specification (its rest's own input), and Item{a}'s own record,
+    // which reads nothing of B's specification, stays direct beside it (t-s4m); without Item{a} only the name's record stands.
     [Theory]
     [InlineData("t-s4mc", "", "UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
     [InlineData("t-s4m", "    associate Item{origin a}\n", "InvalidAssociatedType_Kd: Self is K | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]

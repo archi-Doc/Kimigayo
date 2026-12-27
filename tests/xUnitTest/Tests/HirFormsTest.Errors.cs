@@ -429,7 +429,7 @@ public sealed partial class HirFormsTest
 
     // SPEC 13.7.2, 11.3 (DECISIONS R4-M109): a compound update's getter and setter take its receiver; where they take it by different
     // Adjusts, the column keeps the setter's and the receiver's plan row the getter's, and an input one call takes has none (fail-before:
-    // no plan-row Adjust). `fail`'s receiver, whose getter's `during static` the premises do not prove, is no rejected input since R7-O1 b1
+    // no plan-row Adjust). `fail`'s receiver, whose getter's `{static}` the premises do not prove, is no rejected input since R7-O1 b1
     // (the relation is A5's row; R4-M109 superseded for call positions), so it takes the two accessors' own Adjusts as `box` does: the
     // setter's exclusive Reborrow in the column, the getter's reference read in the plan row (fail-before: an Error, both its derived value);
     // `lent`'s, a static Place, is borrowed by each as `box` is (SPEC 11.8); `late`'s, whose own call fails at its `T is Owned` clause after

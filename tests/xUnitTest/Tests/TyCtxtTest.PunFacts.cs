@@ -124,7 +124,7 @@ public sealed partial class TyCtxtTest
         }
 
         Same(false, locals[("u", "other")], locals[("u", "bytes")]); // raw/u8, raw/usize.
-        Same(true, p["x"], p["y"]); // uniq/u8 during a, during e.
+        Same(true, p["x"], p["y"]); // uniq{a}/u8, uniq{e}/u8.
         Same(false, p["two"], p["three"]); // Lengths.
         Same(false, p["bare"], p["w"]);
         foreach (var form in p.Values)

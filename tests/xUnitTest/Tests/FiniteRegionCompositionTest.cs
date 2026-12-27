@@ -24,7 +24,7 @@ public class FiniteRegionCompositionTest
     public void FiniteAndInferredRegionsShareValueFlow(string name, string source)
         => ScalarEmissionTest.EmitFixture("FiniteRegionComposition" + name, source, string.Empty);
 
-    // In the `use` row `f()`'s result `during x` keeps no Loan live (SPEC 15.6) and the call retains no argument (15.6.4, 15.6.7), so
+    // In the `use` row `f()`'s result `{x}` keeps no Loan live (SPEC 15.6) and the call retains no argument (15.6.4, 15.6.7), so
     // `x@follow = 9` is valid (PLAN G147 (7)).
     [Theory]
     [InlineData(Values + "let view: ref{root}/i32 = b@ref\nb = 3\n" + Read, "b = 3")]

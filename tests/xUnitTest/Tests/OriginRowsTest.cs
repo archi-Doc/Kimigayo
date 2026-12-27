@@ -73,7 +73,7 @@ public sealed partial class OriginRowsTest
     // body's slice builds, so no contract breaks (the view throws, BU-102), and no row names another declaration's universal atom (+cen: I-1's
     // shape, closed by G216 (a) U3a-r, and a Value call's `null`, closed by PLAN G584, were its producers; neither occurs in them). A row's
     // ends are read as the view reads them, at the row's Condition (Binding.RowEndAtomIn): where a `let` region has a value per Semantics case
-    // (RS-7f c1b-2), a row whose two ends read as one Origin there is no row (golden/cases' wPartial, `w outlives x.a` where s is uniq).
+    // (RS-7f c1b-2), a row whose two ends read as one Origin there is no row (golden/cases' wPartial, `w outlives x` where s is uniq).
     [Fact]
     public void EachCensusRowLiesOnceInTheSliceOfItsBody()
     {
@@ -337,7 +337,7 @@ public sealed partial class OriginRowsTest
 
     // 2a0-D D5 (T1): no row comes from a Constraint proof: a Type's own clause forms rows only at the sites that form the Type, the local
     // annotation and the construction beside it (DECISIONS R7-M318; each is judged by itself, Q13), never at a use of the formed value
-    // (`keep(s@move)`) that its Constraint check proves (CheckTypeOriginRelations). The clause is a body chain here (w.b is a local
+    // (`keep(s@move)`) that its Constraint check proves (CheckTypeOriginRelations). The clause is a body chain here (wB is a local
     // Borrow's Origin), a row A5 judges; a fixed-fixed one the premises entail is Binding's proof and no row (the next fact; 2a0-D D1,
     // PLAN G962).
     [Fact]
@@ -362,8 +362,8 @@ public sealed partial class OriginRowsTest
         Assert.DoesNotContain(Rows(c, false), static x => x.Body.IsBody && x.Clause is { } clause && Within(clause, static y => y is StructKoto));
     }
 
-    // SPEC 15.3.3, 15.3.6 (R7-O2 A4-L under the owner's O-544 (b), design-a4l §1): with w.b omitted, the Type's clause at the `let`
-    // (`w.a outlives w.b`) is formed while w.b's region has no value, so it is a body chain A5 judges with the value the declaration
+    // SPEC 15.3.3, 15.3.6 (R7-O2 A4-L under the owner's O-544 (b), design-a4l §1): with wB omitted, the Type's clause at the `let`
+    // (`wA outlives wB`) is formed while wB's region has no value, so it is a body chain A5 judges with the value the declaration
     // fixes (q, from the fit), not Binding's direct proof; the premise `p outlives q` proves it and the program is accepted.
     [Fact]
     public void AnOmittedSlotsTypeClauseIsAChainRow()
@@ -390,7 +390,7 @@ public sealed partial class OriginRowsTest
 
     // SPEC 15.6.1, 23.1.2 (PLAN G412): an occurrence's well-formedness is one row. A transparent wrapper (parentheses, a named Type's
     // layer) returns its inner node's Type, whose relation that node formed; the wrapper forms it only where it supplies the outer
-    // Origin itself (a slice's trailing `during`, written or omitted).
+    // Origin itself (a slice's trailing Origin braces, written or omitted).
     [Theory]
     [InlineData("let r: ref{a}/ref{b}/i32 = slot", "ref{a}/ref{b}/i32")]
     [InlineData("let r: ((ref{a}/ref{b}/i32)) = slot", "ref{a}/ref{b}/i32")]
@@ -545,7 +545,7 @@ public sealed partial class OriginRowsTest
     // premises its view reads depend on (bits by number, `.`-joined). The values: a Closure carrying r, whose value `a and b` has b under s (e1) and under t (e2), both (tb-up-v);
     // one carrying r, whose value a is the same in every case, none (same-up-v); the function itself, which carries nothing and has no call
     // region, none; k, whose region of g5's call is fixed at its call with lv's region a source where s is ref (clo-r5u-v), s. The premises:
-    // f, whose input `x: s/T` has no Origin where s is owner, s (an OwnerCase edge), and so its Closure's body; one whose `U is s/T during c`
+    // f, whose input `x: s/T` has no Origin where s is owner, s (an OwnerCase edge), and so its Closure's body; one whose `U is s{c}/T`
     // stores c only where s is ref (Identity edges), s.
     [Theory]
     [InlineData("tb-up-v", true, "0.1")]
@@ -566,9 +566,9 @@ public sealed partial class OriginRowsTest
         Assert.Equal(binders, string.Join('.', Enumerable.Range(0, 64).Where(j => BorrowPattern.Of(j).PresentIn(read))));
     }
 
-    // RS-6b rule 7 (M's ruling 3.1; PLAN G2146): rxv-hy-v (artifacts/units/m-twins-1214/p/rxv-hy-v, V): the Closure d carries y.s and z.s,
-    // whose D1 values name each other (D1 answers each region at its own case: y.s's is the owner case's `z.s and t`, z.s's the ref case's
-    // y.s), which overflowed the stack while the view interned them. Its slice forms, its carried regions are marked read by value, and
+    // RS-6b rule 7 (M's ruling 3.1; PLAN G2146): rxv-hy-v (artifacts/units/m-twins-1214/p/rxv-hy-v, V): the Closure d carries y and z,
+    // whose D1 values name each other (D1 answers each region at its own case: y's is the owner case's `z and t`, z's the ref case's
+    // y), which overflowed the stack while the view interned them. Its slice forms, its carried regions are marked read by value, and
     // each one's kind read in each case of s ends, Fixed.
     [Fact]
     public void ACarriedPairWhoseCaseFreeValuesNameEachOtherIsReadPerClass()
@@ -605,7 +605,7 @@ public sealed partial class OriginRowsTest
 
     // SPEC 15.3.6 ("Where its row has bounds and none gives anything, it is read as what the row forms from them as recorded"; "To another variable's candidate it still gives nothing"), 15.6.5, 8.15.2:
     // where s is an owner the call's region has no candidate and is the one its upper bound names, so wy's chain through it
-    // needs `y outlives c.s` (open: two's r.q is r.p, open-let: a `let`'s region), and the error stands at u, "the relation that leads into its last end".
+    // needs `y outlives c` (open: two's r is a0, open-let: a `let`'s region), and the error stands at u, "the relation that leads into its last end".
     // (The blind reader names g, the chain's first relation.) From a lower bound alone it is recorded as nothing: u is wo's o, neither wb's b nor less, and wy needs `y outlives o`.
     // Labels, blind: .85 / .85, .85 (1225-m-rc), .78, .86, .87, .78 / .70 (1225-m-ru, recorded-both-v 1225ds).
     [Theory]

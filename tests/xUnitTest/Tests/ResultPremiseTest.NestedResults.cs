@@ -131,7 +131,7 @@ public partial class ResultPremiseTest
     [InlineData("esc1", StaticClause + "func k(p: ref/i32) -> i32\n    let v: i32 = 1\n    let r = v@ref\n    let c = func [] () -> T{r} => $abort(\"no\")\n    return 0\n", "UnsatisfiedOriginRelation_Kd T{r}")]
     [InlineData("r10l", AllClause + "func k(p: ref/i32) -> i32\n    let g: Option<(ref/i32) -> Q> = .None\n    return 0\n", "")]
     // PLAN G962 C1 (SPEC 15.6.1, 15.3.3): a definition assumes its result Type well formed, its Types' own clauses included (each call
-    // proves them), so every reader of k's premises sees `p outlives static` from `T during p`: an anonymous function's written result
+    // proves them), so every reader of k's premises sees `p outlives static` from `T{p}`: an anonymous function's written result
     // (kr1; generic, passed to a call, in a method: kr1g, kr1n, kr1m; beside a returned `.None`: kr1b), a local and a Function Type
     // annotation (kr1l, kr1f), the body's own fit and a call in it (kr1s, kr1q: PLAN G967's result half). A clause the result Type does
     // not give stays the literal's record (kr1x, kr1y), and a call proves the clause (kr1i: one record, at the argument since the owner's
@@ -160,7 +160,7 @@ public partial class ResultPremiseTest
     // PLAN G216 (b), R7-O3 U-O3 (SPEC 15.3.4: a nested signature's result is well formed under the declaration's premises and its own
     // well-formed inputs for every choice of its per-call Origins; a per-call relation must follow from those inputs): a relation with a
     // per-call end is the nested signature's declaration row, judged by Binding where it is written, not a row of the evaluating body (A5's
-    // located Unsupported_Kd before, valid or not). A Closure's and a local Function Type's result during the input's per-call Origin
+    // located Unsupported_Kd before, valid or not). A Closure's and a local Function Type's result at the input's per-call Origin
     // (u1, u2), over a body local's Origin (u1loc), by the enclosing clause's chain (u4), the result's meet of two inputs (umeet, SPEC
     // 15.4.3 rule 2 and 15.3.6), a result over a body local's region (usl: no bound of the region), a Closure in a Closure body chaining
     // both inputs (uin_chain), its own input (uin_okin) or neither (uin_bad), and a Function value input (ufn): each valid one accepted.

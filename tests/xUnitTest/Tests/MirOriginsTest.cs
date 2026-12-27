@@ -15,8 +15,8 @@ namespace XunitTest;
 /// target, only passing on what reaches it (R4-M118).</summary>
 public sealed partial class MirOriginsTest
 {
-    // A local whose clause names `zz`, an unknown Origin: its pending slot `x.s` stays Unbound (a Binding failure), a Dependent node
-    // (DECISIONS R4-M118), and the chain local -> x.s -> a passes through it; Binding records only the failed clause, and ValidClause, which
+    // A local whose clause names `zz`, an unknown Origin: its pending slot `x` stays Unbound (a Binding failure), a Dependent node
+    // (DECISIONS R4-M118), and the chain local -> x -> a passes through it; Binding records only the failed clause, and ValidClause, which
     // names `a` instead, reports the escape at `local@ref`.
     internal const string FailedClause = ClauseHead + "zz" + ClauseTail;
 
@@ -38,7 +38,7 @@ public sealed partial class MirOriginsTest
     // A Closure header with an omitted inner Origin (PLAN G216's form), called in its evaluating body.
     private const string ClosureHeader = "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/(ref/i32)) -> i32 => p@follow@follow\n    let x = 5\n";
 
-    // PLAN G216 (b)'s r1 and r2: a Closure's and a local Function Type's result `ref/(ref/i32 during q)` lies during the per-call Origin of
+    // PLAN G216 (b)'s r1 and r2: a Closure's and a local Function Type's result `ref/ref{q}/i32` lies at the per-call Origin of
     // the input the row writes next, well formed only where that input's well-formedness gives `q` outliving its per-call Origin
     // (SPEC 15.3.4).
     private const string NestedResult = "func k(q: ref/i32) -> i32\n    let n = 1\n    let h = func [q] (p: ";
@@ -53,8 +53,8 @@ public sealed partial class MirOriginsTest
     private const string Held = "struct C {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n" +
         "func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> ref{s}/i32 => x\n";
 
-    // Beside Held, a function returning `during a` with a local `l` to borrow; Escape, a local's Borrow held in a C and returned (the 2a-1c
-    // final review's T1); Unordered, a parameter's Origin held and returned `during b`; Pair, a holder of two Origins (BU's review probes).
+    // Beside Held, a function returning `{a}` with a local `l` to borrow; Escape, a local's Borrow held in a C and returned (the 2a-1c
+    // final review's T1); Unordered, a parameter's Origin held and returned `{b}`; Pair, a holder of two Origins (BU's review probes).
     private const string HeldLocal = Held + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n";
 
     private const string Escape = HeldLocal + "    let h0 = C.init(l@ref)\n";
@@ -101,7 +101,7 @@ public sealed partial class MirOriginsTest
     private const string EnvStore = "func store(target: uniq/ref{origin t}/i32, value: ref{t}/i32) -> ()\n    target@follow = value\n" +
         "func g(x: i32, target: uniq/ref{origin t}/i32) -> ()\n    var f = func [x, target] () => store(target, value: x@ref)\n    f()\n";
 
-    // A Property's storage passed to a `during static` parameter: an accessor's Borrow of static storage (2a0-D §3 rows 7 and 7').
+    // A Property's storage passed to a `{static}` parameter: an accessor's Borrow of static storage (2a0-D §3 rows 7 and 7').
     private const string Storage = "group Util\n    public func keepStatic(r: ref{static}/i32) -> i32 => r@follow\ngroup Api\n";
 
     // A callee's meet of its own Origins (2a0-D's rv/meet-trans, I-1): the call's Origins are call regions of mt's body (SPEC 15.6.4
@@ -189,8 +189,8 @@ public sealed partial class MirOriginsTest
     }
 
     // SPEC 15.6.5 and MeetNode's rule (2a0-D D15): a non-fixed meet at a row's longer end is a node of its own beside an edge per operand,
-    // so what reaches the meet itself is judged at the shorter end: a local's Borrow annotated `during (p and x)` and returned `during x`,
-    // and the meet of two local regions read into a `during x` local (where the operand y is also Unknown); the valid counterpart names x.
+    // so what reaches the meet itself is judged at the shorter end: a local's Borrow annotated `{p and x}` and returned `{x}`,
+    // and the meet of two local regions read into a `{x}` local (where the operand y is also Unknown); the valid counterpart names x.
     // The meet is also at the initializer's shorter end: the meet law's derived edge from the finite initializer into the meet's bound is
     // Refuted at that in-edge's site too (SPEC 15.3.6; one record per edge into a Fixed node and failing source, as at the use). A local
     // annotation's fit is recorded at its initializer (R7-O1 H's D5), and the meet stays one row for MeetNode (R7-O1 H's F-H-13). The
@@ -330,7 +330,7 @@ public sealed partial class MirOriginsTest
     // SPEC 15.6.5 and 15.6.3: valid counterparts form no Refuted chain: a parameter's Borrow passed on, a Field's Borrow read through its
     // binder, a Reborrow through shared and exclusive layers whose Origins the result names, a Slice element's Borrow (E6), a raw Deref,
     // which stops containment (a-wf), a local region holding only a local's Borrow, an immutable static's storage passed to a
-    // `during static` parameter (row 7', Inferred; SPEC 11.8),
+    // `{static}` parameter (row 7', Inferred; SPEC 11.8),
     // the destruction receiver's view exchanged with itself (d-g161-ok), and a Closure header's omitted inner Origin, whose
     // well-formedness is its signature's premise, proven at the call, so no row of the evaluating body (PLAN G216, DECISIONS R4-M137); a
     // Field initializer's written Type under the Type's clause in its constructor's slice and in a constructorless layer's body, whose
@@ -339,7 +339,7 @@ public sealed partial class MirOriginsTest
     // whose writer operand is Never, a transfer or `$abort`: it supplies no value, so its writer names no Origin of Utf8Writer's own
     // declaration (SPEC 14.10.3, 15.3.4; PLAN G410); and MeetTrans in a function and in both parts of a constructor's slice, whose call
     // regions satisfy every row (U3-design.md's twelfth amendment: valid, the located limit before); and a Closure's and a local Function
-    // Type's result `ref/(ref/i32 during q)` during the per-call Origin of an input naming `q` (PLAN G216 (b)'s r1 and r2, SPEC 15.3.4): the
+    // Type's result `ref/ref{q}/i32` at the per-call Origin of an input naming `q` (PLAN G216 (b)'s r1 and r2, SPEC 15.3.4): the
     // nested signature's declaration row, judged by Binding from its inputs (R7-O3 U-O3; the located limit before, at an end no row classed).
     [Theory]
     [InlineData(NestedResult + "ref/ref{q}/i32) -> Option<ref/ref{q}/i32> => Option.Some(p)\n    let o = h(q@ref)\n    return 0\n")]
@@ -399,7 +399,7 @@ public sealed partial class MirOriginsTest
 
     // SPEC 23.1.2 (DECISIONS R4-M118): an end a Binding failure left Unbound is a Dependent node, never a source or a judged target, so a
     // chain that starts or ends at it needs the unresolved Origin and records nothing, Binding's failure explaining the rejection: a
-    // `var`'s binding set with no initializer and a containment edge into a Dependent layer. RepeatedSet stays as the control: since H11b-0 B1 its local's failed clause rests
+    // `var`'s `{origin p}` with no initializer and a containment edge into a Dependent layer. RepeatedSet stays as the control: since H11b-0 B1 its local's failed clause rests
     // nothing (SPEC 15.3.3), so it has no Dependent end, and its chain still records nothing.
     [Theory]
     [InlineData(RepeatedSet)]
@@ -415,8 +415,8 @@ public sealed partial class MirOriginsTest
     }
 
     // SPEC 23.1.2 and 15.6.5 (DECISIONS R4-M118): a chain through a Dependent node holds whatever the unresolved Origin is, so it is judged
-    // between its ends at its last edge, the returned value (R7-O1 H: the row is formed at the value): T1's local Borrow returned `during
-    // a` (also with the clause omitted, and with a plain local), a fixed source the premises do not order, FailedClause's escape (one
+    // between its ends at its last edge, the returned value (R7-O1 H: the row is formed at the value): T1's local Borrow returned `{a}`
+    // (also with the clause omitted, and with a plain local), a fixed source the premises do not order, FailedClause's escape (one
     // record at `h0@move`: the failed `let h`'s fit is recorded at its initializer since R7-O1 H's D5, the same relation as the row its
     // value fit leaves there, PLAN G739), and BU's forms
     // through a slot no failed clause names (one local's, a Tuple's second set, an assignment's). Such a slot completes (DECISIONS BU-68): the records
@@ -446,7 +446,7 @@ public sealed partial class MirOriginsTest
         => Assert.Equal([.. sites.Select(x => $"{verdict}OriginRelation_Kd {x}")], Origins(MirBuildTest.Compile(source + Main)));
 
     // SPEC 23.1.2 and MeetNode's rule (2a0-D D15): at the longer end each operand of a meet must outlive the shorter end, so a classed
-    // operand's edge beside a Dependent one is an independent judgment: a local's Borrow returned `during a` through `pick`'s meet with the
+    // operand's edge beside a Dependent one is an independent judgment: a local's Borrow returned `{a}` through `pick`'s meet with the
     // failed local's Field, directly (m7) or through an inferred local (m8), is the Refuted chain it is with the clause valid.
     [Theory]
     [InlineData("zz", "    return q\n", "q")]

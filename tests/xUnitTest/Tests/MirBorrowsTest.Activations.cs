@@ -9,7 +9,7 @@ namespace XunitTest;
 /// check set: a Loan live into the call on what a reference the argument was Reborrowed through names is the activation's own record.</summary>
 public sealed partial class MirBorrowsTest
 {
-    // An exclusive Dictionary element `uniq/i32 during a` and `found`, a shared Loan on the Dictionary through `index`'s result.
+    // An exclusive Dictionary element `uniq{a}/i32` and `found`, a shared Loan on the Dictionary through `index`'s result.
     private const string StoredElement = """
         func change(value: uniq/i32) => value@follow = 99
         func change2(value: uniq/i32, check: i32) => value@follow = check

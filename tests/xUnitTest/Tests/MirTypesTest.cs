@@ -63,7 +63,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // owner-decision reversal, the owner's G264 (S) instruction of 2026-11-04 (R4-M170) overriding the owner's Q1 (a) of 2026-10-25 (an
     // abstract part may be an exclusive reference, Through). A stored raw layer is read by its step on its instance: no raw layer writes
     // past it from raw C A3b (a raw pointer carries no Loan, SPEC 15.6, S2-h13: toRaw, raw and cursor; the library's iterators and views
-    // whose raw layer states no Origin from L1a and L1b-u: uniqIterator, fixed, window and entries), but `during self`, which passes the
+    // whose raw layer states no Origin from L1a and L1b-u: uniqIterator, fixed, window and entries), but `{own}`, which passes the
     // holding instance's Type arguments on by their actual Types (owned, ownedUniq).
     [Fact]
     public void TheGuardSaysWhatACallMayWritePastAValue()
@@ -125,10 +125,10 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.4, 5.7 Calls (the owner's O-13 Q3 (a); DECISIONS BU-46, BU-225): whether a value's own storage holds storage its Type
-    // does not state (MirHolding.Unstated, A5's E past such a holder): a `during self` layer's values of the holder's Origins (selfOrigin),
+    // does not state (MirHolding.Unstated, A5's E past such a holder): a `{own}` layer's values of the holder's Origins (selfOrigin),
     // also after a part that gives the write fact first (uniqFirst), and a Function value's environment (action); not a layer a
     // declaration wrote without an Origin (declared: a raw layer carries no Loan from raw C A3b, SPEC 15.6, S2-h13; DECISIONS R4-M151's
-    // write fact goes), a `during self` layer of a holder with no Origin argument (selfNoOrigin), a holder past a
+    // write fact goes), a `{own}` layer of a holder with no Origin argument (selfNoOrigin), a holder past a
     // shared (sharedHolder) or an exclusive reference (uniqHolder), a raw layer the parameter's Type expression writes (rawByte) or an
     // abstract part (value).
     [Fact]
@@ -348,9 +348,9 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // holder, a call may write (Through), as past the holder's own (direct): in a Type argument of a Field (holder2, holdOpt, holdEnum,
     // holdTW, hfa, how), a base clause (derS, d2, d3, b3), beside a supplied argument (m), a nested holder (h3, oh), a pair slot's argument
     // (hpso) and its application `s/U` (hpu), a Case payload's Tuple (ep), and outside a stored part, read by the same
-    // rule: an Array element of a Field (hold2) and a `during self` pointee's content (sb, hb2); the kept Type tells the holders apart, so
+    // rule: an Array element of a Field (hold2) and a `{own}` pointee's content (sb, hb2); the kept Type tells the holders apart, so
     // the walk's per-Type memo gives one answer in either order (g, g2, top); where the parameter's Type expression writes the layer over a
-    // Loan-free pointee, nothing (the twins, box2 the `during self` one). From raw C A3b none of them gives the write fact: a raw layer
+    // Loan-free pointee, nothing (the twins, box2 the `{own}` one). From raw C A3b none of them gives the write fact: a raw layer
     // carries no Loan (SPEC 15.6, S2-h13), so R4-M151's write fact goes, and every row is None.
     [Fact]
     public void TheGuardWritesPastALayerADeclarationWrites()

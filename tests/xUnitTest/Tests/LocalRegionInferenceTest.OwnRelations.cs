@@ -6,7 +6,7 @@ namespace XunitTest;
 
 public partial class LocalRegionInferenceTest
 {
-    // k's x.s is m where s is ref; where s is owner its one lower bound is the region of `b` (PLAN G3071). Each use of RecordedSlot has its signature before it.
+    // k's x is m where s is ref; where s is owner its one lower bound is the region of `b` (PLAN G3071). Each use of RecordedSlot has its signature before it.
     private const string RecordedSlot = "    var b = p\n    let kb: Option<C{b}> = .None\n    let z1: Option<s{m}/i32> = .None\n    let x1: (Option<C{origin x}>, Option<s{x}/i32>) = (kb@move, z1@move)\n";
 
     private const string RecordedAtM = "func k<s/T>(p: ref/i32, n: ref/i32, m0: s{origin m}/i32, q0: ref{origin q}/i32) -> i32\n    s is owner or ref\n    origin m outlives q\n";
@@ -40,7 +40,7 @@ public partial class LocalRegionInferenceTest
     // Without a candidate a region is read as what its ordinary bounds form as recorded, as if that were its candidate (15.3.6, "No candidate"), never by an
     // own one (hb-q-var-i): as the region that a clause puts above it (yu-var-vs-i, ow-up-var-vy-i, eqo-low-yx-var-i) or below it (xb-let-vs-i), which has
     // none either. An own relation beside the clause changes nothing (eqo-xy-let-i, eqo-xy-var-i, rm-ty-let-i), nor does a ring of own ones (hb-merge-var-i:
-    // both slots are read as v.s). These eight are VALID whatever their older names say: blind .80 to .88, set 1225-m-xo
+    // both slots are read as v). These eight are VALID whatever their older names say: blind .80 to .88, set 1225-m-xo
     // (`artifacts/units/m-blind-keys/labels-1225-m-xo.tsv`). rg-a-tx-let-i: two slots over a third that waits in a written ring are no one variable.
     // Labels from SPEC before the runs: `artifacts/units/rs-7/` (c1b-r4/labels.md, c1b-r4/build/labels.md, c1b-r4/review/blind.md, c1b-cells/coverage.tsv),
     // blind hc-own-v, sc-own-v, exl-cyc-i (`artifacts/units/f-blind/1220/labels.tsv`).
@@ -48,16 +48,16 @@ public partial class LocalRegionInferenceTest
     // low-own2-i, cas-top-v, lose-subj-v, pub-con-use-var-i, c-low-i, reachb-i, hb-q-var-i, tb-cyc-case-xq-i, rg-a-tx-let-i.
     // An own relation closes a ring only where each of its two regions has a candidate by its own row: lf-zx-let-v and ln-zx-let-v (both over z by their lower
     // bounds, contravariant and invariant, so one region), rc-fix-aq-var-v (one by each side), not rc-qa-var-i, whose contravariant region has an upper bound
-    // alone. xc-let-noown-v: x.s's only lower bound shares its cycle, so it is read as v.s (blind .78).
-    // scc-var-v: x.s, by its upper bound, and u.s, by z, are one region, whose one bound outside the ring is z.
-    // fb-let-c-zx-v: u.s, a slot of the same declaration that reaches nothing, is no bound in x.s's candidate on the lower side either; what it
+    // alone. xc-let-noown-v: x's only lower bound shares its cycle, so it is read as v (blind .78).
+    // scc-var-v: x, by its upper bound, and u, by z, are one region, whose one bound outside the ring is z.
+    // fb-let-c-zx-v: u, a slot of the same declaration that reaches nothing, is no bound in x's candidate on the lower side either; what it
     // leaves out is checked against z (la-q-i). rz-let-za-i: every relation
     // of the two slots is a layer's or the declared Type's condition, so neither has a candidate (the owner's O-984 (A)); rzc-let-za-v: the same as clauses.
-    // mb-var-z-i: x.s over z by a layer of its own local alone.
+    // mb-var-z-i: x over z by a layer of its own local alone.
     // co-var-su-i: both slots' one lower bound t leads to y only through a `var`'s region, which gives neither itself nor its candidate (blind .88): the own
     // relation between them is no equality.
-    // lc-let-zx-v, lc-var-zx-v: x.s, invariant, has the upper bound u.s by a clause, but u.s's only upper bound is the layer's own one, so the covariant
-    // candidate does not exist and x.s is z by its lower bound ("uses its upper bounds for the covariant candidate, else its lower bounds"): a bound that is
+    // lc-let-zx-v, lc-var-zx-v: x, invariant, has the upper bound u by a clause, but u's only upper bound is the layer's own one, so the covariant
+    // candidate does not exist and x is z by its lower bound ("uses its upper bounds for the covariant candidate, else its lower bounds"): a bound that is
     // present in every case gives none by itself; lc-let-uz-i: the clause is no premise in d. Fail first: lc-let-zx-v, lc-var-zx-v.
     // The other rows of the two paragraphs hold what a narrower form of this rule accepted; tr-var-aw-v is valid (an own bound beside a candidate that a larger
     // case ends is no edge there); pub-con-var-i and prj-enum-i stay refused by PLAN G1982 and G2414, which read a region without a candidate.
@@ -70,7 +70,7 @@ public partial class LocalRegionInferenceTest
     // g12-exo-v, g12-exo-i: an initializer's Origin stays in an earlier `var`'s candidate where it reaches an Origin, and only there. Labels:
     // `artifacts/units/g2799/` (design.md §5, labels.md, each program's first line), `g2799/review-r2/p/`, `g2812/labels.md`.
     // Fail first: g99-min-v, g99-ord-v, g99-nest-v, g99-arg-v, g99-annx-v, g99-pair-v, g99-pub-v, rv2-pubn-v, g99-cyc-v, tw-cycm-v, g99-latez-v, and
-    // g99-latez-i, whose record moves from b's written layer (y.s was a) to m's.
+    // g99-latez-i, whose record moves from b's written layer (y was a) to m's.
     public static TheoryData<string, string, string> OwnRelationRows => new()
     {
         { "r2-own-i", ViewD + NeedOwned + "func f(q: ref/i32) -> i32\n    origin q outlives static\n    let b: (Option<D{origin y}>, Option<ref{y}/ref{q}/i32>) = (.None, .None)\n    let m: Option<ref{y}/i32> = .None\n    need(m@move)\n    return 0\n", "UnprovenConstraint_Kd: need(m@move)" },
@@ -137,7 +137,7 @@ public partial class LocalRegionInferenceTest
         { "reachb-i", "struct K {origin s}\n    public let call: (ref{s}/i32) -> ref{s}/i32\n    public init(call: (ref{s}/i32) -> ref{s}/i32) => self.call = call@move\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc mk(a: Option<K{origin r}>) -> (Option<K{r}>, Option<K{r}>) => $abort(\"no\")\nfunc f(q: ref/i32) -> i32\n    origin q outlives static\n    let b: ((Option<K{origin y}>, Option<K{origin v}>), Option<ref{v}/ref{q}/i32>) = (mk(.None), .None)\n    let m: Option<ref{y}/i32> = .None\n    need(m@move)\n    return 0\n", "UnprovenConstraint_Kd: need(m@move)" },
         { "lc-let-zx-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(q: ref/i32, z: ref/i32) -> i32\n    origin q outlives z\n    let h: (Option<C{origin x}>, Option<D{origin u}>, Option<ref{u}/ref{x}/i32>) = (.None, .None, .None)\n        origin x outlives z\n        origin u outlives x\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    return 0\n", string.Empty },
         { "lc-let-uz-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(q: ref/i32, z: ref/i32) -> i32\n    origin q outlives z\n    let h: (Option<C{origin x}>, Option<D{origin u}>, Option<ref{u}/ref{x}/i32>) = (.None, .None, .None)\n        origin x outlives z\n        origin u outlives x\n    let d = func [h@move] (w: ref{u}/i32) -> ref{z}/i32 => w\n    return 0\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref{u}/i32) -> ref{z}/i32 => w" },
-        // The close visits u.s first: two sets of one close read each other in both visit orders, each born waiting (Waiting).
+        // The close visits u first: two sets of one close read each other in both visit orders, each born waiting (Waiting).
         { "evt-zx-v", ViewD + "struct CC {origin a, origin b}\n    origin a outlives b\n    public let ca: (ref{a}/i32) -> i32\n    public let cb: (ref{b}/i32) -> i32\n    public init(ca: (ref{a}/i32) -> i32, cb: (ref{b}/i32) -> i32)\n        self.ca = ca@move\n        self.cb = cb@move\nfunc f(q: ref/i32, z: ref/i32) -> i32\n    origin q outlives z\n    let h: (Option<CC{a: origin xA, b: origin xB}>, Option<D{origin v}>) = (.None, .None)\n        origin xA outlives z\n        origin xB outlives v\n    let d = func [h@move] (w: ref{z}/i32) -> ref{xA}/i32 => w\n    return 0\n", string.Empty }, // blind V 0.80 (f-blind-1225ag b29)
         { "lc-let-zx-uf-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(q: ref/i32, z: ref/i32) -> i32\n    origin q outlives z\n    let h: (Option<D{origin u}>, Option<C{origin x}>, Option<ref{u}/ref{x}/i32>) = (.None, .None, .None)\n        origin x outlives z\n        origin u outlives x\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    return 0\n", string.Empty },
         { "lc-let-uz-uf-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(q: ref/i32, z: ref/i32) -> i32\n    origin q outlives z\n    let h: (Option<D{origin u}>, Option<C{origin x}>, Option<ref{u}/ref{x}/i32>) = (.None, .None, .None)\n        origin x outlives z\n        origin u outlives x\n    let d = func [h@move] (w: ref{u}/i32) -> ref{z}/i32 => w\n    return 0\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref{u}/i32) -> ref{z}/i32 => w" },
@@ -179,10 +179,10 @@ public partial class LocalRegionInferenceTest
 
     // SPEC 15.3.6 ("No candidate": such a variable "is read as what its row forms from such lower bounds as recorded"), 15.6.5 ("a later use is a relation on the
     // Origin so obtained"), 8.15.2 (PLAN G3071): a slot whose bounds all lie on its reading cycle in one case is read there as the region that they name, and as
-    // nothing else, whatever it is in another case. So where s is owner, b's region must outlive what x.s must (exlob: with `b = n` after it; exlobu: n reaches b
-    // through a slot of another binder; exlobf: a fit in place of a layer; exlobp: b's first value), and what outlives x.s outlives it, through y.s over x.s too
+    // nothing else, whatever it is in another case. So where s is owner, b's region must outlive what x must (exlob: with `b = n` after it; exlobu: n reaches b
+    // through a slot of another binder; exlobf: a fit in place of a layer; exlobp: b's first value), and what outlives x outlives it, through y over x too
     // (yd-zr, yc-hc, exuprec). What a slot is read as so is no value that it gives another.
-    // Labels: blind, `artifacts/units/m-blind-keys/labels-ra.tsv` and `labels-rh.tsv`; exlobf-v is the author's. With the relations on y.s left out, yd-zr-i read a
+    // Labels: blind, `artifacts/units/m-blind-keys/labels-ra.tsv` and `labels-rh.tsv`; exlobf-v is the author's. With the relations on y left out, yd-zr-i read a
     // freed value.
     [Theory]
     [InlineData("exlob", RecordedAtM + "    origin p outlives q\n", "    origin n outlives q\n", AtQ + "    b = n\n    return 0\n", "let e1: Option<ref{q}/ref{x}/i32> = .None")]
@@ -201,9 +201,9 @@ public partial class LocalRegionInferenceTest
     }
 
     // The same rule where a nested body reads the slot (PLAN G3071). The region that it is read as in one case is that region in the body too, m in the other
-    // (exlo3, exup3: n goes in at x.s and comes out at b's region, so n must outlive q), and a raw Borrow's (rawslot: n outlives v1.s, so the Closure's result has
-    // n for a source); and a meet that names such a region is what the row forms as recorded, too (k-cyc: `(m and x0.s)`, where x0.s is c, so `m outlives c`;
-    // z2725 with a longer cycle, z1731 in one case). A slot over a region with a value in the other case alone (exlobs: v2.s is m where s is ref, b's region where it
+    // (exlo3, exup3: n goes in at x and comes out at b's region, so n must outlive q), and a raw Borrow's (rawslot: n outlives v1, so the Closure's result has
+    // n for a source); and a meet that names such a region is what the row forms as recorded, too (k-cyc: `(m and x0)`, where x0 is c, so `m outlives c`;
+    // z2725 with a longer cycle, z1731 in one case). A slot over a region with a value in the other case alone (exlobs: v2 is m where s is ref, b's region where it
     // is not; exlobplet: over a `let` b, whose region p bounds, not q), and a carried region whose value is what a call bounds in one case (carried-in: SPEC 15.8.2).
     // Labels: blind, `labels-rh.tsv` (rawslot, kd-ret) and the lists named in `g2090/join/no2/w640/names.md`; the author's for exlobplet and carried-in.
     [Theory]

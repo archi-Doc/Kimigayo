@@ -503,8 +503,8 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 13.3.1, 23.1.2 (PLAN G1073; rule W): a shift Binding rejected (a float's, NonIntegerOperand_Kd) is a temp of no Type, whose
-    // conversion inside a loop is stored into an element of an array the body later slices: a read value of no Type encloses no `during
-    // self` layer (Encloses), so A5 adds nothing to the shift's record (fail-before: an InvalidOperationException at MirCases.TypeOf from
+    // conversion inside a loop is stored into an element of an array the body later slices: a read value of no Type encloses no `{own}`
+    // layer (Encloses), so A5 adds nothing to the shift's record (fail-before: an InvalidOperationException at MirCases.TypeOf from
     // Encloses, the driver's CheckFaulted_Kd; the diagnostic snapshot's Milestone31 float-shift mutation).
     [Fact]
     public void ARejectedShiftsValueEnclosesNoLayer()

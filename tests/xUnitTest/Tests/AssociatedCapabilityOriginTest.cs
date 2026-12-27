@@ -44,7 +44,7 @@ public class AssociatedCapabilityOriginTest
     public void AClauseRowTakesTheUsesOriginArguments(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ContractChain.Expand(program + "public func main() => ()\n"), records);
 
-    // SPEC 15.2.3, Unresolved projections ("Neither implication holds in reverse"), 15.6.1 (PLAN G2264): a layer over `P.(K).X(y)` in a
+    // SPEC 15.2.3, Unresolved projections ("Neither implication holds in reverse"), 15.6.1 (PLAN G2264): a layer over `P.(K).X{y}` in a
     // signature is a premise of what the projection stores, whole, and none of `y`, nor of what its subject or its Contract reference
     // stores: at an input, a result, a Closure's input and its captured binding, a nested function's input, through a Tuple, an Option, a
     // Function Type and a pair's layer, each used at a return, a store, a second layer, a callee's clause and `is Owned`. The same Type
@@ -151,7 +151,7 @@ public class AssociatedCapabilityOriginTest
 
     // SPEC 15.2.3, 15.3.7 (PLAN G2264; owner O-877 3 (A)): a whole-contract comparison proves the relation of a projection's atom from a
     // premise stating it whole or from its parts, each Origin argument and what its subject stores (15.2.3's forward implication, the parts
-    // the body's rows take): the implementation's result `during z` against the required `during q` is well formed by x5's
+    // the body's rows take): the implementation's result `{z}` against the required `{q}` is well formed by x5's
     // `OwnedOrigins(T) outlives z` (vJ; p1 with its argument a, `a outlives z`), by the whole atom at z (j6), as by T's own relation (vD).
     // With x5 at q, no premise gives a part at z (xq-i, I).
     [Theory]
@@ -177,7 +177,7 @@ public class AssociatedCapabilityOriginTest
     // relabelled V: SPEC 15.3.7, BU-93), a required input whose own well-formedness, a premise of the comparison, gives it, which no request
     // of the atom reads (way out c2-contra-v, AProjectionBelowItsEvidencesLayerAddsNoBound); and its L1, inpc-l-v and the nested inpc-nt-v
     // with b1-pst-i, accepted (AComparisonAsksTheWholeWhereEveryEndIsFixed), whose way out inpc-nt-o-v and invalid counterpart inpc-nt-i
-    // (its required result `during a`, which h's result at e does not outlive) stay here.
+    // (its required result `{a}`, which h's result at e does not outlive) stay here.
     // O-757 C1's projection atom (SPEC 15.2.3) accepts fnres-pc-l-v, ident-l-v and contra-l-v (V gained); implnb-o-v, convn-o-v and mkr-o-v,
     // the losses it named (owner O-877 (4)), are accepted again with PLAN G2414.
     [Theory]

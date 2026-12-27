@@ -12,11 +12,11 @@ public partial class CallOriginRelationTest
 {
     private const string MarkedHead = "contract Src\n    associate It\n    associate Jt\nstruct Host<T> {origin h}\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref{h}/T\n    public let z: ref{h}/i32\ncontract Into\n    func into(self: ref/Self, w: Option<ref{x}/Self>, x: ref/i32) -> ref{x}/i32\nstruct Box {origin a}\n    Self is Into\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n    public func into(self: ref/Self, w: Option<ref{x}/Self>, x: ref/i32) -> ref{x}/i32 => self.v\n";
 
-    // SPEC 15.6.4 step 3, 15.6.1, 8.6.1, 15.3.6, 23.1.2 (the owner's O-831 (B); PLAN G2242): g's body assumes `T outlives t.b` (what the
-    // formation of its parameter `Option<D<T>{t}>` uses as evidence) and `t.b == y`, so `g(.None, bx@ref, q)` with T := `Box during p` owes
-    // `p outlives q`. t.b stands at `q` and, in the `.None` argument's Type, at a meet with a region of the body, whose equality A5 takes;
-    // the condition bounds no solve, so the call owes it over t.b's value: through c3's projection (gen-base) and c2's formation root (dv,
-    // `Need<Host<T> during b>`), through a variable that t.b bounds (propz), and a Type's own premise past which Bounding read (propwf).
+    // SPEC 15.6.4 step 3, 15.6.1, 8.6.1, 15.3.6, 23.1.2 (the owner's O-831 (B); PLAN G2242): g's body assumes `T outlives y` (what the
+    // formation of its parameter `Option<D<T>{y}>` uses as evidence), so `g(.None, bx@ref, q)` with T := `Box{p}` owes
+    // `p outlives q`. y stands at `q` and, in the `.None` argument's Type, at a meet with a region of the body, whose equality A5 takes;
+    // the condition bounds no solve, so the call owes it over y's value: through c3's projection (gen-base) and c2's formation root (dv,
+    // `Need<Host<T>{b}>`), through a variable that y bounds (propz), and a Type's own premise past which Bounding read (propwf).
     // Labels: blind readers (`artifacts/units/g2242/c3/leak/blind`, `fix/blind`, `fix/review/blind2`); gen-base-i prints a dead local
     // natively on 42b629733 (`g2242/c3/leak/table.md`); dv-i, propz-i and propwf-i are blind I with no native run. Fail first on 42b629733:
     // gen-base-i, dv-i and propz-i are accepted there; propwf-i is refused there too.
@@ -149,7 +149,7 @@ public partial class CallOriginRelationTest
     public void AComparisonOverARegionsPlaceKeepsItsBounds(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
-    // DECISIONS Q13, R7-M617 (PLAN's class-4 row, O-665 (2); PLAN G3122): `t.b == y` with `x outlives t.b` and the argument p. t.b's partners
+    // DECISIONS Q13, R7-M617 (PLAN's class-4 row, O-665 (2); PLAN G3122): `D3{y}` with `x outlives y` and the argument p. y's partners
     // are the caller's `q` and, at `.None`, a meet with a region of the body, so no equality fails at the call and `p outlives q` is reported
     // once, as on 42b629733 (three records while a mark stood over such a meet).
     [Fact]
@@ -170,7 +170,7 @@ public partial class CallOriginRelationTest
             $"{given}    st(h2, x, y, {second}, .None, e2)\n" + Main));
 
     // SPEC 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"; "The proven equality"), 8.15.2: a class has one candidate in each case, from the bounds of
-    // all its members there. class: `m.s == x0`, a where s is a borrow and c.s where not. cycle: n and m are one, p.s by the argument that waits. static: `h.o == static` fixes h.o and leaves a0 to
+    // all its members there. class: wd's slot is x0 (`C{x0}`), a where s is a borrow and c where not. cycle: n and m are one, p by the argument that waits. static: `h == static` fixes h and leaves a0 to
     // its bounds, z where s is an owner; static-class: `a0 == static` fixes the class, and wa needs `a outlives static` where s is a borrow.
     // Labels, blind: .90 / .86, .89, .90 / .90, .91 / .94 (1225-m-rv, -ro, -qo, -qp).
     [Theory]
@@ -239,7 +239,7 @@ public partial class CallOriginRelationTest
         }
     }
 
-    // SPEC 15.3.6 ("The candidate", "What a bound gives"), 10.8, 8.3: a region that stands under a parameter alone takes its strongest lower bound: x.s holds p.s, whatever
+    // SPEC 15.3.6 ("The candidate", "What a bound gives"), 10.8, 8.3: a region that stands under a parameter alone takes its strongest lower bound: x holds p, whatever
     // names it as a longer one (upper), so T is the Type of `d` in either order, `T is not U` is refuted and the call has one candidate.
     // Labels: VALID, as the reference's twins (blind .83); red before the row's direction was read: upper, AmbiguousBinding_Kd in both orders.
     [Theory]
