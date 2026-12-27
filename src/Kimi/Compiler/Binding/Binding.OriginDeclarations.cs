@@ -1446,9 +1446,20 @@ public sealed partial class Binding
         visitor.Declaration = null;
     }
 
+    // SPEC 15.4.1: the subject of a projection, filed as `use` was bound, with the Origins that the declaration around it has given its slots since: the
+    // filed Type names each pending one, which no judgment and no record may read.
+    private BoundType CompletedSubject(Koto use, BoundType filed)
+        => OriginOwner(use) is { } owner && this.originDeclarations.TryGetValue(owner, out var declaration) ? this.RewriteOrigins(filed, declaration) : filed;
+
+    private (Koto Use, BoundType Type, BindingSymbol Contract) ProjectionUse(int index)
+    {
+        var use = this.projectionUses[index];
+        return use with { Type = this.CompletedSubject(use.Use, use.Type) };
+    }
+
     private BoundType RewriteOrigins(BoundType type, OriginDeclaration declaration)
     {
-        if (!type.CarriesAnyOrigin)
+        if (!type.CarriesAnyOrigin || declaration.Substitutions == 0)
         {
             return type;
         }

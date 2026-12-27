@@ -59,6 +59,20 @@ public sealed partial class Binding
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): whether an end rests (RestingPart).
     private bool Rests(BoundOrigin origin) => this.RestingPart(origin) is not null;
 
+    // Whether an Origin of `type` rests.
+    private bool Rests(BoundType type)
+    {
+        foreach (var origin in this.SummaryOf(type).Nodes)
+        {
+            if (this.Rests(origin))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): the part an end rests on: that of its first Unbound atom that rests on a failed part
     // (UnboundCause), or none. A `let` region rests as its published value does (PLAN G492-a (ii)): the value is the one input its
     // declaration fixes for the slot, so a check on the region reads that input directly; the relation still reads the region itself

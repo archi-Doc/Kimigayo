@@ -61,11 +61,12 @@ public sealed partial class Binding
         => !accessor.Property.IsStored ? null : accessor.Kind == PropertyAccessorKind.Set ? accessor.Declaration!.ValueType : accessor.Declaration!.ReturnType;
 
     // SPEC 11.3, 11.4: the Type an accessor's use takes, a `get` result or a stored `set` input, is its Property's Type. A mismatch is
-    // judged between formed Types only (one whose formation fails, or that holds a value a limit left open, judges nothing), once per pass,
-    // so the declaration check that reports it (ValidateAccessor) and the uses that take the Property's Type instead (BindPropertyCall) agree.
+    // judged between formed Types only (one whose formation fails, that rests on a failed entry (FormsOverFailure) or that holds a value a limit
+    // left open judges nothing), once per pass, so the declaration check that reports it (ValidateAccessor) and the uses that take the Property's
+    // Type instead (BindPropertyCall) agree.
     private bool AccessorTypeMismatch(BoundAccessor accessor)
         => accessor.TypeMismatch ??= accessor.Declaration is { } syntax && UsedType(accessor) is { } used &&
-            accessor.Property.Type is { } type && !ReferenceEquals(used, type) &&
+            accessor.Property.Type is { } type && !ReferenceEquals(used, type) && !this.Rests(type) &&
             !this.ContractType(used, this.scopes[syntax]).ContainsRested && !this.ContractType(type, this.scopes[syntax]).ContainsRested &&
             this.CheckTypeConstraints(used, this.scopes[syntax], syntax) == ConstraintProof.Proven && this.CheckTypeConstraints(type, this.scopes[syntax], syntax) == ConstraintProof.Proven;
 
@@ -270,7 +271,7 @@ public sealed partial class Binding
         // Check before publishing Property verification or building conformance witnesses.
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var declaration = PropertySignatureOwner(use.Use);
             var syntax = declaration as PropertyKoto ?? declaration?.Parent as PropertyKoto;
             if (syntax is null || HirTables.Symbol(syntax)?.Property is not { } property)
