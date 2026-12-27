@@ -221,7 +221,7 @@ public static partial class Parser
     {
         while (offset >= 0 && reader.PeekKind(offset) == TokenKind.OpenBrace)
         {
-            offset = SkipBalanced(ref reader, offset, TokenKind.OpenBrace, TokenKind.CloseBrace);
+            offset = SkipBraces(ref reader, offset);
         }
 
         return offset < 0 ? TokenKind.Invalid : reader.PeekKind(offset);

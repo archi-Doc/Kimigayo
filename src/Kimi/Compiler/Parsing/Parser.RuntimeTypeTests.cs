@@ -79,7 +79,7 @@ public static partial class Parser
                 return;
             }
 
-            if (node is TypeSemanticsKoto { HasOrigin: true } or OriginApplicationKoto)
+            if (node is TypeSemanticsKoto { HasOrigin: true })
             {
                 this.Found = node;
             }

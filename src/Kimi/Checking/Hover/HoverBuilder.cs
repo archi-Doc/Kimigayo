@@ -205,7 +205,6 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         IdentifierNameKoto or TypeSemanticsKoto { Type: null } or SyntaxFormKoto { Akind: KotoKind.ConstructorReference } => syntax,
         MemberAccessKoto member => Name(member.Right),
         GenericsKoto { Identifier: var identifier } => Name(identifier),
-        OriginApplicationKoto application => Name(application.Type),
         _ => null,
     };
 

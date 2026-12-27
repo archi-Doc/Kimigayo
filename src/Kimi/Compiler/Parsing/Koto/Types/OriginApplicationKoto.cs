@@ -5,7 +5,7 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Parsing;
 
-/// <summary>An associated Type's Name with its Origin parameters, or a projection with the Origins applied to it (SPEC 8.5.4).</summary>
+/// <summary>The head of an associated Type's item that writes Origin parameters: its Name, after a Contract selector or none, and the parameters (SPEC 8.5.4).</summary>
 public sealed class OriginApplicationKoto : ExpressionKoto
 {
     internal OriginApplicationKoto(ref TokenReader reader, SourceSpan span, Koto type, OriginEntries origins)
@@ -26,10 +26,10 @@ public sealed class OriginApplicationKoto : ExpressionKoto
     /// <inheritdoc/>
     internal override Koto TypeComponent(int index) => this.Type;
 
-    /// <summary>Gets the associated-Type name or projection.</summary>
+    /// <summary>Gets the associated Type's Name, with its selector if one is written.</summary>
     public Koto Type { get; private set; }
 
-    /// <summary>Gets the parameters or the applied Origins.</summary>
+    /// <summary>Gets the parameters.</summary>
     public OriginEntries OriginEntries { get; }
 
     /// <summary>Gets a copy of the entries' values.</summary>
@@ -39,8 +39,7 @@ public sealed class OriginApplicationKoto : ExpressionKoto
     public override void WriteTo(ref IndentedStringBuilder builder)
     {
         this.Type.WriteTo(ref builder);
-        var parentheses = this.OriginEntries.InParentheses;
-        this.OriginEntries.WriteTo(ref builder, parentheses ? '(' : '{', parentheses ? ')' : '}');
+        this.OriginEntries.WriteTo(ref builder);
     }
 
     protected override void ForEachChildSlot(ref ChildSlots slots)
