@@ -148,6 +148,13 @@ public partial class SpecializationBindingTest
     [InlineData("contract C\n    associate Item\nstruct Q {origin c, origin d}\n    origin c outlives d\n    Self is C\n    associate C.Item is ref{c}/i32\n    public let q: ref{c}/i32\n    public let k: ref{d}/i32\ngroup G\n    public func g<T>(t: T, x: ref{origin p}/i32, y: ref{origin q}/i32, z: i32) -> i32 => 0\n    specialize func g<i32>(t: i32, x: Q{c: p, d: q}.(C).Item, y: ref{q}/i32, z: i64) -> i32 => 0", "SpecializationInputMismatch_Kd 11:21 g<i32>(t: i32, x: Q{c: p, d: q}.(C).Item, y: ref{q}/i32, z: i64) -> i32 => 0")]
     public void AHeaderRestatesNoFailureOfItsOriginal(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
+    // SPEC 8.6.1, 23.1.2: a signature that restates no contract keeps the record of what its projection's subject needs beside a part of the subject that fails:
+    // `q outlives p` fails by itself, with `T is Copy`, which the part Z<T> needs, or without it.
+    [Theory]
+    [InlineData("contract C\n    associate Item\nstruct W<T, U> {origin b}\n    Self is C\n    associate C.Item is i32\n    public let f: ref{b}/T\n    public let u: U\nstruct Z<T>\n    T is Copy\n    public let f: T\ngroup G\n    public func g<T>(t: T, x: ref{origin p}/i32, y: ref{origin q}/i32) -> W<ref{q}/i32, Z<T>>{p}.(C).Item\n        return 0", "UnprovenConstraint_Kd 12:17 g<T>(t: T, x: ref{origin p}/i32, y: ref{origin q}/i32) -> W<ref{q}/i32, Z<T>>{p}.(C).Item\n        return 0")]
+    [InlineData("contract C\n    associate Item\nstruct W<T, U> {origin b}\n    Self is C\n    associate C.Item is i32\n    public let f: ref{b}/T\n    public let u: U\nstruct Z<T>\n    T is Copy\n    public let f: T\ngroup G\n    public func g<T>(t: T, x: ref{origin p}/i32, y: ref{origin q}/i32) -> W<ref{q}/i32, Z<T>>{p}.(C).Item\n        T is Copy\n        return 0", "UnprovenConstraint_Kd 12:17 g<T>(t: T, x: ref{origin p}/i32, y: ref{origin q}/i32) -> W<ref{q}/i32, Z<T>>{p}.(C).Item\n        T is Copy\n        return 0")]
+    public void ASignaturesProjectionKeepsItsNeedBesideAFailedPart(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
+
     // SPEC 8.13.2: a specialization writes no relation: each clause is one syntax record, whatever it names.
     [Theory]
     [InlineData(Two + "specialize func two<i32>(a: ref{x}/i32, b: ref{y}/i32) -> ref{x}/i32\n    origin x outlives y\n    return a", "MisplacedSyntax_Kd 3:5 origin x outlives y")]

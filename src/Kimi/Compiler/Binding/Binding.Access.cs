@@ -506,7 +506,6 @@ public sealed partial class Binding
 
         // Normalization can replace S.C.Element with its concrete binding. The
         // retained projection use still owns the qualifier and requirement domains.
-        // What its subject needs is judged once, by ValidateDeclarationProjectionInputs.
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
             var use = this.projectionUses[i];
@@ -519,6 +518,14 @@ public sealed partial class Binding
             if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, domain) is { } inaccessible)
             {
                 this.RecordAccess(function, inaccessible, use.Use);
+            }
+
+            // What its subject needs: a header that restates its original's contract is proven beside that contract alone (CheckProjectionInputs). Any other
+            // signature is proven here first, or a failed part of the subject would take the record of the subject's other needs (RecordDeclarationInput).
+            // Temporary: this proof goes when RecordDeclarationInput files those needs beside the part's.
+            if (!function.InheritsContract)
+            {
+                this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
             }
         }
 
