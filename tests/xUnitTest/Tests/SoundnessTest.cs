@@ -31,6 +31,7 @@ public class SoundnessTest
         Assert.Equal("ref{b}/T\n  x\n  y", Template.Fill("ref{$(b)}/T\n  $(+lines)\n  $(+none)", new() { ["b"] = "b", ["lines"] = "x\ny", ["none"] = string.Empty }));
         Assert.Contains("'gne'", Assert.Throws<InvalidOperationException>(static () => Template.Fill("pick$(gne)()", new() { ["gen"] = "<T>" })).Message);
         Assert.Contains("'gne'", Assert.Throws<InvalidOperationException>(static () => Template.Fill("$(+gne)", [])).Message);
+        Assert.Contains("'+gne'", Assert.Throws<InvalidOperationException>(static () => Template.Fill("f() $(+gne)", [])).Message); // A block hole stands alone on its line.
     }
 
     // A signature declares each Origin once, at its first mention, unless an input or what stands around it gives the name.

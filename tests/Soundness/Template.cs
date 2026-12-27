@@ -29,6 +29,6 @@ internal static partial class Template
     /// <returns>The joined text.</returns>
     internal static string Lines(params IEnumerable<string> texts) => string.Join('\n', texts.Where(static x => x.Length != 0));
 
-    [GeneratedRegex(@"(?<start>^|\n)(?<indent> *)\$\(\+(?<block>\w+)\)|\$\((?<name>\w+)\)")]
+    [GeneratedRegex(@"(?<start>^|\n)(?<indent> *)\$\(\+(?<block>\w+)\)|\$\((?<name>\+?\w+)\)")]
     private static partial Regex Hole();
 }
