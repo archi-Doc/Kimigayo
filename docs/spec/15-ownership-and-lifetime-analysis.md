@@ -417,7 +417,7 @@ func baseUse(o: ref/i32, x: ref/i32) -> i32
 
 ### 15.3.3. Declaration-attached relations
 
-`origin a outlives b` states one relation; several clauses are conjunctive, and there are no chains, disjunctions, negations or runtime tests. No clause writes an equality: `origin a outlives b` and `origin b outlives a` together state it ([§15.2.2](#1522-ordering-and-intersection)). Where the relations of a declaration make an Origin that it declares equal to another, they fix it. The clauses of a function, an accessor or a Type are in its leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)), those of a requirement, a computed Property or an associated Type are indented under the declaration; every name must be visible there. A Field, an enum Case and a local take none: the Type's clauses and the local's braces state the relation.
+`origin a outlives b` states one relation; several clauses are conjunctive, and there are no chains, disjunctions, negations or runtime tests. No clause writes an equality: `origin a outlives b` and `origin b outlives a` together state it ([§15.2.2](#1522-ordering-and-intersection)). The clauses of a function, an accessor or a Type are in its leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)), those of a requirement, a computed Property or an associated Type are indented under the declaration; every name must be visible there. A Field, an enum Case and a local take none: the Type's clauses and the local's braces state the relation.
 
 The definition of a function or Type is checked for every admitted binding, and each use proves the substituted premises; of the relations that name an Origin which a conformance clause declares ([§15.3.4](#1534-names-scope-and-quantification)), it proves only what follows from them between other Origins.
 
@@ -791,11 +791,11 @@ A contract is completed once, at definition: inherited complete Types are kept, 
 
 For an ordinary callable's aggregate result slots:
 
-1. Keep established complete or inherited bindings and positions fixed by a reference in braces or by equality with an existing Origin expression.
+1. Keep established complete or inherited bindings and positions fixed by a reference in braces.
 2. An Origin declared in the result with `origin` is universally quantified, subject to the explicit `origin` clauses.
 3. Apply result elision ([§15.4.3](#1543-result-defaults)) to each remaining unwritten slot independently. If a slot has no default, the declaration is an error and needs an explicit Origin. Slots that should share a default write it, as in `Join{left: self, right: self}`.
 
-Well-formedness alone never makes an omitted slot universal. Tautologies such as `static outlives x` and `x outlives x` change neither omission nor quantification.
+Well-formedness alone, a relation that the slot's own Type declares included, neither completes an omitted slot nor makes it universal: with `origin s outlives static` in `struct Q {origin s}`, the Type `(ref/i32) -> Q` is an error, and `(ref/i32) -> Q{static}` is valid.
 
 ### 15.4.2. Position rules
 
