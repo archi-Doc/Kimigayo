@@ -23,6 +23,12 @@ public partial class OriginRedesignTest
 
     private const string Fed = "contract Feed\n    associate Item\nstruct Cell {origin at}\n    Self is Feed\n    associate Item is ref{at}/i32\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Two {origin a, origin b}\n    Self is Feed\n    associate Item is ref{a}/i32\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\nstruct Plain\n    Self is Feed\n    associate Item is i32\n";
 
+    private const string Related = "struct Rel {origin a, origin b, origin c}\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public let u: ref{c}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32, u: ref{c}/i32)\n        self.v = v\n        self.w = w\n        self.u = u\n";
+
+    private const string CopiedPair = "struct Con<T> {origin a, origin b}\n    T is Copy\n    origin a outlives b\n    public let v: ref{a}/T\n    public let w: ref{b}/T\n    public init(v: ref{a}/T, w: ref{b}/T)\n        self.v = v\n        self.w = w\n";
+
+    private const string Enclosing = "struct Ou {origin o}\n    public let r: ref{o}/i32\n    public struct In {origin w}\n        origin o outlives w\n        public let r: ref{o}/i32\n        public let s: ref{w}/i32\n        public init(r: ref{o}/i32, s: ref{w}/i32)\n            self.r = r\n            self.s = s\n    public enum Ca {origin w}\n        origin o outlives w\n        No\n        Two(ref{o}/i32, ref{w}/i32)\n";
+
     [Theory]
     [InlineData("a01", Cursor + "func f(r: ref/i32) -> ref{r}/i32\n    let d = Cur{r}.init(r)\n    return d.item\n()")]
     [InlineData("a06", Generic + "func f(r: ref/i32) -> ref{r}/i32\n    let d = Gen{r}.init(r)\n    return d.item\n()")]
@@ -310,6 +316,29 @@ public partial class OriginRedesignTest
     [InlineData("w08", "struct Held {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\nstruct Via {origin o, origin w}\n    origin o outlives w\n    public let q: ref{w}/i32\n    public init(p: ref{o}/i32, q: ref{w}/i32) => self.q = p\nfunc f(y: ref/i32) -> i32\n    var n: i32 = 1\n    let v = Held.init(n@ref)\n    let e = Via.init(v.r, y)\n    n = 2\n    return e.q@follow\n()", "ComparisonLoanConflict_Kd: n = 2")]
     [InlineData("w09", "struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct In {origin w}\n        origin o outlives w\n        public let q: ref{w}/i32\n        public init(q: ref{w}/i32) => self.q = q\n    public group Make\n        public func opt(k: i32) -> Option<ref{o}/i32> => .None\nfunc f(y: ref/i32) -> i32\n    var n: i32 = 1\n    let v = Outer.init(n@ref)\n    let e = Outer{v.o}.In.init(y)\n    n = 2\n    return e.q@follow\n()", "")]
     public void AQualifierOwesItsRelationsAtTheWrittenOrigins(string form, string program, string records) => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 9.7.2, 10.8.1, 15.4.4: the construction infers each slot that its path leaves open: no segment of the name keeps an open one.
+    [Theory]
+    [InlineData("one of three", Related, "Rel{b: q}.init(v: x, w: t, u: t)")]
+    [InlineData("two of three", Related, "Rel{a: p, c: q}.init(v: x, w: t, u: t)")]
+    [InlineData("no slot", Related, "Rel.init(v: x, w: t, u: t)")]
+    [InlineData("beside a Constraint", CopiedPair, "Con<i32>{b: q}.init(v: x, w: t)")]
+    [InlineData("Type arguments too", CopiedPair, "Con{b: q}.init(v: x, w: t)")]
+    [InlineData("the last segment", Enclosing, "Ou.In{q}.init(x, t)")]
+    [InlineData("the enclosing segment", Enclosing, "Ou{p}.In.init(x, t)")]
+    [InlineData("no segment", Enclosing, "Ou.In.init(x, t)")]
+    [InlineData("one slot of the enclosing segment", Slots, "Pair{a: x}.init(x, t)")]
+    [InlineData("a path of two open segments", Slots, "Outer.Two{a: x}.init(x, t, t)")]
+    [InlineData("a Case, the enclosing segment", Enclosing, "Ou{p}.Ca.Two(x, t)")]
+    [InlineData("a Case, the last segment", Enclosing, "Ou.Ca{q}.Two(x, t)")]
+    [InlineData("a Case, no segment", Enclosing, "Ou.Ca.Two(x, t)")]
+    public void AConstructionLeavesNoSlotOfItsNameOpen(string form, string types, string construction)
+    {
+        var source = types + "func f(x: ref{origin p}/i32, t: ref{origin q}/i32) -> i32\n    origin p outlives q\n    let o = " + construction + "\n    return 0\npublic func main() => ()\n";
+        var c = MinimalEmissionTest.Analyze(source);
+        var open = KotoTree.Walk(c.Kotonoha.RootKoto).Where(static x => x.TypeOf() is { } type && type.OriginArguments.Contains(null!)).Select(x => source.Substring(x.Span.Start, x.Span.Length));
+        Assert.Equal((form, string.Empty, string.Empty), (form, string.Join(", ", DiagnosticCorpus.LocatedRecords(source)), string.Join(", ", open)));
+    }
 
     [Fact]
     public void PathSegmentsExecute()

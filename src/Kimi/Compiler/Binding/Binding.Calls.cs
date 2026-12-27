@@ -559,10 +559,11 @@ public sealed partial class Binding
             {
                 return this.CompleteUntyped(call);
             }
+        }
 
-            var target = ((MemberAccessKoto)call.Method!).Left;
-            Complete(target, selectedType);
-            this.CompleteLevels(target, selectedType);
+        if (selected.IsConstructor && selectedType is not null && call.Method is MemberAccessKoto { Left: { } name })
+        {
+            this.CompleteConstructionName(name, selectedType);
         }
 
         if (symbol.Type is not { } returnType)

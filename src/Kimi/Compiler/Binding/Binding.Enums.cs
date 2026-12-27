@@ -232,6 +232,25 @@ public sealed partial class Binding
         return this.FormReference(symbol, ((BoundType[])supplied.Components).AsSpan(0, own), ((BoundType[])published.Components).AsSpan(own), origins);
     }
 
+    // SPEC 9.7.2, 10.8.1, 15.4.4: the name of a construction, a structure's or a Case's enum, has the constructed Type `type` where it leaves a part of
+    // it open: its Type arguments (inferredConstructionTargets) or an Origin slot beside written ones (FillSlots, FormReference). A segment that
+    // encloses it has its part of that Type; one before a base clause keeps its open slot (temporary: PLAN G3752).
+    private void CompleteConstructionName(Koto name, BoundType type)
+    {
+        while (HirTables.TypeOf(name) is { } named && (named.OriginArguments.Contains(null!) || this.inferredConstructionTargets.Contains(name)))
+        {
+            Complete(name, type);
+            this.CompleteLevels(name, type);
+            if (ContainerPath(name) is not MemberAccessKoto { Left: { } qualifier } || HirTables.TypeOf(qualifier) is not { } outer ||
+                type.Symbol?.Declaration is not DeclarationContainerKoto declaration || !ReferenceEquals(outer.Symbol?.Declaration, declaration.Parent))
+            {
+                return;
+            }
+
+            (name, type) = (qualifier, this.WithOrigins(outer, outer.Origin, ((BoundOrigin[])type.OriginArguments).AsSpan(declaration.OriginNames.Count)));
+        }
+    }
+
     private BindingSymbol? InferredCase(SyntaxFormKoto reference, BindingScope scope, BoundType? expected)
     {
         if (expected is null && this.MissingExpectationCause(reference) is { } cause)
@@ -701,10 +720,9 @@ public sealed partial class Binding
                 HirTables.WriteCallStorage(call, null);
             }
 
-            if (inferred)
+            if (reference is MemberAccessKoto { Left: { } name })
             {
-                // SPEC 9.7, 10.8.1: an inferred qualifier names the constructed Type, as a structure's does (BindCall).
-                Complete(((MemberAccessKoto)reference).Left, result);
+                this.CompleteConstructionName(name, result);
             }
 
             HirTables.WriteSymbol(reference, symbol);
