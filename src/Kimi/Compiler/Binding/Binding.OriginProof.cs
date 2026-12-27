@@ -712,7 +712,7 @@ public sealed partial class Binding
 
         // SPEC 15.3.6, 8.15.2 (OpenUnsolvedOrigins' contract; FormBodyRelation's rule (3); PLAN G1544 2a): a recording fit's body chain
         // bounds the region graph whether or not the premises prove it, since a variable's candidate is formed from its bounds as
-        // recorded. The bound takes the row's writer with no obligation, as a local's clause does (FixDeclaredRegions). Where the fit
+        // recorded. The bound takes the row's writer with no obligation, as an equality of a local's open slots does (FixDeclaredRegions). Where the fit
         // forms a row (a local region takes part, FitsValueAt's RegionalAt; PLAN G1526 P2a), the row writes the same entry and this
         // write is MergeEntry's no-op. A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none;
         // LeavesBodyRows above, DECISIONS R4-M222, R7-M516): one LeavesBodyRows declined (exempt, no body relation, refused by O-400 (b)'s

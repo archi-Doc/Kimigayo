@@ -482,7 +482,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4: whether `origin`, or an operand of it, is a variable that a local's declaration still infers while `use` stands outside that
-    // local: in the header of a nested function, or in another local, that the local's own clause or initializer demanded. Only the local's Type gets its
+    // local: in the header of a nested function, or in another local, that the local's own initializer demanded. Only the local's Type gets its
     // solution (InferLocalOrigins), so the name has no Origin yet: a located limit. A slot that rests on a failed part names no Origin at all.
     private bool StillInferred(BoundOrigin origin, Koto use)
     {
@@ -630,7 +630,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it has no clause, it is no array
+    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it is no array
     // annotation (InferArrayAnnotation) and it omits and declares none, so the initializer gives it nothing and a name of the local reads the Type alone. This
     // binds that Type, since only its binding tells an omitted Origin (OmittedOrigin's atom at a part of the annotation: the local's row in
     // originDeclarations is kept across passes, so it tells none); EntersBody, which binds nothing, takes every local as one whose declaration is
@@ -638,7 +638,7 @@ public sealed partial class Binding
     private bool WrittenLocal(BindingSymbol local)
     {
         if (local is not { Kind: BindingSymbolKind.Local, Type: null, Declaration: FieldKoto { TypeKoto: { } annotation } variable } ||
-            OriginClauses.Get(variable).Count != 0 || ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
+            ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
         {
             return false;
         }
@@ -682,7 +682,7 @@ public sealed partial class Binding
         for (var current = scope; current is not null; current = this.AwaitsNames(current) && HeaderRank(HirTables.Symbol(current.Owner)!) == RootRank ? null : current.Parent)
         {
             var visibleValue = current.Values.TryGetValue(name, out var competing) &&
-                competing.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture && Visible(competing);
+                competing.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture && this.VisibleAt(competing, use);
             var origin = current.Origins?.GetValueOrDefault(name);
             var declared = this.originDeclarations.GetValueOrDefault(current.Owner)?.DeclaredAt(name);
             if ((origin is not null || declared is not null) && !IsWithin(use, current.Owner))
@@ -746,7 +746,7 @@ public sealed partial class Binding
 
             if (competing is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture })
             {
-                if (!Visible(competing))
+                if (!this.VisibleAt(competing, use))
                 {
                     continue;
                 }
@@ -757,16 +757,9 @@ public sealed partial class Binding
 
         return new(OriginTargetKind.None) { Forms = forms };
 
-        // SPEC 15.3.4, 9.3: whether the use sees what the annotation of `local` declares: in its Type, its clauses and the following scope, not in its
+        // SPEC 15.3.4, 9.3: whether the use sees what the annotation of `local` declares: in its Type and the following scope, not in its
         // initializer. Every other owner's names are visible throughout it.
         bool Sees(Koto local) => !ReferenceEquals(local, owner) ? local.Span.End <= use.Span.Start : local is not VariableKoto { InitializerKoto: { } initializer } || !IsWithin(use, initializer);
-
-        // The lookup's visibility (VisibleAt; SPEC 15.8.2: the literal's own header never sees its environment bindings), and SPEC 15.4.4's
-        // Origin-name rule: a local's own attached clauses name its declared Type's slots ("in them, `view.source` names the declared Type's
-        // slot"). In its annotation the local's Name only bars a declared Origin (SPEC 15.3.4, HiddenBy).
-        bool Visible(BindingSymbol candidate)
-            => candidate is { Kind: BindingSymbolKind.Local, Declaration: VariableKoto variable } && ReferenceEquals(variable, owner)
-                ? Sees(variable) && (variable.TypeKoto is not { } annotation || !IsWithin(use, annotation)) : this.VisibleAt(candidate, use);
     }
 
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)

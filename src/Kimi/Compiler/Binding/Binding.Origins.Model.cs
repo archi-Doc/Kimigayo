@@ -569,8 +569,8 @@ public sealed class BoundOrigin
 /// record's source. <c>Discharge</c> names the check responsible for the obligation. <c>Cases</c> are the Semantics cases
 /// the relation is required in (SPEC 15.6.5), by the pair binders in scope of <c>Use</c>
 /// (<see cref="Binding.PairSlotCondition"/>): a debt says where it is owed as the premise it is owed for says where it holds; its proof may use the premises of exactly those cases. <c>Site</c> (H11b D5,
-/// DECISIONS R4-M113) is its record's location when that is not <c>Use</c>: a local annotation's fit at the local's initializer, a local
-/// clause at the initializer that supplies one of its ends (DIAGNOSTICS); <c>Use</c> still resolves the ends and gives the premises and the
+/// DECISIONS R4-M113) is its record's location when that is not <c>Use</c>: a local annotation's fit at the local's
+/// initializer (DIAGNOSTICS); <c>Use</c> still resolves the ends and gives the premises and the
 /// case mask. <c>Body</c> is the executable body Binding formed it in, none for a declaration's (Binding.ExecutableBodies.cs), part of its
 /// identity. <c>Domain</c>: the domain of an associated Type applied among a nested signature's inputs (SPEC 15.6.1; PLAN G2498, G2485), which a
 /// container's formation row keeps (OriginRelation.Domain); not in its key (ObligationKey).</summary>
@@ -597,7 +597,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     internal BindingSymbol? Layer { get; init; }
 
     // SPEC 15.8.2 ("a relation that a Type or an `origin` clause only states bounds the region and is no source"): the well-formedness or a clause of a Type
-    // where the body writes or infers it, a local's own clause, or a check over an Origin whose own equality failed in the call (OweOverMarks). Any other row may be what a value or a callee supplies "by its contract": a callee's
+    // where the body writes or infers it, or a check over an Origin whose own equality failed in the call (OweOverMarks). Any other row may be what a value or a callee supplies "by its contract": a callee's
     // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). In its key, so that a stated row never stands for a supply.
     internal bool Stated { get; init; }
 
@@ -825,7 +825,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   inference, a function's inherited contract), made only through `Forming` in the formation's files (ArchitectureRulesTest). An
 //   occurrence of that name forms the declaration it names: it reads no other declaration and answers no other component.
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
-//   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`; `PendingUse`;
+//   contract copies its original's, a local's declaration fixes its regions); `Completed` and `Relations`; `PendingCause`;
 //   `DeclaredAt`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
 //   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)), and its `FormationEvidence`, the conditions of the conformances
 //   that their formation uses (SPEC 15.6.1; PublishEvidence; PLAN G2242). Each is the state as the formation left it, with no judgment.
@@ -833,8 +833,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   declaration's other clauses. A failed clause's bound Origins (the formation's FailedClauses)
 //   are no premise or obligation anywhere and name only the slots it leaves Unbound (RestsOnFailedClause). Every other
 //   answer is the declaration's without the failed clauses: its bound clauses are `Relations`, its equalities make `Substitution`s
-//   (a local's slot by its region valued by the other end, FixedRegion: its clauses assume nothing, SPEC 15.3.3, 15.3.6; the ends of a
-//   clause that is recorded at its use, ProvenAtUse, are its set's one Origin),
+//   (a local's slot, by the conditions that its Types publish, its region valued by the other end, FixedRegion; SPEC 15.3.6),
 //   it `Resolves` and is `Completed` as one with no failed clause, and only the pending slots a failed clause names (RestsOnFailedClause)
 //   stay Unbound, each resting on `PendingCause`: the first failed clause, or the Type, alias target or payload operand that failed
 //   before completion, or a local's initializer that gave no Type (RestPendingOn).
@@ -857,9 +856,6 @@ public sealed partial class Binding
         private bool published;
         private BindingScope? scope;
 
-        // The body that opened it: a local's, or none for a declaration's (DECISIONS R4-M101 E1), whose late rows it owns.
-        private ExecutableBody body;
-
         // 0: not begun. 1: begun, its pending slots collected. 2: its pending slots completing. 3: completed.
         private int state;
 
@@ -873,20 +869,14 @@ public sealed partial class Binding
         // the inference variables they name (RestsOnFailedClause; DECISIONS BU-68). Kept across binds.
         private List<(BoundOrigin? Left, BoundOrigin? Right)>? failedClauses;
 
-        // ProvenAtUse's sites, the first one CloseEqualities finds for each written clause (ProveAtUse), made at the first: the declaration's
-        // own rows, found by clause (R7-N5: no node-keyed table in Binding).
-        private List<(Koto Clause, Koto Use, Koto Condition)>? provenAtUse;
-
         internal Koto Owner { get; } = owner;
 
-        // A local's (a FieldKoto, the parser's local declaration), whose clauses are checks that assume nothing (SPEC 15.3.3); every
+        // A local's (a FieldKoto, the parser's local declaration), which has no clause (SPEC 15.3.3) and whose slots are its regions; every
         // other owner's clauses are its contract.
         internal bool IsLocal => this.Owner is FieldKoto;
 
         // The formation's view of the state, named only in the formation's files.
         internal Formation Forming => new(this);
-
-        internal ExecutableBody Body => this.body;
 
         // Whether its substitutions are published: its pending slots are completing or it is completed.
         internal bool Resolves => this.state >= 2;
@@ -945,47 +935,9 @@ public sealed partial class Binding
         // These Names, each under its name: what a function's inherited contract takes from its original's.
         internal DeclaredNameList DeclaredNames => new(this.declared);
 
-        // A local's open slots that its relations and its declared Types' clauses, taken together, make equal with no written equality (SPEC 15.3.6;
-        // CloseEqualities), which FixDeclaredRegions records as written ones.
+        // A local's open slots that the clauses of its declared Types, taken together, make equal (SPEC 15.3.6; CloseEqualities), which
+        // FixDeclaredRegions records as region bounds.
         internal List<(BoundOrigin Longer, BoundOrigin Shorter)> Equal { get; } = new();
-
-        // A local's written clauses that its own relations alone satisfy while their slots take another value through a condition that a
-        // declared Type publishes (CloseEqualities): each one's record is at that Type's use, the condition related (SPEC 15.3.x "Published
-        // conditions": proven at each use), whatever value the slot takes (LocalClauseRow).
-        internal (Koto Use, Koto Condition)? ProvenAtUse(Koto clause)
-        {
-            foreach (var site in CollectionsMarshal.AsSpan(this.provenAtUse))
-            {
-                if (ReferenceEquals(site.Clause, clause))
-                {
-                    return (site.Use, site.Condition);
-                }
-            }
-
-            return null;
-        }
-
-        internal void ProveAtUse(Koto clause, Koto use, Koto condition)
-        {
-            if (this.ProvenAtUse(clause) is null)
-            {
-                (this.provenAtUse ??= new(2)).Add((clause, use, condition));
-            }
-        }
-
-        // The use of the pending slot `slot` in the declaration's own Type, none in a nested signature (CloseEqualities' site, UseOf).
-        internal Koto? PendingUse(BoundOrigin slot)
-        {
-            foreach (var pending in this.pending)
-            {
-                if (ReferenceEquals(pending.Origin, slot) && ReferenceEquals(pending.Context.Owner, this.Owner))
-                {
-                    return pending.Use;
-                }
-            }
-
-            return null;
-        }
 
         internal void AddProjection(BoundType subject, BindingSymbol contract) => (this.projections ??= new(1)).Add((subject, contract));
 
@@ -993,11 +945,9 @@ public sealed partial class Binding
         {
             this.state = 0;
             this.Equal.Clear();
-            this.provenAtUse?.Clear();
             this.pendingFailure = null;
             this.failedClauses?.Clear();
             this.scope = null;
-            this.body = default;
             this.declared.Clear();
             this.replacements.Clear();
             this.pending.Clear();
@@ -1012,8 +962,6 @@ public sealed partial class Binding
         internal readonly struct Formation(OriginDeclaration declaration)
         {
             internal ref BindingScope? Scope => ref declaration.scope;
-
-            internal ref ExecutableBody Body => ref declaration.body;
 
             internal ref int State => ref declaration.state;
 
