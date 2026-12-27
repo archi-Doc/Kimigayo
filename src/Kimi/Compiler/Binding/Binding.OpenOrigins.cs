@@ -341,9 +341,11 @@ public sealed partial class Binding
         var positions = new Dictionary<BoundOrigin, BoundOrigin>(ReferenceEqualityComparer.Instance);
         _ = this.OpenOccurrence(type, call, positions);
         var kept = new Dictionary<BoundOrigin, BoundOrigin>(unproven.Keys.Select(x => KeyValuePair.Create(x, positions[x])), ReferenceEqualityComparer.Instance);
-        foreach (var (region, naming) in unproven.OrderByDescending(static x => x.Key.Slot))
+        var regions = unproven.Keys.ToArray();
+        Array.Sort(regions, static (x, y) => y.Slot.CompareTo(x.Slot));
+        foreach (var region in regions)
         {
-            if (kept.Count != 1 && kept.Remove(region) && this.UnprovenRegions(naming.ConvertAll(x => this.KeepOccurrence(x, kept)), call)?.ContainsKey(region) == true)
+            if (kept.Count != 1 && kept.Remove(region) && this.UnprovenRegions(unproven[region].ConvertAll(x => this.KeepOccurrence(x, kept)), call)?.ContainsKey(region) == true)
             {
                 kept.Add(region, positions[region]);
             }
