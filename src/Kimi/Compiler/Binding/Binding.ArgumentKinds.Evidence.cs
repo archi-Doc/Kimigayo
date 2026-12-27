@@ -1189,9 +1189,28 @@ public sealed partial class Binding
                 misfit = binding.MixedRangeOf(i) is { } range ? this.DefaultRange(range, pattern, unsolved, ref applied) ?? misfit : misfit;
             }
 
+            var typed = this.DefaultGivers(start, row, out var below, ref misfit, ref applied);
+            if (below && binding.PartsShape(start, binding.positionParts.Count) is not null)
+            {
+                misfit = this.DefaultChildren(start, binding.positionParts.Count, pattern, unsolved, row, ref applied) ?? misfit;
+                if (!typed)
+                {
+                    _ = this.DefaultGivers(start, row, out _, ref misfit, ref applied);
+                }
+            }
+
+            return misfit;
+        }
+
+        // The parts that give the Type of the place from `start` on and are its own take theirs; where it has no Type and nobody gives one,
+        // each waiting call does, its own check (SPEC 23.1.2). `below` tells whether the places of its aggregate parts may give. False
+        // where the place has no Type yet.
+        private readonly bool DefaultGivers(int start, OwnTypeRow row, out bool below, ref Koto? misfit, ref bool applied)
+        {
+            var binding = this.Binding;
             var own = binding.ownTypeParts.Count;
-            _ = binding.FormAlone(start, this.Scope, this.Call);
-            var (end, first) = (binding.positionParts.Count, binding.FirstGiver(start, own));
+            var typed = binding.FormAlone(start, this.Scope, this.Call) is not null;
+            var first = binding.FirstGiver(start, own);
             for (var i = first; i < binding.ownTypeParts.Count; i++)
             {
                 var (part, type) = binding.ownTypeParts[i];
@@ -1201,14 +1220,17 @@ public sealed partial class Binding
                 }
             }
 
-            var below = first > own || first == binding.ownTypeParts.Count;
-            if (below && binding.PartsShape(start, end) is not null)
+            for (var i = start; !typed && row.Kind == PartKind.Call && binding.ownTypeParts.Count == own && i < binding.positionParts.Count; i++)
             {
-                misfit = this.DefaultChildren(start, end, pattern, unsolved, row, ref applied) ?? misfit;
+                if (binding.TakesOwnType(binding.positionParts[i].Node!, row))
+                {
+                    misfit = this.Default(binding.positionParts[i].Node!, binding.OwnType(binding.positionParts[i].Node!, this.Scope), ref applied) ?? misfit;
+                }
             }
 
+            below = first > own || (!typed && first == binding.ownTypeParts.Count);
             binding.CloseOwnTypes(own);
-            return misfit;
+            return typed;
         }
 
         private readonly Koto? DefaultChildren(int start, int end, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)

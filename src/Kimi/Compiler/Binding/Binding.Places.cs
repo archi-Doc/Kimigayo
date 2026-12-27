@@ -488,7 +488,7 @@ public sealed partial class Binding
             }
         }
 
-        return other is null ? one : null;
+        return other is null ? one ?? read : null;
     }
 
     // SPEC 14.9.2 step 3: the read Type in which the calls' own Types meet as in step 2, where they are safe reference layers over it beside
