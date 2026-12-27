@@ -557,8 +557,8 @@ public sealed partial class Binding
         return longer.Operands.Count != 0;
     }
 
-    // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms, CheckTypeOriginRelations and
-    // AssociatedOriginsOutlive); every other reader needs the proof alone.
+    // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms and
+    // AnswerFormation); every other reader needs the proof alone.
     private OriginEntailment AnswerOriginOutlives(
         BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, RegionCases cases, OriginPremiseRules excluded)
     {
@@ -1068,12 +1068,20 @@ public sealed partial class Binding
             var (a, b) = (clause.Longer, clause.Shorter);
             if (!ConstrainsRegions(a, b, body))
             {
-                least = Least(least, this.AnswerOriginOutlives(a, b, at, body, default, new(RequiredCondition(clause.Cases.Fixed)), default));
-                least = clause.Equality ? Least(least, this.AnswerOriginOutlives(b, a, at, body, default, new(RequiredCondition(clause.Cases.Fixed)), default)) : least;
+                least = Least(least, this.AnswerFormation(a, b, at, body, RequiredCondition(clause.Cases.Fixed)));
+                least = clause.Equality ? Least(least, this.AnswerFormation(b, a, at, body, RequiredCondition(clause.Cases.Fixed))) : least;
             }
         }
 
         return least;
+    }
+
+    // The answer to one relation that a Type's formation owes at `at`, in no comparison. One that fails by an end that rests holds here (SPEC 23.1.2, rule W;
+    // HoldsResting): its record stands where the end rests, and the formation's other relations are judged.
+    private OriginEntailment AnswerFormation(BoundOrigin longer, BoundOrigin shorter, Koto at, ExecutableBody body, BorrowPattern condition)
+    {
+        var answer = this.AnswerOriginOutlives(longer, shorter, at, body, default, new(condition), default);
+        return answer == OriginEntailment.Unproven && this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, at, body, default)) ? OriginEntailment.Proven : answer;
     }
 
     // SPEC 15.3.3, 15.6.1: a Type's own clauses are premises of its definition and obligations of each use, so a local annotation
