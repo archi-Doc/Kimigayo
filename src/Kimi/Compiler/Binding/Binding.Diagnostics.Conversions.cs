@@ -52,6 +52,17 @@ public sealed partial class Binding
     private ErasureOutcome? ErasureOf(BoundType actual, BoundType expected)
         => this.erasureOutcomes is { } outcomes && outcomes.TryGetValue((actual, expected), out var outcome) ? outcome : null;
 
+    // SPEC 15.4.4: a failed erasure of a local's whole initializer is judged at the annotation's Type as declared, while the declaration's own record
+    // reads the Type its Origins resolved to (ResolveInitializerOrigins, InferLocalOrigins). Its outcome goes from the pair `judged` to the
+    // pair `resolved`, so an outcome has one key. A part's outcome, or a nested declaration's, is read before that and stays.
+    private void HandErasure((BoundType? Actual, BoundType? Expected) judged, (BoundType? Actual, BoundType? Expected) resolved)
+    {
+        if (this.erasureOutcomes is { } outcomes && judged is ({ } actual, { } expected) && outcomes.Remove((actual, expected), out var outcome))
+        {
+            outcomes[(resolved.Actual!, resolved.Expected!)] = outcome;
+        }
+    }
+
     // SPEC 10.7, 15.6.1, 23.1: the one record of a whole-contract comparison that failed in a condition, from the failure its walk found:
     // the member from the nearest comparison (ContractMember; a clause's or a premise's has no path), with both ends as the compared image
     // names them, for every kind without an Unbound operand (ContractEnd), which no record can show. A clause's or a result premise's meet

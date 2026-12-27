@@ -150,6 +150,7 @@ public sealed partial class Binding
         {
             inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
             this.AbandonQuery(symbol, DeclQueryKind.Variable); // The initializer is bound: in a valid program nothing past it re-enters the binding (the Variable row).
+            var judged = (inferred, declared); // The Types that an erasure of the initializer was judged for (HandErasure).
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {
                 // SPEC 15.4.4: finish all initializer acquisition bounds before checking the local's fixed Type.
@@ -166,6 +167,7 @@ public sealed partial class Binding
             if (symbol.Kind == BindingSymbolKind.Local)
             {
                 this.HandOmittedBounds(variable); // SPEC 15.4.4: both of its declarations are resolved.
+                this.HandErasure(judged, (inferred, declared));
             }
 
             // The misfit fails the node that delivers the value: a Property's initializer, as a body's delivering node does (a return
