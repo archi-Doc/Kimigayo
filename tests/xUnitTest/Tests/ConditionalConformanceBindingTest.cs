@@ -10,7 +10,7 @@ namespace XunitTest;
 
 public class ConditionalConformanceBindingTest
 {
-    // `Q<P<ref/i32 during q> during x>` is Copy where `P` is `K`, so where `q outlives x`, and `Wc` needs the Copy of its argument.
+    // `Q<P<ref{q}/i32>{x}>` is Copy where `P` is `K`, so where `q outlives x`, and `Wc` needs the Copy of its argument.
     internal const string CopyTypes = EvidenceTypes + "struct Q<T>\n    Self is Copy when T is K\n    public let n: i32\nstruct Wc<T>\n    T is Copy\n    public let v: Option<T>\n";
 
     // `P<X>` is `K` where `OwnedOrigins(X) outlives z` (its `Item`), and the formation of `Wk<P<X>>` uses that conformance as evidence (PLAN G2242).
@@ -23,7 +23,7 @@ public class ConditionalConformanceBindingTest
 
     private const string CopyInput = "{origin m}/Q<P<ref{origin q}/i32>{origin x}>";
 
-    // A slot `r.s` with x's value (StatedRow) and one that a value bounds from above alone (StatedBelow), each with a Type that states a relation of it: the
+    // A slot `r` with x's value (StatedRow) and one that a value bounds from above alone (StatedBelow), each with a Type that states a relation of it: the
     // condition of `s/Q<..>`'s Copy, so in `s`'s owner case alone. NestedStatedRow states it in a nested body.
     private const string StatedRow = "var r0: Option<S{origin r}> = .Some(S.init(.Some(n)))|let c0: Option<Wc<s{m}/Q<P<ref{q}/i32>{r}>>> = .None|";
     private const string StatedBelow = "var r0: Option<C{origin r}> = .None|let e1: Option<ref{m}/ref{r}/i32> = .None|let c0: Option<Wc<s{m}/Q<P<ref{r}/i32>{x}>>> = .None|";
@@ -570,7 +570,7 @@ public class ConditionalConformanceBindingTest
             $"    public var item: s{{a}}/ref{{{field}}}/i32\n"));
 
     // SPEC 11.9.1, 11.9.2, 8.8.2, 15.2 (PLAN G801, the Middle's C2): the `set` bridge's fit is proven from the conformance scope's
-    // premises: the Type's own `origin b outlives a` lets the required input `during b` fit the Field `during a` (rejected before:
+    // premises: the Type's own `origin b outlives a` lets the required input `{b}` fit the Field `{a}` (rejected before:
     // the bridge compared without premises); without it, or with the reverse relation, the fit is unproven.
     [Theory]
     [InlineData("    origin b outlives a\n", "b", "clean")]
@@ -982,7 +982,7 @@ public class ConditionalConformanceBindingTest
     public void AConformingTypesBinderGivesARelationInItsBorrowCasesAlone(string admitted, string required, string written, string value, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(0, 0, string.Empty, admitted, required, written, value)));
 
-    // SPEC 15.3.7, 15.6.5 (PLAN G2957): the same through an argument's clause: the result `Gz<t/i32 during q> during (z and q)` owes `q outlives z`
+    // SPEC 15.3.7, 15.6.5 (PLAN G2957): the same through an argument's clause: the result `Gz<t{q}/i32>{z and q}` owes `q outlives z`
     // in `t`'s borrow cases, which `w` gives in its own binder's: `t`'s proves it, the unrelated `p`'s does not (accepted before G2957).
     [Theory]
     [InlineData("t", "u", "clean")]

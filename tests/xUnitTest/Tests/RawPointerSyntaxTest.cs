@@ -45,7 +45,7 @@ public partial class RawPointerSyntaxTest
         Assert.False(c.Binding.Result.IsComplete);
     }
 
-    // SPEC 5.7, 15.3.1, 15.3.2: `during` on a raw layer names only the owning mark `self`, on a raw layer of inline storage (a Field's or
+    // SPEC 5.7, 15.3.1, 15.3.2: braces on a raw layer hold only the owning mark `own`, on a raw layer of inline storage (a Field's or
     // payload's Type, or a Tuple or fixed-array element of one; a one-operand group `(self)` is `self`, F.8); every other written raw
     // Origin is one InvalidOriginBinding_Kd at the layer, whatever it names and wherever it is written, with no name lookup: a parameter,
     // a Field, a local, a slot, an Origin input, a method's result or local, a meet, a name no borrow carries, an unbound name, a
@@ -105,7 +105,7 @@ public partial class RawPointerSyntaxTest
     public void ARejectedRawOriginHasOneRecord(string declarations, string records)
         => Assert.Equal(records, string.Join(" | ", Records(declarations)));
 
-    // SPEC 13.5.1: an adaptation target's outer Semantics chain states no Origin, a raw layer's included, so a claim `E@(raw/U during o)`
+    // SPEC 13.5.1: an adaptation target's outer Semantics chain states no Origin, a raw layer's included, so a claim `E@raw{o}/U`
     // is one MisplacedSyntax_Kd at the claim's layer, inside or outside an unsafe context, for `self` and `static` and in a generic body;
     // the claim is no unsafe operation, so an unsafe block holding only it adds no UnnecessaryUnsafeBlock_Kd.
     [Theory]

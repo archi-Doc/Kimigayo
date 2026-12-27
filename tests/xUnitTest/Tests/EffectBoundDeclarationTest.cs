@@ -168,7 +168,7 @@ public class EffectBoundDeclarationTest
         Assert.Equal(records, errors.Select(static x => $"{x.Code} {x.Text}").Order(StringComparer.Ordinal).ToArray());
     }
 
-    // SPEC F.6.2 (PB3, F's ruling 16): a ContractSelector's group holds a ContractReference, a NamedReference, so a group or a Semantics
+    // SPEC F.6.2 (PB3, F's ruling 16): a ContractSelector's group holds a ContractReference, a ContainerPath, so a group or a Semantics
     // prefix inside it is Parsing's record at the reference (ContractReference), in a Contract and in a misplaced item alike; no reader of
     // the selector judges it again (Binding's "names no Contract" on base), and a misplaced item keeps its own misplacement record.
     [Theory]

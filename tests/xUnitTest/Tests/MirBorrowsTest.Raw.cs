@@ -8,7 +8,7 @@ namespace XunitTest;
 
 /// <summary>A5 and raw pointers (SPEC 5 "Raw pointers and ownership analysis", 5.2.2, 5.7, 15.6.4; raw C plan A3a): a raw pointer's value
 /// carries no Loan and reaches no holder, a write through it makes no storage retain anything, a stored raw layer is classed by its step,
-/// and a read of a `during self` layer or of a Place enclosing one carries its layer.</summary>
+/// and a read of a `{own}` layer or of a Place enclosing one carries its layer.</summary>
 public sealed partial class MirBorrowsTest
 {
     // Z5-R2's shapes beside LentShapes: a holder of a Type argument beside an enclosing Tuple, a fixed array of enclosing Tuples, and a
@@ -831,7 +831,7 @@ public sealed partial class MirBorrowsTest
         Assert.True(analyzed.Accepts, MinimalEmissionTest.Problems(analyzed));
     }
 
-    // SPEC 5.7 Reading a Field, 5.2.1 (G184, `during self`): a pointer read from a `during self` Field gives a pointer without an Origin,
+    // SPEC 5.7 Reading a Field, 5.2.1 (G184, `{own}`): a pointer read from a `{own}` Field gives a pointer without an Origin,
     // which carries no Loan and reaches no holder (SPEC 5, S1-h18, h26), so a Loan pushed into the buffer and read back through it, directly
     // or through a borrow of the buffer, keeps nothing live: direct and throughRef are valid, with undefined behavior by condition 5 (V,
     // FIRST raw C A3a; F8, each erred at `y = 5` until then); a dead buffer is valid; the Loan the buffer keeps is checked while it lives
@@ -1519,10 +1519,10 @@ public sealed partial class MirBorrowsTest
                 """));
 
     // DECISIONS R4-M116 PQ-10 (B′ §4.3), narrowed by Z5-R1 and Z5-R2, removed by G1301 C (R7-M129): a Copy read of a Tuple or fixed-array
-    // Place enclosing a `during self` layer inline (also inside a nested Tuple) is read element by element and carries its owner's own-step
+    // Place enclosing a `{own}` layer inline (also inside a nested Tuple) is read element by element and carries its owner's own-step
     // entry (enclosingCopy, enclosingOnly, arrayCopy, nestedCopy); a Borrow of a layer's Place or of an enclosing one issues its Loan, and a read through it is placed by its exact lent position (layerRef, enclosingRef; arrayRef
     // reads none), carrying its parents whole (SPEC 15.6 Holders): layerRef's read carries y's Loan, which b holds, into the generic
-    // call; under the owner's O-529 (a) that Loan is b's own `during self` content and ends with b, which ends first, so y's end
+    // call; under the owner's O-529 (a) that Loan is b's own `{own}` content and ends with b, which ends first, so y's end
     // conflicts only where b outlives y and is used after it (layerOutlived; the Middle's ruling on G415-N3 b2's stop, 11-28, which
     // supersedes Z5-R1's layerRef label; I by SPEC 15.6 Liveness: r, a borrow of b's raw part b.data, carries a Loan on a Place overlapping
     // b, so using r uses b, raw-c ruling 88), not where b outlives y unused after it (layerEnded, the dropless twin of the Front's
@@ -1639,7 +1639,7 @@ public sealed partial class MirBorrowsTest
     public void AnEnclosingPlacesCopyOrMoveCarriesItsLayer(string id, string lines, string expected)
         => Assert.Equal(OwnStepExpected(id, expected), OwnStepProblems(id, lines));
 
-    // Z5-R2's B1 (SPEC 5.7's Origin table, 15.6 Holders): a reference stored beside the owner of a `during self` layer in the same root
+    // Z5-R2's B1 (SPEC 5.7's Origin table, 15.6 Holders): a reference stored beside the owner of a `{own}` layer in the same root
     // keeps its exact lender, whatever reads the owner's layer (an enclosing Copy, ex2; the layer's own read, q12, ex2p, q12w), and a raw
     // pointer to the reference's own position (rv1: `tt.1@raw`) carries no Loan (SPEC 5, S1-h18): nothing conflicts while x is used, and
     // the valid programs are accepted. q12's `d` went at A3b (p = `tt.0.pair.0`, a raw pointer, carries no Loan: V by S2-h13).
@@ -1652,7 +1652,7 @@ public sealed partial class MirBorrowsTest
     public void AReferenceBesideALayerKeepsItsLender(string id, string lines, string expected)
         => Assert.Equal(OwnStepExpected(id, expected), OwnStepProblems(id, lines));
 
-    // Z5-R1 (SPEC 15.6 Holders, 5.7 Reading a Field through a dereference, 5.2.1 (3); G1276; G1301): a read of a `during self` layer or
+    // Z5-R1 (SPEC 15.6 Holders, 5.7 Reading a Field through a dereference, 5.2.1 (3); G1276; G1301): a read of a `{own}` layer or
     // of an enclosing Place through a dereference carries its layer, the content of what the dereference goes through, and a raw pointer
     // read there carries no Loan and reaches no holder (SPEC 5, S1-h18, h26: Reading a Field gives a pointer without an Origin): V-h18, so
     // the owner's Move, write or Borrow under it records nothing where the read value is a raw pointer no one dereferences (the rows whose
@@ -1797,7 +1797,7 @@ public sealed partial class MirBorrowsTest
 
     // G1301 U1d (its design section 3, Store cycles; Revision 2d R2, Revision 2e Note 1): borrows stored from one another round a loop
     // through an owning handle's payload keep their own spans, their stores outside the cycle with the cycle's open candidate (SPEC 6.2
-    // permits the reach; 15.6 Holders, 5.7). The read x is Node's `data: raw/u8 during self`, a raw pointer whose value carries no Loan
+    // permits the reach; 15.6 Holders, 5.7). The read x is Node's `data: raw{own}/u8`, a raw pointer whose value carries no Loan
     // and reaches no holder (SPEC 5, S1-h18, h26), so neither h@move (cyo) nor k@move (cyw) conflicts while x is used: both are valid
     // from raw C A3a (FIRST A3a; until then cyo erred by h's closed, direct own-step entry and cyw by the cycle's open candidate), as cyov,
     // with x dead at the move, is.
@@ -1839,7 +1839,7 @@ public sealed partial class MirBorrowsTest
         Assert.Empty(Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 
-    // V16 (SPEC 5.2.1; raw-c A1, M3; raw C A3a): a view that reads a `during self` layer N times holds no Loan (each read gives a raw
+    // V16 (SPEC 5.2.1; raw-c A1, M3; raw C A3a): a view that reads a `{own}` layer N times holds no Loan (each read gives a raw
     // pointer, which carries none, S1-h18, h26), so it runs no stratum: it makes no Loan set at any N (equal bytes), and its work grows
     // linearly (a work bound; the own-step entries and the address pre-pass went at A3a).
     [Fact]
@@ -1958,7 +1958,7 @@ public sealed partial class MirBorrowsTest
         => Assert.Empty(Problems("func rawWrite()\n    var h = 1\n    let p = h@raw\n    h = 2\n    _ = p == null\n"));
 
     // SPEC 15.6.4, 5.7, 5.2 (PLAN G415; DECISIONS BU-91): an owning raw layer's pointee is stored content of the holding value, so a borrow
-    // `at` forms within the storage a receiver holds through a `during self` raw layer, punned to another Type than its pointee's, keeps
+    // `at` forms within the storage a receiver holds through a `{own}` raw layer, punned to another Type than its pointee's, keeps
     // the receiver's Loan: each errs at the free while the result lives (punRefUse also at `b@uniq`; punStoreUse through a stored local,
     // punHolderAssign in the holder's own Tuple). Rule R (SPEC 15.6.4, the signature alone; DECISIONS Q34): `at`'s result has self's
     // Origin (15.4.3 rule 1), so it carries the receiver's Loan whatever `at` borrows, and a raw layer stating no Origin (IntBuf, unpunned,
@@ -2061,7 +2061,7 @@ public sealed partial class MirBorrowsTest
             Problems(Source));
     }
 
-    // The same rule at a position (PLAN G415's review B1; DECISIONS BU-91): `make`'s result holds `during self` storage that `x` reaches
+    // The same rule at a position (PLAN G415's review B1; DECISIONS BU-91): `make`'s result holds `{own}` storage that `x` reaches
     // by its Origin, so it keeps `big`'s Loan: posUse errs at `big = 3` while `h` lives, posOk writes after its last use. Fails on dev
     // a788e14d5: posUse valid.
     [Fact]
@@ -2443,12 +2443,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("elemLoanBad", "14:5")] // I at 14:5 (15.3.5: Loan.init keeps the borrow's dependency while it is used at 15).
     [InlineData("i2Raw", "4:5")] // I at 4:5 (I2; 15.6.4): ArrayUniqIterator's UniqRemainder keeps zs's Loan by its Loan Field, never by a raw layer, and it is used after the append.
     [InlineData("i12", "33:5")] // I at 33:5 (S1-h11, h14; 15.3.5): Buffer's owning layer's pointee is stored content holding x's Loan, used after x = 2.
-    [InlineData("adv1", "9:5")] // I at 9:5 (15.6.4): target's `ref/i32 during anchor` keeps anchor's Loan by its Origin, beside the raw element.
+    [InlineData("adv1", "9:5")] // I at 9:5 (15.6.4): target's `ref{anchor}/i32` keeps anchor's Loan by its Origin, beside the raw element.
     [InlineData("adv2", "")] // I at 8:5 until A3a (S2-h2's own-value sentence: slot's referent keeps value's own value, the address of w); V from A3a (S1-h18, S2-h5: that value carries no Loan and no address), FIRST A3a.
     [InlineData("rcLent", "")] // V (S2-h2, h3): res holds a raw/u8 only as a shared referent's content, and get writes nothing through r.
     [InlineData("rcLentI", "")] // I at 10:5 until A3a (the address of w, S2-h2's own-value sentence: get stores h.0 through r into cell); V from A3a (S1-h18, S2-h5: `w@raw@raw/u8` carries nothing), FIRST A3a.
     [InlineData("adv3", "12:5")] // I at 12:5 (S1-h11 Calls; 15.3.5): Own<ref/i32>'s owning layer's pointee is stored content, so put may keep v in o.
-    [InlineData("x10", "4:5; 4:5")] // V (S2's X10; 15.6.4): kept by the Origin retention of LentItem(step), not by a raw layer (B1d S3; PLAN open row).
+    [InlineData("x10", "4:5; 4:5")] // V (S2's X10; 15.6.4): kept by the Origin retention of LentItem{step}, not by a raw layer (B1d S3; PLAN open row).
     [InlineData("b1b1", "")] // V from S2-h4 (B1b): m, a Raw.allocate result, is no longer untied; O-60's reach (R4-M183) sent `*m = w` to E until A3a, which removes the exposed holders (S1-h18, S2-h31: a write through m retains nothing). FIRST A3a.
     [InlineData("b1b2", "")] // As b1b1, through mk's raw result. FIRST A3a.
     [InlineData("i15View", "59:5 CallActivationConflict_Kd")] // I at 59:5 (15.6.7): v's Loan Field keeps b's Loan while r lives; 55:5 went at A2 (S2-h3) and must not return.

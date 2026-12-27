@@ -202,7 +202,7 @@ public partial class OriginRelationDiagnosticTest
         => AssertRecords(form, body, records, null);
 
     // Explicit qualifiers and Cases with payload (d3 §6): `Option.Some(v)` types itself from `v`, whose signature Type gives q outlives r
-    // (cv1 to cv3 valid); with `v` during q the argument's fit fails once at the argument, and cv3_n's literal records its element's place
+    // (cv1 to cv3 valid); with `v` at `{q}` the argument's fit fails once at the argument, and cv3_n's literal records its element's place
     // fit at `Option.Some(v)` beside it (PLAN G1379; R4-M164 U2 S1 as amended). cs1's contextual inner `Option.None` is judged at
     // the argument; when an annotation settles the construction (cs1_ty), the annotation proves its contextual payload at its written Type,
     // as in ea1 (R4-M164 U1d; the payload's record waits for R7). cr5's Case takes a Type its parameter fixes, so the relation is the Case's own fit, recorded at the payload as cr6's
@@ -255,9 +255,9 @@ public partial class OriginRelationDiagnosticTest
     // written Type's omitted Origin, a body region that never outlives `static`, so the record is UnsatisfiedOriginRelation_Kd as
     // DIAGNOSTICS requires: the MIR's, which decides since the flip (DECISIONS R5-M185; R6-check H5), where the old analysis's shared
     // judge gave Unproven (PLAN G392). wf (a Function payload's written header) and wt (an aggregate payload's typed child) err at
-    // `.None` as the named calls do: the layer `ref/T during static` around the slot is the construction's, judged with T's stored
+    // `.None` as the named calls do: the layer `ref{static}/T` around the slot is the construction's, judged with T's stored
     // Origins (DECISIONS BU-99, R1; a soundness move from their former acceptance, the Case's own derivation removed, DECISIONS
-    // R7-M132 j). O-757 C1 (o757 ruling 9.1, group A, counted by code; SPEC 15.3.2, 15.3.3): the payload `Option<ref/T during static>`
+    // R7-M132 j). O-757 C1 (o757 ruling 9.1, group A, counted by code; SPEC 15.3.2, 15.3.3): the payload `Option<ref{static}/T>`
     // publishes `T outlives static` as the enum's formation, so cx2, cx2q, cx2e, cx2c, c3a, c3m, wf and wt also record it where the
     // enum's Type is formed (the written Type, the construction or mkw's call), beside `.None`'s record.
     [Theory]
@@ -297,7 +297,7 @@ public partial class OriginRelationDiagnosticTest
     // SPEC 15.6.1, 15.6.4 (PLAN G388, closed): a Signature position inside a Result-position aggregate (rb) and a layer around the slot the expected
     // result solves (mk2t) are judged; each with its valid twin. SPEC 10.2.2 item 2 (PLAN G924, K's revision; F's ruling 74): at an expected
     // `ref/U` a declared result `T` is a returned value, matched against U, so mk2's `T` is `i32` and its result a temporary whose borrow
-    // is not `during q` (mk2, mk2_bare: invalid, where the earlier text bound `T = ref/i32 during q`); a declared `ref/T` result is matched
+    // is not `{q}` (mk2, mk2_bare: invalid, where the earlier text bound `T = ref{q}/i32`); a declared `ref/T` result is matched
     // against `ref/U` (mk2_ref, valid). Inside a Tuple the expected result still binds `T` to the reference Type (mk2t, mk2t_ok).
     [InlineData("guard", "rb", RbCall + "func k(q: ref/i32) -> i32\n    let short = 2\n    let t: (Option<i32>, ref{q}/i32) = mk((Option.None, Option.None), short@ref)\n    return 0\n", "UnsatisfiedOriginRelation_Kd: let t: (Option<i32>, ref{q}/i32) = mk((Option.None, Option.None), short@ref)")]
     [InlineData("guard", "rb_ok", RbCall + "func k(q: ref/i32, v: ref{q}/i32) -> i32\n    let t: (Option<i32>, ref{q}/i32) = mk((Option.None, Option.None), v)\n    return 0\n", "")]
@@ -348,7 +348,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("guard", "nd_ok", NnHead + "    origin q outlives r\n" + NdInner + "    return inner(if c => (if d => .None else => .None) else => (if d => .None else => .None), q)\n", "")]
 
     // SPEC 15.6.1, 10.8.1 (DECISIONS R7-M132 j): wf and wt above have their valid twins here, and their named calls (wfm, wtm)
-    // judge the same layer. wfm's call also forms WF<ref/i32 during q> as mkf's result, whose payload's condition is WF's published
+    // judge the same layer. wfm's call also forms WF<ref{q}/i32> as mkf's result, whose payload's condition is WF's published
     // formation (O-757 (A); o757 ruling 9.1: a use record, counted): its UnprovenConstraint_Kd at the call.
     [InlineData("guard", "wf_ok", WfEnum + "func ok(q: ref/i32) -> i32\n    origin q outlives static\n    let w: WF<ref{q}/i32> = WF.Make(func [] (x: ref{q}/i32) -> i32 => 0, .None)\n    return 0\n", "")]
     [InlineData("guard", "wt_ok", WtEnum + "func ok(q: ref/i32) -> i32\n    origin q outlives static\n    let w: WT<ref{q}/i32> = WT.Make((q, 1), .None)\n    return 0\n", "")]
@@ -375,7 +375,7 @@ public partial class OriginRelationDiagnosticTest
     // fix, and its temporary, an argument temporary through the call, bounds the call's per-call Origin as a lone literal's does (a06,
     // b02 and b08's call result are its controls): `fx([n, 1])` solves `a` to the meet of n and the temporary, not n alone, in an
     // Array, a fixed array, Dictionary values, a selection, beside two literals, in an aggregate beside a typed part, at an explicit Type
-    // argument and at a method. A result kept past the statement (a13_i) still meets the temporary's end; a local written `during n`
+    // argument and at a method. A result kept past the statement (a13_i) still meets the temporary's end; a local written `{n}`
     // (a17_i) has no per-call Origin.
     [Theory]
     [InlineData("a01", FxArray + LitHead + "    fx([n, 1])\n", "")]
@@ -400,7 +400,7 @@ public partial class OriginRelationDiagnosticTest
     // `idr(1)`'s does: `tp2(n, 1)` at `tp2<T>(a: T, b: T)` solves T's Origin to the meet of n and the temporary, at a Tuple place, nested,
     // beside an Array binding, at a pair `s/U` (t02: a Constraint over s keeps J2's limit, PLAN G944, as for `idr(1)`), as a selection, in a
     // loop and in a nested call's argument (r5, r7). A result read past the statement meets the temporary's end (f09, f35 the selection's,
-    // r1, r3, r4, r6), and one returned at `during n` does not outlive n (f12, r8: one record, at the call).
+    // r1, r3, r4, r6), and one returned at `{n}` does not outlive n (f12, r8: one record, at the call).
     [Theory]
     [InlineData("f01", Tp + LitHead + "    tp((n, 1))\n", "")]
     [InlineData("f03", Tp2 + LitHead + "    tp2(n, 1)\n", "")]
