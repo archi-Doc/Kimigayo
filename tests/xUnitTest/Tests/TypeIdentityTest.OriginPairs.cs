@@ -29,7 +29,9 @@ public partial class TypeIdentityTest
     // (key-origin-i: equal modulo Origins alone), of another Type of the class, one or two Contracts below a premise (key-below, key-deep: no list
     // holds it, AddClassPremises), and an Origin that a deeper identity bounds. own-*: that join proves no identity itself, whose
     // Origins the declaration's own relations compare: `T.(P).X.(Q).Z` and `U.(Q).Z` are one Type for what both are said to be, which
-    // `origin a == c` alone allows. again-*: the identity table asks for an Origin while it is built, and the join waits for it. bad-*: a class
+    // `origin a == c` alone allows. again-*: the identity table asks for an Origin while it is built, and the join waits for it. read-*: it asks while
+    // it is read (a family's own application beside its instance), and the join waits too: the premises' own error, that V(o) is an Option and a Gq, which
+    // Option is not (8.3.2), or a false closed clause elsewhere, is the one record, and without it there is none. bad-*: a class
     // in error joins nothing, and what misses it rests on its record. func-*: two spellings of one Function Type are one argument (SPEC
     // 15.6.1). order-*: one answer with no use before the call, with one before it and with one behind it.
     public static TheoryData<string, string, string> UsesThatSupplyNothingRows()
@@ -96,6 +98,22 @@ public partial class TypeIdentityTest
             var header = $"T, A, B, U>(u: ref/T.(W2<(ref/i32, {argument}) -> i32>).J";
             Add("func-fact" + twin, Functions, header, Facts, "return need(u)", Refused(twin, Proof + "return need(u)"));
             Add("func-closed" + twin, Functions, "T>(i: ref/T.(W2<(ref/i32) -> i32>).J", "T is W2<(ref/i32) -> i32>", closed + "|return 0", Refused(twin, Proof + closed));
+        }
+
+        foreach (var (row, parent, clauses, record) in new[]
+        {
+            ("read-v", string.Empty, "V(o) is Gq", string.Empty),
+            ("read-clash-i", string.Empty, "V(o) is Gq|V(o) is Self.(Fam).W(o)", "InvalidConstraint_Kd: contract Pr: Fam"),
+            ("read-turned-i", string.Empty, "V(o) is Self.(Fam).W(o)|V(o) is Gq", "InvalidConstraint_Kd: contract Pr: Fam"),
+            ("read-far-i", ", Bad", "V(o) is Gq", "UnsatisfiedConstraint_Kd: Foo is Mark"),
+        })
+        {
+            var source = $"contract Mark\nstruct Foo\n    public init() => ()\n{(parent.Length == 0 ? string.Empty : "contract Bad\n    Foo is Mark\n")}" +
+                "contract Fam\n    associate V(a)\n    associate W(a)\n    associate Z(a)\ncontract Gam\n    associate H(a)\n    associate G(a)\n" +
+                $"contract Gq: Gam{parent}\n    associate Gam.H(u) is Self.(Gam).H(static)\n    associate Gam.G(u) is Self.(Gam).H(static)\n" +
+                $"contract Pr: Fam\n    associate Fam.W(o) is Option<Self.(Fam).Z(o)>\n    associate Fam.{clauses.Replace("|", "\n    associate Fam.", StringComparison.Ordinal)}\n" +
+                "func h<T>(x: ref/T.(Fam).V(z), q: ref/i32 during z) -> ()\n    T is Pr\n    ()\npublic func main() => ()\n";
+            rows.Add(row, source, record);
         }
 
         foreach (var (twin, last) in new[] { ("-v", ".(D3).X3"), ("-i", string.Empty) })

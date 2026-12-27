@@ -1072,7 +1072,7 @@ public sealed partial class Binding
     // (Premised; ClassKey, the view's one table, Origins kept), so their atoms outlive each other, however many identities stand between them. The
     // edges are of rule Identity, as a written identity's (IdentityPremises), so identity's own Origin judgment sets them aside; one that a fact
     // about the two has written is not written again. None from a table cut at a limit (Limited), nor from a class in error, which has no key.
-    // A graph extended while that table is being built, which asks for Origins, waits: the nodes from Keyed on are read at the next request.
+    // A graph extended while that table is being built or read, which asks for Origins, waits: the nodes from Keyed on are read at the next request.
     // True where a node was added.
     private bool AddKeyPremises(OriginPremiseEnvironment environment)
     {

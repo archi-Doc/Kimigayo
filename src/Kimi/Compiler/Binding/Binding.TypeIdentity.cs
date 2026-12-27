@@ -62,7 +62,7 @@ namespace Kimi.Compiler;
 //   reads times the view's premise nodes (the reads include the premise clauses' own, so it is quadratic in the premises and linear
 //   in the uses); warm 0 B (pooled tables).
 // - Prohibitions: no premise is withheld, ranked or chosen by order, and no mode parameter; no judgment inside the closure but the
-//   attribute domains', which read no identity, and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
+//   attribute domains', which read no identity (an Origin's premises that ask for the table in hand get none: TableOf), and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
 //   the reader's hold, another scope's table; R7-M271), and an inherited rival's eligibility (HeadMatch's VerifyConformance: its held
 //   entry, or its verification, whose tables are other scopes' and a re-entered build of which answers nothing, ClassesOf; O-639 (e)
 //   A1e); an erroneous class proves nothing and makes its declaration's context no failed one.
@@ -201,7 +201,7 @@ public sealed partial class Binding
     // SPEC 8.2.3, 8.3.2, 8.3.3 Limits: the table of the view `scope`, and its Completion: every available identity premise of its chain,
     // which are the declarations' whole supply (ConstraintEnvironment.IdentityFacts), and its seeds. It is Limited where a declaration's
     // supply was cut at its limit (ConstraintEnvironment.Cut), read by its judge alone (ReadIdentityLimit). A re-entered build answers
-    // nothing (Provisional).
+    // nothing (Provisional), and so does a table asked for while it is read (TableOf).
     private IdentityClasses? ClassesOf(BindingScope scope, out Completion completion) => this.TableOf(scope, limited: false, out completion);
 
     // The Types of `type` with an abstract part (each once, appended to identityParts from `start`). It keeps no query state (a linear test over the Types
@@ -222,6 +222,8 @@ public sealed partial class Binding
 
     // The one keep step of a view's table (ClassesOf; HeadClasses reads a cut one `limited`). It is rebuilt in place at its next read unless a
     // build is nested in another (a reader may hold it), and memoized only when Final and the serial is unchanged across its build (Keeps).
+    // One that is not memoized may be asked for by its own reader: a meet asks for an Origin, whose premises read the view's classes
+    // (AddKeyPremises). It answers as one being built: that reading's Origins wait, and another table would ask the same again.
     private IdentityClasses? TableOf(BindingScope scope, bool limited, out Completion completion)
     {
         var (key, serial) = ((scope, limited), SerialOf(scope));
@@ -234,7 +236,7 @@ public sealed partial class Binding
         }
 
         completion = Completion.Provisional;
-        if (!this.identityBuilding.Add(scope))
+        if (kept.Classes is { Reading: true } || !this.identityBuilding.Add(scope))
         {
             return null;
         }
