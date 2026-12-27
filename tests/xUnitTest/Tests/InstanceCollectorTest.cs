@@ -23,7 +23,7 @@ public sealed partial class InstanceCollectorTest
     private const string CopyBox = "struct Box<T>\n    T is Copy\n    public var value: T\n    public init(value: T) => self.value = value\n";
 
     // A Field initializer whose generic call's Type argument passes the layout limit (PLAN G215's g_ twins, design probe q2c).
-    private const string LayerLimit = "group Util\n    public func make<T>() -> raw/T => Raw.allocate<T>(0)\nstruct Holder {a}\n    public let p: ref/i32 during a\n" +
+    private const string LayerLimit = "group Util\n    public func make<T>() -> raw/T => Raw.allocate<T>(0)\nstruct Holder {origin a}\n    public let p: ref{a}/i32\n" +
         "    public var n: i32 = if true\n        let q = Util.make<[2147483648 of u8]>()\n        unsafe => Raw.release(q)\n        yield 0\n    else => 0\n";
 
     // The F3 reproducers' nested functions (X40): one level into a generic function, one there calling a selected specialization, two
@@ -318,7 +318,7 @@ public sealed partial class InstanceCollectorTest
             var b65 = Nest("B", 65, "i32");
             return new()
             {
-                { "enum", Inspect + "enum E {s}\n    A(Missing)\n    B(ref/i32 during s)\nfunc g()\n    var v = 1\n    let e: E = .B(v@ref)\n    v = 2\n    inspect(e@ref)\n", "UnresolvedBinding_Kd", string.Empty },
+                { "enum", Inspect + "enum E {origin s}\n    A(Missing)\n    B(ref{s}/i32)\nfunc g()\n    var v = 1\n    let e: E = .B(v@ref)\n    v = 2\n    inspect(e@ref)\n", "UnresolvedBinding_Kd", string.Empty },
                 { "witness", Named + "    public var m: Missing\n    public func name(self: ref/Self) -> i32 => 1\nfunc g(b: ref/Bad) -> i32 => call(b)\n", "UnresolvedBinding_Kd", string.Empty },
                 { "local", "struct Bad<T>\n    public var v: T\n    public var m: Missing\nfunc make<T>() -> i32\n    let v: Option<T> = .None\n    return 0\nfunc g() -> i32 => make<Bad<i32>>()\n", "UnresolvedBinding_Kd", string.Empty },
                 { "handle", Inspect + Bad + "struct Sx\n    public var x: rc/Bad\nfunc h(s: ref/Sx) => inspect(s)\n", "UnresolvedBinding_Kd", string.Empty },
@@ -1792,9 +1792,9 @@ public sealed partial class InstanceCollectorTest
             "open struct Bs<T>\n    Self is Negatable when T is Owned\n        associate Negatable.Output is i32\n        public func negated(self: ref/Self) -> i32 => 7\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
             "struct Dv<T> : Bs<T>\n    public init(v: T): base(v@move) => ()\n" +
             "func via<X>(x: X) -> i32\n    X is Shh\n    return x.mk()\nfunc item<X>(x: X) -> i32\n    X is Shh\n    let f = X.mk\n    return f(x@ref)\nfunc count<X>(x: X) -> i32\n    X is Num\n    return x.count\n" +
-            "func premised(a: ref/i32 during q) -> i32\n    origin q outlives static\n    return via(Bc<ref/i32 during q>.init(a))\n" +
-            "func pick(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\n" +
-            $"func k(p: ref/i32 during static)\n    {use}\nfunc run(q: ref/i32 during static) => k(q)\n");
+            "func premised(a: ref{origin q}/i32) -> i32\n    origin q outlives static\n    return via(Bc<ref{q}/i32>.init(a))\n" +
+            "func pick(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\n" +
+            $"func k(p: ref{{static}}/i32)\n    {use}\nfunc run(q: ref{{static}}/i32) => k(q)\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
         Assert.Contains(target, Targets(program, set, item));
     }
@@ -1803,25 +1803,25 @@ public sealed partial class InstanceCollectorTest
     // which its comparison solved to the conforming Type's a, is that Type's argument in the instance, so the body's requirement call finds the
     // conformance that names a: by the Type's own member, a base's, one without a receiver, a requirement's Function Item and an operator.
     [Theory]
-    [InlineData("a's own name", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during a>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
-    [InlineData("its own member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
-    [InlineData("a base's member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\nopen struct Ba<T>\n    public init() => ()\n    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "struct GG<T> {a} : Ba<T>\n", "", ": base()", "return w.g(q, y@move)")]
-    [InlineData("no receiver", "contract Go<A, Q>\n    func g(q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "", "return G.g(q, y@move)")]
-    [InlineData("a Function Item", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32 during m) -> i32\n        T is Kz<ref/i32 during m>\n        return q.mk()\n", "", "let h = G.g\n    return h(w, q, y@move)")]
+    [InlineData("a's own name", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref{origin m}/i32) -> i32\n        T is Kz<ref{a}/i32>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
+    [InlineData("its own member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref{origin m}/i32) -> i32\n        T is Kz<ref{m}/i32>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
+    [InlineData("a base's member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\nopen struct Ba<T>\n    public init() => ()\n    public func g(self: ref/Self, q: ref/T, y: ref{origin m}/i32) -> i32\n        T is Kz<ref{m}/i32>\n        return q.mk()\n", "struct GG<T> {origin a} : Ba<T>\n", "", ": base()", "return w.g(q, y@move)")]
+    [InlineData("no receiver", "contract Go<A, Q>\n    func g(q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(q: ref/T, y: ref{origin m}/i32) -> i32\n        T is Kz<ref{m}/i32>\n        return q.mk()\n", "", "return G.g(q, y@move)")]
+    [InlineData("a Function Item", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref{origin m}/i32) -> i32\n        T is Kz<ref{m}/i32>\n        return q.mk()\n", "", "let h = G.g\n    return h(w, q, y@move)")]
     public void AnImplementationsOwnOriginIsItsTypesInTheInstance(string form, string contracts, string header, string member, string initializes, string call)
     {
-        var source = $"{contracts}{header}    Self is Go<ref/i32 during a, T> when T is Kz<ref/i32 during a>\n    public let r: Option<ref/i32 during a>\n    public let t: Option<T>\n" +
-            $"    public init(x: ref/i32 during a, q: ref/T){initializes}\n        self.r = .None\n        self.t = .None\n{member}func ug<G, A, Q>(w: ref/G, q: ref/Q, y: A) -> i32\n    G is Go<A, Q>\n    {call}\n" +
-            "func go(x: ref/i32 during q) -> i32\n    let s: S during q = S.init(x)\n    let w = GG.init(x, s@ref)\n    return ug(w@ref, s@ref, x)\n";
+        var source = $"{contracts}{header}    Self is Go<ref{{a}}/i32, T> when T is Kz<ref{{a}}/i32>\n    public let r: Option<ref{{a}}/i32>\n    public let t: Option<T>\n" +
+            $"    public init(x: ref{{a}}/i32, q: ref/T){initializes}\n        self.r = .None\n        self.t = .None\n{member}func ug<G, A, Q>(w: ref/G, q: ref/Q, y: A) -> i32\n    G is Go<A, Q>\n    {call}\n" +
+            "func go(x: ref{origin q}/i32) -> i32\n    let s: S{q} = S.init(x)\n    let w = GG.init(x, s@ref)\n    return ug(w@ref, s@ref, x)\n";
         AssertReads(form, source);
     }
 
     [Fact]
     public void AnOperatorsOwnOriginIsItsTypesInTheInstance()
     {
-        const string Source = "struct P {x}\n    public let r: ref/i32 during x\n    public init(r: ref/i32 during x) => self.r = r\nstruct GG<T> {a}\n    Self is Addable<P during a> when T is Kz<ref/i32 during a>\n        associate Output is i32\n" +
-            "    public let r: Option<ref/i32 during a>\n    public let t: T\n    public func added(self: ref/Self, right: ref/(P during m)) -> i32\n        T is Kz<ref/i32 during m>\n        return self.t@ref.mk()\n    public init(x: ref/i32 during a, t: T)\n        self.r = .None\n        self.t = t@move\n" +
-            "func ug<G, R>(w: ref/G, y: R) -> G.(Addable<R>).Output\n    G is Addable<R>\n    return w + y\nfunc go(x: ref/i32 during q) -> i32\n    let s: S during q = S.init(x)\n    let p: P during q = P.init(x)\n    let w = GG.init(x, s@move)\n    return ug(w@ref, p@move)\n";
+        const string Source = "struct P {origin x}\n    public let r: ref{x}/i32\n    public init(r: ref{x}/i32) => self.r = r\nstruct GG<T> {origin a}\n    Self is Addable<P{a}> when T is Kz<ref{a}/i32>\n        associate Output is i32\n" +
+            "    public let r: Option<ref{a}/i32>\n    public let t: T\n    public func added(self: ref/Self, right: ref/P{origin m}) -> i32\n        T is Kz<ref{m}/i32>\n        return self.t@ref.mk()\n    public init(x: ref{a}/i32, t: T)\n        self.r = .None\n        self.t = t@move\n" +
+            "func ug<G, R>(w: ref/G, y: R) -> G.(Addable<R>).Output\n    G is Addable<R>\n    return w + y\nfunc go(x: ref{origin q}/i32) -> i32\n    let s: S{q} = S.init(x)\n    let p: P{q} = P.init(x)\n    let w = GG.init(x, s@move)\n    return ug(w@ref, p@move)\n";
         AssertReads("an operator", Source);
     }
 
@@ -2533,7 +2533,7 @@ public sealed partial class InstanceCollectorTest
     [InlineData("func f(value: [2147483648 of u8]) -> i32 => 1\n", "[2147483648 of u8]")]
     [InlineData("func f(value: [2147483648 of ()]) -> i32 => 1\n", "[2147483648 of ()]")]
     [InlineData("func make<T>() -> raw/T => Raw.allocate<T>(0)\nlet p = make<[2147483648 of u8]>()\nunsafe => Raw.release(p)\n", "Raw.allocate<T>(0)")]
-    [InlineData(LayerLimit + "    public init(p: ref/i32 during a) => self.p = p\npublic func main() => ()\n", "Raw.allocate<T>(0)")] // g_ctor
+    [InlineData(LayerLimit + "    public init(p: ref{a}/i32) => self.p = p\npublic func main() => ()\n", "Raw.allocate<T>(0)")] // g_ctor
     [InlineData(LayerLimit + "public func main() => ()\n", "Raw.allocate<T>(0)")] // g_noctor: the layer body, a checked-only root (the owner's (a2))
     [InlineData(
         "func host(big: [1073741824 of i32]) -> i32\n    let f = func [big] () -> i32 => 1\n    let e: () -> i32 = f\n    return e()\n",
@@ -3225,7 +3225,7 @@ public sealed partial class InstanceCollectorTest
     // Each requirement call of `source`, over a conformance of S to Kz at S's own Origin, has its target.
     private static void AssertReads(string form, string source)
     {
-        var (program, set) = Collect("contract Kz<E>\n    func mk(self: ref/Self) -> i32\nstruct S {a}\n    Self is Kz<ref/i32 during a>\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n    public func mk(self: ref/Self) -> i32 => self.r@follow\n" + source);
+        var (program, set) = Collect("contract Kz<E>\n    func mk(self: ref/Self) -> i32\nstruct S {origin a}\n    Self is Kz<ref{a}/i32>\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n    public func mk(self: ref/Self) -> i32 => self.r@follow\n" + source);
         Assert.True(!program.Records(MirRecordClass.Collection).Any(), form);
         Assert.Contains(set.Items.ToArray().Select(x => Label(program, x)), static x => x.StartsWith("Fn mk", StringComparison.Ordinal));
     }

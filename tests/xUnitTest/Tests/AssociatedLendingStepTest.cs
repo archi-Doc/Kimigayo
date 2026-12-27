@@ -7,7 +7,7 @@ namespace XunitTest;
 
 public class AssociatedLendingStepTest
 {
-    private const string Declarations = "contract Lending\n    associate Item(step) is ref/i32 during step\n    func next(self: uniq/Self during step) -> Self.Item(step)\nstruct Counter\n    Self is Lending\n    var value: i32 = 0\n    public init() => ()\n    public func next(self: uniq/Self during step) -> ref/i32 during step\n        self.value += 1\n        return self.value@ref\nfunc advance<T>(iterator: uniq/T during step) -> T.(Lending).Item(step)\n    T is Lending\n    return iterator.next()\n";
+    private const string Declarations = "contract Lending\n    associate Item{origin step} is ref{step}/i32\n    func next(self: uniq{origin step}/Self) -> Self.Item{step}\nstruct Counter\n    Self is Lending\n    var value: i32 = 0\n    public init() => ()\n    public func next(self: uniq{origin step}/Self) -> ref{step}/i32\n        self.value += 1\n        return self.value@ref\nfunc advance<T>(iterator: uniq{origin step}/T) -> T.(Lending).Item{step}\n    T is Lending\n    return iterator.next()\n";
 
     [Theory]
     [InlineData(false)]
@@ -51,7 +51,7 @@ public class AssociatedLendingStepTest
     public void LendingItemCannotEscapeItsLocalIterator(bool generic)
     {
         var next = generic ? "advance(iterator@uniq)" : "iterator.next()";
-        var source = Declarations + "func escape() -> ref/i32 during static\n    var iterator = Counter.init()\n    return " + next + "\nlet item = escape()\nlet observed: i32 = item";
+        var source = Declarations + "func escape() -> ref{static}/i32\n    var iterator = Counter.init()\n    return " + next + "\nlet item = escape()\nlet observed: i32 = item";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Analysis.IsVerified);
         Assert.True(c.Binding.Issues.Count != 0 || c.Problems.Count != 0, MinimalEmissionTest.Describe(c));

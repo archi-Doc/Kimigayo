@@ -12,21 +12,21 @@ public sealed partial class MirBorrowsTest
     private const string LentShapes = """
         func usep(p: raw/u8) => ()
         struct Packet
-            internal var data: raw/u8 during self
-            internal var pair: (raw/u8 during self, i32)
-            internal var arr: [2 of raw/u8 during self]
-            internal var nest: ((raw/u8 during self, i32), i32)
+            internal var data: raw{own}/u8
+            internal var pair: (raw{own}/u8, i32)
+            internal var arr: [2 of raw{own}/u8]
+            internal var nest: ((raw{own}/u8, i32), i32)
             public init()
                 self.data = null
                 self.pair = (null, 0)
                 self.arr = [null, null]
                 self.nest = ((null, 1), 2)
         enum Cell
-            Some(raw/u8 during self)
-            Two((raw/u8 during self, i32))
+            Some(raw{own}/u8)
+            Two((raw{own}/u8, i32))
             None
         struct Mixed2
-            internal var mix: (raw/u8 during self, raw/u8)
+            internal var mix: (raw{own}/u8, raw/u8)
             public init() => self.mix = (null, null)
         struct Outer
             internal var inner: Packet
@@ -41,14 +41,14 @@ public sealed partial class MirBorrowsTest
         """;
 
     // A call whose result keeps its argument's Origin, so a read through the result has no closed lent position (G1301's class 1).
-    private const string PickR = "func pickR(r: ref/(raw/u8, i32)) -> ref/(raw/u8, i32) during r => r\n";
+    private const string PickR = "func pickR(r: ref/(raw/u8, i32)) -> ref{r}/(raw/u8, i32) => r\n";
 
     // A loop condition the body cannot decide, for the store-cycle rows.
     private const string Cond = "func cond() -> bool => true\n";
 
     // A struct holding a `during self` layer that reaches itself through an owning handle (SPEC 6.2 permits it), for the store-cycle rows
     // whose cycle runs through a payload (G1301 U1d: cyo, cyov, cyw, cyoqr).
-    private const string CycleNode = "struct Node\n    internal var data: raw/u8 during self\n    internal var next: obj/Node\n";
+    private const string CycleNode = "struct Node\n    internal var data: raw{own}/u8\n    internal var next: obj/Node\n";
 
     // A program whose body Copies a borrow of b.pair n times, each Copy from the one before and read through right after it is made
     // (CallableRegionScalingTest.PlacedReadsAreLinearInACopyChain).
@@ -211,7 +211,7 @@ public sealed partial class MirBorrowsTest
     // A program whose body reads whole a Field enclosing a `during self` layer k Tuples deep and uses the layer through the Copy's k steps
     // (CallableRegionScalingTest.ADeepEnclosingReadIsWithinItsWalk).
     internal static string DeepEnclosingRead(int k)
-        => LentShapes + $"struct Deep\n    internal var t: {new string('(', k)}raw/u8 during self{string.Concat(Enumerable.Repeat(", i32)", k))}\n" +
+        => LentShapes + $"struct Deep\n    internal var t: {new string('(', k)}raw{{own}}/u8{string.Concat(Enumerable.Repeat(", i32)", k))}\n" +
             $"    public init() => self.t = {new string('(', k)}null{string.Concat(Enumerable.Repeat(", 1)", k))}\n" +
             $"func f(fresh: raw/u8)\n    let b = Deep.init()\n    let t = b.t\n    usep(t{string.Concat(Enumerable.Repeat(".0", k))})\n";
 }

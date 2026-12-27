@@ -80,12 +80,12 @@ public class OriginSchemaEditTest
     [Fact]
     public void NestedSchemasFollowEditedOuterSlots()
     {
-        var c = MinimalEmissionTest.Analyze("struct Outer<T> {a, b}\n    struct Inner\n        let value: ref/i32 during a");
+        var c = MinimalEmissionTest.Analyze("struct Outer<T> {origin a, origin b}\n    struct Inner\n        let value: ref{a}/i32");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var outer = c.Kotonoha.RootKoto.NestedContainers.Single();
         var inner = outer.NestedContainers.Single();
         var previous = inner.SymbolOf()!.Schema!;
-        var donor = MinimalEmissionTest.Analyze("struct Outer<s/U> {b, a}").Kotonoha.RootKoto.NestedContainers.Single();
+        var donor = MinimalEmissionTest.Analyze("struct Outer<s/U> {origin b, origin a}").Kotonoha.RootKoto.NestedContainers.Single();
         var reader = new TokenReader(donor.CodeContext, string.Empty, []);
         var replacement = ParseTestHelper.Detach(donor.GenericParameterNodes[0], new GenericParameterKoto(ref reader, default, "Placeholder", null));
         Assert.True(KotoHelper.Replace(outer, outer.GenericParameterNodes[0], replacement));
@@ -103,7 +103,7 @@ public class OriginSchemaEditTest
         Assert.Same(current, inner.SymbolOf()!.Schema);
     }
 
-    private static string Source(string origin) => $"func f() -> ref/i32 during {origin} => $abort(\"unused\")";
+    private static string Source(string origin) => $"func f() -> ref{{origin {origin}}}/i32 => $abort(\"unused\")";
 
     private static FunctionKoto Function(Compilation c) => c.Kotonoha.GeneratedFunction!.Body!.Items.OfType<FunctionKoto>().Single();
 }

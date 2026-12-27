@@ -10,69 +10,69 @@ public sealed partial class MirBorrowsTest
 {
     // Holders of two related Origins (`==`, outlives, the converse) and one without a clause, whose methods return during the receiver.
     private const string Receivers = """
-        struct Same {a, b}
+        struct Same {origin a, origin b}
             Self is Copy
             origin a == b
-            public let p: Option<ref/i32 during a>
-            public let q: Option<ref/i32 during b>
-            public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
+            public let p: Option<ref{a}/i32>
+            public let q: Option<ref{b}/i32>
+            public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)
                 self.p = p
                 self.q = q
-        struct Down {a, b}
+        struct Down {origin a, origin b}
             Self is Copy
             origin a outlives b
-            public let p: Option<ref/i32 during a>
-            public let q: ref/i32 during b
-            public init(p: Option<ref/i32 during a>, q: ref/i32 during b)
+            public let p: Option<ref{a}/i32>
+            public let q: ref{b}/i32
+            public init(p: Option<ref{a}/i32>, q: ref{b}/i32)
                 self.p = p
                 self.q = q
-        struct Up {a, b}
+        struct Up {origin a, origin b}
             Self is Copy
             origin b outlives a
-            public let p: Option<ref/i32 during a>
-            public let q: Option<ref/i32 during b>
-            public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
+            public let p: Option<ref{a}/i32>
+            public let q: Option<ref{b}/i32>
+            public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)
                 self.p = p
                 self.q = q
-        struct Held {a}
+        struct Held {origin a}
             Self is Copy
-            public let r: ref/i32 during a
+            public let r: ref{a}/i32
             public let v: i32
-            public init(r: ref/i32 during a, v: i32)
+            public init(r: ref{a}/i32, v: i32)
                 self.r = r
                 self.v = v
-            public func pick(self: ref/Self during s, z: ref/i32 during a) -> ref/i32 during s => z
-            public func own(self: ref/Self during s, z: ref/i32 during a) -> ref/i32 during s => self.v@ref
-            public func get(self: ref/Self during s) -> ref/i32 during s => self.v@ref
-        struct Made {a, b}
+            public func pick(self: ref{origin s}/Self, z: ref{a}/i32) -> ref{s}/i32 => z
+            public func own(self: ref{origin s}/Self, z: ref{a}/i32) -> ref{s}/i32 => self.v@ref
+            public func get(self: ref{origin s}/Self) -> ref{s}/i32 => self.v@ref
+        struct Made {origin a, origin b}
             Self is Copy
             origin a == b
-            public let p: Option<ref/i32 during a>
-            public let q: Option<ref/i32 during b>
-            public func f(self: ref/Self, z: ref/i32 during a) -> ref/i32 during b => z
-            public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
+            public let p: Option<ref{a}/i32>
+            public let q: Option<ref{b}/i32>
+            public func f(self: ref/Self, z: ref{a}/i32) -> ref{b}/i32 => z
+            public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)
                 self.p = p
                 self.q = q
-        struct Outer {a, b}
+        struct Outer {origin a, origin b}
             origin a == b
-            public let p0: Option<ref/i32 during a>
-            public let q0: Option<ref/i32 during b>
+            public let p0: Option<ref{a}/i32>
+            public let q0: Option<ref{b}/i32>
             public init()
                 self.p0 = .None
                 self.q0 = .None
             public struct Inner
-                public let p: Option<ref/i32 during a>
-                public let q: Option<ref/i32 during b>
-                public func f(self: ref/Self, z: ref/i32 during a) -> ref/i32 during b => z
-                public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
+                public let p: Option<ref{a}/i32>
+                public let q: Option<ref{b}/i32>
+                public func f(self: ref/Self, z: ref{a}/i32) -> ref{b}/i32 => z
+                public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)
                     self.p = p
                     self.q = q
-        struct Over<T> {a, b}
+        struct Over<T> {origin a, origin b}
             public let t: T
-            public let p: Option<ref/i32 during a>
-            public let q: Option<ref/i32 during b>
-            public func f(self: ref/Self, z: ref/i32 during a) -> Option<ref/i32 during b> => .None
-            public init(t: T, p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)
+            public let p: Option<ref{a}/i32>
+            public let q: Option<ref{b}/i32>
+            public func f(self: ref/Self, z: ref{a}/i32) -> Option<ref{b}/i32> => .None
+            public init(t: T, p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)
                 self.t = t@move
                 self.p = p
                 self.q = q
@@ -113,14 +113,14 @@ public sealed partial class MirBorrowsTest
             Problems(Receivers + """
                 func equalBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     var own: i32 = 7
                     let w = k(own@ref)
                     own = 8
                     return w@follow
                 func twiceBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     var own: i32 = 7
                     let w = k(own@ref)
                     let u = k(y)
@@ -128,7 +128,7 @@ public sealed partial class MirBorrowsTest
                     return w@follow
                 func tupleBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     let m = (k, 1)
                     var own: i32 = 7
                     let w = (m.0)(own@ref)
@@ -136,7 +136,7 @@ public sealed partial class MirBorrowsTest
                     return w@follow
                 func fieldBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     let m = Boxed.init(f: k)
                     var own: i32 = 7
                     let w = (m.f)(own@ref)
@@ -144,7 +144,7 @@ public sealed partial class MirBorrowsTest
                     return w@follow
                 func idBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     let m = same(k)
                     var own: i32 = 7
                     let w = m(own@ref)
@@ -152,8 +152,8 @@ public sealed partial class MirBorrowsTest
                     return w@follow
                 func nestBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
-                    let j = func [k] (z: ref/i32 during t.a) => k(z)
+                    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
+                    let j = func [k] (z: ref{t.a}/i32) => k(z)
                     var own: i32 = 7
                     let w = j(own@ref)
                     own = 8
@@ -161,7 +161,7 @@ public sealed partial class MirBorrowsTest
                 func layerBad(y: ref/i32) -> i32
                     let c: i32 = 5
                     let h = Held.init(r: c@ref, v: 3)
-                    let k = func [h@ref] (z: ref/i32 during h.a) => h.pick(z)
+                    let k = func [h@ref] (z: ref{h.a}/i32) => h.pick(z)
                     var own: i32 = 7
                     let w = k(own@ref)
                     own = 8
@@ -169,8 +169,8 @@ public sealed partial class MirBorrowsTest
                 func layerNestBad(y: ref/i32) -> i32
                     let c: i32 = 5
                     let h = Held.init(r: c@ref, v: 3)
-                    let k = func [h@ref] (z: ref/i32 during h.a) => h.pick(z)
-                    let j = func [k] (z: ref/i32 during h.a) => k(z)
+                    let k = func [h@ref] (z: ref{h.a}/i32) => h.pick(z)
+                    let j = func [k] (z: ref{h.a}/i32) => k(z)
                     var own: i32 = 7
                     let w = j(own@ref)
                     own = 8
@@ -179,7 +179,7 @@ public sealed partial class MirBorrowsTest
                     s is owner or ref
                     T is Copy
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t, e] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let k = func [t, e] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     var own: i32 = 7
                     let w = k(own@ref)
                     own = 8
@@ -187,7 +187,7 @@ public sealed partial class MirBorrowsTest
                 func writtenBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
                     let n: i32 = 0
-                    var k = func [t, var n] (z: ref/i32 during t.a) -> ref/i32 during t.b
+                    var k = func [t, var n] (z: ref{t.a}/i32) -> ref{t.b}/i32
                         n += 1
                         return z
                     var own: i32 = 7
@@ -196,7 +196,7 @@ public sealed partial class MirBorrowsTest
                     return w@follow
                 func uniqBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t] (z: uniq/i32 during t.a) -> uniq/i32 during t.b => z
+                    let k = func [t] (z: uniq{t.a}/i32) -> uniq{t.b}/i32 => z
                     var own: i32 = 7
                     let w = k(own@uniq)
                     own = 8
@@ -204,8 +204,8 @@ public sealed partial class MirBorrowsTest
                     return own
                 func storeBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let s: ref/i32 during t.b = y
-                    var k = func [t, var s] (z: ref/i32 during t.a) -> i32
+                    let s: ref{t.b}/i32 = y
+                    var k = func [t, var s] (z: ref{t.a}/i32) -> i32
                         let o = s@follow
                         s = z
                         return o
@@ -217,7 +217,7 @@ public sealed partial class MirBorrowsTest
                     let c: i32 = 5
                     var d = Down.init(p: .Some(c@ref), q: c@ref)
                     let g = (d, 1)
-                    let k = func [g] (z: ref/i32 during d.a) -> ref/i32 during d.b => z
+                    let k = func [g] (z: ref{d.a}/i32) -> ref{d.b}/i32 => z
                     var own: i32 = 7
                     let w = k(own@ref)
                     own = 8
@@ -225,7 +225,7 @@ public sealed partial class MirBorrowsTest
                 func rawBad(y: ref/i32) -> i32
                     var t = Same.init(p: .None, q: .None)
                     let g = t@raw
-                    let k = func [g] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let k = func [g] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     var own: i32 = 7
                     let w = k(own@ref)
                     own = 8
@@ -235,7 +235,7 @@ public sealed partial class MirBorrowsTest
                     match Option.Some((Down.init(p: .None, q: n@ref), 1))
                         .None => return 0
                         .Some((let t, _))
-                            let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                            let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                             var own: i32 = 7
                             let w = k(own@ref)
                             own = 8
@@ -243,7 +243,7 @@ public sealed partial class MirBorrowsTest
                 func forBad(y: ref/i32) -> i32
                     let n: i32 = 5
                     for (t, _) in [(Down.init(p: .None, q: n@ref), 1)]
-                        let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                        let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                         var own: i32 = 7
                         let w = k(own@ref)
                         own = 8
@@ -252,7 +252,7 @@ public sealed partial class MirBorrowsTest
                 func forRefBad(y: ref/i32) -> i32
                     let n: i32 = 5
                     for t in [Down.init(p: .None, q: n@ref)]@ref
-                        let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                        let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                         var own: i32 = 7
                         let w = k(own@ref)
                         own = 8
@@ -262,7 +262,7 @@ public sealed partial class MirBorrowsTest
                     let c: i32 = 5
                     let h = Held.init(r: c@ref, v: 3)
                     let v: i32 = 4
-                    let k = func [h, v] (z: ref/i32 during h.a) => v@ref
+                    let k = func [h, v] (z: ref{h.a}/i32) => v@ref
                     var own: i32 = 7
                     let w = k(own@ref)
                     own = 8
@@ -276,18 +276,18 @@ public sealed partial class MirBorrowsTest
                     return w@follow
                 func madeBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let make = func [t] () => func [] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let make = func [t] () => func [] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     let k = make()
-                    let g = func [k] (z: ref/i32 during t.a) -> ref/i32 during t.b => k(z)
+                    let g = func [k] (z: ref{t.a}/i32) -> ref{t.b}/i32 => k(z)
                     var own: i32 = 7
                     let w = g(own@ref)
                     own = 8
                     return w@follow
                 func madeLayerBad(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let make = func [t] () => func [] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let make = func [t] () => func [] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     let k = make()
-                    let g = func [k@ref] (z: ref/i32 during t.a) -> ref/i32 during t.b => k(z)
+                    let g = func [k@ref] (z: ref{t.a}/i32) -> ref{t.b}/i32 => k(z)
                     var own: i32 = 7
                     let w = g(own@ref)
                     own = 8
@@ -299,7 +299,7 @@ public sealed partial class MirBorrowsTest
                     let t = Up.init(p: .None, q: .None)
                     let rp = b@raw
                     let text: Array<i32> = [1]
-                    let k = func [rp, text@move] (z: ref/i32 during t.a, w: raw/(ref/(ref/i32 during t.a) during b0)) -> ref/i32 during b0
+                    let k = func [rp, text@move] (z: ref{t.a}/i32, w: raw/ref{b0}/ref{t.a}/i32) -> ref{b0}/i32
                         let used = text@move
                         return z
                     var own: i32 = 7
@@ -312,8 +312,8 @@ public sealed partial class MirBorrowsTest
                     var b = b0
                     let t = Up.init(p: .None, q: .None)
                     let rp = b@raw
-                    let k = func [rp] (z: ref/i32 during t.a, w: raw/(ref/(ref/i32 during t.a) during b)) -> ref/i32 during b0 => z
-                    let g = func [k] (w: raw/(ref/(ref/i32 during t.a) during b)) -> i32
+                    let k = func [rp] (z: ref{t.a}/i32, w: raw/ref{b}/ref{t.a}/i32) -> ref{b0}/i32 => z
+                    let g = func [k] (w: raw/ref{b}/ref{t.a}/i32) -> i32
                         var own: i32 = 7
                         let r = k(own@ref, w)
                         own = 8
@@ -325,9 +325,9 @@ public sealed partial class MirBorrowsTest
                     var b = b0
                     let t = Up.init(p: .None, q: .None)
                     let rp = b@raw
-                    let make = func [rp] (w: raw/(ref/(ref/i32 during t.a) during b0))
+                    let make = func [rp] (w: raw/ref{b0}/ref{t.a}/i32)
                         let text: Array<i32> = [1]
-                        return func [rp, text@move] (z: ref/i32 during t.a) -> ref/i32 during b0
+                        return func [rp, text@move] (z: ref{t.a}/i32) -> ref{b0}/i32
                             let used = text@move
                             return z
                     let k = make(null)
@@ -337,11 +337,11 @@ public sealed partial class MirBorrowsTest
                     return w@follow
                 func itemBad(y: ref/i32) -> i32
                     let t = Up.init(p: .None, q: .None)
-                    let make = func (w: Option<ref/(ref/i32 during t.a) during t.b>)
-                        func inner(z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let make = func (w: Option<ref{t.b}/ref{t.a}/i32>)
+                        func inner(z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                         return inner
                     let k = make(.None)
-                    let g = func [k] (z: ref/i32 during t.a) -> ref/i32 during t.b => k(z)
+                    let g = func [k] (z: ref{t.a}/i32) -> ref{t.b}/i32 => k(z)
                     var own: i32 = 7
                     let w = g(own@ref)
                     own = 8
@@ -360,11 +360,11 @@ public sealed partial class MirBorrowsTest
                     return w@follow
                 func itemValueBad(y: ref/i32) -> i32
                     let t = Over.init(t: 1, p: .None, q: .None)
-                    let p: Option<ref/i32 during t.a> = .None
-                    let q: Option<ref/i32 during t.b> = .None
+                    let p: Option<ref{t.a}/i32> = .None
+                    let q: Option<ref{t.b}/i32> = .None
                     let u = Over.init(t: 1, p: p, q: q)
-                    let make = func (m: Option<ref/(ref/i32 during u.a) during u.b>)
-                        func inner(z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => .None
+                    let make = func (m: Option<ref{u.b}/ref{u.a}/i32>)
+                        func inner(z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => .None
                         return inner
                     let k = make(.None)
                     var own: i32 = 7
@@ -374,8 +374,8 @@ public sealed partial class MirBorrowsTest
                     return own
                 func converseBad(y: ref/i32) -> i32
                     let t = Up.init(p: .None, q: .None)
-                    let k = func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q
-                    let j = func [k] (z: ref/i32 during t.a) => k(z)
+                    let k = func [t] (z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => t.q
+                    let j = func [k] (z: ref{t.a}/i32) => k(z)
                     var own: i32 = 7
                     let w = k(own@ref)
                     let u = j(own@ref)
@@ -384,9 +384,9 @@ public sealed partial class MirBorrowsTest
                     return own
                 func madeConverseBad(y: ref/i32) -> i32
                     let t = Up.init(p: .None, q: .None)
-                    let make = func [t] () => func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q
+                    let make = func [t] () => func [t] (z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => t.q
                     let k = make()
-                    let g = func [k] (z: ref/i32 during t.a) => k(z)
+                    let g = func [k] (z: ref{t.a}/i32) => k(z)
                     var own: i32 = 7
                     let w = g(own@ref)
                     own = 8
@@ -396,7 +396,7 @@ public sealed partial class MirBorrowsTest
                     let c: i32 = 1
                     let best = c@ref
                     let zero: i32 = 0
-                    var tally = func [best, var zero] (z: ref/i32 during best)
+                    var tally = func [best, var zero] (z: ref{best}/i32)
                         if z@follow > best@follow => zero += 1
                         return zero@ref
                     var own: i32 = 7
@@ -420,7 +420,7 @@ public sealed partial class MirBorrowsTest
             Problems(Receivers + """
                 func equalOk(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     var own: i32 = 7
                     let n = k(own@ref)@follow
                     own = 8
@@ -429,15 +429,15 @@ public sealed partial class MirBorrowsTest
                     return w@follow + n
                 func otherOk(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t] (z: ref/i32 during t.a, m: ref/i32) -> ref/i32 during t.b => z
+                    let k = func [t] (z: ref{t.a}/i32, m: ref/i32) -> ref{t.b}/i32 => z
                     var own: i32 = 7
                     let w = k(y, own@ref)
                     own = 8
                     return w@follow
                 func nestOk(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
-                    let j = func [k] (z: ref/i32 during t.a) => k(z)
+                    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
+                    let j = func [k] (z: ref{t.a}/i32) => k(z)
                     var own: i32 = 7
                     let n = j(own@ref)@follow
                     own = 8
@@ -445,15 +445,15 @@ public sealed partial class MirBorrowsTest
                 func layerOk(y: ref/i32) -> i32
                     let c: i32 = 5
                     let h = Held.init(r: c@ref, v: 3)
-                    let k = func [h@ref] (z: ref/i32 during h.a) => h.pick(z)
+                    let k = func [h@ref] (z: ref{h.a}/i32) => h.pick(z)
                     var own: i32 = 7
                     let n = k(own@ref)@follow
                     own = 8
                     return k(c@ref)@follow + n
                 func storeOk(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let s: ref/i32 during t.b = y
-                    var k = func [t, var s] (z: ref/i32 during t.a) -> i32
+                    let s: ref{t.b}/i32 = y
+                    var k = func [t, var s] (z: ref{t.a}/i32) -> i32
                         let o = s@follow
                         s = z
                         return o
@@ -465,8 +465,8 @@ public sealed partial class MirBorrowsTest
                     let c: i32 = 5
                     let d: i32 = 6
                     let t = Up.init(p: .Some(c@ref), q: .Some(d@ref))
-                    let k = func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q
-                    let j = func [k] (z: ref/i32 during t.a) => k(z)
+                    let k = func [t] (z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => t.q
+                    let j = func [k] (z: ref{t.a}/i32) => k(z)
                     var own: i32 = 7
                     let w = k(own@ref)
                     let u = j(own@ref)
@@ -475,9 +475,9 @@ public sealed partial class MirBorrowsTest
                     return own
                 func genericOk(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     var own: i32 = 7
-                    let o: ref/i32 during t.b = y
+                    let o: ref{t.b}/i32 = y
                     let w = hold(k, own@ref, o)
                     own = 8
                     return w@follow
@@ -486,16 +486,16 @@ public sealed partial class MirBorrowsTest
                     match Option.Some((Down.init(p: .None, q: n@ref), 1))
                         .None => return 0
                         .Some((let t, _))
-                            let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                            let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                             var own: i32 = 7
                             let w = k(own@ref)@follow
                             own = 8
                             return w
                 func madeOk(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let make = func [t] () => func [] (z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let make = func [t] () => func [] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                     let k = make()
-                    let g = func [k] (z: ref/i32 during t.a) -> ref/i32 during t.b => k(z)
+                    let g = func [k] (z: ref{t.a}/i32) -> ref{t.b}/i32 => k(z)
                     var own: i32 = 7
                     let n = g(own@ref)@follow
                     own = 8
@@ -504,9 +504,9 @@ public sealed partial class MirBorrowsTest
                     let c: i32 = 5
                     let d: i32 = 6
                     let t = Up.init(p: .Some(c@ref), q: .Some(d@ref))
-                    let make = func [t] () => func [t] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => t.q
+                    let make = func [t] () => func [t] (z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => t.q
                     let k = make()
-                    let g = func [k] (z: ref/i32 during t.a) => k(z)
+                    let g = func [k] (z: ref{t.a}/i32) => k(z)
                     var own: i32 = 7
                     let w = g(own@ref)
                     own = 8
@@ -519,7 +519,7 @@ public sealed partial class MirBorrowsTest
                     let t = Up.init(p: .None, q: .None)
                     let rp = b@raw
                     let text: Array<i32> = [1]
-                    let k = func [rp, text@move] (z: ref/i32 during t.a, w: raw/(ref/(ref/i32 during t.a) during b0)) -> ref/i32 during b0
+                    let k = func [rp, text@move] (z: ref{t.a}/i32, w: raw/ref{b0}/ref{t.a}/i32) -> ref{b0}/i32
                         let used = text@move
                         return z
                     let w = k@move(b0, null)
@@ -530,9 +530,9 @@ public sealed partial class MirBorrowsTest
                     var b = b0
                     let t = Up.init(p: .None, q: .None)
                     let rp = b@raw
-                    let make = func [rp] (w: raw/(ref/(ref/i32 during t.a) during b0))
+                    let make = func [rp] (w: raw/ref{b0}/ref{t.a}/i32)
                         let text: Array<i32> = [1]
-                        return func [rp, text@move] (z: ref/i32 during t.a) -> ref/i32 during b0
+                        return func [rp, text@move] (z: ref{t.a}/i32) -> ref{b0}/i32
                             let used = text@move
                             return z
                     let k = make(null)
@@ -540,11 +540,11 @@ public sealed partial class MirBorrowsTest
                     return w@follow
                 func itemOk(y: ref/i32) -> i32
                     let t = Up.init(p: .None, q: .None)
-                    let make = func (w: Option<ref/(ref/i32 during t.a) during t.b>)
-                        func inner(z: ref/i32 during t.a) -> ref/i32 during t.b => z
+                    let make = func (w: Option<ref{t.b}/ref{t.a}/i32>)
+                        func inner(z: ref{t.a}/i32) -> ref{t.b}/i32 => z
                         return inner
                     let k = make(.None)
-                    let g = func [k] (z: ref/i32 during t.a) -> ref/i32 during t.b => k(z)
+                    let g = func [k] (z: ref{t.a}/i32) -> ref{t.b}/i32 => k(z)
                     var own: i32 = 7
                     let n = g(own@ref)@follow
                     own = 8
@@ -563,8 +563,8 @@ public sealed partial class MirBorrowsTest
                     return s.f(y)@follow + n
                 func argClauseOk(y: ref/i32) -> i32
                     let t = Same.init(p: .None, q: .None)
-                    let p: Option<ref/i32 during t.a> = .None
-                    let q: Option<ref/i32 during t.b> = .None
+                    let p: Option<ref{t.a}/i32> = .None
+                    let q: Option<ref{t.b}/i32> = .None
                     let s = Over.init(t: t, p: p, q: q)
                     var own: i32 = 7
                     let w = s.f(own@ref)
@@ -573,11 +573,11 @@ public sealed partial class MirBorrowsTest
                     return own
                 func itemValueOk(y: ref/i32) -> i32
                     let t = Over.init(t: 1, p: .None, q: .None)
-                    let p: Option<ref/i32 during t.a> = .None
-                    let q: Option<ref/i32 during t.b> = .None
+                    let p: Option<ref{t.a}/i32> = .None
+                    let q: Option<ref{t.b}/i32> = .None
                     let u = Over.init(t: 1, p: p, q: q)
-                    let make = func (m: Option<ref/(ref/i32 during u.b) during u.a>)
-                        func inner(z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => .None
+                    let make = func (m: Option<ref{u.a}/ref{u.b}/i32>)
+                        func inner(z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => .None
                         return inner
                     let k = make(.None)
                     var own: i32 = 7

@@ -634,7 +634,7 @@ public class InheritedConformanceTest
     [Fact]
     public void BaseOriginArgumentsPreserveAnExternalBorrowOutput()
     {
-        const string Source = "open struct Base {a}\n    Self is Addable<()>\n    associate Output is ref/i32 during a\n    let value: ref/i32 during a\n    public init(value: ref/i32 during a) => self.value = value\n    public func added(self: ref/Self, right: ref/()) -> ref/i32 during a => self.value\nstruct Derived {b}: Base during b\n    public init(value: ref/i32 during b) : base(value) => ()\nlet n = 42\nlet value = Derived.init(n@ref)\nlet result = value + ()\nrequire result == 42 else => $abort(\"inherited external output\")";
+        const string Source = "open struct Base {origin a}\n    Self is Addable<()>\n    associate Output is ref{a}/i32\n    let value: ref{a}/i32\n    public init(value: ref{a}/i32) => self.value = value\n    public func added(self: ref/Self, right: ref/()) -> ref{a}/i32 => self.value\nstruct Derived {origin b}: Base{b}\n    public init(value: ref{b}/i32) : base(value) => ()\nlet n = 42\nlet value = Derived.init(n@ref)\nlet result = value + ()\nrequire result == 42 else => $abort(\"inherited external output\")";
         ScalarEmissionTest.EmitFixture("InheritedConformanceOrigin", Source, string.Empty);
     }
 

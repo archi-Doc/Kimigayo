@@ -62,7 +62,7 @@ public class SharedIterationTest
         const string Source = """
             let value: i32 = 42
             let input = value@ref
-            let pairs: [1 of (ref/i32 during input, i32)] = [(input, 1)]
+            let pairs: [1 of (ref{input}/i32, i32)] = [(input, 1)]
             for (reference, number) in pairs
                 let copied: ref/i32 = reference@follow // SPEC 14.6.2: reference is ref/(ref/i32 during input); the stored reference is Copied.
                 require copied == 42 and number == 1 else => $abort("stored reference")

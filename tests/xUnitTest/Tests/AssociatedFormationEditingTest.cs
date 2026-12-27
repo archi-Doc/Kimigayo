@@ -16,13 +16,13 @@ public class AssociatedFormationEditingTest
     [InlineData(true, true)]
     public void FormationEditRevokesAndRestoresTheCertificate(bool capability, bool nested)
     {
-        var source = "contract C\n    associate Item(a, b)" + (capability ? " is Copy" : string.Empty) + " for " + (nested ? "(ref/(ref/i32 during a) during b, i32)" : "ref/(ref/i32 during a) during b") + "\nstruct S\n    Self is C\n    associate C.Item(a, b) is i32\nfunc f(q: ref/i32) -> S.Item(static, q) => 42\nlet n: i32 = 1\nrequire f(n@ref) == 42 else => $abort(\"value\")";
+        var source = "contract C\n    associate Item{origin a, origin b}" + (capability ? " is Copy" : string.Empty) + " for " + (nested ? "(ref{b}/ref{a}/i32, i32)" : "ref{b}/ref{a}/i32") + "\nstruct S\n    Self is C\n    associate C.Item{_, _} is i32\nfunc f(q: ref/i32) -> S.Item{static, q} => 42\nlet n: i32 = 1\nrequire f(n@ref) == 42 else => $abort(\"value\")";
         var c = MinimalEmissionTest.Analyze(source);
         using var output = new StringWriter();
         Assert.True(c.Generate(output), MinimalEmissionTest.Describe(c));
         var original = Formation(c.Kotonoha.RootKoto, nested);
         var parent = original.Parent!;
-        var donor = ParseTestHelper.ParseSuccess(source.Replace("ref/(ref/i32 during a) during b", "ref/(ref/i32 during b) during a", StringComparison.Ordinal));
+        var donor = ParseTestHelper.ParseSuccess(source.Replace("ref{b}/ref{a}/i32", "ref{a}/ref{b}/i32", StringComparison.Ordinal));
         var replacement = Formation(donor.RootKoto, nested);
         ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
         Assert.True(KotoHelper.Replace(parent, original, replacement));
@@ -57,11 +57,11 @@ public class AssociatedFormationEditingTest
     // gives; `s/T during static` asks `T outlives static`, a condition that the conformance publishes and each use proves (8.5.4, 8.6.1).
     [Theory]
     [InlineData("s is owner or ref", "s is owner or obj")]
-    [InlineData("associate Peek.Item(a) is s/T during a", "associate Peek.Item(a) is s/(ref/i32 during a) during static")] // `a outlives static` names the family's own Origin, so no conformance publishes it (SPEC 8.5.4, 8.6.1)
+    [InlineData("associate Peek.Item{origin a} is s{a}/T", "associate Peek.Item{origin a} is s{static}/ref{a}/i32")] // `a outlives static` names the family's own Origin, so no conformance publishes it (SPEC 8.5.4, 8.6.1)
     public void PairLayerFamilyEditRevokesAndRestoresItsFormation(string original, string edited)
     {
-        const string Source = "contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T>\n    s is owner or ref\n    T is Copy\n    Self is Peek\n" +
-            "    associate Peek.Item(a) is s/T during a\n    var item: s/T\n    public init(item: s/T) => self.item = item@move\nlet h = H<i32>.init(4)";
+        const string Source = "contract Peek\n    associate Item{origin a} for ref{a}/Self\nstruct H<s/T>\n    s is owner or ref\n    T is Copy\n    Self is Peek\n" +
+            "    associate Peek.Item{origin a} is s{a}/T\n    var item: s/T\n    public init(item: s/T) => self.item = item@move\nlet h = H<i32>.init(4)";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var clause = Clause(c.Kotonoha.RootKoto, original);

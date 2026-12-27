@@ -20,10 +20,10 @@ public partial class TypeDagScalingTest
         var counts = new List<(int N, int Types, long Ms)>();
         foreach (var n in new[] { 16, 32, 64 })
         {
-            var source = string.Concat(Enumerable.Range(0, n).Reverse().Select(static i =>
-                    $"struct S{i} {{a}}\n    public var g: ({(i == 0 ? "ref/i32" : $"S{i - 1}")} during a) -> isize\n")) +
-                $"func f(p: ref/i32, q: ref/i32, {string.Join(", ", Enumerable.Range(0, n).Select(static i => $"w{i}: S{i} during {(i % 2 == 0 ? "q" : "p")}"))}) -> isize\n    origin p outlives q\n" +
-                string.Concat(Enumerable.Range(0, n).Select(static i => $"    let a{i}: S{i} during {(i % 2 == 0 ? "p" : "q")} = w{i}@move\n")) +
+            var source = string.Concat(Enumerable.Range(0, n).Reverse().Select(static k =>
+                    $"struct S{k} {{origin a}}\n    public var g: ({(k == 0 ? "ref{a}/i32" : $"S{k - 1}{{a}}")}) -> isize\n")) +
+                $"func f(p: ref/i32, q: ref/i32, {string.Join(", ", Enumerable.Range(0, n).Select(static k => $"w{k}: S{k}{{{(k % 2 == 0 ? "q" : "p")}}}"))}) -> isize\n    origin p outlives q\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    let a{i}: S{i}{{{(i % 2 == 0 ? "p" : "q")}}} = w{i}@move\n")) +
                 "    return 4\n" +
                 "public func main() => ()\n";
             var run = Task.Run(

@@ -86,7 +86,7 @@ public class SharedMatchTest
             let savedText = text@ref
             let inner = (savedText, 42)
             let input = inner@ref
-            let value: E<ref/(ref/string during savedText, i32) during input> = .Some(input)
+            let value: E<ref{input}/(ref{savedText}/string, i32)> = .Some(input)
             match value@ref
                 .Some(("wrong", _)) => $abort("wrong")
                 .Some((let saved, let number))
@@ -94,7 +94,7 @@ public class SharedMatchTest
                     Console.writeLine(saved@follow)
                 .None => $abort("none")
             """;
-        var source = explicitIntersection ? Source.Replace("during input>", "during (input and savedText)>", StringComparison.Ordinal) : Source;
+        var source = explicitIntersection ? Source.Replace("ref{input}/(", "ref{input and savedText}/(", StringComparison.Ordinal) : Source;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
         Assert.True(c.Analysis.IsVerified, string.Join("\n", c.Binding.Obligations));

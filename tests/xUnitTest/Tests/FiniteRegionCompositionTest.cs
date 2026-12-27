@@ -10,15 +10,15 @@ namespace XunitTest;
 public class FiniteRegionCompositionTest
 {
     private const string Values = "var a = 1\nvar b = 2\nlet root = a@ref\n";
-    private const string Identity = "let f = func (value: ref/i32 during root) -> ref/i32 during root => value\n";
+    private const string Identity = "let f = func (value: ref{root}/i32) -> ref{root}/i32 => value\n";
     private const string Read = "require view@follow == 2 else => $abort(\"view\")\n";
-    private const string Store = "func put<T>(slot: uniq/T, value: T) => slot@follow = value@move\nfunc none() -> Option<ref/i32 during source> => .None\nvar a = none()\nvar b = none()\nvar slot = a@uniq\nslot = b@uniq\nvar n = 2\nput(slot, .Some(n@ref))\n";
+    private const string Store = "func put<T>(slot: uniq/T, value: T) => slot@follow = value@move\nfunc none() -> Option<ref{origin source}/i32> => .None\nvar a = none()\nvar b = none()\nvar slot = a@uniq\nslot = b@uniq\nvar n = 2\nput(slot, .Some(n@ref))\n";
     private const string ReadStored = "match b\n    .Some(let value) => require value@follow == 2 else => $abort(\"value\")\n    .None => $abort(\"none\")\n";
 
     [Theory]
-    [InlineData("Annotation", Values + "let view: ref/i32 during root = b@ref\n" + Read)]
+    [InlineData("Annotation", Values + "let view: ref{root}/i32 = b@ref\n" + Read)]
     [InlineData("ValueCall", Values + Identity + "let view = f(b@ref)\n" + Read)]
-    [InlineData("BeforeBorrow", Values + "b = 2\nlet view: ref/i32 during root = b@ref\n" + Read)]
+    [InlineData("BeforeBorrow", Values + "b = 2\nlet view: ref{root}/i32 = b@ref\n" + Read)]
     [InlineData("AnonymousInput", "let f = func (pair: (ref/i32, i32)) => pair.0\nlet n = 7\nrequire f((n@ref, 1))@follow == 7 else => $abort(\"closure\")")]
     [InlineData("IndirectTargets", Store + ReadStored)]
     public void FiniteAndInferredRegionsShareValueFlow(string name, string source)
@@ -27,11 +27,11 @@ public class FiniteRegionCompositionTest
     // In the `use` row `f()`'s result `during x` keeps no Loan live (SPEC 15.6) and the call retains no argument (15.6.4, 15.6.7), so
     // `x@follow = 9` is valid (PLAN G147 (7)).
     [Theory]
-    [InlineData(Values + "let view: ref/i32 during root = b@ref\nb = 3\n" + Read, "b = 3")]
+    [InlineData(Values + "let view: ref{root}/i32 = b@ref\nb = 3\n" + Read, "b = 3")]
     [InlineData(Values + Identity + "let view = f(b@ref)\nb = 3\n" + Read, "b = 3")]
     [InlineData("var n = 7\nlet f = func (pair: (ref/i32, i32)) => pair.0\nlet view = f((n@ref, 1))\nn = 8\nrequire view@follow == 7 else => $abort(\"closure\")", "n = 8")]
     [InlineData(Store + "n = 3\n" + ReadStored, "n = 3")]
-    [InlineData("func use(x: uniq/i32, f: ref/(() -> ref/i32 during x)) -> i32\n    var old = x@follow@ref\n    let view = f()\n    x@follow = 9\n    return view@follow\npublic func main() => ()")]
+    [InlineData("func use(x: uniq/i32, f: ref/(() -> ref{x}/i32)) -> i32\n    var old = x@follow@ref\n    let view = f()\n    x@follow = 9\n    return view@follow\npublic func main() => ()")]
     public void EveryTransferredBorrowStillProtectsItsSource(string source, string? mir = null)
     {
         var c = MinimalEmissionTest.Analyze(source, "Program.kimi");
@@ -39,7 +39,7 @@ public class FiniteRegionCompositionTest
     }
 
     [Theory]
-    [InlineData(Values + "let view: ref/i32 during root = b@ref\n" + Read)]
+    [InlineData(Values + "let view: ref{root}/i32 = b@ref\n" + Read)]
     [InlineData(Store + ReadStored)]
     [Trait("Purpose", "Allocation")]
     public void WarmFiniteGraphsAndIndirectStoresAllocateNothing(string source)

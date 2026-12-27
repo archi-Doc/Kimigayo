@@ -44,7 +44,7 @@ public class DictionaryIndexableTest
                 associate Element is i32
                 var value: i32
                 public init(value: i32) => self.value = value
-                public func index(self, key: ref/Range<i32, i32>) -> ref/i32 during self => self.value@ref
+                public func index(self, key: ref/Range<i32, i32>) -> ref{self}/i32 => self.value@ref
             let spans = Spans.init(7)
             let key: Range<i32, i32> = 1..2
             require spans[key] == 7 and spans[1..2] == 7 else => $abort("range key")
@@ -97,7 +97,7 @@ public class DictionaryIndexableTest
     public void GenericMissingKeysReportTheIndexInsideTheGenericBody()
     {
         const string Source = """
-            func read<D, K>(values: ref/D, key: ref/K) -> ref/D.Element during values
+            func read<D, K>(values: ref/D, key: ref/K) -> ref{values}/D.Element
                 D is Indexable<K>
                 return values[key]@ref
             var values = [1: 42]
@@ -132,10 +132,10 @@ public class DictionaryIndexableTest
     public void DictionaryPublishesPlacesThroughGenericIndexableConstraints()
     {
         const string Source = """
-            func read<D, K>(values: ref/D, key: ref/K) -> ref/D.Element during values
+            func read<D, K>(values: ref/D, key: ref/K) -> ref{values}/D.Element
                 D is Indexable<K>
                 return values[key]@ref
-            func slot<D, K>(values: uniq/D, key: ref/K) -> uniq/D.Element during values
+            func slot<D, K>(values: uniq/D, key: ref/K) -> uniq{values}/D.Element
                 D is UniqIndexable<K>
                 return values[key]@uniq
             var values = [1: "before"]

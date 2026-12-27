@@ -72,7 +72,7 @@ public class ArithmeticContractTest(ITestOutputHelper output)
     // source reaches NotUserProvider: every struct or enum Self has outer owner Semantics, and the library's Wrapping and Loan declare no
     // arithmetic conformance.
     [Theory]
-    [InlineData("Addable<ref/i32 during a>", "ref", "RhsNotOwner", RhsNote)]
+    [InlineData("Addable<ref{a}/i32>", "ref", "RhsNotOwner", RhsNote)]
     [InlineData("Addable<raw/i32>", "raw/i32", "RhsNotOwner", RhsNote)]
     [InlineData("Addable<string>", "string", "RhsNotOwner", RhsNote)]
     [InlineData("LeftAddable<bool>", "bool", "LhsNotNumeric", LhsNote)]
@@ -80,7 +80,7 @@ public class ArithmeticContractTest(ITestOutputHelper output)
     [InlineData("LeftAddable<()>", "()", "LhsNotNumeric", LhsNote)]
     public void IneligibleCounterpartsAreLanguageErrorsAtTheConformance(string contract, string type, string cause, string note)
     {
-        var source = "struct Bad {a}\n    Self is " + contract + "\n    associate Output is i32\n()";
+        var source = "struct Bad {origin a}\n    Self is " + contract + "\n    associate Output is i32\n()";
         var result = DiagnosticCorpus.Check(source);
         output.WriteLine(System.Text.Json.JsonSerializer.Serialize(result));
         var error = Assert.Single(result.Diagnostics, static x => x.Code == nameof(DiagnosticCode.InvalidArithmeticConformance_Kd));
@@ -139,7 +139,7 @@ public class ArithmeticContractTest(ITestOutputHelper output)
     [Fact]
     public void OuterOwnerCounterpartsMayRetainExternalBorrows()
     {
-        const string Program = "struct Box {a}\n    Self is Addable<(ref/i32 during a, i32)>\n    associate Output is i32\n    public func added(self: ref/Self, right: ref/(ref/i32 during a, i32)) -> i32 => 1\n()";
+        const string Program = "struct Box {origin a}\n    Self is Addable<(ref{a}/i32, i32)>\n    associate Output is i32\n    public func added(self: ref/Self, right: ref/(ref{a}/i32, i32)) -> i32 => 1\n()";
         var result = DiagnosticCorpus.Check(Program);
         output.WriteLine(System.Text.Json.JsonSerializer.Serialize(result));
         Assert.True(result.Accepted);

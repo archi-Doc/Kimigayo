@@ -34,7 +34,7 @@ internal static class OriginProofWorkloads
     // `size` borrowed Holder inputs (or chain links) around the family's relation.
     internal static string Create(string family, int size)
     {
-        const string Holder = "struct Holder {a}\n    public let item: ref/i32 during a\n    public init(item: ref/i32 during a) => self.item = item\n";
+        const string Holder = "struct Holder {origin a}\n    public let item: ref{a}/i32\n    public init(item: ref{a}/i32) => self.item = item\n";
         var source = new StringBuilder(Holder);
         if (family == "where")
         {
@@ -42,10 +42,11 @@ internal static class OriginProofWorkloads
             // so `o0 outlives oN` is a premise of g's body, a relation its call owes and one its contract keeps o0 by (PLAN G2479).
             var origins = string.Join(", ", Enumerable.Range(0, size + 1).Select(static i => $"o{i}: ref/i32"));
             var links = Enumerable.Range(0, size).ToArray();
-            static string Link(int i) => $"ref/(ref/bool during o{i}) during o{i + 1}";
-            return $"func g<{string.Join(", ", links.Select(static i => $"T{i}"))}>({origins}, {string.Join(", ", links.Select(static i => $"m{i}: Option<T{i}>"))}) -> ref/i32 during o{size}\n" +
+            static string Link(int k) => $"ref{{o{k + 1}}}/ref{{o{k}}}/bool";
+            var last = $"ref{{o{size}}}/i32";
+            return $"func g<{string.Join(", ", links.Select(static i => $"T{i}"))}>({origins}, {string.Join(", ", links.Select(static i => $"m{i}: Option<T{i}>"))}) -> {last}\n" +
                 string.Concat(links.Select(static i => $"    T{i} is {Link(i)}\n")) + "    return o0\n" +
-                $"func u({origins}) -> ref/i32 during o{size}\n" + string.Concat(links.Select(static i => $"    origin o{i} outlives o{i + 1}\n")) +
+                $"func u({origins}) -> {last}\n" + string.Concat(links.Select(static i => $"    origin o{i} outlives o{i + 1}\n")) +
                 string.Concat(links.Select(static i => $"    let m{i}: Option<{Link(i)}> = .None\n")) +
                 $"    return g({string.Join(", ", Enumerable.Range(0, size + 1).Select(static i => $"o{i}"))}, {string.Join(", ", links.Select(static i => $"m{i}"))})\npublic func main() => ()\n";
         }
@@ -60,7 +61,7 @@ internal static class OriginProofWorkloads
                 source.Append(i == 0 ? string.Empty : ", ").Append('o').Append(i).Append(": ref/i32");
             }
 
-            source.Append(family == "cycle" ? ", q: ref/i32) -> ref/i32 during q\n" : ") -> ref/i32 during o" + size + "\n");
+            source.Append(family == "cycle" ? ", q: ref/i32) -> ref{q}/i32\n" : ") -> ref{o" + size + "}/i32\n");
             for (var i = 0; i < size; i++)
             {
                 if (family != "chain-broken" || i != size / 2)
@@ -85,21 +86,21 @@ internal static class OriginProofWorkloads
             source.Append("func f(");
             for (var i = 0; i <= size; i++)
             {
-                source.Append(i == 0 ? string.Empty : ", ").Append('x').Append(i).Append(": ref/i32 during o").Append(i);
+                source.Append(i == 0 ? string.Empty : ", ").Append('x').Append(i).Append(": ref{origin o").Append(i).Append("}/i32");
             }
 
             for (var i = 1; i <= size; i++)
             {
-                source.Append(", w").Append(i).Append(": Option<ref/(ref/i32 during o").Append(i - 1).Append(") during o").Append(i).Append("> = .None");
+                source.Append(", w").Append(i).Append(": Option<ref{o").Append(i).Append("}/ref{o").Append(i - 1).Append("}/i32> = .None");
             }
 
-            source.Append(") -> ref/i32 during o").Append(size).Append("\n    return x").Append(size).Append("\nfunc g(");
+            source.Append(") -> ref{o").Append(size).Append("}/i32\n    return x").Append(size).Append("\nfunc g(");
             for (var i = 0; i <= size; i++)
             {
                 source.Append(i == 0 ? string.Empty : ", ").Append('p').Append(i).Append(": ref/i32");
             }
 
-            source.Append(") -> ref/i32 during p").Append(size).Append('\n');
+            source.Append(") -> ref{p").Append(size).Append("}/i32\n");
             for (var i = 0; i < size; i++)
             {
                 source.Append("    origin p").Append(i).Append(" outlives p").Append(i + 1).Append('\n');
@@ -141,35 +142,35 @@ internal static class OriginProofWorkloads
             holders.Append(", h").Append(i).Append(": ref/Holder");
         }
 
-        var keep = family == "composite-nokeep" ? string.Empty : ", s: ref/i32, keep: uniq/(ref/i32 during s)";
+        var keep = family == "composite-nokeep" ? string.Empty : ", s: ref/i32, keep: uniq/ref{s}/i32";
         switch (family)
         {
             case "valid":
-                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> ref/i32 during (a and b)\n    let k = if c => a else => b\n    return k\n");
+                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> ref{a and b}/i32\n    let k = if c => a else => b\n    return k\n");
                 break;
             case "composite" or "composite-nokeep":
-                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    let k: ref/i32 during x = if c => a else => b\n    return k@follow\n");
+                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    let k: ref{x}/i32 = if c => a else => b\n    return k@follow\n");
                 break;
             case "atomic":
-                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    let k: ref/i32 during x = a\n    return k@follow\n");
+                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    let k: ref{x}/i32 = a\n    return k@follow\n");
                 break;
             case "proven":
-                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    origin a outlives x\n    origin b outlives x\n    let k: ref/i32 during x = if c => a else => b\n    return k@follow\n");
+                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    origin a outlives x\n    origin b outlives x\n    let k: ref{x}/i32 = if c => a else => b\n    return k@follow\n");
                 break;
             case "transitive":
-                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, d: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    origin b outlives x\n    origin d outlives x\n    origin a outlives d\n    let k: ref/i32 during x = if c => a else => b\n    return k@follow\n");
+                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, d: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    origin b outlives x\n    origin d outlives x\n    origin a outlives d\n    let k: ref{x}/i32 = if c => a else => b\n    return k@follow\n");
                 break;
             case "result":
-                source.Append("func g(p: ref/Holder").Append(holders).Append(keep).Append(") -> ref/(ref/i32 during p) during p => p.item@ref\n");
+                source.Append("func g(p: ref/Holder").Append(holders).Append(keep).Append(") -> ref{p}/ref{p}/i32 => p.item@ref\n");
                 break;
             case "result-failed":
-                source.Append("func g(p: ref/Holder, q: ref/i32").Append(holders).Append(keep).Append(") -> ref/(ref/i32 during q) during p => p.item@ref\n");
+                source.Append("func g(p: ref/Holder, q: ref/i32").Append(holders).Append(keep).Append(") -> ref{p}/ref{q}/i32 => p.item@ref\n");
                 break;
             case "anonymous":
-                source.Append("func g(c: bool, a: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    origin a outlives x\n    let f = func (n: ref/i32 during x) -> ref/i32 during x => n\n    return f(a)@follow\n");
+                source.Append("func g(c: bool, a: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    origin a outlives x\n    let f = func (n: ref{x}/i32) -> ref{x}/i32 => n\n    return f(a)@follow\n");
                 break;
             case "generic":
-                source.Append("func g<T>(c: bool, a: ref/T, b: ref/T, x: ref/T").Append(holders).Append(keep).Append(") -> ref/T during (a and b)\n    let k = if c => a else => b\n    return k\n");
+                source.Append("func g<T>(c: bool, a: ref/T, b: ref/T, x: ref/T").Append(holders).Append(keep).Append(") -> ref{a and b}/T\n    let k = if c => a else => b\n    return k\n");
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(family));

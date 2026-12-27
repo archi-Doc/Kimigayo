@@ -11,34 +11,17 @@ namespace XunitTest;
 public partial class BorrowOriginSuffixTest
 {
     [Theory]
-    [InlineData("ref/T during a")]
-    [InlineData("uniq/T during a")]
-    [InlineData("objref/T during a")]
-    [InlineData("objuniq/T during a")]
-    [InlineData("s/T during a")]
-    [InlineData("ref/T? during a")]
-    [InlineData("ref/T?? during a")]
-    [InlineData("(ref/T during a)?")]
-    [InlineData("ref/(T?) during a")]
-    [InlineData("ref/(uniq/T during b)? during a")]
-    [InlineData("raw/(ref/T during a)")]
-    [InlineData("raw/T during a")]
-    [InlineData("raw/ref/T during a")]
-    [InlineData("ref/View<ref/U during c>{v} during a")]
-    [InlineData("ref/View{v} during a")]
-    [InlineData("ref/View{v}? during a")]
-    [InlineData("(ref/T during a, [2 of ref/U during b])")]
-    [InlineData("ref/((T) -> U) during a")]
-    [InlineData("(T) -> ref/U? during b")]
-    [InlineData("ref/T during (a and b)")]
-    [InlineData("ref/T during value.source")]
-    [InlineData("ref/T during (static)")]
-    [InlineData("ref/T during during")]
-    [InlineData("ref/T during from")]
-    [InlineData("View<T> during a")]
-    [InlineData("View<T>? during a")]
-    [InlineData("Kimi.Text.Utf8Slice during value.source")]
-    [InlineData("Slice<ref/T during b> during a")]
+    [InlineData("objuniq{a}/T")]
+    [InlineData("ref{origin a}/T??")]
+    [InlineData("ref{origin a}/(T?)")]
+    [InlineData("ref{origin a}/uniq{origin b}/T?")]
+    [InlineData("raw{a}/T")]
+    [InlineData("raw{a}/ref/T")]
+    [InlineData("ref{origin a}/((T) -> U)")]
+    [InlineData("(T) -> ref{b}/U?")]
+    [InlineData("ref{origin during}/T")]
+    [InlineData("ref{origin from}/T")]
+    [InlineData("Kimi.Text.Utf8Slice{value.source}")]
     public void AttachmentSurvivesWritingAndReload(string type)
     {
         var tree = ParseTestHelper.ParseSuccess($"func f(x: {type}) => ()");
@@ -52,45 +35,26 @@ public partial class BorrowOriginSuffixTest
     }
 
     [Theory]
-    [InlineData("(ref/T)? during a")]
-    [InlineData("(ref/T?) during a")]
-    [InlineData("(ref/T during a) during b")]
-    [InlineData("(ref/T during a)? during b")]
-    [InlineData("View<T>{v} during a")]
-    [InlineData("i32 during a")]
-    [InlineData("(View<T>) during a")]
-    [InlineData("ref/T during a during b")]
-    [InlineData("ref/T during a?")]
-    [InlineData("ref/T during (a and b)?")]
-    [InlineData("ref/T during ()")]
-    [InlineData("ref/T during (a,)")]
-    [InlineData("ref/T during (a, b)")]
-    [InlineData("s/T during (wrong => a)")]
-    [InlineData("ref/T during _")]
-    [InlineData("ref/T during f(1)")]
-    [InlineData("ref/T during a and b")]
-    [InlineData("ref/T during a.b.c")]
-    [InlineData("ref/T during t.0")]
-    [InlineData("owner/ref/T during a")]
-    [InlineData("obj/T during a")]
+    [InlineData("ref{(a, b)}/T")]
+    [InlineData("ref{a.b.c}/T")]
+    [InlineData("ref{t.0}/T")]
     [InlineData("ref/T from a")]
     public void RejectsInvalidAnnotations(string type)
         => Assert.NotEmpty(TestDiagnostics.Of(ParseTestHelper.Parse($"func f(x: {type}) => ()")));
 
     [Theory]
-    [InlineData("x@(ref/T? during a)", true)]
-    [InlineData("x@(ref/T during a)?", true)]
-    [InlineData("x@Option<ref/T during a>", true)]
-    [InlineData("x@(ref/T? during value.source).count", true)]
+    [InlineData("x@(ref{a}/T?)", true)]
+    [InlineData("x@ref{a}/T?", true)]
+    [InlineData("x@Option<ref{a}/T>", true)]
+    [InlineData("x@(ref{value.source}/T?).count", true)]
     [InlineData("x@ref/T? during a", false)]
     [InlineData("x@ref during a", false)]
-    [InlineData("x@(ref/T during a)", false)]
-    [InlineData("x@(raw/T during a)", false)]
-    [InlineData("x@(raw/ref/T during a)", false)]
-    [InlineData("x@(ref/raw/T during a)", false)]
-    [InlineData("x@(raw/(ref/T during a))", false)]
+    [InlineData("x@ref{a}/T", false)]
+    [InlineData("x@raw{a}/T", false)]
+    [InlineData("x@raw{a}/ref/T", false)]
+    [InlineData("x@ref{a}/raw/T", false)]
+    [InlineData("x@(raw/ref{a}/T)", false)]
     [InlineData("x@raw/T during a", false)]
-    [InlineData("x@View<T>{v} / y", true)]
     [InlineData("x@s{a}/T", false)]
     public void AdaptationBoundariesAreSyntactic(string expression, bool valid)
     {
@@ -115,7 +79,7 @@ public partial class BorrowOriginSuffixTest
     [Fact]
     public void OptionalKeepsOuterTargetAndContainedSourceRanges()
     {
-        const string Source = "func f(x: ref/(uniq/T during b)?? during a) => ()";
+        const string Source = "func f(x: ref{a}/(uniq{b}/T)??) => ()";
         var function = ParseTestHelper.ParseSingleFunction(Source);
         var optional = Assert.IsType<OptionalTypeKoto>(function.Parameters[0].Type);
         var second = Assert.IsType<OptionalTypeKoto>(optional.Type);
@@ -123,17 +87,17 @@ public partial class BorrowOriginSuffixTest
         var inner = Assert.IsType<TypeSemanticsKoto>(Assert.IsType<ParenthesizedTypeKoto>(outer.Type).Type);
         Assert.Equal("a", outer.OriginName);
         Assert.Equal("b", inner.OriginName);
-        Assert.Equal("during a", Source[outer.BorrowOriginSpan.Start..outer.BorrowOriginSpan.End]);
+        Assert.Equal("{a}", Source[outer.BorrowOriginSpan.Start..outer.BorrowOriginSpan.End]);
         Assert.True(outer.Span.End <= second.Span.End && second.Span.End <= optional.Span.End);
         Assert.True(outer.OriginExpression!.Span.End <= outer.Span.End);
-        Assert.Equal("ref/(uniq/T during b)?? during a", optional.ToString());
+        Assert.Equal("ref{a}/(uniq{b}/T)??", optional.ToString());
     }
 
     [Theory]
     [InlineData("func during(from: i32) -> i32 => from\nlet value = during(1)")]
-    [InlineData("func f<T>(x: ref/T)\n    -> ref/T during x\n    return x")]
-    [InlineData("func f<T>(x: ref/T)\n    -> (ref/T\n        during x)\n    return x")]
-    [InlineData("func f(x: ref/i32 during a, cb: ref/((ref/i32 during a) -> ref/i32 during a)) -> ref/((ref/i32 during a) -> ref/i32 during a) during cb => cb@follow@ref/((ref/i32 during a) -> ref/i32 during a)")]
+    [InlineData("func f<T>(x: ref/T)\n    -> ref{x}/T\n    return x")]
+    [InlineData("func f<T>(x: ref/T)\n    -> (ref{x}\n        /T)\n    return x")]
+    [InlineData("func f(x: ref{origin a}/i32, cb: ref/((ref{a}/i32) -> ref{a}/i32)) -> ref{cb}/((ref{a}/i32) -> ref{a}/i32) => cb@follow@ref/((ref{a}/i32) -> ref{a}/i32)")]
     public void ContextualNamesAndExistingContinuationBind(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -141,13 +105,13 @@ public partial class BorrowOriginSuffixTest
     }
 
     [Theory]
-    [InlineData("func f(x: i32) -> ref/i32 during x => x@ref", null)]
+    [InlineData("func f(x: i32) -> ref{x}/i32 => x@ref", null)]
     [InlineData("func f<s/T>(x: s/T)\n    s is ref\n    let y = x@s{a}/T", null)]
     [InlineData("func f(x: i32) => x@ref{a}/i32", null)]
-    [InlineData("func f<T>(x: ref/i32 during a, y: ref/i32 during b)\n    T is ref/i32 during a and b\n    ()", null)]
-    [InlineData("struct View {source}\n    let item: ref/i32 during source\nfunc f<T>(x: ref/i32 during a, view: View{v})\n    T is ref/i32 during a and v.source\n    ()", null)]
-    [InlineData("func f(x: ref/i32? during a) -> ref/i32\n    return match x\n        .Some(let value) => value@follow\n        .None => $abort(\"empty\")", null)] // R7-O1 H: A5's record has no OmittedResultNote (Binding's, a named text move).
-    [InlineData("struct V {source}\n    let value: ref/i32 during source\nfunc f(view: V, x: ref/i32? during view.source) -> ref/i32\n    return match x\n        .Some(let value) => value@follow\n        .None => $abort(\"empty\")", null)]
+    [InlineData("func f<T>(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    T is ref{a}/i32 and b\n    ()", null)]
+    [InlineData("struct View {origin source}\n    let item: ref{source}/i32\nfunc f<T>(x: ref{origin a}/i32, view: View)\n    T is ref{a}/i32 and v.source\n    ()", null)]
+    [InlineData("func f(x: ref{origin a}/i32?) -> ref/i32\n    return match x\n        .Some(let value) => value@follow\n        .None => $abort(\"empty\")", null)] // R7-O1 H: A5's record has no OmittedResultNote (Binding's, a named text move).
+    [InlineData("struct V {origin source}\n    let value: ref{source}/i32\nfunc f(view: V, x: ref{view.source}/i32?) -> ref/i32\n    return match x\n        .Some(let value) => value@follow\n        .None => $abort(\"empty\")", null)]
     public void InvalidUsesKeepTheirFailure(string source, string? note)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -158,21 +122,10 @@ public partial class BorrowOriginSuffixTest
         Assert.Equal(failures, c.Binding.Issues);
     }
 
-    [Theory]
-    [InlineData("func f(x: ref/i32) -> ref/i32\n    during x\n    return x", "own line", "own line")]
-    [InlineData("func f(x: ref/i32 during a and b) => ()", "parentheses", "parentheses")]
-    [InlineData("func f(x: ref/i32 from a) => ()", "during", "during")]
-    [InlineData("func f<T>(x: ref/i32 during a)\n    T is Box<ref/i32 during a and b>\n    ()", "parentheses in Type arguments", "parentheses")]
-    public void SyntaxErrorsSuggestLocalCorrections(string source, string description, string hint)
-    {
-        var messages = TestDiagnostics.Of(ParseTestHelper.Parse(source)).Select(x => x.Explanation);
-        Assert.True(messages.Any(x => x.Contains(hint, StringComparison.Ordinal)), description);
-    }
-
     [Fact]
     public void StaticResultAndOrdinaryContextualNamesHaveNoWarnings()
     {
-        const string Source = "func during(from: i32) -> i32 => from\nfunc f(x: ref/i32? during a, y: ref/i32 during static) -> ref/i32 => y\nfunc use()\n    during(1)\n    let from = during(2)";
+        const string Source = "func during(from: i32) -> i32 => from\nfunc f(x: ref{origin a}/i32?, y: ref{static}/i32) -> ref/i32 => y\nfunc use()\n    during(1)\n    let from = during(2)";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
         c.Binding.ReportDiagnostics();
@@ -182,10 +135,19 @@ public partial class BorrowOriginSuffixTest
     [Fact]
     public void RepeatedSuffixRecoveryRetainsTheFirstOriginAndNextDeclaration()
     {
-        var tree = ParseTestHelper.Parse("func f(x: ref/i32 during first" + string.Concat(Enumerable.Repeat(" during ignored", 256)) + ") => ()\nfunc after() => ()");
+        var tree = ParseTestHelper.Parse("func f(x: ref{first}" + string.Concat(Enumerable.Repeat("{ignored}", 256)) + "/i32) => ()\nfunc after() => ()");
         var functions = ParseTestHelper.GetChildren(tree.RootKoto).OfType<FunctionKoto>().ToArray();
         Assert.Equal(2, functions.Length);
         Assert.Equal("first", Assert.IsType<TypeSemanticsKoto>(functions[0].Parameters[0].Type).OriginName);
         Assert.NotEmpty(TestDiagnostics.Of(tree));
+    }
+
+    [Fact]
+    public void ATypeNamedLikeSemanticsKeepsItsBraces()
+    {
+        // SPEC F.5: without a `/` behind them, braces belong to the Type of that name.
+        const string Source = "struct ref {origin source}\n    let item: ref{source}/i32\npublic func main() => ()\nfunc f(x: ref{origin input}, other: ref/i32) -> ";
+        Assert.Empty(ContextualCaptureTest.PublishedRecords(Source + "ref{input} => x@move\n"));
+        Assert.Equal("UnprovenOriginRelation_Kd", Assert.Single(ContextualCaptureTest.PublishedRecords(Source + "ref{other} => x@move\n")).Code);
     }
 }

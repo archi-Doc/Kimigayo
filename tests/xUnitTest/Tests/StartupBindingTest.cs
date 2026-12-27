@@ -55,7 +55,7 @@ public class StartupBindingTest
     // a group.
     private static readonly string SecondBoard = CompleteBoard.Replace("Board", "Board2", StringComparison.Ordinal);
     private static readonly string GenericBoard = CompleteBoard.Replace("Board", "Board<T>", StringComparison.Ordinal);
-    private static readonly string OriginBoard = CompleteBoard.Replace("struct Board", "struct Board {o}", StringComparison.Ordinal);
+    private static readonly string OriginBoard = CompleteBoard.Replace("struct Board", "struct Board {origin o}", StringComparison.Ordinal);
     private static readonly string RefiningBoard = "contract Mine: Platform\n" + CompleteBoard.Replace("Self is Platform", "Self is Mine", StringComparison.Ordinal);
     private static readonly string RedundantBoard = "contract Machine: Platform\n" + CompleteBoard.Replace("Self is Platform", "Self is Machine\n    Self is Platform", StringComparison.Ordinal);
     private static readonly string UnresolvedParentBoard = "contract Machine: Platfrom\n" + CompleteBoard.Replace("Self is Platform", "Self is Machine", StringComparison.Ordinal);
@@ -243,7 +243,7 @@ public class StartupBindingTest
     [InlineData("public func main(x: i32) => ()")]
     [InlineData("public func main(self: i32) => ()")]
     [InlineData("public func main<T>() => ()")]
-    [InlineData("public func main(x: ref/i32 during a) => ()")]
+    [InlineData("public func main(x: ref{origin a}/i32) => ()")]
     [InlineData("public func main() -> i32 => 1")]
     [InlineData("public unsafe func main() => ()")]
     public void ApplicationMainRestrictionsDoNotLeakIntoLibraryBinding(string source)

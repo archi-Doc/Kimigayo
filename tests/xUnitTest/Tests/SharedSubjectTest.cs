@@ -39,7 +39,7 @@ public class SharedSubjectTest
     private const string UniqMatchSource =
         Message +
         "func show(m: uniq/Message) -> i32\n    match m\n        .Write(let text) => Console.writeLine(text)\n        .Quit => ()\n    match m\n        .Write(_) => return 1\n        .Quit => return 0\n" +
-        "func keep(m: uniq/Message) -> ref/string during m\n    match m\n        .Write(let text) => return text\n        .Quit => $abort(\"quit\")\n" +
+        "func keep(m: uniq/Message) -> ref{m}/string\n    match m\n        .Write(let text) => return text\n        .Quit => $abort(\"quit\")\n" +
         "var message: Message = .Write(\"hi\")\nrequire show(message@uniq) == 1 else => $abort(\"show\")\nConsole.writeLine(keep(message@uniq))\n" +
         "let r = message@uniq\nmatch r\n    .Write(let text) => Console.writeLine(text)\n    .Quit => ()\nmatch message@move\n    .Write(let text) => Console.writeLine(text@move)\n    .Quit => ()";
 
@@ -47,11 +47,11 @@ public class SharedSubjectTest
         "struct Inner\n    public let label: string\n    public init(label: string) => self.label = label@move\n" +
         "struct Task\n    public let id: i32\n    public let name: string\n    public let inner: Inner\n" +
         "    public init(id: i32, name: string)\n        self.id = id\n        self.name = name@move\n        self.inner = Inner.init(\"inner\")\n" +
-        "func same(s: ref/string) -> ref/string during s => s\n";
+        "func same(s: ref/string) -> ref{s}/string => s\n";
 
     private const string FieldsSource =
         TaskDeclarations +
-        "func label(t: ref/Task) -> ref/string during t => same(t.inner.label)\nfunc show(t: uniq/Task) => Console.writeLine(t.name)\n" +
+        "func label(t: ref/Task) -> ref{t}/string => same(t.inner.label)\nfunc show(t: uniq/Task) => Console.writeLine(t.name)\n" +
         "var tasks: Array<Task> = [Task.init(1, \"one\"), Task.init(2, \"two\")]\nfor task in tasks\n    let kept = same(task.name)\n    Console.writeLine(kept)\n    Console.writeLine(task.inner.label)\n" +
         "let pairs: [2 of (i32, string)] = [(1, \"a\"), (2, \"b\")]\nfor pair in pairs\n    Console.writeLine(pair.1)\n" +
         "var single = Task.init(3, \"three\")\nConsole.writeLine(label(single))\nshow(single@uniq)\ntasks.append(single@move)\nrequire tasks.length == 3 else => $abort(\"length\")";

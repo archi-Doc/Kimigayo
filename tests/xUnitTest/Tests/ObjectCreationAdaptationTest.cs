@@ -101,7 +101,7 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
     [InlineData("arc")]
     public void ExactPayloadKeepsInternalLoansWithoutOwned(string mode)
     {
-        var source = $"struct View{{source}}\n    public let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\nvar n = 7\nlet h = View.init(n@ref)@{mode}\nrequire h.value@follow == 7 else => $abort(\"loan\")";
+        var source = $"struct View{{origin source}}\n    public let value: ref{{source}}/i32\n    public init(value: ref{{source}}/i32) => self.value = value\nvar n = 7\nlet h = View.init(n@ref)@{mode}\nrequire h.value@follow == 7 else => $abort(\"loan\")";
         NativeAllocationAudit.WriteFixture("ObjectCreationLoan" + mode, source, 1, 1, 24);
         var invalid = MinimalEmissionTest.Analyze(source.Replace("require h.value", "n = 8\nrequire h.value", StringComparison.Ordinal));
         Assert.True(invalid.Binding.Result.IsComplete, MinimalEmissionTest.Describe(invalid));
@@ -220,16 +220,16 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
     // upcast fits its matched base, and erasure still needs the payload Owned.
     public static TheoryData<string, string, string> ObjectIdentityRows => new()
     {
-        { "rhObjRefOk", ObjectView("var h: obj/Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)@obj", "h@objref/Rh<ref/i32 during w>\n    _ = a"), string.Empty },
-        { "rhObjUniqBad", ObjectView("var h: obj/Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)@obj", "h@objuniq/Rh<ref/i32 during w>\n    _ = a"), "UnprovenOriginRelation_Kd h" },
-        { "objIdentBad", ObjectView("var h: obj/Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)@obj", "h@move@obj/Rh<ref/i32 during w>\n    _ = a@move"), "UnprovenOriginRelation_Kd h@move" },
-        { "objCreateBad", ObjectView("let c: Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)", "c@move@obj/Rh<ref/i32 during w>\n    _ = a@move"), "UnprovenOriginRelation_Kd c@move" },
-        { "upcastStaticOk", ObjectUpcast(" during static", string.Empty, "static", "dog@objref/(Animal during w)\n    _ = a"), string.Empty },
-        { "upcastStaticSame", ObjectUpcast(" during static", string.Empty, "static", "dog@objref/(Animal during static)\n    _ = a"), string.Empty },
-        { "upcastObjStaticBad", ObjectUpcast(" during static", string.Empty, "static", "dog@move@obj/(Animal during w)\n    _ = a@move"), "UnprovenOriginRelation_Kd dog@move" },
-        { "upcastObjStaticSame", ObjectUpcast(" during static", string.Empty, "static", "dog@move@obj/(Animal during static)\n    _ = a@move"), string.Empty },
-        { "upcastOriginOk", ObjectUpcast(string.Empty, "origin x outlives w\n    ", "x", "dog@objref/(Animal during w)\n    _ = a"), "UnprovenConstraint_Kd dog@objref/(Animal during w)" },
-        { "upcastOriginSame", ObjectUpcast(string.Empty, "origin x outlives w\n    ", "x", "dog@objref/(Animal during x)\n    _ = a"), "UnprovenConstraint_Kd dog@objref/(Animal during x)" },
+        { "rhObjRefOk", ObjectView("var h: obj/Rh<ref{x}/i32> = Rh<ref{x}/i32>.init(x)@obj", "h@objref/Rh<ref{w}/i32>\n    _ = a"), string.Empty },
+        { "rhObjUniqBad", ObjectView("var h: obj/Rh<ref{x}/i32> = Rh<ref{x}/i32>.init(x)@obj", "h@objuniq/Rh<ref{w}/i32>\n    _ = a"), "UnprovenOriginRelation_Kd h" },
+        { "objIdentBad", ObjectView("var h: obj/Rh<ref{x}/i32> = Rh<ref{x}/i32>.init(x)@obj", "h@move@obj/Rh<ref{w}/i32>\n    _ = a@move"), "UnprovenOriginRelation_Kd h@move" },
+        { "objCreateBad", ObjectView("let c: Rh<ref{x}/i32> = Rh<ref{x}/i32>.init(x)", "c@move@obj/Rh<ref{w}/i32>\n    _ = a@move"), "UnprovenOriginRelation_Kd c@move" },
+        { "upcastStaticOk", ObjectUpcast("{static}", string.Empty, "static", "dog@objref/Animal{w}\n    _ = a"), string.Empty },
+        { "upcastStaticSame", ObjectUpcast("{static}", string.Empty, "static", "dog@objref/Animal{static}\n    _ = a"), string.Empty },
+        { "upcastObjStaticBad", ObjectUpcast("{static}", string.Empty, "static", "dog@move@obj/Animal{w}\n    _ = a@move"), "UnprovenOriginRelation_Kd dog@move" },
+        { "upcastObjStaticSame", ObjectUpcast("{static}", string.Empty, "static", "dog@move@obj/Animal{static}\n    _ = a@move"), string.Empty },
+        { "upcastOriginOk", ObjectUpcast(string.Empty, "origin x outlives w\n    ", "x", "dog@objref/Animal{w}\n    _ = a"), "UnprovenConstraint_Kd dog@objref/Animal{w}" },
+        { "upcastOriginSame", ObjectUpcast(string.Empty, "origin x outlives w\n    ", "x", "dog@objref/Animal{x}\n    _ = a"), "UnprovenConstraint_Kd dog@objref/Animal{x}" },
     };
 
     [Theory]
@@ -260,8 +260,8 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
             $"func view(x: ref/i32, w: ref/i32) -> ()\n    origin x outlives w\n    {local}\n    let a = {adapt}\n";
 
     private static string ObjectUpcast(string parameter, string premise, string origin, string adapt)
-        => "open struct Animal {a}\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
-            "struct Dog {d}: Animal during d\n    public init(r: ref/i32 during d) : base(r) => ()\npublic func main() => ()\n\n" +
-            $"func up(x: ref/i32{parameter}, w: ref/i32) -> ()\n    {premise}let dog: obj/(Dog during {origin}) = Dog.init(x)@obj\n" +
+        => "open struct Animal {origin a}\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n" +
+            "struct Dog {origin d}: Animal{d}\n    public init(r: ref{d}/i32) : base(r) => ()\npublic func main() => ()\n\n" +
+            $"func up(x: ref{parameter}/i32, w: ref/i32) -> ()\n    {premise}let dog: obj/Dog{{{origin}}} = Dog.init(x)@obj\n" +
             $"    let a = {adapt}\n";
 }

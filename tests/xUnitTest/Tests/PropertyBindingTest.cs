@@ -202,10 +202,10 @@ public partial class PropertyBindingTest
     // whatever H's argument q is (SPEC 7.7.4; DECISIONS R7-M595; it was UnprovenConstraint_Kd): each program's twin takes the value from a
     // function of no Container with an Origin.
     [Theory]
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\ngroup Kq\n    public func mk(r: ref/i32 during q) -> (Option<T during q>) -> i32 => func [] (o) => 0\nstruct H {q}\n    public let r: ref/i32 during q\n    public init(r: ref/i32 during q) => self.r = r\n    public computed p: (Option<T during q>) -> i32\n        get() -> (Option<T during q>) -> i32 => Kq.mk(self.r)\n", "clean")] // c1pa, its literal in a group's function
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nstruct H {q}\n    public let r: ref/i32 during q\n    public init(r: ref/i32 during q) => self.r = r\n    public computed p: (Option<T during q>) -> i32\n        get() -> (Option<T during q>) -> i32 => func [] (o) => 0\n", "clean")] // c1pa: H's argument q is no part of the literal's environment
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\ngroup Kq\n    public func mk(r: ref/i32 during q) -> (Option<T during q>) -> i64 => func [] (o) => 0\nstruct H {q}\n    public let r: ref/i32 during q\n    public init(r: ref/i32 during q) => self.r = r\n    public computed p: (Option<T during q>) -> i32\n        get() -> (Option<T during q>) -> i64 => Kq.mk(self.r)\n", "1*TypeMismatch_Kd")] // c1pm, as c1pa
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nstruct H {q}\n    public let r: ref/i32 during q\n    public init(r: ref/i32 during q) => self.r = r\n    public computed p: (Option<T during q>) -> i32\n        get() -> (Option<T during q>) -> i64 => func [] (o) => 0\n", "1*TypeMismatch_Kd")] // c1pm
+    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ngroup Kq\n    public func mk(r: ref{origin q}/i32) -> (Option<T{q}>) -> i32 => func [] (o) => 0\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() -> (Option<T{q}>) -> i32 => Kq.mk(self.r)\n", "clean")] // c1pa, its literal in a group's function
+    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() -> (Option<T{q}>) -> i32 => func [] (o) => 0\n", "clean")] // c1pa: H's argument q is no part of the literal's environment
+    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ngroup Kq\n    public func mk(r: ref{origin q}/i32) -> (Option<T{q}>) -> i64 => func [] (o) => 0\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() -> (Option<T{q}>) -> i64 => Kq.mk(self.r)\n", "1*TypeMismatch_Kd")] // c1pm, as c1pa
+    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() -> (Option<T{q}>) -> i64 => func [] (o) => 0\n", "1*TypeMismatch_Kd")] // c1pm
     [InlineData("struct H\n    public computed p: () -> i32\n        get() -> () -> i64 => func [] () => 0\n", "1*TypeMismatch_Kd")] // c1pmd
     public void ANestedSignatureInAPropertyTypeIsNotFormedThere(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
@@ -269,15 +269,15 @@ public partial class PropertyBindingTest
     }
 
     [Theory]
-    [InlineData(" during source", " during source", true)]
-    [InlineData("", " during source", true)]
-    [InlineData(" during source", "", true)]
+    [InlineData("{source}", "{source}", true)]
+    [InlineData("", "{source}", true)]
+    [InlineData("{source}", "", true)]
     [InlineData("", "", true)]
-    [InlineData(" during static", "", false)]
-    [InlineData("", " during static", false)]
+    [InlineData("{static}", "", false)]
+    [InlineData("", "{static}", false)]
     public void StoredAccessorOriginsMustMatchStorage(string getter, string setter, bool valid)
     {
-        var c = CompilationTestHelper.ParseSuccess($"struct S {{source}}\n    var item: ref/i32 during source\n        get(self: ref/Self) -> ref/i32{getter} => storage\n        set(self: uniq/Self, value: ref/i32{setter}) -> () => storage = value");
+        var c = CompilationTestHelper.ParseSuccess($"struct S {{origin source}}\n    var item: ref{{source}}/i32\n        get(self: ref/Self) -> ref{getter}/i32 => storage\n        set(self: uniq/Self, value: ref{setter}/i32) -> () => storage = value");
         Assert.Equal(valid, c.Bind().IsComplete);
     }
 
@@ -292,7 +292,7 @@ public partial class PropertyBindingTest
     [Fact]
     public void ReceiverOriginPathsRetainTheAccessorInputIdentity()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S {source}\n    var item: ref/i32 during source\n        get(self: ref/Self) -> ref/i32 during self.source => storage");
+        var c = CompilationTestHelper.ParseSuccess("struct S {origin source}\n    var item: ref{source}/i32\n        get(self: ref/Self) -> ref{self.source}/i32 => storage");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var getter = Property(c, "S", "item").Getter;
         var self = KotoTree.Walk(getter.Declaration!.ReturnType!).OfType<IdentifierNameKoto>().Single(x => x.IdentifierName == "self");
@@ -860,10 +860,10 @@ public partial class PropertyBindingTest
 
     [Theory]
     [InlineData("ref/i32", PropertyWitnessKind.StorageCopy)]
-    [InlineData("ref/(ref/i32 during static)", PropertyWitnessKind.StorageBorrow)]
+    [InlineData("ref/ref{static}/i32", PropertyWitnessKind.StorageBorrow)]
     public void DistinguishesReferenceCopyFromBorrowingTheReferenceSlot(string result, PropertyWitnessKind kind)
     {
-        var c = CompilationTestHelper.ParseSuccess($"contract C\n    property item: {result} has get\nstruct S\n    Self is C\n    public var item: ref/i32 during static");
+        var c = CompilationTestHelper.ParseSuccess($"contract C\n    property item: {result} has get\nstruct S\n    Self is C\n    public var item: ref{{static}}/i32");
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.Equal(kind, Assert.Single(Conformance(c, "S", "C").PropertyWitnesses).Kind);
     }

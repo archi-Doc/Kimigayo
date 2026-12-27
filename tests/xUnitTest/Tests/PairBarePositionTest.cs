@@ -158,8 +158,8 @@ public sealed class PairBarePositionTest
         => Assert.Equal(
             [nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.ComparisonLoanConflict_Kd)],
             DiagnosticCorpus.Check(
-                "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\nstruct Box<q/V> {a}\n    q is uniq or objuniq\n" +
-                "    public let item: q/V during a\n    public init(item: q/V during a) => self.item = item@move\n" +
+                "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\nstruct Box<q/V> {origin a}\n    q is uniq or objuniq\n" +
+                "    public let item: q{a}/V\n    public init(item: q{a}/V) => self.item = item@move\n" +
                 "func f<s/T>(m: s/T, o: obj/Node) -> i32\n    s is uniq or objuniq\n    var p = o@move\n    let r = Box.init(p@s)\n" +
                 "    let q = p@move\n    _ = r@move\n    return 0\npublic func main()\n    Console.writeLine(\"p\")\n").Diagnostics.Select(static x => x.Code));
 
@@ -197,7 +197,7 @@ public sealed class PairBarePositionTest
     [InlineData("var g = func [x] () -> i32 => 0", "uniq", "\n    U is (i32, i32)")]
     [InlineData("let g = func [x] () -> i32 => 0", "ref", "\n    U is i32")]
     public void AWrittenLayerUnderAnIdentityPremiseIsCapturedAsWritten(string closure, string layer, string premise)
-        => AssertCheck($"func f<U>(x: {layer}/U during a) -> i32{premise}\n    {closure}\n    return g()\npublic func main()\n    Console.writeLine(\"p\")\n", string.Empty);
+        => AssertCheck($"func f<U>(x: {layer}{{origin a}}/U) -> i32{premise}\n    {closure}\n    return g()\npublic func main()\n    Console.writeLine(\"p\")\n", string.Empty);
 
     private static void AssertCheck(string source, string code)
     {

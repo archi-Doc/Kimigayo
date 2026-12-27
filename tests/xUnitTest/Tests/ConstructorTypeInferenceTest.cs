@@ -14,16 +14,16 @@ public class ConstructorTypeInferenceTest
     private const string UnknownPremise = "struct Box<T>\n    public var tag: i32 = 0\n    public init(value: T) => self.tag = 1\n    public init(value: T, extra: i32 = 0)\n        T is Equatable\n        self.tag = 2\nfunc make<U>(value: U) -> i32\n    let box = ";
 
     // Own Origin slots: one a borrowed input names, one an optional input names (with a method), one no storage uses, one invariant.
-    private const string Held = "struct H {a}\n    public let r: ref/i32 during a\n    public init(x: ref/i32 during a) => self.r = x\n";
-    private const string Optional = "struct H2 {a}\n    public let r: Option<ref/i32 during a>\n    public init(o: Option<ref/i32 during a>) => self.r = o@move\n    public func has(self: ref/Self) -> bool\n        return match self.r\n            .Some(_) => true\n            .None => false\n";
-    private const string Phantom = "struct P {a}\n    public let n: i32\n    public init() => self.n = 1\n    public func get(self: ref/Self) -> i32 => self.n\n";
-    private const string Invariant = "struct U {a}\n    public let r: Option<uniq/(ref/i32 during a) during a>\n    public init(o: Option<uniq/(ref/i32 during a) during a>) => self.r = o@move\n";
+    private const string Held = "struct H {origin a}\n    public let r: ref{a}/i32\n    public init(x: ref{a}/i32) => self.r = x\n";
+    private const string Optional = "struct H2 {origin a}\n    public let r: Option<ref{a}/i32>\n    public init(o: Option<ref{a}/i32>) => self.r = o@move\n    public func has(self: ref/Self) -> bool\n        return match self.r\n            .Some(_) => true\n            .None => false\n";
+    private const string Phantom = "struct P {origin a}\n    public let n: i32\n    public init() => self.n = 1\n    public func get(self: ref/Self) -> i32 => self.n\n";
+    private const string Invariant = "struct U {origin a}\n    public let r: Option<uniq{a}/ref{a}/i32>\n    public init(o: Option<uniq{a}/ref{a}/i32>) => self.r = o@move\n";
     private const string Main = "public func main() => ()\n";
-    private const string Case = "enum E {a}\n    A(ref/i32 during a)\n    B\n";
+    private const string Case = "enum E {origin a}\n    A(ref{a}/i32)\n    B\n";
 
     // An inferred T beside a contextual Case at Option<T>, and its form with two own Origin slots (PLAN G463's G2).
     private const string Paired = "struct Gc<T>\n    public let t: T\n    public let o: Option<T>\n    public init(x: T, o: Option<T>)\n        self.t = x@move\n        self.o = o@move\n";
-    private const string TwoSlots = "struct G2<T> {a, b}\n    public let r: ref/T during a\n    public let s: Option<ref/i32 during b>\n    public init(x: ref/T during a, y: Option<ref/i32 during b>)\n        self.r = x\n        self.s = y@move\n";
+    private const string TwoSlots = "struct G2<T> {origin a, origin b}\n    public let r: ref{a}/T\n    public let s: Option<ref{b}/i32>\n    public init(x: ref{a}/T, y: Option<ref{b}/i32>)\n        self.r = x\n        self.s = y@move\n";
 
     [Theory]
     [InlineData("let n: i32 = 42\nlet box = Box.init(n)", "i32")]
@@ -202,7 +202,7 @@ public class ConstructorTypeInferenceTest
     [InlineData(true)]
     public void ExplicitOriginSlotsAndStoredLoansRemainTheSame(bool explicitType)
     {
-        var source = "struct View<T>{source}\n    public let value: ref/T during source\n    public init(value: ref/T during source) => self.value = value\nlet n: i32 = 42\nlet view = View" + (explicitType ? "<i32>" : string.Empty) + ".init(n@ref)\nrequire view.value@follow == 42 else => $abort(\"loan\")";
+        var source = "struct View<T>{origin source}\n    public let value: ref{source}/T\n    public init(value: ref{source}/T) => self.value = value\nlet n: i32 = 42\nlet view = View" + (explicitType ? "<i32>" : string.Empty) + ".init(n@ref)\nrequire view.value@follow == 42 else => $abort(\"loan\")";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
@@ -223,17 +223,17 @@ public class ConstructorTypeInferenceTest
     [InlineData(Optional + "func f() -> bool\n    let h = H2.init(.None)\n    return h.has()\n")]
     [InlineData(Optional + "func f() -> i32\n    let v: i32 = 1\n    let h = H2.init(.Some(v@ref))\n    return 0\n")]
     [InlineData(Phantom + "func f() -> i32\n    let p = P.init()\n    return p.get()\n")]
-    [InlineData("struct T2 {a, b}\n    public let r: ref/i32 during a\n    public let s: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.r = x\n        self.s = y\nfunc f() -> i32\n    let v: i32 = 1\n    let t = T2.init(v, $abort(\"x\"))\n    return 0\n")]
-    [InlineData("struct G<T> {a}\n    public let r: ref/T during a\n    public init(x: ref/T during a) => self.r = x\nfunc f() -> i32\n    let g = G<i32>.init($abort(\"x\"))\n    return 0\n")]
-    [InlineData("struct G<T> {a}\n    public let r: ref/i32 during a\n    public let t: T\n    public init(x: ref/i32 during a, y: T)\n        self.r = x\n        self.t = y@move\nfunc f() -> i32\n    let n: i64 = 2\n    let g = G.init($abort(\"x\"), n)\n    return 0\n")]
-    [InlineData(Held + "func f(p: ref/i32) -> i32\n    let h: H during p = H.init($abort(\"x\"))\n    return 0\n")]
-    [InlineData(Optional + "func g(q: ref/i32) -> H2 during q => H2.init(.Some(q))\n")]
-    [InlineData(Phantom + "func g(q: ref/i32) -> P during q => P.init()\n")]
-    [InlineData(Invariant + "func g(p: ref/i32) -> U during p => U.init(.None)\n")]
-    [InlineData("struct HS {a}\n    public let r: Option<ref/i32 during a>\n    public init(x: ref/i32 during a, y: i32 = 0) => self.r = .Some(x)\n    public func has(self: ref/Self) -> bool\n        return match self.r\n            .Some(_) => true\n            .None => false\n    public init(x: ref/i32) => self.r = .None\nfunc f() -> bool\n    var v: i32 = 1\n    let h = HS.init(v@ref)\n    v = 2\n    return h.has()\n")]
+    [InlineData("struct T2 {origin a, origin b}\n    public let r: ref{a}/i32\n    public let s: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.r = x\n        self.s = y\nfunc f() -> i32\n    let v: i32 = 1\n    let t = T2.init(v, $abort(\"x\"))\n    return 0\n")]
+    [InlineData("struct G<T> {origin a}\n    public let r: ref{a}/T\n    public init(x: ref{a}/T) => self.r = x\nfunc f() -> i32\n    let g = G<i32>.init($abort(\"x\"))\n    return 0\n")]
+    [InlineData("struct G<T> {origin a}\n    public let r: ref{a}/i32\n    public let t: T\n    public init(x: ref{a}/i32, y: T)\n        self.r = x\n        self.t = y@move\nfunc f() -> i32\n    let n: i64 = 2\n    let g = G.init($abort(\"x\"), n)\n    return 0\n")]
+    [InlineData(Held + "func f(p: ref/i32) -> i32\n    let h: H{p} = H.init($abort(\"x\"))\n    return 0\n")]
+    [InlineData(Optional + "func g(q: ref/i32) -> H2{q} => H2.init(.Some(q))\n")]
+    [InlineData(Phantom + "func g(q: ref/i32) -> P{q} => P.init()\n")]
+    [InlineData(Invariant + "func g(p: ref/i32) -> U{p} => U.init(.None)\n")]
+    [InlineData("struct HS {origin a}\n    public let r: Option<ref{a}/i32>\n    public init(x: ref{a}/i32, y: i32 = 0) => self.r = .Some(x)\n    public func has(self: ref/Self) -> bool\n        return match self.r\n            .Some(_) => true\n            .None => false\n    public init(x: ref/i32) => self.r = .None\nfunc f() -> bool\n    var v: i32 = 1\n    let h = HS.init(v@ref)\n    v = 2\n    return h.has()\n")]
     [InlineData(Case + "func f() -> i32\n    let e = E.A($abort(\"x\"))\n    return 0\n")]
     [InlineData(Case + "func f() -> i32\n    let e = E.B\n    return 0\n")]
-    [InlineData("enum Both<s2/U> {r}\n    s2 is owner or ref\n    Pair(s2/U during r)\n    Nil\nfunc f(wa: i32, x: ref/i32 during c) -> i32\n    let t = Both<i32>.Pair(wa@move)\n    let e: Option<ref/i32 during t.r> = .Some(x)\n    return 0\n")]
+    [InlineData("enum Both<s2/U> {origin r}\n    s2 is owner or ref\n    Pair(s2{r}/U)\n    Nil\nfunc f(wa: i32, x: ref{origin c}/i32) -> i32\n    let t = Both<i32>.Pair(wa@move)\n    let e: Option<ref{t.r}/i32> = .Some(x)\n    return 0\n")]
     public void AnOwnOriginSlotNoArgumentFixesKeepsTheCandidateApplicable(string body)
     {
         var check = DiagnosticCorpus.Check(body + Main);
@@ -245,14 +245,14 @@ public class ConstructorTypeInferenceTest
     // and a local's borrow at a slot the expected result fills fails that relation, as at a slot an argument fixes (also through an
     // invariant slot), and passes no Loan (15.6.5; DECISIONS Q34). Unchanged: a mismatched other argument.
     [Theory]
-    [InlineData("struct H {a}\n    public let n: i32\n    public init(x: ref/i32 during a) => self.n = 1\n    public init(x: ref/i64 during a) => self.n = 2\nfunc f() -> i32\n    let h = H.init($abort(\"x\"))\n    return 0\n", new[] { nameof(DiagnosticCode.AmbiguousBinding_Kd) })]
-    [InlineData("struct G<T> {a}\n    public let r: ref/T during a\n    public init(x: ref/T during a) => self.r = x\nfunc f() -> i32\n    let g = G.init($abort(\"x\"))\n    return 0\n", new[] { nameof(DiagnosticCode.UnboundTypeArgument_Kd) })]
+    [InlineData("struct H {origin a}\n    public let n: i32\n    public init(x: ref{a}/i32) => self.n = 1\n    public init(x: ref{a}/i64) => self.n = 2\nfunc f() -> i32\n    let h = H.init($abort(\"x\"))\n    return 0\n", new[] { nameof(DiagnosticCode.AmbiguousBinding_Kd) })]
+    [InlineData("struct G<T> {origin a}\n    public let r: ref{a}/T\n    public init(x: ref{a}/T) => self.r = x\nfunc f() -> i32\n    let g = G.init($abort(\"x\"))\n    return 0\n", new[] { nameof(DiagnosticCode.UnboundTypeArgument_Kd) })]
     [InlineData(Optional + "func f() -> bool\n    var v: i32 = 1\n    let h = H2.init(.Some(v@ref))\n    v = 2\n    return h.has()\n", new[] { nameof(DiagnosticCode.ComparisonLoanConflict_Kd) })]
-    [InlineData(Optional + "func g(q: ref/i32) -> H2 during q\n    let v: i32 = 1\n    return H2.init(.Some(v@ref))\n", new[] { nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) })]
-    [InlineData(Optional + "func g(q: ref/i32) -> H2 during q\n    let v: i32 = 1\n    let h = H2.init(.Some(v@ref))\n    return h@move\n", new[] { nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) })]
-    [InlineData(Optional + "func g(p: ref/i32) -> H2 during p\n    let v: i32 = 1\n    let h: H2 during p = H2.init(.Some(v@ref))\n    return h@move\n", new[] { nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) })]
-    [InlineData(Invariant + "func g(p: ref/i32) -> U during p\n    let v: i32 = 1\n    var w = v@ref\n    return U.init(.Some(w@uniq))\n", new[] { nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) })]
-    [InlineData("struct H {a}\n    public let r: ref/i32 during a\n    public init(x: ref/i32 during a, y: i32) => self.r = x\nfunc f() -> i32\n    let h = H.init($abort(\"x\"), true)\n    return 0\n", new[] { nameof(DiagnosticCode.NoApplicableOverload_Kd) })]
+    [InlineData(Optional + "func g(q: ref/i32) -> H2{q}\n    let v: i32 = 1\n    return H2.init(.Some(v@ref))\n", new[] { nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) })]
+    [InlineData(Optional + "func g(q: ref/i32) -> H2{q}\n    let v: i32 = 1\n    let h = H2.init(.Some(v@ref))\n    return h@move\n", new[] { nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) })]
+    [InlineData(Optional + "func g(p: ref/i32) -> H2{p}\n    let v: i32 = 1\n    let h: H2{p} = H2.init(.Some(v@ref))\n    return h@move\n", new[] { nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) })]
+    [InlineData(Invariant + "func g(p: ref/i32) -> U{p}\n    let v: i32 = 1\n    var w = v@ref\n    return U.init(.Some(w@uniq))\n", new[] { nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) })]
+    [InlineData("struct H {origin a}\n    public let r: ref{a}/i32\n    public init(x: ref{a}/i32, y: i32) => self.r = x\nfunc f() -> i32\n    let h = H.init($abort(\"x\"), true)\n    return 0\n", new[] { nameof(DiagnosticCode.NoApplicableOverload_Kd) })]
     public void TheTwinsOfAnUnfixedOwnOriginSlotKeepTheirRecords(string body, string[] codes)
         => Assert.Equal(codes, DiagnosticCorpus.Check(body + Main).Diagnostics.Select(static x => x.Code));
 
@@ -306,10 +306,10 @@ public class ConstructorTypeInferenceTest
     [InlineData(Paired + "func g(q: ref/i32) -> i32\n    let x = Gc.init(q, .Some(q))\n    return 0\n")]
     [InlineData(Paired + "func g() -> i32\n    let n: i32 = 1\n    let x = Gc.init(n, .Some(n))\n    return 0\n")]
     [InlineData(Paired + "func g(n: i32) -> Gc<i32>\n    return Gc.init(n, .None)\n")]
-    [InlineData(TwoSlots + "func g(q: ref/i32) -> G2<i32>{t}\n    origin t.a == q\n    origin t.b == q\n    return G2.init(q, .Some(q))\n")]
+    [InlineData(TwoSlots + "func g(q: ref/i32) -> G2<i32>{a: q, b: q}\n    return G2.init(q, .Some(q))\n")]
     [InlineData(TwoSlots + "func g(q: ref/i32) -> i32\n    let x = G2.init(q, .Some(q))\n    return 0\n")]
-    [InlineData(TwoSlots + "func g(q: ref/i32) -> G2<i32>{t}\n    origin t.a == q\n    origin t.b == q\n    return G2.init(q, .None)\n")]
-    [InlineData(TwoSlots + "func g(q: ref/i32) -> i32\n    let x: G2<i32>{t} = G2.init(q, .Some(q))\n    return 0\n")]
+    [InlineData(TwoSlots + "func g(q: ref/i32) -> G2<i32>{a: q, b: q}\n    return G2.init(q, .None)\n")]
+    [InlineData(TwoSlots + "func g(q: ref/i32) -> i32\n    let x: G2<i32>{a: origin tA, b: origin tB} = G2.init(q, .Some(q))\n    return 0\n")]
     [InlineData(Paired + "func g() -> i32\n    let x = Gc.init(1, .None)\n    return 0\n")]
     [InlineData(TwoSlots + "func g(q: ref/i32) -> i32\n    var v: i32 = 1\n    let x = G2.init(q, .Some(v@ref))\n    v = 2\n    return 0\n")]
     [InlineData("struct Gf<T>\n    public let t: T\n    public let k: i32\n    public init(x: T, f: () -> i32)\n        self.t = x@move\n        self.k = f()\nfunc g() -> i32\n    let n: i32 = 1\n    let x = Gf.init(n, func () -> i32 => 2)\n    return 0\n")]
@@ -329,7 +329,7 @@ public class ConstructorTypeInferenceTest
     [Theory]
     [InlineData("struct Gu<T, U>\n    public let t: T\n    public let o: Option<U>\n    public init(x: T, o: Option<U>)\n        self.t = x@move\n        self.o = o@move\nfunc g() -> i32\n    let n: i32 = 1\n    let x = Gu.init(n, .None)\n    return 0\n", new[] { nameof(DiagnosticCode.UnboundTypeArgument_Kd) })]
     [InlineData("struct W<T>\n    public let t: T\n    public init(x: T, o: Option<T>)\n        self.t = x@move\n    public init(x: T, o: Option<i64>)\n        self.t = x@move\nfunc g() -> i32\n    let n: i32 = 1\n    let w = W.init(n, .None)\n    return 0\n", new[] { nameof(DiagnosticCode.AmbiguousBinding_Kd) })]
-    [InlineData("struct V<T>\n    public let k: i32\n    public init(x: ref/i32, y: ref/T, o: Option<T>)\n        self.k = 0\n    public init(x: ref/T, y: ref/T, o: Option<T>)\n        self.k = 1\nfunc g(x: ref/(ref/i32 during w), y: ref/i32) -> i32\n    let c = V.init(x, y, .None)\n    return 0\n", new[] { nameof(DiagnosticCode.ConstructorSelectionChanged_Kd) })]
+    [InlineData("struct V<T>\n    public let k: i32\n    public init(x: ref/i32, y: ref/T, o: Option<T>)\n        self.k = 0\n    public init(x: ref/T, y: ref/T, o: Option<T>)\n        self.k = 1\nfunc g(x: ref/ref{origin w}/i32, y: ref/i32) -> i32\n    let c = V.init(x, y, .None)\n    return 0\n", new[] { nameof(DiagnosticCode.ConstructorSelectionChanged_Kd) })]
     [InlineData(Paired + "func g() -> i32\n    let n: i32 = 1\n    let x = Gc.init(n, .Some(true))\n    return 0\n", new[] { nameof(DiagnosticCode.NoApplicableOverload_Kd) })]
     [InlineData(TwoSlots + "func g(q: ref/i32) -> i32\n    var v: i32 = 1\n    let x = G2.init(q, .Some(v@ref))\n    v = 2\n    let k = x.r\n    return 0\n", new[] { nameof(DiagnosticCode.ComparisonLoanConflict_Kd) })]
     [InlineData(TwoSlots + "func g(q: ref/i32) -> i32\n    var n: i32 = 1\n    let x = G2.init(q, .Some(n))\n    n = 2\n    let k = x.s\n    return 0\n", new[] { nameof(DiagnosticCode.ComparisonLoanConflict_Kd) })]
@@ -368,8 +368,8 @@ public class ConstructorTypeInferenceTest
     [InlineData("struct C<T>\n    public init(x: ref/i32, y: ref/T) => ()\n    public init(x: ref/T, y: ref/T) => ()\nlet n: i32 = 42\nlet r = n@ref\nlet c = C.init(r@ref, n@ref)", false, "ConstructorSelectionChanged", "", "ConstructorSelectionChanged_Kd|Rechecking the original constructor group with C<i32> does not preserve the selected declaration|The original constructor group, including inference-rejected candidates, no longer has the same unique Best Candidate when the construction Type is fixed (SPEC 10.8)")]
     [InlineData("struct C<T>\n    public init(value: (T, i32), code: i32) => ()\n    public init(value: ref/(i64, T), name: string) => ()\nlet x: (i64, i32) = (1, 2)\nlet c = C.init(x, 0)", false, "UnprovenAcquisitionCorrelation", "", "UnprovenAcquisitionCorrelation_Kd|The required correlation for 'T' is not established across the corresponding candidates|The group contract is checked before applicability filtering; independent inputs and fixed bindings do not establish the required shared acquisition (SPEC 7.4)")]
     [InlineData(UnknownPremise + "Box.init(value@move)\n    return box.tag", true, "", "Box<U>:53", "")]
-    [InlineData("struct V<T, S>\n    public let k: i32\n    public init(x: ref/i32, y: ref/T, s: ref/S)\n        self.k = 0\n    public init(x: ref/T, y: ref/T, s: ref/S)\n        S is Equatable\n        self.k = 1\nfunc g<U>(x: ref/(ref/i32 during w), y: ref/i32, u: ref/U) -> i32\n    let c = V.init(x, y, u)\n    return 0\nlet z = 0", false, "ConstructorSelectionChanged", "", "ConstructorSelectionChanged_Kd|Rechecking the original constructor group with V<i32, U> does not preserve the selected declaration|The original constructor group cannot be fully judged with the inferred construction Type fixed (SPEC 10.8)")]
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nstruct Pick<s2/U, t2/W, X>\n    s2 is owner or ref\n    t2 is owner or ref\n    public init(a: s2/U during q, b: t2/W during q, c: ref/i32 during q, m: ref/i32, n: ref/X) => ()\n    public init(a: s2/U during q, b: t2/W during q, c: ref/i32 during q, m: ref/X, n: ref/X, d: i32 = 0)\n        U is Eats<ref/i32 during q>\n        ()\n\nfunc k<s/T, t/V>(p: ref/i32 during e, x: s/T during l1, w: t/V during l2, y: ref/(s/i32 during l2) during e, mm: ref/(ref/i32 during u), nn: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref/i32 during e>\n    T is Eats<ref/i32 during (e and l2)>\n    T is Eats<ref/i32 during (e and l1 and l2)>\n    let r = Pick.init(x@move, w@move, p, mm, nn)\n    return 0\n", false, "Unsupported", "", "Unsupported_Kd||")]
+    [InlineData("struct V<T, S>\n    public let k: i32\n    public init(x: ref/i32, y: ref/T, s: ref/S)\n        self.k = 0\n    public init(x: ref/T, y: ref/T, s: ref/S)\n        S is Equatable\n        self.k = 1\nfunc g<U>(x: ref/ref{origin w}/i32, y: ref/i32, u: ref/U) -> i32\n    let c = V.init(x, y, u)\n    return 0\nlet z = 0", false, "ConstructorSelectionChanged", "", "ConstructorSelectionChanged_Kd|Rechecking the original constructor group with V<i32, U> does not preserve the selected declaration|The original constructor group cannot be fully judged with the inferred construction Type fixed (SPEC 10.8)")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nstruct Pick<s2/U, t2/W, X>\n    s2 is owner or ref\n    t2 is owner or ref\n    public init(a: s2{origin q}/U, b: t2{q}/W, c: ref{q}/i32, m: ref/i32, n: ref/X) => ()\n    public init(a: s2{origin q}/U, b: t2{q}/W, c: ref{q}/i32, m: ref/X, n: ref/X, d: i32 = 0)\n        U is Eats<ref{q}/i32>\n        ()\n\nfunc k<s/T, t/V>(p: ref{origin e}/i32, x: s{origin l1}/T, w: t{origin l2}/V, y: ref{e}/s{l2}/i32, mm: ref/ref{origin u}/i32, nn: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{e}/i32>\n    T is Eats<ref{e and l2}/i32>\n    T is Eats<ref{e and l1 and l2}/i32>\n    let r = Pick.init(x@move, w@move, p, mm, nn)\n    return 0\n", false, "Unsupported", "", "Unsupported_Kd||")]
     public void TheFixedBindingQueryKeepsTheseRecords(string source, bool complete, string failures, string constructions, string records)
     {
         var c = MinimalEmissionTest.Analyze(source);

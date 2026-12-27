@@ -24,9 +24,9 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [InlineData("EnvironmentResult", Apply + "public func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply(f@ref)\n", "f@ref", "the result", "closure", "call receiver", "static", "hidden environment receiver (SPEC 8.10)")]
     [InlineData("CapturedBorrow", Apply + "public func main() -> ()\n    let n = 7\n    let f = func [n@ref] () => n\n    let v = apply(f@ref)\n", "f@ref", "the result", "borrow", "n", "static", "judged from the premises alone")]
     [InlineData("EnvironmentOverInput", ApplyInput + "public func main() -> ()\n    let n = 7\n    let f = func [n] (x: ref/i32) => n@ref\n    let m = 1\n    let v = apply(f@ref, m@ref)\n", "f@ref", "the result", "closure", "call receiver", "ref/i32", "hidden environment receiver (SPEC 8.10)")]
-    [InlineData("FixedInput", "func callIt<F>(f: uniq/F, x: ref/i32) -> i32\n    F is Callable<uniq, (ref/i32) -> ref/i32>\n    let r = f(x)\n    return r@follow\nfunc use(x: ref/i32) -> i32\n    let start: ref/i32 during x = x\n    var c = func [var start] (n: ref/i32 during x) -> ref/i32 during x\n        let old = start\n        start = n\n        return old\n    return callIt(c@uniq, x)\npublic func main() -> ()\n    let a: i32 = 3\n    Console.writeLine(\"\\(use(a@ref))\")\n", "c@uniq", "the 1st parameter", "omitted", "ref/i32", "x", "judged from the premises alone")]
-    [InlineData("FixedParameter", "func apply<F>(f: ref/F, x: ref/i32) -> i32\n    F is Callable<(ref/i32) -> i32>\n    return f(x)\nfunc pick(x: ref/i32 during static) -> i32 => x@follow\npublic func main() -> ()\n    let m = 1\n    let v = apply(pick, m@ref)\n", "pick", "the 1st parameter", "omitted", "ref/i32", "static", "judged from the premises alone")]
-    [InlineData("FixedResult", "func callIt<F>(f: ref/F, y: ref/i32) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    let r = f(y)\n    return r@follow\nfunc use(x: ref/i32) -> i32\n    let c = func (n: ref/i32) -> ref/i32 during x => x\n    let local: i32 = 4\n    return callIt(c@ref, local@ref)\npublic func main() -> ()\n    let a: i32 = 3\n    Console.writeLine(\"\\(use(a@ref))\")\n", "c@ref", "the result", "expression", "x", "ref/i32", "judged from the premises alone")]
+    [InlineData("FixedInput", "func callIt<F>(f: uniq/F, x: ref/i32) -> i32\n    F is Callable<uniq, (ref/i32) -> ref/i32>\n    let r = f(x)\n    return r@follow\nfunc use(x: ref/i32) -> i32\n    let start: ref{x}/i32 = x\n    var c = func [var start] (n: ref{x}/i32) -> ref{x}/i32\n        let old = start\n        start = n\n        return old\n    return callIt(c@uniq, x)\npublic func main() -> ()\n    let a: i32 = 3\n    Console.writeLine(\"\\(use(a@ref))\")\n", "c@uniq", "the 1st parameter", "omitted", "ref/i32", "x", "judged from the premises alone")]
+    [InlineData("FixedParameter", "func apply<F>(f: ref/F, x: ref/i32) -> i32\n    F is Callable<(ref/i32) -> i32>\n    return f(x)\nfunc pick(x: ref{static}/i32) -> i32 => x@follow\npublic func main() -> ()\n    let m = 1\n    let v = apply(pick, m@ref)\n", "pick", "the 1st parameter", "omitted", "ref/i32", "static", "judged from the premises alone")]
+    [InlineData("FixedResult", "func callIt<F>(f: ref/F, y: ref/i32) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    let r = f(y)\n    return r@follow\nfunc use(x: ref/i32) -> i32\n    let c = func (n: ref/i32) -> ref{x}/i32 => x\n    let local: i32 = 4\n    return callIt(c@ref, local@ref)\npublic func main() -> ()\n    let a: i32 = 3\n    Console.writeLine(\"\\(use(a@ref))\")\n", "c@ref", "the result", "expression", "x", "ref/i32", "judged from the premises alone")]
     [InlineData("Condition", "contract C\n    func go(self: ref/Self) -> i32\nstruct S<F>\n    public init() => ()\n    Self is C when F is Callable<() -> ref/i32>\n        public func go(self: ref/Self) -> i32 => 1\nfunc wrap<F>(f: ref/F) -> S<F> => S<F>.init()\npublic func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = wrap(f@ref).go()\n", "wrap(f@ref).go()", "the result", "closure", "call receiver", "static", "hidden environment receiver (SPEC 8.10)")]
     public void AnOriginOnlyCallableFailureIsTheConstraintRecord(string name, string source, string at, string member, string longerKind, string longer, string shorter, string note)
     {
@@ -158,7 +158,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [InlineData("func pick<F>() -> i32\n    F is Callable<(ref/i32) -> i32>\n    return 0\npublic func main() -> ()\n    let p = {0}\n", "pick<{0}>")]
     public void ACallableClauseIsRecordedFromItsProof(string template, string form)
     {
-        var use = string.Format(CultureInfo.InvariantCulture, form, "(ref/i32 during static) -> i32");
+        var use = string.Format(CultureInfo.InvariantCulture, form, "(ref{static}/i32) -> i32");
         var source = string.Format(CultureInfo.InvariantCulture, template, use);
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), DiagnosticCategory.Proof, use), (error.Code, error.Category, Text(source, error.Span)));
@@ -172,11 +172,11 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     // the clause list's combined verdict: the first Unknown clause F, whose U fact gives the member, also when a later clause is Unknown
     // (G, another Callable clause; T, an Owned clause without a U fact). Before, the later clause's record replaced F's.
     [Theory]
-    [InlineData("    G is Callable<(ref/i32) -> i32>\n", "(ref/i32 during static) -> i32")]
+    [InlineData("    G is Callable<(ref/i32) -> i32>\n", "(ref{static}/i32) -> i32")]
     [InlineData("    G is Owned\n", "T")]
     public void AReferencesRecordIsItsFirstClauseAtTheVerdict(string second, string argument)
     {
-        var use = $"pick<(ref/i32 during static) -> i32, {argument}>";
+        var use = $"pick<(ref{{static}}/i32) -> i32, {argument}>";
         var source = "func pick<F, G>() -> i32\n    F is Callable<(ref/i32) -> i32>\n" + second + "    return 0\n" +
             "func use<T>(x: T) -> i32\n    let p = " + use + "\n    return 0\npublic func main() => ()\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);

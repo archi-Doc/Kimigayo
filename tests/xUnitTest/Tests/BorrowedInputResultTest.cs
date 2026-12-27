@@ -11,18 +11,18 @@ namespace XunitTest;
 // input's referent holds, so while the result lives it keeps the Loans that referent carries, such as a stored reference's.
 public class BorrowedInputResultTest
 {
-    private const string Holder = "struct H {a}\n    public let item: ref/i32 during a\n\n    public init(item: ref/i32 during a) => self.item = item\n\n" +
-        "    public func get(self: ref/Self) -> ref/i32 during self => self.item\n";
+    private const string Holder = "struct H {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n" +
+        "    public func get(self: ref/Self) -> ref{self}/i32 => self.item\n";
 
-    private const string Exclusive = "struct E {a}\n    public var view: uniq/i32 during a\n\n    public init(view: uniq/i32 during a) => self.view = view\n\n" +
-        "    public func take(self: uniq/Self) -> uniq/i32 during self => self.view\n    public func peek(self: ref/Self) -> ref/i32 during self => self.view@follow@ref\n";
+    private const string Exclusive = "struct E {origin a}\n    public var view: uniq{a}/i32\n\n    public init(view: uniq{a}/i32) => self.view = view\n\n" +
+        "    public func take(self: uniq/Self) -> uniq{self}/i32 => self.view\n    public func peek(self: ref/Self) -> ref{self}/i32 => self.view@follow@ref\n";
 
     // SPEC 15.6.3: a Copy of a stored shared reference keeps only that reference's Origin, so `during self.a` is its contract; a
     // shared Reborrow through a stored exclusive reference would instead be bounded by `self`.
-    private const string Named = "struct E {a}\n    public let view: ref/i32 during a\n\n    public init(view: ref/i32 during a) => self.view = view\n\n" +
-        "    public func get(self: ref/Self) -> ref/i32 during self.a => self.view\n";
+    private const string Named = "struct E {origin a}\n    public let view: ref{a}/i32\n\n    public init(view: ref{a}/i32) => self.view = view\n\n" +
+        "    public func get(self: ref/Self) -> ref{self.a}/i32 => self.view\n";
 
-    private const string Free = "func get(h: ref/H) -> ref/i32 during h => h.item\n";
+    private const string Free = "func get(h: ref/H) -> ref{h}/i32 => h.item\n";
 
     [Theory]
     [InlineData(Holder + "var n = 7\nlet h = H.init(item: n@ref)\nlet r = h.get()\nn = 9\nrequire r == 7 else => $abort(\"aliased\")")]

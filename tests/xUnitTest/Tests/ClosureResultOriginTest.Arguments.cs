@@ -13,11 +13,11 @@ public partial class ClosureResultOriginTest
 {
     private const string Unproven = nameof(DiagnosticCode.UnprovenOriginRelation_Kd);
 
-    private const string NestedCell = Inspect + "struct Outer<T> {a}\n    public struct Cell\n        let value: ref/T during a\n" +
-        "        public init(value: ref/T during a) => self.value = value\nfunc f(value: ref/i32 during x)\n" +
-        "    let cell = (Outer<i32>{o}).Cell.init(value)\n        origin o.a == x\n    var other: i32 = 2\n    let r = other@ref\n";
+    private const string NestedCell = Inspect + "struct Outer<T> {origin a}\n    public struct Cell\n        let value: ref{a}/T\n" +
+        "        public init(value: ref{a}/T) => self.value = value\nfunc f(value: ref{origin x}/i32)\n" +
+        "    let cell = Outer<i32>{x}.Cell.init(value)\n    var other: i32 = 2\n    let r = other@ref\n";
 
-    private const string HpQ = "func h(p: ref/i32, q: ref/i32) -> ref/i32 during q\n";
+    private const string HpQ = "func h(p: ref/i32, q: ref/i32) -> ref{q}/i32\n";
 
     private const string HpQi32 = "func h(p: ref/i32, q: ref/i32) -> i32\n";
 
@@ -25,7 +25,7 @@ public partial class ClosureResultOriginTest
 
     private const string Pick = "func pick<T>(a: T, b: T) -> T => a@move\n";
 
-    private const string HqS = "func h(q: ref/i32, s: ref/i32 during static) -> ref/i32 during ";
+    private const string HqS = "func h(q: ref/i32, s: ref{static}/i32) -> ref{";
 
     private const string QthenS = InputOuter + "    var c = outer(q)\n    c = outer(s)\n    return c()\n" + MainUnit;
 
@@ -45,17 +45,17 @@ public partial class ClosureResultOriginTest
 
     private const string V13 = Inspect + MainBody + "    var local: i32 = 1\n    var other: i32 = 2\n    let lr = local@ref\n";
 
-    private const string InputInner = "    let outer = func (x: ref/i32) => func (v: ref/i32 during x) -> ref/i32 during x => v\n";
+    private const string InputInner = "    let outer = func (x: ref/i32) => func (v: ref{x}/i32) -> ref{x}/i32 => v\n";
 
     private const string V13Maker = V13 + InputInner + "    let a = outer(lr)\n";
 
-    private const string V13Flat = V13 + "    let a = func (v: ref/i32 during lr) -> ref/i32 during lr => v\n";
+    private const string V13Flat = V13 + "    let a = func (v: ref{lr}/i32) -> ref{lr}/i32 => v\n";
 
-    private const string ParamArg = HpQi32 + PoutlivesQ + "    let outer = func (x: ref/i32) => func (y: ref/i32 during x) -> i32 => 0\n";
+    private const string ParamArg = HpQi32 + PoutlivesQ + "    let outer = func (x: ref/i32) => func (y: ref{x}/i32) -> i32 => 0\n";
 
-    private const string PhantomTag = "struct Tag {a}\n    public init(v: ref/i32 during a) => ()\n";
+    private const string PhantomTag = "struct Tag {origin a}\n    public init(v: ref{a}/i32) => ()\n";
 
-    private const string BothPositions = "    let outer = func (x: ref/i32) => func (y: ref/i32 during x) -> ref/i32 during x => y\n";
+    private const string BothPositions = "    let outer = func (x: ref/i32) => func (y: ref{x}/i32) -> ref{x}/i32 => y\n";
 
     private const string Kept = Inspect + "func keepIt<T>(t: T) => ()\nfunc look<T>(t: ref/T) => ()\n" + MainBody +
         "    var local: i32 = 1\n    let lr = local@ref\n";
@@ -81,21 +81,21 @@ public partial class ClosureResultOriginTest
     [Theory]
     [InlineData("v50_premise_ok", HpQ + PoutlivesQ + QthenP, "")]
     [InlineData("v50_nopremise_bad", HpQ + QthenP, Unproven + " return c()")]
-    [InlineData("v51_static_ok", HqS + "q\n" + QthenS, "")]
-    [InlineData("v51_static_bad", HqS + "static\n" + QthenS, Unproven + " return c()")]
+    [InlineData("v51_static_ok", HqS + "q}/i32\n" + QthenS, "")]
+    [InlineData("v51_static_bad", HqS + "static}/i32\n" + QthenS, Unproven + " return c()")]
     [InlineData("v53_pick_premise_ok", Pick + HpQ + PoutlivesQ + PickQP, "")]
     [InlineData("v53_pick_nopremise_bad", Pick + HpQ + PickQP, Unproven + " return c()")]
     [InlineData("x3_two_params_ok", HpQ + PoutlivesQ + PthenQ + "    return c()\n" + MainUnit, "")]
     [InlineData("x3_nopremise_bad", HpQ + PthenQ + "    return c()\n" + MainUnit, Unproven + " return c()")]
     [InlineData("y1_params_nocall", HpQi32 + PthenQ + "    return 0\n" + MainUnit, "")]
     [InlineData("y4_param_and_local", "func h(p: ref/i32) -> i32\n" + Local + "    return 0\n" + MainUnit, "")]
-    [InlineData("y4_ret_bad", "func h(p: ref/i32) -> ref/i32 during p\n" + Local + "    return c()\n" + MainUnit, Conflict + " let local: i32 = 1; " + Unsatisfied + " return c()")]
+    [InlineData("y4_ret_bad", "func h(p: ref/i32) -> ref{p}/i32\n" + Local + "    return c()\n" + MainUnit, Conflict + " let local: i32 = 1; " + Unsatisfied + " return c()")]
     [InlineData("y5_store_into_param_var", HpQi32 + StoreA + "    return 0\n" + MainUnit, "")]
     [InlineData("y5_ret_bad", HpQ + StoreA + "    return c()\n" + MainUnit, Unproven + " return c()")]
     [InlineData("y7_static_and_param", "func h(p: ref/i32) -> i32\n" + Literal + "    return 0\n" + MainUnit, "")]
     [InlineData(
         "y7_ret_bad",
-        "func h(p: ref/i32) -> ref/i32 during p\n" + Literal + "    return c()\n" + MainUnit,
+        "func h(p: ref/i32) -> ref{p}/i32\n" + Literal + "    return c()\n" + MainUnit,
         Conflict + " c = outer(42@ref); " + Unsatisfied + " return c()")]
     [InlineData("v6_array", Two, "")]
     [InlineData("v6_array_bad", Two + "    p = 3\n    inspect(arr[1]())\n", Conflict + " p = 3")]
@@ -132,28 +132,28 @@ public partial class ClosureResultOriginTest
     // reference and carries its Loan (SPEC 15.6.4): the review's v60_kept_env_bad, and `[x]` added to v63's and v64's inner literal.
     [Theory]
     [InlineData("v60_kept_move_ok", Kept + InputInner + KeptOuter + Move, "")]
-    [InlineData("v60_kept_move_ctl_ok", Kept + "    let a = func (v: ref/i32 during lr) -> ref/i32 during lr => v\n" + KeptFlat + Move, "")]
+    [InlineData("v60_kept_move_ctl_ok", Kept + "    let a = func (v: ref{lr}/i32) -> ref{lr}/i32 => v\n" + KeptFlat + Move, "")]
     [InlineData("v60_kept_env_bad", Kept + InputOuter + KeptOuter + Move, Conflict + " local = 5")]
     [InlineData("v60_kept_env_ctl_bad", Kept + "    let a = func [lr] () => lr\n" + KeptFlat + Move, Conflict + " local = 5")]
     [InlineData("v63_kept_look_ok", Kept + InputInner + KeptOuter + Look, "")]
-    [InlineData("v63_kept_look_ctl_ok", Kept + "    let a = func (v: ref/i32 during lr) -> ref/i32 during lr => v\n" + KeptFlat + Look, "")]
+    [InlineData("v63_kept_look_ctl_ok", Kept + "    let a = func (v: ref{lr}/i32) -> ref{lr}/i32 => v\n" + KeptFlat + Look, "")]
     [InlineData(
         "v63_kept_env_look_bad",
-        Kept + "    let outer = func (x: ref/i32) => func [x] (v: ref/i32 during x) -> ref/i32 during x => v\n" + KeptOuter + Look,
+        Kept + "    let outer = func (x: ref/i32) => func [x] (v: ref{x}/i32) -> ref{x}/i32 => v\n" + KeptOuter + Look,
         Conflict + " local = 5")]
     [InlineData(
         "v63_kept_env_look_ctl_bad",
-        Kept + "    let a = func [lr] (v: ref/i32 during lr) -> ref/i32 during lr => v\n" + KeptFlat + Look,
+        Kept + "    let a = func [lr] (v: ref{lr}/i32) -> ref{lr}/i32 => v\n" + KeptFlat + Look,
         Conflict + " local = 5")]
-    [InlineData("v64_kept_param_only_ok", Kept + "    let outer = func (x: ref/i32) => func (v: ref/i32 during x) -> i32 => v@follow\n" + KeptOuter + Look, "")]
-    [InlineData("v64_kept_param_only_ctl_ok", Kept + "    let a = func (v: ref/i32 during lr) -> i32 => v@follow\n" + KeptFlat + Look, "")]
+    [InlineData("v64_kept_param_only_ok", Kept + "    let outer = func (x: ref/i32) => func (v: ref{x}/i32) -> i32 => v@follow\n" + KeptOuter + Look, "")]
+    [InlineData("v64_kept_param_only_ctl_ok", Kept + "    let a = func (v: ref{lr}/i32) -> i32 => v@follow\n" + KeptFlat + Look, "")]
     [InlineData(
         "v64_kept_param_env_bad",
-        Kept + "    let outer = func (x: ref/i32) => func [x] (v: ref/i32 during x) -> i32 => v@follow\n" + KeptOuter + Look,
+        Kept + "    let outer = func (x: ref/i32) => func [x] (v: ref{x}/i32) -> i32 => v@follow\n" + KeptOuter + Look,
         Conflict + " local = 5")]
     [InlineData(
         "v64_kept_param_env_ctl_bad",
-        Kept + "    let a = func [lr] (v: ref/i32 during lr) -> i32 => v@follow\n" + KeptFlat + Look,
+        Kept + "    let a = func [lr] (v: ref{lr}/i32) -> i32 => v@follow\n" + KeptFlat + Look,
         Conflict + " local = 5")]
     [InlineData("v13_param_kept_ok", V13Maker + "    local = 5\n    let r = a(other@ref)\n    inspect(r)\n", "")]
     [InlineData("v13_param_kept_ctl_ok", V13Flat + "    local = 5\n    let r = a(other@ref)\n    inspect(r)\n", "")]

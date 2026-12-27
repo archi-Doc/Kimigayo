@@ -12,8 +12,8 @@ public class StructuredConstraintSubjectBindingTest
     // PLAN G464 (SPEC 15.6.1, 15.3.4; 8.1, F.6): a closed clause's projection subject over a Function Type argument is formed without the
     // nested signature, whose input is its premise (dev: InvalidConstraint_Kd at the subject and UnprovenConstraint_Kd at H); its control.
     [Theory]
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\ncontract HasItem\n    associate Item\nstruct W<Z>\n    Self is HasItem\n    associate Item is i32\nstruct H {q}\n    W<(Option<T during q>) -> i32>.Item is Copy\n    public let r: ref/i32 during q\n    public init(r: ref/i32 during q) => self.r = r\n", "clean")] // c1cs
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\ncontract HasItem\n    associate Item\nstruct W<Z>\n    Self is HasItem\n    associate Item is i32\nstruct H {q}\n    W<i32>.Item is Copy\n    public let r: ref/i32 during q\n    public init(r: ref/i32 during q) => self.r = r\n", "clean")] // c1csd
+    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ncontract HasItem\n    associate Item\nstruct W<Z>\n    Self is HasItem\n    associate Item is i32\nstruct H {origin q}\n    W<(Option<T{q}>) -> i32>.Item is Copy\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n", "clean")] // c1cs
+    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ncontract HasItem\n    associate Item\nstruct W<Z>\n    Self is HasItem\n    associate Item is i32\nstruct H {origin q}\n    W<i32>.Item is Copy\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n", "clean")] // c1csd
     public void ANestedSignatureInAProjectionSubjectIsNotFormedThere(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     // The owner's O-42 (a), SPEC F.6's ConstraintSubject: a constructed Type is no subject. One syntax record at the subject, on which the
@@ -33,8 +33,8 @@ public class StructuredConstraintSubjectBindingTest
     [InlineData("Box<string> is Box<string>")]
     [InlineData("Box<string> is Copy or Owned")]
     [InlineData("([2 of i32], Box<i32>) is Copy")]
-    [InlineData("ref/i32 during static is Copy")]
-    [InlineData("ref/i32 during static is i32")]
+    [InlineData("ref{static}/i32 is Copy")]
+    [InlineData("ref{static}/i32 is i32")]
     [InlineData("raw/i32 is Copy")]
     [InlineData("((i32)) is Copy")]
     [InlineData("((Self)) is Copy")]
@@ -74,12 +74,12 @@ public class StructuredConstraintSubjectBindingTest
     [InlineData("W<Y>.(C).A")]
     [InlineData("W<Y>.C.A")]
     [InlineData("G.V<Y>.(C).A")]
-    [InlineData("Q.(L).Item(a)")]
-    [InlineData("Q.L.Item(a)")]
+    [InlineData("Q.(L).Item{a}")]
+    [InlineData("Q.L.Item{a}")]
     [InlineData("W<Y>.Inner")]
     public void AnAssociatedTypeReferenceIsASubjectRootedOrNot(string subject)
     {
-        const string head = "contract C\n    associate A\ncontract L\n    associate Item(step)\ncontract K\nstruct Y\nstruct W<T>\ngroup G\n    struct V<T>\nstruct Q\n";
+        const string head = "contract C\n    associate A\ncontract L\n    associate Item{origin step}\ncontract K\nstruct Y\nstruct W<T>\ngroup G\n    struct V<T>\nstruct Q\n";
         foreach (var path in new[] { subject, "::" + subject })
         {
             foreach (var clause in new[] { "struct S<Z>\n    origin a\n    " + path + " is K\n", "struct S<Z>\n    Self is K when " + path + " is K\n" })

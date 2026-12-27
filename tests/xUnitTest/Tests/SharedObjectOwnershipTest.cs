@@ -11,9 +11,9 @@ namespace XunitTest;
 
 public class SharedObjectOwnershipTest(ITestOutputHelper output)
 {
-    private const string View = "struct View {source}\n    public let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\n";
+    private const string View = "struct View {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n";
     private const string Item = "struct Item\n    public var value: i32 = 7\n    public func read(self: ref/Self) -> i32 => self.value\n    drop => Console.writeLine(\"drop\")\n";
-    private const string Observer = "struct Observer {source}\n    public let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\n    drop\n        require self.value == 7 else => $abort(\"observed\")\n        Console.writeLine(\"observed\")\n";
+    private const string Observer = "struct Observer {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n    drop\n        require self.value == 7 else => $abort(\"observed\")\n        Console.writeLine(\"observed\")\n";
 
     [Trait("Purpose", "Allocation")]
     [Theory]
@@ -41,9 +41,9 @@ public class SharedObjectOwnershipTest(ITestOutputHelper output)
     [InlineData("Destroyed", "func consume(handle: rc/Observer)\n    Console.writeLine(\"consumed\")\nvar n = 7\nconsume(Kimi.Intrinsics.makeRc(Observer.init(n@ref)))\nn = 9\nConsole.writeLine(\"after\")", 1, "consumed\nobserved\nafter\n")]
     [InlineData("Moved", "func consume(handle: rc/Observer)\n    let local = handle@move\n    Console.writeLine(\"consumed\")\nvar n = 7\nconsume(Kimi.Intrinsics.makeRc(Observer.init(n@ref)))\nn = 9\nConsole.writeLine(\"after\")", 1, "consumed\nobserved\nafter\n")]
     [InlineData("Read", "func consume(handle: rc/Observer)\n    require handle.value == 7 else => $abort(\"read\")\n    Console.writeLine(\"consumed\")\nvar n = 7\nconsume(Kimi.Intrinsics.makeRc(Observer.init(n@ref)))\nn = 9\nConsole.writeLine(\"after\")", 1, "consumed\nobserved\nafter\n")]
-    [InlineData("Named", "func consume(handle: rc/Observer{a})\n    Console.writeLine(\"consumed\")\nvar n = 7\nconsume(Kimi.Intrinsics.makeRc(Observer.init(n@ref)))\nn = 9\nConsole.writeLine(\"after\")", 1, "consumed\nobserved\nafter\n")]
+    [InlineData("Named", "func consume(handle: rc/Observer{origin a})\n    Console.writeLine(\"consumed\")\nvar n = 7\nconsume(Kimi.Intrinsics.makeRc(Observer.init(n@ref)))\nn = 9\nConsole.writeLine(\"after\")", 1, "consumed\nobserved\nafter\n")]
     [InlineData("Retained", "func consume(handle: rc/Observer)\n    Console.writeLine(\"consumed\")\nlet n = 7\nlet h = Kimi.Intrinsics.makeRc(Observer.init(n@ref))\nlet keep = Kimi.Intrinsics.clone(h@ref)\nconsume(h@move)\nConsole.writeLine(\"after\")\n_ = keep@move", 1, "consumed\nafter\nobserved\n")]
-    [InlineData("Nested", "struct Box {s}\n    public let inner: rc/(Observer during s)\n    public init(inner: rc/(Observer during s)) => self.inner = inner@move\nfunc consume(handle: rc/Box)\n    Console.writeLine(\"consumed\")\nlet n = 7\nconsume(Kimi.Intrinsics.makeRc(Box.init(Kimi.Intrinsics.makeRc(Observer.init(n@ref)))))\nConsole.writeLine(\"after\")", 2, "consumed\nobserved\nafter\n")]
+    [InlineData("Nested", "struct Box {origin s}\n    public let inner: rc/Observer{s}\n    public init(inner: rc/Observer{s}) => self.inner = inner@move\nfunc consume(handle: rc/Box)\n    Console.writeLine(\"consumed\")\nlet n = 7\nconsume(Kimi.Intrinsics.makeRc(Box.init(Kimi.Intrinsics.makeRc(Observer.init(n@ref)))))\nConsole.writeLine(\"after\")", 2, "consumed\nobserved\nafter\n")]
     public void OwnedHandleParametersReleaseThroughTheirCallersLoans(string name, string use, int allocations, string stdout)
         => SharedObjectRuntimeTest.WriteModes("Callee" + name, Observer + use, allocations, allocations, allocations * 24, stdout);
 
@@ -180,7 +180,7 @@ public class SharedObjectOwnershipTest(ITestOutputHelper output)
     {
         foreach (var atomic in new[] { false, true })
         {
-            var source = View + Item + "    public func view(self: ref/Self) -> ref/i32 during self => self.value@ref\nfunc sink(handle: rc/Item) => ()\n" + use;
+            var source = View + Item + "    public func view(self: ref/Self) -> ref{self}/i32 => self.value@ref\nfunc sink(handle: rc/Item) => ()\n" + use;
             source = atomic ? SharedObjectRuntimeTest.ArcSource(source) : source;
             var expected = atomic ? SharedObjectRuntimeTest.ArcSource(records) : records;
             Assert.Equal(expected, string.Join("|", Diagnose(source).Diagnostics.Select(x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}")));

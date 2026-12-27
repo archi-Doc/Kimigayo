@@ -361,7 +361,7 @@ public sealed partial class FunctionCodegenTest
     // reference is a SharedReference where the body's is a Value of the same pointer Type.
     [Theory]
     [InlineData("Pair")]
-    [InlineData("ref/string during static")]
+    [InlineData("ref{static}/string")]
     public void AnErasedAppendForwardsItsElementToItsBody(string element)
     {
         var c = Analyze(

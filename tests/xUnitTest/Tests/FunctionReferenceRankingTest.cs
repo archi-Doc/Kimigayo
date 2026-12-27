@@ -26,7 +26,7 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     // Two generic functions of which neither is better at an input `(i32, i32)`; at `(i64, i32)` the first alone fits, at `string` none.
     private const string Tie = "func choose<T>(value: (T, i32)) -> () => ()\nfunc choose<T>(value: (i32, T)) -> () => ()\n";
     // The same tie at an input `(ref/i32, i32)` whose Origin is `use`'s, which `apply`'s S takes from `h`'s own input.
-    private const string TieOfAnOrigin = "func g<T>(a: (T, i32)) -> () => ()\nfunc g<T>(a: (ref/i32 during o, T)) -> () => ()\nfunc h(a: ref/i32) -> () => ()\nlet z = 1\nfunc use(r: ref/i32) -> () => apply(g, h)\n";
+    private const string TieOfAnOrigin = "func g<T>(a: (T, i32)) -> () => ()\nfunc g<T>(a: (ref{origin o}/i32, T)) -> () => ()\nfunc h(a: ref/i32) -> () => ()\nlet z = 1\nfunc use(r: ref/i32) -> () => apply(g, h)\n";
     private const string TieOfResults = "func pick<T>(value: (T, i32)) -> i32 => 0\nfunc pick<T>(value: (i32, T)) -> i64 => 1\n";
 
     private const string TwoRuns = "func run<T>(p: {0}, x: T) -> () => ()\nfunc run(p: {1}, x: i32) -> () => ()\n";
@@ -34,7 +34,7 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     private const string Closed = "func f(a: i32, b: i32) -> () => ()\nfunc f(a: bool) -> () => ()\n";
     private const string Empty = "func empty<U>() -> Option<U> => .None\nfunc wrap<V>(v: V) -> Option<V> => .Some(v@move)\n";
     private const string ItemOfSource = "contract HasItem\n    associate Item\nstruct Source\n    Self is HasItem\n    associate HasItem.Item is i32\n    public init() => ()\n";
-    private const string LayerBesideItem = ItemOfSource + "func f<s/W, V>(a: s/W, b: s/Option<i32> during static, c: V, d: V.Item) -> ()\n    V is HasItem\n    return ()\n";
+    private const string LayerBesideItem = ItemOfSource + "func f<s/W, V>(a: s/W, b: s{static}/Option<i32>, c: V, d: V.Item) -> ()\n    V is HasItem\n    return ()\n";
     private const string Items = ItemOfSource +
         "func f<U, V>(a: V, b: V.Item) -> Option<U>\n    V is HasItem\n    return .None\n";
 
@@ -43,23 +43,23 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     // A generic `f` whose Constraint is Unknown where S's first input holds `p`, and where the group is referenced.
     private const string Unknown = "func f<T>(a: T, b: i32) -> i32\n    T is Owned\n    return 0\n";
     private const string UnknownWide = "func f<T>(a: T, b: i32) -> i64\n    T is Owned\n    return 0\n";
-    private const string OfOption = "func f<T, U>(a: Option<ref/T during x>, b: U) -> ";
-    private const string AtOption = "let z = 1\nfunc host(p: ref/i32) -> i32\n    let g: (Option<ref/i32 during p>, i32) -> i32 = f\n    return 0\n";
-    private const string AtRuns = "let z = 1\nfunc run(g: (Option<ref/i32 during k>, i32) -> i32, n: i32, w: ref/i32 during k) -> i32 => 0\nfunc run(g: (i32, i32) -> i32, n: i64, w: ref/i32) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    return run(f, 1, p)\n";
+    private const string OfOption = "func f<T, U>(a: Option<ref{origin x}/T>, b: U) -> ";
+    private const string AtOption = "let z = 1\nfunc host(p: ref/i32) -> i32\n    let g: (Option<ref{p}/i32>, i32) -> i32 = f\n    return 0\n";
+    private const string AtRuns = "let z = 1\nfunc run(g: (Option<ref{k}/i32>, i32) -> i32, n: i32, w: ref{origin k}/i32) -> i32 => 0\nfunc run(g: (i32, i32) -> i32, n: i64, w: ref/i32) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    return run(f, 1, p)\n";
     private const string UnknownLength = "func f<length N, T>(a: [(N * 2) of T], b: [N of i32]) -> i32\n    T is Owned\n    return 0\n";
-    private const string AtLength = "let z = 1\nfunc host(p: ref/i32) -> i32\n    let g: ([5 of Option<ref/i32 during p>], [2 of i32]) -> i32 = f\n    return 0\n";
+    private const string AtLength = "let z = 1\nfunc host(p: ref/i32) -> i32\n    let g: ([5 of Option<ref{p}/i32>], [2 of i32]) -> i32 = f\n    return 0\n";
     private const string Inv = "let z = 1\nstruct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\n";
-    private const string UnknownTwice = Inv + "func f<T>(a: T, b: T) -> i32\n    T is Owned\n    return 0\nfunc f(a: Inv<ref/i32 during x>, b: Inv<ref/i32 during y>) -> i32 => 1\n";
-    private const string View = "let z = 1\nstruct View {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc keep<T>(value: T) -> i32\n    T is Owned\n    return 0\n";
-    private const string AtView = "func outer(x: ref/i32) -> i32\n    let h: (View during x) -> i32 = keep\n    return 0\n";
+    private const string UnknownTwice = Inv + "func f<T>(a: T, b: T) -> i32\n    T is Owned\n    return 0\nfunc f(a: Inv<ref{origin x}/i32>, b: Inv<ref{origin y}/i32>) -> i32 => 1\n";
+    private const string View = "let z = 1\nstruct View {origin a}\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc keep<T>(value: T) -> i32\n    T is Owned\n    return 0\n";
+    private const string AtView = "func outer(x: ref/i32) -> i32\n    let h: (View{x}) -> i32 = keep\n    return 0\n";
     private const string Box = "let z = 1\nstruct Box<T>\n    public init() => ()\n    public func g(a: i32) -> i32\n        T is Owned\n        return a\nfunc apply<F>(f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc host(p: ref/i32) -> i32\n    ";
 
     private const string Take = "let z = 1\nfunc take<Z, T>(z: Z, t: T, p: {0}) -> i32 => 0\nfunc call<t/U>(m: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return ";
-    private const string Layer = Lend + "func f<s/W, U>(m: s/W, n: s/Option<U> during static) -> () => ()\n";
-    private const string Lend = "func lend<V>(v: V) -> ref/V during static => $abort(\"unused\")\n";
-    private const string OwnerLayer = "func f<s/W>(m: s/W, n: s/Option<i32> during static) -> ()\n    s is owner\n    return ()\n";
+    private const string Layer = Lend + "func f<s/W, U>(m: s/W, n: s{static}/Option<U>) -> () => ()\n";
+    private const string Lend = "func lend<V>(v: V) -> ref{static}/V => $abort(\"unused\")\n";
+    private const string OwnerLayer = "func f<s/W>(m: s/W, n: s{static}/Option<i32>) -> ()\n    s is owner\n    return ()\n";
     private const string Pair = Lend + "func f<s/W>(m: s/W) -> s/W => m@move\n";
-    private const string PairLayer = Lend + "func f<s/W>(m: s/W, n: s/i32 during static) -> s/i32 during static\n    s is owner or ref\n    return n@move\n";
+    private const string PairLayer = Lend + "func f<s/W>(m: s/W, n: s{static}/i32) -> s{static}/i32\n    s is owner or ref\n    return n@move\n";
     private const string LengthResult = "func f<length N>(a: ref/[N of i32]) -> [N of i32] => $abort(\"unused\")\n";
     private const string TwoResults = "func f<U>(a: U) -> (U, U) => $abort(\"unused\")\n";
     private const string Same = "func same<length K, E>(a: [K of E]) -> [K of E] => a@move\n";
@@ -176,12 +176,12 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     [InlineData("result-part-i", OneSlot, "T", "(Option<i32>) -> Option<T>", "x: T", "f", "true", false)]
     [InlineData("result-length", LengthResult, "length M", "(ref/[2 of i32]) -> [M of i32]", "x: [M of i32]", "f", "[1, 2]", true)]
     [InlineData("result-length-i", LengthResult, "length M", "(ref/[2 of i32]) -> [M of i32]", "x: [M of i32]", "f", "[1, 2, 3]", false)]
-    [InlineData("result-pair", Pair, "T", "(ref/i32 during static) -> T", "x: T", "f", "lend(1)", true)]
+    [InlineData("result-pair", Pair, "T", "(ref{static}/i32) -> T", "x: T", "f", "lend(1)", true)]
     [InlineData("result-pair-owner", Pair, "T", "(i32) -> T", "x: T", "f", "1", true)]
     [InlineData("result-pair-i", Pair, "T", "(i32) -> T", "x: T", "f", "lend(1)", false)]
-    [InlineData("result-pair-owner-i", Pair, "T", "(ref/i32 during static) -> T", "x: T", "f", "1", false)]
-    [InlineData("result-layer", PairLayer, "T", "(ref/i32 during static, ref/i32 during static) -> T", "x: T", "f", "lend(1)", true)]
-    [InlineData("result-layer-i", PairLayer, "T", "(ref/i32 during static, ref/i32 during static) -> T", "x: T", "f", "1", false)]
+    [InlineData("result-pair-owner-i", Pair, "T", "(ref{static}/i32) -> T", "x: T", "f", "1", false)]
+    [InlineData("result-layer", PairLayer, "T", "(ref{static}/i32, ref{static}/i32) -> T", "x: T", "f", "lend(1)", true)]
+    [InlineData("result-layer-i", PairLayer, "T", "(ref{static}/i32, ref{static}/i32) -> T", "x: T", "f", "1", false)]
     public void AnUnboundSlotOfTheExpectedSignatureHoldsAgainstAnyPart(string form, string functions, string slots, string signature, string parameters, string reference, string arguments, bool valid)
     {
         foreach (var (type, argument) in new[] { (signature, reference), ($"({signature}, i32)", $"({reference}, 1)") })
@@ -231,13 +231,13 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     // 23.1.2). Before, cont-org2-i was accepted with the function that the Origin left, and mask-*-i named the Unknown Constraint of `g<U>`
     // alone (mask-out-i: ambiguous before too). Guard: mask-box-v.
     [Theory]
-    [InlineData("mask-box-i", "struct Box<T>\n    public init() => ()\n    public func g(a: Option<T>) -> i32 => 0\n    public func g(a: Option<ref/i32 during x>) -> i32 => 1\n    public func g<U>(a: U) -> i32\n        U is Owned\n        return 2\nfunc host(p: ref/i32) -> i32\n    let f: (Option<ref/i32 during p>) -> i32 = Box<ref/i32 during static>.g\n    return 0\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:48")]
-    [InlineData("mask-box-v", "struct Box<T>\n    public init() => ()\n    public func g(a: Option<T>) -> i32 => 0\n    public func g(a: Option<ref/i32 during x>) -> i32 => 1\n    public func g<U>(a: U) -> i32\n        U is Owned\n        return 2\nfunc host(p: ref/i32) -> i32\n    let f: (Option<ref/i32 during p>) -> i32 = Box<i64>.g\n    return 0\npublic func main() => ()\n", "")]
-    [InlineData("mask-swap-i", "struct Box<T>\n    public init() => ()\n    public func g(a: Option<ref/i32 during x>) -> i32 => 1\n    public func g<U>(a: U) -> i32\n        U is Owned\n        return 2\n    public func g(a: Option<T>) -> i32 => 0\nfunc host(p: ref/i32) -> i32\n    let f: (Option<ref/i32 during p>) -> i32 = Box<ref/i32 during static>.g\n    return 0\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:48")]
-    [InlineData("mask-def-i", "struct Box<T>\n    public init() => ()\n    public func g(a: Option<T>) -> i32 => 0\n    public func g(a: Option<ref/i32 during x>) -> i32 => 1\n    public func g<U>(a: U) -> i32\n        U is Owned\n        return 2\nfunc use(x: ref/i32, h: (Option<ref/i32 during x>) -> i32 = Box<ref/i32 during static>.g) -> i32 => 0\nfunc host(p: ref/i32) -> i32 => use(p)\npublic func main() => ()\n", "AmbiguousBinding_Kd 8:61")]
-    [InlineData("mask-out-i", "func f<length N, T>(a: [(N * 2) of T], b: [N of i32]) -> i32\n    T is Owned\n    return 0\nfunc f(a: [5 of Option<ref/i32 during static>], b: [2 of i32]) -> i32 => 1\nfunc f(a: [5 of Option<ref/i32 during x>], b: [3 of i32]) -> i32 => 2\nfunc run(g: ([5 of Option<ref/i32 during k>], [2 of i32]) -> i32, n: i32, w: ref/i32 during k) -> i32 => 0\nfunc run(g: ([5 of Option<ref/i32 during k>], [3 of i32]) -> i32, n: i64, w: ref/i32 during k) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    return run(f, 1, p)\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:12")]
-    [InlineData("cont-org2-i", "struct Box<T>\n    public init() => ()\n    public func g(a: ref/i32 during static, n: i32) -> i32\n        T is Copy\n        return 0\n    public func g<U>(a: ref/U, n: i32) -> i32 => 1\nfunc host<X>(x: X) -> i32\n    X is Owned\n    let f: (ref/i32, i32) -> i32 = Box<X>.g\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd 9:36 | UnprovenOriginContract_Kd 9:36")]
-    [InlineData("org-ng2-v", "func f<T>(a: ref/i32 during static, b: T) -> i32\n    T is Owned\n    return 0\nfunc f(a: ref/i32, b: Option<ref/i32 during x>) -> i32 => 1\nfunc host(q: ref/i32) -> i32\n    let g: (ref/i32, Option<ref/i32 during q>) -> i32 = f\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("mask-box-i", "struct Box<T>\n    public init() => ()\n    public func g(a: Option<T>) -> i32 => 0\n    public func g(a: Option<ref{origin x}/i32>) -> i32 => 1\n    public func g<U>(a: U) -> i32\n        U is Owned\n        return 2\nfunc host(p: ref/i32) -> i32\n    let f: (Option<ref{p}/i32>) -> i32 = Box<ref{static}/i32>.g\n    return 0\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:42")]
+    [InlineData("mask-box-v", "struct Box<T>\n    public init() => ()\n    public func g(a: Option<T>) -> i32 => 0\n    public func g(a: Option<ref{origin x}/i32>) -> i32 => 1\n    public func g<U>(a: U) -> i32\n        U is Owned\n        return 2\nfunc host(p: ref/i32) -> i32\n    let f: (Option<ref{p}/i32>) -> i32 = Box<i64>.g\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("mask-swap-i", "struct Box<T>\n    public init() => ()\n    public func g(a: Option<ref{origin x}/i32>) -> i32 => 1\n    public func g<U>(a: U) -> i32\n        U is Owned\n        return 2\n    public func g(a: Option<T>) -> i32 => 0\nfunc host(p: ref/i32) -> i32\n    let f: (Option<ref{p}/i32>) -> i32 = Box<ref{static}/i32>.g\n    return 0\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:42")]
+    [InlineData("mask-def-i", "struct Box<T>\n    public init() => ()\n    public func g(a: Option<T>) -> i32 => 0\n    public func g(a: Option<ref{origin x}/i32>) -> i32 => 1\n    public func g<U>(a: U) -> i32\n        U is Owned\n        return 2\nfunc use(x: ref/i32, h: (Option<ref{x}/i32>) -> i32 = Box<ref{static}/i32>.g) -> i32 => 0\nfunc host(p: ref/i32) -> i32 => use(p)\npublic func main() => ()\n", "AmbiguousBinding_Kd 8:55")]
+    [InlineData("mask-out-i", "func f<length N, T>(a: [(N * 2) of T], b: [N of i32]) -> i32\n    T is Owned\n    return 0\nfunc f(a: [5 of Option<ref{static}/i32>], b: [2 of i32]) -> i32 => 1\nfunc f(a: [5 of Option<ref{origin x}/i32>], b: [3 of i32]) -> i32 => 2\nfunc run(g: ([5 of Option<ref{k}/i32>], [2 of i32]) -> i32, n: i32, w: ref{origin k}/i32) -> i32 => 0\nfunc run(g: ([5 of Option<ref{k}/i32>], [3 of i32]) -> i32, n: i64, w: ref{origin k}/i32) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    return run(f, 1, p)\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:12")]
+    [InlineData("cont-org2-i", "struct Box<T>\n    public init() => ()\n    public func g(a: ref{static}/i32, n: i32) -> i32\n        T is Copy\n        return 0\n    public func g<U>(a: ref/U, n: i32) -> i32 => 1\nfunc host<X>(x: X) -> i32\n    X is Owned\n    let f: (ref/i32, i32) -> i32 = Box<X>.g\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd 9:36 | UnprovenOriginContract_Kd 9:36")]
+    [InlineData("org-ng2-v", "func f<T>(a: ref{static}/i32, b: T) -> i32\n    T is Owned\n    return 0\nfunc f(a: ref/i32, b: Option<ref{origin x}/i32>) -> i32 => 1\nfunc host(q: ref/i32) -> i32\n    let g: (ref/i32, Option<ref{q}/i32>) -> i32 = f\n    return 0\npublic func main() => ()\n", "")]
     public void AnOriginDropsNoFunctionBesideAnUnknownConstraint(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
@@ -245,9 +245,9 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     // clause that the bounds of the body refute later, its own (later-two-i) or a dropped candidate's (sofar-two-i), nor its clause again at
     // the node within its parentheses (par-F-i). Before, the first two had an InternalInvariant_Kd beside the record, the third two records.
     [Theory]
-    [InlineData("later-two-i", "func g<T, U>(t: T, u: U) -> i32\n    T is Owned\n    U is Copy\n    return 0\nfunc use<A, F, Y>(a: A, h: F, y: Y) -> i32\n    F is Callable<(A, Y) -> i32>\n    return 0\nfunc host<X>(x: X, s: ref/i32 during static, b: ref/i32 during b1) -> i32\n    var v = s\n    let r = use(v, g, x@move)\n    v = b\n    return r\npublic func main() => ()\n", "UnprovenConstraint_Kd 10:20")]
-    [InlineData("sofar-two-i", "struct Bx<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\nstruct Cp<T>\n    Self is Copy when T is Copy\n    public let v: T\n    public init(v: T) => self.v = v@move\nfunc sel<T, U>(t: Bx<T>, u: Bx<Cp<U>>) -> i32\n    T is not Owned\n    return 1\nfunc sel<T, U>(t: Bx<ref/T during q>, u: Bx<U>) -> i32\n    U is Copy\n    return 2\nfunc use<A, F, Y>(a: A, h: F, y: Y) -> i32\n    F is Callable<(A, Y) -> i32>\n    return 0\nfunc host<X>(x: Bx<Cp<X>>, s: ref/i32 during static, b: ref/i32 during b1) -> i32\n    var v = s\n    let r = use(Bx.init(v), sel, x@move)\n    v = b\n    return r\npublic func main() => ()\n", "UnprovenConstraint_Kd 19:29")]
-    [InlineData("par-F-i", "func use<A, F, Y>(a: A, h: F, y: Y) -> i32\n    F is Callable<(A, Y) -> i32>\n    return 0\nfunc g<T, U>(a: T, w: U) -> i32\n    U is Copy\n    return 0\nfunc host<X>(x: X, k: ref/i32 during p) -> i32\n    return use(k, (g), x@move)\npublic func main() => ()\n", "UnprovenConstraint_Kd 8:19")]
+    [InlineData("later-two-i", "func g<T, U>(t: T, u: U) -> i32\n    T is Owned\n    U is Copy\n    return 0\nfunc use<A, F, Y>(a: A, h: F, y: Y) -> i32\n    F is Callable<(A, Y) -> i32>\n    return 0\nfunc host<X>(x: X, s: ref{static}/i32, b: ref{origin b1}/i32) -> i32\n    var v = s\n    let r = use(v, g, x@move)\n    v = b\n    return r\npublic func main() => ()\n", "UnprovenConstraint_Kd 10:20")]
+    [InlineData("sofar-two-i", "struct Bx<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\nstruct Cp<T>\n    Self is Copy when T is Copy\n    public let v: T\n    public init(v: T) => self.v = v@move\nfunc sel<T, U>(t: Bx<T>, u: Bx<Cp<U>>) -> i32\n    T is not Owned\n    return 1\nfunc sel<T, U>(t: Bx<ref{origin q}/T>, u: Bx<U>) -> i32\n    U is Copy\n    return 2\nfunc use<A, F, Y>(a: A, h: F, y: Y) -> i32\n    F is Callable<(A, Y) -> i32>\n    return 0\nfunc host<X>(x: Bx<Cp<X>>, s: ref{static}/i32, b: ref{origin b1}/i32) -> i32\n    var v = s\n    let r = use(Bx.init(v), sel, x@move)\n    v = b\n    return r\npublic func main() => ()\n", "UnprovenConstraint_Kd 19:29")]
+    [InlineData("par-F-i", "func use<A, F, Y>(a: A, h: F, y: Y) -> i32\n    F is Callable<(A, Y) -> i32>\n    return 0\nfunc g<T, U>(a: T, w: U) -> i32\n    U is Copy\n    return 0\nfunc host<X>(x: X, k: ref{origin p}/i32) -> i32\n    return use(k, (g), x@move)\npublic func main() => ()\n", "UnprovenConstraint_Kd 8:19")]
     public void AReferenceWithAnUnknownConstraintOwesNothing(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
@@ -270,18 +270,18 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     [InlineData("parameter-result", "func f<U>(a: U, b: i32) -> () => ()\n" + TwoRuns, "(T, i32) -> string", "(i32, i32) -> ()", "f", "run({0}, 1)", "")]
     [InlineData("parameter-generic-fits", "func f<U>(a: U, b: U) -> () => ()\n" + TwoRuns, "(T, i32) -> ()", "(i32, i32) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
     [InlineData("parameter-layer-owner", Layer + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T, Option<i32>) -> ()", "", "f", "run({0}, 1)", "")]
-    [InlineData("parameter-layer-target", "func f<s/W>(m: s/W, n: s/Option<i32> during static) -> () => ()\n" + TwoRuns, "(T, Array<i32>) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "")]
-    [InlineData("parameter-layer-target-i", "func f<s/W>(m: s/W, n: s/Option<i32> during static) -> () => ()\n" + TwoRuns, "(T, Option<i32>) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
-    [InlineData("parameter-layer-borrow", "func f<s/W>(m: s/W, n: s/Option<i32> during static) -> () => ()\n" + TwoRuns, "(T, ref/Array<i32> during static) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "")]
-    [InlineData("parameter-layer-borrow-i", "func f<s/W>(m: s/W, n: s/Option<i32> during static) -> () => ()\n" + TwoRuns, "(T, ref/Option<i32> during static) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
-    [InlineData("parameter-layer-two", "func f<s/W>(m: s/W, n: s/Option<i32> during static, k: s/Option<i32> during static) -> () => ()\n" + TwoRuns, "(T, ref/Option<i32> during static, Option<i32>) -> ()", "(i32, Option<i32>, Option<i32>) -> ()", "f", "run({0}, 1)", "")]
-    [InlineData("parameter-layer-two-i", "func f<s/W>(m: s/W, n: s/Option<i32> during static, k: s/Option<i32> during static) -> () => ()\n" + TwoRuns, "(T, Option<i32>, Option<i32>) -> ()", "(i32, Option<i32>, Option<i32>) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
+    [InlineData("parameter-layer-target", "func f<s/W>(m: s/W, n: s{static}/Option<i32>) -> () => ()\n" + TwoRuns, "(T, Array<i32>) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "")]
+    [InlineData("parameter-layer-target-i", "func f<s/W>(m: s/W, n: s{static}/Option<i32>) -> () => ()\n" + TwoRuns, "(T, Option<i32>) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
+    [InlineData("parameter-layer-borrow", "func f<s/W>(m: s/W, n: s{static}/Option<i32>) -> () => ()\n" + TwoRuns, "(T, ref{static}/Array<i32>) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "")]
+    [InlineData("parameter-layer-borrow-i", "func f<s/W>(m: s/W, n: s{static}/Option<i32>) -> () => ()\n" + TwoRuns, "(T, ref{static}/Option<i32>) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
+    [InlineData("parameter-layer-two", "func f<s/W>(m: s/W, n: s{static}/Option<i32>, k: s{static}/Option<i32>) -> () => ()\n" + TwoRuns, "(T, ref{static}/Option<i32>, Option<i32>) -> ()", "(i32, Option<i32>, Option<i32>) -> ()", "f", "run({0}, 1)", "")]
+    [InlineData("parameter-layer-two-i", "func f<s/W>(m: s/W, n: s{static}/Option<i32>, k: s{static}/Option<i32>) -> () => ()\n" + TwoRuns, "(T, Option<i32>, Option<i32>) -> ()", "(i32, Option<i32>, Option<i32>) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
     [InlineData("parameter-length", TwiceLast + RunsOfLength, "([M of i32], [4 of i32]) -> ()", "([2 of i32], [6 of i32]) -> ()", "f", "run({0}, same([1, 2]))", "")]
     [InlineData("parameter-length-i", TwiceLast + RunsOfLength, "([M of i32], [4 of i32]) -> ()", "([2 of i32], [4 of i32]) -> ()", "f", "run({0}, same([1, 2]))", "AmbiguousBinding_Kd")]
     [InlineData("parameter-length-first-i", TwiceFirst + RunsOfLength, "([4 of i32], [M of i32]) -> ()", "([4 of i32], [2 of i32]) -> ()", "f", "run({0}, same([1, 2]))", "AmbiguousBinding_Kd")]
     [InlineData("parameter-layer-beside", LayerBesideItem + TwoRuns, "(T, T, Source, string) -> ()", "(i32, Option<i32>, Source, i32) -> ()", "f", "run({0}, 1)", "")]
     [InlineData("parameter-layer-beside-i", LayerBesideItem + TwoRuns, "(T, T, Source, i32) -> ()", "(i32, Option<i32>, Source, i32) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
-    [InlineData("parameter-layer-constraint", OwnerLayer + TwoRuns, "(T, ref/Option<i32> during static) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "")]
+    [InlineData("parameter-layer-constraint", OwnerLayer + TwoRuns, "(T, ref{static}/Option<i32>) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "")]
     [InlineData("parameter-layer-constraint-i", OwnerLayer + TwoRuns, "(T, Option<i32>) -> ()", "(i32, Option<i32>) -> ()", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
     [InlineData("result-layer-slot", "func f<s/W>(a: i32, n: s/Option<i32>) -> Option<s/W> => .None\n" + TwoRuns, "(i32, Array<i32>) -> T", "(i32, Option<i32>) -> Option<i32>", "f", "run({0}, 1)", "")]
     [InlineData("result-layer-slot-i", "func f<s/W>(a: i32, n: s/Option<i32>) -> Option<s/W> => .None\n" + TwoRuns, "(i32, Option<i32>) -> T", "(i32, Option<i32>) -> Option<i32>", "f", "run({0}, 1)", "AmbiguousBinding_Kd")]
@@ -306,7 +306,7 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     [InlineData("parameter-late-i", Closed + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T, i32) -> ()", "", "f", "run({0}, true)", "NoApplicableOverload_Kd")]
     [InlineData("parameter-tie", Tie + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T) -> ()", "", "choose", "run({0}, (1, \"\"))", "")]
     [InlineData("parameter-tie-i", Tie + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T) -> ()", "", "choose", "run({0}, (1, 2))", "NoApplicableOverload_Kd")]
-    [InlineData("parameter-layer", Layer + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T, ref/Option<i32> during static) -> ()", "", "f", "run({0}, lend(1))", "")]
+    [InlineData("parameter-layer", Layer + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T, ref{static}/Option<i32>) -> ()", "", "f", "run({0}, lend(1))", "")]
     [InlineData("parameter-layer-i", Layer + "func run<T>(p: {0}, x: T) -> () => ()\n", "(T, Option<i32>) -> ()", "", "f", "run({0}, lend(1))", "NoApplicableOverload_Kd")]
     [InlineData("result-slot", Empty + "func orElse<T>(p: {0}, x: T) -> T => x@move\nlet r = ", "() -> T", "", "empty", "orElse({0}, wrap(5))", "")]
     [InlineData("result-slot-named", Empty + "func orElse<T>(p: {0}, x: T) -> T => x@move\nlet x = wrap(5)\nlet r = ", "() -> T", "", "empty", "orElse({0}, x)", "")]
@@ -332,11 +332,11 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     // nothing, and the outer candidate stays beside another; one that every entry agrees with does (least-static-v, the guard). Before, all but
     // the guard had the opposite verdict: X's Origin is the outer call's own, open until its solve, and the common Type of the parts was asked for.
     [Theory]
-    [InlineData("two-open-v", "func f<T, U>(a: T, b: U, c: U) -> i32\n    U is Copy\n    return 0\nfunc run<X, R1, R2>(h: (X, R1, R2) -> i32, x: X, y: R1, z: R2) -> i32 => 0\nfunc host(s: ref/i32 during static, q: ref/i32, k: i64) -> i32\n    return run(f, s, 1, 2)\npublic func main() => ()\n", "")]
-    [InlineData("two-open-i", "func f<T, U>(a: T, b: U, c: U) -> i32\n    U is Copy\n    return 0\nfunc run<X, R1, R2>(h: (X, R1, R2) -> i32, x: X, y: R1, z: R2) -> i32 => 0\nfunc run<X, Z>(h: (X, i32, i32) -> i32, x: X, y: i32, z: Z) -> i32 => 1\nfunc host(s: ref/i32 during static, q: ref/i32, k: i64) -> i32\n    return run(f, s, 1, 2)\npublic func main() => ()\n", "AmbiguousBinding_Kd 7:12")]
-    [InlineData("apart-p-static-i", "struct W<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T, c: i32) -> i32\n    T is not Owned\n    return 0\nfunc f(a: i32) -> i32 => 1\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    return run(f, 1, p, q)\nfunc run<R>(h: (W<ref/i32 during p>, W<ref/i32 during static>, R) -> i32, x: R, p: ref/i32, q: ref/i32) -> i32 => 0\nfunc run(h: (i32) -> i32, x: i32, p: ref/i32, q: ref/i32) -> i32 => 1\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:12")]
-    [InlineData("apart-p-q-i", "struct W<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T, c: i32) -> i32\n    T is Owned\n    return 0\nfunc f(a: i32) -> i32 => 1\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    return run(f, 1, p, q)\nfunc run<R>(h: (W<ref/i32 during p>, W<ref/i32 during q>, R) -> i32, x: R, p: ref/i32, q: ref/i32) -> i32 => 0\nfunc run(h: (i32) -> i32, x: i32, p: ref/i32, q: ref/i32) -> i32 => 1\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:12")]
-    [InlineData("least-static-v", "struct W<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T, c: i32) -> i32\n    T is not Owned\n    return 0\nfunc f(a: i32) -> i32 => 1\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    return run(f, 1, p, q)\nfunc run<R>(h: (W<ref/i32 during p>, W<ref/i32 during static>, R) -> i32, x: R, p: ref/i32, q: ref/i32) -> i32 => 0\nfunc run(h: (i32) -> i32, x: i32, p: ref/i32, q: ref/i32) -> i32 => 1\npublic func main() => ()\n", "")]
+    [InlineData("two-open-v", "func f<T, U>(a: T, b: U, c: U) -> i32\n    U is Copy\n    return 0\nfunc run<X, R1, R2>(h: (X, R1, R2) -> i32, x: X, y: R1, z: R2) -> i32 => 0\nfunc host(s: ref{static}/i32, q: ref/i32, k: i64) -> i32\n    return run(f, s, 1, 2)\npublic func main() => ()\n", "")]
+    [InlineData("two-open-i", "func f<T, U>(a: T, b: U, c: U) -> i32\n    U is Copy\n    return 0\nfunc run<X, R1, R2>(h: (X, R1, R2) -> i32, x: X, y: R1, z: R2) -> i32 => 0\nfunc run<X, Z>(h: (X, i32, i32) -> i32, x: X, y: i32, z: Z) -> i32 => 1\nfunc host(s: ref{static}/i32, q: ref/i32, k: i64) -> i32\n    return run(f, s, 1, 2)\npublic func main() => ()\n", "AmbiguousBinding_Kd 7:12")]
+    [InlineData("apart-p-static-i", "struct W<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T, c: i32) -> i32\n    T is not Owned\n    return 0\nfunc f(a: i32) -> i32 => 1\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    return run(f, 1, p, q)\nfunc run<R>(h: (W<ref{p}/i32>, W<ref{static}/i32>, R) -> i32, x: R, p: ref/i32, q: ref/i32) -> i32 => 0\nfunc run(h: (i32) -> i32, x: i32, p: ref/i32, q: ref/i32) -> i32 => 1\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:12")]
+    [InlineData("apart-p-q-i", "struct W<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T, c: i32) -> i32\n    T is Owned\n    return 0\nfunc f(a: i32) -> i32 => 1\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    return run(f, 1, p, q)\nfunc run<R>(h: (W<ref{p}/i32>, W<ref{q}/i32>, R) -> i32, x: R, p: ref/i32, q: ref/i32) -> i32 => 0\nfunc run(h: (i32) -> i32, x: i32, p: ref/i32, q: ref/i32) -> i32 => 1\npublic func main() => ()\n", "AmbiguousBinding_Kd 9:12")]
+    [InlineData("least-static-v", "struct W<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T, c: i32) -> i32\n    T is not Owned\n    return 0\nfunc f(a: i32) -> i32 => 1\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    return run(f, 1, p, q)\nfunc run<R>(h: (W<ref{p}/i32>, W<ref{static}/i32>, R) -> i32, x: R, p: ref/i32, q: ref/i32) -> i32 => 0\nfunc run(h: (i32) -> i32, x: i32, p: ref/i32, q: ref/i32) -> i32 => 1\npublic func main() => ()\n", "")]
     public void AnOpenSignatureRefutesNoConstraintThatItsPartsLeaveOpen(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
@@ -349,25 +349,25 @@ public class FunctionReferenceRankingTest(ITestOutputHelper output)
     // whose Constraint a region of the body refutes (x is static, so `T is not Owned` fails and one `f` fits at both `run`).
     [Theory]
     [InlineData("view", View + "func keep(value: View) -> i32 => 0\n" + AtView, "")]
-    [InlineData("view-i", View + AtView, "UnprovenConstraint_Kd: let h: (View during x) -> i32 = keep")]
-    [InlineData("option", "let z = 1\nfunc f<T>(a: T) -> i32\n    T is Owned\n    return 0\nfunc f(a: Option<ref/i32 during x>) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    let g: (Option<ref/i32 during p>) -> i32 = f\n    return 0\n", "")]
+    [InlineData("view-i", View + AtView, "UnprovenConstraint_Kd: let h: (View{x}) -> i32 = keep")]
+    [InlineData("option", "let z = 1\nfunc f<T>(a: T) -> i32\n    T is Owned\n    return 0\nfunc f(a: Option<ref{origin x}/i32>) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    let g: (Option<ref{p}/i32>) -> i32 = f\n    return 0\n", "")]
     [InlineData("misfit", UnknownWide + OfOption + "i32 => 1\n" + AtOption, "")]
-    [InlineData("misfit-i", UnknownWide + OfOption + "i64 => 1\n" + AtOption, "NoApplicableOverload_Kd: let g: (Option<ref/i32 during p>, i32) -> i32 = f")]
-    [InlineData("len-mis-v", UnknownLength + "func f(a: [5 of Option<ref/i32 during x>], b: [2 of i32]) -> i32 => 1\n" + AtLength, "")]
-    [InlineData("len-mis-i", UnknownLength + AtLength, "TypeMismatch_Kd: let g: ([5 of Option<ref/i32 during p>], [2 of i32]) -> i32 = f")]
-    [InlineData("len-out-v", UnknownLength + "let z = 1\nfunc f(a: [5 of Option<ref/i32 during x>], b: [3 of i32]) -> i32 => 1\nfunc run(g: ([5 of Option<ref/i32 during k>], [2 of i32]) -> i32, n: i32, w: ref/i32 during k) -> i32 => 0\nfunc run(g: ([5 of Option<ref/i32 during k>], [3 of i32]) -> i32, n: i64, w: ref/i32 during k) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    return run(f, 1, p)\n", "")]
-    [InlineData("tie-i", Unknown + OfOption + "i32 => 1\n" + AtOption, "AmbiguousBinding_Kd: let g: (Option<ref/i32 during p>, i32) -> i32 = f")]
+    [InlineData("misfit-i", UnknownWide + OfOption + "i64 => 1\n" + AtOption, "NoApplicableOverload_Kd: let g: (Option<ref{p}/i32>, i32) -> i32 = f")]
+    [InlineData("len-mis-v", UnknownLength + "func f(a: [5 of Option<ref{origin x}/i32>], b: [2 of i32]) -> i32 => 1\n" + AtLength, "")]
+    [InlineData("len-mis-i", UnknownLength + AtLength, "TypeMismatch_Kd: let g: ([5 of Option<ref{p}/i32>], [2 of i32]) -> i32 = f")]
+    [InlineData("len-out-v", UnknownLength + "let z = 1\nfunc f(a: [5 of Option<ref{origin x}/i32>], b: [3 of i32]) -> i32 => 1\nfunc run(g: ([5 of Option<ref{k}/i32>], [2 of i32]) -> i32, n: i32, w: ref{origin k}/i32) -> i32 => 0\nfunc run(g: ([5 of Option<ref{k}/i32>], [3 of i32]) -> i32, n: i64, w: ref{origin k}/i32) -> i32 => 1\nfunc host(p: ref/i32) -> i32\n    return run(f, 1, p)\n", "")]
+    [InlineData("tie-i", Unknown + OfOption + "i32 => 1\n" + AtOption, "AmbiguousBinding_Kd: let g: (Option<ref{p}/i32>, i32) -> i32 = f")]
     [InlineData("outer-i", Unknown + AtRuns, "AmbiguousBinding_Kd: return run(f, 1, p)")]
-    [InlineData("outer-not-i", "let z = 1\nfunc f<T>(a: (T, i32)) -> ()\n    T is not Owned\nfunc f<T, U>(a: (T, U)) -> () => ()\nfunc run<T>(x: T, g: ((T, i32)) -> ()) -> () => ()\nfunc run<T>(x: T, g: ((i64, T)) -> ()) -> () => ()\nfunc make() -> ref/i32 during static => $abort(\"unused\")\nfunc host() -> ()\n    let x = make()\n    run(x, f)\n", "AmbiguousBinding_Kd: run(x, f)")]
-    [InlineData("origin-i", Inv + "func f<T>(a: ref/i32 during static, b: T) -> i32\n    T is Owned\n    return 0\nfunc f<U, V>(a: ref/U, b: Inv<ref/V during y>) -> i32 => 1\nfunc host(q: ref/i32) -> i32\n    let g: (ref/i32, Inv<ref/i32 during q>) -> i32 = f\n    return 0\n", "AmbiguousBinding_Kd: let g: (ref/i32, Inv<ref/i32 during q>) -> i32 = f")]
-    [InlineData("origin-generic-i", Inv + "func f<T, W>(a: ref/W during static, b: T) -> i32\n    T is Owned\n    return 0\nfunc f<U>(a: ref/i32, b: Inv<ref/U during y>) -> i32 => 1\nfunc host(q: ref/i32) -> i32\n    let g: (ref/i32, Inv<ref/i32 during q>) -> i32 = f\n    return 0\n", "AmbiguousBinding_Kd: let g: (ref/i32, Inv<ref/i32 during q>) -> i32 = f")]
-    [InlineData("twice", UnknownTwice + "func host(p: ref/i32, q: ref/i32) -> i32\n    let g: (Inv<ref/i32 during p>, Inv<ref/i32 during q>) -> i32 = f\n    return 0\n", "")]
-    [InlineData("twice-static", UnknownTwice + "func host(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives static\n    let g: (Inv<ref/i32 during p>, Inv<ref/i32 during q>) -> i32 = f\n    return 0\n", "")]
-    [InlineData("twice-static-last", UnknownTwice + "func host(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives static\n    let g: (Inv<ref/i32 during q>, Inv<ref/i32 during p>) -> i32 = f\n    return 0\n", "")]
+    [InlineData("outer-not-i", "let z = 1\nfunc f<T>(a: (T, i32)) -> ()\n    T is not Owned\nfunc f<T, U>(a: (T, U)) -> () => ()\nfunc run<T>(x: T, g: ((T, i32)) -> ()) -> () => ()\nfunc run<T>(x: T, g: ((i64, T)) -> ()) -> () => ()\nfunc make() -> ref{static}/i32 => $abort(\"unused\")\nfunc host() -> ()\n    let x = make()\n    run(x, f)\n", "AmbiguousBinding_Kd: run(x, f)")]
+    [InlineData("origin-i", Inv + "func f<T>(a: ref{static}/i32, b: T) -> i32\n    T is Owned\n    return 0\nfunc f<U, V>(a: ref/U, b: Inv<ref{origin y}/V>) -> i32 => 1\nfunc host(q: ref/i32) -> i32\n    let g: (ref/i32, Inv<ref{q}/i32>) -> i32 = f\n    return 0\n", "AmbiguousBinding_Kd: let g: (ref/i32, Inv<ref{q}/i32>) -> i32 = f")]
+    [InlineData("origin-generic-i", Inv + "func f<T, W>(a: ref{static}/W, b: T) -> i32\n    T is Owned\n    return 0\nfunc f<U>(a: ref/i32, b: Inv<ref{origin y}/U>) -> i32 => 1\nfunc host(q: ref/i32) -> i32\n    let g: (ref/i32, Inv<ref{q}/i32>) -> i32 = f\n    return 0\n", "AmbiguousBinding_Kd: let g: (ref/i32, Inv<ref{q}/i32>) -> i32 = f")]
+    [InlineData("twice", UnknownTwice + "func host(p: ref/i32, q: ref/i32) -> i32\n    let g: (Inv<ref{p}/i32>, Inv<ref{q}/i32>) -> i32 = f\n    return 0\n", "")]
+    [InlineData("twice-static", UnknownTwice + "func host(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives static\n    let g: (Inv<ref{p}/i32>, Inv<ref{q}/i32>) -> i32 = f\n    return 0\n", "")]
+    [InlineData("twice-static-last", UnknownTwice + "func host(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives static\n    let g: (Inv<ref{q}/i32>, Inv<ref{p}/i32>) -> i32 = f\n    return 0\n", "")]
     [InlineData("container", Box + "let f: (i32) -> i32 = Box<i32>.g\n    return 0\n", "")]
-    [InlineData("container-i", Box + "let f: (i32) -> i32 = Box<ref/i32 during p>.g\n    return 0\n", "UnprovenConstraint_Kd: let f: (i32) -> i32 = Box<ref/i32 during p>.g")]
+    [InlineData("container-i", Box + "let f: (i32) -> i32 = Box<ref{p}/i32>.g\n    return 0\n", "UnprovenConstraint_Kd: let f: (i32) -> i32 = Box<ref{p}/i32>.g")]
     [InlineData("container-callable", Box + "return apply(Box<i32>.g)\n", "")]
-    [InlineData("container-callable-i", Box + "return apply(Box<ref/i32 during p>.g)\n", "UnprovenConstraint_Kd: return apply(Box<ref/i32 during p>.g)")]
+    [InlineData("container-callable-i", Box + "return apply(Box<ref{p}/i32>.g)\n", "UnprovenConstraint_Kd: return apply(Box<ref{p}/i32>.g)")]
     public void AnUnknownConstraintIsTheObligationOfTheSelectedReference(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 

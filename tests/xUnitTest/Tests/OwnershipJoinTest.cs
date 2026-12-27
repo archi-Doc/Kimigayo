@@ -88,7 +88,7 @@ public class OwnershipJoinTest
     }
 
     [Theory]
-    [InlineData("ref/Cell during static", "a@ref", "b@ref")]
+    [InlineData("ref{static}/Cell", "a@ref", "b@ref")]
     [InlineData("uniq/Cell", "a@uniq", "b@ref")]
     [InlineData("ref/Cell", "a@ref", "true")]
     public void BorrowJoinCannotChangeItsContract(string annotation, string first, string second)

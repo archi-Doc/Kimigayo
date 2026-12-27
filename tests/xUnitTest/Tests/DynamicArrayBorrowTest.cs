@@ -31,7 +31,7 @@ public class DynamicArrayBorrowTest
 
     [Fact]
     public void ReturnedBorrowKeepsTheCallerStorageOrigin()
-        => ScalarEmissionTest.EmitFixture("DynamicArrayBorrowReturned", Task + "func first(values: ref/Array<Task>) -> ref/Task during values => values[0]@ref\nvar values: Array<Task> = [Task.init(42)]\nlet item = first(values@ref)\nrequire item.id == 42 else => $abort(\"value\")\nvalues@uniq.clear()", "drop\n");
+        => ScalarEmissionTest.EmitFixture("DynamicArrayBorrowReturned", Task + "func first(values: ref/Array<Task>) -> ref{values}/Task => values[0]@ref\nvar values: Array<Task> = [Task.init(42)]\nlet item = first(values@ref)\nrequire item.id == 42 else => $abort(\"value\")\nvalues@uniq.clear()", "drop\n");
 
     [Theory]
     [InlineData("Negative", "-1")]
@@ -60,7 +60,7 @@ public class DynamicArrayBorrowTest
     [InlineData("public func main()\n    var a: Array<i32> = []\n    var v = a.sliceUniq()\n    a.append(1)\n    Console.writeLine(\"\\(v.length)\")\n", "ComparisonLoanConflict_Kd")]
     [InlineData("public func main()\n    var a: Array<i32> = []\n    var it = a.iterate()\n    a.append(1)\n    _ = it.next()\n", "CallActivationConflict_Kd")]
     [InlineData("public func main()\n    var a: [0 of i32] = []\n    var v = a.sliceUniq()\n    let n = a.length\n    let w = a.sliceUniq()\n    Console.writeLine(\"\\(v.length) \\(n) \\(w.length)\")\n", "ComparisonLoanConflict_Kd ComparisonLoanConflict_Kd")]
-    [InlineData("func f(a: uniq/Array<i32>) -> uniq/i32 during a\n    var it = a.iterateUniq()\n    match it.next()\n        .Some(let first) => return first@move\n        .None => $abort(\"none\")\npublic func main()\n    var a: Array<i32> = [1]\n    let r = f(a@uniq)\n    a.append(2)\n    r@follow = 3\n", "ComparisonLoanConflict_Kd")]
+    [InlineData("func f(a: uniq/Array<i32>) -> uniq{a}/i32\n    var it = a.iterateUniq()\n    match it.next()\n        .Some(let first) => return first@move\n        .None => $abort(\"none\")\npublic func main()\n    var a: Array<i32> = [1]\n    let r = f(a@uniq)\n    a.append(2)\n    r@follow = 3\n", "ComparisonLoanConflict_Kd")]
     [InlineData("func f() -> Slice<i32>\n    var a: Array<i32> = [1]\n    return a[..]\npublic func main()\n    Console.writeLine(\"\\(f().length)\")\n", "ComparisonLoanConflict_Kd UnsatisfiedOriginRelation_Kd")]
     [InlineData("func f(n: i32) -> UniqSlice<i32>\n    var a: Array<i32> = [n]\n    return a.sliceUniq()\npublic func main()\n    _ = f(1)\n", "UnsatisfiedOriginRelation_Kd")]
     [InlineData("func f() -> ArrayIterator<i32>\n    var a: Array<i32> = [1]\n    return a.iterate()\npublic func main()\n    _ = f()\n", "UnsatisfiedOriginRelation_Kd")]

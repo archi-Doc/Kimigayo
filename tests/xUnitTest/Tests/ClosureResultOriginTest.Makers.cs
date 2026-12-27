@@ -38,40 +38,40 @@ public partial class ClosureResultOriginTest
     private const string Keep = "func keep<T>(x: T) -> T => x@move\n";
 
     // A Closure that keeps its argument in a captured binding and gives the one before (PLAN G2664).
-    private const string HeldRegion = "struct V {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc mv() -> V during q => V.init()\n";
+    private const string HeldRegion = "struct V {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc mv() -> V{origin q} => V.init()\n";
 
     private const string HeldHead = "func g() -> i32\n    let n: i32 = 9\n    let s0 = n@ref\n";
 
-    private const string HeldInner = "func [var last] (w: ref/i32 during (t.s and s0)) -> Option<ref/i32 during (t.s and s0)>\n" +
+    private const string HeldInner = "func [var last] (w: ref{t.s and s0}/i32) -> Option<ref{t.s and s0}/i32>\n" +
         "            let old = last\n            last = .Some(w)\n            return old\n";
 
-    private const string HeldMaker = "    let mk = func [s0] ()\n        var t = mv()\n        var last: Option<ref/i32 during (t.s and s0)> = .None\n        return " + HeldInner;
+    private const string HeldMaker = "    let mk = func [s0] ()\n        var t = mv()\n        var last: Option<ref{t.s and s0}/i32> = .None\n        return " + HeldInner;
 
     private const string HeldTail = "    return 0\n" + MainUnit;
 
     private const string HeldCovariant =
-        HeldHead + "    let mk = func (p: ref/i32)\n        let last: Option<ref/i32 during p> = .Some(p)\n" +
-            "        return func [last] () -> Option<ref/i32 during p> => last\n    var c = mk(s0)\n    _ = c()\n" + HeldTail;
+        HeldHead + "    let mk = func (p: ref/i32)\n        let last: Option<ref{p}/i32> = .Some(p)\n" +
+            "        return func [last] () -> Option<ref{p}/i32> => last\n    var c = mk(s0)\n    _ = c()\n" + HeldTail;
 
     private const string HeldParameters =
-        HeldHead + "    let mk = func (p: ref/i32, q: ref/i32)\n        var a: Option<ref/i32 during p> = .None\n        var b: Option<ref/i32 during q> = .None\n" +
-            "        return func [var b, var a] (v: ref/i32 during p, w: ref/i32 during q) -> (Option<ref/i32 during p>, Option<ref/i32 during q>)\n" +
+        HeldHead + "    let mk = func (p: ref/i32, q: ref/i32)\n        var a: Option<ref{p}/i32> = .None\n        var b: Option<ref{q}/i32> = .None\n" +
+            "        return func [var b, var a] (v: ref{p}/i32, w: ref{q}/i32) -> (Option<ref{p}/i32>, Option<ref{q}/i32>)\n" +
             "            let old = (a, b)\n            a = .Some(v)\n            b = .Some(w)\n            return old\n    var c = mk(s0, s0)\n    _ = c(s0, s0)\n" + HeldTail;
 
     private const string HeldNested =
-        HeldRegion + HeldHead + "    let mk = func [s0] ()\n        var t = mv()\n        var last: Option<ref/i32 during (t.s and s0)> = .None\n" +
-            "        let inner = " + HeldInner + "        return func [var inner@move] (w: ref/i32 during (t.s and s0)) -> Option<ref/i32 during (t.s and s0)> => inner(w)\n" +
+        HeldRegion + HeldHead + "    let mk = func [s0] ()\n        var t = mv()\n        var last: Option<ref{t.s and s0}/i32> = .None\n" +
+            "        let inner = " + HeldInner + "        return func [var inner@move] (w: ref{t.s and s0}/i32) -> Option<ref{t.s and s0}/i32> => inner(w)\n" +
             "    var c = mk()\n    _ = c(s0)\n" + HeldTail;
 
     private const string HeldMethod =
-        "struct H {h}\n    public let kept: ref/i32 during h\n    public init(kept: ref/i32 during h) => self.kept = kept\n    public func g(self: ref/Self) -> i32\n" +
-            "        let s0 = self.kept\n        let mk = func (p: ref/i32)\n            var last: Option<ref/i32 during (p and h)> = .None\n" +
-            "            return func [var last] (w: ref/i32 during (p and h)) -> Option<ref/i32 during (p and h)>\n                let old = last\n" +
+        "struct H {origin h}\n    public let kept: ref{h}/i32\n    public init(kept: ref{h}/i32) => self.kept = kept\n    public func g(self: ref/Self) -> i32\n" +
+            "        let s0 = self.kept\n        let mk = func (p: ref/i32)\n            var last: Option<ref{p and h}/i32> = .None\n" +
+            "            return func [var last] (w: ref{p and h}/i32) -> Option<ref{p and h}/i32>\n                let old = last\n" +
             "                last = .Some(w)\n                return old\n        var c = mk(s0)\n        _ = c(s0)\n        return 0\n" + MainUnit;
 
     private const string HeldContra =
-        HeldRegion + HeldHead + "    let mk = func [s0] ()\n        var t = mv()\n        var last: Option<ref/i32 during (t.s and s0)> = .None\n" +
-            "        return func [var last] (w: ref/i32 during (t.s and s0)) -> i32\n            last = .Some(w)\n            return 0\n    var c = mk()\n    _ = c(s0)\n" + HeldTail;
+        HeldRegion + HeldHead + "    let mk = func [s0] ()\n        var t = mv()\n        var last: Option<ref{t.s and s0}/i32> = .None\n" +
+            "        return func [var last] (w: ref{t.s and s0}/i32) -> i32\n            last = .Some(w)\n            return 0\n    var c = mk()\n    _ = c(s0)\n" + HeldTail;
 
     private const string TwoEnv = "    let m: i32 = 3\n    let n: i32 = 4\n    let outer = func [m, n] () => func [m@ref, n@ref] () => (m, n)\n";
 
@@ -95,7 +95,7 @@ public partial class ClosureResultOriginTest
     private const string CopyInputMaker = "    var local: i32 = 1\n    let other: i32 = 2\n    let p = other@ref\n" +
         "    let outer = func [p] (x: ref/i32) => func [p@move, x] () => x\n    let a = outer(local@ref)\n    let r = a()\n";
 
-    private const string ReturnH = "func h(p: ref/i32) -> ref/i32 during p\n";
+    private const string ReturnH = "func h(p: ref/i32) -> ref{p}/i32\n";
 
     private const string Mixed = "    var local: i32 = 1\n    let n: i32 = 4\n    let outer = func [n] (x: ref/i32) => func [n@ref, x] () => (n, x)\n" +
         "    let a = outer(local@ref)\n    let r = a()\n";
@@ -123,13 +123,13 @@ public partial class ClosureResultOriginTest
 
     private const string RawReceiver = "    let n: i32 = 1\n    let outer = func [n] () => func [n@ref] () => n@follow@raw\n";
 
-    private const string RawReturnH = "func h(q: ref/i32) -> raw/i32 during q\n";
+    private const string RawReturnH = "func h(q: ref/i32) -> raw{q}/i32\n";
 
-    private const string RawOut = "func h(q: ref/i32, out: uniq/(raw/i32 during q))\n";
+    private const string RawOut = "func h(q: ref/i32, out: uniq/raw{q}/i32)\n";
 
     private const string RawRetain = "func usep(p: raw/i32) => ()\n" + MainBody + "    var local: i32 = 1\n    let lr = local@ref\n" +
-        "    let outer = func (x: ref/i32) => func [x] (slot: uniq/(raw/i32 during x)) => slot@follow = x@follow@raw\n    let a = outer(lr)\n" +
-        "    var t: raw/i32 during lr = null\n    a(t@uniq)\n";
+        "    let outer = func (x: ref/i32) => func [x] (slot: uniq/raw{x}/i32) => slot@follow = x@follow@raw\n    let a = outer(lr)\n" +
+        "    var t: raw{lr}/i32 = null\n    a(t@uniq)\n";
 
     private const string InnerInMaker = MainBody + "    var x: i32 = 1\n    let u = x@uniq\n    var outer = func [u] () -> i32\n        let i = func [u] () => u@move\n" +
         "        let p = i@move()\n        p@follow = 2\n        return 0\n    _ = outer()\n";
@@ -150,7 +150,7 @@ public partial class ClosureResultOriginTest
         "    var local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    let h = Holder<raw/i32>.init(a())\n    local = 2\n    return 0\n" +
         MainUnit;
 
-    private const string RawInRefStore = "struct Holder {s}\n    var p: ref/(raw/i32 during s) during s\n    public init(p: ref/(raw/i32 during s) during s) => self.p = p\n" +
+    private const string RawInRefStore = "struct Holder {origin s}\n    var p: ref{s}/raw{s}/i32\n    public init(p: ref{s}/raw{s}/i32) => self.p = p\n" +
         "func use() -> i32\n    var local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    let p = a()\n    let h = Holder.init(p@ref)\n    return 0\n" + MainUnit;
 
     private const string Conflict = nameof(DiagnosticCode.ComparisonLoanConflict_Kd);
@@ -161,8 +161,8 @@ public partial class ClosureResultOriginTest
 
     // RawRetain's records from raw C C1b-2b: its two stated layers, and the dependent UnresolvedBinding_Kd at `var t`'s `= null` over the
     // failed layer Type (raw-c ruling 89 X1).
-    private const string RawRetainRecords = Invalid + " let outer = func (x: ref/i32) => func [x] (slot: uniq/(raw/i32 during x)) => slot@follow = x@follow@raw; " +
-        Invalid + " var t: raw/i32 during lr = null; " + nameof(DiagnosticCode.UnresolvedBinding_Kd) + " var t: raw/i32 during lr = null";
+    private const string RawRetainRecords = Invalid + " let outer = func (x: ref/i32) => func [x] (slot: uniq/raw{x}/i32) => slot@follow = x@follow@raw; " +
+        Invalid + " var t: raw{lr}/i32 = null; " + nameof(DiagnosticCode.UnresolvedBinding_Kd) + " var t: raw{lr}/i32 = null";
 
     private const string NoApplicable = nameof(DiagnosticCode.NoApplicableOverload_Kd);
 
@@ -173,9 +173,9 @@ public partial class ClosureResultOriginTest
 
     private const string RefPart = "    let outer = func (r: ref/i32, s: ref/i32) => func () => (func () => r, s)\n";
 
-    private const string SignaturePart = "    let outer = func (r: ref/i32, s: ref/i32) => func () => (func () => r, func (w: ref/i32 during s) => ())\n";
+    private const string SignaturePart = "    let outer = func (r: ref/i32, s: ref/i32) => func () => (func () => r, func (w: ref{s}/i32) => ())\n";
 
-    private const string LastPart = "    let outer = func (r: ref/i32, s: ref/i32) => func () => (r, func (w: ref/i32 during s) => ())\n";
+    private const string LastPart = "    let outer = func (r: ref/i32, s: ref/i32) => func () => (r, func (w: ref{s}/i32) => ())\n";
 
     // The chains of the scaling rows (problem-draft §4.3): each shape at each depth D.
     public static TheoryData<string, int> Chains
@@ -230,7 +230,7 @@ public partial class ClosureResultOriginTest
         Conflict + " let b = uo()")]
     [InlineData(
         "r8_f1a",
-        Texts + "func f(u: uniq/i32) -> uniq/i32 during u\n    let t = makeText()\n" + ConsumingMaker + "    let a = outer@move()\n    return a@move()\n" + MainUnit,
+        Texts + "func f(u: uniq/i32) -> uniq{u}/i32\n    let t = makeText()\n" + ConsumingMaker + "    let a = outer@move()\n    return a@move()\n" + MainUnit,
         "")]
     [InlineData("r8_f1i", F1i + "    pa@follow = 2\n", "")]
     [InlineData("r8_f1i_bad", F1i + "    x = 5\n    pa@follow = 2\n", Conflict + " x = 5")]
@@ -433,32 +433,32 @@ public partial class ClosureResultOriginTest
     // UnresolvedBinding_Kd (raw-c ruling 89 X1), so w1_raw_retain_bad, V from A3b, is I again (V -> I, RC-F76 6).
     [Theory]
     [InlineData("a16_raw_input", "func use() -> i32\n    var local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    let p = a()\n    return 0\n" + MainUnit, "", null)]
-    [InlineData("a17_raw_input_ret", RawReturnH + RawInput + "    let a = outer(q)\n    return a()\n" + MainUnit, Invalid + " func h(q: ref/i32) -> raw/i32 during q", null)]
+    [InlineData("a17_raw_input_ret", RawReturnH + RawInput + "    let a = outer(q)\n    return a()\n" + MainUnit, Invalid + " func h(q: ref/i32) -> raw{q}/i32", null)]
     [InlineData(
         "a17_bad",
         RawReturnH + "    let local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    return a()\n" + MainUnit,
-        Invalid + " func h(q: ref/i32) -> raw/i32 during q",
-        Invalid + " raw/i32 during q")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
+        Invalid + " func h(q: ref/i32) -> raw{q}/i32",
+        Invalid + " raw{q}/i32")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
     [InlineData(
         "a17_static_bad",
-        "func h() -> raw/i32 during static\n    let local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    return a()\n" + MainUnit,
-        Invalid + " func h() -> raw/i32 during static",
-        Invalid + " raw/i32 during static")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
+        "func h() -> raw{static}/i32\n    let local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    return a()\n" + MainUnit,
+        Invalid + " func h() -> raw{static}/i32",
+        Invalid + " raw{static}/i32")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
     [InlineData("a18_raw_input_store", RawStore, "", null)]
     [InlineData("a18_gen", RawStoreGeneric, "", null)]
-    [InlineData("a18_ok", RawOut + RawInput + "    let a = outer(q)\n    out@follow = a()\n" + MainUnit, Invalid + " func h(q: ref/i32, out: uniq/(raw/i32 during q))", null)]
+    [InlineData("a18_ok", RawOut + RawInput + "    let a = outer(q)\n    out@follow = a()\n" + MainUnit, Invalid + " func h(q: ref/i32, out: uniq/raw{q}/i32)", null)]
     [InlineData(
         "a18_bad",
         RawOut + "    let local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    out@follow = a()\n" + MainUnit,
-        Invalid + " func h(q: ref/i32, out: uniq/(raw/i32 during q))",
-        Invalid + " raw/i32 during q")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
+        Invalid + " func h(q: ref/i32, out: uniq/raw{q}/i32)",
+        Invalid + " raw{q}/i32")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
     [InlineData("a19_raw_receiver", "func use() -> i32\n" + RawReceiver + "    let a = outer()\n    let p = a()\n    return 0\n" + MainUnit, "", null)]
     [InlineData(
         "a20_raw_receiver_ret_bad",
         RawReturnH + RawReceiver + "    let a = outer()\n    return a()\n" + MainUnit,
-        Invalid + " func h(q: ref/i32) -> raw/i32 during q",
-        Invalid + " raw/i32 during q")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
-    [InlineData("a21_raw_in_ref_store", RawInRefStore, Invalid + " var p: ref/(raw/i32 during s) during s; " + Invalid + " public init(p: ref/(raw/i32 during s) during s) => self.p = p", null)]
+        Invalid + " func h(q: ref/i32) -> raw{q}/i32",
+        Invalid + " raw{q}/i32")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
+    [InlineData("a21_raw_in_ref_store", RawInRefStore, Invalid + " var p: ref{s}/raw{s}/i32; " + Invalid + " public init(p: ref{s}/raw{s}/i32) => self.p = p", null)]
     [InlineData("w1_raw_retain", RawRetain + "    usep(t)\n    local = 2\n", RawRetainRecords, null)]
     [InlineData("w1_raw_retain_bad", RawRetain + "    local = 2\n    usep(t)\n", RawRetainRecords, null)] // I (V -> I, RC-F76 6): its stated layers, FIRST C1b-2b; V from A3b (S2-h13, S2-h2, S1-h16).
     public void AReturnedClosureKeepsItsImagesInARawLayer(string form, string source, string mir, string? published)
@@ -469,14 +469,14 @@ public partial class ClosureResultOriginTest
     // its maker's image of `s`: a1-a3 keep dev's records, a2 and a3 without the conflict that rests on theirs (15.6.5), the valid a5, a6,
     // a8 and a9 keep dev's verdicts (the old analysis' stop on the default side), and a10, its Closure part last, is the control.
     [Theory]
-    [InlineData("a1", "func f(a: ref/i32 during static, b: ref/i32) -> i32\n" + TwoParts + "    let mk = outer(a, b)\n    return need(mk().1)\n", UnprovenOwned + " return need(mk().1)", UnprovenOwned + " need(mk().1)")]
-    [InlineData("a2", "func f(a: ref/i32 during static) -> ref/i32 during static\n    let x = 5\n" + TwoParts + "    let mk = outer(a, x@ref)\n    return mk().1()\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1()", Unsatisfied + " mk().1()")]
-    [InlineData("a3", "func f(a: ref/i32 during static) -> ref/i32 during static\n    let x = 5\n" + RefPart + "    let mk = outer(a, x@ref)\n    return mk().1\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1", Unsatisfied + " mk().1")]
-    [InlineData("a5", "func f(a: ref/i32 during static) -> ref/i32 during static\n" + TwoParts + "    let mk = outer(a, a)\n    return mk().1()\n", "", null)]
+    [InlineData("a1", "func f(a: ref{static}/i32, b: ref/i32) -> i32\n" + TwoParts + "    let mk = outer(a, b)\n    return need(mk().1)\n", UnprovenOwned + " return need(mk().1)", UnprovenOwned + " need(mk().1)")]
+    [InlineData("a2", "func f(a: ref{static}/i32) -> ref{static}/i32\n    let x = 5\n" + TwoParts + "    let mk = outer(a, x@ref)\n    return mk().1()\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1()", Unsatisfied + " mk().1()")]
+    [InlineData("a3", "func f(a: ref{static}/i32) -> ref{static}/i32\n    let x = 5\n" + RefPart + "    let mk = outer(a, x@ref)\n    return mk().1\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1", Unsatisfied + " mk().1")]
+    [InlineData("a5", "func f(a: ref{static}/i32) -> ref{static}/i32\n" + TwoParts + "    let mk = outer(a, a)\n    return mk().1()\n", "", null)]
     [InlineData("a6", "func f(a: ref/i32, b: ref/i32) -> i32\n" + TwoParts + "    let mk = outer(a, b)\n    let p = mk()\n    return 1\n", "", null)]
-    [InlineData("a8", "func f(a: ref/i32 during static) -> ref/i32 during static\n" + RefPart + "    let mk = outer(a, a)\n    return mk().1\n", "", null)]
-    [InlineData("a9", "func f(a: ref/i32 during static, b: ref/i32 during static) -> i32\n" + SignaturePart + "    let mk = outer(a, b)\n    return need(mk@move)\n", "", null)]
-    [InlineData("a10", "func f(a: ref/i32 during static, b: ref/i32 during static) -> i32\n" + LastPart + "    let mk = outer(a, b)\n    return need(mk@move)\n", "", null)]
+    [InlineData("a8", "func f(a: ref{static}/i32) -> ref{static}/i32\n" + RefPart + "    let mk = outer(a, a)\n    return mk().1\n", "", null)]
+    [InlineData("a9", "func f(a: ref{static}/i32, b: ref{static}/i32) -> i32\n" + SignaturePart + "    let mk = outer(a, b)\n    return need(mk@move)\n", "", null)]
+    [InlineData("a10", "func f(a: ref{static}/i32, b: ref{static}/i32) -> i32\n" + LastPart + "    let mk = outer(a, b)\n    return need(mk@move)\n", "", null)]
     public void AClosuresImagesReachEveryPartAfterAClosurePart(string form, string source, string mir, string? published)
         => AssertSides(form, ConcreteClosureTest.NeedOwned + source + MainUnit, mir, published);
 

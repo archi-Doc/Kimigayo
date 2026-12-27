@@ -54,8 +54,8 @@ public partial class ImplicitBaseCallTest
     // PLAN G464 (SPEC 15.6.1, 15.3.4; 6.3.6): a base clause's Type argument holding a Function Type is formed without the nested
     // signature, so the implicit constructor is synthesized (dev: InvalidTypeFormation_Kd at D and UnprovenConstraint_Kd at the base).
     [Theory]
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nopen struct B<U>\n    public init() => ()\nstruct D {q}: B<(Option<T during q>) -> i32>\nfunc make(s: ref/i32) -> i32\n    let d: D during s = D.init()\n    return 0\n", "clean")] // c1ic
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nopen struct B<U>\n    public init() => ()\nstruct D {q}: B<i32>\nfunc make(s: ref/i32) -> i32\n    let d: D during s = D.init()\n    return 0\n", "clean")] // c1icd
+    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nopen struct B<U>\n    public init() => ()\nstruct D {origin q}: B<(Option<T{q}>) -> i32>\nfunc make(s: ref/i32) -> i32\n    let d: D{s} = D.init()\n    return 0\n", "clean")] // c1ic
+    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nopen struct B<U>\n    public init() => ()\nstruct D {origin q}: B<i32>\nfunc make(s: ref/i32) -> i32\n    let d: D{s} = D.init()\n    return 0\n", "clean")] // c1icd
     public void ANestedSignatureInABaseTypeIsNotFormedThere(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     [Fact]
@@ -234,7 +234,7 @@ public partial class ImplicitBaseCallTest
     [InlineData("struct NoEq\n    public var v: i32 = 0\nopen struct Base<T>\n    protected init()\n        T is Equatable\n        ()\n    protected init(x: i32 = 0) => ()\nstruct Leaf: Base<NoEq>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
     [InlineData("open struct Base<T>\n    protected init() => ()\n    protected init(x: i32 = 0)\n        T is Equatable\n        ()\nstruct Leaf<U>: Base<U>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
     [InlineData("open struct Base<T>\n    protected init() => ()\nstruct Leaf: Base<i64>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
-    [InlineData("open struct Base {a}\n    public var n: i32 = 1\n    public init() => ()\nstruct Leaf {b}: Base during b\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
+    [InlineData("open struct Base {origin a}\n    public var n: i32 = 1\n    public init() => ()\nstruct Leaf {origin b}: Base{b}\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
     // SPEC 23.1.2: a base constructor whose premise rests on a conformance limited by OCC-X leaves the selection resting on that
     // conformance only where no other operand fails on its own: Owned of GLeaf<U> with U unconstrained is unproven whatever Bumps gives, so
     // that call is Unproven (SPEC 8.3.2 as revised by the owner's O-711 (A) and O-716 (a), DECISIONS R7-M286); with U is Owned it rests.

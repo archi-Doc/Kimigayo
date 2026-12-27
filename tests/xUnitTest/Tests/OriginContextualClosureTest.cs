@@ -20,7 +20,7 @@ public class OriginContextualClosureTest
     [InlineData("Return", "func make() -> (ref/i32) -> i32\n    return func (n) => n@follow + 1\nlet g = make()\nlet x: i32 = 5\nrequire g(x@ref) == 6 else => $abort(\"g\")")]
     [InlineData("Payload", "let o: Option<(ref/i32) -> i32> = .Some(func (n) => n@follow + 1)\nlet x: i32 = 5\nmatch o\n    .Some(let g) => require g(x@ref) == 6 else => $abort(\"g\")\n    .None => $abort(\"none\")")]
     [InlineData("Arms", "let ready = true\nlet g: (ref/i32) -> i32 = if ready => func (n) => n@follow + 1 else => func (n) => n@follow\nlet x: i32 = 5\nrequire g(x@ref) == 6 else => $abort(\"g\")")]
-    [InlineData("Parameter", "func call(action: (ref/i32) -> ref/i32, x: ref/i32) -> ref/i32 during x\n    return action(x)\nlet x: i32 = 5\nrequire call(func (n) => n, x@ref) == 5 else => $abort(\"g\")")]
+    [InlineData("Parameter", "func call(action: (ref/i32) -> ref/i32, x: ref/i32) -> ref{x}/i32\n    return action(x)\nlet x: i32 = 5\nrequire call(func (n) => n, x@ref) == 5 else => $abort(\"g\")")]
     public void AnOriginBearingSignatureTypesTheHeader(string name, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

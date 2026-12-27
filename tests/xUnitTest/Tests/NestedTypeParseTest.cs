@@ -17,12 +17,12 @@ public class NestedTypeParseTest
     [InlineData("uniq/ref/T")]
     [InlineData("ref/obj/Node")]
     [InlineData("raw/ref/i32")]
-    [InlineData("ref/ref/ref/T during outer")]
-    [InlineData("ref/(ref/T during inner) during outer")]
-    [InlineData("uniq/(ref/(ref/T during a) during b) during c")]
-    [InlineData("ref/(View<T>{view}) during outer")]
-    [InlineData("ref/(ref/A.B<List<T>> during inner) during outer")]
-    [InlineData("List<ref/(ref/i32 during inner) during outer>")]
+    [InlineData("ref{outer}/ref/ref/T")]
+    [InlineData("ref{outer}/ref{inner}/T")]
+    [InlineData("uniq{c}/ref{b}/ref{a}/T")]
+    [InlineData("ref{outer}/View<T>{view}")]
+    [InlineData("ref{outer}/ref{inner}/A.B<List<T>>")]
+    [InlineData("List<ref{outer}/ref{inner}/i32>")]
     [InlineData("s/ref/T")]
     [InlineData("(ref/T)")]
     [InlineData("(ref/T,)")]
@@ -53,7 +53,7 @@ public class NestedTypeParseTest
     [Fact]
     public void UngroupedOriginBelongsOnlyToTheOutermostLayer()
     {
-        var outer = Assert.IsType<TypeSemanticsKoto>(ParseParameterType("ref/uniq/T during outer"));
+        var outer = Assert.IsType<TypeSemanticsKoto>(ParseParameterType("ref{origin outer}/uniq/T"));
         var inner = Assert.IsType<TypeSemanticsKoto>(outer.Type);
         Assert.Equal(SemanticsKind.Ref, outer.SemanticsKind);
         Assert.Equal("outer", outer.OriginName);
@@ -66,15 +66,13 @@ public class NestedTypeParseTest
     [Fact]
     public void RetainsSeparateOriginsAndParentLinksAtEachLayer()
     {
-        const string Type = "ref/(uniq/T during (inner.source and other)) during outer";
+        const string Type = "ref{outer}/uniq{inner.source and other}/T";
         var outer = Assert.IsType<TypeSemanticsKoto>(ParseParameterType(Type));
-        var parentheses = Assert.IsType<ParenthesizedTypeKoto>(outer.Type);
-        var inner = Assert.IsType<TypeSemanticsKoto>(parentheses.Type);
+        var inner = Assert.IsType<TypeSemanticsKoto>(outer.Type);
         Assert.Equal("outer", outer.OriginName);
-        Assert.Equal("(inner.source and other)", inner.OriginExpression!.ToString());
-        Assert.Equal(SemanticsKind.Uniq, parentheses.SemanticsKind);
-        Assert.Same(outer, parentheses.Parent);
-        Assert.Same(parentheses, inner.Parent);
+        Assert.Equal("inner.source and other", inner.OriginExpression!.ToString());
+        Assert.Equal(SemanticsKind.Uniq, inner.SemanticsKind);
+        Assert.Same(outer, inner.Parent);
         Assert.Equal(Type, outer.ToString());
         AssertTree(outer);
     }
@@ -107,8 +105,7 @@ public class NestedTypeParseTest
     [InlineData("ref/(i32) -> bool")]
     [InlineData("i32 -> bool")]
     [InlineData("i32{a} -> bool")]
-    [InlineData("(Outer{o}).Inner -> bool")]
-    [InlineData("(Outer during o).Inner -> bool")]
+    [InlineData("Outer{o}.Inner -> bool")]
     [InlineData("(Outer){a} -> bool")]
     public void FunctionArrowRequiresAParameterList(string type)
     {
@@ -142,10 +139,10 @@ public class NestedTypeParseTest
     }
 
     [Theory]
-    [InlineData("value@ref/(ref/T during inner)", false)]
-    [InlineData("value@Box<ref/T during inner>", true)]
-    [InlineData("value@(ref/T? during inner)", true)]
-    [InlineData("value@ref/((T) -> ref/U during inner)", true)]
+    [InlineData("value@ref/ref{inner}/T", false)]
+    [InlineData("value@Box<ref{inner}/T>", true)]
+    [InlineData("value@(ref{inner}/T?)", true)]
+    [InlineData("value@ref/((T) -> ref{inner}/U)", true)]
     public void AdaptationSeparatesPayloadOriginsFromBorrowLayers(string expression, bool valid)
         => Assert.Equal(valid, TestDiagnostics.Of(Parse($"let result = {expression}")).Length == 0);
 

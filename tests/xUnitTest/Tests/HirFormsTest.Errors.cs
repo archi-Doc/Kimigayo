@@ -64,21 +64,21 @@ public sealed partial class HirFormsTest
         struct Tally
             public var n: i32 = 0
             public var item: i32 = 0
-                get(self: ref/Self during static) -> i32 => storage
+                get(self: ref{static}/Self) -> i32 => storage
                 set(self: uniq/Self, value: i32) -> () => storage = value
             public var count: i32 = 0
                 get() -> i32 => storage
                 set(value: i32) -> () => storage = value
             public init() => ()
-            public func viewStatic(self: ref/Self during static) -> ref/i32 during static => self.n@ref
+            public func viewStatic(self: ref{static}/Self) -> ref{static}/i32 => self.n@ref
         open struct Base
             public var m: i32 = 0
             protected init() => ()
-            public func look(self: ref/Self during static) -> ref/i32 during static => self.m@ref
+            public func look(self: ref{static}/Self) -> ref{static}/i32 => self.m@ref
         struct Leaf : Base
             public init() : base()
                 ()
-        func keepStatic(x: ref/i32 during static) -> ref/i32 during static => x
+        func keepStatic(x: ref{static}/i32) -> ref{static}/i32 => x
         func peek(value: ref/i32) => ()
         group State
             public var tally: Tally = Tally.init()

@@ -70,7 +70,7 @@ public class SharedElementReadTest
         // SPEC 10.2: a readable owned Place at a fixed expected ref/U is shared-borrowed at an annotated
         // initializer, an argument and a by-value result; a Copy element is read bare.
         const string Source = """
-            func first(values: ref/Array<string>) -> ref/string during values => values[0]
+            func first(values: ref/Array<string>) -> ref{values}/string => values[0]
             var values: Array<string> = ["hello"]
             let saved: ref/string = values[0]
             Console.writeLine(saved)

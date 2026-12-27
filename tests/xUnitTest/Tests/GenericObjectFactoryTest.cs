@@ -136,9 +136,9 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
     public void SharedPhysicalFactoriesKeepEachCallsExternalLoans(bool conflict, bool atomic)
     {
         var source = """
-            struct View {source}
-                public let value: ref/i32 during source
-                public init(value: ref/i32 during source) => self.value = value
+            struct View {origin source}
+                public let value: ref{source}/i32
+                public init(value: ref{source}/i32) => self.value = value
             func box<T>(value: T) -> rc/T
                 T is ObjectPayload
                 return Kimi.Intrinsics.makeRc(value@move)
@@ -167,9 +167,9 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
     public void GenericCloneUsesTheSubstitutedHandleModeAndExternalOrigins()
     {
         const string Source = """
-            struct View {source}
-                public let value: ref/i32 during source
-                public init(value: ref/i32 during source) => self.value = value
+            struct View {origin source}
+                public let value: ref{source}/i32
+                public init(value: ref{source}/i32) => self.value = value
             func duplicate<T>(value: ref/rc/T) -> rc/T
                 T is ObjectPayload
                 return Kimi.Intrinsics.clone(value)

@@ -22,18 +22,18 @@ public sealed partial class MirBorrowsTest
     // Nest<i32>, whose destruction passes the walk's bound, one beside an Array, and one beside an integer.
     private const string DepthStores = """
         struct DeepStore
-            internal var data: raw/i32 during self
+            internal var data: raw{own}/i32
             internal var n: Nest<i32>
             public init()
                 unsafe => self.data = Raw.allocate<i32>(1)
                 self.n = Nest<i32>.init(value: 1)
         struct ArrStore
-            internal var data: raw/i32 during self
+            internal var data: raw{own}/i32
             internal var n: Array<i32> = []
             public init()
                 unsafe => self.data = Raw.allocate<i32>(1)
         struct FlatStore
-            internal var data: raw/i32 during self
+            internal var data: raw{own}/i32
             internal var n: i32
             public init()
                 unsafe => self.data = Raw.allocate<i32>(1)
@@ -100,14 +100,14 @@ public sealed partial class MirBorrowsTest
     }
 
     // The program of AnUnclassifiedDestructionOrCallIsUnsupported.
-    private const string UnclassifiedPin = "func deep(n: Nest<ref/i32 during a>)\n    let r = n@ref\nfunc unborrowed(n: Nest<ref/i32 during a>)\n    let r = 1\n" +
+    private const string UnclassifiedPin = "func deep(n: Nest<ref{origin a}/i32>)\n    let r = n@ref\nfunc unborrowed(n: Nest<ref{origin a}/i32>)\n    let r = 1\n" +
         "func made()\n    var y = 1\n    let n = Nest<ref/i32>.init(value: y@ref)\nfunc unlent(x: ref/i32)\n    let n = Nest<ref/i32>.init(value: x)\n";
 
     // The own-step rows' program (problem r2's a6-own): views whose only Loan-free input is an own-step entry (ownLimit, ownLimitLocal,
     // ownDeep, ownWriteThrough), and DeepBuf's init.
     private const string OwnStepPin = """
         struct DeepBuf
-            internal var data: raw/i32 during self
+            internal var data: raw{own}/i32
             internal var n: Nest<i32>
             public init()
                 unsafe => self.data = Raw.allocate<i32>(1)
@@ -175,7 +175,7 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("p4", "let d = mk(value@ref) OwnershipDepthLimit_Kd")]
     [InlineData("made", "Nest<ref/i32>.init(value: y@ref) OwnershipDepthLimit_Kd")]
-    [InlineData("deep", "Nest<ref/i32 during a> OwnershipDepthLimit_Kd")]
+    [InlineData("deep", "Nest<ref{origin a}/i32> OwnershipDepthLimit_Kd")]
     public void TheBoundsLocatedRecordsBecomeTheLimitRecord(string form, string expected)
     {
         Assert.Equal(Rows(expected), DepthRows(form).Select(static x => $"{x.Line} {x.Code}"));
@@ -247,18 +247,18 @@ public sealed partial class MirBorrowsTest
         var loan = name.EndsWith("Ref", StringComparison.Ordinal) ? "ref" : name.EndsWith("Raw", StringComparison.Ordinal) ? "raw" : "uniq"; // The deep holder's.
         var source = (loan == "uniq" ? name : name[..^3]) switch
         {
-            "first" => "func st(t: (uniq/(ref/i32 during a) during b, uniq/(ref/i32 during a) during e), v: ref/i32 during a) => ()\n" +
+            "first" => "func st(t: (uniq{origin b}/ref{origin a}/i32, uniq{origin e}/ref{a}/i32), v: ref{a}/i32) => ()\n" +
                 $"func f() -> ()\n    var value = 42\n    var x = 1\n    let rx = x@ref\n    var g = (rx, 5)\n" +
                 $"    var h = (rx, g.1@{loan}, {Nested("0", depth)})\n    st((g.0@uniq, h.0@uniq), value@ref)\n" + Tail("g"),
-            "layerless" => "func st(t: (uniq/(ref/i32 during a) during b, uniq/((uniq/(ref/i32 during a) during g, i32)) during c), v: ref/i32 during a) => ()\n" +
+            "layerless" => "func st(t: (uniq{origin b}/ref{origin a}/i32, uniq{origin c}/((uniq{origin g}/ref{a}/i32, i32))), v: ref{a}/i32) => ()\n" +
                 "func f() -> ()\n    var value = 42\n    var x = 1\n    let rx = x@ref\n    var r = (rx, 5)\n    var k = (r.0@uniq, 0)\n" +
                 $"    var h = (rx, r.1@uniq, {Nested("0", depth)})\n    st((h.0@uniq, k@uniq), value@ref)\n" + Tail("r"),
-            "mixedKey" => $"func st(t: uniq/((raw/(ref/i64 during k), uniq/({NestedType("(raw/(ref/i64 during k), uniq/(ref/i32 during a) during g)", depth)}) during c, " +
-                "uniq/(ref/i32 during a) during b)) during e, v: ref/i32 during a) => ()\nfunc f() -> ()\n    var value = 42\n    var z: i32 = 1\n    var q: i64 = 3\n" +
+            "mixedKey" => $"func st(t: uniq{{origin e}}/((raw/ref{{origin k}}/i64, uniq{{origin c}}/({NestedType("(raw/ref{k}/i64, uniq{origin g}/ref{origin a}/i32)", depth)}), " +
+                "uniq{origin b}/ref{a}/i32)), v: ref{a}/i32) => ()\nfunc f() -> ()\n    var value = 42\n    var z: i32 = 1\n    var q: i64 = 3\n" +
                 "    var mm: (ref/i64, ref/i32) = (q@ref, z@ref)\n    var w: ref/i32 = z@ref\n    var nr: raw/(ref/i64) = null\n" +
                 $"    var d = {Nested("(nr, mm.1@uniq)", depth)}\n    var t = (mm.0@raw, d@uniq, w@uniq)\n    st(t@uniq, value@ref)\n" + Tail("mm"),
             "otherPlace" => Placed("i32", "5", loan),
-            "samePlace" => Placed("ref/i32 during a", "y@ref", loan),
+            "samePlace" => Placed("ref{a}/i32", "y@ref", loan),
             "escaped" => Escaped("ref", borrowed: true, EscapedBody),
             "escapedUniq" => Escaped("uniq", borrowed: true, EscapedBody),
             "escapedReached" => Escaped("ref", borrowed: true, "    var t = (q, d@uniq)\n    st(t@uniq)\n"),
@@ -276,9 +276,9 @@ public sealed partial class MirBorrowsTest
         // t holds r.0's Loan, or its address where d holds r.1's (a raw layer states no Origin).
         string Placed(string slot, string held, string mode)
         {
-            var (first, part) = mode == "raw" ? ("raw", $"raw/(ref/i32 during a), uniq/({NestedType($"raw/({slot})", depth)})") :
-                ("uniq", $"uniq/(ref/i32 during a) during b, uniq/({NestedType($"{mode}/({slot}) during g", depth)})");
-            return $"func st(t: uniq/(({part} during c)) during e, v: ref/i32 during a) => ()\nfunc f() -> ()\n    var value = 42\n    var x = 1\n" +
+            var (first, part) = mode == "raw" ? ("raw", $"raw/ref{{origin a}}/i32, uniq{{origin c}}/({NestedType($"raw/({slot})", depth)})") :
+                ("uniq", $"uniq{{origin b}}/ref{{origin a}}/i32, uniq{{origin c}}/({NestedType(mode + $"{{origin g}}/({slot})", depth)})");
+            return $"func st(t: uniq{{origin e}}/(({part})), v: ref{{a}}/i32) => ()\nfunc f() -> ()\n    var value = 42\n    var x = 1\n" +
                 $"    var y = 2\n    var r = (x@ref, {held})\n    var d = {Nested($"r.1@{mode}", depth)}\n    var t = (r.0@{first}, d@uniq)\n" +
                 "    st(t@uniq, value@ref)\n" + Tail("r");
         }
@@ -287,9 +287,9 @@ public sealed partial class MirBorrowsTest
         // parameter of the slot's mode.
         string Escaped(string slot, bool borrowed, string body)
         {
-            var tuple = $"(uniq/(ref/i32 during a) during b, uniq/(({slot}/i32 during g, {NestedType("i32", depth)})) during c)";
-            return $"func st(t: {(borrowed ? $"uniq/({tuple}) during e" : tuple)}) => ()\n" +
-                $"func f(p: {slot}/i32 during a, q: uniq/(ref/i32 during a) during b) -> ()\n    var d = (p, {Nested("0", depth)})\n" + body;
+            var tuple = $"(uniq{{origin b}}/ref{{origin a}}/i32, uniq{{origin c}}/(({slot}{{origin g}}/i32, {NestedType("i32", depth)})))";
+            return $"func st(t: {(borrowed ? $"uniq{{origin e}}/({tuple})" : tuple)}) => ()\n" +
+                $"func f(p: {slot}{{origin a}}/i32, q: uniq{{origin b}}/ref{{a}}/i32) -> ()\n    var d = (p, {Nested("0", depth)})\n" + body;
         }
     }
 
@@ -300,10 +300,10 @@ public sealed partial class MirBorrowsTest
     public void ACallOfABodyWhoseByValueInputPassesTheBoundRecordsNothing()
     {
         var nest = string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33);
-        var source = $"func make(x: ref/i32 during q) -> (ref/i32 during q, {nest}) => $abort(\"x\")\n" +
-            $"func st(t: uniq/(uniq/(raw/u8) during a), d: (ref/i32 during q, {nest}))\n    t@follow@follow = t@follow@raw@raw/u8\n" +
-            "func g(t: uniq/(uniq/(raw/u8) during a))\n    var x = 1\n    st(t, make(x@ref))\n" +
-            "func h(u: uniq/(uniq/(raw/u8) during b))\n    var y = 2\n    st(u, make(y@ref))\n" +
+        var source = $"func make(x: ref{{origin q}}/i32) -> (ref{{q}}/i32, {nest}) => $abort(\"x\")\n" +
+            $"func st(t: uniq/uniq{{origin a}}/(raw/u8), d: (ref{{origin q}}/i32, {nest}))\n    t@follow@follow = t@follow@raw@raw/u8\n" +
+            "func g(t: uniq/uniq{origin a}/(raw/u8))\n    var x = 1\n    st(t, make(x@ref))\n" +
+            "func h(u: uniq/uniq{origin b}/(raw/u8))\n    var y = 2\n    st(u, make(y@ref))\n" +
             "public func main() => ()\n";
         Assert.StartsWith("deep", RetentionTest.Declared(MirBuildTest.Compile(source), "st"), StringComparison.Ordinal);
         Assert.Equal(string.Empty, Records(source));
@@ -315,10 +315,10 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void ACallWhoseHandedCallableMayKeepAPartPastTheBoundIsTheDepthLimit()
     {
-        var (type, value) = (NestedType("ref/Data during w", 32), Nested("v@follow@ref", 32));
+        var (type, value) = (NestedType("ref{w}/Data", 32), Nested("v@follow@ref", 32));
         var c = CompileDepthForm("struct Data\n    public var value: i32 = 0\n    public init() => ()\n" +
             "func app<F, A>(f: uniq/F, a: A) -> ()\n    F is Callable<uniq, (A) -> ()>\n    f@follow(a@move)\n" +
-            $"func k(v: uniq/Data during w, s: uniq/({type})) -> ()\n    var c = func [s@move] (x: {type}) => s@follow = x\n    app(c@uniq, {value})\n" +
+            $"func k(v: uniq{{origin w}}/Data, s: uniq/({type})) -> ()\n    var c = func [s@move] (x: {type}) => s@follow = x\n    app(c@uniq, {value})\n" +
             "    v@follow.value = 5\npublic func main() => ()\n");
         Assert.Equal(
             [$"app(c@uniq, {value}) {DepthLimit}", "v@follow.value = 5 ComparisonLoanConflict_Kd"],
@@ -395,7 +395,7 @@ public sealed partial class MirBorrowsTest
     {
         var deep = NestedType("i32", depth);
         return "func inspect<T>(value: ref/T) => ()\n" +
-            $"func store(t: uniq/((ref/i32 during a, ref/(ref/i32 during b) during c, uniq/{deep} during e)), v: ref/i32 during a) => ()\n" +
+            $"func store(t: uniq/((ref{{origin a}}/i32, ref{{origin c}}/ref{{origin b}}/i32, uniq{{origin e}}/{deep})), v: ref{{a}}/i32) => ()\n" +
             $"func f(z: uniq/{deep}) -> ()\n    var value = 42\n    var x = 1\n    var r = x@ref\n    var d = (x@ref, r@ref, z)\n" +
             "    store(d@uniq, value@ref)\n    value = 99\n    inspect(r@ref)\n    return\nfunc main() => ()\n";
     }

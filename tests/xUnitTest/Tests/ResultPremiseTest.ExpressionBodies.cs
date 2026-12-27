@@ -10,28 +10,28 @@ namespace XunitTest;
 // payload that does not fit the declared result keeps its record at the payload.
 public partial class ResultPremiseTest
 {
-    private const string H2Field = "struct H2 {a}\n    public let r: Option<ref/i32 during a>\n    public init(o: Option<ref/i32 during a>) => self.r = o@move\n";
-    private const string MakeH2 = "func mk(o: Option<ref/i32 during s>) -> H2 during s => H2.init(o@move)\n";
-    private const string WrapH2 = "struct W {c}\n    public var h: H2 during c\n    public init(h: H2 during c) => self.h = h@move\n";
-    private const string Getter = "struct G {a, b}\n    public let q: ref/i32 during a\n    public let p: ref/i32 during b\n    public init(q: ref/i32 during a, p: ref/i32 during b)\n        self.q = q\n        self.p = p\n    public computed v: Option<ref/i32 during a>\n";
+    private const string H2Field = "struct H2 {origin a}\n    public let r: Option<ref{a}/i32>\n    public init(o: Option<ref{a}/i32>) => self.r = o@move\n";
+    private const string MakeH2 = "func mk(o: Option<ref{origin s}/i32>) -> H2{s} => H2.init(o@move)\n";
+    private const string WrapH2 = "struct W {origin c}\n    public var h: H2{c}\n    public init(h: H2{c}) => self.h = h@move\n";
+    private const string Getter = "struct G {origin a, origin b}\n    public let q: ref{a}/i32\n    public let p: ref{b}/i32\n    public init(q: ref{a}/i32, p: ref{b}/i32)\n        self.q = q\n        self.p = p\n    public computed v: Option<ref{a}/i32>\n";
 
     [Theory]
     [InlineData("q", "")]
     [InlineData("p", "UnprovenOriginRelation_Kd mk(.Some(p)).r")]
     public void ASelectionFitsAnAnnotatedBindingAtEachSource(string argument, string records)
     {
-        var body = $"func g(c: bool, q: ref/i32, p: ref/i32) -> Option<ref/i32 during q>\n    let v: Option<ref/i32 during q> = if c => mk(.Some({argument})).r else => .None\n    return v\n";
+        var body = $"func g(c: bool, q: ref/i32, p: ref/i32) -> Option<ref{{q}}/i32>\n    let v: Option<ref{{q}}/i32> = if c => mk(.Some({argument})).r else => .None\n    return v\n";
         OriginRelationDiagnosticTest.AssertRecords("annotated selection", H2Field + MakeH2 + body, records, null);
     }
 
     // Each valid body has a twin whose payload does not outlive the declared result's Origin (Unknown between fixed Origins).
     [Theory]
-    [InlineData("u1", "func f() -> Option<ref/i32 during static> => .None\n", "")]
-    [InlineData("u1_n", "func f(x: ref/i32) -> Option<ref/i32 during static> => .Some(x)\n", "UnprovenOriginRelation_Kd x")]
-    [InlineData("u2", "func f(x: ref/i32) -> Option<ref/i32 during x> => .Some(x)\n", "")]
-    [InlineData("u2_n", "func f(x: ref/i32, y: ref/i32) -> Option<ref/i32 during x> => .Some(y)\n", "UnprovenOriginRelation_Kd y")]
-    [InlineData("u6", "func none() -> Option<ref/i32 during s> => .None\n", "")]
-    [InlineData("u6_n", "func some(x: ref/i32) -> Option<ref/i32 during s> => .Some(x)\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("u1", "func f() -> Option<ref{static}/i32> => .None\n", "")]
+    [InlineData("u1_n", "func f(x: ref/i32) -> Option<ref{static}/i32> => .Some(x)\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("u2", "func f(x: ref/i32) -> Option<ref{x}/i32> => .Some(x)\n", "")]
+    [InlineData("u2_n", "func f(x: ref/i32, y: ref/i32) -> Option<ref{x}/i32> => .Some(y)\n", "UnprovenOriginRelation_Kd y")]
+    [InlineData("u6", "func none() -> Option<ref{origin s}/i32> => .None\n", "")]
+    [InlineData("u6_n", "func some(x: ref/i32) -> Option<ref{origin s}/i32> => .Some(x)\n", "UnprovenOriginRelation_Kd x")]
     public void AnExpressionBodyAssumesItsDeclaredResult(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
@@ -40,19 +40,19 @@ public partial class ResultPremiseTest
     // use (each expression form Unsupported_Kd before), and an invalid twin keeps its relation's record in both forms, `local`'s
     // alone too: the failed relation passes no Loan on `n` (15.6.5).
     [Theory]
-    [InlineData("field", MakeH2, "func g(q: ref/i32) -> Option<ref/i32 during q>", "mk(.Some(q)).r", "")]
-    [InlineData("field in selection", MakeH2, "func g(c: bool, q: ref/i32) -> Option<ref/i32 during q>", "if c => mk(.Some(q)).r else => .None", "")]
-    [InlineData("other field in selection", MakeH2, "func g(c: bool, q: ref/i32, p: ref/i32) -> Option<ref/i32 during q>", "if c => mk(.Some(p)).r else => .None", "UnprovenOriginRelation_Kd mk(.Some(p)).r")]
-    [InlineData("init", "", "func g(q: ref/i32) -> Option<ref/i32 during q>", "H2.init(.Some(q)).r", "")]
-    [InlineData("nested", MakeH2 + "struct O {a}\n    public let h: H2 during a\n    public init(h: H2 during a) => self.h = h@move\nfunc mo(o: Option<ref/i32 during s>) -> O during s => O.init(mk(o@move))\n", "func g(q: ref/i32) -> Option<ref/i32 during q>", "mo(.Some(q)).h.r", "")]
-    [InlineData("method", "struct M\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func mk(self, o: Option<ref/i32 during s>) -> H2 during s => H2.init(o@move)\n", "func g(m: ref/M, q: ref/i32) -> Option<ref/i32 during q>", "m.mk(.Some(q)).r", "")]
-    [InlineData("never", "struct H {a}\n    public let r: ref/i32 during a\n    public init(x: ref/i32 during a) => self.r = x\nfunc mkh(x: ref/i32 during s) -> H during s => H.init(x)\n", "func g(q: ref/i32) -> ref/i32 during q", "mkh($abort(\"x\")).r", "")]
-    [InlineData("argument", WrapH2, "func g(q: ref/i32) -> W during q", "W.init(H2.init(.None))", "")]
-    [InlineData("function argument", MakeH2 + WrapH2 + "func wrapw(h: H2 during c) -> W during c => W.init(h@move)\n", "func g(q: ref/i32) -> W during q", "wrapw(mk(.None))", "")]
-    [InlineData("get", Getter, "        get() -> Option<ref/i32 during a>", "H2.init(.Some(self.q)).r", "")]
-    [InlineData("other", MakeH2, "func g(q: ref/i32, p: ref/i32) -> Option<ref/i32 during q>", "mk(.Some(p)).r", "UnprovenOriginRelation_Kd mk(.Some(p)).r")]
-    [InlineData("local", MakeH2, "func g(n: i32, q: ref/i32) -> Option<ref/i32 during q>", "mk(.Some(n@ref)).r", "UnsatisfiedOriginRelation_Kd mk(.Some(n@ref)).r")]
-    [InlineData("get other", Getter, "        get() -> Option<ref/i32 during a>", "H2.init(.Some(self.p)).r", "UnprovenOriginRelation_Kd H2.init(.Some(self.p)).r")]
+    [InlineData("field", MakeH2, "func g(q: ref/i32) -> Option<ref{q}/i32>", "mk(.Some(q)).r", "")]
+    [InlineData("field in selection", MakeH2, "func g(c: bool, q: ref/i32) -> Option<ref{q}/i32>", "if c => mk(.Some(q)).r else => .None", "")]
+    [InlineData("other field in selection", MakeH2, "func g(c: bool, q: ref/i32, p: ref/i32) -> Option<ref{q}/i32>", "if c => mk(.Some(p)).r else => .None", "UnprovenOriginRelation_Kd mk(.Some(p)).r")]
+    [InlineData("init", "", "func g(q: ref/i32) -> Option<ref{q}/i32>", "H2.init(.Some(q)).r", "")]
+    [InlineData("nested", MakeH2 + "struct O {origin a}\n    public let h: H2{a}\n    public init(h: H2{a}) => self.h = h@move\nfunc mo(o: Option<ref{origin s}/i32>) -> O{s} => O.init(mk(o@move))\n", "func g(q: ref/i32) -> Option<ref{q}/i32>", "mo(.Some(q)).h.r", "")]
+    [InlineData("method", "struct M\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func mk(self, o: Option<ref{origin s}/i32>) -> H2{s} => H2.init(o@move)\n", "func g(m: ref/M, q: ref/i32) -> Option<ref{q}/i32>", "m.mk(.Some(q)).r", "")]
+    [InlineData("never", "struct H {origin a}\n    public let r: ref{a}/i32\n    public init(x: ref{a}/i32) => self.r = x\nfunc mkh(x: ref{origin s}/i32) -> H{s} => H.init(x)\n", "func g(q: ref/i32) -> ref{q}/i32", "mkh($abort(\"x\")).r", "")]
+    [InlineData("argument", WrapH2, "func g(q: ref/i32) -> W{q}", "W.init(H2.init(.None))", "")]
+    [InlineData("function argument", MakeH2 + WrapH2 + "func wrapw(h: H2{origin c}) -> W{c} => W.init(h@move)\n", "func g(q: ref/i32) -> W{q}", "wrapw(mk(.None))", "")]
+    [InlineData("get", Getter, "        get() -> Option<ref{a}/i32>", "H2.init(.Some(self.q)).r", "")]
+    [InlineData("other", MakeH2, "func g(q: ref/i32, p: ref/i32) -> Option<ref{q}/i32>", "mk(.Some(p)).r", "UnprovenOriginRelation_Kd mk(.Some(p)).r")]
+    [InlineData("local", MakeH2, "func g(n: i32, q: ref/i32) -> Option<ref{q}/i32>", "mk(.Some(n@ref)).r", "UnsatisfiedOriginRelation_Kd mk(.Some(n@ref)).r")]
+    [InlineData("get other", Getter, "        get() -> Option<ref{a}/i32>", "H2.init(.Some(self.p)).r", "UnprovenOriginRelation_Kd H2.init(.Some(self.p)).r")]
     public void ASingleItemBodyFitsItsResultAsItsReturnTwin(string form, string declarations, string signature, string value, string records)
     {
         var indent = new string(' ', signature.Length - signature.TrimStart().Length + 4);

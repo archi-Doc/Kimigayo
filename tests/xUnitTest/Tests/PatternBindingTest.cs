@@ -35,10 +35,10 @@ public class PatternBindingTest
     [InlineData("func f(x: Option<i32>) -> i32 => match x\n    .Some(let n) => if n > 0 => n else => 0\n    .None => 0")]
     [InlineData("func f(x: Option<i32>)\n    match x\n        .Some(_)\n            ()\n        .None => ()")]
     [InlineData("func f<T>(x: Option<T>) => match x@move\n    .Some(let value) => ()\n    .None => ()")]
-    [InlineData("func f(x: ref/i32 during static) => match x\n    let r => ()")]
+    [InlineData("func f(x: ref{static}/i32) => match x\n    let r => ()")]
     [InlineData("func f(x: uniq/i32) => match x\n    _ => ()")]
-    [InlineData("func f(x: Option<ref/i32 during static>) => match x\n    .Some(let r) => ()\n    .None => ()")]
-    [InlineData("func f(x: Option<uniq/i32 during a>) => match x@move\n    .Some(let r) => ()\n    .None => ()")]
+    [InlineData("func f(x: Option<ref{static}/i32>) => match x\n    .Some(let r) => ()\n    .None => ()")]
+    [InlineData("func f(x: Option<uniq{origin a}/i32>) => match x@move\n    .Some(let r) => ()\n    .None => ()")]
     [InlineData("func f(x: Option<Option<i32>>) -> i32 => match x\n    .Some(let inner) => match inner\n        .Some(let n) => n\n        .None => 0\n    .None => 0")]
     [InlineData("func f(x: Option<i32>) -> i32 => match x\n    .Some(let Option) => Option\n    Option<i32>.None => 0")]
     [InlineData("struct S\n    public let f: (Option<i32>) -> i32 = " + OptionMatch)]
@@ -100,12 +100,12 @@ public class PatternBindingTest
     }
 
     [Theory]
-    [InlineData("func f(x: ref/i32 during static) => match x\n    0 => ()\n    _ => ()", 1)]
-    [InlineData("func f(x: Option<ref/i32 during static>) => match x\n    .Some(0) => ()\n    _ => ()", 1)]
+    [InlineData("func f(x: ref{static}/i32) => match x\n    0 => ()\n    _ => ()", 1)]
+    [InlineData("func f(x: Option<ref{static}/i32>) => match x\n    .Some(0) => ()\n    _ => ()", 1)]
     [InlineData("func f(x: Option<i32>) => match x@ref\n    .Some(_) => ()\n    .None => ()", 1)]
-    [InlineData("func f(x: ref/(ref/i32 during static) during static) => match x\n    0 => ()\n    _ => ()", 2)]
-    [InlineData("func f(x: Option<uniq/i32 during a>) => match x\n    .Some(0) => ()\n    _ => ()", 1)]
-    [InlineData("func f(x: ref/(uniq/i32 during b) during a) => match x\n    0 => ()\n    _ => ()", 2)]
+    [InlineData("func f(x: ref{static}/ref{static}/i32) => match x\n    0 => ()\n    _ => ()", 2)]
+    [InlineData("func f(x: Option<uniq{origin a}/i32>) => match x\n    .Some(0) => ()\n    _ => ()", 1)]
+    [InlineData("func f(x: ref{origin a}/uniq{origin b}/i32) => match x\n    0 => ()\n    _ => ()", 2)]
     public void SharedStructuralInspectionHasCompleteCoverage(string source, int layers)
     {
         var c = Parse(source);
@@ -426,7 +426,7 @@ public class PatternBindingTest
     [InlineData("caselatesibloop", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nenum F\n    C(E<Source>, Missing)\n    D\nfunc f(v: F) -> i32\n    var total = 0\n    loop\n        match v\n            .C(.A(let n), _) => total += n\n            _ => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 5:5 | UnresolvedBinding_Kd 9:18")]
     [InlineData("casefail", "enum E\n    A(Missing)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let x) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7")]
     [InlineData("casefailwild", "enum E\n    A(Missing)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(_) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7")]
-    [InlineData("casefailref", "enum E {s}\n    A(ref/i32 during missing)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let r) => r@follow\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "MissingOriginBinding_Kd 2:22")]
+    [InlineData("casefailref", "enum E {origin s}\n    A(ref{missing}/i32)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let r) => r@follow\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "MissingOriginBinding_Kd 2:11")]
     [InlineData("casefailsib", "enum E\n    A(i32, Missing)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let n, _) => n\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:12")]
     [InlineData("casefailsibnope", "enum E\n    A(Option<i32>, Missing)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(.Nope, _) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:20 | InvalidPattern_Kd 5:8 | UnresolvedBinding_Kd 5:8")]
     [InlineData("casefailsibbind", "enum E\n    A(Option<i32>, Missing)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(.Some(let v), _) => v\n    _ => 0\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:20")]
@@ -454,7 +454,7 @@ public class PatternBindingTest
     [InlineData("nestnopetwin", "func f(o: Option<Option<i32>>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(.Some(let x)) => total += x\n            _ => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
     [InlineData("casefailtwin", "enum E\n    A(i32)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let x) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
     [InlineData("casefailsibtwin", "enum E\n    A(i32, i32)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let n, _) => n\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
-    [InlineData("casefailreftwin", "enum E {s}\n    A(ref/i32 during s)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let r) => r@follow\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
+    [InlineData("casefailreftwin", "enum E {origin s}\n    A(ref{s}/i32)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let r) => r@follow\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
     [InlineData("casefailnest2twin", "enum E\n    A(i32)\n    B(i32)\nfunc g(o: Option<E>) -> i32\n    var n = 0\n    loop\n        match o\n            .Some(.A(let x)) => n += 1\n            _ => exit\n    return n\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
     [InlineData("casefailsibbindtwin", "enum E\n    A(Option<i32>, i32)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(.Some(let v), _) => v\n    _ => 0\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
     [InlineData("casefailbyvaltwin", "enum E\n    A(i32)\n    B(string)\nfunc mk() -> E => E.B(\"s\")\nfunc g() -> i32 => match mk()\n    .A(let x) => 1\n    .B(let s) => 2\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
@@ -517,7 +517,7 @@ public class PatternBindingTest
     public void SharedAccessBindsAReferenceToTheCopyPayload()
     {
         // SPEC 15.1.6: a Place reached with shared access binds ref/T, also for a Copy T.
-        var c = Parse("func f(x: ref/Option<i32> during static) => match x\n    .Some(let n) => n\n    .None => 0");
+        var c = Parse("func f(x: ref{static}/Option<i32>) => match x\n    .Some(let n) => n\n    .None => 0");
         Assert.True(c.Bind().IsComplete, string.Join("\n", c.Binding.Issues));
         var plan = Plan(c);
         var root = plan.Positions[plan.Arms[0].Pattern];
@@ -537,7 +537,7 @@ public class PatternBindingTest
     [Fact]
     public void StoredReferenceBindingsRetainOriginsAndOwnedAccess()
     {
-        var c = Parse("enum View {a}\n    Some(ref/i32 during a)\nfunc f(x: View)\n    origin x.a == static\n    match x@move\n        .Some(let r) => ()");
+        var c = Parse("enum View {origin a}\n    Some(ref{a}/i32)\nfunc f(x: View)\n    origin x.a == static\n    match x@move\n        .Some(let r) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var binding = Assert.Single(Plan(c).Positions, p => p.Kind == BoundPatternKind.Binding);
         Assert.Equal(PatternAccessMode.Owned, binding.AccessMode);
@@ -634,7 +634,7 @@ public class PatternBindingTest
     [Theory]
     [InlineData("i32", "x", PatternAcquisition.Copy)]
     [InlineData("string", "x@move", PatternAcquisition.Move)]
-    [InlineData("ref/i32 during static", "x", PatternAcquisition.Copy)]
+    [InlineData("ref{static}/i32", "x", PatternAcquisition.Copy)]
     [InlineData("uniq/i32", "x", PatternAcquisition.Move)]
     [InlineData("uniq/i32", "x@move", PatternAcquisition.Move)]
     public void OwnedBindingAcquisitionUsesTheCompleteStoredType(string type, string subject, PatternAcquisition acquisition)

@@ -64,7 +64,7 @@ public class MemberFunctionReferenceTest
     }
 
     private const string Box = "struct Box<T>\n    var item: T\n\n    public init(item: T)\n        self.item = item@move\n\n" +
-        "    public func get(self) -> ref/T during self => self.item@ref\n    public func size(self) -> i32 => 1\n" +
+        "    public func get(self) -> ref{self}/T => self.item@ref\n    public func size(self) -> i32 => 1\n" +
         "    public func pair<U>(self, other: U) -> (i32, U) => (self.size(), other@move)\n    public func make(item: T) -> Box<T> => Box<T>.init(item@move)\n";
 
     // SPEC 7.3, 10.5: a member of a generic container is referenced through a Type that binds the container's slots; the

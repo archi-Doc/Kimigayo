@@ -296,7 +296,7 @@ public sealed partial class MirBuildTest
     // pointer Type, to usize or from usize is a Pointer, a Proven Cast.
     [Theory]
     [InlineData("func f(p: raw/u64) -> raw/u64\n    return p@raw/u64\n", "Identity", "")] // sameType
-    [InlineData("func f(p: raw/(ref/i32 during a)) -> raw/(ref/i32 during a)\n    return p@raw/ref/i32\n", "Identity", "")] // standInCopy
+    [InlineData("func f(p: raw/ref{origin a}/i32) -> raw/ref{a}/i32\n    return p@raw/ref/i32\n", "Identity", "")] // standInCopy
     [InlineData("func f() -> raw/i32\n    return null@raw/i32\n", "Identity", "")] // typedNull
     [InlineData("func f(p: raw/u64) -> raw/u32\n    return p@raw/u32\n", "Pointer", "Pointer")] // reinterp
     [InlineData("func f(a: usize) -> raw/u64\n    return a@raw/u64\n", "Pointer", "IntToPointer")] // usizeBoth
@@ -318,9 +318,9 @@ public sealed partial class MirBuildTest
     // Reborrow, a PairAcquire. A bare acquisition planned without a Reborrow through a shared layer is SPEC 3.5's error, Binding's record
     // since R6-check H1 (TransferJudgmentTest's shared-layer rows). Each row: the built statement, and the form no body may contain.
     [Theory]
-    [InlineData("func f<s/T>(x: s/(s/T during a) during b)\n    s is ref or uniq\n    let y = x@follow\n", "_2 = acquire b0 (_1@b0)", "move (_1@b0)")]
-    [InlineData("func f(r: uniq/(uniq/i32 during a) during b)\n    let y = r@follow\n", "_2 = &uniq (*(*_1))", "move (*(*_1))")]
-    [InlineData("func f<s/T, U>(m: s/T, h: uniq/(s/(uniq/U during b) during a) during c)\n    s is owner or ref\n    let x = h@follow\n", "_3 = acquire b0 (*_2)", "move (*_2)")] // G254b: built at Binding's name (MirTypes.Agree).
+    [InlineData("func f<s/T>(x: s{origin b}/s{origin a}/T)\n    s is ref or uniq\n    let y = x@follow\n", "_2 = acquire b0 (_1@b0)", "move (_1@b0)")]
+    [InlineData("func f(r: uniq{origin b}/uniq{origin a}/i32)\n    let y = r@follow\n", "_2 = &uniq (*(*_1))", "move (*(*_1))")]
+    [InlineData("func f<s/T, U>(m: s/T, h: uniq{origin c}/s{origin a}/uniq{origin b}/U)\n    s is owner or ref\n    let x = h@follow\n", "_3 = acquire b0 (*_2)", "move (*_2)")] // G254b: built at Binding's name (MirTypes.Agree).
     public void ABareAcquisitionThroughItsOwnLayersKeepsItsPlan(string source, string built, string absent)
     {
         var c = Compile(source);
@@ -505,9 +505,9 @@ public sealed partial class MirBuildTest
         var c = Compile(
             "func one() -> i32 => 1\nfunc called() -> i32 => one()\nfunc rejected() -> i32 => one()\nstruct Pair\n    Self is UniqIndexable<isize>\n" +
             "    associate Element is i32\n    var first: i32 = 1\n    public init() => ()\n" +
-            "    public func index(self, key: ref/isize) -> ref/i32 during self => self.first@ref\n" +
-            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/i32 during self => self.first@uniq\n" +
-            "func read(pair: ref/Pair) -> i32 => pair[0]\nfunc view(items: ref/UniqSlice<i32>) -> Slice<i32> during items => items[1..^1]\n" +
+            "    public func index(self, key: ref/isize) -> ref{self}/i32 => self.first@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/i32 => self.first@uniq\n" +
+            "func read(pair: ref/Pair) -> i32 => pair[0]\nfunc view(items: ref/UniqSlice<i32>) -> Slice<i32>{items} => items[1..^1]\n" +
             "func local() -> i32\n    let x = 1\n    return x\n" +
             "func makeAdder(offset: i32) -> (i32) -> i32\n    return func [offset] (value) => value + offset\n" +
             "func discard<s/T>(value: i32) -> ()\n    s is owner or ref or object\n    _ = value@s\n" +
@@ -651,7 +651,7 @@ public sealed partial class MirBuildTest
     [Fact]
     public void AConstructorlessLayersBodyPlacesItsInitializersIntoItsReceiver()
     {
-        var program = Compile("struct Holder {a}\n    public let p: ref/i32 during a\n    public var n: i32 = 1\npublic func main() => ()\n").BuildMir();
+        var program = Compile("struct Holder {origin a}\n    public let p: ref{a}/i32\n    public var n: i32 = 1\npublic func main() => ()\n").BuildMir();
         Assert.Empty(program.Findings);
         var body = Assert.Single(program.Bodies.ToArray(), static x => x.Key.Kind == MirBodyKind.Layer);
         var dump = MirDumpTest.Unsited(program, body);
@@ -785,15 +785,15 @@ public sealed partial class MirBuildTest
             struct Tally
                 public var n: i32 = 0
                 public var item: i32 = 0
-                    get(self: ref/Self during static) -> i32 => storage
+                    get(self: ref{static}/Self) -> i32 => storage
                     set(self: uniq/Self, value: i32) -> () => storage = value
                 public init() => ()
             struct Outer
                 public var inner: Tally = Tally.init()
                 public init() => ()
-            func keepStatic(x: ref/i32 during static) -> ref/i32 during static => x
-            func chosen(c: uniq/Outer, a: string, b: string) -> uniq/Outer during c => c
-            func field(c: ref/Tally) -> ref/i32 during static => keepStatic(c.n)
+            func keepStatic(x: ref{static}/i32) -> ref{static}/i32 => x
+            func chosen(c: uniq/Outer, a: string, b: string) -> uniq{c}/Outer => c
+            func field(c: ref/Tally) -> ref{static}/i32 => keepStatic(c.n)
             func update(c: uniq/Outer, s: string) => chosen(c, s@move, s@move).inner.item += 1
             """;
         var c = Compile(Source);
@@ -901,14 +901,14 @@ public sealed partial class MirBuildTest
     [Fact]
     public void ADiscardedReborrowIsHeldAtBindingsName()
     {
-        var c = Compile("struct Holder2 {a}\n    public var link: uniq/i32 during a\nfunc f(h: uniq/(Holder2 during a) during s) -> ()\n" +
+        var c = Compile("struct Holder2 {origin a}\n    public var link: uniq{a}/i32\nfunc f(h: uniq{origin s}/Holder2{origin a}) -> ()\n" +
             "    _ = h.link\n    h.link\n    (h.link)\n    _ = (h.link)\npublic func main() => ()\n");
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "f");
         var held = body.Statements.ToArray().Where(static x => x.Kind == MirStatementKind.Assign && x.Rvalue.Kind == MirRvalueKind.Ref)
             .Select(x => (c.Binding.HoverTypeName(body.Locals[x.Place.Root].Type!), c.Binding.HoverTypeName(x.Rvalue.Type!)));
-        Assert.Equal(Enumerable.Repeat(("uniq/i32 during (s and a)", "uniq/i32 during (s and a)"), 4), held);
+        Assert.Equal(Enumerable.Repeat(("uniq{s and a}/i32", "uniq{s and a}/i32"), 4), held);
     }
 
     // PLAN G1073 (SPEC 23.1.2; the design's R1-10): a parameter whose Type Binding failed is a local of no Type, in its function's body and,

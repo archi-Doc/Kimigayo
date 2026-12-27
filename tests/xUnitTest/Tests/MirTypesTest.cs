@@ -13,11 +13,11 @@ namespace XunitTest;
 /// callables a value hands a callee (TyCtxt.HandedCallables, R4-M154), over the parameter Types of one function.</summary>
 public sealed partial class MirTypesTest(ITestOutputHelper output)
 {
-    private const string Types = "struct Plain\n    var n: i32\nstruct Holder {a}\n    let r: ref/i32 during a\n" +
-        "struct Logger {sink}\n    let out: uniq/i32 during sink\n    drop\n        _ = self.out@follow\n" +
+    private const string Types = "struct Plain\n    var n: i32\nstruct Holder {origin a}\n    let r: ref{a}/i32\n" +
+        "struct Logger {origin sink}\n    let out: uniq{sink}/i32\n    drop\n        _ = self.out@follow\n" +
         "open struct Base\n    var n: i32\nstruct Chain\n    var next: Option<obj/Chain>\nstruct Tree\n    var children: Array<Tree>\n" +
         "struct Nest<T>\n    var value: T\n    var next: Option<rc/Nest<(T, T)>>\n" +
-        "struct Forest {a}\n    let r: ref/i32 during a\n    var children: Array<Forest during a>\n" +
+        "struct Forest {origin a}\n    let r: ref{a}/i32\n    var children: Array<Forest{a}>\n" +
         "struct Table\n    var rows: Dictionary<i32, Table>\nstruct Logged\n    var n: i32\n    var children: Array<Logged>\n    drop\n        _ = self.n\n";
 
     // An address in a probe's body taken past the shared nc, whose place nw has an exclusive borrow (nu); the address states no Origin
@@ -38,11 +38,11 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     public void LoansAreHeldByBorrowsAndWhatMayStoreThem()
     {
         var (body, c) = Probe(
-            "func probe<s/T>(scalar: i32, text: string, numbers: Array<i32>, plain: Plain, raw: raw/(ref/i32 during a), chain: Chain, " +
-            "tree: Tree, forest: Forest, rows: Table, borrow: ref/i32, borrows: Array<ref/i32 during a>, tuple: (i32, ref/i32 during a), " +
-            "fixed: [2 of ref/i32 during a], table: Dictionary<i32, ref/i32 during a>, option: Option<ref/i32 during a>, holder: Holder, " +
-            "handle: obj/Holder, slice: Slice<i32>, view: UniqSlice<i32>, loan: Loan<ref/i32 during a>, " +
-            "iterator: ArrayOwningIterator<ref/i32 during a>, action: () -> (), layer: s/T, nest: Nest<i32>)\n    s is owner or ref\n" +
+            "func probe<s/T>(scalar: i32, text: string, numbers: Array<i32>, plain: Plain, raw: raw/ref{origin a}/i32, chain: Chain, " +
+            "tree: Tree, forest: Forest, rows: Table, borrow: ref/i32, borrows: Array<ref{a}/i32>, tuple: (i32, ref{a}/i32), " +
+            "fixed: [2 of ref{a}/i32], table: Dictionary<i32, ref{a}/i32>, option: Option<ref{a}/i32>, holder: Holder, " +
+            "handle: obj/Holder, slice: Slice<i32>, view: UniqSlice<i32>, loan: Loan<ref{a}/i32>, " +
+            "iterator: ArrayOwningIterator<ref{a}/i32>, action: () -> (), layer: s/T, nest: Nest<i32>)\n    s is owner or ref\n" +
             "    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
@@ -69,17 +69,17 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     public void TheGuardSaysWhatACallMayWritePastAValue()
     {
         var (body, c) = Probe(
-            "struct Slot {a}\n    var r: uniq/(ref/i32 during a) during a\n" +
-            "struct Owned<E>\n    let storage: raw/E during self\n" +
+            "struct Slot {origin a}\n    var r: uniq{a}/ref{a}/i32\n" +
+            "struct Owned<E>\n    let storage: raw{own}/E\n" +
             "struct Cursor<E>\n    let p: raw/E\n" +
-            "func probe<s/T>(borrow: ref/i32, scalar: uniq/i32, writer: Utf8Writer, shared: ref/(uniq/(ref/i32 during a) during a), " +
-            "unique: uniq/(ref/i32 during a), array: Array<uniq/(ref/i32 during a) during a>, " +
-            "option: Option<uniq/(ref/i32 during a) during a>, slot: Slot, view: UniqSlice<ref/i32 during a>, scalars: UniqSlice<i32>, " +
-            "action: () -> (), toRaw: uniq/(raw/(ref/i32 during a)), value: T, layer: s/T, iterator: ArrayIterator<T>, " +
-            "loan: Loan<uniq/(ref/i32 during a) during a>, raw: raw/(ref/i32 during a), rawScalar: raw/i32, number: i32, " +
-            "owned: Owned<ref/i32 during a>, " +
-            "ownedUniq: Owned<uniq/(ref/i32 during a) during a>, cursor: Cursor<ref/i32 during a>, uniqIterator: ArrayUniqIterator<i32>, " +
-            "fixed: Text.FixedBuffer, window: WriteWindow, entries: DictionaryIterator<i32, ref/i32 during a>)\n" +
+            "func probe<s/T>(borrow: ref/i32, scalar: uniq/i32, writer: Utf8Writer, shared: ref/uniq{origin a}/ref{a}/i32, " +
+            "unique: uniq/ref{a}/i32, array: Array<uniq{a}/ref{a}/i32>, " +
+            "option: Option<uniq{a}/ref{a}/i32>, slot: Slot, view: UniqSlice<ref{a}/i32>, scalars: UniqSlice<i32>, " +
+            "action: () -> (), toRaw: uniq/(raw/ref{a}/i32), value: T, layer: s/T, iterator: ArrayIterator<T>, " +
+            "loan: Loan<uniq{a}/ref{a}/i32>, raw: raw/ref{a}/i32, rawScalar: raw/i32, number: i32, " +
+            "owned: Owned<ref{a}/i32>, " +
+            "ownedUniq: Owned<uniq{a}/ref{a}/i32>, cursor: Cursor<ref{a}/i32>, uniqIterator: ArrayUniqIterator<i32>, " +
+            "fixed: Text.FixedBuffer, window: WriteWindow, entries: DictionaryIterator<i32, ref{a}/i32>)\n" +
             "    s is owner or uniq\n    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
@@ -111,9 +111,9 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     public void TheHoldingWalkSaysWhetherAValueReachesPastItsOwnWritable()
     {
         var (body, c) = Probe(
-            "struct Fields {a}\n    var x: ref/i32 during a\n    var y: ref/(ref/i32 during a) during a\n" +
-            "func probe<T>(sharedShared: ref/(ref/i32 during a), sharedValue: ref/T, fields: Fields, " +
-            "sharedUniq: ref/(uniq/i32 during a), loan: Loan<uniq/(ref/i32 during a) during a>, uniqShared: uniq/(ref/i32 during a), " +
+            "struct Fields {origin a}\n    var x: ref{a}/i32\n    var y: ref{a}/ref{a}/i32\n" +
+            "func probe<T>(sharedShared: ref/ref{origin a}/i32, sharedValue: ref/T, fields: Fields, " +
+            "sharedUniq: ref/uniq{a}/i32, loan: Loan<uniq{a}/ref{a}/i32>, uniqShared: uniq/ref{a}/i32, " +
             $"scalar: uniq/i32, rawByte: raw/u8, value: T, action: () -> (), deep40: {Nested(40)})\n    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
@@ -135,12 +135,12 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     public void TheHoldingWalkSaysWhetherAValueHoldsStorageItsTypeDoesNotState()
     {
         var (body, c) = Probe(
-            "struct HS {a}\n    var data: raw/i32 during self\n    var peer: ref/i32 during a\n" +
-            "struct HN\n    var data: raw/i32 during self\n" +
+            "struct HS {origin a}\n    var data: raw{own}/i32\n    var peer: ref{a}/i32\n" +
+            "struct HN\n    var data: raw{own}/i32\n" +
             "struct HD\n    var data: raw/i32\n" +
-            "struct HU {a}\n    var u: uniq/(uniq/i32 during a) during a\n    var data: raw/i32 during self\n" +
-            "func probe<T>(selfOrigin: HS during a, uniqFirst: HU during a, declared: HD, action: () -> (), selfNoOrigin: HN, " +
-            "sharedHolder: ref/(HS during a), uniqHolder: uniq/(HS during a), rawByte: raw/u8, value: T)\n    return\n");
+            "struct HU {origin a}\n    var u: uniq{a}/uniq{a}/i32\n    var data: raw{own}/i32\n" +
+            "func probe<T>(selfOrigin: HS{origin a}, uniqFirst: HU{a}, declared: HD, action: () -> (), selfNoOrigin: HN, " +
+            "sharedHolder: ref/HS{a}, uniqHolder: uniq/HS{a}, rawByte: raw/u8, value: T)\n    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
             [("selfOrigin", true), ("uniqFirst", true), ("declared", false), ("action", true), ("selfNoOrigin", false),
@@ -160,10 +160,10 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     {
         var (body, c) = Probe(
             $"struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n" +
-            $"func probe(x: uniq/(ref/i32 during a) during a, unique40: uniq/{Nested(40)}, value40: {Nested(40)}, " +
-            $"mixed40: (uniq/(ref/i32 during a) during a, uniq/{Nested(40)} during a), shared40: ref/{Nested(40)}, unique10: uniq/{Nested(10)}, " +
-            $"w: Wrap<raw/u8>, wDeep40: (Wrap<raw/u8>, uniq/{Nested(40)} during a), " +
-            $"wDeep10: (Wrap<raw/u8>, uniq/{Nested(10)} during a), deep40: uniq/{Nested(40)}, deep10: uniq/{Nested(10)})\n" +
+            $"func probe(x: uniq{{origin a}}/ref{{a}}/i32, unique40: uniq/{Nested(40)}, value40: {Nested(40)}, " +
+            $"mixed40: (uniq{{a}}/ref{{a}}/i32, uniq{{a}}/{Nested(40)}), shared40: ref/{Nested(40)}, unique10: uniq/{Nested(10)}, " +
+            $"w: Wrap<raw/u8>, wDeep40: (Wrap<raw/u8>, uniq{{a}}/{Nested(40)}), " +
+            $"wDeep10: (Wrap<raw/u8>, uniq{{a}}/{Nested(10)}), deep40: uniq/{Nested(40)}, deep10: uniq/{Nested(10)})\n" +
             NamedLimit + "    let limitDeep40 = (Wrap.init(nc@follow@follow@raw@raw/u8), deep40)\n" +
             "    let limitDeep10 = (Wrap.init(nc@follow@follow@raw@raw/u8), deep10)\n" + DecidedHolder + "    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
@@ -191,10 +191,10 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     [Fact]
     public void AGuardsTypeMetPastAndWithinTheBoundAnswersAlikeInEitherOrder()
     {
-        const string Unique = "uniq/(ref/i32 during a) during a";
+        const string Unique = "uniq{a}/ref{a}/i32";
         var deep = Nested(Unique, 40);
         var shallow = Nested(Unique, 8);
-        var (body, c) = Probe($"func probe(x: {Unique}, deepFirst: ({deep}, {shallow}), shallowFirst: ({shallow}, {deep}))\n    return\n");
+        var (body, c) = Probe($"func probe(x: uniq{{origin a}}/ref{{a}}/i32, deepFirst: ({deep}, {shallow}), shallowFirst: ({shallow}, {deep}))\n    return\n");
         var walked = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
             [("x", MirWrites.Through, "Decided"), ("deepFirst", MirWrites.Through, "Decided"), ("shallowFirst", MirWrites.Through, "Decided")],
@@ -238,12 +238,12 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         var past = depth > 32 ? "Deep" : "None";
         var observed = Rows("o", "Logger", "T", "Decided", "Limit", past);
         var dropped = Rows("n", "string", "T", "True", "True", (depth > 32).ToString());
-        var guarded = Rows("g", "uniq/(ref/i32 during a) during a", "Wrap<raw/u8>", "Through", past, past);
-        var held = Rows("h", "ref/i32 during a", "i32", "Decided", past, past);
+        var guarded = Rows("g", "uniq{a}/ref{a}/i32", "Wrap<raw/u8>", "Through", past, past);
+        var held = Rows("h", "ref{a}/i32", "i32", "Decided", past, past);
         var parts = observed.Concat(dropped).Concat(guarded).Concat(held);
         var (body, c) = Probe(
             "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nstruct Two<A, B>\n    var a: A\n    var b: B\n" +
-            $"func probe<T>(x: uniq/(ref/i32 during a) during a, {string.Join(", ", parts.Select(static x => $"{x.Name}: {x.Type}"))}, deep: {deep})\n" +
+            $"func probe<T>(x: uniq{{origin a}}/ref{{a}}/i32, {string.Join(", ", parts.Select(static x => $"{x.Name}: {x.Type}"))}, deep: {deep})\n" +
             NamedLimit + "    let gLimitP = (Wrap.init(nc@follow@follow@raw@raw/u8), deep)\n    let gPLimit = (deep, Wrap.init(nc@follow@follow@raw@raw/u8))\n    return\n");
         var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);
         var walked = new Dictionary<MirHoldingKey, MirModeDepths>();
@@ -295,8 +295,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         var c = MirBuildTest.Compile(
             "struct Wrap2c3<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n" +
             "func probe<T>(x: ref/i32, w: uniq/i32, value: T, g: () -> ())\n    T is Copy\n" +
-            "    var holder: ref/i32 during x = x\n    let exclusive = func [holder@uniq] () => ()\n" +
-            "    var state: ref/i32 during x = x\n    let shared = func [var state] () => ()\n" +
+            "    var holder: ref{x}/i32 = x\n    let exclusive = func [holder@uniq] () => ()\n" +
+            "    var state: ref{x}/i32 = x\n    let shared = func [var state] () => ()\n" +
             "    let scalar = func [w] () => ()\n" +
             "    let n: i32 = 1\n    let none = func [n] () -> i32 => n\n" +
             "    let abstract = func [var value] () -> T => value\n" +
@@ -327,8 +327,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             "enum Opt2<P>\n    Has(Wrap<P>)\n    Not\nstruct Hold<P>\n    var items: Array<Wrap<P>>\n" +
             "open struct BaseW<P>\n    var w: Wrap<P>\nstruct Der<P> : BaseW<P>\n    var n: i32\n" +
             "struct DerS : BaseW<raw/u8>\n    var n: i32\n" +
-            "struct Mixed<E> {a}\n    var value: E\n    var u: uniq/(ref/i32 during a) during a\n" +
-            "func probe(x: uniq/(ref/i32 during a) during a, q: ref/(ref/i32 during a) during a, mixed: Mixed<raw/u8> during a, " +
+            "struct Mixed<E> {origin a}\n    var value: E\n    var u: uniq{a}/ref{a}/i32\n" +
+            "func probe(x: uniq{origin a}/ref{a}/i32, q: ref{a}/ref{a}/i32, mixed: Mixed<raw/u8>{a}, " +
             "plain: Outer<raw/u8>, plainA: Hold<raw/u8>, plainE: Opt2<raw/u8>, dp: Der<raw/u8>, ds: DerS)\n" + NamedLimit +
             "    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
@@ -367,7 +367,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             "struct HFA\n    var f: Wrap<[2 of raw/u8]>\nenum EP\n    A((Wrap<raw/u8>, i32))\n    B\nstruct HOW\n    var o: Option<Wrap<raw/u8>>\n" +
             "struct G<P>\n    var a: Outer<P>\n    var b: Holder2\nstruct G2<P>\n    var b: Holder2\n    var a: Outer<P>\n" +
             "struct Hold<P>\n    var items: Array<Wrap<P>>\nenum Opt2<P>\n    Has(Wrap<P>)\n    Not\nstruct DerX<P> : B1<Wrap<P>>\n    var n: i32\n" +
-            "struct Hold2\n    var items: Array<raw/u8>\nstruct SB\n    var data: raw/(raw/u8) during self\nstruct Box2<T>\n    var p: raw/T during self\n" +
+            "struct Hold2\n    var items: Array<raw/u8>\nstruct SB\n    var data: raw{own}/(raw/u8)\nstruct Box2<T>\n    var p: raw{own}/T\n" +
             "struct HB2\n    var b: Box2<raw/u8>\n" +
             "func probe(yu: uniq/i32, direct: RawBuf, holder2: Holder2, holdOpt: HoldOpt, derS: DerS, d2: D2, d3: D3, b3: B3<i32>, m: M<raw/u8>, " +
             "holdEnum: HoldEnum, holdTW: HoldTW, h3: H3, oh: Outer<Holder2>, hpso: HPSo, hpu: HPU, " +
@@ -416,7 +416,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     public void AFixedArrayWithoutAnElementDestroysNothing()
     {
         var (body, c) = Probe(
-            "struct Empty {a}\n    var none: [0 of Logger during a]\n" +
+            "struct Empty {origin a}\n    var none: [0 of Logger{a}]\n" +
             "func probe<length N>(none: [0 of Logger], pair: ([0 of Logger], i32), maybe: Option<[0 of Logger]>, empty: Empty, " +
             "one: [1 of Logger], many: [N of Logger], array: Array<[0 of Logger]>)\n    return\n");
         var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);

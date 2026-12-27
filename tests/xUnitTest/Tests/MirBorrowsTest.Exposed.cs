@@ -359,7 +359,7 @@ public sealed partial class MirBorrowsTest
                 let z = w
             """,
         ["kCalleeRefOk"] = """
-            func pick(p: uniq/u64) -> uniq/u64 during p => p
+            func pick(p: uniq/u64) -> uniq{p}/u64 => p
             func kCalleeRefOk()
                 var w: u64 = 3
                 let q = pick(w@uniq)
@@ -1400,10 +1400,10 @@ public sealed partial class MirBorrowsTest
                 return m
             """,
         ["rvFieldSafeBad"] = """
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
             func rvFieldSafeBad() -> i32
@@ -1414,10 +1414,10 @@ public sealed partial class MirBorrowsTest
                 return n
             """,
         ["rvFieldSafeOk"] = """
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
             func rvFieldSafeOk() -> i32
@@ -1432,7 +1432,7 @@ public sealed partial class MirBorrowsTest
             struct KI
                 public var v: i32 = 0
                 public init() => ()
-                public func keep(self: uniq/Self) -> uniq/KI during self => self
+                public func keep(self: uniq/Self) -> uniq{self}/KI => self
             func rvReborrowRetBad() -> i32
                 var x = KI.init()
                 var slot = x@uniq
@@ -1444,7 +1444,7 @@ public sealed partial class MirBorrowsTest
             struct KI
                 public var v: i32 = 0
                 public init() => ()
-                public func keep(self: uniq/Self) -> uniq/KI during self => self
+                public func keep(self: uniq/Self) -> uniq{self}/KI => self
             func rvReborrowUseBad()
                 var x = KI.init()
                 var slot = x@uniq
@@ -1458,7 +1458,7 @@ public sealed partial class MirBorrowsTest
             struct KI
                 public var v: i32 = 0
                 public init() => ()
-                public func keep(self: uniq/Self) -> uniq/KI during self => self
+                public func keep(self: uniq/Self) -> uniq{self}/KI => self
             func rvReborrowUseOk()
                 var x = KI.init()
                 var slot = x@uniq
@@ -1551,13 +1551,13 @@ public sealed partial class MirBorrowsTest
                     .None => return 0
             """,
         ["optPayloadGet"] = """
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func nOpt(self: ref/Self) -> Option<ref/i32 during self> => .Some(self.n@ref)
+                public func nOpt(self: ref/Self) -> Option<ref{self}/i32> => .Some(self.n@ref)
             func optPayloadGet() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -1569,13 +1569,13 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["tupPartGet"] = """
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func pr(self: ref/Self) -> (ref/i32 during self, i32) => (self.n@ref, 0)
+                public func pr(self: ref/Self) -> (ref{self}/i32, i32) => (self.n@ref, 0)
             func tupPartGet() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -1586,13 +1586,13 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["tupMixedBad"] = """
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func pr(self: ref/Self) -> (ref/i32 during self, i32) => (self.n@ref, 0)
+                public func pr(self: ref/Self) -> (ref{self}/i32, i32) => (self.n@ref, 0)
             func tupMixedBad() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -1606,19 +1606,19 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["fieldPartGet"] = """
-            struct W {s}
-                public let r: ref/i32 during s
+            struct W {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> W during self => W.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> W{self} => W.init(r: self.n@ref, n: 0)
             func fieldPartGet() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -1628,19 +1628,19 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["wrapGet"] = """
-            struct W {s}
-                public let r: ref/i32 during s
+            struct W {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> W during self => W.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> W{self} => W.init(r: self.n@ref, n: 0)
             func wrapGet() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -1650,19 +1650,19 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["wrapDirect"] = """
-            struct W {s}
-                public let r: ref/i32 during s
+            struct W {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> W during self => W.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> W{self} => W.init(r: self.n@ref, n: 0)
             func wrapDirect() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -1671,19 +1671,19 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["wrapMixedBad"] = """
-            struct WV {s}
-                public var r: ref/i32 during s
+            struct WV {origin s}
+                public var r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> WV{self} => WV.init(r: self.n@ref, n: 0)
             func wrapMixedBad() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -1695,19 +1695,19 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["wrapHopBad"] = """
-            struct W {s}
-                public let r: ref/i32 during s
+            struct W {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> W during self => W.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> W{self} => W.init(r: self.n@ref, n: 0)
             func wrapHopBad() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -1718,13 +1718,13 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["refGetBad"] = """
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func nRef(self: ref/Self) -> ref/i32 during self => self.n@ref
+                public func nRef(self: ref/Self) -> ref{self}/i32 => self.n@ref
             func refGetBad() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -1733,10 +1733,10 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["refReadBad"] = """
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
             func refReadBad() -> i32
@@ -1869,10 +1869,10 @@ public sealed partial class MirBorrowsTest
                 return x + v
             """,
         ["mvFieldArray"] = """
-            struct W {s}
-                public let r: ref/i32 during s
+            struct W {origin s}
+                public let r: ref{s}/i32
                 public var a: Array<i32> = [1, 2]
-                public init(r: ref/i32 during s)
+                public init(r: ref{s}/i32)
                     self.r = r
             func mvFieldArray() -> i32
                 var v: i32 = 1
@@ -1884,10 +1884,10 @@ public sealed partial class MirBorrowsTest
                 return x + v
             """,
         ["mvFieldFixedBad"] = """
-            struct W {s}
-                public let r: ref/i32 during s
+            struct W {origin s}
+                public let r: ref{s}/i32
                 public var a: [2 of i32] = [2 of 1]
-                public init(r: ref/i32 during s)
+                public init(r: ref{s}/i32)
                     self.r = r
             func mvFieldFixedBad() -> i32
                 var v: i32 = 1
@@ -1973,7 +1973,7 @@ public sealed partial class MirBorrowsTest
             struct B
                 public var a: Array<i32> = [1, 2, 3]
                 public init() => ()
-                public func items(self: ref/Self) -> ref/Array<i32> during self => self.a@ref
+                public func items(self: ref/Self) -> ref{self}/Array<i32> => self.a@ref
             func mvAccessor() -> i32
                 var b = B.init()
                 var r = b@uniq
@@ -1986,7 +1986,7 @@ public sealed partial class MirBorrowsTest
             struct B
                 public var a: Array<i32> = [1, 2, 3]
                 public init() => ()
-                public func items(self: ref/Self) -> ref/Array<i32> during self => self.a@ref
+                public func items(self: ref/Self) -> ref{self}/Array<i32> => self.a@ref
             func mvAccessorElemRefBad() -> i32
                 var b = B.init()
                 var r = b@uniq
@@ -2019,10 +2019,10 @@ public sealed partial class MirBorrowsTest
                 return x
             """,
         ["mvHolderElem"] = """
-            struct W {s}
-                public let r: ref/i32 during s
+            struct W {origin s}
+                public let r: ref{s}/i32
                 public var a: Array<i32> = [1, 2]
-                public init(r: ref/i32 during s)
+                public init(r: ref{s}/i32)
                     self.r = r
             func mvHolderElem() -> i32
                 var v: i32 = 1
@@ -2032,11 +2032,11 @@ public sealed partial class MirBorrowsTest
                 return x + v
             """,
         ["mvHolderFieldBad"] = """
-            struct W {s}
-                public let r: ref/i32 during s
+            struct W {origin s}
+                public let r: ref{s}/i32
                 public var a: Array<i32> = [1, 2]
                 public var n: i32 = 2
-                public init(r: ref/i32 during s)
+                public init(r: ref{s}/i32)
                     self.r = r
             func mvHolderFieldBad() -> i32
                 var v: i32 = 1
@@ -2258,10 +2258,10 @@ public sealed partial class MirBorrowsTest
                 return .Ok(())
             """,
         ["callFieldSafeBad"] = """
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
             func mk(r: ref/i32) -> RS => RS.init(r: r, n: 3)
@@ -2370,9 +2370,9 @@ public sealed partial class MirBorrowsTest
         ["rvCaseFieldResBad"] = """
             struct Full
                 public init() => ()
-            struct Wrap {s}
-                public var res: Result<uniq/i32 during s, Full>
-                public init(res: Result<uniq/i32 during s, Full>) => self.res = res@move
+            struct Wrap {origin s}
+                public var res: Result<uniq{s}/i32, Full>
+                public init(res: Result<uniq{s}/i32, Full>) => self.res = res@move
             func wrap(x: uniq/i32) -> Wrap => Wrap.init(res: .Ok(x))
             func rvCaseFieldResBad() -> Result<(), Full>
                 var a: i32 = 0
@@ -2385,9 +2385,9 @@ public sealed partial class MirBorrowsTest
         ["rvCasePayloadFieldBad"] = """
             struct Full
                 public init() => ()
-            struct Wrap {s}
-                public var res: Result<uniq/i32 during s, Full>
-                public init(res: Result<uniq/i32 during s, Full>) => self.res = res@move
+            struct Wrap {origin s}
+                public var res: Result<uniq{s}/i32, Full>
+                public init(res: Result<uniq{s}/i32, Full>) => self.res = res@move
             func wrap2(x: uniq/i32) -> Result<Wrap, Full> => .Ok(Wrap.init(res: .Ok(x)))
             func rvCasePayloadFieldBad() -> Result<(), Full>
                 var a: i32 = 0
@@ -2403,7 +2403,7 @@ public sealed partial class MirBorrowsTest
             struct Full
                 public init() => ()
             func reserve(x: uniq/i32) -> Result<uniq/i32, Full> => .Ok(x)
-            func touchR(r: uniq/Result<uniq/i32 during s, Full>) => ()
+            func touchR(r: uniq/Result<uniq{origin s}/i32, Full>) => ()
             func rvCaseUniqOk() -> Result<(), Full>
                 var a: i32 = 0
                 var r = reserve(a@uniq)
@@ -2509,7 +2509,7 @@ public sealed partial class MirBorrowsTest
             struct Full
                 public init() => ()
             func reserve(x: uniq/i32) -> Result<uniq/i32, Full> => .Ok(x)
-            func look(r: ref/Result<uniq/i32 during s, Full>) => ()
+            func look(r: ref/Result<uniq{origin s}/i32, Full>) => ()
             func rvCaseSharedOk() -> Result<(), Full>
                 var a: i32 = 0
                 var r = reserve(a@uniq)
@@ -2549,7 +2549,7 @@ public sealed partial class MirBorrowsTest
             struct Full
                 public init() => ()
             func reserve(x: uniq/i32) -> Result<uniq/i32, Full> => .Ok(x)
-            func touchR(r: uniq/Result<uniq/i32 during s, Full>) => ()
+            func touchR(r: uniq/Result<uniq{origin s}/i32, Full>) => ()
             func rvCaseKeptOk() -> Result<(), Full>
                 var a: i32 = 0
                 var r = reserve(a@uniq)
@@ -2563,8 +2563,8 @@ public sealed partial class MirBorrowsTest
         ["rvCasePairOk"] = """
             struct Full
                 public init() => ()
-            enum Two {s}
-                Both(Result<uniq/i32 during s, Full>, i32)
+            enum Two {origin s}
+                Both(Result<uniq{s}/i32, Full>, i32)
                 Neither
             func both(x: uniq/i32) -> Two => .Both(.Ok(x), 3)
             func rvCasePairOk() -> Result<(), Full>
@@ -2579,8 +2579,8 @@ public sealed partial class MirBorrowsTest
         ["rvCasePairPartBad"] = """
             struct Full
                 public init() => ()
-            enum Two {s}
-                Both(Result<uniq/i32 during s, Full>, i32)
+            enum Two {origin s}
+                Both(Result<uniq{s}/i32, Full>, i32)
                 Neither
             func both(x: uniq/i32) -> Two => .Both(.Ok(x), 3)
             func rvCasePairPartBad() -> i32
@@ -2695,10 +2695,10 @@ public sealed partial class MirBorrowsTest
                         return q@follow
             """,
         ["rvCaseRefTwiceHolderBad"] = """
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
             func count(x: uniq/i32) -> Result<uniq/i32, i32> => .Ok(x)
@@ -2732,7 +2732,7 @@ public sealed partial class MirBorrowsTest
         ["caseWriteR2Bad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2Bad() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -2751,7 +2751,7 @@ public sealed partial class MirBorrowsTest
         ["caseWriteR2Ok"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2Ok() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -2770,7 +2770,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["caseWriteR2CleanOk"] = """
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2CleanOk() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -2786,7 +2786,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["caseWriteR2ConstOk"] = """
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2ConstOk() -> u64
                 var a: i32 = 0
                 var res = mk(a@uniq)
@@ -2796,14 +2796,14 @@ public sealed partial class MirBorrowsTest
                     .Err(let e) => return e
             """,
         ["caseWriteR2FieldBad"] = """
-            struct RS {s}
-                public let r: ref/u8 during s
+            struct RS {origin s}
+                public let r: ref{s}/u8
                 public let n: u64
-                public init(r: ref/u8 during s, n: u64)
+                public init(r: ref{s}/u8, n: u64)
                     self.r = r
                     self.n = n
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2FieldBad() -> u64
                 var kk: u8 = 1
                 let s = RS.init(r: kk@ref, n: 3)
@@ -2820,7 +2820,7 @@ public sealed partial class MirBorrowsTest
         ["caseWriteR2KeptBad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2KeptBad() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -2840,7 +2840,7 @@ public sealed partial class MirBorrowsTest
         ["caseWriteOtherOk"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteOtherOk() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -2861,7 +2861,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["caseWriteOkCaseOk"] = """
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put2(dst: uniq/Result<uniq/i32 during s, u64>, y: uniq/i32 during s) => ()
+            func put2(dst: uniq/Result<uniq{origin s}/i32, u64>, y: uniq{s}/i32) => ()
             func caseWriteOkCaseOk() -> u64
                 var a: i32 = 0
                 var b: i32 = 0
@@ -2874,7 +2874,7 @@ public sealed partial class MirBorrowsTest
         ["caseWriteR2LenderOk"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2LenderOk() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -2893,7 +2893,7 @@ public sealed partial class MirBorrowsTest
         ["caseWriteR2LenderUseOk"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2LenderUseOk() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -2913,7 +2913,7 @@ public sealed partial class MirBorrowsTest
         ["caseWriteR2KeptUseOk"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2KeptUseOk() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -2932,14 +2932,14 @@ public sealed partial class MirBorrowsTest
                         return 0
             """,
         ["caseWriteR2LaterBad"] = """
-            struct RS {s}
-                public let r: ref/u8 during s
+            struct RS {origin s}
+                public let r: ref{s}/u8
                 public let n: u64
-                public init(r: ref/u8 during s, n: u64)
+                public init(r: ref{s}/u8, n: u64)
                     self.r = r
                     self.n = n
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2LaterBad() -> u64
                 var kk: u8 = 1
                 let s = RS.init(r: kk@ref, n: 3)
@@ -2957,7 +2957,7 @@ public sealed partial class MirBorrowsTest
         ["caseWriteR2ExposedBad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2ExposedBad() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -2978,7 +2978,7 @@ public sealed partial class MirBorrowsTest
         ["caseWriteR2BindUseOk"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2BindUseOk() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -2999,7 +2999,7 @@ public sealed partial class MirBorrowsTest
         ["caseWriteR2BindBad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2BindBad() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -3018,13 +3018,13 @@ public sealed partial class MirBorrowsTest
                         return 0
             """,
         ["rvResPartBad"] = """
-            struct RS {s}
-                public let r: ref/u8 during s
+            struct RS {origin s}
+                public let r: ref{s}/u8
                 public let n: u64
-                public init(r: ref/u8 during s, n: u64)
+                public init(r: ref{s}/u8, n: u64)
                     self.r = r
                     self.n = n
-            func mk2(x: uniq/i32 during s, v: RS during s) -> Result<uniq/i32 during s, u64> => .Err(v.n)
+            func mk2(x: uniq{origin s}/i32, v: RS{s}) -> Result<uniq{s}/i32, u64> => .Err(v.n)
             func rvResPartBad() -> u64
                 var kk: u8 = 1
                 let s = RS.init(r: kk@ref, n: 3)
@@ -3037,13 +3037,13 @@ public sealed partial class MirBorrowsTest
                         return 0
             """,
         ["rvResPartMixedBad"] = """
-            struct RS {s}
-                public let r: ref/u8 during s
+            struct RS {origin s}
+                public let r: ref{s}/u8
                 public let n: u64
-                public init(r: ref/u8 during s, n: u64)
+                public init(r: ref{s}/u8, n: u64)
                     self.r = r
                     self.n = n
-            func mk2(x: uniq/i32 during s, v: RS during s) -> Result<uniq/i32 during s, u64> => .Err(v.n)
+            func mk2(x: uniq{origin s}/i32, v: RS{s}) -> Result<uniq{s}/i32, u64> => .Err(v.n)
             func rvResPartMixedBad(c: bool) -> u64
                 var kk: u8 = 1
                 let s = RS.init(r: kk@ref, n: 3)
@@ -3058,7 +3058,7 @@ public sealed partial class MirBorrowsTest
                         return 0
             """,
         ["rvResTupBad"] = """
-            func mk3(x: uniq/i32 during s, v: (ref/u8 during s, u64)) -> Result<uniq/i32 during s, u64> => .Err(v.1)
+            func mk3(x: uniq{origin s}/i32, v: (ref{s}/u8, u64)) -> Result<uniq{s}/i32, u64> => .Err(v.1)
             func rvResTupBad() -> u64
                 var kk: u8 = 1
                 let t: (ref/u8, u64) = (kk@ref, 3)
@@ -3071,7 +3071,7 @@ public sealed partial class MirBorrowsTest
                         return 0
             """,
         ["rvResTupMixedBad"] = """
-            func mk3(x: uniq/i32 during s, v: (ref/u8 during s, u64)) -> Result<uniq/i32 during s, u64> => .Err(v.1)
+            func mk3(x: uniq{origin s}/i32, v: (ref{s}/u8, u64)) -> Result<uniq{s}/i32, u64> => .Err(v.1)
             func rvResTupMixedBad(c: bool) -> u64
                 var kk: u8 = 1
                 let t: (ref/u8, u64) = (kk@ref, 3)
@@ -3086,14 +3086,14 @@ public sealed partial class MirBorrowsTest
                         return 0
             """,
         ["rvwPartBad"] = """
-            struct RS {s}
-                public let r: ref/u8 during s
+            struct RS {origin s}
+                public let r: ref{s}/u8
                 public let n: u64
-                public init(r: ref/u8 during s, n: u64)
+                public init(r: ref{s}/u8, n: u64)
                     self.r = r
                     self.n = n
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func putS(dst: uniq/Result<uniq/i32 during s, u64>, v: RS during s) => ()
+            func putS(dst: uniq/Result<uniq{origin s}/i32, u64>, v: RS{s}) => ()
             func rvwPartBad() -> u64
                 var kk: u8 = 1
                 let s = RS.init(r: kk@ref, n: 3)
@@ -3108,13 +3108,13 @@ public sealed partial class MirBorrowsTest
                         return 0
             """,
         ["rvwPartBuiltBad"] = """
-            struct RS {s}
-                public let r: ref/u8 during s
+            struct RS {origin s}
+                public let r: ref{s}/u8
                 public let n: u64
-                public init(r: ref/u8 during s, n: u64)
+                public init(r: ref{s}/u8, n: u64)
                     self.r = r
                     self.n = n
-            func putS(dst: uniq/Result<uniq/i32 during s, u64>, v: RS during s) => ()
+            func putS(dst: uniq/Result<uniq{origin s}/i32, u64>, v: RS{s}) => ()
             func rvwPartBuiltBad() -> u64
                 var kk: u8 = 1
                 let s = RS.init(r: kk@ref, n: 3)
@@ -3129,10 +3129,10 @@ public sealed partial class MirBorrowsTest
                         return 0
             """,
         ["xchgFieldD"] = """
-            struct RS {s}
-                public let r: ref/u8 during s
+            struct RS {origin s}
+                public let r: ref{s}/u8
                 public let n: u64
-                public init(r: ref/u8 during s, n: u64)
+                public init(r: ref{s}/u8, n: u64)
                     self.r = r
                     self.n = n
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
@@ -3150,10 +3150,10 @@ public sealed partial class MirBorrowsTest
                         return 0
             """,
         ["xchgFieldExpD"] = """
-            struct RS {s}
-                public let r: ref/u8 during s
+            struct RS {origin s}
+                public let r: ref{s}/u8
                 public let n: u64
-                public init(r: ref/u8 during s, n: u64)
+                public init(r: ref{s}/u8, n: u64)
                     self.r = r
                     self.n = n
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
@@ -3172,10 +3172,10 @@ public sealed partial class MirBorrowsTest
                         return 0
             """,
         ["xchgFieldMixedBad"] = """
-            struct RS {s}
-                public let r: ref/u8 during s
+            struct RS {origin s}
+                public let r: ref{s}/u8
                 public let n: u64
-                public init(r: ref/u8 during s, n: u64)
+                public init(r: ref{s}/u8, n: u64)
                     self.r = r
                     self.n = n
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
@@ -3196,7 +3196,7 @@ public sealed partial class MirBorrowsTest
         ["xchgUserD"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func xch(dst: uniq/Result<uniq/i32 during s, u64> during t, v: Result<uniq/i32 during s, u64>) -> Result<uniq/i32 during s, u64> => v@move
+            func xch(dst: uniq{origin t}/Result<uniq{origin s}/i32, u64>, v: Result<uniq{s}/i32, u64>) -> Result<uniq{s}/i32, u64> => v@move
             func xchgUserD() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -3216,7 +3216,7 @@ public sealed partial class MirBorrowsTest
         ["xchgUserMixedBad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func xch(dst: uniq/Result<uniq/i32 during s, u64> during t, v: Result<uniq/i32 during s, u64>) -> Result<uniq/i32 during s, u64> => v@move
+            func xch(dst: uniq{origin t}/Result<uniq{origin s}/i32, u64>, v: Result<uniq{s}/i32, u64>) -> Result<uniq{s}/i32, u64> => v@move
             func xchgUserMixedBad(c: bool) -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -3237,7 +3237,7 @@ public sealed partial class MirBorrowsTest
         ["cpyIntoD"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put2(dst: uniq/Result<uniq/i32 during s, u64>, src: ref/Result<uniq/i32 during s, u64>) => ()
+            func put2(dst: uniq/Result<uniq{origin s}/i32, u64>, src: ref/Result<uniq{s}/i32, u64>) => ()
             func cpyIntoD() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -3258,7 +3258,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["cpyIntoBuiltBad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
-            func put2(dst: uniq/Result<uniq/i32 during s, u64>, src: ref/Result<uniq/i32 during s, u64>) => ()
+            func put2(dst: uniq/Result<uniq{origin s}/i32, u64>, src: ref/Result<uniq{s}/i32, u64>) => ()
             func cpyIntoBuiltBad() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -3318,7 +3318,7 @@ public sealed partial class MirBorrowsTest
         ["rvwRefillOk"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func rvwRefillOk() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -3340,7 +3340,7 @@ public sealed partial class MirBorrowsTest
         ["rvwRefillBad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func rvwRefillBad() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -3363,7 +3363,7 @@ public sealed partial class MirBorrowsTest
         ["caseWriteR2ExposedUseOk"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func caseWriteR2ExposedUseOk() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -4239,19 +4239,19 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["wrapLaterPartOk"] = """
-            struct WV {s}
-                public var r: ref/i32 during s
+            struct WV {origin s}
+                public var r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> WV{self} => WV.init(r: self.n@ref, n: 0)
             func wrapLaterPartOk() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -4262,19 +4262,19 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["wrapEarlierPartBad"] = """
-            struct WV {s}
-                public var r: ref/i32 during s
+            struct WV {origin s}
+                public var r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> WV{self} => WV.init(r: self.n@ref, n: 0)
             func wrapEarlierPartBad() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -4287,7 +4287,7 @@ public sealed partial class MirBorrowsTest
         ["vArgRefillOk"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func vArgRefillOk(p: Result<uniq/i32 during o, u64>) -> u64
+            func vArgRefillOk(p: Result<uniq{origin o}/i32, u64>) -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
                 var spare: raw/u8 = r@follow@raw
@@ -4326,19 +4326,19 @@ public sealed partial class MirBorrowsTest
                         return 0
             """,
         ["tPartWholeOk"] = """
-            struct WV {s}
-                public var r: ref/i32 during s
+            struct WV {origin s}
+                public var r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> WV{self} => WV.init(r: self.n@ref, n: 0)
             func tPartWholeOk() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -4350,19 +4350,19 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["tWholePartBad"] = """
-            struct WV {s}
-                public var r: ref/i32 during s
+            struct WV {origin s}
+                public var r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> WV{self} => WV.init(r: self.n@ref, n: 0)
             func tWholePartBad() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -4374,19 +4374,19 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["tPartMoveBad"] = """
-            struct WV {s}
-                public var r: ref/i32 during s
+            struct WV {origin s}
+                public var r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> WV{self} => WV.init(r: self.n@ref, n: 0)
             func tPartMoveBad() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -4399,19 +4399,19 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["tPartRefillMoveOk"] = """
-            struct WV {s}
-                public var r: ref/i32 during s
+            struct WV {origin s}
+                public var r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> WV{self} => WV.init(r: self.n@ref, n: 0)
             func tPartRefillMoveOk() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -4425,20 +4425,20 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["tCallPartRefillOk"] = """
-            func idr(x: ref/i32) -> ref/i32 during x => x
-            struct WV {s}
-                public var r: ref/i32 during s
+            func idr(x: ref/i32) -> ref{x}/i32 => x
+            struct WV {origin s}
+                public var r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> WV{self} => WV.init(r: self.n@ref, n: 0)
             func tCallPartRefillOk() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -4452,11 +4452,11 @@ public sealed partial class MirBorrowsTest
         ["tCallPartKeepsBad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func errOf(x: uniq/i32, v: u64) -> Result<uniq/i32, u64> => .Err(v)
-            struct RV {s}
-                public var p: Result<uniq/i32 during s, u64>
-                public init(p: Result<uniq/i32 during s, u64>)
+            struct RV {origin s}
+                public var p: Result<uniq{s}/i32, u64>
+                public init(p: Result<uniq{s}/i32, u64>)
                     self.p = p@move
-            func mkv(x: uniq/i32) -> RV during x => RV.init(p: .Ok(x))
+            func mkv(x: uniq/i32) -> RV{x} => RV.init(p: .Ok(x))
             func tCallPartKeepsBad() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -4520,19 +4520,19 @@ public sealed partial class MirBorrowsTest
                         return e
             """,
         ["tThroughDirectBad"] = """
-            struct WV {s}
-                public var r: ref/i32 during s
+            struct WV {origin s}
+                public var r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> WV{self} => WV.init(r: self.n@ref, n: 0)
             func tThroughDirectBad() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -4546,19 +4546,19 @@ public sealed partial class MirBorrowsTest
                 return k
             """,
         ["tThroughDirectRefillOk"] = """
-            struct WV {s}
-                public var r: ref/i32 during s
+            struct WV {origin s}
+                public var r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-            struct RS {s}
-                public let r: ref/i32 during s
+            struct RS {origin s}
+                public let r: ref{s}/i32
                 public let n: i32
-                public init(r: ref/i32 during s, n: i32)
+                public init(r: ref{s}/i32, n: i32)
                     self.r = r
                     self.n = n
-                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+                public func wrap(self: ref/Self) -> WV{self} => WV.init(r: self.n@ref, n: 0)
             func tThroughDirectRefillOk() -> i32
                 var a: i32 = 1
                 let s = RS.init(r: a@ref, n: 3)
@@ -4575,7 +4575,7 @@ public sealed partial class MirBorrowsTest
         ["tWriteSourceMoveBad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()
             func tWriteSourceMoveBad() -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -4652,7 +4652,7 @@ public sealed partial class MirBorrowsTest
         ["tArgThroughBad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
-            func tArgThroughBad(p: Result<uniq/i32 during o, u64>) -> u64
+            func tArgThroughBad(p: Result<uniq{origin o}/i32, u64>) -> u64
                 var kk: u8 = 1
                 let r = kk@uniq
                 var spare: raw/u8 = r@follow@raw
@@ -5071,7 +5071,7 @@ public sealed partial class MirBorrowsTest
     public void AReadOfAWrittenHolderIsFollowedInLinearWork()
     {
         const string Head = "func keep(slot: raw/(raw/u8), value: raw/u8) => ()\nfunc mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)\n" +
-            "func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()\nfunc shape(c: bool) -> u64\n    var kk: u8 = 1\n" +
+            "func put(dst: uniq/Result<uniq{origin s}/i32, u64>, v: u64) => ()\nfunc shape(c: bool) -> u64\n    var kk: u8 = 1\n" +
             "    let r = kk@uniq\n    var spare: raw/u8 = r@follow@raw\n    var w: u64 = 3\n    keep(w@raw@raw/(raw/u8), spare)\n" +
             "    var a: i32 = 0\n    var res = mk(a@uniq)\n«N:    put(res@uniq, w)\n»    var b: u64 = 5\n    var p: ref/u64 = b@ref\n" +
             "    match res\n        .Ok(_) => return 0\n        .Err(let code)\n            var s: u64 = 0\n«N:            if c => p = code\n»" +

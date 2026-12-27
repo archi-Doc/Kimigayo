@@ -12,20 +12,18 @@ namespace XunitTest;
 
 public partial class OriginRecoveryTest(ITestOutputHelper output)
 {
-    private const string Prelude = "struct View<T> {source}\n    let value: ref/T during source\n";
+    private const string Prelude = "struct View<T> {origin source}\n    let value: ref{source}/T\n";
 
     // A function over two input Origins with a clause between them (AFunctionReferenceOverAnInvalidOriginContractRestsOnItsCause).
-    private const string PairG = "func g(x: ref/i32 during a, y: ref/i32 during b) -> i32\n    origin ";
+    private const string PairG = "func g(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    origin ";
     private const string ZeroBody = "\n    return 0";
 
     // An owner whose clause fails before its own later failure (AnOwnersOwnFailureTakesTheSlotOfItsClausesRestingFailure).
-    private const string Receiver = "struct S\n    public func f(self: i32, x: ref/i32 during a, y: ref/i32 during b) -> i32\n        origin a ";
-    private const string D = "func d(self: ref/Self, x: ref/i32 during a, y: ref/i32 during b) -> i32\n";
+    private const string Receiver = "struct S\n    public func f(self: i32, x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n        origin a ";
+    private const string D = "func d(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n";
     private const string Conformance = "contract D\n    " + D + "contract E: D\n    func e(self: ref/Self) -> i32\nstruct S\n    Self is E\n    public " + D;
     private const string Unsafe = "        return 0\n    public unsafe func e(self: ref/Self) -> i32\n        return 0";
-    private const string Outer = "struct Outer<T> {source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move";
-    private const string Alias = "alias H => Outer<i32>.Helpers\n    origin source ";
-    private const string SecondAlias = "alias H2 => Outer<bool>.Helpers\n    origin source = static\n";
+    private const string Outer = "struct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move";
 
     [Theory]
     [InlineData("View<i32>{}", "ExpectedSyntax_Kd")]
@@ -58,7 +56,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [InlineData("a")]
     public void AnInvalidRelationCannotSupplyAnOutlivesPremise(string relation)
     {
-        var c = MinimalEmissionTest.Analyze("func f(x: ref/i32 during a, y: ref/i32 during b)\n    origin " + relation + "\n    ()\nlet wrong: i32 = true");
+        var c = MinimalEmissionTest.Analyze("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin " + relation + "\n    ()\nlet wrong: i32 = true");
         c.Binding.ReportDiagnostics();
         var errors = c.Diagnostics.Finalize(rejected: true).Diagnostics;
         output.WriteLine(string.Join("\n", errors.Select(static x => x.Code + " " + x.Span + " " + x.Message)));
@@ -86,7 +84,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during b\n    origin a = b\n    return x")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    origin a = b\n    return x")]
     [InlineData("func f(x: [2 of i32]{origin a}) => ()\nlet values = [1, 2]\nf(values)")]
     public void UsesOfAnInvalidOriginContractRestOnItsCause(string source)
     {
@@ -108,8 +106,8 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [InlineData(PairG + "a = b" + ZeroBody, "let c = true\n    let f: (ref/i32, ref/i32) -> i32 = if c => g else => g", "OriginRelationOperator_Kd")]
     [InlineData(PairG + "a = b" + ZeroBody, "var f: (ref/i32, ref/i32) -> i32 = g\n    f = g", "OriginRelationOperator_Kd")]
     [InlineData(PairG + "a = b" + ZeroBody, "let f: (ref/i64, ref/i32) -> i32 = g", "OriginRelationOperator_Kd TypeMismatch_Kd")]
-    [InlineData("func g(x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during a\n    origin a = b\n    return x", "let f: (ref/i32, ref/i32) -> ref/i32 during static = g", "OriginRelationOperator_Kd UnprovenOriginContract_Kd")]
-    [InlineData("func g(x: ref/i32 during static, y: ref/i32 during b) -> i32\n    origin b = static" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "OriginRelationOperator_Kd UnprovenOriginContract_Kd")]
+    [InlineData("func g(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32\n    origin a = b\n    return x", "let f: (ref/i32, ref/i32) -> ref{static}/i32 = g", "OriginRelationOperator_Kd UnprovenOriginContract_Kd")]
+    [InlineData("func g(x: ref{static}/i32, y: ref{origin b}/i32) -> i32\n    origin b = static" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "OriginRelationOperator_Kd UnprovenOriginContract_Kd")]
     [InlineData(PairG + "a == b" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "")]
     public void AFunctionReferenceOverAnInvalidOriginContractRestsOnItsCause(string declaration, string use, string codes)
     {
@@ -123,19 +121,13 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     // SPEC 23.1.2, 15.3.3 (R7-E1d, DIAGNOSTICS rule 4): a failed clause fails no other part of its owner, so the resting InvalidOrigin it
     // writes into the owner yields, with the clause's edge, to the owner's own later failure, reported as it is without the clause (the
     // rows with `==` show it for the receiver and the conformance): a receiver (direct, so the recovery clause's edge is gone), the first of
-    // two (receiver, then shapes), an alias target's incomplete contract (SPEC 9.7.2: the same value, InvalidOrigin) once or twice, under a
-    // clause that fails by its operand. A conformance Use is no owner of the clause and keeps its record.
+    // two (receiver, then shapes). A conformance Use is no owner of the clause and keeps its record.
     [Theory]
     [InlineData(Receiver + "= b\n        return 0", "InvalidTypeFormation_Kd OriginRelationOperator_Kd")]
     [InlineData(Receiver + "== b\n        return 0", "InvalidTypeFormation_Kd")]
     [InlineData(
         Receiver + "= b\n        return 0\n    public func f(self: uniq/Self, x: i32) -> i32\n        return 0",
         "InvalidTypeFormation_Kd OriginRelationOperator_Kd ParameterShapeMismatch_Kd")]
-    [InlineData(Alias + "= static\n" + Outer, "InvalidOriginBinding_Kd MissingOriginBinding_Kd OriginRelationOperator_Kd")]
-    [InlineData(
-        Alias + "= static\n" + SecondAlias + Outer,
-        "InvalidOriginBinding_Kd InvalidOriginBinding_Kd MissingOriginBinding_Kd MissingOriginBinding_Kd OriginRelationOperator_Kd OriginRelationOperator_Kd")]
-    [InlineData(Alias + "== static\n" + Outer, "InvalidOriginBinding_Kd MissingOriginBinding_Kd")]
     [InlineData(Conformance + "        origin a = b\n" + Unsafe, "IncompatibleContractImplementation_Kd OriginRelationOperator_Kd")]
     [InlineData(Conformance + Unsafe, "IncompatibleContractImplementation_Kd")]
     public void AnOwnersOwnFailureTakesTheSlotOfItsClausesRestingFailure(string source, string codes)
@@ -148,28 +140,25 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     }
 
     // SPEC 23.1.2 (R7-E4 E4c: readers of an Origin input that failed first): a meet whose operand `q` names nothing (15.2.1) records at
-    // `q` alone, since the meet rests on that operand (Origins.Annotations' BindOrigin); a binding set on a
-    // Contract, which declares no slots (15.3.2), records at the set, and BoundContracts' reader of that failed reference returns with no
-    // record of its own; a name that is a set and a parameter, or a signature's Origin and a body local (parameters share the body's
+    // `q` alone, since the meet rests on that operand (Origins.Annotations' BindOrigin); braces on a
+    // Contract, which declares no slots (15.3.2), record at the reference, and BoundContracts' reader of that failed reference returns with no
+    // record of its own; a name that is a signature's Origin and a body local (parameters share the body's
     // space, SPEC 9), of one scope (15.3.4's same-scope role conflict) records its DuplicateBinding_Kd at the use, and BindOriginName,
     // reading that failed lookup, records nothing beside it; a projection does the same, and one whose input names nothing, or whose Type
-    // has no slots, records its own failure at the projection. An alias over a failed clause (`=`, an operand naming nothing) has only the
-    // clause's record, while an alias whose parent slot no binding set names records its own failure (SPEC 18.2.1; with a set, an unnamed
-    // slot is the qualifier's record). The valid counterparts record nothing.
+    // has no slots, records its own failure at the projection. An alias whose qualifier names an unbound Origin has only that
+    // record, while an alias whose parent slot no braces bind records its own failure (SPEC 18.2.1). The valid counterparts record nothing.
     [Theory]
-    [InlineData("func f(x: ref/i32, y: ref/i32) -> i32\n    let z: ref/i32 during (x and q) = x\n    return 0\n", "MissingOriginBinding_Kd q")]
-    [InlineData("contract C<U>\n    func get(self: ref/Self) -> U\nstruct S<T>\n    T is C<i32>{v}\n", "InvalidOriginBinding_Kd C<i32>{v}")]
-    [InlineData("struct View {source}\nfunc f(value: View{s}, s: i32, x: ref/i32 during s) -> i32\n    return 0\n", "DuplicateBinding_Kd View{s}; DuplicateBinding_Kd s")]
-    [InlineData("func f(x: ref/i32 during a) -> i32\n    let a = 1\n    let y: ref/i32 during a = x\n    return 0\n", "DuplicateBinding_Kd a")]
-    [InlineData("struct View {source}\nfunc f(value: View{s}, s: i32, x: ref/i32 during s.source) -> i32\n    return 0\n", "DuplicateBinding_Kd View{s}; DuplicateBinding_Kd s.source")]
-    [InlineData("func f(x: ref/i32, y: ref/i32 during x.z) -> i32 => 0\n", "InvalidOriginBinding_Kd x.z")]
-    [InlineData("func f(x: ref/i32, y: ref/i32 during w.z) -> i32 => 0\n", "InvalidOriginBinding_Kd w.z")]
-    [InlineData("func f(x: ref/i32, y: ref/i32 during q) -> i32 => 0\n", "")]
-    [InlineData("alias H => (Outer<i32>{o}).Helpers\n    origin o.source = static\n" + Outer + "\n", "OriginRelationOperator_Kd =")]
-    [InlineData("alias H => (Outer<i32>{o}).Helpers\n    origin o.source == missing\n" + Outer + "\n", "MissingOriginBinding_Kd missing")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> i32\n    let z: ref{x and q}/i32 = x\n    return 0\n", "MissingOriginBinding_Kd q")]
+    [InlineData("contract C<U>\n    func get(self: ref/Self) -> U\nstruct S<T>\n    T is C<i32>{static}\n", "InvalidOriginBinding_Kd C<i32>{static}")]
+    [InlineData("func f(x: ref{origin a}/i32) -> i32\n    let a = 1\n    let y: ref{a}/i32 = x\n    return 0\n", "DuplicateBinding_Kd a")]
+    [InlineData("func f(x: ref/i32, y: ref{x.z}/i32) -> i32 => 0\n", "InvalidOriginBinding_Kd x.z")]
+    [InlineData("func f(x: ref/i32, y: ref{w.z}/i32) -> i32 => 0\n", "InvalidOriginBinding_Kd w.z")]
+    [InlineData("func f(x: ref/i32, y: ref{origin q}/i32) -> i32 => 0\n", "")]
+    [InlineData("alias H => Outer<i32>{missing}.Helpers\n" + Outer + "\n", "MissingOriginBinding_Kd missing")]
     [InlineData("alias H => Outer<i32>.Helpers\n" + Outer + "\n", "InvalidOriginBinding_Kd alias")]
-    [InlineData("alias H => (Outer<i32>{o}).Helpers\n    origin o.s == missing\nstruct Outer<T> {s, t}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\n", "MissingOriginBinding_Kd Outer<i32>{o}; MissingOriginBinding_Kd missing")]
-    [InlineData("alias H => (Outer<i32>{o}).Helpers\n    origin o.source == static\n" + Outer + "\n", "")]
+    [InlineData("alias H => Outer<i32>{s: missing, t: static}.Helpers\nstruct Outer<T> {origin s, origin t}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\n", "MissingOriginBinding_Kd missing")]
+    [InlineData("alias H => Outer<i32>{s: missing}.Helpers\nstruct Outer<T> {origin s, origin t}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\n", "InvalidOriginBinding_Kd alias; MissingOriginBinding_Kd missing")]
+    [InlineData("alias H => Outer<i32>{static}.Helpers\n" + Outer + "\n", "")]
     public void AnOriginInputThatFailedFirstGivesItsReaderNoRecord(string declarations, string records)
     {
         var source = declarations + "public func main() => ()\n";
@@ -222,7 +211,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     public void AnInvalidContractCannotHideAnIndependentlyRefutedLifetime()
     {
         const string Source = """
-            func f(x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during static
+            func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{static}/i32
                 origin a = b
                 let local = 1
                 return local@ref
@@ -238,7 +227,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     public void ValidAnnotationsAndRelationsExecute()
     {
         const string Source = """
-            func f(x: ref/i32 during a, y: ref/i32 during b)
+            func f(x: ref{origin a}/i32, y: ref{origin b}/i32)
                 origin a outlives b
                 Console.writeLine("\(x) \(y)")
             let x = 1
@@ -253,7 +242,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [Fact]
     public void AnAbsentProjectionDoesNotHideAnIndependentlyRefutedLifetime()
     {
-        const string Source = Prelude + "func f<T>(value: View<T>) -> ref/i32 during static\n    origin value.sorce outlives static\n    let local = 1\n    return local@ref\nlet wrong: i32 = true";
+        const string Source = Prelude + "func f<T>(value: View<T>) -> ref{static}/i32\n    origin value.sorce outlives static\n    let local = 1\n    return local@ref\nlet wrong: i32 = true";
         var c = MinimalEmissionTest.Analyze(Source);
         c.Binding.ReportDiagnostics();
         c.ReportAnalysis();
@@ -276,7 +265,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [Fact]
     public void FailedOriginClausesReuseTheirCauseStorage()
     {
-        var c = MinimalEmissionTest.Analyze(Prelude + "func f<T>(value: View<T>) -> View<T>{result}\n    origin result.sorce == value.sorce\n    return value\nlet next = 1");
+        var c = MinimalEmissionTest.Analyze(Prelude + "func f<T>(value: View<T>, other: View<T>) -> View<T>{value.sorce}\n    origin value.sorce == other.sorce\n    return value\nlet next = 1");
         var invalid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
@@ -289,7 +278,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [Fact]
     public void CliAndLspLocateTheFailedProjectionAndIndependentMismatch()
     {
-        const string Source = Prelude + "func f<T>(value: View<T>) -> View<T>{result}\n    origin result.source == value.sorce\n    return 1\nlet next = 2";
+        const string Source = Prelude + "func f<T>(value: View<T>) -> i32\n    origin value.sorce outlives static\n    return true\nlet next = 2";
         var path = Path.GetFullPath("origin-projection.kimi");
         var c = MinimalEmissionTest.Analyze(Source, path);
         c.Binding.ReportDiagnostics();
@@ -300,7 +289,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
         Assert.Equal(new SourceSpan(Source.IndexOf("sorce", StringComparison.Ordinal), 5), projection.Span);
         Assert.Equal("View has no Origin slot sorce", projection.Label);
         Assert.Equal("The Origin slots of View are source", projection.Note);
-        Assert.Equal(new SourceSpan(Source.IndexOf("{source}", StringComparison.Ordinal), 8), Assert.Single(projection.Related!).Span);
+        Assert.Equal(new SourceSpan(Source.IndexOf("{origin source}", StringComparison.Ordinal), 15), Assert.Single(projection.Related!).Span);
         Assert.Empty(projection.Repairs ?? []);
         var console = new DiagnosticContractTest.DiagnosticConsole();
         new Kimigayo(console).Render(result, string.Empty);

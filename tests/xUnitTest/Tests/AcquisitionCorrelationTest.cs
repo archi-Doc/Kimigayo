@@ -370,7 +370,7 @@ public class AcquisitionCorrelationTest
     [InlineData("let r = hh<ref/i32>([n, 1], n)", "clean")]
     [InlineData("let r = Bx<ref/i32>.init().put([n, 1])", "clean")]
     public void ALiteralBesideReferencesMeetsThemAtTheirReadType(string use, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Structures + "func b<T>(value: T, code: i32) -> Option<T> => $abort(\"no value\")\nfunc cc<T>(value: Array<T>) -> i32 => 0\nfunc cc(value: Array<ref/i32 during a>) -> i32 => 1\n" +
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Structures + "func b<T>(value: T, code: i32) -> Option<T> => $abort(\"no value\")\nfunc cc<T>(value: Array<T>) -> i32 => 0\nfunc cc(value: Array<ref{origin a}/i32>) -> i32 => 1\n" +
             "func hh<T>(value: Array<T>, other: T) -> () => ()\nstruct Bx<E>\n    public init() => ()\n    public func put(self, values: Array<E>) -> () => ()\n" +
             $"func k(c: bool, n: ref/i32) -> ()\n    {use}"));
 

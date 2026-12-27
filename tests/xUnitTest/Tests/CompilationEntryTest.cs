@@ -236,7 +236,7 @@ public sealed class CompilationEntryTest
     [Theory]
     [InlineData("var n = 7\nlet item = (n@ref, 5)\nlet x = item.0\nn = 9\nrequire x == 7 else => $abort(\"part\")", "n = 9")]
     [InlineData("var n = 7\nlet item = (n@ref, 5)\nlet x = item.1@ref\nn = 9\nrequire x == 5 else => $abort(\"part\")", null)]
-    [InlineData("func use(x: uniq/i32, f: ref/(() -> ref/i32 during x)) -> i32\n    var old = x@follow@ref\n    let view = f()\n    x@follow = 9\n    return view@follow\npublic func main() => ()", null)]
+    [InlineData("func use(x: uniq/i32, f: ref/(() -> ref{x}/i32)) -> i32\n    var old = x@follow@ref\n    let view = f()\n    x@follow = 9\n    return view@follow\npublic func main() => ()", null)]
     public void TheMirDecidesAcceptance(string source, string? conflict)
     {
         var c = Compilation.CreateForTest();

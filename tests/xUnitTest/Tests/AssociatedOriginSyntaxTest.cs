@@ -8,16 +8,16 @@ namespace XunitTest;
 public class AssociatedOriginSyntaxTest
 {
     [Theory]
-    [InlineData("contract C\n    associate Item(a)")]
-    [InlineData("contract C\n    associate Item(a, b) is ref/i32 during (a and b)")]
-    [InlineData("contract C\n    associate Item(a) for uniq/Self during a")]
-    [InlineData("contract C\n    associate Item(a) is Iterator for ref/Self during a")]
-    [InlineData("contract C\n    associate Item(a) is Self.Other(a)")]
-    [InlineData("contract C\n    associate Item(a) is Other(a)")]
-    [InlineData("contract C\n    associate Item(a) for uniq/Self during a\n        origin a outlives a")]
-    [InlineData("struct S\n    Self is C\n    associate C.Item(a) is ref/i32 during a")]
-    [InlineData("func f<T>(x: ref/T during a) -> T.(C).Item(a)\n    T is C\n    $abort(\"unused\")")]
-    [InlineData("func f<T>(x: ref/T during a, y: ref/T during b) -> T.Item((a and b))\n    T is C\n    $abort(\"unused\")")]
+    [InlineData("contract C\n    associate Item{origin a}")]
+    [InlineData("contract C\n    associate Item{origin a, origin b} is ref{a and b}/i32")]
+    [InlineData("contract C\n    associate Item{origin a} for uniq{a}/Self")]
+    [InlineData("contract C\n    associate Item{origin a} is Iterator for ref{a}/Self")]
+    [InlineData("contract C\n    associate Item{origin a} is Self.Other{a}")]
+    [InlineData("contract C\n    associate Item{origin a} is Other{a}")]
+    [InlineData("contract C\n    associate Item{origin a} for uniq{a}/Self\n        origin a outlives a")]
+    [InlineData("struct S\n    Self is C\n    associate C.Item{origin a} is ref{a}/i32")]
+    [InlineData("func f<T>(x: ref{origin a}/T) -> T.(C).Item{a}\n    T is C\n    $abort(\"unused\")")]
+    [InlineData("func f<T>(x: ref{origin a}/T, y: ref{origin b}/T) -> T.Item{a and b}\n    T is C\n    $abort(\"unused\")")]
     public void ParsesAndRoundTrips(string source)
     {
         var tree = ParseTestHelper.ParseSuccess(source);
@@ -25,12 +25,12 @@ public class AssociatedOriginSyntaxTest
     }
 
     [Theory]
-    [InlineData("contract C\n    associate Item()")]
-    [InlineData("contract C\n    associate Item(a,)")]
-    [InlineData("contract C\n    associate Item((a and b))")]
-    [InlineData("func f(x: T.Item()) => ()")]
-    [InlineData("func f(x: T.Item(a,)) => ()")]
-    [InlineData("func f(x: T.Item(a and b)) => ()")]
+    [InlineData("contract C\n    associate Item{}")]
+    [InlineData("contract C\n    associate Item{origin a,,}")]
+    [InlineData("contract C\n    associate Item{(a and b)}")]
+    [InlineData("func f(x: T.Item{}) => ()")]
+    [InlineData("func f(x: T.Item{a,,}) => ()")]
+    [InlineData("func f(x: T.Item{a and}) => ()")]
     public void RejectsInvalidLists(string source)
         => Assert.NotEmpty(TestDiagnostics.Of(ParseTestHelper.Parse(source)));
 
@@ -81,8 +81,8 @@ public class AssociatedOriginSyntaxTest
     }
 
     [Theory]
-    [InlineData("contract C\n    associate Item is i32 for uniq/Self during static")]
-    [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is i32 for uniq/Self during static")]
+    [InlineData("contract C\n    associate Item is i32 for uniq{static}/Self")]
+    [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is i32 for uniq{static}/Self")]
     public void UnimplementedFormationCannotCertifyBinding(string source)
     {
         ParseTestHelper.ParseSuccess(source);
@@ -92,10 +92,9 @@ public class AssociatedOriginSyntaxTest
     }
 
     [Theory]
-    [InlineData("Item()")]
-    [InlineData("Item(a,)")]
-    [InlineData("Item(_)")]
-    [InlineData("Item(static)")]
+    [InlineData("Item{origin a,,}")]
+    [InlineData("Item{static}")]
+    [InlineData("Item{a and b}")]
     [InlineData("Item((a and b))")]
     [InlineData("Item{}")]
     [InlineData("Item{_}")]

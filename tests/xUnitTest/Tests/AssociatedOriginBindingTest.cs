@@ -11,47 +11,47 @@ public partial class AssociatedOriginBindingTest
     // A projection base S has one slot `s`; `Item` is `ref/i32 during s`. In the rows `#` spells the projection (`.` or `.(Src).`) and
     // `$` the qualifier of SO's projection (`.` or `.(Outer).`).
     private const string Source = "contract Src\n    associate Item\n    func read(self: ref/Self) -> Self.Item\n";
-    private const string Base = Source + "struct S {s}\n    Self is Src\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public func read(self: ref/Self) -> ref/i32 during s => self.v\n";
-    private const string Pair = Base + "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n";
-    private const string Generic = Source + "struct G<T> {s}\n    Self is Src\n    public let v: ref/T during s\n    public init(v: ref/T during s) => self.v = v\n    public func read(self: ref/Self) -> ref/T during s => self.v\n";
-    private const string Nested = Base + "contract Outer\n    associate X\n    func x(self: ref/Self) -> Self.X\nstruct SO {s}\n    Self is Outer\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public func x(self: ref/Self) -> S during s => S.init(self.v)\n";
-    private const string Specified = Source + "struct S {s}\n    Self is Src\n    associate Item is ref/i32 during s\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public func read(self: ref/Self) -> ref/i32 during s => self.v\n";
-    private const string Unused = Source + "struct S {s}\n    Self is Src\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public func read(self: ref/Self) -> i32 => 1\n";
-    private const string Own = Source + "struct S {s}\n    Self is Src\n    public let v: ref/i32 during s\n";
-    private const string OwnRest = "    public init(v: ref/i32 during s)\n        self.v = v\n        self.w = v\n    public func read(self: ref/Self) -> ref/i32 during s => self.v\n";
-    private const string OwnPick = Own + "    public init(v: ref/i32 during s) => self.v = v\n    public func read(self: ref/Self) -> ref/i32 during s => self.v\n" +
-        "    public func pick(self: ref/Self, x: S#Item) -> ref/i32 during s => self.v\n";
+    private const string Base = Source + "struct S {origin s}\n    Self is Src\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func read(self: ref/Self) -> ref{s}/i32 => self.v\n";
+    private const string Pair = Base + "struct C {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n";
+    private const string Generic = Source + "struct G<T> {origin s}\n    Self is Src\n    public let v: ref{s}/T\n    public init(v: ref{s}/T) => self.v = v\n    public func read(self: ref/Self) -> ref{s}/T => self.v\n";
+    private const string Nested = Base + "contract Outer\n    associate X\n    func x(self: ref/Self) -> Self.X\nstruct SO {origin s}\n    Self is Outer\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func x(self: ref/Self) -> S{s} => S.init(self.v)\n";
+    private const string Specified = Source + "struct S {origin s}\n    Self is Src\n    associate Item is ref{s}/i32\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func read(self: ref/Self) -> ref{s}/i32 => self.v\n";
+    private const string Unused = Source + "struct S {origin s}\n    Self is Src\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func read(self: ref/Self) -> i32 => 1\n";
+    private const string Own = Source + "struct S {origin s}\n    Self is Src\n    public let v: ref{s}/i32\n";
+    private const string OwnRest = "    public init(v: ref{s}/i32)\n        self.v = v\n        self.w = v\n    public func read(self: ref/Self) -> ref{s}/i32 => self.v\n";
+    private const string OwnPick = Own + "    public init(v: ref{s}/i32) => self.v = v\n    public func read(self: ref/Self) -> ref{s}/i32 => self.v\n" +
+        "    public func pick(self: ref/Self, x: S#Item) -> ref{s}/i32 => self.v\n";
 
-    private const string Lens = "contract Lens\n    associate View(a)\n    associate Plain\nstruct W {w}\n    Self is Lens\n    associate View(a) is ref/i32 during a\n" +
-        "    associate Plain is i32\n    public let c: ref/i32 during w\n";
+    private const string Lens = "contract Lens\n    associate View{origin a}\n    associate Plain\nstruct W {origin w}\n    Self is Lens\n    associate View{origin a} is ref{a}/i32\n" +
+        "    associate Plain is i32\n    public let c: ref{w}/i32\n";
 
     public static TheoryData<string, bool> ValidBases => Spellings(
-        Base + "func f(a: ref/i32) -> ref/i32 during a\n    let w: S#Item = a\n    return w\n",
-        Pair + "func f(a: ref/i32) -> ref/i32 during a\n    let w: (S#Item, C{x}) = (a, C.init(a))\n        origin x.s == a\n    return w.1.r\n",
-        Base + "func g(x: S#Item) -> S#Item => x\nfunc f(a: ref/i32) -> ref/i32 during a => g(a)\n",
-        Base + "func g(x: ref/i32) -> S#Item => x\nfunc f(a: ref/i32) -> ref/i32 during a => g(a)\n",
+        Base + "func f(a: ref/i32) -> ref{a}/i32\n    let w: S#Item = a\n    return w\n",
+        Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let w: (S#Item, C{origin x}) = (a, C.init(a))\n        origin x == a\n    return w.1.r\n",
+        Base + "func g(x: S#Item) -> S#Item => x\nfunc f(a: ref/i32) -> ref{a}/i32 => g(a)\n",
+        Base + "func g(x: ref/i32) -> S#Item => x\nfunc f(a: ref/i32) -> ref{a}/i32 => g(a)\n",
         Base + "func f(a: ref/i32) -> i32\n    let h = func [] (x: S#Item) -> i32 => 0\n    return h(a)\n",
-        Generic + "func f(a: ref/i32) -> ref/i32 during a\n    let w: G<i32>#Item = a\n    return w\n",
-        Nested + "func f(a: ref/i32) -> ref/i32 during a\n    let w: SO$X#Item = a\n    return w\n",
-        Specified + "func f(a: ref/i32) -> ref/i32 during a\n    let w: S#Item = a\n    return w\n",
+        Generic + "func f(a: ref/i32) -> ref{a}/i32\n    let w: G<i32>#Item = a\n    return w\n",
+        Nested + "func f(a: ref/i32) -> ref{a}/i32\n    let w: SO$X#Item = a\n    return w\n",
+        Specified + "func f(a: ref/i32) -> ref{a}/i32\n    let w: S#Item = a\n    return w\n",
         OwnPick + "func f(a: ref/i32) -> i32\n    let l = 5\n    let s = S.init(a)\n    let r = s.pick(l@ref)\n    return 0\n",
-        Own + "    public let w: Self#Item\n" + OwnRest + "func f(a: ref/i32) -> ref/i32 during a\n    let s = S.init(a)\n    return s.w\n");
+        Own + "    public let w: Self#Item\n" + OwnRest + "func f(a: ref/i32) -> ref{a}/i32\n    let s = S.init(a)\n    return s.w\n");
 
     public static TheoryData<string, bool, string, string> RejectedBases => Spellings(
-        (Base + "struct K {k}\n    public let w: S#Item\n    public init(v: ref/i32 during k) => self.w = v\n", nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
-        (Base + "enum E {k}\n    Has(S#Item)\n    Empty\n", nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
+        (Base + "struct K {origin k}\n    public let w: S#Item\n    public init(v: ref{k}/i32) => self.w = v\n", nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
+        (Base + "enum E {origin k}\n    Has(S#Item)\n    Empty\n", nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
         (Own + "    public let w: S#Item\n" + OwnRest, nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
-        (Unused + "struct K {k}\n    public let w: S#Item\n    public init() => self.w = 1\n", nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
+        (Unused + "struct K {origin k}\n    public let w: S#Item\n    public init() => self.w = 1\n", nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
         (Base + "func f(a: ref/i32) -> i32\n    var w: S#Item\n    w = a\n    return 0\n", nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
-        (Base + "func f(a: ref/i32) -> ref/i32 during a\n    let l = 5\n    let w: S#Item = l@ref\n    return w\n", nameof(Kimi.DiagnosticCode.UnsatisfiedOriginRelation_Kd), "w"), // A5's record at the value (R7-O1 H).
-        (Base + "func g(x: S#Item, y: ref/i32) -> ref/i32 during y => x\n", nameof(Kimi.DiagnosticCode.UnprovenOriginRelation_Kd), "x"));
+        (Base + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    let w: S#Item = l@ref\n    return w\n", nameof(Kimi.DiagnosticCode.UnsatisfiedOriginRelation_Kd), "w"), // A5's record at the value (R7-O1 H).
+        (Base + "func g(x: S#Item, y: ref/i32) -> ref{y}/i32 => x\n", nameof(Kimi.DiagnosticCode.UnprovenOriginRelation_Kd), "x"));
 
     [Theory]
-    [InlineData("contract C\n    associate Item(a) is i32\nstruct S\n    Self is C")]
-    [InlineData("contract C\n    associate Item(a)\nstruct S\n    Self is C\n    associate C.Item(b) is i32")]
+    [InlineData("contract C\n    associate Item{origin a} is i32\nstruct S\n    Self is C")]
+    [InlineData("contract C\n    associate Item{origin a}\nstruct S\n    Self is C\n    associate C.Item{_} is i32")]
     public void ConstantFamilyNormalizesAtApplication(string declarations)
     {
-        var c = MinimalEmissionTest.Analyze(declarations + "\nfunc f(x: ref/i32 during source) -> S.(C).Item(source) => 42");
+        var c = MinimalEmissionTest.Analyze(declarations + "\nfunc f(x: ref{origin source}/i32) -> S.(C).Item{source} => 42");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == "f");
         Assert.Same(BoundType.I32, function.ReturnType!.TypeOf());
@@ -60,14 +60,14 @@ public partial class AssociatedOriginBindingTest
 
     [Theory]
     [InlineData("S.Item")]
-    [InlineData("S.Item(source, source)")]
-    [InlineData("S.Item(missing)")]
+    [InlineData("S.Item{source, source}")]
+    [InlineData("S.Item{missing}")]
     [InlineData("S.Item(_)")]
-    [InlineData("S(source)")]
-    [InlineData("S.C.Item(source)")]
+    [InlineData("S{source}")]
+    [InlineData("S.C.Item{source}")]
     public void InvalidApplicationsDoNotBind(string result)
     {
-        var c = MinimalEmissionTest.Analyze("contract C\n    associate Item(a) is i32\nstruct S\n    Self is C\nfunc f(x: ref/i32 during source) -> " + result + " => 42");
+        var c = MinimalEmissionTest.Analyze("contract C\n    associate Item{origin a} is i32\nstruct S\n    Self is C\nfunc f(x: ref{origin source}/i32) -> " + result + " => 42");
         Assert.False(c.Binding.Result.IsComplete);
         using var writer = new StringWriter();
         Assert.False(c.Generate(writer));
@@ -77,17 +77,17 @@ public partial class AssociatedOriginBindingTest
     // SPEC F.5, 8.5.4, 15.3.1: an OriginApplication follows a bound qualifier's projection as it follows a plain one, so each use binds
     // with `(W during x)` exactly as with `W`: the valid ones without records, an invalid one with the plain spelling's record (G459).
     [Theory]
-    [InlineData("func f(y: ref/i32 during x) -> i32\n    let v: HEAD.View(x) = y\n    return 0\n", "")]
-    [InlineData("func f(y: ref/i32 during x) -> i32\n    let v: HEAD.(Lens).View(x) = y\n    return 0\n", "")]
-    [InlineData("func f(y: ref/i32 during x) -> HEAD.View(x) => y\n", "")]
-    [InlineData("func f(y: ref/i32 during x, v: HEAD.View(x)) -> i32 => 0\n", "")]
-    [InlineData("func f(y: ref/i32 during x) -> i32\n    let v: HEAD.View = y\n    return 0\n", "InvalidAssociatedType_Kd")]
-    [InlineData("func f(y: ref/i32 during x) -> i32\n    let v: HEAD.View(x, x) = y\n    return 0\n", "InvalidAssociatedType_Kd")]
-    [InlineData("func f(y: ref/i32 during x) -> i32\n    let v: HEAD.Plain(x) = 1\n    return 0\n", "InvalidAssociatedType_Kd")]
-    [InlineData("func f(y: ref/i32 during x, z: ref/i32 during q) -> i32\n    let v: HEAD.View(x) = z\n    return 0\n", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(y: ref{origin x}/i32) -> i32\n    let v: HEAD.View{x} = y\n    return 0\n", "")]
+    [InlineData("func f(y: ref{origin x}/i32) -> i32\n    let v: HEAD.(Lens).View{x} = y\n    return 0\n", "")]
+    [InlineData("func f(y: ref{origin x}/i32) -> HEAD.View{x} => y\n", "")]
+    [InlineData("func f(y: ref{origin x}/i32, v: HEAD.View{x}) -> i32 => 0\n", "")]
+    [InlineData("func f(y: ref{origin x}/i32) -> i32\n    let v: HEAD.View = y\n    return 0\n", "InvalidAssociatedType_Kd")]
+    [InlineData("func f(y: ref{origin x}/i32) -> i32\n    let v: HEAD.View{x, x} = y\n    return 0\n", "InvalidOriginBinding_Kd")]
+    [InlineData("func f(y: ref{origin x}/i32) -> i32\n    let v: HEAD.Plain{x} = 1\n    return 0\n", "InvalidOriginBinding_Kd")]
+    [InlineData("func f(y: ref{origin x}/i32, z: ref{origin q}/i32) -> i32\n    let v: HEAD.View{x} = z\n    return 0\n", "UnprovenOriginRelation_Kd")]
     public void ABoundQualifierAppliesTheFamilyAsAPlainHeadDoes(string use, string codes)
     {
-        foreach (var head in (string[])["W", "(W during x)"])
+        foreach (var head in (string[])["W", "W{x}"])
         {
             var records = ContextualCaptureTest.PublishedRecords(Lens + use.Replace("HEAD", head, StringComparison.Ordinal) + "public func main() => ()\n");
             Assert.True(codes == string.Join(' ', records.Select(static x => x.Code)), $"{head}: {string.Join(' ', records.Select(static x => $"{x.Code}@{x.Span.Start}"))}");
@@ -98,18 +98,18 @@ public partial class AssociatedOriginBindingTest
     // failure (no family, an arity mismatch) beside the arguments' records and otherwise rests on its first failed part (`U.L` of
     // `U.L.Item` is an ordinary path, 8.5.2; its twin names the projection).
     [Theory]
-    [InlineData("func g(p: Q.Item(static))\n    ()\n", "UnresolvedBinding_Kd")]
-    [InlineData("func g()\n    let p: Q.Item(static)? = .None\n    ()\n", "UnresolvedBinding_Kd")]
-    [InlineData("func g<U>(p: U.L.Item(static))\n    U is L\n    ()\n", "UnresolvedBinding_Kd")]
-    [InlineData("func g<U>(p: U.(L).Item(static))\n    U is L\n    ()\n", "")]
-    [InlineData("func g(p: Q.Item((missing)))\n    ()\n", "UnresolvedBinding_Kd MissingOriginBinding_Kd")]
-    [InlineData("func g() -> S.Nope((missing)) => 1\n", "UnresolvedBinding_Kd MissingOriginBinding_Kd")]
-    [InlineData("func g() -> S.Item((missing), static) => 1\n", "InvalidAssociatedType_Kd MissingOriginBinding_Kd")]
-    [InlineData("func g() -> S.Pair((m1), (m2)) => 1\n", "MissingOriginBinding_Kd MissingOriginBinding_Kd")]
-    [InlineData("func g() -> S.Pair(static, static) => 1\n", "")]
+    [InlineData("func g(p: Q.Item{static})\n    ()\n", "UnresolvedBinding_Kd")]
+    [InlineData("func g()\n    let p: Q.Item{static}? = .None\n    ()\n", "UnresolvedBinding_Kd")]
+    [InlineData("func g<U>(p: U.L.Item{static})\n    U is L\n    ()\n", "UnresolvedBinding_Kd")]
+    [InlineData("func g<U>(p: U.(L).Item{static})\n    U is L\n    ()\n", "")]
+    [InlineData("func g(p: Q.Item{missing})\n    ()\n", "UnresolvedBinding_Kd MissingOriginBinding_Kd")]
+    [InlineData("func g() -> S.Nope{missing} => 1\n", "UnresolvedBinding_Kd MissingOriginBinding_Kd")]
+    [InlineData("func g() -> S.Item{missing, static} => 1\n", "InvalidOriginBinding_Kd MissingOriginBinding_Kd")]
+    [InlineData("func g() -> S.Pair{m1, m2} => 1\n", "MissingOriginBinding_Kd MissingOriginBinding_Kd")]
+    [InlineData("func g() -> S.Pair{static, static} => 1\n", "")]
     public void AnApplicationRestsOnItsFirstFailedPart(string use, string codes)
     {
-        const string declarations = "contract C\n    associate Item(a) is i32\ncontract C2\n    associate Pair(a, b) is i32\ncontract L\n    associate Item(step)\nstruct S\n    Self is C\n    Self is C2\n";
+        const string declarations = "contract C\n    associate Item{origin a} is i32\ncontract C2\n    associate Pair{origin a, origin b} is i32\ncontract L\n    associate Item{origin step}\nstruct S\n    Self is C\n    Self is C2\n";
         var records = ContextualCaptureTest.PublishedRecords(declarations + use + "public func main() => ()\n");
         Assert.True(codes == string.Join(' ', records.Select(static x => x.Code)), string.Join(' ', records.Select(static x => $"{x.Code}@{x.Span.Start}")));
     }
@@ -161,11 +161,11 @@ public partial class AssociatedOriginBindingTest
         => Assert.Equal(codes, Codes(Families + $"func f({inputs}) -> i32 => 0\n"));
 
     [Theory]
-    [InlineData("contract C\n    associate Item(a, a)")]
-    [InlineData("contract C\n    associate Item(a)\nstruct S\n    Self is C\n    associate C.Item is i32")]
-    [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item(a) is i32")]
-    [InlineData("contract C\n    associate Item(a)\n    func f(self: ref/Self) -> Self.Item(a)")]
-    [InlineData("contract C\n    associate Item(a) is i32\nstruct S\n    Self is C\n    associate C.Item(b, c) is i32")]
+    [InlineData("contract C\n    associate Item{origin a, origin a}")]
+    [InlineData("contract C\n    associate Item{origin a}\nstruct S\n    Self is C\n    associate C.Item is i32")]
+    [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item{_} is i32")]
+    [InlineData("contract C\n    associate Item{origin a}\n    func f(self: ref/Self) -> Self.Item{a}")]
+    [InlineData("contract C\n    associate Item{origin a} is i32\nstruct S\n    Self is C\n    associate C.Item{_, _} is i32")]
     public void InvalidBindersAndSpecificationsDoNotBind(string source)
         => Assert.False(MinimalEmissionTest.Analyze(source).Binding.Result.IsComplete);
 
@@ -174,18 +174,18 @@ public partial class AssociatedOriginBindingTest
     // clause's failed condition reaches a Contract's own premises, a refinement's and a function's `where` as a supplied Error premise,
     // judged before or after the clause's declaration: the judgment reads the clause, so its record rests on the syntax record (23.1.2).
     [Theory]
-    [InlineData("contract L<E>\n    associate View(a, _) is ref/E during a\nstruct S\n    Self is L<i32>\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L<E>\n    associate View(a) is ref/E during a\nstruct S\n    Self is L<i32>\n", "")]
-    [InlineData("contract L<E>\n    associate View(a, _) is ref/E during a\n        origin a == static\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L<E>\n    associate View(a, static) is ref/E during a\n        origin a == static\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L<E>\n    associate View(a, b.c) is ref/E during a\n        origin a == static\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L<E>\n    associate View(a, b, _) is ref/E during a\n        origin b outlives a\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L<E>\n    associate View(a, _) is ref/E during a\n        origin a == static\nfunc use<T>(v: T.(L<i32>).View(static, static)) -> i32\n    T is L<i32>\n    return 0\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L<E>\n    associate View(a, b) is ref/E during a\n        origin a == static\nfunc use<T>(v: T.(L<i32>).View(static, static)) -> i32\n    T is L<i32>\n    return 0\n", "")]
-    [InlineData("contract L<E>\n    associate View(a, _) is ref/E during a\nfunc use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\n", "ExpectedSyntax_Kd")]
-    [InlineData("func use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\ncontract L<E>\n    associate View(a, _) is ref/E during a\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract A\n    associate View(a, _) is ref/i32 during a\ncontract L : A\nstruct S\n    Self is L\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L : A\ncontract A\n    associate View(a, _) is ref/i32 during a\nstruct S\n    Self is L\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a, _} is ref{a}/E\nstruct S\n    Self is L<i32>\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a} is ref{a}/E\nstruct S\n    Self is L<i32>\n", "")]
+    [InlineData("contract L<E>\n    associate View{origin a, _} is ref{a}/E\n        origin a == static\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a, static} is ref{a}/E\n        origin a == static\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a, b.c} is ref{a}/E\n        origin a == static\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a, origin b, _} is ref{a}/E\n        origin b outlives a\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a, _} is ref{a}/E\n        origin a == static\nfunc use<T>(v: T.(L<i32>).View{static, static}) -> i32\n    T is L<i32>\n    return 0\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a, origin b} is ref{a}/E\n        origin a == static\nfunc use<T>(v: T.(L<i32>).View{static, static}) -> i32\n    T is L<i32>\n    return 0\n", "")]
+    [InlineData("contract L<E>\n    associate View{origin a, _} is ref{a}/E\nfunc use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\n", "ExpectedSyntax_Kd")]
+    [InlineData("func use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\ncontract L<E>\n    associate View{origin a, _} is ref{a}/E\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract A\n    associate View{origin a, _} is ref{a}/i32\ncontract L : A\nstruct S\n    Self is L\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L : A\ncontract A\n    associate View{origin a, _} is ref{a}/i32\nstruct S\n    Self is L\n", "ExpectedSyntax_Kd")]
     public void RejectedOriginParameterIsTheBindersOneRecord(string source, string codes)
     {
         var records = ContextualCaptureTest.PublishedRecords(source + "public func main() => ()\n");
@@ -195,30 +195,31 @@ public partial class AssociatedOriginBindingTest
     [Fact]
     public void EmitsConstantFamily()
     {
-        const string source = "contract C\n    associate Item(a) is i32\nstruct S\n    Self is C\nfunc f(x: ref/i32 during source) -> S.(C).Item(source) => 42\nlet value = 1\nrequire f(value@ref) == 42 else => $abort(\"family\")\nConsole.writeLine(\"42\")";
+        const string source = "contract C\n    associate Item{origin a} is i32\nstruct S\n    Self is C\nfunc f(x: ref{origin source}/i32) -> S.(C).Item{source} => 42\nlet value = 1\nrequire f(value@ref) == 42 else => $abort(\"family\")\nConsole.writeLine(\"42\")";
         ScalarEmissionTest.EmitFixture("AssociatedOriginConstant", source, "42\n");
     }
 
     [Theory]
-    [InlineData("Self.Item(a)")]
-    [InlineData("Self.(C).Item(a)")]
-    [InlineData("Item(a)")]
+    [InlineData("Self.Item{a}")]
+    [InlineData("Self.(C).Item{a}")]
+    [InlineData("Item{a}")]
     public void MethodOriginsAreSeparateFromAssociatedBinders(string result)
     {
-        var c = MinimalEmissionTest.Analyze("contract C\n    associate Item(a) is i32\n    func f(self: ref/Self during a) -> " + result + "\nstruct S\n    Self is C\n    public func f(self: ref/Self during b) -> i32 => 42");
+        var c = MinimalEmissionTest.Analyze("contract C\n    associate Item{origin a} is i32\n    func f(self: ref{origin a}/Self) -> " + result + "\nstruct S\n    Self is C\n    public func f(self: ref{origin b}/Self) -> i32 => 42");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var parameters = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<OriginApplicationKoto>().Select(x => x.ArgumentNodes.Single().OriginOf()).ToArray();
-        Assert.NotNull(parameters[0]);
-        Assert.NotSame(parameters[0], parameters[1]);
+        var binder = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<OriginApplicationKoto>().Single().ArgumentNodes.Single().OriginOf();
+        var parameters = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<TypeSemanticsKoto>().Where(static x => x.ToString().EndsWith("Item{a}", StringComparison.Ordinal)).Select(static x => x.OriginExpression!.OriginOf()).ToArray();
+        Assert.NotNull(Assert.Single(parameters));
+        Assert.NotSame(parameters[0], binder);
     }
 
     [Theory]
     [InlineData("a")]
-    [InlineData("(a and b)")]
+    [InlineData("a and b")]
     [InlineData("static")]
     public void GenericConstantFamilyAcceptsExistingOrigins(string argument)
     {
-        var c = MinimalEmissionTest.Analyze("contract C\n    associate Item(step) is i32\nfunc f<T>(x: ref/T during a, y: ref/T during b) -> T.(C).Item(" + argument + ")\n    T is C\n    return 42");
+        var c = MinimalEmissionTest.Analyze("contract C\n    associate Item{origin step} is i32\nfunc f<T>(x: ref{origin a}/T, y: ref{origin b}/T) -> T.(C).Item{" + argument + "}\n    T is C\n    return 42");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
@@ -226,7 +227,7 @@ public partial class AssociatedOriginBindingTest
     [Fact]
     public void SerializedFamilyRetainsBindingAndWarmIdentity()
     {
-        var c = MinimalEmissionTest.Analyze("contract C\n    associate Item(a) is i32\nstruct S\n    Self is C\nfunc f(x: ref/i32 during a) -> S.Item(a) => 42");
+        var c = MinimalEmissionTest.Analyze("contract C\n    associate Item{origin a} is i32\nstruct S\n    Self is C\nfunc f(x: ref{origin a}/i32) -> S.Item{a} => 42");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var restored = Compilation.CreateForTest();
         Assert.True(restored.Prepare(TargetProfile.Windows.Target));
@@ -240,8 +241,8 @@ public partial class AssociatedOriginBindingTest
     }
 
     [Theory]
-    [InlineData("contract C\n    associate Item(a)\n    func a(self: ref/Self)")]
-    [InlineData("contract C<a>\n    associate Item(a)")]
+    [InlineData("contract C\n    associate Item{origin a}\n    func a(self: ref/Self)")]
+    [InlineData("contract C<a>\n    associate Item{origin a}")]
     public void UnrelatedNamespacesDoNotHideOriginParameters(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -251,7 +252,7 @@ public partial class AssociatedOriginBindingTest
     [Fact]
     public void EnclosingOriginCannotBeHidden()
     {
-        const string source = "struct Outer {a}\n    contract C\n        associate Item(a)";
+        const string source = "struct Outer {origin a}\n    contract C\n        associate Item{origin a}";
         ParseTestHelper.ParseSuccess(source);
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
@@ -261,7 +262,7 @@ public partial class AssociatedOriginBindingTest
     [Fact]
     public void EmitsGenericRequirementReturningAppliedFamily()
     {
-        const string source = "contract C\n    associate Item(a) is i32\n    func get(self: ref/Self during a) -> Self.Item(a)\nstruct S\n    Self is C\n    public init() => ()\n    public func get(self: ref/Self during b) -> i32 => 42\nfunc read<T>(x: ref/T during a) -> T.(C).Item(a)\n    T is C\n    return x.get()\nlet value = S.init()\nrequire read(value@ref) == 42 else => $abort(\"generic family\")\nConsole.writeLine(\"generic family\")";
+        const string source = "contract C\n    associate Item{origin a} is i32\n    func get(self: ref{origin a}/Self) -> Self.Item{a}\nstruct S\n    Self is C\n    public init() => ()\n    public func get(self: ref{origin b}/Self) -> i32 => 42\nfunc read<T>(x: ref{origin a}/T) -> T.(C).Item{a}\n    T is C\n    return x.get()\nlet value = S.init()\nrequire read(value@ref) == 42 else => $abort(\"generic family\")\nConsole.writeLine(\"generic family\")";
         ScalarEmissionTest.EmitFixture("AssociatedOriginGeneric", source, "generic family\n");
     }
 
@@ -269,8 +270,8 @@ public partial class AssociatedOriginBindingTest
     [Fact]
     public void UniversalFamilyCapabilityHoldsAtEveryApplication()
     {
-        const string source = "contract C\n    associate Item(step) is Copy\n    func get(self: ref/Self during step) -> Self.Item(step)\n" +
-            "func twice<T>(x: ref/T during b) -> (T.(C).Item(b), T.(C).Item(b))\n    T is C\n    let v = x.get()\n    return (v, v)";
+        const string source = "contract C\n    associate Item{origin step} is Copy\n    func get(self: ref{origin step}/Self) -> Self.Item{step}\n" +
+            "func twice<T>(x: ref{origin b}/T) -> (T.(C).Item{b}, T.(C).Item{b})\n    T is C\n    let v = x.get()\n    return (v, v)";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
@@ -278,10 +279,10 @@ public partial class AssociatedOriginBindingTest
     [Theory]
     [InlineData("")]
     [InlineData("\n    origin a outlives b")]
-    [InlineData("\n    T.Item(a) is i32")]
+    [InlineData("\n    T.Item{a} is i32")]
     public void UnknownFamilyDoesNotAssumeCovarianceOrUniversalIdentity(string condition)
     {
-        var source = "contract C\n    associate Item(step)\nfunc f<T>(x: ref/i32 during a, y: ref/i32 during b, value: T.Item(a)) -> T.Item(b)\n    T is C" + condition + "\n    return value@move";
+        var source = "contract C\n    associate Item{origin step}\nfunc f<T>(x: ref{origin a}/i32, y: ref{origin b}/i32, value: T.Item{a}) -> T.Item{b}\n    T is C" + condition + "\n    return value@move";
         ParseTestHelper.ParseSuccess(source);
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).

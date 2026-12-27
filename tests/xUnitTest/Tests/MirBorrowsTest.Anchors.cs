@@ -14,21 +14,21 @@ public sealed partial class MirBorrowsTest
         struct Cel
             public var n: i32 = 0
             public init() => ()
-        struct Pin {a}
+        struct Pin {origin a}
             public var p: raw/Cel
-            public var view: ref/Cel during a
-            public init(p: raw/Cel, r: ref/Cel during a)
+            public var view: ref{a}/Cel
+            public init(p: raw/Cel, r: ref{a}/Cel)
                 self.p = p
                 self.view = r
         struct Pinned
             public var p: raw/Cel
             public init(p: raw/Cel) => self.p = p
             drop => ()
-        struct OwnCel {a}
+        struct OwnCel {origin a}
             public var cel: Cel
             public var p: raw/Cel
-            public var view: ref/Cel during a
-            public init(r: ref/Cel during a)
+            public var view: ref{a}/Cel
+            public init(r: ref{a}/Cel)
                 self.cel = Cel.init()
                 self.p = null
                 self.view = r
@@ -38,23 +38,23 @@ public sealed partial class MirBorrowsTest
             public init(o: obj/Cel)
                 self.o = o@move
                 self.p = null
-        struct PinView {a}
+        struct PinView {origin a}
             public var p: raw/Cel
-            public var view: ref/Cel during a
-            public init(p: raw/Cel, r: ref/Cel during a)
+            public var view: ref{a}/Cel
+            public init(p: raw/Cel, r: ref{a}/Cel)
                 self.p = p
                 self.view = r
                 unsafe => self.view = (*self.p)@ref
-        struct PinUniq {a}
+        struct PinUniq {origin a}
             public var p: raw/Cel
-            public var w: uniq/Cel during a
-            public init(p: raw/Cel, w: uniq/Cel during a)
+            public var w: uniq{a}/Cel
+            public init(p: raw/Cel, w: uniq{a}/Cel)
                 self.p = p
                 self.w = w
                 unsafe => self.w = (*self.p)@uniq
-        struct Lent {a}
-            public var r: uniq/Cel during a
-            public init(r: uniq/Cel during a) => self.r = r
+        struct Lent {origin a}
+            public var r: uniq{a}/Cel
+            public init(r: uniq{a}/Cel) => self.r = r
         func seeCel(c: ref/Cel) => ()
         func setCel(c: uniq/Cel) => ()
         func setI(r: uniq/i32) => ()

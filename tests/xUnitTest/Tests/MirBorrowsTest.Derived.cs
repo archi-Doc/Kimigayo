@@ -17,7 +17,7 @@ public sealed partial class MirBorrowsTest
     // R4's m1: st's kept row stores x's borrow into c, whose Type argument gives Loan facts only (R4-M147), beside a Bad input, then y
     // written while r lives.
     private const string Kept = RetentionTest.Bad + "struct Ph<T>\n    public var n: i32 = 0\n    public init() => ()\n" +
-        "func st(c: uniq/Ph<uniq/(ref/i32 during a) during e>, v: ref/i32 during a, b: uniq/Bad) => ()\nfunc g(b: uniq/Bad)\n    var x = 1\n" +
+        "func st(c: uniq/Ph<uniq{origin e}/ref{origin a}/i32>, v: ref{a}/i32, b: uniq/Bad) => ()\nfunc g(b: uniq/Bad)\n    var x = 1\n" +
         "    var y = 2\n    let r = y@ref\n    var c = Ph<uniq/(ref/i32)>.init()\n    st(c@uniq, x@ref, b)\n    y = 3\n    let k = r@follow\n";
 
     // R4's G244 probes: v lent before a form, then written while the borrow lives; S, a struct a Case payload moves.
@@ -102,8 +102,8 @@ public sealed partial class MirBorrowsTest
             struct Tally
                 public var n: i32 = 0
                 public init() => ()
-            func keepStatic(x: ref/i32 during static) -> ref/i32 during static => x
-            func chosen(c: ref/Tally, a: string, b: string) -> ref/Tally during c => c
+            func keepStatic(x: ref{static}/i32) -> ref{static}/i32 => x
+            func chosen(c: ref/Tally, a: string, b: string) -> ref{c}/Tally => c
             func field(c: ref/Tally)
                 let r = keepStatic(c.n)
                 inspect(r)
@@ -129,16 +129,16 @@ public sealed partial class MirBorrowsTest
     // while it is borrowed (also by a capture) at the write, and a use before an initialization the declaration does not give
     // (fail-before: a conflict at the name, whose every use was a temp of its own statement, and none of the twin's records).
     [Theory]
-    [InlineData("func f(a: ref/i32) -> ref/i32 during a\n    let h0 = S.init(a)\n    let h: S{x} = h0@move\n        origin x.a outlives §\n    let p = h@ref\n    let q = p.r@follow@ref\n    return q\n", "zz", "a", "")]
-    [InlineData("func f(a: ref/i32) -> i32\n    let h0 = S.init(a)\n    let h: S{x} = h0@move\n        origin x.a outlives §\n    let p = h.n@ref\n    let k = p@follow\n    return k\n", "zz", "a", "")]
-    [InlineData("func f(a: ref/i32) -> i32\n    let h0 = S.init(a)\n    let h: S{x} = h0@move\n        origin x.a outlives §\n    let p = h@ref\n    let k = p.r@follow\n    return k\n", "zz", "a", "")]
-    [InlineData("func f(n: uniq/i32) -> i32\n    var e: U{x} = U.init(p: n)\n        origin x.a outlives §\n    var p = e@uniq\n    let k = p.p@follow\n    return k\n", "zz", "n", "")]
+    [InlineData("func f(a: ref/i32) -> ref{a}/i32\n    let h0 = S.init(a)\n    let h: S{origin x} = h0@move\n        origin x outlives §\n    let p = h@ref\n    let q = p.r@follow@ref\n    return q\n", "zz", "a", "")]
+    [InlineData("func f(a: ref/i32) -> i32\n    let h0 = S.init(a)\n    let h: S{origin x} = h0@move\n        origin x outlives §\n    let p = h.n@ref\n    let k = p@follow\n    return k\n", "zz", "a", "")]
+    [InlineData("func f(a: ref/i32) -> i32\n    let h0 = S.init(a)\n    let h: S{origin x} = h0@move\n        origin x outlives §\n    let p = h@ref\n    let k = p.r@follow\n    return k\n", "zz", "a", "")]
+    [InlineData("func f(n: uniq/i32) -> i32\n    var e: U{origin x} = U.init(p: n)\n        origin x outlives §\n    var p = e@uniq\n    let k = p.p@follow\n    return k\n", "zz", "n", "")]
     [InlineData("func f() -> i32\n    var h: i32 = §\n    let p = h@ref\n    let k = p@follow\n    return k\n", "\"s\"", "5", "")]
-    [InlineData("func f(a: ref/i32) -> i32\n    let h0 = S.init(a)\n    let h: S{x} = h0@move\n        origin x.a outlives §\n    let m = h@move\n    let n = h@move\n    return 0\n", "zz", "a", "f: h MovedPlace_Kd")]
+    [InlineData("func f(a: ref/i32) -> i32\n    let h0 = S.init(a)\n    let h: S{origin x} = h0@move\n        origin x outlives §\n    let m = h@move\n    let n = h@move\n    return 0\n", "zz", "a", "f: h MovedPlace_Kd")]
     [InlineData("func f() -> i32\n    var h: i32 = §\n    let p = h@ref\n    h = 3\n    let k = p@follow\n    return k\n", "\"s\"", "5", "f: h = 3")]
     [InlineData("func f() -> i32\n    var h: i32 = §\n    let p = h@ref\n    h += 3\n    let k = p@follow\n    return k\n", "\"s\"", "5", "f: h += 3 PlacementActivationConflict_Kd")]
     [InlineData("func f() -> i32\n    var h: i32 = §\n    let g = func [h@ref] () => h@follow\n    h = 4\n    return g()\n", "\"s\"", "5", "f: h = 4")]
-    [InlineData("func f(a: ref/i32) -> i32\n    var h: S{x}\n        origin x.a == §\n    let p = h@ref\n    let k = p.r@follow\n    return k\n", "zz", "a", "f: h@ref UninitializedPlace_Kd")]
+    [InlineData("func f(a: ref/i32) -> i32\n    var h: S{origin x}\n        origin x == §\n    let p = h@ref\n    let k = p.r@follow\n    return k\n", "zz", "a", "f: h@ref UninitializedPlace_Kd")]
     [InlineData("func f() -> i32\n    var §: i32\n    var h: i32\n    let p = h@ref\n    let k = p@follow\n    return k\n", "h", "g", "f: h@ref UninitializedPlace_Kd")]
     [InlineData("func f(c: bool) -> i32\n    defer\n        var h: i32 = §\n        let p = h@ref\n        let k = p@follow\n    if c\n        return 1\n    return 2\n", "\"s\"", "5", "")]
     public void ARejectedDeclarationsLocalIsOneStorage(string source, string failed, string valid, string expected)
@@ -448,8 +448,8 @@ public sealed partial class MirBorrowsTest
     [InlineData(RetentionTest.Handle, "Missing", "i32", "")]
     [InlineData(RetentionTest.Selection + "    first.value = 5\n    inspect(result@ref)\n", "missing", "source", "run: first.value = 5")]
     [InlineData(Kept, "Missing", "i32", "g: y = 3")]
-    [InlineData(RetentionTest.Fielded, "C{x}\n        origin x.s == zz", "C{x}\n        origin x.s == s", "")]
-    [InlineData(RetentionTest.Fielded, "Missing", "C{x}\n        origin x.s == s", "")]
+    [InlineData(RetentionTest.Fielded, "C{zz}", "C{s}", "")]
+    [InlineData(RetentionTest.Fielded, "Missing", "C{s}", "")]
     [InlineData(RetentionTest.Tall, "Missing", "i32", "")]
     [InlineData(RetentionTest.Growing, "Missing", "i32", "")]
     [InlineData(RetentionTest.Beyond + "func g(t: uniq/T, x: uniq/X)\n    fx(x, null)\n    ft(t, null)\n", "Missing", "i32", "")]
@@ -468,18 +468,18 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("enum E\n    A(MISSING)\n    B\nfunc g()\n" + Lent + "    let e: E = .B\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32)\nfunc g()\n" + Lent + "    let e: E = .B(1)\n" + Written, "Missing", "i32", "g: v = 2")]
-    [InlineData("enum E {s}\n    A(MISSING)\n    B(ref/i32 during s)\nfunc g()\n    var v = 1\n    let e: E = .B(v@ref)\n    v = 2\n    inspect(e@ref)\n", "Missing", "i32", "g: v = 2")]
+    [InlineData("enum E {origin s}\n    A(MISSING)\n    B(ref{s}/i32)\nfunc g()\n    var v = 1\n    let e: E = .B(v@ref)\n    v = 2\n    inspect(e@ref)\n", "Missing", "i32", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B\nfunc g()\n" + Lent + "    let o: Option<E> = .Some(.B)\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B\nfunc f(k: E = .B) => ()\nfunc g()\n" + Lent + "    f()\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B\nstruct H\n    public var e: E = .B\n    public init() => ()\nfunc g()\n" + Lent + "    let h = H.init()\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData("enum E<T>\n    A(MISSING)\n    B(T)\nfunc g()\n" + Lent + "    let e: E<i32> = .B(1)\n    match e\n        .B(let y) => ()\n        _ => ()\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32, string)\nfunc take(s: string) => ()\nfunc g()\n" + Lent + "    let e: E = .B(1, \"a\")\n    match e@move\n        .B(_, let s) => take(s@move)\n        _ => ()\n" + Written, "Missing", "i32", "g: v = 2")]
     [InlineData(Moved + "enum E\n    A(MISSING)\n    B(S)\nfunc g()\n    let s = S.init(1)\n    let e: E = .B(s@move)\n    let t = s@move\n", "Missing", "i32", "g: s MovedPlace_Kd")]
-    [InlineData("enum Sel {s}\n    Found(ref/i32 during MISSING)\n    None\nfunc pick(x: ref/i32) -> Sel during x => .None\nfunc g()\n    var v = 1\n    let s = pick(v@ref)\n    v = 2\n    inspect(s@ref)\n", "missing", "s", "g: v = 2")]
-    [InlineData("enum Pick {s}\n    First(ref/i32 during MISSING)\n    Second(ref/i32 during s)\n    public func choose(self: ref/Self, useFirst: bool) -> i32 => 0\nfunc g(useFirst: bool) -> i32\n    var x = 1\n    let pair: Pick = .Second(x@ref)\n    return pair.choose(useFirst)\n", "missing", "s", "")]
+    [InlineData("enum Sel {origin s}\n    Found(ref{MISSING}/i32)\n    None\nfunc pick(x: ref/i32) -> Sel{x} => .None\nfunc g()\n    var v = 1\n    let s = pick(v@ref)\n    v = 2\n    inspect(s@ref)\n", "missing", "s", "g: v = 2")]
+    [InlineData("enum Pick {origin s}\n    First(ref{MISSING}/i32)\n    Second(ref{s}/i32)\n    public func choose(self: ref/Self, useFirst: bool) -> i32 => 0\nfunc g(useFirst: bool) -> i32\n    var x = 1\n    let pair: Pick = .Second(x@ref)\n    return pair.choose(useFirst)\n", "missing", "s", "")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .B(let y) => y\n    _ => 0\n", "Missing", "i32", "")]
     [InlineData("enum E\n    A(MISSING)\n    B\nfunc g(e: E) -> i32 => match e\n    .B => 1\n    _ => 0\n", "Missing", "i32", "")]
-    [InlineData("enum E {s}\n    A(ref/i32 during MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .B(let y) => y\n    _ => 0\n", "missing", "s", "")]
+    [InlineData("enum E {origin s}\n    A(ref{MISSING}/i32)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .B(let y) => y\n    _ => 0\n", "missing", "s", "")]
     public void AnEnumsOtherCasesBuildBesideItsFailedCase(string source, string failed, string repaired, string expected)
     {
         Assert.Equal(expected, CallRecords(source.Replace("MISSING", failed, StringComparison.Ordinal), complete: false));
@@ -491,9 +491,9 @@ public sealed partial class MirBorrowsTest
     // rest on the failed construction (`.A(v@ref)`'s Loan is held only through it).
     [Theory]
     [InlineData("enum E\n    A(MISSING)\n    B\nfunc g()\n" + Lent + "    let e: E = .A(1)\n" + Written, "Missing", "i32", "UnresolvedBinding_Kd Missing", "g: v = 2", "g: v = 2")]
-    [InlineData("enum E {s}\n    A(ref/i32 during MISSING)\n    B\nfunc g()\n    var v = 1\n    let e: E = .A(v@ref)\n    v = 2\n    inspect(e@ref)\n", "missing", "s", "MissingOriginBinding_Kd missing", "", "g: v = 2")]
+    [InlineData("enum E {origin s}\n    A(ref{MISSING}/i32)\n    B\nfunc g()\n    var v = 1\n    let e: E = .A(v@ref)\n    v = 2\n    inspect(e@ref)\n", "missing", "s", "MissingOriginBinding_Kd missing", "", "g: v = 2")]
     [InlineData("enum E\n    A(MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let x) => 1\n    .B(let y) => y\n", "Missing", "i32", "UnresolvedBinding_Kd Missing", "", "")]
-    [InlineData("enum E {s}\n    A(ref/i32 during MISSING)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let r) => r@follow\n    .B(let y) => y\n", "missing", "s", "MissingOriginBinding_Kd missing", "", "")]
+    [InlineData("enum E {origin s}\n    A(ref{MISSING}/i32)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let r) => r@follow\n    .B(let y) => y\n", "missing", "s", "MissingOriginBinding_Kd missing", "", "")]
     public void AFormOverAFailedCaseStaysBindingsRecord(string source, string failed, string repaired, string record, string expected, string twin)
     {
         var c = MirBuildTest.Compile("func inspect<T>(value: ref/T) => ()\n" + source.Replace("MISSING", failed, StringComparison.Ordinal));

@@ -85,7 +85,7 @@ public sealed class MirAnalysisTest
             public func keep(self: uniq/Self, value: i32) -> i32
                 _ = Nest<i32>.init(value: 1)
                 return value
-        func deep(n: Nest<ref/i32 during a>)
+        func deep(n: Nest<ref{origin a}/i32>)
             let r = n@ref
         func unset(flag: bool) -> i32
             var n: i32
@@ -99,8 +99,8 @@ public sealed class MirAnalysisTest
             let r = x@ref
             x = 2
             inspect(r)
-        func widen<T>(e: ref/i32 during q, o: ref/T during q) -> ref/T during q => o
-        specialize func widen<i32>(e: ref/i32 during q, o: ref/i32 during q) -> ref/i32 during q => e
+        func widen<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o
+        specialize func widen<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e
         struct Tally
             public var n: i32 = 0
             public init() => ()
@@ -139,11 +139,11 @@ public sealed class MirAnalysisTest
             x@follow += 1
             return x@follow
         func accessed(x: uniq/i32, y: i32 = increment(x)) => ()
-        func borrowed(x: uniq/i32 during a, y: ref/i32 during a = x) => ()
-        func escaped(x: ref/i32) -> ref/i32 during x
+        func borrowed(x: uniq{origin a}/i32, y: ref{a}/i32 = x) => ()
+        func escaped(x: ref/i32) -> ref{x}/i32
             let local: i32 = 1
             return local@ref
-        func unproven(x: ref/i32, y: ref/i32) -> ref/i32 during y
+        func unproven(x: ref/i32, y: ref/i32) -> ref{y}/i32
             let r = x
             return r
         public func main() => ()
@@ -773,7 +773,7 @@ public sealed class MirAnalysisTest
                 "ControlFlow RequireFallthrough_Kd () falls", "Ownership.CallableEffectBound UnsatisfiedEffectBound_Kd noisy -",
                 "Ownership.ComparisonLoanConflict ComparisonLoanConflict_Kd tally = Tally.init() effect",
                 "Ownership.ComparisonLoanConflict ComparisonLoanConflict_Kd x = 2 conflict",
-                "Ownership.DepthLimit OwnershipDepthLimit_Kd Nest<ref/i32 during a> deep", "Ownership.DepthLimit OwnershipDepthLimit_Kd Self is Store -",
+                "Ownership.DepthLimit OwnershipDepthLimit_Kd Nest<ref{origin a}/i32> deep", "Ownership.DepthLimit OwnershipDepthLimit_Kd Self is Store -",
                 "Ownership.EffectBound IncompatibleContractImplementation_Kd Self is Sink -",
                 "Ownership.PlatformStatic UnsatisfiedEffectBound_Kd public func write(self: uniq/Self, stream: i32, text: Text.Utf8Slice) -> i64 -",
                 "Ownership.PossiblyMovedUse MovedPlace_Kd r moved",

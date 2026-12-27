@@ -81,8 +81,8 @@ public class FunctionReferenceConditionTest(ITestOutputHelper output)
     [InlineData("func need<T>(value: ref/T)\n    T is Copy or Owned\n    ()\nfunc outer<T>(value: ref/T)\n    _ = need<T>\n()", "T is Copy or Owned", "UnprovenConstraint_Kd")]
     // A reference judged once its body is bound names its clause as one judged at once does, in one record (PLAN G2331): `t` had a value at
     // the reference; `b` had none, and of the two clauses the one that stays unproven is told.
-    [InlineData("func need<T>(value: T)\n    T is Owned\n    ()\nfunc id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f(p: ref/i32 during static, n: ref/i32)\n    var b = p\n    let t = id2(.Some(b))\n    let r = need<ref/i32 during t>\n    b = n\n()", "T is Owned", "UnprovenConstraint_Kd")]
-    [InlineData("func need<T, U>(value: T, other: U)\n    T is Owned\n    U is Copy\n    ()\nfunc f<V>(p: ref/i32 during static, w: V)\n    var b = p\n    let r = need<ref/i32 during b, V>\n    b = p\n()", "U is Copy", "UnprovenConstraint_Kd")]
+    [InlineData("func need<T>(value: T)\n    T is Owned\n    ()\nfunc id2(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc f(p: ref{static}/i32, n: ref/i32)\n    var b = p\n    let t = id2(.Some(b))\n    let r = need<ref{t}/i32>\n    b = n\n()", "T is Owned", "UnprovenConstraint_Kd")]
+    [InlineData("func need<T, U>(value: T, other: U)\n    T is Owned\n    U is Copy\n    ()\nfunc f<V>(p: ref{static}/i32, w: V)\n    var b = p\n    let r = need<ref{b}/i32, V>\n    b = p\n()", "U is Copy", "UnprovenConstraint_Kd")]
     public void FailedGenericConditionsKeepTheirConcreteObligation(string source, string clause, string code)
     {
         var c = MinimalEmissionTest.Analyze(source);

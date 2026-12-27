@@ -10,7 +10,7 @@ namespace XunitTest;
 
 public class LocalRegionCompletionTest
 {
-    private const string None = "func none() -> Option<ref/i32 during source> => .None\n";
+    private const string None = "func none() -> Option<ref{origin source}/i32> => .None\n";
     private const string Slots = None + "var a = none()\nvar b = none()\nvar slot = a@uniq\nslot = b@uniq\nvar n = 2\n";
     private const string Empty = "match a\n    .Some(_) => $abort(\"a\")\n    .None => ()\nmatch b\n    .Some(_) => $abort(\"b\")\n    .None => ()";
     private const string Joined = "let choose = func [] (flag: bool, a: ref/i32, b: ref/i32)\n    var first = a\n    var second = b\n    return if flag => first else => second\n";
@@ -20,13 +20,13 @@ public class LocalRegionCompletionTest
     [Theory]
     [InlineData("LocalFunctionTuple", "let f: ((ref/i32, i32)) -> i32 = func (pair) => pair.0@follow + pair.1\nlet a = 3\nlet b = 4\nrequire f((a@ref, 2)) + f((b@ref, 1)) == 10 else => $abort(\"tuple\")")]
     [InlineData("LocalFunctionNested", "let f: (ref/(ref/i32)) -> i32 = func (value) => value@follow@follow\nlet n = 7\nlet view = n@ref\nrequire f(view@ref) == 7 else => $abort(\"nested\")")]
-    [InlineData("LocalFunctionItem", "func read(pair: (ref/i32 during source, i32)) -> i32 => pair.0@follow + pair.1\nlet f: ((ref/i32, i32)) -> i32 = read\nlet n = 3\nrequire f((n@ref, 2)) == 5 else => $abort(\"item\")")]
+    [InlineData("LocalFunctionItem", "func read(pair: (ref{origin source}/i32, i32)) -> i32 => pair.0@follow + pair.1\nlet f: ((ref/i32, i32)) -> i32 = read\nlet n = 3\nrequire f((n@ref, 2)) == 5 else => $abort(\"item\")")]
     [InlineData("JoinedResult", Joined + "let a = 3\nlet b = 4\nrequire choose(false, a@ref, b@ref)@follow == 4 else => $abort(\"join\")")]
     [InlineData("IndirectReplacement", Slots + "slot@follow = .Some(n@ref)\nslot@follow = .None\nn = 3\n" + Empty)]
     [InlineData("IndirectGeneric", "func put<T>(slot: uniq/T, value: T) => slot@follow = value@move\n" + Slots + "put(slot, .Some(n@ref))\nb = .None\nn = 3\n" + Empty)]
-    [InlineData("NestedNamedFinite", "func use() -> i32\n    var a = 1\n    var b = 2\n    let root = a@ref\n    func read(value: ref/i32 during root) -> i32 => value@follow\n    return read(b@ref)\nrequire use() == 2 else => $abort(\"finite\")")]
-    [InlineData("IndirectBranch", "func none() -> Option<ref/i32 during source> => .None\nvar a = none()\nvar b = none()\nvar c = none()\nvar slot = c@uniq\nlet flag = true\nif flag\n    slot = a@uniq\nelse\n    slot = b@uniq\nvar n = 2\nslot@follow = .Some(n@ref)\na = .None\nb = .None\nn = 3\nmatch c\n    .Some(_) => $abort(\"old target\")\n    .None => ()")]
-    [InlineData("IndirectLoop", "func none() -> Option<ref/i32 during source> => .None\nvar a = none()\nvar b = none()\nvar slot = a@uniq\nvar i = 0\nwhile i < 2\n    slot = b@uniq\n    i += 1\nslot = b@uniq\nvar n = 2\nslot@follow = .Some(n@ref)\nslot@follow = .None\nn = 3\nmatch a\n    .Some(_) => $abort(\"old target\")\n    .None => ()\nmatch b\n    .Some(_) => $abort(\"new target\")\n    .None => ()")]
+    [InlineData("NestedNamedFinite", "func use() -> i32\n    var a = 1\n    var b = 2\n    let root = a@ref\n    func read(value: ref{root}/i32) -> i32 => value@follow\n    return read(b@ref)\nrequire use() == 2 else => $abort(\"finite\")")]
+    [InlineData("IndirectBranch", "func none() -> Option<ref{origin source}/i32> => .None\nvar a = none()\nvar b = none()\nvar c = none()\nvar slot = c@uniq\nlet flag = true\nif flag\n    slot = a@uniq\nelse\n    slot = b@uniq\nvar n = 2\nslot@follow = .Some(n@ref)\na = .None\nb = .None\nn = 3\nmatch c\n    .Some(_) => $abort(\"old target\")\n    .None => ()")]
+    [InlineData("IndirectLoop", "func none() -> Option<ref{origin source}/i32> => .None\nvar a = none()\nvar b = none()\nvar slot = a@uniq\nvar i = 0\nwhile i < 2\n    slot = b@uniq\n    i += 1\nslot = b@uniq\nvar n = 2\nslot@follow = .Some(n@ref)\nslot@follow = .None\nn = 3\nmatch a\n    .Some(_) => $abort(\"old target\")\n    .None => ()\nmatch b\n    .Some(_) => $abort(\"new target\")\n    .None => ()")]
     public void CompletedRegionsComposeWithoutReopeningTheirType(string name, string source)
     {
         // A Function Type annotation's omitted inner Origins form no row of the evaluating body (its signature's premise, proven at each
@@ -48,7 +48,7 @@ public class LocalRegionCompletionTest
     [InlineData(Joined + "var a = 3\nvar b = 4\nlet value = choose(false, a@ref, b@ref)\nb = 5\nrequire value@follow == 4 else => $abort(\"join\")", "b = 5")]
     [InlineData(Slots + "slot@follow = .Some(n@ref)\nn = 3\nmatch b\n    .Some(let value) => require value@follow == 2 else => $abort(\"live\")\n    .None => ()", "n = 3")]
     [InlineData(Slots + "slot@follow = .Some(n@ref)\nlet old = b\nslot@follow = .None\nn = 3\nmatch old\n    .Some(let value) => require value@follow == 2 else => $abort(\"copy\")\n    .None => ()", "n = 3")]
-    [InlineData("func first<T>(pair: uniq/(T, T)) -> uniq/T during pair => pair.0@uniq\nvar a = 1\nvar b = 2\nvar pair = (a@ref, a@ref)\nfirst(pair@uniq)@follow = b@ref\na = 3\nrequire pair.1@follow == 1 else => $abort(\"sibling\")", "a = 3")]
+    [InlineData("func first<T>(pair: uniq/(T, T)) -> uniq{pair}/T => pair.0@uniq\nvar a = 1\nvar b = 2\nvar pair = (a@ref, a@ref)\nfirst(pair@uniq)@follow = b@ref\na = 3\nrequire pair.1@follow == 1 else => $abort(\"sibling\")", "a = 3")]
     public void CompletionPreservesEveryRemainingLoan(string source, string at)
     {
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
@@ -74,8 +74,8 @@ public class LocalRegionCompletionTest
     [InlineData("S.Item")]
     public void AnAnnotationVariableTheDeclaredTypeDropsIsTheLocalsRegion(string written)
     {
-        var source = "contract Src\n    associate Item\n    func read(self: ref/Self) -> Self.Item\nstruct S {s}\n    Self is Src\n    public let v: ref/i32 during s\n" +
-            "    public init(v: ref/i32 during s) => self.v = v\n    public func read(self: ref/Self) -> i32 => 1\nfunc f() -> i32\n    let w: " + written + " = 5\n    return w\n" +
+        var source = "contract Src\n    associate Item\n    func read(self: ref/Self) -> Self.Item\nstruct S {origin s}\n    Self is Src\n    public let v: ref{s}/i32\n" +
+            "    public init(v: ref{s}/i32) => self.v = v\n    public func read(self: ref/Self) -> i32 => 1\nfunc f() -> i32\n    let w: " + written + " = 5\n    return w\n" +
             "public func main() => ()\n";
         Assert.Empty(ContextualCaptureTest.PublishedRecords(source));
 
@@ -91,7 +91,7 @@ public class LocalRegionCompletionTest
     }
 
     [Theory]
-    [InlineData("func read(pair: (ref/i32 during source, i32)) -> i32 => pair.0@follow + pair.1\nlet f: ((ref/i32, i32)) -> i32 = read\nlet n = 3\n_=f((n@ref, 2))")]
+    [InlineData("func read(pair: (ref{origin source}/i32, i32)) -> i32 => pair.0@follow + pair.1\nlet f: ((ref/i32, i32)) -> i32 = read\nlet n = 3\n_=f((n@ref, 2))")]
     [Trait("Purpose", "Allocation")]
     public void RepeatedCompletionReusesItsStorage(string source)
     {
