@@ -298,14 +298,14 @@ public partial class OriginRedesignTest
     public void ALocalDeclaresItsOrigin(string source, string records) => Assert.Equal(records, Placed(source, Copied));
 
     // SPEC 15.3.4: declared inside a Function Type of the annotation it is one Origin, fixed for every call, and a declared Type in the nested result
-    // publishes its conditions, one in an input none. It is the local's own there too (15.4.4): in its own body a `let`'s is read as its candidate, ps where
-    // h: (Cur{ps}) -> i32 is moved into it, and a `var`'s stays a region (15.3.6, 15.6.5).
+    // publishes its conditions, one in an input none. One declared in an input is a region of the body, read as a `var` local's for a `let` too (15.4.4, 15.6.5):
+    // ps and x bound it where h: (Cur{ps}) -> i32 is moved into f and x is read at it.
     [Theory]
     [InlineData("func g(r: ref/i32) -> i32\n    var y: i32 = 1\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n    let c = Cur.init(r)\n    let z = f(c, y@ref)\n    let w = y\n    return z@follow", "")]
     [InlineData("func g(r: ref/i32) -> i32\n    var y: i32 = 1\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n    let c = Cur.init(r)\n    let z = f(c, y@ref)\n    y = 2\n    return z@follow", "ComparisonLoanConflict_Kd 6:5")]
     [InlineData("func g(r: ref/i32) -> i32\n    var y: i32 = 1\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n        origin k == r\n    let c = Cur.init(r)\n    let z = f(c, y@ref)\n    let w = y\n    return z@follow", "UnsatisfiedOriginRelation_Kd 6:18")]
     [InlineData("func g(r: ref/i32) -> ref{r}/i32\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n        origin k == r\n    return f(Cur.init(r), r)", "")]
-    [InlineData("func g(x: ref/i32, ps: ref/i32, h: (Cur{ps}) -> i32, t: ref/i32) -> i32\n    origin t outlives ps\n    origin x outlives t\n    let f: (Cur{origin v}) -> i32 = h@move\n    let r: ref{v}/i32 = x\n    let u: ref{t}/i32 = r\n    return 0", "UnprovenOriginRelation_Kd 6:25")]
+    [InlineData("func g(x: ref/i32, ps: ref/i32, h: (Cur{ps}) -> i32, t: ref/i32) -> i32\n    origin t outlives ps\n    origin x outlives t\n    let f: (Cur{origin v}) -> i32 = h@move\n    let r: ref{v}/i32 = x\n    let u: ref{t}/i32 = r\n    return 0", "")] // 15.4.4: a region of the body, read as a `var` local's
     [InlineData("func g(x: ref/i32, ps: ref/i32, h: (Cur{ps}) -> i32, t: ref/i32) -> i32\n    origin t outlives ps\n    origin x outlives t\n    var f: (Cur{origin v}) -> i32 = h@move\n    let r: ref{v}/i32 = x\n    let u: ref{t}/i32 = r\n    return 0", "")]
     [InlineData("func g(r: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = func [] (c) => 0\n        origin k == static\n    return f(Cur.init(r))", "")]
     [InlineData("func g(r: ref/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = func [] (c) => 0\n        origin k == static\n    return f(Cur.init(r))", "UnprovenOriginRelation_Kd 4:14")]
@@ -313,7 +313,7 @@ public partial class OriginRedesignTest
     [InlineData("func g(r: ref/i32) -> i32\n    let f: (Pair{a: origin j}) -> i32 = func [] (c: Pair) -> i32 => 0\n    let i = f(Pair.init(r, r))\n    let z: Option<ref{j}/i32> = .None\n    return i", "")]
     [InlineData("func g(r: ref/i32) -> ref{r}/i32\n    let n: i32 = 3\n    let f: (ref{origin k}/i32) -> ref{k}/i32 = func [] (v) => v\n    let z = f(n@ref)\n    return z", "UnsatisfiedOriginRelation_Kd 5:12")]
     [InlineData("func g(r: ref/i32, h: (ref{r}/i32) -> i32) -> i32\n    let f: (ref{origin k}/i32) -> i32 = h@move\n    let e: ref{k}/i32 = r\n    return f(e)", "")]
-    [InlineData("func g(r: ref/i32, y: ref/i32, h: (ref{r}/i32) -> i32) -> i32\n    let f: (ref{origin k}/i32) -> i32 = h@move\n    return f(y)", "UnprovenOriginRelation_Kd 3:14")]
+    [InlineData("func g(r: ref/i32, y: ref/i32, h: (ref{r}/i32) -> i32) -> i32\n    let f: (ref{origin k}/i32) -> i32 = h@move\n    return f(y)", "UnprovenOriginRelation_Kd 2:41")] // 15.4.4: a region of the body, read as a `var` local's
     [InlineData("func g(r: ref/i32, h: (i32) -> Option<ref{r}/i32>) -> Option<ref{r}/i32>\n    let f: (i32) -> Option<ref{origin k}/i32> = h@move\n    return f(1)", "")]
     [InlineData("func g(r: ref/i32, h: (i32) -> Option<ref{r}/i32>) -> Option<ref{static}/i32>\n    let f: (i32) -> Option<ref{origin k}/i32> = h@move\n    return f(1)", "UnprovenOriginRelation_Kd 3:12")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: Option<() -> Option<Kept{origin k}>> = .None\n    need(c@move)\n    return 0", "")]
