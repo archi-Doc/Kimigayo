@@ -131,6 +131,7 @@ public partial class OriginRedesignTest
     [InlineData("c07", "enum Held {origin a}\n    None\n    Some(ref{a}/i32)\n    public func zero() -> i32 => 0\nfunc f(a: ref/i32) -> i32\n    let e = Held{a}.Some(a)\n    return 0\n()", "InvalidOriginBinding_Kd: let e = Held{a}.Some(a)")]
     [InlineData("c08", "enum Held {origin a}\n    None\n    Some(ref{a}/i32)\n    public func zero() -> i32 => 0\nfunc f(a: ref/i32) -> i32\n    let e = Held{a}.None\n    return 0\n()", "InvalidOriginBinding_Kd: let e = Held{a}.None")]
     [InlineData("c09", Path + "func f(x: ref/i32) -> i32\n    let e = Outer{x}.E{x}.Some(x)\n    return 0\n()", "InvalidOriginBinding_Kd: let e = Outer{x}.E{x}.Some(x)")]
+    [InlineData("c09-own", Enclosing + "func f(x: ref{origin p}/i32, t: ref{origin q}/i32) -> i32\n    origin p outlives q\n    let o = Ou.Ca{q}.Two(x, t)\n    return 0\n()", "InvalidOriginBinding_Kd: let o = Ou.Ca{q}.Two(x, t)")] // SPEC 6.5.2: also where the enum has a slot.
     [InlineData("c10", "enum Held {origin a}\n    None\n    Some(ref{a}/i32)\n    public func mk(v: ref{a}/i32) -> Self => Self{a}.Some(v)\n()", "InvalidOriginBinding_Kd: public func mk(v: ref{a}/i32) -> Self => Self{a}.Some(v)")]
     [InlineData("c12", Path + "func f(x: ref/i32) -> i32\n    let e = Outer{nosuch}.E.None\n    return 0\n()", "MissingOriginBinding_Kd: let e = Outer{nosuch}.E.None")]
     [InlineData("c14", Path + "func f(x: ref/i32, e: Outer{x}.E) -> i32\n    return match e\n        Outer{x}.E.Some(let v) => 1\n        _ => 0\n()", "ExpectedSyntax_Kd: Outer{x}.E.Some(let v) => 1")]
@@ -330,7 +331,6 @@ public partial class OriginRedesignTest
     [InlineData("one slot of the enclosing segment", Slots, "Pair{a: x}.init(x, t)")]
     [InlineData("a path of two open segments", Slots, "Outer.Two{a: x}.init(x, t, t)")]
     [InlineData("a Case, the enclosing segment", Enclosing, "Ou{p}.Ca.Two(x, t)")]
-    [InlineData("a Case, the last segment", Enclosing, "Ou.Ca{q}.Two(x, t)")]
     [InlineData("a Case, no segment", Enclosing, "Ou.Ca.Two(x, t)")]
     public void AConstructionLeavesNoSlotOfItsNameOpen(string form, string types, string construction)
     {
