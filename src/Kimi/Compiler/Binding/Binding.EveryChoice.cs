@@ -12,6 +12,7 @@
 //   instance in another declaration's scope (ConstraintEnvironment.AddStatement) and the expected call signature (SlotSolution.ExpectedSignature). What else
 //   names the Origin, a parameter's Type or a relation that the use owes, names the one fixed Origin. The use's substitution holds the images of the
 //   declaration's own Origins, as far as they are solved: a reader without them would name another choice than the rest.
+// - No body names an atom: the literal that takes the expected signature has per-call Origins of its own in their place (OwnChoices).
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
@@ -22,6 +23,7 @@ public sealed partial class Binding
 {
     private readonly Dictionary<int, List<EveryChoice>> everyChoices = new(); // interned by the key, as a meet is by its operands (originExpressions)
     private readonly List<OriginRelation> allowedRelations = new(); // ChoiceAt's scratch
+    private readonly Dictionary<BoundOrigin, BoundOrigin> ownChoices = new(ReferenceEqualityComparer.Instance); // OwnChoices' scratch
 
     // The atoms of one question (the file's header): the Origins that `declaration` quantifies in its Constraints, each at every choice that `relations`
     // allows, which name them by the atoms of the declaration's unrelated choice (Relations empty).
@@ -117,12 +119,64 @@ public sealed partial class Binding
         return this.Choice(declaration, CollectionsMarshal.AsSpan(this.allowedRelations));
     }
 
-    // `atom` of the choice whose relations are its own with their ends under `image`.
-    private BoundOrigin ChoiceImaged<TImage>(BoundOrigin atom, TImage image)
-        where TImage : struct, IOriginImage
+    // SPEC 7.7.1, 15.8.2: the expected signature as the header of `literal` takes it from a clause that quantifies an Origin. Each such Origin is a per-call
+    // Origin of the literal's own, as its per-call inputs are (ClosureExpectation), so no body names a question's atom. No relation of the clause is a premise
+    // of the body: a result Type that the literal omits is guided by the expected Type's form alone (ResultForm), so its Origins are what the body gives
+    // (PublishClosure), and the proof of the Constraint, which has the relations, compares them.
+    private BoundType OwnChoices(FunctionKoto literal, BoundType signature, ref OpenParts open)
     {
-        var relations = Array.ConvertAll(atom.Every!.Relations, x => x with { Longer = this.MeetImage(x.Longer, ref image, out _), Shorter = this.MeetImage(x.Shorter, ref image, out _) });
-        return this.Choice(atom.Every.Declaration, relations).Of(atom);
+        var symbol = this.symbols[literal];
+        symbol.AggregateInputOrigins?.Clear();
+        this.ownChoices.Clear();
+        foreach (var choice in this.SummaryOf(signature).Nodes)
+        {
+            if (choice.Every is not null)
+            {
+                var owned = symbol.AggregateInputOrigins ??= new();
+                owned.Add(this.OriginAtom(literal, OriginKind.Input, InputCount(literal) + owned.Count, choice.Name));
+                this.ownChoices.Add(choice, owned[^1]);
+            }
+        }
+
+        if (this.ownChoices.Count == 0)
+        {
+            return signature;
+        }
+
+        signature = this.Substitute(signature, new CallSubstitution(literal, default) { Owned = this.ownChoices })!;
+        if (literal.ReturnType is not null || !signature.Components[1].RelatesOrigin)
+        {
+            return signature;
+        }
+
+        open = open with { ResultOrigins = true };
+        var saved = this.EnterBody(new(symbol));
+        var query = this.partForms.Begin(this.storageVersion);
+        try
+        {
+            var form = new ResultForm(this, literal, query);
+            return this.types.Rebuild(signature, [signature.Components[0], form.Part(signature.Components[1], OriginVariance.Covariant)], signature.Origin, []);
+        }
+        finally
+        {
+            this.partForms.End(query);
+            this.LeaveBody(saved);
+        }
+    }
+
+    // OwnChoices' opening of the expected result: each Origin position takes the next region of the literal's body.
+    private struct ResultForm(Binding binding, FunctionKoto literal, uint query) : IPartRewrite
+    {
+        private int next;
+
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
+        {
+            var region = binding.AnnotatedOuterRegion(literal, this.next++);
+            binding.JoinRow(region, RegionRow.Of(row));
+            return region;
+        }
+
+        public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default) => binding.OpenPartOnce(current, variance, query, ref this);
     }
 
     private EveryChoice Choice(Koto declaration, ReadOnlySpan<OriginRelation> relations)

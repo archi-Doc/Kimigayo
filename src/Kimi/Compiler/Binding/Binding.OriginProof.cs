@@ -435,11 +435,6 @@ public sealed partial class Binding
             return this.ProjectionAtom(this.RegionValuesAt(projection, use));
         }
 
-        if (this.regionValues != 0 && origin.Every is { Relations.Length: > 0 })
-        {
-            return this.ChoiceImaged(origin, new EqualValueImage(this, use, cases));
-        }
-
         if (this.regionValues == 0 || origin.Kind is not (OriginKind.Inference or OriginKind.Intersection))
         {
             return origin;

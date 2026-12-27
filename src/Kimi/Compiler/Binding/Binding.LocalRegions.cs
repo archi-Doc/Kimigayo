@@ -568,11 +568,6 @@ public sealed partial class Binding
             return this.ProjectionAtom(this.RegionValuesAt(projection, use)); // SPEC 8.2.3 (PLAN G2414): the atom of the projection as it is read there.
         }
 
-        if (this.regionValues != 0 && origin.Every is { Relations.Length: > 0 })
-        {
-            return this.ChoiceImaged(origin, new ReadValueImage(this, use, cases)); // SPEC 15.3.4: every choice of the relations as they are read there.
-        }
-
         if (this.regionValues == 0 || origin.Kind is not (OriginKind.Inference or OriginKind.Intersection))
         {
             return origin;
@@ -581,11 +576,6 @@ public sealed partial class Binding
         var body = BodyOwner(use);
         var read = this.RegionValueIn(origin, body, cases.Fixed);
         return ReferenceEquals(read, origin) || this.ReadsOneAbove(origin, body, read, cases) ? read : origin;
-    }
-
-    private readonly struct ReadValueImage(Binding binding, Koto use, RegionCases cases) : IOriginImage
-    {
-        public BoundOrigin Of(BoundOrigin atom) => binding.RegionValueAtUse(atom, use, cases);
     }
 
     // SPEC 15.3.6, 15.6.5 (R7-O2 A1+A2): an Origin with each region that the body of `function` reads as its value read so: a `let` region
