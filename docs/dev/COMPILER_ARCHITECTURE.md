@@ -111,9 +111,11 @@ descriptor, operator or intrinsic table row. Analyses and code generation change
 
 ## Canonical components
 
-Each concern has one canonical form. Use and extend it; a different form for the same concern replaces the existing one
-in the same unit. Rows give each component's contract and files; its history and details live in the cited DECISIONS
-entries, the code and CODEMAP. Each entry file begins with the component's contract (AGENTS). Paths are under `src/Kimi/Compiler`.
+Each concern has one canonical form. Use and extend it; a different form for the same concern replaces the existing one in the
+same unit. A new one answers a recurring decision or an unowned responsibility and takes its name from SPEC. Rows give each
+component's contract and files; its history and details live in the cited DECISIONS entries, the code and CODEMAP. A
+responsibility's code lives in its owning component's files (`Owner.Concern.cs`), and each component's entry file begins with
+its contract: responsibility, inputs, outputs, invariants and prohibitions. Paths are under `src/Kimi/Compiler`.
 
 | Concern | Canonical form | Source |
 | --- | --- | --- |
@@ -269,7 +271,8 @@ review obligations.
 Existing excess cannot grow: a member over a limit is split by responsibility before it grows. Only the nesting
 limit admits `CodeRuleException`, with an explicit bound and reason. `Transitional` records a removal
 obligation by its PLAN row; neither attribute is an analyzer certificate. New/increased exceptions and a mark that outlives the PLAN row it names need
-owner approval recorded in the commit. Reduced bounds and an earlier removal do not. Mechanical evasions fail
+owner approval recorded in the commit. Reduced bounds and an earlier removal do not. Mechanical evasions
+(splitting without a responsibility, argument-only bags, renaming) fail
 review. At each milestone and at the end of the phase of repairs, record measurements and review exceptions and transitional declarations
 with the owner.
 
@@ -278,8 +281,12 @@ UnwrapParentheses is restricted to Parsing and Binding.
 
 ## Standing rules
 
-- **Size.** Code size has no caps, stage ceilings or forecasts (DECISIONS Q5). Commits' net size changes and the area
-  sizes of milestones and of the end of the phase of repairs are AGENTS's. `ArchitectureRulesTest` retains its no-growth ratchets.
+- **Size.** Code size has no caps, stage ceilings or forecasts (DECISIONS Q5). Commits' net size changes are AGENTS's. At each
+  milestone and at the end of the phase of repairs, area sizes, change hotspots and duplication candidates are recorded in
+  `artifacts/benchmarks/`; the planning session schedules restructurings from them (DECISIONS Q9). `ArchitectureRulesTest`
+  retains its no-growth ratchets.
+- **Validation.** Each IR has one validator, owned by its producer (MIR: `MirValidator`); consumers trust validated IR, and a broken
+  contract is `InternalInvariant_Kd` without recovery.
 - **Missing facts.** Binding publishes a fact the MIR side lacks as a small view; Mir never re-derives it.
 - **Performance and allocation.** Generated native code may not regress in O2 run time or allocation counts (plan §18
   P1, P2); O0 run time and compiler processing time may, when recorded (P1, P3). A timing regression exceeds the
@@ -308,7 +315,7 @@ UnwrapParentheses is restricted to Parsing and Binding.
 
 ## Temporary structures
 
-- Each goes with the PLAN row that it names, in the phase of repairs (DECISIONS Q34, Q40). Where the row removes a whole declaration, the declaration carries `[Transitional("PLAN <row>")]` ([Code rules](#code-rules)); the others are parts of a declaration that stays.
+- New code never builds on one of these. Each goes with the PLAN row that it names, in the phase of repairs (DECISIONS Q34, Q40). Where the row removes a whole declaration, the declaration carries `[Transitional("PLAN <row>")]` ([Code rules](#code-rules)); the others are parts of a declaration that stays.
   - F1's located `Unsupported_Kd` at a returned Closure's call,
     `Binding.ValueCalls.CallAtomsOf`'s `Foreign` row (F1's representation unit, PLAN G3331; DECISIONS R4-M152);
   - R5's temporaries (recorded by their first units, DECISIONS R5-M18; reviewed with the owner at R5's exit, R5-M148):

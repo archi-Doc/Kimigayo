@@ -2370,3 +2370,17 @@ The owner's instruction (K's dialog, 2026-12-26, verbatim): 「独立レビュ�
 - `implementing/2026-11-29 Intrinsic Contract Parents.md`: new here; the owner kept r1 to r3 outside the repository. An independent reader accepted r3 on
   2026-12-26 with 53 exact changes, which are applied (its §0.4). Nothing of it is in SPEC yet. Its mapping is its own §4 (SPEC 4.6.1, 4.6.3, 8.4.3, 8.7.1, 8.7.3,
   8.12, 15.2.3, 22.1) and §5 (the other documents); the same reader read §4 as the independent review of the SPEC text.
+
+## 2026-12-27 — Intrinsic Contract Parents closed
+
+Carried out by the owner's orders of 2026-12-26 (DECISIONS Q45) in W-691 and W-692 (Q-1685 to Q-1688; DECISIONS R7-M736). A checker who worked on none of it
+checked the whole file on dev 483745068 (W-692): every row of its §8 and §10.1 has the plan's answer, every New text of §4 and §5 stands, and 91 programs of
+the checker's own show no wrong answer that comes from the plan (`artifacts/units/k-owner/w692/icp-check.md`).
+
+- `Changes/2026-11-29 Intrinsic Contract Parents.md`: 取り込み済み (closed 2026-12-27), moved from `implementing/` with a status line added. The whole file is now
+  frozen. Its mapping is its own §4 (SPEC 4.6.1, 4.6.3, 8.4.3, 8.7.1, 8.7.3, 8.12, 15.2.3, 22.1) and §5 (the other documents); it replaces "Nothing of it is in
+  SPEC yet" in the entry of 2026-12-26.
+  - Units: U0 and U1a (Q-1685, Q-1686), U1b-1 to U1b-3 (Q-1685, Q-1686, Q-1688), U2 (Q-1687): done. UF was done on dev before the plan began.
+  - §5.4: PLAN G1451, G1772 and G1773 closed with this entry; the checker found them untouched.
+  - **Left out, as decided** (decision 4, §10.2): the repair candidate "move to the parent list". It has no row of PLAN; DIAGNOSTIC_WORKFLOW may take it up.
+- Found beside the plan and left as a row of PLAN: G3685. Closure implies no support beyond STATUS.

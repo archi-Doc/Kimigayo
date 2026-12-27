@@ -1140,7 +1140,7 @@ public sealed partial class Binding
     private static bool VarRegion(BoundOrigin origin) => origin.IsLocalInput || IsMutableDeclaration(origin.Binder!);
 
     // SPEC 15.3.6, 15.4.4, 8.15.2: whether `region`, a row, publishes a value that differs by Semantics case: entries, none of which stands in
-    // every case (LocalRegion.Value null). Its own body reads it at each case (ReadByCase, ReadValueIn, EntryIn, OrderedByBody, the
+    // every case (LocalRegion.Value null). Its own body reads it at each case (LocalRegion.ByCase, ReadValueIn, EntryIn, OrderedByBody, the
     // publication's valuesByCase); a nested body reads it per case by R-7's pairs at its interning (AddRegionPairs; RS-7f c2, PLAN G2760).
     private static bool CasedValue([NotNullWhen(true)] LocalRegion? region) => region is { Published.IsEmpty: false, Value: null };
 
@@ -1381,8 +1381,8 @@ public sealed partial class Binding
         return true;
     }
 
-    // Whether the own body of `origin` reads it as its value in each Semantics case: a region fixed at its call, or a `let` one with a value per case.
-    private bool ReadByCase(BoundOrigin origin, ExecutableBody body) => this.FixedAtCall(origin) || (CasedValue(this.Region(origin)) && !EnclosingAtom(origin, body));
+    // Whether the own body of `origin` reads it as its value in each Semantics case: a region fixed at its call, or a `let` one whose value differs by case (LocalRegion.ByCase).
+    private bool ReadByCase(BoundOrigin origin, ExecutableBody body) => this.FixedAtCall(origin) || (this.Region(origin) is { ByCase: true } && !EnclosingAtom(origin, body));
 
     // SPEC 15.3.6, 15.4.4 (RS-4b R3): whether the value of `origin`, whose row is `region`, is read by RegionValue's `var` path, its candidate
     // over all its recorded bounds: a CandidateRegion, not a row of the call-fixed column (SourcesAreValue: its value is its call's sources;
@@ -4780,20 +4780,7 @@ public sealed partial class Binding
         record.Publish(published, this.MovingCases(region, record, this.EveryEntry(published)!));
         record.Equality = value is [{ Equal: true } or { Lower: true }];
         record.GivesNothing = !gives;
-        if (CasedValue(record))
-        {
-            this.valuesByCase = true;
-            if (!this.callFixedRegions.TryGetValue(region.Body, out var cased))
-            {
-                this.callFixedRegions.Add(region.Body, cased = new());
-            }
-
-            if (!cased.Contains(region))
-            {
-                cased.Add(region);
-            }
-        }
-
+        this.valuesByCase |= CasedValue(record);
         Debug.Assert(this.formingBody.IsBody, "A value is published only while a body is being bound (RS-3 R2).");
         this.KeepValue(region);
         foreach (var entry in published)
@@ -5575,19 +5562,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 15.6.5 (O-799 (P): "the choice and publication may wait until the body's relations are complete"): the closes
     // of the body being bound that wait, moved behind the others in their order and closed as one pass now that its relations are complete.
-    // The order at a body's end: its waiting calls (SolveWaitedCalls), then its waiting closes, with its nested signatures' rows settled before each of the two, as a row that
-    // is the body's bounds a region that they read, and after the closes, as a value that these publish can move another region's (SettleSignatureRows; SPEC 15.3.4, 15.6.5).
+    // The order at a body's end: its waiting closes, then its waiting calls (SolveWaitedCalls), as a close gives a call that waits for its region the value it reads, while a close
+    // reads a call's region that waits by what the call recorded (ForCandidate; PLAN G3240). Its nested signatures' rows are settled before each of the two, as a row that is the body's
+    // bounds a region that they read, and after the last, as a value that these publish can move another region's (SettleSignatureRows; SPEC 15.3.4, 15.6.5).
     // Called once, by LeaveBody, the one exit of a body, while the body is still being bound (PublishRegionValue's RS-3 R2) and before any
     // reader takes it as bound (a Closure's ClassifyReceiver, the enclosing body's reads). Its own
     // `var` regions have answers here (completedBody, RegionBounded), so the pass admits them (ReadThrough) and none waits again.
     private void CompletePendingCloses()
     {
-        if (this.waitedRegions.ContainsKey(this.formingBody))
-        {
-            _ = this.SettleSignatureRows();
-            this.SolveWaitedCalls();
-        }
-
         var settled = this.SettleSignatureRows();
         var (start, count) = (0, this.pendingCloses.Count);
         for (var i = 0; i < count; i++)
@@ -5627,6 +5609,12 @@ public sealed partial class Binding
                 throw new InvalidOperationException("A close waited at its body's end (InternalInvariant; O-799 (P)).");
             }
 
+            settled = this.SettleSignatureRows();
+        }
+
+        if (this.waitedRegions.ContainsKey(this.formingBody))
+        {
+            this.SolveWaitedCalls();
             settled = this.SettleSignatureRows();
         }
 
@@ -6044,7 +6032,7 @@ public sealed partial class Binding
             region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.Named, region.FixedBy) = (false, false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.StaticClause, region.Taken, region.OnlyChecked, region.AtCall, region.Place) = (null, null, 0, false, null, null);
+            (region.Solved, region.StaticClause, region.Taken, region.OnlyChecked, region.ByCase, region.AtCall, region.Place) = (null, null, 0, false, false, null, null);
         }
 
         foreach (var fixedAtCall in this.callFixedRegions.Values)
@@ -6112,9 +6100,10 @@ public sealed partial class Binding
     // that value (ClassifyAtom: a fixed Origin where the value is one). Whether it still takes a bound is the recorders' test (TakesNoLaterBound).
     private bool FixedAtCall(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call };
 
-    // RS-6b (M's ruling 2.2): the call regions `body` formed that are fixed at their calls (FixedAtCall), the regions its view's row 5 reads
-    // by value (ClassifyAtom), each once, in fixing order; complete once the body is bound, the span valid until a region is fixed. Read by
-    // OriginRows (ValueBinders' row-5 half). The library layer's part first, then the running pass's (PassPart.Find, as Region).
+    // RS-6b (M's ruling 2.2): the regions `body` formed that its view's row 5 reads by value (ClassifyAtom): those fixed at their calls
+    // (FixedAtCall) and those whose value differs by case (LocalRegion.ByCase). Complete after MarkGiven, so for A5 alone; a re-check may
+    // list one twice. The span is valid until a region is added. Read by OriginRows (ValueBinders' row-5 half). The library layer's part
+    // first, then the running pass's (PassPart.Find, as Region).
     private ReadOnlySpan<BoundOrigin> CallRegionsFixedIn(ExecutableBody body)
         => PassPart.Find(PassPart.Parts(this.Library.Layer.Part.CallFixedRegions, this.callFixedRegions), body, out var regions) is null ? [] : CollectionsMarshal.AsSpan(regions);
 
@@ -6124,17 +6113,15 @@ public sealed partial class Binding
     {
         if (row.FixedBy is not (RegionFixing.Valued or RegionFixing.Call))
         {
-            if (!this.callFixedRegions.TryGetValue(region.Body, out var regions))
-            {
-                this.callFixedRegions.Add(region.Body, regions = new());
-            }
-
-            regions.Add(region);
+            this.ValuedRegions(region.Body).Add(region);
         }
 
         row.FixedBy = fixing;
         this.regionSteps++;
     }
+
+    // The set that CallRegionsFixedIn reads for `body`, of the running pass's part.
+    private List<BoundOrigin> ValuedRegions(ExecutableBody body) => CollectionsMarshal.GetValueRefOrAddDefault(this.callFixedRegions, body, out _) ??= [];
 
     // SPEC 15.3.6, 15.4.4 (O-747 (A): "a solved region fixed by its call or by a `let` declaration takes no later bound through its
     // solution"; O-751 (a)): whether a later relation leaves `origin` unbounded, judged against its value: a call's region fixed at its
@@ -7208,8 +7195,13 @@ public sealed partial class Binding
         internal ulong Taken { get; set; }
 
         // SPEC 15.3.6 ("What is only checked"), 15.6.5 (PLAN G2658): whether a relation of its body that gives it no bound, as every region there had closed
-        // (completedBody), has it at its shorter end: no candidate read that relation, so A5 checks it against the region's value (ReadsShorter).
+        // (completedBody) or as a slot's meet gives it alone at the end (MarkGiven), has it at its shorter end: no candidate read that relation, so A5 checks it against the
+        // region's value (ReadsShorter).
         internal bool OnlyChecked { get; set; }
+
+        // SPEC 15.3.6, 8.15.2 (PLAN G3721): whether what its published value is read as at the end of Final differs by Semantics case (ValueNumbers), also where it was
+        // published as one value in every case, so that its own body reads it at each (ReadByCase). Written by MarkGiven.
+        internal bool ByCase { get; set; }
 
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,
         // and OneValueInEveryCase by `every`, the numbers that can move it (MovingCases), for one entry with no Condition alone (Value).

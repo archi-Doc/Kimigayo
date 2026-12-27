@@ -13,17 +13,19 @@ public sealed partial class Binding
     private readonly List<(ForKoto Loop, BoundType Subject, BoundType Iterator, BindingSymbol Entry)> userIterations = new();
     private bool contractHeadersReady;
 
-    // The questions asked before the phase that answers them (SPEC 8.3.2): a conformance or a built-in row before contractHeadersReady
-    // (ConformanceEvidence), a capability that needs storage before capabilitiesReady (RequestCapability), a conformance's check that gave no
-    // verdict (VerifyConformance). A reader that compares it around a proof tells an Unknown that waits from one that is the verdict
-    // (CollectRun, SettleUndecided).
+    // The questions that got no judgment of the program (SPEC 8.3.2, 8.5.5): a conformance or a built-in row before contractHeadersReady
+    // (ConformanceEvidence), a capability that needs storage before capabilitiesReady (RequestCapability), a conformance's check that
+    // answered Unknown or, in an inference request, anything but Proven (VerifyConformance). A reader that compares it around a proof tells
+    // one that rests on such a question from one that is the verdict (CollectRun, SettleUndecided).
     private int unreadyReads;
 
     // SPEC 8.3.3 (R7-E3 E3e ruling 20): whether the pass's final conformance decision has begun (ValidateConformances' start;
-    // ResetContracts clears it). Before it a program path's Unknown waits on the bound bodies' validations (BodyBinding's second source,
+    // ResetContracts clears it). Before it a program path's Unknown waits on the bound bodies' validations (readsBodyBinding's second source,
     // ResolveConformance), so an answer reading it is held pending; from it every answer is the verdict.
     private bool conformancesDecided;
     private bool bindingConstraintTypes;
+
+    private bool ConformancesAnswer => this.contractHeadersReady || this.InferenceRequestOpen;
 
     /// <summary>Gets legacy unconditional definition metadata. Use ResolveConformance for use-site evidence.</summary>
     /// <param name="type">The nominal or constructed conforming Type.</param>
@@ -167,7 +169,7 @@ public sealed partial class Binding
     {
         this.ResetAssociatedInference();
         this.failedCause = null;
-        this.dependence = int.MaxValue;
+        (this.dependence, this.readsBodyBinding) = (int.MaxValue, false);
         this.heldObligations = 0;
         this.evidenceQuery = 0;
         this.contractHeadersReady = false;
@@ -617,16 +619,18 @@ public sealed partial class Binding
 
     // SPEC 8.3, 8.6.1: the evidence of `type is contract` that is no premise, for ProveConformance alone: what no declaration states, else the
     // declared conformances (ResolveConformance). The first is the built-in row (ImplTable.Builtin, read by BuiltinConformance; SPEC 13.3.3,
-    // 13.4.1, 4.6.1, 22.1), a composed comparison holding by its parts, and a primitive's fixed environment: its conformances are its
-    // intrinsic capabilities and its rows, and no declaration adds another (SPEC 8.7.1), so at Final a Contract without a row is Refuted as
-    // an Absent row is; Never has no row (SPEC 3.1.3).
+    // 13.4.1, 4.6.1, 22.1), a composed comparison holding by its parts, and the closed world of a Type whose known head is no declaration, a
+    // primitive, a Semantics layer, a Tuple or a callable (SPEC 8.3.2): its conformances are its intrinsic capabilities and its rows, and no
+    // declaration adds another (SPEC 8.7.1), so at Final a Contract without a row is Refuted as an Absent row is; Never has no row (SPEC 3.1.3).
+    // A fixed array stays Unknown while its UniqIndexable<isize> (SPEC 4.7.1, 22.1) has no row (PLAN G715 (b), which ends the exception).
     private ConstraintProof ConformanceEvidence(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
-        if (this.contractHeadersReady)
+        if (this.ConformancesAnswer)
         {
             var row = this.BuiltinConformance(type, contract, scope, site).Kind;
             if (row != ImplTable.BuiltinKind.None ||
-                (this.capabilityMode == BindingMode.Final && type.Kind == BoundTypeKind.Primitive && contract.Intrinsic == IntrinsicKind.None))
+                (this.capabilityMode == BindingMode.Final && IdentityClasses.Known(type) && !HasDeclaredHead(type) && type.Kind != BoundTypeKind.FixedArray &&
+                    contract.Intrinsic == IntrinsicKind.None))
             {
                 return this.DeclarationFailed(contract.Declaration) ? ConstraintProof.Error : row switch
                 {

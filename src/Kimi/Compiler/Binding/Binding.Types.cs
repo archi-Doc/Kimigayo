@@ -111,9 +111,9 @@ public sealed partial class Binding
             return this.CompleteUntyped(syntax, this.UntypedPart(syntax));
         }
 
-        if (!this.Withholds(type))
+        if (!this.Withholds(type) || this.RestedForm(type, this.ConstraintScope(syntax)))
         {
-            return Complete(syntax, type);
+            return Complete(syntax, type); // A held Type here is a rested form, final (RestedForm).
         }
 
         this.withheldTypes++;
@@ -215,8 +215,9 @@ public sealed partial class Binding
             {
                 // SPEC 15.3.2, 8.5.4 (DECISIONS R7-M422 L1; PLAN G2182): a formation root held back before PublishFormations (its projection
                 // normalizes only under its own declaration's formation) is the located limit, removed when the staged formation lands; its
-                // declaration's pending Origins and every consumer rest on it (SPEC 23.1.2), as at BindType's other failing exits.
-                if (FormationRoot(syntax) is not null)
+                // declaration's pending Origins and every consumer rest on it (SPEC 23.1.2), as at BindType's other failing exits. Until the
+                // inferred bindings are stored a head bound before its values (BindHeads) only waits, as any other.
+                if (this.inferredBindingsStored && FormationRoot(syntax) is not null)
                 {
                     RestPendingOn(originDeclaration, syntax);
                     return this.Record(syntax, BindingRequirement.Unsupported, this.ProjectionCauses(syntax, uses, applied));
@@ -235,7 +236,7 @@ public sealed partial class Binding
             }
 
             FormedTypeRows.Add(syntax, this.formingBody);
-            _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, final (RestedForm).
+            _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, decided above in the premises it is formed in (`scope`: an override header's are not its node's).
             this.CompleteOriginDeclaration(originDeclaration);
             return HirTables.TypeOf(syntax);
         }

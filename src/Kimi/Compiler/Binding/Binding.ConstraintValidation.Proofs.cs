@@ -91,6 +91,13 @@ public sealed partial class Binding
     // What the proof scope in progress read: the slot of the channel's stack at its depth.
     private ref ProofReads ScopeReads => ref this.proofScopes[this.proofNesting];
 
+    // What the judgment in progress, and the last one, read so far: a premise's question judges nothing and leaves it as it is (Unavailable, StandsAtItsType, AlternativeRows).
+    private (ProofReads Reads, CallableUnknown? Unknown, ClauseFact? Clause, ICheckCause? Cause) JudgingFacts
+    {
+        get => (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause);
+        set => (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause) = value;
+    }
+
     // Whether an answer is still combined: read inside another proof scope or the capability engine. Otherwise it is a judgment's own
     // answer: BeginProof drops the facts the last judgment left untaken, JoinOrSettle settles what the answer rests on and RefuseProof
     // settles its refusal at once.
@@ -629,14 +636,14 @@ public sealed partial class Binding
 
     // SPEC 3.5, 8.3.3 Limits, 23.1.2 (BU-134's dependents rule, as BU-103's Error rule for an acquisition; R7-C6 a, F's C8 rulings 7 and
     // 9): whether a judgment at `site` that read a verdict other than Proven rests on a limit's record: an Error whose cause (the
-    // channel's failedCause) is a node a Resource record failed. Then the judgment adds no record of its own: the refused site keeps its
+    // channel's failedCause) is a node a limit's record failed. Then the judgment adds no record of its own: the refused site keeps its
     // record, and another site is its dependent (CompleteDependent). Any other verdict is the judgment's own failure, which its reader
     // records. The one place for every reader that fails on such a verdict where the answer is no longer combined (EndProof leaves its
     // cause in the channel): an acquisition's, `@copy`'s or a fill's Copy, a wrap's integer proofs, and a validation pass's proof at a use
     // (RequireConstraint: a conformance's verification, a Constraint use's clause).
     private bool ProofRestsOnLimit(Koto site, ConstraintProof proof)
     {
-        if (proof != ConstraintProof.Error || this.failedCause is not { Use: { } cause } || !this.ResourceFailed(cause))
+        if (proof != ConstraintProof.Error || this.failedCause is not { Use: { } cause } || !this.LimitRecord(cause))
         {
             return false;
         }
