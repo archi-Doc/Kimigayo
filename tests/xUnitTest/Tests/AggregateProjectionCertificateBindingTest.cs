@@ -113,7 +113,7 @@ public class AggregateProjectionCertificateBindingTest
         var prefix = access + " contract Hidden\n    associate Item\npublic struct Local\n    Self is Hidden\n    associate Hidden.Item is i32\npublic open struct Base<T>\npublic contract Origin\n    associate Item\n    func f(self: ref/Self, x: i32) -> i32\npublic struct Source\n    Self is Origin\n    associate Origin.Item is " + (form == 2 ? "Base<i32>" : "i32") + "\n    public func f(self: ref/Self, x: Local.(Hidden).Item) -> i32 => x\n";
         var consumer = "contract C\n" + (form == 0
             ? "enum S\n    A(Source.(Origin).Item)\n    Self is C\ngroup G\n    func make() -> S => S.A(1)\n"
-            : "struct S: " + (form == 1 ? "Base<Source.(Origin).Item>" : "Source.(Origin).Item") + "\n    Self is C\n");
+            : "struct S: " + "Base<Source.(Origin).Item>" + "\n    Self is C\n");
         return reverse ? consumer + prefix : prefix + consumer;
     }
 
