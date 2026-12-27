@@ -10,6 +10,7 @@ namespace XunitTest;
 
 public partial class ModuleBindingTest
 {
+    private const string InheritedTools = "public open struct Base\n    public init() => ()\n    public group Tools\n        public func value() => ()\npublic struct Heir : Base\n    public init() : base() => ()\n";
     private const string HolderLibrary = "public open struct Base\n    public init() => ()\n    protected internal contract Holder\n        associate Item\n    protected struct Token\n";
     private const string MakerLibrary = "public open struct Base\n    public init() => ()\n    protected internal contract Maker\n        func tag() -> i32\n    protected func tag() -> i32 => 1\n";
     private const string HolderMine = "struct Mine: Lib.Base\n    public init(): base() => ()\n    Self is Lib.Base.Holder\n    associate Lib.Base.Holder.Item is ";
@@ -163,9 +164,11 @@ public partial class ModuleBindingTest
     [InlineData("Lib.Api", true)]
     [InlineData("Api", false)]
     [InlineData("Lib.Missing", false)]
+    [InlineData("Lib.Base.Tools", true)]
+    [InlineData("Lib.Heir.Tools", false)]
     public void DefaultAliasesResolveDirectContainerPaths(string alias, bool expected)
     {
-        var compilation = Create("public func main() => value()", "public group Api\n    public func value() => ()", configure: (root, _) => root.Alias = [alias]);
+        var compilation = Create("public func main() => value()", "public group Api\n    public func value() => ()\n" + InheritedTools, configure: (root, _) => root.Alias = [alias]);
         Assert.Equal(expected, compilation.Bind().IsComplete);
     }
 
@@ -201,14 +204,23 @@ public partial class ModuleBindingTest
     }
 
     // SPEC 18.2.3, 18.2.1, 23.1.2 (F's rulings N1-2, N1-7 (2), (5), N1-9 (1), N1-13 B1; design d rows): a configured default alias
-    // resolves as a source alias's target does, by the path walk from its module's root: an inherited member is found (d05v), a path
-    // through the library's name too (C4); a generic Container is never fully bound (d01u, d06i, d07i; d02i's walk fails there, at its
-    // first component, before `T`) and a path naming nothing is reported without a use (d08i), a missing qualifier at that qualifier
-    // (m06i, m08i): one record where the walk fails, in the configured path's own node, which a use resting on it adds nothing to.
+    // resolves as a source alias's target does, by the path walk from its module's root: a path through the library's name is found (C4);
+    // a generic Container is never fully bound (d01u, d06i, d07i) and a path naming nothing is reported without a use (d08i), a missing
+    // qualifier at that qualifier (m06i, m08i): one record where the walk fails, in the configured path's own node, which a use resting on
+    // it adds nothing to. An inherited member (d05i was found before), an associated Type and a Name that only an alias opens are missing
+    // (18.2.1, the owner's O-1292), in a Type argument too; the v rows name the declaration itself.
     [Theory]
     [InlineData("d01u", "Box", "func g() -> i32 => make()", "InvalidTypeFormation_Kd", "Box")]
-    [InlineData("d02i", "Box.T", "func g() => ()", "InvalidTypeFormation_Kd", "Box")]
-    [InlineData("d05v", "Derived.Node", "func g() -> i32 => make()", null, null)]
+    [InlineData("d05i", "Derived.Node", "func g() -> i32 => make()", "UnresolvedBinding_Kd", "Derived.Node")]
+    [InlineData("d05v", "Base.Node", "func g() -> i32 => make()", null, null)]
+    [InlineData("d05ai", "Box<Derived.Node>", "func g() -> i32 => make()", "UnresolvedBinding_Kd", "Derived.Node")]
+    [InlineData("d05av", "Box<Base.Node>", "func g() -> i32 => make()", null, null)]
+    [InlineData("d09i", "Source.(HasPart).Part.Node", "func g() -> i32 => make()", "UnresolvedBinding_Kd", "Source.(HasPart)")]
+    [InlineData("d09ai", "Box<Source.Part>", "func g() -> i32 => make()", "UnresolvedBinding_Kd", "Source.Part")]
+    [InlineData("d09av", "Box<Base>", "func g() -> i32 => make()", null, null)]
+    [InlineData("d10i", "Console", "func g() => ()", "UnresolvedBinding_Kd", "Console")]
+    [InlineData("d10ai", "Box<Option<i32>>", "func g() -> i32 => make()", "UnresolvedBinding_Kd", "Option")]
+    [InlineData("d10av", "Box<Kimi.Option<i32>>", "func g() -> i32 => make()", null, null)]
     [InlineData("d06i", "A.B", "func g() -> i32 => helper()", "InvalidTypeFormation_Kd", "A")]
     [InlineData("d07i", "A.B", "func g() => ()", "InvalidTypeFormation_Kd", "A")]
     [InlineData("d08i", "Nope", "func g() => ()", "UnresolvedBinding_Kd", "Nope")]
@@ -218,11 +230,12 @@ public partial class ModuleBindingTest
     public void ADefaultAliasResolvesByThePathWalk(string row, string alias, string use, string? code, string? text)
     {
         // Each row's own declarations, as its probe's.
-        var declarations = alias switch
+        var declarations = row[..3] switch
         {
-            "Derived.Node" => "public open struct Base\n    public init() => ()\n    public struct Node\n        public init() => ()\n        public func make() -> i32 => 1\n" +
-                "public struct Derived : Base\n    public init() : base() => ()\n",
-            "A.B" => "public struct A<T>\n    public group B\n        public func helper() -> i32 => 1\n" +
+            "d05" or "d09" or "d10" => "public open struct Base\n    public init() => ()\n    public struct Node\n        public init() => ()\n        public func make() -> i32 => 1\n" +
+                "public struct Derived : Base\n    public init() : base() => ()\ncontract HasPart\n    associate Part\nstruct Source\n    Self is HasPart\n    associate HasPart.Part is Base\n" +
+                "public struct Box<T>\n    public func make() -> i32 => 2\n",
+            "d06" or "d07" => "public struct A<T>\n    public group B\n        public func helper() -> i32 => 1\n" +
                 "public struct A<T, U>\n    public group B\n        public func helper() -> i32 => 1\n",
             _ => "public struct Box<T>\n    public init() => ()\n    public func make() -> i32 => 1\n",
         };
@@ -232,7 +245,7 @@ public partial class ModuleBindingTest
         {
             var issue = Assert.Single(compilation.Binding.Issues);
             Assert.Equal(code, issue.Code.ToString());
-            AssertConfiguredAt(issue.Node, alias, 0, text!);
+            AssertConfiguredAt(issue.Node, alias, alias.IndexOf(text!, StringComparison.Ordinal), text!);
         }
     }
 
@@ -267,15 +280,27 @@ public partial class ModuleBindingTest
         AssertConfiguredAt(issue.Node, "Nope", 0, "Nope");
     }
 
-    // SPEC 18.2.1, 9.6, 9.7, 23.1.2 (F's ruling N1-9 (3)): an alias target resolves whole with its Type arguments and the walk fails at
-    // its first failing component: `Box.T` at `Box`, a generic Container used without its arguments (a09i); `Box<i32>.T` at `T`, a formal
-    // parameter, which is no member a later component finds (18.2.1: formal parameters are not opened), recorded at the path, as every
-    // Type use's missing last component is (UnselectedTypeSite). A group reached through a failed qualifier rests on the qualifier's record
-    // (a06s). A missing qualifier is the failing component (m01i, m02i, m07i; a03i: no alias resolves a target, 18.2.1): the record and
-    // the node the alias rests on are the one walk's (F's ruling N1-13 B1). The alias rests on that record, and a use resting on the
-    // alias records nothing (F's ruling N1-2 C2: m04i).
+    // SPEC 18.2.1, 9.7, 23.1.2 (a09i, d02i; one record before the owner's O-1292): `Box.T` fails twice, each for itself, as in any other Type
+    // use: `Box` is a generic Container without its arguments, and `T`, a formal parameter, is no member of it.
     [Theory]
-    [InlineData("a09i", "alias Box.T\npublic struct Box<T>\n    public init() => ()\n    public func make() -> i32 => 1\nfunc g() => ()", "InvalidTypeFormation_Kd", 6, "Box")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AGenericContainersParameterIsNoTargetBesideItsMissingArguments(bool configured)
+    {
+        const string source = "public struct Box<T>\n    public init() => ()\n    public func make() -> i32 => 1\nfunc g() => ()";
+        var compilation = configured ? Create(source, "public group Api", configure: (root, _) => root.Alias = ["Box.T"]) : Create("alias Box.T\n" + source, "public group Api");
+        Assert.False(compilation.Bind().IsComplete);
+        Assert.Equal(["InvalidTypeFormation_Kd Box", "UnresolvedBinding_Kd Box.T"], compilation.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal));
+    }
+
+    // SPEC 18.2.1, 9.6, 9.7, 23.1.2 (F's ruling N1-9 (3)): an alias target resolves whole with its Type arguments and the walk fails at
+    // its first failing component: `Box<i32>.T` at `T`, a formal parameter, which is no member a later component finds (18.2.1: formal
+    // parameters are not opened), recorded at the path, as every Type use's missing last component is (UnselectedTypeSite). A group reached
+    // through a failed qualifier rests on the qualifier's record (a06s). A missing qualifier is the failing component (m01i, m02i, m07i;
+    // a03i: no alias resolves a target, 18.2.1): the record and the node the alias rests on are the one walk's (F's ruling N1-13 B1). The
+    // alias rests on that record, and a use resting on the alias records nothing (F's ruling N1-2 C2: m04i). A member inherited in another
+    // module, or from its struct, is missing (the owner's O-1292: m09i, m10i); the last row names its declaration.
+    [Theory]
     [InlineData("a09t", "alias Box<i32>.T\npublic struct Box<T>\n    public init() => ()\n    public func make() -> i32 => 1\nfunc g() => ()", "UnresolvedBinding_Kd", 6, "Box<i32>.T")]
     [InlineData("a06s", "alias A.B\npublic struct A<T>\n    public group B\n        public func helper() -> i32 => 1\npublic struct A<T, U>\n    public group B\n        public func helper() -> i32 => 1\nfunc g() -> i32 => helper()", "InvalidTypeFormation_Kd", 6, "A")]
     [InlineData("m01i", "alias Missing.Inner\nfunc g() => ()", "UnresolvedBinding_Kd", 6, "Missing")]
@@ -283,13 +308,21 @@ public partial class ModuleBindingTest
     [InlineData("m04i", "alias Missing.Inner\npublic struct Box\n    public func make() -> i32 => 1\nfunc g() -> i32 => make()", "UnresolvedBinding_Kd", 6, "Missing")]
     [InlineData("m07i", "alias Kimi.Nope.Inner\nfunc g() => ()", "UnresolvedBinding_Kd", 6, "Kimi.Nope")]
     [InlineData("a03i", "alias K => Kimi\nalias Output => K.Console", "UnresolvedBinding_Kd", 32, "K")]
-    public void AnAliasTargetsWalkFailsAtItsFirstFailingComponent(string row, string source, string code, int start, string text)
+    [InlineData("m09i", "alias Lib.Heir.Tools\nfunc g() => value()", "UnresolvedBinding_Kd", 6, "Lib.Heir.Tools")]
+    [InlineData("m10i", "alias Own.Tools\nstruct Own : Lib.Base\n    public init() : base() => ()\nfunc g() => value()", "UnresolvedBinding_Kd", 6, "Own.Tools")]
+    [InlineData("m10v", "alias Lib.Base.Tools\nstruct Own : Lib.Base\n    public init() : base() => ()\nfunc g() => value()", null, 0, null)]
+    public void AnAliasTargetsWalkFailsAtItsFirstFailingComponent(string row, string source, string? code, int start, string? text)
     {
-        var compilation = Create(source, "public group Api");
-        Assert.False(compilation.Bind().IsComplete, row);
+        var compilation = Create(source, "public group Api\n" + InheritedTools);
+        Assert.True((code is null) == compilation.Bind().IsComplete, row);
+        if (code is null)
+        {
+            return;
+        }
+
         var issue = Assert.Single(compilation.Binding.Issues);
         Assert.Equal(code, issue.Code.ToString());
-        Assert.Equal((start, text.Length, text), (issue.Node.Span.Start, issue.Node.Span.Length, issue.Node.ToString()));
+        Assert.Equal((start, text!.Length, text), (issue.Node.Span.Start, issue.Node.Span.Length, issue.Node.ToString()));
     }
 
     // SPEC 18.2.3, IMPL 20.2 (F's rulings N1-7 (5), N1-13 C2): the library's own configured `Kimi` alias is an alias of the library's

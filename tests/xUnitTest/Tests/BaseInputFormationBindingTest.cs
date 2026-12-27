@@ -151,58 +151,63 @@ public class BaseInputFormationBindingTest
     public void ABaseThatTheRunsDoNotSettleIsALocatedLimit(string source, string record)
         => Assert.Equal([record], DiagnosticCorpus.LocatedRecords(source + "\npublic func main() => ()\n"));
 
-    // SPEC 9.5, 9.6, 18.2 (the owner's O-1171 (A)): an alias whose target lies in a struct's base that another alias gives, of the document,
-    // of another one or a default. That base is found without the target's alias, and opening the alias must leave the answer: valid alone,
-    // through two documents and through a chain of two bases, invalid where the opened members change it (a second Q; in stage 5 before a
-    // default alias's; two answers that the aliases' order would choose from). Those with Unsupported_Kd are PLAN G3287's, a cycle due, but the
-    // last thirteen, of which five are invalid by O-1171 (A), a cycle due there too: access, the constant, the two whose alias gives T's base
-    // and the one whose alias moves with W and gives it. No base moves once an alias has answered a lookup of the declarations with a target
-    // that an earlier run did not give, and E.H moves D's (valid). One that only a body uses stops no
-    // correction (V's base moves once T's is known; Late.G gives one() alone), here or in another document. The next three are the ways by
-    // which a base rests on such an answer: a line (Other's, an unrelated struct's, so the program is valid), access (T's base gives it Q's
-    // Kn in place of R's: 9.4.2) and a constant's initializer (Kc.n is Names.m, then G.m). In the
-    // three after them the base that moves is T's, which a plain clause names (Names.Oq, then G.Oq), and none that a projection gives: with
-    // the alias opened in the second run and in the third, and valid without it. In the last four W's plain clause moves from Other.K to
-    // Plain.K once T's base is known. No run misses the alias R.T.W.G, which moves with W: T's base rests on its answer; valid without it;
-    // Z's alone does, so the program is valid; and valid beside an unrelated alias that the first run misses (Late.G).
+    // SPEC 9.5, 9.6, 18.2.1 (the owner's O-1292; O-1171 (A) before): an alias's target is found by directly declared names alone, so a member
+    // that a struct inherits is missing there, whatever gives the struct's base: an alias of the document, of another one or a default, a
+    // projection, a chain of two bases or a base that the runs correct. It is one record at the path up to that member, and a use or a base
+    // clause that finds its Name only through the alias rests on it. `inherited` lists each such path with the path of its declaration, which
+    // the second half writes in its place; `records` is that program's. There the opened members take part in the lookup of the bases: two
+    // of one Name in stage 5 are ambiguous, one stands before a default alias's (a second Q, Oq), and a base that the runs correct (V's,
+    // W's) reads them too, as what rests on a base does: an access (T's base gives it Q's Kn in place of R's: 9.4.2) and a constant's
+    // initializer (Kc.n is G.m, not Names.m). The two rows without a path are the row before them without its alias.
     [Theory]
-    [InlineData("alias D.G\nalias Names\n" + Opened + OpenedD + One, "", "")]
-    [InlineData("alias D.G\n" + One, "alias Names\n" + Opened + OpenedD, "")]
-    [InlineData("alias D.G\n" + Opened + OpenedD + One, "", "Names")]
-    [InlineData(Opened + OpenedD + One, "", "Names D.G")]
-    [InlineData("alias E.H\nalias D.G\nalias Names\n" + Opened + OpenedR + OpenedD + OpenedE + One, "", "")]
-    [InlineData("alias D.G\n" + OpenedE, "alias E.H\nalias Names\n" + Opened + OpenedR + OpenedD, "")]
-    [InlineData("alias D.G\nalias Names\n" + Opened + OpenedQ + OpenedD + One, "", "", DiagnosticCode.AmbiguousBinding_Kd)]
-    [InlineData("alias D.G\nalias Names\n" + Opened + OpenedQ + "        public init() => ()\nopen struct E: Q\n    public init(): base() => ()\nstruct D: E\n    public init(): base() => ()\n" + One, "", "", DiagnosticCode.AmbiguousBinding_Kd)]
-    [InlineData("alias D.G\n" + OpenedE, "alias E.H\nalias Names\n" + Opened + OpenedR + "                    public open struct Q\n                        public init() => ()\n" + OpenedD, "", DiagnosticCode.AmbiguousBinding_Kd)]
-    [InlineData("alias D.G\n" + Opened + OpenedQ + OpenedD + One, "", "Names", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("alias D.G\nalias E.H\n" + Opened + OpenedR + "        public init() => ()\n    public open struct R\n        public group H\n            public open struct Q\n                public group G\n                public init() => ()\n" + OpenedD + OpenedE, "", "Names", DiagnosticCode.Unsupported_Kd, DiagnosticCode.Unsupported_Kd)]
-    [InlineData("alias D.G\n" + Rx4Contracts + Rx4Source + Opened + ProjectedD + One, "", "Names")]
-    [InlineData("alias D.G\nalias Names\n" + Rx4Contracts + Opened + "            public struct Source\n                public init() => ()\n        public init() => ()\n    public struct Source\n        Self is HasBase\n        associate HasBase.Parent is Q\nstruct D: Source.(HasBase).Parent\n    public init(): base() => ()\n" + One, "", "", DiagnosticCode.AmbiguousBinding_Kd)]
-    [InlineData("alias D.G\n" + Opened + OpenedHeir + OpenedD + One, "", "Names", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("alias D.G\n" + Rx4Contracts + Rx4Source + Opened + OpenedHeir + ProjectedD + One, "", "Names", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("alias D.G\nalias E.H\n" + "group Names\n    public open struct Q\n        public init() => ()\n    public open struct P\n        public group H\n            public open struct Q\n                public group G\n                    public func one() -> i32 => 1\n                public init() => ()\n" + OpenedD + "struct E: P\n    public init(): base() => ()\n" + One, "", "Names", DiagnosticCode.UnresolvedBinding_Kd, DiagnosticCode.Unsupported_Kd)]
-    [InlineData("alias Late.G\n" + Moved + MovedV + MovedU + LateD + One, "", "")]
-    [InlineData("alias Late.G\n" + One, Moved + MovedV + MovedU + LateD, "")]
-    [InlineData("alias Late.G\n" + Moved + MovedV + MovedU + LateD + "        public open struct Oq\n            public init() => ()\nstruct Other: Oq\n    public init(): base() => ()\n" + One, "", "", DiagnosticCode.Unsupported_Kd, DiagnosticCode.UnresolvedBinding_Kd)]
-    [InlineData("alias R.T.W.G\n" + Rx4Contracts + PlainG + "            public open struct Oq: Q\n                public init(): base() => ()\n" + BoxP + "open struct Q: R\n    protected group Kn\n        public let n: isize = 3\n    public init(): base() => ()\nopen struct R\n    private group Kn\n        public let n: isize = 2\n    public init() => ()\n    internal open struct T: Oq\n        public init(): base() => ()\n        internal struct S3\n            Self is HasBase\n            associate HasBase.Parent is Box<[Q.Kn.n of i32]>\n        internal open struct U: S3.(HasBase).Parent\n            public init(): base() => ()\n        internal struct S4\n            Self is HasBase\n            associate HasBase.Parent is U.K\n        internal struct W: S4.(HasBase).Parent\n            public init(): base() => ()\n" + One, "", "", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("alias W.G\n" + Rx4Contracts + "group Names\n    public let m: isize = 2\n" + PlainG + "            public let m: isize = 3\n" + BoxP + "group Kc\n    public let n: isize = m\nstruct S3\n    Self is HasBase\n    associate HasBase.Parent is Box<[Kc.n of i32]>\nopen struct U: S3.(HasBase).Parent\n    public init(): base() => ()\nstruct S4\n    Self is HasBase\n    associate HasBase.Parent is U.K\nstruct W: S4.(HasBase).Parent\n    public init(): base() => ()\n" + One, "", "Names", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("alias R.T.W.G\n" + PlainOq + "        public group G\n            public func one() -> i32 => 1\n            public open struct Oq: Q\n                public init(): base() => ()\n" + PlainQ + One, "", "Names", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("alias R.T.W.K2.G\n" + PlainOq + DeepG + PlainQ + One, "", "Names", DiagnosticCode.Unsupported_Kd)]
-    [InlineData(PlainOq + DeepG + PlainQ + "public func main() => ()\n", "", "Names")]
-    [InlineData("alias R.T.W.G\n" + PlainG + "            public open struct Oq: Q\n                public init(): base() => ()\n" + OtherG + OtherR + "Oq\n" + OtherW + NamesOq + One, "", "Names", DiagnosticCode.Unsupported_Kd, DiagnosticCode.Unsupported_Kd)]
-    [InlineData(PlainG + "            public open struct Oq: Q\n                public init(): base() => ()\n" + OtherG + OtherR + "Oq\n" + OtherW + NamesOq + "public func main() => ()\n", "", "Names")]
-    [InlineData("alias R.T.W.G\n" + PlainG + Oz + OtherG + Oz + OtherR + "Oq\n" + OtherW + NamesOq + "struct Z: Oz\n    public init(): base() => ()\n" + One, "", "Names", DiagnosticCode.Unsupported_Kd, DiagnosticCode.Unsupported_Kd)]
-    [InlineData("alias Late.G\n" + Rx4Contracts + Rx4Source + PlainG + OtherG + OtherR + "Source.(HasBase).Parent\n" + OtherW + LateD + "        public open struct Oq\n            public init() => ()\nstruct Z: Oq\n    public init(): base() => ()\n" + One, "", "", DiagnosticCode.Unsupported_Kd)]
-    public void AnAliasTargetReadsTheBaseThatAnotherAliasGives(string source, string other, string defaultAliases, params DiagnosticCode[] codes)
+    [InlineData("alias D.G\nalias Names\n" + Opened + OpenedD + One, "", "", "D.G Names.Q.G")]
+    [InlineData("alias D.G\n" + One, "alias Names\n" + Opened + OpenedD, "", "D.G Names.Q.G")]
+    [InlineData("alias D.G\n" + Opened + OpenedD + One, "", "Names", "D.G Names.Q.G")]
+    [InlineData(Opened + OpenedD + One, "", "Names D.G", "D.G Names.Q.G")]
+    [InlineData("alias E.H\nalias D.G\nalias Names\n" + Opened + OpenedR + OpenedD + OpenedE + One, "", "", "E.H Names.Q.G.R.H, D.G Names.Q.G")]
+    [InlineData("alias D.G\n" + OpenedE, "alias E.H\nalias Names\n" + Opened + OpenedR + OpenedD, "", "E.H Names.Q.G.R.H, D.G Names.Q.G")]
+    [InlineData("alias D.G\nalias Names\n" + Opened + OpenedQ + OpenedD + One, "", "", "D.G Names.Q.G", "AmbiguousBinding_Kd Q")]
+    [InlineData("alias D.G\nalias Names\n" + Opened + OpenedQ + "        public init() => ()\nopen struct E: Q\n    public init(): base() => ()\nstruct D: E\n    public init(): base() => ()\n" + One, "", "", "D.G Names.Q.G", "AmbiguousBinding_Kd Q")]
+    [InlineData("alias D.G\n" + OpenedE, "alias E.H\nalias Names\n" + Opened + OpenedR + "                    public open struct Q\n                        public init() => ()\n" + OpenedD, "", "E.H Names.Q.G.R.H, D.G Names.Q.G", "AmbiguousBinding_Kd Q")]
+    [InlineData("alias D.G\n" + Opened + OpenedQ + OpenedD + One, "", "Names", "D.G Names.Q.G")]
+    [InlineData("alias D.G\nalias E.H\n" + Opened + OpenedR + "        public init() => ()\n    public open struct R\n        public group H\n            public open struct Q\n                public group G\n                public init() => ()\n" + OpenedD + OpenedE, "", "Names", "D.G Names.Q.G, E.H Names.R.H")]
+    [InlineData("alias D.G\n" + Rx4Contracts + Rx4Source + Opened + ProjectedD + One, "", "Names", "D.G Names.Q.G")]
+    [InlineData("alias D.G\nalias Names\n" + Rx4Contracts + Opened + "            public struct Source\n                public init() => ()\n        public init() => ()\n    public struct Source\n        Self is HasBase\n        associate HasBase.Parent is Q\nstruct D: Source.(HasBase).Parent\n    public init(): base() => ()\n" + One, "", "", "D.G Names.Q.G", "AmbiguousBinding_Kd Source")]
+    [InlineData("alias D.G\n" + Opened + OpenedHeir + OpenedD + One, "", "Names", "D.G Names.Q.G")]
+    [InlineData("alias D.G\n" + Rx4Contracts + Rx4Source + Opened + OpenedHeir + ProjectedD + One, "", "Names", "D.G Names.Q.G")]
+    [InlineData("alias D.G\nalias E.H\n" + "group Names\n    public open struct Q\n        public init() => ()\n    public open struct P\n        public group H\n            public open struct Q\n                public group G\n                    public func one() -> i32 => 1\n                public init() => ()\n" + OpenedD + "struct E: P\n    public init(): base() => ()\n" + One, "", "Names", "E.H Names.P.H, D.G Names.P.H.Q.G")]
+    [InlineData("alias Late.G\n" + Moved + MovedV + MovedU + LateD + One, "", "", "Late.G LateP.G")]
+    [InlineData("alias Late.G\n" + One, Moved + MovedV + MovedU + LateD, "", "Late.G LateP.G")]
+    [InlineData("alias Late.G\n" + Moved + MovedV + MovedU + LateD + "        public open struct Oq\n            public init() => ()\nstruct Other: Oq\n    public init(): base() => ()\n" + One, "", "", "Late.G LateP.G")]
+    [InlineData("alias R.T.W.G\n" + Rx4Contracts + PlainG + "            public open struct Oq: Q\n                public init(): base() => ()\n" + BoxP + "open struct Q: R\n    protected group Kn\n        public let n: isize = 3\n    public init(): base() => ()\nopen struct R\n    private group Kn\n        public let n: isize = 2\n    public init() => ()\n    internal open struct T: Oq\n        public init(): base() => ()\n        internal struct S3\n            Self is HasBase\n            associate HasBase.Parent is Box<[Q.Kn.n of i32]>\n        internal open struct U: S3.(HasBase).Parent\n            public init(): base() => ()\n        internal struct S4\n            Self is HasBase\n            associate HasBase.Parent is U.K\n        internal struct W: S4.(HasBase).Parent\n            public init(): base() => ()\n" + One, "", "", "R.T.W.G Plain.K.G")]
+    [InlineData("alias W.G\n" + Rx4Contracts + "group Names\n    public let m: isize = 2\n" + PlainG + "            public let m: isize = 3\n" + BoxP + "group Kc\n    public let n: isize = m\nstruct S3\n    Self is HasBase\n    associate HasBase.Parent is Box<[Kc.n of i32]>\nopen struct U: S3.(HasBase).Parent\n    public init(): base() => ()\nstruct S4\n    Self is HasBase\n    associate HasBase.Parent is U.K\nstruct W: S4.(HasBase).Parent\n    public init(): base() => ()\n" + One, "", "Names", "W.G Plain.K.G")]
+    [InlineData("alias R.T.W.G\n" + PlainOq + "        public group G\n            public func one() -> i32 => 1\n            public open struct Oq: Q\n                public init(): base() => ()\n" + PlainQ + One, "", "Names", "R.T.W.G Plain.K.G")]
+    [InlineData("alias R.T.W.K2.G\n" + PlainOq + DeepG + PlainQ + One, "", "Names", "R.T.W.K2 Plain.K.KP")]
+    [InlineData(PlainOq + DeepG + PlainQ + "public func main() => ()\n", "", "Names", "")]
+    [InlineData("alias R.T.W.G\n" + PlainG + "            public open struct Oq: Q\n                public init(): base() => ()\n" + OtherG + OtherR + "Oq\n" + OtherW + NamesOq + One, "", "Names", "R.T.W.G Plain.K.G")]
+    [InlineData(PlainG + "            public open struct Oq: Q\n                public init(): base() => ()\n" + OtherG + OtherR + "Oq\n" + OtherW + NamesOq + "public func main() => ()\n", "", "Names", "")]
+    [InlineData("alias R.T.W.G\n" + PlainG + Oz + OtherG + Oz + OtherR + "Oq\n" + OtherW + NamesOq + "struct Z: Oz\n    public init(): base() => ()\n" + One, "", "Names", "R.T.W.G Plain.K.G")]
+    [InlineData("alias Late.G\n" + Rx4Contracts + Rx4Source + PlainG + OtherG + OtherR + "Source.(HasBase).Parent\n" + OtherW + LateD + "        public open struct Oq\n            public init() => ()\nstruct Z: Oq\n    public init(): base() => ()\n" + One, "", "", "Late.G LateP.G")]
+    public void AnAliasTargetIsADeclaredMemberWhateverGivesTheBase(string source, string other, string defaultAliases, string inherited, params string[] records)
     {
-        var c = Compilation.CreateForTest();
-        c.Project.ProjectFile.Alias = defaultAliases.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        Assert.True(c.Prepare(TargetProfile.Windows.Target));
-        c.Kotonoha.AddSource(new SourceDocument("Main.kimi", source));
-        c.Kotonoha.AddSource(new SourceDocument("Other.kimi", other));
-        Assert.Equal(codes.Length == 0, c.Bind().IsComplete);
-        Assert.Equal(codes.Order(), c.Binding.Issues.Select(static x => x.Code).Order());
+        var paths = inherited.Split(", ", StringSplitOptions.RemoveEmptyEntries).Select(static x => x.Split(' ')).ToArray();
+        Assert.Equal(paths.Select(static x => "UnresolvedBinding_Kd " + x[0]).Order(StringComparer.Ordinal), Bound(source, other, defaultAliases));
+        Assert.Equal(records, Bound(Declared(source), Declared(other), Declared(defaultAliases)));
+
+        string Declared(string text) => paths.Aggregate(text, static (x, path) => x.Replace(path[0], path[1], StringComparison.Ordinal));
+
+        static string[] Bound(string source, string other, string defaultAliases)
+        {
+            var c = Compilation.CreateForTest();
+            c.Project.ProjectFile.Alias = defaultAliases.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            Assert.True(c.Prepare(TargetProfile.Windows.Target));
+            c.Kotonoha.AddSource(new SourceDocument("Main.kimi", source));
+            c.Kotonoha.AddSource(new SourceDocument("Other.kimi", other));
+            var complete = c.Bind().IsComplete;
+            string[] found = [.. c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)];
+            Assert.Equal(found.Length == 0, complete);
+            return found;
+        }
     }
 
     // DECISIONS Q38: a learned base is the object that the next run's binding gives, whatever its arguments (a Type made anew in each run would
