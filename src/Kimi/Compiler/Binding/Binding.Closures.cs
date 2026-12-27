@@ -721,7 +721,7 @@ public sealed partial class Binding
             var saved = this.EnterBody(new(symbol)); // The body and its result are the Closure's own.
             try
             {
-                if (open.ResultOrigins)
+                if (open.Asked is not null)
                 {
                     // Every returned value fits the expected Type at the body's regions, and is a source of the result that they publish.
                     var sources = this.BeginResult(function, scope, symbol.Type);
@@ -779,14 +779,14 @@ public sealed partial class Binding
         }
 
         // SPEC 15.8.2 (DECISIONS R4-M126 P8, R4-M152): an inferred result is published once the receiver is classified.
-        var publishes = symbol.Type is not null && function.ReturnType is null && (expected is null || open.Result || open.ResultOrigins);
+        var publishes = symbol.Type is not null && function.ReturnType is null && (expected is null || open.Result || open.Asked is not null);
         function.SetOrigins(null); // The literal writes none; PublishedResult states the one its result's calls solve.
         var closureBody = new ExecutableBody(symbol);
         var inferredResult = symbol.Type;
         if (publishes)
         {
             var published = this.PublishedResult(function, closureBody, inferredResult!);
-            symbol.Type = open.ResultOrigins ? this.RegionValuesAt(published, function) : published; // The literal is a use of an enclosing `let`, whose region has its value there (15.4.4).
+            symbol.Type = open.Asked is { } asked ? this.StatedResult(function, asked, published) : published;
         }
 
         // SPEC 23.1.2 (PLAN G1110, DECISIONS R5-M63 (1) as amended): a parameter or result slot that failed (the failed-slot fact) leaves the
@@ -862,8 +862,8 @@ public sealed partial class Binding
     // split (O-332 (a)); a written one is not compared, its fit having been judged in each case.
     private readonly record struct OpenParts(bool Result, ulong Inputs)
     {
-        // Whether the expected result guides the body by its Type alone: its Origins are regions of the body (OwnChoices).
-        internal bool ResultOrigins { get; init; }
+        // The expected result that guides the body by its Type alone, its Origins being regions of the body (OwnChoices): what is asked at each.
+        internal BoundType? Asked { get; init; }
 
         internal bool Input(int i) => i < 64 && (this.Inputs & (1UL << i)) != 0;
 
