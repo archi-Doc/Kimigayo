@@ -116,7 +116,7 @@ public class ArchitectureRulesTest
     private const string UseLookupSites = "Binding.Aliases.cs=1;Binding.AssociatedInference.Discovery.cs=1;Binding.AssociatedTypes.cs=3;" +
         "Binding.Constraints.Requirements.cs=1;Binding.Constraints.cs=4;Binding.ContainerReferences.cs=1;Binding.Contracts.cs=1;" +
         "Binding.Conversions.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;" +
-        "Binding.Lengths.cs=1;Binding.MemberLookup.cs=1;Binding.OriginDeclarations.cs=1;Binding.Patterns.cs=1;Binding.ResolvePath.cs=4;" +
+        "Binding.Lengths.cs=1;Binding.MemberLookup.cs=1;Binding.Patterns.cs=1;Binding.ResolvePath.cs=4;" +
         "Binding.Structs.cs=1;Binding.Types.cs=3";
 
     // Test-only semantic-slot ratchet; production member policy is reviewed against COMPILER_ARCHITECTURE. R6-check H14 (D7): the names
@@ -366,9 +366,9 @@ public class ArchitectureRulesTest
         "Binding.Elements.cs:BindElement=3 kind",
         "Binding.Elements.cs:BindElement=1 unchanged",
         "Binding.Enums.cs:BindEnumConstruction=1 declared",
-        "Binding.Enums.cs:BindEnumConstruction=1 kind",
         "Binding.Enums.cs:FixConstructionSlots=1 kind",
         "Binding.Enums.cs:QualifiedEnumAt=1 declared",
+        "Binding.Enums.cs:SolveConstructionOrigins=1 kind",
         "Binding.ExplicitAdaptations.cs:BindSemanticsAdaptation=1 kind",
         "Binding.ExplicitAdaptations.cs:BindSemanticsAdaptation=2 unchanged",
         "Binding.ExplicitAdaptations.cs:CheckAdaptationRows=2 unchanged",
@@ -810,8 +810,11 @@ public class ArchitectureRulesTest
     // associated Types state, formed beside its clauses. PLAN G2813 (init-regions): `Binding.LocalOrigins.cs` falls to 9, as the initializer's
     // close forms no met value (the two replacement writes of one went): every Origin it infers is a region or rests on a failed Type.
     // PLAN G2857: SubstituteOriginEqualities also writes the ends of the clauses that CloseEqualities moved to the use, and names its
-    // formation once (29 -> 28).
-    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
+    // formation once (29 -> 28). OB-N4: BeginOriginDeclaration lost its walk over the declared names (28 -> 27).
+    // OB-N8: the binding sets' own reader and binder went (27 -> 25); a Constraint's names are declared, formed and
+    // checked against what they would hide (25 -> 29). OB-N18: `Binding.OriginInheritance.cs` names each header's formation once (6 -> 2) and
+    // CompletePendingOrigins its own (29 -> 28).
+    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.Origins.Model.cs=4")]
     // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
     // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
     // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).
@@ -944,7 +947,7 @@ public class ArchitectureRulesTest
     // R9-M37 (R9 G1733 (S)-op-1, op-2; R7-M214): the argument binder reads a call's positions only through PartAt and PartCount
     // (Binding.ArgumentParts.cs), so a prepared position is a part on every binder path; ArgumentNodes is read elsewhere in Binding only
     // by a call's creators and by readers that see written calls (design-op1.md P2.2.1, group C).
-    [InlineData("Reads of a call's argument nodes outside PartAt", "src/Kimi/Compiler/Binding", @"\bArgumentNodes\b", "Binding.Abort.cs=2;Binding.ArgumentParts.cs=6;Binding.AssociatedOrigins.cs=6;Binding.AssociatedTypes.cs=1;Binding.Attributes.cs=2;Binding.ConstraintValidation.cs=2;Binding.Hir.Adjust.cs=2;Binding.Indexers.cs=1;Binding.Interpolation.cs=9;Binding.Lints.cs=3;Binding.ObjectCreation.cs=1;Binding.PositionWarnings.cs=2;Binding.PropertyCalls.cs=4;Binding.Ranges.cs=4;Binding.SelectedRequirements.cs=2;Binding.Structs.cs=3;Binding.ValueCalls.cs=2;ExpansionPlan.cs=1;KimiLibrary.cs=2;TestDefinition.cs=1")]
+    [InlineData("Reads of a call's argument nodes outside PartAt", "src/Kimi/Compiler/Binding", @"\bArgumentNodes\b", "Binding.Abort.cs=2;Binding.ArgumentParts.cs=6;Binding.Attributes.cs=2;Binding.ConstraintValidation.cs=2;Binding.Hir.Adjust.cs=2;Binding.Indexers.cs=1;Binding.Interpolation.cs=9;Binding.Lints.cs=3;Binding.ObjectCreation.cs=1;Binding.PositionWarnings.cs=2;Binding.PropertyCalls.cs=4;Binding.Ranges.cs=4;Binding.SelectedRequirements.cs=2;Binding.Structs.cs=3;Binding.ValueCalls.cs=2;ExpansionPlan.cs=1;KimiLibrary.cs=2;TestDefinition.cs=1")]
     // PLAN G1623 (DECISIONS R5-M169): FileFailures (Misc, which Build, the commands and Testing read) owns a file operation's output
     // failure and sharing failure, so no other file restates either. The other two-type filters are input reads that keep their own
     // kinds: a source read the front end establishes (CheckInputSource.ReadSourceOrFailure; DECISIONS R9-M12, R9-M33) and
@@ -1062,10 +1065,8 @@ public class ArchitectureRulesTest
             "Parsing/Parser.Syntax.cs|ParsePattern|\"_\"",
 
             // The Origin names static and _ (SPEC 15.2.1, 15.2.3).
-            "Parsing/Parser.Origins.cs|ParseTypeOrigin|\"static\"",
-            "Parsing/Parser.Origins.cs|ParseTypeOrigin|\"_\"",
-            "Parsing/Parser.AssociatedTypes.cs|ValidateAssociatedParameters|\"static\"",
-            "Parsing/Parser.AssociatedTypes.cs|ValidateAssociatedParameters|\"_\"",
+            "Parsing/Parser.Origins.cs|ParseOriginEntry|\"_\"",
+            "Parsing/Parser.Origins.cs|WritesName|\"static\"",
         ];
         SyntaxKind[] literals =
         [

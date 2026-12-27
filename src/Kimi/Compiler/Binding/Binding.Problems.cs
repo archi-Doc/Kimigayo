@@ -302,12 +302,12 @@ public sealed partial class Binding
             case BindingRequirement.Capture or BindingRequirement.TransferRequired or BindingRequirement.InvalidAssignment or BindingRequirement.Duplicate
                 when this.FactOf(index, ProblemFactKind.Span) is not null && this.FactOf(index, ProblemFactKind.Reason) is not null:
                 // A capture record (RecordCapture), ahead of these requirements' other rows: no other recorder of the four records a Span with
-                // a Reason (a binding set's Duplicate has a Span alone, RecordReusedName), so they scope the discriminator, which another
+                // a Reason (a declared Origin's Duplicate has a Span alone, RecordReusedName), so they scope the discriminator, which another
                 // requirement's record shares (an override's, VirtualOverrides).
                 this.ReportCapture(node, store, index, problem);
                 break;
             case BindingRequirement.Duplicate when this.FactOf(index, ProblemFactKind.Related) is { Value: 1 or 2 } named:
-                this.ReportDuplicateBindingSet((TypeSemanticsKoto)node, store, index, problem, named); // A binding set's reused name (RecordReusedName).
+                this.ReportReusedOrigin((IdentifierNameKoto)node, store, index, problem, named); // A declared Origin's reused name (RecordReusedName).
                 break;
             case BindingRequirement.Duplicate when this.FactOf(index, ProblemFactKind.Related) is { } first:
                 ReportDuplicate(node, store, problem, this.compilation.SyntaxOf(first.Site), this.LocatedPart(index));

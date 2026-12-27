@@ -36,6 +36,11 @@ public sealed partial class Binding
         return root;
     }
 
+    // SPEC 8.13.2, 15.6.1: whether `projection` may state a premise of its signature. A header that restates its original's contract writes none: the
+    // original's projections, filed at the header itself (CompleteImplementationOrigins), state what they use, and its own owe it where they are written.
+    private static bool StatesPremise(in (Koto Use, BoundType Subject, BindingSymbol Contract, Koto? Signature) projection)
+        => projection.Signature is not FunctionKoto { InheritsContract: true } header || ReferenceEquals(projection.Use, header);
+
     // The signature that the written Type of `projection` is a part of: a function's or an accessor's own, and the getter's for the Type of a
     // computed or required Property (SPEC 11.3, 11.4); null for a Type of no signature (an alias's).
     private Koto? SignatureOf(Koto projection)
@@ -57,8 +62,9 @@ public sealed partial class Binding
     // What `projection` uses at `use`: the conformance of its subject, and those that its subject's own formation uses.
     private void AddProjectionParts(in (Koto Use, BoundType Subject, BindingSymbol Contract, Koto? Signature) projection, BoundConformancePath? path, Koto owner, Koto use)
     {
-        this.evidenceParts.Add((path, owner, use, projection.Subject, this.Proposition(projection.Subject, projection.Contract), null, null));
-        this.AddEvidenceParts(path, owner, use, projection.Subject);
+        var subject = this.CompletedSubject(projection.Use, projection.Subject);
+        this.evidenceParts.Add((path, owner, use, subject, this.Proposition(subject, projection.Contract), null, null));
+        this.AddEvidenceParts(path, owner, use, subject);
     }
 
     // Those of a formation and of a conformance, whose rows the publication's fixed point joins (PublishEvidence).
@@ -102,6 +108,10 @@ public sealed partial class Binding
         return writes;
     }
 
+    // The signature beside which what a projection of `signature` needs is proven (OriginDeclaration.Restated); null where that states its own contract.
+    private BoundType? RestatedBy(Koto? signature)
+        => signature is FunctionKoto { InheritsContract: true } ? this.originDeclarations.GetValueOrDefault(signature)?.Restated : null;
+
     // Those of `signature`, as its Types' (StateEvidence), or at the publication (null) of each signature stated by then; any other waits for its
     // own signature's statement, which reads that signature's complete premises. One in a nested result, or in no signature, is owed where it
     // is written, at the publication (HoldEvidence), or at once after it. Each written projection is stated once.
@@ -125,7 +135,7 @@ public sealed partial class Binding
             }
 
             this.evidenceParts.Clear();
-            if (root is not null && owner is not null)
+            if (root is not null && owner is not null && StatesPremise(projection))
             {
                 var clauses = this.FormingEvidence(owner, false);
                 var count = clauses.Count;
@@ -135,17 +145,17 @@ public sealed partial class Binding
                 continue;
             }
 
-            var scope = this.ConstraintScope(projection.Use);
+            var (scope, beside) = (this.ConstraintScope(projection.Use), new CallableInstance(this.RestatedBy(owner), null, null));
             this.AddProjectionParts(projection, null, projection.Use, projection.Use);
             foreach (var (_, _, use, part, proven, _, _) in this.evidenceParts.ToArray()) // An owe may state another signature, whose parts take the list (StateEvidence).
             {
                 if (this.publishesConditions is null)
                 {
-                    this.HoldEvidence(proven, proven is null ? part : null, new(scope, use));
+                    this.HoldEvidence(proven, proven is null ? part : null, new(scope, use, beside));
                 }
                 else
                 {
-                    this.OweHeld(proven, proven is null ? part : null, new(scope, use)); // Written after the publication.
+                    this.OweHeld(proven, proven is null ? part : null, new(scope, use, beside)); // Written after the publication.
                 }
             }
         }

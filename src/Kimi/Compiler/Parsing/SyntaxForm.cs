@@ -120,12 +120,12 @@ public enum SyntaxForm : ushort
     /// <summary>The base list of a struct with other than one base.</summary>
     BaseList,
 
-    /// <summary>The InheritanceReference of a base clause or a Contract parent (SPEC F.6.1, F.6.2, F.5): a Container path and at most a
-    /// binding set or a BorrowOrigin.</summary>
+    /// <summary>The InheritanceReference of a base clause or a Contract parent (SPEC F.6.1, F.6.2, F.5): a Container path and at most
+    /// Origin braces.</summary>
     InheritanceReference,
 
-    /// <summary>A ContractReference (SPEC F.6.2 ContractReference := ContainerReference := NamedReference, F.5): a Container path and at
-    /// most a binding set, in a ConditionalConformance's head, a grouped Contract and a ContractSelector.</summary>
+    /// <summary>A ContractReference (SPEC F.6.2 ContractReference := ContainerReference := ContainerPath, F.5): a Container path and at
+    /// most Origin braces, in a ConditionalConformance's head, a grouped Contract and a ContractSelector.</summary>
     ContractReference,
 
     /// <summary>A grouped Contract after <c>.</c> with its member Name (SPEC F.5 PathSuffix <c>"." "(" ContractReference ")" "." Name</c>).</summary>
@@ -219,14 +219,8 @@ public enum SyntaxForm : ushort
     /// <summary>An Origin annotation on the borrow layer of an adaptation target.</summary>
     AdaptationOrigin,
 
-    /// <summary>A bound Container qualifier as the head of an adaptation target's own path (SPEC 13.5.1, F.5).</summary>
-    AdaptationQualifier,
-
     /// <summary>An Origin annotation anywhere in a runtime Type-test target.</summary>
     RuntimeTypeTestOrigin,
-
-    /// <summary>A 'during' annotation after an ungrouped adaptation target.</summary>
-    AdaptationDuring,
 
     /// <summary>A postfix suffix after an open adaptation target (SPEC F.9.4): the adaptation is grouped first.</summary>
     OpenTargetSuffix,
@@ -261,9 +255,6 @@ public enum SyntaxForm : ushort
     /// <summary>'var' on the wildcard '_'.</summary>
     WildcardBinding,
 
-    /// <summary>A 'during' annotation on its own line.</summary>
-    DetachedDuring,
-
     /// <summary>The operation of a capture: move, ref or uniq.</summary>
     CaptureOperation,
 
@@ -288,8 +279,11 @@ public enum SyntaxForm : ushort
     /// <summary>The bound of an effect item: confined.</summary>
     EffectBound,
 
-    /// <summary>A slot Name in a struct or enum Origin header, which names at least one slot.</summary>
+    /// <summary>A slot Name before the ':' of an entry of Origin braces.</summary>
     OriginSlotName,
+
+    /// <summary>An OriginDeclaration (SPEC F.8): the entry of an OriginHeader, a struct's, an enum's or an associated Type's.</summary>
+    OriginDeclaration,
 
     /// <summary>'&amp;&amp;', recognized but no operator (SPEC 2.4, 13.8); logical conjunction is 'and'.</summary>
     AmpersandAmpersand,

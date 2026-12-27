@@ -256,6 +256,9 @@ public sealed class FunctionKoto : DeclarationKoto
     /// <summary>Gets a value indicating whether this is a structure's synthesized constructor (SPEC 6.3.6).</summary>
     internal bool IsImplicitConstructor { get; }
 
+    /// <summary>Gets a value indicating whether the header restates a contract that the declaration inherits with its Origin names (SPEC 8.13.2): a specialization's or an override's.</summary>
+    internal bool InheritsContract => this.IsSpecialization || this.IsOverride;
+
     /// <summary>Gets a value indicating whether <see cref="BaseInitializer"/> is the retained call of an omitted base clause.</summary>
     internal bool HasOmittedBaseInitializer => this.BaseInitializer is not null && ReferenceEquals(this.BaseInitializer, this.implicitBaseInitializer);
 

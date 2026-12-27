@@ -12,30 +12,30 @@ namespace XunitTest;
 public partial class OriginRelationDiagnosticTest
 {
     // A fit's twin (SPEC 15.6.5's `bad`), a mixed fit whose first recorded chain is fixed-fixed (BU's `fncomp`) and an all-fixed-fixed fit.
-    private const string TwinFits = "func bad(x: ref/i32) -> ref/i32 during x\n    let local: i32 = 1\n    return local@ref\n" +
-        "func mixed(x: ref/i32, y: ref/i32, g: ref/((ref/i32 during y) -> i32)) -> (ref/((ref/i32 during x) -> i32), ref/i32 during x)\n" +
+    private const string TwinFits = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    return local@ref\n" +
+        "func mixed(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref/((ref{x}/i32) -> i32), ref{x}/i32)\n" +
         "    let local = 1\n    let t = (g, local@ref)\n    return t\n" +
-        "func fixed(x: ref/i32, y: ref/i32) -> ref/i32 during y => x\n";
+        "func fixed(x: ref/i32, y: ref/i32) -> ref{y}/i32 => x\n";
 
     // TwinFits with the mixed Tuple's parts swapped: the same records at `t` in either order (G216 (a) U2.1, design-r2 Amendment 1).
-    private const string TwinFitsSwapped = "func mixed(x: ref/i32, y: ref/i32, g: ref/((ref/i32 during y) -> i32)) -> (ref/i32 during x, ref/((ref/i32 during x) -> i32))\n" +
+    private const string TwinFitsSwapped = "func mixed(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref{x}/i32, ref/((ref{x}/i32) -> i32))\n" +
         "    let local = 1\n    let t = (local@ref, g)\n    return t\n";
 
     // A local's clause whose record is a body chain (finite over fixed) and one whose record is fixed-fixed.
-    private const string TwinClauses = "struct H {s}\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\n" +
-        "func twin(a: ref/i32) -> i32\n    let local = 3\n    let h: H{x} = H.init(local@ref)\n        origin x.s outlives a\n    return h.item@follow\n" +
-        "func fixed(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: H{x} = h0@move\n        origin x.s outlives b\n    return 0\n";
+    private const string TwinClauses = "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n" +
+        "func twin(a: ref/i32) -> i32\n    let local = 3\n    let h: H{origin x} = H.init(local@ref)\n        origin x outlives a\n    return h.item@follow\n" +
+        "func fixed(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: H{origin x} = h0@move\n        origin x outlives b\n    return 0\n";
 
     // A call argument with a fixed-fixed position (y over x, fixed by `s`) and a body-chain position (the local's borrow over x).
-    private const string CallPositions = "func store(slot: uniq/(ref/i32 during a), pair: (ref/i32 during a, ref/i32 during a)) => ()\n" +
-        "func caller(s: uniq/(ref/i32 during x), y: ref/i32)\n    let local = 1\n    let t = (y, local@ref)\n    store(s, t)\n";
+    private const string CallPositions = "func store(slot: uniq/ref{origin a}/i32, pair: (ref{a}/i32, ref{a}/i32)) => ()\n" +
+        "func caller(s: uniq/ref{origin x}/i32, y: ref/i32)\n    let local = 1\n    let t = (y, local@ref)\n    store(s, t)\n";
 
     // A Type whose one Field borrows under its slot, for the omitted-result returns.
-    private const string OmittedBox = "struct Box {s}\n    public var r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n";
+    private const string OmittedBox = "struct Box {origin s}\n    public var r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n";
 
     // A shared layer over that Type, and a return that moves through it.
-    private const string OmittedWrap = OmittedBox + "struct Wrap {w}\n    public let box: ref/(Box during w) during w\n" +
-        "    public init(box: ref/(Box during w) during w) => self.box = box\nfunc f(x: ref/i32? during a, b: Wrap during a) -> ref/i32\n    return b.box.r@move\n";
+    private const string OmittedWrap = OmittedBox + "struct Wrap {origin w}\n    public let box: ref{w}/Box{w}\n" +
+        "    public init(box: ref{w}/Box{w}) => self.box = box\nfunc f(x: ref{origin a}/i32?, b: Wrap{a}) -> ref/i32\n    return b.box.r@move\n";
 
     // R7-O1 H: no body relation is Binding's record (R4-M111's twins were every record of a fit, a local's clause's body-chain record and
     // a Closure result over call-local storage; the all-fixed-fixed records stayed Binding's until R7): each is a row A5 judges, the
@@ -50,7 +50,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData(CallPositions, "UnprovenOriginRelation_Kd t|UnsatisfiedOriginRelation_Kd t")]
     // R7-M95 E4d (ruling 45): a return under an omitted result that SPEC 15.4.3 rule 3 makes `static`, whose Origin is an Option input's,
     // is A5's row, so no Binding record carries the elision Note (P5o); a Move through a shared layer there is its take record alone (P6o).
-    [InlineData(OmittedBox + "func f(x: ref/i32? during a, b: Box during a) -> ref/i32\n    return b.r\n", "UnprovenOriginRelation_Kd b.r")]
+    [InlineData(OmittedBox + "func f(x: ref{origin a}/i32?, b: Box{a}) -> ref/i32\n    return b.r\n", "UnprovenOriginRelation_Kd b.r")]
     [InlineData(OmittedWrap, "")]
     public void NoBodyRelationIsBindingsRecord(string source, string records)
     {

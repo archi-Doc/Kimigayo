@@ -13,7 +13,7 @@ public class PlaceCalleeTest
 
     [Theory]
     [InlineData("Dictionary", Inc + "var m: Dictionary<i32, (i32) -> i32> = [:]\nlet f: (i32) -> i32 = inc\n_ = m.tryInsert(1, f@move)\nrequire m[1](5) == 6 and m[1](6) == 7 else => $abort(\"m\")")]
-    [InlineData("ReturnedReference", Inc + "func first(values: ref/Array<(i32) -> i32>) -> ref/((i32) -> i32) during values\n    return values[0]@ref\nlet f: (i32) -> i32 = inc\nvar xs: Array<(i32) -> i32> = []\nxs.append(f@move)\nrequire first(xs@ref)(5) == 6 else => $abort(\"first\")")]
+    [InlineData("ReturnedReference", Inc + "func first(values: ref/Array<(i32) -> i32>) -> ref{values}/((i32) -> i32)\n    return values[0]@ref\nlet f: (i32) -> i32 = inc\nvar xs: Array<(i32) -> i32> = []\nxs.append(f@move)\nrequire first(xs@ref)(5) == 6 else => $abort(\"first\")")]
     public void APublishedFunctionPlaceIsCalledThroughABorrow(string name, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

@@ -109,7 +109,7 @@ public class DynamicArrayElementTest
         var type = "(i32, i32)";
         for (var j = 2; j <= k; j++)
         {
-            type = $"([2 of uniq/{type} during a], i32)";
+            type = $"([2 of uniq{{{(j == k ? "origin a" : "a")}}}/{type}], i32)";
         }
 
         var source = $"func put(r: uniq/{type})\n    let u = r{string.Concat(Enumerable.Repeat(".0[0]", k - 1))}.0@uniq\npublic func main() => ()\n";
@@ -224,7 +224,7 @@ public class DynamicArrayElementTest
         var type = "(i32, i32)";
         for (var j = 2; j <= k; j++)
         {
-            type = $"(uniq/{type} during a, i32)";
+            type = $"(uniq{{{(j == k ? "origin a" : "a")}}}/{type}, i32)";
         }
 
         var place = "r" + string.Concat(Enumerable.Repeat(".0", k));
@@ -253,7 +253,8 @@ public class DynamicArrayElementTest
         var type = inline ? "((i32, i32), i32)" : "(i32, i32)";
         for (var j = 2; j <= k; j++)
         {
-            type = inline ? $"((Array<uniq/{type} during a>, i32), i32)" : $"(Array<uniq/{type} during a>, i32)";
+            var origin = j == k ? "origin a" : "a";
+            type = inline ? $"((Array<uniq{{{origin}}}/{type}>, i32), i32)" : $"(Array<uniq{{{origin}}}/{type}>, i32)";
         }
 
         var place = "r" + string.Concat(Enumerable.Repeat(inline ? ".0.0[0]" : ".0[0]", k - 1)) + (inline ? ".0.0" : ".0");

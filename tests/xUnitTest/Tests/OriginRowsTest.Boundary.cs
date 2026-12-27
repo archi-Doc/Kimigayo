@@ -18,11 +18,11 @@ public sealed partial class OriginRowsTest
 
     private const string Contract = nameof(DiagnosticCode.UnprovenOriginContract_Kd);
 
-    private const string Holder = "struct H {s}\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\n";
+    private const string Holder = "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n";
 
-    private const string Bad = "func bad(x: ref/i32) -> ref/i32 during x\n    let local: i32 = 1\n    return local@ref\n";
+    private const string Bad = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    return local@ref\n";
 
-    private const string LocalClause = Holder + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: H{x} = H.init(local@ref)\n        origin x.s outlives a\n" +
+    private const string LocalClause = Holder + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: H{origin x} = H.init(local@ref)\n        origin x outlives a\n" +
         "    return h.item@follow\n";
 
     // SPEC 15.6.5's `bad`: the return's fit is Refuted at the Borrow, and its position is a row of bad, finite to fixed.
@@ -42,13 +42,13 @@ public sealed partial class OriginRowsTest
     public void AMixedFitsPositionsAreAllRows()
         => Assert.Equal(
             ["Fn:f Fit Finite Fixed", "Fn:f Fit Fixed Fixed"],
-            Recorded("func f(x: ref/i32, y: ref/i32) -> (ref/i32 during x, ref/i32 during x)\n    let local = 1\n    let t = (local@ref, y)\n    return t\n", [$"{Unsatisfied} t", $"{Unproven} t"], "t"));
+            Recorded("func f(x: ref/i32, y: ref/i32) -> (ref{x}/i32, ref{x}/i32)\n    let local = 1\n    let t = (local@ref, y)\n    return t\n", [$"{Unsatisfied} t", $"{Unproven} t"], "t"));
 
     // A fixed-fixed relation the premises do not prove is a row like any other (R7-O1 H; it was Binding's to judge, A3 §7 until R7, with
     // no row), at a fit and at a clause, the clause's at the initializer that supplies its end (H11b D5).
     [Theory]
-    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref/i32 during y => x\n", "x", "Fn:f Fit Fixed Fixed")]
-    [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: H{x} = h0@move\n        origin x.s outlives b\n    return 0\n", "h0@move", "Fn:f Declared Fixed Fixed")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{y}/i32 => x\n", "x", "Fn:f Fit Fixed Fixed")]
+    [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: H{origin x} = h0@move\n        origin x outlives b\n    return 0\n", "h0@move", "Fn:f Declared Fixed Fixed")]
     public void AFixedRelationIsARow(string source, string at, string row)
         => Assert.Equal([row], Recorded(source, [$"{Unproven} {at}"], at));
 
@@ -61,18 +61,18 @@ public sealed partial class OriginRowsTest
     [Theory]
     // The Function component's relation is Binding's contract record (OJ4), so it forms no row (G820, H11b D2: a pure FitsTypeAt forms
     // none; its Fixed-Fixed row judged it a second time).
-    [InlineData("(g, local@ref)", "(ref/((ref/i32 during x) -> i32), ref/i32 during x)", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
-    [InlineData("(local@ref, g)", "(ref/i32 during x, ref/((ref/i32 during x) -> i32))", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
+    [InlineData("(g, local@ref)", "(ref/((ref{x}/i32) -> i32), ref{x}/i32)", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
+    [InlineData("(local@ref, g)", "(ref{x}/i32, ref/((ref{x}/i32) -> i32))", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
     public void APositionBesideADifferingFunctionComponentHasItsRow(string value, string result, string rows, string records)
     {
-        var source = $"func f(x: ref/i32, y: ref/i32, g: ref/((ref/i32 during y) -> i32)) -> {result}\n    let local = 1\n    let t = {value}\n    return t\n";
+        var source = $"func f(x: ref/i32, y: ref/i32, g: ref/((ref{{y}}/i32) -> i32)) -> {result}\n    let local = 1\n    let t = {value}\n    return t\n";
         Assert.Equal(rows.Split('|'), Recorded(source, records.Split('|'), "t"));
     }
 
     // SPEC 5.7 (S1-h44: a raw layer states no Origin but the owning mark, so no raw fit has rows): a write into a holder's `during self`
     // layer (`b.data = fresh`) is no fit since SPEC 5.7 h31 (raw-c C1a): UnsafeBlockRequired_Kd outside an unsafe context, and no row.
     [Theory]
-    [InlineData("struct B\n    internal var data: raw/u8 during self\n    public init() => self.data = null\nfunc f(fresh: raw/u8)\n    var b = B.init()\n    b.data = fresh\n", "UnsafeBlockRequired_Kd b.data = fresh", "")]
+    [InlineData("struct B\n    internal var data: raw{own}/u8\n    public init() => self.data = null\nfunc f(fresh: raw/u8)\n    var b = B.init()\n    b.data = fresh\n", "UnsafeBlockRequired_Kd b.data = fresh", "")]
     public void AWriteIntoAnOwningLayerHasNoRow(string source, string records, string rows)
     {
         Assert.Empty(Recorded(source, records.Split('|'), string.Empty));

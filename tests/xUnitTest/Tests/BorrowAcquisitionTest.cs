@@ -14,9 +14,9 @@ public class BorrowAcquisitionTest
 {
     private const string Bump = "func bump(target: uniq/i32) => target@follow += 1\n";
 
-    private const string View = "struct P\n    public var x: i32 = 0\n    public init() => ()\nstruct H2 {a}\n    public var o: objuniq/P during a\n";
+    private const string View = "struct P\n    public var x: i32 = 0\n    public init() => ()\nstruct H2 {origin a}\n    public var o: objuniq{a}/P\n";
 
-    private const string Link = "struct Holder2 {a}\n    public var link: uniq/i32 during a\n";
+    private const string Link = "struct Holder2 {origin a}\n    public var link: uniq{a}/i32\n";
 
     // A `confined` witness whose body calls a Closure `g` (SPEC 8.11.4).
     private const string Work = "contract Work\n    func run(self: ref/Self) -> i32\n        effect confined\nstruct W\n    Self is Work\n    public init() => ()\n" +
@@ -41,12 +41,12 @@ public class BorrowAcquisitionTest
     // The declarations of the result sources' rows, ending in the body of `f`: exclusive references held by a local, a Field through an
     // exclusive path (`hx.u`) and a shared one (`hs.u`), two layers, a Tuple and an Array's element through either path (`au[0]`, `sa[0]`);
     // `nv.0` is a Never part known only once it binds.
-    private const string Sources = "struct H {h}\n    public var u: uniq/i64 during h\n    public init(u: uniq/i64 during h) => self.u = u@move\n" +
+    private const string Sources = "struct H {origin h}\n    public var u: uniq{h}/i64\n    public init(u: uniq{h}/i64) => self.u = u@move\n" +
         "func fail() -> Never => $abort(\"x\")\nfunc id<T>(v: T) -> T => v@move\nfunc use(v: i64) -> () => ()\nfunc read(v: ref/i64) -> () => ()\n" +
         "func write(v: uniq/i64) -> () => ()\nfunc pk(v: i64) -> () => ()\nfunc pk(v: bool) -> () => ()\nfunc pr(v: (i64, i64)) -> () => ()\n" +
-        "func pq(v: (uniq/i64 during p, uniq/i64 during q)) -> () => ()\n" +
+        "func pq(v: (uniq{origin p}/i64, uniq{origin q}/i64)) -> () => ()\n" +
         "func f(c: bool, b: bool, d: i32, x: i64, n: ref/i64, u: uniq/i64, u2: uniq/i64, um: uniq/i64, hx: uniq/H, hs: ref/H, " +
-        "uu: uniq/(uniq/i64 during o3) during o4, tu: (uniq/i64 during o5, i32), au: uniq/Array<uniq/i64 during o6> during o7, sa: ref/Array<uniq/i64 during o8> during o9, nv: (Never, i32)) -> ()\n    ";
+        "uu: uniq{origin o4}/uniq{origin o3}/i64, tu: (uniq{origin o5}/i64, i32), au: uniq{origin o7}/Array<uniq{origin o6}/i64>, sa: ref{origin o9}/Array<uniq{origin o8}/i64>, nv: (Never, i32)) -> ()\n    ";
 
     // A group whose stored property is a mutable static.
     private const string Totals = "group Totals\n    public var count: i32 = 0\n";
@@ -57,7 +57,7 @@ public class BorrowAcquisitionTest
     [InlineData("Repeated", Bump + "var number: i32 = 1\nlet r = number@uniq\nbump(r)\nlet s = r\nbump(s)\nbump(r)\nrequire number == 4 else => $abort(\"repeated\")")]
     [InlineData("TupleElement", Bump + "var number: i32 = 1\nlet r = number@uniq\nlet pair = (r, 1)\nbump(pair.0)\nrequire number == 2 else => $abort(\"tuple\")")]
     [InlineData("FixedArrayElement", Bump + "var a: i32 = 1\nvar b: i32 = 5\nvar refs: [2 of uniq/i32] = [a@uniq, b@uniq]\nlet first = refs[0]\nbump(first)\nlet second: uniq/i32 = refs[1]\nbump(second)\nbump(refs[1])\n_ = refs[0]\nrequire a == 2 and b == 7 else => $abort(\"array\")")]
-    [InlineData("Field", Bump + "struct Holder {source}\n    public var link: uniq/i32 during source\n    public init(link: uniq/i32 during source)\n        self.link = link@move\nfunc touch(holder: uniq/Holder)\n    let link = holder.link\n    bump(link)\n    bump(holder.link)\nvar number: i32 = 1\nvar holder = Holder.init(number@uniq)\ntouch(holder@uniq)\nrequire number == 3 else => $abort(\"field\")")]
+    [InlineData("Field", Bump + "struct Holder {origin source}\n    public var link: uniq{source}/i32\n    public init(link: uniq{source}/i32)\n        self.link = link@move\nfunc touch(holder: uniq/Holder)\n    let link = holder.link\n    bump(link)\n    bump(holder.link)\nvar number: i32 = 1\nvar holder = Holder.init(number@uniq)\ntouch(holder@uniq)\nrequire number == 3 else => $abort(\"field\")")]
     [InlineData("ObjectHandle", "struct Counter\n    var value: i32 = 0\n    public func add(self: uniq/Self, n: i32) => self.value = self.value + n\n    public func read(self: ref/Self) -> i32 => self.value\nvar owner = Kimi.Intrinsics.makeObj(Counter.init())\ndo\n    let target = owner@objuniq\n    let second = target\n    second.add(2)\n    target.add(3)\nrequire owner.read() == 5 else => $abort(\"objuniq\")")]
     [InlineData("CaptureReborrow", "var number: i32 = 1\nlet r = number@uniq\nlet view: ref/i32 = r\nlet reader = func [view] () -> i32 => view@follow\nlet snapshot = reader()\nvar bump = func [r] () => r@follow += 1\nbump()\nbump()\nrequire snapshot == 1 and number == 3 else => $abort(\"reborrow\")")]
     [InlineData("CaptureMove", "var number: i32 = 1\nlet r = number@uniq\nvar bump = func [r@move] () => r@follow += 1\nbump()\nbump()\nrequire number == 3 else => $abort(\"move\")")]
@@ -242,12 +242,12 @@ public class BorrowAcquisitionTest
     // layers on the path are exclusive in that case, so an exclusive path, an own-binder path and a direct pair keep their plans. Each
     // row: Binding's errors.
     [Theory]
-    [InlineData("s/T", "x: ref/(s/T during a) during b", "s is ref or uniq", "x@follow", "TransferRequired_Kd x@follow")]
-    [InlineData("s/T", "x: ref/(uniq/i32 during a) during b", "s is ref", "x@follow", "TransferRequired_Kd x@follow")]
-    [InlineData("s/T, r/U", "x: r/(s/T during a) during b", "s is ref or uniq\n    r is ref or uniq", "x@follow", "TransferRequired_Kd x@follow")]
+    [InlineData("s/T", "x: ref{origin b}/s{origin a}/T", "s is ref or uniq", "x@follow", "TransferRequired_Kd x@follow")]
+    [InlineData("s/T", "x: ref{origin b}/uniq{origin a}/i32", "s is ref", "x@follow", "TransferRequired_Kd x@follow")]
+    [InlineData("s/T, r/U", "x: r{origin b}/s{origin a}/T", "s is ref or uniq\n    r is ref or uniq", "x@follow", "TransferRequired_Kd x@follow")]
     [InlineData("s/T", "x: s/T", "s is owner or uniq", "x", "TransferRequired_Kd x")]
-    [InlineData("s/T", "x: s/(s/T during a) during b", "s is ref or uniq", "x@follow", "")]
-    [InlineData("s/T", "x: uniq/(s/T during a) during b", "s is ref or uniq", "x@follow", "")]
+    [InlineData("s/T", "x: s{origin b}/s{origin a}/T", "s is ref or uniq", "x@follow", "")]
+    [InlineData("s/T", "x: uniq{origin b}/s{origin a}/T", "s is ref or uniq", "x@follow", "")]
     [InlineData("s/T", "x: s/T", "s is ref or uniq", "x", "")]
     public void ABareArgumentIsAcquiredByItsPlan(string generics, string parameters, string constraints, string argument, string errors)
     {
@@ -262,8 +262,8 @@ public class BorrowAcquisitionTest
     // payload's Reborrow is contained in `b` too (WF gives `a outlives b`), so its valid payload is `Option<s/T during b>`; the former
     // `Option<s/T during a>` needs `b outlives a` and is APayloadsAcquisitionAndFitAreEachRecorded's row, as its concrete twin.
     [Theory]
-    [InlineData("x: uniq/(s/T during a) during b", "let y = x@follow\n    _ = y@move")]
-    [InlineData("x: s/(s/T during a) during b", "let o = Option<s/T during b>.Some(x@follow)\n    _ = o@move")]
+    [InlineData("x: uniq{origin b}/s{origin a}/T", "let y = x@follow\n    _ = y@move")]
+    [InlineData("x: s{origin b}/s{origin a}/T", "let o = Option<s{b}/T>.Some(x@follow)\n    _ = o@move")]
     public void APairLayersReborrowThroughExclusiveLayersIsAccepted(string parameters, string use)
         => Assert.Empty(DiagnosticCorpus.Check($"func f<s/T>({parameters})\n    s is ref or uniq\n    {use}\npublic func main() => ()\n").Diagnostics);
 
@@ -274,16 +274,16 @@ public class BorrowAcquisitionTest
     // AValueCallsAcquisitionAndRelationsAreEachRecorded's. Each row: the published Errors (R7-O1 H: the relation is A5's record, Binding's
     // twin gone).
     [Theory]
-    [InlineData("x: ref/(s/T during a) during b", "s is ref or uniq", "let o: Option<s/T> = .Some(x@follow)\n    _ = o@move", "TransferRequired_Kd x@follow")]
-    [InlineData("x: ref/(uniq/i32 during a) during b, y: ref/i32 during c", "s is ref", "let o: Option<uniq/i32 during c> = .Some(x@follow)\n    _ = o@move", "TransferRequired_Kd x@follow")]
-    [InlineData("x: ref/(uniq/i32 during a) during b", "s is ref", "let o = Option<uniq/i32 during a>.Some(x@follow)\n    _ = o@move", "TransferRequired_Kd x@follow")]
-    [InlineData("x: ref/(s/T during a) during b", "s is ref", "let o: Option<s/T> = .Some(x@follow)\n    _ = o@move", "UnprovenOriginRelation_Kd x@follow")]
-    [InlineData("x: ref/(s/T during a) during b", "s is ref or uniq", "let o = Option<s/T during b>.Some(x@follow)\n    _ = o@move", "TransferRequired_Kd x@follow")]
-    [InlineData("r: ref/i32", "s is ref", "var q = 1\n    let o: Option<uniq/i32 during r> = .Some(q)\n    _ = o@move", "ExclusiveBorrowRequired_Kd q")]
-    [InlineData("r: ref/i32", "s is ref", "var q = 1\n    let o: Option<uniq/i32 during r> = .Some(q@uniq)\n    _ = o@move", "UnsatisfiedOriginRelation_Kd q@uniq")]
+    [InlineData("x: ref{origin b}/s{origin a}/T", "s is ref or uniq", "let o: Option<s/T> = .Some(x@follow)\n    _ = o@move", "TransferRequired_Kd x@follow")]
+    [InlineData("x: ref{origin b}/uniq{origin a}/i32, y: ref{origin c}/i32", "s is ref", "let o: Option<uniq{c}/i32> = .Some(x@follow)\n    _ = o@move", "TransferRequired_Kd x@follow")]
+    [InlineData("x: ref{origin b}/uniq{origin a}/i32", "s is ref", "let o = Option<uniq{a}/i32>.Some(x@follow)\n    _ = o@move", "TransferRequired_Kd x@follow")]
+    [InlineData("x: ref{origin b}/s{origin a}/T", "s is ref", "let o: Option<s/T> = .Some(x@follow)\n    _ = o@move", "UnprovenOriginRelation_Kd x@follow")]
+    [InlineData("x: ref{origin b}/s{origin a}/T", "s is ref or uniq", "let o = Option<s{b}/T>.Some(x@follow)\n    _ = o@move", "TransferRequired_Kd x@follow")]
+    [InlineData("r: ref/i32", "s is ref", "var q = 1\n    let o: Option<uniq{r}/i32> = .Some(q)\n    _ = o@move", "ExclusiveBorrowRequired_Kd q")]
+    [InlineData("r: ref/i32", "s is ref", "var q = 1\n    let o: Option<uniq{r}/i32> = .Some(q@uniq)\n    _ = o@move", "UnsatisfiedOriginRelation_Kd q@uniq")]
     [InlineData("r: ref/i32", "s is ref", "var q = 1\n    let o: Option<uniq/i64> = .Some(q)\n    _ = o@move", "TypeMismatch_Kd .Some(q)")]
-    [InlineData("x: s/(s/T during a) during b", "s is ref or uniq", "let o = Option<s/T during a>.Some(x@follow)\n    _ = o@move", "UnprovenOriginRelation_Kd x@follow")]
-    [InlineData("x: uniq/(uniq/T during a) during b", "s is ref", "let o = Option<uniq/T during a>.Some(x@follow)\n    _ = o@move", "UnprovenOriginRelation_Kd x@follow")]
+    [InlineData("x: s{origin b}/s{origin a}/T", "s is ref or uniq", "let o = Option<s{a}/T>.Some(x@follow)\n    _ = o@move", "UnprovenOriginRelation_Kd x@follow")]
+    [InlineData("x: uniq{origin b}/uniq{origin a}/T", "s is ref", "let o = Option<uniq{a}/T>.Some(x@follow)\n    _ = o@move", "UnprovenOriginRelation_Kd x@follow")]
     public void APayloadsAcquisitionAndFitAreEachRecorded(string parameters, string constraints, string use, string errors)
     {
         var source = $"func f<s/T>({parameters}) -> ()\n    {constraints}\n    {use}\npublic func main() => ()\n";
@@ -295,14 +295,14 @@ public class BorrowAcquisitionTest
     // spelling (`x@follow` through `ref`, an owned `q` at `uniq/i32`) is its acquisition record only when it is the candidate's one
     // obstacle, as at a plain function; beside a mismatching `true` the selection fails. Each row: Binding's errors.
     [Theory]
-    [InlineData("func f(x: ref/(uniq/i32 during a) during b) -> ()\n    let h = Holder3.init(x@follow, true)\n", "NoApplicableOverload_Kd Holder3.init(x@follow, true)")]
-    [InlineData("func f(x: ref/(uniq/i32 during a) during b) -> ()\n    let h = Holder3.init(x@follow, 1)\n", "TransferRequired_Kd x@follow")]
+    [InlineData("func f(x: ref{origin b}/uniq{origin a}/i32) -> ()\n    let h = Holder3.init(x@follow, true)\n", "NoApplicableOverload_Kd Holder3.init(x@follow, true)")]
+    [InlineData("func f(x: ref{origin b}/uniq{origin a}/i32) -> ()\n    let h = Holder3.init(x@follow, 1)\n", "TransferRequired_Kd x@follow")]
     [InlineData("func f() -> ()\n    var q: i32 = 1\n    let h = Holder3.init(q, true)\n", "NoApplicableOverload_Kd Holder3.init(q, true)")]
     [InlineData("func f() -> ()\n    var q: i32 = 1\n    let h = Holder3.init(q, 1)\n", "ExclusiveBorrowRequired_Kd q")]
     [InlineData("func f() -> ()\n    var q: i32 = 1\n    let h = Holder3.init(q@uniq, 1)\n", "")]
     public void AConstructionsAcquisitionIsRecordedOnlyAsItsOneObstacle(string body, string errors)
     {
-        var source = "struct Holder3 {a}\n    public let v: uniq/i32 during a\n    public init(v: uniq/i32 during a, flag: i32) => self.v = v@move\n" + body;
+        var source = "struct Holder3 {origin a}\n    public let v: uniq{a}/i32\n    public init(v: uniq{a}/i32, flag: i32) => self.v = v@move\n" + body;
         var c = CompilationTestHelper.ParseSuccess(source);
         c.Bind();
         Assert.Equal(errors, string.Join("; ", CompilationTestHelper.BindingErrors(c).Select(x => $"{x.Code} {source.Substring(x.Span.Start, x.Span.Length)}")));
@@ -320,29 +320,29 @@ public class BorrowAcquisitionTest
     // fitted and its relation recorded (ab15 `g(p, undefinedName)`). Each row: the published records in order; an accepted program has
     // none.
     [Theory]
-    [InlineData("func f<s/T>(x: ref/(s/T during a) during b, g: (s/T) -> ()) -> ()\n    s is ref or uniq\n    g(x@follow)\n", "TransferRequired_Kd x@follow")]
-    [InlineData("func f(x: ref/(uniq/i32 during a) during b, y: ref/i32 during c, g: (uniq/i32 during c) -> ()) -> ()\n    g(x@follow)\n", "TransferRequired_Kd x@follow")]
-    [InlineData("func f<s/T>(x: ref/(s/T during a) during b, p: ref/i32, g: (s/T, ref/i32 during static) -> ()) -> ()\n    s is ref or uniq\n    g(x@follow, p)\n", "TransferRequired_Kd x@follow; UnprovenOriginRelation_Kd p")]
-    [InlineData("func f<s/T>(x: ref/(s/T during a) during b, p: ref/i32, g: (ref/i32 during static, s/T) -> ()) -> ()\n    s is ref or uniq\n    g(p, x@follow)\n", "UnprovenOriginRelation_Kd p; TransferRequired_Kd x@follow")]
-    [InlineData("func f<s/T>(x: ref/(s/T during a) during b, y: ref/(s/T during a) during b, g: (s/T, s/T) -> ()) -> ()\n    s is ref or uniq\n    g(x@follow, y@follow)\n", "TransferRequired_Kd x@follow; TransferRequired_Kd y@follow")]
-    [InlineData("func f(x: string, p: ref/i32, g: (string, ref/i32 during static) -> ()) -> ()\n    g(x, p)\n", "TransferRequired_Kd x; UnprovenOriginRelation_Kd p")]
-    [InlineData("func f<s/T>(x: ref/(s/T during a) during b, p: ref/i32) -> ()\n    s is ref or uniq\n    let h = func (v: s/T, w: ref/i32 during static) => ()\n    h(x@follow, p)\n", "TransferRequired_Kd x@follow; UnprovenOriginRelation_Kd p")]
-    [InlineData("func f(x: i32, p: ref/i32, g: (uniq/i32, ref/i32 during static) -> ()) -> ()\n    var y: i32 = x\n    g(y, p)\n", "ExclusiveBorrowRequired_Kd y; UnprovenOriginRelation_Kd p")]
-    [InlineData("func f(p: ref/i32) -> ()\n    let t: string = \"a\"\n    let c = func [t@move] (w: ref/i32 during static) -> ()\n        let u = t@move\n        return\n    c(p)\n", "TransferRequired_Kd c")]
+    [InlineData("func f<s/T>(x: ref{origin b}/s{origin a}/T, g: (s/T) -> ()) -> ()\n    s is ref or uniq\n    g(x@follow)\n", "TransferRequired_Kd x@follow")]
+    [InlineData("func f(x: ref{origin b}/uniq{origin a}/i32, y: ref{origin c}/i32, g: (uniq{c}/i32) -> ()) -> ()\n    g(x@follow)\n", "TransferRequired_Kd x@follow")]
+    [InlineData("func f<s/T>(x: ref{origin b}/s{origin a}/T, p: ref/i32, g: (s/T, ref{static}/i32) -> ()) -> ()\n    s is ref or uniq\n    g(x@follow, p)\n", "TransferRequired_Kd x@follow; UnprovenOriginRelation_Kd p")]
+    [InlineData("func f<s/T>(x: ref{origin b}/s{origin a}/T, p: ref/i32, g: (ref{static}/i32, s/T) -> ()) -> ()\n    s is ref or uniq\n    g(p, x@follow)\n", "UnprovenOriginRelation_Kd p; TransferRequired_Kd x@follow")]
+    [InlineData("func f<s/T>(x: ref{origin b}/s{origin a}/T, y: ref{b}/s{a}/T, g: (s/T, s/T) -> ()) -> ()\n    s is ref or uniq\n    g(x@follow, y@follow)\n", "TransferRequired_Kd x@follow; TransferRequired_Kd y@follow")]
+    [InlineData("func f(x: string, p: ref/i32, g: (string, ref{static}/i32) -> ()) -> ()\n    g(x, p)\n", "TransferRequired_Kd x; UnprovenOriginRelation_Kd p")]
+    [InlineData("func f<s/T>(x: ref{origin b}/s{origin a}/T, p: ref/i32) -> ()\n    s is ref or uniq\n    let h = func (v: s/T, w: ref{static}/i32) => ()\n    h(x@follow, p)\n", "TransferRequired_Kd x@follow; UnprovenOriginRelation_Kd p")]
+    [InlineData("func f(x: i32, p: ref/i32, g: (uniq/i32, ref{static}/i32) -> ()) -> ()\n    var y: i32 = x\n    g(y, p)\n", "ExclusiveBorrowRequired_Kd y; UnprovenOriginRelation_Kd p")]
+    [InlineData("func f(p: ref/i32) -> ()\n    let t: string = \"a\"\n    let c = func [t@move] (w: ref{static}/i32) -> ()\n        let u = t@move\n        return\n    c(p)\n", "TransferRequired_Kd c")]
     [InlineData("group State\n    public var counter: i32 = 0\nfunc call(r: ref/(rc/((ref/i32) -> ()))) -> () => r@follow(State.counter)\n", "Unsupported_Kd r@follow")]
-    [InlineData("func f<s/T>(x: ref/(s/T during a) during b, g: (s/T) -> ()) -> ()\n    s is ref\n    g(x@follow)\n", "UnprovenOriginRelation_Kd x@follow")]
-    [InlineData("func f<s/T>(x: ref/(s/T during a) during b, g: (s/T during a) -> ()) -> ()\n    s is ref or uniq\n    g(x@follow)\n", "TransferRequired_Kd x@follow")]
-    [InlineData("func f<s/T>(x: ref/(s/T during a) during b, g: (s/T during a) -> ()) -> ()\n    s is ref\n    g(x@follow)\n", "")]
+    [InlineData("func f<s/T>(x: ref{origin b}/s{origin a}/T, g: (s/T) -> ()) -> ()\n    s is ref\n    g(x@follow)\n", "UnprovenOriginRelation_Kd x@follow")]
+    [InlineData("func f<s/T>(x: ref{origin b}/s{origin a}/T, g: (s{a}/T) -> ()) -> ()\n    s is ref or uniq\n    g(x@follow)\n", "TransferRequired_Kd x@follow")]
+    [InlineData("func f<s/T>(x: ref{origin b}/s{origin a}/T, g: (s{a}/T) -> ()) -> ()\n    s is ref\n    g(x@follow)\n", "")]
     [InlineData("func f<F>(x: string, p: ref/i32, g: F) -> ()\n    F is Callable<(string, ref/i32) -> ()>\n    g(x, p)\n", "TransferRequired_Kd x")]
-    [InlineData("func g<s/T>(y: s/T) -> ()\n    s is ref or uniq\n    return\nfunc f<s/T>(x: ref/(s/T during a) during b) -> ()\n    s is ref or uniq\n    g(x@follow)\n", "TransferRequired_Kd x@follow")]
-    [InlineData("func take<s/T>(v: s/T, w: ref/i32 during static) -> ()\n    s is ref or uniq\n    return\nfunc f<s/T>(x: ref/(s/T during a) during b, p: ref/i32) -> ()\n    s is ref or uniq\n    take(x@follow, p)\n", "TransferRequired_Kd x@follow")]
-    [InlineData("struct H\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func take<s/T>(self: ref/Self, v: s/T, w: ref/i32 during static) -> ()\n        s is ref or uniq\n        return\nfunc f<s/T>(h: ref/H, x: ref/(s/T during a) during b, p: ref/i32) -> ()\n    s is ref or uniq\n    h.take(x@follow, p)\n", "TransferRequired_Kd x@follow")]
-    [InlineData("func take(v: string, w: ref/i32 during static) -> () => ()\nfunc f(x: string, p: ref/i32) -> ()\n    take(x, p)\n", "TransferRequired_Kd x")]
-    [InlineData("func f(x: string, p: ref/i32, g: (ref/i32 during static, string) -> ()) -> ()\n    g(p, undefinedName)\n", "UnprovenOriginRelation_Kd p; UnresolvedBinding_Kd undefinedName")]
-    [InlineData("func f(p: ref/i32, g: (string, ref/i32 during static) -> ()) -> ()\n    g(undefinedName, p)\n", "UnresolvedBinding_Kd undefinedName; UnprovenOriginRelation_Kd p")]
-    [InlineData("func f(p: ref/i32, g: (string, ref/i32 during static, string) -> ()) -> ()\n    g(undefinedName, p, 1 + true)\n", "UnresolvedBinding_Kd undefinedName; UnprovenOriginRelation_Kd p; NonNumericOperand_Kd 1 + true")]
+    [InlineData("func g<s/T>(y: s/T) -> ()\n    s is ref or uniq\n    return\nfunc f<s/T>(x: ref{origin b}/s{origin a}/T) -> ()\n    s is ref or uniq\n    g(x@follow)\n", "TransferRequired_Kd x@follow")]
+    [InlineData("func take<s/T>(v: s/T, w: ref{static}/i32) -> ()\n    s is ref or uniq\n    return\nfunc f<s/T>(x: ref{origin b}/s{origin a}/T, p: ref/i32) -> ()\n    s is ref or uniq\n    take(x@follow, p)\n", "TransferRequired_Kd x@follow")]
+    [InlineData("struct H\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func take<s/T>(self: ref/Self, v: s/T, w: ref{static}/i32) -> ()\n        s is ref or uniq\n        return\nfunc f<s/T>(h: ref/H, x: ref{origin b}/s{origin a}/T, p: ref/i32) -> ()\n    s is ref or uniq\n    h.take(x@follow, p)\n", "TransferRequired_Kd x@follow")]
+    [InlineData("func take(v: string, w: ref{static}/i32) -> () => ()\nfunc f(x: string, p: ref/i32) -> ()\n    take(x, p)\n", "TransferRequired_Kd x")]
+    [InlineData("func f(x: string, p: ref/i32, g: (ref{static}/i32, string) -> ()) -> ()\n    g(p, undefinedName)\n", "UnprovenOriginRelation_Kd p; UnresolvedBinding_Kd undefinedName")]
+    [InlineData("func f(p: ref/i32, g: (string, ref{static}/i32) -> ()) -> ()\n    g(undefinedName, p)\n", "UnresolvedBinding_Kd undefinedName; UnprovenOriginRelation_Kd p")]
+    [InlineData("func f(p: ref/i32, g: (string, ref{static}/i32, string) -> ()) -> ()\n    g(undefinedName, p, 1 + true)\n", "UnresolvedBinding_Kd undefinedName; UnprovenOriginRelation_Kd p; NonNumericOperand_Kd 1 + true")]
     [InlineData("func f(g: (string, string) -> ()) -> ()\n    g(undefinedName, 5)\n", "UnresolvedBinding_Kd undefinedName; TypeMismatch_Kd 5")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32 during static, y: string) -> i32 => 5\n    return c(p, undefinedName)\n", "UnprovenOriginRelation_Kd p; UnresolvedBinding_Kd undefinedName")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let c = func [] (x: ref{static}/i32, y: string) -> i32 => 5\n    return c(p, undefinedName)\n", "UnprovenOriginRelation_Kd p; UnresolvedBinding_Kd undefinedName")]
     public void AValueCallsAcquisitionAndRelationsAreEachRecorded(string body, string records)
     {
         var source = body + "public func main() => ()\n";
@@ -400,10 +400,10 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func k(h: uniq/H) -> ()\n    h.bump()\n", "")]
     [InlineData(Lent + "func k(h: ref/H) -> ()\n    h@follow.bump()\n", "SharedPathAccess_Kd h@follow")]
     [InlineData(Lent + "func k(h: ref/H) -> ()\n    h@follow@uniq.bump()\n", "SharedPathAccess_Kd h@follow")]
-    [InlineData(Lent + "func k(x: ref/(uniq/H during a) during b) -> ()\n    origin a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
-    [InlineData(Lent + "func k(x: uniq/(ref/H during a) during b) -> ()\n    origin a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
-    [InlineData(Lent + "func k(x: uniq/(ref/(obj/H) during a) during b) -> ()\n    origin a outlives b\n    x.poke()\n", "SharedPathAccess_Kd x")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
-    [InlineData(Lent + "func k(x: uniq/(uniq/(obj/H) during a) during b) -> ()\n    origin a outlives b\n    x.poke()\n", "")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
+    [InlineData(Lent + "func k(x: ref{origin b}/uniq{origin a}/H) -> ()\n    origin a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
+    [InlineData(Lent + "func k(x: uniq{origin b}/ref{origin a}/H) -> ()\n    origin a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
+    [InlineData(Lent + "func k(x: uniq{origin b}/ref{origin a}/(obj/H)) -> ()\n    origin a outlives b\n    x.poke()\n", "SharedPathAccess_Kd x")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
+    [InlineData(Lent + "func k(x: uniq{origin b}/uniq{origin a}/(obj/H)) -> ()\n    origin a outlives b\n    x.poke()\n", "")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
     [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        self.h.bump()\n", "Unsupported_Kd self.h")]
     [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        self.h@uniq.bump()\n", "Unsupported_Kd self.h@uniq")]
     [InlineData(Lent + "func k<s/T>(x: s/H) -> ()\n    s is ref or uniq\n    x.bump()\n", "SharedPathAccess_Kd x")] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
@@ -411,8 +411,8 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func k<s/T>(x: s/H) -> ()\n    s is owner or uniq\n    x.bump()\n", "InvalidAssignment_Kd x")]
     [InlineData(Lent + "func k(o: obj/H) -> ()\n    o.bump()\n", "InvalidAssignment_Kd o")]
     [InlineData(Lent + "func k(h: rc/H) -> ()\n    h.bump()\n", "SharedPathAccess_Kd h")]
-    [InlineData(Lent + "func k(x: ref/(objuniq/H during a) during b) -> ()\n    origin a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
-    [InlineData(Lent + "func k(x: ref/(objuniq/H during a) during b) -> ()\n    origin a outlives b\n    x.poke()\n", "SharedPathAccess_Kd x")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
+    [InlineData(Lent + "func k(x: ref{origin b}/objuniq{origin a}/H) -> ()\n    origin a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
+    [InlineData(Lent + "func k(x: ref{origin b}/objuniq{origin a}/H) -> ()\n    origin a outlives b\n    x.poke()\n", "SharedPathAccess_Kd x")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
     [InlineData(Lent + Getter + "func k(g: G) -> ()\n    g.p.bump()\n", "NoApplicableOverload_Kd g.p.bump()")]
     [InlineData(Lent + Getter + "func k(g: G) -> ()\n    g.p@uniq.bump()\n", "InvalidAssignment_Kd g.p")]
     [InlineData(Lent + Handles + "func k(g: Q) -> ()\n    g.r.bump()\n    g.o.bump()\n    make().bump()\n", "SharedPathAccess_Kd g.r; InvalidAssignment_Kd g.o; SharedPathAccess_Kd make()")] // G1591, Q13 (recode): was NoApplicableOverload_Kd g.o.bump()
@@ -423,7 +423,7 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func k() -> ()\n    var q: i32 = 1\n    take(q)\n", "ExclusiveBorrowRequired_Kd q")]
     [InlineData(Lent + "func k() -> ()\n    var q: i32 = 1\n    take(q@uniq)\n", "")]
     [InlineData(Lent + "func g<T>(x: uniq/T) -> () => ()\nfunc k(h: ref/H) -> ()\n    g(h.n)\n", "SharedPathAccess_Kd h.n")]
-    [InlineData(Lent + "func use(o: Option<uniq/i32 during a>) -> () => ()\nfunc k(h: ref/H) -> ()\n    use(.Some(h.n))\n", "SharedPathAccess_Kd h.n")]
+    [InlineData(Lent + "func use(o: Option<uniq{origin a}/i32>) -> () => ()\nfunc k(h: ref/H) -> ()\n    use(.Some(h.n))\n", "SharedPathAccess_Kd h.n")]
     [InlineData(Lent + "func k(h: ref/H, f: (uniq/i32) -> ()) -> ()\n    f(h.n)\n", "SharedPathAccess_Kd h.n")]
     [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        let k = H.init()\n        k.absorb(self.h)\n", "ExclusiveBorrowRequired_Kd self.h")]
     [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        let k = H.init()\n        k.absorb(self.h@uniq)\n", "Unsupported_Kd self.h@uniq")]
@@ -452,7 +452,7 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func k() -> ()\n    var h = H.init()\n    let y: uniq/i32 = h.n\n", "ExclusiveBorrowRequired_Kd h.n")]
     [InlineData(Lent + "func k() -> ()\n    let h = H.init()\n    let y: uniq/i32 = h.n\n", "InvalidAssignment_Kd h.n")]
     [InlineData("func k() -> ()\n    let xs: [2 of i32] = [1, 2]\n    let y: uniq/i32 = xs[0]\n", "InvalidAssignment_Kd xs[0]")]
-    [InlineData(Lent + "func k(x: uniq/(ref/H during a) during b) -> ()\n    origin a outlives b\n    let y: uniq/i32 = x.n\n", "SharedPathAccess_Kd x.n")]
+    [InlineData(Lent + "func k(x: uniq{origin b}/ref{origin a}/H) -> ()\n    origin a outlives b\n    let y: uniq/i32 = x.n\n", "SharedPathAccess_Kd x.n")]
     [InlineData("func k(xs: ref/Array<i32>) -> ()\n    let y: uniq/i32 = xs[0]\n", "SharedPathAccess_Kd xs[0]")]
     [InlineData("func k() -> ()\n    var xs: Array<i32> = [1, 2]\n    let y: uniq/i32 = xs[0]\n", "ExclusiveBorrowRequired_Kd xs[0]")]
     [InlineData("func k() -> ()\n    var d: Dictionary<i64, i32> = [:]\n    let y: uniq/i32 = d[1]\n", "ExclusiveBorrowRequired_Kd d[1]")]
@@ -461,12 +461,12 @@ public class BorrowAcquisitionTest
     [InlineData("func k() -> ()\n    var q: i32 = 1\n    let t: (uniq/i32, i32) = (q, 1)\n", "ExclusiveBorrowRequired_Kd q")]
     [InlineData("func k() -> ()\n    var q: i32 = 1\n    var w: i32 = 2\n    var y: uniq/i32 = w@uniq\n    y = q\n", "ExclusiveBorrowRequired_Kd q")]
     [InlineData(Lent + "func k(h: ref/H) -> ()\n    var w: i32 = 1\n    var y: uniq/i32 = w@uniq\n    y = h.n\n", "SharedPathAccess_Kd h.n")]
-    [InlineData(Lent + "func k(h: uniq/H) -> uniq/i32 during h\n    return h.n\n", "ExclusiveBorrowRequired_Kd h.n")]
-    [InlineData(Lent + "func k(h: ref/H) -> uniq/i32 during h\n    return h.n\n", "SharedPathAccess_Kd h.n")]
-    [InlineData(Lent + "func k(h: uniq/H) -> uniq/H during h\n    return h@follow\n", "ExclusiveBorrowRequired_Kd h@follow")]
-    [InlineData(Lent + "func k(h: uniq/H) -> uniq/i32 during h => h.n\n", "ExclusiveBorrowRequired_Kd h.n")]
-    [InlineData(Lent + "func k(h: ref/H) -> uniq/i32 during h => h.n\n", "SharedPathAccess_Kd h.n")]
-    [InlineData(Lent + "func k(h: uniq/H, c: bool) -> uniq/i32 during h\n    return if c => h.n@uniq else => h.n\n", "ExclusiveBorrowRequired_Kd h.n")]
+    [InlineData(Lent + "func k(h: uniq/H) -> uniq{h}/i32\n    return h.n\n", "ExclusiveBorrowRequired_Kd h.n")]
+    [InlineData(Lent + "func k(h: ref/H) -> uniq{h}/i32\n    return h.n\n", "SharedPathAccess_Kd h.n")]
+    [InlineData(Lent + "func k(h: uniq/H) -> uniq{h}/H\n    return h@follow\n", "ExclusiveBorrowRequired_Kd h@follow")]
+    [InlineData(Lent + "func k(h: uniq/H) -> uniq{h}/i32 => h.n\n", "ExclusiveBorrowRequired_Kd h.n")]
+    [InlineData(Lent + "func k(h: ref/H) -> uniq{h}/i32 => h.n\n", "SharedPathAccess_Kd h.n")]
+    [InlineData(Lent + "func k(h: uniq/H, c: bool) -> uniq{h}/i32\n    return if c => h.n@uniq else => h.n\n", "ExclusiveBorrowRequired_Kd h.n")]
     [InlineData("func k(c: bool) -> ()\n    var q: i32 = 1\n    var w: i32 = 2\n    let y: uniq/i32 = if c => w@uniq else => q\n", "ExclusiveBorrowRequired_Kd q")]
     [InlineData(Totals + "func f(x: uniq/i32 = Totals.count) -> () => ()\n", "ExclusiveBorrowRequired_Kd Totals.count")]
     [InlineData("func f(a: i32, b: uniq/i32 = a) -> () => ()\n", "InvalidAssignment_Kd a")]
@@ -477,8 +477,8 @@ public class BorrowAcquisitionTest
     [InlineData(Totals + "func k() -> ()\n    let y: uniq/i32 = Totals.count\n", "ExclusiveBorrowRequired_Kd Totals.count")]
     [InlineData(Layer + "    let v: objref/Node = y\n    return 0\n", "Unsupported_Kd y")]
     [InlineData(Layer + "    let t: (objref/Node, i32) = (y, 1)\n    return 0\n", "Unsupported_Kd y")]
-    [InlineData("struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\nfunc f<s/T>(m: s/T, y: s/Node during a) -> objref/Node during a\n    s is objref or objuniq\n    return y\n", "Unsupported_Kd y")]
-    [InlineData("struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\nfunc f<s/T>(m: s/T, y: s/Node during a) -> objref/Node during a\n    s is objref\n    return y\n", "Unsupported_Kd y")]
+    [InlineData("struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\nfunc f<s/T>(m: s/T, y: s{origin a}/Node) -> objref{a}/Node\n    s is objref or objuniq\n    return y\n", "Unsupported_Kd y")]
+    [InlineData("struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\nfunc f<s/T>(m: s/T, y: s{origin a}/Node) -> objref{a}/Node\n    s is objref\n    return y\n", "Unsupported_Kd y")]
     [InlineData("func k() -> ()\n    var q: i32 = 1\n    let y: uniq/i32 = q\n    let z: uniq/i32 = q\n", "ExclusiveBorrowRequired_Kd q; ExclusiveBorrowRequired_Kd q")]
     [InlineData(Lent + "func k() -> ()\n    var q: i32 = 1\n    let y: uniq/i32 = q\n    take(y)\n", "ExclusiveBorrowRequired_Kd q")]
     [InlineData(Lent + "func k() -> ()\n    var q: i32 = 1\n    let y: uniq/i32 = q\n    let z: uniq/i32 = q@uniq\n    take(y)\n", "ExclusiveBorrowRequired_Kd q")]
@@ -486,22 +486,22 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func k() -> ()\n    var h = H.init()\n    let y: uniq/i32 = h.n\n    h.bump()\n    take(y)\n", "ExclusiveBorrowRequired_Kd h.n")]
     [InlineData(Lent + "func k() -> ()\n    var q: i32 = 1\n    let y: uniq/i32 = q\n    q = 2\n    take(y)\n", "ExclusiveBorrowRequired_Kd q")]
     [InlineData("func k() -> ()\n    var q: i32 = 1\n    let y: uniq/i32 = q\n    let z: uniq/i64 = q\n", "ExclusiveBorrowRequired_Kd q; TypeMismatch_Kd q")]
-    [InlineData(Lent + "func k(h: uniq/H) -> uniq/i32 during h\n    var q: i32 = 1\n    return q\n", "ExclusiveBorrowRequired_Kd q")]
-    [InlineData(Lent + "func k(h: uniq/H) -> Option<uniq/i32 during h>\n    var q: i32 = 1\n    return .Some(q)\n", "ExclusiveBorrowRequired_Kd q")]
+    [InlineData(Lent + "func k(h: uniq/H) -> uniq{h}/i32\n    var q: i32 = 1\n    return q\n", "ExclusiveBorrowRequired_Kd q")]
+    [InlineData(Lent + "func k(h: uniq/H) -> Option<uniq{h}/i32>\n    var q: i32 = 1\n    return .Some(q)\n", "ExclusiveBorrowRequired_Kd q")]
     [InlineData(Totals + "func k() -> ()\n    let o: Option<uniq/i32> = .Some(Totals.count)\n", "ExclusiveBorrowRequired_Kd Totals.count")]
     [InlineData(Totals + Lent + "func k() -> ()\n    take(Totals.count)\n", "ExclusiveBorrowRequired_Kd Totals.count")]
-    [InlineData(Totals + "func take3(o: Option<uniq/i32 during a>) -> () => ()\nfunc k() -> ()\n    take3(.Some(Totals.count))\n", "ExclusiveBorrowRequired_Kd Totals.count")]
+    [InlineData(Totals + "func take3(o: Option<uniq{origin a}/i32>) -> () => ()\nfunc k() -> ()\n    take3(.Some(Totals.count))\n", "ExclusiveBorrowRequired_Kd Totals.count")]
     [InlineData(Totals + "func take(x: uniq/i32) -> () => ()\nfunc k() -> ()\n    let f: (uniq/i32) -> () = take\n    f(Totals.count)\n", "ExclusiveBorrowRequired_Kd Totals.count")]
-    [InlineData("func k(h: ref/(uniq/i32 during a) during b) -> ()\n    origin a outlives b\n    let y: uniq/i32 = h@follow\n", "TransferRequired_Kd h@follow")]
-    [InlineData("func k(h: ref/(uniq/i32 during a) during b) -> ()\n    origin a outlives b\n    _ = h@follow\n", "TransferRequired_Kd h@follow")]
-    [InlineData("func k(h: ref/(uniq/i32 during a) during b) -> ()\n    origin a outlives b\n    let t = (h@follow, 1)\n", "TransferRequired_Kd h@follow")]
-    [InlineData(Lender + "func k(h: ref/(objuniq/P during a) during b) -> ()\n    origin a outlives b\n    let y = h@follow\n", "TransferRequired_Kd h@follow")]
+    [InlineData("func k(h: ref{origin b}/uniq{origin a}/i32) -> ()\n    origin a outlives b\n    let y: uniq/i32 = h@follow\n", "TransferRequired_Kd h@follow")]
+    [InlineData("func k(h: ref{origin b}/uniq{origin a}/i32) -> ()\n    origin a outlives b\n    _ = h@follow\n", "TransferRequired_Kd h@follow")]
+    [InlineData("func k(h: ref{origin b}/uniq{origin a}/i32) -> ()\n    origin a outlives b\n    let t = (h@follow, 1)\n", "TransferRequired_Kd h@follow")]
+    [InlineData(Lender + "func k(h: ref{origin b}/objuniq{origin a}/P) -> ()\n    origin a outlives b\n    let y = h@follow\n", "TransferRequired_Kd h@follow")]
     [InlineData("func k() -> ()\n    var q: i32 = 1\n    let y: uniq/i64 = q\n", "TypeMismatch_Kd q")]
-    [InlineData("func take3(o: Option<uniq/i32 during a>) -> () => ()\nfunc k() -> ()\n    var q: i32 = 1\n    take3(.Some(q))\n", "ExclusiveBorrowRequired_Kd q")]
-    [InlineData("func take2(t: (uniq/i32 during a, i32)) -> () => ()\nfunc k() -> ()\n    var q: i32 = 1\n    take2((q, 1))\n", "ExclusiveBorrowRequired_Kd q")]
+    [InlineData("func take3(o: Option<uniq{origin a}/i32>) -> () => ()\nfunc k() -> ()\n    var q: i32 = 1\n    take3(.Some(q))\n", "ExclusiveBorrowRequired_Kd q")]
+    [InlineData("func take2(t: (uniq{origin a}/i32, i32)) -> () => ()\nfunc k() -> ()\n    var q: i32 = 1\n    take2((q, 1))\n", "ExclusiveBorrowRequired_Kd q")]
     [InlineData(Lent + "func k() -> ()\n    let f: (uniq/i32) -> () = take\n    var q: i32 = 1\n    f(q)\n", "ExclusiveBorrowRequired_Kd q")]
-    [InlineData("struct H\n    public var n: i32\n    public init()\n        self.n = 0\n    public func get(self: uniq/Self) -> uniq/i32 during self => self.n@uniq\nfunc k(h: uniq/H, r: ref/H) -> uniq/i32 during h\n    return r.get()\n", "SharedPathAccess_Kd r")]
-    [InlineData("struct H\n    public var n: i32\n    public init()\n        self.n = 0\n    public func get(self: uniq/Self) -> uniq/i32 during self => self.n@uniq\nfunc k(h: uniq/H) -> uniq/i32 during h\n    let x = H.init()\n    return x.get()\n", "InvalidAssignment_Kd x")]
+    [InlineData("struct H\n    public var n: i32\n    public init()\n        self.n = 0\n    public func get(self: uniq/Self) -> uniq{self}/i32 => self.n@uniq\nfunc k(h: uniq/H, r: ref/H) -> uniq{h}/i32\n    return r.get()\n", "SharedPathAccess_Kd r")]
+    [InlineData("struct H\n    public var n: i32\n    public init()\n        self.n = 0\n    public func get(self: uniq/Self) -> uniq{self}/i32 => self.n@uniq\nfunc k(h: uniq/H) -> uniq{h}/i32\n    let x = H.init()\n    return x.get()\n", "InvalidAssignment_Kd x")]
     public void ARefusedAcquisitionAtAFixedDestinationFailsThePlace(string body, string records)
         => this.AValueCallsAcquisitionAndRelationsAreEachRecorded(body, records);
 
@@ -510,7 +510,7 @@ public class BorrowAcquisitionTest
     [Fact]
     public void APayloadOfAnOwnerCaseOverAnExclusiveTargetIsAcquiredByCase()
     {
-        var source = "func pass<s/T>(value: s/(uniq/i32 during a)) -> ()\n    s is owner or uniq\n    let o = Option<s/(uniq/i32 during a)>.Some(value)\n" +
+        var source = "func pass<s/T>(value: s/uniq{origin a}/i32) -> ()\n    s is owner or uniq\n    let o = Option<s/uniq{a}/i32>.Some(value)\n" +
             "    _ = o@move\npublic func main() => ()\n";
         var c = CompilationTestHelper.ParseSuccess(source);
         c.Bind();
@@ -522,14 +522,14 @@ public class BorrowAcquisitionTest
     // Origin relation's, the twin with the relation is accepted, at a `return`, an annotated `let` and a payload. Through a shared layer it
     // has no Reborrow (TransferRequired_Kd at the Place, SPEC 3.5.1), and a pair layer keeps its by-case plan. Each row: the records.
     [Theory]
-    [InlineData("func f(x: uniq/(uniq/i32 during a) during b) -> Option<uniq/i32 during a>\n    origin b outlives a\n    return .Some(x@follow)\n", "")]
-    [InlineData(View + "func f(h: ref/(H2 during a) during s) -> Option<objuniq/P during a>\n    origin s outlives a\n    return .Some(h.o)\n", "TransferRequired_Kd h.o")]
-    [InlineData(View + "func f(h: uniq/(H2 during a) during s) -> objuniq/P during a\n    origin s outlives a\n    return h.o\n", "")]
-    [InlineData(View + "func f(h: uniq/(H2 during a) during s) -> objuniq/P during a\n    return h.o\n", "UnprovenOriginRelation_Kd h.o")]
-    [InlineData(View + "func f(h: uniq/(H2 during a) during s) -> ()\n    origin s outlives a\n    let x: objuniq/P during a = h.o\n    x.x = 3\n", "")]
-    [InlineData(Link + "func f(h: uniq/(Holder2 during a) during s) -> uniq/i32 during a\n    origin s outlives a\n    return h.link\n", "")]
-    [InlineData(Link + "func f(h: uniq/(Holder2 during a) during s) -> uniq/i32 during a\n    return h.link\n", "UnprovenOriginRelation_Kd h.link")]
-    [InlineData(View + "func f(h: ref/(H2 during a) during s) -> objuniq/P during a\n    origin s outlives a\n    return h.o\n", "TransferRequired_Kd h.o")]
+    [InlineData("func f(x: uniq{origin b}/uniq{origin a}/i32) -> Option<uniq{a}/i32>\n    origin b outlives a\n    return .Some(x@follow)\n", "")]
+    [InlineData(View + "func f(h: ref{origin s}/H2{origin a}) -> Option<objuniq{a}/P>\n    origin s outlives a\n    return .Some(h.o)\n", "TransferRequired_Kd h.o")]
+    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> objuniq{a}/P\n    origin s outlives a\n    return h.o\n", "")]
+    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> objuniq{a}/P\n    return h.o\n", "UnprovenOriginRelation_Kd h.o")]
+    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> ()\n    origin s outlives a\n    let x: objuniq{a}/P = h.o\n    x.x = 3\n", "")]
+    [InlineData(Link + "func f(h: uniq{origin s}/Holder2{origin a}) -> uniq{a}/i32\n    origin s outlives a\n    return h.link\n", "")]
+    [InlineData(Link + "func f(h: uniq{origin s}/Holder2{origin a}) -> uniq{a}/i32\n    return h.link\n", "UnprovenOriginRelation_Kd h.link")]
+    [InlineData(View + "func f(h: ref{origin s}/H2{origin a}) -> objuniq{a}/P\n    origin s outlives a\n    return h.o\n", "TransferRequired_Kd h.o")]
     [InlineData("func f<s/T>(x: s/T) -> s/T\n    s is ref or uniq\n    return x\n", "")]
     public void AFittingFixedExpectedTypeReborrowsAStoredExclusiveReference(string body, string records)
     {

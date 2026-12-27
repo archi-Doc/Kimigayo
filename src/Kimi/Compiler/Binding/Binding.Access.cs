@@ -52,11 +52,6 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (!HasApiSignature(function))
-            {
-                return null;
-            }
-
             if (ReferenceEquals(node, function.ReturnType))
             {
                 return function;
@@ -286,7 +281,7 @@ public sealed partial class Binding
     {
         for (var i = from; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var node = use.Use;
             while (node is not (IsKoto or FunctionKoto or DeclarationContainerKoto) && node.Parent is { } parent)
             {
@@ -403,7 +398,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var node = use.Use;
             while (node.Parent is { } parent && parent is not DeclarationContainerKoto && node is not (FunctionKoto or PropertyKoto))
             {
@@ -435,7 +430,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var node = use.Use;
             while (node.Parent is { } parent && parent is not DeclarationContainerKoto && node is not (FunctionKoto or PropertyKoto))
             {
@@ -513,8 +508,8 @@ public sealed partial class Binding
         // retained projection use still owns the qualifier and requirement domains.
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
-            if (FunctionSignatureOwner(use.Use) is not { } function || HirTables.Symbol(function) is not { } symbol)
+            var use = this.ProjectionUse(i);
+            if (FunctionSignatureOwner(use.Use) is not { } function || !HasApiSignature(function) || HirTables.Symbol(function) is not { } symbol)
             {
                 continue;
             }
@@ -525,7 +520,14 @@ public sealed partial class Binding
                 this.RecordAccess(function, inaccessible, use.Use);
             }
 
-            this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
+            // What its subject needs: a header that restates its original's contract is proven beside that contract alone (CheckProjectionInputs). A header
+            // that found no original has no contract to be proven beside, so it is proven here, as is any other signature: here first, or a failed part of
+            // the subject would take the record of the subject's other needs (RecordDeclarationInput). Temporary: this proof goes when
+            // RecordDeclarationInput files those needs beside the part's.
+            if (!function.InheritsContract || this.AwaitingHeader(this.ConstraintScope(use.Use)) is not null)
+            {
+                this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
+            }
         }
 
         this.ValidateEnumProjections(mode);

@@ -340,7 +340,7 @@ public sealed partial class Binding
         }
 
         // SPEC 6.3.2, 8.5.2: a projection qualifier constructs its normal form.
-        var type = projected is not null ? this.PublishType(member.Left, projected) : this.ConstructorQualifierType(member.Left, path.Symbol!, scope);
+        var type = projected is not null ? this.PublishLevels(member.Left, projected) : this.ConstructorQualifierType(member.Left, path.Symbol!, scope);
 
         // R7-C3 (F's C2 ruling 226, C-i; SPEC 6.3.2, 8.5.2, 8.2.3): the construction's declaring Type is the qualifier's class form in the
         // use's view, published once by this selection (memberSelections), and what an absence is judged on; the qualifier keeps its Type as written.
@@ -368,11 +368,6 @@ public sealed partial class Binding
     private BoundType? ConstructorQualifierType(Koto syntax, BindingSymbol symbol, BindingScope scope)
     {
         var unwrapped = UnwrapTypeSyntax(syntax);
-        while (unwrapped is ParenthesizedTypeKoto grouped)
-        {
-            unwrapped = UnwrapTypeSyntax(grouped.Type);
-        }
-
         if (unwrapped is SyntaxFormKoto { Akind: KotoKind.RootName, Operands.Length: 1 } root)
         {
             unwrapped = UnwrapTypeSyntax(root.Operands[0]);
@@ -384,9 +379,14 @@ public sealed partial class Binding
             return this.EnumQualifierType(syntax, symbol, scope, null);
         }
 
+        if (FailedQualifierPart(syntax) is { } failed)
+        {
+            return this.CompleteDependent(syntax, failed); // SPEC 23.1.2: no Type is inferred over a refused segment.
+        }
+
         var type = this.ConstructionTargetType(syntax, symbol, scope, null);
         HirTables.WriteSymbol(syntax, symbol);
-        return this.PublishType(syntax, type);
+        return this.PublishLevels(syntax, type);
     }
 
     private BoundType? BindBaseConstructor(SyntaxFormKoto node, BindingScope scope)
@@ -600,11 +600,6 @@ public sealed partial class Binding
         var origins = this.originScratch.Rent(count);
         var declared = this.WithoutOwnOrigins(type, origins.AsSpan(0, count));
         Array.Clear(origins, 0, count);
-        for (var i = 0; i < type.OriginArguments.Count; i++)
-        {
-            origins[i] = type.OriginArguments[i];
-        }
-
         try
         {
             // SPEC 10.8.1, 10.2: each argument is adapted as the trial adapts it, at the pattern under the slots its construction Type fixes,
@@ -624,6 +619,13 @@ public sealed partial class Binding
                 {
                     this.MatchInputOrigins(this.StoredType(pattern, declared)!, adapted, owner, origins, []);
                 }
+            }
+
+            // SPEC 6.1, 15.3.1: a slot that the qualifier gives is no argument's to propose, also where it gives the declaration's own Origin (`Self`,
+            // `Cursor{self.at}`), which the pattern names like an open one.
+            for (var i = 0; i < type.OriginArguments.Count; i++)
+            {
+                origins[i] = type.OriginArguments[i] ?? origins[i];
             }
 
             type = this.SolvedConstruction(type, inferred);

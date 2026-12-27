@@ -10,9 +10,9 @@ namespace XunitTest;
 public class LocalRegionCompositionTest
 {
     private const string Values = "let a = 1\nlet b = 2\n";
-    private const string Cell = "struct Cell {source}\n    public var item: ref/i32 during source\n    public init(item: ref/i32 during source) => self.item = item\n";
+    private const string Cell = "struct Cell {origin source}\n    public var item: ref{source}/i32\n    public init(item: ref{source}/i32) => self.item = item\n";
     private const string Put = "func put<T>(slot: uniq/T, value: T) => slot@follow = value@move\n";
-    private const string None = "func none() -> Option<ref/i32 during source> => .None\n";
+    private const string None = "func none() -> Option<ref{origin source}/i32> => .None\n";
     private const string Box = "struct Box<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n";
 
     [Theory]
@@ -27,7 +27,7 @@ public class LocalRegionCompositionTest
     [InlineData("AnnotatedEnum", Values + "var value: Option<ref/i32> = .None\nvalue = .Some(b@ref)\nmatch value\n    .Some(let item) => require item@follow == 2 else => $abort(\"some\")\n    .None => $abort(\"none\")")]
     [InlineData("IndirectEnum", Put + None + Values + "var value = none()\nput(value@uniq, .Some(b@ref))\nmatch value\n    .Some(let item) => require item@follow == 2 else => $abort(\"some\")\n    .None => $abort(\"none\")")]
     [InlineData("Capture", "var a = 1\nvar b = 2\nvar view = a@ref\nlet f = func [view] () => view@follow\nview = b@ref\nrequire view@follow == 2 else => $abort(\"view\")\nb = 3\nrequire f() == 1 else => $abort(\"capture\")")]
-    [InlineData("EmptyFixedReturn", None + "func empty() -> Option<ref/i32 during static>\n    let value = none()\n    return value\nmatch empty()\n    .Some(_) => $abort(\"some\")\n    .None => ()")]
+    [InlineData("EmptyFixedReturn", None + "func empty() -> Option<ref{static}/i32>\n    let value = none()\n    return value\nmatch empty()\n    .Some(_) => $abort(\"some\")\n    .None => ()")]
     [InlineData("AnonymousResult", Values + "let f = func [a@ref, b@ref] ()\n    var view = a\n    view = b\n    return view\nrequire f()@follow == 2 else => $abort(\"result\")")]
     public void CompositeSlotsKeepOneTypeAndTheActualValues(string name, string source)
         => ScalarEmissionTest.EmitFixture("LocalRegionComposition" + name, source, string.Empty);

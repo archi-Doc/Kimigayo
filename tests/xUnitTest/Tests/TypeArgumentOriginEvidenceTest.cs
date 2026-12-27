@@ -21,17 +21,17 @@ public class TypeArgumentOriginEvidenceTest
     private const string PutReversed = "func put<T>(v: T, slot: uniq/T) -> ()\n    slot@follow = v@move\n";
 
     // An explicit Type argument, a covariant meet of two inputs and an expected result that fills the slot.
-    private const string Valid = "func id<T>(x: T) -> T => x@move\nfunc first<T>(a: T, b: T) -> T => a@move\nfunc make<T>(n: i32) -> Option<ref/T during static> => .None\n" +
-        "func pick(x: ref/i32, y: ref/i32) -> i32\n    let s = id<ref/i32 during x>(x)\n    let r = first(x, y)\n    let o: Option<ref/i32 during y> = make(1)\n    match o\n        .Some(let v) => return 0\n        .None => ()\n    return s@follow + r@follow\n";
+    private const string Valid = "func id<T>(x: T) -> T => x@move\nfunc first<T>(a: T, b: T) -> T => a@move\nfunc make<T>(n: i32) -> Option<ref{static}/T> => .None\n" +
+        "func pick(x: ref/i32, y: ref/i32) -> i32\n    let s = id<ref{x}/i32>(x)\n    let r = first(x, y)\n    let o: Option<ref{y}/i32> = make(1)\n    match o\n        .Some(let v) => return 0\n        .None => ()\n    return s@follow + r@follow\n";
 
     // q11: the explicit Type argument is kept; it was NoApplicableOverload_Kd.
     [Fact]
     public void AnExplicitTypeArgumentIsKept()
     {
-        var source = "func id<T>(x: T) -> T => x@move\nfunc caller(p: ref/i32) -> i32 => id<ref/i32 during static>(p)@follow\n" + Main;
+        var source = "func id<T>(x: T) -> T => x@move\nfunc caller(p: ref/i32) -> i32 => id<ref{static}/i32>(p)@follow\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires p outlives static, which is not proven"), (error.Code, Text(source, error.Span), error.Label));
-        Assert.Equal(("fit", "ref/i32 during static"), (error.Reason![3].Value, error.Reason[4].Value));
+        Assert.Equal(("fit", "ref{static}/i32"), (error.Reason![3].Value, error.Reason[4].Value));
     }
 
     // q12: the first invariant binding is kept, so only the second argument fails, as one `==` record that relates the first; it was a
@@ -42,7 +42,7 @@ public class TypeArgumentOriginEvidenceTest
     [Fact]
     public void TheFirstInvariantBindingIsKept()
     {
-        var source = "func same<T>(a: uniq/T, b: uniq/T) -> () => ()\nfunc caller(p: uniq/(ref/i32 during x), q: uniq/(ref/i32 during y), x: ref/i32, y: ref/i32) -> ()\n    same(p, q)\n" + Main;
+        var source = "func same<T>(a: uniq/T, b: uniq/T) -> () => ()\nfunc caller(p: uniq/ref{x}/i32, q: uniq/ref{y}/i32, x: ref/i32, y: ref/i32) -> ()\n    same(p, q)\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "q", "requires y == x, which is not proven"), (error.Code, Text(source, error.Span), error.Label));
         Assert.Equal("==", error.Reason![0].Value);
@@ -59,7 +59,7 @@ public class TypeArgumentOriginEvidenceTest
     [InlineData(PutReversed, "put(local@ref, slot@uniq)")]
     public void AnInvariantBindingWinsOverACovariantOne(string declaration, string call)
     {
-        var source = declaration + "func use(x: ref/i32) -> i32\n    var slot: ref/i32 during x = x\n    if x@follow > 0\n        let local: i32 = 5\n        " + call + "\n    return slot@follow\n" + Main;
+        var source = declaration + "func use(x: ref/i32) -> i32\n    var slot: ref{x}/i32 = x\n    if x@follow > 0\n        let local: i32 = 5\n        " + call + "\n    return slot@follow\n" + Main;
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal([nameof(DiagnosticCode.ComparisonLoanConflict_Kd), nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)], errors.Select(static x => x.Code));
         Assert.Equal("let local: i32 = 5", Text(source, errors[0].Span));
@@ -74,16 +74,16 @@ public class TypeArgumentOriginEvidenceTest
     // ("requires x == y" at `slot2@uniq`) where its invariant binding `x` is the solution, so only `y` fails, as without the mark. Within
     // one construction the invariant binding is kept over the covariant one in either payload order.
     [Theory]
-    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref/i32 during x = x\n    let m = One.Mark(slot@uniq)\n    let e = Two.Both(x, y)\n", null)]
-    [InlineData("func mark(x: ref/i32) -> ()\n    var slot: ref/i32 during x = x\n    let m = One.Mark(slot@uniq)\nfunc use(x: ref/i32, y: ref/i32) -> ()\n    let e = Two.Both(x, y)\n", null)]
-    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref/i32 during x = x\n    let m = One.Mark(slot@uniq)\n    consume(Two.Both(x, y))\n", null)]
-    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref/i32 during x = x\n    let m = One.Mark(slot@uniq)\n    run(func (p: ref/i32, q: ref/i32) -> () => consume(Two.Both(p, q)))\n", null)]
-    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref/i32 during x = x\n    let t = Three.Put(slot@uniq, y)\n", "y")]
-    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref/i32 during x = x\n    let m = One.Mark(slot@uniq)\n    var slot2: ref/i32 during x = x\n    let f = Four.Last(y, slot2@uniq)\n", "y")]
-    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot2: ref/i32 during x = x\n    let f = Four.Last(y, slot2@uniq)\n", "y")]
+    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref{x}/i32 = x\n    let m = One.Mark(slot@uniq)\n    let e = Two.Both(x, y)\n", null)]
+    [InlineData("func mark(x: ref/i32) -> ()\n    var slot: ref{x}/i32 = x\n    let m = One.Mark(slot@uniq)\nfunc use(x: ref/i32, y: ref/i32) -> ()\n    let e = Two.Both(x, y)\n", null)]
+    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref{x}/i32 = x\n    let m = One.Mark(slot@uniq)\n    consume(Two.Both(x, y))\n", null)]
+    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref{x}/i32 = x\n    let m = One.Mark(slot@uniq)\n    run(func (p: ref/i32, q: ref/i32) -> () => consume(Two.Both(p, q)))\n", null)]
+    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref{x}/i32 = x\n    let t = Three.Put(slot@uniq, y)\n", "y")]
+    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref{x}/i32 = x\n    let m = One.Mark(slot@uniq)\n    var slot2: ref{x}/i32 = x\n    let f = Four.Last(y, slot2@uniq)\n", "y")]
+    [InlineData("func use(x: ref/i32, y: ref/i32) -> ()\n    var slot2: ref{x}/i32 = x\n    let f = Four.Last(y, slot2@uniq)\n", "y")]
     public void ACaseConstructionSolvesItsOwnSlots(string body, string? failed)
     {
-        var source = "enum One<T> {a}\n    Mark(uniq/T during a)\nenum Two<T>\n    Both(T, T)\nenum Three<T> {a}\n    Put(uniq/T during a, T)\nenum Four<T> {a}\n    Last(T, uniq/T during a)\n" +
+        var source = "enum One<T> {origin a}\n    Mark(uniq{a}/T)\nenum Two<T>\n    Both(T, T)\nenum Three<T> {origin a}\n    Put(uniq{a}/T, T)\nenum Four<T> {origin a}\n    Last(T, uniq{a}/T)\n" +
             "func consume<T>(e: Two<T>) -> () => ()\nfunc run(action: (ref/i32, ref/i32) -> ()) -> () => ()\n" + body + Main;
         (string Code, string At, string? Label)[] expected = failed is null ? [] : [(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), failed, "requires y outlives x, which is not proven")];
         Assert.Equal(expected, DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span), x.Label)));
@@ -100,7 +100,7 @@ public class TypeArgumentOriginEvidenceTest
     public void ARetrialStartsWithoutItsTrialsMarks(string call, string? failed)
     {
         var source = "func put2<T, U>(v: T, s: uniq/T, n: U) -> () => ()\nfunc put3<T, U>(s: uniq/T, v: T, n: U) -> () => ()\n" +
-            "func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref/i32 during x = x\n    " + call + "\n" + Main;
+            "func use(x: ref/i32, y: ref/i32) -> ()\n    var slot: ref{x}/i32 = x\n    " + call + "\n" + Main;
         (string Code, string At, string? Label)[] expected = failed is null ? [] : [(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), failed, "requires y outlives x, which is not proven")];
         Assert.Equal(expected, DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span), x.Label)));
     }
@@ -120,10 +120,10 @@ public class TypeArgumentOriginEvidenceTest
     [Fact]
     public void AnExpectedResultFillsTheSlotStructurally()
     {
-        var source = "func get<T>(n: ref/T during static) -> ref/T during static => n\nfunc caller(p: ref/i32, q: ref/i32 during static) -> ref/i32 during p => get(q)\n" +
-            "func make<T>(n: i32) -> Option<ref/T during static> => .None\nfunc caller2(p: ref/i32) -> Option<ref/i32 during p> => make(1)\n" + Main;
+        var source = "func get<T>(n: ref{static}/T) -> ref{static}/T => n\nfunc caller(p: ref/i32, q: ref{static}/i32) -> ref{p}/i32 => get(q)\n" +
+            "func make<T>(n: i32) -> Option<ref{static}/T> => .None\nfunc caller2(p: ref/i32) -> Option<ref{p}/i32> => make(1)\n" + Main;
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
-        ScalarEmissionTest.EmitFixture("TypeArgumentOriginExpected", "func make<T>(n: i32) -> Option<ref/T during static> => .None\nfunc caller2(p: ref/i32) -> Option<ref/i32 during p> => make(1)\nlet a: i32 = 3\nmatch caller2(a@ref)\n    .Some(let v) => $abort(\"some\")\n    .None => ()", string.Empty);
+        ScalarEmissionTest.EmitFixture("TypeArgumentOriginExpected", "func make<T>(n: i32) -> Option<ref{static}/T> => .None\nfunc caller2(p: ref/i32) -> Option<ref{p}/i32> => make(1)\nlet a: i32 = 3\nmatch caller2(a@ref)\n    .Some(let v) => $abort(\"some\")\n    .None => ()", string.Empty);
     }
 
     // SPEC 10.8, 15.6.1: Constraints still take part in applicability with the solution: the first equality (static) satisfies Owned,
@@ -133,7 +133,7 @@ public class TypeArgumentOriginEvidenceTest
     [Fact]
     public void ConstraintsUseTheFirstInvariantBinding()
     {
-        var source = "func pin<T>(a: uniq/T, b: uniq/T) -> i32\n    T is Owned\n    return 1\nfunc caller(s: uniq/(ref/i32 during static), p: uniq/(ref/i32 during x), x: ref/i32) -> i32 => pin(s, p)\n" + Main;
+        var source = "func pin<T>(a: uniq/T, b: uniq/T) -> i32\n    T is Owned\n    return 1\nfunc caller(s: uniq/ref{static}/i32, p: uniq/ref{x}/i32, x: ref/i32) -> i32 => pin(s, p)\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires x outlives static, which is not proven"), (error.Code, Text(source, error.Span), error.Label));
         Assert.Equal(("relation", "s"), (Assert.Single(error.Related!).Role, Text(source, error.Related![0].Span)));

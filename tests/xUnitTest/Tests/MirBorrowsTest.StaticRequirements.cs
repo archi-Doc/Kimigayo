@@ -87,9 +87,9 @@ public sealed partial class MirBorrowsTest
             Self is View
             public var own: i32 = 0
             public init() => ()
-            public func view(self: ref/Self) -> ref/i32 during static => $abort("no")
+            public func view(self: ref/Self) -> ref{static}/i32 => $abort("no")
         group Helpers
-            public func evaluate<T>(sample: ref/T during s, marker: ref/i32 during m = sample.view()) -> ref/i32 during m
+            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> ref{m}/i32
                 T is View
                 origin s outlives m
                 return marker
@@ -111,7 +111,7 @@ public sealed partial class MirBorrowsTest
             public init() => ()
             public func view(self: ref/Self) -> ref/i32 => self.own@ref
         group Helpers
-            public func evaluate<T>(sample: ref/T during s, marker: ref/i32 during m = sample.view()) -> ref/i32 during m
+            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> ref{m}/i32
                 T is View
                 origin s outlives m
                 return marker
@@ -131,7 +131,7 @@ public sealed partial class MirBorrowsTest
             public init() => ()
             public func view(self: ref/Self) -> ref/i32 => self.own@ref
         group Helpers
-            public func evaluate<T>(sample: ref/T during s, marker: ref/i32 during m = sample.view()) -> i32
+            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> i32
                 T is View
                 origin s outlives m
                 return marker@follow
@@ -154,7 +154,7 @@ public sealed partial class MirBorrowsTest
             public var own: i32 = 0
             public init() : base() => ()
         group Helpers
-            public func evaluate<T>(sample: ref/T during s, marker: ref/i32 during m = sample.peek()) -> ref/i32 during m
+            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.peek()) -> ref{m}/i32
                 T is Peek
                 origin s outlives m
                 return marker
@@ -177,7 +177,7 @@ public sealed partial class MirBorrowsTest
             public var own: i32 = 0
             public init() : base() => ()
         group Helpers
-            public func evaluate<T>(sample: ref/T during s, marker: ref/i32 during m = sample.peek()) -> ref/i32 during m
+            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.peek()) -> ref{m}/i32
                 T is Peek
                 origin s outlives m
                 return marker

@@ -46,7 +46,7 @@ public class IntegerRangeTest
 
     private const string Generic =
         "func sum<T>(values: Range<T, T>) -> T\n    T is PrimitiveInteger\n    var total: T = 0\n    for value in values\n        total += value\n    return total\n" +
-        "func tryWindow<T, I>(values: Slice<T> ! start: I, end: I) -> Option<Slice<T> during values.source>\n    I is PrimitiveInteger\n    return values.trySlice(start..end)\n" +
+        "func tryWindow<T, I>(values: Slice<T> ! start: I, end: I) -> Option<Slice<T>{values.source}>\n    I is PrimitiveInteger\n    return values.trySlice(start..end)\n" +
         "let data: [4 of i32] = [1, 2, 3, 4]\n" +
         "require sum(1..5@u8) == 10 and sum(0..1000) == 499500 and sum(-2..3@i64) == 0 else => $abort(\"sum\")\n" +
         "match tryWindow(data[..], start: 1@u16, end: 3)\n    .Some(let w) => require w.length == 2 and w[0] == 2 else => $abort(\"window\")\n    .None => $abort(\"window none\")\n" +

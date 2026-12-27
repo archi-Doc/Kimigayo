@@ -34,7 +34,7 @@ func inspect(view: objref/Base)
     require payload.extra == 20 else => $abort("Shared payload projection failed")
     Console.writeLine("Base view refined to Leaf.")
 
-func observe(view: objref/Base) -> objref/Base during view
+func observe(view: objref/Base) -> objref{view}/Base
     Console.writeLine("Type-test operand evaluated.")
     return view
 

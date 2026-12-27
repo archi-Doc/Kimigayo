@@ -19,7 +19,7 @@ func same<T>(a: T, b: T) -> bool
 func apply<F>(action: ref/F) -> i32
     F is Callable<ref, () -> i32>
     return action()
-func first(values: ref/[3 of i32]) -> ref/i32 during values => values[0]@ref
+func first(values: ref/[3 of i32]) -> ref{values}/i32 => values[0]@ref
 func read(values: ref/[3 of i32]) -> i32 => first(values)
 func stop() -> Never => $abort("stopped")
 struct Pair
@@ -27,8 +27,8 @@ struct Pair
     associate Element is i32
     var first: i32 = 1
     public init() => ()
-    public func index(self, key: ref/isize) -> ref/i32 during self => self.first@ref
-    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/i32 during self => self.first@uniq
+    public func index(self, key: ref/isize) -> ref{self}/i32 => self.first@ref
+    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/i32 => self.first@uniq
 func indexed(pair: uniq/Pair) -> i32
     pair[0]
     pair[0] += 1
@@ -58,7 +58,7 @@ func exited(flag: bool, n: i32) -> i32
     else => b@uniq
     ), n)
     return a + b
-func half(value: uniq/i32) -> Option<uniq/i32 during value> => .Some(value@move)
+func half(value: uniq/i32) -> Option<uniq{value}/i32> => .Some(value@move)
 func tried(n: i32) -> Option<i32>
     var a: i32 = 1
     take(try half(a@uniq), n)

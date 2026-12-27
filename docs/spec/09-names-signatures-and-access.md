@@ -20,7 +20,7 @@ A Signature decides whether declarations may coexist in one scope.
 
 In one scope, same-name Type-namespace declarations must have the same kind (group, struct, enum or contract); a kind conflict is an error whatever the arities. Same-kind declarations with different generic arities are distinct Types. Same-kind, same-arity group or struct declarations are fragments ([§6.1.2](06-declarations-and-containers.md#612-container-fragments)); other duplicates are errors. A `rootgroup` path segment that names a non-group Type of the same scope is a kind conflict; `rootgroup` never synthesizes a group beside it.
 
-The generic parameter count (**GenericArity**) includes length slots; a pair counts as one. Origin schemas do not overload: `View<T> {source}` and `View<T> {left, right}` cannot coexist.
+The generic parameter count (**GenericArity**) includes length slots; a pair counts as one. Origin schemas do not overload: `View<T> {origin source}` and `View<T> {origin left, origin right}` cannot coexist.
 
 **Normalization.** Each Name resolves to its Symbol and Kotonoha; transparent aliases and completed associated-Type projections ([§8.6](08-generics-constraints-and-contracts.md#86-conformance)) are expanded; grouping and redundant `owner` prefixes are removed; every Semantics layer is kept. Generic positions become structural:
 
@@ -75,7 +75,7 @@ A **Lookup Role**, chosen by the syntactic use, filters the candidates of a name
 
 Role filtering looks only at the declaration kind and the syntactic use, never at arity, arguments, expected results, Constraints or later members; there is no callable-only role. Object-target syntax selects the Object View Target role. A grammar `ContractReference` or a Contract parent's `InheritanceReference` ([§F.6.2](appendices/F-syntax-summary.md#f62-contracts-requirements-and-conformance)) selects the Contract Reference role: a Contract's parent ([§8.4.3](08-generics-constraints-and-contracts.md#843-refinement)), a conditional conformance's Contract ([§8.8](08-generics-constraints-and-contracts.md#88-conditional-conformance)), a projection's `C` in `T.(C).X` ([§8.5.2](08-generics-constraints-and-contracts.md#852-projections)) and the Contract of a parenthesized selector `(C)` ([§8.5.1](08-generics-constraints-and-contracts.md#851-declaration-and-specification), [§8.11.1](08-generics-constraints-and-contracts.md#8111-declarations)). After selection, Type Legality checks that the binding may be used in that role under its declared Constraints ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)); a failure there, or a later ObjectViewCompatible failure, is an error and never resumes lookup outward.
 
-Type and Value names may coexist. In one namespace and scope a Name repeats only by [§9.1](#91-signatures). Origin and Label lookup never falls back to Type or Value names.
+Type and Value names may coexist. In one namespace and scope a Name repeats only by [§9.1](#91-signatures). Label lookup never falls back to Type or Value names, nor Origin lookup to Type names. A parameter or local is a candidate of Origin lookup beside the declared Origins: the nearest scope with a candidate decides, an immediate body sharing the scope of its signature, and the reference is an error where the parameter or local found there names no Origin or stands beside an Origin of the same Name ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)).
 
 ```kimi
 struct T
@@ -294,7 +294,7 @@ Projection is no conversion and plays no part in Best Candidate comparison ([§1
 
 After lookup stops, Type candidates are filtered by the number and kinds of explicit Type arguments, which resolve in the use-site context. Exactly one must remain; none is a mismatch, several are ambiguous. Constraints are checked afterward, never trying another Type.
 
-A qualifier whose own Type-argument list is omitted before `.init` or a Case reference (expression or Pattern) selects zero-own-arity references if any exist, otherwise the single generic reference; several are ambiguous. A member name is such a Case reference when it names a Case of any of the qualifier's candidates. Arguments and the expected Type never decide. Case argument inference is in [§6.5.2](06-declarations-and-containers.md#652-case-references).
+A qualifier whose own Type-argument list is omitted before `.init`, with or without braces after its name, or before a Case reference (expression or Pattern) selects zero-own-arity references if any exist, otherwise the single generic reference; several are ambiguous. A member name is such a Case reference when it names a Case of any of the qualifier's candidates. Arguments and the expected Type never decide. Case argument inference is in [§6.5.2](06-declarations-and-containers.md#652-case-references).
 
 ```kimi
 struct Box<T>
@@ -337,12 +337,12 @@ Inherited Containers keep their defining declaration: with `open struct Base<T>`
 
 ### 9.7.2. Origins on paths
 
-A nested declaration's Origin schema holds its own and inherited slots, not those of its Type arguments, Fields or bases. A suffix names the complete binding set of that occurrence, completed under [§15.3](15-ownership-and-lifetime-analysis.md#153-origin-schemas-names-and-relations). Contract references, alias targets and Container qualifiers need a complete Origin contract; relations not supplied by inference or inherited bindings are attached to the enclosing declaration. There is no expression-level constraint block and no implicit `static`.
+A nested declaration's Origin schema holds its own and inherited slots, not those of its Type arguments, Fields or bases. Each path segment's braces supply the slots that segment's own header declares ([§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces)); inherited slots come from the enclosing environment, as outer Type arguments do ([§9.7.1](#971-bound-container-paths)), or from the braces of the segment that declares them. The path of a Contract reference or an alias target has no completion: braces or the enclosing environment supply every slot of its segments. The path of a constant in a length expression ([§4.2](04-arrays-indexing-and-slices.md#42-length-expressions)) takes no braces and needs no Origin, since the constant is the same for every one. A qualifier in the path of a Type or of any other expression needs a complete Origin contract after the completion of the slots that the path leaves unwritten ([§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules), in a header that restates an original [§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)). Relations not supplied by inference or inherited bindings are attached to the enclosing declaration. There is no expression-level constraint block and no implicit `static` but that of [§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract).
 
-`(Outer<T>{outer}).Inner<U>{inner}` binds the Origins of an intermediate qualifier without creating values; intermediate obligations are kept. Binding-set labels are lexically scoped and are not Type arguments.
+`Outer<T>{a}.Inner<U>{b}` fixes the Origins of an intermediate qualifier without creating values; intermediate obligations are kept. In an expression, path braces take references only, and the enum of a Case reference takes none ([§6.5.2](06-declarations-and-containers.md#652-case-references)).
 
 ### 9.7.3. Nested Types and associated projections
 
-Type parameters conflict with nested declarations of the same namespace; shadowing an ancestor name never removes inherited slots. Origin lookup combines scalar names, binding-set names and value carriers by nearest scope ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), never falling back past a wrong-role candidate.
+Type parameters conflict with nested declarations of the same namespace; shadowing an ancestor name never removes inherited slots. Origin lookup combines declared Origins and value carriers by nearest scope ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), never falling back past a wrong-role candidate.
 
 A nested Type is not an associated Type. `T.(C).Element` selects Contract `C`; `T.C.Element` is a nested path. `T.Element` that resolves both ways is ambiguous. Associated candidates are deduplicated only by defining declaration and bound Contract reference.

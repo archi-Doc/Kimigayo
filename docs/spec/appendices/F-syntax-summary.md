@@ -142,8 +142,9 @@ This table is exhaustive.
 | `associate` `when` `specialize` | In associated-Type declarations and specifications, in a ConditionalConformance, and immediately before `func`. |
 | `Callable` | At the start of a RequirementAtom or ConformanceAtom when followed by `<`. |
 | `effect` `confined` | `effect` when it starts an item and is followed on the same line by `confined`, or, in a Contract item, by a ContractSelector; `confined` only after `effect`. Effect items are valid in a requirement's Constraint region, a Contract `EffectSpecification`, a Callable effect list and the leading region of an original virtual function body ([§8.11.1](../08-generics-constraints-and-contracts.md#8111-declarations)). |
-| `during` `outlives` `static` | `during` after the body and `?` suffixes of an AnnotatedType and after the ContainerPath of a BoundContainerQualifier or InheritanceReference; `outlives` inside an OriginRelation; `static` as an OriginAtom. |
-| `origin` | When it starts an item in a position that admits an OriginRelation: an attached clause list; a struct or enum body (ContainerItem, EnumItem); a requirement Constraint region; or the leading region of a function, constructor or accessor body ([§7.5](../07-functions-and-callable-values.md#75-function-constraints)). There the item is always an OriginRelation, including `origin (...) == ...`. |
+| `outlives` `static` | `outlives` inside an OriginRelation; `static` as an OriginAtom. |
+| `origin` | When it starts an item in a position that admits an OriginRelation: an attached clause list; a struct or enum body (ContainerItem, EnumItem); a requirement Constraint region; or the leading region of a function, constructor or accessor body ([§7.5](../07-functions-and-callable-values.md#75-function-constraints)). There the item is always an OriginRelation, including `origin (...) == ...`. It also begins an OriginDeclaration inside an OriginHeader, OriginBraces or SpecificationParameterList ([§F.8](#f8-origins)). |
+| `own` | The only entry of OriginBraces on a raw layer, the owning mark ([§5.7](../05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)). Inside any other OriginBraces it is an error; elsewhere it is a Name. |
 | `owner` `ref` `uniq` `obj` `rc` `arc` `objref` `objuniq` `raw` | In Semantics positions: Types, requirements, CallableReceiver, Capture operations and adaptation targets. Elsewhere they are Names, such as a Field `raw`. |
 | `value` `valueborrow` `object` `objectborrow` `borrow` `owning` `reference` | As a SemanticsCategory in a requirement. |
 | `move` `copy` `follow` `wrap` `bits` | Immediately after `@`; `wrap` and `bits` only when directly followed by `<`, with no whitespace or comment between them. |
@@ -156,7 +157,7 @@ This table is exhaustive.
 A body's leading region is defined in [§7.5](../07-functions-and-callable-values.md#75-function-constraints). To start a body with an expression that calls a function named `origin`, group it, as in `(origin(b) == a)`.
 
 ```kimi
-func pick(a: ref/i32, b: ref/i32) -> ref/i32 during a
+func pick(a: ref/i32, b: ref/i32) -> ref{a}/i32
     origin(b) == a          // An Origin relation: it starts an item in the leading region
     return a
 
@@ -275,10 +276,10 @@ struct Counter
 
 ```ebnf
 Type               := FunctionType | AnnotatedType
-AnnotatedType      := SemanticsType "?"* BorrowOrigin?
+AnnotatedType      := SemanticsType "?"*
 FunctionType       := FunctionParameters "->" Type
 FunctionParameters := "(" TaskSlot? TrailingList<Type>? ")"
-SemanticsType      := Semantics "/" SemanticsType | TypeAtom
+SemanticsType      := Semantics OriginBraces? "/" SemanticsType | TypeAtom
 TypeAtom           := CoreType | "(" Type ")"
 Semantics          := BuiltinSemantics | Name
 BuiltinSemantics   := "owner" | "ref" | "uniq" | "obj" | "rc" | "arc" | "objref" | "objuniq" | "raw"
@@ -293,17 +294,14 @@ LengthExpression   := LengthProduct (("+" | "-") LengthProduct)*
 LengthProduct      := LengthUnary (("*" | "/" | "%") LengthUnary)*
 LengthUnary        := ("+" | "-") LengthUnary | IntegerLiteral | ConstantName
                     | "(" LengthExpression ")"
-NamedType          := NamedReference OriginApplication?
-NamedReference     := ContainerPath OriginBindingSet?
+NamedType          := ContainerPath
 ContainerPath      := "::"? TypeSegment PathSuffix*
                     | PathQualifier PathSuffix+
-PathQualifier      := BoundContainerQualifier | UnitType | TupleType | FixedArrayType
-                    | "(" FunctionType ")"
-PlainContainerPath := "::"? TypeSegment ("." TypeSegment)*
-BoundContainerQualifier := "(" ContainerPath OriginBindingSet ")"
-                         | "(" ContainerPath BorrowOrigin ")"
-PathSuffix         := "." TypeSegment | "." "(" ContractReference ")" "." Name
-TypeSegment        := TypeName TypeArguments?
+PathQualifier      := UnitType | TupleType | FixedArrayType | "(" FunctionType ")"
+PathSuffix         := "." TypeSegment | "." "(" ContractReference ")" "." Name OriginBraces?
+TypeSegment        := TypeName TypeArguments? OriginBraces?
+PlainContainerPath := "::"? PlainSegment ("." PlainSegment)*      // only a Case Pattern's qualifier ([§F.10](#f10-statements-bodies-and-patterns))
+PlainSegment       := TypeName TypeArguments?
 TypeName           := Name | PrimitiveType | "Self"
 PrimitiveType      := "isize" | "usize" | "i8" | "i16" | "i32" | "i64" | "i128"
                     | "u8" | "u16" | "u32" | "u64" | "u128" | "f32" | "f64"
@@ -316,13 +314,13 @@ GenericParameter   := Name | Name "/" Name | "length" Name
 
 - `Name "/" Name` declares a pair parameter: its pair binder and pair target ([§8.1.1](../08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)). `length Name` declares a function length slot ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)). A GenericArgument that is a Name or grouped expression is classified by the declared slot kind, never by its uses ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)).
 - `_` as an ArrayLength or ArrayElementType is valid only in an initialized local annotation ([§4.3.1](../04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes)).
-- Where a borrow annotation attaches is defined in [§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations). A `ContainerPath` may name a Contract or associated Type in the positions that [§9.7.1](../09-names-signatures-and-access.md#971-bound-container-paths) and [§8.5](../08-generics-constraints-and-contracts.md#85-associated-types) allow; a named target may denote a runtime Contract View ([§8.12](../08-generics-constraints-and-contracts.md#812-runtime-contracts)).
-- A BoundContainerQualifier heads a path on the Type side and, in an expression, a ConstructionExpression, directly or through its PlainNamedType, or a BoundContainerExpression; its BorrowOrigin form is a Type-side form (below). It never heads the written path of the Core or View Target that an adaptation target reaches through grouping and Semantics layers ([§13.5.1](../13-operators-and-assignment.md#1351-forms-and-adaptation-targets)), while a Type nested inside that Core or View Target stands in an ordinary Type position. Its BorrowOrigin form, like an InheritanceReference's ([§F.6.1](#f61-source-units-containers-and-attributes)), is the single-slot binding of [§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-borrow-annotations-and-binding-sets), which judges the slot count: `(S during y).Item` means `(S{v}).Item` with `origin v.s == y`, and `struct Derived {b}: Base during b` binds the one slot of `Base` to `b`. The qualifier's BorrowOrigin form is valid only on the Type side, through a NamedReference, InheritanceReference, ContractReference, ContractSelector or TypeQualifier; in an expression, the BoundContainerQualifier of a ConstructionExpression or BoundContainerExpression, and one that begins a ConstructionExpression's PlainNamedType, takes only an OriginBindingSet, while a Type argument there is a Type.
-- A PathQualifier other than a BoundContainerQualifier is a Core without a path as the base of an associated-Type projection ([§8.5.2](../08-generics-constraints-and-contracts.md#852-projections)), as in `(i32, u8).(C).Item` and `[4 of u8].Element`; a Function Type base is grouped, as in `((i32) -> i32).(C).Item`. No other grouped Type is a PathQualifier, so `(S).Item`, `(S?).(C).Item` and `(ref/S).(C).Item` are invalid. It is a Type-side form: the ContainerPath of a PlainNamedType, of a NamedCoreType and of an expression's BoundContainerQualifier has no other PathQualifier as its head, and an adaptation target groups such a projection, as in `x@((i32, u8).(C).Item)` ([§F.9.4](#f94-adaptation-targets)).
-- OriginApplication, OriginBindingSet and BorrowOrigin are defined in [§F.8](#f8-origins).
+- Where Origin braces attach is defined in [§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations). A `ContainerPath` may name a Contract or associated Type in the positions that [§9.7.1](../09-names-signatures-and-access.md#971-bound-container-paths) and [§8.5](../08-generics-constraints-and-contracts.md#85-associated-types) allow; a named target may denote a runtime Contract View ([§8.12](../08-generics-constraints-and-contracts.md#812-runtime-contracts)).
+- A lone Name, without `::`, a path or TypeArguments, followed by OriginBraces and then `/` is a Semantics prefix (a pair binder with an Origin); the decision takes one token after `}`. In a Type, `{…}/` after any other Type name is an error; after an adaptation target that ends in such a name, the `/` is division, as in `x@Vec<f32>{a} / y` ([§F.9.4](#f94-adaptation-targets)).
+- A PathQualifier is a Core without a path as the base of an associated-Type projection ([§8.5.2](../08-generics-constraints-and-contracts.md#852-projections)), as in `(i32, u8).(C).Item` and `[4 of u8].Element`; a Function Type base is grouped, as in `((i32) -> i32).(C).Item`. No other grouped Type is a PathQualifier, so `(S).Item`, `(S?).(C).Item` and `(ref/S).(C).Item` are invalid. It is a Type-side form: the ContainerPath of a PlainNamedType and of a NamedCoreType has no PathQualifier as its head, and an adaptation target groups such a projection, as in `x@((i32, u8).(C).Item)` ([§F.9.4](#f94-adaptation-targets)).
+- OriginHeader, OriginBraces and OriginDeclaration are defined in [§F.8](#f8-origins).
 
 ```kimi
-func first<T>(values: ref/Array<T>) -> ref/T during values
+func first<T>(values: ref/Array<T>) -> ref{values}/T
     return values[0]@ref
 
 let grid: [2 of [3 of i32]] = [2 of [3 of 0]]
@@ -350,13 +348,13 @@ AttributePrefix      := Attribute (Attribute | NEWLINE)* ("#" "if" CompileCondit
 Access               := "public" | "internal" | "private" | "protected"
                       | "protected" "internal" | "private" "protected"
 QualifiedName        := Name ("." Name)*
-AliasDeclaration     := "alias" (Name "=>")? ContainerReference OriginClauses?
+AliasDeclaration     := "alias" (Name "=>")? ContainerReference
 GroupDeclaration     := Access? "group" Name ContainerBody
 RootGroupDeclaration := Access? "rootgroup" QualifiedName ContainerBody
 StructureDeclaration := Access? "open"? "struct" Name GenericParameters? OriginHeader?
                         BaseClause? ContainerBody
 BaseClause           := ":" InheritanceReference
-InheritanceReference := NamedReference | ContainerPath BorrowOrigin
+InheritanceReference := ContainerPath
 ContainerBody        := IndentedList<ContainerItem>?
 ContainerItem        := Declaration | ConstraintClause | OriginRelation
                       | AssociatedTypeSpecification | ConditionalConformance
@@ -390,7 +388,7 @@ ContractDeclaration  := Access? "contract" Name GenericParameters? ContractParen
                         IndentedList<ContractItem>?
 ContractParentList   := ":" InheritanceReference ("," InheritanceReference)*
 ContractReference    := ContainerReference
-ContainerReference   := NamedReference
+ContainerReference   := ContainerPath
 ContractSelector     := ContainerPath | "(" ContractReference ")"
 ContractItem         := FunctionRequirement | PropertyRequirement | AssociatedTypeDeclaration
                       | AssociatedTypeSpecification | EffectSpecification | ConstraintClause
@@ -403,14 +401,15 @@ RequirementConstraints := IndentedList<ConstraintClause | OriginRelation | Effec
 EffectClause         := "effect" EffectBound
 EffectSpecification  := "effect" ContractSelector "." Name EffectBound
 EffectBound          := "confined"
-AssociatedTypeDeclaration := "associate" Name OriginParameters? ("is" IsRequirement)?
+AssociatedTypeDeclaration := "associate" Name OriginHeader? ("is" IsRequirement)?
                              FormationType? IndentedList<OriginRelation>?
 FormationType        := "for" Type
-AssociatedTypeSpecification := "associate" AssociatedTypeName OriginParameters?
+AssociatedTypeSpecification := "associate" AssociatedTypeName SpecificationParameterList?
                                "is" IsRequirement OriginClauses?
+SpecificationParameterList := "{" TrailingList<OriginDeclaration | "_"> "}"
 AssociatedTypeName   := Name | ContractSelector "." Name
-AssociatedTypeReference := TypeQualifier "." Name OriginApplication?
-                         | TypeQualifier "." "(" ContractReference ")" "." Name OriginApplication?
+AssociatedTypeReference := TypeQualifier "." Name OriginBraces?
+                         | TypeQualifier "." "(" ContractReference ")" "." Name OriginBraces?
                          // as a ConstraintSubject: where its TypeQualifier writes Type arguments, Name names an associated Type
                          // ([§8.5.2](../08-generics-constraints-and-contracts.md#852-projections)), never a nested Type ([§9.7.3](../09-names-signatures-and-access.md#973-nested-types-and-associated-projections))
 TypeQualifier        := ContainerPath | PathQualifier
@@ -441,7 +440,7 @@ CallableRequirement  := "Callable" "<" (CallableReceiver ",")? FunctionType ">"
 CallableReceiver     := "ref" | "uniq" | "owner"
 ```
 
-- `is` in a requirement consumes its right side through `or`, but `is not` only one RequirementUnary: `T is not A or B` is an error ([§8.2.2](../08-generics-constraints-and-contracts.md#822-requirement-expressions)). An outer `and` after a BorrowOrigin belongs to the requirement: `T is ref/U during a and Copy`.
+- `is` in a requirement consumes its right side through `or`, but `is not` only one RequirementUnary: `T is not A or B` is an error ([§8.2.2](../08-generics-constraints-and-contracts.md#822-requirement-expressions)). An `and` outside Origin braces belongs to the requirement: `T is ref{a}/U and Copy` requires both; an intersection is written inside the braces, as in `ref{a and b}/U`.
 - Placement of Constraint Clauses, effect items and OriginRelations: [§7.5](../07-functions-and-callable-values.md#75-function-constraints), [§8.2](../08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions), [§8.11.1](../08-generics-constraints-and-contracts.md#8111-declarations). Associated Types: [§8.5](../08-generics-constraints-and-contracts.md#85-associated-types). Conditional conformance: [§8.8](../08-generics-constraints-and-contracts.md#88-conditional-conformance).
 
 ```kimi
@@ -543,26 +542,27 @@ contract Named
 ## F.8. Origins
 
 ```ebnf
-OriginHeader       := "{" TrailingList<Name> "}"
-OriginBindingSet   := "{" Name ","? "}"
-OriginApplication  := "(" List<OriginAtom> ")"
-OriginParameters   := "(" List<Name> ")"
-BorrowOrigin       := "during" OriginAtom
-OriginExpression   := OriginAtom ("and" OriginAtom)*
-OriginAtom         := Name ("." Name)? | "static" | "(" OriginExpression ")"
-OriginRelation     := "origin" OriginExpression ("==" | "outlives") OriginExpression
-OriginClauses      := IndentedList<OriginRelation>
+OriginHeader      := "{" TrailingList<OriginDeclaration> "}"
+OriginBraces      := "{" TrailingList<OriginEntry> "}"
+OriginEntry       := (Name ":")? OriginItem
+OriginItem        := OriginDeclaration | OriginExpression | "own"
+OriginDeclaration := "origin" Name
+OriginExpression  := OriginAtom ("and" OriginAtom)*
+OriginAtom        := Name ("." Name)? | "static" | "(" OriginExpression ")"
+OriginRelation    := "origin" OriginExpression ("==" | "outlives") OriginExpression
+OriginClauses     := IndentedList<OriginRelation>
 ```
 
-- An OriginHeader follows the generic parameters of a struct or enum. An OriginBindingSet follows a named Type and names one binding set ([§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-borrow-annotations-and-binding-sets)). An OriginApplication follows only an associated-Type name in a Type ([§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters)) and is never a call, Tuple or grouping.
-- An intersection after `during` is parenthesized: `during (a and b)`. Relation operands take full OriginExpressions.
+- An OriginHeader follows the generic parameters of a struct or enum and the Name of an associated-Type declaration. OriginBraces follow a Semantics word or pair binder ([§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations)), a TypeSegment ([§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces)), an associated-Type name in a reference ([§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters)) or, in an expression, a segment that denotes a Type ([§F.9.1](#f91-productions)); an associated-Type specification uses a SpecificationParameterList ([§F.6.2](#f62-contracts-requirements-and-conformance)).
+- `Name ":"` entries are only for multi-slot Types, OriginDeclarations only where [§15.3.4](../15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification) permits them, and `own` only as the one entry on a raw layer where [§5.7](../05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers) permits it. A Contract's own segment and an enum's own segment in a Case reference take no OriginBraces; the Containers before them keep theirs. No segment of a Case Pattern's qualifier ([§F.10](#f10-statements-bodies-and-patterns)) takes any. Types inside Type arguments keep theirs.
+- An intersection inside braces needs no grouping. Relation operands take full OriginExpressions.
 - OriginRelations are declaration metadata, attached one level below their owner or placed in a leading region ([§15.3.3](../15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations), [§7.5](../07-functions-and-callable-values.md#75-function-constraints)).
 
 ```kimi
-struct View<T> {source}
-    let items: ref/Array<T> during source
+struct View<T> {origin source}
+    let items: ref{source}/Array<T>
 
-func pick<T>(a: ref/T, b: ref/T) -> ref/T during a
+func pick<T>(a: ref/T, b: ref/T) -> ref{a}/T
     origin b outlives a
     T is Copy                  // Still in the leading region
     return a
@@ -583,7 +583,7 @@ OrExpression     := AndExpression ("or" AndExpression)*
 AndExpression    := Comparison ("and" Comparison)*
 Comparison       := BitOr (("<" | "<=" | ">" | ">=" | "==" | "!=") BitOr)?
                   | BitOr "is" "not"? NamedCoreType
-NamedCoreType    := ? a ContainerPath with no Origin, "during" or binding set, also inside its
+NamedCoreType    := ? a ContainerPath with no OriginBraces, also inside its
                       Type arguments, [§13.6.4](../13-operators-and-assignment.md#1364-runtime-is-tests) ?
 BitOr            := BitXor ("|" BitXor)*
 BitXor           := BitAnd ("^" BitAnd)*
@@ -597,24 +597,23 @@ Prefix           := ("+" | "-" | "not" | "*" | "^") Prefix | Postfix
 Postfix          := Primary PostfixSuffix*
 PostfixSuffix    := "." (Name | TupleIndex)
                   | "." "(" ContractReference ")" "." Name
+                  | OriginBraces "." (Name | "(" ContractReference ")" "." Name)
                   | "(" TaskSlot? TrailingList<Argument>? ")"
                   | AdjacentTypeArguments | "[" Expression "]"
                   | "@" "follow"
 AdjacentTypeArguments := TypeArguments   // only as decided by [§F.9.3](#f93-type-arguments-or-less-than)
 Argument         := (Name ":")? Expression
-Primary          := "::"? Name | ("Self" | PrimitiveType) "." Name | Literal
+Primary          := "::"? Name | ("Self" OriginBraces? | PrimitiveType) "." Name | Literal
                   | "(" Expression ")" | TupleExpression | ArrayExpression
                   | DictionaryExpression | FunctionExpression
                   | LabelPrefix? LabelableConstruct | Transfer
-                  | BaseInvocation | ConstructionExpression | BoundContainerExpression
+                  | BaseInvocation | ConstructionExpression
                   | InferredCaseExpression | CompositionRootExpression
 BaseInvocation   := "base" "." Name AdjacentTypeArguments?
                     "(" TaskSlot? TrailingList<Argument>? ")"
-ConstructionExpression := (PlainNamedType | BoundContainerQualifier) "." "init"
+ConstructionExpression := PlainNamedType "." "init"
                           "(" TaskSlot? TrailingList<Argument>? ")"
 PlainNamedType   := ContainerPath
-BoundContainerExpression := BoundContainerQualifier
-                            ("." Name | "." "(" ContractReference ")" "." Name)
 InferredCaseExpression := "." Name ("(" TrailingList<Expression> ")")?
 TupleExpression  := "(" Expression "," TrailingList<Expression>? ")"
 ArrayExpression  := "[" TrailingList<Expression>? "]" | "[" ArrayLength "of" Expression "]"
@@ -630,7 +629,8 @@ CompositionRootExpression := "$" "abort" "(" Expression ")"
 ```
 
 - `.init` after a Type qualifier always forms a ConstructionExpression ([§6.3](../06-declarations-and-containers.md#63-constructors)). Qualified enum Cases are ordinary Postfix forms resolved by [§6.5.2](../06-declarations-and-containers.md#652-case-references).
-- `("Self" | PrimitiveType) "." Name` selects a static member of the current Type or a primitive Type, as in `Self.marker()` and `isize.MaxValue` ([§9.6](../09-names-signatures-and-access.md#96-qualified-and-inherited-lookup)).
+- `("Self" OriginBraces? | PrimitiveType) "." Name` selects a static member of the current Type or a primitive Type, as in `Self.marker()` and `isize.MaxValue` ([§9.6](../09-names-signatures-and-access.md#96-qualified-and-inherited-lookup)).
+- OriginBraces on the path of an expression (in a PostfixSuffix, after `Self` or in a PlainNamedType) belong to the segment they follow and stand only before a `.`: no name makes a path that ends in braces a value, so `f{a}(x)` and `let c = Cursor{r}` are syntax errors. They are valid only after a segment that denotes a Type, which name resolution checks, and take references only, as in `Cursor{r}.init(r)` and `Outer{a}.helper()`; after a segment that denotes no Type, as in `value{a}.field`, they are a located error. Name resolution never moves them.
 - Runtime `is` takes one NamedCoreType and does not consume an outer `and` or `or`. Requirement `is` uses IsRequirement ([§F.6.2](#f62-contracts-requirements-and-conformance)) in its own contexts.
 - The operand of `return`, `exit` and `yield` is a full Expression ([§F.10.2](#f102-control-constructs)).
 
@@ -651,7 +651,7 @@ Earlier rows bind more tightly. The grammar of [§F.9.1](#f91-productions) encod
 
 | Level | Operators or syntax | Association |
 | --- | --- | --- |
-| 1 | `.name`, `(...)`, `<Types>`, `[...]`, `@follow` | Postfix chain, left to right |
+| 1 | `.name`, `(...)`, `<Types>`, `{...}.name`, `[...]`, `@follow` | Postfix chain, left to right |
 | 2 | Prefix `+` `-` `not` `*` `^` | Right |
 | 3 | `@` operations other than `@follow` (including `@raw`, `@raw/U`, `@wrap<U>`, `@bits<U>`) | Left |
 | 4 | Prefix `try` | Right |
@@ -686,7 +686,7 @@ In an expression, a `<` after a Name (in a postfix suffix, after `base.f`, or af
 
 1. It directly follows a Name, `Self` or a primitive Type name, with no whitespace or comment between them.
 2. The tokens after it, on the same line, form a `TypeArguments` closed by a matching `>`; a token beginning with `>` is split as in the generic-closer rule of [§F.2.1](#f21-tokens-comments-and-punctuation). A `>=` that leaves a lone `=` closes no Type arguments here.
-3. The token after that `>` is `(` or `.`, or a token that cannot begin an expression (for example `)`, `,`, `]`, `==`, `@`, `=>` or the line end).
+3. The token after that `>` is `(` or `.`, or a token that cannot begin an expression (for example `)`, `,`, `]`, `==`, `@`, `=>`, the line end, or `{` as in `Outer<i32>{a}.Inner.init(x)`).
 
 Otherwise `<` is the less-than operator. The test uses tokens only, never name lookup, and a later failure never revises it. Everywhere else, including Type annotations, the operand of `is` and the Type argument of `@wrap` and `@bits`, a `<` after a Type name always begins Type arguments. After an open adaptation target, a following `(` or `[` is still a syntax error ([§F.9.4](#f94-adaptation-targets)).
 
@@ -703,16 +703,16 @@ let g = (x@Box<i32>) + 1 // Grouped: + could begin an operand
 ### F.9.4. Adaptation targets
 
 ```ebnf
-ClosedTarget     := "move" | "copy" | BuiltinSemantics          // not followed by "/"
-                  | (Semantics "/")* DelimitedTarget
+ClosedTarget     := "move" | "copy" | BuiltinSemantics          // not followed by "/" or OriginBraces
+                  | (Semantics OriginBraces? "/")* DelimitedTarget
 OpenTarget       := "wrap" TypeArguments | "bits" TypeArguments
-                  | (Semantics "/")* "::"? TypeSegment PathSuffix* OriginBindingSet? "?"*
-                  | (Semantics "/")* DelimitedTarget "?"+
+                  | (Semantics OriginBraces? "/")* "::"? TypeSegment PathSuffix* "?"*
+                  | (Semantics OriginBraces? "/")* DelimitedTarget "?"+
 DelimitedTarget  := UnitType | "(" Type ")" | TupleType | "[" ArrayLength "of" Type "]"
 ```
 
 - Postfix suffixes (`.`, a call, an index, `@follow`) follow only a ClosedTarget. After an OpenTarget, `(` and `[` are syntax errors and `.` continues the qualified Type head; write `(x@T).name`, `(f@T)()` and `(a@T)[0]`.
-- After `@`, a Name or BuiltinSemantics word followed by `/` is a Semantics prefix, whatever the whitespace, so `a@T / b` names the target `T/b`. `move`, `copy` and `follow` are never names, and `follow` is never a target; a `/` after `move` or `copy` is a syntax error and after `follow` it is division. An ungrouped target takes no outer Function Type arrow, and an ungrouped Type head consumes no OriginApplication and no BorrowOrigin; group the target, as in `x@(Self.Item(a))`. A bare `raw` is the address operation ([§5.4](../05-raw-pointers-and-unsafe-memory.md#54-addresses-and-conversions)). The meaning of each form is defined in [§13.5.1](../13-operators-and-assignment.md#1351-forms-and-adaptation-targets).
+- After `@`, a Name or BuiltinSemantics word followed by `/`, or by OriginBraces and then `/`, is a Semantics prefix, whatever the whitespace, so `a@T / b` names the target `T/b` and `x@s{a}/T` writes an Origin on the outer chain ([§13.5.1](../13-operators-and-assignment.md#1351-forms-and-adaptation-targets)). `move`, `copy` and `follow` are never names, and `follow` is never a target; a `/` after `move` or `copy` is a syntax error and after `follow` it is division. An ungrouped target takes no outer Function Type arrow; OriginBraces close themselves, so `x@Self.LentItem{a}` needs no grouping. A bare `raw` is the address operation ([§5.4](../05-raw-pointers-and-unsafe-memory.md#54-addresses-and-conversions)). The meaning of each form is defined in [§13.5.1](../13-operators-and-assignment.md#1351-forms-and-adaptation-targets).
 
 ```kimi
 let n = tasks@uniq.length         // Closed target: the postfix chain continues
@@ -806,7 +806,7 @@ LiteralPattern   := "true" | "false" | "-"? IntegerLiteral | CharLiteral
 NonInterpolatedString := ? a StringLiteral without Interpolation, [§14.8.1](../14-control-flow.md#1481-patterns) ?
 ```
 
-A CaseReference qualifier writes no binding set or `during` for the enum's own Origins; Types inside its Type arguments are complete Types. Pattern meaning: [§14.8.1](../14-control-flow.md#1481-patterns).
+A CaseReference qualifier writes no Origin braces on its path; Types inside its Type arguments are complete Types. Pattern meaning: [§14.8.1](../14-control-flow.md#1481-patterns).
 
 ```kimi
 match outcome

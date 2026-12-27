@@ -171,7 +171,7 @@ public class KotoHierarchyTest
                 func Run()
                     return
 
-            struct Container<s/T> {source}
+            struct Container<s/T> {origin source}
                 T is Comparable
                 var value: s/T
                 group Rejected

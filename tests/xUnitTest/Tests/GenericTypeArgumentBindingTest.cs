@@ -68,8 +68,8 @@ public class GenericTypeArgumentBindingTest
     }
 
     [Theory]
-    [InlineData("([2 of ref/i32 during a])")]
-    [InlineData("([2 of ref/i32 during static])")]
+    [InlineData("([2 of ref{origin a}/i32])")]
+    [InlineData("([2 of ref{static}/i32])")]
     public void NestedBorrowTypesRetainTheirOrigins(string type)
     {
         var c = Parse($"struct Box<T>\nfunc f(value: Box<{type}>) => ()");

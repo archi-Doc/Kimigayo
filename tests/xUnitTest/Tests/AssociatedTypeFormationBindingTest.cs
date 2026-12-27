@@ -27,7 +27,7 @@ public class AssociatedTypeFormationBindingTest
 
     private const string BareK = "contract HasItem\n    associate Item\ncontract Outer\n    associate K\ncontract K\n    associate Item\n";
 
-    private const string OriginC = "contract C\n    associate Item(a) is i32\nstruct S\n    Self is C\nfunc f(x: ref/i32 during source) -> ";
+    private const string OriginC = "contract C\n    associate Item{origin a} is i32\nstruct S\n    Self is C\nfunc f(x: ref{origin source}/i32) -> ";
 
     // SPEC 8.5.2 (PLAN G727): only the suffix `.(C).` names a projection's Contract; `T.C.X` and `T.P.C.X` are ordinary paths (9.6).
     // Each invalid row has its valid twin and was accepted by the old unparenthesized reading, except S.C.Item(source): its Origins
@@ -49,8 +49,8 @@ public class AssociatedTypeFormationBindingTest
     [InlineData(BareK + "func f<T>(v: T.K.Item) -> i32\n    T is Outer\n    T is K\n    return 0", "UnresolvedBinding_Kd")]
     [InlineData(OuterK + "func f<T>(v: T.K.Item) -> i32\n    T is Outer\n    T is K\n    T.(K).Item is i32\n    return v", "TypeMismatch_Kd")]
     [InlineData(OuterK + "func f<T>(v: T.(K).Item) -> i32\n    T is Outer\n    T is K\n    T.(K).Item is i32\n    return v", null)]
-    [InlineData(OriginC + "S.C.Item(source) => 42", "UnresolvedBinding_Kd")]
-    [InlineData(OriginC + "S.(C).Item(source) => 42", null)]
+    [InlineData(OriginC + "S.C.Item{source} => 42", "UnresolvedBinding_Kd")]
+    [InlineData(OriginC + "S.(C).Item{source} => 42", null)]
     [InlineData("contract Maker\n    func make() -> i32\ncontract Holder\n    associate Item is Maker\nfunc f<T>() -> i32\n    T is Holder\n    return T.Item.make()", null)]
     [InlineData("contract Reader\n    property size: i32 has get\nfunc f<T>() -> i32\n    T is Reader\n    return T.size.count", "UnresolvedBinding_Kd")]
     public void OnlyTheParenthesizedSuffixNamesAProjectionsContract(string source, string? code)

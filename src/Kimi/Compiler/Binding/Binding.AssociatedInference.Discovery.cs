@@ -1453,7 +1453,7 @@ public sealed partial class Binding
     // Whether `type` names the associated Type `associated` (SPEC 8.5.5 Extraction: a position of the binding in a source's required Type),
     // by identity, directly or through the definition's published equalities (C4 ruling 13 (1)): a projection on another associated Type of
     // the root path names what that Type's binding is specified as, its Candidates (PrepareAssociatedBindings, the one published equality:
-    // Iterator's `associate LendingIterator.LentItem(step) is Item` gives LendingIterator's `next` as Item's source). Each equality is read
+    // Iterator's `associate LendingIterator.LentItem{_} is Item` gives LendingIterator's `next` as Item's source). Each equality is read
     // once (inferenceEqualities, cleared by the caller), so a cycle of specifications ends.
     private bool NamesIdentity(BoundConformancePath root, BoundType type, BindingSymbol associated)
     {

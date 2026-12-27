@@ -123,7 +123,7 @@ struct Gauge
 
 ### 11.3.1. Accessor receivers
 
-The receiver of an accessor is fixed by the operation, never by the body. An instance `get` takes `self: ref/Self` and an instance `set` takes `self: uniq/Self` before `value`; omitted, they are inserted. Static accessors have no receiver, and writing one is an error. An instance `get` receiver must be `ref/Self` and an instance `set` receiver `uniq/Self`; Origin annotations are allowed, as in `get(self: ref/Self during static) -> T`. Any other receiver, including `Self`, the other borrow form, the `obj`, `rc`, `arc`, `objref` and `objuniq` forms, or a Core other than `Self`, is an error.
+The receiver of an accessor is fixed by the operation, never by the body. An instance `get` takes `self: ref/Self` and an instance `set` takes `self: uniq/Self` before `value`; omitted, they are inserted. Static accessors have no receiver, and writing one is an error. An instance `get` receiver must be `ref/Self` and an instance `set` receiver `uniq/Self`; Origin braces are allowed, as in `get(self: ref{static}/Self) -> T`. Any other receiver, including `Self`, the other borrow form, the `obj`, `rc`, `arc`, `objref` and `objuniq` forms, or a Core other than `Self`, is an error.
 
 **Getter receiver.** A read `x.p` through a custom, computed or required `get` acquires `x` as a Receiver Expression in shared mode, by the `ref/Self` row of [§7.3.3](07-functions-and-callable-values.md#733-method-calls). It starts no exclusive reservation ([§15.6.7](15-ownership-and-lifetime-analysis.md#1567-call-reservations)) and needs no writable lending point ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)), so a `let` binding, an owned parameter, an `rc`/`arc` payload and mutable static storage are readable.
 
@@ -166,7 +166,7 @@ inspect(holder.item@ref)          // OK: standard shared access.
 
 ## 11.4. Computed Properties
 
-A computed Property has no storage, initializer, bodyless accessor or inline `has` list. Its getter result matches the header Type after Origin completion. The optional setter returns Unit and may take another input Type; assignment fits to the setter input ([§13.7.1](13-operators-and-assignment.md#1371-simple-assignment)).
+A computed Property has no storage, initializer, bodyless accessor or inline `has` list. In its header Type, `self` in Origin braces is the getter's receiver, as in the getter's result, and an omitted Origin is completed as one there ([§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules)); its getter result matches the header Type after this completion. The optional setter returns Unit and may take another input Type; assignment fits to the setter input ([§13.7.1](13-operators-and-assignment.md#1371-simple-assignment)).
 
 **Results.** A getter may return a new value, a Copy of a stored reference, or a borrow of `self`. A shared receiver cannot extract an owned Non-Copy part or Reborrow a stored `uniq/T` exclusively ([§13.5.5](13-operators-and-assignment.md#1355-follow)). No get/set round-trip equality is promised.
 
@@ -199,7 +199,7 @@ let view = object.position@ref
 
 A stored Property states its Type, and its declaration initializer is checked against that Type. Nothing is inferred from the initializer, an accessor or an assignment.
 
-Storage binds every required Origin explicitly ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)); `self` creates no self-borrowing storage. Accessors introduce per-call Origins through borrow annotations ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), not an Origin list. Attached `origin` clauses precede an accessor's executable items, in source order including excluded syntax ([§19.4](19-compile-time-directives.md#194-excluded-syntax)), and a Property's own clauses precede its accessors. Inherited Origin names cannot be redeclared.
+Storage binds every required Origin explicitly ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)); `self` creates no self-borrowing storage. Accessors declare per-call Origins with `origin` in their signatures' braces ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), not an Origin list. Attached `origin` clauses precede an accessor's executable items, in source order including excluded syntax ([§19.4](19-compile-time-directives.md#194-excluded-syntax)), and a Property's own clauses precede its accessors. Inherited Origin names cannot be redeclared.
 
 A stored custom accessor's `value` and result inherit omitted Origins from the storage Type `T` (not from `self`), before function elision; written bindings are checked against it. No accessor parameter may narrow the calls the storage allows. Computed and required accessors use ordinary function elision: a getter with a borrowed receiver may elide its result Origin to `self`.
 
@@ -242,14 +242,14 @@ group Config
     public let limit: i32 = 100
     public var name: string = ""
 
-func limitRef() -> ref/i32 during static
+func limitRef() -> ref{static}/i32
     return Config.limit@ref       // OK: immutable static storage.
-// func nameRef() -> ref/string during static => Config.name@ref  // Error: mutable.
+// func nameRef() -> ref{static}/string => Config.name@ref  // Error: mutable.
 ```
 
 ## 11.9. Contract property requirements
 
-A `property` requirement is instance-only, with a mandatory `get` and an optional `set`. It has no accessor access modifiers, Attributes, defaults, `!` boundaries, initializer, storage or body. `has get` requires `get(self: ref/Self) -> T` by value, and `has set` requires `set(self: uniq/Self, value: T) -> ()`. The explicit form writes the signatures with the receivers of [§11.3.1](#1131-accessor-receivers); its setter input may differ from `T`. Object handles and base projections satisfy these receivers as [§11.3.1](#1131-accessor-receivers) and [§9.6.1](09-names-signatures-and-access.md#961-base-subobject-receiver-projection) state.
+A `property` requirement is instance-only, with a mandatory `get` and an optional `set`. Its header Type is read as a computed Property's ([§11.4](#114-computed-properties)). It has no accessor access modifiers, Attributes, defaults, `!` boundaries, initializer, storage or body. `has get` requires `get(self: ref/Self) -> T` by value, and `has set` requires `set(self: uniq/Self, value: T) -> ()`, where `T` is read as an input's Type: `self` is the setter's receiver, and an omitted Origin is an input's ([§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules)). The explicit form writes the signatures with the receivers of [§11.3.1](#1131-accessor-receivers); its setter input may differ from `T`. Object handles and base projections satisfy these receivers as [§11.3.1](#1131-accessor-receivers) and [§9.6.1](09-names-signatures-and-access.md#961-base-subobject-receiver-projection) state.
 
 ```kimi
 contract Counted

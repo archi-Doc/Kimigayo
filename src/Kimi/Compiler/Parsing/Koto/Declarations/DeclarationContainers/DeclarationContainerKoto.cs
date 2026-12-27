@@ -253,6 +253,11 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             }
 
             this.HasIncompatibleBindingHeader |= !same;
+            if (this.OriginList is OriginNameList { Cause: not null } && origins is OriginNameList { Cause: null })
+            {
+                this.OriginList = origins; // SPEC 6.1.2, 23.1.2: the first header without a refused entry states the slots; the others agree with it.
+            }
+
             return false;
         }
 
@@ -1159,6 +1164,12 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
         items.AddRange(temporary.TypeConstraints);
         items.AddRange(temporary.Members);
         items.AddRange(temporary.NestedDeclarationContainers);
+        var relations = OriginClauses.Get(temporary);
+        for (var i = 0; i < relations.Count; i++)
+        {
+            relations[i].Unexpected(SyntaxForm.OriginClause); // SPEC F.6: a conditional conformance admits no OriginRelation.
+        }
+
         var block = new CodeBlockKoto(ref reader, SourceSpan.FromBounds(start, Math.Max(start, reader.PreviousSyntaxEnd)), items)
         {
             DeclarationContext = this.TokenKind,

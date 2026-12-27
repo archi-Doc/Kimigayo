@@ -62,7 +62,7 @@ public sealed partial class InstanceCollectorTest
     public void AReadPastADerefAndAPairLayerIsAUseInEveryCase()
     {
         var c = MinimalEmissionTest.Analyze("#Layout(\"C\")\nstruct S\n    public var n: i32\n    public var u: ()\n" +
-            "func f<s/T>(m: s/T, r: ref/(s/(S, i32) during a) during b) -> i32\n    s is value or valueborrow\n    match r\n" +
+            "func f<s/T>(m: s/T, r: ref{origin b}/s{origin a}/(S, i32)) -> i32\n    s is value or valueborrow\n    match r\n" +
             "        (_, let k) => return k\nfunc h(r: ref/(S, i32)) -> i32 => f(1, r)\nlet zz = 1\n");
         Assert.Equal("InvalidCLayout_Kd let k", MinimalEmissionTest.Problems(c));
         Assert.False(c.Accepts);

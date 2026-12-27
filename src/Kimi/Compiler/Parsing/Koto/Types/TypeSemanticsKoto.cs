@@ -50,19 +50,16 @@ public sealed class TypeSemanticsKoto : TypeKoto
     /// </summary>
     public Koto? Type { get; private set; }
 
-    // Most types carry no Origin, so annotation data shares one lazily created object.
-    private Origin? origin;
+    /// <summary>Gets the Origins written on this layer or Type name, or null, as on most Types.</summary>
+    public OriginEntries? OriginEntries { get; private set; }
 
     /// <inheritdoc/>
-    public override string? OriginName => this.origin?.Name;
+    public override string? OriginName => (this.OriginExpression as IdentifierNameKoto)?.IdentifierName;
 
     private bool isTransparentWrapper;
 
-    /// <summary>Gets the qualified or intersected Origin expression.</summary>
-    public Koto? OriginExpression => this.origin?.Expression;
-
-    /// <summary>Gets named Origin arguments, or null for an ordinary Origin annotation.</summary>
-    public OriginArgument[]? OriginArguments => this.origin?.Arguments;
+    /// <summary>Gets the value of the first entry, where it names no slot.</summary>
+    public Koto? OriginExpression => this.OriginEntries is { Items: [{ Slot: null } entry, ..] } ? entry.Value : null;
 
     /// <summary>Gets the leaf identifier; this alone does not identify the complete layered type.</summary>
     public override string Identifier
@@ -75,33 +72,31 @@ public sealed class TypeSemanticsKoto : TypeKoto
             : this.nameOrSemanticsParameter ?? string.Empty;
 
     /// <summary>Gets a value indicating whether this layer writes any Origin annotation.</summary>
-    /// <remarks>Equivalent to testing <see cref="OriginName"/>, <see cref="OriginExpression"/> and
-    /// <see cref="OriginArguments"/> together, in one field read.</remarks>
-    internal bool HasOrigin => this.origin is not null;
+    internal bool HasOrigin => this.OriginEntries is not null;
 
-    internal string? BindingSetName => this.origin is { IsBindingSet: true } set ? set.Name : null;
-
-    internal bool IsLegacyBorrowCandidate => this.origin is { IsBindingSet: true, FollowedBySlash: true };
-
-    internal SourceSpan BorrowOriginSpan => this.origin?.SourceSpan ?? default;
-
-    internal void MarkBindingSet(bool followedBySlash = false)
+    /// <summary>Gets the name of the first Origin that the list declares, or null.</summary>
+    internal string? DeclaredOrigin
     {
-        if (this.origin is { } annotation)
+        get
         {
-            annotation.IsBindingSet = true;
-            annotation.FollowedBySlash = followedBySlash;
+            foreach (var entry in this.OriginEntries?.Items ?? [])
+            {
+                if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto name })
+                {
+                    return name.IdentifierName;
+                }
+            }
+
+            return null;
         }
     }
 
+    internal SourceSpan BorrowOriginSpan => this.OriginEntries?.Span ?? default;
+
     internal bool IsTransparentWrapper => this.isTransparentWrapper;
 
-    /// <summary>Gets a value indicating whether this node is a named Type written directly, simple, qualified or generic, so that a
-    /// trailing <c>during</c> binds the only slot of its schema (SPEC §15.3.1).</summary>
+    /// <summary>Gets a value indicating whether this node is a named Type written directly, simple, qualified or generic; no primitive one.</summary>
     internal bool IsNamedType => this.Type is null ? !this.coreTypeToken.IsPrimitiveType() : this.isTransparentWrapper && this.Type is not TypeKoto;
-
-    /// <summary>Gets a value indicating whether a trailing <c>during</c> binds this named Type's only slot.</summary>
-    internal bool IsSlotBinding => this.origin is { IsSlotBinding: true };
 
     /// <summary>Initializes a new instance of the <see cref="TypeSemanticsKoto"/> class for a simple named or primitive type with owner semantics.</summary>
     /// <param name="reader">The token reader.</param>
@@ -172,26 +167,17 @@ public sealed class TypeSemanticsKoto : TypeKoto
     /// <param name="reader">The token reader.</param>
     /// <param name="range">The complete source span.</param>
     /// <param name="type">The wrapped type.</param>
-    /// <param name="originName">The origin name, if present.</param>
-    internal TypeSemanticsKoto(ref TokenReader reader, SourceSpan range, Koto type, string? originName = null)
+    internal TypeSemanticsKoto(ref TokenReader reader, SourceSpan range, Koto type)
         : base(ref reader, range)
     {
         this.semanticsKind = SemanticsKind.Owner;
         this.Type = type;
-        if (originName is not null)
-        {
-            this.origin = new() { Name = originName };
-        }
-
         this.isTransparentWrapper = true;
         type.Parent = this;
     }
 
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
-        => this.WriteTypeTo(ref builder, writeBorrowOrigin: true);
-
-    internal void WriteTypeTo(ref IndentedStringBuilder builder, bool writeBorrowOrigin)
     {
         this.WriteAttributeChainTo(ref builder, KotoWriteOptions.AppendSpace);
 
@@ -206,11 +192,11 @@ public sealed class TypeSemanticsKoto : TypeKoto
             if (!this.isTransparentWrapper)
             {
                 builder.Append(this.SemanticsKind == SemanticsKind.Parameter ? this.SemanticsParameter : this.SemanticsKind.ToText());
+                this.OriginEntries?.WriteTo(ref builder);
                 builder.Append(Constants.SlashChar);
             }
 
-            var needsParentheses = !this.isTransparentWrapper && (this.Type is FunctionTypeKoto or OptionalTypeKoto ||
-                this.Type is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, HasOrigin: true });
+            var needsParentheses = !this.isTransparentWrapper && this.Type is FunctionTypeKoto or OptionalTypeKoto;
             if (needsParentheses)
             {
                 builder.Append('(');
@@ -227,152 +213,24 @@ public sealed class TypeSemanticsKoto : TypeKoto
             builder.Append(this.Identifier);
         }
 
-        if (writeBorrowOrigin || ((this.Type is null || this.isTransparentWrapper) && !this.IsSlotBinding))
+        if (this.Type is null || this.isTransparentWrapper)
         {
-            this.WriteOriginTo(ref builder);
+            this.OriginEntries?.WriteTo(ref builder);
         }
     }
 
-    internal void SetBorrowOrigin(Koto expression, SourceSpan sourceSpan)
+    /// <summary>Sets the Origins written on this layer or Type name; its span takes in what was written.</summary>
+    /// <param name="origins">The Origins.</param>
+    internal void SetOrigins(OriginEntries origins)
     {
-        this.SetOrigin(expression, null, sourceSpan.End);
-        this.origin!.SourceSpan = sourceSpan;
-    }
-
-    internal void SetSlotBinding(Koto expression, SourceSpan sourceSpan)
-    {
-        this.SetBorrowOrigin(expression, sourceSpan);
-        this.origin!.IsSlotBinding = true;
-    }
-
-    internal void SetOrigin(string originName, int end)
-    {
-        (this.origin ??= new()).Name = originName;
-        this.Span = SourceSpan.FromBounds(this.Span.Start, end);
-    }
-
-    internal void SetOrigin(Koto? expression, OriginArgument[]? arguments, int end)
-    {
-        if (expression is null && arguments is null)
-        {
-            this.origin = null;
-        }
-        else
-        {
-            this.origin = new()
-            {
-                Expression = expression,
-                Arguments = arguments,
-                Name = (expression as IdentifierNameKoto)?.IdentifierName,
-            };
-        }
-
-        this.Adopt(expression);
-        if (arguments is not null)
-        {
-            for (var i = 0; i < arguments.Length; i++)
-            {
-                this.Adopt(arguments[i].Value);
-            }
-        }
-
-        this.Span = SourceSpan.FromBounds(this.Span.Start, Math.Max(this.Span.End, end));
-    }
-
-    internal void WriteOriginTo(ref IndentedStringBuilder builder)
-    {
-        if (this.origin is null)
-        {
-            return;
-        }
-
-        var bindingSet = !this.origin.IsSlotBinding && (this.origin.IsBindingSet || this.Type is null || this.isTransparentWrapper);
-        var intersection = !bindingSet && this.OriginExpression is BinaryKoto { Akind: KotoKind.And };
-        builder.Append(bindingSet ? "{" : " during ");
-        if (intersection)
-        {
-            builder.Append('(');
-        }
-
-        if (this.OriginArguments is { } arguments)
-        {
-            for (var i = 0; i < arguments.Length; i++)
-            {
-                if (i > 0)
-                {
-                    builder.AppendCommaAndSpace();
-                }
-
-                builder.Append(arguments[i].Name);
-                builder.Append(" => ");
-                arguments[i].Value.WriteTo(ref builder);
-            }
-        }
-        else if (this.OriginExpression is { } expression)
-        {
-            expression.WriteTo(ref builder);
-        }
-        else
-        {
-            builder.Append(this.origin.Name);
-        }
-
-        if (bindingSet || intersection)
-        {
-            builder.Append(bindingSet ? '}' : ')');
-        }
+        this.OriginEntries = origins;
+        origins.AttachTo(this);
+        this.Span = SourceSpan.FromBounds(this.Span.Start, Math.Max(this.Span.End, origins.Span.End));
     }
 
     protected override void ForEachChildSlot(ref ChildSlots slots)
     {
         this.Type = slots.Slot(this.Type);
-        if (this.origin is not { } origin)
-        {
-            return;
-        }
-
-        var expression = slots.Slot(origin.Expression);
-        if (!ReferenceEquals(expression, origin.Expression))
-        {
-            origin.Expression = expression;
-            origin.Name = (expression as IdentifierNameKoto)?.IdentifierName;
-        }
-
-        var arguments = origin.Arguments ?? [];
-        for (var i = 0; i < arguments.Length; i++)
-        {
-            arguments[i].Value = slots.Slot(arguments[i].Value);
-        }
+        this.OriginEntries?.Walk(ref slots);
     }
-
-    /// <summary>Stores the Origin annotation of a type layer.</summary>
-    private sealed class Origin
-    {
-        public bool IsBindingSet { get; set; }
-
-        public bool FollowedBySlash { get; set; }
-
-        public bool IsSlotBinding { get; set; }
-
-        public SourceSpan SourceSpan { get; set; }
-
-        public string? Name { get; set; }
-
-        public Koto? Expression { get; set; }
-
-        public OriginArgument[]? Arguments { get; set; }
-    }
-}
-
-/// <summary>Represents a named Origin argument.</summary>
-/// <remarks>The syntax tree is rebuilt by reparsing, so this carries no serialized state.</remarks>
-/// <param name="name">The Origin parameter name.</param>
-/// <param name="value">The Origin expression.</param>
-public struct OriginArgument(string name, Koto value)
-{
-    /// <summary>Gets the declared Origin parameter name.</summary>
-    public string Name { get; } = name;
-
-    /// <summary>Gets the supplied Origin expression.</summary>
-    public Koto Value { get; internal set; } = value;
 }

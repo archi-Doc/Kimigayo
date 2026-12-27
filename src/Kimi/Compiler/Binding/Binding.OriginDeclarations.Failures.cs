@@ -45,19 +45,38 @@ public sealed partial class Binding
     }
 
     // The part an Unbound atom rests on: its declaration's PendingFailure (paths a and c), else its binder, the slot whose own omission
-    // failed (OmittedOrigin, path b). The declaration is the atom's binder's owner (PendingOrigin made it there).
+    // failed (OmittedOrigin, path b), or the failed annotation of the local that declares it (UnknownCause). The declaration is the atom's
+    // binder's owner (PendingOrigin made it there).
     // Null when nothing failed (a pending atom of a declaration still in State 1): such an atom rests on nothing and its relation is
     // independent. A value call makes no Unbound image of a Closure's call result atom (P9 images it as the call's own result region,
     // DECISIONS R7-M101); a call's open region at a Closure's published slot does where that slot is the located limit (LocalRegions'
-    // RegionLimit, DECISIONS R7-M251), and the image rests on the call's own failure. An image a Closure publishes (R7-M277) reaches
-    // its calls as it is and rests on its binder's failure.
+    // RegionLimit, DECISIONS R7-M251), and the image rests on the call's own failure. An image a Closure publishes (R7-M277) rests on its
+    // binder's failure, and so does each call's own of an Unbound atom of its callee's signature (SlotImage).
     private Koto? UnboundCause(BoundOrigin atom)
         => atom.Binder is not { } binder ? null :
             OriginOwner(binder) is { } owner && this.originDeclarations.TryGetValue(owner, out var declaration) &&
-            declaration.PendingCause is { } failure ? failure : this.RecordedFailure(binder) != BindingRequirement.None ? binder : null;
+            declaration.PendingCause is { } failure ? failure : this.RecordedFailure(binder) != BindingRequirement.None ? binder :
+            binder is IdentifierNameKoto name ? this.UnknownCause(name) : null;
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): whether an end rests (RestingPart).
     private bool Rests(BoundOrigin origin) => this.RestingPart(origin) is not null;
+
+    // Whether an Origin of `type` rests.
+    private bool Rests(BoundType type) => this.RestingPart(type) is not null;
+
+    // The part that the first resting Origin of `type` rests on, or none.
+    private Koto? RestingPart(BoundType? type)
+    {
+        for (var i = 0; type is { CarriesAnyOrigin: true } && i < this.SummaryOf(type).Nodes.Length; i++)
+        {
+            if (this.RestingPart(this.SummaryOf(type).Nodes[i]) is { } part)
+            {
+                return part;
+            }
+        }
+
+        return null;
+    }
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): the part an end rests on: that of its first Unbound atom that rests on a failed part
     // (UnboundCause), or none. A `let` region rests as its published value does (PLAN G492-a (ii)): the value is the one input its
@@ -145,19 +164,50 @@ public sealed partial class Binding
         RestPendingOn(declaration, clause);
     }
 
-    // Whether a pending slot's atom rests on a failed clause: a bound Origin of the clause names it, through the declaration's
-    // equalities. The atom then stays Unbound, resting on PendingFailure (path a).
+    // Whether an atom rests on a failed clause: a bound Origin of the clause names it, through the declaration's equalities. The atom then stays Unbound,
+    // resting on PendingFailure (path a), but where a good equality fixes it to an Origin that an input states and no failed clause writes: that one is
+    // known without them, so what reads it is judged (SPEC 15.3.3, 23.1.2).
     private bool RestsOnFailedClause(OriginDeclaration declaration, BoundOrigin atom)
     {
-        if (declaration.Forming.FailedClauses is { } failed)
+        var failed = declaration.Forming.FailedClauses;
+        var rests = false;
+        for (var i = 0; !rests && i < failed?.Count; i++)
         {
-            foreach (var (left, right) in failed)
+            rests = Names((Resolved(failed[i].Left), Resolved(failed[i].Right)), atom);
+        }
+
+        foreach (var relation in rests ? declaration.Relations : default)
+        {
+            rests = rests && !(relation.Equality && (Fixes(relation.Longer) || Fixes(relation.Shorter)));
+        }
+
+        return rests;
+
+        bool Fixes(BoundOrigin end)
+        {
+            var known = ReferenceEquals(Resolved(end), atom) && this.InputStates(declaration.Owner, end);
+            for (var i = 0; known && i < failed!.Count; i++)
             {
-                if ((left is not null && ContainsOrigin(this.ResolveOrigin(left, declaration), atom)) ||
-                    (right is not null && ContainsOrigin(this.ResolveOrigin(right, declaration), atom)))
-                {
-                    return true;
-                }
+                known = !Names(failed[i], end);
+            }
+
+            return known;
+        }
+
+        BoundOrigin? Resolved(BoundOrigin? end) => end is null ? null : this.ResolveOrigin(end, declaration);
+
+        static bool Names((BoundOrigin? Left, BoundOrigin? Right) clause, BoundOrigin origin)
+            => (clause.Left is { } left && ContainsOrigin(left, origin)) || (clause.Right is { } right && ContainsOrigin(right, origin));
+    }
+
+    // Whether the Type of an input of `owner` states `origin`.
+    private bool InputStates(Koto owner, BoundOrigin origin)
+    {
+        for (var i = 0; i < InputCount(owner); i++)
+        {
+            if (this.BoundInputType(owner, i) is { } type && this.MentionsOrigin(type, origin))
+            {
+                return true;
             }
         }
 

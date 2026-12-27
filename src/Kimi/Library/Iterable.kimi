@@ -2,7 +2,7 @@
 #Lang("Iterable")
 public contract Iterable
     /// The iterator retains the source borrow and yields its own declared item Type.
-    associate IteratorType(source) is ::Kimi.LendingIterator for ref/Self during source
+    associate IteratorType{origin source} is ::Kimi.LendingIterator for ref{source}/Self
 
     /// Creates an iterator whose lifetime is bounded by the shared source borrow.
-    func iterate(self: ref/Self during source) -> Self.IteratorType(source)
+    func iterate(self: ref/Self) -> Self.IteratorType{self}

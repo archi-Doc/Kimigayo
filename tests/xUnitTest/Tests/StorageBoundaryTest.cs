@@ -13,10 +13,10 @@ public class StorageBoundaryTest
 {
     // A user Type's exclusive entry (SPEC 14.6.2): Cell's `iterateUniq` lends its value through the iterator Once (PairFollowTest reads it
     // below a pair layer).
-    internal const string OnceCell = "struct Once {source}\n    Self is Iterator\n    associate Iterator.Item is uniq/i32 during source\n    var slot: Option<uniq/i32 during source>\n" +
-        "    public init(r: uniq/i32 during source) => self.slot = .Some(r@move)\n    public func next(self: uniq/Self) -> Option<uniq/i32 during source>\n        return Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)\n" +
-        "struct Cell\n    Self is UniqIterable\n    associate UniqIterable.IteratorType(a) is Once during a\n    public var value: i32 = 1\n    public init() => ()\n" +
-        "    public func iterateUniq(self: uniq/Self during a) -> Once during a\n        return Once.init(self.value@uniq)\n";
+    internal const string OnceCell = "struct Once {origin source}\n    Self is Iterator\n    associate Iterator.Item is uniq{source}/i32\n    var slot: Option<uniq{source}/i32>\n" +
+        "    public init(r: uniq{source}/i32) => self.slot = .Some(r@move)\n    public func next(self: uniq/Self) -> Option<uniq{source}/i32>\n        return Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)\n" +
+        "struct Cell\n    Self is UniqIterable\n    associate UniqIterable.IteratorType{origin a} is Once{a}\n    public var value: i32 = 1\n    public init() => ()\n" +
+        "    public func iterateUniq(self: uniq{origin a}/Self) -> Once{a}\n        return Once.init(self.value@uniq)\n";
 
     private const string Values = "var values: Array<i32> = [1, 2, 3]\n";
 

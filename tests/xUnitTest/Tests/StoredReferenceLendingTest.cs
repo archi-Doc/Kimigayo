@@ -8,7 +8,7 @@ namespace XunitTest;
 
 public class StoredReferenceLendingTest
 {
-    private const string Declarations = "struct Cursor {source}\n    Self is LendingIterator\n    associate LentItem(step) is ref/i32 during step\n    let value: uniq/i32 during source\n    public init(value: uniq/i32 during source) => self.value = value@move\n    public func next(self: uniq/Self during step) -> Option<ref/i32 during step>\n        self.value@follow += 1\n        return .Some(self.value@follow@ref)\nfunc advance<T>(cursor: uniq/T during step) -> Option<T.(LendingIterator).LentItem(step)>\n    T is LendingIterator\n    return cursor.next()\n";
+    private const string Declarations = "struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    let value: uniq{source}/i32\n    public init(value: uniq{source}/i32) => self.value = value@move\n    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32>\n        self.value@follow += 1\n        return .Some(self.value@follow@ref)\nfunc advance<T>(cursor: uniq{origin step}/T) -> Option<T.(LendingIterator).LentItem{step}>\n    T is LendingIterator\n    return cursor.next()\n";
 
     [Theory]
     [InlineData(false, "Compound", "self.value@follow += 1")]
@@ -43,7 +43,7 @@ public class StoredReferenceLendingTest
     [InlineData("_ = self.value@follow@uniq")]
     public void SharedReceiverCannotGrantExclusiveReferentAccess(string operation)
     {
-        var c = MinimalEmissionTest.Analyze("struct Cursor {source}\n    let value: uniq/i32 during source\n    public func read(self: ref/Self)\n        " + operation);
+        var c = MinimalEmissionTest.Analyze("struct Cursor {origin source}\n    let value: uniq{source}/i32\n    public func read(self: ref/Self)\n        " + operation);
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, issue => issue.Code == DiagnosticCode.SharedPathAccess_Kd);
     }
@@ -73,21 +73,21 @@ public class StoredReferenceLendingTest
     [Fact]
     public void ExpectedScalarsReadTheReferentOfStoredExclusiveFields()
     {
-        const string source = "struct Reader {source}\n    let value: uniq/i32 during source\n    public init(value: uniq/i32 during source) => self.value = value@move\n    public func read(self: ref/Self) -> i32 => self.value\nvar value = 42\nlet reader = Reader.init(value@uniq)\nrequire reader.read() == 42 else => $abort(\"copy\")\nConsole.writeLine(\"snapshot\")";
+        const string source = "struct Reader {origin source}\n    let value: uniq{source}/i32\n    public init(value: uniq{source}/i32) => self.value = value@move\n    public func read(self: ref/Self) -> i32 => self.value\nvar value = 42\nlet reader = Reader.init(value@uniq)\nrequire reader.read() == 42 else => $abort(\"copy\")\nConsole.writeLine(\"snapshot\")";
         ScalarEmissionTest.EmitFixture("AssociatedStoredReferenceSnapshot", source, "snapshot\n");
     }
 
     [Fact]
     public void ExclusiveEnumPayloadReborrowsKeepTheOriginalTarget()
     {
-        const string source = "func wrap(value: uniq/i32) -> Option<uniq/i32 during value> => .Some(value)\nvar value = 40\nlet wrapped = wrap(value@uniq)\nmatch wrapped@move\n    .Some(let item) => item@follow += 2\n    .None => $abort(\"empty\")\nrequire value == 42 else => $abort(\"target\")\nConsole.writeLine(\"exclusive payload\")";
+        const string source = "func wrap(value: uniq/i32) -> Option<uniq{value}/i32> => .Some(value)\nvar value = 40\nlet wrapped = wrap(value@uniq)\nmatch wrapped@move\n    .Some(let item) => item@follow += 2\n    .None => $abort(\"empty\")\nrequire value == 42 else => $abort(\"target\")\nConsole.writeLine(\"exclusive payload\")";
         ScalarEmissionTest.EmitFixture("AssociatedExclusiveEnumReborrow", source, "exclusive payload\n");
     }
 
     [Fact]
     public void EnumReferenceReadsRetainTheInnerLoan()
     {
-        const string source = "func wrap(value: ref/(ref/i32 during source) during slot) -> Option<ref/i32 during source> => .Some(value)\nfunc run(first: ref/i32 during a, other: ref/i32 during a)\n    var slot = first\n    let wrapped = wrap(slot@ref)\n    slot = other\n    match wrapped\n        .Some(let item) => require item == 42 else => $abort(\"inner\")\n        .None => $abort(\"empty\")\n    Console.writeLine(\"inner loan\")\nlet value = 42\nlet other = 7\nrun(value@ref, other@ref)";
+        const string source = "func wrap(value: ref{origin slot}/ref{origin source}/i32) -> Option<ref{source}/i32> => .Some(value)\nfunc run(first: ref{origin a}/i32, other: ref{a}/i32)\n    var slot = first\n    let wrapped = wrap(slot@ref)\n    slot = other\n    match wrapped\n        .Some(let item) => require item == 42 else => $abort(\"inner\")\n        .None => $abort(\"empty\")\n    Console.writeLine(\"inner loan\")\nlet value = 42\nlet other = 7\nrun(value@ref, other@ref)";
         ScalarEmissionTest.EmitFixture("AssociatedEnumReferenceLayers", source, "inner loan\n");
     }
 }

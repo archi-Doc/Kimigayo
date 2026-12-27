@@ -705,10 +705,10 @@ public partial class KimiLibraryShapeTest
     public void AProgramOverTheFrozenLayerKeepsItsMirAndRecords()
     {
         var c = CompilationTestHelper.Parse("struct Countdown\n    Self is Iterator\n    Self is IntoIterable\n    Self is UniqIterable\n    associate Iterator.Item is i32\n" +
-            "    associate IntoIterable.IteratorType is Self\n    associate UniqIterable.IteratorType(a) is Kimi.Iteration.BorrowingIterator<Self> during a\n    var remaining: i32 = 3\n    public init() => ()\n" +
+            "    associate IntoIterable.IteratorType is Self\n    associate UniqIterable.IteratorType{origin a} is Kimi.Iteration.BorrowingIterator<Self>{a}\n    var remaining: i32 = 3\n    public init() => ()\n" +
             "    public func next(self: uniq/Self) -> Option<i32>\n        if self.remaining == 0 => return .None\n        self.remaining -= 1\n        return .Some(self.remaining)\n" +
             "    public func intoIterator(self: Self) -> Self\n        return self@move\n" +
-            "    public func iterateUniq(self: uniq/Self during source) -> Kimi.Iteration.BorrowingIterator<Self> during source\n        return Kimi.Iteration.borrowing(self)\n" +
+            "    public func iterateUniq(self: uniq{origin source}/Self) -> Kimi.Iteration.BorrowingIterator<Self>{source}\n        return Kimi.Iteration.borrowing(self)\n" +
             "var total: i32 = 0\nvar countdown = Countdown.init()\nfor number in countdown@uniq\n    total += number\n    exit\nfor number in countdown@move\n    total += number\n" +
             "require total == 3 else => $abort(\"total\")\nConsole.writeLine(\"countdown\")");
         (string Mir, string[] Records)? first = null;
@@ -731,12 +731,12 @@ public partial class KimiLibraryShapeTest
     // 15.3.6, 15.4.4: a mutable local's region is bounded by the values fitted to it, so the result is valid during (a and b) and its
     // twin during a is UnprovenOriginRelation_Kd, its record kept by the second Bind.
     [Theory]
-    [InlineData("(a and b)", null)]
+    [InlineData("a and b", null)]
     [InlineData("a", "UnprovenOriginRelation_Kd")]
     public void AProgramRegionIsRecomputedAfterTheFreeze(string result, string? code)
     {
-        var c = CompilationTestHelper.Parse("func f(c: bool, a: ref/i32, b: ref/i32) -> ref/i32 during " + result +
-            "\n    var p = a\n    let pair: (ref/i32 during p, ref/i32) = if c => (p, p) else => (p, b)\n    return pair.1\npublic func main() => ()\n");
+        var c = CompilationTestHelper.Parse("func f(c: bool, a: ref/i32, b: ref/i32) -> ref{" + result +
+            "}/i32\n    var p = a\n    let pair: (ref{p}/i32, ref/i32) = if c => (p, p) else => (p, b)\n    return pair.1\npublic func main() => ()\n");
         var layer = c.Library.Layer.Part.Regions;
         var own = (Dictionary<BoundOrigin, Binding.LocalRegion>)typeof(Binding).GetField("localRegions", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         for (var check = 0; check < 2; check++)

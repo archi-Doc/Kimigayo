@@ -100,10 +100,10 @@ public sealed partial class Binding
             return ([operation, longer, shorter, source], related, spans);
         }
 
-        // SPEC 23.1: the destination shows only the Origin at the failed position, also below another borrow layer; a borrow, omitted
-        // or closure end is never written as an Origin expression.
-        var destination = relation.Destination is not { } type ? $"during {shorter.Text}"
-            : DiagnosticTypeName(type, shorter.Kind == "expression" ? relation.Shorter : null, shorter.Text);
+        // The destination shows only the Origin at the failed position, also below another borrow layer; a borrow, omitted or closure end
+        // is never written as an Origin expression.
+        var end = Braced(relation.Shorter, shorterBorrow, typeLevel, relation.ShorterNode);
+        var destination = relation.Destination is not { } type ? "{" + end + "}" : DiagnosticTypeName(type, shorter.Kind == "expression" ? relation.Shorter : null, end);
         return ([operation, longer, shorter, source, destination], related, spans);
     }
 
@@ -148,9 +148,11 @@ public sealed partial class Binding
 
     // SPEC 23.1, DIAGNOSTICS "Origin relations": the one node that shows an unnamed Origin, at which a record relates it: its Type occurrence;
     // the Subject whose Place it is of (SubjectOf); the name of the local whose region it is (IsRegionOwner); or, for an Open stand-in, the
-    // node its fact names (`node`, StandInNode), else its Binder. Null for an Origin that has a name.
+    // node its fact names (`node`, StandInNode), else its Binder; the Type whose braces leave it unwritten in a Constraint. Null for an Origin that has
+    // a name.
     private static Koto? OmittedAt(BoundOrigin origin, Koto? node)
-        => origin.Occurrence ?? OmittedInput(origin) ?? (origin is { Kind: OriginKind.Inference, Binder: { } binder }
+        => origin.Occurrence ?? OmittedInput(origin) ?? (origin is { Kind: OriginKind.ConstraintSet, Binder: TypeKoto type } ? type
+            : origin is { Kind: OriginKind.Inference, Binder: { } binder }
             ? SubjectOf(origin) ?? binder switch
             {
                 VariableKoto local => local.NameKoto,

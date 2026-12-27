@@ -14,7 +14,7 @@ public class InlineLayoutTest
 {
     private const string Box = "struct Box<T>\n    let value: T\n    public init(value: T) => self.value = value\n";
     private const string BindingCycle = "contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: T.(C).Item\nstruct S\n    Self is C\n";
-    private const string BorrowSlot = "contract C\n    associate Item\nstruct Box<T> {s}\n    T is C\n";
+    private const string BorrowSlot = "contract C\n    associate Item\nstruct Box<T> {origin s}\n    T is C\n";
     private const string M2Records = "UnsatisfiedConstraint_Kd B<Box<D>>";
     private const string T08Records = "UnprovenConstraint_Kd B<Box<D>>";
 
@@ -140,9 +140,9 @@ public class InlineLayoutTest
     [InlineData(BindingCycle + "    associate C.Item is Array<Box<S>>\n", "Library", "")]
     [InlineData(BindingCycle + "    associate C.Item is Option<rc/Box<S>>\n", "Library", "")]
     [InlineData(BindingCycle + "    associate C.Item is raw/Box<S>\n", "Library", "")]
-    [InlineData(BindingCycle + "    associate C.Item is ref/Box<S> during static\n", "Library", "")]
-    [InlineData(BorrowSlot + "    let next: ref/T.(C).Item during s\nstruct S\n    Self is C\n    associate C.Item is Box<S> during static\n", "Library", "")]
-    [InlineData(BorrowSlot + "    let next: T.(C).Item\n    let r: ref/i32 during s\nstruct S\n    Self is C\n    associate C.Item is Box<S> during static\n", "Library", "C.Item is Box<S> during static")]
+    [InlineData(BindingCycle + "    associate C.Item is ref{static}/Box<S>\n", "Library", "")]
+    [InlineData(BorrowSlot + "    let next: ref{s}/T.(C).Item\nstruct S\n    Self is C\n    associate C.Item is Box<S>{static}\n", "Library", "")]
+    [InlineData(BorrowSlot + "    let next: T.(C).Item\n    let r: ref{s}/i32\nstruct S\n    Self is C\n    associate C.Item is Box<S>{static}\n", "Library", "C.Item is Box<S>{static}")]
     public void ABindingOnItsOwnInlineCycleIsReportedAtTheBinding(string source, string outputKind, string sites)
     {
         var check = DiagnosticCorpus.Check(source, outputKind);
@@ -204,7 +204,7 @@ public class InlineLayoutTest
     public void IndirectionsAndFiniteNestingAreAccepted()
     {
         // A reference layer, an object layer and a Slice are indirections; by-value nesting of distinct Types is finite.
-        var c = MinimalEmissionTest.Analyze(Box + "struct Pair\n    let a: Box<i32>\n    let b: (i32, [2 of bool])\n    public init(a: Box<i32>, b: (i32, [2 of bool])) => (self.a, self.b) = (a, b)\nstruct View {source}\n    let items: Slice<View>{source}\nlet p = Pair.init(Box<i32>.init(1), (2, [true, false]))");
+        var c = MinimalEmissionTest.Analyze(Box + "struct Pair\n    let a: Box<i32>\n    let b: (i32, [2 of bool])\n    public init(a: Box<i32>, b: (i32, [2 of bool])) => (self.a, self.b) = (a, b)\nstruct View {origin source}\n    let items: Slice<View>{source}\nlet p = Pair.init(Box<i32>.init(1), (2, [true, false]))");
         Assert.DoesNotContain(c.Binding.Issues, x => x.Code == DiagnosticCode.InvalidInlineLayout_Kd);
     }
 

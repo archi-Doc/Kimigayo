@@ -68,7 +68,7 @@ public class SharedGuardTest
     public void AStoredReferenceCopyRetainsItsExternalOriginWhenReturnedFromAGuard()
     {
         const string Source = """
-            func get(value: ref/(ref/string during source, i32)) -> ref/string during source
+            func get(value: ref/(ref{origin source}/string, i32)) -> ref{source}/string
                 match value
                     (let text, _) if (return text@follow) => ()
                     (_, _) => ()
@@ -158,7 +158,7 @@ public class SharedGuardTest
     [Fact]
     public void ANewCandidateBorrowCannotEscapeItsGuard()
     {
-        var c = MinimalEmissionTest.Analyze("func get(value: ref/(string, i32)) -> ref/string during value\n    match value\n        (let text, _) if (return text) => ()\n        (_, _) => ()\n    $abort(\"none\")");
+        var c = MinimalEmissionTest.Analyze("func get(value: ref/(string, i32)) -> ref{value}/string\n    match value\n        (let text, _) if (return text) => ()\n        (_, _) => ()\n    $abort(\"none\")");
         Assert.False(c.Generate(TextWriter.Null));
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
     }

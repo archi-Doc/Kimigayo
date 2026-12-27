@@ -13,9 +13,9 @@ public sealed partial class MirBorrowsTest
     private const string StoredElement = """
         func change(value: uniq/i32) => value@follow = 99
         func change2(value: uniq/i32, check: i32) => value@follow = check
-        func run(value: uniq/i32 during a, other: uniq/i32 during a)
-            var entries: Dictionary<i32, uniq/i32 during a> = [:]
-            var others: Dictionary<i32, uniq/i32 during a> = [:]
+        func run(value: uniq{origin a}/i32, other: uniq{a}/i32)
+            var entries: Dictionary<i32, uniq{a}/i32> = [:]
+            var others: Dictionary<i32, uniq{a}/i32> = [:]
             _ = entries.tryInsert(1, value@move)
             _ = others.tryInsert(1, other@move)
             let found = entries[1]@follow@ref
@@ -88,8 +88,8 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void AnUnprovenParentChildIsDecidedByItsDeepestEnd()
     {
-        const string Shape = "struct Big {a}\n«N:    public var g{0}: i32 = 0\n»    public var r: uniq/i32 during a\n" +
-            "    public init(r: uniq/i32 during a) => self.r = r\nfunc shape(flag: bool, i: isize, j: isize)\n    var x = 0\n    var y = 0\n" +
+        const string Shape = "struct Big {origin a}\n«N:    public var g{0}: i32 = 0\n»    public var r: uniq{a}/i32\n" +
+            "    public init(r: uniq{a}/i32) => self.r = r\nfunc shape(flag: bool, i: isize, j: isize)\n    var x = 0\n    var y = 0\n" +
             "    var z: [2 of Big] = [Big.init(r: x@uniq), Big.init(r: y@uniq)]\n«N:    let s{0} = z[j].r@follow@ref\n»    var p = z[i].g0@uniq\n" +
             "«N:    if flag\n        p = z[i].g{0}@uniq\n»«N:    setM(p@follow@uniq)\n»«N:    inspect(s{0})\n»";
         long[] work = [.. new[] { 32, 64, 128 }.Select(n => WorkOf(Prelude + Expand(Shape, n, 0)))];
@@ -133,8 +133,8 @@ public sealed partial class MirBorrowsTest
                 var first: T
                 public var uniqCalls: i32 = 0
                 public init(first: T) => self.first = first@move
-                public func index(self, key: ref/isize) -> ref/T during self => self.first@ref
-                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self
+                public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref
+                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T
                     self.uniqCalls += 1
                     return self.first@uniq
             struct Holder<T>
@@ -166,8 +166,8 @@ public sealed partial class MirBorrowsTest
                 associate Element is T
                 public var first: T
                 public init(first: T) => self.first = first@move
-                public func index(self, key: ref/isize) -> ref/T during self => self.first@ref
-                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq
+                public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref
+                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T => self.first@uniq
             func pick<X>(value: X) -> isize => 0
             func r1x<s/T, r/U>(w: uniq/Two<Two<s/T>>, u: uniq/Two<r/U>) -> ()
                 s is ref or uniq

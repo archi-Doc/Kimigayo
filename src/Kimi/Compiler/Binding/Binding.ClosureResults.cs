@@ -73,7 +73,7 @@ public sealed partial class Binding
 
     // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M529): the per-call table. By the one variance of
     // X's positions in the published Type (RegionPosition.Types: places of the Type, not premise sides), the bounds of a region X stands for
-    // (BoundsOf) that keep X from being a per-call Origin, which each call solves: none at a covariant position (`C during X` is a `C during c`
+    // (BoundsOf) that keep X from being a per-call Origin, which each call solves: none at a covariant position (`C{X}` is a `C{c}`
     // there for every c); an upper bound, or a lower one that leads to a fixed or finite Origin (LowersLead), at a contravariant one (O-1028 (B);
     // where no such Origin leads to the region by its upper bounds the refusal is temporary, until PLAN G2769's chain read); a source or such a
     // lower bound at an invariant one (15.8.2: "no source, from which the body's relations lead to no fixed or finite Origin"). The source column
@@ -233,6 +233,95 @@ public sealed partial class Binding
 
         return omitted && (kept is null || unbound) ? this.CallResultOrigin(function) : !region || valueless is null ? kept
             : kept is null ? valueless : this.Meet(kept, valueless);
+    }
+
+    // SPEC 15.8.2, 15.6.1: the result of `literal` where its body alone gave the Origins of the expected result (OwnChoices): `published` with, at each of those
+    // positions, the Origin that `asked`, the expected result, has there, where the literal answers for it (StatedOrigin). The two are one form.
+    private BoundType StatedResult(FunctionKoto literal, BoundType asked, BoundType published)
+    {
+        var query = this.partForms.Begin(this.storageVersion);
+        try
+        {
+            var stated = new ResultStatement(this, literal, published, query).Part(asked, OriginVariance.Covariant);
+            literal.SetOrigins(null); // Each position of a region without a value has its Origin (SolvedAtCalls), so no call solves one.
+            return stated;
+        }
+        finally
+        {
+            this.partForms.End(query);
+        }
+    }
+
+    // One such position. An Origin that no source gives is the one asked: the body holds with any (PerCallRows). So is one whose relation to a source the premises
+    // of the body around the literal prove, or cannot judge: 15.6.1's body relation, at whose ends a local region of that body is, of a `let`, a `var` or a
+    // borrowed place alike. The returned values are fitted to the Origin so stated in the literal's own body (FitResultSources), which reads such a region as its
+    // candidate (15.6.5). No row is formed around the literal: it would bound the region, and so make the candidate that the fit reads.
+    // Any other source stands, and the proof of the Constraint refuses it. The literal's own Origins are no Origins of that body: one that
+    // stands is the proof's, which has the clause's relations; one that is asked, which every choice may be, leaves the rest of its meet to be outlived, `static` where
+    // nothing is left, and at a position of another variance the source stands.
+    private BoundOrigin StatedOrigin(FunctionKoto literal, BoundOrigin asked, BoundOrigin published, OriginVariance row)
+    {
+        if (row == OriginVariance.Unused || SolvedAtCalls(published))
+        {
+            return asked;
+        }
+
+        BoundOrigin? around = null;
+        for (var i = 0; i < Math.Max(asked.Operands.Count, 1); i++)
+        {
+            var operand = asked.Kind == OriginKind.Intersection ? asked.Operands[i] : asked;
+            around = operand.Binder == literal ? around : around is null ? operand : this.Meet(around, operand);
+        }
+
+        if (row != OriginVariance.Covariant)
+        {
+            var (longer, shorter) = row == OriginVariance.Invariant ? (published, asked) : (asked, published);
+            return ReferenceEquals(around, asked) && !NamesOwn(published) && Relates(longer, shorter) ? asked : published;
+        }
+
+        BoundOrigin? stated = null;
+        for (var i = 0; i < Math.Max(published.Operands.Count, 1); i++)
+        {
+            var source = published.Kind == OriginKind.Intersection ? published.Operands[i] : published;
+            source = !NamesOwn(source) && Relates(source, around ?? BoundOrigin.Static) ? asked : source;
+            stated = stated is null ? source : this.Meet(stated, source);
+        }
+
+        return stated!;
+
+        bool NamesOwn(BoundOrigin origin)
+        {
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (origin.Operands[i].Binder == literal)
+                {
+                    return true;
+                }
+            }
+
+            return origin.Binder == literal;
+        }
+
+        bool Relates(BoundOrigin longer, BoundOrigin shorter)
+            => this.IsBodyChain(longer, shorter, literal, RegionCases.Every) || (this.ProvesOriginOutlives(longer, shorter, literal, this.formingBody) &&
+                (row != OriginVariance.Invariant || this.ProvesOriginOutlives(shorter, longer, literal, this.formingBody)));
+    }
+
+    private struct ResultStatement(Binding binding, FunctionKoto literal, BoundType published, uint query) : IPartRewrite
+    {
+        private BoundType part = published;
+
+        public BoundOrigin Origin(BoundOrigin asked, OriginVariance row, int place = -1)
+            => binding.StatedOrigin(literal, asked, place < 0 ? this.part.Origin! : binding.PartsOf(this.part).Origins[place], row);
+
+        public BoundType Part(BoundType asked, OriginVariance variance, in PartSite at = default)
+        {
+            var whole = this.part;
+            this.part = at.Whole is null ? whole : binding.PartsOf(whole).Types[at.Place];
+            var stated = binding.OpenPartOnce(asked, variance, query, ref this);
+            this.part = whole;
+            return stated;
+        }
     }
 
     // SPEC 15.8.2, 15.4.4, 15.3.4, 8.10 (PLAN G2269): what `bound`, the longer end of a fit that `body`, a literal's inside a local's

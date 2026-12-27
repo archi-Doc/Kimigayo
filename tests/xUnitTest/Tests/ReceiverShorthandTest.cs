@@ -10,7 +10,7 @@ public class ReceiverShorthandTest
 {
     [Theory]
     [InlineData("struct S", " => self")]
-    [InlineData("struct S<T> {source}", " => self")]
+    [InlineData("struct S<T> {origin source}", " => self")]
     [InlineData("enum S\n    A", " => self")]
     [InlineData("contract S", "")]
     public void BareSelfMatchesExplicitSharedReceiverAndResultOrigin(string header, string body)
@@ -74,7 +74,7 @@ public class ReceiverShorthandTest
     [Fact]
     public void ComputedAccessorsBindSelfAndAcceptExplicitShapedReceivers()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S<T> {source}\n    var measured: i32\n    computed item: i32\n        get() -> i32 => self.measured\n        set(value: i32) -> () => self.measured = value\n    computed annotated: i32\n        get(self: ref/Self during static) -> i32 => self.measured");
+        var c = CompilationTestHelper.ParseSuccess("struct S<T> {origin source}\n    var measured: i32\n    computed item: i32\n        get() -> i32 => self.measured\n        set(value: i32) -> () => self.measured = value\n    computed annotated: i32\n        get(self: ref{static}/Self) -> i32 => self.measured");
         AssertComplete(c);
         var properties = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().ToArray();
         var property = properties.Single(x => x.NameKoto.IdentifierName == "item").SymbolOf()!.Property!;
@@ -92,7 +92,7 @@ public class ReceiverShorthandTest
     [Fact]
     public void OmittedAccessorReceiverParticipatesInOriginsAndConformance()
     {
-        var c = CompilationTestHelper.ParseSuccess("contract C\n    func read(self) -> i32\n    property item: i32\n        get() -> i32\n        set(value: i32) -> ()\nstruct S\n    Self is C\n    public var item: i32\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public func read(self: ref/Self) -> i32 => 1\n    func view(self) -> ref/Self during self => self");
+        var c = CompilationTestHelper.ParseSuccess("contract C\n    func read(self) -> i32\n    property item: i32\n        get() -> i32\n        set(value: i32) -> ()\nstruct S\n    Self is C\n    public var item: i32\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public func read(self: ref/Self) -> i32 => 1\n    func view(self) -> ref{self}/Self => self");
         AssertComplete(c);
         foreach (var property in KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>())
         {
@@ -105,7 +105,7 @@ public class ReceiverShorthandTest
     [Fact]
     public void OmittedReceiverCompletesBorrowedAccessorResults()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S {source}\n    var item: ref/i32 during source\n        get() -> ref/i32 during self.source => storage\n    computed view: ref/Self\n        get() -> ref/Self during self => self");
+        var c = CompilationTestHelper.ParseSuccess("struct S {origin source}\n    var item: ref{source}/i32\n        get() -> ref{self.source}/i32 => storage\n    computed view: ref/Self\n        get() -> ref{self}/Self => self");
         AssertComplete(c);
         var getter = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Single(x => x.NameKoto.IdentifierName == "view").SymbolOf()!.Property!.Getter;
         Assert.Same(getter.Receiver, getter.Result);

@@ -28,7 +28,7 @@ public class PropertyWitnessEmissionTest
         { "GenericBase", "contract Holds\n    associate E\n    property item: ref/E\n        get(self: ref/Self) -> ref/E\npublic open struct Base<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\npublic open struct Middle<V> : Base<V>\n    public init(item: V) : base(item@move) => ()\npublic struct Leaf<U> : Middle<U>\n    Self is Holds\n    associate Holds.E is U\n    public init(item: U) : base(item@move) => ()\nfunc view<X>(x: ref/X) -> ref/X.E\n    X is Holds\n    return x.item\nlet x = Leaf<string>.init(\"hi\")\nConsole.writeLine(view(x@ref))", "hi\n" },
         { "Conditional", "contract C\n    associate E\n    property item: E has get\npublic open struct Base<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\npublic struct S<U> : Base<U>\n    Self is C when U is Copy\n        associate C.E is U\n    public init(item: U) : base(item@move) => ()\nfunc read<X>(x: ref/X) -> X.E\n    X is C\n    return x.item\nlet s = S<i32>.init(3)\nConsole.writeLine(\"\\(read(s@ref))\")", "3\n" },
         { "CustomGet", "contract Leveled\n    property level: i32 has get, set\npublic open struct Base\n    public var level: i32 = 1\n        get(self: ref/Self) -> i32 => storage\npublic struct Leaf : Base\n    Self is Leveled\n    public init() => ()\nfunc bump<T>(x: uniq/T) -> ()\n    T is Leveled\n    x.level += 1\nvar x = Leaf.init()\nbump(x@uniq)\nConsole.writeLine(\"\\(x.level)\")", "2\n" },
-        { "OriginField", "contract Points\n    associate E\n    property r: E has get\npublic open struct Base {a}\n    public var r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\npublic struct Leaf {b}: Base during b\n    Self is Points\n    associate Points.E is ref/i32 during b\n    public init(r: ref/i32 during b) : base(r) => ()\nfunc read<T>(x: ref/T) -> T.E\n    T is Points\n    return x.r\nlet n: i32 = 4\nlet x = Leaf.init(n@ref)\nConsole.writeLine(\"\\(read(x@ref))\")", "4\n" },
+        { "OriginField", "contract Points\n    associate E\n    property r: E has get\npublic open struct Base {origin a}\n    public var r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\npublic struct Leaf {origin b}: Base{b}\n    Self is Points\n    associate Points.E is ref{b}/i32\n    public init(r: ref{b}/i32) : base(r) => ()\nfunc read<T>(x: ref/T) -> T.E\n    T is Points\n    return x.r\nlet n: i32 = 4\nlet x = Leaf.init(n@ref)\nConsole.writeLine(\"\\(read(x@ref))\")", "4\n" },
         { "Resource", "public " + OwnershipPropertyEmissionTest.Resource + "contract C\n    property item: ref/Resource\n        get() -> ref/Resource\n        set(value: Resource) -> ()\npublic open struct Base\n    public var item: Resource\n    public init() => self.item = Resource.init(1)\npublic struct Leaf : Base\n    Self is C\n    public init() : base() => ()\nfunc replace<T>(s: uniq/T, value: Resource)\n    T is C\n    s.item = value@move\nvar s = Leaf.init()\nreplace(s@uniq, Resource.init(2))\nrequire s.item.id == 2 else => $abort(\"set\")", "1\n2\n" },
     };
 
@@ -86,7 +86,7 @@ public class PropertyWitnessEmissionTest
 
     [Fact]
     public void StoredBorrowWitnessKeepsTheRequirementLoan()
-        => ScalarEmissionTest.EmitFixture("PropertyWitnessBorrow", OwnershipPropertyEmissionTest.Resource + "contract C\n    property item: ref/Resource has get\nstruct S\n    Self is C\n    public var item: Resource\n    public init() => self.item = Resource.init(1)\nfunc read<T>(s: ref/T during source) -> ref/Resource during source\n    T is C\n    return s.item\nlet s = S.init()\nrequire read(s@ref).id == 1 else => $abort(\"borrow witness\")", "1\n");
+        => ScalarEmissionTest.EmitFixture("PropertyWitnessBorrow", OwnershipPropertyEmissionTest.Resource + "contract C\n    property item: ref/Resource has get\nstruct S\n    Self is C\n    public var item: Resource\n    public init() => self.item = Resource.init(1)\nfunc read<T>(s: ref{origin source}/T) -> ref{source}/Resource\n    T is C\n    return s.item\nlet s = S.init()\nrequire read(s@ref).id == 1 else => $abort(\"borrow witness\")", "1\n");
 
     [Theory]
     [InlineData("Standard", "")]
@@ -96,9 +96,9 @@ public class PropertyWitnessEmissionTest
 
     [Theory]
     [InlineData("Implicit", "get() -> ref/Resource => self.value@ref")]
-    [InlineData("Explicit", "get(self: ref/Self during source) -> ref/Resource during source => self.value@ref")]
+    [InlineData("Explicit", "get(self: ref{origin source}/Self) -> ref{source}/Resource => self.value@ref")]
     public void ComputedBorrowWitnessTranslatesItsOwnOrigins(string name, string getter)
-        => ScalarEmissionTest.EmitFixture("PropertyWitnessComputedBorrow" + name, OwnershipPropertyEmissionTest.Resource + "contract C\n    property item: ref/Resource has get\nstruct S\n    Self is C\n    var value: Resource\n    public computed item: ref/Resource\n        " + getter + "\n    public init() => self.value = Resource.init(1)\nfunc read<T>(s: ref/T during source) -> ref/Resource during source\n    T is C\n    return s.item\nlet s = S.init()\nrequire read(s@ref).id == 1 else => $abort(\"computed borrow\")", "1\n");
+        => ScalarEmissionTest.EmitFixture("PropertyWitnessComputedBorrow" + name, OwnershipPropertyEmissionTest.Resource + "contract C\n    property item: ref/Resource has get\nstruct S\n    Self is C\n    var value: Resource\n    public computed item: ref/Resource\n        " + getter + "\n    public init() => self.value = Resource.init(1)\nfunc read<T>(s: ref{origin source}/T) -> ref{source}/Resource\n    T is C\n    return s.item\nlet s = S.init()\nrequire read(s@ref).id == 1 else => $abort(\"computed borrow\")", "1\n");
 
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -117,7 +117,7 @@ public class PropertyWitnessEmissionTest
 
     [Fact]
     public void StandardWitnessPreservesNamedRequirementOrigins()
-        => ScalarEmissionTest.EmitFixture("PropertyWitnessNamedOrigin", OwnershipPropertyEmissionTest.Resource + "contract C\n    property item: ref/Resource\n        get(self: ref/Self during source) -> ref/Resource during source\nstruct S\n    Self is C\n    public var item: Resource\n    public init() => self.item = Resource.init(1)\nfunc read<T>(s: ref/T during source) -> ref/Resource during source\n    T is C\n    return s.item\nlet s = S.init()\nrequire read(s@ref).id == 1 else => $abort(\"named witness\")", "1\n");
+        => ScalarEmissionTest.EmitFixture("PropertyWitnessNamedOrigin", OwnershipPropertyEmissionTest.Resource + "contract C\n    property item: ref/Resource\n        get(self: ref{origin source}/Self) -> ref{source}/Resource\nstruct S\n    Self is C\n    public var item: Resource\n    public init() => self.item = Resource.init(1)\nfunc read<T>(s: ref{origin source}/T) -> ref{source}/Resource\n    T is C\n    return s.item\nlet s = S.init()\nrequire read(s@ref).id == 1 else => $abort(\"named witness\")", "1\n");
 
     [Fact]
     public void ComputedOwnedWitnessTransfersTheResult()
@@ -125,7 +125,7 @@ public class PropertyWitnessEmissionTest
 
     [Fact]
     public void GenericStorageWitnessInstantiatesItsAssociatedResult()
-        => ScalarEmissionTest.EmitFixture("PropertyWitnessGeneric", "struct Box<T>\n    public var value: T\n    public init(value: T) => self.value = value@move\ncontract C\n    associate E\n    property item: ref/E has get\nstruct S<T>\n    Self is C\n    associate C.E is Box<T>\n    public var item: Box<T>\n    public init(value: T) => self.item = Box<T>.init(value@move)\nfunc read<T>(s: ref/T during source) -> ref/T.E during source\n    T is C\n    return s.item\nlet s = S<i32>.init(7)\nrequire read(s@ref).value == 7 else => $abort(\"generic witness\")\nlet flags = S<bool>.init(true)\nrequire read(flags@ref).value == true else => $abort(\"second witness instance\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("PropertyWitnessGeneric", "struct Box<T>\n    public var value: T\n    public init(value: T) => self.value = value@move\ncontract C\n    associate E\n    property item: ref/E has get\nstruct S<T>\n    Self is C\n    associate C.E is Box<T>\n    public var item: Box<T>\n    public init(value: T) => self.item = Box<T>.init(value@move)\nfunc read<T>(s: ref{origin source}/T) -> ref{source}/T.E\n    T is C\n    return s.item\nlet s = S<i32>.init(7)\nrequire read(s@ref).value == 7 else => $abort(\"generic witness\")\nlet flags = S<bool>.init(true)\nrequire read(flags@ref).value == true else => $abort(\"second witness instance\")", string.Empty);
 
     [Fact]
     public void RefinementKeepsTheOriginalWitnessIdentity()
@@ -181,7 +181,7 @@ public class PropertyWitnessEmissionTest
     [InlineData(true)]
     public void RequirementBorrowBlocksReceiverUpdatesOnlyWhileLive(bool live)
     {
-        var source = OwnershipPropertyEmissionTest.Resource + "contract C\n    property item: ref/Resource has get\nstruct S\n    Self is C\n    public var item: Resource\n    public init() => self.item = Resource.init(1)\nfunc read<T>(s: ref/T during source) -> ref/Resource during source\n    T is C\n    return s.item\nvar s = S.init()\nlet view = read(s@ref)\n" + (live ? "s.item = Resource.init(2)\n_ = view.id" : "_ = view.id\ns.item = Resource.init(2)");
+        var source = OwnershipPropertyEmissionTest.Resource + "contract C\n    property item: ref/Resource has get\nstruct S\n    Self is C\n    public var item: Resource\n    public init() => self.item = Resource.init(1)\nfunc read<T>(s: ref{origin source}/T) -> ref{source}/Resource\n    T is C\n    return s.item\nvar s = S.init()\nlet view = read(s@ref)\n" + (live ? "s.item = Resource.init(2)\n_ = view.id" : "_ = view.id\ns.item = Resource.init(2)");
         var records = DiagnosticCorpus.Check(source).Diagnostics;
         if (live)
         {

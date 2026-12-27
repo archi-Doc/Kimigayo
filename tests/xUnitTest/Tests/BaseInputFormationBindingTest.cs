@@ -213,7 +213,7 @@ public class BaseInputFormationBindingTest
     // DECISIONS Q38: a learned base is the object that the next run's binding gives, whatever its arguments (a Type made anew in each run would
     // be corrected in a third and refused in a fourth), so the declarations run twice.
     [Theory]
-    [InlineData("ref/i32 during static")]
+    [InlineData("ref{static}/i32")]
     [InlineData("[3 of i32]")]
     [InlineData("(i32, Option<string>)")]
     [InlineData("(ref/i32) -> i32")]
@@ -371,8 +371,8 @@ public class BaseInputFormationBindingTest
     // R7-N2d: j4, whose first Bind runs its declarations twice.
     internal const string J4 = "contract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Middle\nopen struct Middle\n    public func m(self) -> i32 => 1\n    protected func pm(self) -> i32 => 1\n    protected struct N\n        public init() => ()\n    public init() => ()\ncontract K<T>\nstruct D: Source.(HasBase).Parent\n    Self is K<D.N>\n    public init(): base() => ()";
 
-    private const string EarlyLocal = "struct Zs<T> {s}\n    public let d: ref/T during static\n    public let v: ref/i32 during s\nfunc f(o: ref/i32) -> i32\n" +
-        "    var w: Option<Zs<ref/i32 during o>{k}> = .None\n    func inner(y: Option<ref/i32 during k.s>) -> i32 => 0\n    return 0";
+    private const string EarlyLocal = "struct Zs<T> {origin s}\n    public let d: ref{static}/T\n    public let v: ref{s}/i32\nfunc f(o: ref/i32) -> i32\n" +
+        "    var w: Option<Zs<ref{o}/i32>{origin k}> = .None\n    func inner(y: Option<ref{k}/i32>) -> i32 => 0\n    return 0";
 
     private const string Rx4Contracts = "contract K<T>\ncontract HasBase\n    associate Parent\n";
 

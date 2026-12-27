@@ -17,8 +17,8 @@ public class InheritedStorageTest
 
     // A constructor of Holder, whose view Field stores a shared reference during a, once its Fields are initialized.
     private const string Holder =
-        "struct Buffer\n    public var n: i32 = 0\n    public init() => ()\nstruct Holder {a}\n    var buffer: Buffer\n    public var view: ref/Buffer during a\n" +
-        "    public init(other: ref/Buffer during a)\n        self.buffer = Buffer.init()\n        self.view = other\n";
+        "struct Buffer\n    public var n: i32 = 0\n    public init() => ()\nstruct Holder {origin a}\n    var buffer: Buffer\n    public var view: ref{a}/Buffer\n" +
+        "    public init(other: ref{a}/Buffer)\n        self.buffer = Buffer.init()\n        self.view = other\n";
 
     // A constructor of S whose body continues once its Field is placed.
     private const string Placed = "struct S\n    var a: i32\n    public init()\n        self.a = 1\n";

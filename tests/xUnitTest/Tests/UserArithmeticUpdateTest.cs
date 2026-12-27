@@ -50,7 +50,7 @@ public class UserArithmeticUpdateTest
 
     [Theory]
     [InlineData("Follow", "func add(target: uniq/Counter, right: ref/Counter) => target@follow += right\nvar total = Counter.init(21)\nlet right = Counter.init(21)\nadd(total@uniq, right)\nrequire total.value == 42 else => $abort(\"follow\")")]
-    [InlineData("ReturnedReference", "func slot(target: uniq/Counter) -> uniq/Counter during target\n    Console.writeLine(\"locate\")\n    return target\nvar total = Counter.init(21)\nlet right = Counter.init(21)\nslot(total@uniq)@follow += right\nrequire total.value == 42 else => $abort(\"returned\")")]
+    [InlineData("ReturnedReference", "func slot(target: uniq/Counter) -> uniq{target}/Counter\n    Console.writeLine(\"locate\")\n    return target\nvar total = Counter.init(21)\nlet right = Counter.init(21)\nslot(total@uniq)@follow += right\nrequire total.value == 42 else => $abort(\"returned\")")]
     [InlineData("Field", "struct Box\n    public var item: Counter\n    public init() => self.item = Counter.init(21)\nvar box = Box.init()\nbox.item += box.item\nrequire box.item.value == 42 else => $abort(\"field\")")]
     [InlineData("Tuple", "var pair = (Counter.init(21), 7)\npair.0 += pair.0\nrequire pair.0.value == 42 and pair.1 == 7 else => $abort(\"tuple\")")]
     [InlineData("Raw", "var total = Counter.init(21)\nlet right = Counter.init(21)\nlet pointer = total@raw\nunsafe => *pointer += right\nrequire total.value == 42 else => $abort(\"raw\")")]
@@ -67,10 +67,10 @@ public class UserArithmeticUpdateTest
     }
 
     [Theory]
-    [InlineData("Field", "struct Box\n    public var item: Counter\n    public init() => self.item = Counter.init(21)\nfunc locate(box: uniq/Box) -> uniq/Box during box\n    Console.writeLine(\"locate\")\n    return box\nfunc add(box: uniq/Box, right: ref/Counter) => locate(box).item += right\nvar box = Box.init()\nlet right = Counter.init(21)\nadd(box@uniq, right)\nrequire box.item.value == 42 else => $abort(\"borrowed field\")", "locate\n")]
+    [InlineData("Field", "struct Box\n    public var item: Counter\n    public init() => self.item = Counter.init(21)\nfunc locate(box: uniq/Box) -> uniq{box}/Box\n    Console.writeLine(\"locate\")\n    return box\nfunc add(box: uniq/Box, right: ref/Counter) => locate(box).item += right\nvar box = Box.init()\nlet right = Counter.init(21)\nadd(box@uniq, right)\nrequire box.item.value == 42 else => $abort(\"borrowed field\")", "locate\n")]
     [InlineData("Fixed", "func select() -> isize\n    Console.writeLine(\"index\")\n    return 0\nfunc add(values: uniq/[2 of Counter]) => values[select()] += values[0]\nvar values: [2 of Counter] = [Counter.init(21), Counter.init(7)]\nadd(values@uniq)\nrequire values[0].value == 42 and values[1].value == 7 else => $abort(\"borrowed fixed\")", "index\n")]
     [InlineData("Array", "func select() -> isize\n    Console.writeLine(\"index\")\n    return 0\nfunc add(values: uniq/Array<Counter>) => values[select()] += values[0]\nvar values: Array<Counter> = [Counter.init(21), Counter.init(7)]\nadd(values@uniq)\nrequire values[0].value == 42 and values[1].value == 7 else => $abort(\"borrowed array\")", "index\n")]
-    [InlineData("Indexer", "struct Box\n    Self is UniqIndexable<isize>\n    associate Element is Counter\n    var item: Counter\n    public init() => self.item = Counter.init(21)\n    public func index(self, key: ref/isize) -> ref/Counter during self => self.item@ref\n    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/Counter during self\n        Console.writeLine(\"indexUniq\")\n        return self.item@uniq\nvar box = Box.init()\nlet right = Counter.init(21)\nbox[0] += right\nrequire box[0].value == 42 else => $abort(\"user index\")", "indexUniq\n")]
+    [InlineData("Indexer", "struct Box\n    Self is UniqIndexable<isize>\n    associate Element is Counter\n    var item: Counter\n    public init() => self.item = Counter.init(21)\n    public func index(self, key: ref/isize) -> ref{self}/Counter => self.item@ref\n    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/Counter\n        Console.writeLine(\"indexUniq\")\n        return self.item@uniq\nvar box = Box.init()\nlet right = Counter.init(21)\nbox[0] += right\nrequire box[0].value == 42 else => $abort(\"user index\")", "indexUniq\n")]
     public void BorrowedTargetsRetainTheirEvaluatedLocation(string name, string program, string output)
         => ScalarEmissionTest.EmitFixture("UserArithmeticUpdateBorrowed" + name, Counter + "\n" + program, output);
 
@@ -104,8 +104,8 @@ public class UserArithmeticUpdateTest
     [InlineData(true, false)]
     public void InstalledElementContentsRetainTheirExternalLoans(bool overwrite, bool compound)
     {
-        const string View = "struct View {a}\n    Self is Addable<Self>\n    associate Output is Self\n    public let value: ref/i32 during a\n    public init(value: ref/i32 during a) => self.value = value\n    public func added(self: ref/Self, right: ref/Self) -> Self => Self.init(right.value)\n";
-        var source = View + "func run(a: uniq/i32 during s, b: uniq/i32 during s) -> i32\n    var values: Array<View during s> = [View.init(a@follow@ref)]\n    values[0] " + (compound ? "+=" : "=") + " View.init(b@follow@ref)\n" +
+        const string View = "struct View {origin a}\n    Self is Addable<Self>\n    associate Output is Self\n    public let value: ref{a}/i32\n    public init(value: ref{a}/i32) => self.value = value\n    public func added(self: ref/Self, right: ref/Self) -> Self => Self.init(right.value)\n";
+        var source = View + "func run(a: uniq{origin s}/i32, b: uniq{s}/i32) -> i32\n    var values: Array<View{s}> = [View.init(a@follow@ref)]\n    values[0] " + (compound ? "+=" : "=") + " View.init(b@follow@ref)\n" +
             (overwrite ? "    b@follow = 9\n" : string.Empty) + "    return values[0].value\nvar a = 1\nvar b = 2\nrequire run(a@uniq, b@uniq) == 2 else => $abort(\"content loan\")";
         // Workspace placement needs a fully qualified path; the fixture's location constants record the path, which must
         // not depend on the checkout.
@@ -152,7 +152,7 @@ public class UserArithmeticUpdateTest
     {
         var counter = Counter.Replace("associate Output is Counter", "associate Output is i32", StringComparison.Ordinal)
             .Replace("-> Counter => Counter.init(self.value + right.value)", "-> i32 => self.value + right.value", StringComparison.Ordinal);
-        const string Program = "\nstruct Box\n    public var raw: i32 = 21\n    public computed item: Counter\n        get() -> Counter\n            Console.writeLine(\"get\")\n            return Counter.init(self.raw)\n        set(value: i32) -> ()\n            Console.writeLine(\"set\")\n            self.raw = value\nfunc locate(box: uniq/Box) -> uniq/Box during box\n    Console.writeLine(\"locate\")\n    return box\nfunc right() -> Counter\n    Console.writeLine(\"right\")\n    return Counter.init(21)\nvar box = Box.init()\nlocate(box@uniq).item += right()\nrequire box.raw == 42 else => $abort(\"output\")";
+        const string Program = "\nstruct Box\n    public var raw: i32 = 21\n    public computed item: Counter\n        get() -> Counter\n            Console.writeLine(\"get\")\n            return Counter.init(self.raw)\n        set(value: i32) -> ()\n            Console.writeLine(\"set\")\n            self.raw = value\nfunc locate(box: uniq/Box) -> uniq{box}/Box\n    Console.writeLine(\"locate\")\n    return box\nfunc right() -> Counter\n    Console.writeLine(\"right\")\n    return Counter.init(21)\nvar box = Box.init()\nlocate(box@uniq).item += right()\nrequire box.raw == 42 else => $abort(\"output\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticUpdateOutput", counter + Program, "right\nlocate\nget\nset\n");
     }
 
@@ -161,8 +161,8 @@ public class UserArithmeticUpdateTest
     [InlineData(true)]
     public void GetterTemporaryKeepsItsDestructionDependencies(bool destructor)
     {
-        const string View = "struct View {a}\n    Self is Addable<()>\n    associate Output is i32\n    let value: ref/i32 during a\n    public init(value: ref/i32 during a) => self.value = value\n    public func added(self: ref/Self, right: ref/()) -> i32 => self.value + 1\n";
-        const string Program = "struct Box\n    public var raw: i32 = 41\n    public computed item: View\n        get() -> View during self => View.init(self.raw@ref)\n        set(value: i32) -> () => self.raw = value\nvar box = Box.init()\nbox.item += ()\nrequire box.raw == 42 else => $abort(\"getter dependency\")";
+        const string View = "struct View {origin a}\n    Self is Addable<()>\n    associate Output is i32\n    let value: ref{a}/i32\n    public init(value: ref{a}/i32) => self.value = value\n    public func added(self: ref/Self, right: ref/()) -> i32 => self.value + 1\n";
+        const string Program = "struct Box\n    public var raw: i32 = 41\n    public computed item: View\n        get() -> View{self} => View.init(self.raw@ref)\n        set(value: i32) -> () => self.raw = value\nvar box = Box.init()\nbox.item += ()\nrequire box.raw == 42 else => $abort(\"getter dependency\")";
         var source = View + (destructor ? "    drop => _ = self.value\n" : string.Empty) + Program;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));

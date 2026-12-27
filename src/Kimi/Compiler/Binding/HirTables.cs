@@ -336,7 +336,6 @@ internal struct NodeColumns
     internal StampedColumn<BoundOrigin[]?, Binding.EditCounter> AssociatedOrigins; // Edit: an associated Type declaration's Origin parameters (Binding.AssociatedOrigins.cs).
     internal StampedColumn<Binding.ObjectErasureEvidence, Binding.PassCounter> ObjectErasures; // Pass: an operation's or immutable alias's erased-view evidence (Binding.ObjectViews.cs).
     internal StampedColumn<Binding.DeferredDefault?, Binding.PassCounter> DeferredDefaults; // Pass: a result slot's deferred default, its atom and inputs (Binding.Origins.Annotations.cs).
-    internal StampedColumn<BoundType?, Binding.PassCounter> InheritedOriginTypes; // Pass: the inherited contract's Type an omitted Origin takes (Binding.OriginInheritance.cs).
     internal StampedColumn<Binding.ClauseOrder?, Binding.PassCounter> DeferredConstraints; // Pass: a clause's pre-binding decisions, its binding order and whether it names a non-intrinsic Contract (Binding.Constraints.cs).
     internal StampedColumn<PatternPlan?, Binding.PassCounter> Matches; // Pass: the plan of a match the pass indexed (Binding.Patterns.cs).
     internal StampedColumn<BoundAdaptation, Binding.PassCounter> Adaptations; // Pass: the implicit adaptation selected for an expression (Binding.ArgumentOperations.cs).
@@ -411,7 +410,6 @@ internal struct NodeColumns
         this.OpenOrigins.Grow(length);
         this.AssociatedOrigins.Grow(length);
         this.ShapeContractHeads.Grow(length);
-        this.InheritedOriginTypes.Grow(length);
         this.DeferredConstraints.Grow(length);
         this.Matches.Grow(length);
         this.Adaptations.Grow(length);
@@ -480,7 +478,6 @@ internal struct NodeColumns
         this.AssociatedOrigins.Freeze(binding);
         this.ObjectErasures.Freeze(binding);
         this.DeferredDefaults.Freeze(binding);
-        this.InheritedOriginTypes.Freeze(binding);
         this.DeferredConstraints.Freeze(binding);
         this.Matches.Freeze(binding);
         this.Adaptations.Freeze(binding);
@@ -542,7 +539,6 @@ internal struct NodeColumns
             OpenOrigins = this.OpenOrigins.Renumbered(length),
             AssociatedOrigins = this.AssociatedOrigins.Renumbered(length),
             ShapeContractHeads = this.ShapeContractHeads.Renumbered(length),
-            InheritedOriginTypes = this.InheritedOriginTypes.Renumbered(length),
             DeferredConstraints = this.DeferredConstraints.Renumbered(length),
             Matches = this.Matches.Renumbered(length),
             Adaptations = this.Adaptations.Renumbered(length),

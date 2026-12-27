@@ -85,11 +85,11 @@ public sealed partial class Binding
         {
             case MemberAccessKoto { Right: { } right } member when HirTables.TypeOf(right) is { Kind: BoundTypeKind.AssociatedProjection } projection:
                 return this.WrittenProjection(member, projection, scope);
-            case OriginApplicationKoto application when UnwrapTransparentType(application.Type) is { } target && HirTables.TypeOf(target) is { Kind: BoundTypeKind.AssociatedProjection } applied:
-                return target is MemberAccessKoto qualified ? this.WrittenProjection(qualified, applied, scope) : applied; // a bare target is bound as its identity
             case IdentifierNameKoto or TypeSemanticsKoto { Type: null } when HirTables.Symbol(syntax) is { Kind: BindingSymbolKind.AssociatedType } associated &&
                 this.EnclosingContractSelf(scope) is { Symbol.SelfOf: { } contract } self:
-                return this.ProjectionIdentity(self, associated, this.DeclaringReference(associated, contract.Type!, self)); // SPEC 8.6.1 (B3)
+                var identity = this.ProjectionIdentity(self, associated, this.DeclaringReference(associated, contract.Type!, self)); // SPEC 8.6.1 (B3)
+                return ListOf(syntax, out _) is not { Items: var entries } ? identity :
+                    this.WithOrigins(identity, null, Array.ConvertAll(entries, static x => (BoundOrigin)HirTables.Meaning(x.Value)!));
             case SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } operand] } when HirTables.TypeOf(operand) is not null:
                 return this.Written(operand, scope);
             case FunctionTypeKoto function when bound is { Kind: BoundTypeKind.Function, Components: [var inputs, _] }:

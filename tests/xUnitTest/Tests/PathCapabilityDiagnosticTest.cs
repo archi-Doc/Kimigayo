@@ -14,8 +14,8 @@ public class PathCapabilityDiagnosticTest
 
     // A stored exclusive reference below a shared layer: the path grants shared access only (SPEC 15.6.2).
     private const string Layers =
-        "struct Inner\n    public var n: i32 = 0\nstruct Outer {a}\n    public let inner: uniq/Inner during a\n    public let slot: uniq/Option<i32> during a\n" +
-        "    public init(inner: uniq/Inner during a, slot: uniq/Option<i32> during a)\n        self.inner = inner@move\n        self.slot = slot@move\n";
+        "struct Inner\n    public var n: i32 = 0\nstruct Outer {origin a}\n    public let inner: uniq{a}/Inner\n    public let slot: uniq{a}/Option<i32>\n" +
+        "    public init(inner: uniq{a}/Inner, slot: uniq{a}/Option<i32>)\n        self.inner = inner@move\n        self.slot = slot@move\n";
 
     // Parts an element storing a reference to Point reaches through the layers it stores (SPEC 3.4.3, 4.7.1; PLAN G147 (2b)).
     private const string Element =
@@ -31,10 +31,10 @@ public class PathCapabilityDiagnosticTest
         "    public func put(self: ref/Self) => self.q = 1\n";
 
     // A function f whose var entries store exclusive references to Point.
-    private const string Entries = "func f(value: uniq/Point during a)\n    var entries: Dictionary<i32, uniq/Point during a> = [1: value@move]\n";
+    private const string Entries = "func f(value: uniq{origin a}/Point)\n    var entries: Dictionary<i32, uniq{a}/Point> = [1: value@move]\n";
 
     // A function f whose var vals store an exclusive reference to Point.
-    private const string Vals = "func f(value: uniq/Point during a)\n    var vals: Array<uniq/Point during a> = [value@move]\n";
+    private const string Vals = "func f(value: uniq{origin a}/Point)\n    var vals: Array<uniq{a}/Point> = [value@move]\n";
 
     // A struct D whose drop body follows, with an owned, a Copy and a nested Field: drop's self has exclusive access (SPEC 16.3.1).
     private const string Drop =
@@ -47,7 +47,7 @@ public class PathCapabilityDiagnosticTest
 
     // A function f whose let entries store exclusive references to Point: a let binding cannot be exclusively acquired, so its
     // subscripts select index, which shares the element (SPEC 4.7.1, 15.1.5; DECISIONS BU-13).
-    private const string LetEntries = "func f(value: uniq/Point during a)\n    let entries: Dictionary<i32, uniq/Point during a> = [1: value@move]\n";
+    private const string LetEntries = "func f(value: uniq{origin a}/Point)\n    let entries: Dictionary<i32, uniq{a}/Point> = [1: value@move]\n";
 
     // An object Type D derived from B, for an upcast (SPEC 13.6.2).
     private const string Upcast = "open struct B\n    public init() => ()\nstruct D: B\n    public init() => ()\n";
@@ -95,14 +95,14 @@ public class PathCapabilityDiagnosticTest
     // A struct G with an Origin parameter, a reference Field and a drop, returned by mkG, and a Tuple with a reference element returned
     // by pr (D-827): f and g write a borrow of another Origin than the temporary's own into its reference part (C-414's C6 and K3), h
     // one of the temporary's own Origin (K2).
-    private const string RefPrelude = "struct G {a}\n    public var r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n    drop\n" +
-        "        Console.writeLine(\"d\")\nfunc mkG(x: ref/i32) -> G{s}\n    origin s.a == x\n    return G.init(x)\nfunc pr(x: ref/i32) -> (ref/i32 during x, i32)\n" +
+    private const string RefPrelude = "struct G {origin a}\n    public var r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n    drop\n" +
+        "        Console.writeLine(\"d\")\nfunc mkG(x: ref/i32) -> G{x}\n    return G.init(x)\nfunc pr(x: ref/i32) -> (ref{x}/i32, i32)\n" +
         "    return (x, 1)\n";
 
     // A temporary whose shared part holds x@ref while an exclusive borrow of x is written into its other part.
-    private const string ExclusivePart = "struct UX {a, b}\n    public var r: ref/i32 during a\n    public var u: uniq/i32 during b\n" +
-        "    public init(r: ref/i32 during a, u: uniq/i32 during b)\n        self.r = r\n        self.u = u@move\n" +
-        "func mkUX(r: ref/i32, u: uniq/i32) -> UX{s}\n    origin s.a == r\n    origin s.b == u\n    return UX.init(r, u@move)\n" +
+    private const string ExclusivePart = "struct UX {origin a, origin b}\n    public var r: ref{a}/i32\n    public var u: uniq{b}/i32\n" +
+        "    public init(r: ref{a}/i32, u: uniq{b}/i32)\n        self.r = r\n        self.u = u@move\n" +
+        "func mkUX(r: ref/i32, u: uniq/i32) -> UX{a: r, b: u}\n    return UX.init(r, u@move)\n" +
         "func fx()\n    var x = 1\n    var z = 2\n    mkUX(x@ref, z@uniq).u = x@uniq\n";
 
     private const string RefParts = RefPrelude + "func f()\n    var x = 1\n    let y = 2\n    mkG(y@ref).r = x@ref\n    x = 3\nfunc g()\n    let x = 1\n    let y = 2\n" +
@@ -152,7 +152,7 @@ public class PathCapabilityDiagnosticTest
     private const string Statics =
         "struct Point\n    public var x: i32 = 0\n    public computed cx: i32\n        get() -> i32 => self.x\n        set(value: i32) -> () => self.x = value\n" +
         "    public init() => ()\n    public func grow(self: uniq/Self) => self.x = self.x + 1\n" +
-        "    public func view(self: ref/Self) -> ref/i32 during self => self.x@ref\nfunc take(x: uniq/i32) -> () => x@follow = 1\n" +
+        "    public func view(self: ref/Self) -> ref{self}/i32 => self.x@ref\nfunc take(x: uniq/i32) -> () => x@follow = 1\n" +
         "func look(x: ref/i32) -> i32 => x@follow\nfunc lookp(x: ref/Point) -> i32 => x.x\n" +
         "open struct Shape\n    public var size: i32 = 0\n    public init() => ()\n    public func peek(self: ref/Self) -> i32 => self.size\n" +
         "struct Circle: Shape\n    public init() => ()\nstruct Holder\n    public var fn: () -> i32 = func [] () => 1\n    public init() => ()\n" +
@@ -179,21 +179,21 @@ public class PathCapabilityDiagnosticTest
     [InlineData("func f(v: ref/i32) => v@follow = 3", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func f(v: ref/i32) => v@follow += 3", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(S + "func f(r: ref/S) => r.n = 3", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(S + "func f(r: ref/S) -> uniq/i32 during r => r.n@uniq", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func f(v: ref/i32) -> uniq/i32 during v => v@follow@uniq", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func f(v: ref/i32) -> uniq/i32 during v => v@follow@uniq/i32", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(S + "func f(r: ref/S) -> uniq/i32 during r => r.n@uniq/i32", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(S + "func f(r: ref/S) -> uniq{r}/i32 => r.n@uniq", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func f(v: ref/i32) -> uniq{v}/i32 => v@follow@uniq", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func f(v: ref/i32) -> uniq{v}/i32 => v@follow@uniq/i32", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(S + "func f(r: ref/S) -> uniq{r}/i32 => r.n@uniq/i32", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(Upcast + "func f(r: ref/(obj/D))\n    let x = r@follow@objuniq/B", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("var values: Array<i32> = [1]\nlet view = values[..]\nview[0] = 3", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(S + "func f(r: ref/S) -> string => r.f@move", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func f(x: i32) => x = 2", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func f(x: Option<i32>) -> i32 => match x\n    .Some(let value) if (value = 1) => value\n    _ => 0", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(S + "func f(r: ref/(ref/S during a)) -> string => r.f@move", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Layers + "func f(r: ref/Outer{o}) => r.inner.n = 3", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Layers + "func f(r: ref/Outer{o}) => r.inner.n += 3", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Layers + "func f(r: ref/Outer{o})\n    let u = r.inner.n@uniq", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Layers + "func f(r: ref/Outer{o})\n    match r.slot\n        .Some(let x) => x@follow += 1\n        .None => ()", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Layers + "func f(r: ref/Outer{o})\n    let s = r.slot@uniq", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(S + "func f(r: ref/ref{origin a}/S) -> string => r.f@move", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Layers + "func f(r: ref/Outer) => r.inner.n = 3", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Layers + "func f(r: ref/Outer) => r.inner.n += 3", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Layers + "func f(r: ref/Outer)\n    let u = r.inner.n@uniq", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Layers + "func f(r: ref/Outer)\n    match r.slot\n        .Some(let x) => x@follow += 1\n        .None => ()", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Layers + "func f(r: ref/Outer)\n    let s = r.slot@uniq", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(S + "func f(a: ref/Array<S>) => a[0].n = 3", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(S + "func f(a: ref/[2 of S]) => a[1].n += 3", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(S + "func f(a: uniq/Array<S>) -> string => a[0].f@move", DiagnosticCode.ExclusivePathTake_Kd)]
@@ -203,12 +203,12 @@ public class PathCapabilityDiagnosticTest
     [InlineData(Drop + "        if self.n > 0\n            consume(self.f@move)", DiagnosticCode.ExclusivePathTake_Kd)]
     [InlineData(Leaf + "        let m = self.value@move", DiagnosticCode.ExclusivePathTake_Kd)]
     [InlineData(Element + Entries + "    keep(entries[1].inner@move)", DiagnosticCode.ExclusivePathTake_Kd)]
-    [InlineData(Element + "func f(value: uniq/Outer during a)\n    var entries: Dictionary<i32, uniq/Outer during a> = [1: value@move]\n    keep(entries[1].point.inner@move)", DiagnosticCode.ExclusivePathTake_Kd)]
+    [InlineData(Element + "func f(value: uniq{origin a}/Outer)\n    var entries: Dictionary<i32, uniq{a}/Outer> = [1: value@move]\n    keep(entries[1].point.inner@move)", DiagnosticCode.ExclusivePathTake_Kd)]
     [InlineData(Element + Vals + "    keep(vals[0].inner@move)", DiagnosticCode.ExclusivePathTake_Kd)]
-    [InlineData(Element + "func f(d: ref/Dictionary<i32, uniq/Point during x>) => d[1].n = 5", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Element + "func f(value: ref/Point during a)\n    var entries: Dictionary<i32, ref/Point during a> = [1: value]\n    entries[1].n = 5", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Element + "func f(value: ref/(uniq/Point during a) during b)\n    var entries: Dictionary<i32, ref/(uniq/Point during a) during b> = [1: value]\n    entries[1].n = 5", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Element + "func f(value: uniq/(ref/Point during a) during b)\n    var entries: Dictionary<i32, uniq/(ref/Point during a) during b> = [1: value@move]\n    entries[1].n = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Element + "func f(d: ref/Dictionary<i32, uniq{origin x}/Point>) => d[1].n = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Element + "func f(value: ref{origin a}/Point)\n    var entries: Dictionary<i32, ref{a}/Point> = [1: value]\n    entries[1].n = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Element + "func f(value: ref{origin b}/uniq{origin a}/Point)\n    var entries: Dictionary<i32, ref{b}/uniq{a}/Point> = [1: value]\n    entries[1].n = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Element + "func f(value: uniq{origin b}/ref{origin a}/Point)\n    var entries: Dictionary<i32, uniq{b}/ref{a}/Point> = [1: value@move]\n    entries[1].n = 5", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(Element + LetEntries + "    entries[1].n = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData(Element + LetEntries + "    entries[1].n += 1", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData(Element + LetEntries + "    let r = entries[1].inner@uniq", DiagnosticCode.InvalidAssignment_Kd)]
@@ -216,11 +216,11 @@ public class PathCapabilityDiagnosticTest
     // and the `vals[0]` row below; before, NoApplicableOverload_Kd).
     [InlineData(Element + LetEntries + "    entries[1].inner.mutate()", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData(Element + LetEntries + "    keep(entries[1].inner@move)", DiagnosticCode.ExclusivePathTake_Kd)]
-    [InlineData(Element + "func f(value: uniq/Point during a)\n    let outer: Dictionary<i32, Dictionary<i32, uniq/Point during a>> = [1: [2: value@move]]\n    outer[1][2].n = 5", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData(Element + "func f(d: Dictionary<i32, uniq/Point during x>) => d[1].n = 5", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData(Element + "func f(vals: Array<uniq/Point during x>) => vals[0].n = 5", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData(Element + "func f(value: uniq/Point during a)\n    let vals: Array<uniq/Point during a> = [value@move]\n    vals[0].n = 5", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData(Element + "func f(value: uniq/Point during a)\n    let vals: Array<uniq/Point during a> = [value@move]\n    vals[0].inner.mutate()", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData(Element + "func f(value: uniq{origin a}/Point)\n    let outer: Dictionary<i32, Dictionary<i32, uniq{a}/Point>> = [1: [2: value@move]]\n    outer[1][2].n = 5", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData(Element + "func f(d: Dictionary<i32, uniq{origin x}/Point>) => d[1].n = 5", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData(Element + "func f(vals: Array<uniq{origin x}/Point>) => vals[0].n = 5", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData(Element + "func f(value: uniq{origin a}/Point)\n    let vals: Array<uniq{a}/Point> = [value@move]\n    vals[0].n = 5", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData(Element + "func f(value: uniq{origin a}/Point)\n    let vals: Array<uniq{a}/Point> = [value@move]\n    vals[0].inner.mutate()", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData(Element + "func f(p: ref/(rc/Point)) => p.n = 5", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(Element + "func f(p: ref/(rc/Point)) => keep(p.inner@move)", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(Element + "func f(p: uniq/(rc/Point)) => p.n = 5", DiagnosticCode.SharedPathAccess_Kd)]
@@ -316,7 +316,7 @@ public class PathCapabilityDiagnosticTest
     [InlineData("        _ = fixedFn()")]
     [InlineData("        ()\nfunc f() -> i32 => look(State.limit)")]
     [InlineData("        ()\nfunc f(g: (ref/i32) -> i32) -> i32 => g(State.limit)")]
-    [InlineData("        ()\n    public func lr() -> ref/i32 during static\n        return limit@ref")]
+    [InlineData("        ()\n    public func lr() -> ref{static}/i32\n        return limit@ref")]
     [InlineData("        ()\nfunc f()\n    let r = (State.limit)@ref")]
     [InlineData("        ()\nfunc f<s/T>()\n    s is ref\n    _ = (State.limit)@s")]
     [InlineData("        ()\nfunc f() -> i32\n    let r = State.limit@ref\n    return r@follow")]
@@ -448,8 +448,8 @@ public class PathCapabilityDiagnosticTest
     [InlineData("obj_var_field", LetFields, "func f()\n    var x = Holder.init()\n    x.vh.n = 5\n", "")]
     [InlineData("dict_let_field", LetFields, "func f()\n    var x = Holder.init()\n    x.ld[1] = 5\n", "InvalidAssignment_Kd x.ld[1]")]
     [InlineData("dict_var_field", LetFields, "func f()\n    var x = Holder.init()\n    x.vd[1] = 5\n", "")]
-    [InlineData("layers_let_field", LetFields, "func f(r: uniq/(uniq/Holder during a))\n    r.h.n = 5\n", "InvalidAssignment_Kd r.h.n")]
-    [InlineData("layers_var_field", LetFields, "func f(r: uniq/(uniq/Holder during a))\n    r.vh.n = 5\n", "")]
+    [InlineData("layers_let_field", LetFields, "func f(r: uniq/uniq{origin a}/Holder)\n    r.h.n = 5\n", "InvalidAssignment_Kd r.h.n")]
+    [InlineData("layers_var_field", LetFields, "func f(r: uniq/uniq{origin a}/Holder)\n    r.vh.n = 5\n", "")]
     [InlineData("pair_let_field", PairBoxes, "func g<s/T>(value: s/T, p: s/Point)\n    s is owner or uniq\n    var b = Box.init(p@move)\n    b.item.n = 5\n", "InvalidAssignment_Kd b.item.n")]
     [InlineData("pair_var_field", PairBoxes, "func g<s/T>(value: s/T, p: s/Point)\n    s is owner or uniq\n    var b = VBox.init(p@move)\n    b.item.n = 5\n", "")]
     public void AnOwnedInlineElementIsWritableWhereItsOwnerIs(string form, string prelude, string body, string records)
@@ -556,7 +556,7 @@ public class PathCapabilityDiagnosticTest
     [InlineData("follow_let", Bump + "func f<s/T>(x: s/T, n: s/Tw, b: s/Bc)\n    s is owner or uniq\n    let m = n@move\n    take(m@follow.v@uniq)\n    b.bump()\n", "InvalidAssignment_Kd b; InvalidAssignment_Kd m@follow.v")] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd b.bump()
     [InlineData("whole", "func f()\n    tw() = Tw.init()\n    (tw()) = Tw.init()\n    1 = 2\n    var u = Tw.init()\n    u@move = Tw.init()\n", "InvalidAssignment_Kd (tw()); InvalidAssignment_Kd 1; InvalidAssignment_Kd tw(); InvalidAssignment_Kd u@move")]
     [InlineData("outlive", "func f()\n    let r = tw().v@uniq\n    take(r)\n    let t = pair().0@uniq\n    t@follow = 3\n", "ComparisonLoanConflict_Kd pair(); ComparisonLoanConflict_Kd tw()")]
-    [InlineData("return", "func g(w: uniq/Tw) -> uniq/i32 during w\n    return tw().v@uniq\n", "UnsatisfiedOriginRelation_Kd tw().v@uniq")] // The twin at `return` went (R7-O1 H).
+    [InlineData("return", "func g(w: uniq/Tw) -> uniq{w}/i32\n    return tw().v@uniq\n", "UnsatisfiedOriginRelation_Kd tw().v@uniq")] // The twin at `return` went (R7-O1 H).
     [InlineData("origin_limit", RefParts, "")]
     // Its invalid twins: the temporary kept alive past a write of the borrowed local, an exclusive write beside the temporary's
     // shared part, and a written Origin that cannot outlive the Field's.
@@ -576,7 +576,7 @@ public class PathCapabilityDiagnosticTest
     public void AFieldThroughSeveralLayersIsABarePlaceSubject()
     {
         // SPEC 15.1.6, 3.4.3: `r.n` through `ref/(ref/S)` is a Place, so the Subject is Shared and binds `ref/i32`.
-        var c = MinimalEmissionTest.Analyze(S + "func f(r: ref/(ref/S during a)) -> i32\n    match r.n\n        let v => return v@follow");
+        var c = MinimalEmissionTest.Analyze(S + "func f(r: ref/ref{origin a}/S) -> i32\n    match r.n\n        let v => return v@follow");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
@@ -590,13 +590,13 @@ public class PathCapabilityDiagnosticTest
     [InlineData(S + "var v: Array<S> = [S.init(\"a\")]\nlet r = v@uniq\nr[0].n = 3")]
     [InlineData(Element + Entries + "    entries[1].n = 5")]
     [InlineData(Element + Entries + "    entries[1].n += 5")]
-    [InlineData("func f(value: uniq/(i32, i32) during a)\n    var entries: Dictionary<i32, uniq/(i32, i32) during a> = [1: value@move]\n    entries[1].0 += 1")]
+    [InlineData("func f(value: uniq{origin a}/(i32, i32))\n    var entries: Dictionary<i32, uniq{a}/(i32, i32)> = [1: value@move]\n    entries[1].0 += 1")]
     [InlineData(Element + Vals + "    vals[0].n = 5")]
     [InlineData(Element + Vals + "    vals[0].n += 1")]
-    [InlineData("func f(value: uniq/(i32, i32) during a)\n    var vals: Array<uniq/(i32, i32) during a> = [value@move]\n    vals[0].0 = 5")]
-    [InlineData(Element + "func f(a: uniq/Array<uniq/Point during x>) => a[0].n = 5")]
-    [InlineData(Element + "func f(d: uniq/Dictionary<i32, uniq/Point during x>) => d[1].n = 5")]
-    [InlineData(Element + "func f(value: uniq/Point during a)\n    var entries: Dictionary<i32, uniq/Point during a> = [1: value@move]\n    let d = entries@uniq\n    d[1].n = 5")]
+    [InlineData("func f(value: uniq{origin a}/(i32, i32))\n    var vals: Array<uniq{a}/(i32, i32)> = [value@move]\n    vals[0].0 = 5")]
+    [InlineData(Element + "func f(a: uniq/Array<uniq{origin x}/Point>) => a[0].n = 5")]
+    [InlineData(Element + "func f(d: uniq/Dictionary<i32, uniq{origin x}/Point>) => d[1].n = 5")]
+    [InlineData(Element + "func f(value: uniq{origin a}/Point)\n    var entries: Dictionary<i32, uniq{a}/Point> = [1: value@move]\n    let d = entries@uniq\n    d[1].n = 5")]
     [InlineData(Element + LetEntries + "    let n = entries[1].n\n    let k = entries[1]@follow.n\n    let s = entries[1]@follow.inner.s@ref")]
     [InlineData(Element + "func f() -> i32\n    var t = ([1: Point.init()], 0)\n    t.0[1].n = 5\n    return t.0[1].n")]
     [InlineData(Element + "func f() -> i32\n    var vals: Array<Dictionary<i32, Point>> = [[1: Point.init()]]\n    vals[0][1].n = 5\n    return vals[0][1].n")]
@@ -649,14 +649,14 @@ public class PathCapabilityDiagnosticTest
     [InlineData("    s is owner or ref\n", "    let w = v@ref/(ref/i32)\n    take2(b, w)", "TypeMismatch_Kd: v@ref/(ref/i32)")] // pc1l
     [InlineData("    s is owner or ref\n", "    let w = o@Option<ref/i32>\n    takeO(b, w)", "TypeMismatch_Kd: o@Option<ref/i32>")] // pc1tl
     [InlineData("    s is owner or ref\n", "    let w = p@s/Option<ref/i32>\n    _ = w")] // d3o3
-    [InlineData("    s is owner or ref\n", "    let w = p@s/Option<ref/i32 during b>\n    _ = w")] // d3o4
-    [InlineData("    s is owner or ref\n", "    var v2 = o\n    let w = v2@ref/(s/(Option<ref/i32 during b>))", "Unsupported_Kd: ref/(s/(Option<ref/i32 during b>))")] // pr2p
-    [InlineData("    s is owner or ref\n", "    let w = o@ref/(s/Option<ref/i32 during b>)\n    _ = w")] // rc3-tbg
+    [InlineData("    s is owner or ref\n", "    let w = p@s/Option<ref{b}/i32>\n    _ = w")] // d3o4
+    [InlineData("    s is owner or ref\n", "    var v2 = o\n    let w = v2@ref/(s/(Option<ref{b}/i32>))", "Unsupported_Kd: ref/(s/(Option<ref{b}/i32>))")] // pr2p
+    [InlineData("    s is owner or ref\n", "    let w = o@ref/(s/Option<ref{b}/i32>)\n    _ = w")] // rc3-tbg
     [InlineData("    s is owner or ref\n", "    let w = o@ref/(s/Option<ref/i64>)\n    _ = w", "TypeMismatch_Kd: o@ref/(s/Option<ref/i64>)")] // d4ps
     [InlineData("    s is owner or ref\n", "    let w = o@ref/(s/Option<ref/i32>)\n    _ = w")] // d4pso
     [InlineData("    s is owner\n", "    let w = v@ref/(ref/i32)\n    take2(b, w)")] // d4own
-    [InlineData("    s is owner\n", "    let w = o@ref/Option<ref/i32 during b>\n    _ = w")] // d4oo
-    [InlineData("    s is owner or ref\n", "    var v2 = o\n    keep(v2@ref/(s/(Option<ref/i32 during b>)))", "Unsupported_Kd: ref/(s/(Option<ref/i32 during b>))")] // pr2op
+    [InlineData("    s is owner\n", "    let w = o@ref/Option<ref{b}/i32>\n    _ = w")] // d4oo
+    [InlineData("    s is owner or ref\n", "    var v2 = o\n    keep(v2@ref/(s/(Option<ref{b}/i32>)))", "Unsupported_Kd: ref/(s/(Option<ref{b}/i32>))")] // pr2op
     [InlineData("    s is ref or uniq\n", "    var a = 1\n    keep(a@s/i32)")] // d3o2
     [InlineData("    s is ref or uniq\n", "    let a = 1\n    keep(a@s/i32)", "InvalidAssignment_Kd: a")] // aL
     [InlineData("    s is owner or ref\n", "    keep(o@ref/(s/Option<ref/i32>))")] // d4psok
@@ -674,9 +674,9 @@ public class PathCapabilityDiagnosticTest
     [InlineData("    s is owner or ref\n", "    keep(o@ref/(Option<s/(ref/i32)>))", "TypeMismatch_Kd: o@ref/(Option<s/(ref/i32)>)")] // c3
     public void AConversionTargetsOmissionIsTheOperandsPerCase(string premise, string statement, params string[] records)
     {
-        var declarations = "func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc takeO(b: ref/i32, o: Option<ref/i32 during b>) => ()\nfunc keep<T>(x: T) => ()\n" +
-            "func g<s/T>(b: ref/i32, v: s/(ref/i32 during b), o: s/Option<ref/i32 during b>, p: Option<ref/i32 during b>, n: Option<s/i32 during b>, " +
-            "x: s/Option<s/i32 during b>, m: s/T)\n" + premise + statement;
+        var declarations = "func take2(b: ref/i32, q: ref/ref{b}/i32) => ()\nfunc takeO(b: ref/i32, o: Option<ref{b}/i32>) => ()\nfunc keep<T>(x: T) => ()\n" +
+            "func g<s/T>(b: ref/i32, v: s/ref{b}/i32, o: s/Option<ref{b}/i32>, p: Option<ref{b}/i32>, n: Option<s{b}/i32>, " +
+            "x: s/Option<s{b}/i32>, m: s/T)\n" + premise + statement;
         Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
     }
 

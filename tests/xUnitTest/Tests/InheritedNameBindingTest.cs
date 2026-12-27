@@ -178,7 +178,7 @@ public class InheritedNameBindingTest
     // before, so their parent fails by killing the host.
     [Theory]
     [InlineData("open struct X: Y\n    public var a: i32 = 1\n    public init()\n        self.a = 2\nopen struct Y: X\n    public var b: i32 = 2\n    public init()\n        self.a = 3")]
-    [InlineData("open struct X {a}: Y during a\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\nopen struct Y {a}: X during a\n    public let s: ref/i32 during a\nfunc make(v: ref/i32) -> X during v => X.init(v)\nfunc use(v: ref/i32) -> i32\n    let x = make(v)\n    let y = x@move\n    return y.r@follow\nfunc view(x: ref/X) -> ref/i32 => x.r")]
+    [InlineData("open struct X {origin a}: Y{a}\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\nopen struct Y {origin a}: X{a}\n    public let s: ref{a}/i32\nfunc make(v: ref/i32) -> X{v} => X.init(v)\nfunc use(v: ref/i32) -> i32\n    let x = make(v)\n    let y = x@move\n    return y.r@follow\nfunc view(x: ref/X) -> ref/i32 => x.r")]
     public void ABaseCycleEndsInRecords(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

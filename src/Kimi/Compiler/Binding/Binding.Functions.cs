@@ -239,7 +239,7 @@ public sealed partial class Binding
         // formed there is refused at the function.
         var frame = this.BeginSite(function);
         // The indexing pass only had the nominal shell. A constructor's or destructor's header, whose inputs may name a slot through it
-        // (`during self.t`), and its body see the complete Self, including its Type parameters and Origins, just as an explicit receiver does.
+        // (`ref{self.t}/..`), and its body see the complete Self, including its Type parameters and Origins, just as an explicit receiver does.
         if (this.SpecialReceiver(function) is { } special && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
         {
             special.Type = this.DeclarationSelf(owner);
@@ -267,10 +267,10 @@ public sealed partial class Binding
             pendingInputs |= Withheld(function.Parameters[i].Type, this.ParameterSymbol(function, i).Type);
         }
 
-        // A pending input leaves the Origin declaration open; a pending result alone completes it once its clauses are ready, and the
+        // A pending input leaves the Origin declaration open; a pending result alone completes it, and the
         // parameter symbols then take the completed Types, as on the header's completion (DECISIONS R7-M132).
         var pendingResult = !pendingInputs && Withheld(function.ReturnType, symbol.Type);
-        if (pendingInputs || (pendingResult && !this.PartialOriginContractReady(function)))
+        if (pendingInputs)
         {
             return false;
         }
@@ -302,12 +302,12 @@ public sealed partial class Binding
     }
 
     // The first failed node inside a parameter Type whose outer layer resolved.
-    private Koto? FailedSignaturePart(FunctionKoto function)
+    private Koto? FailedSignaturePart(FunctionKoto function, Func<Binding, Koto, bool>? failed = null)
     {
         var visitor = this.failedSignaturePartVisitor ??= new(this);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            if (visitor.Find(function.Parameters[i].Type, static (_, node) => IsInvalid(node)) is { } part)
+            if (visitor.Find(function.Parameters[i].Type, failed ?? (static (_, node) => IsInvalid(node))) is { } part)
             {
                 return part;
             }

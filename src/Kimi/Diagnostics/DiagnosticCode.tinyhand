@@ -15,40 +15,15 @@
     Label="qualify {0} explicitly"
     Note="An unqualified Name never selects an enum Case, supplies no receiver and cannot select an inherited declaration; lookup stops at this Container"
 
-  + Name="BorrowOriginKeyword_Kd"
-    Category="Language"
-    Message="Borrow Origin annotations start with 'during'"
-    Label="expected 'during' here"
-
   + Name="BorrowOriginSemantics_Kd"
     Category="Language"
     Message="A borrow Origin annotation requires safe-borrow Semantics"
     Label="this Semantics cannot carry a borrow Origin"
 
-  + Name="BorrowOriginTarget_Kd"
-    Category="Language"
-    Message="This Origin annotation has no syntactic target"
-    Label="no annotation target outside this grouping or Type"
-
-  + Name="BorrowOriginBindingSet_Kd"
-    Category="Language"
-    Message="A named Type cannot combine a binding set with a single-slot Origin annotation"
-    Label="this Type already has a binding set"
-
-  + Name="BorrowOriginSuffixOrder_Kd"
-    Category="Language"
-    Message="An optional suffix cannot follow an Origin annotation in the same Type"
-    Label="optional suffix follows the annotation"
-
   + Name="DuplicateBorrowOrigin_Kd"
     Category="Language"
     Message="Only one Origin annotation is permitted in the same Type"
     Label="another Origin annotation is already present"
-
-  + Name="BorrowOriginIntersection_Kd"
-    Category="Language"
-    Message="An Origin intersection after 'during' requires parentheses"
-    Label="intersection is outside parentheses"
 
   + Name="OriginRelationOperator_Kd"
     Category="Language"
@@ -65,25 +40,10 @@
     Message="A callable declaration has no Origin parameter list"
     Label="Origin list is not permitted on this callable"
 
-  + Name="OriginSchemaRelation_Kd"
+  + Name="OriginBracesTarget_Kd"
     Category="Language"
-    Message="An Origin schema header contains names, not relation clauses"
-    Label="relation is not permitted in the schema header"
-
-  + Name="OriginBindingSetName_Kd"
-    Category="Language"
-    Message="A Type binding-set suffix contains one new set Name, not Origin values, lists or mappings"
-    Label="expected one binding-set Name in braces"
-
-  + Name="OriginBindingSetTarget_Kd"
-    Category="Language"
-    Message="An Origin binding set must attach directly to a named Type"
-    Label="this Type form cannot carry a binding-set suffix"
-
-  + Name="LegacyBorrowOrigin_Kd"
-    Category="Language"
-    Message="A Semantics prefix cannot carry an Origin annotation in braces"
-    Label="borrow Origin belongs after the complete Type"
+    Message="Origin braces must attach directly to a Semantics word or a named Type"
+    Label="this Type form cannot carry Origin braces"
 
   + Name="HiddenNamedAlias_Kd"
     Severity="Warning"

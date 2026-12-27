@@ -29,6 +29,7 @@ public sealed partial class Binding
     private readonly List<int> enteringConstraints = new();
     private ConstraintSyntaxVisitor? constraintSyntaxVisitor;
     private OriginNameWalk? originNameWalk;
+    private OriginUseWalk? originUseWalk;
 
     // A clause's pre-binding decisions (DeferredConstraint; the DeferredConstraints column's rows): its binding order, the first pass
     // (None) or after the conformances, or before every other clause as a Semantics premise; and whether its requirement names a
@@ -627,7 +628,7 @@ public sealed partial class Binding
         => OriginParts(expression, out var first, out var second, out _) is { } read ? this.OriginNameEnters(read, expression, scope)
             : (first is not null && this.OriginAtomsEnter(first, scope)) || (second is not null && this.OriginAtomsEnter(second, scope));
 
-    // FindOriginCandidate's demand for the name's answer: the environment's formation, the local a local set's name demands, a set's or an
+    // FindOriginCandidate's demand for the name's answer: the environment's formation, the local a local's name demands, an
     // input's Type bound now (each written Type's names in turn), a value's declaration (QueryValueType): a local's, and a parameter's
     // header while its Type is unbound, as an input's. A capture is no demand: it exists once its environment formed, which fixed its
     // Type (SPEC 7.7.2, C-1).
@@ -637,7 +638,7 @@ public sealed partial class Binding
         return target.Forms is not null || target.Kind switch
         {
             OriginTargetKind.Environment => true,
-            OriginTargetKind.Set => target.Symbol is not null || (HirTables.TypeOf(target.Set!) is null && this.NamesEnterBody(target.Set!, target.Scope!)),
+            OriginTargetKind.Declared => this.RefusalOf(target.Declared!) is null && target.Symbol is not null,
             OriginTargetKind.Input => this.InputEnters(target.Scope!, target.Input),
             OriginTargetKind.Value => target.Symbol is { } value && (value.Kind == BindingSymbolKind.Local
                 ? !ReferenceEquals(value.Declaration, OriginOwner(use))
@@ -800,8 +801,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.1 (PLAN G567-a; the owner's O-249 Q2 (a)): whether the path of a subject that bound to no projection writes Type arguments
-    // (`W<Z>.Inner`, `A.B<i32>.C`, `::W<Z>.Inner`, `(Outer<Z>{o}).Cell`), read from its syntax; no fact is published for it. Such a path
-    // is F.5's ContainerPath in either tree: Names, Type arguments, `::`, `. Name` and `.(C). Name` suffixes and a BoundContainerQualifier's
+    // (`W<Z>.Inner`, `A.B<i32>.C`, `::W<Z>.Inner`, `Outer<Z>{o}.Cell`), read from its syntax; no fact is published for it. Such a path
+    // is F.5's ContainerPath in either tree: Names, Type arguments, `::`, `. Name` and `.(C). Name` suffixes and a Contract's
     // group, each below its transparent wrappers (UnwrapTransparentType, that rule's owner, as SubjectBase reads them). A Core head (F.5)
     // is the base of a projection only, so it or any other node here is a broken contract: the clause's InternalInvariant_Kd, its one
     // record, and no subject, never "writes none".
@@ -1195,10 +1196,9 @@ public sealed partial class Binding
         }
     }
 
-    // PLAN G2497: the written Origins of a syntax tree, at the positions BindType binds them: a layer's (WrittenOrigin's expression; a binding
-    // set's name is a declaration) and an Origin application's arguments (AssociatedOrigins). Their names are read by BindOrigin's
-    // decomposition (OriginAtomsEnter, OriginParts). Enters once one of them enters a body in Scope; Open holds the Types whose walk is in
-    // progress (NamesEnterBody).
+    // PLAN G2497: the written Origins of a syntax tree, at the positions BindType binds them (EntriesOf, never a declaration's name). Their names
+    // are read by BindOrigin's decomposition (OriginAtomsEnter, OriginParts). Enters once one of them enters a body in Scope; Open holds the Types
+    // whose walk is in progress (NamesEnterBody).
     private sealed class OriginNameWalk(Binding binding) : KotoVisitor
     {
         internal List<Koto> Open { get; } = new();
@@ -1214,18 +1214,64 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node is TypeSemanticsKoto { BindingSetName: null, OriginExpression: { } expression })
+            foreach (ref readonly var entry in EntriesOf(node))
             {
-                this.Enters = binding.OriginAtomsEnter(expression, this.Scope!);
-            }
-            else if (node.Parent is OriginApplicationKoto application && !ReferenceEquals(node, application.Type))
-            {
-                this.Enters = binding.OriginAtomsEnter(node, this.Scope!); // An argument of an Origin application.
+                this.Enters |= entry.Kind == OriginEntryKind.Reference && binding.OriginAtomsEnter(entry.Value, this.Scope!);
             }
 
             if (!this.Enters)
             {
                 node.VisitChildren(this);
+            }
+        }
+    }
+
+    // SPEC 8.5.4: whether a specification uses its Origin parameter `name`: in its right-hand side or a clause attached to it. By the text
+    // (OriginParts), since no declaration inside it may hide the name (SPEC 15.3.4); a part that the parser refused counts as a use.
+    private sealed class OriginUseWalk : KotoVisitor
+    {
+        private string name = string.Empty;
+        private bool used;
+
+        public override void Visit(Koto node)
+        {
+            this.used |= IsRecovery(node, out _);
+            foreach (ref readonly var entry in EntriesOf(node))
+            {
+                this.Read(entry.Value);
+            }
+
+            if (!this.used)
+            {
+                node.VisitChildren(this);
+            }
+        }
+
+        internal bool Uses(IsKoto clause, string name)
+        {
+            (this.name, this.used) = (name, false);
+            this.Visit(clause.Right);
+            var relations = OriginClauses.Get(clause);
+            for (var i = 0; i < relations.Count; i++)
+            {
+                this.Read(relations[i].Left);
+                this.Read(relations[i].Right);
+            }
+
+            return this.used;
+        }
+
+        private void Read(Koto expression)
+        {
+            this.used |= OriginParts(expression, out var first, out var second, out _) == this.name || IsRecovery(expression, out _);
+            if (first is not null)
+            {
+                this.Read(first);
+            }
+
+            if (second is not null)
+            {
+                this.Read(second);
             }
         }
     }

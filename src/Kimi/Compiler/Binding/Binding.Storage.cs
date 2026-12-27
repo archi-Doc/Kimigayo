@@ -229,7 +229,7 @@ public sealed partial class Binding
 
     // SPEC 5.7, 8.2.3, 18.2.2: the Type a member access `node` of `symbol`, or a static's bare name, reads in `scope`: the stored part of
     // the declaring Type its selection or its import gives (DeclaringOccurrence), as a body reads it (PartTypeIn), else the symbol's Type;
-    // its `during self` layer read as `raw/T` (ReadHolder).
+    // its `raw{own}` layer read as `raw/T` (ReadHolder).
     private BoundType? MemberRead(Koto node, BindingSymbol symbol, BindingScope scope)
     {
         var type = symbol.Type is { } declared && this.DeclaringOccurrence(node, symbol, scope) is { } owner ? this.PartTypeIn(declared, owner, scope) : symbol.Type;
@@ -552,7 +552,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.4: an atom's image under a substitution of `binder`'s slots, null where it has none. A declared slot takes its
     // argument, a pair's outer Origin `o` (a negative slot), the binder's or a container's of it (SPEC 6.1.3), its Type argument's when
-    // they are given (SPEC 8.1.1, 8.1.2), an input, a reserved atom or a Closure result's fixed Origin its per-call image. Whether an atom
+    // they are given (SPEC 8.1.1, 8.1.2), an input, a reserved atom, a failed one or a Closure result's fixed Origin its per-call image. Whether an atom
     // is substituted is this image's existence, never what the image names: in the binder's own body an image is often one of the binder's
     // own atoms (PLAN G458).
     private BoundOrigin? SlotImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, ReadOnlySpan<BoundType?> types)
@@ -560,6 +560,14 @@ public sealed partial class Binding
         if (images.Argument(origin) is { } valueArgument)
         {
             return valueArgument;
+        }
+
+        // SPEC 23.1.2: a declared Name that rests on a failed clause is that Origin in a Constraint too, as in the signature (RestDeclaredNames).
+        var failed = origin.Kind == OriginKind.Parameter && this.originDeclarations.TryGetValue(binder, out var declaration) &&
+            declaration.Substitution(origin) is { Kind: OriginKind.Unbound } rested ? rested : origin;
+        if (images.Call is { } call && failed is { Kind: OriginKind.Unbound, Binder: { } part } && ReferenceEquals(OriginOwner(part), binder) && this.Rests(failed))
+        {
+            return this.OriginAtom(part, OriginKind.Unbound, failed.Slot, borrowRoot: call);
         }
 
         if (images.Published is { } published && FixedByResult(origin) && (ReferenceEquals(origin.Binder, binder) || !IsWithin(binder, origin.Binder!)))
@@ -682,7 +690,7 @@ public sealed partial class Binding
     private BoundType SubstituteStoredOrigins(
         BoundType type, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default, Koto? correspondingBinder = null)
     {
-        if ((arguments.IsEmpty && images.IsEmpty && correspondingBinder is null) || QuantifiesInputsOf(type, binder))
+        if ((arguments.IsEmpty && images.IsEmpty && correspondingBinder is null && (images.Call is null || this.RestingPart(type) is null)) || QuantifiesInputsOf(type, binder))
         {
             return type;
         }
@@ -818,6 +826,8 @@ public sealed partial class Binding
     // names ρ) and the call result (a closed signature closes it to its caller's atom, DECISIONS BU-73; a value call to its own call result
     // region, CallResultRegion, B1); a missing image keeps its atom.
     // A Closure Type's Origin arguments are the images of its definition's (DECISIONS R4-M159): `definition[i]` becomes `value[i]`.
+    // `call`: SPEC 15.6.4, 23.1.2: the call that takes an Origin which failed in its callee's signature as its own, as it would a good one: what one call
+    // gives such an Origin never reaches another call's result. It is no image that IsEmpty counts: only a Type that holds one is asked for it.
     // `published`: the image of the fixed Origins that a Closure's inferred result publishes (FixedByResult; ClosedSignature closes it), but of
     // a literal's that encloses the binder: the signature names a region of that literal's body, which is fixed for it (SPEC 15.2.3).
     private readonly ref struct PerCallImages(
@@ -826,7 +836,8 @@ public sealed partial class Binding
         BoundOrigin? result,
         ReadOnlySpan<BoundOrigin> definition = default,
         ReadOnlySpan<BoundOrigin> value = default,
-        BoundOrigin? published = null)
+        BoundOrigin? published = null,
+        Koto? call = null)
     {
         private readonly ReadOnlySpan<BoundOrigin> definition = definition;
         private readonly ReadOnlySpan<BoundOrigin> value = value;
@@ -840,6 +851,8 @@ public sealed partial class Binding
         public static implicit operator PerCallImages(Span<BoundOrigin> inputs) => new(inputs, null, null);
 
         internal BoundOrigin? Published => published;
+
+        internal Koto? Call => call;
 
         // The image of a definition's Origin argument, null for any other atom.
         internal BoundOrigin? Argument(BoundOrigin origin)

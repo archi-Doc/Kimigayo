@@ -13,18 +13,18 @@ public sealed partial class TyCtxtTest
     private const string OwnLayersSource =
         "struct Wrap<T>\n    internal let value: T\n" +
         "struct Outer<T>\n    internal let inner: Wrap<T>\n" +
-        "struct SelfHeld\n    internal let data: raw/i64 during self\n" +
+        "struct SelfHeld\n    internal let data: raw{own}/i64\n" +
         "struct Empty<T>\n" +
         "enum Slot<T>\n    Full(T, i32)\n    Vacant\n" +
         "open struct Base0\n    internal let at: raw/u8\n" +
         "struct Derived: Base0\n    internal let n: i32\n" +
-        "func probe<T>(x: uniq/u8 during a, tuple: (raw/u8, i32), option: Option<raw/u8>, field: Wrap<raw/u8>,\n" +
-        "    nested: Option<Outer<raw/u8>>, array: Array<raw/u8>, selfHeld: SelfHeld, borrow: (uniq/u8 during a, raw/u8),\n" +
-        "    loan: Loan<uniq/u8 during a>, empty: Empty<raw/u8>, scalar: i32, bare: raw/u8, rc: rc/Wrap<raw/u8>,\n" +
+        "func probe<T>(x: uniq{origin a}/u8, tuple: (raw/u8, i32), option: Option<raw/u8>, field: Wrap<raw/u8>,\n" +
+        "    nested: Option<Outer<raw/u8>>, array: Array<raw/u8>, selfHeld: SelfHeld, borrow: (uniq{a}/u8, raw/u8),\n" +
+        "    loan: Loan<uniq{a}/u8>, empty: Empty<raw/u8>, scalar: i32, bare: raw/u8, rc: rc/Wrap<raw/u8>,\n" +
         "    abstract: (T, raw/u8), slot: Slot<raw/u8>, derived: Derived, object: obj/Wrap<raw/u8>,\n" +
-        "    loanPair: (Loan<uniq/u8 during a>, raw/u8), loanRaw: Loan<uniq/(raw/u8) during a>,\n" +
-        "    loanBorrow: (Loan<uniq/u8 during a>, uniq/u8 during a), borrowLoan: (uniq/u8 during a, Loan<uniq/u8 during a>)) -> ()\n    return ()\n" +
-        "func pairs<b/B>(x: uniq/u8 during a, pair: b/(raw/u8)) -> ()\n    b is owner or uniq\n    return ()\n" +
+        "    loanPair: (Loan<uniq{a}/u8>, raw/u8), loanRaw: Loan<uniq{a}/(raw/u8)>,\n" +
+        "    loanBorrow: (Loan<uniq{a}/u8>, uniq{a}/u8), borrowLoan: (uniq{a}/u8, Loan<uniq{a}/u8>)) -> ()\n    return ()\n" +
+        "func pairs<b/B>(x: uniq{origin a}/u8, pair: b/(raw/u8)) -> ()\n    b is owner or uniq\n    return ()\n" +
         "public func main() => ()\n";
 
     // SPEC 5.2.1, 5.7 Calls, 15.6.4: a raw layer at any holder by the storage walk's by-value relation (a Tuple, an Option payload, a Field
@@ -87,7 +87,7 @@ public sealed partial class TyCtxtTest
     {
         var c = MinimalEmissionTest.Analyze(
             "struct N<X>\n    internal var next: raw/N<(X, X)>\n" +
-            "func probe(x: uniq/u8 during a, p: raw/u8, n: N<i32>) -> ()\n    let k = func [p] () => p\n    _ = k()\n" +
+            "func probe(x: uniq{origin a}/u8, p: raw/u8, n: N<i32>) -> ()\n    let k = func [p] () => p\n    _ = k()\n" +
             "    let m = func [n@move] () => ()\n    m()\n    return ()\npublic func main() => ()\n");
         var closures = LocalTypes(c).Where(static x => x is { Kind: BoundTypeKind.Closure }).Distinct().ToArray();
         var (into, answers) = (new List<OwnLayer>(), new List<string>());
@@ -228,7 +228,7 @@ public sealed partial class TyCtxtTest
         "func gargs<V>(gv: raw/V) -> ()\n    return ()\n" +
         "func wa<U>(p: raw/U) => ()\nfunc wa2<U>(p: raw/(raw/U)) => ()\nfunc wu<U>(p: uniq/Wrap<U>) => ()\nfunc wu2<U>(p: uniq/Wrap2<U>) => ()\n" +
         "func wv<U>(p: U) => ()\nfunc wp<U>(p: raw/U) -> ()\n    U is raw/u8\n    return ()\nfunc viaRawWrap(slot: raw/Wrap<raw/u8>, value: raw/u8) => ()\n" +
-        "func args(k: ref/u8 during a, t: raw/((raw/(uniq/u8 during a), raw/(raw/(raw/u8)))), n: raw/(raw/(raw/u8)), w2: raw/(raw/(raw/u8)),\n" +
+        "func args(k: ref{origin a}/u8, t: raw/((raw/uniq{a}/u8, raw/(raw/(raw/u8)))), n: raw/(raw/(raw/u8)), w2: raw/(raw/(raw/u8)),\n" +
         "    wu: uniq/Wrap<raw/u8>,\n" +
         "    wu2: uniq/Wrap2<raw/u8>, wv: raw/u8, wm: raw/(raw/u8), wp: raw/(raw/u8), view: raw/Wrap<raw/u8>, a2: uniq/HA<Src>, a4: uniq/(raw/u8),\n" +
         "    a6: uniq/Pair3<raw/u8, raw/u8>, a7: uniq/Option<raw/u8>, a8: uniq/[2 of raw/u8], a9: uniq/(raw/u8, raw/u8), a10: uniq/Array<raw/u8>,\n" +
@@ -322,10 +322,10 @@ public sealed partial class TyCtxtTest
     // of a by-value input that is the kept Type itself), whose answer stays the instantiated Type. Fail-before: no Kept answer on
     // 53dee7570.
     [Theory]
-    [InlineData("func f<T>(slot: uniq/(uniq/T during a), value: T) => ()\n", "uniq/(uniq/(raw/u8) during a)", 2, "T kept")]
-    [InlineData("func f(slot: uniq/(uniq/(raw/u8) during a), value: raw/u8) => ()\n", "uniq/(uniq/(raw/u8) during a)", 2, "raw/u8 instantiated")]
-    [InlineData("func f<T>(slot: uniq/(uniq/T during a), value: raw/u8) => ()\n", "uniq/(uniq/(raw/(raw/u8)) during a)", 2, "T kept")]
-    [InlineData("func f<T>(slot: uniq/(uniq/T during a), value: raw/u8) => ()\n", "uniq/(uniq/(raw/(raw/u8)) during a)", 3, "raw/u8 instantiated")]
+    [InlineData("func f<T>(slot: uniq/uniq{origin a}/T, value: T) => ()\n", "uniq/uniq{origin a}/(raw/u8)", 2, "T kept")]
+    [InlineData("func f(slot: uniq/uniq{origin a}/(raw/u8), value: raw/u8) => ()\n", "uniq/uniq{origin a}/(raw/u8)", 2, "raw/u8 instantiated")]
+    [InlineData("func f<T>(slot: uniq/uniq{origin a}/T, value: raw/u8) => ()\n", "uniq/uniq{origin a}/(raw/(raw/u8))", 2, "T kept")]
+    [InlineData("func f<T>(slot: uniq/uniq{origin a}/T, value: raw/u8) => ()\n", "uniq/uniq{origin a}/(raw/(raw/u8))", 3, "raw/u8 instantiated")]
     [InlineData("func f<T>(slot: T, value: raw/u8) => ()\n", "uniq/(raw/u8)", 1, "raw/u8 instantiated")]
     [InlineData("func f<T>(slot: T, value: raw/u8) => ()\n", "uniq/(raw/u8)", 0, "uniq/raw/u8 instantiated")]
     public void AnEntryTypeSaysWhetherItIsTheKeptType(string callee, string input, int steps, string expected)

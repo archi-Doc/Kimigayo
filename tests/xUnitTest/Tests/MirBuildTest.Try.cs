@@ -31,7 +31,7 @@ public sealed partial class MirBuildTest
         "func fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run() -> Result<i32, () -> ()>\n    let c = func () => ()\n    return .Ok(try fail(c@move))\n",
         "S = fail<closure () -> ()>(move _) ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e as () -> () (Erasure) proven|_ = Adt case 1(move _): Result<i32, () -> ()>|v = move (S as case 0).0|_ = move v|unreachable check")]
     [InlineData(
-        "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run(p: ref/i32 during static) -> Result<i32, () -> i32>\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32 => r@follow\n    let f = try same(c@move)\n    r = p\n    return .Ok(f())\n",
+        "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run(p: ref{static}/i32) -> Result<i32, () -> i32>\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32 => r@follow\n    let f = try same(c@move)\n    r = p\n    return .Ok(f())\n",
         "S = same<closure () -> i32>(move _) ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e as () -> i32 (Erasure) proven|_ = Adt case 1(move _): Result<i32, () -> i32>|v = move (S as case 0).0|_ = move v|unreachable check")]
     public void ATryLowersFromItsPlan(string source, string expected)
     {

@@ -36,9 +36,8 @@ public class Utf8IntegrationTest
     public void GenericFixedFormattingForwardsTypeLengthAndSourceOrigin()
     {
         const string Source = """
-            func format<T, length N>(value: ref/T, bytes: uniq/[N of u8]) -> Result<Text.Utf8Slice{r}, BufferFull>
+            func format<T, length N>(value: ref/T, bytes: uniq/[N of u8]) -> Result<Text.Utf8Slice{bytes}, BufferFull>
                 T is Utf8Format
-                origin r.source == bytes
                 return Text.tryFormat(value, bytes)
             var bytes = [3 of 0@u8]
             match format(123, bytes@uniq)@move

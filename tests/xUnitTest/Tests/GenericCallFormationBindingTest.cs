@@ -352,8 +352,8 @@ public class GenericCallFormationBindingTest
     [InlineData("p5vx", "func f<length N>(x: [N of i32], y: [N of i32], z: [2 of i32]) -> i32\n    return f(x, z, z)\n", "NoApplicableOverload_Kd: return f(x, z, z)")]
     [InlineData("t10-ok", "func f<T>(x: ref/T, y: ref/Option<T>) -> i32\n    return f(x, y)\n", "")]
     [InlineData("t10-conf", "func f<T>(x: ref/T, y: ref/Option<T>) -> i32\n    return f(y, y)\n", "NoApplicableOverload_Kd: return f(y, y)")]
-    [InlineData("t4-view", "struct View<T> {source}\n    let data: ref/T during source\nfunc f<T>(x: View<T>) -> i32\n    return f(x@move)\n", "")]
-    [InlineData("t4-orig", "func f(x: ref/i32 during a) -> i32\n    return f(x)\n", "")]
+    [InlineData("t4-view", "struct View<T> {origin source}\n    let data: ref{source}/T\nfunc f<T>(x: View<T>) -> i32\n    return f(x@move)\n", "")]
+    [InlineData("t4-orig", "func f(x: ref{origin a}/i32) -> i32\n    return f(x)\n", "")]
     public void ASelfCallMeetsEachSlotItsPatternNames(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1516]", program + "public func main() => ()\n", records);
 

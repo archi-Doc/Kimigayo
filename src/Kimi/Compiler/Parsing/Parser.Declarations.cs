@@ -38,7 +38,7 @@ public static partial class Parser
 
         if (supportsOrigins)
         {
-            origins = ParseOriginParameters(ref reader);
+            origins = ParseOriginHeader(ref reader);
         }
 
         if (declarationKind is TokenKind.Struct or TokenKind.Contract && reader.TryConsume(TokenKind.Colon))

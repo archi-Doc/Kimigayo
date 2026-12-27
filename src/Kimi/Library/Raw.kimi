@@ -38,7 +38,7 @@ public group Raw
     ///   before reading noinit elements through this view.
     #Lang("RawSlice")
     #Intrinsic("RawSlice")
-    public unsafe func slice<T>(storage: raw/T, length: isize) -> Slice<T> during s
+    public unsafe func slice<T>(storage: raw/T, length: isize) -> Slice<T>{origin s}
     /// Reads the value of `T` at `storage` with a volatile access (SPEC 5.6), which the compiler never merges, removes,
     /// duplicates, splits further or reorders with another volatile access.
     ///

@@ -161,7 +161,7 @@ public class MirBuildScalingTest(ITestOutputHelper output)
 
         static (long Walks, long Forms) Work(int layers)
         {
-            var chain = string.Concat(Enumerable.Repeat("ref/(", layers)) + "Y" + string.Concat(Enumerable.Repeat(") during static", layers));
+            var chain = string.Concat(Enumerable.Repeat("ref{static}/", layers)) + "Y";
             var c = MirBuildTest.Compile($"func g(v: ref/i32) -> i32 => v@follow\nfunc f<X, Y>(x: X) -> i32\n    X is {chain}\n    Y is i32\n" +
                 "    let k = func [x@ref] () -> i32 => g(x)\n    return k()\npublic func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -241,8 +241,8 @@ public class MirBuildScalingTest(ITestOutputHelper output)
     private static (long Blocks, int Branches) Branches(string source)
     {
         const string Two = "struct Two<T>\n    Self is UniqIndexable<isize>\n    associate Element is T\n    var first: T\n" +
-            "    public init(first: T) => self.first = first@move\n    public func index(self, key: ref/isize) -> ref/T during self => self.first@ref\n" +
-            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq\n" +
+            "    public init(first: T) => self.first = first@move\n    public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T => self.first@uniq\n" +
             "func pick<X>(value: X) -> isize => 0\nfunc pick2<X>(value: X, next: isize) -> isize => next\n";
         var program = MirBuildTest.Compile(Two + source).BuildMir();
         Assert.Empty(program.Findings);

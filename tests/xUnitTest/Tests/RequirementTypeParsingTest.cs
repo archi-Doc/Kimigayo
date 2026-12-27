@@ -23,12 +23,15 @@ public class RequirementTypeParsingTest
     [InlineData("(Pair<i32, string> or [1 of (bool, i32)])")]
     [InlineData("(::Api.Box<(i32, string)>.(C).Element and Copy)")]
     [InlineData("(i32, string) and not Box<i32>.(C).Element")]
-    [InlineData("(S{k}).Item")]
-    [InlineData("(S{k}).(C).Item")]
-    [InlineData("((S{k}).Item or i32)")]
-    [InlineData("(S during y).Item")]
-    [InlineData("(S during y).(C).Item")]
-    [InlineData("((S during y).Item or i32)")]
+    [InlineData("S{k}.Item")]
+    [InlineData("S{k}.(C).Item")]
+    [InlineData("(S{k}.Item or i32)")]
+    [InlineData("S{y}.Item")]
+    [InlineData("S{y}.(C).Item")]
+    [InlineData("(S{y}.Item or i32)")]
+    [InlineData("O{y}.K")]
+    [InlineData("Pair{a: y}.Item")]
+    [InlineData("(S{k}.(C).Item or O{y}.K)")]
     public void RequirementsPreserveSyntaxThroughWritingAndReload(string requirement)
     {
         var tree = ParseTestHelper.ParseSuccess($"func use<T>(value: T)\n    T is {requirement}\n    ()");
@@ -41,6 +44,22 @@ public class RequirementTypeParsingTest
         ParseTestHelper.AssertValid(restored);
         Assert.Equal(written, ParseTestHelper.Unparse(restored));
         AssertParents(restored.RootKoto);
+    }
+
+    // SPEC F.6.2, 8.5: an associated Type with its Origin arguments is a subject, one node in every region that takes a Constraint.
+    [Theory]
+    [InlineData("func f<T>(y: ref/i32)\n    T.(L).X{y} is Copy\n    return", "T.(L).X{y}")]
+    [InlineData("func f<T>(y: ref/i32)\n    T is L\n    T.X{y} is Copy\n    return", "T.X{y}")]
+    [InlineData("struct S<T> {origin y}\n    T.(L).X{y} is Copy", "T.(L).X{y}")]
+    [InlineData("struct S<T> {origin y}\n    Self is Copy when T.(L).X{y} is Copy", "T.(L).X{y}")]
+    [InlineData("contract K<T>\n    func g(self: ref/Self, y: ref/i32) -> i32\n        T.X{y} is Copy", "T.X{y}")]
+    [InlineData("func f<T>(y: ref/i32)\n    Pair{a: y}.Item is Copy\n    return", "Pair{a: y}.Item")]
+    public void ASubjectWithBracesIsOneNodeInEveryRegion(string source, string subject)
+    {
+        var tree = ParseTestHelper.ParseSuccess(source);
+        var clause = Assert.Single(KotoTree.Walk(tree.RootKoto).OfType<IsKoto>(), x => x.Left.ToString() == subject);
+        Assert.False(clause.IsRuntimeTest);
+        Assert.Equal(subject[^1] == '}', clause.Left is TypeSemanticsKoto { IsTransparentWrapper: true, HasOrigin: true, Type: MemberAccessKoto });
     }
 
     [Theory]
@@ -126,17 +145,17 @@ public class RequirementTypeParsingTest
         Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingRequirement.Access);
     }
 
-    // SPEC F.5: a BoundContainerQualifier, `(S{k})` or `(S during w)` (SPEC 15.3.1's single-slot binding), takes a PathSuffix, so
-    // `(S{k}).Item` and `(S during w).Item` are an associated specification's Type, and a missing member is Binding's record, on which the
-    // conformance rests (SPEC 23.1.2, PLAN G1405).
+    // SPEC F.5, 15.3.1: a path's segment takes braces (`S{origin k}`, `S{w}`), so `S{origin k}.Item` is an associated specification's Type,
+    // whose relation fixes k (SPEC 15.3.4), and a missing member is Binding's record, on which the conformance rests (SPEC 23.1.2, PLAN G1405).
     [Theory]
-    [InlineData("(S{k}).Item\n        origin k.s == w", "")]
-    [InlineData("(S{k}).Nope\n        origin k.s == w", "UnresolvedBinding_Kd")]
-    [InlineData("(S during w).Item", "")]
+    [InlineData("S{origin k}.Item\n        origin k == w", "")]
+    [InlineData("S{origin k}.Item", "MissingOriginBinding_Kd")]
+    [InlineData("S{origin k}.Nope\n        origin k == w", "UnresolvedBinding_Kd")]
+    [InlineData("S{w}.Item", "")]
     public void BoundQualifierProjectionsAreSpecificationTypes(string specification, string codes)
     {
-        var source = "contract Src\n    associate Item\n    func read(self: ref/Self) -> Self.Item\nstruct S {s}\n    Self is Src\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public func read(self: ref/Self) -> ref/i32 during s => self.v\n" +
-            $"struct W {{w}}\n    Self is Src\n    associate Item is {specification}\n    public let v: ref/i32 during w\n    public init(v: ref/i32 during w) => self.v = v\n    public func read(self: ref/Self) -> ref/i32 during w => self.v\npublic func main() => ()\n";
+        var source = "contract Src\n    associate Item\n    func read(self: ref/Self) -> Self.Item\nstruct S {origin s}\n    Self is Src\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func read(self: ref/Self) -> ref{s}/i32 => self.v\n" +
+            $"struct W {{origin w}}\n    Self is Src\n    associate Item is {specification}\n    public let v: ref{{w}}/i32\n    public init(v: ref{{w}}/i32) => self.v = v\n    public func read(self: ref/Self) -> ref{{w}}/i32 => self.v\npublic func main() => ()\n";
         Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(source).Select(static x => x.Code)));
     }
 
@@ -146,47 +165,34 @@ public class RequirementTypeParsingTest
     // a Unit or Tuple Type or a grouped Function Type, so `(i32).(C).Item` and `((i32, u8)).(C).Item` end the Type at the "." (PLAN
     // G489 D1). An OriginApplication follows the projection in each position (NamedType := NamedReference OriginApplication?; PLAN G459).
     [Theory]
-    [InlineData("struct W {w}\n    associate Item is TYPE\n")]
+    [InlineData("struct W {origin w}\n    associate Item is TYPE\n")]
     [InlineData("struct W<T>\n    Self is C when T is TYPE\n")]
     [InlineData("func f(y: ref/i32) -> i32\n    let v: TYPE = y\n    return 0\n")]
     [InlineData("func f(y: ref/i32, v: TYPE) -> i32 => 0\n")]
     [InlineData("func f(y: ref/i32) -> TYPE => y\n")]
-    [InlineData("struct W {y}\n    let v: TYPE\n")]
+    [InlineData("struct W {origin y}\n    let v: TYPE\n")]
     [InlineData("func f(y: ref/i32, v: ref/TYPE) -> i32 => 0\n")]
     [InlineData("func f(y: ref/i32, v: Option<TYPE>) -> i32 => 0\n")]
     [InlineData("alias A => TYPE\n")]
     public void QualifiersParseInEveryTypePosition(string format)
     {
-        foreach (var type in (string[])["(S{k}).Item", "(S during y).Item", "(S during y).(C).Item", "(S during (y and z)).Item", "(i32, u8).(C).Item",
-            "(S{k}).Item(y)", "(S during y).Item(y)", "(S during y).(C).Item(y)", "(i32, u8).(C).Item(y)",
+        foreach (var type in (string[])["S{k}.Item", "S{y}.Item", "S{y}.(C).Item", "S{y and z}.Item", "(i32, u8).(C).Item",
+            "S{k}.Item{y}", "S{y}.Item{y}", "S{y}.(C).Item{y}", "(i32, u8).(C).Item{y}",
             "().(C).Item", "(i32, u8).Item", "().Item"])
         {
             Assert.Contains(type, ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess(format.Replace("TYPE", type, StringComparison.Ordinal))));
         }
 
-        foreach (var type in (string[])["(S{k}?).Item", "(S{k} during y).Item", "(S?).Item", "(ref/S during y).Item", "(S).Item", "(S during y).Item()",
+        foreach (var type in (string[])["(S{k}?).Item", "S{k}{y}.Item", "(S?).Item", "(ref{y}/S).Item", "(S).Item", "S{y}.Item{}",
             "(S).(C).Item", "(i32).(C).Item", "(S?).(C).Item", "(ref/S).(C).Item", "((i32, u8)).(C).Item", "([2 of i32]).(C).Item", "(S{k}?).(C).Item"])
         {
             Assert.True(ParseTestHelper.Parse(format.Replace("TYPE", type, StringComparison.Ordinal)).Compilation.Diagnostics.HasErrors, type);
         }
     }
 
-    // SPEC F.5's note: an expression qualifier takes only binding sets, also in a qualifier nested in it.
-    [Theory]
-    [InlineData("(S during y).init(y)", true)]
-    [InlineData("(S during y).make()", true)]
-    [InlineData("((S during y).Inner{j}).init(y)", true)]
-    [InlineData("((S during y).Inner{j}).make(y)", true)]
-    [InlineData("((S{k}).Inner during y).init(y)", true)]
-    [InlineData("(S{k}).init(y)", false)]
-    [InlineData("(S{k}).make()", false)]
-    [InlineData("((S{k}).Inner{j}).init(y)", false)]
-    public void ExpressionQualifiersTakeOnlyABindingSet(string expression, bool error)
-        => Assert.Equal(error, ParseTestHelper.Parse($"func f(y: ref/i32) -> i32\n    let v = {expression}\n    return 0\n").Compilation.Diagnostics.HasErrors);
-
     [Theory]
     [InlineData("(S{k}?).Item")]
-    [InlineData("(S{k} during y).Item")]
+    [InlineData("S{k}{y}.Item")]
     [InlineData("(S).Item")]
     [InlineData("(i32).Item")]
     [InlineData("((i32) -> i32).Item")]

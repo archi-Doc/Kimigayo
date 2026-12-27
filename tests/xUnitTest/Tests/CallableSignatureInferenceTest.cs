@@ -16,9 +16,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
 
     private const string Pick = "func pick(n: ref/i32) -> ref/i32 => n\n";
 
-    private const string FixedMake = "func make<T>(v: ref/i32 during x, action: (ref/i32 during x) -> T) -> T => action(v)\n";
+    private const string FixedMake = "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\n";
 
-    private const string MixedMake = "func make<T>(v: ref/i32 during x, action: (ref/i32 during x, ref/i32) -> T) -> i32 => 1\nfunc run()\n    let n: i32 = 6\n";
+    private const string MixedMake = "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32, ref/i32) -> T) -> i32 => 1\nfunc run()\n    let n: i32 = 6\n";
 
     private const string WrapDeclarations = "func identity<T>(value: T) -> T => value@move\nfunc wrap<T>(v: T) -> Option<T> => .Some(v@move)\nfunc wrap2<T>(v: (T, i32)) -> Option<T> => .None\nfunc twice(v: i64) -> i64 => v\nfunc show(value: i32) -> () => ()\nfunc show<T>(value: T) -> () => ()\nfunc k() -> i32\n";
 
@@ -41,7 +41,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
 
     private const string NeverPartsAtF = NeverTake + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc run<F>(g: ref/F) -> i32\n    F is Callable<(i64) -> bool>\n    return 2\n";
 
-    private const string PairBoundLate = NeverSources + "func mk<V>(v: V) -> ref/V during static => $abort(\"n\")\nfunc run<s/T>(p: (s/Option<i32> during static) -> i32, x: s/T) -> i32 => 1\n";
+    private const string PairBoundLate = NeverSources + "func mk<V>(v: V) -> ref{static}/V => $abort(\"n\")\nfunc run<s/T>(p: (s{static}/Option<i32>) -> i32, x: s/T) -> i32 => 1\n";
 
     private const string PairsExchanged = NeverSources + "func lift<W>(p: W) -> i32 => 0\nfunc swap<s/U, t/V>(m: s/U, k: t/V, g: (s/i64) -> i32) -> i32\n    s is owner or rc\n    t is owner or rc\n    U is Owned\n    V is Owned\n";
 
@@ -269,8 +269,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("lone", NeverTake + "func run<T>(g: (bool) -> T) -> i32 => 1\nfunc k() -> i32 => run(take)\n", "NoApplicableOverload_Kd: func k() -> i32 => run(take)")]
     [InlineData("lose", NeverTake + "func run<T>(g: (bool) -> T) -> i32 => 1\nfunc run<T>(g: (string) -> T) -> i32 => 2\nfunc k() -> i32 => run(take)\n", "NoApplicableOverload_Kd: func k() -> i32 => run(take)")]
     [InlineData("layer", NeverTake + "func run<s/U, T>(m: s/U, g: s/((bool) -> T)) -> i32\n    s is owner or rc\n    U is Owned\n    return 1\nfunc run(m: i64, g: (i64) -> bool) -> i32 => 2\nfunc k(n: i64) -> i32 => run(n, take)\n", "")]
-    [InlineData("binder", PairBoundLate + "func g(a: ref/Option<i32> during static) -> i32 => 0\nfunc k() -> i32 => run(g, mk(1))\n", "")]
-    [InlineData("binder-never", PairBoundLate + "func g(a: ref/Option<i32> during static) -> Never => stop()\nfunc k() -> i32 => run(g, mk(1))\n", "")]
+    [InlineData("binder", PairBoundLate + "func g(a: ref{static}/Option<i32>) -> i32 => 0\nfunc k() -> i32 => run(g, mk(1))\n", "")]
+    [InlineData("binder-never", PairBoundLate + "func g(a: ref{static}/Option<i32>) -> Never => stop()\nfunc k() -> i32 => run(g, mk(1))\n", "")]
     [InlineData("class", NeverSources + "func run<T, U>(g: () -> T, y: U, d: T) -> i32 => 1\nfunc run(g: () -> bool, y: i32, d: i32) -> i32 => 2\nfunc k(y: ref/i32) -> i32 => run(stop, y, 1)\n", "")]
     [InlineData("env", NeverSources + "func run<T>(g: (i32) -> T) -> i32 => 1\nfunc k(y: i32) -> i32\n    let c = func [y@ref] (n: i32) -> Never => stop()\n    return run(c@move)\n", "NoApplicableOverload_Kd: return run(c@move)")]
     [InlineData("f-item", NeverPartsAtF + "func k() -> i32 => run(take)\n", "")]
@@ -308,9 +308,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("sig-two-i", "func apply<F, G, s/T, X>(f: ref/F, h: ref/G) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    G is Callable<(s/T) -> i32>\n    return 0\nfunc gb(a: bool) -> i32 => 0\nfunc gk(b: i64) -> i32 => 0\nfunc use() -> i32 => apply(gb, gk)\n", "1*NoApplicableOverload_Kd")]
     [InlineData("sig-refone-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc g(a: ref/Option<i32>, b: ref/i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "clean")]
     [InlineData("sig-refone-i", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc g(a: ref/bool, b: ref/i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
-    [InlineData("chain-sig-v", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref/i32 during a) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(s/Option<X>, t/Option<s/S>, u/Option<t/T>, u/U) -> i32>\n    return 0\nfunc g(a0: Option<i32>, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "clean")]
-    [InlineData("chain-sig-vs", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref/i32 during a) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(u/U, u/Option<t/T>, t/Option<s/S>, s/Option<X>) -> i32>\n    return 0\nfunc g(a3: i8, a2: Option<i16>, a1: Option<i64>, a0: Option<i32>) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "clean")]
-    [InlineData("chain-sig-i", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref/i32 during a) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(s/Option<X>, t/Option<s/S>, u/Option<t/T>, u/U) -> i32>\n    return 0\nfunc g(a0: bool, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("chain-sig-v", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref{origin a}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(s/Option<X>, t/Option<s/S>, u/Option<t/T>, u/U) -> i32>\n    return 0\nfunc g(a0: Option<i32>, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "clean")]
+    [InlineData("chain-sig-vs", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref{origin a}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(u/U, u/Option<t/T>, t/Option<s/S>, s/Option<X>) -> i32>\n    return 0\nfunc g(a3: i8, a2: Option<i16>, a1: Option<i64>, a0: Option<i32>) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "clean")]
+    [InlineData("chain-sig-i", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref{origin a}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(s/Option<X>, t/Option<s/S>, u/Option<t/T>, u/U) -> i32>\n    return 0\nfunc g(a0: bool, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "1*NoApplicableOverload_Kd")]
     public void ASignatureIsReadAgainOnceItsLayerIsFormed(string form, string source, string records)
         => Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(source)));
 
@@ -436,7 +436,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("FixedClosure", "func keep<T>(value: T, action: (T) -> i32) -> i32 => action(value@move)\nlet x: i32 = 4\nlet f = func (n: ref/i32) => n@follow\nrequire keep(x@ref, f) == 4 else => $abort(\"fixed closure\")")]
     [InlineData("FixedCallable", "func keep<T, F>(value: T, action: ref/F) -> i32\n    F is Callable<(T) -> i32>\n    return action(value@move)\nlet x: i32 = 4\nrequire keep(x@ref, len) == 4 else => $abort(\"fixed callable\")")]
     [InlineData("FixedHeader", "func run<T, F>(action: ref/F) -> i32\n    F is Callable<(T) -> ()>\n    return 7\nrequire run(func (n: ref/i32) => ()) == 7 else => $abort(\"header\")")]
-    [InlineData("ExpectedResult", "func runOnly<T>(action: (T) -> i32) -> Option<T> => .None\nfunc get(x: ref/i32) -> Option<ref/i32 during x> => runOnly(len)\nlet a: i32 = 1\nmatch get(a@ref)\n    .Some(let v) => $abort(\"expected\")\n    .None => ()")]
+    [InlineData("ExpectedResult", "func runOnly<T>(action: (T) -> i32) -> Option<T> => .None\nfunc get(x: ref/i32) -> Option<ref{x}/i32> => runOnly(len)\nlet a: i32 = 1\nmatch get(a@ref)\n    .Some(let v) => $abort(\"expected\")\n    .None => ()")]
     public void OriginBearingSignaturesInferSlots(string name, string body)
         => ScalarEmissionTest.EmitFixture("OriginSignatureEvidence" + name, Len + body, string.Empty);
 
@@ -450,7 +450,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("Input", "func make<T>(f: (ref/i32) -> T) -> i32 => 7\nlet r = make(constantOf)")]
     [InlineData("InputCallable", "func make<T, F>(f: ref/F) -> i32\n    F is Callable<(ref/i32) -> T>\n    return 7\nlet r = make(constantOf)")]
     public void AResultOnlyUniversalIsInstantiatedToTheOpenRegion(string name, string body)
-        => ScalarEmissionTest.EmitFixture("OriginSignatureEvidenceResultOnly" + name, "func constant() -> ref/i32 during s => $abort(\"never\")\nfunc constantOf(n: ref/i32) -> ref/i32 during s => $abort(\"never\")\n" + body + "\nrequire r == 7 else => $abort(\"result only\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("OriginSignatureEvidenceResultOnly" + name, "func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc constantOf(n: ref/i32) -> ref{origin s}/i32 => $abort(\"never\")\n" + body + "\nrequire r == 7 else => $abort(\"result only\")", string.Empty);
 
     // DECISIONS BU-175 (R7-C8 U-D3r): the Input row with its input nested in Tuples past 64 levels; `s` is still result-only. On
     // `2f7d4a10d^` this valid form fails by Mentions' count of 64 (NoApplicableOverload_Kd). Today it guards the form's acceptance,
@@ -464,8 +464,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     {
         // A nested borrow names its Origin (SPEC 15.4.2): `t` in the Item, `static` in the expected signature.
         string Nest(string terminal) => new string('(', depth) + terminal + string.Concat(Enumerable.Repeat(", i32)", depth));
-        var source = $"func constantOf(n: {Nest("ref/i32 during t")}) -> ref/i32 during s => $abort(\"never\")\n" +
-            $"func make<T>(f: ({Nest("ref/i32 during static")}) -> T) -> i32 => 7\n" +
+        var source = $"func constantOf(n: {Nest("ref{origin t}/i32")}) -> ref{{origin s}}/i32 => $abort(\"never\")\n" +
+            $"func make<T>(f: ({Nest("ref{static}/i32")}) -> T) -> i32 => 7\n" +
             "let r = make(constantOf)\nrequire r == 7 else => $abort(\"result only\")\n";
         CompilationTestHelper.AssertBindingRecordsAtLines($"result-only-{depth}", source, string.Empty); // Binding's records; see AReferenceBindsASlotOfAnyHeight.
     }
@@ -475,7 +475,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd), "bounded")]
     public void AResultOnlyInstantiationKeepsItsLimits(string body, string code, string text)
     {
-        var source = "func constant() -> ref/i32 during s => $abort(\"never\")\nfunc bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\n" +
+        var source = "func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc bounded(n: ref/i32) -> ref{origin s}/i32\n    origin n outlives s\n    return n\n" +
             "func make<T>(f: () -> T) -> T => f()\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n" + body;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((code, text), (error.Code, Text(source, error.Span)));
@@ -512,7 +512,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData(true)]
     public void AKnownSignatureIsNoEvidenceForTheCalleesOrigins(bool reversed)
     {
-        var declaration = reversed ? "func apply(f: (ref/i32 during x) -> i32, x: ref/i32) -> i32 => f(x)\n" : "func apply(x: ref/i32, f: (ref/i32 during x) -> i32) -> i32 => f(x)\n";
+        var declaration = reversed ? "func apply(f: (ref{x}/i32) -> i32, x: ref/i32) -> i32 => f(x)\n" : "func apply(x: ref/i32, f: (ref{x}/i32) -> i32) -> i32 => f(x)\n";
         var call = reversed ? "apply(len, n@ref)" : "apply(n@ref, len)";
         ScalarEmissionTest.EmitFixture("OriginSignatureEvidenceCallee" + reversed, Len + declaration + "let n: i32 = 2\nrequire " + call + " == 2 else => $abort(\"callee\")", string.Empty);
     }
@@ -558,7 +558,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void AResultOnlyInstantiationAllowsLocalReassignment()
     {
-        const string Source = "func constant() -> ref/i32 during s => $abort(\"never\")\nfunc make<T>(f: () -> T) -> T => f()\npublic func main()\n    var r = make(constant)\n    let local: i32 = 3\n    r = local@ref\n    require r@follow == 3 else => $abort(\"value\")\n";
+        const string Source = "func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc make<T>(f: () -> T) -> T => f()\npublic func main()\n    var r = make(constant)\n    let local: i32 = 3\n    r = local@ref\n    require r@follow == 3 else => $abort(\"value\")\n";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
@@ -591,7 +591,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void AnEditedCallKeepsNoPerCallOriginOfAnEarlierPass()
     {
-        const string Declarations = "group G\n    public func pick(n: ref/i32) -> ref/i32 => n\n    public func A<T>(action: (ref/i32) -> T) -> i32 => 7\nenum E {a}\n    A(ref/i32 during a)\n    B\nstruct S\n    public let h: i32 = ";
+        const string Declarations = "group G\n    public func pick(n: ref/i32) -> ref/i32 => n\n    public func A<T>(action: (ref/i32) -> T) -> i32 => 7\nenum E {origin a}\n    A(ref{a}/i32)\n    B\nstruct S\n    public let h: i32 = ";
         const string Edited = Declarations + "E.A($abort(\"x\"))\npublic func main() => ()\n";
         var c = MinimalEmissionTest.Check(Declarations + "G.A(G.pick)\npublic func main() => ()\n");
         Assert.Contains("MissingOriginBinding_Kd | only a per-call Origin of G.pick would satisfy T | argument", Records(c));
@@ -641,12 +641,12 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // argument order and for a Function Item, a Function Item value, a Closure value and a Callable proof alike (these were a Language
     // MissingOriginBinding_Kd claiming that only a per-call Origin of pick would satisfy T).
     [Theory]
-    [InlineData("Value", "func make<T>(v: ref/i32 during x, action: (ref/i32 during x) -> T) -> T => action(v)\nlet r = make(n@ref, pick)")]
-    [InlineData("Reversed", "func make<T>(action: (ref/i32 during x) -> T, v: ref/i32 during x) -> T => action(v)\nlet r = make(pick, n@ref)")]
-    [InlineData("Item", "func make<T>(v: ref/i32 during x, action: (ref/i32 during x) -> T) -> T => action(v)\nlet f = pick\nlet r = make(n@ref, f)")]
-    [InlineData("Closure", "func make<T>(v: ref/i32 during x, action: (ref/i32 during x) -> T) -> T => action(v)\nlet c = func (k: ref/i32) => k\nlet r = make(n@ref, c)")]
+    [InlineData("Value", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nlet r = make(n@ref, pick)")]
+    [InlineData("Reversed", "func make<T>(action: (ref{x}/i32) -> T, v: ref{origin x}/i32) -> T => action(v)\nlet r = make(pick, n@ref)")]
+    [InlineData("Item", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nlet f = pick\nlet r = make(n@ref, f)")]
+    [InlineData("Closure", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nlet c = func (k: ref/i32) => k\nlet r = make(n@ref, c)")]
     [InlineData("Callable", "func make<T, U, F>(v: T, f: ref/F) -> U\n    F is Callable<(T) -> U>\n    return f(v@move)\nlet r = make(n@ref, pick)")]
-    [InlineData("Returned", "func make<T>(v: ref/i32 during x, action: (ref/i32 during x) -> T) -> T => action(v)\nfunc g(p: ref/i32) -> ref/i32 during p => make(p, pick)\nlet r = g(n@ref)")]
+    [InlineData("Returned", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc g(p: ref/i32) -> ref{p}/i32 => make(p, pick)\nlet r = g(n@ref)")]
     public void AFixedRequiredInputInstantiatesThePerCallInput(string name, string body)
         => ScalarEmissionTest.EmitFixture("OriginSignatureEvidenceFixedInput" + name, "func pick(n: ref/i32) -> ref/i32 => n\nlet n: i32 = 6\n" + body + "\nrequire r@follow == 6 else => $abort(\"fixed input\")", string.Empty);
 
@@ -654,12 +654,12 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void AFixedRequiredInputDecidesNothingElse()
     {
-        var mixed = "func make<T>(v: ref/i32 during x, action: (ref/i32 during x, ref/i32) -> T) -> i32 => 1\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => a\npublic func main() -> ()\n    let n: i32 = 6\n    let r = make(n@ref, both)\n";
+        var mixed = "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32, ref/i32) -> T) -> i32 => 1\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => a\npublic func main() -> ()\n    let n: i32 = 6\n    let r = make(n@ref, both)\n";
         var error = Assert.Single(DiagnosticCorpus.Check(mixed).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.MissingOriginBinding_Kd), "make(n@ref, both)", "only a per-call Origin of both would satisfy T"), (error.Code, Text(mixed, error.Span), error.Label));
 
-        var escape = "func pick(n: ref/i32) -> ref/i32 => n\nfunc make<T>(v: ref/i32 during x, action: (ref/i32 during x) -> T) -> T => action(v)\nfunc g() -> ref/i32 during static\n    let local: i32 = 6\n    return make(local@ref, pick)\n" +
-            "func h(p: ref/i32, q: ref/i32) -> ref/i32 during q => make(p, pick)\npublic func main() -> ()\n    Console.writeLine(\"\\(g()@follow)\")\n";
+        var escape = "func pick(n: ref/i32) -> ref/i32 => n\nfunc make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc g() -> ref{static}/i32\n    let local: i32 = 6\n    return make(local@ref, pick)\n" +
+            "func h(p: ref/i32, q: ref/i32) -> ref{q}/i32 => make(p, pick)\npublic func main() -> ()\n    Console.writeLine(\"\\(g()@follow)\")\n";
         var rejected = DiagnosticCorpus.Check(escape);
         Assert.False(rejected.Accepted);
         // SPEC 10.8 sentence 2 (O-854 (I); PLAN G2342): pick's instantiation bounds T by x, so each failure is the call's relation (local@ref
@@ -676,7 +676,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // forms of an anonymous function and a Function value (anonfixed, fvfixedm, fvparam, fvret) are valid and wait for the stand-in of
     // those kinds (G1037, the open issue PLAN G379 (a) opens).
     [Theory]
-    [InlineData("guard", "anonfixed", "func make<T>(v: ref/i32 during x, action: (ref/i32 during x) -> T) -> T => action(v)\nfunc run()\n    let n: i32 = 6\n    let r = make(n@ref, func (k: ref/i32) -> ref/i32 => k)\n    require r@follow == 6 else => $abort(\"fixed input\")\n", "")]
+    [InlineData("guard", "anonfixed", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc run()\n    let n: i32 = 6\n    let r = make(n@ref, func (k: ref/i32) -> ref/i32 => k)\n    require r@follow == 6 else => $abort(\"fixed input\")\n", "")]
     [InlineData("guard", "anonmake", "func make<T>(action: (ref/i32) -> T) -> i32 => 7\nfunc run()\n    let m = make(func (k: ref/i32) -> ref/i32 => k)\n", "UnprovenOriginContract_Kd: let m = make(func (k: ref/i32) -> ref/i32 => k)")]
     [InlineData("G1037", "fvfixedm", Pick + FixedMake + "func run()\n    let n: i32 = 6\n    let fv: (ref/i32) -> ref/i32 = pick\n    let r = make(n@ref, fv@move)\n    require r@follow == 6 else => $abort(\"fixed input\")\n", "", Explicit = true)]
     [InlineData("G1037", "fvparam", FixedMake + "func use(fv: (ref/i32) -> ref/i32) -> i32\n    let n: i32 = 6\n    let r = make(n@ref, fv@move)\n    return r@follow\n", "", Explicit = true)]
@@ -684,7 +684,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("guard", "fvmakem", Pick + "func make<T>(action: (ref/i32) -> T) -> i32 => 7\nfunc run()\n    let fv: (ref/i32) -> ref/i32 = pick\n    let m = make(fv@move)\n", "Unsupported_Kd: let m = make(fv@move)")]
     [InlineData("guard", "fvsamem", Pick + "func same<T>(action: (T) -> T) -> i32 => 7\nfunc run()\n    let fv: (ref/i32) -> ref/i32 = pick\n    let m = same(fv@move)\n", "")]
     [InlineData("guard", "mixc", MixedMake + "    let c = func (a: ref/i32, b: ref/i32) -> ref/i32 => a\n    let r = make(n@ref, c)\n", "MissingOriginBinding_Kd: let r = make(n@ref, c)")]
-    [InlineData("guard", "mixcv", MixedMake + "    let c = func (a: ref/i32, b: ref/i32) -> ref/i32 during a => a\n    let r = make(n@ref, c)\n", "")]
+    [InlineData("guard", "mixcv", MixedMake + "    let c = func (a: ref/i32, b: ref/i32) -> ref{a}/i32 => a\n    let r = make(n@ref, c)\n", "")]
     public void APerCallStandInDecidesOnlyItsOwnArguments(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
@@ -749,7 +749,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void AnUnsubstitutedResultOriginCarriesNoEnvironmentJudgment()
     {
-        var source = "func make<T, F>(f: ref/F, o: Option<ref/i32 during s>) -> Option<ref/i32 during s>\n    F is Callable<() -> T>\n    return o@move\npublic func main() -> ()\n    let values: Array<i32> = [11, 22]\n    let c = func [values@move] () => values@ref\n    let r = make(c@ref, .None)\n";
+        var source = "func make<T, F>(f: ref/F, o: Option<ref{origin s}/i32>) -> Option<ref{s}/i32>\n    F is Callable<() -> T>\n    return o@move\npublic func main() -> ()\n    let values: Array<i32> = [11, 22]\n    let c = func [values@move] () => values@ref\n    let r = make(c@ref, .None)\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(
             (nameof(DiagnosticCode.UnprovenConstraint_Kd), "make(c@ref, .None)", "Call make requires F is Callable<() -> T>; this condition cannot be proven for closure () -> ref/Array<i32>"),
@@ -836,7 +836,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void WarmFixedInputInstantiationAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze("func pick(n: ref/i32) -> ref/i32 => n\nfunc make<T>(v: ref/i32 during x, action: (ref/i32 during x) -> T) -> T => action(v)\nfunc make2<T, U, F>(v: T, f: ref/F) -> U\n    F is Callable<(T) -> U>\n    return f(v@move)\n" +
+        var c = MinimalEmissionTest.Analyze("func pick(n: ref/i32) -> ref/i32 => n\nfunc make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc make2<T, U, F>(v: T, f: ref/F) -> U\n    F is Callable<(T) -> U>\n    return f(v@move)\n" +
             "func rank<F>(f: ref/F, k: i64) -> i32\n    F is Callable<(i32) -> i32>\n    return 1\nfunc rank<F>(f: ref/F, k: i32) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    return 2\nlet n: i32 = 6\n" +
             "require make(n@ref, pick)@follow + make2(n@ref, pick)@follow + rank(pick, 1) == 14 else => $abort(\"warm\")");
         var valid = true;
