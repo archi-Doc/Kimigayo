@@ -473,8 +473,9 @@ public sealed partial class Binding
         row.DeclaringType = this.CallDeclaringType(evaluation, candidate, index);
 
         // SPEC 10.1 "Selection reads no Origin": an Origin could only choose between two rows. While no other row stands, this one is tried in the scope
-        // of its use: what is proven to stand there stands in the view too, so it is selected as it is, or compared in the view (EvaluateCallCandidates).
-        // A row that does not stand there, or by a premise that is still Unknown, is asked in the view.
+        // of its use. What is proven to stand there stands in the view too, or is an Error there, which refuses the call in every order: the row is
+        // selected as it is, or compared in the view (EvaluateCallCandidates). A row that does not stand there, or by a premise that is still Unknown,
+        // is asked in the view; so is a group's one row that misfits, whose record names the clause that the view refutes.
         var cause = this.failedCause;
         if (row is { Accessible: true, ArgumentMap: { Valid: true, InputsValid: true } } && evaluation is { Applicable: 0, PendingCount: 0, Scope.ReadsNoOrigin: false })
         {

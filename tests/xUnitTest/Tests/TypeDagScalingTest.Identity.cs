@@ -704,10 +704,11 @@ public partial class TypeDagScalingTest
     // (B+U) without it measured 12 and 15). K5' measured 3 and 5 without the binding fills' scope writes; K5' left the landing (F's
     // C2C3-42; c3-3 deletes fills 1, 2 and 8 with its read). PLAN G2978 (SPEC 8.3.3): a Window that requires itself is an error, so Window is
     // a finite chain and the numbers above are history: probe adds 1 and 3 rounds to its Contracts', measured alike with this text on the
-    // compiler before G2978 and after it. win-i's call falls, so the selection's view asks it too (SPEC 10.1, O-1228 (A)), with closures of its own.
+    // compiler before G2978 and after it. Since Q-1726 a lone call that falls is asked in both, at the Origins of its use and in the
+    // selection's view (SPEC 10.1), with closures of its own in each: win-i's 3 are made twice.
     [Theory]
     [InlineData("win-v", "nextHead", ".(Window).Next", 1, "")]
-    [InlineData("win-i", "next2Head", ".(Window).Next.(Window).Next", 4, "NoApplicableOverload_Kd")]
+    [InlineData("win-i", "next2Head", ".(Window).Next.(Window).Next", 6, "NoApplicableOverload_Kd")]
     public void TheWindowClosesWithinTheRoundBound(string row, string member, string next, int rounds, string codes)
     {
         var source = ContractChain.Expand("contract Window[9]\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n" +

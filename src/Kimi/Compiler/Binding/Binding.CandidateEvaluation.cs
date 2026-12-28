@@ -79,11 +79,11 @@ public sealed partial class Binding
         => candidate.State is CandidateApplicability.Applicable or CandidateApplicability.Waiting || (premises && candidate is { State: CandidateApplicability.Pending, PremiseUnknown: true });
 
     // SPEC 10.1 "Selection reads no Origin", 10.3: a selection ends here. False for a selected row that no other one stood beside: it was tried in the
-    // scope of its use (EvaluateCallCandidate). One that was judged in the view goes back to that scope,
-    // and its selection tries it once more there, its slots, its Types with their fits and its clauses, by the trial that selected it. It
-    // never reselects: a misfit is its failure, a refuted clause its obligation (AsSelected). Always, for no list of shapes says what the view
-    // changed: a projection has there the binding of the first of two paths whose references differ in an Origin alone. What
-    // stays is structure (an argument's child rows) and the region that waiting evidence opened, which only names it: each fit asks the region itself.
+    // scope of its use (EvaluateCallCandidate). One that was judged in the view goes back to that scope, and its selection tries it once more there,
+    // its slots, its Types with their fits and its clauses, by the trial that selected it. It never reselects: a misfit is its failure, a refuted
+    // clause its obligation (AsSelected). Always, for no list of shapes says what the view changed: a projection has there the binding of the first
+    // of two paths whose references differ in an Origin alone. What stays is structure (an argument's child rows) and the region that waiting
+    // evidence opened, which only names it: each fit asks the region itself.
     private static bool LeaveView(ref EvaluatedCandidate row, ref SlotFrame frame, BindingScope scope)
     {
         var left = row.Scope!.ReadsNoOrigin;
