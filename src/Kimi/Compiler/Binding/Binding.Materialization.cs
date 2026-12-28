@@ -115,9 +115,10 @@ public sealed partial class Binding
             (this.TemporaryAt(position) is not { } referent || !this.HoldsErasedSource(join, referent));
 
     // SPEC 14.9.2 steps 2 and 3, 3.5: the Type at which a waiting source of a join without a Target Result Type is checked by a candidate's fit
-    // (FitsPosition) and bound (BindWaited): the common Type of the typed ones, `typed`. None where there is none, and where the source is taken
-    // by bare acquisition beside a borrow value of that Type: an owner value of a join that `position`, an `objref/U`, borrows as one value,
-    // whose sources have a common Type of their own. One whose consumer has an operation of its own on it has no position (DecideResult).
+    // (FitsPosition) and bound (BindWaited): `typed`, the common Type of the typed ones, or without one the Type that the sources take alone
+    // (step 3, PlaceAlone). None where there is none, and where the source is taken by bare acquisition beside a borrow value of that Type:
+    // an owner value of a join that `position`, an `objref/U`, borrows as one value, whose sources have a common Type of their own. One
+    // whose consumer has an operation of its own on it has no position (DecideResult).
     private BoundType? WaitedTypeAt(Koto source, BoundType? position, BoundType? typed)
         => position is not null && this.BorrowsOneValue(typed) && this.HoldsOwnerValue(PartCore(source), typed!) ? null : typed;
 

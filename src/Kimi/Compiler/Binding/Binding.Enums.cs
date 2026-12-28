@@ -849,7 +849,7 @@ public sealed partial class Binding
             this.SolveConstructionOrigins(use, ref solution, expected, ref forms);
             for (var i = 0; i < payload.Length; i++)
             {
-                if (solution.FrameType(HirTables.TypeOf(payload[i])!) is not null)
+                if (!solution.IsOpen(HirTables.TypeOf(payload[i])!))
                 {
                     solved.Add(i); // It holds no F: its evidence is in the solve.
                 }
