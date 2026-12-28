@@ -93,7 +93,7 @@ public sealed partial class Binding
 
         // SPEC 10.5, 8.4: the requirement's own Constraints, as any referenced function's (FormFunctionItem).
         var requirement = (FunctionKoto)selected.Symbol.Declaration;
-        var stated = this.CheckConstraints(requirement.TypeConstraints, ReferenceOf(requirement, selected.Components[1], default, default) with { Self = selected.Components[0] }, scope, use);
+        var stated = this.CheckConstraints(requirement.TypeConstraints, ReferenceSubstitution(requirement, selected.Components[1], default, default) with { Self = selected.Components[0] }, scope, use);
         if (stated != ConstraintProof.Proven)
         {
             this.RequireClauses(use, stated, this.capabilityMode);

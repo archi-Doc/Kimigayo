@@ -556,7 +556,7 @@ public sealed partial class Binding
             // SPEC 8.6.1, 10.5.3, 15.6.1: forming the reference proves the function's Constraints and its where Types; a fit or a call of the
             // value owes those alone that name a call Origin (SPEC 15.3.7).
             var scope = this.ConstraintScope(use);
-            var substitution = this.ReferenceOf(bound);
+            var substitution = this.ReferenceSubstitution(bound);
             this.RequireWhereTypes(use, function, substitution, scope, null);
             this.OweMemberEvidence(symbol, substitution, ItemDeclaringType(type, function), scope, use);
         }
