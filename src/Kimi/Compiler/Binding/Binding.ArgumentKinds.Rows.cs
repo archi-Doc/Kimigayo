@@ -187,6 +187,40 @@ public sealed partial class Binding
         }
     }
 
+    // J2 (SPEC 15.3.6, 10.8): whether what the position of `row`, one without evidence, gives its Type slots is still to come: its part's bound is no
+    // binding the solve holds (below).
+    private bool Waits(in PositionRow row, in SlotSolution solution)
+        => this.Waits(row.Part, row.Pattern!, this.KindOf(row.Part) != PartKind.Aggregate ? null : solution.Frame.IsSet ? solution.FrameType(row.Pattern!) : row.Pattern);
+
+    // A part at `pattern`, an aggregate's solved to `type`, has given its bound once its own Type is the binding (OwnTypeAt), as a completed one's is, but for a
+    // nested call's (WasDeferred). A literal that a slot took whole gave it its Type so (BindWholes): its parts answer, each at its place there that has an Origin;
+    // one with a place of another shape, which lends the literal's temporary (SPEC 10.2 row 2), waits.
+    private bool Waits(in ArgumentPart part, BoundType pattern, BoundType? type)
+    {
+        var deferred = this.WasDeferred(part);
+        if (deferred || this.KindOf(part) != PartKind.Aggregate || type is null)
+        {
+            return deferred || this.OwnTypeAt(Core(part), pattern) is null;
+        }
+
+        var (start, waits) = (this.OpenPosition(part), false);
+        for (var i = this.ChildPositions(start, start + 1) - 1; !waits && i >= 0; i--)
+        {
+            var child = this.positionParts.Count;
+            var place = this.AddChildPosition(start, start + 1, i, type);
+            waits = place is null;
+            for (var j = child; !waits && place!.CarriesOrigin && j < this.positionParts.Count; j++)
+            {
+                waits = this.Waits(this.positionParts[j], place, place);
+            }
+
+            this.ClosePosition(child);
+        }
+
+        this.ClosePosition(start);
+        return waits;
+    }
+
     // J2 (PLAN G936, G1127 R2): whether the candidate has a position without evidence, of the rows CollectPositionNames reads: a
     // Signature root without child rows or a Signature leaf row (BU-104 R4: a root with child rows is read through them), so a join
     // argument whose sources wait (an Evidence root over Signature leaves) has one. SlotSolution.Waited's gate: a candidate without one
@@ -220,26 +254,38 @@ public sealed partial class Binding
     // `waiting` (a pair layer's outer Origin only where the call binds the pair to a borrow: PLAN G2905). `blocked` is O-368 (a)'s set,
     // narrowed to J2's variables (G944). A variable in `waiting` and not in `blocked` (WaitedNames) is one that a bound the solve does not
     // see in every case bounds as well as those it holds, which the candidate opens as a region of the call (SlotSolution.OpenWaited).
-    // What bounds it already is no fact of the rows: an Origin parameter's or an input's polarity in the solve decides (`Openable`; PLAN
-    // G441), and a Type slot's bindings do (OpenWaitedSlots; PLAN G3958).
+    // A Type slot is so only by a position that waits (Waits), and in a later solve once an earlier one opened it (OriginInference.Kept), so
+    // that every solve of the call opens the same slots. What bounds it already is no fact of the rows: an Origin parameter's or an
+    // input's polarity in the solve decides (`Openable`; PLAN G441), and a Type slot's bindings do (OpenWaitedSlots; PLAN G3958).
     private void CollectPositionNames(in SlotSolution solution, ref SlotSet waiting, ref SlotSet blocked)
     {
+        var slots = this.RentSlotSet(OriginNameCount(solution.Binder));
         for (var i = 0; i < solution.Rows.Length; i++)
         {
             this.ChildGroup(solution, i, out var start, out var end);
-            if (start == end && solution.Rows[i] is { Pattern: { } pattern, Contribution: Contribution.Signature })
+            for (var j = start == end ? start - 1 : start; j < end; j++)
             {
-                this.AddNames(pattern, solution, ref waiting);
-            }
-
-            for (var j = start; j < end; j++)
-            {
-                if (this.IsLeaf(solution.ChildSlice[0], j, end) && this.childRows[j] is { Pattern: { } leaf, Contribution: Contribution.Signature })
+                var row = start == end ? solution.Rows[i] : this.childRows[j];
+                if (row is { Pattern: { } pattern, Contribution: Contribution.Signature } && (start == end || this.IsLeaf(solution.ChildSlice[0], j, end)))
                 {
-                    this.AddNames(leaf, solution, ref waiting);
+                    this.AddNames(pattern, solution, ref waiting);
+                    if (this.Waits(row, solution))
+                    {
+                        this.AddNames(pattern, solution, ref slots);
+                    }
                 }
             }
         }
+
+        for (var g = CallSlotCount(solution.Binder) - 1; g >= 0; g--)
+        {
+            if (waiting.Contains(g) && !slots.Contains(g) && (solution.FirstSolve || solution.KeptInference().Kept(this.SlotRegion(solution.Call, g, 0)) < 0))
+            {
+                waiting.Remove(g);
+            }
+        }
+
+        this.ReturnSlotSet(slots);
 
         // O-368 (a): a variable that a Constraint of the callee reads and a position without evidence names (J2's) is judged by its proof
         // from premises (SPEC 8.3, 10.1 step 5), which reads no bound its region takes after selection, so it keeps the evidence's binding
