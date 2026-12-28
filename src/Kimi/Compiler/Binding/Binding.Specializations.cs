@@ -261,11 +261,11 @@ public sealed partial class Binding
                 continue; // SPEC 23.1.2: the closedness verdict over an argument that failed to bind.
             }
 
-            // SPEC 8.13.2: a projection whose receiver has a relation that the header alone does not give closes no argument. Its selection left the relation
-            // open (HeadConditions), and an argument is no part of the signature, whose projections are judged later (ProjectionDeclarationOwner).
-            for (var pending = false; closed && uses < this.projectionUses.Count; uses++)
+            // A projection written in an argument that selects no conformance, as where a relation of its receiver does not hold (HeadConditions), closes none,
+            // also where the Type around it does not show it.
+            for (; closed && uses < this.projectionUses.Count; uses++)
             {
-                closed = this.RelationConditions(this.projectionUses[uses].Type, function, HeadMatchKind.Selected, ref pending) == HeadMatchKind.Selected;
+                closed = HirTables.TypeOf(this.projectionUses[uses].Use) is { } written && Closed(written);
             }
 
             // SPEC 23.1.2: a length argument that failed to bind is the verdict's input where every other argument is closed. Numbered: the
