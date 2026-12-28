@@ -34,8 +34,6 @@ public class ReferenceDiagnosticTest
     // A container with one slot, whose methods see the slot x.
     private const string Slotted = "struct S {origin x}\n    public let item: ref{x}/i32\n\n    public init(item: ref{x}/i32) => self.item = item\n\n";
 
-    private const string Two = "struct Two {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n";
-
     private const string RunTail = "let n = 3\nlet h = Holder.init(n@ref)\nrequire run(h@ref) == 3 else => $abort(\"run\")";
 
     // SPEC 9.7.1 (R7-E2 E2-3a, D3): the record states the declared and written counts as its Reason (the arity problem's Count facts) and
@@ -382,9 +380,9 @@ public class ReferenceDiagnosticTest
     // A new set related to the reused one checks clean in each position, and the grouped and Case forms run (native fixture
     // OriginSetRepeatForms).
     [Theory]
-    [InlineData(Holder + Two + "func run(h: ref/Holder{origin x}) -> i32\n    let k: (ref/Holder{origin x2}, Option<Two{a: x2, b: x}>) = (h, .None)\n    return k.0.peek()\n" + RunTail)]
-    [InlineData(Holder + Two + "func run(h: ref/Holder{origin x}) -> i32\n    let t: (ref/Holder{origin x2}, i32, Option<Two{a: x2, b: x}>) = (h, 1, .None)\n    return t.0.peek()\n" + RunTail)]
-    [InlineData(Holder + Two + Slotted + "    public func get(self: ref/Self) -> i32\n        let j = Holder.init(self.item)\n        let k: (ref/Holder{origin x2}, Option<Two{a: x2, b: x}>) = (j@ref, .None)\n        return k.0.peek()\nlet n = 3\nlet s = S.init(n@ref)\nrequire s.get() == 3 else => $abort(\"s\")")]
+    [InlineData(Holder + LocalOriginClauseTest.EqlType + "func run(h: ref/Holder{origin x}) -> i32\n    let k: (ref/Holder{origin x2}, Option<Eql{a: x2, b: x}>) = (h, .None)\n    return k.0.peek()\n" + RunTail)]
+    [InlineData(Holder + LocalOriginClauseTest.EqlType + "func run(h: ref/Holder{origin x}) -> i32\n    let t: (ref/Holder{origin x2}, i32, Option<Eql{a: x2, b: x}>) = (h, 1, .None)\n    return t.0.peek()\n" + RunTail)]
+    [InlineData(Holder + LocalOriginClauseTest.EqlType + Slotted + "    public func get(self: ref/Self) -> i32\n        let j = Holder.init(self.item)\n        let k: (ref/Holder{origin x2}, Option<Eql{a: x2, b: x}>) = (j@ref, .None)\n        return k.0.peek()\nlet n = 3\nlet s = S.init(n@ref)\nrequire s.get() == 3 else => $abort(\"s\")")]
     [InlineData(Holder + Slotted + "    public func get(self: ref/Self, h: ref/Holder{x}) -> i32\n        return h.peek()\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]
     [InlineData(Holder + Slotted + "    public func make(self: ref/Self) -> Holder{x}\n        return Holder.init(self.item)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]
     [InlineData(Holder + "contract Peeks\n    func get(self: ref/Self, h: ref/Holder{origin x}, g: ref/Holder{x}) -> i32\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]

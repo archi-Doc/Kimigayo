@@ -598,7 +598,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     public void PublishedRelationsAreClosedInOnePass(string form)
     {
         int[] sizes = [25, 50, 100, 200];
-        var rows = sizes.Select(n => Measured(MirOriginsTest.Two + $"struct L {{{string.Join(", ", Enumerable.Range(0, n).Select(static k => $"origin a{k}"))}}}\n" +
+        var rows = sizes.Select(n => Measured(LocalOriginClauseTest.EqlType + $"struct L {{{string.Join(", ", Enumerable.Range(0, n).Select(static k => $"origin a{k}"))}}}\n" +
             string.Concat(Enumerable.Range(1, n - 1).Select(i => $"    origin a{i - 1} {(form == "eq" ? "==" : "outlives")} a{i}\n")) +
             (form is "ring" or "meet" ? $"    origin a{n - 1} outlives a0\n" : string.Empty) +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"    public let p{i}: Option<ref{{a{i}}}/i32>\n")) +
@@ -611,8 +611,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
         static string Slot(string form, int n) => form switch
         {
-            "eq" => $"(Option<L{{{Slots("z", n)}}}>, Option<Two{{a: z{n - 1}, b: p}}>) = (.None, .None)\n    let lift = func [] (v: ref{{z0}}/i32) -> ref{{p}}/i32 => v\n",
-            "meet" => $"(Option<L{{{Slots("z", n)}}}>, Option<Two{{a: z0, b: p and q}}>) = (.None, .None)\n    let lift = func [] (v: ref{{z{n - 1}}}/i32) -> ref{{p and q}}/i32 => v\n",
+            "eq" => $"(Option<L{{{Slots("z", n)}}}>, Option<Eql{{a: z{n - 1}, b: p}}>) = (.None, .None)\n    let lift = func [] (v: ref{{z0}}/i32) -> ref{{p}}/i32 => v\n",
+            "meet" => $"(Option<L{{{Slots("z", n)}}}>, Option<Eql{{a: z0, b: p and q}}>) = (.None, .None)\n    let lift = func [] (v: ref{{z{n - 1}}}/i32) -> ref{{p and q}}/i32 => v\n",
             _ => $"Option<L{{{Slots("z", n)}}}> = .None\n",
         };
     }
@@ -2834,7 +2834,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     private static string Waiting(string form, int n)
     {
         var source = new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
-            "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" + MirOriginsTest.Two +
+            "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" + LocalOriginClauseTest.EqlType +
             "func f(p: ref/i32, y: ref/i32, w: ref/i32, q: ref/i32) -> i32\n    origin p outlives y\n    origin y outlives p\n    origin y outlives w\n    origin q outlives p\n    origin p outlives q\n");
         for (var i = 0; i < (form is "compared" or "equal" ? 1 : n); i++)
         {
@@ -2854,7 +2854,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                 "own" => $"    c{i} = y\n    let d{i} = func [g{i}@move] (z: ref{{x{i}}}/i32) -> ref{{w}}/i32 => z\n",
                 "ring" => $"    c{i} = c{(i + 1) % n}\n",
                 "compared" => $"    let d{i} = func [] (z: uniq/ref{{x0}}/i32) -> i32 => 0\n    let k{i}: (uniq/ref{{q}}/i32) -> i32 = d{i}@move\n",
-                _ => $"    let h{i}: (Option<D{{origin v{i}}}>, Option<Two{{a: v{i}, b: {(i == 0 ? "x0" : "v" + (i - 1))}}}>) = (.None, .None)\n    let m{i}: Option<C{{v{i}}}> = .None\n    let k{i}: Option<C{{origin t{i}}}> = m{i}@move\n",
+                _ => $"    let h{i}: (Option<D{{origin v{i}}}>, Option<Eql{{a: v{i}, b: {(i == 0 ? "x0" : "v" + (i - 1))}}}>) = (.None, .None)\n    let m{i}: Option<C{{v{i}}}> = .None\n    let k{i}: Option<C{{origin t{i}}}> = m{i}@move\n",
             });
         }
 
@@ -3151,8 +3151,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         => [.. Enumerable.Range(1, n - 1).Reverse().Select(static i => Related($"r{i}", $"r{i - 1}")), .. ring ? new[] { Related("r0", $"r{n - 1}") } : []];
 
     // The Type of Related over two values of `slot`, so that a slot of that Type keeps its variance: without a Field Over's Origins are Phantom, so invariant
-    // (SPEC 15.3.5). In a `let`'s own Tuple Related is an own relation (MirOriginsTest.Over): each slot of these chains has its candidate from its value.
-    private static string Relating(string slot) => $"{MirOriginsTest.Over}    public let l: {slot}{{a}}\n    public let s: {slot}{{b}}\n";
+    // (SPEC 15.3.5). In a `let`'s own Tuple Related is an own relation (LocalOriginClauseTest.OverType): each slot of these chains has its candidate from
+    // its value.
+    private static string Relating(string slot) => $"{LocalOriginClauseTest.OverType}    public let l: {slot}{{a}}\n    public let s: {slot}{{b}}\n";
 
     // A relation that a local's annotation states: an element of its Tuple, whose value is `.None`.
     private static string Related(string longer, string shorter) => $"Option<Over{{a: {longer}, b: {shorter}}}>";
@@ -3298,7 +3299,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // APublishedDiamondOfRegionsIsReadOnce's program at n.
     private static string PublishedDiamond(int n)
     {
-        var source = new StringBuilder(MirOriginsTest.Over + "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
+        var source = new StringBuilder(LocalOriginClauseTest.OverType + "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "func k(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    let f = func [h@move] ()\n");
         return Pairs(source, n, "h.s", "        ")
             .Append("        let o: Option<ref{x0}/i32> = .None\n        return o\n    let g = f@move()\n    let e: Option<ref{t}/i32> = g\n    return 0\npublic func main() => ()\n").ToString();
@@ -3319,7 +3320,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // ADiamondReadInACloseIsReadOnce's program at n.
     private static string CloseDiamond(int n)
     {
-        var source = new StringBuilder(MirOriginsTest.Over + "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
+        var source = new StringBuilder(LocalOriginClauseTest.OverType + "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "func f(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    var zk: C{origin zv} = h@move\n");
         return Pairs(source, n, "zv", "    ")
             .Append("    let b: Option<C{x0 and y0}> = .None\n    let g: Option<C{origin z}> = b@move\n    let d = func [g@move] (a: ref{z}/i32) -> ref{t}/i32 => a\n    return 0\npublic func main() => ()\n").ToString();
@@ -3329,7 +3330,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     private static string PublishedClosures(int n)
     {
         var each = Enumerable.Range(0, n).ToArray();
-        var source = new StringBuilder(MirOriginsTest.Over + "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc k(")
+        var source = new StringBuilder(LocalOriginClauseTest.OverType + "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc k(")
             .AppendJoin(", ", each.Select(static j => $"h{j}: C")).Append(", t: ref/i32) -> i32\n").AppendJoin(string.Empty, each.Select(static j => $"    origin h{j}.s outlives t\n")).Append("    var w: ref/i32 = t\n");
         foreach (var j in each)
         {

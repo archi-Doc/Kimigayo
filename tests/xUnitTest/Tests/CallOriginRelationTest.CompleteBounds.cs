@@ -41,11 +41,11 @@ public partial class CallOriginRelationTest
 
     private const string GivesLater = "    let u: Option<ref{r.s}/i32> = .Some(wy)\n    return 0\n";
 
-    private const string OneByClauses = "struct Two {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\nstruct E {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
+    private const string OneByClauses = LocalOriginClauseTest.EqlType + "struct E {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
         "func both<s2/U>(p: Option<E{origin h}>, q: Option<ref{origin b1}/i32>, w: s2{origin a0}/U) -> ref{b1}/i32\n    s2 is owner or ref\n    origin b1 outlives h\n    origin h outlives a0\n    origin a0 outlives h\n" +
         "    return $abort(\"no\")\nfunc f<s/T>(x: ref/i32, z: ref/i32, v: s{origin a}/i32) -> i32\n    s is owner or ref\n";
 
-    private const string NamesAcross = "    let hy: (Option<E{origin y}>, Option<Two{a: y, b: a and b}>) = (.None, .None)\n    let hw: (Option<E{origin w}>, Option<Two{a: w, b: a and b}>) = (.None, .None)\n" +
+    private const string NamesAcross = "    let hy: (Option<E{origin y}>, Option<Eql{a: y, b: a and b}>) = (.None, .None)\n    let hw: (Option<E{origin w}>, Option<Eql{a: w, b: a and b}>) = (.None, .None)\n" +
         "    let t = both<s/i32>(hy.0@move, Option.Some(both<r/i32>(hw.0@move, Option<ref{y}/i32>.None, u@move)), v@move)\n";
 
     private const string UnderTwoBinders = "func up<s2/U>(p: Option<E{origin h}>, q: Option<ref{origin b1}/i32>, w: s2{origin a0}/U) -> ref{b1}/i32\n    s2 is owner or ref\n    origin h outlives b1\n    origin b1 outlives a0\n" +
@@ -59,7 +59,7 @@ public partial class CallOriginRelationTest
 
     private const string WithinOmitted = "    let t = eq<s/i32>(Option<E>.None, Option.Some(eq<r/i32>(Option<E>.None, Option<ref/i32>.None, u@move)), v@move)\n";
 
-    private const string InInitializer = "    let hy: (Option<E{origin y}>, Option<Two{a: y, b: a}>) = (.None, .None)\n    let t = both<s/i32>(hy.0@move, Option<ref{y}/i32>.None, v@move)\n";
+    private const string InInitializer = "    let hy: (Option<E{origin y}>, Option<Eql{a: y, b: a}>) = (.None, .None)\n    let t = both<s/i32>(hy.0@move, Option<ref{y}/i32>.None, v@move)\n";
 
     private const string InInitializerOmitted = "    let t = both<s/i32>(Option<E>.None, Option<ref/i32>.None, v@move)\n";
 

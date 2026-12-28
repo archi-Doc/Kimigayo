@@ -12,12 +12,14 @@ namespace XunitTest;
 
 public partial class LocalRegionInferenceTest(ITestOutputHelper output)
 {
-    // inv_low: three slots a projection drops (no fit, no position), bounded by the relations of the local's Type alone; its
-    // premise follows.
-    internal const string InvLow = LocalOriginClauseTest.Dropped + OverType + "func f(p: ref/i32, q: ref/i32) -> i32\n";
+    // inv_low: three slots a projection drops (no fit, no position), bounded by the relations of the local's Type alone, each the
+    // well-formedness of two borrow layers in a projected argument: `k over w`, `w over l`, `p over l`, `l over q`. Its premise follows.
+    internal const string InvLow = LocalOriginClauseTest.Dropped +
+        "struct H<T>\n    Self is Src\n    public var v: Option<T>\n    public init() => self.v = .None\n    public func read(self: ref/Self) -> i32 => 1\n" +
+        "func f(p: ref/i32, q: ref/i32) -> i32\n";
 
-    internal const string InvLowBody = "    let t: (S{origin w}.Item, S{origin k}.Item, S{origin l}.Item, Option<Over{a: k, b: w}>, Option<Over{a: w, b: l}>, " +
-        "Option<Over{a: p, b: l}>, Option<Over{a: l, b: q}>) = (1, 2, 3, .None, .None, .None, .None)\n    return t.0\n";
+    internal const string InvLowBody = "    let t: (H<ref{origin w}/ref{origin k}/i32>.Item, H<ref{origin l}/ref{w}/i32>.Item, H<ref{l}/ref{p}/i32>.Item, " +
+        "H<ref{q}/ref{l}/i32>.Item) = (1, 2, 3, 4)\n    return t.0\n";
 
     // A stored function's input makes `s` contravariant.
     private const string Callback = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n\n";
@@ -410,11 +412,8 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     // (the Middle's answer 1). I: without the premise, 15.6.5 Unknown: one record, at `h.item`.
     [InlineData(RbLet + "    origin a outlives b\n" + RbLetBody, "clean")]
     [InlineData(RbLet + RbLetBody, "1*UnprovenOriginRelation_Kd")]
-    // inv_low: V, 15.3.6: the slots are at no position, so each takes the covariant candidate, else the contravariant one. w's upper
-    // bound is k, and k, with none, reads its lower bound w, which reads k back: a reading cycle, so w is the region k and k, its lower
-    // bound no proven one, has no candidate; l's upper bounds are w and p, whose meet outlives q by the premise. I: without it,
-    // `l outlives q` needs p outlives q, 15.6.5 Unknown: one record. It pins the Unused
-    // row's lower bounds (the Middle's ruling 3) and O-544 (b)'s lower half.
+    // inv_low: V, 15.3.6: the slots are at no position, and their relations are own relations of the local, which give no candidate: w, k
+    // and l are local regions, and `p over l over q` asks p outlives q, the premise. I: without it, 15.6.5 Unknown: one record.
     [InlineData(InvLow + "    origin p outlives q\n" + InvLowBody, "clean")]
     [InlineData(InvLow + InvLowBody, "1*UnprovenOriginRelation_Kd")]
     public void ALetDeclarationsSiblingRegionsAreEachTheirOwnVariable(string source, string records)
@@ -485,8 +484,8 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         Assert.Equal(expected, CompilationTestHelper.WriteIr(c));
     }
 
-    // C6: a warm re-bind of inv_low, whose declaration closes a reading cycle of two sibling regions (FixWaiting's set and its
-    // candidates; R7-O2 A4-L, review C6), allocates nothing.
+    // C6: a warm re-bind of inv_low, whose declaration relates three sibling regions without a candidate (R7-O2 A4-L, review C6),
+    // allocates nothing.
     [Fact]
     [Trait("Purpose", "Allocation")]
     public void AWarmRebindOfASiblingSetDoesNotAllocate()

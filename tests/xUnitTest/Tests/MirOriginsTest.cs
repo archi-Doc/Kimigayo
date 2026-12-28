@@ -15,14 +15,8 @@ namespace XunitTest;
 /// target, only passing on what reaches it (R4-M118).</summary>
 public sealed partial class MirOriginsTest
 {
-    // `Option<Two{a: x, b: y}>` states `x outlives y` and `y outlives x` as conditions that a declared Type publishes (SPEC 15.3.6): in a local's
-    // own Tuple an equality of the declaration.
-    internal const string Two = "struct Two {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n";
-
-    // `Option<Over{a: x, b: y}>` states `x outlives y` alone: in a `let`'s own Tuple it is a bound of the declaration. A `var` region has its bound
-    // by a local after it too. Without a Field the Origins of both are Phantom, so invariant (SPEC 15.3.2): in a slot's own Tuple the slot's region is
-    // invariant too, which a later local does not make it.
-    internal const string Over = "struct Over {origin a, origin b}\n    origin a outlives b\n";
+    // The relation of a local's Type.
+    private const string OverType = LocalOriginClauseTest.OverType;
 
     // The Type D declares the Origin `x` in its conformance clause and relates it to `zz`, an unknown Origin: `x` stays Unbound (a Binding
     // failure), a Dependent node of D's bodies (DECISIONS R4-M118). A method of D follows.
