@@ -13,7 +13,7 @@ namespace XunitTest;
 public partial class LocalRegionInferenceTest(ITestOutputHelper output)
 {
     // inv_low: three slots a projection drops (no fit, no position), bounded by the relations of the local's Type alone; its
-    // premise follows (also LocalOriginClauseTest's C7 row).
+    // premise follows.
     internal const string InvLow = LocalOriginClauseTest.Dropped + OverType + "func f(p: ref/i32, q: ref/i32) -> i32\n";
 
     internal const string InvLowBody = "    let t: (S{origin w}.Item, S{origin k}.Item, S{origin l}.Item, Option<Over{a: k, b: w}>, Option<Over{a: w, b: l}>, " +
@@ -413,7 +413,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     // inv_low: V, 15.3.6: the slots are at no position, so each takes the covariant candidate, else the contravariant one. w's upper
     // bound is k, and k, with none, reads its lower bound w, which reads k back: a reading cycle, so w is the region k and k, its lower
     // bound no proven one, has no candidate; l's upper bounds are w and p, whose meet outlives q by the premise. I: without it,
-    // `l outlives q` needs p outlives q, 15.6.5 Unknown: one record, whose site LocalOriginClauseTest's C7 row pins. It pins the Unused
+    // `l outlives q` needs p outlives q, 15.6.5 Unknown: one record. It pins the Unused
     // row's lower bounds (the Middle's ruling 3) and O-544 (b)'s lower half.
     [InlineData(InvLow + "    origin p outlives q\n" + InvLowBody, "clean")]
     [InlineData(InvLow + InvLowBody, "1*UnprovenOriginRelation_Kd")]
