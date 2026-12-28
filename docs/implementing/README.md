@@ -8,7 +8,7 @@ Updated: 2026-12-28 (W-708). None of the three plans is complete.
 | --- | --- | --- | --- |
 | 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Q-1666, then the last check and measurement |
 | 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | Q-1694c, one item that is met only in part, and Q-1717 |
-| 3 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Back | Q-1695, then the plan can close |
+| 3 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Back | Q-1722, then the plan can close |
 
 ## 1. G170 PlanB
 
@@ -42,7 +42,7 @@ Updated: 2026-12-28 (W-708). None of the three plans is complete.
 
 **Left**
 
-- Rule 4: the check of the items of Q-1695 by somebody who did not work on the plan.
+- **Q-1722** (Back), found by the check of 2026-12-29 (`artifacts/units/k-owner/w709/et-last/check.md`): a selection with a waiting call at a Type that the call infers from a reference (PLAN G3925, G3948); at written and declared Types the check found no difference left. Then its check, and the plan can close.
 
 **Done**
 
