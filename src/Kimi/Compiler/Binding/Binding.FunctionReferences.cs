@@ -24,17 +24,18 @@ public sealed partial class Binding
     // no row; its comparison's failure against S (PLAN G515). The dispatch reads it and proves nothing again.
     internal readonly record struct ReferenceFailure(bool Unbound, OriginVariance Differs = OriginVariance.Unused, bool HoldsInput = false, ComparisonFailure Contract = default);
 
-    // DECISIONS BU-240 (temporary, removed with (R)): a frame's first `count` slot bindings, each slot's Type, length and selector, by
-    // which a part of a split search that bound one is told (InferReferencePart compares the references).
+    // DECISIONS BU-240 (temporary, removed with (R)): a frame's first `count` slot bindings, each slot's Type, length, selector and kept
+    // target, by which a part of a split search that bound one is told (InferReferencePart compares the references).
     private static object?[] SlotBindings(SlotFrame frame, int count)
     {
         count = Math.Min(count, frame.Types.Length);
-        var bindings = new object?[3 * count];
+        var bindings = new object?[4 * count];
         for (var i = 0; i < count; i++)
         {
-            bindings[3 * i] = frame.Types[i];
-            bindings[(3 * i) + 1] = frame.Lengths[i];
-            bindings[(3 * i) + 2] = frame.Selectors[i];
+            bindings[4 * i] = frame.Types[i];
+            bindings[(4 * i) + 1] = frame.Lengths[i];
+            bindings[(4 * i) + 2] = frame.Selectors[i];
+            bindings[(4 * i) + 3] = frame.Targets[i];
         }
 
         return bindings;
