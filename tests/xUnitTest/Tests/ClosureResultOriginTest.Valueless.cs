@@ -25,16 +25,16 @@ public partial class ClosureResultOriginTest
     private const string ValuelessMaker = "struct V {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc mv() -> V{origin q} => V.init()\n" +
         "func run<R, F>(f: F) -> R\n    F is Callable<() -> R>\n    return f()\n";
 
-    // z.s, solved from its lower bounds, above the region of a `let` without a candidate, which is above t.
+    // z, solved from its lower bounds, above the region of a `let` without a candidate, which is above t.
     private const string LetBelow = "var zk: C{origin z} = hz@move|let u0: Option<V{origin u}> = .None|let b: Option<ref{u}/ref{z}/i32> = .None|let a: Option<ref{t}/ref{u}/i32> = .None";
 
-    // PubCell, a region v.s of a body without a bound, with the signatures and the uses of a Closure that names it (TheOriginABodysResultPublishesIsNoBoundOfItsRegions):
+    // PubCell, a region v of a body without a bound, with the signatures and the uses of a Closure that names it (TheOriginABodysResultPublishesIsNoBoundOfItsRegions):
     // PubLow, a sibling region with the lower bound hb.s; PubVal, one with the value x.
     private const string PubCell = "var vv: Option<Inv{origin v}> = .None";
 
     private const string PubOwes = "|    origin v outlives hb.s";
 
-    // v.s with one lower bound, a meet that each row ends.
+    // v with one lower bound, a meet that each row ends.
     private const string PubMeet = "let ll: Option<V{origin l}> = .None|" + PubCell + "|let e: Option<ref{";
 
     private const string PubSig = "[vv@move] (a: uniq/ref{v}/i32, c: uniq/ref{hb.s}/i32) -> i32";
@@ -70,12 +70,12 @@ public partial class ClosureResultOriginTest
     private const string LetDay = "    let f = func [t] ()\n        let b = t\n        let p: (ref{b}/i32) -> i32 = func [] (y: ref{b}/i32) -> i32 => y@follow\n" +
         "        return func [p@move] (y: ref{b}/i32) -> i32 => p(y)\n    let g = f@move()\n";
 
-    // ItemMaker, a body with three nested functions over its region u.s: h reads one Borrow, m an Option of one, o gives one back.
+    // ItemMaker, a body with three nested functions over its region u: h reads one Borrow, m an Option of one, o gives one back.
     private const string ItemMaker = "func k(y: ref/i32, n: ref/i32) -> ref{y}/i32\n    let f = func [] ()\n        let b: Option<V{origin u}> = .None\n" +
         "        func h(a: ref{u}/i32) -> i32\n            return 0\n        func m(a: Option<ref{u}/i32>) -> i32\n            return 0\n" +
         "        func o() -> Option<ref{u}/i32>\n            return .None\n";
 
-    // A ring a0, a1, a2, one variable (SPEC 15.3.6), whose member a1 has v0's region m.s above it: the fixed Origin of mk's result.
+    // A ring a0, a1, a2, one variable (SPEC 15.3.6), whose member a1 has v0's region m above it: the fixed Origin of mk's result.
     private const string MeetRing = "func g(p0: ref/i32)\n    origin p0 outlives static\n    let c = func (x0: ref{p0}/i32)\n        let mk = func [] () => Inv.init()\n" +
         "        let v0: Inv{origin m} = mk()\n        var a0 = x0\n        var a1 = x0\n        var a2 = x0\n        let e: Option<ref{a1}/ref{m}/i32> = .None\n";
 
@@ -207,7 +207,7 @@ public partial class ClosureResultOriginTest
     // several variances (sev), below a covariant result (cov), as an operand of a written meet (meet), beside a second region without a candidate
     // (two), one with a lower bound (low, cross) or one with a value (val), and in a nested literal that the result does not name (one). Each was
     // accepted through the published Origin, which outlives every Origin; inv, ret, con and call, and low and val once called, read freed storage.
-    // So did a region published as a meet, from its one lower bound (x and l.s) with l.s a `let` region without a candidate (own-con, own-inv): x there
+    // So did a region published as a meet, from its one lower bound (x and l) with l a `let` region without a candidate (own-con, own-inv): x there
     // is part of its own value, never an upper bound of it. Valid beside them: a region that needs no relation (swap), one with a clause (clause; con-v, cov-v, meet-v), a
     // sibling with a value or a lower bound (val-own, low-own), a meet that proves the relation (own-con-v, own-inv-v), and a region that a nested
     // literal relates to another returned value (fit).
@@ -247,7 +247,7 @@ public partial class ClosureResultOriginTest
     // SPEC 15.8.2, 15.6.5, 15.3.6 (PLAN G1971 (1), G1797, G2005; DECISIONS R7-M598): an inferred result publishes a Function Type part as every other part, so its
     // Type names no region of the body: one without a bound (free), one that a raw Borrow forms in the body, its result called or left (raw,
     // raw-idle), and one that a converted literal names beside an Origin of the caller (own). The fit of the returned values to that Type bounds
-    // no region of the body: in leak, x beside a Function value over v.s is no upper bound of v.s, which the nested literal asks. Each but
+    // no region of the body: in leak, x beside a Function value over v is no upper bound of v, which the nested literal asks. Each but
     // raw-idle and leak ended in CheckFaulted_Kd or in the compiler's own stack; raw-idle and leak guard the rule.
     [Theory]
     [InlineData("free-v", "func g(t: ref/i32) -> i32\n    let f = func [t] ()\n        var n: ref/i32 = t\n        let p: (ref{n}/i32) -> i32 = func [] (y: ref/i32) -> i32 => 0\n        return p@move\n    let h = f@move()\n    return h(t)\n", "")]

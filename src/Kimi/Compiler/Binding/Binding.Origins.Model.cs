@@ -36,7 +36,7 @@ public enum OriginKind : byte
 
     // SPEC 15.3.4 (DECISIONS BU-100): the Origin that a conformance clause declares and no relation fixes, its Binder and Name the written Name's. A
     // fixed Origin about which only its declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and storage
-    // rejects it.
+    // and the Type's other Constraints reject it.
     // SPEC 15.8.2, 15.3.6 (PLAN G1982): also the Origin that a Closure's inferred result publishes for a region of the body without a
     // value (Binding.FixedResultOrigin): Binder is the literal, Slot 0. No clause says anything about it; the literal's body holds with it at
     // `static`, so it outlives every Origin. Binding.FixedByResult tells the two producers apart by the Binder, and every reader of that rule
@@ -517,10 +517,6 @@ public sealed class BoundOrigin
     // it has as its own of its callee's signature, whose binder is the part that failed there (Binding.SlotImage). Null for every other atom.
     internal Koto? BorrowRoot { get; init; }
 
-    // SPEC 15.3.4: what the Origin that a Constraint quantifies is where a use has to prove that Constraint: every choice of it (Binding.EveryChoice, its one
-    // writer). Null for the written name's own atom, one unknown fixed Origin, and for every other.
-    internal Binding.EveryChoice? Every { get; init; }
-
     // SPEC 15.3.4, 15.3.7: whether this is a comparison's rigid Origin (InputSlot), not an input's declared one.
     internal bool IsRigid => this.Kind == OriginKind.Input && this.Slot >= RigidLevel;
 
@@ -835,7 +831,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   answer is the declaration's without the failed clauses: its bound clauses are `Relations`, its equalities make `Substitution`s
 //   (a local's slot, by the conditions that its Types publish, its region valued by the other end, FixedRegion; SPEC 15.3.6),
 //   it `Resolves` and is `Completed` as one with no failed clause, and only the pending slots a failed clause names (RestsOnFailedClause)
-//   stay Unbound, each resting on `PendingCause`: the first failed clause, or the Type, alias target or payload operand that failed
+//   stay Unbound, each resting on `PendingCause`: the first failed clause, or the Type or alias target that failed
 //   before completion, or a local's initializer that gave no Type (RestPendingOn).
 // - Before completion ends: begun, `DeclaredAt` answers and `Relations` is empty; during completion `Relations` holds the clauses bound so far.
 // - Invariants: a state member is private; every read outside the formation's files is one of the read members, so the readers of a
@@ -859,7 +855,7 @@ public sealed partial class Binding
         // 0: not begun. 1: begun, its pending slots collected. 2: its pending slots completing. 3: completed.
         private int state;
 
-        // The failed part its pending Origins rest on (RestPendingOn): a failed clause, or its Type, alias target or payload operand that
+        // The failed part its pending Origins rest on (RestPendingOn): a failed clause, or its Type or alias target that
         // failed before completion, or a local's initializer that gave no Type. Written for every owner and read by UnboundCause, for
         // Binding's readers of an Unbound atom (RestingPart, a declaration's rows); A5's view classes every Unbound atom Dependent
         // (DECISIONS R4-M118).

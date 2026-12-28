@@ -44,7 +44,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         Assert.Contains(error.Related!, static x => x.Role == "origin");
         Assert.Contains(note, error.Note, StringComparison.Ordinal);
 
-        // SPEC 8.10: a Callable signature writes no `during`, so no repair candidate is offered.
+        // SPEC 8.10: a Callable signature writes no Origin braces, so no repair candidate is offered.
         Assert.Null(error.Repairs);
     }
 
@@ -59,16 +59,6 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "f@ref"), (error.Code, Text(source, error.Span)));
         Assert.Contains("the result requires the omitted Origin of view outlives static", error.Note, StringComparison.Ordinal);
         Assert.Equal(new SourceSpan(source.IndexOf("view =", StringComparison.Ordinal), 4), Assert.Single(error.Related!, static x => x.Role == "origin").Span);
-    }
-
-    // SPEC 15.3.4: a use's failed condition over an Origin that a conformance clause declares names every choice of it, whose proof takes premises alone.
-    [Fact]
-    public void AQuantifiedOriginIsNamedAsEveryChoice()
-    {
-        const string source = "contract K<X>\nstruct S<F>\n    Self is K<ref{origin j}/i32>\n    F is Callable<(ref{j}/i32) -> ref{static}/i32>\n    public init(f: F) => ()\nfunc same(x: ref/i32) -> ref/i32 => x\nfunc u()\n    let s = S.init(same)\npublic func main() => ()\n";
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "same"), (error.Code, Text(source, error.Span)));
-        Assert.Contains("requires every choice of j outlives", error.Note, StringComparison.Ordinal);
     }
 
     // SPEC 10.5, 8.3: an Unknown Constraint proves neither applicability nor its negation, so another applicable candidate is not selected;

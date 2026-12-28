@@ -105,12 +105,7 @@ public sealed partial class Binding
             }
 
             // Associated identities also need normalization for calls without a receiver.
-            BoundConstraint? asked = null;
-            if (bound is not null && (asked = this.AskedConstraint(constraint, bound, substitution, scope, incomplete)) is null)
-            {
-                continue;
-            }
-
+            var asked = bound is null ? null : this.ContractConstraint(this.SubstituteConstraint(bound, substitution, incomplete), scope, null);
             var judged = this.JudgeClause(constraint, bound, asked, scope, skipUnresolved);
             best = FirstAtVerdict(best, judged with { Order = i });
             result = CombineProof(result, judged.Outcome, true);
@@ -190,7 +185,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.AskedConstraint(clause, bound, substitution, scope, true) is { HasUnresolved: false } asked && this.ProveConstraint(asked, scope, site) == ConstraintProof.Unknown && !Waits(asked))
+            if (this.ContractConstraint(this.SubstituteConstraint(bound, substitution, true), scope, null) is { HasUnresolved: false } asked && this.ProveConstraint(asked, scope, site) == ConstraintProof.Unknown && !Waits(asked))
             {
                 return true;
             }

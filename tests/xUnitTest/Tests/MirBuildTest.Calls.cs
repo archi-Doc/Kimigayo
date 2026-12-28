@@ -524,7 +524,7 @@ public sealed partial class MirBuildTest
     }
 
     // SPEC 8.2.3, 13.5.5, 3.4.3 (R7-C3e commit 3, design 8 point 3; R8-M9): a method of a conditional conformance's block reads the block's
-    // premise and its own in one scope, so `l: T` under the block's `T is U` and the method's `U is objref/string during o` is the handle
+    // premise and its own in one scope, so `l: T` under the block's `T is U` and the method's `U is objref{o}/string` is the handle
     // `@follow` walks, and Binding's target agrees with the Place below it as it is (V): `check` accepts, and the comparison reads the
     // handle's referent.
     [Fact]

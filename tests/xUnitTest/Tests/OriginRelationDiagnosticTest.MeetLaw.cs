@@ -51,7 +51,7 @@ public partial class OriginRelationDiagnosticTest
     // a member's meet as written (meet) and as a region equal to it (region), the meet of two required per-call Origins, which the required
     // inputs' own well-formedness puts inside the premise's (required), and a requirement's own clause (conformance). Each invalid twin's
     // premise names another meet. A Callable Constraint's proof reads the well-formedness that the body owes for the result's Type,
-    // `uniq/D{x} during (p and q)`, in the same way (constraint): the value it returns keeps its relations, so the twin has its own record.
+    // `uniq{p and q}/D{x}`, in the same way (constraint): the value it returns keeps its relations, so the twin has its own record.
     [Theory]
     [InlineData("meet-v", "func k(x: ref/i32, a: ref/i32, b: ref/i32, c: ref/i32, h: () -> ref{x}/i32) -> i32\n    origin x outlives (a and b)\n    let g: () -> ref{a and b}/i32 = h@move\n    return 0\n", "")]
     [InlineData("meet-i", "func k(x: ref/i32, a: ref/i32, b: ref/i32, c: ref/i32, h: () -> ref{x}/i32) -> i32\n    origin x outlives (a and b and c)\n    let g: () -> ref{a and b}/i32 = h@move\n    return 0\n", "UnprovenOriginContract@3:37")]

@@ -694,10 +694,9 @@ public sealed partial class Binding
             }
 
             // SPEC 15.3.4: a signature's names come before what the same declaration declares elsewhere, and that before what a local's annotation declares
-            // in its block, a name less near than the local that the use's own clauses name (15.4.4).
+            // in its block.
             Koto? demanded = null;
-            if (declared is null && current.DeclaredOrigins?.TryGetValue(name, out var local) == true && OriginOwner(local) is { } declarer && Sees(declarer) &&
-                !(visibleValue && ReferenceEquals(competing!.Declaration, owner)))
+            if (declared is null && current.DeclaredOrigins?.TryGetValue(name, out var local) == true && OriginOwner(local) is { } declarer && Sees(declarer))
             {
                 (declared, demanded) = (local, ReferenceEquals(declarer, owner) ? null : declarer);
             }
@@ -745,13 +744,8 @@ public sealed partial class Binding
                 }
             }
 
-            if (competing is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture })
+            if (visibleValue)
             {
-                if (!this.VisibleAt(competing, use))
-                {
-                    continue;
-                }
-
                 return new(OriginTargetKind.Value, current, Symbol: competing) { Forms = forms };
             }
         }

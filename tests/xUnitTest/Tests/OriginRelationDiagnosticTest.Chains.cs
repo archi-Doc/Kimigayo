@@ -21,25 +21,25 @@ public partial class OriginRelationDiagnosticTest
 
     private const string OpenBase = "open struct B<T>\n    public init() => ()\n";
 
-    // b >= x.s >= a.
+    // b >= x >= a.
     private const string Chain = "ref{a}/C{x}, ref{x}/ref{b}/i32";
 
-    // c >= x.s >= y.s >= a.
+    // c >= x >= y >= a.
     private const string Hops = "C{x}, C{y}, ref{x}/ref{c}/i32, ref{y}/ref{x}/i32, ref{a}/ref{y}/i32";
 
-    // b >= x.s >= a and a >= y.s >= b: the pair (b, a) reached both ways.
+    // b >= x >= a and a >= y >= b: the pair (b, a) reached both ways.
     private const string Cycle = "C{x}, C{y}, ref{x}/ref{b}/i32, ref{a}/ref{x}/i32, " +
         "ref{y}/ref{a}/i32, ref{b}/ref{y}/i32";
 
-    // b >= x.s >= a and b >= y.s >= a: one pair, two last edges.
+    // b >= x >= a and b >= y >= a: one pair, two last edges.
     private const string Paths = "C{x}, C{y}, ref{x}/ref{b}/i32, ref{y}/ref{b}/i32, " +
         "ref{a}/ref{x}/i32, ref{a}/ref{y}/i32";
 
-    // b >= x.s >= a and, only in s's borrow cases, b >= y.s >= a.
+    // b >= x >= a and, only in s's borrow cases, b >= y >= a.
     private const string Nested = "C{x}, C{y}, ref{x}/ref{b}/i32, ref{y}/s{b}/T, " +
         "ref{a}/ref{x}/i32, ref{a}/ref{y}/i32";
 
-    // c >= (x.s and k) >= a: one Dependent meet at two uses.
+    // c >= (x and k) >= a: one Dependent meet at two uses.
     private const string Shared = "C{x}, ref{x and k}/ref{c}/i32, ref{a}/ref{x and k}/i32";
 
     private const string Unproven = nameof(DiagnosticCode.UnprovenOriginRelation_Kd) + " ";
@@ -146,7 +146,7 @@ public partial class OriginRelationDiagnosticTest
         },
 
         // A failed clause's declaration keeps its bound clauses (H11b-0 B1): `b outlives a` proves the first; in the second the bound
-        // `x.s == a` substitutes, so it publishes its twin's relation, as a base's chain does (O-819 (B)).
+        // `x == a` substitutes, so it publishes its twin's relation, as a base's chain does (O-819 (B)).
         {
             Cell + OpenBase + "struct D<F> {origin a, origin b} : B<(" + Chain + ")>\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin b outlives a\n    origin x == zz\n    public init() : base() => ()\n", [],
             "x == zz", "x == a", []
@@ -192,7 +192,7 @@ public partial class OriginRelationDiagnosticTest
         var source = declaration.Replace("x == zz", "x == a", StringComparison.Ordinal) + UseOf("D", "ab", "    origin b0 outlives a0\n") + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(
-            (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<D{a: origin zA, b: origin zB}>", "requires a0 outlives b0, which is not proven", "ref{b}/ref{y}/i32"),
+            (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<D{a: a0, b: b0}>", "requires a0 outlives b0, which is not proven", "ref{b}/ref{y}/i32"),
             (error.Code, Text(source, error.Span), error.Label, Text(source, Assert.Single(error.Related!).Span)));
     }
 

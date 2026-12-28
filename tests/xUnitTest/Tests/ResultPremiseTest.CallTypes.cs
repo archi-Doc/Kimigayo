@@ -18,7 +18,7 @@ public partial class ResultPremiseTest
         "struct Conv {origin i, origin o}\n    public let call: (ref{i}/V) -> ref{o}/V\n    public init(call: (ref{i}/V) -> ref{o}/V) => self.call = call@move\n" +
         "func idc() -> Conv{i: origin kI, o: origin kO}\n    origin kI outlives kO\n    return Conv.init(func [] (y: ref/V) -> ref{y}/V => y)\n";
 
-    // A Conv from a0, which wz bounds in every case and wa where s2 is a borrow, down to m.s; its caller f reads the Conv at wy, and `#` is f's relations.
+    // A Conv from a0, which wz bounds in every case and wa where s2 is a borrow, down to m; its caller f reads the Conv at wy, and `#` is f's relations.
     internal const string ConvSink = "func sink<s2/U>(wz: ref{origin a0}/V, wa: s2{a0}/U, wb: Conv{o: origin h}, wd: C{origin m}) -> Conv{i: a0, o: m}\n    s2 is owner or ref\n";
 
     internal const string ConvEnds = "    origin a0 outlives m\n";
@@ -29,7 +29,7 @@ public partial class ResultPremiseTest
 
     internal const string ConvRead = "    let g = k.call@ref\n    return g@follow(wy)\n";
 
-    // A result Type whose formation needs its argument's Copy: of `Q<P<ref/V during q0> during a0>`, so `q0 outlives a0`, in the case where it is an owner.
+    // A result Type whose formation needs its argument's Copy: of `Q<P<ref{q0}/V>{a0}>`, so `q0 outlives a0`, in the case where it is an owner.
     internal const string CopyRes = ConditionalConformanceBindingTest.CopyTypes + ResOpen + "    T is Copy\n" + ResRest;
 
     internal const string CopySink = "Res<s2{a0}/Q<P<ref{q0}/V>{a0}>>{i: a0, o: m}\n    s2 is owner or ref\n";
@@ -194,14 +194,14 @@ public partial class ResultPremiseTest
         { "projection-result", Projected + "func pick<T>(t: ref/T, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\n" + OuterS + "    let w = pick(s, y)\n", Chain + "let w = pick(s, y)" },
         { "projection-waiting", Projected + "func pick<T>(t: ref/T, o: Option<ref{origin z}/T.(Source).Item>, y: uniq/ref{z}/i32) -> i32\n    T is Source\n    return 0\n" + OuterS + "    let n = pick(s, .None, y)\n", Chain + "let n = pick(s, .None, y)" },
         { "projection-typed", Projected + "func pick<T>(t: ref/T, v: ref{origin z}/T.(Source).Item, y: uniq/ref{z}/i32) -> i32\n    T is Source\n    return 0\nfunc outer(s: ref/S{origin b}, v: ref{origin m}/ref{origin b2}/i32, x: ref{b}/i32, y: uniq/ref{origin e}/i32)\n    origin b2 outlives b\n    origin m outlives e\n#\n    let n = pick(s, v, y)\n", Chain + "let n = pick(s, v, y)" },
-        { "projection-inferred", "contract Source\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct S {origin a}\n    Self is Source\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public func mk(self: ref/Self) -> ref{a}/i32 => self.x\nfunc pick<T>(t: ref/T, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\nfunc outer(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32)\n#\n    let s: S{origin t} = S.init(x)\n        origin t == b\n    let w = pick(s@ref, y)\n", Chain + "let w = pick(s@ref, y)" },
+        { "projection-inferred", "contract Source\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct S {origin a}\n    Self is Source\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public func mk(self: ref/Self) -> ref{a}/i32 => self.x\nfunc pick<T>(t: ref/T, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\nfunc outer(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32)\n#\n    let s: S{b} = S.init(x)\n    let w = pick(s@ref, y)\n", Chain + "let w = pick(s@ref, y)" },
         { "projection-argument", "contract Source\n    associate Item{origin step} is ref{step}/i32\nstruct S\n    Self is Source\n    associate Item{origin step} is ref{step}/i32\n    public init() => ()\nfunc pick<T>(w: Option<ref{origin z}/T.(Source).Item{y}>, a: ref{z}/i32, y: ref/i32) -> ref{z}/i32\n    T is Source\n    return a\nfunc outer(p: ref{origin e}/i32, o: ref{origin b}/i32) -> ref{e}/i32\n#\n    return pick<S>(.None, p, o)\n", Chain + "return pick<S>(.None, p, o)" },
         // The caller's Origin has the callee's name; the two are two Origins.
         { "projection-same-name", "contract Source\n    associate Item{origin step} is ref{step}/i32\nstruct S\n    Self is Source\n    associate Item{origin step} is ref{step}/i32\n    public init() => ()\nfunc pick<T>(w: Option<ref{origin z}/T.(Source).Item{b}>, a: ref{z}/i32, b: ref/i32) -> ref{z}/i32\n    T is Source\n    return a\nfunc outer(p: ref{origin e}/i32, b: ref/i32) -> ref{e}/i32\n#\n    return pick<S>(.None, p, b)\n", Chain + "return pick<S>(.None, p, b)" },
         { "projection-identity", Projected + "func pick<T>(w: Option<ref{origin z}/T.(Source).Item>, a: ref{z}/i32, y: ref/i32) -> ref{z}/i32\n    T is Source\n    T.(Source).Item is ref{y}/i32\n    return a\nfunc outer(p: ref{origin e}/i32, o: ref{origin b}/i32) -> ref{e}/i32\n#\n    return pick<S{b}>(.None, p, o)\n", Chain + "return pick<S{b}>(.None, p, o)" },
         { "projection-method", Projected + "struct W<I>\n    I is Source\n    public let i: I\n    public init(i: I) => self.i = i@move\n    public func at(self: ref/Self, y: uniq/ref{origin z}/i32) -> Option<ref{z}/I.(Source).Item>\n        return .None\nfunc outer(s: ref/W<S{origin b}>, x: ref{b}/i32, y: uniq/ref{origin e}/i32)\n#\n    let w = s.at(y)\n", Chain + "let w = s.at(y)" },
 
-        // SPEC 8.2.3, 15.2.3 (PLAN G2227's abstract half): under an identity premise the projection over an abstract subject is `ref/i32 during b`,
+        // SPEC 8.2.3, 15.2.3 (PLAN G2227's abstract half): under an identity premise the projection over an abstract subject is `ref{b}/i32`,
         // so the call owes `b outlives e` at a named call, a method, a requirement, a Closure body and a value call of a Function Item, and under
         // a subject identical with a constructed Type (sb-iv). Fail first on dev: every row was accepted (the native `g2227b/p/j-absid-n2`).
         { "abstract-identity", SourceItem + PickItem + TakeAt + OuterU + "#\n" + ItemIdentity + "    let w = pick(s, y)\n    take(w@move, x, y)\n", Chain + "let w = pick(s, y)" },
@@ -291,7 +291,7 @@ public partial class ResultPremiseTest
 
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2973; O-761 (a)): a relation of the solve with an end that has no value, here a region of the Conv that idc left open, is a chain that A5 judges, and the
     // result's premises still bound the call. clause: Tw's `q outlives x` shortens a0 to (z and a), so the call is well formed (-v) and what its result holds does not last a (-i), but where z
-    // does (-w). layer: `ref/(ref/V during q0) during a0` shortens a0 to z, so g takes only what outlives z.
+    // does (-w). layer: `ref{a0}/ref{q0}/V` shortens a0 to z, so g takes only what outlives z.
     [Theory]
     [InlineData("clause-v", SinkTw + "func f(wz: ref{origin z}/V, wa: ref{origin a}/i32) -> i32\n    let gc = idc()\n    let k = sink(wz, wa, gc@move)\n    return 7\n", "", "")]
     [InlineData("clause-i", TakeTw, "", Chain + ".Some(let t) => return t.b")]
@@ -517,7 +517,7 @@ public partial class ResultPremiseTest
 
     // SPEC 15.6.4 step 3, 15.3.6 ("Each case keeps its own bounds and the premises of its proofs"), 8.15.2: a0 has wa's `a` where s is a borrow alone, and in every case what the call's own Types
     // state of it, `q0 outlives a0` (z's): the layer of an input that got `.None` (input), the result's layer (result), the Copy that the result's Type needs where s2 is an owner, its own layer where not
-    // (copy). So where s is an owner a0 is z, and wy needs `y outlives z`; `y outlives c.s` does not serve. Labels, blind: input .88, .89 / .87, .91 (1225-m-rv, -qx, -qz), copy .78 / .80 (-rc), result-i .94, .91 (-qp, -qx).
+    // (copy). So where s is an owner a0 is z, and wy needs `y outlives z`; `y outlives c` does not serve. Labels, blind: input .88, .89 / .87, .91 (1225-m-rv, -qx, -qz), copy .78 / .80 (-rc), result-i .94, .91 (-qp, -qx).
     // result-v: VALID by Middle's ruling of 12-24 05:20; its one INVALID word (.75, -qp) takes a layer's premise for no bound, against K's ruling of 12-23 on O-761 (a), and the program spelled out has VALID .83 to .93.
     [Theory]
     [InlineData("input-v", Convs + "func sink<s2/U>(wz: ref{origin w0}/V, wo: Option<ref{origin a0}/ref{w0}/V>, wa: s2{a0}/U, wd: C{origin m}) -> Conv{i: a0, o: m}\n    s2 is owner or ref\n" + ConvEnds + "    return idc()\n" + ConvCaller + "    let k = sink(wz, .None, wa@move, wd@move)\n" + ConvRead, "    origin y outlives a\n    origin y outlives c\n    origin y outlives z\n", "")]

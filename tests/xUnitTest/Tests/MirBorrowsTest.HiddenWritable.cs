@@ -8,7 +8,7 @@ namespace XunitTest;
 // is storage the call may write wherever an input's walk meets the part through no shared layer and outside a callable, so a callable
 // the contract hands the body, writing through such a part, may keep an argument there, used after every point: a by-value abstract
 // part (a bare T, a Field, a Tuple element, an Option payload, a nested Type argument, a Closure's capture), a writer that takes the
-// T by value (`set: (T, E)`, also called directly), and a `during self` layer's AnyOf content of a by-value holder or of one passed by
+// T by value (`set: (T, E)`, also called directly), and a `{own}` layer's AnyOf content of a by-value holder or of one passed by
 // `uniq` whose state reaches storage the body does not own only through a `ref/` parameter (the content holds the holder's Origins'
 // values, not the state's). Each invalid row has A5's one record at its later write; each valid twin (a writer through `ref/T` only or
 // past a shared layer, a writer handed nothing of y, none, a holder admitting nothing, a holder of another Origin, a holder passed by
@@ -185,7 +185,7 @@ public sealed partial class MirBorrowsTest
     // PLAN G935, G993 (SPEC 15.6.4: the abstract-Type sentence, "through its writes"; 5.7 Calls; DECISIONS BU-1 as narrowed by G993):
     // a handed callable writes a value of the Type wherever its walk meets it in a value the call stores anew in storage it writes, a
     // second fact beside what the Type hides above (Binding.Writes reads both): past an owning handle (rc, arc) in such storage a fresh
-    // handle brings a new payload (uniqTUniqRcFnBad: `set: (uniq/(rc/T) during u, E)` may store a fresh rc/T holding the child, so *x,
+    // handle brings a new payload (uniqTUniqRcFnBad: `set: (uniq{u}/rc/T, E)` may store a fresh rc/T holding the child, so *x,
     // storage of f's kept T, can keep it), and so past a nested handle, a Field, a Tuple element, an Array element, an object borrow's
     // payload, a raw layer stating no Origin, a generic owning handle and a requirement of a Contract premise; never past a shared layer
     // before the handle (ownThroughSharedOk, ownContractRefRcOk), a handle the writer takes by value (ownByValueOk), a payload of another Type

@@ -15,7 +15,7 @@ namespace XunitTest;
 // own layers, and a binder admitting only shared or owning Semantics keeps the covariant target.
 public sealed class PairVarianceTest
 {
-    // The `ref` holder whose `uniq` layer a pair Field's `s/Rh<...>` stores, and P's {a, b} Field over it (owner-q-pair.md's programs).
+    // The `ref` holder whose `uniq` layer a pair Field's `s/Rh<...>` stores, and P's Field at a and b over it (owner-q-pair.md's programs).
     private const string RhStruct = "struct Rh<h/V>\n    h is ref\n    public var r: h/V\n    public init(r: h/V) => self.r = r\n";
 
     private const string HeldFields = "    origin a outlives b\n    public let held: s{b}/Rh<ref{a}/i32>\n    public init(held: s{b}/Rh<ref{a}/i32>) => self.held = held@move\n";
@@ -132,7 +132,7 @@ public sealed class PairVarianceTest
     // `pr` holds both views, so an invariant Origin gives o's what q's takes: n's Loan.
     private const string VMeet = "func see(b: objref/Base<S0>) => ()\nfunc gone(b: obj/Base<S0>) => ()\nfunc run()\n    var n = 1\n    let o = Base<S0>.init(.None)@obj\n    let q = Base<S0>.init(.Some(n@ref))@obj\n    var pr = (o@objref, 1)\n    pr.0 = q@objref\n    gone(q@move)\n";
 
-    // A use in a virtual's body supplies the ancestor Contract's premise `T is C<ref/i32 during a>` to the original's scope; `pr` as VMeet's.
+    // A use in a virtual's body supplies the ancestor Contract's premise `T is C<ref{a}/i32>` to the original's scope; `pr` as VMeet's.
     private const string VSupply = "contract C<E>\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\ncontract B<E>: C<E>\n    associate Other\n    func ot(self: ref/Self) -> Self.Other\nstruct W {origin s}\n    Self is B<ref{s}/i32>\n    public let p: Option<ref{s}/i32>\n    public init() => self.p = .None\n    public func mk(self: ref/Self) -> i32 => 0\n    public func ot(self: ref/Self) -> i32 => 0\nopen struct Base<T> {origin a}\n    T is B<ref{a}/i32>\n    public let t: Option<T>\n    public let q: Option<ref{a}/i32>\n    public init(q: Option<ref{a}/i32>)\n        self.t = .None\n        self.q = q\n    public virtual func see(self: objref/Self) -> i32\n        let x: Option<T.Other> = .None\n        return 0\nfunc look(b: objref/Base<W{k}>{origin k}) => ()\nfunc gone(b: obj/Base<W{k}>{origin k}) => ()\nfunc make(q: Option<ref{origin k}/i32>) -> obj/Base<W{k}>{k} => $abort(\"make\")\nfunc run()\n    var n = 1\n    let o = make(.None)\n    let q = make(.Some(n@ref))\n    var pr = (o@objref, 1)\n    pr.0 = q@objref\n    gone(q@move)\n    n = 2\n    look(o@objref)";
 
     private const string VContractC = "contract C<E>\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct W {origin s}\n    Self is C<ref{s}/i32>\n    public let p: Option<ref{s}/i32>\n    public init() => self.p = .None\n    public func mk(self: ref/Self) -> i32 => 0\n";
@@ -360,8 +360,8 @@ public sealed class PairVarianceTest
         false)]
     // A pair argument's outer Origin joins its slot's variance where its declaration stores the original (SPEC 8.1.1, 8.1.2, 15.3.5;
     // G1466b): Feed's f, which only Sink's input reaches, is contravariant, so lengthening holds and shortening fails. An annotated
-    // original keeps its own Origin in the outer Origin's place, so W's is Phantom and invariant, in a signature (Sink {a}) or stored
-    // (Holder4), while HP's unannotated original is covariant; beside P's stored bare target the slot's one variance is invariant.
+    // original keeps its own Origin in the outer Origin's place, so W's is Phantom and invariant, in a signature (Sink {origin a}) or
+    // stored (Holder4), while HP's unannotated original is covariant; beside P's stored bare target the slot's one variance is invariant.
     [InlineData(SinkFeed + LengthenFeed, false)]
     [InlineData(SinkFeed + "func shorten(x: Feed{origin a}, y: ref{origin b}/i32) -> Feed{b}\n    origin a outlives b\n    return x@move", true)]
     [InlineData("struct Sink<s/T> {origin a}\n    s is ref\n    let call: (s{a}/T) -> i32\nstruct Feed {origin f}\n    let sink: Sink<ref{f}/i32>{static}\n" + LengthenFeed, true)]
@@ -463,7 +463,7 @@ public sealed class PairVarianceTest
     }
 
     // SPEC 15.3.5 (O-576 (a)), pairUniqLeak: in P's uniq case `write` stores `w` through `held`'s `uniq` layer into the caller's Rh, so
-    // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and the relation that fails passes no
+    // `a` is invariant and `leak` cannot shorten `px.a` to its local `gone`: the borrow cannot outlive it, and the relation that fails passes no
     // Loan (SPEC 15.6.5; DECISIONS Q34).
     [Fact]
     public void AnAppliedPairLayerAdmittingUniqKeepsItsTargetInvariant()

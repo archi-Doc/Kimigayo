@@ -32,7 +32,7 @@ public partial class OriginPremiseCatalogTest
     private const string PathOuter = "func outer(p: ref/i64, q: ref/i64) -> i32\n";
 
     // r5-case's frame (`artifacts\units\r5-case\`; probe-c2 round 2): `var r = p` bounds r's region by `static` in every case, and c's
-    // call fits x's `s/T during o` to `s/T during r`, a slot that exists only where s is ref (SPEC 8.1.1), so the bound o has the
+    // call fits x's `s{o}/T` to `s{r}/T`, a slot that exists only where s is ref (SPEC 8.1.1), so the bound o has the
     // Condition {s}. idr is a non-generic Function Item, so its erasure has no Owned condition to fail first (SPEC 7.7.4).
     private const string Idr = "func idr(z: ref/i32) -> ref{z}/i32 => z\n";
 
@@ -100,17 +100,17 @@ public partial class OriginPremiseCatalogTest
         { "uclo", "func mid(q: ref/i32, r: ref/i32) -> ref{r}/i32\n    var h: ref/i32 = r\n    func u(p: Option<ref{h}/ref{q}/i32>) => ()\n    let g = func [h] (x: ref{q}/i32) -> ref{h}/i32 => x\n    h = g(q)\n    return h\n", "UnprovenOriginRelation_Kd@4:55" },
         { "uclov", "func mid(q: ref/i32, r: ref/i32) -> ref{r}/i32\n    origin q outlives r\n    var h: ref/i32 = r\n    func u(p: Option<ref{h}/ref{q}/i32>) => ()\n    let g = func [h] (x: ref{q}/i32) -> ref{h}/i32 => x\n    h = g(q)\n    return h\n", string.Empty },
         { "ucan", "func mid(q: ref/i32, r: ref/i32) -> ref{r}/i32\n    var h: ref/i32 = r\n    func u(p: Option<ref{h}/ref{q}/i32>) => ()\n    let g = func [h] () -> ref{r}/i32 => h\n    return g()\n", string.Empty },
-        // Nor does the walk that forms a candidate from lower bounds read it (SPEC 15.3.6): x.s is z beside u's `x.s outlives a1` (uwalk), and a copy of
-        // a raw Borrow stays its region beside u's `y outlives v`, so the earlier x.s, which that region does not bound, does not outlive it (uwalkraw).
+        // Nor does the walk that forms a candidate from lower bounds read it (SPEC 15.3.6): x is z beside u's `x outlives a1` (uwalk), and a copy of
+        // a raw Borrow stays its region beside u's `y outlives v`, so the earlier x, which that region does not bound, does not outlive it (uwalkraw).
         { "uwalk", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc mid(z: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    func u(p: Option<ref{a1}/ref{x}/i32>) => ()\n    let e: Option<ref{z}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    return 0\n", string.Empty },
         { "uwalkraw", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc midp(y: ref/i32, p: raw/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    unsafe\n        let k = (*p)@ref\n        var v = k\n        func u(a: Option<ref{v}/ref{y}/i32>) => ()\n        let e1: Option<ref{k}/ref{x}/i32> = .None\n        let e2: Option<ref{v}/ref{x}/i32> = .None\n        let d = func [h@move] (z: ref{k}/i32) -> ref{x}/i32 => z\n    return 0\n", "UnprovenOriginRelation_Kd@12:64" },
-        // Nor the exclusion of a lower meet (15.3.6, 15.6.5): u0's `z outlives t.s` does not make `(t.s and u.s)`, which leads on to a1, a bound that z
+        // Nor the exclusion of a lower meet (15.3.6, 15.6.5): u0's `z outlives t` does not make `(t and u)`, which leads on to a1, a bound that z
         // outlives, so z is not returned as a1's (ulk, a native leak of the walk alone: the row's program with a caller that writes over z); a meet that
         // reaches nothing is left out beside the same line (ulkv).
         { "ulk", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct V {origin s}\n    public let both: (ref{s}/i32) -> ref{s}/i32\n    public init(both: (ref{s}/i32) -> ref{s}/i32) => self.both = both@move\nfunc g(z: ref/i32, a1: ref/i32) -> ref{a1}/i32\n    var h: Option<C{origin x}> = .None\n    let e1: Option<D{origin t}> = .None\n    let e2: Option<D{origin u}> = .None\n    let g1: Option<ref{z}/ref{x}/i32> = .None\n    var q0: Option<D{origin q}> = .None\n    func u0(p: Option<ref{t}/ref{z}/i32>) => ()\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    let y1: ref{t and u}/i32 = d(z)\n    let y2: ref{q}/i32 = y1\n    return y2\n", "UnprovenOriginRelation_Kd@17:60" },
         { "ulkv", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct V {origin s}\n    public let both: (ref{s}/i32) -> ref{s}/i32\n    public init(both: (ref{s}/i32) -> ref{s}/i32) => self.both = both@move\nfunc g(z: ref/i32, a1: ref/i32) -> ref{a1}/i32\n    var h: Option<C{origin x}> = .None\n    let e1: Option<D{origin t}> = .None\n    let e2: Option<D{origin u}> = .None\n    let g1: Option<ref{z}/ref{x}/i32> = .None\n    var q0: Option<D{origin q}> = .None\n    func u0(p: Option<ref{t}/ref{z}/i32>) => ()\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    let y1: ref{t and u}/i32 = d(z)\n    return a1\n", string.Empty },
         // Where an applied associated Type among the inputs states the line (8.5.4, PLAN G2498), a literal's counts as outside it, the body's relation, and
-        // relates t.s to a1; neither has a candidate, so the lower meet gives x.s nothing and z is its candidate (udom, 15.3.6); a named function's is its own
+        // relates t to a1; neither has a candidate, so the lower meet gives x nothing and z is its candidate (udom, 15.3.6); a named function's is its own
         // premise, which its declaration does not ask of the body (udomv).
         { "udom", "contract KV\n    associate View{origin a, origin b}\n        origin a outlives b\nstruct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct V {origin s}\n    public let both: (ref{s}/i32) -> ref{s}/i32\n    public init(both: (ref{s}/i32) -> ref{s}/i32) => self.both = both@move\nfunc f<X>(y: ref/i32, z: ref/i32, a1: ref/i32, a2: ref/i32) -> i32\n    X is KV\n    X is Owned\n    var lx: Option<C{origin x}> = .None\n    let lt: Option<D{origin t}> = .None\n    let lu: Option<D{origin u}> = .None\n    var lq: Option<D{origin q}> = .None\n    let e0: Option<ref{t and u}/ref{x}/i32> = .None\n    let e1: Option<ref{z}/ref{x}/i32> = .None\n    let e2: Option<ref{q}/ref{t}/i32> = .None\n    let g3 = func [] (p: Option<X.(KV).View{q, a1}>) -> i32 => 0\n    let d = func [lx@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    return 0\n", string.Empty },
         { "udomv", "contract KV\n    associate View{origin a, origin b}\n        origin a outlives b\nstruct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct V {origin s}\n    public let both: (ref{s}/i32) -> ref{s}/i32\n    public init(both: (ref{s}/i32) -> ref{s}/i32) => self.both = both@move\nfunc f<X>(y: ref/i32, z: ref/i32, a1: ref/i32, a2: ref/i32) -> i32\n    X is KV\n    X is Owned\n    var lx: Option<C{origin x}> = .None\n    let lt: Option<D{origin t}> = .None\n    let lu: Option<D{origin u}> = .None\n    var lq: Option<D{origin q}> = .None\n    let e0: Option<ref{t and u}/ref{x}/i32> = .None\n    let e1: Option<ref{z}/ref{x}/i32> = .None\n    let e2: Option<ref{q}/ref{t}/i32> = .None\n    func u3(p: Option<X.(KV).View{q, a1}>) -> i32 => 0\n    let d = func [lx@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    return 0\n", string.Empty },
@@ -204,7 +204,7 @@ public partial class OriginPremiseCatalogTest
         { "pv3v", "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nfunc q<s/T>(pair: (s/T, i32))\n    s is owner or uniq\n    match pair@move\n        (let x, _)\n            var h = Wrap.init(x@follow@raw@raw/u8)\n", string.Empty },
         // SPEC 15.6.5 (PLAN G2514, rule D; DECISIONS R7-M500): in a nested body, a Closure's or a named function's, a `let` local's region is a
         // fixed Origin equal to the candidate its declaration fixes: p (CallableOriginForwardingTest's a_nf_lift_clo, a_nf_lift), an outer
-        // local's Borrow, which x's Origin is not proven to outlive (tlb, tlbn). y.a is (v's region and o) with no binder (ynob); with a pair
+        // local's Borrow, which x's Origin is not proven to outlive (tlb, tlbn). y is (v's region and o) with no binder (ynob); with a pair
         // binder in scope it is v's region where s is owner and (v's region and o) where s is ref, a value per Semantics case (RS-7f c1b-2's
         // entries), which the nested body reads in each case (RS-7f c2, R-7's pairs), so g's failing chain at it is its own
         // UnprovenOriginRelation_Kd (ybind; blind U/f-blind-1221i).
@@ -249,7 +249,7 @@ public partial class OriginPremiseCatalogTest
         { "vl1l", "func outer(p: ref/i64) -> i32\n    let v: i64 = 1\n    let x = v@ref\n    let c = func (w: ref/i64) -> ref{x}/i64 => $abort(\"a\")\n    let f: (ref/i64) -> ref/i64 = c\n    return 0\n", "UnprovenOriginContract_Kd@5:35" },
         { "opc5", "func g(w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{b}/i64\n    origin c outlives b\n    return v\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    let y: i64 = 1\n    let x = y@ref\n    let z = x@ref\n    let f: (ref{q}/ref{z}/i64, ref{x and z}/i64) -> ref{q}/i64 = g\n    return 0\n", "UnprovenOriginContract_Kd@8:66" },
         // vl1c is valid (SPEC 15.3.6, 7.7.4, 15.2.3; the owner's O-481 (b) and O-363 (a); ruling G1085-1): in outer's own body the
-        // comparison reads x's `let` region as its value s, during static, as vl1a and vl1cv do, and c's environment is Owned by it.
+        // comparison reads x's `let` region as its value s, `{static}`, as vl1a and vl1cv do, and c's environment is Owned by it.
         { "vl1c", "func outer(s: ref{static}/i64) -> i32\n    let x = s\n    let c = func [x] (v: ref/i64) -> ref{x}/i64 => x\n    let f: (ref/i64) -> ref/i64 = c\n    return 0\n", string.Empty },
         { "vcc1l", "func callIt<F>(f: ref/F, y: ref/i32) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    return 0\nfunc use(x: ref{static}/i32) -> i32\n    let w = x\n    let c = func (n: ref/i32) -> ref{w}/i32 => $abort(\"a\")\n    let local: i32 = 4\n    return callIt(c@ref, local@ref)\n", "UnprovenConstraint_Kd@8:19" },
         // The same Constraint where the condition has a region of the body at its shorter end (SPEC 15.6.1: the body's relation, which a Constraint's
@@ -357,11 +357,11 @@ public partial class OriginPremiseCatalogTest
         // PLAN G1369 (SPEC 15.3.6 "Unless fixed by equality", 15.3.7, 15.6.5; DECISIONS R8-M56 as amended, C-548): a slot c's equality
         // fixes to p is a region equal to its value, so the comparison decides by the value, the limit only for an inclusion: rv_cmp
         // (invalid, q outlives p Unknown) keeps the contract record, as its `var` twin x_cmp_var does; x_cmp_res, the region at the longer
-        // end, too; x_cmp_ok and x_cmp_res_ok are valid. x_cmp_incl, rv_cmp without the clause (k.at an inclusion: its value p), keeps the
-        // located limit. A slot fixed equal to a region published as an inclusion is one too (FixedRegion): k.at == r with `let r = p`
-        // (rvi_eq_let) and k.at == m.at with a's inclusion (rvi_eq_set) are valid (15.3.6's `let` sentence: in the comparison r's region
+        // end, too; x_cmp_ok and x_cmp_res_ok are valid. x_cmp_incl, rv_cmp without the clause (k an inclusion: its value p), keeps the
+        // located limit. A slot fixed equal to a region published as an inclusion is one too (FixedRegion): k == r with `let r = p`
+        // (rvi_eq_let) and k == m with a's inclusion (rvi_eq_set) are valid (15.3.6's `let` sentence: in the comparison r's region
         // may lie inside p) and keep the limit, as naming r does (rvi_direct_r); an equality with an equality-fixed region is an equality
-        // (rvi_eq_chain, invalid: k.at is p); an equality region at the longer end with a `let` region at the shorter (rvi_res_let, valid)
+        // (rvi_eq_chain, invalid: k is p); an equality region at the longer end with a `let` region at the shorter (rvi_res_let, valid)
         // keeps the limit.
         { "rv_cmp", LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> i32\n    let c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n    let h = func [] (v: ref{k}/i32) -> i32 => 0\n    let g: (ref{q}/i32) -> i32 = h@move\n    return 0\n", "UnprovenOriginContract_Kd@8:34" },
         { "x_cmp_var", LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> i32\n    var c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n    let h = func [] (v: ref{k}/i32) -> i32 => 0\n    let g: (ref{q}/i32) -> i32 = h@move\n    return 0\n", "UnprovenOriginContract_Kd@8:34" },
@@ -446,7 +446,7 @@ public partial class OriginPremiseCatalogTest
     // comparison constrains the regions, every use reads a value), sib2's one-direction form over `idf`, moved here from
     // LocalRegionInferenceTest's stored-slot rows, takes the limit at its first comparison too. R7-O2 A1 as the owner's O-948 (3) amends it
     // (SPEC 15.6.5; PLAN G2514, the Middle's S3): in a Closure that captures nothing and only names x's region in its signature, `func (v:
-    // ref/i64 during x) -> ref/i64 during p => v`, x's `let` region is a fixed Origin equal to p, so `=> v` holds: sib2, sib3, sib2esc,
+    // ref{x}/i64) -> ref{p}/i64 => v`, x's `let` region is a fixed Origin equal to p, so `=> v` holds: sib2, sib3, sib2esc,
     // sib2c, csib2, sib2n and s6a keep the comparison's records alone and sib2ok is valid. Their `var` twins record `=> v` as Unknown, a
     // Proof error independent of the comparison's limit (SPEC 23.1.2), and sib2okv is invalid (class 1, as MirBorrowsTest's f3v).
     // Capturing x carries its region at its candidate p: sib2okc and sib2okcv are valid.
@@ -642,7 +642,7 @@ public partial class OriginPremiseCatalogTest
     public void AStoredOriginKeepsItsProducersReading(string row, string body, string records)
         => Assert.True(records == LocalOriginClauseTest.Records(body + Main), $"{row}: {LocalOriginClauseTest.Records(body + Main)}");
 
-    // RS-6c's gate frame: f compares w, whose input is q, to `(slot/i32 during l) -> i32`, l a `let` region valued r (`bounds`); x
+    // RS-6c's gate frame: f compares w, whose input is q, to `(slot{l}/i32) -> i32`, l a `let` region valued r (`bounds`); x
     // outlives q in every case, and h gives `o outlives q` where `premise` is ref.
     private static string Gate(string slot, string premise, string bounds)
         => $"func f<s/T, t/U, u/V>(x: ref/i32, o: ref/i32, q: ref/i32, w: ({slot}{{q}}/i32) -> i32, h: Option<{premise}{{q}}/ref{{o}}/i32>) -> i32\n" +

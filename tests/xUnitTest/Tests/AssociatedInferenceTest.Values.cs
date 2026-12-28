@@ -365,7 +365,7 @@ public partial class AssociatedInferenceTest
     // PLAN G3496 (SPEC 8.5.2, 8.2.3, 23.1.2): a value is what its path binds, whatever else of that path fails, so a definition that reads a
     // value of a refused one adds nothing in any order: c3, k2, ad0-n1 and mx-w3, whose readers ask while the source is judged. un-w: A's
     // written I does not fit A's own `i`, and D's written X does not fit it. ga-id: a premise over the refused A (`...`: PLAN G1913) and its
-    // valid twin; when-ok: A whole behind a condition. oc-lows: the bounds of the held `h` may lengthen u.c, so nothing of D's fails by itself.
+    // valid twin; when-ok: A whole behind a condition. oc-lows: the bounds of the held `h` may lengthen u, so nothing of D's fails by itself.
     // m-nope-own: A's check judges D (`O is C`) before A is refused, and A.(IO).I has no Type for good by then, as it has where A also infers
     // a Type (r-nope-own): D's unproven Constraint is its own in either order.
     [InlineData("guard", "c3", C4C3Abc, "AssociatedTypeInferenceFailed_Kd: Self is HA")]

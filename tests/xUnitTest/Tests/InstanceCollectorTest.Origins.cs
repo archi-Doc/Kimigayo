@@ -7,7 +7,7 @@ using Xunit;
 namespace XunitTest;
 
 // DECISIONS R7-M659 (PLAN G1418-O1; SPEC 8.13.3, 15.6.5, 21.3.1): what a body writes, a Type or a callee's substitution, is settled
-// (TyCtxt.Settled) before and after it is put in its instance, so a premise that names an Origin of its function (`during k`) selects its conformance in every body that holds that
+// (TyCtxt.Settled) before and after it is put in its instance, so a premise that names an Origin of its function (`{k}`) selects its conformance in every body that holds that
 // instance, whose key binds no Origin, and in every order of the requests that make it. Fail-before: on dev `named` and `stored` are
 // InternalInvariant_Kd, `call`, `both`, `both-late` and `local` refused; with an instance's Type erased after its substitution alone, every row but
 // `both-late`, `stored` and `item-i` is InternalInvariant_Kd.
@@ -72,7 +72,7 @@ public sealed partial class InstanceCollectorTest
         "func u2<T>(t: ref/T) -> i32\n    T is Sel<(ref{static}/i32) -> i32>\n    let i: Option<T.(Sel<(ref{static}/i32) -> i32>).Item> = .None\n    return so(i@ref)\n";
 
     // SPEC 8.2.3, 8.13.3, 21.3.1 (DECISIONS R7-M659): an associated projection and the Type it names have one instance, so a body that names the
-    // Item by a reference its view relates to its subject's declared one in no Origin (`during a` for `static`, a quantified input) runs the
+    // Item by a reference its view relates to its subject's declared one in no Origin (`{a}` for `static`, a quantified input) runs the
     // specialization its Type selects: `so`, `sk`, `sn`, `st`, `m` and `ask` have no instance of their first declaration. Of two paths with one
     // erased reference the one that holds gives the Item. Fail-before: dev refuses them (UnprovenConstraint_Kd; `quantified` is
     // InternalInvariant_Kd; so is `quantified-stored`, whose path no selection took); with Types erased but not settled, an instance of the
@@ -183,7 +183,7 @@ public sealed partial class InstanceCollectorTest
     public void ASlotOfOneTypeIsThereForItsKey() => ScalarEmissionTest.EmitFixture("KeySlotSecondInstance", SecondInstance, "5\n");
 
     // SPEC 15.3.5 (PLAN G3447; the owner's O-1232 (A)): `V is Has<T>` of the virtual `h` fixes the quantification of T, so an object of
-    // `Vb<(ref/i32) -> i32, E>`, which has no `h`, is not viewed as `Vb<(ref/i32 during static) -> i32, E>`, which has one; an object made at that Type is.
+    // `Vb<(ref/i32) -> i32, E>`, which has no `h`, is not viewed as `Vb<(ref{static}/i32) -> i32, E>`, which has one; an object made at that Type is.
     [Theory]
     [InlineData("changed", SubtypeView + PerCall + SubtypeCall, "UnprovenOriginContract_Kd: Console.writeLine(\"\\(c(o@objref))\")")]
     [InlineData("own", SubtypeView + AtStatic + SubtypeCall, "")]

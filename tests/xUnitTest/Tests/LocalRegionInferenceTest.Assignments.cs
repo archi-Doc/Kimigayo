@@ -11,7 +11,7 @@ public partial class LocalRegionInferenceTest
     // SPEC 15.6.5, 15.6.2, 23.1.2 (R7-O1 H; H11b G1 and G2, the owner's G1 approval with R5-M192's amendment): an assignment or store
     // into a borrow-typed local is a row of its body that A5 judges, like its `let` analogue, so a valid one is accepted (it was
     // Binding's located Unsupported_Kd, the fit-failure gate) and an invalid one gets the Loan conflict or relation records the gate
-    // hid; a `during self` layer's exclusive borrow keeps SPEC 5.7's record and its node, so the conflict at the later write stands
+    // hid; a `{own}` layer's exclusive borrow keeps SPEC 5.7's record and its node, so the conflict at the later write stands
     // beside it. Each row: the program's published records by code and text (none: accepted).
     [Theory]
     // gate4_assign_fixed_to_borrow: valid (H11b G1): `s = a`, a fixed `a` outlives y's finite region (SPEC 15.6.5 Proven).
@@ -36,7 +36,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("func g(a: ref/i32) -> i32\n    var x = 1\n    var z = 3\n    let y = x@ref\n    var s: ref{y}/i32 = y\n    s = z@ref\n    z = 4\n    return s@follow\n", "ComparisonLoanConflict_Kd z = 4")]
     // bu_g1_inner_scope_borrow: invalid (H11b G2): SPEC 16, 15.6.2, z's storage ends at the inner block while s holds its Loan.
     [InlineData("func g(c: bool) -> i32\n    var x = 1\n    let y = x@ref\n    var s: ref{y}/i32 = y\n    if c\n        let z = 3\n        s = z@ref\n    return s@follow\n", "ComparisonLoanConflict_Kd let z = 3")]
-    // a1_escape_ret: invalid: SPEC 15.6.5 Refuted, s (during y, finite) returned during a (fixed); each failed chain (15.6.1).
+    // a1_escape_ret: invalid: SPEC 15.6.5 Refuted, s (`{y}`, finite) returned as `{a}` (fixed); each failed chain (15.6.1).
     [InlineData("func g(a: ref/i32) -> ref{a}/i32\n    var x = 1\n    let z = 3\n    let y = x@ref\n    var s: ref{y}/i32 = y\n    s = z@ref\n    return s\n", "UnsatisfiedOriginRelation_Kd s; UnsatisfiedOriginRelation_Kd s")]
     // a2_slot_store: invalid: SPEC 15.6.5 Refuted, s (finite) stored through slot at a (fixed); each failed chain (15.6.1).
     [InlineData("func g(a: ref/i32, slot: uniq/ref{a}/i32) -> i32\n    var x = 1\n    let z = 3\n    let y = x@ref\n    var s: ref{y}/i32 = y\n    s = z@ref\n    slot@follow = s\n    return 0\n", "UnsatisfiedOriginRelation_Kd s; UnsatisfiedOriginRelation_Kd s")]
@@ -48,7 +48,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("func g(a: ref/i32) -> i32\n    var x = 1\n    var z = 3\n    let y = x@ref\n    var s: Option<ref{y}/i32> = .Some(y)\n    s = .Some(z@ref)\n    z = 4\n    let t = s\n    return 0\n", "ComparisonLoanConflict_Kd z = 4")]
     // a6_fixed_local: invalid: SPEC 15.6.5 Refuted, s's Type names a (fixed); z@ref cannot outlive it.
     [InlineData("func g(a: ref/i32) -> i32\n    var s: ref{a}/i32 = a\n    let z = 3\n    s = z@ref\n    return 0\n", "UnsatisfiedOriginRelation_Kd z@ref")]
-    // a7_var_return: invalid: SPEC 15.6.5 Refuted, s's region holds z's borrow, returned during a.
+    // a7_var_return: invalid: SPEC 15.6.5 Refuted, s's region holds z's borrow, returned as `{a}`.
     [InlineData("func g(a: ref/i32) -> ref{a}/i32\n    var s: ref/i32 = a\n    let z = 3\n    s = z@ref\n    return s\n", "UnsatisfiedOriginRelation_Kd s")]
     // a8_inner_tuple: invalid: SPEC 16, 15.6.2, z's storage ends at the inner block while s holds its Loan.
     [InlineData("func g(c: bool) -> i32\n    var x = 1\n    let y = x@ref\n    var s: (ref{y}/i32, i32) = (y, 1)\n    if c\n        let z = 3\n        s = (z@ref, 2)\n    return s.0@follow\n", "ComparisonLoanConflict_Kd let z = 3")]

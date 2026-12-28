@@ -142,7 +142,7 @@ public static partial class Parser
     }
 
     // SPEC 15.3.3: a local and an enum Case own no block. Each `origin` clause below one is an Error of its own, as any misplaced one, and the Type of the
-    // declaration stays as written; any other item there is that of an indented body without a header.
+    // declaration stays as written; the other items there are one indented body without a header, an Error at the first.
     private static void RejectAttachedBlock(ref TokenReader reader)
     {
         if (!reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
@@ -151,6 +151,7 @@ public static partial class Parser
         }
 
         reader.Advance();
+        var body = false;
         while (reader.CanRead)
         {
             reader.SkipSeparators();
@@ -162,12 +163,16 @@ public static partial class Parser
             if (IsOriginRelationStart(ref reader))
             {
                 ParseOriginRelation(ref reader).Unexpected(SyntaxForm.OriginClause);
+                continue;
             }
-            else
+
+            if (!body)
             {
                 reader.Unexpected(SyntaxForm.IndentedBody);
-                SkipItemForRecovery(ref reader);
+                body = true;
             }
+
+            SkipItemForRecovery(ref reader);
         }
     }
 

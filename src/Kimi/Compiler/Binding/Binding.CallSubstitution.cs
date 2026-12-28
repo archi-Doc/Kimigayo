@@ -191,13 +191,6 @@ public sealed partial class Binding
         // R4-M166), so neither maps a part of the other. Null for every other substitution.
         internal BoundType? Self { get; init; }
 
-        // SPEC 15.3.4: where a Constraint is asked at a use, every choice of the Origins that its declaration quantifies, whatever Origin of the same name the
-        // arguments hold (Binding.EveryChoice). Null where a clause is read as a premise or anything else is substituted: the name is one unknown fixed Origin.
-        internal EveryChoice? Every { get; init; }
-
-        // The per-call Origin that an anonymous function has as its own for each atom of a choice in its expected signature (OwnChoices).
-        internal Dictionary<BoundOrigin, BoundOrigin>? Owned { get; init; }
-
         // SPEC 8.1.1, 10.8 (PLAN G2793): a candidate trial's selector evidence per frame slot (SlotFrame.Selectors), a pair binder a source
         // fixed while its slot is unbound; empty in every other substitution. Read by SubstituteConstraint alone (Selector).
         internal ReadOnlySpan<BoundType?> Selectors { get; init; }

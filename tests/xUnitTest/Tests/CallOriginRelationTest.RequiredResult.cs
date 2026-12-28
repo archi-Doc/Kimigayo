@@ -60,8 +60,8 @@ public partial class CallOriginRelationTest
         => RequiredRf + "contract K<T>\n    T is Lend\n" + requirement + "struct M<T>\n    T is Lend\n    Self is K<T>\n    public init() => ()\n" +
             "    public computed value: Option<Rf<T>{" + origin + "}>\n        get() -> Option<Rf<T>{" + origin + "}>\n            return .None\n";
 
-    // The implementation's layer `ref/(ref/i32 during a) during b` needs a outlives b, which the Item binding's condition gives (`t.a == a`)
-    // or not (`t.a == b`).
+    // The implementation's layer `ref{b}/ref{a}/i32` needs a outlives b, which the Item binding's condition gives (`D{a: a, b: b}`)
+    // or not (`D{a: b, b: b}`).
     private static string RequiredItem(string origin)
         => RequiredD + "contract K\n    associate Item\n    func give(self: ref/Self) -> (Self.Item, Option<ref{self}/ref{self}/i32>)\nstruct S {origin a, origin b}\n    Self is K\n" +
             "    associate K.Item is Option<D{a: " + origin + ", b: b}>\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +

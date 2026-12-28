@@ -372,8 +372,8 @@ public sealed partial class Binding
 
     // SPEC 6.5.2, 15.3.3: an enum's Cases, each Case's ordinal and its payload Types, which need no header, are prepared before the
     // formations are published (PublishFormations): a payload's Type is one of them.
-    // The Case's sets and clauses bind every payload together, as a Field's bind its Type. As for a Field, a payload Type that failed
-    // leaves the clauses unbound, so they add no record derived from that failure. PrepareStorage keeps the parts that need the headers.
+    // A Case declares no Origin and owns no clause, so what a payload declares, a refused name, is formed before them and no slot waits for
+    // it: each payload's Type is judged alone (SPEC 23.1.2). PrepareStorage keeps the parts that need the headers.
     private void PrepareCases()
     {
         for (var n = 0; n < this.nodes.Count; n++)
@@ -398,23 +398,10 @@ public sealed partial class Binding
                 }
 
                 this.storedCases.Add(HirTables.Symbol(container.Members[i])?.EnumCase);
-                var originDeclaration = this.BeginOriginDeclaration(container.Members[i], scope);
-                Koto? failedPayload = null;
+                this.FormOriginDeclaration(container.Members[i], scope);
                 for (var j = 0; j < payload.Operands.Length; j++)
                 {
-                    if (this.BindType(payload.Operands[j], scope) is null)
-                    {
-                        failedPayload ??= payload.Operands[j];
-                    }
-                }
-
-                if (failedPayload is null)
-                {
-                    this.CompleteOriginDeclaration(originDeclaration);
-                }
-                else
-                {
-                    RestPendingOn(originDeclaration, failedPayload);
+                    this.BindType(payload.Operands[j], scope);
                 }
             }
 

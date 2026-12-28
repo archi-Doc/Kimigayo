@@ -534,7 +534,7 @@ public class IndexableContractTest
     }
 
     // SPEC 4.7.1 step 3 (PLAN G3032): the index calls the member that the selected conformance maps index or indexUniq to. An overload for
-    // another key implements nothing: its indexUniq need not agree with its index (`Option<ref/i32 during static>` against `during a`), so a
+    // another key implements nothing: its indexUniq need not agree with its index (`Option<ref{static}/i32>` against `{a}`), so a
     // call of it stored a borrow of a local as one of static data and the program read freed memory. In a generic body the requirement of
     // another Contract is such an overload. On dev 7a1e66423 every invalid row was accepted.
     [Theory]
@@ -580,7 +580,7 @@ public class IndexableContractTest
         => CompilationTestHelper.AssertRecordsAtLines(form, source + "public func main() => ()\n", records);
 
     // SPEC 4.7.1 (PLAN G3032): the element's stored Type is the conformance's Element, whichever call the use selects. `index` may return a
-    // finer Type (8.6.3), here `during static` for `during a`, which indexUniq does not lend: read at index's own result, an element that
+    // finer Type (8.6.3), here `{static}` for `{a}`, which indexUniq does not lend: read at index's own result, an element that
     // indexUniq lent left as static data. The written call keeps its own result. On dev 7a1e66423 every invalid row was accepted, and the
     // write refused.
     [Theory]

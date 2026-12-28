@@ -172,8 +172,8 @@ public sealed partial class Binding
     private ReadOnlySpan<BoundOrigin> AssociatedParameters(Koto declaration)
         => this.associatedOrigins.TryGetValue(declaration, out var origins) && AssociatedHead(declaration) is OriginApplicationKoto ? origins : [];
 
-    // SPEC 8.5.3: what a clause of a family says in the family's own Origin parameters, for those that the clause binds (`associate Fam.X(o) is
-    // S<Self.(Fam).Z(o)>`): in its Type, in its Contract's arguments and in each operand.
+    // SPEC 8.5.3: what a clause of a family says in the family's own Origin parameters, for those that the clause binds (`associate
+    // Fam.X{origin o} is S<Self.(Fam).Z{o}>`): in its Type, in its Contract's arguments and in each operand.
     private BoundConstraint CanonicalAssociatedOrigins(BoundConstraint constraint, Koto binder, ReadOnlySpan<BoundOrigin> parameters)
     {
         var required = constraint.RequiredType is { } type ? this.SubstituteStoredOrigins(type, binder, parameters) : null;

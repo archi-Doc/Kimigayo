@@ -96,7 +96,7 @@ public partial class LocalOriginClauseTest
     }
 
     // SPEC 15.3.6, 15.2.3, 15.6.5 (M's 12-21 14:17 ruling on RS-7f c2): a clause over a `let` region with a value per Semantics case reads its
-    // value in each case (StaticEnd, EveryCaseMeet): y.s is p, or (p and a) where s is ref, and each outlives `static`, so z.s does by its
+    // value in each case (StaticEnd, EveryCaseMeet): y is p, or (p and a) where s is ref, and each outlives `static`, so z does by its
     // clause and m is Owned (se-all-v); where a case's value does not, it is not (se-all-i: a where s is ref). With two binders every case is
     // read, the middle ones included (se-mid: c where t is ref). Labels: `artifacts/units/rs-7/c1b-design/labels.md`, `rs-7/c2/land/labels.tsv`.
     [Theory]

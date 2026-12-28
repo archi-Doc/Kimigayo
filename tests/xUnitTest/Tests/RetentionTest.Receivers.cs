@@ -9,7 +9,7 @@ namespace XunitTest;
 /// environment as its body sees it, each held Closure's in turn, never the Closure Type a local opened into its own regions.</summary>
 public sealed partial class RetentionTest
 {
-    // Holders of two related Origins (`==`, outlives, the converse) and one whose method returns its input during the receiver.
+    // Holders of two related Origins (`==`, outlives, the converse) and one whose method returns its input at the receiver's Origin.
     private const string ReceiverHolders =
         "struct D {origin a, origin b}\n    Self is Copy\n    origin a == b\n" + HolderBody +
         "struct E {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n" + HolderBody +

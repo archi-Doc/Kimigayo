@@ -288,7 +288,7 @@ public sealed partial class Binding
         }
     }
 
-    // A row's body (AddObligation; FixDeclaredRegions' clause bounds): the body Binding formed it in (DECISIONS R4-M101 E1), except a
+    // A row's body (AddObligation; FixDeclaredRegions' bounds of equal slots): the body Binding formed it in (DECISIONS R4-M101 E1), except a
     // relation formed in a body with an end the view's row 1 classes foreign to it (a nested signature's per-call Origin): that
     // signature's declaration row (SPEC 15.3.4; R7-O3 U-O3), stamped with the declaration judge's frame, where it bounds no local region
     // (BoundableIn), for JudgeDeclarationRows to judge at its use.

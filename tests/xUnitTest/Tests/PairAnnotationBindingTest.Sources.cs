@@ -8,7 +8,7 @@ namespace XunitTest;
 public partial class PairAnnotationBindingTest
 {
     // SPEC 8.1.2: `s/U` under s's binding W forms the one Type ApplySemantics gives: a caller's abstract pair (its original or an
-    // application, `t/i32 during q`) at a callee's `s/i32`, nested in `Option` or a structure method's construction, the pair's own
+    // application, `t{q}/i32`) at a callee's `s/i32`, nested in `Option` or a structure method's construction, the pair's own
     // target as its original (s07v, v10), a recursive call (s07r). dev rejects every valid row (NoApplicableOverload_Kd); the invalid
     // twins keep their records or, matched at the formed nested layer, give their Origin record (t03, t03s); a caller's plain T at a
     // pair slot (x01-x03) raises nothing beyond base's records. A structured application at a callee's `u/Box<U>` forms `s/Box<T>`,
@@ -194,7 +194,7 @@ public partial class PairAnnotationBindingTest
     // A call-shape contract (SPEC 7.4.4) holds where an argument needs the formed Type's adaptation, the relied-on slot a pair binder
     // (n1c, n1cs) or X beside a formed ref/X (n1d, n1ds), and their invalid twins reject in either order (n1cx, n1cxs, n1dx, n1dxs):
     // its collection precedes the sources that fix a binder and enters no application. A Tuple literal at an occurrence of the original
-    // (`y: s/T`) fixes `s` through its whole's meet, so the waiting `x: s/(ref/X during b)` is inferred after it, before the expected
+    // (`y: s/T`) fixes `s` through its whole's meet, so the waiting `x: s/ref{b}/X` is inferred after it, before the expected
     // result fills X (N1b, N1bs, N1e) and after the late pass's defaults (N1L, N1Lq; G812 ruling 147: SettleSources); f06c174bd
     // rejected all five.
     // Under a binding that forms no Type (a pair target alone or an unresolved projection no premise proves owner, PLAN G886), a Type
@@ -566,7 +566,7 @@ public partial class PairAnnotationBindingTest
     // while a typed `Option<Box>` fits the owner case and rests on the split (ovSo; sK9 with `s is owner or ref`, sK9t its control). A typed Tag at the closed leaf `s/Box` fails it
     // (rT1, rT2 alone), and so does `2.5` at `s/i32` (rT7). One Literal layer rule for a formed and an unformed pattern (the owner's
     // O-372 (a)): a pair layer that formed nothing passes to its target and a ref layer to its referent, while any other layer takes no
-    // Literal, so `6` at `s/(uniq/i64 during b)` fails the pair candidate (rT9b accepted as on dev; rT10b alone keeps dev's records).
+    // Literal, so `6` at `s/uniq{b}/i64` fails the pair candidate (rT9b accepted as on dev; rT10b alone keeps dev's records).
     [Theory]
     [InlineData("struct Box\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\nfunc h<s/W>(m: s/W, n: s/Box) -> i32\n    s is owner\n    return 0\nfunc h<X, Y>(m: X, n: Y) -> i32\n    return 1\nfunc call<t/U>(m: t/U, u: U) -> i32\n    t is owner or ref\n    return h(u@move, true)\n", "clean")] // ovPA
     [InlineData("struct Box\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\nfunc h<s/W>(m: s/W, n: s/Box) -> i32\n    s is owner\n    return 0\nfunc h<X, Y>(m: X, n: Y) -> i32\n    return 1\nfunc call<t/U>(m: t/U, u: U, flag: bool) -> i32\n    t is owner or ref\n    return h(u@move, flag)\n", "clean")] // ovPB
@@ -690,7 +690,7 @@ public partial class PairAnnotationBindingTest
     // a case met and gave r2q and v2c Unsupported_Kd.
     // A region conjunct of a case that fits is the comparison's row, no failure of the split check (SPEC 15.6.1; Q-542's row sink in
     // every combination, ItemSignatureFits, the merge table's G10), and the rest forms no row (one located Unsupported_Kd; G7): `put5<U>`
-    // erased at `(U, Box, ref/i64 during x) -> ref/i64 during p` as a value (g7av: no Origin record of a split run) and as an argument
+    // erased at `(U, Box, ref{x}/i64) -> ref{p}/i64` as a value (g7av: no Origin record of a split run) and as an argument
     // (g10b: no NoApplicableOverload_Kd). bcce3bf18 read the owner case's conjunct as a failure and gave TypeMismatch_Kd and
     // NoApplicableOverload_Kd.
     [Theory]
@@ -740,17 +740,17 @@ public partial class PairAnnotationBindingTest
     // `ref/(objref/Tag)` in none (nLo). 7c03c23d1 blamed the inner binding alone and gave nL TypeMismatch_Kd. putN's nested layer
     // has its own MissingOriginBinding_Kd in both rows: no spelling without it was found.
     // A value call's argument that fails at an element of a Tuple parameter fails by that element, which its fit names (the owner's
-    // O-392 (c), G812 ruling 109): a Tag at the third element of `n: (s0/Box during a, s1/Box during b, s2/Box during c)` is judged
+    // O-392 (c), G812 ruling 109): a Tag at the third element of `n: (s0{origin a}/Box, s1{origin b}/Box, s2{origin c}/Box)` is judged
     // in the nine cases of `s2`, for a Tuple literal (eT3c) and a typed value (eT3t), also below a nested Tuple (eT3n, eT3tn);
     // elements that fit every case, or only the owner cases, rest (eT3cv, eT3tv). 551cc37c6 blamed the three bindings and gave
     // eT3c, eT3t, eT3n and eT3tn Unsupported_Kd at the bound.
     // The fit names every component that formation keeps in its position, not a Tuple's element only (G812 ruling 111): the Tag
-    // below `Option<(...)>` (eT3o), as an argument of `Two<s0/Box during a, s1/Box during b>` (eT3w), in an array literal's Tuple
+    // below `Option<(...)>` (eT3o), as an argument of `Two<s0{a}/Box, s1{b}/Box>` (eT3w), in an array literal's Tuple
     // (eT3a) and below a written layer `ref/(...)`, for a typed value and a borrowed literal (eT3L, eT3Lc), is judged in nine
     // cases; their twins that fit in the owner cases rest (eT3ov, eT3wv, eT3Lv). be6a64efe gave eT3o, eT3w, eT3a, eT3L and
     // eT3Lc Unsupported_Kd at the bound.
     // A join's result formed part by part fails by the component of its child position too (G812 ruling 114, C-R1): `p: (Box,
-    // ref/Box)` in a join's Tuple at `n: ((s0/Box during a, s1/Box during b), s2/Box during c)` meets `s1/Box` only where s1 is ref
+    // ref/Box)` in a join's Tuple at `n: ((s0{origin a}/Box, s1{origin b}/Box), s2{origin c}/Box)` meets `s1/Box` only where s1 is ref
     // and rests (jJ), as `(b0@move, b1@ref)` nested in it does (jJnv). 529b15159 named the child's component against the child's own
     // Type, blamed `s2` (jJ) or `s0` (jJnv) and gave both NoApplicableOverload_Kd. Since Revision K (G812 ruling 143) the join is
     // completed at its open formed parameter and rests there, so the call rests on the split (Unsupported_Kd, O-332 (a)); 3824a1d54
@@ -758,14 +758,14 @@ public partial class PairAnnotationBindingTest
     // A failure at the own shape of a pair application is its case's: `ref/(Box, Box)` meets `s1/(Box, Box)` only where s1 is ref
     // and rests (jRp; G812 ruling 116).
     // A contextual Case that awaits its call is judged at the parameter its call completes it at (G812 ruling 118, C-R2): `.None`
-    // at `n: Option<(s0/Box during a, s1/Box during b)>` fits every case (kSn, valid), `.Some((b0@move, b1@ref))` only where s1 is
+    // at `n: Option<(s0{origin a}/Box, s1{origin b}/Box)>` fits every case (kSn, valid), `.Some((b0@move, b1@ref))` only where s1 is
     // ref (kSr); both rest; so does `.None` nested in a literal argument (kSu, valid; ruling 120). A waiting named Call is judged by
     // its own selection at the Type the run formed (G812 ruling 123): `pick(.None)` with one `pick` selects it there, so the payload
-    // `(Box, Box)` meets `(s0/Box during a, s1/Box during b)` only where both are owner and the call rests (kOu). At a written
+    // `(Box, Box)` meets `(s0{a}/Box, s1{b}/Box)` only where both are owner and the call rests (kOu). At a written
     // `Option<(Box, Box)>` the call does not rest: its selected candidate completes the Case, `pick(.None)` with `pick` overloaded at
     // `Option<Box>` and `Option<Tag>` is ambiguous (kOx2), and with one `pick`, or overloaded at `Option<Box>` and `Box`, where `.None`
     // checks at only one candidate's Type (SPEC 6.5.2, 10.5.1: the Case checked per candidate, O-333 R3 (a)), it is accepted (kOv,
-    // kOx; ArgFlow ruling 146: dev's AmbiguousBinding_Kd for kOx rested on BU-2's superseded "a Case is never probed per candidate"). `mk(.None)` at `s0/Box during a` with `mk<T>(x: Option<T>) ->
+    // kOx; ArgFlow ruling 146: dev's AmbiguousBinding_Kd for kOx rested on BU-2's superseded "a Case is never probed per candidate"). `mk(.None)` at `s0{a}/Box` with `mk<T>(x: Option<T>) ->
     // ref/T` fails by its own selection in every case but ref; with `stop()` beside it the call fails exactly there and rests (kWfv;
     // G812 ruling 126). A part whose parameter reads no split layer is completed there as the unsplit path completes it (G812 ruling
     // 132, H2), so an anonymous function's body is judged: `true` at `(i32) -> i32` (wF1; wF2 with x's Type from n), in a payload at
@@ -790,7 +790,7 @@ public partial class PairAnnotationBindingTest
     // the `s0/Box` candidate; valid but for HN3, mG6v). e5ed671be gave each Unsupported_Kd.
     // A resting part completed at its open formed parameter (Revision K) fails only by its own verdict (G812 ruling 151): a node that
     // forms no Type there with no failure cause rests at the open position as its part does, and is no failed input of its reader. So
-    // `.Some((mk1(.None), stop()))` at `Option<(s0/Box during a, s1/Box during b)>` (wN9v, valid but for put2's limit), its Tuple in a
+    // `.Some((mk1(.None), stop()))` at `Option<(s0{a}/Box, s1{b}/Box)>` (wN9v, valid but for put2's limit), its Tuple in a
     // Tuple (wN9t) and a Case in a Tuple (wN9c) keep the split call's Unsupported_Kd, and so does xA5b (O-332 (a)). 938a75c77 took the
     // causeless Tuple or Case as a failed input: the call made no record (wN9v, wN9t, wN9c) or a derived PrerequisiteUnavailable_Kd
     // whose cause publishes nothing (xA5b). A part pending with no record (a join whose arms are calls waiting for the call's solve,
@@ -908,7 +908,7 @@ public partial class PairAnnotationBindingTest
     [InlineData("struct Box\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\nstruct Tag\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\nfunc stop() -> Never => $abort(\"stop\")\nfunc mkf<T>(x: Option<T>) -> ref/T\n    return stop()\nfunc mko<T>(x: Option<T>) -> T\n    T is Owned\n    return stop()\nfunc putQ<s0/W0>(m0: s0/W0, k: s0{origin c}/Box, n: Option<(s0{origin a}/Box, s0{origin b}/Box)>) -> i32\n    return 0\nfunc call<t0/U0>(k0: t0/U0, u0: U0) -> i32\n    t0 is owner or ref\n    let f = putQ<U0>\n    let b0 = Box.init(1)\n    let b1 = Box.init(2)\n    let g = Tag.init(2)\n    return f(u0@move, stop(), .Some((mkf(.None), mko(.None))))\n", "1*Unsupported_Kd")] // xA5b
     // G812 ruling 156 (S1): a waiting call whose inference slot takes a split's mark reads a position a split binding decides, so its
     // premise is Unknown through the split and the call rests there, as rule W's failed part does: oP1's
-    // `mkc2(.None) -> (T, T)` with `T is Copy` at `(s0/Box during a, s0/Box during a)` (Copy at ref, not at owner), its direct twin
+    // `mkc2(.None) -> (T, T)` with `T is Copy` at `(s0{a}/Box, s0{a}/Box)` (Copy at ref, not at owner), its direct twin
     // and qP5d's `Option<T>` keep the split call's Unsupported_Kd alone (O-332 (a)); qP7d (valid) keeps it with no node holding a mark.
     // e446d93a5 proved the premise at the mark's owner component: NoApplicableOverload_Kd.
     [InlineData("struct Box\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\nstruct Tag\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\nfunc stop() -> Never => $abort(\"stop\")\nfunc mkc2<T>(x: Option<T>) -> (T, T)\n    T is Copy\n    return stop()\nfunc putP<s0/W0>(m0: s0/W0, n: (s0{origin a}/Box, s0{a}/Box), k: s0{origin c}/Box) -> i32\n    return 0\nfunc call<t0/U0>(k0: t0/U0, u0: U0) -> i32\n    t0 is owner or ref\n    U0 is Owned\n    let f = putP<U0>\n    let b0 = Box.init(1)\n    let b1 = Box.init(2)\n    let g = Tag.init(2)\n    return f(u0@move, mkc2(.None), stop())\n", "1*Unsupported_Kd")] // oP1
@@ -921,7 +921,7 @@ public partial class PairAnnotationBindingTest
     [InlineData("func put8p<s/W>(m: s/W) -> i32\n    s is owner or ref\n    return 0\nfunc call<t/U>(m: t/U, u: U) -> i32\n    t is owner or ref\n    return put8p(u@move)\n", "1*UnprovenConstraint_Kd")] // pt8p
     [InlineData("contract Holder\n    associate Element\nfunc put8p<s/W>(m: s/W) -> i32\n    s is owner or ref\n    return 0\nfunc call<T>(h: T, e: T.Element) -> i32\n    T is Holder\n    return put8p(e@move)\n", "1*UnprovenConstraint_Kd")] // pj2
     // G812 ruling 156 (S2): a named call's part on the split is judged in each case of the bindings it reads, as a value call's part is
-    // (JudgeSplitPart): `.Some((mk1(.None), true))` at `Option<(s0/Box during a, i32)>` fails at `i32` in every case, the resting
+    // (JudgeSplitPart): `.Some((mk1(.None), true))` at `Option<(s0{a}/Box, i32)>` fails at `i32` in every case, the resting
     // element first or second (qC1d, qC2d) or a typed element at the mark (qC3d). A named call is a candidate trial, so the part that
     // does not check makes its one candidate inapplicable and the call keeps its NoApplicableOverload_Kd (SPEC 10.5.1, AF-3b R1.7, BU-240's
     // named-split rule; ArgFlow ruling 146), as its closed twin does (qC1o); dev's Case TypeMismatch_Kd came from judging the part apart
@@ -951,21 +951,21 @@ public partial class PairAnnotationBindingTest
     // DECISIONS BU-240 (G812 rulings 112, 114, N-d): a value call's argument that fails at a component of its parameter is judged in the
     // nine cases of the one binding that component reads, so a search that grows below the bound (65 runs) fails too: a Tag at the
     // third element of a Tuple literal (eT3c), at the nested second element of a join's Tuple result (jJg) and in the element
-    // position of a join's array result at `n: [2 of (s0/Box during a, s1/Box during b)]` (jJa2). 529b15159 gave jJa2 a resting
+    // position of a join's array result at `n: [2 of (s0{origin a}/Box, s1{origin b}/Box)]` (jJa2). 529b15159 gave jJa2 a resting
     // record at the bound and jJg its record only by blaming `s2`.
     // A failure at the own shape of a part that formation keeps (a Tuple's arity, an array's kind) reads no binding, so it is
     // judged in one run (G812 ruling 116): a typed `(Box, Box, Box)` (jRt), a Tuple literal (jRl) and a join (jRj) of three at
-    // `n: (s0/Box during a, s1/Box during b)` and an `Array<(Box, Tag)>` at `[1 of (s0/Box during a, s1/Box during b)]` (jAt).
+    // `n: (s0{origin a}/Box, s1{origin b}/Box)` and an `Array<(Box, Tag)>` at `[1 of (s0{a}/Box, s1{b}/Box)]` (jAt).
     // 8319ba8a6 blamed both bindings and gave each Unsupported_Kd at the bound. No known form reaches the bound any more. Since dev's
     // PLAN G924 a join of array literals there is fitted source by source at its element positions (FitComposite): jJa's Tag misfits
     // in every case of the nine its element reads, and jJav, which fits where outer(U1) is ref, rests on the split, dependent on
     // put2's OwnershipCaseLimit_Kd (before the merge of dev 1ad9abc26 both were typed whole and judged in one run).
     // A contextual Case is judged at the parameter as its call completes it (G812 ruling 118, C-R2): `.Some((b0@move, b1@move,
-    // b2@move))` at `Option<(s0/Box during a, s1/Box during b)>` misfits by its payload's shape (kSe, one run), `.Some((b0@move,
+    // b2@move))` at `Option<(s0{a}/Box, s1{b}/Box)>` misfits by its payload's shape (kSe, one run), `.Some((b0@move,
     // g@move))` by the Tag at `s1/Box` (kSg, the nine cases of `s1`). 30775cff2 took the waiting Case as no failure and gave both
     // Unsupported_Kd (dev: the Case's TypeMismatch_Kd; 645338b57 the call's NoApplicableOverload_Kd, EN1's grouping; now dev's, below).
     // Wherever the run meets a waiting Case it is judged so (one entry, G812 ruling 120): nested in a literal argument,
-    // `(.Some((b0@move, b1@move, b2@move)), 1)` at `(Option<(s0/Box during a, s1/Box during b)>, i32)` (kSt, one run); e95919467 took it
+    // `(.Some((b0@move, b1@move, b2@move)), 1)` at `(Option<(s0{a}/Box, s1{b}/Box)>, i32)` (kSt, one run); e95919467 took it
     // as fitting and gave it Unsupported_Kd. A waiting named Call ambiguous at the Type the run formed fails the run (`.Some((pick(.None),
     // b1@move))`, `pick` overloaded at `Option<Box>` and `Option<Tag>`), the call rests on it (rule W) and the deferred `pick` is
     // completed with no outer expectation, so its own AmbiguousBinding_Kd is the record, as on dev (kOr2; G812 rulings 123, 124: only
@@ -976,20 +976,20 @@ public partial class PairAnnotationBindingTest
     // the run formed (FitChecked), read by the run, never judged again (ArgFlow ruling 146).
     // Only a Call at which every run failed is so (G812 ruling 126): where `mk(.None)` fits in one case (ref) and the Tag beside it
     // fails there, the call keeps its own NoApplicableOverload_Kd (kWf; 76b920d89 gave `mk`'s UnboundTypeArgument_Kd alone, from the
-    // last run). The Call is judged in full, its premises included (SPEC 10.1): `mk` with `T is Owned` is not proven at `ref/Box
-    // during a`, so where `b0@ref` fits that case fails at `mk`, the other cases at `b0@ref`, and the call keeps its record (76b920d89
+    // last run). The Call is judged in full, its premises included (SPEC 10.1): `mk` with `T is Owned` is not proven at `ref{a}/Box`,
+    // so where `b0@ref` fits that case fails at `mk`, the other cases at `b0@ref`, and the call keeps its record (76b920d89
     // took the unproven premise as fitting and rested). Since dev's PLAN G924 (the owner's O-407 (a): a call's returned value at an
     // expected `ref/U` is the owner temporary of U, SPEC 10.2.2 item 2) `mk(.None)` there binds T = Box, which is Owned, so that case
     // passes and kWr rests on the split (O-332 (a)). Each resting part's completion at its open formed parameter is one one-run search
     // (OpenForm, Revision K), so kWr, kWf and jJav take one run more. The Call so completed is bound at the Type the first run formed for
     // its position, where that run found its failure (G812 ruling 128; kOr's `pick` is ambiguous there), so its record is that failure: `mk<T>(x: Option<T>) -> (T, T)` has
-    // no candidate at `s0/Box during a` (kWn; with a Tag beside it the call's own record too, kWnt, below), and `mk7`'s premise `s is owner`
+    // no candidate at `s0{a}/Box` (kWn; with a Tag beside it the call's own record too, kWnt, below), and `mk7`'s premise `s is owner`
     // over the caller's pair binder is not proven (kWs, UnprovenConstraint_Kd), also below a Case (kWsC: the Case's verdict carries
     // the obligation below it, ArgFlow ruling 146); ac2ca404e bound it with no expectation and gave the
     // UnboundTypeArgument_Kd that only the missing expectation causes. That run's case is the canonical one, each binding at its first
     // admitted Semantics (G812 ruling 130), so a waiting Call that fails differently by case is recorded as there: `pick(.None)` over
     // `Option<Box>` and `Option<Tag>` is ambiguous at an owned `Box` and has no candidate at `raw/Box` (kOq2, AmbiguousBinding_Kd),
-    // `pq(.None)` so overloaded returning `ref/Box during static` has no candidate at `Box` and is ambiguous at `ref/Box during a`
+    // `pq(.None)` so overloaded returning `ref{static}/Box` has no candidate at `Box` and is ambiguous at `ref{a}/Box`
     // (kOs2, NoApplicableOverload_Kd). Overloaded at `Option<Box>` and `Box` instead, `.None` checks at one candidate only (SPEC
     // 10.5.1, O-333 R3 (a)): `pick(.None)` returning `Box` fits the owner and ref cases, so kOq is valid and rests on the split, and
     // `pq(.None)` fails only in the owner case (a value read of a non-Copy `Box`, SPEC 3.5.2), so kOs rests too (O-332 (a)); dev's

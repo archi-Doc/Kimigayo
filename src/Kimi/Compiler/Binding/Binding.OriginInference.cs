@@ -44,8 +44,8 @@ public sealed partial class Binding
     private int[] equalityState = [];
 
     // SPEC 15.3.6 ("Equalities of a local declaration or call"), 15.2.3 (the owner's O-835 (A)): `statics` becomes `static` and the ends
-    // that `clauses` (`Longer outlives Shorter`: the relations of one local declaration, call or construction and the clauses that its
-    // declared Types publish, from `start` on) put above it, directly or through one another, a meet once each operand is: each is equal to
+    // that `clauses` (`Longer outlives Shorter`, from `start` on: the relations of one call or construction and the clauses that its declared
+    // Types publish, or those alone for a local declaration) put above it, directly or through one another, a meet once each operand is: each is equal to
     // `static`, as by a written equality. Never a borrow layer's relation nor an argument's bound; the clauses stay obligations. Each end
     // keeps the clause that put it there, which a fit to it relates (LocalRegion.StaticClause; SPEC 23.1).
     private static void CloseStatics(Dictionary<BoundOrigin, Koto?> statics, List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start)

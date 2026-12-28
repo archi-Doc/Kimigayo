@@ -70,8 +70,8 @@ public sealed partial class Binding
         {
             if (IsOriginOwner(current))
             {
-                // SPEC 15.3.3, 15.3.4: a Case's payload list is an inner form of the same kind; the Case, which the clauses attach to,
-                // owns the sets of all its payloads.
+                // SPEC 15.3.4: a Case's payload list is an inner form of the same kind; the Case owns the names that its payloads declare, each
+                // refused.
                 return current is { Akind: KotoKind.EnumCase, Parent: { Akind: KotoKind.EnumCase } outer } ? outer : current;
             }
         }
@@ -82,6 +82,15 @@ public sealed partial class Binding
     // SPEC 8.6.1, 8.8.1, 15.3.4: whether `node` stands in a conformance clause, `Self is C` of a struct or an enum, with `when` conditions or without: the one
     // clause whose Contract reference declares Origins, its Type's or its block's.
     private static bool InConformanceClause(Koto node)
+        => ConstraintAt(node) is { } clause && (DeclaresConformance(clause) ||
+            (IsSelfConstraint(clause) && clause.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto }));
+
+    // SPEC 15.3.2, 15.3.4: whether the Type at `node` names public Origins alone, so no other that a conformance clause declares: in storage, the base Type
+    // included, and in every other Constraint of a struct or an enum.
+    private static bool NamesPublicOrigins(Koto node)
+        => StorageType(node) is not null || (ConstraintAt(node) is { Parent: StructKoto or EnumKoto } clause && !IsSelfConstraint(clause));
+
+    private static IsKoto? ConstraintAt(Koto node)
     {
         var parent = node.Parent;
         while (parent is not (null or IsKoto) && !IsOriginOwner(parent))
@@ -89,8 +98,7 @@ public sealed partial class Binding
             parent = parent.Parent;
         }
 
-        return parent is IsKoto clause && (DeclaresConformance(clause) ||
-            (IsSelfConstraint(clause) && clause.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto }));
+        return parent as IsKoto;
     }
 
     // SPEC 15.3.3, 15.3.4: the declarations that own declared Origins and clauses, one row per kind; OriginOwner returns the nearest. An alias
@@ -727,7 +735,7 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 15.3.4, 15.4.4: the Origin of a good Name that a conformance clause or a local's annotation declares, for its own place and every use, asked once
     // its declaration forms or has formed (FormDeclarationOf, a local's by its Type's demand): a pending one while its clauses may fix it, which the
-    // completion rewrites, then what they fixed, else what OmittedOrigin gives at the Name's place: every choice in a conformance clause, inferred in a local, whose
+    // completion rewrites, then what they fixed, else what OmittedOrigin gives at the Name's place: fixed in a conformance clause, inferred in a local, whose
     // other omitted Origins it joins. It belongs to the declaration, whatever body names it.
     private BoundOrigin? DeclaredOrigin(IdentifierNameKoto name, BindingScope scope)
     {
@@ -754,8 +762,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.4, 15.4.2, 15.4.4: the declaration row of a declared Name's place, as of an Origin omitted there (BindFunctionType): in the annotation of a
-    // local with an initializer, an input of the innermost Function Type around the Name; DeclarationContext's elsewhere.
+    // SPEC 15.3.4, 15.4.2, 15.4.4: the declaration row of a declared Name's place: in the annotation of a local with an initializer, an input of the innermost
+    // Function Type around the Name, never direct, since a declared Origin is fixed for every call, also as the input's own borrow, whose omitted Origin is
+    // per call (BindFunctionType); DeclarationContext's elsewhere.
     private TypeBindingContext DeclaredContext(IdentifierNameKoto name, BindingScope scope)
     {
         var context = this.DeclarationContext(name, scope);
@@ -1230,14 +1239,6 @@ public sealed partial class Binding
             this.originStateVersion++;
         }
 
-        void AddClause(OriginRelation relation)
-        {
-            var (longer, shorter) = (this.ResolveOrigin(relation.Longer, declaration), this.ResolveOrigin(relation.Shorter, declaration));
-            AddStaticClause(this.staticClauses, longer, shorter, relation.Equality, relation.Syntax);
-            StaticEnd(longer);
-            StaticEnd(shorter);
-        }
-
         // SPEC 15.2.3, 15.3.6: an end, or each operand of a meet, outlives the value its own body fixed for its region, read in each case
         // (EveryCaseMeet: the meet of those values, which it outlives in every case; RS-7f c2, M's 12-21 14:17 ruling), itself read so, or
         // `static` where the signature's premises prove it equal to `static` (PremisesProveStatic).
@@ -1278,7 +1279,10 @@ public sealed partial class Binding
             {
                 if (clause.Cases.Fixed.IsNone && OriginVisible(clause.Longer, declaration.Owner) && OriginVisible(clause.Shorter, declaration.Owner))
                 {
-                    AddClause(clause);
+                    var (longer, shorter) = (this.ResolveOrigin(clause.Longer, declaration), this.ResolveOrigin(clause.Shorter, declaration));
+                    AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
+                    StaticEnd(longer);
+                    StaticEnd(shorter);
                 }
             }
 

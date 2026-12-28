@@ -191,12 +191,11 @@ internal sealed class ConstraintEnvironment
     private List<(BoundConstraint Fact, IsKoto Origin)>? origins;
 
     // SPEC 6.4.2 step 3, 8.11.4: the Statements recorded for direct facts, a set: the declaration stating a premise this environment
-    // holds as Fact under a substitution, the premise as written there (whose clauses carry its bound list, States), and the choices of what
-    // that declaration quantifies which the premise holds for, at the same substitution (SPEC 15.3.4; Binding.ChoiceAt). The premise a
+    // holds as Fact under a substitution, and the premise as written there (whose clauses carry its bound list, States). The premise a
     // fact instantiates, as a derived fact's Origin is; they differ because an Origin is the one clause a derived fact's failure names
     // (DerivedFailure), while one direct fact can instantiate several written premises (interning makes them one) and one premise can be
     // written in several clauses. Allocated at the first Statement and kept across passes (warm Bind allocates nothing, BU-64).
-    private List<(BoundConstraint Fact, Koto Owner, BoundConstraint Written, Binding.EveryChoice Choice)>? statements;
+    private List<(BoundConstraint Fact, Koto Owner, BoundConstraint Written)>? statements;
 
     private Dictionary<BoundType, BoundType>? stated; // Stated's forms, allocated at the first one
 
@@ -405,12 +404,11 @@ internal sealed class ConstraintEnvironment
     /// <param name="fact">The fact as this environment holds it.</param>
     /// <param name="owner">The declaration stating the premise.</param>
     /// <param name="written">The premise as that declaration writes it.</param>
-    /// <param name="choice">Every choice of what `owner` quantifies at the instance.</param>
-    internal void AddStatement(BoundConstraint fact, Koto owner, BoundConstraint written, Binding.EveryChoice choice)
+    internal void AddStatement(BoundConstraint fact, Koto owner, BoundConstraint written)
     {
-        if (this.statements?.Contains((fact, owner, written, choice)) != true)
+        if (this.statements?.Contains((fact, owner, written)) != true)
         {
-            (this.statements ??= new()).Add((fact, owner, written, choice));
+            (this.statements ??= new()).Add((fact, owner, written));
         }
     }
 
@@ -423,21 +421,6 @@ internal sealed class ConstraintEnvironment
     /// <returns>Whether the clause states the fact.</returns>
     internal bool States(BoundConstraint fact, Koto scopeOwner, Koto owner, BoundConstraint written)
         => (ReferenceEquals(owner, scopeOwner) && ReferenceEquals(written, fact)) || this.Recorded(fact, owner, written);
-
-    /// <summary>Gets the choices (SPEC 15.3.4) that a premise of `owner` holds for where this environment holds it as `fact`: one for each Statement.</summary>
-    /// <param name="fact">A fact of this environment.</param>
-    /// <param name="owner">The declaration asked about.</param>
-    /// <returns>The choices.</returns>
-    internal IEnumerable<Binding.EveryChoice> StatedChoices(BoundConstraint fact, Koto owner)
-    {
-        for (var i = 0; i < (this.statements?.Count ?? 0); i++)
-        {
-            if (this.statements![i] is var statement && ReferenceEquals(statement.Fact, fact) && ReferenceEquals(statement.Owner, owner))
-            {
-                yield return statement.Choice;
-            }
-        }
-    }
 
     /// <summary>Gets a value indicating whether a premise of this environment failed (R7-C3, F's C2 rulings 272-273): its one state, read
     /// by the one consult (Binding.AvailableConstraintFact).</summary>

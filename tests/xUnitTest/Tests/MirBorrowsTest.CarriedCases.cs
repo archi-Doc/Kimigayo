@@ -10,10 +10,10 @@ namespace XunitTest;
 /// RS-F6). A record is stated as <c>Code@line</c>, none for a valid program.</summary>
 public sealed partial class MirBorrowsTest
 {
-    // `var c: D{x}` gives the covariant region x.s.
+    // `var c: D{origin x}` gives the covariant region x.
     private const string CaseD = "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
 
-    // `C{x}` gives the contravariant region x.s.
+    // `C{origin x}` gives the contravariant region x.
     private const string CaseC = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n";
 
     private const string CaseNeed = "func need<T>(t: ref/T) -> i32\n    T is Owned\n    return 0\n";
@@ -32,10 +32,10 @@ public sealed partial class MirBorrowsTest
 
     private const string CaseStatic = "func f<s/T>(p: ref{static}/i32) -> i32\n    s is owner or ref\n";
 
-    // x.s is p in every case, and b names it where s is a borrow alone.
+    // x is p in every case, and b names it where s is a borrow alone.
     private const string CaseSlot = "    var c: D{origin x} = D.init(v: p)\n    var b: Option<s{x}/i32> = .None\n";
 
-    // y.s is hy.s in every case, and x.s is bounded below by y.s,
+    // y is hy.s in every case, and x is bounded below by y,
     private const string CaseLower = "    t is owner or ref\n    var cy: C{origin y} = hy@move\n    var b: Option<C{origin x}> = .None\n        origin x outlives y\n";
 
     // and by `static` where t is ref: there its candidate names no region.
@@ -45,7 +45,7 @@ public sealed partial class MirBorrowsTest
 
     private const string CasePointer = "func f<t/U>(p: raw/i32, n: ref{static}/i32, x: Option<t{origin a}/i32>) -> i32\n    t is owner or ref\n";
 
-    // z.s is n's Origin where t owns, and its meet with a where t is ref.
+    // z is n's Origin where t owns, and its meet with a where t is ref.
     private const string CaseUpper = "    var c: D{origin z} = D.init(n)\n    var h: Option<t{z}/i32> = x@move\n";
 
     // An exclusive raw borrow kept at a Closure's written result, and one that only a Type with t's slot holds there.
@@ -58,7 +58,7 @@ public sealed partial class MirBorrowsTest
 
     private const string CaseTwoUpper = "func f<t/U, u/V>(p: raw/i32, x: Option<t{origin a}/i32>, y: Option<u{static}/i32>) -> i32\n    t is owner or ref\n    u is owner or ref\n    var c: Option<D{origin z}> = .None\n    var h: Option<t{z}/i32> = x@move\n    var h2: Option<u{z}/i32> = y@move\n";
 
-    // SPEC 15.2.3, 8.15.2, 8.1.2: `T is Owned` of a Type whose pair layer names x.s asks x.s to be `static` in the cases that have the slot
+    // SPEC 15.2.3, 8.15.2, 8.1.2: `T is Owned` of a Type whose pair layer names x asks x to be `static` in the cases that have the slot
     // alone: over an own region, `static` there (ownslot-v; ownslot2-v in a Closure), both rejected before, and over a region carried
     // there alone (the owned and hdr rows; two binders, ow2-v and own-np-v; a Function Type's input, oft-v; the original `s/T`, oorig-v).
     // Invalid: a slot that every case has (ownslot-i), a parameter's Origin, judged once under the slot's Condition, where no premise
@@ -123,23 +123,23 @@ public sealed partial class MirBorrowsTest
     public void ACaseFreeOwnedJudgmentIsMadeUnderItsSlotsCondition(string form, string program, string record)
         => AssertCaseRecord(form, program, record);
 
-    // SPEC 15.6.5, 8.15.2 (PLAN G1951): a Closure body reads x.s as its value in the cases where a binding it captures names it, or a region
+    // SPEC 15.6.5, 8.15.2 (PLAN G1951): a Closure body reads x as its value in the cases where a binding it captures names it, or a region
     // it reaches in turn does. Invalid, each accepted before: the slot of a pair layer, where the relation is required in every case
     // (the q15, own, cons, st, ct and ft rows), in another binder's cases (two) or through a candidate that names the region in some
     // cases alone (turn, lo2, lo3, nb2, np2, the comp rows), by way of a nested Closure (nest) or a captured one's captures and signature
     // (clo, its result's or its parameter's own signature too), of an enclosing call's region (encl) and of a call's region of the body,
-    // whose value names x.s as the relation itself would (the fx rows). Valid: another capture names it in every case, the relation is
+    // whose value names x as the relation itself would (the fx rows). Valid: another capture names it in every case, the relation is
     // required in the slot's cases alone, a declared Type's slot is in every case (nom-v; in a captured Closure's signature, the nom0 and
     // nomp rows), and a region reached in turn is read in the cases that reach it, at a meet's operand too (the long rows, im3-meet-v;
-    // im3-meet-i has one record, hy.s's: z.s, which x.s's value names where t is owner alone, is read in turn). A `let` region with a candidate
+    // im3-meet-i has one record, hy.s's: z, which x's value names where t is owner alone, is read in turn). A `let` region with a candidate
     // is that candidate in every body (the owner's O-948 (3); PLAN G2514 B3, R7-M500), whatever a later layer names: own-let-v is valid, and
     // own-later-i keeps its record at the later layer that asks more of it (own-later-v, with the premise); the CaseSlot rows (`var`) are not.
     [Theory]
     [InlineData("q15-abs-i", CaseD + CaseF + CaseSlot + "    let d = func [b@move] (w: ref{x}/i32) -> ref{p}/i32 => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@8")]
     [InlineData("own-bor-i", CaseD + CaseF + CaseSlot + "    let d = func [b@ref] (w: ref{x}/i32) -> ref{p}/i32 => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@8")]
     [InlineData("own-omit-i", CaseD + CaseF + CaseSlot + "    let d = func (w: ref{x}/i32) -> ref{p}/i32\n        let k = b@ref\n        return w\n" + CaseEnd, "UnprovenOriginRelation_Kd@10")]
-    [InlineData("own-let-v", CaseD + CaseF + "    let c: D{origin x} = D.init(v: p)\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move] (w: ref{x}/i32) -> ref{p}/i32 => w\n" + CaseEnd, "")] // PLAN G2514 B3: V by the owner's O-948 (3) (R7-M500): x.s is c's `let` region, its candidate p in every body
-    [InlineData("own-later-i", CaseD + "func f<s/T>(p: ref/i32, q: ref/i32) -> i32\n    s is owner or ref\n    let c: D{origin x} = D.init(v: p)\n    let e: Option<s{x}/ref{q}/i32> = .None\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move] (w: ref{x}/i32) -> ref{p}/i32 => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@7")] // the Middle's twin (12:34): e's layer asks q to outlive x.s, which is p: unproven at e; in d x.s is p
+    [InlineData("own-let-v", CaseD + CaseF + "    let c: D{origin x} = D.init(v: p)\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move] (w: ref{x}/i32) -> ref{p}/i32 => w\n" + CaseEnd, "")] // PLAN G2514 B3: V by the owner's O-948 (3) (R7-M500): x is c's `let` region, its candidate p in every body
+    [InlineData("own-later-i", CaseD + "func f<s/T>(p: ref/i32, q: ref/i32) -> i32\n    s is owner or ref\n    let c: D{origin x} = D.init(v: p)\n    let e: Option<s{x}/ref{q}/i32> = .None\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move] (w: ref{x}/i32) -> ref{p}/i32 => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@7")] // the Middle's twin (12:34): e's layer asks q to outlive x, which is p: unproven at e; in d x is p
     [InlineData("own-later-v", CaseD + "func f<s/T>(p: ref/i32, q: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives p\n    let c: D{origin x} = D.init(v: p)\n    let e: Option<s{x}/ref{q}/i32> = .None\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move] (w: ref{x}/i32) -> ref{p}/i32 => w\n" + CaseEnd, "")] // its valid twin: q outlives p
     [InlineData("own-short-i", CaseD + CaseF + CaseSlot + "    let d = func [b@move] (w: ref{p}/i32) -> ref{x}/i32 => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@8")]
     [InlineData("own-meet-i", CaseD + "func f<s/T>(p: ref/i32, q: ref/i32) -> i32\n    s is owner or ref\n    var c: D{origin x} = D.init(v: p)\n    var k: D{origin y} = D.init(v: q)\n    var b: Option<s{x and y}/i32> = .None\n    let d = func [b@move] (w: ref{x}/i32) -> ref{p}/i32 => w\n" + CaseEnd, "UnprovenOriginRelation_Kd@9")]
@@ -212,7 +212,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.2.3, 15.6.5, 8.15.2 (PLAN G1951): an Owned proof in a Closure's body or header reads a carried region as its value in the
     // cases that carry it alone: required in every case, it is unproven (each accepted before; own-both-i and own-both2-i ask the same
-    // Type at the slot too, in either order; fxo-i through a call's region of the body, whose value names x.s). Valid: carried in every
+    // Type at the slot too, in either order; fxo-i through a call's region of the body, whose value names x). Valid: carried in every
     // case, a region reached in turn in one case too (lo2-owned-v), and through a call's region at the slot alone (the fxo-slot rows), and a
     // `let` region with a candidate, `static` here, in every body (owned-let-v, hdr-v; the owner's O-948 (3), PLAN G2514 B3).
     // RS-7f c2 (R-7, landing L3; the LR:1623 sweep, landing L6): a `let` region with a value per case, carried, is read in each case: pc-own-v
@@ -220,9 +220,9 @@ public sealed partial class MirBorrowsTest
     // pc-own-i, pc-nest-i, pc-meet-i and ua-own-i keep their records. Twins `artifacts/units/rs-7/c2/l6w/rows/`, labels `l6w/witnesses.md`.
     [Theory]
     [InlineData("owned-i", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "UnprovenConstraint_Kd@13")]
-    [InlineData("owned-let-v", CaseD + CaseNeed + CaseStatic + "    let c: D{origin x} = D.init(v: p)\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "")] // PLAN G2514 B3: V by the owner's O-948 (3) (R7-M500): x.s is c's `let` region, its candidate p in every body, `static`
+    [InlineData("owned-let-v", CaseD + CaseNeed + CaseStatic + "    let c: D{origin x} = D.init(v: p)\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "")] // PLAN G2514 B3: V by the owner's O-948 (3) (R7-M500): x is c's `let` region, its candidate p in every body, `static`
     [InlineData("owned-arg2-i", CaseD + CaseNeed + CaseStatic + "    let o = func [] (p1: ref{static}/i32) -> i32\n        var c: D{origin x} = D.init(v: p1)\n        let d = func [] (a: Option<s{x}/i32>) -> i32 => 0\n        let e = func [d@move] () -> i32\n            let k: Option<ref{x}/i32> = .None\n            return need(k@ref)\n        return 0\n" + CaseEnd, "UnprovenConstraint_Kd@14")]
-    [InlineData("hdr-v", CaseD + CaseW + CaseStatic + "    let c: D{origin x} = D.init(v: p)\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move] (o: Option<W<ref{x}/i32>>) -> i32 => 0\n" + CaseEnd, "")] // PLAN G2514 B3: V by the owner's O-948 (3) (R7-M500): x.s is c's `let` region, its candidate p in every body, `static`
+    [InlineData("hdr-v", CaseD + CaseW + CaseStatic + "    let c: D{origin x} = D.init(v: p)\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move] (o: Option<W<ref{x}/i32>>) -> i32 => 0\n" + CaseEnd, "")] // PLAN G2514 B3: V by the owner's O-948 (3) (R7-M500): x is c's `let` region, its candidate p in every body, `static`
     [InlineData("own-both-i", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let n = need(b@ref)\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "UnprovenConstraint_Kd@14")]
     [InlineData("own-both2-i", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        let n = need(k@ref)\n        return need(b@ref)\n" + CaseEnd, "UnprovenConstraint_Kd@13")]
     [InlineData("fxo-i", CaseD + CaseCall + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] (w: ref{x}/i32) -> i32\n        let t = g4(.Some(w))\n        let k: Option<ref{t}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "UnprovenConstraint_Kd@16")]
@@ -243,7 +243,7 @@ public sealed partial class MirBorrowsTest
         => AssertCaseRecord(form, program, record);
 
     // SPEC 15.6.5, 8.15.2 (RS-6b c2a's fourth commit, M's rs-6b rulings 23 and 24): a relation each case proves its own way. lo2-prem-v (V
-    // by its blind label): y.s, carried only where t is owner, is read in the owner class as its value there, y.s = hy.s, and where t is ref
+    // by its blind label): y, carried only where t is owner, is read in the owner class as its value there, y = hy.s, and where t is ref
     // the input's well-formedness proves it; it was rejected until A5's class Close read a carried region at its class value.
     [Theory]
     [InlineData("lo2-prem-v", CaseC + "func f<t/U>(hy: C, hz: C) -> i32\n" + CaseLower + CaseAbove + "    let d = func [b@move] (w: ref{hy.s}/i32, z: Option<t{y}/ref{hy.s}/i32>) -> ref{y}/i32 => w\n" + CaseEnd, "")]
@@ -251,8 +251,8 @@ public sealed partial class MirBorrowsTest
         => AssertCaseRecord(form, program, record);
 
     // SPEC 5.2.2, 8.15.2, 15.3.6, 15.6.5 (PLAN G2013; DECISIONS R7-M319): an exclusive raw borrow's Origin is refused at a region that is
-    // `static` in one case, where the Closure carries the region in that case alone (the low rows: y.s, of hy.s or of a pair's `static`) or
-    // in every case (the up rows: z.s, whose one candidate where t owns is `static`; in turn, a nested Closure). Each was accepted before.
+    // `static` in one case, where the Closure carries the region in that case alone (the low rows: y, of hy.s or of a pair's `static`) or
+    // in every case (the up rows: z, whose one candidate where t owns is `static`; in turn, a nested Closure). Each was accepted before.
     // A proof beside it still asks every case (both-i: v is unproven where t is ref, the second record; the only one before). Valid: the
     // region is `static` in no case (low-hy-v, up-b-v), or not in a case that has the slot (low2-slot-v, up-slot-v, up2-slot-v) or that
     // carries the region (up-cap-v). Programs of `artifacts/units/g2013/review-probes/`, labelled from SPEC before the runs.
@@ -273,13 +273,13 @@ public sealed partial class MirBorrowsTest
     public void AnExclusiveRawBorrowIsRefusedWhereOneCaseIsStatic(string form, string program, string records)
         => AssertCaseRecord(form, program, records);
 
-    // SPEC 15.3.6, 15.6.5, 8.15.2 (RS-6a c3 R1; PLAN G2151): a Closure carries x.s, a region solved from its lower bounds, as its value in
-    // each case, and its strongest end is chosen comparing each end at that case: a meet end's region operand (k.s: ha where s owns, tt
-    // where s is ref) is read at its value there, so x.s is w where s owns and (k.s and y) where s is ref (left-v; on a mixed row, mix-v;
-    // with the direction under another binder, told-v; two meet levels down, deep-v), all rejected before, when k.s read at its every-case
+    // SPEC 15.3.6, 15.6.5, 8.15.2 (RS-6a c3 R1; PLAN G2151): a Closure carries x, a region solved from its lower bounds, as its value in
+    // each case, and its strongest end is chosen comparing each end at that case: a meet end's region operand (k: ha where s owns, tt
+    // where s is ref) is read at its value there, so x is w where s owns and (k and y) where s is ref (left-v; on a mixed row, mix-v;
+    // with the direction under another binder, told-v; two meet levels down, deep-v), all rejected before, when k read at its every-case
     // ceiling took the meet where s owns. A call's region fixed at its call (t: p where s owns, (p and m) where s is ref) is read at each
-    // case too, its sources' Condition among x.s's cases (cf-v). Invalid: a requirement one case's value fails (left-i: `w outlives tt`
-    // where s owns, the meet split of the old value gone; deep-i, and leak2-i: x.s is not w where s is ref). The closure judges x.s in one
+    // case too, its sources' Condition among x's cases (cf-v). Invalid: a requirement one case's value fails (left-i: `w outlives tt`
+    // where s owns, the meet split of the old value gone; deep-i, and leak2-i: x is not w where s is ref). The closure judges x in one
     // class of cases until RS-6b c2 splits it, which owns cf-i and left-i's record where s is ref (M's rs-6a ruling 12). Programs of
     // `artifacts/units/rs-6a/c3/`, labelled from SPEC before the runs.
     [Theory]

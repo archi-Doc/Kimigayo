@@ -68,7 +68,7 @@ public class InputDependentValueCallTest
         ScalarEmissionTest.EmitFixture("InputDependentCallStatic" + name, source, string.Empty);
     }
 
-    // SPEC 15.4.3 (2), 15.6, 3.6 (DECISIONS Q34, superseding R4-M154): the Callable row with its result's Origin omitted: the result is `during f`, so
+    // SPEC 15.4.3 (2), 15.6, 3.6 (DECISIONS Q34, superseding R4-M154): the Callable row with its result's Origin omitted: the result is `{f}`, so
     // `match r` meets the end of the temporary `none` that `f` borrows.
     [Fact]
     public void AnOmittedResultOriginIsTheBorrowedCallees()
@@ -99,7 +99,7 @@ public class InputDependentValueCallTest
 
     private const string SwapClosure = "    var c = func [var start] (n: ref{x}/i32) -> ref{x}/i32\n        let old = start\n        start = n\n        return old\n";
 
-    // The capture's slot is written `during x`, so the Closure body holds by identity (PLAN G492-a (ii)); SwapOmitted leaves it to the
+    // The capture's slot is written `{x}`, so the Closure body holds by identity (PLAN G492-a (ii)); SwapOmitted leaves it to the
     // `let` local's own region, which the capture carries at its candidate x (R7-O2 A1).
     private const string Swap = "func pass(x: ref/i32) -> ref{x}/i32\n    let start: ref{x}/i32 = x\n" + SwapClosure;
 
@@ -124,7 +124,7 @@ public class InputDependentValueCallTest
 
     // A fixed input is fitted as written; a finite local cannot satisfy an enclosing fixed Origin. Each row: the records in result
     // order, by code and text. Where the callee keeps the argument, A5 also records the local's end at its declaration (the MIR's
-    // records, H5; counted by code, Q13). PLAN G492-a (ii): a capture written `during x` (Swap) or `during r` (hp1a) keeps the argument
+    // records, H5; counted by code, Q13). PLAN G492-a (ii): a capture written `{x}` (Swap) or `{r}` (hp1a) keeps the argument
     // in that region, so the block local's end is recorded. Unwritten (hp1 and SwapOmitted's two rows, the last three), the captured
     // `let` local's slot is its own region, which `[var start]` carries: in the Closure body a fixed Origin equal to its SPEC 15.3.6
     // candidate (15.6.5's Closure sentence; the owner's O-443 (a), superseding O-261 Q1 (a) in part; R7-O2 A1). SwapOmitted's start is
