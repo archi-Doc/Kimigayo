@@ -312,6 +312,7 @@ public static partial class Parser
         }
 
         var oldPosition = reader.Position;
+        var broken = false;
         Koto? item;
         if (!body)
         {
@@ -331,9 +332,18 @@ public static partial class Parser
             }
 
             item = ContinueExpression(ref reader, operand, 0);
+            broken = !state.SeenExecutableItem && reader.CurrentTokenKind.IsIdentifierOrContextualKeyword();
+            if (broken)
+            {
+                // SPEC F.10.1: no item has a Name behind its expression. In the leading region (7.5) the line is a broken clause: what it
+                // was is not known, so an Error stands for it, its parts are not judged and the region goes on.
+                reader.ExpectLineEnd();
+                item = reader.NewErrorKoto();
+                reader.CodeContext.RecordRecovery(item, reader.Diagnostic.LastError!.Value);
+            }
         }
 
-        state.SeenExecutableItem = true;
+        state.SeenExecutableItem |= !broken;
         if (item is not null)
         {
             if (reader.ExcludingMarker is { } marker)

@@ -209,7 +209,6 @@ public static partial class Parser
                 continue;
             }
 
-            leading = false;
             if (ScanHeaderModifiers(ref reader, HeaderWord.AccessorIntroducer) == HeaderScan.Reported)
             {
                 unavailableAccessor = true;
@@ -223,6 +222,7 @@ public static partial class Parser
                 continue;
             }
 
+            leading = false;
             ParseAccessor(ref reader, property, header);
         }
 
