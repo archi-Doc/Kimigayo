@@ -348,7 +348,7 @@ public partial class OriginRelationDiagnosticTest
             "        self.ra = ra\n        self.rb = rb\n" +
             "func h(o: ref/D, p: ref/D{a: origin w}) -> ref{w}/i32 => o.rb\n",
             ["UnprovenOriginRelation_Kd o.rb"],
-            "struct D {origin a, origin b}\n    origin b outlives a\n    origin a outlives static\n" +
+            "struct D {origin a, origin b}\n    origin b outlives a\n    origin a outlives static\n    origin static outlives a\n" +
             "    public let ra: ref{a}/i32\n    public let rb: ref{b}/i32\n" +
             "    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n        self.ra = ra\n" +
             "        self.rb = rb\nfunc h(o: ref/D, p: ref/D{a: origin w}) -> ref{w}/i32 => o.rb\n",

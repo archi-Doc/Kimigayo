@@ -102,8 +102,8 @@ public class OriginSyntaxRevisionTest
     [InlineData(true, true, true)]
     public void ContractComparisonUsesQuantificationNotSpelling(bool requiredStatic, bool implementationStatic, bool valid)
     {
-        var required = requiredStatic ? "\n        origin value.source outlives static" : string.Empty;
-        var implementation = implementationStatic ? "\n        origin value.source outlives static" : string.Empty;
+        var required = requiredStatic ? "\n        origin value.source outlives static\n        origin static outlives value.source" : string.Empty;
+        var implementation = implementationStatic ? "\n        origin value.source outlives static\n        origin static outlives value.source" : string.Empty;
         var source = View + $"contract C\n    func inspect(self, value: View<i32>) -> (){required}\nstruct S\n    Self is C\n    public func inspect(self, value: View<i32>) -> (){implementation}\n        ()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Diagnostics.HasSyntaxErrors(c.Kotonoha));

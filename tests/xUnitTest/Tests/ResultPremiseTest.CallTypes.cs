@@ -172,7 +172,7 @@ public partial class ResultPremiseTest
 
     // The same with a declared clause in place of the layer: `n` stands in an input, so the join takes it from `g`, and `m` from `f`.
     private const string JoinedClause = "struct D {origin m, origin n}\n    origin m outlives n\n    public let x: ref{m}/i32\n    public let y: (ref{n}/i32) -> i32\nstruct Two<F>\n    public let f: F\n    public init(a: F, b: F) => self.f = a@move\n" +
-        "func tw<F>(a: F, b: F) -> F => a@move\nfunc outer(x: ref{origin b}/i32, y: ref{origin e}/i32, f: () -> Option<D{m: b, n: b}>, g: () -> Option<D{m: e, n: e}>)\n#\n    origin e outlives static\n";
+        "func tw<F>(a: F, b: F) -> F => a@move\nfunc outer(x: ref{origin b}/i32, y: ref{origin e}/i32, f: () -> Option<D{m: b, n: b}>, g: () -> Option<D{m: e, n: e}>)\n#\n    origin e outlives static\n    origin static outlives e\n";
 
     private const string JoinedF = "func outer(x: ref{origin b}/i32, y: ref{origin e}/i32)\n#\n    let f: (Option<ref{e}/ref{b}/i32>) -> Option<ref{e}/ref{b}/i32> = Fs.io\n";
 

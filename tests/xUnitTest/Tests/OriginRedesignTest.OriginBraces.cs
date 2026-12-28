@@ -28,7 +28,7 @@ public partial class OriginRedesignTest
     private const string AboveStatic = "struct R {origin s}\n    Self is Src\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func read(self: ref/Self) -> ref{s}/i32 => self.v\n" +
         "struct H<T>\n    Self is Src\n    public var v: Option<T>\n    public init() => self.v = .None\n    public func read(self: ref/Self) -> i32 => 1\n" +
         "struct Q {origin s}\n    origin s outlives static\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
-        "struct E {origin s}\n    origin s outlives static\n    public let v: ref{s}/i32\nstruct Pair {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\n";
+        "struct E {origin s}\n    origin s outlives static\n    origin static outlives s\n    public let v: ref{s}/i32\nstruct Pair {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\n";
 
     private const string Segments = "struct Outer {origin o}\n    public contract K\n        func take(self: ref/Self) -> i32\nstruct Slot {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func one() -> i32 => 1\nstruct Cursor<T> {origin at}\n    public let v: ref{at}/T\n    public init(v: ref{at}/T) => self.v = v\n";
     private const string OneSlot = "struct S {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";

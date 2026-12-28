@@ -757,7 +757,7 @@ public partial class OriginRelationDiagnosticTest
             Unproven + "Option<D{a: a0, b: b0, c: c0, x: a0}>: requires c0 outlives a0, which is not proven / relation ref{x}/ref{c}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x}\n    origin x outlives static\n    public let f: (C{x}, ref{a}/ref{x and b}/i32, i32)\n",
+            Cell + "struct D {origin a, origin b, origin x}\n    origin x outlives static\n    origin static outlives x\n    public let f: (C{x}, ref{a}/ref{x and b}/i32, i32)\n",
             UseOf("D", "ab", string.Empty),
             Unproven + "Option<D{a: a0, b: b0}>: requires b0 outlives a0, which is not proven / relation ref{a}/ref{x and b}/i32"
         },
