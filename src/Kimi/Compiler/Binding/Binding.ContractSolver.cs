@@ -176,7 +176,8 @@
 // - Not replayed: a kept answer skips the walk's per-check effects, which a capability result replays from its payload. A Complete
 //   walk read only Proven or Refuted states and valid contexts, and its one other effect, the proof's limit (W6: a failed premise
 //   or a Refuted source read, each published and final), is replayed (DECISIONS R7-M122): each link's kept rows hold the first
-//   limit their walk wrote (SetAsideLimit), and a read of them joins it as the walk did (ScopeReads.Limit ??= it), as a read of a
+//   limit their walk wrote (SetAsideLimit), and a read of them joins it as the walk did (ScopeReads.Limit ??= it), and each refused row
+//   its own, which the reader that asks for such a row joins, kept or walked (Stands); as a read of a
 //   memoized identity table joins its build's (ClassesOf, W7; R7-C2c2 c2-5b2's b1-r2-failed: a capability work that read rows
 //   another reader kept lost the limit its cause rests on)).
 //   A supply whose Type the height limit refuses (W4) is recorded at the asker's site, by the first walk of each scope: a sited
@@ -217,7 +218,7 @@ public sealed partial class Binding
     // A row of the supply: a Contract the premises supply for the subject (Symbol), or the proposition of another kind they
     // supply for it (Clause, a leaf row: Symbol is null), and whether its derivation is available (the strongest of its
     // derivations'). Raw and Stated are its Source (the class header's Outputs and Invariants). Alias is the candidate readers'
-    // column, formed by PremiseRows alone: another spelling of a published row. Internal as ViewIndex is (a pass part's entries hold
+    // column, formed by PremiseRows alone: another spelling of a published row. Limit is what a refused row rests on (W6; Stands). Internal as ViewIndex is (a pass part's entries hold
     // their kept rows, ViewIndex.Rows).
     internal readonly record struct PremiseRow(BindingSymbol? Symbol, bool Available)
     {

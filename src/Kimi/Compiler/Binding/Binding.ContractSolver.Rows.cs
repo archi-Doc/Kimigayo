@@ -113,13 +113,14 @@ public sealed partial class Binding
     // and a row is as its supply writes it (ContractTypeCore: no identity step), so they meet in the classes, never by reference (R7-C2c3 P4).
     // Outside the class domain no table is the request's, and the same judge answers in the view of `scope` (IdentityProven): two references
     // that differ in Origins alone, each pair proven equal. No judge is asked where a row is a refinement by itself. The rows are premiseRows'
-    // from `start`.
+    // from `start`. Where none is available, the answer rests on the refused ones (Stands).
     private bool RowsRefine(int start, BindingSymbol contract, BindingScope scope, IdentityClasses? classes)
     {
         var rows = this.premiseRows;
+        ICheckCause? rests = null;
         for (var i = start; i < rows.Count; i++)
         {
-            if (rows[i] is { Available: true, Symbol: { } row } && IsRefinement(row, contract))
+            if (this.Stands(rows[i], rows[i].Symbol is { } row && IsRefinement(row, contract), ref rests))
             {
                 return true;
             }
@@ -128,15 +129,30 @@ public sealed partial class Binding
         var end = rows.Count; // a judge's own rows are above these and gone when it returns
         for (var i = start; HasArguments(contract) && i < end; i++)
         {
-            if (rows[i] is { Available: true, Symbol: { } row } && ReferenceEquals(row.Declaration, contract.Declaration) &&
-                (classes?.Same(row.Type!, contract.Type!) ?? this.IdentityProven(row.Type!, contract.Type!, scope, out _)))
+            if (rows[i] is { Symbol: { } row } found && (found.Available || found.Limit is not null) && ReferenceEquals(row.Declaration, contract.Declaration) &&
+                this.Stands(found, classes?.Same(row.Type!, contract.Type!) ?? this.IdentityProven(row.Type!, contract.Type!, scope, out _), ref rests))
             {
                 return true;
             }
         }
 
+        this.ScopeReads.Limit ??= rests;
         return false;
     }
+
+    // SPEC 23.1.2: whether `row`, which gives what its reader asks where `gives`, is available. A refused one that gives it, or may (IsOpen), is what
+    // the open answer rests on (`rests`, the first, the proof's limit): only its repair would give the answer, so a refused premise of
+    // anything else hides no record of the question.
+    private bool Stands(in PremiseRow row, bool gives, ref ICheckCause? rests)
+    {
+        rests ??= !row.Available && (gives || this.IsOpen(row)) ? row.Limit : null;
+        return gives && row.Available;
+    }
+
+    // Whether a refused premise may state whatever is asked: its clause is not bound, or a parent of its Contract is not (SPEC 8.4.3).
+    private bool IsOpen(in PremiseRow row)
+        => row.Clause?.Kind == ConstraintKind.Error || (row.Symbol is { } contract && HirTables.Symbol(contract.Declaration)! is var declared &&
+            (declared.Contract!.HasUnresolvedParents || this.QueryRecord(declared, DeclQueryKind.Refinement) is not null));
 
     // SPEC 8.3.2's refinement row: the premises of `scope` supply `subject is R` for a refinement R of `contract`, by an available
     // row. The subject is as its reader has it, read beside its class key in the view (the contract's Identity). An unrefined one at a
@@ -173,23 +189,28 @@ public sealed partial class Binding
         var start = this.premiseRows.Count;
         this.FirstRows(subject, scope, this.premiseRows);
         var (positive, negative) = (false, false);
+        ICheckCause? rests = null;
         for (var i = start; !(positive && negative) && i < this.premiseRows.Count; i++)
         {
-            if (this.premiseRows[i] is { Available: true, Clause: { } clause } && RowAtom(clause) is { } row && row.Kind == atom.Kind && row.Mask == atom.Mask &&
-                this.SameProofPremise(this.NormalizeProofConstraint(this.InternConstraint(new(row.Kind, subject, row.RequiredType, row.Contract, row.Mask)), scope, out _), atom))
+            var found = this.premiseRows[i];
+            var states = found.Clause is { } clause && RowAtom(clause) is { } row && row.Kind == atom.Kind && row.Mask == atom.Mask &&
+                this.SameProofPremise(this.NormalizeProofConstraint(this.InternConstraint(new(row.Kind, subject, row.RequiredType, row.Contract, row.Mask)), scope, out _), atom);
+            if (this.Stands(found, states, ref rests))
             {
-                var agrees = (clause.Kind == ConstraintKind.Not) == (proposition.Kind == ConstraintKind.Not);
+                var agrees = (found.Clause!.Kind == ConstraintKind.Not) == (proposition.Kind == ConstraintKind.Not);
                 (positive, negative) = (positive || agrees, negative || !agrees);
             }
         }
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+        this.ScopeReads.Limit ??= positive || negative ? null : rests;
         return (positive, negative);
     }
 
     // R7-C2c2 c2-3b: the request boundary: the rows of `subject` and of its class key under the premises of `scope`, appended to `into`,
-    // each row once (AddRow), whatever their availability and kind: a function of (subject, view). A kept hit reads the kept rows and
-    // joins the limit that their walk wrote (W6, the class header's Not replayed). No row is Alias and no identity is judged here (the
+    // each row once (AddRow), whatever their availability and kind: a function of (subject, view). A refused row holds its limit, which its
+    // reader joins (Stands); the request joins what a projection's own conformance rests on, a kept hit as the walk did (W6, the class
+    // header's Not replayed). No row is Alias and no identity is judged here (the
     // walk's class keys alone). Returns the request's identity classes, in which PremiseRows forms its column. It answers no judgment
     // (SPEC 8.3.3 Limits): a judgment's writer whose answer the rows of a Limited reading could make negative refuses (ReadIdentityLimit,
     // G1406-64), once per reading; ExactAssumption and the adapter answer no rows judgment, and neither does discovery's found member
@@ -218,19 +239,15 @@ public sealed partial class Binding
             (walking, this.enumerateCompletion, this.enumerateSited) = (true, Completion.Complete, false);
             var (outer, start) = (this.SetAsideLimit(), into.Count);
             this.AddRows(subject, request.Key, request.View, index, into, start);
-            for (var i = start; i < into.Count; i++)
-            {
-                this.ScopeReads.Limit ??= into[i].Limit;
-            }
 
-            // SPEC 23.1.2: what a refused premise of a prefix would supply for the subject rests on it (AvailableConstraintFact's limit), so its rows are read.
-            for (var (prefix, own) = (subject, into.Count); this.premiseFailures != 0 && prefix.Kind == BoundTypeKind.AssociatedProjection; into.RemoveRange(own, into.Count - own))
+            // SPEC 23.1.2: a projection reads its prefix's conformance, so whatever is asked of it rests on a refused premise of that conformance.
+            for (var (at, own) = (subject, into.Count); this.premiseFailures != 0 && at.Kind == BoundTypeKind.AssociatedProjection; at = at.Components[0], into.RemoveRange(own, into.Count - own))
             {
-                prefix = prefix.Components[0];
-                this.AddFactRows(prefix, SubjectKey(prefix, this.types), request.View, index, into, own);
+                var contract = this.BoundContractReference(at.Components[1]);
+                this.AddFactRows(at.Components[0], SubjectKey(at.Components[0], this.types), request.View, index, into, own);
                 for (var i = own; i < into.Count; i++)
                 {
-                    this.ScopeReads.Limit ??= into[i].Limit;
+                    _ = this.Stands(into[i], into[i].Symbol is { } row && IsRefinement(row, contract), ref this.ScopeReads.Limit);
                 }
             }
 
@@ -307,12 +324,14 @@ public sealed partial class Binding
         var start = this.premiseRows.Count;
         var classes = this.FirstRows(subject, scope, this.premiseRows);
         var found = false;
+        ICheckCause? rests = null;
         for (var i = start; !found && i < this.premiseRows.Count; i++)
         {
-            found = this.premiseRows[i] is { Available: true, Symbol: { } row } && RefinesDeclaration(row, declaration);
+            found = this.Stands(this.premiseRows[i], this.premiseRows[i].Symbol is { } row && RefinesDeclaration(row, declaration), ref rests);
         }
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+        this.ScopeReads.Limit ??= found ? null : rests;
         if (!found && this.enumerateDepth == 0)
         {
             this.ReadIdentityLimit(null, scope, classes);
@@ -434,12 +453,17 @@ public sealed partial class Binding
     }
 
     // The outermost walk's rows, kept in its view's Kept entry by the request's subject, with the first proof limit the walk wrote (W6, the
-    // class header's Not replayed), which a read of them joins. A sited walk (enumerateSited, or it wrote a limit) says more than a
+    // class header's Not replayed), which a read of them joins. A sited walk (enumerateSited, or it met a refused premise) says more than a
     // function of the view: its rows are kept for the asking scope alone, over a view the scope shares (Stating) in an entry of its own, so
     // the first request of each scope makes its own walk's records.
     private void KeepRows(ViewIndex index, RowsTerms request, ReadOnlySpan<PremiseRow> rows, ICheckCause? limit)
     {
         var sited = this.enumerateSited || limit is not null;
+        foreach (var row in rows)
+        {
+            sited |= row.Limit is not null;
+        }
+
         if (sited && !request.Own)
         {
             var own = this.AtOwnView(request);

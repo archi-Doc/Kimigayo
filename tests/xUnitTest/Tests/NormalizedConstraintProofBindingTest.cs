@@ -43,11 +43,13 @@ public class NormalizedConstraintProofBindingTest
     // projected Type, so the view reads the premise at another Type of one class than the question names (SPEC 8.2.3); each Type of it asks. The
     // -none twins state it of `(X, i64)`, of another capability and of another parameter. nested: the projected Type holds a projection of the
     // identity's parameter, by which the class's constructor member still names its part, and the -none twins hold another parameter.
+    // rests: beside a refused premise an unproven question has its own record (SPEC 23.1.2), but where that premise would have given it (-would).
     public static TheoryData<string, string, string, string> PremisesAreReadInTheirView()
     {
         const string Common = "contract Mk\ncontract Flag\ncontract Q\n    associate Z\nstruct W<U>\n    public var u: U\n    public init(u: U) => self.u = u@move\n" +
             "struct Need<T>\n    T is Copy\n    public var n: i32\nstruct NeedOwned<T>\n    T is Owned\n    public var n: i32\n" +
             "contract Owns<A>\n    A is Owned\ncontract Copies<A>\n    A is Copy\n";
+        const string Asks = "contract Origin\nstruct Src\n    public var n: i32\nfunc asks<A>(x: ref/A) -> ()\n    A is ";
         const string Clause = "contract K\n    associate Y\n    S<Self.(K).Y>.(Q).Z is Copy\n";
         const string Own = "    public func m(self: ref/Self) -> i32 => 0\n";
         const string Field = "    public var n: i32\n";
@@ -75,6 +77,28 @@ public class NormalizedConstraintProofBindingTest
             Struct("whole", "U", "T", $"T is Owns<D<T{parameter}>>", "    Self is Owned\n    public var t: T\n");
             Struct("whole-none", "U", "T, U", "T is Owns<U>", "    Self is Owned\n    public var t: T\n", Unproven + "Self is Owned");
             Struct("whole-copy", "U", "T", $"T is Copies<D<T{parameter}>>", "    Self is Copy\n    public var t: T\n", Unproven + "Self is Copy | ...");
+            foreach (var (row, premises, own) in new[] { ("copy", "T is Copies<D<T, U@>>", true), ("flag", "S<D<T, U@>>.(Q).Z is Flag", true), ("would", "S<D<T, U@>>.(Q).Z is Holds", false) })
+            {
+                var (refused, records) = ($"    {premises.Replace("@", parameter, StringComparison.Ordinal)}\n", $"{Error}T, U{parameter}>{(own ? $" | {Unproven}Self is Owned" : string.Empty)}");
+                Add($"rests-{row}", "U", $"contract Holds: Owned\nstruct D<T, U{parameter}>\n{refused}{premise}    Self is Owned\n    public var u: U\n", records);
+                Add($"rests-{row}-last", "U", $"contract Holds: Owned\nstruct D<T, U{parameter}>\n{premise}    Self is Owned\n{refused}    public var u: U\n", records);
+            }
+
+            foreach (var (row, asked, bad, use, own) in new[]
+            {
+                ("call", "Copy", "Bad\n    Src is Origin\n", "asks(x)", true),
+                ("call-would", "Copy", "Bad: Copy\n    Src is Origin\n", "asks(x)", false),
+                ("leaf", "not ObjectPayload", "Bad\n    Src is Origin\n", "asks(x)", true),
+                ("leaf-would", "not ObjectPayload", "Bad\n    Src is Origin\n    Self is not ObjectPayload\n", "asks(x)", false),
+                ("sum", "Copy", "Bad\n    Src is Origin\n", "let r = x@follow + 1", true),
+                ("sum-would", "Copy", "Bad: Addable<i32>\n    Src is Origin\n", "let r = x@follow + 1", false),
+                ("turned", "Copy", "Bad: Addable<i32>\n    Src is Origin\n", "let r = 1 + x@follow", true),
+                ("turned-would", "Copy", "Bad: LeftAddable<i32>\n    Src is Origin\n", "let r = 1 + x@follow", false),
+            })
+            {
+                Add($"rests-{row}", "U", $"{Asks}{asked}\n    ()\ncontract {bad}func f<T{parameter}>(x: ref/T) -> ()\n    T is Bad\n{premise}    {use}\n    ()\n", $"UnsatisfiedConstraint_Kd: Src is Origin{(own ? $" | {Unproven}{use}" : string.Empty)}");
+            }
+
             Add("con", "Option<U>", $"{Clause}func g<T{parameter}>(x: ref/Need<Option<T.(K).Y>>) -> ()\n    T is K\n{premise}    ()\n");
             Add("body", "Option<U>", $"{Clause}func two<T{parameter}>(t: ref/T, v: Option<T.(K).Y>) -> (Option<T.(K).Y>, Option<T.(K).Y>)\n    T is K\n{premise}    return (v, v)\n");
 
