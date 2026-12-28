@@ -543,10 +543,17 @@ public sealed partial class Binding
             => this.SubstituteStoredOrigin(this.AtCall(origin, declaringType), definition, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count));
 
         // SPEC 8.13.2: a projection that the header writes where the original writes the same one but for its Origins, by the same way down the two written
-        // Types, repeats it: the original's receiver and Contract reference give what the repeat leaves out, an Origin that no Type shows included.
+        // Types, repeats it: the original's receiver and Contract reference give what the repeat leaves out, an Origin that no Type shows included. The header
+        // is read as written, the original with the header's arguments: a layer that has its operand's Type there, as `s/` at `owner`, is no step.
         void InheritRepeats(Koto original, Koto written, int index)
         {
             (original, written) = (Normalized(original), Normalized(written));
+            while (original is TypeSemanticsKoto { Type: { } operand } && HirTables.TypeOf(original) is { } layer && HirTables.TypeOf(operand) is { } inner &&
+                BindContractType(layer) is { } read && ReferenceEquals(read, BindContractType(inner)))
+            {
+                original = Normalized(operand);
+            }
+
             var (from, to) = (ProjectionOf(original), ProjectionOf(written));
             if (from is null && to is null)
             {
