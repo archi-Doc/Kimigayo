@@ -21,10 +21,10 @@ public partial class OriginRelationDiagnosticTest
     private const string TwinFitsSwapped = "func mixed(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref{x}/i32, ref/((ref{x}/i32) -> i32))\n" +
         "    let local = 1\n    let t = (local@ref, g)\n    return t\n";
 
-    // A local's clause whose record is a body chain (finite over fixed) and one whose record is fixed-fixed.
+    // A Type's relation over a local's slot whose record is a body chain (finite over fixed) and one whose record is fixed-fixed.
     private const string TwinClauses = "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n" +
-        "func twin(a: ref/i32) -> i32\n    let local = 3\n    let h: H{origin x} = H.init(local@ref)\n        origin x outlives a\n    return h.item@follow\n" +
-        "func fixed(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: H{origin x} = h0@move\n        origin x outlives b\n    return 0\n";
+        "func twin(a: ref/i32) -> i32\n    let local = 3\n    let h: H{origin x} = H.init(local@ref)\n    let e0: Option<ref{a}/ref{x}/i32> = .None\n    return h.item@follow\n" +
+        "func fixed(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: H{origin x} = h0@move\n    let e0: Option<ref{b}/ref{x}/i32> = .None\n    return 0\n";
 
     // A call argument with a fixed-fixed position (y over x, fixed by `s`) and a body-chain position (the local's borrow over x).
     private const string CallPositions = "func store(slot: uniq/ref{origin a}/i32, pair: (ref{a}/i32, ref{a}/i32)) => ()\n" +
@@ -45,7 +45,7 @@ public partial class OriginRelationDiagnosticTest
     [Theory]
     [InlineData(TwinFits, "UnprovenOriginContract_Kd return t|UnprovenOriginRelation_Kd x|UnsatisfiedOriginRelation_Kd local@ref|UnsatisfiedOriginRelation_Kd t")]
     [InlineData(TwinFitsSwapped, "UnprovenOriginContract_Kd return t|UnsatisfiedOriginRelation_Kd t")]
-    [InlineData(TwinClauses, "UnprovenOriginRelation_Kd h0@move|UnsatisfiedOriginRelation_Kd H.init(local@ref)")]
+    [InlineData(TwinClauses, "UnprovenOriginRelation_Kd ref{b}/ref{x}/i32|UnsatisfiedOriginRelation_Kd ref{a}/ref{x}/i32")]
     [InlineData("public func main()\n    let f = func (x: i32) => x@ref\n    let r = f(1)\n", "UnsatisfiedOriginRelation_Kd x@ref")]
     [InlineData(CallPositions, "UnprovenOriginRelation_Kd t|UnsatisfiedOriginRelation_Kd t")]
     // R7-M95 E4d (ruling 45): a return under an omitted result that SPEC 15.4.3 rule 3 makes `static`, whose Origin is an Option input's,

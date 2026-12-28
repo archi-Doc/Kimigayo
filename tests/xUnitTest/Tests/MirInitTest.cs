@@ -1777,7 +1777,7 @@ public sealed class MirInitTest
     // fail-before: a false MovedPlace_Kd at the site); an undecided use of replaced syntax or an unresolved call's receiver stays at the
     // site (PLAN G121, G1172). A binding the replaced syntax names is used at its Place, a capture at its Field of the environment (SPEC
     // 7.7.2; 15.2.1: an Origin name denotes no storage), so a failed declaration in a Closure naming capture z, even only as an Origin,
-    // after a kept or earlier move of capture hr reports nothing beside Binding's records (mv-type-z, mv-clause-z, r2-earlier-z-i;
+    // after a kept or earlier move of capture hr reports nothing beside Binding's records (mv-type-z, r2-earlier-z-i;
     // fail-before: a false MovedPlace_Kd at the site, the environment read whole), while a use of hr itself stays reported (r2-tup-hr-i,
     // r2-clo-hr-i).
     // An unresolved call's receiver is such a use in a value position: z.nope() reports nothing beside Binding's record (e-recv-z-v;
@@ -1833,7 +1833,6 @@ public sealed class MirInitTest
     [InlineData("func f() -> i32\n    var p = (1, 2)\n    let t = p.0@move\n    defer => return p.1\n    return 1\n", "")]
     [InlineData("func f() -> i32\n    var p = (1, 2)\n    let t = p.0@move\n    defer => return p.0\n    return 1\n", "MovedPlace_Kd p.0 1")]
     [InlineData(Captures + Capturing + "        let b: (C, Option<ref{z}/i32>, Nope) = (hr@move, .None, 0)\n        return 0\n    return f@move()\n", "")] // mv-type-z
-    [InlineData(Captures + "    origin z outlives hr.s\n" + Capturing + "        let b: (C{origin x}, Nope) = (hr@move, 0)\n            origin z outlives x\n        return 0\n    return f@move()\n", "")] // mv-clause-z
     [InlineData(Captures + Capturing + "        let a = hr@move\n        let b: (Option<ref{z}/i32>, Nope) = (.None, 0)\n        return 0\n    return f@move()\n", "")] // r2-earlier-z-i
     [InlineData(Captures + Capturing + "        let a = hr@move\n        let b = (0, hr.nope)\n        return 0\n    return f@move()\n", "MovedPlace_Kd hr.nope 1")] // r2-tup-hr-i
     [InlineData(Captures + Capturing + "        let a = hr@move\n        let g = func [hr@move] () -> Nope => 0\n        return 0\n    return f@move()\n", "MovedPlace_Kd func [hr@move]() -> Nope => 0 1")] // r2-clo-hr-i

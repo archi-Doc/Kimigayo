@@ -53,16 +53,16 @@ public class TypedBorrowConversionTest
 
     // SPEC 13.5.6 with 15.3.6 (DECISIONS R8-M56; PLAN G1369): the written and the stored Type are read at the borrow, where a region of
     // its own body with a value is that value: `{r}` in the Core's argument names r's value p (tb_let; a borrow layer of the target
-    // takes no Origin, SPEC 13.5.1, F.5), and where r's value is q the written Type is not the stored one (rv_tb_bad). A slot c's
-    // equality fixes is its value there too (rvi_tb_eq; rvi_tb_eq_bad, k being q). A set slot the local's clause equates with
+    // takes no Origin, SPEC 13.5.1, F.5), and where r's value is q the written Type is not the stored one (rv_tb_bad). A slot of c
+    // that is equal to p is p there too (rvi_tb_eq; rvi_tb_eq_bad, k being q). A set slot the local's clause equates with
     // x.source names it (OriginRedesignTest's CompletesDeclarationOriginContracts). An omitted slot is inferred (SPEC 15.4.4), so x1c_inf
     // is valid: its slot is taken from the operand (NamesOperand). A V naming the stored Type only through a region's value names that
     // Type, which replaces V where the borrow adapts its operand (13.5.6: tb_tmp, a temporary).
     [Theory]
     [InlineData(Box + "func f(p: ref/i32, x: ref/Box<ref{p}/i32>) -> i32\n    let r = p\n    let y = x@follow@ref/Box<ref{r}/i32>\n    return 0\n", "")] // tb_let
     [InlineData(Box + "func f(p: ref/i32, q: ref/i32, x: ref/Box<ref{p}/i32>) -> i32\n    let r = q\n    let y = x@follow@ref/Box<ref{r}/i32>\n    return 0\n", "TypeMismatch_Kd@6")] // rv_tb_bad
-    [InlineData(LocalOriginClauseTest.CursorType + Box + "func f(p: ref/i32, x: ref/Box<ref{p}/i32>) -> i32\n    let c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n    let y = x@follow@ref/Box<ref{k}/i32>\n    return 0\n", "")] // rvi_tb_eq
-    [InlineData(LocalOriginClauseTest.CursorType + Box + "func f(p: ref/i32, q: ref/i32, x: ref/Box<ref{p}/i32>) -> i32\n    let c: Cursor{origin k} = Cursor.init(q)\n        origin k == q\n    let y = x@follow@ref/Box<ref{k}/i32>\n    return 0\n", "TypeMismatch_Kd@10")] // rvi_tb_eq_bad
+    [InlineData(LocalOriginClauseTest.CursorType + Box + "func f(p: ref/i32, x: ref/Box<ref{p}/i32>) -> i32\n    let c: Cursor{origin k} = Cursor.init(p)\n    let e0: Option<ref{p}/ref{k}/i32> = .None\n    let e1: Option<ref{k}/ref{p}/i32> = .None\n    let y = x@follow@ref/Box<ref{k}/i32>\n    return 0\n", "")] // rvi_tb_eq
+    [InlineData(LocalOriginClauseTest.CursorType + Box + "func f(p: ref/i32, q: ref/i32, x: ref/Box<ref{p}/i32>) -> i32\n    let c: Cursor{origin k} = Cursor.init(q)\n    let e0: Option<ref{q}/ref{k}/i32> = .None\n    let e1: Option<ref{k}/ref{q}/i32> = .None\n    let y = x@follow@ref/Box<ref{k}/i32>\n    return 0\n", "TypeMismatch_Kd@11")] // rvi_tb_eq_bad
     [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\nfunc f(x: ref/V<i32>) -> i32\n    let y = x@follow@ref/V<i32>\n    return 0\n", "")] // x1c_inf
     [InlineData(Box + "func mk(p: ref/i32) -> Box<ref{p}/i32> => Box.init(p)\nfunc f(p: ref/i32) -> i32\n    let r = p\n    let y = mk(p)@ref/Box<ref{r}/i32>\n    return 0\n", "")] // tb_tmp
     public void ATypedBorrowReadsARegionAsItsValue(string source, string records)

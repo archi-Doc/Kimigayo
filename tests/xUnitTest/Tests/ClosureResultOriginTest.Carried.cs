@@ -130,16 +130,16 @@ public partial class ClosureResultOriginTest
     }
 
     // What a nested body supplies at a slot that waits for its value reaches an input's meet with no clause between b and o (nr-slot; blind VALID, set 1225-m-uo). The input is published at the
-    // supplied region as an Origin of its own, not as the region's source, so the store is refused: the price of the slot's leak that the owner accepted (O-1239 (A)), with the clause as the way out.
+    // supplied region as an Origin of its own, not as the region's source, so the store is refused: the price of the slot's leak that the owner accepted (O-1239 (A)), with h stated equal to b, by a Type for each direction, as the way out.
     [Theory]
     [InlineData("", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/ref{h and o}/i32) => s@follow = r2")]
-    [InlineData("            origin h == b\n", "")]
-    public void AStoreOfASuppliedValueAtAMeetOfAnExclusiveInputNeedsItsClause(string clause, string records)
+    [InlineData("        let k0: Option<ref{b}/ref{h}/i32> = .None\n        let k1: Option<ref{h}/ref{b}/i32> = .None\n", "")]
+    public void AStoreOfASuppliedValueAtAMeetOfAnExclusiveInputNeedsItsClause(string relation, string records)
     {
-        var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref{{o}}/i32\n    let f = func [o, b, p] ()\n        var hh: Option<C{{origin h}}> = .None\n{clause}        let tt: Option<C{{origin t}}> = .None\n            origin t outlives h\n" +
+        var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref{{o}}/i32\n    let f = func [o, b, p] ()\n        var hh: Option<C{{origin h}}> = .None\n{relation}        let tt: Option<C{{origin t}}> = .None\n        let e1: Option<ref{{h}}/ref{{t}}/i32> = .None\n" +
             "        var cc: Option<C{origin c}> = .None\n        let e0: Option<ref{b}/ref{c}/i32> = .None\n        let e4: Option<ref{t}/ref{c}/i32> = .None\n        let w = func [e4] (z: ref{b}/i32) -> ref{t}/i32 => z\n" +
             "        let r = w(b)\n        let r2: ref{h and o}/i32 = r\n        return func [r2] (s: uniq/ref{h and o}/i32) => s@follow = r2\n    let g = f@move()\n    var x: ref/i32 = o\n    g(x@uniq)\n    return o\npublic func main() => ()\n";
-        CompilationTestHelper.AssertRecordsAtLines($"nr-slot {clause}", program, records);
+        CompilationTestHelper.AssertRecordsAtLines($"nr-slot {relation}", program, records);
     }
 
     // k returns at o; f's body has the regions h and c of two `.None` locals, c above b and h, and `lines`; m is f's result.
