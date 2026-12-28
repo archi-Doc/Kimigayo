@@ -70,8 +70,8 @@ public sealed partial class Binding
         {
             if (IsOriginOwner(current))
             {
-                // SPEC 15.3.3, 15.3.4: a Case's payload list is an inner form of the same kind; the Case, which the clauses attach to,
-                // owns the sets of all its payloads.
+                // SPEC 15.3.4: a Case's payload list is an inner form of the same kind; the Case owns the names that its payloads declare, each
+                // refused.
                 return current is { Akind: KotoKind.EnumCase, Parent: { Akind: KotoKind.EnumCase } outer } ? outer : current;
             }
         }
@@ -1292,14 +1292,6 @@ public sealed partial class Binding
             changed = true;
         }
 
-        void AddClause(OriginRelation relation)
-        {
-            var (longer, shorter) = (this.ResolveOrigin(relation.Longer, declaration), this.ResolveOrigin(relation.Shorter, declaration));
-            AddStaticClause(this.staticClauses, longer, shorter, relation.Equality, relation.Syntax);
-            StaticEnd(longer);
-            StaticEnd(shorter);
-        }
-
         // SPEC 15.2.3, 15.3.6: an end, or each operand of a meet, outlives the value its own body fixed for its region, read in each case
         // (EveryCaseMeet: the meet of those values, which it outlives in every case; RS-7f c2, M's 12-21 14:17 ruling), itself read so, or
         // `static` where the signature's premises prove it equal to `static` (PremisesProveStatic).
@@ -1340,7 +1332,10 @@ public sealed partial class Binding
             {
                 if (clause.Cases.Fixed.IsNone && OriginVisible(clause.Longer, declaration.Owner) && OriginVisible(clause.Shorter, declaration.Owner))
                 {
-                    AddClause(clause);
+                    var (longer, shorter) = (this.ResolveOrigin(clause.Longer, declaration), this.ResolveOrigin(clause.Shorter, declaration));
+                    AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
+                    StaticEnd(longer);
+                    StaticEnd(shorter);
                 }
             }
 

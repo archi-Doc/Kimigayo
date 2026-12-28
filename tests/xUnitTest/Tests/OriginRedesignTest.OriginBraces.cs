@@ -189,6 +189,7 @@ public partial class OriginRedesignTest
     [InlineData("func f(k: i32, c: Cur{origin k}) -> ref{k}/i64 => c.item", "DuplicateBinding_Kd 1:30 | TypeMismatch_Kd 1:51")]
     [InlineData("func f(k: i32, c: Cur{origin k}, r: ref/i32, x: ref{k and r}/i64) -> i32\n    let a: i32 = x\n    return 0", "DuplicateBinding_Kd 1:30 | TypeMismatch_Kd 2:18")]
     [InlineData("func f(k: i32, c: Cur{origin k}, r: ref/i32, s: ref/i32) -> ref{r}/i32\n    let a: ref{r}/i32 = c.item\n    return s", "DuplicateBinding_Kd 1:30 | UnprovenOriginRelation_Kd 3:12")]
+    [InlineData("func f(k: ref/i32, r: ref/i32) -> i32\n    let c: Cur{origin k} = Cur.init(r)\n    return Cur{k}.init(r).item@follow", "DuplicateBinding_Kd 2:23")]
     public void AUseOfARefusedNameIsItsOrigin(string source, string records) => Assert.Equal(records, Placed(source, Copied));
 
     // SPEC 15.6.4, 15.6.5, 23.1.2 (DECISIONS R4-M118): the Origin that failed is each call's own, as a good one would be. What one call gives it never
@@ -1233,6 +1234,8 @@ public partial class OriginRedesignTest
     [InlineData("struct H\n    public let g: (ref{origin k}/i32) -> ref{k}/i32", "InvalidOriginBinding_Kd k")]
     [InlineData("struct H\n    public let v: raw{origin k}/i32", "InvalidOriginBinding_Kd raw{origin k}/i32")]
     [InlineData("enum E\n    Some(S{origin k})\n    None", "InvalidOriginBinding_Kd k")]
+    [InlineData("enum E\n    Some(S{origin k}, Missing, ref/i32)\n    None", "InvalidOriginBinding_Kd k | UnresolvedBinding_Kd Missing | MissingOriginBinding_Kd ref/i32")]
+    [InlineData("enum E\n    Some(Missing, S{origin k}, ref/i32)\n    None", "UnresolvedBinding_Kd Missing | InvalidOriginBinding_Kd k | MissingOriginBinding_Kd ref/i32")]
     [InlineData("open struct B {origin b}\n    public init(v: ref{b}/i32) => ()\nstruct D {origin z}: B{origin k}\n    public init(v: ref{z}/i32): base(v) => ()", "InvalidOriginBinding_Kd k")]
     [InlineData("struct H\n    public computed c: Option<S{origin k}>\n        get(self: ref/Self) -> Option<S{static}> => .None", "InvalidOriginBinding_Kd k")]
     [InlineData("group G\n    public let p: Option<S{origin k}> = .None", "InvalidOriginBinding_Kd k")]

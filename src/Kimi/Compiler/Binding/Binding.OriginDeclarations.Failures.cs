@@ -9,7 +9,7 @@ namespace Kimi.Compiler;
 // itself, not its owner, and the part each dependent rests on.
 // - Responsibility: a clause that does not bind (FailOriginClause: a guessed operator or an unavailable operand) and each one's bound
 //   Origins (FailedClauses); the slots its bound Origins name (RestsOnFailedClause); `PendingFailure`'s one writer (RestPendingOn:
-//   path a here, path c at the Type, alias target and Case payload sites and a local's initializer) and its reader (UnboundCause); the
+//   path a here, path c at the Type and alias target sites and a local's initializer) and its reader (UnboundCause); the
 //   part an end rests on (RestingPart, and Rests: whether there is one; a `let` region through its published value) and rule W's one
 //   per-conjunct split (HoldsResting; DECISIONS Q13, PLAN G739). A fixed-fixed relation only a failed clause's repair could prove is a
 //   body row A5 judges (R7-O1 H; BU-159's counted dependent until H11b-0 U3).
@@ -32,8 +32,8 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2 (DECISIONS BU-62): the one writer of PendingFailure. A declaration that ends without completing its pending Origins leaves them
-    // unbound, resting on the part that failed: its failed clause (FailOriginDeclaration), or, when completion is skipped, its Type,
-    // alias target or payload operand (path c), or a local's initializer that failed or rests (the local's completions, after its
+    // unbound, resting on the part that failed: its failed clause (FailOriginDeclaration), or, when completion is skipped, its Type or
+    // alias target (path c), or a local's initializer that failed or rests (the local's completions, after its
     // declaration's: PLAN G2166). Any State: every other writer runs in State 1, right after its Begin. No State change: a later bind in
     // State 1 keeps the same pending atom.
     private static void RestPendingOn(OriginDeclaration? declaration, Koto part)

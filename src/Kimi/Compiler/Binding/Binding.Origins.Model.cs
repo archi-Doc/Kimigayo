@@ -835,7 +835,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   answer is the declaration's without the failed clauses: its bound clauses are `Relations`, its equalities make `Substitution`s
 //   (a local's slot, by the conditions that its Types publish, its region valued by the other end, FixedRegion; SPEC 15.3.6),
 //   it `Resolves` and is `Completed` as one with no failed clause, and only the pending slots a failed clause names (RestsOnFailedClause)
-//   stay Unbound, each resting on `PendingCause`: the first failed clause, or the Type, alias target or payload operand that failed
+//   stay Unbound, each resting on `PendingCause`: the first failed clause, or the Type or alias target that failed
 //   before completion, or a local's initializer that gave no Type (RestPendingOn).
 // - Before completion ends: begun, `DeclaredAt` answers and `Relations` is empty; during completion `Relations` holds the clauses bound so far.
 // - Invariants: a state member is private; every read outside the formation's files is one of the read members, so the readers of a
@@ -859,7 +859,7 @@ public sealed partial class Binding
         // 0: not begun. 1: begun, its pending slots collected. 2: its pending slots completing. 3: completed.
         private int state;
 
-        // The failed part its pending Origins rest on (RestPendingOn): a failed clause, or its Type, alias target or payload operand that
+        // The failed part its pending Origins rest on (RestPendingOn): a failed clause, or its Type or alias target that
         // failed before completion, or a local's initializer that gave no Type. Written for every owner and read by UnboundCause, for
         // Binding's readers of an Unbound atom (RestingPart, a declaration's rows); A5's view classes every Unbound atom Dependent
         // (DECISIONS R4-M118).
