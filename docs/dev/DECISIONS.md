@@ -5624,6 +5624,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     - completing the slot in `CompletePendingOrigins`: an unrelated set binds after its declaration completed, so it never
       reaches that step.
   - Amended by R7-M466: the kind has a second producer, a Closure's inferred result, sound by the value's fit at `static`.
+  - Superseded in part by R7-M760: a Constraint declares no Origin and leaves no slot open. `OriginKind.ConstraintSet` serves what a conformance clause declares and the result of a function literal (`FixedByResult`).
 
 - **BU-99 A position's Result is the stop at its slot, leaf rows bound the solve, and a position without evidence solves the
   callee's Origins it alone names** (2026-11-05; G216 (a) U2, the Position Rows proposal revision 3 §3 rule 3, §4-§6; the planning
@@ -42768,6 +42769,7 @@ current plan's prefix (R7-M* during R7).
     until PLAN G3818 closes: about 40 programs of our lists have a Language record on dev and the limit here. All of them stay refused.
   - **Rejected.** The repairs A, B1 and B2 (ended by O-1298); a mark on the literal's rows; a limit where the result is stated, which refuses up to 380 programs
     that are accepted.
+  - Superseded in part by R7-M760: no callee's Constraint quantifies an Origin any more, so the second of the three Origins has no case but a conformance clause's (`BoundByQuantified`), and PLAN G3818 closes by loss of the form.
 - **R7-M749 A value at the implementation's limit is a failed input, as one at a reached limit is** (Middle, 2026-12-27; Q-1694a, W-697; PLAN G3554, G1913; Binding, associated Type inference and conformances; no verdict moves; SPEC 8.3.3 Limits, 11.9.2, 23.1.2; the plan G172, 4.4)
   - **Why.** An associated value that inference leaves undecided is recorded at its own conformance (`Unsupported_Kd`, R7-M725). Its readers did not take that record: a value fit in a body gave a `TypeMismatch_Kd`, a Property typed by it an `UnprovenConstraint_Kd` and an `IncompatibleContractImplementation_Kd`, and where the Property decided the value itself the order of the declarations chose the record at the definition.
   - **Rule.** A projection whose binding failed at the limit rests on the limit's record place (`RejectedRest`), and takes its rested form there, as it does on a Resource record (`LimitRecord`, R7-M271). The predicate is read only where a value or a proof rests on a record: the rest point, a stored Field's completion, a part without a Type and a judgment over them. The base rule, the case limits and the inference's own wait keep `ResourceFailed`: there an `Unsupported_Kd` is the declaration's own failure.
@@ -42809,6 +42811,7 @@ current plan's prefix (R7-M* during R7).
     Its region has a row at no position too, where the formed Type drops the part (`S{origin k}.Item`; `LocalRegion.Named`, written by `LocalInputRows`).
     The equalities of the declaration fix it as any other of its variables, but no Origin omitted in a nested result, which 15.4.3 completes
     (`PendingOriginSlot.Inferred`). Rejected: a test for a missing row where it is read (the crash closes, valid programs stay refused).
+  - Superseded in part by R7-M760 and R7-M761: of "Places", a Constraint and an associated Type's right-hand side declare no Origin (a conformance clause's Contract reference does), and no `origin` line stands under a Field, a Case or a local.
 - **R7-M756 A Name whose failure is told leaves its slot an Origin that is not known, and each reader rests at that position alone** (Middle, 2026-12-28; with
   the notation, W-700; `artifacts/units/ob/refused/build.md`; amends R4-M118; SPEC 23.1.2)
   - **Rule.** (a) One place says which failure opens a slot (`UnknownCause`): the refusal of the Name's own declaration, or the failed annotation of its local.
@@ -42850,6 +42853,36 @@ current plan's prefix (R7-M* during R7).
   - **Price** (the owner's O-1308). A valid program that names a local in a nested function falls. Ways out: the function's own Origin or an Origin of the function around it, a Closure (`let h = func (v: ref{r}/i32) ..`), or no entry in the braces.
   - **Rejected.** The rule for the signature alone: one rule for the whole function is shorter. Going on to a candidate further out: under the list `[p@ref]` the entry hides the outer parameter `p`, and two INVALID programs were accepted. Reading what an omitted list captures: the answer would depend on whether the environment is formed. A check in each reader of the lookup.
   - **Not covered.** A slot named through a Name of a failed Type (`v.at`, PLAN G2183), the header of an override without an original (PLAN G3870), and the code that serves only a length asking for a local ahead of its statement (PLAN G3869).
+- **R7-M760 A Constraint and an associated Type's right-hand side declare no Origin and leave no slot open** (Q-1701, W-706; Front, 2026-12-28; Q48 (1), (2), Q49 (a); the owner's O-1308,
+  12-28 09:03; Binding; PLAN G3690, G3706, G3708, G3754, G3755, G3761, G3764, G3766, G3813, G3818 close by loss of the form; an acceptance mover) SPEC 8.2, 8.5.3, 8.6.1, 15.3.4, 15.4.2. Replaces in part R7-M754 (Places, Q3) and BU-100 (`ConstraintSet` of a Constraint).
+  - **Rule.** The one Type after `is` that declares an Origin is the Contract reference of a conformance clause (`Self is K<Cur{origin n}>` in a struct or an enum, with `when` or without). Every
+    other Constraint, a Contract's own clause and what an associated Type writes behind its Name only reference visible ones. A slot that written braces leave out there is missing, as without braces.
+  - **Owner.** `Binding.DeclaresNone`, asked once for each declared Name by `PrepareOriginDeclarations`; the record is `InvalidOriginBinding_Kd` at the Name, which stays known, so its uses rest.
+    Not the parser: the same text is a conformance clause in a struct and a Constraint in a member.
+    A relation line that names such a refused Origin rests with it, conjunct by conjunct, at a call and where the function is a value (`OweClauses` reads rule W as `ComparedFit` does).
+  - **What a conformance clause declares** is one fixed Origin of the declaration. In storage and in every other Constraint of the Type it is hidden unless a relation makes it public
+    (`NamesPublicOrigins`, one check for both); a `when` list, another conformance clause, a member and an associated Type's specification name it.
+  - **Why the reading "for every choice" goes.** `Binding.EveryChoice.cs` was a second quantifier beside the caller's: an atom, an order, a law of its node and arms in 19 files for a premise that a
+    body could hardly use. Without it a condition of a `when` list is read plainly, which accepts four VALID programs that were refused (another value at the same Origin in the Block).
+  - **Moves.** Refused now, VALID and accepted before: the forms of Q48 (1), (2), each with the Origin written itself as its way out; `T is K<Cur{n}>` beside `Self is K<Cur{origin n}>` (the text
+    names it; way out: `when`, the slot, or the omitted input of `Callable`), also where two `outlives` lines make `n` public, until Q-1703 lands, and
+    where `origin n outlives static` fixes it (the owner's Q52; way out: `static`; PLAN G3841). The bar holds in a nested Type too (15.3.4). Accepted before and INVALID: none newly accepted.
+  - **Rejected.** To keep the reading for Constraints alone (the 351 lines stay for one form); to refuse the names in a `when` list too (a condition is about the conformance's own Origin, SPEC 15.3.4).
+- **R7-M761 An `origin` line stands under a declaration with a header alone: none under a stored Property, an enum Case or a local** (Q-1702, W-706; Front, 2026-12-28; Q48 (3), (4); the owner's
+  O-1308, 12-28 09:03; Parser, Binding; an acceptance mover) SPEC 15.3.3, 15.4.4, F.7. Replaces in part R7-M754 (Places).
+  - **Rule.** A relation of Fields and payloads stands in the Type's leading region; a local's Origins are written in its braces. An `origin` line below one of the three is a misplaced clause:
+    `MisplacedSyntax_Kd` at the line, one for each, and the declaration keeps its Type, so no other record rests on the line. The error stands in an excluded `#if` arm too, as every misplaced clause.
+  - **Owner.** The parser where it reads the block (`RejectAttachedBlock`, `leading` of a Property). `IOriginClauseOwner` is implemented by the nodes that own lines, so a local's `OriginDeclaration` has no
+    relations and what only a line needed in Binding is gone. A Case, which declares and owns nothing now, is completed before its payloads: each payload is judged alone, in any order.
+  - **What stays for a local:** a published equality of a declared Type in its annotation still fixes its slots, makes two open ones one variable and reads another local's region (`StaticEnd`): 18 VALID
+    programs without a line need the last one.
+  - **A bound that a line stated** is written as a layer: `origin a outlives b` is what `Option<ref{b}/ref{a}/i32>` requires, the longer Origin inside (SPEC 15.6.1).
+    A `let` slot, fixed at its declaration (15.4.4), takes the bound from a value of its own initializer, no later local gives it one; two slots are made equal by a field-less Type
+    with the relations in the local's own Tuple.
+  - **Moves.** Refused now, VALID and accepted before: the line under the three, each with a way out but one program, `handed-d-o` (PLAN G3842), which the owner agreed to by name. None newly accepted.
+    A program that the line kept from dev's fault of PLAN G1971 (two of ours) is refused for the line and shows the fault beside it.
+  - **Rejected.** To drop the line and go on as if it were not there (a use would be judged by another program than the written one: the record at the line says so); a record in Binding (the form is
+    grammar, F.7).
 - **R7-M763 The path regions of a merged `let` region and the limit of a called Function Item leave, since no program reaches them** (2026-12-28; Back, Binding; Minor, behavior unchanged; Q-1714; page `artifacts/units/simplify-nested/step2.md`, reader `rs/review-step2.md`) SPEC 15.3.4. Supersedes R7-M215; amends R7-M598 (its last limit) and BU-273 (its Removal).
   - **Why no program reaches them.** Both read a region of a body from outside that body and with no Closure between: R7-M215 for a named nested function's signature, R7-M598 for the signature of an Item that left its body. Since R7-M758 a named function's signature names no Origin of a local around it.
   - **What goes.** `Binding.LocalRegions.Paths.cs` (`PathRegion`, `pathSlots` and their walk), `itemRegions` and `JudgeItemRows`. `UnmergedSelection`, the owner's O-534 (a) interim limit for a name in a Closure, stays; it stands beside `MarkMerged` in `Binding.LocalRegions.Types.cs`.
