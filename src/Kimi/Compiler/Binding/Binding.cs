@@ -346,7 +346,8 @@ public sealed partial class Binding
     // statement reads. The root functions are complete before any nested one, as every other declaration is: a local that a nested one
     // demands may read a parameter of a function around it or call a root function, in any order of declaration (PLAN G2437), and its
     // header reads the names that a root specialization around it inherits (SPEC 8.13.2). So each rank takes every step before the next;
-    // ValidateLibraryImports' walk meets a root function's attribute.
+    // ValidateLibraryImports' walk meets a root function's attribute. The steps behind a rank's headers judge the rank's own functions, which are
+    // laterHeaders', so a rank without one has nothing for them.
     // A header's supply writes its own scope, and so does an effect selector's (PrepareCallableEffects), so the identity filings made
     // under an earlier serial are cut where these writers end, before SettlePremiseFailures reads them, as the capability phase's first
     // publication cuts the Container ranks' (E27-BOUND (P), G2588).
@@ -355,7 +356,11 @@ public sealed partial class Binding
         for (var rank = RootRank; rank <= BodyRank; rank++)
         {
             this.BindBodyFunctionConstraints(rank);
-            this.BindLaterHeaders(rank);
+            if (!this.BindLaterHeaders(rank))
+            {
+                continue;
+            }
+
             this.ValidateSignatures(rank, rank);
             this.ValidateContractDeclarations(rank, rank);
             this.PrepareCallableEffects(rank, rank);
@@ -392,9 +397,10 @@ public sealed partial class Binding
         }
     }
 
-    // One later rank's headers and stated clauses, in declaration order.
-    private void BindLaterHeaders(int rank)
+    // One later rank's headers and stated clauses, in declaration order. False: the rank has none.
+    private bool BindLaterHeaders(int rank)
     {
+        var bound = false;
         for (var i = 0; i < this.laterHeaders.Count; i++)
         {
             if (HeaderRank(this.laterHeaders[i]) == rank)
@@ -402,8 +408,11 @@ public sealed partial class Binding
                 this.RefuseInheritedNames(this.laterHeaders[i].Declaration);
                 this.BindHeader(this.laterHeaders[i]);
                 _ = this.StateClauses(this.laterHeaders[i].Declaration);
+                bound = true;
             }
         }
+
+        return bound;
     }
 
     // The pass's bodies: its source modules', then, when it binds the library, the library's declarations it binds
