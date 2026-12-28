@@ -381,7 +381,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData("var")]
     public void TheS3DemoWithoutItsPremiseIsInvalid(string keyword)
     {
-        var source = S3Demo.Replace("    origin x.source outlives s\n", string.Empty, StringComparison.Ordinal).Replace("let pair", keyword + " pair", StringComparison.Ordinal);
+        var source = S3Demo.Replace("    x.source outlives s\n", string.Empty, StringComparison.Ordinal).Replace("let pair", keyword + " pair", StringComparison.Ordinal);
         var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.UnprovenOriginContract_Kd), record.Code);
         Assert.Equal("the 1st parameter's well-formedness requires the omitted Origin of T outlives s, which is not proven", record.Label);

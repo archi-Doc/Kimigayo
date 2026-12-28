@@ -407,9 +407,9 @@ internal static class Singles
                      public let call: (ref{s}/i32) -> i32
                      public init(call: (ref{s}/i32) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref{y}/i32
-                     origin q outlives hz.s
-                     origin y outlives hz.s
-                +    origin q outlives y
+                     q outlives hz.s
+                     y outlives hz.s
+                +    q outlives y
                      let f1 = func [hz@move, y] ()
                          var zk: C{origin z} = hz@move
                          let zz = func [] (w: ref{z}/i32) -> ref{z}/i32 => w
@@ -434,7 +434,7 @@ internal static class Singles
                      public let v: ref{s}/i32
                      public init(v: ref{s}/i32) => self.v = v
                  func carry(q: ref/i32, y: ref/i32) -> ref{y}/i32
-                +    origin q outlives y
+                +    q outlives y
                      let f1 = func [q, y] ()
                          var g: Option<D{origin k}> = .Some(D.init(q))
                          let b0: Option<ref{q}/ref{k}/i32> = .None
@@ -461,9 +461,9 @@ internal static class Singles
                      public let call: (ref{s}/i32) -> i32
                      public init(call: (ref{s}/i32) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref{y}/i32
-                     origin q outlives hz.s
-                     origin y outlives hz.s
-                +    origin q outlives y
+                     q outlives hz.s
+                     y outlives hz.s
+                +    q outlives y
                      let f1 = func [hz@move, y, q] ()
                          var zk: C{origin z} = hz@move
                          let zz = func [] (w: ref{z}/i32) -> ref{z}/i32 => w
@@ -488,9 +488,9 @@ internal static class Singles
                      public let call: (ref{s}/i32) -> i32
                      public init(call: (ref{s}/i32) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref{y}/i32
-                     origin q outlives hz.s
-                     origin y outlives hz.s
-                +    origin q outlives y
+                     q outlives hz.s
+                     y outlives hz.s
+                +    q outlives y
                      let f1 = func [hz@move, y] ()
                          var zk: C{origin z} = hz@move
                          let zu: C{origin u} = zk@move
@@ -515,7 +515,7 @@ internal static class Singles
                      public let v: ref{s}/i32
                      public init(v: ref{s}/i32) => self.v = v
                  func carry(q: ref/i32, y: ref/i32) -> ref{y}/i32
-                +    origin q outlives y
+                +    q outlives y
                      let f1 = func [q, y] ()
                          var g: Option<D{origin k}> = .Some(D.init(q))
                          let b0: Option<ref{q}/ref{k}/i32> = .None
@@ -542,9 +542,9 @@ internal static class Singles
                      public let call: (ref{s}/i32) -> i32
                      public init(call: (ref{s}/i32) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref{y}/i32
-                     origin q outlives hz.s
-                     origin y outlives hz.s
-                +    origin q outlives y
+                     q outlives hz.s
+                     y outlives hz.s
+                +    q outlives y
                      let f1 = func [hz@move, y, q] ()
                          var zk: C{origin z} = hz@move
                          let zu: C{origin u} = zk@move
@@ -569,9 +569,9 @@ internal static class Singles
                      public let call: (ref{s}/i32) -> i32
                      public init(call: (ref{s}/i32) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref{y}/i32
-                     origin q outlives hz.s
-                     origin y outlives hz.s
-                +    origin q outlives y
+                     q outlives hz.s
+                     y outlives hz.s
+                +    q outlives y
                      let f1 = func [hz@move, y] ()
                          var zk: C{origin z} = hz@move
                          var zv: C{origin u} = zk@move
@@ -598,9 +598,9 @@ internal static class Singles
                      public let call: (ref{s}/i32) -> i32
                      public init(call: (ref{s}/i32) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C) -> ref{y}/i32
-                     origin q outlives hz.s
-                     origin y outlives hz.s
-                +    origin q outlives y
+                     q outlives hz.s
+                     y outlives hz.s
+                +    q outlives y
                      let f1 = func [hz@move, y] ()
                          var zk: C{origin z} = hz@move
                          let zv: C{origin u} = zk@move
@@ -627,10 +627,10 @@ internal static class Singles
                      public let call: (ref{s}/i32) -> i32
                      public init(call: (ref{s}/i32) -> i32) => self.call = call@move
                  func carry(q: ref/i32, y: ref/i32, hz: C, y2: ref/i32) -> ref{y2}/i32
-                     origin q outlives hz.s
-                     origin y2 outlives hz.s
-                     origin y outlives y2
-                +    origin q outlives y2
+                     q outlives hz.s
+                     y2 outlives hz.s
+                     y outlives y2
+                +    q outlives y2
                      let f1 = func [hz@move, y, y2] ()
                          var zk: C{origin z} = hz@move
                          let zu: C{origin u} = zk@move
@@ -660,10 +660,10 @@ internal static class Singles
                  func f<T, P>(t: Option<ref{origin b}/T>, a: ref{b}/i32, y: ref/i32) -> ref{b}/i32
                      P is K
                      T is P.(K).X{y}
-                +    origin y outlives b
+                +    y outlives b
                      return y
                  func carry(p: ref{origin e}/i32, o: ref/i32) -> ref{e}/i32
-                +    origin o outlives e
+                +    o outlives e
                      return f<i32, S>(.None, p, o)
                 -func outer(w: ref/i32) -> ref{w}/i32
                 -    let short: i32 = 7
@@ -685,8 +685,8 @@ internal static class Singles
                      p@follow = v
                 -func carry(o: ref{origin b}/i32, k: ref{origin e}/i32, p: uniq/ref{e}/i32)
                 +func carry(o: ref{origin b}/i32, k: ref{origin e}/i32, p: uniq/ref{origin q}/i32)
-                +    origin b outlives q
-                +    origin e outlives q
+                +    b outlives q
+                +    e outlives q
                      let w = viaResult(mk, o, k)
                      pick(w@move, o, p)
                 -func outer(k: ref{origin e}/i32, p: uniq/ref{e}/i32)
@@ -708,7 +708,7 @@ internal static class Singles
                      public let v: ref{s}/i32
                      public init(v: ref{s}/i32) => self.v = v
                  func carry(z: ref/i32, x: ref/i32) -> ref{z}/i32
-                +    origin x outlives z
+                +    x outlives z
                      var a = z
                      let e: Option<D{origin u}> = .None
                      let e2: Option<D{origin u2}> = .None
@@ -742,7 +742,7 @@ internal static class Singles
                      public let v: ref{s}/i32
                      public init(v: ref{s}/i32) => self.v = v
                  func carry(z: ref/i32, x: ref/i32, a1: ref/i32) -> ref{z}/i32
-                +    origin x outlives z
+                +    x outlives z
                      var a = z
                      let e: Option<D{origin u}> = .None
                      let e0: Option<D{origin u0}> = .None
@@ -775,7 +775,7 @@ internal static class Singles
         {
             Text = """
                  func carry(q: ref/i32, r: ref/i32) -> ref{r}/i32
-                +    origin q outlives r
+                +    q outlives r
                      var h: ref/i32 = r
                      func u(p: Option<ref{r}/ref{q}/i32>) => ()
                      func m(x: ref{q}/i32) -> ref{q}/i32 => x
@@ -797,7 +797,7 @@ internal static class Singles
         {
             Text = """
                  func carry(q: ref/i32, r: ref/i32) -> ref{r}/i32
-                +    origin q outlives r
+                +    q outlives r
                      var h: ref/i32 = r
                      let u = func [] (p: Option<ref{h}/ref{q}/i32>) => ()
                      let g = func [h] (x: ref{q}/i32) -> ref{h}/i32 => x

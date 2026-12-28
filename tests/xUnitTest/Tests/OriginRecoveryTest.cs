@@ -50,23 +50,22 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("a == b")]
-    [InlineData("a = b")]
-    [InlineData("a <= b")]
-    [InlineData("a b")]
-    [InlineData("a")]
-    public void AnInvalidRelationCannotSupplyAnOutlivesPremise(string relation)
+    [InlineData("a outlives b and", "MissingSyntax_Kd")]
+    [InlineData("a == b", "UnresolvedBinding_Kd", "UnresolvedBinding_Kd")]
+    [InlineData("a = b", "UnresolvedBinding_Kd", "UnresolvedBinding_Kd")]
+    [InlineData("a <= b", "UnresolvedBinding_Kd", "UnresolvedBinding_Kd")]
+    [InlineData("a b", "ExpectedSyntax_Kd")]
+    [InlineData("a", "UnresolvedBinding_Kd")]
+    public void AnInvalidRelationCannotSupplyAnOutlivesPremise(string relation, params string[] records)
     {
-        var c = MinimalEmissionTest.Analyze("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin " + relation + "\n    ()\nlet wrong: i32 = true");
+        var c = MinimalEmissionTest.Analyze("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    " + relation + "\n    ()\nlet wrong: i32 = true");
         c.Binding.ReportDiagnostics();
         var errors = c.Diagnostics.Finalize(rejected: true).Diagnostics;
         output.WriteLine(string.Join("\n", errors.Select(static x => x.Code + " " + x.Span + " " + x.Message)));
-        Assert.Equal(["OriginRelationOperator_Kd", "TypeMismatch_Kd"], errors.Select(static x => x.Code));
+        Assert.Equal([.. records, "TypeMismatch_Kd"], errors.Select(static x => x.Code));
         var function = ParseTestHelper.GetChildren(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f");
-        var clause = Assert.Single(OriginClauses.Get(function));
         Assert.NotEqual(OriginJudgment.Proven, c.Binding.JudgeOriginRelation(function.Parameters[0].Type.TypeOf()!.Origin!, function.Parameters[1].Type.TypeOf()!.Origin!, function, default));
-        Assert.NotEqual(BindingState.Resolved, clause.StateOf());
-        Assert.NotNull(clause.CodeContext.RecoveryCause(clause));
+        Assert.DoesNotContain(OriginClauses.Get(function), static x => x.StateOf() == BindingState.Resolved);
         Assert.False(c.Generate(TextWriter.Null));
         c.Bind();
         c.Binding.ReportDiagnostics();
@@ -93,7 +92,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
         c.Binding.ReportDiagnostics();
         var errors = c.Diagnostics.Finalize(rejected: true).Diagnostics;
         output.WriteLine(string.Join("\n", errors.Select(static x => x.Code + " " + x.Span + " " + x.Message)));
-        Assert.Equal([source.Contains("    origin ", StringComparison.Ordinal) ? "MissingSyntax_Kd" : "OriginBracesTarget_Kd", "TypeMismatch_Kd"], errors.Select(static x => x.Code));
+        Assert.Equal([source.Contains(" outlives ", StringComparison.Ordinal) ? "MissingSyntax_Kd" : "OriginBracesTarget_Kd", "TypeMismatch_Kd"], errors.Select(static x => x.Code));
     }
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G530): a function reference whose structure fits and whose comparison names no fact read

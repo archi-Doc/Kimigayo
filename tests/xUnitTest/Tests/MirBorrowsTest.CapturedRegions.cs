@@ -1189,7 +1189,7 @@ public sealed partial class MirBorrowsTest
     // in the ref case alone) keep MissingOriginBinding_Kd at c's `Box` until R3, and t4d_i (I: r = n's Loan in the owner case) keeps it.
     // s2_na_i (V; (s2) m-ruling item 44 (a)): P's `{r}` is a declared Origin slot in every case (15.3.2); in the owner case it is
     // Phantom, which keeps its dependency (8.1.2, 15.3.5), so h's declaration fit gives `h1.r outlives x` in every case (15.6.1): x's
-    // candidate is h1.r (15.3.6), d reads x as h1.r (15.6.5) and `origin h1.r outlives t` proves d's requirement. Its I twin na-noprem,
+    // candidate is h1.r (15.3.6), d reads x as h1.r (15.6.5) and `h1.r outlives t` proves d's requirement. Its I twin na-noprem,
     // without that premise, is Unknown at d. The pair pins the declaration fit's Condition 0.
     [Theory]
     [InlineData("t4d_w", Main + "func g<s/T>(p: ref{static}/i32, q: ref/i32, x: s{q}/T) -> i32\n    s is owner or ref\n    T is Owned\n    var r = p\n    let c = func [r, q] (y: s{r}/T) -> ref{r}/i32 => q\n    r = p\n    let b = c(x@move)\n    return 0\n", "UnprovenOriginRelation_Kd: let c = func [r, q] (y: s{r}/T) -> ref{r}/i32 => q")]

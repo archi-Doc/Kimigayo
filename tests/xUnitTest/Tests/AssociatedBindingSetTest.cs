@@ -30,7 +30,7 @@ public class AssociatedBindingSetTest
 
     // SPEC 8.5.1, 8.5.4, 8.2.3, 15.6.1, 15.3.7 (PLAN G962 rulings 11 and 18): `S.Item{a, b}` denotes Related{first: a, second: b}, and a
     // named definition assumes its result Type well formed, the bound nominal domain `a outlives b` included, as it does for the direct `->
-    // Related{first: a, second: b}`; so every row is valid. The rows "" and "origin b outlives a" were labelled invalid before that
+    // Related{first: a, second: b}`; so every row is valid. The rows "" and "b outlives a" were labelled invalid before that
     // reading: a corrected label, not a weakening, since each call still proves the domain (ACallProvesTheBoundNominalDomain).
     [Theory]
     [InlineData("a outlives b")]

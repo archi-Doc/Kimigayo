@@ -15,7 +15,7 @@ public sealed partial class MirBorrowsTest
     private const string TwoOrigins = "struct P<T> {origin a, origin b}\n    public let u: ref{a}/i32\n    public let w: ref{b}/i32\n    public let t: T\n" +
         "    public init(u: ref{a}/i32, w: ref{b}/i32, t: T)\n        self.u = u\n        self.w = w\n        self.t = t@move\n";
 
-    // A known Self by what its declaration states: an `origin` relation (Rel), an identity of its argument (Idn), one below an exclusive layer (Buf), and one of the argument's associated
+    // A known Self by what its declaration states: an Origin relation (Rel), an identity of its argument (Idn), one below an exclusive layer (Buf), and one of the argument's associated
     // Type (Snk), whose Loan enters a place of its argument that the caller reads.
     private const string KnownSelves = """
         contract Get
@@ -997,7 +997,7 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(source + "    let n = x@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
     }
 
-    // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3394; `f-repairs/origrel/fam`, 7 for 41 before): so it does where the declaration of the known Self states `origin` relations, which
+    // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3394; `f-repairs/origrel/fam`, 7 for 41 before): so it does where the declaration of the known Self states Origin relations, which
     // no scope of the contract's instance proves: a Loan at b reaches what `T.Out` holds at b, one at a reaches it where a outlives b, and one at b none at a.
     [Theory]
     [InlineData("a outlives b", "b", "P.init(y, z)", "via(t@ref)", true)]

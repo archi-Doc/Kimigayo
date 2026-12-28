@@ -308,7 +308,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // s4i (invalid, SPEC 10.7, 15.3.5, 8.10; with PLAN G900): an Origin restriction on the implementation (origin a outlives b), nested fixed at a.
+        // s4i (invalid, SPEC 10.7, 15.3.5, 8.10; with PLAN G900): an Origin restriction on the implementation (a outlives b), nested fixed at a.
         {
             "s4i",
             """

@@ -119,5 +119,5 @@ public class OriginPremiseLifecycleTest
     }
 
     private static OriginRelationKoto Clause(string source, FunctionKoto function, string text)
-        => KotoTree.Walk(function).OfType<OriginRelationKoto>().Single(x => source.Substring(x.Span.Start, x.Span.Length).Contains(text["origin ".Length..], StringComparison.Ordinal));
+        => KotoTree.Walk(function).OfType<OriginRelationKoto>().Single(x => source.Substring(x.Span.Start, x.Span.Length).Contains(text, StringComparison.Ordinal));
 }

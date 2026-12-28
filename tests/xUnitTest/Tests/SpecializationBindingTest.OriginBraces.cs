@@ -167,10 +167,10 @@ public partial class SpecializationBindingTest
 
     // SPEC 8.13.2: a specialization writes no relation: each clause is one syntax record, whatever it names.
     [Theory]
-    [InlineData(Two + "specialize func two<i32>(a: ref{x}/i32, b: ref{y}/i32) -> ref{x}/i32\n    x outlives y\n    return a", "MisplacedSyntax_Kd 3:5 origin x outlives y")]
-    [InlineData(Equal + "specialize func eq<i32>(k: i32, a: ref{x}/i32, b: ref{y}/i32) -> ref{y}/i32\n    x outlives y\n    return a", "MisplacedSyntax_Kd 6:5 origin x outlives y")]
-    [InlineData(Equal + "specialize func eq<i32>(k: i32, a: ref/i32, b: ref/i32) -> ref/i32\n    x outlives y\n    return a", "MisplacedSyntax_Kd 6:5 origin x outlives y")]
-    [InlineData(Two + "specialize func two<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    z outlives x\n    q outlives y\n    return a", "MisplacedSyntax_Kd 3:5 origin z outlives x | MisplacedSyntax_Kd 4:5 origin q outlives y")]
+    [InlineData(Two + "specialize func two<i32>(a: ref{x}/i32, b: ref{y}/i32) -> ref{x}/i32\n    x outlives y\n    return a", "MisplacedSyntax_Kd 3:5 x outlives y")]
+    [InlineData(Equal + "specialize func eq<i32>(k: i32, a: ref{x}/i32, b: ref{y}/i32) -> ref{y}/i32\n    x outlives y\n    return a", "MisplacedSyntax_Kd 6:5 x outlives y")]
+    [InlineData(Equal + "specialize func eq<i32>(k: i32, a: ref/i32, b: ref/i32) -> ref/i32\n    x outlives y\n    return a", "MisplacedSyntax_Kd 6:5 x outlives y")]
+    [InlineData(Two + "specialize func two<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    z outlives x\n    q outlives y\n    return a", "MisplacedSyntax_Kd 3:5 z outlives x | MisplacedSyntax_Kd 4:5 q outlives y")]
     public void ASpecializationWritesNoRelation(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
     // SPEC 8.13.2, 15.3.4: the inherited names are in scope in the body, whether or not the header writes them, so a nested function that declares one

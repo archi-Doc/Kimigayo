@@ -114,7 +114,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.UnprovenOriginContract_Kd);
         c.Binding.ReportDiagnostics();
         var error = Assert.Single(TestDiagnostics.Of(c), x => x.Code == "UnprovenOriginContract_Kd");
-        Assert.StartsWith("origin ", error.Text, StringComparison.Ordinal);
+        Assert.Contains(error.Text, clause.Split("\n        "));
         Assert.Contains("not proven", error.Label!, StringComparison.Ordinal);
     }
 

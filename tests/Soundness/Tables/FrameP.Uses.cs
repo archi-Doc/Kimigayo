@@ -160,8 +160,8 @@ internal static partial class FrameP
             "needsStore",
             Lender: """
                 struct H {origin b, origin e, origin s}
-                    origin e outlives s
-                    origin b outlives s
+                    e outlives s
+                    b outlives s
                     $(+dcls)
                     $(+fields)
                     public init($(cfpar))
@@ -222,8 +222,8 @@ internal static partial class FrameP
                     associate Item
                     property value: Self.Item has get
                 struct H {origin b, origin e, origin q}
-                    origin b outlives q
-                    origin e outlives q
+                    b outlives q
+                    e outlives q
                     $(+hcls)
                     Self is K
                     associate K.Item is ($(rw), ref{e}/i32)

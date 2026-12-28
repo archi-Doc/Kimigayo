@@ -360,8 +360,8 @@ public partial class ResultPremiseTest
             var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
             Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), DiagnosticCategory.Proof), (error.Code, error.Category));
             Assert.Equal(at, Text(source, error.Span));
-            Assert.Equal("the clause 'origin p outlives static' requires the omitted Origin of ref/i32 outlives static, which is not proven", error.Label);
-            Assert.Equal(["conversion", "the clause 'origin p outlives static'", "outlives", "ref/i32", "static"], error.Reason!.Select(static x => x.Value));
+            Assert.Equal("the clause 'p outlives static' requires the omitted Origin of ref/i32 outlives static, which is not proven", error.Label);
+            Assert.Equal(["conversion", "the clause 'p outlives static'", "outlives", "ref/i32", "static"], error.Reason!.Select(static x => x.Value));
             var related = Assert.Single(error.Related!);
             Assert.Equal(("origin", "ref/i32"), (related.Role, Text(source, related.Span)));
             Assert.True(DiagnosticCorpus.Check(source.Replace("let g: (ref/i32) ->", "let g: (ref{static}/i32) ->", StringComparison.Ordinal)).Accepted);
@@ -385,7 +385,7 @@ public partial class ResultPremiseTest
             "func run() -> i32\n    let local: i32 = 5\n    return apply(pin@ref, local@ref)\n" + Main;
         var argument = Assert.Single(DiagnosticCorpus.Check(callable).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), DiagnosticCategory.Proof, "pin@ref"), (argument.Code, argument.Category, Text(callable, argument.Span)));
-        Assert.Equal(["F is Callable<(ref/i32) -> ref/i32>", "the clause 'origin p outlives static'", "outlives", "ref/i32", "static"], argument.Reason!.Skip(1).Select(static x => x.Value));
+        Assert.Equal(["F is Callable<(ref/i32) -> ref/i32>", "the clause 'p outlives static'", "outlives", "ref/i32", "static"], argument.Reason!.Skip(1).Select(static x => x.Value));
  // SPEC 8.10: a Callable signature writes no Origin braces.
         Assert.Equal([("constraint", "F is Callable<(ref/i32) -> ref/i32>"), ("origin", "ref/i32")], argument.Related!.Select(x => (x.Role, Text(callable, x.Span))));
         Assert.True(DiagnosticCorpus.Check(callable.Replace(Pin, "func pin(p: ref/i32) -> ref{p}/i32 => p\n\n", StringComparison.Ordinal)).Accepted);
@@ -423,7 +423,7 @@ public partial class ResultPremiseTest
         { "reference-i", PairClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
         { "reference-v", PairClause + Stores + Reference("    e outlives c\n"), string.Empty },
         { "equality-v", EqualClause + Stores + Reference("    e outlives c\n"), string.Empty },
-        { "equality-stated-v", EqualClause.Replace("    origin a outlives b\n    origin b outlives a\n", string.Empty, StringComparison.Ordinal) + Stores.Replace("    slot@follow", "    p outlives q\n    q outlives p\n    slot@follow", StringComparison.Ordinal) + Reference("    e outlives c\n"), string.Empty },
+        { "equality-stated-v", EqualClause.Replace("    a outlives b\n    b outlives a\n", string.Empty, StringComparison.Ordinal) + Stores.Replace("    slot@follow", "    p outlives q\n    q outlives p\n    slot@follow", StringComparison.Ordinal) + Reference("    e outlives c\n"), string.Empty },
         { "equality-i", EqualClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
         { "equality-both-v", EqualClause + StoresHeld + Reference("    e outlives c\n    c outlives e\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), string.Empty },
         { "equality-both-i", EqualClause + StoresHeld + Reference("    e outlives c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), "UnprovenOriginContract_Kd: " + ConvertedHeld },
@@ -646,7 +646,7 @@ public partial class ResultPremiseTest
         Assert.DoesNotContain(errors, x => x.Span!.Value.Start == statement);
 
         // SPEC 15.6.1: every failed chain is reported, so an Unknown `b` that no premise proves is its own record at that value (U3-B).
-        if (body.Contains("    origin ", StringComparison.Ordinal))
+        if (body.Contains(" outlives ", StringComparison.Ordinal))
         {
             Assert.Equal([error], errors);
         }
@@ -659,7 +659,7 @@ public partial class ResultPremiseTest
         }
 
         var valid = source.Replace("local@ref", "x", StringComparison.Ordinal);
-        if (!body.Contains("    origin ", StringComparison.Ordinal))
+        if (!body.Contains(" outlives ", StringComparison.Ordinal))
         {
             var unknown = Assert.Single(DiagnosticCorpus.Check(valid).Diagnostics);
             Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "requires b outlives x, which is not proven"), (unknown.Code, unknown.Label));
@@ -712,7 +712,7 @@ public partial class ResultPremiseTest
     // SPEC 15.3.4, 15.6.1 (DECISIONS R4-M162): a nested signature's result is a written Type of the declaration that contains it, judged
     // where it is written under that declaration's premises and the nested signature's own inputs, and never a premise of the body. Its
     // borrow layers and its Types' own clauses (SPEC 15.3.3) are judged in a parameter, a Type argument, a Closure parameter, a local
-    // annotation and a Field, whatever the declaration order. A relation among the enclosing Origins is an `origin` clause, which each
+    // annotation and a Field, whatever the declaration order. A relation among the enclosing Origins is an Origin clause, which each
     // call proves; a per-call Origin's relation must follow from the inputs, so r3's form is unwritable and lpfix fixes the input.
     [Theory]
     [InlineData(Nested + "    return q\n\n" + NestedCaller, Unproven + "ref{r}/ref{q}/i32|requires q outlives r, which is not proven", Unproven + "q|requires q outlives r, which is not proven")] // z1

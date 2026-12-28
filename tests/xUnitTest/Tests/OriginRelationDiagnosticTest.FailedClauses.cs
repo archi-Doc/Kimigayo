@@ -81,19 +81,19 @@ public partial class OriginRelationDiagnosticTest
 
         // An Origin that a conformance clause declares, at a Field's slot: the constructor and a member.
         {
-            "contract K<X>\n" + SlotV + "struct S {origin a}\n    Self is K<V{origin r}>\n    origin r = a\n    public let item: V{r}\n" +
+            "contract K<X>\n" + SlotV + "struct S {origin a}\n    Self is K<V{origin r}>\n    r outlives a and\n    public let item: V{r}\n" +
             "    public init(item: V{r}) => self.item = item@move\n" +
             "    public func peek(self: ref/Self) -> ref{a}/i32 => self.item.value\n" +
             "func useS(r: ref/i32) -> ref{r}/i32\n    let s = S.init(V.init(r))\n    return s.peek()\n",
-            "origin r = a", "r outlives a\n    a outlives r"
+            "r outlives a and", "r outlives a\n    a outlives r"
         },
 
         // The same at a Case payload's slot: a construction and a match.
         {
-            "contract K<X>\n" + SlotV + "enum Box {origin s}\n    Self is K<V{origin r}>\n    origin r = s\n    Value(V{r})\n    Empty\n" +
+            "contract K<X>\n" + SlotV + "enum Box {origin s}\n    Self is K<V{origin r}>\n    r outlives s and\n    Value(V{r})\n    Empty\n" +
             "func unbox(x: ref/i32) -> ref{x}/i32\n    let b: Box = .Value(V.init(x))\n    match b\n" +
             "        .Value(let w) => return w.value\n        .Empty => return x\n",
-            "origin r = s", "r outlives s\n    s outlives r"
+            "r outlives s and", "r outlives s\n    s outlives r"
         },
 
         // A virtual method's result slot: the override's body, whose contract is the original's.

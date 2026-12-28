@@ -82,7 +82,7 @@ public class StructuredConstraintSubjectBindingTest
         const string head = "contract C\n    associate A\ncontract L\n    associate Item{origin step}\ncontract K\nstruct Y\nstruct W<T>\ngroup G\n    struct V<T>\nstruct Q\n";
         foreach (var path in new[] { subject, "::" + subject })
         {
-            foreach (var clause in new[] { "struct S<Z>\n    origin a\n    " + path + " is K\n", "struct S<Z>\n    Self is K when " + path + " is K\n" })
+            foreach (var clause in new[] { "struct S<Z>\n    a outlives a\n    " + path + " is K\n", "struct S<Z>\n    Self is K when " + path + " is K\n" })
             {
                 var c = MinimalEmissionTest.Analyze(head + clause);
                 Assert.DoesNotContain(TestDiagnostics.Of(c, "Hello.kimi"), static x => x.Code == nameof(DiagnosticCode.ExpectedSyntax_Kd));

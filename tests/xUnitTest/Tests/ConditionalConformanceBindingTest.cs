@@ -1205,14 +1205,14 @@ public class ConditionalConformanceBindingTest
     // every case, and for x's own value, the region is read as ever. What a Type in a nested body only states "is no source" of the region (refused before).
     [Theory]
     [InlineData("owner or ref", "", StatedRow + HandOut, "1*UnprovenOriginRelation_Kd")]
-    [InlineData("owner or ref", "origin q outlives x|", StatedRow + HandOut, "clean")]
+    [InlineData("owner or ref", "q outlives x|", StatedRow + HandOut, "clean")]
     [InlineData("owner or raw", "", StatedRow + HandOut, "1*UnprovenOriginRelation_Kd")]
-    [InlineData("owner or raw", "origin q outlives x|", StatedRow + HandOut, "clean")]
+    [InlineData("owner or raw", "q outlives x|", StatedRow + HandOut, "clean")]
     [InlineData("owner or ref or raw", "", StatedRow + HandOut, "1*UnprovenOriginRelation_Kd")]
     [InlineData("owner or ref", "", StatedRow + "let c1: Option<Wc<t{m}/Q<P<ref{q}/i32>{r}>>> = .None|" + HandOut, "1*UnprovenOriginRelation_Kd")]
-    [InlineData("owner or ref", "origin x outlives m|origin q outlives m|", StatedBelow + "let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "1*UnprovenOriginRelation_Kd")]
-    [InlineData("owner or raw", "origin x outlives m|origin q outlives m|", StatedBelow + "let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "1*UnprovenOriginRelation_Kd")]
-    [InlineData("owner or ref", "origin x outlives m|origin q outlives m|origin q outlives x|", StatedBelow + "let e2: Option<ref{x}/ref{r}/i32> = .None|let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "clean")]
+    [InlineData("owner or ref", "x outlives m|q outlives m|", StatedBelow + "let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("owner or raw", "x outlives m|q outlives m|", StatedBelow + "let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("owner or ref", "x outlives m|q outlives m|q outlives x|", StatedBelow + "let e2: Option<ref{x}/ref{r}/i32> = .None|let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "clean")]
     [InlineData("owner or ref", "", StatedRow + "let g = func [r0] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(n)", "clean")]
     [InlineData("owner or raw", "", StatedRow + "let g = func [r0] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(n)", "clean")]
     [InlineData("owner or ref", "", NestedStatedRow + "r0|let f = mk()|let e: Option<S{x}> = f|return n", "clean")]
@@ -1223,7 +1223,7 @@ public class ConditionalConformanceBindingTest
             CopyTypes + "struct S {origin s}\n    Self is Copy\n    public let v: Option<ref{s}/i32>\n    public init(v: Option<ref{s}/i32>) => self.v = v\n" +
             "struct C {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
             $"func k<s/T, t/U>(p: ref{{origin q}}/i32, n: ref{{origin x}}/i32, o: Option<s/T>, w: Option<t/U>, y: Option<Wc<s{CopyPart}>>, z: Option<Wc<t{CopyPart}>>, j: ref{{origin m}}/i32) -> ref{{x}}/i32\n" +
-            $"    s is {admitted}\n    t is {admitted}\n{clauses.Replace("origin", "    origin").Replace("|", "\n")}    {body.Replace("|", "\n    ")}\n"));
+            $"    s is {admitted}\n    t is {admitted}\n{string.Concat(clauses.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(static x => $"    {x}\n"))}    {body.Replace("|", "\n    ")}\n"));
 
     // SPEC 15.3.6 ("bounds that lead ... to a fixed or finite Origin", in one Semantics case), 15.6.4 step 3: x's one bound is q in the callee's owner case, q's is w0 in its borrow case, so x has a candidate in no
     // case, and a call that states `x outlives b` owes nothing of w0. Where q has a bound in every case, x is that in the owner case, and b's reader at y needs it.

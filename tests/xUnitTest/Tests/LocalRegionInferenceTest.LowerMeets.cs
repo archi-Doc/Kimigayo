@@ -168,7 +168,7 @@ public partial class LocalRegionInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program, record);
 
     // `locals`: each local's slot and region (C contravariant, D covariant, V invariant; G the call g4's, without a source), a `var` unless `let`, with no value
-    // unless `= a1`; `a > b` is a Type that states `a outlives b`, `s:` in the cases where s is a borrow, `r:` where r is; `origin` a premise; `d` needs `reader` to outlive `region`,
+    // unless `= a1`; `a > b` is a Type that states `a outlives b`, `s:` in the cases where s is a borrow, `r:` where r is; `a outlives b` a premise; `d` needs `reader` to outlive `region`,
     // and holds the local of the one that is a local's.
     private static void AssertLowerMeets(string form, string locals, string relations, string region, string reader, bool valid)
     {

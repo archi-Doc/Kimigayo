@@ -1086,7 +1086,7 @@ public partial class CallableOriginForwardingTest
     [InlineData("guard", "g378n", PairFgh + "    return pair(g@move, f@move)\n", "UnprovenOriginContract_Kd: return pair(g@move, f@move)")]
 
     // SPEC 4.3.1 Places, 10.5.1, 10.8 (PLAN G378): a whole's formed Type is one of its slot's bindings, so its parts' Origins meet the slot's other
-    // bindings in either order, in a call (w-a, w-b) as in a construction (e-a); FnB used as FnC needs `(b and c)` at param-of-param, which `origin b
+    // bindings in either order, in a call (w-a, w-b) as in a construction (e-a); FnB used as FnC needs `(b and c)` at param-of-param, which `b
     // outlives a` proves, and w-n without it keeps the record. Parts that differ in a contravariant Origin meet at the call's variable
     // (PLAN G1421), which is `c` where it is proven to outlive the others (b2v-*, 15.3.6; as c-1v), and a single typed part differing from
     // the standing binding at a contravariant position binds as the typed twin c-1t's argument does: R7-M73's skeleton finds no contravariant candidate (c-1, c-1r; the located limit until G443). a5-*: the result carries the local

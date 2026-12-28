@@ -53,7 +53,7 @@ internal static partial class FrameP
             "clause",
             Lender: """
                 struct M {origin a, origin z}
-                    origin a outlives z
+                    a outlives z
                     public func pick$(gen)($(par))$(res)
                         $(+cls)
                         $(+body)

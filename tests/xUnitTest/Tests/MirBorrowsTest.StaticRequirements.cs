@@ -336,7 +336,7 @@ public sealed partial class MirBorrowsTest
     public void AnInheritedWitnessReceiverBorrowsItsBase(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
 
-    // SPEC 15.6.4, 3.8 (T5): origin s outlives m, which the default needs to fit marker, lets evaluate's result `{m}` hold a borrow
+    // SPEC 15.6.4, 3.8 (T5): `s outlives m`, which the default needs to fit marker, lets evaluate's result `{m}` hold a borrow
     // formed through sample, so the result retains sample and r carries leaf@ref's Loan whatever the default copy runs: a write of own
     // conflicts with a `{static}` witness (T5-V2: I) and with a receiver-tied one (T5-I: I, the review's C5); an i32 result retains
     // neither (T5-V3: V). No fail-before: dev answers the same, since F3 has no public observation through a default copy (t5-label.md).

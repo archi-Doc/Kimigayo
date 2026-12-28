@@ -15,7 +15,7 @@ internal readonly partial record struct Origins(string Short, string Long)
     internal const string Meet = "q";
 
     /// <summary>Gets the clause that states the relation.</summary>
-    public string Clause => $"origin {this.Short} outlives {this.Long}";
+    public string Clause => $"{this.Short} outlives {this.Long}";
 
     /// <summary>Writes a text's holes $(b) and $(e).</summary>
     /// <param name="text">The text.</param>

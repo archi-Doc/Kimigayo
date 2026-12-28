@@ -8,7 +8,7 @@ namespace XunitTest;
 // declares takes the value of its set in everything that the declaration binds.
 public partial class OriginRedesignTest
 {
-    private const string Equal = "    origin c outlives d\n    origin d outlives c\n";
+    private const string Equal = "    c outlives d\n    d outlives c\n";
     private const string Held = "struct Bx {origin h}\n    public var x: ref{h}/i32\n    let v: i32\n    public init(x: ref{h}/i32, v: i32)\n        self.x = x\n        self.v = v\n";
     private const string Getter = Held + "    public computed n: ref{h}/i32\n        get() -> ref{h}/i32\n            self outlives h\n            h outlives self\n            return self.v@ref\n";
     private const string Slotted = "struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n";
@@ -47,7 +47,7 @@ public partial class OriginRedesignTest
                 $"    return ask(t, {(asked == "c" ? "x" : "y")})";
 
             string Required(string lines) => Kinds + "contract R\n    func go<T>(self: ref/Self, t: ref/T, x: ref{origin c}/i32, y: ref{origin d}/i32) -> i32\n" +
-                Of(stated, "        ") + lines.Replace("    origin", "        origin", StringComparison.Ordinal) + "struct I\n    Self is R\n    public init() => ()\n" +
+                Of(stated, "        ") + lines.Replace("    ", "        ", StringComparison.Ordinal) + "struct I\n    Self is R\n    public init() => ()\n" +
                 "    public func go<T>(self: ref/Self, t: ref/T, x: ref{origin c}/i32, y: ref{origin d}/i32) -> i32\n" + Of(asked, "        ") + "        return 0";
 
             string Nested(string lines) => Kinds + "func ask<T>(t: ref/T, v: ref{origin e}/i32) -> i32\n" + Of("e") + "    return 0\n" +
@@ -56,7 +56,7 @@ public partial class OriginRedesignTest
 
             // Its clauses bind before the header around it has closed.
             string Deeper(string lines) => Kinds + "func ask<T>(t: ref/T, v: ref{origin e}/i32) -> i32\n" + Of("e") + "    return 0\n" +
-                "func outer() -> i32\n    func middle(x: ref{origin c}/i32, y: ref{origin d}/i32) -> i32\n" + lines.Replace("    origin", "        origin", StringComparison.Ordinal) +
+                "func outer() -> i32\n    func middle(x: ref{origin c}/i32, y: ref{origin d}/i32) -> i32\n" + lines.Replace("    ", "        ", StringComparison.Ordinal) +
                 "        func from<T>(t: ref/T, v: ref{" + asked + "}/i32) -> i32\n" + Of(stated, "            ") + "            return ask(t, v)\n        return 0\n    return 0";
         }
     }
