@@ -1,8 +1,9 @@
 # At Operations and Implementation Plan
 
 Specification change and implementation plan — 2026-12-28. Baseline: dev after W-702 (`1f61477ec3`).
-Independent review: accepted 2026-12-28 after two rounds by one reader who took no part in the design
-(`artifacts/units/k-owner/intrinsics/rv/review.md`); every finding is taken in.
+Independent review: accepted 2026-12-28 after two rounds; the changes after the owner's evaluation of the same day (§9) were
+accepted in a third. No reader took part in the design (`artifacts/units/k-owner/intrinsics/rv/review.md`); every finding is
+taken in.
 
 ## 1. Authority, scope and start gate
 
@@ -64,7 +65,8 @@ self.front@swap(self.back@uniq)
    Temporary Value is materialized, as for `@ref`.
 3. **`P@exchange(v)`** puts `v` into `P` and returns the old value.
    - `P` is a Place expression, as the target of `=` is. A Temporary Value, also in parentheses, is an error, and so is a
-     Property access whose `get` or `set` is not standard.
+     Property access whose `get` or `set` is not standard. The result of the operand decides, not its syntax:
+     `*p@exchange(null)` is `(*p)@exchange(null)`, valid in an unsafe context, while `not x` is a Temporary Value.
    - `P@uniq` must be valid, and `P` must be the complete, fully Initialized storage of a `T`.
    - `P` is the Place that is written: for `r: uniq/T`, `r@exchange(v)` changes the reference in `r`, and
      `r@follow@exchange(v)` the value it points to.
@@ -73,6 +75,10 @@ self.front@swap(self.back@uniq)
 4. **`P@swap(q)`** exchanges the values of `P` and of the Place that `q` points to. `P` is as in rule 3. `q` is an
    ordinary argument of Type `uniq/T`: `b@uniq`, or a borrow value, which is Reborrowed without a spelling. The two Places
    must be proven disjoint.
+   The two sides differ on purpose. `P` is what the operation is for, so it is never a Temporary Value. `q` keeps the rules of
+   every `uniq/T` argument, so it may borrow one: `a@swap(make()@uniq)` is valid. `a` then holds the new value at once, and its
+   old value is destroyed with the temporary, when the outermost expression finishes; `a = make()` destroys the old value
+   first. A getter result cannot be borrowed exclusively (11.5), so `a@swap(s.computed@uniq)` stays an error.
 5. **Loans.** For Loans, both updates are checked as calls of functions with these signatures; no rule knows them by name:
    `func <T>(target: uniq/T, value: T) -> T` and `func <T>(first: uniq/T, second: uniq/T) -> ()`.
 6. **Effects.** None of the five forms runs user code or a destruction. `@downgrade` may allocate; a failed allocation Aborts,
@@ -136,17 +142,22 @@ All uses of the group are rewritten (§6). Beyond the spelling, these programs t
 | A Type named by one of the five words, after a bare `@`: `x@clone` | `x@(clone)` |
 | A pair binder with such a name: `x@clone`, `x@clone/U` | rename the binder |
 | `T` inferred from the builder: `makeRcCyclic(build)` | `T` is written once, in `Weak<rc/T>`; the builder's parameter then needs no Type |
+| An update of a Temporary Value: `swap(make()@uniq, a@uniq)`, `exchange(make()@uniq, with: v)`, `replace(make()@uniq, with: v)` | `a@swap(make()@uniq)`, which locates `a` before it calls `make`; the other two have no use: the old value is there already, or the new one is destroyed with the temporary |
 | A Closure literal as the value: `makeRc(func [] () => x)` | `(func [] () => x)@rc`, with the parentheses |
 | Named arguments in another order: `exchange(with: f(), target: P@uniq)` | `let v = f()`, then `P@exchange(v@move)` |
-| `replace(P@uniq, with: v)` where both parts have an effect, or where `v` changes what locating `P` reads (`*p`, `items[i]`) | `P = v` evaluates `v` first and locates `P` after it; bind what must come first |
+| `replace(P@uniq, with: v)` where the order of locating `P` and evaluating `v` can be seen: both have an effect, `v` changes what `P` reads (`*p`, `items[i]`), or locating `P` changes what `v` reads, also where `v` is a mere Name: `replace(a[index(x@uniq)]@uniq, with: x)`, or `replace(G.s@uniq, with: G.n)`, where this first access to the static `G.s` runs its initializer | `P = v` evaluates `v` first and locates `P` after it; bind what must come first: `let i = index(x@uniq)`, then `a[i] = x`; for a static, `_ = G.s@ref` first |
 
 The first four and the Closure literal have been checked on dev in both spellings. Milestone 41 infers `T` from the builder,
 and Milestone 17 replaces an element, where the order changes nothing that it prints; no other Library source, Milestone or
 example uses any of these.
 
-Every old spelling of the group is an error, because its name is gone. Rewritten without care, the last three rows alone can
-change what a program does without an error: the Closure because the `@rc` then belongs to its body, the other two by the order
-of evaluation. §6 has their uses done by hand.
+Every old spelling of the group is an error, because its name is gone. Rewritten without care, the last four rows alone can
+change what a program does without an error: the Closure because the `@rc` then belongs to its body, the others by the order of
+evaluation. §6 has their uses done by hand. In the example with `index`, which sets `x` from 1 to 2, dev stores
+2 by `replace`, 1 by the bare `a[index(x@uniq)] = x`, and 2 by the way out (run natively at O2).
+
+`=` also accepts what `replace` refuses: an Uninitialized Place, a custom `set`, and a value that needs `P` exclusively.
+As a target it refuses one thing that `replace` accepts, a Temporary Value.
 
 ### 2.6. When something is an `@` operation
 
@@ -196,10 +207,23 @@ first.
 > argument may. Only object creation ([§13.6.2]) and `@downgrade` ([§13.6.3]) may allocate; no form boxes, duplicates ownership
 > or increments a count implicitly. Origin restriction fits the result ([§3.8]) and never substitutes another operation.
 
-**§13.5.1, two rows after `E@follow`:**
+**§13.5.1:** the table of forms is grouped by kind:
 
-> | `E@clone`, `E@downgrade`, `E@upgrade` | Operations on counted handles ([§13.6.2], [§13.6.3]) |
-> | `P@exchange(v)`, `P@swap(q)` | Whole-value updates ([§15.7]) |
+> | Kind | Forms | Rules |
+> | --- | --- | --- |
+> | Acquisition | `E@move`, `E@copy` | Transfer, or Copy of a proven-Copy value ([§13.5.3]) |
+> | Follow | `E@follow` | The Place a reference or object handle points to ([§13.5.5]) |
+> | Borrow | `E@ref`, `E@uniq`, `E@objref`, `E@objuniq` | [§13.5.6] |
+> | Object creation | `E@obj`, `E@rc`, `E@arc` | [§13.6.2] |
+> | Handle operation | `E@clone`, `E@downgrade`, `E@upgrade` | [§13.6.2], [§13.6.3] |
+> | Whole-value update | `P@exchange(v)`, `P@swap(q)` | [§15.7] |
+> | Conversion, or another adaptation to a Type | `E@Type`, `E@wrap<U>`, `E@bits<U>` | [§13.5.3], [§13.5.4] |
+> | Raw pointer | `E@raw`, `E@raw/U`, `E@usize` | [§5.4] |
+>
+> The kinds are for the reader; no rule depends on them. A target that is a Semantics word or a pair binder alone, as in `E@ref`
+> or `E@s`, is **shorthand**: it takes the Core, referent Type or View Target from the operand. With a complete target, as in
+> `E@Type`, `E@ref/V`, `E@s/T` or `E@rc/T`, the target and the operand select one of the adaptations of [§13.5.3], which may also
+> be an Identity Acquisition or an upcast.
 
 In the same section, "`x@(copy)` is no operation" becomes "`x@(copy)` and `x@(clone)` are no operations", and **Bare target
 names** begins: "In `E@X`, the operation names of [§F.9.4] and the built-in Semantics names are recognized first".
@@ -252,10 +276,13 @@ Its head, table and first list become the text below. §15.7.1 and §15.7.2 keep
 >
 > - `P` is a Place expression, as an assignment target is ([§13.7.1]). A Temporary Value, also parenthesized, and a Property
 >   access whose `get` or `set` is custom, computed or required are errors. `P@uniq` must be valid, so a raw Place needs an
->   unsafe context, and the Place of an owning raw layer ([§5.7]) is an error.
+>   unsafe context, and the Place of an owning raw layer ([§5.7]) is an error. The operand's result decides, not its syntax:
+>   `*p` is a Place, `not x` is none.
 > - `P` is fully Initialized and the complete storage of a `T`: ordinary owner storage may contain an open Core, while object
 >   payload storage needs the complete-target proof of [§13.5.5]; a base subobject or an open object View never qualifies.
 > - `T` is the Type of `P`. `v` has the expected Type `T`, and `v` and `q` are fitted as ordinary arguments ([§10.2]).
+>   So `q` may borrow a Temporary Value, though `P` may not be one: after `a@swap(make()@uniq)`, the old value of `a` is
+>   destroyed with that temporary ([§3.6]).
 > - Neither repairs Uninitialized or partially Moved storage, nor Moves out through a borrow. Exchanging a whole value with
 >   `let` Fields permits no write to those Fields.
 >
@@ -358,7 +385,8 @@ the Loans would be written twice.
 ### 5.3. Diagnostics
 
 - An operand that is no Place expression gets the record that `=` gives for such a target. Its Advice is the grouping
-  `not (x@exchange(v))` where the operand is a prefix operation over a Place.
+  `not (x@exchange(v))` where the operand is a prefix operation whose own operand is a Place. `*p` is a Place itself and gets no
+  record.
 - A missing or a second argument, a label, and `/` or braces after a word are syntax records at the word.
 - A handle operation on an operand that is no counted handle gets one record at the operand. The record is chosen in unit
   AT2 from those that exist.
@@ -385,12 +413,26 @@ measured, not assumed.
 
 | Unit | Content | Kind | Area | Lands |
 | --- | --- | --- | --- | --- |
-| **AT1** | `replace` goes (PLAN G2609): its uses become `P = v`; `exchange` and `swap`, still functions, are judged by their signatures; the rule for destruction in place goes. SPEC: every sentence and example on `replace` (3.5.1, 5.7, 6.3.4, 12.7.1, 15.6, 15.6.2, 15.6.3, 15.6.6, 15.6.7, 15.7, 15.7.3, 16.4, 22.1). With it `WholeValueReplacement`, Milestone 17, `spec-cases.json` and LIBRARY 5.1. | Major | Back | alone |
+| **AT1** | `replace` goes (PLAN G2609): its uses become `P = v`; `exchange` and `swap`, still functions, are judged by their signatures; the rule for destruction in place goes. Two steps, below. SPEC: every sentence and example on `replace` (3.5.1, 5.7, 6.3.4, 12.7.1, 15.6, 15.6.2, 15.6.3, 15.6.6, 15.6.7, 15.7, 15.7.3, 16.4, 22.1). With it `WholeValueReplacement`, Milestone 17, `spec-cases.json` and LIBRARY 5.1. | Major | Back | alone |
 | **AT2** | First commit: the four readers of the words after `@` get one classification, behavior unchanged. Then the five forms beside the functions: words, parser, Binding, the three new `#Lang` names, records, hover, the extension's grammar. Rows for §2.2 and §2.4. A twin test compares each form with today's call. | Major | Front | with AT3 and AT4 |
 | **AT3** | A tool rewrites the uses by tokens, and every rewritten program is compared with its old text: verdict, records, MIR. What the tool cannot write is listed and done by hand. | tests and documents' examples only | Front, Middle | with AT2 and AT4 |
 | **AT4** | The group goes: `Operations.kimi`, `Weak.cyclic`, `KimiLibraryShapeTest` (it asserts that `Weak` has no member and that the two clones share a name), SPEC (§3), Milestones, examples, the extension, and LIBRARY, STYLE, STATUS and CODEMAP (§8). | Major | Front | with AT2 and AT3 |
 | **AT5** | The measurements of §7, the closing check against this plan, the other documents of §8. | Minor | Coordinator | after AT4 |
 
+- **AT1 in two steps, each a commit with its own comparison** (§7), so that an intended change is never taken for a fault:
+  1. *Spelling.* Every `replace` becomes `P = v`; the function and the rule for destruction in place go. Each valid program stays
+     valid, with the way out of §2.5 where it needs one, but for a `replace` of a Temporary Value. A refused one may be accepted
+     or get another record, because `=` evaluates its value first and accepts more (§2.5).
+  2. *Judgement.* The rules that know `exchange` and `swap` by identity go. This may change what is accepted, so the difference
+     is measured on all programs and settled before AT1 lands. AT1's head is then the baseline of AT2 to AT4, which change no
+     verdict beyond §2.5.
+
+  What is known (2026-12-28, on the baseline; `artifacts/units/k-owner/intrinsics/ev/`): the five programs that PLAN G2609 names
+  would fall only if `replace` stayed as an ordinary function; all five are accepted with `=`. Its one shape of `exchange` is
+  refused by dev already. Of 257 different texts in tests, SPEC, Library and examples that use the three functions, 177 use
+  `exchange` or `swap`; none of these changes its verdict or its records where the two are replaced by a user's functions with
+  their signatures. Only 62 of the 177 are accepted as they stand, and most others are parts of test templates, so step 2 still
+  measures.
 - **Order.** AT1 first: it removes the use that has no new spelling and the rules that AT2 would otherwise carry over. AT2 to
   AT4 land in one window, so that dev never has two spellings for one operation.
 - **SPEC.** The Coordinator writes AT1's text before AT1 (it still has the functions) and the text of §3 before AT2, each on a
@@ -410,8 +452,10 @@ measured, not assumed.
 - **By hand, as far as known:** 20 uses of the factories (12 function values, 7 with a Type argument that matters, 1 with an
   expected Type), 22 Closure literals that need parentheses, about 25 other function values, 37 lines of
   `DiagnosticPrecisionTest` that use the group to test overloads and need another one, each call with named arguments out of
-  order, and each `replace` whose target is more than a Name with Fields, unless its value is a literal or a Name, since `=`
-  evaluates the value first and locates the target after it.
+  order, each update of a Temporary Value, and each `replace` but two kinds: its target is a local, a parameter or a stored Field path of one, or its value is a
+  literal without parts (a number, `bool`, `char`, `null`, `()` or a string without interpolation). That leaves 26 of the 152
+  calls that a text search reads, and those whose target is a static. That the value is a Name excuses nothing (§2.5), and the
+  tool judges no effects: what it cannot tell, it lists.
 
 ### 6.1. Meeting other work
 
@@ -430,15 +474,19 @@ measured, not assumed.
 | Unit verification of the related classes, `KimiLibraryShapeTest`, a strict build | each |
 | Rows: each rule of §2.2 with a valid and an invalid form; each line of §2.4 with its record; each way out of §2.5 | AT2, AT4 |
 | **Twins**, on the branch before AT4: for each form, today's call and the new form give the same verdict, the same records at mapped positions and the same MIR: Fields, elements, statics, object payloads, raw Places, references, pairs `s/T`, Views; temporaries for the handle operations alone, since an update refuses them. The programs stay as rows of AT2 with verdicts labelled from SPEC, not from the twin: two ways into one call find no wrong rule | AT2 |
-| **No silent change:** a program in which the operand is a prefix operation, a getter result or a call's owned result is refused | AT2 |
-| All programs of the lists: a program that names none of the functions keeps its verdict and records; a rewritten one keeps them at mapped positions | AT1, AT3 with AT4 |
-| Evaluation order: two calls that write a log, for `P@exchange(v)` and `P = v` | AT1, AT2 |
+| **No silent change:** the result of the operand decides. Refused: `not x@exchange(v)`, a getter result, a call's owned result. Accepted: `*p@exchange(null)` in an unsafe context, `make().n@exchange(v)` with a stored Field `n` | AT2 |
+| **The argument of `@swap`:** `a@swap(make()@uniq)` is accepted and `make()@swap(a@uniq)` refused; a log of `drop` shows the old value of `a` destroyed at the end of the expression | AT2 |
+| All programs of the lists, step 1 of AT1, against its base: a program without `replace` keeps its verdict and records; a rewritten one stays valid if it was, §2.5 apart, and each other change is listed with the rule of `=` that makes it. Outside the hand-made list its MIR differs only where the call of `replace` becomes the assignment: calls, reads of Places and accesses to statics keep their order, but for the reads of references on the target's own path, which now follow the value | AT1 |
+| All programs of the lists, step 2 of AT1, against step 1: a program without `exchange` and `swap` keeps its verdict and records; each change of another one is labelled from SPEC 15.6.4 | AT1 |
+| All programs of the lists, against AT1's head: a program that names none of the functions keeps its verdict and records; a rewritten one keeps them at mapped positions | AT3 with AT4 |
+| Evaluation order: two calls that write a log, for `P@exchange(v)` and `P = v`; and `index` of §2.5 with its way out | AT1, AT2 |
 | Native: Milestones 14, 17, 29, 39, 40, 44, `WholeValueReplacement`, and the object fixtures | AT4 |
 | Allocation: a warm rebind of each form allocates nothing new | AT2 |
 | Compile time and O2 run time, by the ordinary window measurement | AT1, AT4 |
 
-**Acceptance.** No program that this plan does not name changes its verdict. Any other valid program that dev accepts and a
-unit refuses goes to the owner by name before it lands.
+**Acceptance.** AT1 changes verdicts only in the two ways of §6, each program listed before it lands. From AT1's head on, no
+program that §2.5 does not name changes its verdict. A program that is valid by the SPEC before the unit, that dev accepts and
+the unit refuses, and that §2.5 does not name, goes to the owner by name before that unit lands, in AT1 too.
 
 **Done** when no source, test or current document names `Kimi.Intrinsics` (records such as DECISIONS apart, and GUIDE and
 SPECJ, which wait for the owner's order), the rows of §7 are green, and PLAN G2609 is closed.
@@ -464,12 +512,13 @@ SPECJ, which wait for the owner's order), the rows of §7 are green, and PLAN G2
 | Cyclic construction is `Weak<s/T>.cyclic(build)`, since it calls the user's function | proposed by the Coordinator, agreed by the owner, 2026-12-28 |
 | `replace` goes; the updates are judged by their signatures | the owner's O-978 (A), 2026-12-19 |
 | The build waits for the simplification and the three plans | the owner, 2026-12-28 |
-| `@swap(b@uniq)`: the second Place is an ordinary `uniq/T` argument | derived: the write to it stays visible |
+| `@swap(b@uniq)`: the second Place is an ordinary `uniq/T` argument, a borrowed temporary included | derived: the write to it stays visible, and no rule is made for one argument; confirmed in the owner's review, 2026-12-28 |
 | `@clone`, `@downgrade` and `@upgrade` follow references | derived: a reference has no clone; borrowed handles are the usual operand |
 | The operand of an update is a Place expression, never a Temporary Value | derived: otherwise `not x@exchange(v)` is accepted and changes nothing |
 | `P` first, then the argument | derived: today's order; `p@exchange(p + 1)` reads `p` during the reservation |
 | The words `clone`, `downgrade`, `upgrade`, `exchange`, `swap` | derived: today's names |
+| `replace` with a Name as its value is no safe case; AT1 in two steps with its own baseline; the kinds in 13.5.1 | the owner's review, 2026-12-28 |
 | One window for AT2 to AT4 | derived: one spelling at every point of dev |
 
-The study behind this plan: `artifacts/units/k-owner/intrinsics/` (`cost.md`, `skeptic.md`, programs in `p/` and `sk/`) and
+The study behind this plan: `artifacts/units/k-owner/intrinsics/` (`cost.md`, `skeptic.md`, programs in `p/`, `sk/` and `ev/`) and
 `artifacts/units/k-owner/at-exchange/page.md`.
