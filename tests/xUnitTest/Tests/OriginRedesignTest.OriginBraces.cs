@@ -32,6 +32,8 @@ public partial class OriginRedesignTest
 
     private const string Segments = "struct Outer {origin o}\n    public contract K\n        func take(self: ref/Self) -> i32\nstruct Slot {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func one() -> i32 => 1\nstruct Cursor<T> {origin at}\n    public let v: ref{at}/T\n    public init(v: ref{at}/T) => self.v = v\n";
     private const string OneSlot = "struct S {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
+    private const string InvariantAsked = "struct Inv<T>\n    public var f: Option<(T) -> T>\n    public init() => self.f = .None\nfunc mk(v: ref{origin r}/i32) -> Inv<ref{r}/i32> => Inv.init()\n" +
+        "func run<F>(g: F, v: ref{origin h}/i32) -> i32\n    F is Callable<owner, (ref/i32) -> Inv<ref{h}/i32>>\n    return 0\nfunc f(a: ref{origin x}/i32, b: ref{origin y}/i32) -> i32\n    origin x outlives y\n    var s = a\n";
 
     // SPEC 15.3.1: a reference in braces is the Origin that it names, at a borrow, in a raw target, on a Type and under a binder: the Types of `f`.
     [Theory]
@@ -639,7 +641,7 @@ public partial class OriginRedesignTest
     public void AConformanceClauseDeclaresItsOrigins(string source, string records) => Assert.Equal(records, Placed(source));
 
     // SPEC 15.3.2, 15.3.4: storage and every other Constraint of the Type hold it only where a relation makes it a public Origin: a hidden one is an error at the
-    // name, in either order of the clauses. Another conformance clause and the `when` list of its own one name it freely.
+    // name, in either order of the clauses. Another conformance clause, the `when` list of its own one and an associated Type's specification name it freely.
     [Theory]
     [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{p}>\n    public let r: ref{h}/i32", "InvalidOriginBinding_Kd 3:16")]
     [InlineData("struct Q<T> {origin h}\n    T is K<Cur{p}>\n    Self is K<Cur{origin p}>\n    public let r: ref{h}/i32", "InvalidOriginBinding_Kd 2:16")]
@@ -650,6 +652,9 @@ public partial class OriginRedesignTest
     [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{h}>\n    public let r: ref{h}/i32", "")]
     [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    public let r: ref{p}/i32", "InvalidOriginBinding_Kd 3:23")]
     [InlineData("struct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is K<Cur{origin p}> when T is K<Cur{p}>", "")]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<ref{origin p}/i32>\n    associate Out is ref{p}/i32", "")]
+    [InlineData("contract M<X>\n    associate Out{origin e}\nenum Q\n    associate Out{origin e} is Pair{a: e, b: p}\n    Self is M<Cur{origin p}>\n    One", "")]
+    [InlineData("contract M<X>\n    associate Out\n    func map(self: ref/Self, x: X) -> Out\nstruct Q\n    Self is M<ref{origin p}/i32>\n    associate M<ref{p}/i32>.Out is ref{p}/i32\n    public init() => ()\n    public func map(self: ref/Self, x: ref{p}/i32) -> ref{p}/i32 => x", "")]
     public void AConformancesOriginIsHiddenElsewhere(string source, string records) => Assert.Equal(records, Placed(source));
 
     // SPEC 8.10, 15.3.4: a Callable bound names Origins as a Function Type does, and each is fixed for every call.
@@ -658,6 +663,17 @@ public partial class OriginRedesignTest
     [InlineData("func any(c: Cur) -> i32 => c.item@follow\nfunc f<F>(g: ref/F, x: ref/i32) -> i32\n    F is Callable<(Cur{x}) -> i32>\n    return g(Cur.init(x))\nfunc run(x: ref/i32) -> i32\n    let c = any\n    return f(c@ref, x)", "")]
     [InlineData("contract Runs\n    func run<F>(self: ref/Self, f: ref/F, y: ref/i32) -> i32\n        F is Callable<(ref{y}/i32) -> i32>\nstruct R\n    Self is Runs\n    public func run<F>(self: ref/Self, f: ref/F, y: ref/i32) -> i32\n        F is Callable<(ref{y}/i32) -> i32>\n        return 0", "")]
     public void ACallableBoundWritesOrigins(string source, string records) => Assert.Equal(records, Placed(source));
+
+    // SPEC 15.6.5, 15.8.2, 10.7: such a result is asked of the values that the Closure returns, in its own body, where the region of a `var` around it is its
+    // candidate, statements after the Closure included; the comparison bounds no region of the body around.
+    [Theory]
+    [InlineData("    return run(func [s] (z)\n        let c = mk(s)\n        return c@move\n    , b)", "UnprovenOriginRelation_Kd 13:16")]
+    [InlineData("    return run(func [s] (z)\n        let c = mk(s)\n        return c@move\n    , a)", "")]
+    [InlineData("    let n = run(func [s] (z)\n        let c = mk(s)\n        return c@move\n    , b)\n    s = b\n    return n", "")]
+    [InlineData("    let n = run(func [s] (z)\n        let c = mk(s)\n        return c@move\n    , a)\n    s = b\n    return n", "UnprovenOriginRelation_Kd 13:16")]
+    [InlineData("    var t = b\n    return run(func [s] (z) => mk(s), t)", "UnprovenOriginRelation_Kd 12:35")]
+    [InlineData("    var t = a\n    return run(func [s, t] (z) => mk(s), t)", "")]
+    public void AnInvariantResultIsAskedInTheClosuresBody(string lines, string records) => Assert.Equal(records, Placed(InvariantAsked + lines));
 
     // SPEC 15.4.2, 15.3.4: a Type in a Constraint written without braces leaves no slot to the Constraint: its missing Origin is the record at the
     // Type, whichever declaration's clause it stands in.

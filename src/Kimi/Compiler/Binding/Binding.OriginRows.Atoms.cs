@@ -329,7 +329,7 @@ public sealed partial class Binding
             case OriginKind.Static:
                 return new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.ConstraintSet:
-                // DECISIONS BU-100: fixed in every body; its callers prove every choice, so only `static` can carry it into one. A Closure
+                // DECISIONS BU-100: fixed in every body; its conformance holds for every choice, so only `static` can carry it into one. A Closure
                 // result's (PLAN G1982) is fixed outside the literal's body, whose check holds for every choice, `static` among them.
                 return new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.Parameter or OriginKind.Input:
