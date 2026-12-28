@@ -267,11 +267,25 @@ public sealed partial class Binding
 
         if (this.InferenceHoleOf(path, required) is { } identity)
         {
-            if (this.PendingAssociatedType(actual))
+            // SPEC 8.5.5, 15.4.3 (PLAN G3939, G3941): a part that holds a value not inferred yet is no evidence, nor is one whose omitted Origin waits for the
+            // value that an input is (rule 2 or 4 gives it). One that waits for an input that holds such a value has a loan that no phase reads: a limit.
+            var binding = this.AssociatedBindingOf(path.RootPath, identity)!;
+            var waiting = this.PendingAssociatedType(actual) ? this.PendingPart(actual) : this.OmitsOrigin(actual) ? this.WithheldInput(source) : null;
+            if (waiting?.Kind == BoundTypeKind.AssociatedProjection)
             {
-                this.inferenceReads.Add(new(this.inferenceBindingIndex[this.AssociatedBindingOf(path.RootPath, identity)!], this.PendingPart(actual), source, batch.ValueReads));
+                this.inferenceReads.Add(new(this.inferenceBindingIndex[binding], waiting, source, batch.ValueReads));
                 batch.ValueReads = this.inferenceReads.Count - 1;
                 this.RecordInferenceProblem(path, required, InferenceProblem.Dependency, source);
+                return;
+            }
+
+            if (waiting is not null)
+            {
+                if (batch.Owner < 0)
+                {
+                    binding.Undecided.Add(new(path, identity, actual, source, batch.Requirement!, written, anchor ?? required));
+                }
+
                 return;
             }
 
@@ -310,6 +324,41 @@ public sealed partial class Binding
         {
             this.ExtractAssociatedEvidence(batch, path, required.Components[i], actual.Components[i], aligned ? written.Components[i] : written, aligned ? null : anchor ?? required);
         }
+    }
+
+    // Whether a layer or a slot of `type` has no Origin: one that a header omits and has not formed (OmittedOrigin). Each distinct part is read once.
+    private bool OmitsOrigin(BoundType type)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        var omits = Omits(type);
+        this.visitedParts.End(query);
+        return omits;
+
+        bool Omits(BoundType part)
+        {
+            var open = !StatesOriginArguments(part) || (part.Origin is null && (IsBorrow(part.Semantics) || part.Kind == BoundTypeKind.Slice));
+            for (var i = 0; i < part.Components.Count && !open; i++)
+            {
+                open = this.FirstVisit(part.Components[i], query) && Omits(part.Components[i]);
+            }
+
+            return open;
+        }
+    }
+
+    // The input of `function` that its omitted result Origins wait for (InputLoan): the first that is a value itself, else the first withheld one.
+    private BoundType? WithheldInput(FunctionKoto function)
+    {
+        BoundType? withheld = null;
+        for (var i = 0; i < function.Parameters.Count && withheld?.Kind != BoundTypeKind.AssociatedProjection; i++)
+        {
+            if (this.ParameterSymbol(function, i).Type is { } type && Withheld(function.Parameters[i].Type, type))
+            {
+                withheld = withheld is null || type.Kind == BoundTypeKind.AssociatedProjection ? type : withheld;
+            }
+        }
+
+        return withheld;
     }
 
     // SPEC 8.5.5 (10b) (O-639 (e) AD): an evidence part in its path's head-scope identity: a projection part is its class's constructed

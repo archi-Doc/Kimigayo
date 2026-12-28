@@ -245,7 +245,8 @@ public partial class TypeDagScalingTest
     // through `rc` handles or in the Property's own Type. SPEC 13.6.4: a runtime test asks whether its target or operand depends on an
     // abstract part (runtimeTest). SPEC 10.8, 6.5.2: a call's positions name the callee's variables at their polarities, a closed
     // position none (slotFreeOption). SPEC 10.8 (DECISIONS BU-294 (b)): a generic callee's parameter met as the identical Type of its
-    // argument holds where it names no slot of the call (identityArgument).
+    // argument holds where it names no slot of the call (identityArgument). SPEC 8.5.5, 15.4.3 (PLAN G3939): a result is evidence for an
+    // associated Type where no part of it omits an Origin that waits (evidence).
     [Theory]
     [InlineData("staticHandles", 40)]
     [InlineData("mutualHandles", 40)]
@@ -253,6 +254,7 @@ public partial class TypeDagScalingTest
     [InlineData("runtimeTest", 40)]
     [InlineData("slotFreeOption", 40)]
     [InlineData("identityArgument", 40)]
+    [InlineData("evidence", 40)]
     public async Task BindingWalksOfAClosedChainFinish(string shape, int size)
     {
         var c = await CompileInTime(Source(shape, size));
@@ -1061,12 +1063,12 @@ public partial class TypeDagScalingTest
                 }
 
                 return text.Append($"func f{size}<T>(x: T) -> ()\n    return\npublic func main() -> ()\n    f0<i32>(1)\n    return\n").ToString();
-            case "staticHandles" or "mutualHandles" or "staticTuples" or "runtimeTest" or "slotFreeOption" or "identityArgument":
+            case "staticHandles" or "mutualHandles" or "staticTuples" or "runtimeTest" or "slotFreeOption" or "identityArgument" or "evidence":
                 var leaf = shape switch
                 {
                     "staticHandles" => "[0 of rc/D]",
                     "mutualHandles" => "[0 of (rc/D, rc/E)]",
-                    "slotFreeOption" or "identityArgument" => "[0 of i32]",
+                    "slotFreeOption" or "identityArgument" or "evidence" => "[0 of i32]",
                     _ => "i32",
                 };
                 var item = string.Concat(Enumerable.Repeat("Dup<", size)) + leaf + string.Concat(Enumerable.Repeat(">.Item", size));
@@ -1077,6 +1079,7 @@ public partial class TypeDagScalingTest
                     "runtimeTest" => $"struct S<T>\n    public init() => ()\nfunc probe(o: rc/S<{item}>) -> bool\n    return o is S<{item}>\n",
                     "slotFreeOption" => $"func take(x: Option<{item}>, y: i32) -> ()\n    return\nfunc call() -> ()\n    take(.None, 1)\n    return\n",
                     "identityArgument" => $"func take<T>(x: {item}, y: T) -> ()\n    return\nfunc pass(c: {item}) -> ()\n    take(c, 1)\n    return\n",
+                    "evidence" => $"contract Reads\n    associate Read\n    func read() -> Self.Read\nstruct R\n    Self is Reads\n    public func read() -> {item} => $abort(\"unused\")\n",
                     _ => $"group G\n    var s: {item} = {string.Concat(Enumerable.Repeat("mk(", size))}1{new string(')', size)}\n    func mk<T>(x: T) -> (T, T)\n        T is Copy\n        return (x, x)\n",
                 }).Append("public func main() -> ()\n    return\n").ToString();
             default:

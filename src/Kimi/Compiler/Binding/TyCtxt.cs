@@ -493,8 +493,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // SPEC 8.2.3, 8.3.3 Limits (the owner's O-690 (a); DECISIONS R7-M275): the rested form of `projection`, unresolved on the record
     // `rest` (BoundTypeKind.RestedProjection), one per pair. Its one caller is Binding.ContractTypeCore, at the point its query leaves the
-    // projection resting; never formed from source.
-    internal BoundType Rested(BoundType projection, Koto rest) => this.Intern(BoundTypeKind.RestedProjection, projection.Symbol, SemanticsKind.Owner, [projection], rest: rest);
+    // projection resting; never formed from source. The projection is taken as published (Unrested), an argument of it that rests included, so a form holds none.
+    internal BoundType Rested(BoundType projection, Koto rest) => this.Intern(BoundTypeKind.RestedProjection, projection.Symbol, SemanticsKind.Owner, [this.Unrested(projection)], rest: rest);
 
     // SPEC 8.2.3, 23.1.2 (the owner's O-690 (a); DECISIONS R7-M275): `type` as it is published, each rested projection in it replaced by
     // the projection it stands for (its one component, which is never a form), `type` itself where it holds none (ContainsRested, O(1)).

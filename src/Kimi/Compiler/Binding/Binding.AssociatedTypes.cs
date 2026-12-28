@@ -1346,10 +1346,12 @@ public sealed partial class Binding
                     return Answer(this.HeldValue(binding, this.inferenceOpen.Hold) is { State: HeldState.Type } held ? held.Type : null, pending, false);
                 }
 
-                // An inference hole whose batch is not published yet is undecided; one with a conflict, on an inline cycle or with no inferred Type is Failed.
+                // An inference hole whose batch is not published yet is undecided, as one whose evidence waits still is (SettleUndecided decides it); one at a
+                // limit, with a conflict, on an inline cycle or with no inferred Type is Failed.
                 if (!batch.Published || binding.InferenceConflict || binding.Inferred is null)
                 {
-                    return Answer(null, pending, !batch.Published) with { Failed = batch.Published };
+                    var decided = batch.Published && (binding.AtLimit || binding.InferenceConflict || binding is { Undecided.Count: 0, MissingReads.Count: 0 });
+                    return Answer(null, pending, !decided) with { Failed = decided };
                 }
 
                 if (this.FormationRead)

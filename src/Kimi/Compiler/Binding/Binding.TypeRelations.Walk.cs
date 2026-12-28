@@ -672,6 +672,11 @@ public sealed partial class Binding
                     kept[child] = kept[child] with { Component = i }; // The part Fits entered for this component (RelationPart.Component).
                 }
 
+                if (!fits && instance.Scope is { } scope && (this.owner.HeldSide(sub, false, scope) || this.owner.HeldSide(sup, false, scope)))
+                {
+                    (fits, this.failure, this.components) = (true, default, default); // SPEC 8.2.3, 8.3.3 Limits: they differ in Origins alone, and what each names is not known.
+                }
+
                 if (!fits)
                 {
                     holds = false;
