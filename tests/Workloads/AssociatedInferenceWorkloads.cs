@@ -125,6 +125,13 @@ internal static class AssociatedInferenceWorkloads
         => HeirBase + string.Concat(Enumerable.Range(0, n).Select(i => $"open struct D{i} : {(i + 1 < n ? $"D{i + 1}" : "B")}\n")) +
             $"struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> {(cyclic ? "D0.(C).X" : "Option<bool>")} => $abort(\"tag\")\n()";
 
+    // The cyclic HeirChain whose `get` is generic and states C's own Constraint through E's hole (valid by SPEC 8.6.3 too: E's Tag is bool), so the
+    // comparison of `get` needs the hole's value (PLAN G3554).
+    internal static string HeirChainWithClause(int n)
+        => "contract One<U>\n" + HeirChain(n, true)
+            .Replace("func get(self: ref/Self) -> Self.X\n", "func get<T>(self: ref/Self) -> Self.X\n        T is One<bool>\n", StringComparison.Ordinal)
+            .Replace("func get(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"get\")\n", "func get<T>(self: ref/Self) -> Option<E.(Kind).Tag>\n        T is One<E.(Kind).Tag>\n        return $abort(\"get\")\n", StringComparison.Ordinal);
+
     // O-639 (e) A1e (design §5, C4 (b)): AD-D's chain of n holes H0 -> ... -> H(n-1) in a pass with one entry: H(n-1) reads D.(C).X, D an
     // heir whose base names E's hole (valid by SPEC 8.6.2, 8.5.5: every X is Option<bool>), so every hole's Cover is D's one hub.
     internal static string HoleChainOverOneHeir(int n)
