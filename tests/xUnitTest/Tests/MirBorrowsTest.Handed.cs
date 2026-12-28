@@ -1207,6 +1207,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("func run<S, T>(self: ref/Self, e: E, s: uniq/S, t: uniq/T)|    S is Src|    T is Take<S.(Src).Item>", "S is Src|T is Take<S.(Src).Item>", "var g = s@move|var z = t@move|x.run<S, T>(e, g@uniq, z@uniq)", "let n = z@move", false)]
     [InlineData("func pick<Y>(self: ref/Self, e: E, q: @R, y: Y) -> @R|    Y is @R", "", "let r = x.pick<@R>(e, k, k)", "let n = r@follow", false)]
     [InlineData("func pick<Y>(self: ref/Self, e: E, q: @R, y: Y) -> @R|    Y is @R|    W is Cv<D, Y>", "W is Cv<@R, @R>", "let r = x.pick<@R>(e, k, k)", "let n = r@follow", true)]
+    [InlineData("func pick<Y, G>(self: ref/Self, e: E, q: @R, g: ref/G) -> @R|    Y is @R|    G is Callable<ref, (D) -> i32>", "X is Give<ref{a}/Array<i32>, W, W>|T is @R|S is Callable<ref, (W) -> i32>", "let r = x.pick<T, S>(e, k, s@ref)", "let n = r@follow", false)] // bc
+    [InlineData("func pick<Y, G>(self: ref/Self, e: E, q: @R, g: ref/G) -> @R|    Y is @R|    G is Callable<ref, (D) -> Y>", "X is Give<ref{a}/Array<i32>, W, W>|T is @R|S is Callable<ref, (W) -> T>", "let r = x.pick<T, S>(e, k, s@ref)", "let n = r@follow", true)]
+    [InlineData("func pick<S>(self: ref/Self, e: E, q: @R, o: Option<S>) -> @R|    W is Cn<D, @R>", "S is Src|X is Give<ref{a}/Array<i32>, S.(Src).Item, W>|W is Cn<S.(Src).Item, @R>", "let r = x.pick<S>(e, k, .None)", "let n = r@follow", false)] // dpr
+    [InlineData("func pick<S>(self: ref/Self, e: E, q: @R, o: Option<S>) -> @R|    W is Cv<D, @R>", "S is Src|X is Give<ref{a}/Array<i32>, S.(Src).Item, W>|W is Cv<S.(Src).Item, @R>", "let r = x.pick<S>(e, k, .None)", "let n = r@follow", true)]
     public void ARequirementLeavesAtWhatACallChoosesWhateverLeadsThere(string requirement, string clauses, string use, string read, bool owed)
         => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(requirement, string.Empty, clauses, use, read)));
 
@@ -1315,6 +1319,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("func run<T>(self: ref/Self, h: ref/@I, t: uniq/T, e: E)", "", "let p = x.own()|var g = x.own()|x.run<@I>(p@ref, g@uniq, e)", false)] // w1
     [InlineData("func run<T>(self: ref/Self, h: ref/@I, t: uniq/T, e: E)|    T is Src", "", "let p = x.own()|var g = x.own()|x.run<@I>(p@ref, g@uniq, e)", false)] // w1c
     [InlineData("func run<T>(self: ref/Self, h: ref/@I, t: T, e: E) -> T", "", "let p = x.own()|let g = x.run(p@ref, x.own(), e)", false)] // w3
+    [InlineData("func run<T>(self: ref/Self, t: T, f: (T, @I) -> i32, e: E) -> T", "", "let p = x.own()|let g = x.run<ref/@I>(p@ref, both<ref/@I, @I>, e)", false)] // rt1
+    [InlineData("func run<T>(self: ref/Self, t: T, f: (T, @I) -> i32, e: E) -> T", "", "let g = x.run<@I>(x.own(), both<@I, @I>, e)", true)]
+    [InlineData("func run<S, R>(self: ref/Self, e: E, s: ref/S, r: uniq/R)|    S is @I", "", "let q = x.own()|var g = x.own()|x.run<@I, @I>(e, q@ref, g@uniq)", false)] // rr
+    [InlineData("func run<S, R>(self: ref/Self, e: E, s: ref/R, r: uniq/S)|    S is @I", "", "let q = x.own()|var g = x.own()|x.run<@I, @I>(e, q@ref, g@uniq)", true)]
     public void WhatTheDeclaredSignatureNamesIsFixedWhateverACallGives(string requirement, string clauses, string call, bool owed)
     {
         const string Item = "W.(Src).Item";
@@ -2018,7 +2026,7 @@ public sealed partial class MirBorrowsTest
     // A call by `use` of a requirement of Give<E, D, W> at a Loan of m, a write to m and then `read`; `feed`: a function that may hand it on.
     private static string AsksARequirement(string requirement, string feed, string clauses, string use, string read)
         => "contract Src\n    associate Item\ncontract Num\n    func num(self: ref/Self) -> i32\ncontract Take<V>\n    func take(self: uniq/Self, x: V)\ncontract Ci<X>: Src\n    func ci(x: Self.(Src).Item) -> X\n" +
-            $"contract Cv<A, B>\n    func cv(x: A, q: B) -> B\ncontract Cx<A, B>: Cv<A, B>\ncontract Cc<A, B>\n    func cc(x: A, q: B) -> B\n        B is Copy\ncontract Give<E, D, W>\n{Lines(requirement, 4, "u")}{feed}" +
+            $"contract Cv<A, B>\n    func cv(x: A, q: B) -> B\ncontract Cx<A, B>: Cv<A, B>\ncontract Cc<A, B>\n    func cc(x: A, q: B) -> B\n        B is Copy\ncontract Cn<A, B>\n    func cn(x: i32, q: B) -> B\ncontract Give<E, D, W>\n{Lines(requirement, 4, "u")}{feed}" +
             Lines("func mid<X, W, S, T>(x: X, m: uniq{origin a}/Array<i32>, k: @R, o: ref{origin c}/i32, s: S, t: T, w: Option<W>, f: (@R) -> @R, h: (i32) -> @R)", 0, "b") +
             $"{Asked(clauses)}    let e: ref{{a}}/Array<i32> = m@follow@ref\n{Lines(use, 4, "b")}    m@follow = [1, 2, 3, 4]\n    {read}\npublic func main() => ()\n";
 
