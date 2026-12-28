@@ -583,7 +583,7 @@ public partial class CallableOriginForwardingTest
     // R7-T3 M2 (SPEC 3.8, 15.3.5, 15.6.1, 15.6.5): a uniq target is invariant, so every Origin position below it relates `==` and its
     // Callable comparison fits both directions whatever the other answers. Under `a outlives b` alone, `b outlives a` is Unknown between
     // fixed Origins: one Proof record naming the failed direction first, at a parameter's uniq target (m2_1), inside a uniq Function Type
-    // (m2_f) and below a contravariant Reader (m2_f_r), never the located limit the proven direction gave; `origin a == b` holds (m2_1v)
+    // (m2_f) and below a contravariant Reader (m2_f_r), never the located limit the proven direction gave; with both lines between a and b it holds (m2_1v)
     // and without a clause the record names the ends in the walk's order, the implementation's input first (m2_2; R7-T3 R2). A
     // `var` region of `a` equal to `b` leaves both directions as rows (PLAN G1476, the owner's O-655 (a)); the comparison's solve meets the
     // target's omitted outer Origin with `b` (its input's well-formedness, O-802 (A)), so the comparison holds with those rows. The record

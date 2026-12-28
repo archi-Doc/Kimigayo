@@ -76,7 +76,7 @@ public partial class CallOriginRelationTest
 
     // SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal and solved as one"; the candidate is the meet of every
     // upper bound), 15.6.1 (PLAN G3104): m is tied each way to `a`, which two arguments fix, so m is a's partner and the argument at m is judged
-    // at it (mf-oo, without and with a meet over `a`; ctv: m contravariant), as under `origin m == a`; and b, which `a` or `(a and k0)`
+    // at it (mf-oo, without and with a meet over `a`; ctv: m contravariant), as where both lines between m and a stand; and b, which `a` or `(a and k0)`
     // outlives, is shortened by it, so the result keeps the Borrow in r2 (one-w-ls, w-ls: -i reads it after the write). a's value is q,
     // whichever argument states it first, so the lower bounds e and q of the contravariant m's are ordered by `q outlives e` (ch-no, ch-on),
     // also where m, c and a are on a cycle of three (cy). Labels: mf-oo-*-i and w-ls-v blind (`artifacts/units/f-blind-1225ce`), ch and cy
@@ -188,7 +188,7 @@ public partial class CallOriginRelationTest
     // Constraint is judged, whatever their order: `T is not Owned` is Unknown and the call ambiguous. One that a later line may still change, a `var` local's, takes
     // no part and leaves the call as it was, so that no other valid program is refused: var-pq and var-qp keep their two answers. So does one without a candidate
     // (none), and case, where v holds o where s is ref alone. swap: a call that needs no value stays as it is.
-    // type, one: nor does a Constraint read the value of the first partner (red before it: type-pq, one-pq), also where `==` makes two variables one.
+    // type, one: nor does a Constraint read the value of the first partner (red before it: type-pq, one-pq), also where two lines make two variables one.
     // item-member: no Type of the trial reads the value either (PLAN G3388); the selected call's result does (dev de47aa4aa: InternalInvariant_Kd beside the record).
     // The rule's own labels (the owner's answer); red before it: param-pq.
     [Theory]

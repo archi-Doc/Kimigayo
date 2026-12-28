@@ -143,7 +143,7 @@ public partial class CallOriginRelationTest
         }
     }
 
-    // SPEC 15.6.4 step 3, 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"): a result Type's own clause `origin a == b` bounds the call's Origins each way, so
+    // SPEC 15.6.4 step 3, 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"): a result Type's own clauses `a outlives b` and `b outlives a` bound the call's Origins each way, so
     // a0 and a3 are one, the meet of v's and y's. One way alone, a0 stayed v's own and the call owed `y outlives w0`, which nothing needs. pair: s/i32, whose Origin is only where s is a borrow;
     // plain and whole (the Type as the result itself): no binder. -v holds `w0 outlives y`; -i does not, and has the one record at the value that is kept. Labels from SPEC.
     [Theory]

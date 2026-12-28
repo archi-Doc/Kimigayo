@@ -38,7 +38,7 @@ public partial class LocalOriginClauseTest
     public static TheoryData<string, string, string> UseSiteFitRows => new()
     {
         // The walk's own parts: a `var` local's regions (SPEC 15.6.5), a shape stop after or before a failing position (15.6.1), an inferred
-        // length (4.3.1), a resting position (23.1.2) and an `==` clause over two exclusive inputs (10.7).
+        // length (4.3.1), a resting position (23.1.2) and two clauses that make the Origins of two exclusive inputs equal (10.7).
         // valid: the region of `r` is bounded by `p`.
         { "c1", "func f(p: ref/i64) -> ref{p}/i64\n    var r = p\n    return r\n", string.Empty },
         // invalid: `q outlives p` is not proven.

@@ -664,7 +664,7 @@ public class ConditionalConformanceBindingTest
             $"struct H<s/T> {{origin a}}\n    s is {admitted}\n    Self is R<s{{a}}/ref{{a}}/i32>{condition}\n" +
             "    public var item: s{a}/ref{static}/i32\n"));
 
-    // SPEC 11.9.2, 8.8.2, 15.2 (PLAN G801; the Middle's MR5: k-eq-when, k-eq-nowhen): where the conformance scope's `origin a == b`
+    // SPEC 11.9.2, 8.8.2, 15.2 (PLAN G801; the Middle's MR5: k-eq-when, k-eq-nowhen): where the conformance scope's equality of a and b
     // proves the fit in any variance (rejected before C2: the bridge compared without premises), the Copy proof decides: `when s is
     // ref` proves it; without the `when` Copy is unproven, so the conformance's one record is `UnprovenConstraint_Kd` at the same
     // location (the move opposite to the invariant rows', whose fit now fails first).

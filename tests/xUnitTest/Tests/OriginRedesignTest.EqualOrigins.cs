@@ -93,7 +93,7 @@ public partial class OriginRedesignTest
     [InlineData("x: Option<i32>", "F.Item is Option<i32>", "F.Item", "")]
     public void AHeaderClosesOnceWhateverProjectionsItWrites(string inputs, string constraints, string result, string unequal)
     {
-        foreach (var lines in new[] { "        origin c outlives d\n        origin d outlives c\n", "        origin d outlives c\n        origin c outlives d\n", "        origin c == d\n" })
+        foreach (var lines in new[] { "        origin c outlives d\n        origin d outlives c\n", "        origin d outlives c\n        origin c outlives d\n" })
         {
             Assert.Equal(string.Empty, Codes(Program(lines)));
         }

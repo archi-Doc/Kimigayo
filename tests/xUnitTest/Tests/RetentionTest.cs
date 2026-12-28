@@ -2209,7 +2209,7 @@ public sealed partial class RetentionTest
     // PLAN G1976 (class 1; R7-E5 `same`): `X.(K<V>).Y` and `X.(K<i32>).Y` are one Type under `V is i32`, though no premise names either, so
     // slot and the result keep y (t5, t6; fail-before: neither did).
     // PLAN G1985 (class 1; DECISIONS R7-M306): the same where a Contract argument names an Origin (the KeyedY rows): `X.(K<V>).Y` and
-    // `X.(K<ref{o}/i32>).Y` under `V is ref{o}/i32`, also inside a Tuple, beside `origin o == p`, through a premise that names
+    // `X.(K<ref{o}/i32>).Y` under `V is ref{o}/i32`, also inside a Tuple, beside two lines that make o and p equal, through a premise that names
     // another spelling (`X.(J).W`), under a pair layer and through a supplied Constraint; y's part, its content, the result, and a handed
     // callable's result and write. Fail-before: none kept y. The last row is the kept cost: with nothing relating o and p the two Types
     // are apart by their Origins alone, which both spellings count as one ("decided per argument, never per Origin").

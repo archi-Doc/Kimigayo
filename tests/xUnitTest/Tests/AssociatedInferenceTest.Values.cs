@@ -196,7 +196,7 @@ public partial class AssociatedInferenceTest
     // invalid: ext-id plus get2 -> `Option<i64>` (ad-n2): Inner is i32 by get's head form and i64 by get2's: conflicting evidence.
     private const string AdN2 = "contract OptI\n    associate Out\ncontract TwoOpt\n    associate Inner\n    func get(self: ref/Self) -> Option<Inner>\n    func get2(self: ref/Self) -> Option<Inner>\nstruct ExtN<A>\n    A is OptI\n    A.(OptI).Out is Option<i32>\n    Self is TwoOpt\n    public func get(self: ref/Self) -> A.(OptI).Out => $abort(\"unused\")\n    public func get2(self: ref/Self) -> Option<i64> => $abort(\"unused\")\npublic func main() => ()\n";
 
-    // valid: SPEC 8.5.5, 8.2.3 (ad-o1): D's `origin p == q` makes f's and g's results one Type of Ro's head (no domain test, OE-25 item 2).
+    // valid: SPEC 8.5.5, 8.2.3 (ad-o1): D's two lines, which make p and q equal, make f's and g's results one Type of Ro's head (no domain test, OE-25 item 2).
     private const string AdO1 = "contract Two\n    associate Z\n    func f(self: ref/Self) -> Z\n    func g(self: ref/Self) -> Z\nstruct Ro {origin p, origin q}\n    origin p outlives q\n    origin q outlives p\n    Self is Two\n    let x: ref{p}/i32\n    let y: ref{q}/i32\n    public func f(self: ref/Self) -> ref{p}/i32 => $abort(\"unused\")\n    public func g(self: ref/Self) -> ref{q}/i32 => $abort(\"unused\")\npublic func main() => ()\n";
 
     // invalid: ad-o1 without the relation (ad-o1n): two Types, conflicting evidence.

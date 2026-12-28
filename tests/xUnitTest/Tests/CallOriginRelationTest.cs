@@ -2825,7 +2825,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // a waiting argument, a struct's Origin, a constructor's, a Case's, a pair slot's and a raw borrow's; fnres-v, its T a Function Type
     // with the meet at its result, was the located limit. The guards cov2-v to pc2-v join two regions of one value, at a covariant, an
     // invariant and a contravariant T, the last two through the parameter's own Type too. An invariant T whose two bindings differ
-    // (inv-i, PLAN G2006) fails at the second one, as r is read as its candidate p (DECISIONS R7-M302); inv-v, its twin: `origin q == n`.
+    // (inv-i, PLAN G2006) fails at the second one, as r is read as its candidate p (DECISIONS R7-M302); inv-v, its twin: two lines make q and n equal.
     // Some rows state SPEC's records in forms rejected at the argument that does not fit the T kept at one argument (PLAN G1921);
     // recv-i and copy-i stay Explicit until PLAN G2006 closes, the others run: a contravariant or invariant T (conc-i, red3-i), a Case construction's waiting payload (enuw-i; PLAN G2007), a T that the
     // receiver fixes (recv-i), one that a written callback header binds too (key-i) and a waiting argument beside a Constraint that reads T
