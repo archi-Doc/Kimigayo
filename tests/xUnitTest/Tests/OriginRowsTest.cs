@@ -330,8 +330,8 @@ public sealed partial class OriginRowsTest
     [Fact]
     public void ATypesClauseFormsRowsOnlyWhereTheTypeIsFormed()
     {
-        var c = MirBuildTest.Compile(ClauseS + "func f(p: ref/i32) -> i32\n    let v: i32 = 1\n    let s: S{a: origin wA, b: origin wB} = S.init(p, v@ref)\n" +
-            "        origin wA == p\n    return keep(s@move)\n" + Main);
+        var c = MirBuildTest.Compile(ClauseS + "func f(p: ref/i32) -> i32\n    let v: i32 = 1\n    let s: S{a: p, b: origin wB} = S.init(p, v@ref)\n" +
+            "    return keep(s@move)\n" + Main);
         var clauses = Rows(c, false).Where(static x => x.Body.IsBody && x.Clause is { } clause && Within(clause, static y => y is StructKoto)).ToList();
         Assert.NotEmpty(clauses);
         Assert.All(clauses, x => Assert.True(Within(x.Use, static y => y.Parent is FieldKoto local && ReferenceEquals(local.TypeKoto, y)) || First(x.Use) == "S.init(p, v@ref)", $"{x.Use}"));
@@ -339,27 +339,27 @@ public sealed partial class OriginRowsTest
 
     // 2a0-D D1 (PLAN G962): a Type's clause at a local annotation whose substituted relation is fixed-fixed and entailed by the premises
     // at the annotation (`p outlives q`) is Binding's direct proof and forms no row, as a declaration row its premises entail. Both of
-    // the clause's ends are fixed by equalities, so the relation is fixed-fixed when it is formed (R7-O2 A4-L under the owner's
+    // the clause's ends are written, so the relation is fixed-fixed when it is formed (R7-O2 A4-L under the owner's
     // O-544 (b), design-a4l §1: an omitted slot is a region with no value then; AnOmittedSlotsTypeClauseIsAChainRow).
     [Fact]
     public void AFixedTypeClauseThePremisesEntailFormsNoRow()
     {
-        var c = MirBuildTest.Compile(ClauseS + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let s: S{a: origin wA, b: origin wB} = S.init(p, q)\n" +
-            "        origin wA == p\n        origin wB == q\n    return keep(s@move)\n" + Main);
+        var c = MirBuildTest.Compile(ClauseS + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let s: S{a: p, b: q} = S.init(p, q)\n" +
+            "    return keep(s@move)\n" + Main);
         Assert.DoesNotContain(Rows(c, false), static x => x.Body.IsBody && x.Clause is { } clause && Within(clause, static y => y is StructKoto));
     }
 
     // SPEC 15.3.3, 15.3.6 (R7-O2 A4-L under the owner's O-544 (b), design-a4l §1): with wB omitted, the Type's clause at the `let`
-    // (`wA outlives wB`) is formed while wB's region has no value, so it is a body chain A5 judges with the value the declaration
+    // (`p outlives wB`) is formed while wB's region has no value, so it is a body chain A5 judges with the value the declaration
     // fixes (q, from the fit), not Binding's direct proof; the premise `p outlives q` proves it and the program is accepted.
     [Fact]
     public void AnOmittedSlotsTypeClauseIsAChainRow()
     {
-        const string Program = ClauseS + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let s: S{a: origin wA, b: origin wB} = S.init(p, q)\n" +
-            "        origin wA == p\n    return keep(s@move)\n" + Main;
+        const string Program = ClauseS + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let s: S{a: p, b: origin wB} = S.init(p, q)\n" +
+            "    return keep(s@move)\n" + Main;
         Assert.Empty(DiagnosticCorpus.Check(Program).Diagnostics);
         var row = Assert.Single(Rows(MirBuildTest.Compile(Program), false), static x => x.Body.IsBody && x.Clause is { } clause && Within(clause, static y => y is StructKoto));
-        Assert.Equal(("S{a: origin wA, b: origin wB}", "origin a outlives b"), (First(row.Use), First(row.Clause!)));
+        Assert.Equal(("S{a: p, b: origin wB}", "origin a outlives b"), (First(row.Use), First(row.Clause!)));
     }
 
     // SPEC 15.6.1, 23.1: a Type occurrence's relation, its inner Origin outliving the outer one, is that occurrence's well-formedness, a
@@ -564,8 +564,8 @@ public sealed partial class OriginRowsTest
             "    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "func f<s/T>(t: ref/i32, u: ref/i32, q: ref/i32, hy: C, hz: C) -> i32\n    s is owner or ref\n    origin t outlives hy.s\n" +
             "    origin hz.s outlives hy.s\n    origin hz.s outlives t\n    origin u outlives t\n    origin u outlives hz.s\n" +
-            "    var b: (C{origin y}, C{origin z}, Option<s{z}/ref{y}/i32>, Option<s{u}/ref{y}/i32>) = (hy@move, hz@move, .None, .None)\n" +
-            "        origin y outlives (z and t)\n    let d = func [b@move] () -> i32\n" +
+            "    var b: (C{origin y}, C{origin z}, Option<s{z}/ref{y}/i32>, Option<s{u}/ref{y}/i32>, Option<ref{z and t}/ref{y}/i32>) = (hy@move, hz@move, .None, .None, .None)\n" +
+            "    let d = func [b@move] () -> i32\n" +
             "        let e: Option<ref{hy.s}/ref{y}/i32> = .None\n        return 0\n    return 0\n" + Main);
         Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         var body = Bodies(c).Single(IsProgramClosure).Key.Body;

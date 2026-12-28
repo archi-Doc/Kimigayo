@@ -22,19 +22,21 @@ public sealed partial class OriginRowsTest
 
     private const string Bad = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    return local@ref\n";
 
-    private const string LocalClause = Holder + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: H{origin x} = H.init(local@ref)\n        origin x outlives a\n" +
-        "    return h.item@follow\n";
+    private const string LocalSlot = "(H{origin x}, Option<Over{a: x, b: a}>)";
+
+    private const string LocalClause = Holder + MirOriginsTest.Over + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: " + LocalSlot + " = (H.init(local@ref), .None)\n" +
+        "    return h.0.item@follow\n";
 
     // SPEC 15.6.5's `bad`: the return's fit is Refuted at the Borrow, and its position is a row of bad, finite to fixed.
     [Fact]
     public void ARecordedFitsPositionIsARowOfItsBody()
         => Assert.Equal(["Fn:bad Fit Finite Fixed"], Recorded(Bad, [$"{Unsatisfied} local@ref"], "local@ref"));
 
-    // SPEC 15.3.3, 15.6.5: a local's clause over a slot its initializer supplies with a Borrow of a local is Refuted at the initializer, and
-    // the clause is a row of the function, finite to fixed.
+    // SPEC 15.3.3, 15.6.5: a relation that a Type of a local's annotation declares over a slot its initializer supplies with a Borrow of a
+    // local is Refuted at the annotation, and the relation is a row of the function, finite to fixed.
     [Fact]
     public void ARecordedClauseIsARowOfItsBody()
-        => Assert.Equal(["Fn:f Declared Finite Fixed"], Recorded(LocalClause, [$"{Unsatisfied} H.init(local@ref)"], "H.init(local@ref)"));
+        => Assert.Equal(["Fn:f Declared Finite Fixed"], Recorded(LocalClause, [$"{Unsatisfied} {LocalSlot}"], LocalSlot));
 
     // A fit with a body chain and a fixed-fixed chain (BU's `mixed`): every position of the fit is a row, the fixed-fixed one included, and
     // A5 records both chains at the value; the relation that fails passes no Loan (SPEC 15.6.5; DECISIONS Q34), so `local`'s end has no record.
@@ -45,10 +47,10 @@ public sealed partial class OriginRowsTest
             Recorded("func f(x: ref/i32, y: ref/i32) -> (ref{x}/i32, ref{x}/i32)\n    let local = 1\n    let t = (local@ref, y)\n    return t\n", [$"{Unsatisfied} t", $"{Unproven} t"], "t"));
 
     // A fixed-fixed relation the premises do not prove is a row like any other (R7-O1 H; it was Binding's to judge, A3 §7 until R7, with
-    // no row), at a fit and at a clause, the clause's at the initializer that supplies its end (H11b D5).
+    // no row), at a fit and at a relation that a Type of the annotation declares.
     [Theory]
     [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{y}/i32 => x\n", "x", "Fn:f Fit Fixed Fixed")]
-    [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: H{origin x} = h0@move\n        origin x outlives b\n    return 0\n", "h0@move", "Fn:f Declared Fixed Fixed")]
+    [InlineData(Holder + MirOriginsTest.Over + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Over{a: x, b: b}>) = (h0@move, .None)\n    return 0\n", "(H{origin x}, Option<Over{a: x, b: b}>)", "Fn:f Declared Fixed Fixed")]
     public void AFixedRelationIsARow(string source, string at, string row)
         => Assert.Equal([row], Recorded(source, [$"{Unproven} {at}"], at));
 
