@@ -284,6 +284,21 @@ public sealed partial class Binding
         };
     }
 
+    // SPEC 10.5.1 bullet 2, 14.9.2 step 3: whether every typed part of [start, end) took its own Type for its call (DefaultOf), which binds a
+    // slot in the own Types' step alone; none does beside a part that has its Type otherwise (FormPlaces).
+    private bool TypedAlone(int start, int end)
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (this.TypedPositionPart(this.positionParts[i].Node!) is not null && this.DefaultOf(this.positionParts[i]) is null)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // The literal part of [start, end) whose default a Literal position, or a waiting one beside its literals, takes (SPEC 10.5.1,
     // 10.2.1): the first that has one, since a literal without a default (`null`) binds nothing and is checked at the Type the others
     // give, else the first; null when it holds none.

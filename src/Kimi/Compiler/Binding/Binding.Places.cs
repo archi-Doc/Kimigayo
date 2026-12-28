@@ -219,6 +219,11 @@ public sealed partial class Binding
 
         var scope = this.ConstraintScope(this.positionParts[start].Location);
         var common = this.PositionType(start, end, scope, site, out var typed, out var failure);
+        if (!late && typed && this.TypedAlone(start, end))
+        {
+            (common, typed) = (null, false); // SPEC 10.5.1 bullet 2: own Types bind in their step, never before it.
+        }
+
         if ((typed && common is null) || (common is not null && standing is not null && !this.SameBinding(common, standing)))
         {
             // SPEC 10.8: two bindings of one place disagree in structure: refused.
@@ -454,7 +459,7 @@ public sealed partial class Binding
             {
                 if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && this.SameAlone(alone, formed))
                 {
-                    this.ownTypeParts.Add((this.positionParts[i].Node!, formed));
+                    this.ownTypeParts.Add((this.positionParts[i].Node!, formed, start));
                 }
             }
 
@@ -485,7 +490,7 @@ public sealed partial class Binding
             if (this.RecordedPart(part).Alone is { } alone &&
                 (this.SameAlone(alone, one) || this.SameAlone(alone, other) || (read is not null && this.SameAlone(this.ReadTypeReferent(alone, part) ?? alone, read))))
             {
-                this.ownTypeParts.Add((part, known));
+                this.ownTypeParts.Add((part, known, start));
             }
         }
 
@@ -580,7 +585,7 @@ public sealed partial class Binding
                 {
                     if (this.AwaitsCall(this.positionParts[i]) && this.TakesOwnType(this.positionParts[i].Node!, JoinOwnTypeRows[row]))
                     {
-                        this.ownTypeParts.Add((this.positionParts[i].Node!, null));
+                        this.ownTypeParts.Add((this.positionParts[i].Node!, null, start));
                     }
                 }
             }
@@ -592,7 +597,7 @@ public sealed partial class Binding
         {
             if (IsUnfittedLiteral(this.positionParts[i].Node!))
             {
-                this.ownTypeParts.Add((this.positionParts[i].Node!, types[0]));
+                this.ownTypeParts.Add((this.positionParts[i].Node!, types[0], start));
             }
         }
 

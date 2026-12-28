@@ -115,7 +115,7 @@ public sealed partial class Binding
         var taken = false;
         for (var i = own; i < this.ownTypeParts.Count; i++)
         {
-            if (this.ownTypeParts[i] is (var part, null) && this.TypedByDefaults(part))
+            if (this.ownTypeParts[i] is (var part, null, _) && this.TypedByDefaults(part))
             {
                 taken = true;
                 _ = this.OwnType(part, this.ConstraintScope(part));

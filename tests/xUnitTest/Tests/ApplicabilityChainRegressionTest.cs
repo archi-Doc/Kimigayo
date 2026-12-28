@@ -345,6 +345,65 @@ public partial class ApplicabilityChainRegressionTest
     public void ThePartsOfOnePlaceTakeOneTypeAtASlot(string form, string statement, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, OnePlace + "    " + statement + "\n    return 0\n()", records);
 
+    // SPEC 10.5.1, 10.2.2 item 1 (PLAN G3702; the owner's O-1288): what the arguments of one step bind to one slot agrees, or the call is
+    // refused with its one record, whatever the order of the arguments: the literals' defaults first, at which every call checks, then the
+    // calls' own Types, none checked at another's. The sources of one argument are one binding, and so are the literals that the slot takes
+    // whole, from every argument. The Type that such a call takes alone, which its neighbour `make()` in a list needs, follows the same rule.
+    [Theory]
+    [InlineData("calls", "same(5)", "same(6)", true)]
+    [InlineData("calls-selection", "same(if d => 5 else => 6)", "same(6)", true)]
+    [InlineData("wrapped", "wrap(5)", "wrap(6)", true)]
+    [InlineData("borrows", "lent(5)", "lent(6)", true)]
+    [InlineData("literal", "same(5)", "6", true)]
+    [InlineData("literal-borrow", "lent(5)", "6", true)]
+    [InlineData("literal-selection", "if c => same(5) else => lent(5)", "6", true)]
+    [InlineData("typed", "lent(5)", "k", true)]
+    [InlineData("lists", "[same(5)]", "[lent(5)]", true)]
+    [InlineData("list-literal", "[5]", "[lent(5)]", true)]
+    [InlineData("sources", "if c => same(5) else => lent(5)", "same(6)", true)]
+    [InlineData("call-wrapped", "same(5)", "wrap(5)", false)]
+    [InlineData("selection-wrapped", "same(if d => 5 else => 6)", "wrap(5)", false)]
+    [InlineData("call-borrow", "same(5)", "lent(5)", false)]
+    [InlineData("selection-borrow", "same(if d => 5 else => 6)", "lent(5)", false)]
+    [InlineData("wrapped-borrow", "wrap(5)", "lent(wrap(5))", false)]
+    [InlineData("literal-wrapped", "wrap(same(if d => 5 else => 6))", "5", false)]
+    [InlineData("sources-borrow", "if c => same(5) else => wrap(5)", "lent(wrap(5))", false)]
+    [InlineData("sources-borrow-call", "if c => same(5) else => lent(5)", "lent(5)", false)]
+    [InlineData("single-source", "(do => lent(5))", "if c => same(5) else => lent(5)", false)]
+    [InlineData("tuples", "(same(5), 1)", "lent((5, 1))", false)]
+    public void TheOwnTypesOfOneSlotAgreeInEveryOrder(string form, string left, string right, bool valid)
+    {
+        var typed = "func make<T>() -> T => $abort(\"make\")\n" + OnePlace.Replace("d: bool,", "d: bool, k: i32,");
+        foreach (var arguments in new[] { $"{left}, {right}", $"{right}, {left}" })
+        {
+            var alone = $"let r = first({arguments})";
+            var listed = $"let r = identity([first({arguments}), make()])";
+            CompilationTestHelper.AssertRecordsAtLines(form, typed + $"    {alone}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {alone}");
+            if (form != "borrows")
+            {
+                CompilationTestHelper.AssertRecordsAtLines(form, typed + $"    {listed}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {listed} | UnboundTypeArgument_Kd: {listed}");
+            }
+        }
+    }
+
+    // As above with three arguments: the literal's default binds the slot first, so that every call checks there; two calls that agree carry
+    // no third.
+    [Theory]
+    [InlineData("literal", "same(5)", "6", "lent(5)", true)]
+    [InlineData("calls", "same(5)", "same(6)", "same(7)", true)]
+    [InlineData("borrow", "same(5)", "lent(5)", "same(6)", false)]
+    [InlineData("literal-wrapped", "5", "wrap(same(if d => 5 else => 6))", "same(6)", false)]
+    [InlineData("sources", "if c => same(5) else => wrap(5)", "wrap(6)", "same(5)", false)]
+    public void TheOwnTypesOfThreeArgumentsAgreeInEveryOrder(string form, string first, string second, string third, bool valid)
+    {
+        string[] parts = [first, second, third];
+        foreach (var (a, b, c) in new[] { (0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0) })
+        {
+            var statement = $"let r = three({parts[a]}, {parts[b]}, {parts[c]})";
+            CompilationTestHelper.AssertRecordsAtLines(form, "func three<T>(a: T, b: T, c: T) -> i32 => 1\n" + OnePlace + $"    {statement}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {statement}");
+        }
+    }
+
     // SPEC 10.5.1 (PLAN G924, rulings 113 B1 and 115 B2): the valid twins of NestedInferenceHasOneBoundary's B1 and B2 rows generate: a
     // nested call or Case checked at the Type the defaults or an own Type fixed is completed there; completion skips only a part that failed.
     [Fact]
