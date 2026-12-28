@@ -742,8 +742,68 @@ public sealed partial class Binding
         bool Sees(Koto local) => !ReferenceEquals(local, owner) ? local.Span.End <= use.Span.Start : local is not VariableKoto { InitializerKoto: { } initializer } || !IsWithin(use, initializer);
     }
 
+    // What the inputs of a signature lend to a layer or slot that its result omits (InputLoan): Origin, null for none; Every, whether an input lends in
+    // every case. Not known yet: Waits, for an input's Type that holds a value not inferred yet (SPEC 8.5.5); Unsettled, for a pair layer's cases.
+    private readonly record struct Loan(BoundOrigin? Origin, bool Every, bool Waits = false, bool Unsettled = false);
+
+    // SPEC 15.4.3: a borrowed receiver's outer Origin alone, whatever the other inputs borrow (rule 1), else the direct borrowed inputs' (rule 2), each input
+    // read as formed so far. A withheld one whose outer layer is known and no borrow lends nothing, whatever the value is; any other is waited for. A
+    // slot (`slot`) that no input lends to in every case needs each input Owned (rule 4), which only its whole Type says. A failed input lends nothing, and
+    // the Type of one that an anonymous function omits is its expected signature's and on no syntax (BoundInputType).
+    private Loan InputLoan(Koto owner, Koto use, bool slot, BindingSymbol? borrowCondition)
+    {
+        if (HirTables.Symbol(owner) is { ReceiverIndex: >= 0 and var receiver } && this.BoundInputType(owner, receiver) is { Origin: { } lent } self && IsBorrow(self.Semantics))
+        {
+            return new(lent, true);
+        }
+
+        BoundOrigin? meet = null;
+        var (every, waits, open, unsettled) = (false, false, false, false);
+        for (var i = 0; i < InputCount(owner); i++)
+        {
+            var syntax = InputType(owner, i);
+            if ((this.BoundInputType(owner, i) ?? (owner is FunctionKoto function ? this.ParameterSymbol(function, i).Type : null)) is not { } type)
+            {
+                waits |= owner is FunctionTypeKoto; // It keeps no withheld input's Type, and forms its result only where no input failed (BindFunctionType).
+            }
+            else if (Withheld(syntax, type) && syntax is not SyntaxFormKoto { Akind: KotoKind.InferredType })
+            {
+                open = true;
+                waits |= type.Kind == BoundTypeKind.AssociatedProjection || IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _);
+            }
+            else if (this.DirectBorrowSlot(type, use, out var cases) is { } input)
+            {
+                meet = meet is null ? input : this.Meet(meet, input);
+                every |= cases == SlotPresence.Every || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
+            }
+            else
+            {
+                unsettled |= cases == SlotPresence.Unsettled;
+            }
+        }
+
+        return new(meet, every, waits || (open && slot && !every), unsettled);
+    }
+
+    // SPEC 15.4.3 rule 2, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the cases it is stored in, by
+    // PairCases.PairSlotCases (a borrow's in every case; a pair layer's, the original's o included, in its binder's borrow cases, which
+    // needs no number), or null for any other input, a layer stored in no case and one whose cases are Unsettled.
+    private BoundOrigin? DirectBorrowSlot(BoundType type, Koto use, out SlotPresence cases)
+    {
+        var at = new UseScope(use);
+        cases = IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? this.PairSlotCases(type, ref at, default) : SlotPresence.Never;
+        return cases is SlotPresence.Every or SlotPresence.Some ? this.OuterOrigin(type) : null;
+    }
+
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
     {
+        var loan = context.Position == TypePosition.Result ? this.InputLoan(context.Owner, use, aggregateSlot >= 0, borrowCondition) : default;
+        if (loan.Waits)
+        {
+            this.withheldTypes++; // The node waits with the input (BindType).
+            return null; // Before a pending slot is filed: the declaration may close while its result waits (BindFunctionHeader).
+        }
+
         if (this.PendingOrigin(use, scope, context, exclusive, aggregateSlot, borrowCondition) is { } pending)
         {
             return pending;
@@ -821,46 +881,23 @@ public sealed partial class Binding
                 this.deferredDefaults[use] = null; // This resolution is the slot's last so far (ProveDefaultOwned).
             }
 
-            // SPEC 15.4.3 rule 1: a borrowed receiver's outer Origin alone, for every layer and slot, whatever the other inputs borrow (an
-            // accessor's result has no other input: rule 2 gives the same).
-            if (HirTables.Symbol(context.Owner) is { ReceiverIndex: >= 0 and var receiver } && this.BoundInputType(context.Owner, receiver) is { Origin: { } lent } self && IsBorrow(self.Semantics))
+            if (loan.Unsettled)
             {
-                return lent;
+                // DECISIONS R7-M372, R7-M640 (kept): an input whose cases clause binding has not settled (PairSlotCases) leaves
+                // the default unknown: a located limit, as a specialization argument's below.
+                this.Record(use, BindingRequirement.Unsupported, []);
+                return null;
             }
 
-            BoundOrigin? meet = null;
-            var guaranteedBorrow = false;
-            var inputCount = InputCount(context.Owner);
-            for (var i = 0; i < inputCount; i++)
+            if (loan.Origin is { } meet)
             {
-                if (this.BoundInputType(context.Owner, i) is not { } type)
-                {
-                    continue;
-                }
-
-                if (DirectBorrowSlot(type, out var cases) is { } input)
-                {
-                    meet = meet is null ? input : this.Meet(meet, input);
-                    guaranteedBorrow |= cases == SlotPresence.Every || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
-                }
-                else if (cases == SlotPresence.Unsettled)
-                {
-                    // DECISIONS R7-M372, R7-M640 (kept): an input whose cases clause binding has not settled (PairSlotCases) leaves
-                    // the default unknown: a located limit, as a specialization argument's below.
-                    this.Record(use, BindingRequirement.Unsupported, []);
-                    return null;
-                }
-            }
-
-            if (meet is not null)
-            {
-                if (!guaranteedBorrow && exclusive)
+                if (!loan.Every && exclusive)
                 {
                     this.Record(use, BindingRequirement.MissingOrigin, []);
                     return null;
                 }
 
-                return !guaranteedBorrow && aggregateSlot >= 0 && OwnedWithoutConditionalBorrows() is not ConstraintProof.Proven and var unowned
+                return !loan.Every && aggregateSlot >= 0 && OwnedWithoutConditionalBorrows() is not ConstraintProof.Proven and var unowned
                     ? this.MissingOrigin(use, unowned) : Provisional(meet);
             }
 
@@ -919,16 +956,6 @@ public sealed partial class Binding
         // deferred row, the meet with its pending atom, which Final reads as `static` once proven (CompletedOrigin).
         BoundOrigin Provisional(BoundOrigin basis) => this.deferredDefaults[use] is { } row ? this.Meet(basis, row.Atom) : basis;
 
-        // SPEC 15.4.3 rule 2, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the cases it is stored in, by
-        // PairCases.PairSlotCases (a borrow's in every case; a pair layer's, the original's o included, in its binder's borrow cases, which
-        // needs no number), or null for any other input, a layer stored in no case and one whose cases are Unsettled.
-        BoundOrigin? DirectBorrowSlot(BoundType type, out SlotPresence cases)
-        {
-            var at = new UseScope(use);
-            cases = IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? this.PairSlotCases(type, ref at, default) : SlotPresence.Never;
-            return cases is SlotPresence.Every or SlotPresence.Some ? this.OuterOrigin(type) : null;
-        }
-
         // SPEC 15.4.3 rule 4: every input Owned, rule 2's pair operands at their target (their borrow cases are rule 2's) and every other
         // input whole, whose pair cases SymbolicCapability judges one by one.
         ConstraintProof OwnedWithoutConditionalBorrows()
@@ -938,7 +965,7 @@ public sealed partial class Binding
             for (var i = 0; i < count; i++)
             {
                 var input = this.BoundInputType(context.Owner, i);
-                if (input is not null && TryPairLayer(input, out _, out var target) && DirectBorrowSlot(input, out _) is not null)
+                if (input is not null && TryPairLayer(input, out _, out var target) && this.DirectBorrowSlot(input, use, out _) is not null)
                 {
                     input = target;
                 }

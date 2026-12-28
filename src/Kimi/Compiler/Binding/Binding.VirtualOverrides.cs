@@ -426,8 +426,8 @@ public sealed partial class Binding
     // conformance proof is Unknown): a condition Refuted or Error for the slot's instance is a declaration error at the override,
     // since the slot never exists for that instance (SPEC 6.4.3), and no premise; a Proven or Unknown one is the body's
     // premise. The override's signature check reads those premises (its result names complete through them:
-    // `U.Element` under the slot's `T is First`), so it and the Origin completion run here, after them, and the dispatch tables,
-    // which read the overrides' failures, are filled last. Every override that selected its slot inherits its premises (SPEC 6.4.2
+    // `U.Element` under the slot's `T is First`), so it and the Origin completion run here, after them; the dispatch tables,
+    // which read the overrides' failures, are filled later (BindDeclarations). Every override that selected its slot inherits its premises (SPEC 6.4.2
     // step 3), a duplicate and one over an incomplete slot signature included, since its containing condition is proved from them
     // (ValidateVirtualOverrideConditions); one over a complete signature is checked and completed, once per pass.
     private void SettleVirtualOverridePremises()
@@ -473,8 +473,6 @@ public sealed partial class Binding
                 this.CompleteDependent(function, failed); // SPEC 23.1.2: what bound restates the contract, and a part failed at a name.
             }
         }
-
-        this.FillVTables();
     }
 
     // SPEC 6.4.3, 8.2.3, 23.1.2 (R7-E5 c2-decl): whether the override's body environment, its inherited premises, holds a failed premise:

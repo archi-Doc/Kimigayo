@@ -48,16 +48,16 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 | **Minor** | A local change: it stays in one owning component, keeps its contract and invariants, adds no branch, parameter, state or code table, and a search finds no other site with the same cause. Its commit states the rule and the search. | Implementation → review |
 | **Major** | Every other change. | Design → design review where [Design](#design) step 5 requires one → implementation → review |
 
-- Work prototype first (DECISIONS R7-M3 RP13, Q23, Q31): iterate an implementation against the tests, then write the design from its
-  diff. **The prototype is the implementation** (Q31): it is built as commits on the unit's pushed branch, cut from the newest base
-  the unit lands on, and once its design is accepted those commits are the unit's commits; a fix is a new commit on top, never a
-  re-implementation, a rewrite or a force-push. The design cites the prototype's commits and states its measured facts (its size,
-  the sites it touched, the test rows' results); reviews read the diff with the design as its explanation. Before its design is
-  accepted, the prototype's head runs the whole suite, and the unit's twin corpus where one exists, and the design labels every row
-  they move from SPEC (Q31). Being first decides no structure: the design still compares the options ([Design](#design) step 3), a
-  required design review (step 5) judges the design before the prototype is completed, and a prototype settles no owner question. A
-  unit whose plan row puts a measurement first, or whose design depends on a measurement, measures before any prototype; its
-  prototype starts once an option is adopted.
+- Work prototype first (DECISIONS R7-M3 RP13, Q23, Q31): iterate an implementation against the tests, then write the design from
+  its diff. **The prototype is the implementation** (Q31): it is built as commits on the unit's pushed branch, cut from the newest
+  base the unit lands on, and once its design is accepted those commits are the unit's commits; a fix is a new commit on top,
+  never a re-implementation, a rewrite or a force-push. The design cites the prototype's commits and states its measured facts
+  (its size, the sites it touched, the test rows' results); reviews read the diff with the design as its explanation. Before its
+  design is accepted, the prototype's head runs the related test classes, the unit's twin corpus where one exists and, where it
+  can move a verdict, the common measure, and the design labels every row they move from SPEC (Q31, Q64). Being first decides no
+  structure: the design still compares the options ([Design](#design) step 3), a required design review (step 5) judges the design
+  before the prototype is completed, and a prototype settles no owner question. A unit whose plan row puts a measurement first, or
+  whose design depends on a measurement, measures before any prototype; its prototype starts once an option is adopted.
 - Two candidates or any other special flow run only on the owner's instruction for that unit.
 - **Small diff** (DECISIONS Q30). A change whose diff the planning session expects to add and delete at most 20 lines of code
   under `src/` together (comments, blank lines and tests not counted) is designed, reviewed and implemented as that diff only,
@@ -141,8 +141,11 @@ This document owns who plans, designs, reviews, implements and lands a change. P
        changes, their direct callers and the contracts it changes ([Repeated reviews](#repeated-reviews)); no fresh reviewer, attacker or table of places;
      - **tests, where possible:** what the difference can move, that is the test classes of the changed files, the unit's must-close and
        must-keep programs and the finding's twins. No whole suite, oracle, gate or long program list runs for a repair; the results of
-       the first round stand for the rest.
-  3. **The whole is checked once,** in the joint test before landing ([Windows](#windows), Run). A failure found there is again a repair.
+       the first round stand for the rest. A trial or a repair first runs, within minutes, the programs that failed, the check by
+       rewriting and the names that the unit has moved so far; once they hold, it is committed and its review begins, and the rest of
+       these tests runs beside the review (DECISIONS Q64).
+  3. **The whole is checked once,** in the joint test before landing ([Windows](#windows), Run), after the review's ACCEPT: no session
+     runs the whole suite or every native before it (DECISIONS Q64). A failure found there is again a repair.
 
   A fresh agent, briefed from the state file, takes over only when the agent no longer exists (a session or app restart) or its context
   nears auto-compaction. The reviewer stays a separate agent.
@@ -214,10 +217,15 @@ step 1) left without a decision; other findings become open issues. The reviewer
 for a blocking finding, the cause it traces it to (the decision and the input on which it goes wrong), so no other agent traces it
 again; it writes no fix, so it never becomes an author of the design or the implementation.
 
+- **The check by rewriting** (DECISIONS Q63), before every review of a change that can move a verdict. The author runs the unit's own
+  programs, each rewritten without a change of meaning (a name for a Type, a way through a projection, two arguments or the declarations
+  in the other order), on the base and on the change: `artifacts/units/m-tools/rewrite_check.py`. A rewritten program that answers
+  otherwise than its original on the change, and not so on the base, is mended or stands with its reason on the page for the reviewer.
+  A spelling with which a review refuses a unit becomes a rule of the tool, and its program a seed that every later unit runs.
 - **Rule R and RegionSolution (DECISIONS Q34, until RegionSolution has landed):** only a failing build or test blocks their landing; every other finding of this section is a PLAN row by name.
 - A finding that is not blocking (a note or a condition) gets no repeated review when the implementer applies it only to
   comments, names or document wording, in the unit's last commit, and lists it there. Such a fix re-runs only the test classes
-  whose files it touches; the unit's other results on its head (the whole suite, the A5 oracle, the Middle's consent run, the O2
+  whose files it touches; the unit's other results on its head (its unit checks, the A5 oracle, the Middle's consent run, the O2
   kernel A/B) stand (DECISIONS Q31). Any other note becomes an open issue or, if it would change behavior, a blocking finding.
 
 **Diagnostics scope** (DECISIONS Q13). Of the differences in the records a program reports, only these are regressions; the other
@@ -274,7 +282,10 @@ blocking findings above stand:
 ### Repeated reviews
 
 - The implementer and the reviewer continue as the same agents across reviews; the reviewer of a design review also reviews the
-  implementation.
+  implementation. Where that reviewer cannot go on, the new one starts from its last page and the diff, never from zero.
+- **The difference alone** (DECISIONS Q63): from the second review on nothing outside the list below is read or attacked again. The first
+  review, the check by rewriting and the joint test answer for the rest. A fault met outside the difference is reported by name; it
+  blocks only where the base does not have it, else it is an open issue.
 - Each repeated review identifies the reviewed version (a commit or a diff snapshot) and its diff from the previous one, and checks:
   1. the previous findings are resolved;
   2. the diff;
@@ -332,7 +343,10 @@ PLAN's open issues hold one row per cause (DECISIONS Q17).
 1. The completion checks that [VERIFICATION](VERIFICATION.md#verification-scope) requires, the Middle's consent run and the O2
    kernel A/B where required start on the unit's head together with its first implementation review, not after its ACCEPT (DECISIONS
    Q31). A fix after a review or a failed check is a repair and is reviewed and checked as its difference
-   ([Implementation](#implementation), Repairs); a fix to comments, names or wording only follows [Review](#review).
+   ([Implementation](#implementation), Repairs); a fix to comments, names or wording only follows [Review](#review). The whole suite is
+   none of these checks: it runs once, in the window (DECISIONS Q64). After the ACCEPT the unit joins the newest dev and runs a strict
+   build, the classes that the join's conflicts touch and the two snapshot classes, whose differences its queue row names. A unit that
+   changes a path of every program may ask the Coordinator for a whole run before it is ready.
 2. Commit, associate the evidence with `scripts/verify-commit.ps1`, push the unit's branch (AGENTS Verification and Delivery) and add
    a queue row on the board.
 3. The commit states the root cause, the concept changed, the sites sharing the cause, the deletions, the rejected options and what
@@ -373,7 +387,9 @@ A window merges queued units onto dev, verifies them once and lands them togethe
   lists on the merge (DECISIONS Q33). The window's opening line names each unit's expected moves. Another
   difference is attributed first: a move that a unit's design states is added to its line; any other is a repair of that unit or takes
   it out (Failure).
-- **Failure.** A failing unit leaves the window and the window runs again. When a failure names no unit, the units are split in
-  halves until it does.
+- **Failure.** The unit's session mends a failing row while the window waits, before its quiet; the window then runs on the mended
+  merge the failed classes, those that the mend can move, both snapshots and every native whose inputs changed, not the whole suite
+  again (DECISIONS Q64). A unit whose mend needs more than an hour or a second review round leaves the window, and the window runs
+  again. When a failure names no unit, the units are split in halves until it does.
 - **Close.** The Coordinator associates the evidence with `scripts/verify-commit.ps1`, pushes dev, seeds the shared base and closes
   the board rows. No push that changes verification inputs reaches dev outside a window.

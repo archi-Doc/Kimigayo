@@ -506,7 +506,7 @@ public sealed partial class Binding
         var own = this.OwnContribution(core);
         if (!this.PartFailed(core) && (own == Contribution.Signature || BoundTypeOf(core) is not null))
         {
-            this.RequireInputPremises(at, row.Pattern, pairs, row.Type!, own == Contribution.Evidence ? BoundTypeOf(core) : null, own, solution.Binder, solved);
+            this.RequireInputPremises(at, row.Pattern, pairs, row.Type!, own == Contribution.Evidence ? BoundTypeOf(core) : null, own, solution.Binder, solved, solution.Call);
         }
     }
 }
