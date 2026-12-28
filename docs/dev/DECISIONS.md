@@ -863,10 +863,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - R7-C2 b3 (PLAN G375, G382), a failed declaration's answer given once and read by every use, leaves R7. Until it lands a use may report the declaration's error again; the same programs are accepted, with the same code. What of R7-P3 g waited for it closes in its present form.
   - The located `Unsupported_Kd` at a conformance clause that names a projection of the Struct's own clause (`Self is Sink<Src.Item>`, PLAN G621) stays past R7's exit; `Src.(Source).Item` is accepted.
   - Rejected (B): b3 in R7 (a new design, about 17 files, only the number of records on refused programs moves); a second round for such clauses in R7 (about 20 lines, and a chain of them stays unsupported).
-- **Q38 The second run of the declarations stays, as the rule for a base written as a projection** (until Q49 (c) is built, which forbids such a base; 2026-12-24, the owner in K's dialog, O-1166 (A), verbatim 「A」)
-  - Rule: a base such as `struct D: Source<Q>.(HasBase).Parent` is known only once the whole program's conformances are. A run of the declarations learns such a base, and the declarations run once more with it, until a run learns none. The notes of early reads, the reread and the comparison go (R7-D2 d3, C3). Q36's queries stay as they are.
-  - Reason: the Type of a base is decided by one reader, whichever way it is spelled; dev judges such a declaration by its first run and accepts invalid programs (PLAN G3268).
-  - Rejected (B): no second run, a second reader of the `associate` lines for bases alone (two readers for one decision; it refuses the spellings it has no rule for); (C): the present form as an exception of R7's exit.
+- **Q38 The second run of the declarations stays, as the rule for a base written as a projection** (2026-12-24, the owner, O-1166 (A)). Replaced by Q49 (c), built with R7-M759: such a base is an error, and there is one run. Full text at 1f61477ec.
 - **Q39 The rest of R7-C2 and PLAN G1459's second judge move to the phase of repairs; two arrangements that R7 was to remove stay** (2026-12-24, the owner in K's dialog, O-1167, O-1168 and O-1169, all (A), verbatim 「すべてA」)
   - R7-C2 ends in R7 with commits 3 and 5 of C2 c3-3 (`artifacts/units/r7-c2c3/`). Both landed with Q-1538 (R7-M654). Commits 4, 6, 6b, 7, 8 and 9 go to the repairs: the removal of the premises that a use supplies by naming a constrained Type in a body needs a reading of the premises by the question's Types first, or 13 VALID programs that dev accepts are lost. Until then two ways to supply a premise stand beside each other, VALID programs such as `p-c9/mem-id-1` are refused and INVALID ones such as `p-c33b/inner-dup-1` accepted. No other piece of R7 or R9 waits for it. Rejected (B): all of it in R7 (about +400 -320 in five to six landings behind one hand).
   - The formation step's Origin part (`BeginTypeFormation` -> `CheckTypeOriginRelations`, PLAN G1459), a temporary second judge of a written Type's Origins, goes in the repairs, not in R7-E5. It only adds a condition, so no invalid program is accepted by it; `f(v@ref, v@ref)` with `T is ref/i32 during a` stays refused until then. Rejected (B): its removal in R7 (a design, a review and a generated set of its own).
@@ -6742,7 +6739,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     length arguments, a RootName its path, a PathSuffix its qualifier; no Origin argument). The superset test
     (`RequirementTypeParsingTest.TypeComponentsPublishEveryBoundTypePosition`) holds the bound positions as a table.
   - **Decided once per Bind run,** before any Constraint binds, and kept for every pass (dev recomputed it each pass, so a clause whose
-    answer flipped could bind in no pass). A lookup through a base clause not yet ready reads the known base (R7-M656).
+    answer flipped could bind in no pass). A lookup through a base clause reads the base that its names give (R7-M759).
   - **A requirement rests on its failed component:** `BindRequirement` records its failure on the node a transparent wrapper wraps
     (`UnwrapTransparentType`, the one unwrap); a component that already failed keeps its own record.
   - **The limit (temporary until R7-D2 d3).** An unqualified projection over a declared Type in a conformance declaration
@@ -6907,7 +6904,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Reason that no longer holds (BU-122's rejection): it rejected a Koto-keyed side table and a cache beside the evaluation; the
     published lookup is a SyntaxId column of the base HIR row, written by the publication alone, and the evaluation stays pure.
   - Whitelist: `ArchitectureRulesTest.LookupEntriesStayAtTheirSites` (Roslyn, any receiver): the evaluation entries only in
-    ResolvePath.cs and named exceptions, each publishing nothing: BaseLayers' DirectBase read of a clause not yet bound and `LearnBases` (R7-M656); Qualification's repair probe of a Container's own name and Constraints'
+    ResolvePath.cs and named exceptions, each publishing nothing: BaseLayers' DirectBase and `AliasTarget`, each found by its names (R7-M759); Qualification's repair probe of a Container's own name and Constraints'
     Container question (questions, not the use's lookup); Types' semantics parameter name (a first lookup); Calls' length-or-Type
     argument question (U6, below). The use entries (`NamePath`, `TypeName`, `LookupAdaptationTarget`) only at the census's sites.
   - Removes `BindPathType`, the `head` parameter of `BindType`/`BindTypeStructure`/`BindNamedType`, `IsQualifierPosition`, the
@@ -9906,7 +9903,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     VerifyEarlyReads' take-and-restore go; the step walks the running pass's rows in d8's order and writes none: ReadAgain
     publishes nothing, and PagedColumn's contract now states that an enumeration is read to its end before a Ref that carves a
     page; the library writes none, so its Freeze row leaves stamp 0, with a "never written" NotStamps row whose premise
-    `TheLibraryDeclaresNoStructWithABase` checks); `knownBases` the kept family `KnownBases` (its row holds the base's state, and an alias's target, since R7-M656), emptied over the latest pass's
+    `TheLibraryDeclaresNoStructWithABase` checks); `knownBases` the kept family `KnownBases` (gone with R7-M759), emptied over the latest pass's
     modules where the dictionary was cleared (StartRuns, before the fill, Invalidate): neither counter is its lifetime (the pass
     counter advances between the first run's fill and the second run that reads it; a Bind of the other mode within one edit
     empties it); `specializationStorage` the kept family `SpecializationStorage` (the library's 7 specialization entries stay in
@@ -14572,7 +14569,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Rejected: keeping the accumulation (a false error by SPEC; base disagreed with itself between `match` and `for`); claims per consumer (keeps the record and the false claim); the overwriting row carrying the claim (Y3's bit states the operation's target; `HirColumnsTest.Problems` pins it); dropping the bare take where an entry exists (the same move in more code; the counted loop still needs the take).
   - Amended by R7-M11: in the `Claimed` text, `Take` replaces `Claims`.
 
-- **R7-M9 A struct's base clause is read once, `DirectBase`; a read of a clause not ready ends the chain and is counted** (2026-11-08; R7-N2d; Major; design review) SPEC 6.2.2, 8.7.3, 9.4.2, 9.5, 9.6. Extends BU-105 with a row. BU-57, BU-59 unchanged. Superseded in part by R7-M656: the counter, the notes of early reads and the second run as a verification; `DirectBase`, `BaseLayers`, `BaseWalk`, the known bases and the seed of a later Bind stand.
+- **R7-M9 A struct's base clause is read once, `DirectBase`; a read of a clause not ready ends the chain and is counted** (2026-11-08; R7-N2d; Major; design review) SPEC 6.2.2, 8.7.3, 9.4.2, 9.5, 9.6. Extends BU-105 with a row. BU-57, BU-59 unchanged. Superseded in part by R7-M656: the counter, the notes of early reads and the second run as a verification; `DirectBase`, `BaseLayers`, `BaseWalk`, the known bases and the seed of a later Bind stand. Those two, "Ready" and "Ends" are superseded by R7-M759; `DirectBase`, `BaseLayers` and `BaseWalk` stand.
   - Rule: `DirectBase(structure)` (`DeclQueryKind.DirectBase`) is the one reading of a base clause as a declaration: its Type's Symbol, else its name under `NoContainer`. `AdtDef.DirectBase` holds a clean read's name or a failed clause's. `BaseLayers` is the one walk, `BaseWalk` its cycle test. "Direct base" is a declaration; "layer" is SPEC's, a Type at a place in the chain.
   - Ready: a clause with a Type, a clause naming a struct, from `clausesBindable` a failed clause. A clause in progress, in the query or in its `BindType`, reads as ended for its own struct. A read of one in progress or not ready ends the chain and counts in `notReadyReads`, and a read that moved the count stores nothing.
   - A name read that saw the count move is noted in `earlyReads` and evaluated again when every clause is final, as it was read. Equal stands. On a difference the declarations run once more (`secondRun`) with `knownBases`, the final Types of the clauses that name no struct. A difference in that run is `Unsupported_Kd` at the use, never a Language error.
@@ -42142,43 +42139,7 @@ current plan's prefix (R7-M* during R7).
   - **Guard.** `FunctionReferenceRankingTest`, `CallableOriginForwardingTest`, `PairAnnotationBindingTest.Sources`.
   - **Supersedes** R7-M643's paragraph "An `S` that holds an open slot is not ranked: ...".
   - **Rejected:** no matching at an open parameter Type (six Tuple programs that dev accepts are refused); a mask of waiting parts in the comparison (a second statement of what is open); the common Type of the parts at an open `S` (VALID calls are refused and INVALID ones accepted, `rv-o/g5/s-ref-ret-{O,Q}`); the place's own name there (`{p, static}` in an equality is named `static`, and an INVALID call is accepted); at a closed `S`, Unknown for parts without a common Type (VALID programs are lost, `d4/qout-inv-v`).
-- **R7-M656 A struct's direct base is learned by the runs of the declarations (R7-D2 d3, C3)** (2026-12-24; Middle; Q-1565, 2b4506c402;
-  Q38, the owner's O-1166 (A); O-1171 (A)) SPEC 8.5.1, 8.5.2, 8.6.1, 8.6.2, 9.4.2, 9.5, 9.6, 18.2.1, 23.1.2. Supersedes R7-M9 in part: the
-  bullets "Ready" (its counter), "A name read that saw the count move" and "Temporary". Closes PLAN G3268.
-  - **Rule.** A direct base is the Type its clause binds to, and every reader reads it by one known Type. `LearnBases`, the one step after
-    the declarations, compares each clause's Type with its `KnownBases` row; a difference is written there and starts the next run. The run
-    that finds none stands: it read every base as it is, so its verdicts and tables (`writtenParts`, `programParts`) need no second reading.
-    A base spelled as a projection is thereby judged as its plain twin is.
-  - **End.** A base is learned once and corrected once at most (its row's state), so there are at most (learned) + (corrected) + 1 runs. A
-    program without such a base has one run; a warm Bind starts from the known bases (R7-M9's `knownMode`, `StartRuns`) and has one.
-  - **On demand.** Once the clauses are bindable, `DirectBase` and `BaseType` bind a known clause at its first read.
-  - **Aliases (O-1171 (A); superseded by R7-M753 in what a target finds).** A run's inputs are the bases and, through them, the targets of the aliases. An alias's answer to a lookup of the
-    declarations counts if its target is not the one that every earlier run gave (a missed one counts as another): the target may then rest on
-    a base that the answer changes. Once one has counted, no base moves any more, however its clause is spelled. If none counts, the runs are
-    those of the program whose aliases keep their first targets. An alias that only bodies use stops nothing. A row of `KnownBases` therefore
-    holds a Type and its state: Named (the last run's, of a clause that names its struct plainly or of an alias's target, only to be compared),
-    Known, Corrected.
-  - **Limit.** A base that would move a second time, or move in such a run, is the located `Unsupported_Kd` at its clause, recorded pending
-    (`RecordPending`): the clause keeps its base in the layout, so an inherited member's use has its layer (as a definite failure it had none,
-    and MIR met `InternalInvariant_Kd`, `rule-chain-use-v`). VALID programs at it: refused by dev as well, `twice6-v`, `rule-chain-v`,
-    `shadow-v`; and, accepted by dev, those in which such an alias answers in the declarations beside a base that moves (`late-*-v`, `f2-v`; PLAN G3312).
-  - **Gone:** `earlyReads` with its family `EarlyReads` (R7-N5 B5a) and `EarlyRead`, `VerifyEarlyReads`, `ReadAgain`, `verifiedClause`,
-    `notReadyReads`, `secondRun`, `DirectBase`'s read of `clausesBindable`. **They stay as the rule:** `knownBases`, `knownMode`,
-    `StartRuns`, the loop in `Bind`; and the object forms' two calls (BU-137, the second `PublishInheritedOptOuts`): a projected base brings an
-    opt-out too, which no clause of the struct shows.
-  - **Not covered (PLAN G3309; `r7-d2d3/fr/report.md`).** O-1171 asks that no alias rests on itself and that one choice of targets alone fits. The
-    runs see a base that moves, no other sign of a breach: an alias passes that needs no base (`con-i`), whose base never moves (`lk-i`, `e2-i`)
-    or moved before an answer counted (`still-i`), and two choices of which each fits (`v2-dev-i`). All as before this unit; newly accepted, where
-    the earlier rule stopped at the third run whatever stood there: `e2-deep-i`, `g1-i`, `fb-i`, `v2-i`, `v2-swap-i` (K by name, 12-24 22:43 and 12-25 00:27). No
-    native route: access, layout and code read the one last run, with one base for each struct.
-  - **Moves,** 2,419 programs against 6d5e5c2c4, 126 differ, each by name in the commit: INVALID ones refused now (`leak-i`, `inh-use-i`,
-    `inh-use-r-i`, `inh-spec-i`; `rule-fix-proj-i`), VALID ones accepted now (`leak-v`, `inh-use-v`, `chain3-v`, `chain3-r-v`, `moved2-v`, chains of any
-    length, the alias programs of O-1171, and 14 of the wide lists: `lt-bap1-v`, `lt-bap2-v`, `ta1*` to `tf1*`; `ta61-v`, `ta62-v`, refused before too, get one record more), a wrong Language error that becomes the limit (`bp-inf-*`, `base-proj*`), one record in place of two equal
-    ones (PLAN G1279's duplicate, not repaired here).
-  - **Rejected.** One bit for "an alias opened late" anywhere in the program: `mv-conf-v` beside an unrelated `alias Late.G` was refused, which dev
-    accepts. The mark for base clauses, conformance lines and associated specifications alone, or for an alias whose lookup had another answer
-    without it: a base rests on access (`acc-trans-i`) and on a constant's initializer (`const-trans-i`) too. A comparison of the reads instead of the bases (R7-M9's notes): it judged a declaration by the first run and could only refuse. The reads of
-    every clause kept and closed over, so that "a base on which the alias rests" is asked exactly: too much for programs at a limit.
+- **R7-M656 A struct's direct base is learned by the runs of the declarations (R7-D2 d3, C3)** (2026-12-24; Middle; Q-1565, 2b4506c402). Superseded by R7-M759: a base is found by names, and there is one run. Closed PLAN G3268. Full text at 1f61477ec.
 - **R7-M669 R7's exit: the gate (plan §10.1) item by item at 50ab36d3f, and the owner's review** (Coordinator, 2026-12-25; the owner's O-1200 (A),
   verbatim 「O-1200 から O-1204 は、5 つとも (A)」; pages `artifacts/units/r7-exit/gate.md`, `artifacts/units/k-owner/r7-exit/exceptions.md`; counts by
   `artifacts/units/r7-exit/gate.py`)
@@ -42796,7 +42757,7 @@ current plan's prefix (R7-M* during R7).
   - **Why.** O-1171 (A) let a target pass a base that another alias gives, so a target could rest on itself, and two choices of targets could each fit; no count of runs sees that (R7-M656, "Not covered"). Two layers have no way back: targets read declared names from the root, everything else reads the targets.
   - **Moves.** Refused now, accepted before: 443 of our generated programs and eleven rows of dev's tests, each with an inherited member in a target and the declaring path as its way out; no Library file, milestone or example. Also refused now, INVALID by blind words: G3309's programs of names and a family's application written as a projection (`z-base-i`, `lf-own-i`). Accepted now, refused before: none.
   - **Rejected.** Forms A to C of Q-1587 (a walk of the founded aliases after the last run, about 190 lines): they find the circle afterwards and keep it possible. A rule that forbids inherited members in constants that a length of a target names: it refuses five programs that the compiler accepts.
-  - **Not yet** (the second unit; PLAN G3786, G3309): `aliasResolutionDepth`, `NoteAnswer`, `answerCounted` and the rows Named of aliases stay, since a length in a target may still read a constant through a base.
+  - **Not yet, done by R7-M759** (the second unit; PLAN G3786, G3309): `aliasResolutionDepth`, `NoteAnswer`, `answerCounted` and the rows Named of aliases stay, since a length in a target may still read a constant through a base.
 - **R7-M754 Origin braces replace `during`, Origin parentheses and binding sets** (owner, 2026-11-29; verbatim 「3つの推奨を全て採用します。」 and 「全て推奨の内容でOKです。」; the owning mark's spelling by O-626, 2026-12-03, verbatim 「所有層の記法は、raw{own}/T です。」; the plan's Q1 to Q4 and Q6 as recommended, 2026-12-25, verbatim 「Brace Q1〜Q4とQ6を推奨で確定し、開始時期の2問は未決のまま残します。」; the plan Origin Brace Notation; Front, Middle, Back and Coordinator, W-700, 2026-12) SPEC 3.3.2, 5.7, 6, 8.5, 8.13.2, 15.2 to 15.4, 15.8.2, F.5, F.9.
   - **Rule.** Braces bind syntactically to what precedes them: after a Semantics word or pair binder they give the layer's Origin (`ref{a}/T`), after a Type name the slots its own header declares (`Slice<T>{s}`), after an associated Type's name its Origin parameters (`Self.LentItem{self}`); on a raw layer they hold only the owning mark (`raw{own}/T`). Inside braces a bare name references an Origin, `origin a` declares one and `own` is the owning mark; an unbound reference is an error, so signatures no longer introduce Origins implicitly.
   - **Entries.** Single-slot Types take one entry, multi-slot Types `slot: entry` entries with unwritten slots completed as if omitted (in a nested signature's input, a per-call Origin), associated Types positional entries with `_` required for an unused specification parameter. Headers write `{origin a, origin b}`.
@@ -42825,6 +42786,25 @@ current plan's prefix (R7-M* during R7).
   - **Rejected:** no relation at a resting end (14 programs lost a relation that fails for every value of the Origin); an open proof that rests for the whole Type
     (it hid independent `UnprovenConstraint_Kd` at other positions); a repair for each of the four places where a review found a lost or a false record.
   - **Not covered:** an unknown Origin name (PLAN G3826) and a failed annotation whose Name has a clause (PLAN G3830).
+- **R7-M759 A base and an alias are found by names, then formed on demand, in one run of the declarations** (Middle, 2026-12-28; Q-1704, W-707; the owner's Q49 (c)) SPEC 6.2.2, 9.4.2, 9.5,
+  9.5.1, 9.6, 18.2.1, 23.1.2. Supersedes R7-M656, Q38, the known bases of R7-M9 and "Not yet" of R7-M753. Closes PLAN G3309, G3312, G3315, G3323, G3786 and G3793.
+  - **Rule.** (a) *Found:* a base clause's path, and an alias's target, selects its declaration by directly declared names alone (`DirectBase`, `AliasTarget`). The first Name of a base clause is
+    looked up without any base layer and without an access that a derivation gives; a later one is a direct member, whatever its access. Finding reads no base, alias Type, argument or length.
+    (b) *Formed:* the Type, with its arguments, lengths, access and Constraints, is made at its first reader (`BaseType`, `AliasType`), once. What fails there changes no answer of (a).
+    (c) A base that a projection, an inherited member or an alias leads to is `InvalidTypeFormation_Kd` at the clause, with a Note that says how to name it.
+  - **Order.** Aliases that no reader formed are formed behind `RegisterInheritedConformances` (`FormAliases`): a target's length may read a constant through a base whose argument is a projection.
+  - **Imports.** A lookup keeps every alias that gave its declaration, where the target binds arguments (`AliasImport.Others`); their environments are formed and compared where the use is formed (`ImportEnvironment`), which also finds the circle
+    of each of them. SPEC 9.6 (R7-M159's "sole successful path"): two that differ are an ambiguity inside one namespace, which fails that path alone. So where both paths of a member access's
+    left succeed by their names, the one whose first Name has such imports has failed (`SolePath`); it is asked only there, and an access with one path forms no import for it. Where
+    a constant that an alias's own length reads has two paths, it is refused with the circle as without it (`alias Fv<[Q.n of i32]>.H`, `Q.n = Token.n`, `Token` a group and a value of H).
+    A Name that no alias gives rests on an alias whose target is not found (`ImportMiss`); where the target is found, its members are known whatever its arguments give, and the miss has its own
+    record (this narrows N1-2 C2 of BU-249, under which an alias had one failure for both).
+  - **Why.** What a base is had been a result of the whole declarations, so they ran until no base moved, with a limit for one that moved twice, and an alias could rest on itself unseen. A function
+    of the names has no such circle: finding asks nothing that could ask it back, and `BaseWalk` ends a chain that names itself.
+  - **Gone:** `KnownBases`, `KnownBase`, `LearnBases`, `knownMode`, `StartRuns`, the loop in `Bind`, `aliasResolutionDepth`, `NoteAnswer`, `answerCounted`, `EvaluateAlias`. A Bind is one run.
+  - **Rejected:** known bases with a second run (R7-M656); an access by derivation for the first Name of a clause (`artifacts/units/simplify-base/decision-first-name.md`), which would ask the base that is being found.
+  - **Not covered:** a chain of demands, each formed inside the one before it, that is longer than the native stack holds (PLAN G3863; the compiler before this decision had
+    the same limit at a greater length); a constant read through a base whose argument is a projection that holds its length (PLAN G3821); G621's early read, of which an alias formed on demand is one more reader.
 - **R7-M757 A specialization or an override infers no Origin of its own** (Back, 2026-12-28; Q-1706; the owner's Q49 (e); SPEC 8.13.2; `artifacts/units/simplify-spec/design.md`)
   - **Rule.** An Origin that a projection of the header leaves out is the one that the original's contract has at the same position: in its Types, or in the same
     projection (receiver, Contract reference and associated Type alike but for their Origins) that the original writes there too. Every other one is
