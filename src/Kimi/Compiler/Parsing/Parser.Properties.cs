@@ -177,7 +177,8 @@ public static partial class Parser
     {
         var unavailableAccessor = false;
 
-        // SPEC 15.3.3: the clauses of a computed Property and of a requirement precede its accessors; a stored Property owns none.
+        // SPEC 15.3.3: the clauses of a computed Property and of a requirement precede its accessors; a stored Property owns none. An accessor ends
+        // them, one with an unavailable modifier too; a line that is no accessor does not.
         var leading = property.DeclarationKind is PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement;
         var blockStart = reader.CurrentTokenRange;
         reader.Advance();
@@ -211,6 +212,7 @@ public static partial class Parser
 
             if (ScanHeaderModifiers(ref reader, HeaderWord.AccessorIntroducer) == HeaderScan.Reported)
             {
+                leading = false;
                 unavailableAccessor = true;
                 SkipItemForRecovery(ref reader);
                 continue;
