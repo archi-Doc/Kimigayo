@@ -293,14 +293,15 @@ public partial class CallOriginRelationTest
     }
 
     // A call that no parameter, clause or relation of its method ties to the receiver's Type opens none of its Origins (Binding.NamesOccurrence): it asks what a call of a
-    // method of a Type without Origins asks, also where the evidence of its signature has a declaration that holds no relation (held: T is Keeper).
+    // method of a Type without Origins asks, also where the evidence of its signature has a declaration that holds no relation (held: T is Keeper). Its row is judged twice, in the selection's
+    // view and once selected (SPEC 10.1; Binding.LeaveView), so a call asks two environments, whatever the number of calls.
     [Theory]
     [InlineData("own", "CF{k}")]
     [InlineData("held", "Sh<Pr{h}>")]
     public void ACallThatNamesNoOriginOfTheReceiverOpensNone(string types, string receiver)
     {
-        var (two, four) = (Environments(2), Environments(4));
-        Assert.True(four - two == 2, $"{types}: {two} premise environments at 2 calls, {four} at 4");
+        var (two, four, eight) = (Environments(2), Environments(4), Environments(8));
+        Assert.True((four - two, eight - four) == (4, 8), $"{types}: {two} premise environments at 2 calls, {four} at 4, {eight} at 8");
 
         long Environments(int n)
         {
