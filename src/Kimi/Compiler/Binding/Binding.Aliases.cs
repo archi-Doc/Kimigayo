@@ -15,6 +15,7 @@ public sealed partial class Binding
     private readonly List<AliasKoto> aliases = new();
     private readonly AliasTargetRows aliasTargets;
     private readonly Dictionary<(SourceDocument Document, string Name), AliasImport> namedAliases = new();
+    private readonly Dictionary<(SourceDocument Document, string Name), AliasKoto> formedAliases = new(); // The first alias of a name that gives a Type (FormAliases).
     private readonly List<AliasKoto> aliasWarnings = new();
     private readonly ImportedContainerRows importedContainers;
     private Dictionary<SourceDocument, List<AliasImport>> aliasesByDocument; // The running pass's part's (PassPart.AliasesByDocument).
@@ -47,6 +48,7 @@ public sealed partial class Binding
         }
 
         this.namedAliases.Clear();
+        this.formedAliases.Clear();
         this.aliasWarnings.Clear();
     }
 
@@ -94,13 +96,14 @@ public sealed partial class Binding
         }
     }
 
-    // Every target that no use has formed; a second target of one name is a duplicate where it names another Type.
+    // Every target that no use has formed; a later target of one name is a duplicate where it names another Type than the first that gives one:
+    // an alias that gives none has its own record, and no other is compared with it.
     private void FormAliases()
     {
         foreach (var alias in this.aliases)
         {
             if (this.AliasType(alias) is { } type && alias.Name is { } name && alias.CodeContext.SourceDocument is { } document &&
-                this.namedAliases[(document, name)].Declaration is { } first && !ReferenceEquals(this.AliasType(first), type))
+                !this.formedAliases.TryAdd((document, name), alias) && this.formedAliases[(document, name)] is var first && !ReferenceEquals(this.AliasType(first), type))
             {
                 this.FailDuplicate(first, alias, true);
             }
