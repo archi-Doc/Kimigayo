@@ -1488,3 +1488,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3323** (Middle; a VALID program refused) by Q-1704 (W-707): a Name in a base clause is found without any base layer.
   - **G3793** (Middle; class 1 by O-808 (a), dev's own) by Q-1704 (W-707): its two bases are projections, errors by SPEC 6.2.2 (Q49 (c)).
   - **G3786** (Middle; class 3, VALID programs refused) by Q-1704 (W-707): an alias is found by names and formed on demand, so a length of its target reads a constant by the rules of the constant's own place; its eleven programs are accepted.
+  - **G3354** (Front; kind (c), dev's own) by Q-1695 (W-709, DECISIONS R7-M748, SPEC 10.5.1): what a selection's sources or a literal's elements hold at one position of a call binds its slots together, so the programs of `r7-i2rest/g886/rv/jz` that the row called INVALID are VALID; two arguments at one slot stay two.
+  - **G1874** (Front; class 2; the owner's O-679 (B)) by Q-1695 (W-709, DECISIONS R7-M748): `identity([1, mkZero()])` and the join at a bare slot are accepted.

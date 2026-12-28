@@ -19,7 +19,7 @@ probe, the review), `artifacts/verify/r6check-q8-3b/` (2026-11-03).
   Binding は、コピーする場所についてだけ、その答えを定義ごとの行として公開する。
   MIR の組み立てと検証器はその行だけを読み、行がなければ内部エラーとする。証明器には戻らない。ライブラリの行は、ライブラリを凍結するときに一度だけ作る。
 - 解析（借用、効果、破棄）は、コピーしない型についても尋ねる。効果の解析が尋ねる型は、呼び先の効果から組み立てたもので、呼び出し側のどこにも書かれていない。
-  そのため解析には、行の代わりに Binding に尋ねる、名前の付いた入口を一つ残す。**この一点は、U2 の前にオーナーが決める**（§4.4）。
+  そのため解析には、行の代わりに Binding に尋ねる、名前の付いた入口を一つ残す。この一点はオーナーが了承した（2026-12-28、DECISIONS Q60、§4.4）。
 - コード生成の問いは公開せず、なくす。答えを書き込んだ語を、生成されたコードが読まないためである。特殊化の全件列挙を一度の走査にする小さな単位を、独立に行う。
 - 副次的に、拒否された属性のそばで出る余計な内部エラー（PLAN G2181）がなくなる。
 - 着手は、SPEC の簡略化と `docs/implementing` の三つの計画の後。単位は U0 から U4 の五つ（§5）。
@@ -185,7 +185,7 @@ Binding publishes a row (definition, Type → yes or no) for each leaf of the Ty
 - **Why the analyses keep a question.** `MirEffects` asks about Types composed from its callees' effects: to publish them, Binding would have to compose the effects itself, a second owner of that rule. The other five files
   ask about stored parts and Semantics cases of the body's own Types. Binding could publish those, but as rows for Types that are not Copied, more than today's proofs (§3.1), and `MirEffects` would keep the door anyway.
   So one door serves all six. The answers are premises read by their owner, as the analyses already read Owned, Sealed and the callable effects. In 45 programs they are 25 questions.
-- **This departs from the paper's "no way back to the prover" for the analyses alone. The owner decides it before U2.** ArchitectureRulesTest then allows the door to the six analysis files of §1 only.
+- **This departs from the paper's "no way back to the prover" for the analyses alone. The owner agreed on 2026-12-28 (DECISIONS Q60).** ArchitectureRulesTest allows the door to the six analysis files of §1 only.
 
 ### 4.5. A declaration that failed
 
@@ -307,7 +307,7 @@ warm without one; the library pass alone (U2). The comparison of the old proof w
 | Unconditional declarations and composed Types were proven per definition | The declaration column and the parts already hold the answer | §4.1 |
 | Publication at each decision with a rule for scopes | The library's 9 questions decided under a match arm | §4.2: one step under the definition's premises |
 | Rows cleared by each pass, the library's included | 98 % of the time outside the form is the library's | §4.3: the library's rows are frozen with it |
-| Every reader reads rows | The analyses ask about Types that no node shows (review 1) | §4.4: two doors; the owner decides |
+| Every reader reads rows | The analyses ask about Types that no node shows (review 1) | §4.4: two doors; the owner agreed (DECISIONS Q60) |
 | A Copy premise on a composed Type came from an identity alone | An override inherits `(U, i32) is Copy` (review 2); a Contract's clause on its parameter gives one too (found while checking it) | §4.1: the Type itself is asked where its parts do not say yes; no way is named |
 | The nodes that Copy were the only source | Captures, `ref` follows, omitted defaults (review 1), literal Patterns (review 2) | §4.2, the table |
 | Code generation reads a published fact | Nothing reads the word | §4.6: deleted |
