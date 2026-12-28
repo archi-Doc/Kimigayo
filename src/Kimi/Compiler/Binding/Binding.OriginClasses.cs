@@ -285,13 +285,13 @@ public sealed partial class Binding
             ((role == ProjectionRole.ClosureValue && PendingAtom(origin)) || OwnCallAtom(origin, body) || RootOf(origin, role, body) || EnclosingAtom(origin, body));
     }
 
-    // SPEC 15.3.3, 15.3.4: whether `origin` is one that a Constraint of a declaration outside `body`'s contract quantifies and that a relation there puts above another. The
+    // SPEC 15.3.3, 15.3.4: whether `origin` is one that a conformance clause outside `body`'s contract declares and that a relation there puts above another. The
     // solve of a call takes it as a bound of that other (CollectDeclaredRelations), though the relation bounds nothing at a use, so a value that meets it is shorter than what
     // the use gives, and a relation that fails at it alone, at the longer end, is not decided (ComparedAtRegion; A5's located limit). Temporary: goes when no use reads such a
     // relation as a bound (the owner's O-1298).
     internal bool BoundByQuantified(BoundOrigin origin, ExecutableBody body)
     {
-        if (origin.Kind != OriginKind.ConstraintSet || OriginOwner(origin.Binder!) is not { } owner || !Quantified(origin, owner) || this.InContract(owner, body) ||
+        if (origin is not { Kind: OriginKind.ConstraintSet, Binder: Parsing.IdentifierNameKoto name } || OriginOwner(name) is not { } owner || this.InContract(owner, body) ||
             !this.originDeclarations.TryGetValue(owner, out var declared))
         {
             return false;

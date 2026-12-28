@@ -36,7 +36,7 @@ public enum OriginKind : byte
 
     // SPEC 15.3.4 (DECISIONS BU-100): the Origin that a conformance clause declares and no relation fixes, its Binder and Name the written Name's. A
     // fixed Origin about which only its declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and storage
-    // rejects it.
+    // and the Type's other Constraints reject it.
     // SPEC 15.8.2, 15.3.6 (PLAN G1982): also the Origin that a Closure's inferred result publishes for a region of the body without a
     // value (Binding.FixedResultOrigin): Binder is the literal, Slot 0. No clause says anything about it; the literal's body holds with it at
     // `static`, so it outlives every Origin. Binding.FixedByResult tells the two producers apart by the Binder, and every reader of that rule
@@ -516,10 +516,6 @@ public sealed class BoundOrigin
     // stays the Place's declaration: the owner-keyed interner and CompareOrigins read `BorrowRoot ?? Binder`. So is the call of an Unbound atom that
     // it has as its own of its callee's signature, whose binder is the part that failed there (Binding.SlotImage). Null for every other atom.
     internal Koto? BorrowRoot { get; init; }
-
-    // SPEC 15.3.4: what the Origin that a Constraint quantifies is where a use has to prove that Constraint: every choice of it (Binding.EveryChoice, its one
-    // writer). Null for the written name's own atom, one unknown fixed Origin, and for every other.
-    internal Binding.EveryChoice? Every { get; init; }
 
     // SPEC 15.3.4, 15.3.7: whether this is a comparison's rigid Origin (InputSlot), not an input's declared one.
     internal bool IsRigid => this.Kind == OriginKind.Input && this.Slot >= RigidLevel;

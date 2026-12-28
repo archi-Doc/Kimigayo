@@ -105,10 +105,6 @@ public sealed partial class Binding
                 return new("omitted", declaration.ToString()); // SPEC 8.1.1, 23.1: the outer Origin `o` of a pair binder.
             case OriginKind.Parameter:
                 return new("expression", origin.Binder is DeclarationContainerKoto && !typeLevel ? "self." + origin.Name : origin.Name);
-            case OriginKind.ConstraintSet when origin.Every is not null:
-                return new("quantified", origin.Name); // SPEC 15.3.4: every choice of what a conformance clause declares.
-            case OriginKind.Input when origin is { Occurrence: null, Binder: FunctionKoto { IsAnonymous: true } literal } && origin.InputIndex >= InputCount(literal):
-                return new("quantified", origin.Name); // SPEC 7.7.1, 15.3.4: a literal's own Origin in the place of what a clause quantifies (OwnChoices).
             case OriginKind.ConstraintSet when FixedByResult(origin):
                 return new("closure", origin.Name); // SPEC 15.8.2: as the call result atom, an Origin of a Closure's inferred result.
             case OriginKind.ConstraintSet when origin.Binder is IdentifierNameKoto:
