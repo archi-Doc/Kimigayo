@@ -139,10 +139,15 @@ public sealed partial class Binding
 
             // A pass rests on what the implementation has not stated yet: its result's Type, or a clause of its list (SPEC 15.6.1; PLAN G2869),
             // which is still being formed while an associated-inference request is open, and for good where its result names an associated Type
-            // whose inference failed. A refusal rests on the conditions that the pass has not published (AwaitsConditions).
+            // whose inference failed. A refusal rests on the conditions that the pass has not published (AwaitsConditions). SPEC 8.2.3, 8.5.5,
+            // 8.6.3: a projection that both sides write is one Type whatever its value is, so a pass stands though the header waits for a value,
+            // where the implementation writes no clause of its own, whose proof may read the value. What the header has not formed is judged then:
+            // once the values are stored (inferredBindingsStored), CheckDeclaredConformance makes this comparison over the signatures with them, and
+            // it owes the Origins that a Type holding the value withheld (BindType), and the domains and relations that the implementation assumes.
             var rests = owed.Proof switch
             {
-                ConstraintProof.Proven => result is null || !this.StateClauses(implementation.Binder),
+                ConstraintProof.Proven => result is null || !(this.StateClauses(implementation.Binder) ||
+                    (implementation.Function is not { TypeConstraints.Count: not 0 } && OriginClauses.Get(implementation.Accessor?.Declaration ?? implementation.Binder).Count == 0)),
                 ConstraintProof.Refuted => this.AwaitsConditions(comparison),
                 _ => false,
             };
