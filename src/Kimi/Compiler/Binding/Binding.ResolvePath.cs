@@ -202,20 +202,6 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 9.5: whether `use` stands in a base clause, whose names resolve without any base layer.
-    private static bool InBaseClause(Koto use)
-    {
-        for (var node = use; node.Parent is { } parent; node = parent)
-        {
-            if (parent is StructKoto structure)
-            {
-                return ReferenceEquals(structure.BaseClause, node);
-            }
-        }
-
-        return false;
-    }
-
     // SPEC 9.2: the one table of a Type-name use's row, by its syntactic position (the position seen through parentheses and transparent
     // wrappers). A new form adds a row here; NamePath asks no caller.
     private static LookupRole UseRow(Koto use)
