@@ -328,7 +328,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("g4", "func f(a: ref{origin r}/ref{origin p}/i32, b: ref{r}/ref{origin q}/i32) -> i32\n    let arr: Array<ref/ref/i32> = [a, b]\n    return 0\n", "")]
     [InlineData("g5", G1379Pq + "    let arr: Array<uniq{r}/ref{p}/i32> = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:51")]
     [InlineData("g5t", G1379Pq + "    var w: uniq{r}/ref{p}/i32 = a@move\n    w = b@move\n    return 0\n", "UnprovenOriginRelation@3:9")]
-    [InlineData("g7", G1379Pq + "    origin p == q\n    let arr: Array<uniq/ref/i32> = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("g7", G1379Pq + "    origin p outlives q\n    origin q outlives p\n    let arr: Array<uniq/ref/i32> = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("g10", G1379Pq + "    let arr: [_ of _] = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:26 UnprovenOriginRelation@2:34")]
     [InlineData("g11", G1379Pq + "    let d: Dictionary<i32, uniq/ref/i32> = [1: a@move, 2: b@move]\n    return 0\n", "UnprovenOriginRelation@2:48 UnprovenOriginRelation@2:59")]
     [InlineData("l_dict_stated", G1379Pq + "    let d: Dictionary<i32, uniq{r}/ref{p}/i32> = [1: a@move, 2: b@move]\n    return 0\n", "UnprovenOriginRelation@2:65")]
@@ -732,84 +732,84 @@ public partial class OriginRelationDiagnosticTest
         // AChainThroughAnUnboundOriginIsJudgedBetweenItsFixedEnds' valid twins (each failed form's repair), in its order: the relations
         // their declarations no longer judge.
         {
-            Cell + "struct D {origin a, origin b, origin x}\n    origin x == a\n    public let c: (" + Chain + ")\n",
+            Cell + "struct D {origin a, origin b, origin x}\n    origin x outlives a\n    origin a outlives x\n    public let c: (" + Chain + ")\n",
             UseOf("D", "ab", string.Empty, ", x: a0"),
             Unproven + "Option<D{a: a0, b: b0, x: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x}\n    origin x == a\n    public let c: (" + Chain + ", i32)\n",
+            Cell + "struct D {origin a, origin b, origin x}\n    origin x outlives a\n    origin a outlives x\n    public let c: (" + Chain + ", i32)\n",
             UseOf("D", "ab", string.Empty, ", x: a0"),
             Unproven + "Option<D{a: a0, b: b0, x: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32"
         },
         {
-            Cell + "struct D {origin a, origin c, origin x, origin y}\n    origin x == a\n    origin y == a\n    public let f: (" + Hops + ")\n",
+            Cell + "struct D {origin a, origin c, origin x, origin y}\n    origin x outlives a\n    origin a outlives x\n    origin y outlives a\n    origin a outlives y\n    public let f: (" + Hops + ")\n",
             UseOf("D", "ac", string.Empty, ", x: a0, y: a0"),
             Unproven + "Option<D{a: a0, c: c0, x: a0, y: a0}>: requires c0 outlives a0, which is not proven / relation ref{x}/ref{c}/i32"
         },
         {
-            Cell + "struct D {origin a, origin c, origin x, origin y}\n    origin x == a\n    origin y == a\n    public let f: (" + Hops + ", i32)\n",
+            Cell + "struct D {origin a, origin c, origin x, origin y}\n    origin x outlives a\n    origin a outlives x\n    origin y outlives a\n    origin a outlives y\n    public let f: (" + Hops + ", i32)\n",
             UseOf("D", "ac", string.Empty, ", x: a0, y: a0"),
             Unproven + "Option<D{a: a0, c: c0, x: a0, y: a0}>: requires c0 outlives a0, which is not proven / relation ref{x}/ref{c}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin c, origin x}\n    origin b outlives a\n    origin x == a\n    public let f: (C{x}, ref{x}/ref{c}/i32, ref{a}/ref{x and b}/i32)\n",
+            Cell + "struct D {origin a, origin b, origin c, origin x}\n    origin b outlives a\n    origin x outlives a\n    origin a outlives x\n    public let f: (C{x}, ref{x}/ref{c}/i32, ref{a}/ref{x and b}/i32)\n",
             UseOf("D", "abc", "    origin b0 outlives a0\n", ", x: a0"),
             Unproven + "Option<D{a: a0, b: b0, c: c0, x: a0}>: requires c0 outlives a0, which is not proven / relation ref{x}/ref{c}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x}\n    origin x == static\n    public let f: (C{x}, ref{a}/ref{x and b}/i32, i32)\n",
+            Cell + "struct D {origin a, origin b, origin x}\n    origin x outlives static\n    public let f: (C{x}, ref{a}/ref{x and b}/i32, i32)\n",
             UseOf("D", "ab", string.Empty),
             Unproven + "Option<D{a: a0, b: b0}>: requires b0 outlives a0, which is not proven / relation ref{a}/ref{x and b}/i32"
         },
         {
-            Cell + "struct D {origin a, origin c, origin k, origin x}\n    origin k outlives a\n    origin x == a\n    public let f: (" + Shared + ")\n",
+            Cell + "struct D {origin a, origin c, origin k, origin x}\n    origin k outlives a\n    origin x outlives a\n    origin a outlives x\n    public let f: (" + Shared + ")\n",
             UseOf("D", "ack", "    origin k0 outlives a0\n"),
             Unproven + "Option<D{a: a0, c: c0, k: k0}>: requires c0 outlives (a0 and k0), which is not proven / relation ref{x and k}/ref{c}/i32"
         },
         {
-            Cell + "struct D {origin a, origin c, origin k, origin x}\n    origin k outlives a\n    origin x == a\n    public let f: (" + Shared + ", i32)\n",
+            Cell + "struct D {origin a, origin c, origin k, origin x}\n    origin k outlives a\n    origin x outlives a\n    origin a outlives x\n    public let f: (" + Shared + ", i32)\n",
             UseOf("D", "ack", "    origin k0 outlives a0\n"),
             Unproven + "Option<D{a: a0, c: c0, k: k0}>: requires c0 outlives (a0 and k0), which is not proven / relation ref{x and k}/ref{c}/i32"
         },
         {
-            Cell + "struct D {origin a, origin k, origin x}\n    origin x == a\n    public let c: (ref{a}/ref{a and k}/C{x}, i32)\n",
+            Cell + "struct D {origin a, origin k, origin x}\n    origin x outlives a\n    origin a outlives x\n    public let c: (ref{a}/ref{a and k}/C{x}, i32)\n",
             UseOf("D", "ak", string.Empty),
             Unproven + "Option<D{a: a0, k: k0}>: requires k0 outlives a0, which is not proven / relation ref{a}/ref{a and k}/C{x}"
         },
         {
-            Cell + "struct D {origin a, origin b, origin k, origin x}\n    origin x == a\n    public let c: (" + Chain + ", ref{x}/ref{k}/i32, i32)\n",
+            Cell + "struct D {origin a, origin b, origin k, origin x}\n    origin x outlives a\n    origin a outlives x\n    public let c: (" + Chain + ", ref{x}/ref{k}/i32, i32)\n",
             UseOf("D", "abk", string.Empty, ", x: a0"),
             Unproven + "Option<D{a: a0, b: b0, k: k0, x: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32" + " | " +
             Unproven + "Option<D{a: a0, b: b0, k: k0, x: a0}>: requires k0 outlives a0, which is not proven / relation ref{x}/ref{k}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x, origin y}\n    origin b outlives a\n    origin x == a\n    origin y == a\n    public let f: (" + Cycle + ")\n",
+            Cell + "struct D {origin a, origin b, origin x, origin y}\n    origin b outlives a\n    origin x outlives a\n    origin a outlives x\n    origin y outlives a\n    origin a outlives y\n    public let f: (" + Cycle + ")\n",
             UseOf("D", "ab", "    origin b0 outlives a0\n"),
             Unproven + "Option<D{a: a0, b: b0}>: requires a0 outlives b0, which is not proven / relation ref{b}/ref{y}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x, origin y}\n    origin x == a\n    origin y == a\n    public let f: (" + Cycle + ")\n",
+            Cell + "struct D {origin a, origin b, origin x, origin y}\n    origin x outlives a\n    origin a outlives x\n    origin y outlives a\n    origin a outlives y\n    public let f: (" + Cycle + ")\n",
             UseOf("D", "ab", string.Empty, ", x: a0, y: a0"),
             Unproven + "Option<D{a: a0, b: b0, x: a0, y: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32" + " | " +
             Unproven + "Option<D{a: a0, b: b0, x: a0, y: a0}>: requires a0 outlives b0, which is not proven / relation ref{b}/ref{y}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x, origin y}\n    origin x == a\n    origin y == a\n    public let f: (" + Paths + ")\n",
+            Cell + "struct D {origin a, origin b, origin x, origin y}\n    origin x outlives a\n    origin a outlives x\n    origin y outlives a\n    origin a outlives y\n    public let f: (" + Paths + ")\n",
             UseOf("D", "ab", string.Empty, ", x: a0, y: a0"),
             Unproven + "Option<D{a: a0, b: b0, x: a0, y: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32"
         },
         {
-            Cell + "struct D<s/T> {origin a, origin b, origin x, origin y}\n    s is owner or ref\n    T is Copy\n    origin x == a\n    origin y == a\n    public let f: (" + Nested + ")\n",
+            Cell + "struct D<s/T> {origin a, origin b, origin x, origin y}\n    s is owner or ref\n    T is Copy\n    origin x outlives a\n    origin a outlives x\n    origin y outlives a\n    origin a outlives y\n    public let f: (" + Nested + ")\n",
             UseOf("D<i32>", "ab", string.Empty, ", x: a0, y: a0"),
             Unproven + "Option<D<i32>{a: a0, b: b0, x: a0, y: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32"
         },
         {
-            Cell + "struct D<s/T> {origin a, origin b, origin x}\n    s is owner or ref\n    T is Copy\n    origin x == a\n    public let c: (ref{a}/C{x}, ref{x}/s{b}/T, i32)\n",
+            Cell + "struct D<s/T> {origin a, origin b, origin x}\n    s is owner or ref\n    T is Copy\n    origin x outlives a\n    origin a outlives x\n    public let c: (ref{a}/C{x}, ref{x}/s{b}/T, i32)\n",
             UseOf("D<ref/i32>", "ab", string.Empty, ", x: a0"),
             Unproven + "Option<D<ref/i32>{a: a0, b: b0, x: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/s{b}/T"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x}\n    origin x == a\n    public let c: (ref{a}/C{x}, i32)\n    public let d: ref{a}/ref{b}/i32\n",
+            Cell + "struct D {origin a, origin b, origin x}\n    origin x outlives a\n    origin a outlives x\n    public let c: (ref{a}/C{x}, i32)\n    public let d: ref{a}/ref{b}/i32\n",
             UseOf("D", "ab", string.Empty),
             Unproven + "Option<D{a: a0, b: b0}>: requires b0 outlives a0, which is not proven / relation ref{a}/ref{b}/i32"
         },

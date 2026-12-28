@@ -277,8 +277,8 @@ public partial class LocalOriginClauseTest
     // inferred slot bounded by both the initializer and a Type beside it (the meet of its upper bounds), and a contravariant slot whose
     // relation a premise proves.
     [Theory]
-    [InlineData("struct Cursor<T> {origin source}\n    let values: Slice<T>{source}\n    public init(values: Slice<T>)\n        origin values.source == source\n        self.values = values\n\n")]
-    [InlineData("struct View<T> {origin source}\n    let values: Slice<T>{source}\n    public init(values: Slice<T>)\n        origin values.source == source\n        self.values = values\n    public func take(self: Self) -> Slice<T>{source}\n        let local: Slice<T>{source} = self.values\n        return local\n\n")]
+    [InlineData("struct Cursor<T> {origin source}\n    let values: Slice<T>{source}\n    public init(values: Slice<T>)\n        origin values.source outlives source\n        origin source outlives values.source\n        self.values = values\n\n")]
+    [InlineData("struct View<T> {origin source}\n    let values: Slice<T>{source}\n    public init(values: Slice<T>)\n        origin values.source outlives source\n        origin source outlives values.source\n        self.values = values\n    public func take(self: Self) -> Slice<T>{source}\n        let local: Slice<T>{source} = self.values\n        return local\n\n")]
     [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> ref{a}/i32\n    let h0 = H.init(a)\n    let h: H{a} = h0@move\n    return h.item\n")]
     [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    origin a outlives b\n    let h0 = H.init(a)\n    let h: H{b} = h0@move\n    return h.item\n")]
     [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<ref{x}/ref{b}/i32>) = (h0@move, .None)\n    return h.0.item@follow\n")]
@@ -291,14 +291,14 @@ public partial class LocalOriginClauseTest
     [InlineData(Holder + Writer + "func use(a: ref/i32, w0: W<H{a}>{a}, k: (W<H{a}>{a}) -> i32) -> i32\n    return k(w0@move)\n")]
     [InlineData(Holder + Reader + "func use(a: ref/i32, c0: R<H{a}>, k: (R<H{a}>) -> i32) -> i32\n    return k(c0@move)\n")]
     // An exclusive target under a contravariant slot with equal target slots and the reversed outer premise (p2e's counterpart).
-    [InlineData(Holder + Reader + "func f(a: ref/i32, b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/H{a}>) -> i32\n    origin a == b\n    origin q outlives p\n    origin b outlives q\n    let r: R<uniq{q}/H{b}> = r0@move\n    return 0\n")]
+    [InlineData(Holder + Reader + "func f(a: ref/i32, b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/H{a}>) -> i32\n    origin a outlives b\n    origin b outlives a\n    origin q outlives p\n    origin b outlives q\n    let r: R<uniq{q}/H{b}> = r0@move\n    return 0\n")]
     // A Type's own clause proven in an anonymous function: the input states `static`, which outlives every Origin, or the enclosing function states
     // the premise. An input that names a sibling's per-call Origin, `(a: ref{b}/i32, b: ref/i32)`, is invalid (SPEC 15.3.4, 8.10;
     // PLAN G972, the owner's O-403 (b)): OriginRelationDiagnosticTest's loc row.
     [InlineData(Ordered + "func f() -> i32\n    let g = func (a: ref{static}/i32, b: ref/i32) -> i32\n        let s: Option<S{a: a, b: b}> = .None\n        return 0\n    return 0\n")]
     [InlineData(Ordered + "func outer(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let g = func [p, q] () -> i32\n        let s: Option<S{a: p, b: q}> = .None\n        return 0\n    return g()\n")]
     // The `==` premise applied to an occurrence's `==` clause.
-    [InlineData(Equal + "func f(a: ref/i32, b: ref/i32) -> i32\n    origin a == b\n    let x: Option<Eq{a: a, b: b}> = .None\n    return 0\n")]
+    [InlineData(Equal + "func f(a: ref/i32, b: ref/i32) -> i32\n    origin a outlives b\n    origin b outlives a\n    let x: Option<Eq{a: a, b: b}> = .None\n    return 0\n")]
     public void AProvenLocalRelationIsAccepted(string body)
     {
         var output = DiagnosticCorpus.Check(body + Main);
@@ -408,7 +408,7 @@ public partial class LocalOriginClauseTest
     [InlineData("struct T {origin c, origin d}\n    origin c outlives d\n    public let s: S{a: c, b: c}\n    public let e: ref{d}/i32\n    public func take(self: owner/Self) -> i32\n        origin self.d outlives self.c\n        let s2: S{a: self.d, b: self.c} = self.s@move\n        return 0\n\n")]
     [InlineData(Holder + "func f(a: uniq/i32) -> i32\n    let h0 = H.init(a@ref)\n    let h: H{origin x} = h0@move\n    return h.item@follow\n")]
     [InlineData(Make)]
-    [InlineData("struct E {origin c, origin d}\n    origin c == d\n    public let x: ref{c}/i32\n    public let y: ref{d}/i32\n\nfunc f(p: ref/i32, t: ref/i32) -> i32\n    origin p outlives t\n    origin t outlives p\n    var b = t\n    let s2: Option<E{c: p and t, d: b}> = .None\n    return 0\n")] // PLAN G2857: the meet of two equal Origins is each of them.
+    [InlineData("struct E {origin c, origin d}\n    origin c outlives d\n    origin d outlives c\n    public let x: ref{c}/i32\n    public let y: ref{d}/i32\n\nfunc f(p: ref/i32, t: ref/i32) -> i32\n    origin p outlives t\n    origin t outlives p\n    var b = t\n    let s2: Option<E{c: p and t, d: b}> = .None\n    return 0\n")] // PLAN G2857: the meet of two equal Origins is each of them.
     public void ATypesClauseThatALocalProvesIsAccepted(string body)
     {
         var output = DiagnosticCorpus.Check(Ordered + body + Main);

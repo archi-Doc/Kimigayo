@@ -27,7 +27,7 @@ public partial class CallOriginRelationTest
         "struct D {origin s}\n    Self is Copy\n    public let v: Option<ref{s}/i32>\n    public init(v: Option<ref{s}/i32>) => self.v = v\n" +
         "struct R2 {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n" +
         "    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\n" +
-        "struct Q2 {origin a, origin b}\n    Self is Copy\n    origin a == b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n" +
+        "struct Q2 {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    origin b outlives a\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n" +
         "    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\n" +
         "func none() -> Option<ref{origin q}/i32> => .None\n";
 

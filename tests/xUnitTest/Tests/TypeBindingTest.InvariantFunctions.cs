@@ -1330,7 +1330,8 @@ public partial class TypeBindingTest
             "rp2v",
             """
             func f(a: ref/i32, b: ref/i32, u0: uniq/((uniq/ref{a}/i32) -> i32)) -> i32
-                origin a == b
+                origin a outlives b
+                origin b outlives a
                 let u: uniq/((uniq/ref{b}/i32) -> i32) = u0@move
                 return 0
 

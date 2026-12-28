@@ -35,10 +35,10 @@ public partial class OriginRedesignTest
     [InlineData("var pending: V<i32>{static}")]
     [InlineData("func identity(x: V<i32>) -> V<i32>{x.source}\n    let value: V<i32> = x@move\n    return value@move")]
     [InlineData("func identity(x: ref/V<i32>) -> ref{x.source}/i32 => x.value")]
-    [InlineData("func identity(x: V<i32>{origin v}) -> V<i32>{origin r}\n    origin v == r\n    return x@move")]
+    [InlineData("func identity(x: V<i32>{origin v}) -> V<i32>{origin r}\n    origin v outlives r\n    origin r outlives v\n    return x@move")]
     [InlineData("func shorten(x: V<i32>) -> V<i32>{origin r}\n    origin x.source outlives r\n    return x@move\nfunc use(x: V<i32>)\n    let y = shorten(x@move)")]
     [InlineData("func shorten(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    origin a outlives b\n    return x")]
-    [InlineData("func same(x: V<i32>, y: V<i32>)\n    origin x.source == y.source\n    ()\nfunc use(x: V<i32>, y: V<i32>) => same(x@move, y@move)")]
+    [InlineData("func same(x: V<i32>, y: V<i32>)\n    origin x.source outlives y.source\n    origin y.source outlives x.source\n    ()\nfunc use(x: V<i32>, y: V<i32>) => same(x@move, y@move)")]
     [InlineData("func bounded(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a outlives b\n    ()\nfunc use(x: ref/i32, y: ref/i32) => bounded(x, y)")]
     [InlineData("func forward(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    origin a outlives b\n    let result: ref{b}/i32 = x\n    return result")]
     [InlineData("func composite(x: ref{origin a}/i32, y: ref{origin b}/i32, z: ref{origin c}/i32) -> ref{b and c}/i32\n    origin a outlives b and c\n    return x")]
@@ -132,7 +132,7 @@ public partial class OriginRedesignTest
 
     [Theory]
     [InlineData("Implicit", "func read(x: ref{origin s}/Cell) -> i32 => x.value\nlet value = Cell.init()\nif read(value@ref) != 21 => $abort(\"origin\")")]
-    [InlineData("Equality", "func read(x: ref{origin a}/Cell, y: ref{origin b}/Cell) -> i32\n    origin a == b\n    return x.value + y.value\nlet a = Cell.init()\nlet b = Cell.init()\nif read(a@ref, b@ref) != 42 => $abort(\"origin\")")]
+    [InlineData("Equality", "func read(x: ref{origin a}/Cell, y: ref{origin b}/Cell) -> i32\n    origin a outlives b\n    origin b outlives a\n    return x.value + y.value\nlet a = Cell.init()\nlet b = Cell.init()\nif read(a@ref, b@ref) != 42 => $abort(\"origin\")")]
     [InlineData("Relation", "func read(x: ref{origin a}/Cell, y: ref{origin b}/Cell) -> i32\n    origin a outlives b\n    return x.value + y.value\nlet a = Cell.init()\nlet b = Cell.init()\nif read(a@ref, b@ref) != 42 => $abort(\"origin\")")]
     public void OriginContractsReachCheckedEmission(string name, string source)
     {
@@ -148,7 +148,7 @@ public partial class OriginRedesignTest
     public void EqualOriginsRetainDistinctExclusiveLoans(string arguments, bool valid)
     {
         var source = "struct Cell\n    public var value: i32 = 0\n" +
-            "func update(x: uniq{origin a}/Cell, y: uniq{origin b}/Cell)\n    origin a == b\n    x.value = 1\n    y.value = 2\n" +
+            "func update(x: uniq{origin a}/Cell, y: uniq{origin b}/Cell)\n    origin a outlives b\n    origin b outlives a\n    x.value = 1\n    y.value = 2\n" +
             $"var first = Cell.init()\nvar second = Cell.init()\nupdate({arguments})";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
@@ -161,7 +161,7 @@ public partial class OriginRedesignTest
     public void WarmRelationsAndCallsKeepAllocationsBounded()
     {
         var c = MinimalEmissionTest.Analyze("struct Cell\n    public var value: i32 = 0\n" +
-            "func update(x: uniq{origin a}/Cell, y: uniq{origin b}/Cell)\n    origin a == b\n    x.value = 1\n    y.value = 2\n" +
+            "func update(x: uniq{origin a}/Cell, y: uniq{origin b}/Cell)\n    origin a outlives b\n    origin b outlives a\n    x.value = 1\n    y.value = 2\n" +
             "var first = Cell.init()\nvar second = Cell.init()\nupdate(first@uniq, second@uniq)");
         Assert.True(c.Generate(TextWriter.Null));
         var bindingBytes = AllocationMeasurement.Measure(() =>

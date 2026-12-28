@@ -108,7 +108,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [InlineData(PairG + "a = b" + ZeroBody, "let f: (ref/i64, ref/i32) -> i32 = g", "OriginRelationOperator_Kd TypeMismatch_Kd")]
     [InlineData("func g(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32\n    origin a = b\n    return x", "let f: (ref/i32, ref/i32) -> ref{static}/i32 = g", "OriginRelationOperator_Kd UnprovenOriginContract_Kd")]
     [InlineData("func g(x: ref{static}/i32, y: ref{origin b}/i32) -> i32\n    origin b = static" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "OriginRelationOperator_Kd UnprovenOriginContract_Kd")]
-    [InlineData(PairG + "a == b" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "")]
+    [InlineData(PairG + "a outlives b\n    origin b outlives a" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "")]
     public void AFunctionReferenceOverAnInvalidOriginContractRestsOnItsCause(string declaration, string use, string codes)
     {
         var c = MinimalEmissionTest.Analyze(declaration + "\nfunc h()\n    " + use + "\nlet wrong: i32 = true");
@@ -124,7 +124,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     // two (receiver, then shapes). A conformance Use is no owner of the clause and keeps its record.
     [Theory]
     [InlineData(Receiver + "= b\n        return 0", "InvalidTypeFormation_Kd OriginRelationOperator_Kd")]
-    [InlineData(Receiver + "== b\n        return 0", "InvalidTypeFormation_Kd")]
+    [InlineData(Receiver + "outlives b\n        origin b outlives a\n        return 0", "InvalidTypeFormation_Kd")]
     [InlineData(
         Receiver + "= b\n        return 0\n    public func f(self: uniq/Self, x: i32) -> i32\n        return 0",
         "InvalidTypeFormation_Kd OriginRelationOperator_Kd ParameterShapeMismatch_Kd")]
@@ -182,8 +182,8 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [InlineData("func f(v: ref/i32) -> ref{origin r}/i32\n    origin r == zz\n    let q: ref{r}/i32 = v\n    return q", "MissingOriginBinding_Kd 2:17 zz")]
     [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32) -> ref{b}/i32\n    origin a outlives zz\n    return c", "MissingOriginBinding_Kd 2:23 zz | UnprovenOriginRelation_Kd 3:12 c")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(v: V, w: V) -> V{origin r}\n    origin r == v.zz\n    let k: ref{r}/i32 = w.r\n    let n: bool = 1\n    return v@move", "InvalidOriginBinding_Kd 4:19 zz, the Origin header | TypeMismatch_Kd 6:19 1")]
-    [InlineData("func f(v: ref/i32) -> ref{origin r}/i32\n    origin r == v\n    return v", "")]
-    [InlineData("func f(v: ref/i32, w: ref/i32) -> ref{origin r}/i32\n    origin r == v\n    return w", "UnprovenOriginRelation_Kd 3:12 w")]
+    [InlineData("func f(v: ref/i32) -> ref{origin r}/i32\n    origin r outlives v\n    origin v outlives r\n    return v", "")]
+    [InlineData("func f(v: ref/i32, w: ref/i32) -> ref{origin r}/i32\n    origin r outlives v\n    origin v outlives r\n    return w", "UnprovenOriginRelation_Kd 4:12 w")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nopen struct Base\n    public init() => ()\n    public virtual func m(self: objref/Self, x: V, y: V) -> V{origin r}\n        origin r == zz\n        return x@move\nstruct Leaf : Base\n    public init() : base() => ()\n    override func m(self: objref/Self, x: V, y: V) -> V{x.s} => x@move", "MissingOriginBinding_Kd 6:21 zz")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nopen struct Base\n    public init() => ()\n    public virtual func m(self: objref/Self, x: V{origin p}, y: V) -> i32\n        origin p outlives zz\n        return 0\nstruct Leaf : Base\n    public init() : base() => ()\n    override func m(self: objref/Self, x: V{y.s}, y: V) -> i32 => 0", "MissingOriginBinding_Kd 6:27 zz")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nopen struct Base\n    public init() => ()\n    public virtual func m(self: objref/Self, x: V, y: V) -> Option<V{origin r}>\n        origin r == zz\n        return .Some(x@move)\nstruct Leaf : Base\n    public init() : base() => ()\n    override func m(self: objref/Self, x: V, y: V) -> Option<V{x.s}> => .Some(x@move)", "MissingOriginBinding_Kd 6:21 zz")]
@@ -192,13 +192,13 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{origin r}/i32\n    origin r == x\n    origin r outlives zz\n    return y", "MissingOriginBinding_Kd 3:23 zz | UnprovenOriginRelation_Kd 4:12 y")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc f(x: ref/i32, y: ref/i32) -> V{origin r}\n    origin r == x\n    origin r outlives zz\n    return V.init(y)", "MissingOriginBinding_Kd 6:23 zz | UnprovenOriginRelation_Kd 7:12 V.init(y)")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc f(x: ref/i32, y: ref/i32) -> V{origin r}\n    origin r outlives zz\n    origin r == x\n    return V.init(y)", "MissingOriginBinding_Kd 5:23 zz | UnprovenOriginRelation_Kd 7:12 V.init(y)")]
-    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{origin r}/i32\n    origin r == x\n    origin r outlives zz\n    let k: ref{y}/i32 = x\n    return x", "MissingOriginBinding_Kd 3:23 zz | UnprovenOriginRelation_Kd 4:25 x")]
-    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{origin r}/i32\n    origin r == x\n    origin x outlives zz\n    return y", "MissingOriginBinding_Kd 3:23 zz | UnprovenOriginRelation_Kd 4:12 y")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{origin r}/i32\n    origin r outlives x\n    origin x outlives r\n    origin r outlives zz\n    let k: ref{y}/i32 = x\n    return x", "MissingOriginBinding_Kd 4:23 zz | UnprovenOriginRelation_Kd 5:25 x")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{origin r}/i32\n    origin r outlives x\n    origin x outlives r\n    origin x outlives zz\n    return y", "MissingOriginBinding_Kd 4:23 zz | UnprovenOriginRelation_Kd 5:12 y")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(v: V{origin r}, x: ref{origin p}/i32, y: ref/i32) -> ref{r}/i32\n    origin r == p\n    origin r outlives zz\n    return y", "MissingOriginBinding_Kd 5:23 zz | UnprovenOriginRelation_Kd 6:12 y")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc f(v: V{origin p}, y: ref{p}/i32, z: ref/i32) -> V{origin r}\n    origin r == p\n    origin r outlives zz\n    return V.init(z)", "MissingOriginBinding_Kd 6:23 zz | UnprovenOriginRelation_Kd 7:12 V.init(z)")]
-    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{origin r}/i32\n    origin r == x\n    origin r outlives x\n    return x", "")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{origin r}/i32\n    origin r outlives x\n    origin x outlives r\n    origin r outlives x\n    return x", "")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(x: V, y: V) -> V{origin r}\n    origin r == x.s\n    origin r outlives zz\n    return y@move", "MissingOriginBinding_Kd 5:23 zz | UnprovenOriginRelation_Kd 6:12 y@move")]
-    [InlineData("struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\nfunc f(x: V{origin a}, y: V) -> V{origin r}\n    origin r outlives zz\n    origin r == a\n    let k: V{a} = y\n    return x", "MissingOriginBinding_Kd 5:23 zz | UnprovenOriginRelation_Kd 7:19 y")]
+    [InlineData("struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\nfunc f(x: V{origin a}, y: V) -> V{origin r}\n    origin r outlives zz\n    origin r outlives a\n    origin a outlives r\n    let k: V{a} = y\n    return x", "MissingOriginBinding_Kd 5:23 zz | UnprovenOriginRelation_Kd 8:19 y")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\ncontract K\n    func f(self: ref/Self, x: V, y: V) -> V{origin r}\n        origin r == x.s\n        origin r outlives zz\nstruct S\n    Self is K\n    public func f(self: ref/Self, x: V, y: V) -> V{y.s} => y@move", "MissingOriginBinding_Kd 6:27 zz | IncompatibleContractImplementation_Kd 8:5 Self is K, ")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(x: V{origin a}, y: V) -> V{origin r}\n    origin r == a\n    origin a outlives zz\n    return y@move", "MissingOriginBinding_Kd 5:23 zz")]
     [InlineData("struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\nfunc f(x: V, w: V, y: V) -> V{origin r}\n    origin r == (x.s and w.s)\n    origin r outlives zz\n    return y", "MissingOriginBinding_Kd 6:23 zz")]

@@ -1250,7 +1250,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             => "public func main() => ()\nstruct F {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
                 strong + "    return $abort(\"no\")\n" +
                 $"func f<s/T>(p: ref/i32, q: ref/i32, m: ref/i32, w: s{{{at}}}/ref{{q}}/i32, kq: F, km: F) -> i32\n" +
-                "    s is owner or ref\n    origin kq.s == q\n    origin km.s == m\n    let t: F{origin u} = strong(.None, kq@move, km@move)\n" +
+                "    s is owner or ref\n    origin kq.s outlives q\n    origin q outlives kq.s\n    origin km.s outlives m\n    origin m outlives km.s\n    let t: F{origin u} = strong(.None, kq@move, km@move)\n" +
                 $"    let z: Option<s{{{outlived}}}/ref{{u}}/i32> = .None\n    return 0\n";
     }
 

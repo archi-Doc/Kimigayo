@@ -76,7 +76,7 @@ public partial class OriginRelationDiagnosticTest
             ["UnprovenOriginRelation_Kd l"],
             "struct C {origin s}\n    public let r: ref{s}/i32\n" +
             "    public init(r: ref{s}/i32) => self.r = r\n" +
-            "func g(a: ref/i32, b: ref/i32, l: ref/i32) -> ref{a}/i32\n    origin b == a\n    return l\n",
+            "func g(a: ref/i32, b: ref/i32, l: ref/i32) -> ref{a}/i32\n    origin b outlives a\n    origin a outlives b\n    return l\n",
             ["UnprovenOriginRelation_Kd l"]
         },
         // a-fn-out-indep (twin a-fn-out-indep-valid)
@@ -228,7 +228,7 @@ public partial class OriginRelationDiagnosticTest
             ["UnprovenOriginRelation_Kd b"],
             "struct C {origin s}\n    public let r: ref{s}/i32\n" +
             "    public init(r: ref{s}/i32) => self.r = r\n" +
-            "func g(a: ref/i32, b: ref/i32) -> ref{a}/i32\n    origin b == a\n    return b\n",
+            "func g(a: ref/i32, b: ref/i32) -> ref{a}/i32\n    origin b outlives a\n    origin a outlives b\n    return b\n",
             []
         },
         // a-fn-rejected (twin a-fn-rejected-valid)
@@ -241,7 +241,7 @@ public partial class OriginRelationDiagnosticTest
             "struct C {origin s}\n    public let r: ref{s}/i32\n" +
             "    public init(r: ref{s}/i32) => self.r = r\n" +
             "func g(a: ref/i32, b: ref/i32, c: ref/i32) -> ref{a}/i32\n    origin b outlives a\n" +
-            "    origin c == a\n    return b\n",
+            "    origin c outlives a\n    origin a outlives c\n    return b\n",
             []
         },
         // a-fn-chain
@@ -261,7 +261,7 @@ public partial class OriginRelationDiagnosticTest
             "        self.ra = ra\n        self.rb = rb\n" +
             "    public func m(self: ref/Self, other: ref/D{a: origin y}) -> ref{y}/i32 => other.rb\n",
             [],
-            "struct D {origin a, origin b}\n    origin b outlives a\n    origin a == a\n    public let ra: ref{a}/i32\n" +
+            "struct D {origin a, origin b}\n    origin b outlives a\n    origin a outlives a\n    origin a outlives a\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
             "    public func m(self: ref/Self, other: ref/D{a: origin y}) -> ref{y}/i32 => other.rb\n",
@@ -348,7 +348,7 @@ public partial class OriginRelationDiagnosticTest
             "        self.ra = ra\n        self.rb = rb\n" +
             "func h(o: ref/D, p: ref/D{a: origin w}) -> ref{w}/i32 => o.rb\n",
             ["UnprovenOriginRelation_Kd o.rb"],
-            "struct D {origin a, origin b}\n    origin b outlives a\n    origin a == static\n" +
+            "struct D {origin a, origin b}\n    origin b outlives a\n    origin a outlives static\n" +
             "    public let ra: ref{a}/i32\n    public let rb: ref{b}/i32\n" +
             "    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n        self.ra = ra\n" +
             "        self.rb = rb\nfunc h(o: ref/D, p: ref/D{a: origin w}) -> ref{w}/i32 => o.rb\n",
@@ -370,15 +370,15 @@ public partial class OriginRelationDiagnosticTest
 
         // A position that exists only in the pair binder's borrow cases (the record's Condition): `b == zz`'s repair `b == a` proves it,
         // `c == zz`'s does not.
-        { PairReturn + "    origin b == zz\n    return x\n", ["UnprovenOriginRelation_Kd x"], PairReturn + "    origin b == a\n    return x\n", [] },
+        { PairReturn + "    origin b == zz\n    return x\n", ["UnprovenOriginRelation_Kd x"], PairReturn + "    origin b outlives a\n    origin a outlives b\n    return x\n", [] },
         {
-            PairReturn + "    origin c == zz\n    return x\n", [Unproven + "x"], PairReturn + "    origin c == a\n    return x\n",
+            PairReturn + "    origin c == zz\n    return x\n", [Unproven + "x"], PairReturn + "    origin c outlives a\n    origin a outlives c\n    return x\n",
             [Unproven + "x"]
         },
 
         // The record's Condition decides: `d >= e` holds only in the borrow cases (y's pair layer), where the repair `e == a` proves the
         // record, so it is derived; in every case it would not be.
-        { PairCondition + "    origin e == zz\n    return x\n", ["UnprovenOriginRelation_Kd x"], PairCondition + "    origin e == a\n    return x\n", [] },
+        { PairCondition + "    origin e == zz\n    return x\n", ["UnprovenOriginRelation_Kd x"], PairCondition + "    origin e outlives a\n    origin a outlives e\n    return x\n", [] },
     };
 
     [Theory]

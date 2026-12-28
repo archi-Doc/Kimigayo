@@ -14,7 +14,7 @@ public partial class EnumLocalOriginTest
 
     private const string Pair = "contract L\n    associate View\nenum Pair {origin v, origin w}\n    origin v outlives w\n    None\n    Two(ref{v}/i32, ref{w}/i32)\n    One(ref{w}/i32)\n";
 
-    private const string Outer = "contract L\n    associate View\nstruct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public enum Under {origin w}\n        origin o outlives w\n        None\n        Two(ref{o}/i32, ref{w}/i32)\n        One(ref{w}/i32)\n    public enum Same {origin w}\n        origin w == o\n        None\n        One(ref{w}/i32)\n";
+    private const string Outer = "contract L\n    associate View\nstruct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public enum Under {origin w}\n        origin o outlives w\n        None\n        Two(ref{o}/i32, ref{w}/i32)\n        One(ref{w}/i32)\n    public enum Same {origin w}\n        origin w outlives o\n        origin o outlives w\n        None\n        One(ref{w}/i32)\n";
 
     // SPEC 6.5.2: a qualifier's Type keeps its Origins in a construction, the enum's own too, whether an associated Type, a Constraint or `Self` gives
     // it: the payloads and the result must fit them, and the enum's own clauses hold at them.

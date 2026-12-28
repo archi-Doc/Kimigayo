@@ -11,7 +11,7 @@ public sealed partial class RetentionTest
 {
     // Holders of two related Origins (`==`, outlives, the converse) and one whose method returns its input at the receiver's Origin.
     private const string ReceiverHolders =
-        "struct D {origin a, origin b}\n    Self is Copy\n    origin a == b\n" + HolderBody +
+        "struct D {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    origin b outlives a\n" + HolderBody +
         "struct E {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n" + HolderBody +
         "struct N {origin a, origin b}\n    Self is Copy\n    origin b outlives a\n" + HolderBody +
         "struct H {origin a}\n    Self is Copy\n    public let p: Option<ref{a}/i32>\n    public let v: i32\n    public init(p: Option<ref{a}/i32>, v: i32)\n" +

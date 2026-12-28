@@ -93,7 +93,7 @@ public sealed class PairVarianceTest
 
     private const string PremiseEFit = "func widen(s: E{a: origin eA, b: origin eB}) -> E";
 
-    private const string PremiseD2 = "struct D2 {origin x, origin y}\n    origin x == y\n    public let p: ref{x}/i32\n    public let q: ref{y}/i32\n";
+    private const string PremiseD2 = "struct D2 {origin x, origin y}\n    origin x outlives y\n    origin y outlives x\n    public let p: ref{x}/i32\n    public let q: ref{y}/i32\n";
 
     private const string PremiseMS = "struct MS {origin r, origin q}\n    let call: (ref{r}/ref{r and q}/i32) -> i32\nfunc widen(s: MS{r: origin eR, q: origin eQ}) -> MS";
 
@@ -442,7 +442,7 @@ public sealed class PairVarianceTest
     [InlineData("a Contract's argument", "contract K1<E>\n    associate X\nstruct S {origin z}\n    Self is K1<ref{z}/i32>\n    associate X is (ref{z}/i32) -> i32\n    public let r: ref{z}/i32\nstruct H<P> {origin a}\n    P is K1<ref{a}/i32>\n    public let v: ref{a}/i32\n    public let x: Option<P.(K1<ref{a}/i32>).X>\nfunc k(h: H<S{p}>{origin p}) -> H<S{q}>{origin q}\n    origin p outlives q\n    return h@move", true)]
     [InlineData("fixed, a Contract's argument, contravariant", FixedE + "    associate X is (E) -> i32\n" + HeadE, true)]
     [InlineData("same Origin", FamilyS + HeadH + "    public let x: Option<P.(K).X{a}>\nfunc k(h: H<S>{origin p}) -> H<S>{p} => h@move", false)]
-    [InlineData("equal Origins", FamilyS + HeadH + "    public let x: Option<P.(K).X{a}>\nfunc k(h: H<S>{origin p}) -> H<S>{origin q}\n    origin p == q\n    return h@move", false)]
+    [InlineData("equal Origins", FamilyS + HeadH + "    public let x: Option<P.(K).X{a}>\nfunc k(h: H<S>{origin p}) -> H<S>{origin q}\n    origin p outlives q\n    origin q outlives p\n    return h@move", false)]
     [InlineData("another slot", FamilyS + "struct H<P> {origin a, origin b}\n    P is K\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public let x: Option<P.(K).X{a}>\nfunc k(h: H<S>{a: origin eA, b: origin eB}) -> H<S>{a: eA, b: origin w}\n    origin eB outlives w\n    return h@move", false)]
     [InlineData("static", FamilyS + HeadH + "    public let x: Option<P.(K).X{static}>\n" + ShortenH, false)]
     [InlineData("fixed", FixedV + "struct H<P> {origin a}\n    P is KV\n    public let v: ref{a}/i32\n    public let x: Option<P.(KV).View{a}>\n" + ShortenH, false)]
@@ -511,7 +511,7 @@ public sealed class PairVarianceTest
     [InlineData(PremiseMS + "{r: static, q: eQ}\n    return s@move", "")] // meet-self
     [InlineData(PremiseMS + "{r: eR, q: static}\n    return s@move", "UnprovenOriginRelation_Kd 4:12")] // meet-self-i
     [InlineData(PremiseD2 + PremiseME + "{r: static, q: eQ}\n    return s@move", "")] // meet-eq-v
-    [InlineData(PremiseD2 + PremiseME + "{r: eR, q: static}\n    return s@move", "UnprovenOriginRelation_Kd 8:12")] // meet-eq-i
+    [InlineData(PremiseD2 + PremiseME + "{r: eR, q: static}\n    return s@move", "UnprovenOriginRelation_Kd 9:12")] // meet-eq-i
     [InlineData(PremiseN + "func widen(s: N{r: origin eR, o: origin eO}, q: ref/i32) -> N{r: q, o: eO}\n    origin eR outlives q\n    return s@move", "UnprovenOriginRelation_Kd 5:12")] // nest-i
     [InlineData(PremiseN + "func widen(s: N{r: origin eR, o: origin eO}, q: ref/i32) -> N{r: eR, o: q}\n    origin eO outlives q\n    return s@move", "")] // nest-v
     [InlineData(PremiseP + "{r: static, o: eO}\n    return s@move", "UnprovenOriginRelation_Kd 5:12")] // pair-i
@@ -521,8 +521,8 @@ public sealed class PairVarianceTest
     [InlineData(PremiseD + PremiseE + PremiseEFit + "{a: eA, b: static}\n    return s@move", "UnprovenOriginRelation_Kd 8:12")] // dcl-i
     [InlineData(PremiseD + PremiseE + PremiseEFit + "{a: static, b: eB}\n    return s@move", "")] // dcl-v
     [InlineData(PremiseE + PremiseD + PremiseEFit + "{a: eA, b: static}\n    return s@move", "UnprovenOriginRelation_Kd 8:12")] // dcl-order-i
-    [InlineData(PremiseD2 + "struct E2 {origin a, origin b}\n    let call: (D2{x: a, y: b}) -> i32\nfunc widen(s: E2{b: origin e}) -> E2{a: static, b: e}\n    return s@move", "UnprovenOriginRelation_Kd 8:12")] // eq-i
-    [InlineData(PremiseD2 + "struct ES {origin a}\n    let call: (D2{x: a, y: static}) -> i32\nfunc widen(s: ES) -> ES{static}\n    return s@move", "UnprovenOriginRelation_Kd 8:12")] // eq-static-i
+    [InlineData(PremiseD2 + "struct E2 {origin a, origin b}\n    let call: (D2{x: a, y: b}) -> i32\nfunc widen(s: E2{b: origin e}) -> E2{a: static, b: e}\n    return s@move", "UnprovenOriginRelation_Kd 9:12")] // eq-i
+    [InlineData(PremiseD2 + "struct ES {origin a}\n    let call: (D2{x: a, y: static}) -> i32\nfunc widen(s: ES) -> ES{static}\n    return s@move", "UnprovenOriginRelation_Kd 9:12")] // eq-static-i
     [InlineData(DeclaredOriginSlotTest.Reader + PremiseR3 + "func widen(s: R3{r: origin eR, o: origin eO}, q: ref/i32) -> R3{r: eR, o: q}\n    origin eO outlives q\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // r3-i
     [InlineData(DeclaredOriginSlotTest.Reader + PremiseR3 + "func widen(s: R3{r: origin eR, o: origin eO}, q: ref/i32) -> R3{r: q, o: eO}\n    origin eR outlives q\n    return s@move", "")] // r3-v
     [InlineData(PremiseAN + "func widen(p: ref/i32, q: ref/i32, s: AN<ref{q}/ref{p}/i32>{origin e}) -> AN<ref{q}/ref{static}/i32>{e}\n    return s@move", "UnprovenOriginRelation_Kd 5:12")] // ann-i
@@ -561,7 +561,7 @@ public sealed class PairVarianceTest
     [InlineData("struct HookP {origin r, origin o}\n    public let call: (ref{o}/ref{r}/i32) -> i32\nfunc pick(s: ref/HookP{o: origin e}, t: ref/HookP{o: e}) -> i32\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginContract_Kd 5:9")] // held-i
     [InlineData("struct HookP {origin r, origin o}\n    public let call: (ref{o}/ref{r}/i32) -> i32\nfunc pick(s: ref/HookP{r: origin eR, o: origin eO}, t: ref/HookP{r: eR, o: eO}) -> i32\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // held-v
     [InlineData("struct HG<T> {origin r}\n    public let call: (ref/ref{r}/T) -> i32\nfunc pick(p: ref/i32, q: ref/i32, s: ref/HG<ref{p}/i32>{origin e}, t: ref/HG<ref{q}/i32>{e}) -> i32\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginContract_Kd 5:9")] // heldg-i
-    [InlineData("struct HG<T> {origin r}\n    public let call: (ref/ref{r}/T) -> i32\nfunc pick(p: ref/i32, q: ref/i32, s: ref/HG<ref{p}/i32>{origin e}, t: ref/HG<ref{q}/i32>{e}) -> i32\n    origin p == q\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // heldg-v
+    [InlineData("struct HG<T> {origin r}\n    public let call: (ref/ref{r}/T) -> i32\nfunc pick(p: ref/i32, q: ref/i32, s: ref/HG<ref{p}/i32>{origin e}, t: ref/HG<ref{q}/i32>{e}) -> i32\n    origin p outlives q\n    origin q outlives p\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // heldg-v
     [InlineData("struct L3 {origin r, origin q, origin o}\n    let call: (ref{o}/ref{q}/ref{r}/i32) -> i32\nfunc widen(s: L3{q: origin eQ, o: origin eO}) -> L3{r: static, q: eQ, o: eO}\n    return s@move", "UnprovenOriginRelation_Kd 4:12")] // chain-r-i
     [InlineData("struct L3 {origin r, origin q, origin o}\n    let call: (ref{o}/ref{q}/ref{r}/i32) -> i32\nfunc widen(s: L3{r: origin eR, o: origin eO}) -> L3{r: eR, q: static, o: eO}\n    return s@move", "UnprovenOriginRelation_Kd 4:12")] // chain-q-i
     [InlineData("struct L3 {origin r, origin q, origin o}\n    let call: (ref{o}/ref{q}/ref{r}/i32) -> i32\nfunc widen(s: L3{r: origin eR, q: origin eQ}) -> L3{r: eR, q: eQ, o: static}\n    return s@move", "")] // chain-o-v
@@ -597,7 +597,7 @@ public sealed class PairVarianceTest
     [InlineData("receiver", VStoredA + "    public virtual func first(self: objref/Self) -> i32 => 0\n" + VShortenA, "")]
     [InlineData("clause", VStoredA + "    public virtual func pick(self: objref/Self, e: ref{origin b}/i32) -> Option<ref{b}/i32>\n        origin a outlives b\n        return .None\n" + VShortenA, "")]
     [InlineData("clause, shorter", VStoredA + "    public virtual func pick(self: objref/Self, e: ref{origin b}/i32) -> i32\n        origin b outlives a\n        return 0\n" + VShortenA, "UnprovenOriginRelation_Kd 7:60")]
-    [InlineData("equality", VStoredA + "    public virtual func pick(self: objref/Self, e: ref{origin b}/i32) -> i32\n        origin b == a\n        return 0\n" + VShortenA, "UnprovenOriginRelation_Kd 7:60")]
+    [InlineData("equality", VStoredA + "    public virtual func pick(self: objref/Self, e: ref{origin b}/i32) -> i32\n        origin b outlives a\n        origin a outlives b\n        return 0\n" + VShortenA, "UnprovenOriginRelation_Kd 8:60")]
     [InlineData("domain", VDomain + "    public virtual func pick(self: objref/Self, x: ref{origin b}/i32, e: Option<X.(KV).View{a, b}>) -> i32 => 0\n" + VShortenX, "")]
     [InlineData("domain, shorter", VDomain + "    public virtual func pick(self: objref/Self, x: ref{origin b}/i32, e: Option<X.(KV).View{b, a}>) -> i32 => 0\n" + VShortenX, "UnprovenOriginRelation_Kd 18:12")]
     [InlineData("domain, result", VDomain + "    public virtual func pick(self: objref/Self, x: ref{origin b}/i32) -> Option<X.(KV).View{b, a}> => .None\n" + VShortenX, "UnprovenOriginRelation_Kd 18:12")]
@@ -640,7 +640,7 @@ public sealed class PairVarianceTest
     [InlineData("signature, a Type", VSignatureT + "    public virtual func peek(self: objref/Self) -> Option<T> => .None\n" + VLengthenS, "UnprovenOriginRelation_Kd 5:79")]
     [InlineData("marker", VMarker + VStoredT + "    public virtual func see(self: objref/Self, m: Marker<T>) -> i32 => 0\n" + VShortenT, "UnprovenOriginRelation_Kd 8:78")]
     [InlineData("pair", VPairH + "    public virtual func keep(self: objref/Self, e: ref{a}/i32) -> i32 => 0\n" + VShortenH, "UnprovenOriginRelation_Kd 6:64")]
-    [InlineData("pair, clause", VPairH + "    public virtual func keep(self: objref/Self, e: ref{origin b}/i32) -> i32\n        origin b == a\n        return 0\n" + VShortenH, "UnprovenOriginRelation_Kd 8:64")]
+    [InlineData("pair, clause", VPairH + "    public virtual func keep(self: objref/Self, e: ref{origin b}/i32) -> i32\n        origin b outlives a\n        origin a outlives b\n        return 0\n" + VShortenH, "UnprovenOriginRelation_Kd 9:64")]
     [InlineData("pair, given", VPairH + "    public virtual func give(self: objref/Self) -> Option<ref{a}/i32> => .None\n" + VShortenH, "")]
     [InlineData("function input", VStoredT + "    public virtual func each(self: objref/Self, f: (T) -> i32) -> i32 => 0\n" + VShortenT, "")]
     [InlineData("failed, generic", VStoredT + "    public virtual func keep<U>(self: objref/Self, e: T, u: U) -> i32 => 0\n" + VShortenT, "InvalidVirtualDeclaration_Kd 4:12")]
@@ -724,7 +724,7 @@ public sealed class PairVarianceTest
     [InlineData("pc-v", VStoredA + "    public virtual func pass(self: objref/Self, e: ref{origin q}/i32) -> Option<ref{q}/i32> => .Some(e)\n" + VOverride + "    override func pass(self: objref/Self, e: ref{q}/i32) -> Option<ref{q}/i32> => .Some(e)\nfunc k(e: ref{origin w}/i32) -> Option<ref{w}/i32>\n" + VObject + "    let b: objref/Base{w} = o@objref/Base{static}\n    return b.pass(e)", "")]
     [InlineData("pc-sw-i", VStoredA + "    public virtual func keep(self: objref/Self, d: i32, e: ref{a}/i32) -> Option<ref{static}/i32> => .None\n" + VOverride + "    override func keep(self: objref/Self, d: i32, e: ref{static}/i32) -> Option<ref{static}/i32> => .Some(e)\nfunc k(e: ref{origin w}/i32) -> Option<ref{static}/i32>\n" + VObject + "    let b: objref/Base{w} = o@objref/Base{static}\n    return b.keep(1, e)", "UnprovenOriginRelation_Kd 11:29")]
     [InlineData("pc-sw-v", VStoredA + "    public virtual func pass(self: objref/Self, d: i32, e: ref{origin q}/i32) -> Option<ref{q}/i32> => .Some(e)\n" + VOverride + "    override func pass(self: objref/Self, d: i32, e: ref{q}/i32) -> Option<ref{q}/i32> => .Some(e)\nfunc k(e: ref{origin w}/i32) -> Option<ref{w}/i32>\n" + VObject + "    let b: objref/Base{w} = o@objref/Base{static}\n    return b.pass(1, e)", "")]
-    [InlineData("cleq-i", VStoredA + "    public virtual func pick(self: objref/Self, e: ref{origin b}/i32) -> Option<ref{static}/i32>\n        origin b == a\n        return .None\n" + VOverride + "    override func pick(self: objref/Self, e: ref{b}/i32) -> Option<ref{static}/i32> => .Some(e)\nfunc k(e: ref{origin w}/i32) -> Option<ref{static}/i32>\n" + VObject + "    let b: objref/Base{w} = o@objref/Base{static}\n    return b.pick(e)", "UnprovenOriginRelation_Kd 13:29")]
+    [InlineData("cleq-i", VStoredA + "    public virtual func pick(self: objref/Self, e: ref{origin b}/i32) -> Option<ref{static}/i32>\n        origin b outlives a\n        origin a outlives b\n        return .None\n" + VOverride + "    override func pick(self: objref/Self, e: ref{b}/i32) -> Option<ref{static}/i32> => .Some(e)\nfunc k(e: ref{origin w}/i32) -> Option<ref{static}/i32>\n" + VObject + "    let b: objref/Base{w} = o@objref/Base{static}\n    return b.pick(e)", "UnprovenOriginRelation_Kd 14:29")]
     [InlineData("cl-v", VStoredA + "    public virtual func pick(self: objref/Self, e: ref{origin b}/i32) -> Option<ref{b}/i32>\n        origin a outlives b\n        return self.t\n" + VOverride + "    override func pick(self: objref/Self, e: ref{b}/i32) -> Option<ref{b}/i32> => .Some(e)\nfunc k(e: ref{origin w}/i32) -> Option<ref{w}/i32>\n" + VObject + "    let b: objref/Base{w} = o@objref/Base{static}\n    return b.pick(e)", "")]
     [InlineData("dom-i", VDomain + "    public virtual func pick(self: objref/Self, x: ref{origin b}/i32, e: Option<X.(KV).View{b, a}>) -> Option<ref{static}/i32> => .None\nstruct D: Base<S0>{static}\n    public init() : base(.None) => ()\n    override func pick(self: objref/Self, x: ref{b}/i32, e: Option<i32>) -> Option<ref{static}/i32> => .Some(x)\nfunc k(e: ref{origin w}/i32) -> Option<ref{static}/i32>\n" + VObject + "    let b: objref/Base<S0>{w} = o@objref/Base<S0>{static}\n    return b.pick(e, .None)", "UnprovenOriginRelation_Kd 21:33")]
     [InlineData("two-i", "open struct Base<T, U>\n" + VTwo + VOverrideTU + "func k(e: ref{origin w}/i32) -> Option<ref{static}/i32>\n" + VObject + "    let b: objref/Base<ref{w}/i32, ref{static}/i32> = o@objref/Base<ref{static}/i32, ref{static}/i32>\n    return b.keep(e)", "UnprovenOriginRelation_Kd 15:55")]

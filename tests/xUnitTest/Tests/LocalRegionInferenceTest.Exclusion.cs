@@ -278,17 +278,17 @@ public partial class LocalRegionInferenceTest
     // asked of a reader (tie-v; turned-v, the clauses the other way round); it is still checked, a use after the call included (tie-flow-i), as is what must
     // outlive the value itself (turned-i). Labels: blind (units/m-blind-keys/labels-qy.tsv, j-t-nf, j-q5-tie2); the flow's are the author's.
     [Theory]
-    [InlineData("tie-v", "    origin tI == a\n    origin rI == tE\n", "    origin y outlives z\n    origin w outlives z\n", "")]
-    [InlineData("tie-flow-i", "    origin tI == a\n    origin rI == tE\n", "    origin y outlives z\n", "UnprovenOriginRelation_Kd: let k = sink(z0, x@move, gc@ref,")]
-    [InlineData("turned-v", "    origin tE == a\n    origin rI == tI\n", "    origin y outlives z\n    origin w outlives z\n", "")]
-    [InlineData("turned-i", "    origin tE == a\n    origin rI == tI\n", "    origin w outlives z\n", "UnprovenOriginRelation_Kd: return g@follow(y)@follow")]
+    [InlineData("tie-v", "    origin tI outlives a\n    origin a outlives tI\n    origin rI outlives tE\n    origin tE outlives rI\n", "    origin y outlives z\n    origin w outlives z\n", "")]
+    [InlineData("tie-flow-i", "    origin tI outlives a\n    origin a outlives tI\n    origin rI outlives tE\n    origin tE outlives rI\n", "    origin y outlives z\n", "UnprovenOriginRelation_Kd: let k = sink(z0, x@move, gc@ref,")]
+    [InlineData("turned-v", "    origin tE outlives a\n    origin a outlives tE\n    origin rI outlives tI\n    origin tI outlives rI\n", "    origin y outlives z\n    origin w outlives z\n", "")]
+    [InlineData("turned-i", "    origin tE outlives a\n    origin a outlives tE\n    origin rI outlives tI\n    origin tI outlives rI\n", "    origin w outlives z\n", "UnprovenOriginRelation_Kd: return g@follow(y)@follow")]
     public void ABodyReadsItsOwnCallsRegionAsTheValueThatTheCallFixed(string form, string clauses, string relations, string records)
     {
         var program = "struct Conv {origin i, origin o}\n    public let call: (ref{i}/i32) -> ref{o}/i32\n    public init(call: (ref{i}/i32) -> ref{o}/i32) => self.call = call@move\n" +
-            "struct Tie<T> {origin i, origin e}\n    T is Copy\n    origin i == e\n    public let t: Option<T>\n    public let f: Option<(ref{i}/i32) -> ref{i}/i32>\n    public let g: Option<(ref{e}/i32) -> i32>\n" +
+            "struct Tie<T> {origin i, origin e}\n    T is Copy\n    origin i outlives e\n    origin e outlives i\n    public let t: Option<T>\n    public let f: Option<(ref{i}/i32) -> ref{i}/i32>\n    public let g: Option<(ref{e}/i32) -> i32>\n" +
             "func idc() -> Conv{i: origin kI, o: origin kO}\n    origin kI outlives kO\n    return Conv.init(func [] (y: ref/i32) -> ref{y}/i32 => y)\n" +
-            "func sink<s/T>(own: ref{origin a}/i32, part: s{a}/T, conv: ref/Conv{i: origin hI, o: origin hO}, tie: Option<Tie<ref{a}/i32>{i: origin tI, e: origin tE}>) -> Conv{i: origin rI, o: origin rO}\n    s is owner or ref\n    origin hO == a\n" + clauses +
-            "    origin rO == a\n    return idc()\nfunc f<s/T>(w: ref/i32, y: ref/i32, z0: ref{origin z}/i32, x: s{origin m}/i32) -> i32\n    s is owner or ref\n" + relations +
+            "func sink<s/T>(own: ref{origin a}/i32, part: s{a}/T, conv: ref/Conv{i: origin hI, o: origin hO}, tie: Option<Tie<ref{a}/i32>{i: origin tI, e: origin tE}>) -> Conv{i: origin rI, o: origin rO}\n    s is owner or ref\n    origin hO outlives a\n    origin a outlives hO\n" + clauses +
+            "    origin rO outlives a\n    origin a outlives rO\n    return idc()\nfunc f<s/T>(w: ref/i32, y: ref/i32, z0: ref{origin z}/i32, x: s{origin m}/i32) -> i32\n    s is owner or ref\n" + relations +
             "    let gc = idc()\n    let k = sink(z0, x@move, gc@ref,\n        .None)\n    let p = gc.call@ref\n    let q = p@follow(w)\n    let g = k.call@ref\n    return g@follow(y)@follow\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }

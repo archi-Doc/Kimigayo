@@ -425,7 +425,7 @@ public partial class ResultPremiseTest
         { "equality-v", EqualClause + Stores + Reference("    origin e outlives c\n"), string.Empty },
         { "equality-stated-v", EqualClause.Replace("    origin a == b\n", string.Empty, StringComparison.Ordinal) + Stores.Replace("    slot@follow", "    origin p == q\n    slot@follow", StringComparison.Ordinal) + Reference("    origin e outlives c\n"), string.Empty },
         { "equality-i", EqualClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
-        { "equality-both-v", EqualClause + StoresHeld + Reference("    origin e == c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), string.Empty },
+        { "equality-both-v", EqualClause + StoresHeld + Reference("    origin e outlives c\n    origin c outlives e\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), string.Empty },
         { "equality-both-i", EqualClause + StoresHeld + Reference("    origin e outlives c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), "UnprovenOriginContract_Kd: " + ConvertedHeld },
         { "method-i", ClauseConformance(string.Empty, "Option<D{a: a, b: d}>"), "IncompatibleContractImplementation_Kd: Self is K" },
         { "method-v", ClauseConformance("    origin a outlives b\n", "Option<D{a: a, b: d}>"), string.Empty },

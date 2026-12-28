@@ -592,7 +592,7 @@ public partial class CallableOriginForwardingTest
     // F's ruling of 12-17 04:5x). A region of `b` holds both ways (m2_bv).
     [Theory]
     [InlineData("m2_1", UniqInputHead + "    origin a outlives b\n" + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
-    [InlineData("m2_1v", UniqInputHead + "    origin a == b\n" + UniqInputTarget, "", null)]
+    [InlineData("m2_1v", UniqInputHead + "    origin a outlives b\n    origin b outlives a\n" + UniqInputTarget, "", null)]
     [InlineData("m2_2", UniqInputHead + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
     [InlineData("m2_b", UniqInputHead + "    var z = x\n    let g: (uniq/ref{z}/i32) -> i32 = h@move\n    return 0\n", "UnprovenOriginRelation_Kd h@move", "requires a outlives b, which is not proven")]
     [InlineData("m2_bv", UniqInputHead + "    var z = y\n    let g: (uniq/ref{z}/i32) -> i32 = h@move\n    return 0\n", "", null)]
@@ -1287,7 +1287,7 @@ public partial class CallableOriginForwardingTest
     [InlineData("two2", InnerHead + BothWays + InnerLet, "")]
     [InlineData("two2_n", InnerHead + BOutlivesA + InnerLet, "")]
     [InlineData("two2_none", InnerHead + InnerLet, "UnprovenOriginContract_Kd " + InnerClosure)]
-    [InlineData("eq2", InnerHead + "    origin a == b\n" + InnerLet, "")]
+    [InlineData("eq2", InnerHead + "    origin a outlives b\n    origin b outlives a\n" + InnerLet, "")]
     [InlineData("uniq2", UniqHead + BothWays + UniqLet, "")]
     [InlineData("uniq2_n", UniqHead + BOutlivesA + UniqLet, "")]
     [InlineData("arg2", ValueRun + InnerHead + BothWays + "    return run(" + InnerClosure + ", w)\n", "")]

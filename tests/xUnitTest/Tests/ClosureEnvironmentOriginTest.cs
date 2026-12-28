@@ -48,7 +48,7 @@ public class ClosureEnvironmentOriginTest
         "public func main() => ()\n";
 
     // A Type that publishes the equality of its two slots (SPEC 15.3.3), for the equality-fixed `var` slot's family (PLAN G2514).
-    private const string TieType = "struct Tie {origin at, origin h}\n    origin at == h\n    public let item: ref{at}/i32\n    public let hold: ref{h}/i32\n" +
+    private const string TieType = "struct Tie {origin at, origin h}\n    origin at outlives h\n    origin h outlives at\n    public let item: ref{at}/i32\n    public let hold: ref{h}/i32\n" +
         "    public init(item: ref{at}/i32, hold: ref{h}/i32)\n        self.item = item\n        self.hold = hold\n";
 
     private const string InputDuringP = "func g(p: ref/i32) -> isize\n    var arr: Array<ref/i32> = []\n    arr.append(p)\n" +

@@ -557,7 +557,7 @@ public sealed partial class MirBorrowsTest
     // and an Owned do, it is given none (Q-1672; `g3471/gives/rv3/p/{sh1,nat6}-v`, `g3471/gives/p/{eq-one,c-own2}-p`).
     [Theory]
     [InlineData("contract Source\n    associate Item\nstruct Walk {origin k}\n    Self is Source\n    associate Item is ref{k}/i32\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    I.Item is T\n    Self is P<T, T>", "S<Walk{origin a}, ref{a}/i32>", "origin a outlives a")] // refused before
-    [InlineData("struct S {origin o, origin q}\n    origin o == q\n    Self is P<ref{o}/i32, ref{o}/i32>", "S{o: origin a, q: a}", "origin a outlives a")] // refused before
+    [InlineData("struct S {origin o, origin q}\n    origin o outlives q\n    origin q outlives o\n    Self is P<ref{o}/i32, ref{o}/i32>", "S{o: origin a, q: a}", "origin a outlives a")] // refused before
     [InlineData("struct S<T> {origin o}\n    Self is P<T, T> when T is ref{o}/i32", "S<ref{origin a}/i32>{a}", "origin a outlives a")] // refused before
     [InlineData("struct S<T, U>\n    Self is P<T, T> when T is Owned, U is Owned", "S<ref{origin a}/i32, ref{a}/i32>", "origin a outlives static")] // refused before
     [InlineData("struct S {origin a}\n    Self is P<ref{a}/i32, ref{a}/i32>", "S{origin a}", "origin a outlives a")]
@@ -595,7 +595,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("a outlives b", "ref{b}/i32, (ref{a}/i32, ref{a}/i32)", "X, (Y, Z)", "m, n@follow[0]@ref")]
     [InlineData("a outlives b", "(ref{b}/i32, ref{b}/i32), ref{a}/i32", "(X, V), Y", "n@follow[0]@ref, m")]
     [InlineData("a outlives b", "(ref{b}/i32, ref{b}/i32), ref{a}/i32", "(V, X), Y", "n@follow[0]@ref, m")]
-    [InlineData("a == b", "(ref{a}/i32, ref{a}/i32), (ref{a}/i32, ref{b}/i32)", "(V, X), (Y, Z)", "m, n@follow[0]@ref")]
+    [InlineData("a outlives b\n    origin b outlives a", "(ref{a}/i32, ref{a}/i32), (ref{a}/i32, ref{b}/i32)", "(V, X), (Y, Z)", "m, n@follow[0]@ref")]
     public void AnArgumentHasANameAtEachOfItsPlaces(string relation, string stated, string asked, string arguments)
     {
         Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", Records(Text($"\n    origin {relation}")));
@@ -1003,7 +1003,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("a outlives b", "b", "P.init(y, z)", "via(t@ref)", true)]
     [InlineData("a outlives b", "b", "P.init(z, y)", "via(t@ref)", true)]
     [InlineData("a outlives b", "a", "P.init(z, y)", "via(t@ref)", false)]
-    [InlineData("a == (b and c)", "b", "P.init(z, y)", "via(t@ref)", true)]
+    [InlineData("a outlives (b and c)\n    origin (b and c) outlives a", "b", "P.init(z, y)", "via(t@ref)", true)]
     [InlineData("a outlives b", "b", "P.init(y, z)", "two(t@ref)", true)]
     [InlineData("a outlives b", "b", "[P.init(y, z)]", "item(t@ref)", true)]
     [InlineData("a outlives b", "b", "W.init(P.init(y, z))", "via(t@ref)", true)]

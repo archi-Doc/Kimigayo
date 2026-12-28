@@ -28,7 +28,7 @@ public partial class OriginRedesignTest
     private const string AboveStatic = "struct R {origin s}\n    Self is Src\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func read(self: ref/Self) -> ref{s}/i32 => self.v\n" +
         "struct H<T>\n    Self is Src\n    public var v: Option<T>\n    public init() => self.v = .None\n    public func read(self: ref/Self) -> i32 => 1\n" +
         "struct Q {origin s}\n    origin s outlives static\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
-        "struct E {origin s}\n    origin s == static\n    public let v: ref{s}/i32\nstruct Pair {origin a, origin b}\n    origin a == b\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\n";
+        "struct E {origin s}\n    origin s outlives static\n    public let v: ref{s}/i32\nstruct Pair {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\n";
 
     private const string Segments = "struct Outer {origin o}\n    public contract K\n        func take(self: ref/Self) -> i32\nstruct Slot {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func one() -> i32 => 1\nstruct Cursor<T> {origin at}\n    public let v: ref{at}/T\n    public init(v: ref{at}/T) => self.v = v\n";
     private const string OneSlot = "struct S {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
@@ -612,7 +612,7 @@ public partial class OriginRedesignTest
     [InlineData("func f<T>(t: ref/T, y: ref/i32) -> i32\n    T is Box<(Pair{a: y, b: origin q}) -> i32>\n    return 0", "InvalidOriginBinding_Kd 2:36")]
     [InlineData("func f<T>(t: ref/T, y: ref/i32) -> i32\n    T is Pair{a: origin n, b: origin m}\n    return 0", "InvalidOriginBinding_Kd 2:25 | InvalidOriginBinding_Kd 2:38")]
     [InlineData("func f<T>(t: ref/T, y: ref{n}/i32) -> ref{n}/i32\n    T is Cur{origin n}\n    origin n outlives static\n    let z: ref{n}/i32 = y\n    return z", "InvalidOriginBinding_Kd 2:21")]
-    [InlineData("func f<T, U>(t: ref/T, u: ref/U, y: ref/i32) -> i32\n    T is Cur{origin n}\n    U is Cur{n}\n    origin n == y\n    return 0", "InvalidOriginBinding_Kd 2:21")]
+    [InlineData("func f<T, U>(t: ref/T, u: ref/U, y: ref/i32) -> i32\n    T is Cur{origin n}\n    U is Cur{n}\n    origin n outlives y\n    origin y outlives n\n    return 0", "InvalidOriginBinding_Kd 2:21")]
     [InlineData("contract V\n    associate View{origin e}\nfunc f<T>(t: ref/T) -> i32\n    T is V\n    T.(V).View{origin n} is Marker\n    return 0", "InvalidOriginBinding_Kd 5:23")]
     [InlineData("struct S<T> {origin h}\n    T is Cur{origin n}\n    public let r: ref{h}/i32\n    public func m(self: ref/Self, x: ref{n}/i32) -> i32 => 0", "InvalidOriginBinding_Kd 2:21")]
     [InlineData("enum E<T> {origin h}\n    T is Cur{origin h}\n    One(ref{h}/i32)", "InvalidOriginBinding_Kd 2:21")]
@@ -623,7 +623,7 @@ public partial class OriginRedesignTest
     [InlineData("contract C\n    associate Item{origin e} is Pair{a: e, b: origin n}\n        origin n outlives e", "InvalidOriginBinding_Kd 2:54")]
     [InlineData("contract C: Src\n    associate Src.Item is Cur{origin n}", "InvalidOriginBinding_Kd 2:38")]
     [InlineData("contract C\n    associate Item{origin e} is Src for Pair{a: e, b: origin n}", "InvalidOriginBinding_Kd 2:62")]
-    [InlineData("struct S {origin h}\n    Self is Src\n    associate Item is Cur{origin n}\n        origin n == h\n    public let r: ref{h}/i32", "InvalidOriginBinding_Kd 3:34")]
+    [InlineData("struct S {origin h}\n    Self is Src\n    associate Item is Cur{origin n}\n        origin n outlives h\n        origin h outlives n\n    public let r: ref{h}/i32", "InvalidOriginBinding_Kd 3:34")]
     public void AConstraintDeclaresNoOrigin(string source, string records) => Assert.Equal(records, Placed(source));
 
     // SPEC 23.1.2, 15.3.7: where a function is a value, a relation of its header that names a refused Origin is owed by nobody, as at a call; another operand's

@@ -79,7 +79,7 @@ public partial class OriginRelationDiagnosticTest
             "x == zz", "x == a", []
         },
         {
-            Cell + "struct D {origin a, origin b, origin x}\n    origin x == a\n    public let c: (" + Chain + ", Missing)\n", [],
+            Cell + "struct D {origin a, origin b, origin x}\n    origin x outlives a\n    origin a outlives x\n    public let c: (" + Chain + ", Missing)\n", [],
             "Missing", "i32", []
         },
 

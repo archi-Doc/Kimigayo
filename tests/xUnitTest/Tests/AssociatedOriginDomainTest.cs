@@ -16,7 +16,7 @@ public partial class AssociatedOriginDomainTest
 
     [Theory]
     [InlineData("origin a outlives b", true)]
-    [InlineData("origin a == b", true)]
+    [InlineData("origin a outlives b\n    origin b outlives a", true)]
     [InlineData("", false)]
     [InlineData("origin b outlives a", false)]
     public void ApplicationMustProvePublishedRelations(string relation, bool valid)
