@@ -97,8 +97,8 @@ public sealed partial class Binding
     // Whether a Type's given conditions are being read (GivenEvidence): a proof that forms its Contract references rests on none of them.
     private bool readsGiven;
 
-    // The call that asks what is proven of the Type which it opens for its receiver (UnprovenRegions), null outside that question: a Callable over its regions holds there by its structural part, since its Origin
-    // part is what the call's own rows judge (JudgeConstraintAtom). Such an answer is of that question alone, so none is kept (ReadBodyBinding).
+    // The call that asks what is proven of the Type which it opens for its receiver, as it opens it (UnprovenRegions) and once its row is selected (SlotSolution.Prove), null outside those questions: a Callable over
+    // its regions alone (OverDeclaringSlots) holds there by its structural part, since its Origin part is what the call's own rows judge (JudgeConstraintAtom). Such an answer is of that question alone, so none is kept (ReadBodyBinding).
     private Koto? openingCall;
 
     // How often a Type's given conditions were asked: what they are is of that moment (readsGiven, the publication, the regions so far), so a position

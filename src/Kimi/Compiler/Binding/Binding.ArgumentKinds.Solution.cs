@@ -637,7 +637,10 @@ public sealed partial class Binding
                 Call = kept is null ? null : this.Call,
                 Opened = this.View.ReadsNoOrigin ? null : kept,
             };
+            var asking = binding.openingCall;
+            binding.openingCall = this.View.ReadsNoOrigin || constructor ? asking : this.Call; // The selected row asks once more what its opened receiver was asked.
             var proof = binding.StepFiveConjunction(bindings, this.View, incomplete, this.SlotOwner);
+            binding.openingCall = asking;
 
             // The trial's alone until PLAN G375.
             proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), true);

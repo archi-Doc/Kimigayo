@@ -249,6 +249,24 @@ public sealed partial class Binding
         return false;
     }
 
+    // Whether `a` and `b` name a region of `call`, and none but those of its declaring Type's slots (DeclaringSlotRegion).
+    private bool OverDeclaringSlots(BoundType a, BoundType b, Koto call)
+    {
+        var over = false;
+        foreach (var type in (ReadOnlySpan<BoundType>)[a, b])
+        {
+            foreach (var origin in this.NamedOrigins(type))
+            {
+                if (origin.Open && ReferenceEquals(origin.Binder, call) && !(over = IsDeclaringSlot(origin)))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return over;
+    }
+
     // Whether `type` holds the call's variable for a per-call Origin of the known call signature of `source` (EvidenceVariable), itself or
     // as an operand of a meet.
     private bool HasOpenOriginFrom(BoundType type, Koto source)

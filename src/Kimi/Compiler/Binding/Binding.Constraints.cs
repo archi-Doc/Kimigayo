@@ -332,8 +332,8 @@ public sealed partial class Binding
                 return ConstraintProof.Proven;
             }
 
-            // SPEC 15.6.4 step 1: so does it over a region of the call that asks what holds of its opened receiver (UnprovenRegions), for that question alone.
-            if (this.openingCall is { } opening && (this.HasOpenOriginOf(subject, opening) || this.HasOpenOriginOf(proposition.RequiredType, opening)) &&
+            // SPEC 15.6.4 step 1: so does it over the regions that the asking call opened for its receiver (openingCall), for that question alone.
+            if (this.openingCall is { } opening && this.OverDeclaringSlots(subject, proposition.RequiredType, opening) &&
                 this.FitsStructuralPartAt(signature, this.CompatibleSignature(signature, proposition.RequiredType), JudgedAt(scope), scope))
             {
                 this.readsUnboundedRegion = true;
