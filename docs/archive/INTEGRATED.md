@@ -2422,9 +2422,9 @@ All three stay 一部取り込み (open).
   16.2 and Appendix F stay.
 - [Accessor Result Contracts and Implementation Plan](../proposals/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md) (registered with this entry; it had
   none of its own): the owner's rule of 2026-10-20 (commit e307e9f924), a getter and a setter write no result. Checked against dev 95974d834: the Origin rules that SPEC states
-  by now are gone, the placement of clauses is one question to the owner (its §9), and the SPEC text, what falls, the units AR0 to AR5 and the migration are written anew; the
+  by now are gone, the placement of clauses was one question to the owner (its §9; answered on the same day, DECISIONS Q59: a Property has no clause of its own), and the SPEC text, what falls, the units AR0 to AR5 and the migration are written anew; the
   wrong number "PLAN G174" is gone. Planned mapping: its §2.1 and §2.2 → SPEC 3.4, 11.1, 11.3, 11.3.1, 11.4, 11.6, 11.9, 15.4.2, F.4.3, F.7 and the examples of 6.5.1, 7.7.2,
-  9.4.6, 11.2.2, 11.3.3, 13.7.1; its §9, if approved → 11.6, 15.3.3, F.7.
+  9.4.6, 11.2.2, 11.3.3, 13.7.1; its §9 → 11.6, 15.3.3, F.7.
 - [Introduction-Site Requirements and Implementation Plan](../proposals/2026-10-21%20Introduction-Site%20Requirements%20and%20Implementation%20Plan.md) (intake: the entry of
   2026-10-21): checked against dev 5b22f1eccf. Units IR0 to IR12, with IRPa and IRPb before them for PLAN G3899, replace GR0 to GR6; a clause that a header cannot hold (effect
   list, directive) stays in the region; `<length>` stays a slot; the repair kind is dropped; the owner's open decisions are three (its §9). Planned mapping (its §5.2): F.2.1,

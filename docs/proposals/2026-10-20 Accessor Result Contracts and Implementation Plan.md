@@ -9,8 +9,8 @@ Open: nothing of it is integrated or frozen, and it claims no support.
   setter signatures: the Property supplies the getter result, and every setter returns Unit." It stands. For this change
   the plan takes precedence over [SPEC](../SPEC.md); every other rule of SPEC stands.
 - **In one sentence:** the Type behind a Property's `:` is the only place where the result of its `get` is written.
-- **One question is open** (§9): a computed Property's `origin` clause of its own goes. Everything else can be built
-  without the answer.
+- **No question is open.** The owner has decided (§9, DECISIONS Q59) that neither a computed Property nor a Property
+  requirement has an `origin` clause of its own.
 - **Start gate.** R9 is complete. By the owner's order of 2026-12-28 (DECISIONS Q56, landing with W-708) the simplification of
   SPEC comes first, then the three plans of [docs/implementing](../implementing/README.md) beside one line of repair in each
   session, then the open proposals in four steps; this plan is the Front's in step 2 (DECISIONS Q57; §5.2). No unit of §5 begins
@@ -58,7 +58,7 @@ getter temporaries (11.5), construction (11.7), the Origins that an accessor's p
 ```ebnf
 GetterSignature     := "get" "(" AccessorReceiver? ")"
 SetterSignature     := "set" "(" (AccessorReceiver ",")? "value" ":" Type ")"
-ComputedDeclaration := Access? "computed" Name ":" Type IndentedList<CustomAccessor>   // with §9's yes
+ComputedDeclaration := Access? "computed" Name ":" Type IndentedList<CustomAccessor>
 ```
 
 F.4.3: a leading `->` line continues a function header alone. An arrow inside a Function Type stays, as in
@@ -110,7 +110,7 @@ equal the header today (11.1, 11.4), and both are read in the getter's scope. Al
 | The arrow on its own line | delete the line | `c5-v` |
 | The result in another spelling than the header: a projection, or a name that the receiver declares (`get(self: ref{origin a}/Self) -> ref{a}/i32` under `ref/i32`) | delete it; the header's spelling stays | `c2-v`, `b7-v` |
 | A result that declares an Origin which a clause ties to another (`-> Option<ref{origin r}/i32>` with `r` equal to `a`) | delete the result and the clause; where the body names `r`, write `a` there | `b8-v`; `r4e-v` → `r4d-v` |
-| With §9's yes: a computed Property's clause that the Type's definition already proves: by its own clauses, one or several, by a Field's Type, or because it always holds | delete the line | `b4-v`, `v2-v`, `s9-v`, `s2-v`, `v1-v` |
+| A computed Property's clause that the Type's definition already proves: by its own clauses, one or several, by a Field's Type, or because it always holds | delete the line | `b4-v`, `v2-v`, `s9-v`, `s2-v`, `v1-v` |
 
 The fourth row has a condition. A clause has no `==` after Q-1703, and today's compiler refuses the same getter when two `outlives` tie
 `r` to `a` (`r4a-v`, `TypeMismatch_Kd`). Whether such a getter is still accepted on AR2's base depends on Q-1703; AR0 looks.
@@ -123,7 +123,7 @@ have (`a4-i`). It is deleted, or written below the accessor (`a5-v`).
 - With AR2, a getter whose written result SPEC holds equal to the header while the compiler compares by reference (PLAN G3824): a Function
   Type with an omitted Origin (`a13-v`), two Origins that a relation makes equal (`b13-v`), and a Type identity that a Constraint
   states (`r2-v`: header `T.(Has).Item`, result `i32`, under `T.(Has).Item is i32`).
-- With §9's yes, a computed Property's clause that the Type does not prove moves into each accessor that needs it (`a2-v` → `a3-v`).
+- A computed Property's clause that the Type does not prove moves into each accessor that needs it (`a2-v` → `a3-v`).
 
 **Nothing is lost in what can be said.** A result that alone declares an Origin (`-> Option<ref{origin s}/i32>`) cannot be a Property's
 Type today either (`b9-i`); a function says it (`b9f-v`).
@@ -157,18 +157,12 @@ compile SPEC's examples. Quotations are of dev `95974d834`; they are read again 
 | F.7 | the two signatures | §2.2 |
 | Examples | 6.5.1, 7.7.2, 9.4.6, 11.1, 11.2.2, 11.3, 11.3.1, 11.3.3, 11.4, 11.9, 13.7.1 (a comment), F.7 | the result deleted |
 
-In the window of AR1, whatever §9's answer, since F.7 has no such clause and 15.3.3 can be read two ways:
-
-| Place | Old | New |
-| --- | --- | --- |
-| 15.3.3 | "those of a requirement, a computed Property or an associated Type are indented under the declaration" | "those of a function requirement, a required accessor, a computed Property or an associated Type are indented under the declaration" |
-
-With §9's yes, in the same window:
+In the window of AR1 (§9):
 
 | Place | Old | New |
 | --- | --- | --- |
 | 11.6 | ", and a computed Property's own clauses precede its accessors" | deleted |
-| 15.3.3 | ", a computed Property" in the sentence above; "A Field, an enum Case and a local take none: the Type's clauses and the local's braces state the relation." | deleted; "A Property, an enum Case and a local take none: the clauses of the Type or of an accessor and the local's braces state the relation." |
+| 15.3.3 | "those of a requirement, a computed Property or an associated Type are indented under the declaration"; "A Field, an enum Case and a local take none: the Type's clauses and the local's braces state the relation." | "those of a function requirement, a required accessor or an associated Type are indented under the declaration"; "A Property, an enum Case and a local take none: the clauses of the Type or of an accessor and the local's braces state the relation." |
 | F.7 | `IndentedList<OriginRelation \| CustomAccessor>` | `IndentedList<CustomAccessor>` |
 
 Read again and unchanged: 7.1, 7.5, 9.4.4 (an accessor's own components are then its receiver and its input), 11.2, 11.5, 11.7,
@@ -234,7 +228,7 @@ All are in the Front's area (Syntax, Binding, diagnostics, Hover, the extension)
 | Unit | Content | Files | Class, review | Size | Time |
 | --- | --- | --- | --- | --- | --- |
 | **AR0** Tool | One rule for the conversion tool of Origin Brace Notation (`tools/OriginBrace`, branch `tool/ob-day6`, or its successor used for Q-1713): for each accessor with a written result, delete from behind `)` to the end of the Type; list each one whose result declares an Origin, with every use of that name in the body. Record the tests' programs on the base. The tool never lands | one rule in `tools/OriginBrace/Convert`, its test rows | Minor; the reader of AR3 reads it | about 60 lines, not in dev | 20 / 45 |
-| **AR1** Clauses | A Property requirement and, with §9's yes, a computed Property take no clause; `PropertyKoto` is then no `IOriginClauseOwner` | `Parser.Properties.cs`, `PropertyKoto.cs`; comments in `Binding.OriginClauses.cs`; rows in `PropertyParseTest` | [Small diff](../dev/WORKFLOW.md#change-classes) (DECISIONS Q30), one reader | −15 / +3 | 15 / 30 |
+| **AR1** Clauses | A Property requirement and a computed Property take no clause; `PropertyKoto` is then no `IOriginClauseOwner` | `Parser.Properties.cs`, `PropertyKoto.cs`; comments in `Binding.OriginClauses.cs`; rows in `PropertyParseTest` | [Small diff](../dev/WORKFLOW.md#change-classes) (DECISIONS Q30), one reader | −15 / +3 | 15 / 30 |
 | **AR2** Compiler | §4. First commit: the readers ask `ResultType`, behavior unchanged. Second commit: the grammar, the deletions, the records, and the Library's 12 results, since programs compile against it | §4.2, the Library | Major; design page, one reader with programs of their own | −95 / +35 | 45 / 60 |
 | **AR3** Inputs | The tool's run over the Milestones, `tests/mir`, `tests/diagnostics`, the C# tests, the workloads, the Soundness tables, the Benchmark sources and the extension's grammar test; the tool's list by hand | §6 | Mechanical; one reader for the list and a sample. The Middle agrees to the `tests/mir` files; the Back to the Library's, in AR2 | about 1,000 deletions | 20 / 60 |
 | **AR4** Rows | The rows whose subject goes, and the new ones (§7) | `PropertyBindingTest`, `PropertyProjectionApiAccessBindingTest`, `OriginRecoveryTest`, `FailedDeclarationUseTest`, `DiagnosticPrecisionTest`, `ConformanceConditionTest`, `CheckServiceTest`, `ApiAccessBindingTest`, `syntax.json`; and the C# that reads an accessor's `ReturnType` or builds an accessor: `OriginRedesignTest.OriginBraces.cs:1225`, `PropertyRevisionParseTest`, `SpecRevisionAnalysisTest`, `AccessorReceiverBindingTest` | with AR2's review | about 80 rows | 20 / 60 |
@@ -243,7 +237,7 @@ All are in the Front's area (Syntax, Binding, diagnostics, Hover, the extension)
 
 ### 5.2. Order and landing
 
-1. **AR1** alone, in any window after the start. Without §9's answer it does the requirement's half only, with its own sentence of 15.3.3 (§3).
+1. **AR1** alone, in any window after the start.
 2. **AR0**, then **AR2** on a branch. AR3 stands on AR2, and AR4 on the files that AR3 converted.
 3. **AR2, AR3, AR4 and SPEC land in one window,** so that dev never holds two spellings or a refused example.
 4. **AR5** after the landing. Parked branches are converted by the tool's `carry.py`.
@@ -337,15 +331,15 @@ written or labelled wrongly and prove nothing. The reviewer's 81 programs are in
 | Document | Change |
 | --- | --- |
 | DECISIONS | One entry with AR2: the result has one owner; `ResultType`; the former arrow's record; the form that goes. AR1's rule in the entry of its window, as an extension of R7-M761 |
-| PLAN | G3824 keeps its setter half (a stored `value` of a Function Type, `a13t-v`); G3825 keeps its header half; G1916 closes; G1233 keeps receiver and input; the internal error of `t4-i` (G3898) goes with AR2; `u3-v` (G3897) stays; AR1 closes G3895 (`a2-v`, with §9's yes) and G3896 (`a4-i`). G79, G1354, G1661, G1690, G3700, G1294 and OCC-X are untouched |
+| PLAN | G3824 keeps its setter half (a stored `value` of a Function Type, `a13t-v`); G3825 keeps its header half; G1916 closes; G1233 keeps receiver and input; the internal error of `t4-i` (G3898) goes with AR2; `u3-v` (G3897) stays; AR1 closes G3895 (`a2-v`) and G3896 (`a4-i`). G79, G1354, G1661, G1690, G3700, G1294 and OCC-X are untouched |
 | DIAGNOSTICS | "Declaration shape errors": of "`get` result or stored `set` input" the input alone stays. "Recovery of a failed declaration": "a setter with a result Type other than `()` keeps the Unit result" becomes "an accessor with a written result keeps its Property's" |
 | HOVER, STATUS, STYLE, LIBRARY, IMPL, CODEMAP, COMPILER_ARCHITECTURE | No change: none writes an accessor's result or names a site that moves |
 | GUIDE (§5, Types, members and generics), SETTLED (the example of "Exclusive or owning accessor receivers"), SPECJ | They would show a refused form. AGENTS asks for the owner's explicit word; the order to build should name them |
 | INTEGRATED | The registration, this revision and the mapping of §3 |
 
-## 9. Decision for the owner
+## 9. Decision of the owner
 
-**Proposal: a Property has no `origin` clause of its own. A relation stands at the Type, or in the accessor that needs it.**
+**Decided: a Property has no `origin` clause of its own. A relation stands at the Type, or in the accessor that needs it.**
 
 ```kimi
 struct Two {origin a, origin b}
@@ -374,12 +368,7 @@ contract Source
 - **Cost.** None of the 113,296 recorded programs, of the Library or of SPEC's examples has such a line. A relation that `get` and `set` both
   need is written in both (`u7-v`).
 
-**May the line below a computed Property go?** The line below a requirement goes in any case: F.7 has no such line, so that half is a repair.
-
-| Answer | SPEC 15.3.3 says | Built |
-| --- | --- | --- |
-| Yes | "A Property, an enum Case and a local take none: the clauses of the Type or of an accessor and the local's braces state the relation." | AR1 for both |
-| No | "A computed Property's clauses are premises of its header and of each accessor, and each use of an accessor proves them." | AR1 for the requirement alone, which F.7 decides; a unit of its own that makes the line such a premise. The rest of the plan is unchanged |
+**The owner's answer** (2026-12-28, 19:15, O-1316, verbatim 「O-1316　無くして良いです」; DECISIONS Q59): the line goes in both places. AR1 is built for both.
 
 ## 10. Considered and not taken
 
@@ -400,7 +389,7 @@ contract Source
 | --- | --- |
 | §1: what is decided, the gate, the notation | R9 is complete; Origin Brace Notation is in SPEC and the simplification runs; the first text used `during` and binding sets |
 | The first text's §3 (Origins) is gone | SPEC 11.4, 11.6, 11.9, 15.3.3 and 15.3.4 state it, or state the opposite |
-| Clause placement is one question, turned round (§9) | A stored Property has no clause since W-706; programs show that a computed Property's clause is never a premise |
+| Clause placement was one question, turned round, and is answered (§9) | A stored Property has no clause since W-706; programs show that a computed Property's clause is never a premise |
 | Shorthand and scheduling are no questions any more | The first text itself kept the shorthand; DECISIONS Q56, Q57 and AGENTS settle the schedule |
 | §2.4: what falls, and what becomes valid | It was missing; PLAN G3824 and G3825 are newer than the first text |
 | §3: the text of SPEC, sentence by sentence | The first text named sections only; 3.4, 6.5.1 and 7.7.2 were missing |
