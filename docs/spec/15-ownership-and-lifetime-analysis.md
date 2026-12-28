@@ -190,7 +190,7 @@ An **Origin** is a symbolic lifetime: a name, a projection (`x.source`), `static
 
 A concrete Origin (`x`, `self`) is the outer borrow Origin of a parameter, receiver or local; an abstract one (`source`) is a Type slot or an Origin declared with `origin`; a projection (`x.source`) selects a slot. The owning mark `{own}` of a raw layer is no Origin ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)).
 
-- A safe-borrow value used as an Origin denotes the outer Origin of the borrow it holds, never its storage; a borrow of its slot ([§13.5.5](13-operators-and-assignment.md#1355-follow)) has an inferred Origin. A value without an outer safe-borrow Origin is not an Origin.
+- A safe-borrow value used as an Origin denotes the outer Origin of the borrow it holds, never its storage; a borrow of its slot ([§13.5.6](13-operators-and-assignment.md#1356-borrow-and-reborrow)) has an inferred Origin. A value without an outer safe-borrow Origin is not an Origin.
 - `x.source` projects the slot `source` of `x`'s Type. Local values supply Origins only inside their lexical scope, never in public signatures.
 
 ```kimi
