@@ -130,6 +130,12 @@ public sealed partial class Binding
                 continue;
             }
 
+            if (this.NamesCallOrigin(written, function, substitution))
+            {
+                // SPEC 15.3.6: one that nothing bounds has no value, so the clause is Unknown; the atom left in it is no premise's Origin.
+                return new((IsKoto)clauses[i], this.SubstituteConstraint(written, substitution), ConstraintProof.Unknown);
+            }
+
             var facts = this.JudgingFacts;
             var nested = this.proofNesting != 0;
             this.ScopeReads.Clause = null;
@@ -146,13 +152,14 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.7: whether a clause that `binder` declares names one of its call Origins, a parameter or an input, at its own level in any of its Types.
-    private bool NamesCallOrigin(BoundConstraint? clause, Koto binder)
-    {
-        return clause is not null && (Names(clause.Subject) || Names(clause.RequiredType) || Names(clause.Contract?.Type) || this.NamesCallOrigin(clause.Left, binder) || this.NamesCallOrigin(clause.Right, binder));
+    // SPEC 15.3.7: whether a clause that `binder` declares, or a Type that one names (WhereType), names one of its call Origins, a parameter or an input, at
+    // its own level; under `given`, one that it gives no image.
+    private bool NamesCallOrigin(BoundConstraint? clause, Koto binder, in CallSubstitution given = default)
+        => clause is not null && (this.NamesCallOrigin(clause.Subject, binder, given) || this.NamesCallOrigin(clause.RequiredType, binder, given) || this.NamesCallOrigin(clause.Contract?.Type, binder, given) ||
+            this.NamesCallOrigin(clause.Left, binder, given) || this.NamesCallOrigin(clause.Right, binder, given));
 
-        bool Names(BoundType? type) => type is not null && this.LacksImage(type, binder, []);
-    }
+    private bool NamesCallOrigin(BoundType? type, Koto binder, in CallSubstitution given = default)
+        => type is not null && this.LacksImage(type, binder, given.Origins, given.Images, given.Types);
 
     // SPEC 8.3.2: the one step of a clause list (CheckConstraints; a conditional declaration's conditions, ProveConditionalPremises): what the
     // clause says in `scope`, as the fact the list keeps where it is not Proven (FirstAtVerdict). `written` is its bound Constraint, none

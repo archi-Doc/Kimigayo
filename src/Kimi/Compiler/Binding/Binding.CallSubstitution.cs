@@ -75,6 +75,8 @@ public sealed partial class Binding
     private static CallSubstitution ReferenceOf(FunctionKoto function, BoundType? declaring, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
         => SubstitutionOf(function, declaring, types, lengths) with { OpensCallOrigins = true };
 
+    private CallSubstitution ReferenceOf(Subst item) => this.SubstitutionOf(item) with { OpensCallOrigins = true };
+
     // A selected call's substitution, from its plan's columns (a requirement call's conforming Type its Self).
     private static CallSubstitution SubstitutionOf(FunctionKoto function, CallPlan call)
         => SubstitutionOf(function, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins) with { Self = call.ConformingType };

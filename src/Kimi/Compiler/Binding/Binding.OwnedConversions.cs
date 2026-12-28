@@ -187,17 +187,8 @@ public sealed partial class Binding
             return;
         }
 
-        if (erased is not { } expected || !ReferenceEquals(subject, actual))
-        {
-            return;
-        }
-
-        // SPEC 15.3.7, 8.3.3 Finality: the contract's Constraints, once every region has its value.
-        if (actual.Kind == BoundTypeKind.FunctionItem && this.ErasureFits(actual, expected, node, null).Failure is { Kind: ComparisonFailureKind.Constraint } unproven)
-        {
-            this.RecordCondition(node, unproven);
-        }
-        else if (this.ProveErasedOwned(actual, node, body, out var owned) != ConstraintProof.Proven)
+        if (erased is { } expected && ReferenceEquals(subject, actual) &&
+            this.ProveErasedOwned(actual, node, body, out var owned) != ConstraintProof.Proven)
         {
             (this.erasureOutcomes ??= new())[(actual, expected)] = new(ErasurePart.Owned, owned);
             this.FailOwnedConversion(actual, expected, node, node);

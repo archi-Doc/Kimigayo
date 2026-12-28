@@ -217,11 +217,7 @@ public sealed partial class Binding
     {
         var unformedMark = this.unformedWrites;
         var rows = this.comparisonRows.Count;
-        var held = this.readsUnboundedRegion;
-        this.readsUnboundedRegion = false;
         var contract = this.ErasureFits(actual, expected, node, this.comparisonRows);
-        var waits = this.readsUnboundedRegion && this.formingBody.IsBody; // A clause over a region that a later line may bound (Owe).
-        this.readsUnboundedRegion |= held;
         if (this.UnformedSince(unformedMark))
         {
             // DECISIONS BU-240 (temporary, PLAN G886): the Item's signature rests on a Type no binding represents (ItemSignatureFits), so the
@@ -246,13 +242,7 @@ public sealed partial class Binding
             this.DropComparisonRows(rows); // A Function Item's contract (ContractFits) fails after the rows its earlier conditions left.
         }
 
-        var fits = this.DecideErasure(node, actual, expected, contract, out failure);
-        if (fits && waits)
-        {
-            this.AddObligation(new(BindingObligationKind.Owned, node, BindingDeadline.BodyOrigins, actual)); // JudgeErasedOwned asks the contract's Constraints again.
-        }
-
-        return fits;
+        return this.DecideErasure(node, actual, expected, contract, out failure);
     }
 
     // SPEC 7.7.4: an erasure's decision from the verdict of its receiver and signature part (`contract`, with the failure of a
@@ -397,7 +387,7 @@ public sealed partial class Binding
     private BoundType? ConvertFunctionValue(Koto node, BoundType actual, BoundType expected)
     {
         if (this.RecordedFailure(node) == BindingRequirement.OriginContract || this.RestsOnErasure(node, actual, expected) ||
-            (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned }))
+            (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned or ErasurePart.Condition }))
         {
             return null;
         }
