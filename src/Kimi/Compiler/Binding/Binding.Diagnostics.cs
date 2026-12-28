@@ -353,18 +353,21 @@ public sealed partial class Binding
 
     /// <summary>Binds an expression against the Type that a written syntax supplies; when that syntax failed, a check that
     /// needs the expected Type names it as the prerequisite (SPEC 23.1.2).</summary>
+    /// <remarks>Where the caller has no expected Type because the written one is at its limit (<see cref="ParameterOf"/>), that Type stands
+    /// at the position and only the value cannot be judged: the value has no Type and rests on the limit (SPEC 8.3.3 Limits).</remarks>
     private BoundType? BindExpected(Koto node, BindingScope scope, BoundType? expected, Koto? supplier)
     {
-        if (!RestsOnSupplier(expected, supplier))
+        var limit = expected is null && supplier is not null && HirTables.TypeOf(supplier) is { } written ? this.RestedFit(node, written, default) : null;
+        if (limit is null && !RestsOnSupplier(expected, supplier))
         {
             return this.BindNode(node, scope, expected);
         }
 
         var saved = this.missingExpectation;
-        this.missingExpectation = (node, supplier);
+        this.missingExpectation = (node, limit ?? supplier!);
         var type = this.BindNode(node, scope);
         this.missingExpectation = saved;
-        return type;
+        return type is null || limit is null ? type : this.RestValue(node, limit);
     }
 
     // An inferred case that is the value of an expression whose expected Type failed rests on that failure.

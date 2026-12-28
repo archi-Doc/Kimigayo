@@ -609,7 +609,9 @@ public sealed partial class Binding
 
         if (!formed)
         {
-            return this.RecordFirst(call, BindingRequirement.MissingType, pending: true); // Beside its clause records.
+            // Beside its clause records. SPEC 8.3.3 Limits: as over a given part (CompleteSelected), the call rests on a used default's limit.
+            return this.DefaultLimit(call, selected, evaluation.MappingOf(winner)) is { } limit
+                ? this.CompleteDependent(call, limit) : this.RecordFirst(call, BindingRequirement.MissingType, pending: true);
         }
 
         // SPEC 8.6.1, 15.6.4 step 3, 15.3.7 (PLAN G2788): the call's one substitution, the one its proof read (SlotSolution.Pairs: Types,
@@ -846,6 +848,21 @@ public sealed partial class Binding
         {
             this.ReturnSlotSet(slots);
         }
+    }
+
+    // The limit's record on which the first default that `mapping` leaves to the callee rests at its parameter's written Type, or none.
+    private Koto? DefaultLimit(InvocationKoto call, FunctionKoto selected, ReadOnlySpan<int> mapping)
+    {
+        for (var i = 0; i < selected.Parameters.Count; i++)
+        {
+            if (selected.Parameters[i].DefaultValue is not null && !mapping.Contains(i) && new FnSig(selected).Parameter(i) is { } written &&
+                this.RestedFit(call, written, default) is { } limit)
+            {
+                return limit;
+            }
+        }
+
+        return null;
     }
 
     // A written call's receiver: a member access's qualifier when its published side is Value (PLAN G724, B4). A pinned call's is its
