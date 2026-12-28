@@ -184,11 +184,15 @@
           }
         },
         {
-          "match": "(?<![\\w.])(outlives)(?=\\s+[\\p{L}\\p{Nl}_])",
+          "match": "(?<![\\w.])(outlives)(?=\\s+[\\p{L}\\p{Nl}_(])",
           "name": "keyword.other.origin.kimi"
         },
         {
-          "match": "^\\s*(origin)(?=\\s+[\\p{L}\\p{Nl}_]|\\s*\\([^()]*\\)\\s*outlives\\b)",
+          "match": "^\\s*(static)(?=\\s+(?:and|outlives)\\b)",
+          "captures": { "1": { "name": "keyword.other.origin.static.kimi" } }
+        },
+        {
+          "match": "^\\s*(origin)(?=\\s+[\\p{L}\\p{Nl}_]\\w*\\s*(?:[,}]|//|$))",
           "captures": { "1": { "name": "keyword.other.origin.kimi" } }
         },
         {

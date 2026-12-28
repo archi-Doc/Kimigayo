@@ -3,6 +3,7 @@
 ## 0.0.12
 
 - Color Origin braces: `origin`, `own` and `static` inside them, the Semantics word before them, and a Type name after `}.`. `during` is no longer a keyword.
+- Color an Origin clause as it is written now, `a outlives b` without `origin`: `outlives` before a Name, `static` or `(`, and `static` at the start of the line. `origin` is colored in Origin braces alone.
 - `place`, `++` and `--` are no longer colored.
 
 ## 0.0.11

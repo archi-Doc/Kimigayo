@@ -206,12 +206,16 @@ test('colors contextual keywords only in their contexts', () => {
   expectScope('let filled = [N of _]', 'of', 'keyword.other.of');
   expectScope('let filled = [N of _]', '_', 'variable.language.wildcard');
   expectScope('func sum<length N>(values: [N of i32]) -> i32', 'length', 'storage.modifier.length');
-  expectScope('    origin b outlives a.source', 'origin', 'keyword.other.origin');
-  expectScope('    origin b outlives a.source', 'outlives', 'keyword.other.origin');
-  expectScope('    origin b outlives static', 'static', 'keyword.other.origin.static');
-  expectScope('    origin(b) outlives a', 'origin', 'keyword.other.origin');
-  expectScope('    origin (a and b) outlives c', 'origin', 'keyword.other.origin');
-  expectScope('    origin(b)', 'origin', 'entity.name.function.call');
+  expectScope('    b outlives a.source', 'outlives', 'keyword.other.origin');
+  expectScope('    b.source outlives static', 'outlives', 'keyword.other.origin');
+  expectScope('    b.source outlives static', 'static', 'keyword.other.origin.static');
+  expectScope('    static outlives a', 'static', 'keyword.other.origin.static');
+  expectScope('    static outlives a', 'outlives', 'keyword.other.origin');
+  expectScope('    static and b outlives a', 'static', 'keyword.other.origin.static');
+  expectScope('    (a and b) outlives c', 'outlives', 'keyword.other.origin');
+  expectScope('    c outlives (a and b)', 'outlives', 'keyword.other.origin');
+  expectScope('    outlives(b)', 'outlives', 'entity.name.function.call');
+  expectNoScope('    origin b outlives a', 'origin', 'keyword');
   expectScope('    specialize func tryResolve<isize>(self: isize) -> bool', 'specialize', 'storage.modifier.specialize');
   expectScope('    specialize func tryResolve<isize>(self: isize) -> bool', 'tryResolve', 'entity.name.function');
   expectScope('static let limit: i32 = 1', 'static', 'storage.modifier.static');
@@ -284,7 +288,9 @@ test('leaves braces, Names and lines beside Origin braces alone', () => {
   const open = 'struct View<T> {origin\n    static let limit: i32 = 1';
   expectScope(open, 'static', 'storage.modifier.static');
   assert.ok(tokenize(kimi, open).closed);
+  // Braces over several lines: a declaration that is a line of its own, or its line's first part.
   expectScope('struct Join {\n    origin left,\n    origin right\n}', 'origin', 'keyword.other.origin', 1);
+  expectScope('struct Join {origin left,\n    origin right}', 'origin', 'keyword.other.origin', 1);
 });
 
 test('colors noinit only as the whole unparenthesized declaration initializer', () => {
