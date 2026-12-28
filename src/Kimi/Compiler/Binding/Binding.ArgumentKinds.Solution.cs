@@ -622,13 +622,6 @@ public sealed partial class Binding
             waited.Return(this.Binding);
         }
 
-        // SPEC 10.8, 15.3.6 (PLAN G3958): whether each bound that the Type slot `slot` has is an upper one: its bindings, every one covariant
-        // (SlotFrame.BindsCovariantly), and, where the expected result alone gave the slot its Type (SlotFrame.ExpectedTypes), the result's
-        // positions, every one contravariant ("a result reverses the bound"); a binding there is a waiting part's, completed at that Type.
-        private readonly bool BoundFromAbove(int slot)
-            => this.Frame.BindsCovariantly(slot) && (this.Frame.ExpectedTypes[slot] is null ? this.Frame.Bindings(slot) is not null :
-                this.Binding.OccurrenceVariance(this.ResultPattern!, null, HirTables.Symbol(CallOwnSlots(this.Binder)[slot])!.Type) == OriginVariance.Contravariant);
-
         // J2: the names the candidate's positions without evidence give (CollectPositionNames), rented for one half of the opening; none
         // without a waiting position (HasWaitingPosition).
         internal readonly WaitedNames? Waited()
@@ -843,6 +836,13 @@ public sealed partial class Binding
 
             return binding.ErasureSignatureFits(actual, type, node, this.View) ? CallSelection.Selected : CallSelection.NoneApplicable;
         }
+
+        // SPEC 10.8, 15.3.6 (PLAN G3958): whether each bound that the Type slot `slot` has is an upper one: its bindings, every one covariant
+        // (SlotFrame.BindsCovariantly), and, where the expected result alone gave the slot its Type (SlotFrame.ExpectedTypes), the result's
+        // positions, every one contravariant ("a result reverses the bound"); a binding there is a waiting part's, completed at that Type.
+        private readonly bool BoundFromAbove(int slot)
+            => this.Frame.BindsCovariantly(slot) && (this.Frame.ExpectedTypes[slot] is null ? this.Frame.Bindings(slot) is not null :
+                this.Binding.OccurrenceVariance(this.ResultPattern!, null, HirTables.Symbol(CallOwnSlots(this.Binder)[slot])!.Type) == OriginVariance.Contravariant);
 
         // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a
         // constructor's or a Case's slot that its declaring Type, qualifier or expected Type gives, unless the seeding left it open
