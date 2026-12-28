@@ -86,9 +86,9 @@ public sealed partial class Binding
             (IsSelfConstraint(clause) && clause.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto }));
 
     // SPEC 15.3.2, 15.3.4: whether the Type at `node` names public Origins alone, so no other that a conformance clause declares: in storage, the base Type
-    // included, and in every other Constraint of a struct or an enum.
+    // included, and in every other Constraint of a struct or an enum. An associated Type's specification is none: it names what is visible.
     private static bool NamesPublicOrigins(Koto node)
-        => StorageType(node) is not null || (ConstraintAt(node) is { Parent: StructKoto or EnumKoto } clause && !IsSelfConstraint(clause));
+        => StorageType(node) is not null || (ConstraintAt(node) is { Parent: StructKoto or EnumKoto } clause && !clause.IsAssociatedConstraint && !IsSelfConstraint(clause));
 
     private static IsKoto? ConstraintAt(Koto node)
     {
@@ -101,8 +101,8 @@ public sealed partial class Binding
         return parent as IsKoto;
     }
 
-    // SPEC 15.3.3, 15.3.4: the declarations that own declared Origins and clauses, one row per kind; OriginOwner returns the nearest. An alias
-    // declares none: a refused name in its target is known in it alone.
+    // SPEC 15.3.3, 15.3.4: the declarations that an Origin declared in them belongs to, one row per kind; OriginOwner returns the nearest. A
+    // stored Property, a Case and a local own no clause. An alias declares none: a refused name in its target is known in it alone.
     private static bool IsOriginOwner(Koto node) => node switch
     {
         FunctionKoto or PropertyAccessorKoto or AliasKoto or VariableKoto => true,

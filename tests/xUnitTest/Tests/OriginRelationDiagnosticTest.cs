@@ -850,14 +850,14 @@ public partial class OriginRelationDiagnosticTest
             [(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<Pair{a: a0, b: b0}>"), (nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "r")],
             DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
 
-        var unbound = "struct V<T> {origin source}\n    public let item: ref{source}/T\nstruct S {origin a}\n    public let item: V<i32>\n        origin a outlives a\n" + Main;
+        var unbound = "struct V<T> {origin source}\n    public let item: ref{source}/T\nstruct S {origin a}\n    public let item: ref{a}/V<i32>\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(unbound).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.MissingOriginBinding_Kd), "V<i32>"), (error.Code, Text(unbound, error.Span)));
     }
 
     // SPEC 15.6.1, 23.1.2 (R7-M95 E4d, ruling 45's C1 and P7): a failure copied onto another node is that node's own, never the Origin
     // relation's, which stays one record at its occurrence: a signature-less setter's input (Binding.Properties) and an invalid
-    // conformance's Type (Binding.ConstraintValidation). A base's clause is judged once, at the clause, for every derived Type (SPEC 15.3.3).
+    // conformance's Type (Binding.ConstraintValidation). A base's clause is judged once, where the derived Type is used (SPEC 15.3.3, 15.6.1).
     // A Field's relation is its Type's published formation (O-757 (A); o757 ruling 9.1), so the first two rows' record is at Host's use. A
     // conformance argument's is its conformance's column (O-833 (A), O-820 (B'); SPEC 8.6.1), owed only at a use, which no failed path
     // has: the last row has none (formerly at `Keep<Hold{a}>`, a record SPEC does not give), so it no longer covers this rule for an
@@ -865,7 +865,7 @@ public partial class OriginRelationDiagnosticTest
     [Theory]
     [InlineData("struct Host {origin a, origin b}\n    public var item: (Missing, ref{b}/ref{a}/i32)\n        get\n        set => storage = value\n    public init() => ()\n" + UseHostAB, "MissingSyntax_Kd UninitializedPlace_Kd UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{a: a0, b: b0}>")]
     [InlineData("contract Keep : Missing\n    func size(self: ref/Self) -> i32\nstruct Host {origin a, origin b}\n    Self is Keep\n    public let item: ref{b}/ref{a}/i32\n    public init(item: ref{b}/ref{a}/i32) => self.item = item\n" + UseHostAB, "UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{a: a0, b: b0}>")]
-    [InlineData("open struct B {origin a, origin b}\n    public let x: ref{a}/i32\n        origin a outlives b\n    public init(x: ref{a}/i32) => self.x = x\nstruct D {origin c, origin d} : B{a: c, b: d}\n    public init(x: ref{c}/i32) : base(x) => ()\n", "UnprovenOriginRelation_Kd", "origin a outlives b")]
+    [InlineData("open struct B {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct D {origin c, origin d} : B{a: c, b: d}\n    public init(x: ref{c}/i32) : base(x) => ()\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    let h: Option<D{c: p, d: q}> = .None\n    return 0\n", "UnprovenOriginRelation_Kd", "Option<D{c: p, d: q}>")]
     [InlineData("contract Keep<T>\n    func get(self: ref/Self) -> Missing\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Keep<Hold{a}>\n    public init() => ()\n", "MissingContractImplementation_Kd UnresolvedBinding_Kd", "")]
     public void ADeclarationsRelationIsOneRecordBesideACopiedFailure(string body, string codes, string occurrence)
     {
