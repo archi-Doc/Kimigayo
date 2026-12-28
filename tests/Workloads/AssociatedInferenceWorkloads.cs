@@ -200,6 +200,32 @@ internal static class AssociatedInferenceWorkloads
                 "    public func c(self: ref/Self) -> i32 => 0\n" +
                 $"    public func d(self: ref/Self) -> R{(i + 1) % n}.(RC).X => $abort(\"d\")\n")) + "()";
 
+    // PLAN Q-1724: rings of n definitions C0 to Cn-1, each reading the next one's value, by what stands on the way: nothing (`open`, so that no
+    // value has a Type), a source of its own beside it (`source`, and so in the next three: every value is i32), a premise that the value must
+    // hold (`premise`), a generic definition (`generic`), a second value under a condition (`condition`); every value written (`written`: a
+    // cycle); a parameter alone, whose value has its own source (`parameter`).
+    internal static string Ring(string shape, int n)
+    {
+        const string One = "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\n";
+        const string Two = One + "    func b(self: ref/Self) -> Self.X\n";
+        const string Source = "    public func b(self: ref/Self) -> i32 => 0\n";
+        var (head, body) = shape switch
+        {
+            "open" => (One, "    Self is CC\n    public func a(self: ref/Self) -> #.(CC).X => $abort(\"a\")\n"),
+            "source" => (Two, "    Self is CC\n    public func a(self: ref/Self) -> #.(CC).X => $abort(\"a\")\n" + Source),
+            "premise" => (Two + "struct G<T>\n    T is Copy\n    Self is CC\n    public func a(self: ref/Self) -> T => $abort(\"a\")\n    public func b(self: ref/Self) -> T => $abort(\"b\")\n",
+                "    Self is CC\n    public func a(self: ref/Self) -> G<#.(CC).X>.(CC).X => $abort(\"a\")\n" + Source),
+            "generic" => (Two + "struct G<T>\n    T is CC\n    Self is CC\n    public func a(self: ref/Self) -> T.(CC).X => $abort(\"a\")\n    public func b(self: ref/Self) -> T.(CC).X => $abort(\"b\")\n",
+                "    Self is CC\n    public func a(self: ref/Self) -> G<#>.(CC).X => $abort(\"a\")\n" + Source),
+            "condition" => (One + "contract CD: CC\n    func b(self: ref/Self) -> Self.X\ncontract K\n    associate V\n    func k(self: ref/Self) -> Self.V\nstruct B\n    Self is K\n    public func k(self: ref/Self) -> i32 => 0\n",
+                "    T is B\n    Self is CC\n    Self is CD when T is K\n        public func b(self: ref/Self) -> i32 => 0\n    public func a(self: ref/Self) -> #<B>.(CC).X => $abort(\"a\")\n"),
+            "written" => (One, "    Self is CC\n    associate X is #.(CC).X\n    public func a(self: ref/Self) -> #.(CC).X => $abort(\"a\")\n"),
+            "parameter" => (One + "    func p(self: ref/Self, v: Self.X) -> ()\n", "    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n    public func p(self: ref/Self, v: #.(CC).X) -> () => ()\n"),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, "No ring of this shape."),
+        };
+        return head + string.Concat(Enumerable.Range(0, n).Select(i => $"struct C{i}{(shape == "condition" ? "<T>" : string.Empty)}\n{body.Replace("#", $"C{(i + 1) % n}", StringComparison.Ordinal)}")) + "()";
+    }
+
     // R7-C4 (C4 ruling 11): a two-value chain of n definitions (valid by SPEC 8.5.5: every X and Y is i32), the model's `two_chain`.
     internal static string TwoValueChain(int n)
         => "contract TC\n    associate X\n    associate Y\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n" +

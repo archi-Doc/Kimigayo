@@ -53,7 +53,9 @@ public partial class TypeDagScalingTest
     // one only in the definition's head: the row asserts the states, linear in N, and no record (no head image is pending, OE-254 item 2).
     // A chain of values with a premise at each link (`G<C(i+1).(CC).X>.(CC).X` with `T is Copy`; valid by SPEC 8.5.5, every X i32) of 30 and
     // 60 is 32 and 62 one-binding components in order, G's own among them, one held state each.
-    // The states and the verdict are one in every order; the sizes that show the growth alone (8, 60, 361, 362) stay in the written one for their time.
+    // PLAN Q-1724: a state is evaluated again where it read one with no answer; every source of a state names what it waits for, so there are at most
+    // three evaluations a state here, whatever the size. The states and the verdict are one in every order; the sizes that show the growth alone
+    // (8, 60, 361, 362) stay in the written one for their time.
     [Theory]
     [InlineData("ring", 4, 364)]
     [InlineData("ring", 6, 4122)]
@@ -96,6 +98,7 @@ public partial class TypeDagScalingTest
         {
             var c = MinimalEmissionTest.Analyze(program);
             Assert.Equal((shape, size, states, 0), (shape, size, c.Binding.InferenceStates, CompilationTestHelper.PublishedErrors(c).Length));
+            Assert.True(c.Binding.InferenceEvaluations <= 3 * states, $"{shape} {size}: {c.Binding.InferenceEvaluations} evaluations of {states} states");
             Assert.True(c.Generate(TextWriter.Null), $"{shape} {size}: {MinimalEmissionTest.Describe(c)}");
         }
     }
@@ -129,9 +132,9 @@ public partial class TypeDagScalingTest
         Assert.Equal((2002, 0), (c.Binding.InferenceStates, CompilationTestHelper.BindingErrors(c).Length));
     }
 
-    // C4 ruling 17 C4: Explicit for its time (the review's 36.4 s cold in one Bind, 58.2 s in the Unit with the chain; dev did not finish
-    // in 400 s): 65,536 states over 20,000 bindings, the decision at the limit reading every binding once.
-    [Fact(Explicit = true)]
+    // C4 ruling 17 C4: 65,536 states over 20,000 bindings, the decision at the limit reading every binding once. PLAN Q-1724: each state reads the
+    // next one's, so a run inside the run that read it nested 17,000 deep, past the stack; they are evaluated from one list.
+    [Fact]
     public void ARingOfTenThousandDefinitionsStaysWithinTheStack() => AssertOneLimitRecord(10000);
 
     // C4 ruling 17 B2, C1 (the review's probes, labelled before any run, `C4\review-rev3.md` §1): past the bound the component's one
@@ -191,6 +194,44 @@ public partial class TypeDagScalingTest
 
     [Fact]
     public void ARingPastTheBoundIsOneResourceRecordAtItsLeastDefinition() => AssertOneLimitRecord(9);
+
+    // PLAN Q-1724 (SPEC 8.3.3 Limits, 23.1.2; IMPL A.4): a ring is one component whatever its size: accepted, or one record a definition that
+    // has no Type, or past the bound the one limit at the least definition, never a stack overflow. In the rings of 8,000 every header names a
+    // value that has none, so each binds inside its conformance's check: one that asked there for the conformance that it names, for a proof
+    // that no header needs, checked the 8,000 conformances one inside the other. A ring of written values (SPEC 8.5.1) is one record, at the
+    // conformance that is checked first, the first declared.
+    [Theory]
+    [InlineData("open", 3, 3, "AssociatedTypeInferenceFailed_Kd")]
+    [InlineData("open", 100, 100, "AssociatedTypeInferenceFailed_Kd")]
+    [InlineData("open", 8000, 1, "AnalysisLimit_Kd")]
+    [InlineData("source", 3, 0, "")]
+    [InlineData("source", 100, 0, "")]
+    [InlineData("premise", 3, 0, "")]
+    [InlineData("premise", 100, 0, "")]
+    [InlineData("premise", 8000, 1, "AnalysisLimit_Kd")]
+    [InlineData("generic", 3, 0, "")]
+    [InlineData("generic", 100, 0, "")]
+    [InlineData("condition", 3, 0, "")]
+    [InlineData("condition", 100, 1, "AnalysisLimit_Kd")]
+    [InlineData("written", 3, 1, "InvalidAssociatedType_Kd")]
+    [InlineData("written", 100, 1, "InvalidAssociatedType_Kd")]
+    [InlineData("parameter", 3, 0, "")]
+    [InlineData("parameter", 100, 0, "")]
+    public void ARingIsAcceptedOrRecordedAtEverySize(string shape, int size, int records, string code)
+    {
+        var program = Verification.AssociatedInferenceWorkloads.Ring(shape, size);
+        var c = MinimalEmissionTest.Analyze(program);
+        var errors = CompilationTestHelper.BindingErrors(c);
+        Assert.Equal((shape, size, records, code), (shape, size, errors.Length, string.Join(" | ", errors.Select(static x => x.Code).Distinct())));
+        if (records == 0)
+        {
+            Assert.True(c.Generate(TextWriter.Null), $"{shape} {size}: {MinimalEmissionTest.Describe(c)}");
+        }
+        else
+        {
+            Assert.Equal(program.IndexOf("Self is ", program.IndexOf("struct C0", StringComparison.Ordinal), StringComparison.Ordinal), errors.Min(static x => x.Span.Start));
+        }
+    }
 
     // O-639 (e) A1b (design-a1b-align §4, §6, B2, recheck C-b; SPEC 8.3.3 Limits; OE-197 item 7): the ring past the bound with held clauses
     // on two of its Types (R0, the least, unqualified; R4 qualified, its `Qv<u8>` apart from the qualifier) keeps one Resource record, at
