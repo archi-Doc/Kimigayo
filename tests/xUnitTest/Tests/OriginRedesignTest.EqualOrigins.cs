@@ -100,19 +100,19 @@ public partial class OriginRedesignTest
         Assert.Equal(Unplaced(source), Unplaced(source.Replace("get()", "get(self: ref/Self)", StringComparison.Ordinal).Replace("set(value", "set(self: uniq/Self, value", StringComparison.Ordinal)));
     }
 
-    // SPEC 15.3.4: a conformance clause's Origin is the conformance's alone unless the Type's lines make it equal to a slot: then a Field, another
-    // Constraint and an associated specification may name it.
+    // SPEC 15.3.4: a Field and another Constraint may name a conformance clause's Origin only where the Type's lines make it equal to a slot; an associated
+    // specification may in any case.
     [Theory]
-    [InlineData("struct Q {origin h}\n    Self is K<Cur{origin n}>\n", "    public let r: ref{n}/i32\n")]
-    [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin n}>\n    T is K<Cur{n}>\n", "")]
-    [InlineData("struct Q {origin h}\n    Self is Source\n    Self is K<Cur{origin n}>\n", "    associate Item is Cur{n}\n")]
-    public void AConformancesOriginEqualToASlotIsNamedOutsideIt(string header, string member)
+    [InlineData("struct Q {origin h}\n    Self is K<Cur{origin n}>\n", "    public let r: ref{n}/i32\n", "InvalidOriginBinding_Kd")]
+    [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin n}>\n    T is K<Cur{n}>\n", "", "InvalidOriginBinding_Kd")]
+    [InlineData("struct Q {origin h}\n    Self is Source\n    Self is K<Cur{origin n}>\n", "    associate Item is Cur{n}\n", "")]
+    public void AConformancesOriginEqualToASlotIsNamedOutsideIt(string header, string member, string unequal)
     {
         const string One = "    origin n outlives h\n", Other = "    origin h outlives n\n";
         Assert.Equal(string.Empty, Codes(Program(One + Other)));
         Assert.Equal(string.Empty, Codes(Program(Other + One)));
-        Assert.Equal("InvalidOriginBinding_Kd", Codes(Program(One)));
-        Assert.Equal("InvalidOriginBinding_Kd", Codes(Program(Other)));
+        Assert.Equal(unequal, Codes(Program(One)));
+        Assert.Equal(unequal, Codes(Program(Other)));
 
         string Program(string lines) => "contract Source\n    associate Item\ncontract K<X>\nstruct Cur {origin at}\n    public let item: ref{at}/i32\n" + header + lines + member + "    public let q: ref{h}/i32";
     }
