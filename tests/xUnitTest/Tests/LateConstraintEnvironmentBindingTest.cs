@@ -194,9 +194,6 @@ public class LateConstraintEnvironmentBindingTest
             "TypeHeightLimit_Kd 16:1 | TypeHeightLimit_Kd 17:5 | TypeHeightLimit_Kd 21:6 | TypeHeightLimit_Kd 22:5");
     }
 
-    private static void AssertPlaces(string source, string records)
-        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
-
     // SPEC 8.2.3, 8.3.2 (DECISIONS Q70; Q-1666): a Contract obtains its own `Self is C`, so where its scope makes Self the constructed Type I, which is
     // refuted to conform to it, it is the Contract's one premise error, used or not, never again at uses. The twin, where I declares C, stands.
     [Theory]
@@ -241,6 +238,9 @@ public class LateConstraintEnvironmentBindingTest
     [InlineData("open, refuted at a use", "contract Mark\nstruct Box<A>\n    Self is C<A> when A is Mark\n        associate C<A>.X is Box<A>\n    public var a: A\ncontract C<A>\n    associate X is Self\n    Self.(C<A>).X is Box<A>\nfunc f<T>(x: ref/T) -> ()\n    T is C<i32>\n    ()\n", "InvalidConstraint_Kd: func f<T>(x: ref/T) -> ()")]
     public void AContractsSelfIsReadInItsWholeScope(string id, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(id, program + "public func main() => ()\n", records);
+
+    private static void AssertPlaces(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
 
     private const string Marker = "public contract Marker: Copy\n    string is Copy\n";
 
