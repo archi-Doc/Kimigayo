@@ -210,17 +210,11 @@ r@follow += 1                 // r's Loan is live above.
 ```
 
 ```kimi
-struct Cursor {origin at}
-    public let item: ref{at}/i32
-    public init(item: ref{at}/i32) => self.item = item
-
 func takeR2(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()
 
-func equalPointee(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)
-    var k0: Cursor{origin k} = Cursor.init(b)
-        origin k == b
-    let p2: raw/ref{b}/Option<ref{k}/i32> = p
-    takeR2(b, c, p2@raw/(ref/Option<ref{b}/i32>))   // Error: with k == b the pointee Types are the same, so the conversion is a Copy keeping b, not c.
+func equalPointee(b: ref/i32, k: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{k}/i32>)
+    origin k == b
+    takeR2(b, c, p@raw/(ref/Option<ref{b}/i32>))   // Error: with k == b the pointee Types are the same, so the conversion is a Copy keeping b, not c.
 ```
 
 ## 5.5. Integer addresses

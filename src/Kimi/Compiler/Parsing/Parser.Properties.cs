@@ -176,7 +176,9 @@ public static partial class Parser
     private static bool ParsePropertyAccessorBlock(ref TokenReader reader, PropertyKoto property)
     {
         var unavailableAccessor = false;
-        var seenAccessor = false;
+
+        // SPEC 15.3.3: the clauses of a computed Property and of a requirement precede its accessors; a stored Property owns none.
+        var leading = property.DeclarationKind is PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement;
         var blockStart = reader.CurrentTokenRange;
         reader.Advance();
         while (reader.CanRead)
@@ -194,20 +196,20 @@ public static partial class Parser
             if (IsOriginRelationStart(ref reader))
             {
                 var relation = ParseOriginRelation(ref reader);
-                if (seenAccessor)
+                if (leading)
                 {
-                    // The misplaced clause is not a relation of the Property; Binding judges only the clauses kept.
-                    relation.Unexpected(SyntaxForm.OriginClause);
+                    OriginClauses.Add(property, relation);
                 }
                 else
                 {
-                    OriginClauses.Add(property, relation);
+                    // The misplaced clause is not a relation of the Property; Binding judges only the clauses kept.
+                    relation.Unexpected(SyntaxForm.OriginClause);
                 }
 
                 continue;
             }
 
-            seenAccessor = true;
+            leading = false;
             if (ScanHeaderModifiers(ref reader, HeaderWord.AccessorIntroducer) == HeaderScan.Reported)
             {
                 unavailableAccessor = true;

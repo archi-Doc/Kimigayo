@@ -7,30 +7,14 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 15.3.3, 23.1.2 (DECISIONS BU-68): a local's clauses are checks that assume nothing, so a failed one leaves Unbound only the
-// inference variables it names, through the local's equalities; the other slots complete as they would without it, and its bound clauses
-// are judged. A clause that names no bound Origin, or a contract's failed clause, makes the whole declaration unavailable.
+// SPEC 15.3.3, 23.1.2 (DECISIONS BU-68): a declaration's failed clause leaves Unbound the slots it names, and what reads such a slot rests
+// on the clause's record; a failure beside it is reported.
 public partial class OriginRelationDiagnosticTest
 {
     private const string Pair = "struct P {origin s, origin t}\n    public let r: ref{s}/i32\n    public let q: ref{t}/i32\n" +
         "    public init(r: ref{s}/i32, q: ref{t}/i32)\n        self.r = r\n        self.q = q\n";
 
-    private const string PairLocal = Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    let p: P{s: origin xS, t: origin xT} = P.init(a, l@ref)\n";
-
-    private const string CellLocal = Cell + "func f(a: ref/i32) -> ref{a}/i32\n    let h0 = C.init(a)\n    let h: C{origin x} = h0@move\n";
-
     private const string Unsatisfied = nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + " ";
-
-    // The MIR's records since the flip (R6-check H5): its twin of Binding's record at Binding's row (the clause, or `return p.q` beside
-    // `p.q`) until R7 (H0b §5.4, DECISIONS R4-M108), its record at `let k` where Binding rests the slot (R5-M184), and its record at the
-    // statement `let p` where Binding records none.
-    private const string InitRecord = Unsatisfied + "P.init(a, l@ref)";
-
-    private const string ClauseRecord = Unsatisfied + "origin xT outlives a";
-
-    private const string ReturnRecord = Unsatisfied + "return p.q";
-
-    private const string LetRecord = Unsatisfied + "let k: ref{a}/i32 = p.q";
 
     private const string SlotV = "struct V {origin source}\n    public let value: ref{source}/i32\n" +
         "    public init(value: ref{source}/i32) => self.value = value\n";
@@ -40,67 +24,14 @@ public partial class OriginRelationDiagnosticTest
 
     private const string PickResting = "func pick(x: V) -> V{origin r}\n    origin r == zz\n    return x@move\n";
 
-    /// <summary>Gets each local with a failed clause and its Origin records, and the repair that makes its valid twin with the twin's
-    /// records.</summary>
-    public static TheoryData<string, string[], string, string, string[]> LocalFailedClauses => new()
-    {
-        // The slots the failed clause does not name complete, so a valid clause beside it and a use of another slot are judged.
-        {
-            PairLocal + "        origin xT outlives a\n        origin xS == zz\n    return a\n", ["UnsatisfiedOriginRelation_Kd P.init(a, l@ref)"], "xS == zz", "xS == a",
-            ["UnsatisfiedOriginRelation_Kd P.init(a, l@ref)"]
-        },
-        {
-            PairLocal + "        origin xS outlives zz\n    return p.q\n", ["UnsatisfiedOriginRelation_Kd p.q"], "xS outlives zz", "xS outlives a",
-            ["UnsatisfiedOriginRelation_Kd p.q"]
-        },
-        {
-            PairLocal + "        origin x.zz outlives a\n    return p.q\n", ["UnsatisfiedOriginRelation_Kd p.q"], "x.zz", "xT",
-            ["UnsatisfiedOriginRelation_Kd P.init(a, l@ref)", "UnsatisfiedOriginRelation_Kd p.q"]
-        },
-
-        // The slot it names stays Unbound, resting on it, and so does the equality class of that slot: a fit over it holds (DECISIONS
-        // Q13 rule W, PLAN G739), and A5 judges a chain through it between its ends.
-        {
-            PairLocal + "        origin xT outlives zz\n    return p.q\n", ["UnsatisfiedOriginRelation_Kd p.q"], "xT outlives zz", "xT outlives a",
-            ["UnsatisfiedOriginRelation_Kd P.init(a, l@ref)", "UnsatisfiedOriginRelation_Kd p.q"]
-        },
-        {
-            PairLocal + "        origin xT outlives zz\n    let k: ref{a}/i32 = p.q\n    return k\n", ["UnsatisfiedOriginRelation_Kd p.q"], "xT outlives zz", "xT outlives a",
-            ["UnsatisfiedOriginRelation_Kd P.init(a, l@ref)", "UnsatisfiedOriginRelation_Kd p.q"]
-        },
-        {
-            PairLocal + "        origin zz outlives xT\n    return p.q\n", ["UnsatisfiedOriginRelation_Kd p.q"], "zz outlives xT", "a outlives xT",
-            ["UnsatisfiedOriginRelation_Kd p.q"]
-        },
-        {
-            PairLocal + "        origin xT == xS\n        origin xS == zz\n    return a\n", [], "xS == zz", "xS == a",
-            ["UnsatisfiedOriginRelation_Kd P.init(a, l@ref)"]
-        },
-        { CellLocal + "        origin x outlives zz\n    let w = h.r@follow@ref\n    return w\n", [], "x outlives zz", "x outlives a", [] },
-        {
-            Cell + "func g(a: ref/i32, b: ref/i32) -> ref{a}/i32\n    let h0 = C.init(b)\n    let h: C{origin x} = h0@move\n" +
-            "        origin x outlives zz\n    let m: ref{x and b}/i32 = b\n    return m\n", [Unproven + "m"], "x outlives zz",
-            "x outlives b", [Unproven + "m"]
-        },
-    };
-
+    // SPEC 23.1.2, 15.6.5 (R7-O2 A4-L, the Middle's Q-C): the whole located record list, beside OriginRecords' filter, of a local
+    // whose own Tuple puts its omitted slot below a (bu68_r6c: I), of the same program without the annotation (bu68_un: I) and as a `var`
+    // local (bu68_var: I). l's Borrow reaches a through p.q, Refuted; that relation passes no Loan (15.6.5), so nothing conflicts at `l`'s
+    // end.
     [Theory]
-    [MemberData(nameof(LocalFailedClauses))]
-    public void ALocalsFailedClauseRestsOnlyTheSlotsItNames(string source, string[] records, string written, string repair, string[] twinRecords)
-    {
-        Assert.Equal(records, OriginRecords(source + Main));
-        Assert.Equal(twinRecords, OriginRecords(source.Replace(written, repair, StringComparison.Ordinal) + Main));
-    }
-
-    // SPEC 23.1.2, 15.6.5 (R7-O2 A4-L, the Middle's Q-C): the whole located record list, beside OriginRecords' filter, of the row whose
-    // failed clause names the omitted slot as its shorter end (bu68_r6: I), of its repair (bu68_r6c: I), of the same program without
-    // the annotation (bu68_un: I) and as a `var` local (bu68_var: I). l's Borrow reaches a through p.q, Refuted; that relation
-    // passes no Loan (15.6.5), so nothing conflicts at `l`'s end.
-    [Theory]
-    [InlineData(PairLocal + "        origin zz outlives xT\n    return p.q\n", "MissingOriginBinding_Kd 10:16; UnsatisfiedOriginRelation_Kd 11:12")]
-    [InlineData(PairLocal + "        origin a outlives xT\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 11:12")]
+    [InlineData(Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    let p: (P{s: origin xS, t: origin xT}, Option<ref{xT}/ref{a}/i32>) = (P.init(a, l@ref), .None)\n    return p.0.q\n", "UnsatisfiedOriginRelation_Kd 10:12")]
     [InlineData(Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    let p = P.init(a, l@ref)\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 10:12")]
-    [InlineData(Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    var p: P{s: origin xS, t: origin xT} = P.init(a, l@ref)\n        origin a outlives xT\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 11:12")]
+    [InlineData(Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    var p: P{s: origin xS, t: origin xT} = P.init(a, l@ref)\n    let e0: Option<ref{xT}/ref{a}/i32> = .None\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 11:12")]
     public void ALocalsBorrowThroughItsSlotHasItsWholeRecordList(string source, string records)
         => Assert.Equal(records, string.Join("; ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
@@ -148,21 +79,21 @@ public partial class OriginRelationDiagnosticTest
             "origin r = x.source", "origin r == x.source"
         },
 
-        // A Field's set slot: the constructor and a member.
+        // An Origin that a conformance clause declares, at a Field's slot: the constructor and a member.
         {
-            SlotV + "struct S {origin a}\n    public let item: V{a}\n        origin a = a\n" +
-            "    public init(item: V{a}) => self.item = item@move\n" +
+            "contract K<X>\n" + SlotV + "struct S {origin a}\n    Self is K<V{origin r}>\n    origin r = a\n    public let item: V{r}\n" +
+            "    public init(item: V{r}) => self.item = item@move\n" +
             "    public func peek(self: ref/Self) -> ref{a}/i32 => self.item.value\n" +
             "func useS(r: ref/i32) -> ref{r}/i32\n    let s = S.init(V.init(r))\n    return s.peek()\n",
-            "origin a = a", "origin a == a"
+            "origin r = a", "origin r == a"
         },
 
-        // A Case payload's set slot: a construction and a match.
+        // The same at a Case payload's slot: a construction and a match.
         {
-            SlotV + "enum Box {origin s}\n    Value(V{s})\n        origin s = s\n    Empty\n" +
+            "contract K<X>\n" + SlotV + "enum Box {origin s}\n    Self is K<V{origin r}>\n    origin r = s\n    Value(V{r})\n    Empty\n" +
             "func unbox(x: ref/i32) -> ref{x}/i32\n    let b: Box = .Value(V.init(x))\n    match b\n" +
             "        .Value(let w) => return w.value\n        .Empty => return x\n",
-            "origin s = s", "origin s == s"
+            "origin r = s", "origin r == s"
         },
 
         // A virtual method's result slot: the override's body, whose contract is the original's.
@@ -263,18 +194,6 @@ public partial class OriginRelationDiagnosticTest
         var records = OriginRecords(SlotV + PickResting + body + Main);
         Assert.NotEmpty(records);
         Assert.Equal(OriginRecords(SlotV + PickResting.Replace("== zz", "== x.source", StringComparison.Ordinal) + body + Main), records);
-    }
-
-    // A warm rebind of a local whose failed clause rests one slot reuses the failed clauses' storage.
-    [Fact]
-    [Trait("Purpose", "Allocation")]
-    public void AWarmRebindOfALocalsFailedClauseDoesNotAllocate()
-    {
-        var c = MirBuildTest.Compile(PairLocal + "        origin xT outlives a\n        origin xS == zz\n    return a\n" + Main);
-        // The failed clause is Binding's record, the local's other relations A5's rows (R7-O1 H: Binding records no body relation).
-        Assert.Contains(c.Binding.Issues, static x => x.Code == DiagnosticCode.MissingOriginBinding_Kd);
-        Assert.Contains(MirTargetSide.MirSide(c), static x => x.Code == DiagnosticCode.UnsatisfiedOriginRelation_Kd);
-        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
     }
 
     private static string PickContract(string required, string implemented)

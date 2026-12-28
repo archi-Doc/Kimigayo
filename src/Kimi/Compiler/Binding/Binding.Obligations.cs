@@ -12,9 +12,9 @@ namespace Kimi.Compiler;
 // call and erasure rules form while binding. Outputs: Binding.Obligations, read by the Origin judgment, and the failures published at
 // the obligations' uses. Invariants: no obligation has a raw layer's end (SPEC 5.7: a raw layer states no Origin, so no fit relates
 // one); each is stamped with the body Binding formed it in, but an Origin relation formed in a
-// body with an end foreign to it (ForeignEnd) is its nested signature's declaration row (R7-O3 U-O3); a local's clause is also
-// recorded as a region bound at its declaration with no obligation, stamped as one (Stamped; FixDeclaredRegions), and formed as one
-// row after its body (FormLocalClause), which A5 judges; a Definition obligation still
+// body with an end foreign to it (ForeignEnd) is its nested signature's declaration row (R7-O3 U-O3); an equality of a local's
+// open slots is recorded as a region bound at its declaration with no obligation, stamped as one (Stamped; FixDeclaredRegions);
+// a Definition obligation still
 // recorded at Final fails its use; an Owned obligation is judged at Final by its discharge: an erasure's Owned condition deferred while
 // a body is bound (Judgment), its failure the erasure's Language record at its use (JudgeErasedOwned), or a result slot's default
 // deferred at its last resolution (ResultDefault), its failure the slot's missing Origin (JudgeDeferredDefault), or the clause that
@@ -288,7 +288,7 @@ public sealed partial class Binding
         }
     }
 
-    // A row's body (AddObligation; FixDeclaredRegions' clause bounds): the body Binding formed it in (DECISIONS R4-M101 E1), except a
+    // A row's body (AddObligation; FixDeclaredRegions' bounds of equal slots): the body Binding formed it in (DECISIONS R4-M101 E1), except a
     // relation formed in a body with an end the view's row 1 classes foreign to it (a nested signature's per-call Origin): that
     // signature's declaration row (SPEC 15.3.4; R7-O3 U-O3), stamped with the declaration judge's frame, where it bounds no local region
     // (BoundableIn), for JudgeDeclarationRows to judge at its use.

@@ -112,8 +112,10 @@ public sealed record class FunctionParameterKoto
 /// <summary>
 /// Represents a function declaration.
 /// </summary>
-public sealed class FunctionKoto : DeclarationKoto
+public sealed class FunctionKoto : DeclarationKoto, IOriginClauseOwner
 {
+    List<OriginRelationKoto>? IOriginClauseOwner.OriginClauses { get; set; }
+
     /// <inheritdoc/>
     public override KotoKind Akind => KotoKind.Function;
 

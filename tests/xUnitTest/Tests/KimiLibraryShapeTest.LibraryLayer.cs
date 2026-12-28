@@ -384,7 +384,6 @@ public partial class KimiLibraryShapeTest
             ["Binding.boundContracts"] = Rule.Interner,
             ["Binding.programPart.BoundContracts"] = Rule.Interner, // the same entries, the program pass's part (PLAN G949 S1-1)
             ["Binding.constraints"] = Rule.Memo, // A content interner keyed by a constraint, no Type: a program's question over library Types (i32 is Position) is its own row.
-            ["Binding.everyChoices"] = Rule.Memo, // The interner of a Constraint's quantified Origins at a use, keyed by the declaration and the use's relations, no Type (constraints' class).
             ["Binding.originSummaries"] = Rule.Memo,
             ["Binding.erasureOutcomes"] = Rule.Memo,
             ["Binding.pendingAssociatedTypes"] = Rule.Memo,

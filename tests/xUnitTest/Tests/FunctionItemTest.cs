@@ -143,7 +143,7 @@ public class FunctionItemTest
     // SPEC 15.2.3 ("for a callable ... OwnedOrigins of the input and result Types of its call signature as instantiated"), 15.3.4, 3.5
     // (PLAN G826, G2986; DECISIONS R7-M595): an Item's Owned parts are the Types and Origins its call signature names, an enclosing
     // body's included (an enclosing struct's Type parameter or Origin for a function in a method's block: x8bstructT, x10bstructS),
-    // never an argument it does not name (m1memberUnused), never its own Constraint set's slot, which it quantifies (b8setk); a
+    // never an argument it does not name (m1memberUnused), never a slot of its own, which it quantifies, named by its Constraint set too (b8setk); a
     // projection there counts by its subject (p1projgen, r2reqok, p7selfreq); Copy reads no Origin (a1copy). SPEC 7.7.4 ("a Function
     // Item has none"): an Item's erasure asks nothing of its arguments or of its Contract's inherited Origins (q1era2, w3era, w6unusedera,
     // w9eraneed). A root function's Item read in a generic body holds none of the body's (k22btop).
@@ -154,7 +154,7 @@ public class FunctionItemTest
     [InlineData("p1projgen", Need + "contract Source\n    associate Item\nfunc pk<T>(x: ref/T) -> Option<T.(Source).Item>\n    T is Source\n    return .None\nfunc h<T>(x: ref/T) -> i32\n    T is Source and Owned\n    return need(pk<T>)\n", null)]
     [InlineData("r2reqok", Need + "func r<T, U>(x: ref/T, y: ref/U) -> i32\n    T is Addable<U> and Owned\n    U is Owned\n    return need(T.added)\n", null)]
     [InlineData("p7selfreq", Need + "contract Maker\n    associate Out\n    func make(self: ref/Self) -> Option<Self.(Maker).Out>\nfunc r<T>(x: ref/T) -> i32\n    T is Maker and Owned\n    return need(T.make)\n", null)]
-    [InlineData("b8setk", Need + "contract Source\n    associate Item\nstruct Cursor {origin at}\n    Self is Source\n    associate Item is i32\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Src\n    Self is Source\n    associate Item is i32\nfunc f<T>(v: ref/T, x: ref{k}/i32) -> i32\n    T is Source\n    T.(Source).Item is Cursor{origin k}.Item\n    return 0\nfunc h() -> i32 => need(f<Src>)\n", null)]
+    [InlineData("b8setk", Need + "contract Source\n    associate Item\nstruct Cursor {origin at}\n    Self is Source\n    associate Item is i32\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Src\n    Self is Source\n    associate Item is i32\nfunc f<T>(v: ref/T, x: ref{origin k}/i32) -> i32\n    T is Source\n    T.(Source).Item is Cursor{k}.Item\n    return 0\nfunc h() -> i32 => need(f<Src>)\n", null)]
     [InlineData("x1fnarg", Need + "func pk<U>(y: U) -> i32 => 0\nfunc h() -> i32 => need(pk<(ref/u8) -> i32>)\n", null)]
     [InlineData("x4assocfn", Need + "contract Source\n    associate Item\nstruct Src\n    Self is Source\n    associate Item is (ref/u8) -> i32\nfunc pk<T>(x: ref/T) -> Option<T.(Source).Item>\n    T is Source\n    return .None\nfunc h() -> i32 => need(pk<Src>)\n", null)]
     [InlineData("w6unusedera", ViewC2 + "func r<T>(x: ref/T, anchor: ref{origin a}/u8) -> i32\n    T is S{a}.C2 and Owned\n    let op: (ref/T) -> i32 = T.get\n    return op(x)\n", null)]

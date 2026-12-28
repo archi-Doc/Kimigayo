@@ -808,12 +808,13 @@ public class ArchitectureRulesTest
     // PLAN G2498: `Binding.OriginDeclarations.cs` rises to 29 by StateDomains, the one producer of the relations that a signature's applied
     // associated Types state, formed beside its clauses. PLAN G2813 (init-regions): `Binding.LocalOrigins.cs` falls to 9, as the initializer's
     // close forms no met value (the two replacement writes of one went): every Origin it infers is a region or rests on a failed Type.
-    // PLAN G2857: SubstituteOriginEqualities also writes the ends of the clauses that CloseEqualities moved to the use, and names its
+    // PLAN G2857: SubstituteOriginEqualities names its
     // formation once (29 -> 28). OB-N4: BeginOriginDeclaration lost its walk over the declared names (28 -> 27).
     // OB-N8: the binding sets' own reader and binder went (27 -> 25); a Constraint's names are declared, formed and
     // checked against what they would hide (25 -> 29). OB-N18: `Binding.OriginInheritance.cs` names each header's formation once (6 -> 2) and
-    // CompletePendingOrigins its own (29 -> 28).
-    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.Origins.Model.cs=4")]
+    // CompletePendingOrigins its own (29 -> 28). Q-1702: a declaration keeps no body, which only a local's own clauses read (28 -> 27);
+    // Q-1701: a Constraint and an associated Type's right-hand side declare none (27 -> 26).
+    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=26;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.Origins.Model.cs=4")]
     // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
     // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
     // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).

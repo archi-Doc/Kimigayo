@@ -509,7 +509,7 @@ public sealed partial class Binding
     // A declared Name without an Origin yields one that is not known (UnknownOrigin), or the node that failed as `refused` (RestOnRefusedOrigins), which binds nothing.
     // SPEC 15.3.4, 15.4.4: a name of a local, its value or its set, outside that local's own declaration reads the local's declared Type, so it demands
     // the declaration as a value use does (QueryValueType). It is the first to ask only in a local that the length of a named function's header reads
-    // ahead of its statement (SPEC 9.6; PLAN G3688). A local's own declaration (its Type and clauses) reads its declared Type as it forms and is
+    // ahead of its statement (SPEC 9.6; PLAN G3688). A local's own declaration reads its declared Type as it forms and is
     // never demanded from inside it (SPEC 9.3). A written entry selects its environment binding, whose Type its entry fixes (SPEC 7.7.2): a
     // literal's body binds behind its environment (BindConcreteClosure).
     private bool? OriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out Koto? refused)
@@ -606,15 +606,15 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it has no clause, it is no array
-    // annotation (InferArrayAnnotation) and it omits and declares none, so the initializer gives it nothing and a name of the local reads the Type alone.
+    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it is no array annotation
+    // (InferArrayAnnotation) and it omits and declares none, so the initializer gives it nothing and a name of the local reads the Type alone.
     // Such a name is asked before the local has its Type only behind a length of a named function's header, which reads a later local ahead (SPEC 9.6),
     // also while the local's own initializer calls that function. This binds the written Type, since only its binding tells an omitted Origin
     // (OmittedOrigin's atom at a part of the annotation: the local's row in originDeclarations is kept across passes, so it tells none).
     private bool WrittenLocal(BindingSymbol local)
     {
         if (local is not { Kind: BindingSymbolKind.Local, Type: null, Declaration: FieldKoto { TypeKoto: { } annotation } variable } ||
-            OriginClauses.Get(variable).Count != 0 || ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
+            ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
         {
             return false;
         }
@@ -655,8 +655,11 @@ public sealed partial class Binding
         var outside = false; // Whether a named function lies between the use and the scope (SPEC 15.3.4).
         for (var current = scope; current is not null; outside |= current.Owner is FunctionKoto { IsAnonymous: false }, current = this.AwaitsNames(current) && HeaderRank(HirTables.Symbol(current.Owner)!) == RootRank ? null : current.Parent)
         {
+            // SPEC 15.8.2: a literal's own header never sees its environment bindings (VisibleAt), and a named function in its body none at all: whether
+            // they are formed yet decides no name (15.3.4).
             var visibleValue = current.Values.TryGetValue(name, out var competing) &&
-                competing.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture && Visible(competing);
+                competing.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture &&
+                !(outside && competing.Kind == BindingSymbolKind.Capture) && this.VisibleAt(competing, use);
             var origin = current.Origins?.GetValueOrDefault(name);
             var declared = this.originDeclarations.GetValueOrDefault(current.Owner)?.DeclaredAt(name);
             if ((origin is not null || declared is not null) && !IsWithin(use, current.Owner))
@@ -666,24 +669,17 @@ public sealed partial class Binding
                 (origin, declared) = (null, null);
             }
 
-            // SPEC 15.3.4, 8.13.2: a name that a header inherits from a Constraint alone is visible in its clauses and its body, not in its Types.
-            if (current.ConstraintNames?.Contains(name) == true && current.Owner is FunctionKoto heir && InHeaderType(HeaderPart(use, heir), heir))
-            {
-                origin = null;
-            }
-
             // SPEC 15.3.4: a signature's names come before what the same declaration declares elsewhere, and that before what a local's annotation declares
-            // in its block, a name less near than the local that the use's own clauses name (15.4.4).
+            // in its block.
             Koto? demanded = null;
-            if (declared is null && current.DeclaredOrigins?.TryGetValue(name, out var local) == true && OriginOwner(local) is { } declarer && Sees(declarer) &&
-                !(visibleValue && ReferenceEquals(competing!.Declaration, owner)))
+            if (declared is null && current.DeclaredOrigins?.TryGetValue(name, out var local) == true && OriginOwner(local) is { } declarer && Sees(declarer))
             {
                 (declared, demanded) = (local, ReferenceEquals(declarer, owner) ? null : declarer);
             }
 
             // SPEC 15.3.4: a named nested function names no Origin of a local around it (role 2: the local, or a name that its annotation declares) and
             // none of a Closure around it (role 3: a written entry, a parameter, a name of the header). The candidate ends the lookup and demands
-            // nothing, so an entry is read from the list, formed or not; what an omitted list captures is none (Visible).
+            // nothing, so an entry is read from the list, formed or not; what an omitted list captures is none (visibleValue).
             if (outside)
             {
                 var literal = current.Owner is FunctionKoto { IsAnonymous: true } closure ? closure : null;
@@ -732,31 +728,17 @@ public sealed partial class Binding
                 }
             }
 
-            if (competing is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture })
+            if (visibleValue)
             {
-                if (!Visible(competing))
-                {
-                    continue;
-                }
-
                 return new(OriginTargetKind.Value, current, Symbol: competing);
             }
         }
 
         return new(OriginTargetKind.None);
 
-        // SPEC 15.3.4, 9.3: whether the use sees what the annotation of `local` declares: in its Type, its clauses and the following scope, not in its
+        // SPEC 15.3.4, 9.3: whether the use sees what the annotation of `local` declares: in its Type and the following scope, not in its
         // initializer. Every other owner's names are visible throughout it.
         bool Sees(Koto local) => !ReferenceEquals(local, owner) ? local.Span.End <= use.Span.Start : local is not VariableKoto { InitializerKoto: { } initializer } || !IsWithin(use, initializer);
-
-        // The lookup's visibility (VisibleAt; SPEC 15.8.2: the literal's own header never sees its environment bindings, and a named function in
-        // its body none at all: whether they are formed yet decides no name, 15.3.4), and SPEC 15.4.4's
-        // Origin-name rule: a local's own attached clauses name its declared Type's slots ("in them, `view.source` names the declared Type's
-        // slot"). In its annotation the local's Name only bars a declared Origin (SPEC 15.3.4, HiddenBy).
-        bool Visible(BindingSymbol candidate)
-            => candidate is { Kind: BindingSymbolKind.Local, Declaration: VariableKoto variable } && ReferenceEquals(variable, owner)
-                ? Sees(variable) && (variable.TypeKoto is not { } annotation || !IsWithin(use, annotation))
-                : !(outside && candidate.Kind == BindingSymbolKind.Capture) && this.VisibleAt(candidate, use);
     }
 
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
@@ -904,21 +886,11 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.Inference, aggregateSlot);
         }
 
-        // Not a conforming Type's specification: what it leaves open is a hidden Origin (SPEC 15.3.4), missing below.
-        if (context.Position == TypePosition.Explicit && ClauseOf(use) is { } clause && clause is not IsKoto { IsAssociatedConstraint: true, Parent: not ContractKoto } &&
-            (this.Declares(use) || (LeavesOwnSlot(use, aggregateSlot) && !(AssociatedFormationSyntax(clause) is { } formation && IsWithin(use, formation)))))
+        if (context.Position == TypePosition.Explicit && InConformanceClause(use) && this.Declares(use))
         {
-            // SPEC 8.5.4: what a Contract's clause leaves open for an associated Type, its formation Type included, is one unknown Origin for each
-            // projection, not one of the clause: Binding has none yet (temporary: PLAN G3690). It stays unbound, and what reads it rests on this record.
-            if (clause is not IsKoto constraint || (constraint.Parent is ContractKoto && HirTables.TypeOf(constraint.Left)?.Kind == BoundTypeKind.AssociatedProjection))
-            {
-                this.Record(use, BindingRequirement.Unsupported, []);
-                return this.OriginAtom(use, OriginKind.Unbound, aggregateSlot);
-            }
-
-            // SPEC 15.3.4, 15.4.2: an Origin that a Constraint declares and no relation fixes is quantified, a fixed Origin that no caller substitutes, and
-            // so is an own slot that braces leave unwritten there, outside a Function Type.
-            return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, (use as IdentifierNameKoto)?.IdentifierName);
+            // SPEC 15.3.4: an Origin that a conformance clause declares and no relation fixes: the conformance is declared for every choice of it, and in its
+            // Type or block it is one fixed Origin that no caller substitutes.
+            return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, ((IdentifierNameKoto)use).IdentifierName);
         }
 
         if (context.Position == TypePosition.AdaptationTarget)

@@ -127,7 +127,7 @@ public sealed partial class Binding
             }
 
             this.CompleteOriginDeclaration(originDeclaration);
-            declared = (variable.TypeKoto is { } written ? this.WrittenLocalType(written, scope) : null) ?? declared; // Its regions are its clauses'.
+            declared = (variable.TypeKoto is { } written ? this.WrittenLocalType(written, scope) : null) ?? declared; // Its regions are its completion's.
         }
 
         if (declared is not null)

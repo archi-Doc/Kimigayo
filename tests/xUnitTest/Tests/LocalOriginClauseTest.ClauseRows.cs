@@ -14,10 +14,10 @@ public partial class LocalOriginClauseTest
     public static TheoryData<string, string, string> ClauseRowRows => new()
     {
         // G2002: a clause over a raw anchor, a `var`'s region, a local's Borrow or an omitted slot is the row of the site that forms the Type
-        // (a construction, a call's result, a written Type in an expression, a local's written clause): the -i rows were accepted on dev,
+        // (a construction, a call's result, a written Type in an expression or at a local): the -i rows were accepted on dev,
         // or rejected only by the formation proof's false record (ltt: the Loan is its own judge); the -v rows were rejected by it.
         { "laymsta4-i", "struct Hs {origin k}\n    public let v: ref{k}/i32\n    public init(v: ref{k}/i32) => self.v = v\n    public func thru(self: ref/Self, o: Option<ref{static}/ref{k}/i32>, y: ref{k}/i32) -> ref{static}/i32 => y\n    public func none(self: ref/Self) -> Option<ref{static}/ref{k}/i32> => .None\nfunc nones(v: ref{origin k}/i32) -> Option<ref{static}/ref{k}/i32> => .None\nfunc f(x: ref/i32, p: raw/i32) -> ref{static}/i32\n    unsafe\n        let u = (*p)@ref\n        return Hs.init(v: u@follow@ref).thru(nones(u@follow@ref), x)\n", "UnprovenOriginRelation_Kd: return Hs.init(v: u@follow@ref).thru(nones(u@follow@ref), x)" },
-        { "locclause-i", "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref{t}/i32\n    unsafe\n        let u = (*p)@ref\n        let m: ref{u}/i32 = x\n            origin u outlives t\n        return t\n", "UnprovenOriginRelation_Kd: origin u outlives t" },
+        { "locclause-i", OverType + "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref{t}/i32\n    unsafe\n        let u = (*p)@ref\n        let m: ref{u}/i32 = x\n        let b0: Option<Over{a: u, b: t}> = .None\n        return t\n", "UnprovenOriginRelation_Kd: let b0: Option<Over{a: u, b: t}> = .None" },
         { "relset-i", "struct Rel {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n    public func conv(self: ref/Self, y: ref{a}/i32) -> ref{b}/i32 => y\n    public func n(self: ref/Self) -> i32 => 0\nfunc none<T>() -> Option<T> => .None\nfunc f(x: ref/i32, y: ref/i32) -> i32\n    var u = x\n    let o = none<Rel{a: u, b: y}>()\n    return 0\n", "UnprovenOriginRelation_Kd: let o = none<Rel{a: u, b: y}>()" },
         { "relset-v", "struct Rel {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n    public func conv(self: ref/Self, y: ref{a}/i32) -> ref{b}/i32 => y\n    public func n(self: ref/Self) -> i32 => 0\nfunc none<T>() -> Option<T> => .None\nfunc f(x: ref/i32, y: ref/i32) -> i32\n    origin x outlives y\n    var u = x\n    let o = none<Rel{a: u, b: y}>()\n    return 0\n", string.Empty },
         { "relom-v", "struct Rel {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n    public func conv(self: ref/Self, y: ref{a}/i32) -> ref{b}/i32 => y\n    public func n(self: ref/Self) -> i32 => 0\nfunc none<T>() -> Option<T> => .None\nfunc f(d: Rel) -> i32\n    var t = d\n    var o = none<Rel>()\n    o = .Some(t)\n    return 0\n", string.Empty },
@@ -56,71 +56,66 @@ public partial class LocalOriginClauseTest
     public void ATypesClauseOverTheBodysOriginsIsARowOfItsSite(string name, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(name, body + Main, records);
 
-    // SPEC 15.2.3 ("`a outlives static` proves `a` equal to `static`"), 15.3.6 (Unless fixed by equality; PLAN G2081): a local's clause that its
-    // slot outlives `static`, or an Origin the signature proves equal to it, fixes the slot as its `==` spelling does, `let` or `var`, a
-    // struct's or an annotated Borrow's (SubstituteOriginEqualities): the value is Owned though a raw Place's Borrow fills the slot, whose
-    // own region has no candidate, and a value held during such a Borrow fills it only where it outlives `static`, one record at the
-    // initializer (the `outlives` spelling also had UnprovenConstraint_Kd at `need` before, where the slot took its candidate).
+    // SPEC 15.2.3 ("`a outlives static` proves `a` equal to `static`"), 15.3.6 (PLAN G2081): a condition that a local's Type publishes and that puts
+    // its slot above `static`, or above an Origin the signature proves equal to it, fixes the slot, `let` or `var`, a struct's or an annotated
+    // Borrow's (StaticEnd): the value is Owned though a raw Place's Borrow fills the slot, whose own region has no candidate, and a value held
+    // during such a Borrow fills it only where it outlives `static`, one record at the initializer.
     [Theory]
-    [InlineData("== static")]
-    [InlineData("outlives static")]
-    [InlineData("== t")]
-    [InlineData("outlives t")]
-    public void AClauseThatMakesItsSlotStaticFixesIt(string clause)
+    [InlineData("static")]
+    [InlineData("t")]
+    public void AClauseThatMakesItsSlotStaticFixesIt(string end)
     {
         foreach (var local in new[] { "let", "var" })
         {
-            foreach (var (initializer, slot) in new[] { ("d: D{origin r} = D.init(#)", "r"), ("d: ref/i32 = #", "d") })
+            foreach (var (type, initializer) in new[] { ("D{origin r}", "D.init(#)"), ("ref{origin r}/i32", "#") })
             {
                 Assert.Empty(Records("(*p)@ref"));
-                Assert.Equal([$"UnprovenOriginRelation_Kd: {initializer[(initializer.IndexOf('=') + 2)..].Replace("#", "m", StringComparison.Ordinal)}"], Records("m"));
+                Assert.Equal([$"UnprovenOriginRelation_Kd: {Filled("m")}"], Records("m"));
 
-                string[] Records(string value) => ClauseRecords($"{local} {initializer.Replace("#", value, StringComparison.Ordinal)}\n            origin {slot} {clause}\n        need(d)\n");
+                string Filled(string value) => $"({initializer.Replace("#", value, StringComparison.Ordinal)}, .None)";
+                string[] Records(string value) => ClauseRecords($"{local} d: ({type}, Option<Over{{a: r, b: {end}}}>) = {Filled(value)}\n        need(d@move)\n");
             }
         }
     }
 
-    // The same clause through a meet, which outlives `static` when each operand does (SPEC 15.3.6), and through an end whose slot another
-    // clause or declaration has made `static`: a second slot of the same Type, a `let` region, and one of the enclosing body, which a
-    // Closure carries; each `outlives` beside its `==` twin.
+    // The same condition over a meet, which outlives `static` when each operand does (SPEC 15.3.6), above a meet, in a chain through a second slot of
+    // the same Type, and above a region of the enclosing body, which a Closure carries; each -i: with an end that is not `static`.
     [Theory]
-    [InlineData("let e: E{a: origin rA, b: origin rB} = E.init((*p)@ref, (*p)@ref)\n            origin (rA and rB) # static\n        need(e)\n")]
-    [InlineData("var d: D{origin r} = D.init((*p)@ref)\n            origin r # (t and t2)\n        need(d)\n")]
-    [InlineData("let e: E{a: origin rA, b: origin rB} = E.init((*p)@ref, (*p)@ref)\n            origin rA # rB\n            origin rB == static\n        need(e)\n")]
-    [InlineData("let c = D.init(t)\n        let d: D{origin r} = D.init((*p)@ref)\n            origin r # c.s\n        need(d)\n")]
-    [InlineData("let c = D.init(t)\n        let h = func [c, p] () -> ()\n            unsafe\n                let b = c.p\n                let d: D{origin r} = D.init((*p)@ref)\n                    origin r # c.s\n                need(d)\n")]
-    public void AClauseOverAStaticSlotFixesItsOwn(string lines)
-    {
-        Assert.Empty(ClauseRecords(lines.Replace("#", "==", StringComparison.Ordinal)));
-        Assert.Empty(ClauseRecords(lines.Replace("#", "outlives", StringComparison.Ordinal)));
-    }
+    [InlineData("let e: (E{a: origin rA, b: origin rB}, Option<Over{a: rA and rB, b: static}>) = (E.init((*p)@ref, (*p)@ref), .None)\n        need(e@move)\n", "")]
+    [InlineData("var d: (D{origin r}, Option<Over{a: r, b: t and t2}>) = (D.init((*p)@ref), .None)\n        need(d@move)\n", "")]
+    [InlineData("var d: (D{origin r}, Option<Over{a: r, b: t and y}>) = (D.init((*p)@ref), .None)\n        need(d@move)\n", "UnprovenConstraint_Kd: need(d@move)")] // -i
+    [InlineData("let e: (E{a: origin rA, b: origin rB}, Option<Over{a: rA, b: rB}>, Option<Over{a: rB, b: static}>) = (E.init((*p)@ref, (*p)@ref), .None, .None)\n        need(e@move)\n", "")]
+    [InlineData("let c = D.init(t)\n" + CarriesTheEnd, "")]
+    [InlineData("let c = D.init(y)\n" + CarriesTheEnd, "UnprovenConstraint_Kd: need(d@move)")] // -i
+    public void AClauseOverAStaticSlotFixesItsOwn(string lines, string records)
+        => Assert.Equal(records.Length == 0 ? [] : [records], ClauseRecords(lines));
 
-    // SPEC 15.3.6, 15.2.3, 15.6.5 (M's 12-21 14:17 ruling on RS-7f c2): a clause over a `let` region with a value per Semantics case reads its
-    // value in each case (StaticEnd, EveryCaseMeet): y is p, or (p and a) where s is ref, and each outlives `static`, so z does by its
-    // clause and m is Owned (se-all-v); where a case's value does not, it is not (se-all-i: a where s is ref). With two binders every case is
-    // read, the middle ones included (se-mid: c where t is ref). Labels: `artifacts/units/rs-7/c1b-design/labels.md`, `rs-7/c2/land/labels.tsv`.
+    // SPEC 15.3.6, 15.2.3, 15.6.5 (M's 12-21 14:17 ruling on RS-7f c2): a condition over a `let` region with a value per Semantics case reads its
+    // value in each case (StaticEnd, EveryCaseMeet): y is p, a where s is ref, or c where t is, and each outlives `static`, so z does and m is Owned
+    // (se-mid-v); where a case's value does not, a middle one too, it is not (se-mid-i: c where t is ref). One binder: perCase, perCaseOpen of
+    // APublishedConditionReadsTheValueOfAnotherLocalsRegion. Labels: `artifacts/units/rs-7/c1b-design/labels.md`, `rs-7/c2/land/labels.tsv`.
     [Theory]
-    [InlineData("se-all-v", "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T>(d: D{origin p}, w: s{origin a}/i32) -> i32\n    s is owner or ref\n    origin p outlives static\n    origin a outlives static\n    let b: (D{origin y}, Option<s{y}/i32>) = (d@move, .Some(w))\n    let g: Option<D{origin z}> = .None\n        origin z outlives y\n    let m: Option<ref{z}/i32> = .None\n    need(m@move)\n    return 0\n", "")]
-    [InlineData("se-all-i", "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T>(d: D{origin p}, w: s{origin a}/i32) -> i32\n    s is owner or ref\n    origin p outlives static\n    let b: (D{origin y}, Option<s{y}/i32>) = (d@move, .Some(w))\n    let g: Option<D{origin z}> = .None\n        origin z outlives y\n    let m: Option<ref{z}/i32> = .None\n    need(m@move)\n    return 0\n", "UnprovenConstraint_Kd: need(m@move)")]
-    [InlineData("se-mid-v", "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, t/U>(d: D{origin p}, w: s{origin a}/i32, x: t{origin c}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin p outlives static\n    origin a outlives static\n    origin c outlives static\n    let b: (D{origin y}, Option<s{y}/i32>, Option<t{y}/i32>) = (d@move, .Some(w), .Some(x))\n    let g: Option<D{origin z}> = .None\n        origin z outlives y\n    let m: Option<ref{z}/i32> = .None\n    need(m@move)\n    return 0\n", "")]
-    [InlineData("se-mid-i", "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, t/U>(d: D{origin p}, w: s{origin a}/i32, x: t{origin c}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin p outlives static\n    origin a outlives static\n    let b: (D{origin y}, Option<s{y}/i32>, Option<t{y}/i32>) = (d@move, .Some(w), .Some(x))\n    let g: Option<D{origin z}> = .None\n        origin z outlives y\n    let m: Option<ref{z}/i32> = .None\n    need(m@move)\n    return 0\n", "UnprovenConstraint_Kd: need(m@move)")]
+    [InlineData("se-mid-v", OverType + "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, t/U>(d: D{origin p}, w: s{origin a}/i32, x: t{origin c}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin p outlives static\n    origin a outlives static\n    origin c outlives static\n    let b: (D{origin y}, Option<s{y}/i32>, Option<t{y}/i32>) = (d@move, .Some(w), .Some(x))\n    let g: Option<Over{a: origin z, b: y}> = .None\n    let m: Option<ref{z}/i32> = .None\n    need(m@move)\n    return 0\n", "")]
+    [InlineData("se-mid-i", OverType + "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, t/U>(d: D{origin p}, w: s{origin a}/i32, x: t{origin c}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin p outlives static\n    origin a outlives static\n    let b: (D{origin y}, Option<s{y}/i32>, Option<t{y}/i32>) = (d@move, .Some(w), .Some(x))\n    let g: Option<Over{a: origin z, b: y}> = .None\n    let m: Option<ref{z}/i32> = .None\n    need(m@move)\n    return 0\n", "UnprovenConstraint_Kd: need(m@move)")]
     public void AClauseOverALetRegionWithAValuePerCaseReadsEachCase(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
-    // An operand that is no slot of the local stays the clause's own question: `y` is not proven `static`, and the slot beside it is fixed.
-    [Theory]
-    [InlineData("(r and y) outlives static")]
-    [InlineData("static == (r and y)")]
-    public void AClauseOverAMeetFixesItsSlotsAlone(string clause)
-        => Assert.Equal([$"UnprovenOriginRelation_Kd: origin {clause}"], ClauseRecords($"let d: D{{origin r}} = D.init((*p)@ref)\n            origin {clause}\n        need(d)\n"));
-
-    // PLAN G2121: the fixed slot needs no candidate, so a local input with a lower bound alone is Owned by its clause.
+    // An operand that is no slot of the local stays the condition's own question: `y` is not proven `static`, and the slot beside it is fixed.
     [Fact]
-    public void AClauseFixesASlotThatHasALowerBoundAlone()
-        => Assert.Empty(ClauseRecords("var g: Option<(D{origin k}) -> i32> = .None\n            origin k outlives t\n        var v: Option<ref{k}/i32> = .None\n        need(v@move)\n"));
+    public void AClauseOverAMeetFixesItsSlotsAlone()
+        => Assert.Equal(["UnprovenOriginRelation_Kd: (D{origin r}, Option<Over{a: r and y, b: static}>)"], ClauseRecords("let d: (D{origin r}, Option<Over{a: r and y, b: static}>) = (D.init((*p)@ref), .None)\n        need(d.0)\n"));
+
+    // PLAN G2121: the fixed slot needs no candidate, so a local input with a lower bound alone is Owned by the condition, and only by it.
+    [Theory]
+    [InlineData("t", "")]
+    [InlineData("y", "UnprovenConstraint_Kd: need(v@move)")]
+    public void AClauseFixesASlotThatHasALowerBoundAlone(string end, string records)
+        => Assert.Equal(records.Length == 0 ? [] : [records], ClauseRecords($"var g: (Option<(D{{origin k}}) -> i32>, Option<Over{{a: k, b: {end}}}>) = (.None, .None)\n        var v: Option<ref{{k}}/i32> = .None\n        need(v@move)\n"));
+
+    private const string CarriesTheEnd = "        let h = func [c, p] () -> ()\n            unsafe\n                let b = c.p\n                let d: (D{origin r}, Option<Over{a: r, b: c.s}>) = (D.init((*p)@ref), .None)\n                need(d@move)\n";
 
     private static string[] ClauseRecords(string lines) => RawPointerSyntaxTest.Records(
         "func need<T>(t: T) -> ()\n    T is Owned\nstruct D {origin s}\n    Self is Copy\n    public let p: ref{s}/i32\n    public init(p: ref{s}/i32) => self.p = p\n" +
         "struct E {origin a, origin b}\n    Self is Copy\n    public let p: ref{a}/i32\n    public let q: ref{b}/i32\n    public init(p: ref{a}/i32, q: ref{b}/i32)\n        self.p = p\n        self.q = q\n" +
-        "func f(x: ref/i32, y: ref/i32, t: ref/i32, t2: ref/i32, p: raw/i32)\n    origin t outlives static\n    origin t2 outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref{u}/i32 = x\n        " + lines);
+        OverType + "func f(x: ref/i32, y: ref/i32, t: ref/i32, t2: ref/i32, p: raw/i32)\n    origin t outlives static\n    origin t2 outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref{u}/i32 = x\n        " + lines);
 }

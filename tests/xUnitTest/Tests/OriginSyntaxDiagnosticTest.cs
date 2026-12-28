@@ -41,7 +41,8 @@ public sealed partial class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a < b\n    ()", "< b", "OriginRelationOperator_Kd")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a <= b\n    ()", "<= b", "OriginRelationOperator_Kd")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a >= b\n    ()", ">= b", "OriginRelationOperator_Kd")]
-    [InlineData("func f(x: ref/i32)\n    var pending: ref/i32\n        let y = 1", "let y", "AttachedOriginRelation_Kd")]
+    [InlineData("func f(x: ref/i32)\n    var pending: ref/i32\n        let y = 1", "let y", "MisplacedSyntax_Kd")]
+    [InlineData("contract C\n    associate Item{origin a}\n        let y = 1", "let y", "AttachedOriginRelation_Kd")]
     [InlineData("func f(x: (ref/i32)?{a}) => ()", "{", "ExpectedSyntax_Kd")]
     public void ExplainsOriginGrammarWithoutDelimiterCascades(string source, string marked, string code)
     {
@@ -58,7 +59,6 @@ public sealed partial class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a == b\n    ()")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a outlives b\n    ()")]
     [InlineData("struct S {origin a, origin b}\n    origin a outlives b")]
-    [InlineData("struct S {origin a}\n    let x: ref{a}/i32\n        origin a == a")]
     [InlineData("func f<T, U>(x: T)\n    T is ref{a}/U and Copy\n    ()")]
     public void PreservesRelationAndRequirementGrammar(string source)
         => Assert.Empty(Parse(source).Diagnostics.Finalize().Diagnostics);

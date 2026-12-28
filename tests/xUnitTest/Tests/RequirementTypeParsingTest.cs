@@ -145,11 +145,10 @@ public class RequirementTypeParsingTest
         Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingRequirement.Access);
     }
 
-    // SPEC F.5, 15.3.1: a path's segment takes braces (`S{origin k}`, `S{w}`), so `S{origin k}.Item` is an associated specification's Type,
-    // whose relation fixes k (SPEC 15.3.4), and a missing member is Binding's record, on which the conformance rests (SPEC 23.1.2, PLAN G1405).
+    // SPEC F.5, 15.3.1: a path's segment takes braces, so `S{w}.Item` is an associated specification's Type, which has
+    // to write the slot (SPEC 15.4.2), and a missing member is Binding's record, on which the conformance rests (SPEC 23.1.2, PLAN G1405).
     [Theory]
-    [InlineData("S{origin k}.Item\n        origin k == w", "")]
-    [InlineData("S{origin k}.Item", "MissingOriginBinding_Kd")]
+    [InlineData("S.Item", "MissingOriginBinding_Kd")]
     [InlineData("S{w}.Nope", "UnresolvedBinding_Kd")]
     [InlineData("S{w}.Item", "")]
     public void BoundQualifierProjectionsAreSpecificationTypes(string specification, string codes)

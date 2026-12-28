@@ -55,7 +55,7 @@ public partial class OriginRedesignTest
     [InlineData("d06", Path + "func f<T>(t: ref/T, y: ref/i32) -> i32\n    T is Outer{y}.K\n    T.(Outer{y}.K).Item is Copy\n    return 0\n()")]
     [InlineData("d09", "struct Two {origin a, origin b}\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n    public contract K\n        associate Item\n    public group Helpers\n        public func n() -> i32 => 0\n    public enum E\n        None\n        Some(ref{a}/i32)\n    public struct Bare\n        public init() => ()\nfunc f<T>(t: ref/T, y: ref/i32) -> i32\n    T is Two{a: y, b: static}.K\n    return 0\n()")]
     [InlineData("d10", Path + "contract Q: Outer{static}.K\n()")]
-    [InlineData("d13", Path + "func f<T>(t: ref/T) -> i32\n    T is Outer{origin k}.K\n    return 0\n()")]
+    [InlineData("d13", Path + "struct C\n    Self is Outer{origin k}.K\n    associate Item is i32\n    public init() => ()\n()")]
     [InlineData("e01", "alias Outer{static}\n" + Path + "func f() -> i32\n    return Helpers.n()\n()")]
     [InlineData("e02", "alias H => Outer{static}.Helpers\n" + Path + "func f() -> i32\n    return H.n()\n()")]
     [InlineData("e08", "alias Outer{static}.Own{static}\n" + Path + "()")]
@@ -218,30 +218,18 @@ public partial class OriginRedesignTest
     [InlineData("q67", Inside + "        let z = Self{c}.Own{b}.init(b, b)\n        return 0\n    public struct Own {origin w}\n        public let b: ref{w}/i32\n        public let z: ref{o}/i32\n        public init(b: ref{w}/i32, z: ref{o}/i32)\n            self.b = b\n            self.z = z\n        public func one(z: ref{o}/i32) -> ref{o}/i32 => z\n    public enum E\n        None\n        Some(ref{o}/i32)\n()", "UnprovenOriginRelation_Kd: let z = Self{c}.Own{b}.init(b, b)")]
     public void NothingPassesASegmentInSilence(string form, string program, string records) => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // SPEC 15.3.4: a segment in a Constraint declares an Origin of the declaration that holds the clause, once, in a slot of its own header.
+    // SPEC 15.3.4: a segment in a Constraint names visible Origins and declares none, whatever else is wrong with its braces.
     [Theory]
     [InlineData("named-one", Fed + "func f<T>(v: ref/T, y: ref{k}/i32) -> i32\n    T is Feed\n    T.(Feed).Item is Cell{at: origin k}.Item\n    return 0\n()", "InvalidOriginBinding_Kd: T.(Feed).Item is Cell{at: origin k}.Item")]
-    [InlineData("ok-half", Fed + "func f<T>(v: ref/T, y: ref{k}/i32) -> i32\n    T is Feed\n    T.(Feed).Item is Two{a: origin k, b: static}.Item\n    return 0\n()", "")]
-    [InlineData("ok-two", Fed + "func f<T>(v: ref/T, y: ref{k}/i32, z: ref{m}/i32) -> i32\n    T is Feed\n    T.(Feed).Item is Two{a: origin k, b: origin m}.Item\n    return 0\n()", "")]
-    [InlineData("ok-rel", Fed + "func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Feed\n    origin k outlives y\n    T.(Feed).Item is Cell{origin k}.Item\n    return 0\n()", "")]
-    [InlineData("twice-clause", Fed + "func f<T>(v: ref/T) -> i32\n    T is Feed\n    T.(Feed).Item is Two{a: origin k, b: origin k}.Item\n    return 0\n()", "DuplicateBinding_Kd: T.(Feed).Item is Two{a: origin k, b: origin k}.Item")]
-    [InlineData("twice-param", Fed + "func f<T>(v: ref/T, y: ref{origin k}/i32) -> i32\n    T is Feed\n    T.(Feed).Item is Cell{origin k}.Item\n    return 0\n()", "DuplicateBinding_Kd: T.(Feed).Item is Cell{origin k}.Item")]
-    [InlineData("twice-clauses", Fed + "func f<T, V>(v: ref/T, w: ref/V) -> i32\n    T is Feed\n    V is Feed\n    T.(Feed).Item is Cell{origin k}.Item\n    V.(Feed).Item is Cell{origin k}.Item\n    return 0\n()", "DuplicateBinding_Kd: V.(Feed).Item is Cell{origin k}.Item")]
-    [InlineData("hides", Fed + "struct S<T> {origin k}\n    public let r: ref{k}/i32\n    T is Feed\n    T.(Feed).Item is Cell{origin k}.Item\n()", "DuplicateBinding_Kd: T.(Feed).Item is Cell{origin k}.Item")]
     [InlineData("nobinds", Fed + "func f<T>(v: ref/T) -> i32\n    T is Feed\n    T.(Feed).Item is Cell{k}.Item\n    return 0\n()", "MissingOriginBinding_Kd: T.(Feed).Item is Cell{k}.Item")]
-    [InlineData("nobinds-sig", Fed + "func f<T>(v: ref/T, y: ref{m}/i32) -> i32\n    T is Feed\n    T.(Feed).Item is Cell{origin k}.Item\n    return 0\n()", "MissingOriginBinding_Kd: func f<T>(v: ref/T, y: ref{m}/i32) -> i32")]
     [InlineData("slot", Fed + "func f<T>(v: ref/T) -> i32\n    T is Feed\n    T.(Feed).Item is Cell{no: origin k}.Item\n    return 0\n()", "InvalidOriginBinding_Kd: T.(Feed).Item is Cell{no: origin k}.Item")]
     [InlineData("slot-use", Fed + "func f<T>(v: ref/T, y: ref{k}/i32) -> i32\n    T is Feed\n    T.(Feed).Item is Cell{no: origin k}.Item\n    return 0\n()", "InvalidOriginBinding_Kd: T.(Feed).Item is Cell{no: origin k}.Item")]
     [InlineData("plain", Fed + "func f<T>(v: ref/T) -> i32\n    T is Feed\n    T.(Feed).Item is Plain{origin k}.Item\n    return 0\n()", "InvalidOriginBinding_Kd: T.(Feed).Item is Plain{origin k}.Item")]
     [InlineData("one-of-two", Fed + "func f<T>(v: ref/T) -> i32\n    T is Feed\n    T.(Feed).Item is Two{origin k}.Item\n    return 0\n()", "InvalidOriginBinding_Kd: T.(Feed).Item is Two{origin k}.Item")]
     [InlineData("slot-twice", Fed + "func f<T>(v: ref/T) -> i32\n    T is Feed\n    T.(Feed).Item is Two{a: origin k, a: origin m}.Item\n    return 0\n()", "InvalidOriginBinding_Kd: T.(Feed).Item is Two{a: origin k, a: origin m}.Item")]
     [InlineData("last", Fed + "func f<T>(v: ref/T) -> i32\n    T is Feed\n    T.(Feed).Item is Cell{origin k}.Item{origin m}\n    return 0\n()", "InvalidConstraint_Kd: func f<T>(v: ref/T) -> i32 | InvalidOriginBinding_Kd: T.(Feed).Item is Cell{origin k}.Item{origin m}")]
-    [InlineData("local-flows", Fed + "func f<T>(v: ref/T) -> i32\n    T is Feed\n    T.(Feed).Item is Cell{origin k}.Item\n    var a = 1\n    let z: ref{k}/i32 = a@ref\n    return 0\n()", "UnsatisfiedOriginRelation_Kd: let z: ref{k}/i32 = a@ref")]
-    [InlineData("other-flows", Fed + "func f<T>(v: ref/T, y: ref/i32) -> ref{k}/i32\n    T is Feed\n    T.(Feed).Item is Cell{origin k}.Item\n    return y\n()", "UnprovenOriginRelation_Kd: return y")]
     [InlineData("field", Fed + "struct S {origin z}\n    public let f: Cell{origin k}.Item\n()", "InvalidOriginBinding_Kd: public let f: Cell{origin k}.Item")]
-    [InlineData("call-other", Fed + "func f<T>(v: ref/T, y: ref{k}/i32) -> i32\n    T is Feed\n    T.(Feed).Item is Cell{origin k}.Item\n    return 0\nfunc g(c: ref/Cell{origin p}, q: ref{origin r}/i32) -> i32 => f(c, q)\n()", "UnprovenConstraint_Kd: func g(c: ref/Cell{origin p}, q: ref{origin r}/i32) -> i32 => f(c, q)")]
-    [InlineData("call-own", Fed + "func f<T>(v: ref/T, y: ref{k}/i32) -> i32\n    T is Feed\n    T.(Feed).Item is Cell{origin k}.Item\n    return 0\nfunc g(c: ref/Cell{origin p}, q: ref{p}/i32) -> i32 => f(c, q)\n()", "")]
-    public void ASegmentInAConstraintDeclaresAnOrigin(string form, string program, string records) => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    public void ASegmentInAConstraintDeclaresNoOrigin(string form, string program, string records) => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     // SPEC 15.6.1, 6.5.2: the Type that a qualifier writes is well-formed, so it owes its declared relations at the written Origins, a construction, a Case, a
     // function and each segment alike; a slot that it leaves open is solved against the written one. A written name passes no Loan (SPEC 15.6).

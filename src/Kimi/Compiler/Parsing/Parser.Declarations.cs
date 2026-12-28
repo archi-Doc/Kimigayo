@@ -162,7 +162,7 @@ Exit:
         fieldKoto.SetAttributeChain(variableContext.AttributeKoto);
         reader.Document(fieldKoto, nameKoto.Span.End, variableContext.AttributeKoto);
 
-        ParseAttachedOriginBlock(ref reader, fieldKoto);
+        RejectAttachedBlock(ref reader);
         reader.ExpectLineEnd();
         return fieldKoto;
     }
