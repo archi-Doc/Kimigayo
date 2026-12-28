@@ -115,6 +115,9 @@ public sealed partial class Binding
     // atom being walked has none yet, and rests on itself. Met: the atoms being walked that this one's walk met again (evidenceMet).
     private Dictionary<(BoundType Type, BindingSymbol Contract), (List<OriginRelation>? Rows, HashSet<EvidenceRest> Awaits, HashSet<int> Met)> evidenceRows = new();
 
+    // The walks in progress (EvidenceOf). Each asks at every conformance that it meets whether its paths hold, which rests on all below, so the proofs of the outermost are kept until it ends (ProofInRequest).
+    private int evidenceWalks;
+
     // SPEC 8.3.3: the declared conformances whose supply is being walked, each with the depth of its atom and its Type's height. One that is met
     // again at a Type that is no smaller supplies nothing: it was verified without itself, and a walk that followed it need not end.
     private Dictionary<BoundConformance, (int Depth, int Height)> evidenceSupplies = new();
@@ -1673,6 +1676,7 @@ public sealed partial class Binding
 
         var enclosing = (this.evidenceRows, this.evidenceSupplies, this.evidenceAwaits);
         (this.evidenceRows, this.evidenceSupplies, this.evidenceAwaits) = (new(), new(), []);
+        this.evidenceWalks++;
         try
         {
             this.JoinEvidence(rows, atoms, at);
@@ -1680,6 +1684,11 @@ public sealed partial class Binding
         }
         finally
         {
+            if (--this.evidenceWalks == 0 && !this.InferenceRequestOpen)
+            {
+                this.requestProofs.Clear();
+            }
+
             enclosing.evidenceAwaits.UnionWith(this.evidenceAwaits.Where(x => x.Undecided || this.evidenceForming.Contains(x)));
             (this.evidenceRows, this.evidenceSupplies, this.evidenceAwaits) = enclosing;
         }
