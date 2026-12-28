@@ -253,7 +253,7 @@ public class LiteralExpressionTest
     }
 
     // SPEC 10.2 row 2, 10.5.1, 10.8 Solving (PLAN G2095, G2789; the owner's O-1038 (B)): an integer literal at a borrow is a temporary that
-    // ends with its statement, an argument checked against the expected Type, so beside `m: ref/i32 during a` its fit bounds the slot's
+    // ends with its statement, an argument checked against the expected Type, so beside `m: ref{origin a}/i32` its fit bounds the slot's
     // solution as a binding does (the meet of a and the temporary), alone and as control flow of literals, as `idr(1)`'s does. In one array
     // beside m, and as `null` at a raw slot, it takes its position's Type.
     [Theory]

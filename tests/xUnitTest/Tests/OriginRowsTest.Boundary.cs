@@ -69,7 +69,7 @@ public sealed partial class OriginRowsTest
         Assert.Equal(rows.Split('|'), Recorded(source, records.Split('|'), "t"));
     }
 
-    // SPEC 5.7 (S1-h44: a raw layer states no Origin but the owning mark, so no raw fit has rows): a write into a holder's `during self`
+    // SPEC 5.7 (S1-h44: a raw layer states no Origin but the owning mark, so no raw fit has rows): a write into a holder's `{own}`
     // layer (`b.data = fresh`) is no fit since SPEC 5.7 h31 (raw-c C1a): UnsafeBlockRequired_Kd outside an unsafe context, and no row.
     [Theory]
     [InlineData("struct B\n    internal var data: raw{own}/u8\n    public init() => self.data = null\nfunc f(fresh: raw/u8)\n    var b = B.init()\n    b.data = fresh\n", "UnsafeBlockRequired_Kd b.data = fresh", "")]

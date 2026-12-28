@@ -762,8 +762,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.4, 15.4.2, 15.4.4: the declaration row of a declared Name's place, as of an Origin omitted there (BindFunctionType): in the annotation of a
-    // local with an initializer, an input of the innermost Function Type around the Name; DeclarationContext's elsewhere.
+    // SPEC 15.3.4, 15.4.2, 15.4.4: the declaration row of a declared Name's place: in the annotation of a local with an initializer, an input of the innermost
+    // Function Type around the Name, never direct, since a declared Origin is fixed for every call, also as the input's own borrow, whose omitted Origin is
+    // per call (BindFunctionType); DeclarationContext's elsewhere.
     private TypeBindingContext DeclaredContext(IdentifierNameKoto name, BindingScope scope)
     {
         var context = this.DeclarationContext(name, scope);

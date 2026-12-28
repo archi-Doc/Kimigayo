@@ -8,7 +8,7 @@ namespace XunitTest;
 
 public partial class AssociatedOriginBindingTest
 {
-    // A projection base S has one slot `s`; `Item` is `ref/i32 during s`. In the rows `#` spells the projection (`.` or `.(Src).`) and
+    // A projection base S has one slot `s`; `Item` is `ref{s}/i32`. In the rows `#` spells the projection (`.` or `.(Src).`) and
     // `$` the qualifier of SO's projection (`.` or `.(Outer).`).
     private const string Source = "contract Src\n    associate Item\n    func read(self: ref/Self) -> Self.Item\n";
     private const string Base = Source + "struct S {origin s}\n    Self is Src\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func read(self: ref/Self) -> ref{s}/i32 => self.v\n";
@@ -27,7 +27,7 @@ public partial class AssociatedOriginBindingTest
 
     public static TheoryData<string, bool> ValidBases => Spellings(
         Base + "func f(a: ref/i32) -> ref{a}/i32\n    let w: S#Item = a\n    return w\n",
-        Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let w: (S#Item, C{origin x}) = (a, C.init(a))\n        origin x == a\n    return w.1.r\n",
+        Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let w: (S#Item, C{a}) = (a, C.init(a))\n    return w.1.r\n",
         Base + "func g(x: S#Item) -> S#Item => x\nfunc f(a: ref/i32) -> ref{a}/i32 => g(a)\n",
         Base + "func g(x: ref/i32) -> S#Item => x\nfunc f(a: ref/i32) -> ref{a}/i32 => g(a)\n",
         Base + "func f(a: ref/i32) -> i32\n    let h = func [] (x: S#Item) -> i32 => 0\n    return h(a)\n",
@@ -74,8 +74,8 @@ public partial class AssociatedOriginBindingTest
         Assert.Empty(writer.ToString());
     }
 
-    // SPEC F.5, 8.5.4, 15.3.1: an OriginApplication follows a bound qualifier's projection as it follows a plain one, so each use binds
-    // with `(W during x)` exactly as with `W`: the valid ones without records, an invalid one with the plain spelling's record (G459).
+    // SPEC F.5, 8.5.4, 15.3.1: Origin braces follow a bound qualifier's projection as they follow a plain one, so each use binds with
+    // `W{x}` exactly as with `W`: the valid ones without records, an invalid one with the plain spelling's record (G459).
     [Theory]
     [InlineData("func f(y: ref{origin x}/i32) -> i32\n    let v: HEAD.View{x} = y\n    return 0\n", "")]
     [InlineData("func f(y: ref{origin x}/i32) -> i32\n    let v: HEAD.(Lens).View{x} = y\n    return 0\n", "")]
@@ -266,7 +266,7 @@ public partial class AssociatedOriginBindingTest
         ScalarEmissionTest.EmitFixture("AssociatedOriginGeneric", source, "generic family\n");
     }
 
-    // SPEC 8.5: a universal family capability holds at every application, so a Copy of T.Item(b) is proven from it.
+    // SPEC 8.5: a universal family capability holds at every application, so a Copy of T.Item{b} is proven from it.
     [Fact]
     public void UniversalFamilyCapabilityHoldsAtEveryApplication()
     {
@@ -299,8 +299,8 @@ public partial class AssociatedOriginBindingTest
         Assert.Empty(ContextualCaptureTest.PublishedRecords(source));
     }
 
-    // SPEC 15.4.2, 15.3.2: a Field, payload or local without an initializer must state the base's slot (`(S{o}).Item` with a clause, or
-    // `(S during k).Item`), also inside S and when the projection does not use it; a projection whose base is completed keeps the other
+    // SPEC 15.4.2, 15.3.2: a Field, payload or local without an initializer must state the base's slot (`S{k}.Item`), also inside S and
+    // when the projection does not use it; a projection whose base is completed keeps the other
     // rules' errors. Each is one Binding error, at the base or the rule's site.
     [Theory]
     [MemberData(nameof(RejectedBases))]

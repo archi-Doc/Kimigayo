@@ -411,7 +411,7 @@ public partial class OriginRelationDiagnosticTest
     // the slot's key, so the node's one Binding.Issues row has the record's code and its one record is published: a Function-typed value
     // converted at a let (RecordComparisonFacts; p2a) and a Function Item erased at a call argument (RecordCondition or the reference's
     // comparison; p2bv-u2). p2bv-u2's inputs are uniq-invariant with their Origins written, so apply's a and b are k's x and w and h's
-    // `during y` cannot fit `during b` without x outlives w;
+    // `{y}` cannot fit `{b}` without x outlives w;
     // with plain `ref/i32` inputs (p2bv) the call is valid (SPEC 15.6.4, 15.6.1, 15.3.6 and 10.8 sentence 2: b' = (k's a and k's b);
     // PLAN G2342), so that form keeps no record (CallOriginRelationTest's p2bv-v row).
     [Theory]

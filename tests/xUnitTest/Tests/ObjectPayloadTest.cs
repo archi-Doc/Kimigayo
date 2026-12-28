@@ -39,7 +39,7 @@ public class ObjectPayloadTest
     [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nstruct W\n    Self is K<rc/D>\n", "rc/D")]
     [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nstruct W\n    Self is K<Option<obj/D>>\n", "obj/D")]
     [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is P3\nopen struct P3\n    Self is not ObjectPayload\n    public init() => ()\nstruct D3: Source.(HasBase).Parent\n    public init(): base() => ()\nstruct S<T>\n    T is K<obj/D3>\n    var x: T\n", "obj/D3")]
-    [InlineData("open struct D: X.N\n    public init(): base() => ()\nopen struct X: Q<obj/Z>\n    public init(): base() => ()\nopen struct Q<T>\n    public open struct N\n        public init() => ()\n    public init() => ()\nopen struct Z: Y\n    public init(): base() => ()\nopen struct Y\n    Self is not ObjectPayload\n    public init() => ()\n", "obj/Z")]
+    [InlineData("open struct Shell<T>\n    public init() => ()\nopen struct D: Shell<X.N>\n    public init(): base() => ()\nopen struct X: Q<obj/Z>\n    public init(): base() => ()\nopen struct Q<T>\n    public open struct N\n        public init() => ()\n    public init() => ()\nopen struct Z: Y\n    public init(): base() => ()\nopen struct Y\n    Self is not ObjectPayload\n    public init() => ()\n", "obj/Z")]
     public void AnObjectFormInAConstraintIsJudgedOnceTheOptOutIsPublished(string source, string form)
     {
         var c = CompilationTestHelper.Parse(source);

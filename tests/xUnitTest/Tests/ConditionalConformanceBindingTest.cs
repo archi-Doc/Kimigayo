@@ -10,7 +10,7 @@ namespace XunitTest;
 
 public class ConditionalConformanceBindingTest
 {
-    // `Q<P<ref/i32 during q> during x>` is Copy where `P` is `K`, so where `q outlives x`, and `Wc` needs the Copy of its argument.
+    // `Q<P<ref{q}/i32>{x}>` is Copy where `P` is `K`, so where `q outlives x`, and `Wc` needs the Copy of its argument.
     internal const string CopyTypes = EvidenceTypes + "struct Q<T>\n    Self is Copy when T is K\n    public let n: i32\nstruct Wc<T>\n    T is Copy\n    public let v: Option<T>\n";
 
     // `P<X>` is `K` where `OwnedOrigins(X) outlives z` (its `Item`), and the formation of `Wk<P<X>>` uses that conformance as evidence (PLAN G2242).
@@ -23,7 +23,7 @@ public class ConditionalConformanceBindingTest
 
     private const string CopyInput = "{origin m}/Q<P<ref{origin q}/i32>{origin x}>";
 
-    // A slot `r.s` with x's value (StatedRow) and one that a value bounds from above alone (StatedBelow), each with a Type that states a relation of it: the
+    // A slot `r` with x's value (StatedRow) and one that a value bounds from above alone (StatedBelow), each with a Type that states a relation of it: the
     // condition of `s/Q<..>`'s Copy, so in `s`'s owner case alone. NestedStatedRow states it in a nested body.
     private const string StatedRow = "var r0: Option<S{origin r}> = .Some(S.init(.Some(n)))|let c0: Option<Wc<s{m}/Q<P<ref{q}/i32>{r}>>> = .None|";
     private const string StatedBelow = "var r0: Option<C{origin r}> = .None|let e1: Option<ref{m}/ref{r}/i32> = .None|let c0: Option<Wc<s{m}/Q<P<ref{r}/i32>{x}>>> = .None|";
@@ -570,7 +570,7 @@ public class ConditionalConformanceBindingTest
             $"    public var item: s{{a}}/ref{{{field}}}/i32\n"));
 
     // SPEC 11.9.1, 11.9.2, 8.8.2, 15.2 (PLAN G801, the Middle's C2): the `set` bridge's fit is proven from the conformance scope's
-    // premises: the Type's own `origin b outlives a` lets the required input `during b` fit the Field `during a` (rejected before:
+    // premises: the Type's own `origin b outlives a` lets the required input `{b}` fit the Field `{a}` (rejected before:
     // the bridge compared without premises); without it, or with the reverse relation, the fit is unproven.
     [Theory]
     [InlineData("    origin b outlives a\n", "b", "clean")]
@@ -724,7 +724,7 @@ public class ConditionalConformanceBindingTest
             "struct D {origin x, origin y} : Base{a: x, b: y}\n" + premise;
         Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
         Assert.Equal("1*UnprovenOriginRelation_Kd", DiagnosticCorpus.RecordProfile(
-            source + "func use(x: ref/i32, y: ref/i32)\n    let d: Option<D{x: origin zX, y: origin zY}> = .None\n        origin zX == x\n        origin zY == y\n"));
+            source + "func use(x: ref/i32, y: ref/i32)\n    let d: Option<D{x: x, y: y}> = .None\n"));
     }
 
     // SPEC 8.8.2, 11.9.2 (PLAN G801; the Middle's MR7: g-copy-v, g-copy-i): a generic caller of a Copy-bridge conformance proves its
@@ -982,7 +982,7 @@ public class ConditionalConformanceBindingTest
     public void AConformingTypesBinderGivesARelationInItsBorrowCasesAlone(string admitted, string required, string written, string value, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(0, 0, string.Empty, admitted, required, written, value)));
 
-    // SPEC 15.3.7, 15.6.5 (PLAN G2957): the same through an argument's clause: the result `Gz<t/i32 during q> during (z and q)` owes `q outlives z`
+    // SPEC 15.3.7, 15.6.5 (PLAN G2957): the same through an argument's clause: the result `Gz<t{q}/i32>{z and q}` owes `q outlives z`
     // in `t`'s borrow cases, which `w` gives in its own binder's: `t`'s proves it, the unrelated `p`'s does not (accepted before G2957).
     [Theory]
     [InlineData("t", "u", "clean")]
@@ -1266,7 +1266,6 @@ public class ConditionalConformanceBindingTest
     [InlineData("<t/W>", "t/W", "    t is owner or ref\n", "2*UnprovenOriginRelation_Kd")]
     public void AResultsOwnerCaseCopyIsOwedByItsCallers(string parameters, string argument, string clause, string records)
     {
-        const string Slots = "        origin rA == q\n        origin rZ == x\n        origin rH == m\n";
         Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             CopyTypes + "struct S<u/V> {origin a, origin z, origin h}\n    u is owner or ref\n    public let y: Option<Wc<u{h}/Q<P<ref{a}/i32>{z}>>>\n    public let w: Option<u/V>\n" +
             "    public let ra: ref{a}/i32\n    public let rz: ref{z}/i32\n    public let rh: ref{h}/i32\n" +
@@ -1274,7 +1273,7 @@ public class ConditionalConformanceBindingTest
             "func f<t/W>(d: ref{origin q}/i32, e: ref{origin x}/i32, s: ref{origin m}/i32) -> S<t/W>{a: q, z: x, h: m}\n    t is owner or ref\n    origin q outlives m\n    origin x outlives m\n" +
             "    return S<t/W>.init(d, e, s)\n" +
             $"func go{parameters}(d: ref{{origin q}}/i32, e: ref{{origin x}}/i32, s: ref{{origin m}}/i32) -> i32\n{clause}    origin q outlives m\n    origin x outlives m\n" +
-            $"    let k: S<{argument}>{{a: origin rA, z: origin rZ, h: origin rH}} = f<{argument}>(d, e, s)\n{Slots}    return 1\n"));
+            $"    let k: S<{argument}>{{a: q, z: x, h: m}} = f<{argument}>(d, e, s)\n    return 1\n"));
     }
 
     // An implementation whose binder mixes states it in its owner case, which a requirement of `ref` never asks (IncompatibleContractImplementation_Kd before).

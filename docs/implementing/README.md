@@ -1,32 +1,16 @@
 # Plans being implemented
 
-The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. Since Origin Brace Notation landed (W-700), only the simplification of SPEC (DECISIONS Q48) is worked on; the plans 2 to 4 wait for it (the owner, 2026-12-28).
+The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) landed with W-700 and is closed. Only the simplification of SPEC (DECISIONS Q48, Q49) is worked on now; the three plans wait for it (the owner, 2026-12-28). Their branches (Q-1666, Q-1694c, Q-1695), and those of Q-1585, Q-1589, Q-1631 and Q-1633, are written in the old notation; the tool on the branch `tool/ob-day6` converts each when its work goes on.
 
-Updated: 2026-12-28 (W-700). None of the four plans is complete.
+Updated: 2026-12-28 (W-702). None of the three plans is complete.
 
 | Order | Plan | Session | What is left |
 | --- | --- | --- | --- |
-| 1 | [Origin Brace Notation](<2026-11-29 Origin Brace Notation.md>) | Front, Middle, Back and the Coordinator | OB-D3: a last check of every item by a reader who built none of it, then the plan can close |
-| 2 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Q-1666, then the last check and measurement |
-| 3 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | Q-1694c, and one item that is met only in part |
-| 4 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Front | Q-1695, then the plan can close |
+| 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Q-1666, then the last check and measurement |
+| 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | Q-1694c, and one item that is met only in part |
+| 3 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Front | Q-1695, then the plan can close |
 
-## 1. Origin Brace Notation
-
-`during` and the `{name}` after a Type are replaced by the single form `ref{a}/T`. The plan has 50 units (its section 14.5). It started on 2026-12-26 (DECISIONS Q45) and landed whole in W-700 (DECISIONS R7-M754): SPEC, compiler, library, tests, examples and the VS Code extension hold the new notation alone. The conversion tool stays on its branch, `tool/ob-day6`.
-
-**Left (OB-D3)**
-
-- **The check of every item** by a reader who built none of it, and the report to the owner. The plan closes with it.
-- **The branches that wait:** Q-1585, Q-1589, Q-1631, Q-1633, Q-1666 and Q-1695 are written in the old notation. The tool converts each when its work goes on.
-- **GUIDE and SPECJ** still show the old notation; they change when the owner orders it (AGENTS).
-
-**Decided on the way**
-
-- Programs that dev accepted and that end at a limit now, by three kinds: PLAN G3818, G3690, and G3687 with G3814 (the owner, O-1301). The simplification of SPEC takes most of these forms away.
-- Where SPEC and the compiler depart from the plan's text: `artifacts/units/ob/departures.md`.
-
-## 2. G170 PlanB
+## 1. G170 PlanB
 
 **Left**
 
@@ -39,7 +23,7 @@ Updated: 2026-12-28 (W-700). None of the four plans is complete.
 - PLAN G3285: the first commit (Q-1476, W-685). The fifth is not needed: the rule of the second covers it.
 - The missing tests and the measuring tool (Q-1655, W-681), and the first check of every item.
 
-## 3. G172 Associated Value Inference
+## 2. G172 Associated Value Inference
 
 85 of the 86 items are met. Item 4.4, that a chain does not grow the stack, is met except for a chain whose every link gives its value only below a projection of another shape (PLAN G3780).
 
@@ -53,11 +37,11 @@ Updated: 2026-12-28 (W-700). None of the four plans is complete.
 - Q-1670 (W-690, W-693, DECISIONS R7-M725, R7-M739); its remaining limits are PLAN G3554.
 - Q-1694a (W-697) and Q-1694b (W-699, DECISIONS R7-M752).
 
-## 4. Expected Types and Argument Temporaries
+## 3. Expected Types and Argument Temporaries
 
 **Left**
 
-- **Q-1695 (PLAN G3702):** at an `objref/U` argument, a branch without a source of known Type, and a call whose Type only the branches decide. It is built, but the whole test run showed that it refuses a valid program. The cause is known; the repair waits behind Origin Brace Notation. The plan closes after it.
+- **Q-1695 (PLAN G3702):** at an `objref/U` argument, a branch without a source of known Type, and a call whose Type only the branches decide. It is built, but the whole test run showed that it refuses a valid program. The cause is known; the repair waits behind the simplification. The plan closes after it.
 
 **Done**
 

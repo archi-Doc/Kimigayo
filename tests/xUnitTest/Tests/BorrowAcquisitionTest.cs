@@ -259,8 +259,8 @@ public class BorrowAcquisitionTest
 
     // SPEC 3.5.1, 8.15.2 (DECISIONS BU-45): the pair layer's Reborrow through an exclusive path, and through the acquiring binder's own
     // layers into a payload, keeps its plan in every case, so check accepts the program. G254a (PLAN G254; Q17 class 1; SPEC 15.6.3): the
-    // payload's Reborrow is contained in `b` too (WF gives `a outlives b`), so its valid payload is `Option<s/T during b>`; the former
-    // `Option<s/T during a>` needs `b outlives a` and is APayloadsAcquisitionAndFitAreEachRecorded's row, as its concrete twin.
+    // payload's Reborrow is contained in `b` too (WF gives `a outlives b`), so its valid payload is `Option<s{b}/T>`; the former
+    // `Option<s{a}/T>` needs `b outlives a` and is APayloadsAcquisitionAndFitAreEachRecorded's row, as its concrete twin.
     [Theory]
     [InlineData("x: uniq{origin b}/s{origin a}/T", "let y = x@follow\n    _ = y@move")]
     [InlineData("x: s{origin b}/s{origin a}/T", "let o = Option<s{b}/T>.Some(x@follow)\n    _ = o@move")]

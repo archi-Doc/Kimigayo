@@ -55,8 +55,8 @@ public sealed partial class Binding
         this.originStateVersion += this.regionVersion - version;
     }
 
-    // SPEC 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"): an Origin that a local's initializer
-    // omits, named after the declaration, is what the declaration resolved it to.
+    // SPEC 15.4.4 ("an Origin that it omits ... is a region of the local"): an Origin that a local's initializer omits, named after the
+    // declaration, is what the declaration resolved it to.
     private BoundOrigin InitializerSlot(BoundOrigin origin)
     {
         for (var node = origin is { Kind: OriginKind.Inference } && !IsLocalRegion(origin) ? origin.Binder : null; node is not null; node = node.Parent)
@@ -202,11 +202,11 @@ public sealed partial class Binding
         return this.OriginAtom(local, OriginKind.Unbound, slot);
     }
 
-    // SPEC 15.3.6 ("the declaration ... that introduces it places it"), 15.4.4 ("set names in an initializer's written Type expressions belong to
-    // the local declaration"): the rows (originRows) of the Origins that `local`'s declaration places in the local's Type `type` and in the
-    // outermost Type expressions written in its initializer that the position rule binds at the local (DeclarationContext: a construction's or
-    // a Case's qualifier, a literal's written Type, a call's Type argument; none of a nested signature), each position in the cases that
-    // have it, each Type walked once. Returns the written ones with no bound Type, which place nothing, in one reused list.
+    // SPEC 15.3.6 ("the declaration ... that introduces it places it"), 15.4.4 ("an Origin that it omits ... is a region of the local"): the
+    // rows (originRows) of the Origins that `local`'s declaration places in the local's Type `type` and in the outermost Type expressions
+    // written in its initializer that the position rule binds at the local (DeclarationContext: a construction's or a Case's qualifier, a
+    // literal's written Type, a call's Type argument; none of a nested signature), each position in the cases that have it, each Type walked
+    // once. Returns the written ones with no bound Type, which place nothing, in one reused list.
     private List<Koto> PlaceInitializerOrigins(BoundType type, VariableKoto local, BindingScope scope)
     {
         _ = this.RowsOf(type, SlotScope.In(this.formingBody));

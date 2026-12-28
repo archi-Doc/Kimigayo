@@ -14,7 +14,7 @@ namespace XunitTest;
 public class RawPlaceAccessTest
 {
     // SPEC 5.7's Lens, whose slot keeps a shared Loan, its exclusive twin ULens (each `at` states no Origin, S1-h44), a struct pointee
-    // and a `during self` holder.
+    // and a `{own}` holder.
     internal const string Lenses = "struct P\n    public var f: i32\n    public init() => self.f = 0\n" +
         "struct Lens<T> {origin source}\n    internal let loan: Loan<ref{source}/T>\n    internal let at: raw/T\n" +
         "    internal init(target: ref{source}/T, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
@@ -357,7 +357,7 @@ public class RawPlaceAccessTest
         { "func at<s/T>(x: s/ref{origin b}/i32, y: ref/T, p: raw/i32) -> ref{b}/i32\n    s is owner or ref\n    origin b == static\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
 
         // Two binders, `static` where one is a borrow and the other is none: the omitted Origin is `static` where `t` is owner, and `n` outlives it
-        // where `s` is a borrow (the well-formed `ref/Box<s/T during n>`): at a return, a call's argument and a Closure's return.
+        // where `s` is a borrow (the well-formed `ref/Box<s{n}/T>`): at a return, a call's argument and a Closure's return.
         { Two + "-> (ref{origin n}/i32, Option<ref/Box<s{n}/T>>)\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return (e@follow@ref, .None)", "UnsatisfiedOriginRelation_Kd: (e@follow@ref, .None)" },
         { Two.Replace("p: raw/i32", "p: raw/i32, k: (ref{n}/i32) -> ()", StringComparison.Ordinal) + "-> ref/Box<s{origin n}/T>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        k(e@follow@ref)\n    $abort(\"no\")", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
         { Two + "-> ref/Box<s{origin n}/T>\n    s is owner or ref\n    t is owner or ref\n    let g = func [p] () -> ref{n}/i32\n        unsafe\n            let e = (*p)@uniq\n            return e@follow@ref\n    _ = g()\n    $abort(\"no\")", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
@@ -384,7 +384,7 @@ public class RawPlaceAccessTest
     // shared borrow, also read at `static`, and with an exclusive one where the binder admits borrows alone; a pair layer's borrow at a named
     // Origin; the Origin a pair layer stores, which outlives the layer's where the binder is a borrow while that one is `static` where it is
     // none, under one binder and two, also where the second admits borrows alone or stands beside a borrowed input of every case, whose Origin
-    // the omitted result then has (SPEC 15.4.3 rule 2); a call beside an Array of references, `static` or during a named Origin, whose signature
+    // the omitted result then has (SPEC 15.4.3 rule 2); a call beside an Array of references, `static` or at a named Origin, whose signature
     // relates the two inputs in nothing and so passes no Loan (SPEC 15.6.4; DECISIONS Q34). A value holding
     // the borrow is not `Owned`, so an overload that erases it is inapplicable and the other is taken, as for a local's borrow (SPEC 15.6.1's
     // Constraints over Origins take part in applicability, 7.7.4, 10.1).
@@ -567,7 +567,7 @@ public class RawPlaceAccessTest
             RawPointerSyntaxTest.Records("struct Q {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n" +
                 "func f(a: ref/i32, p: raw/Q{a})\n    unsafe => (*p).r@follow = 1"));
 
-    // SPEC 5.7 (Reading a Field), 5.4 (`P@raw`), 13.5.5: a `during self` read or a typed path through a pair follow admitting a non-borrow
+    // SPEC 5.7 (Reading a Field), 5.4 (`P@raw`), 13.5.5: a `{own}` read or a typed path through a pair follow admitting a non-borrow
     // case gives a raw value that states no Origin, as through a borrow (NoRawOriginDeniesAnAccess, APairFollowWriteAdmittingOnlyBorrowsIsAccepted).
     [Theory]
     [InlineData("func f<s/T>(x: s/B) -> raw/i32\n    s is value or ref\n    return x.data")]
@@ -575,7 +575,7 @@ public class RawPlaceAccessTest
     public void APairFollowReadStatesNoOrigin(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(Lenses + declarations));
 
-    // A `during self` Field written through a pair follow admitting only borrows. The old analysis read no Field through a pair layer
+    // A `{own}` Field written through a pair follow admitting only borrows. The old analysis read no Field through a pair layer
     // (its located Unsupported_Kd at `data`); that went with the MIR deciding acceptance (R6-check H5; H3b T15, 1a, the owner
     // 2026-11-03): check accepts the program with no record, and a Library build whose main reaches every function generates f's
     // instance for each case.

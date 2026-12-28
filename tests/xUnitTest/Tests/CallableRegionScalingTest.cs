@@ -201,7 +201,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     }
 
     // PLAN G1801 (DECISIONS R7-M249, R7-M251): a pair-binder Closure's omitted result is a Tuple of m Closures, each naming the body's
-    // `var` region r at its input in a distinct part (`ref/[k of i32] during r`, or invariantly `uniq/(ref/[k of i32] during r)`), at m =
+    // `var` region r at its input in a distinct part (`ref{r}/[k of i32]`, or invariantly `uniq/(ref{r}/[k of i32])`), at m =
     // 16, 32, 64 (V: under `origin o outlives static` r is `static` in every case, its value at its weakest case, so the published input
     // Origin is `static`; g is unused; without the premise r is `static` or `o` by case, the located limit since R7-M251). Resolve reads
     // r's position once per root (PositionOf's memo: one OccurrenceOf walk of the root), so OccurrenceWork grows linearly in m, where a
@@ -260,8 +260,8 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         }
     }
 
-    // PLAN G1801 (3) (DECISIONS R7-M280): a callback input naming a call's open region r of n sources, half under the binder s, during
-    // b1..bh, and half under t, during d1..dh, at n = 8, 16, 32, 64 (V: each is `b1` by the clauses, so r is one Origin in every case that
+    // PLAN G1801 (3) (DECISIONS R7-M280): a callback input naming a call's open region r of n sources, half under the binder s, at
+    // b1..bh, and half under t, at d1..dh, at n = 8, 16, 32, 64 (V: each is `b1` by the clauses, so r is one Origin in every case that
     // gives it a value; g is unused). r has no value in its weakest case, where neither borrows, and one above it, so its `let` is the located
     // limit (PLAN G2601); O-757 C1's owned atom made it one before (F-C's kind: a named loss, owner O-877 (4), regained by
     // RegionSolution's per-case value). The proof requests, read beside it, grow linearly in n.
@@ -288,7 +288,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     }
 
     // PLAN G1801 (3) (DECISIONS R7-M280; design C1's meet axis): a callback input naming `(r1 and r2)`, two call regions whose sources lie
-    // under disjoint binders, r1's under s1..sm during b and r2's under t1..tm during d, at m = 1, 2, 3 (2m binders, within CaseBound; V:
+    // under disjoint binders, r1's under s1..sm at `{b}` and r2's under t1..tm at `{d}`, at m = 1, 2, 3 (2m binders, within CaseBound; V:
     // w1 and w2 make `b == d`). Each has a value in some cases alone, so its `let` is the located limit (PLAN G2601; from m = 2 on O-757
     // C1's owned atom made it one before, F-C's kind: a named loss, owner O-877 (4), regained by RegionSolution's per-case value). The proof
     // requests, read beside it, grow within (16 / 9)^2 from m = 2 to 3.
@@ -344,7 +344,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         return allocated;
     }
 
-    // The valid workload: `var x1 = p`, `x1 = q`, `var x2 = x1`, `x2 = q`, ..., then m comparisons `(ref/i64 during xk) -> ref/i64 during p`
+    // The valid workload: `var x1 = p`, `x1 = q`, `var x2 = x1`, `x2 = q`, ..., then m comparisons `(ref{xk}/i64) -> ref{p}/i64`
     // of a Function Item, each the body's rows (SPEC 15.6.1, 15.6.5), under `origin q outlives p`.
     internal static string ChainedComparisons(int k, int m)
         => "func idf(w: ref{origin a}/i64) -> ref{a}/i64 => w\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    origin q outlives p\n    var x1 = p\n    x1 = q\n" +

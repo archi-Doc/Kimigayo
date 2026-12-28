@@ -16,19 +16,19 @@ public sealed partial class MirBorrowsTest
     // the body does with it, and a local's region is one with its candidate in a nested body. The four forms of the difference ledger
     // (exchangeBad, blockBad, holderBad, holderMovedBad), a captured parameter (slotBad, slotMovedBad), a captured local whose region is
     // the parameter's `x`, by a `let` binding (letBad), an unwritten `var` binding (varBad) and SPEC 15.8.2's `update` with `value` written
-    // `during x` (updateNamedBad) or with its commented line (updateBad), and a Closure called through a reference (refStoreBad,
+    // `{x}` (updateNamedBad) or with its commented line (updateBad), and a Closure called through a reference (refStoreBad,
     // refExchangeBad, refTwiceBad: the receiver read through one Semantics layer) keep the argument's Loan in the environment, as a direct
     // call storing a captured value through a captured exclusive referent keeps that value's Loan in the referent (directStoreBad,
     // directStoreTypedBad: PLAN G269's class B), where the dev MIR accepted them all. The capture's own exclusive Loan on holder or slot
     // stands at the Origin of the capture's layer, and the Closure is not used after, so the read of `holder` or `slot` after the call is
-    // valid, and the i32 it gives carries no Loan. blockBad's captured `let start` is written `during r`: unwritten, its slot is its
+    // valid, and the i32 it gives carries no Loan. blockBad's captured `let start` is written `{r}`: unwritten, its slot is its
     // own region (PLAN G492-a (ii)), fixed in the Closure body, whose store is then Unknown before any Loan is followed
     // (InputDependentValueCallTest.AFixedInputIsNoPerCallInput).
     // A Closure captured into another Closure is read as its body sees it too (nestedVarStoreBad: the `var` local's own Type names the
     // Origins its initializer infers, so its store into `last` was lost on the dev MIR and at 5c5d47ff2; BU's review B1).
     // SPEC 15.8.2's `update` (updateOk: copyOut's `value` has an Origin of the call), a read before the write (exchangeOk), a referent no
     // later use reads (directStoreOk, directStoreTypedOk) and a Closure no later use reads (setOk, nestedVarStoreOk) are valid: an
-    // environment's Origins are the Closure's own, and `during x` only bounds them, so no Loan reaches x itself.
+    // environment's Origins are the Closure's own, and `{x}` only bounds them, so no Loan reaches x itself.
     [Fact]
     public void AClosureCallStoresIntoItsReceiver()
         => Assert.Equal(
@@ -1019,7 +1019,7 @@ public sealed partial class MirBorrowsTest
             """).Select(static x => x.Replace(" ComparisonLoanConflict_Kd views", string.Empty, StringComparison.Ordinal)).ToArray());
 
     // SPEC 15.6.4 (DECISIONS BU-49, superseded in part by R4-M154): a call given `.Some(x@uniq)` by value stores into x what a read
-    // through the borrow carries, never the borrow's own Loan: x's referent `ref/i32 during q` can hold neither the borrow nor a borrow
+    // through the borrow carries, never the borrow's own Loan: x's referent `ref{q}/i32` can hold neither the borrow nor a borrow
     // formed through it, whatever its Origins (the owner's WK decision; BU-49's own-Origin row kept it with `o` the referent's `q`), so
     // reading x after the call is valid in use1 and use2.
     [Fact]
@@ -1046,9 +1046,9 @@ public sealed partial class MirBorrowsTest
             """).Select(static x => x.Replace(" ComparisonLoanConflict_Kd views", string.Empty, StringComparison.Ordinal)).ToArray());
 
     // SPEC 5.7 Calls, 15.8.2 (DECISIONS R4-M148; PLAN G148 (1), R7 plan Z6): a Closure holds its environment's parts, so a stored raw layer
-    // over w's exclusive borrow (Wrap2c3<raw/u8 during O>, O's member `ref/i32`, exclusive) let a call writing the Closure store z's borrow
-    // into w, as its Tuple twin did (limitTuple and limitClosure: `z = 5`, `inspect(w)`), until raw C A3a: the stored pointer
-    // `r@follow@raw@raw/u8` carries no Loan and reaches no holder, and a write through it makes no storage retain anything (SPEC 5,
+    // over w's exclusive borrow (Wrap2c3<raw/u8>, then stating an Origin O, O's member `ref/i32`, exclusive) let a call writing the Closure
+    // store z's borrow into w, as its Tuple twin did (limitTuple and limitClosure: `z = 5`, `inspect(w)`), until raw C A3a: the stored
+    // pointer `r@follow@raw@raw/u8` carries no Loan and reaches no holder, and a write through it makes no storage retain anything (SPEC 5,
     // S1-h18; S2-h5), so both are valid (FIRST A3a), as sharedClosure (over a shared borrow) is. FAIL-FIRST: each was the located
     // Unsupported_Kd at the call before Z6. Labels: Z6's design (p06, p06b).
     [Fact]

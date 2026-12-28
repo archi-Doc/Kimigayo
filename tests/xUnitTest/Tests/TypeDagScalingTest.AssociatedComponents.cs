@@ -133,12 +133,12 @@ public partial class TypeDagScalingTest
     // of the contract's values or the sources is declared first; no other definition reports a Language record for a Resource failure.
     // Each entry names a record's code and the definition whose `Self is RC` holds it; the headers' records over a failed conformance stay
     // open (dependent). C4 ruling 19 D1 (the delta read's lim-dup, lim-layout and lim-dup-r1, labelled before any run by SPEC 8.3.3 Limits,
-    // 23.1.1-23.1.2): std9-ok whose least definition's declaration fails (R0's header `{h, h}`: DuplicateBinding_Kd; R0 holding
-    // `var next: Option<R0>`: InvalidInlineLayout_Kd) still holds the component's one AnalysisLimit_Kd, written on every path of R0's
-    // conformance check, its early exit included, and no other definition reports a Language record for its Resource failure; the twin
+    // 23.1.1-23.1.2): std9-ok whose least definition's declaration fails (R0's header `{origin h, origin h}`: DuplicateBinding_Kd; R0
+    // holding `var next: Option<R0>`: InvalidInlineLayout_Kd) still holds the component's one AnalysisLimit_Kd, written on every path of
+    // R0's conformance check, its early exit included, and no other definition reports a Language record for its Resource failure; the twin
     // fails R1's header instead. C4 ruling 20: the header's own record is independent of the limit (its check reads the header or the
-    // layout, not the inference), so the rows read the header codes too: DuplicateBinding_Kd and InvalidInlineLayout_Kd
-    // at the declaration (an entry's third part names its site, else the definition's `Self is RC`). C-545 B2 (F's twins rv1-f and
+    // layout, not the inference), so the rows read the header codes too: DuplicateBinding_Kd and InvalidInlineLayout_Kd at the declaration
+    // (an entry's third part names its site, else the definition's `Self is RC`). C-545 B2 (F's twins rv1-f and
     // rv1-s, labelled before any run by SPEC 8.3.3 Limits, 23.1.1-23.1.2): std9-ok whose contract and definitions gain
     // `g(self: ref/Self, x: ref/Box)`, Box resting on a syntax recovery (lim-box) or well formed (lim-box-s), still holds the one
     // AnalysisLimit_Kd at R0, which depends on nothing the check found, and no AssociatedTypeInferenceFailed_Kd; records of a check

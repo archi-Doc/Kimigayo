@@ -4,10 +4,10 @@ using System.Text.RegularExpressions;
 
 namespace Soundness;
 
-// Writes the program of one combination: rows in, the text of `group <name>` with `public func run() -> i32` out.
-// The lender's contract is composed once, by Contract, and written wherever it is needed: at the Origins of its definition, at those of the
-// caller `carry(o: ref{b}/.., p: ref{e}/..)` that uses it, and, for a comparison, at the weakened Origins of the required side.
-// The rest is the rows' text with its holes filled. A row is asked for by name only where its place in the program is code, not text.
+// Writes the program of one combination: rows in, the text of `group <name>` with `public func run() -> i32` out. The lender's contract is
+// composed once, by Contract, and written wherever it is needed: at the Origins of its definition, at those of the caller `carry(o:
+// ref{origin b}/.., p: ref{origin e}/..)` that uses it, and, for a comparison, at the weakened Origins of the required side. The rest is
+// the rows' text with its holes filled. A row is asked for by name only where its place in the program is code, not text.
 //
 // Names in a program. carry: o the lent value or its borrow, p the long input. The lender: w the input whose Type states the relation (c0 under a
 // Constraint), v the lent value, p the long input, q9 a borrow at the long Origin, k0 the Route's helper. Both: q0 an Origin below both others, and

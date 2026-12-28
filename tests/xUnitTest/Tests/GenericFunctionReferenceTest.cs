@@ -27,7 +27,7 @@ public class GenericFunctionReferenceTest
     private const string Tagged = "func tagged<T>(a: T, s: string) -> T => a@move\n";
     private const string OwnedBox = "struct Box\n    var value: string\n\n    public init(value: string)\n        self.value = value@move\n\n    public func pick<T>(self: Self, other: T) -> T => other@move\n";
 
-    // PLAN G490: callables whose result is bound by k only, and a caller whose S gives the result p while every input is during q.
+    // PLAN G490: callables whose result is bound by k only, and a caller whose S gives the result p while every input is `{q}`.
     private const string Contract = "func f<T>(t: T, y: ref{origin k}/i32, z: ref{origin j}/i32) -> (T, ref{k}/i32) => (t@move, y)\n";
     private const string TwoSlots = "func f2<T, U>(t: T, u: U, y: ref{origin k}/i32, z: ref{origin j}/i32) -> (T, ref{k}/i32) => (t@move, y)\n";
 
@@ -400,7 +400,7 @@ public class GenericFunctionReferenceTest
     // SPEC 10.1, 10.8, 15.3.6 (PLAN G379 (b); the owner's O-1183 (B)): what the Constraints read of a slot is a function of the set of its bindings: every order of
     // S's parameters has one answer, the same records at the same place. `holder` puts them at an equality (Inv), an upper bound (Option) or a lower one (Sink); a set's
     // letters: s static, p p1, q q1 with q1 == p1, v and w `var` regions at static, m the meet (v and p1), n a region without a candidate, l one that leads on to
-    // c1.s == p1. A `not` clause drops the first of two `f` where it is refuted; any other stands on the one `f`.
+    // p1. A `not` clause drops the first of two `f` where it is refuted; any other stands on the one `f`.
     [Theory]
     [InlineData("Inv", "T is not Owned", "vs vw ns nv svw", "vp pq mp lp vl psv pqv")]
     [InlineData("Inv", "T is not U at p1", "pq mp np lp", "vp vs vw ns nv vl pqv")]
@@ -972,7 +972,7 @@ public class GenericFunctionReferenceTest
         Assert.True(complete);
     }
 
-    // Two functions `f` at one S, whose parts `types` gives by `;` (`Inv<v>`: `Inv<ref/i32 during v>`): the first takes every S, the second has `slots` in the parts' places and `clause`.
+    // Two functions `f` at one S, whose parts `types` gives by `;` (`Inv<v>`: `Inv<ref{v}/i32>`): the first takes every S, the second has `slots` in the parts' places and `clause`.
     // `outer`: S comes from the outer candidate `run`'s other arguments.
     private static string OverloadedReference(string slots, string clause, string types, bool outer)
     {

@@ -323,8 +323,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     inspect(e)
                 """));
 
-    // SPEC 4.8.4, 5.6, 15.6 (DECISIONS R4-M40, R4-M63's amendment; raw C plan B1a): `x[r]` is `x.slice(r)`, a Slice during the shared
-    // borrow of an array or during a Slice's source, so a range selection's Slice reaches what its backing reaches and no storage the body
+    // SPEC 4.8.4, 5.6, 15.6 (DECISIONS R4-M40, R4-M63's amendment; raw C plan B1a): `x[r]` is `x.slice(r)`, a Slice at the shared
+    // borrow of an array or at a Slice's source, so a range selection's Slice reaches what its backing reaches and no storage the body
     // does not own of its own; a written `Raw.slice`, whose result Origin is a fresh anchor tied to no argument, reaches it, and so does a
     // Slice of a parameter. Each form passes spare (r's Loan) and a pointer into a Slice's elements to `stash`. V from B1a (S2-h3: a raw
     // argument retains nothing): stash stores nothing, so every form is valid at `kk = 2`, with values dead after (direct, tuple, dynamic)
@@ -1495,7 +1495,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // SPEC 15.6, 15.6.4 (A3's transit, 25a, 25b, 29c): a value a location stores into a holder live after it is checked with its access,
     // so storing what borrows the destination into it is an error, unless the destination is dead; a write through a reference stores
-    // into the holders its Loans name (P10). `pin`'s result is `ref/i32 during slot`, so by rule R (SPEC 15.6.4, the signature alone;
+    // into the holders its Loans name (P10). `pin`'s result is `ref{slot}/i32`, so by rule R (SPEC 15.6.4, the signature alone;
     // DECISIONS Q34, which replaces R4-M154's reading of what such a result can hold) it carries the argument's Loan, and selfStore and
     // partStore store a borrow of their destination into it.
     [Fact]
@@ -1838,7 +1838,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // (exclusiveElements, MemberThroughLayersTest's program), or over an exclusive parameter's elements, then an append (bumpRefs), is
     // valid and accepted from raw-c C1d (SPEC 14.6.2: the iterator keeps the Subject Loan only while it or an escaped item needs it;
     // 15.6.4, S2-h2: `next` writes only its iterator, whose `UniqRemainder.storage` is a raw layer stating no Origin that adds no reach,
-    // and 15.3.5: its `Loan<uniq/E during source>` Field has no address). Their I twins stay rejected: a read inside the loop conflicts
+    // and 15.3.5: its `Loan<uniq{source}/E>` Field has no address). Their I twins stay rejected: a read inside the loop conflicts
     // with the next `next` (iteratedInLoop, mtlNested's inner shared iteration; 14.6.2), and `exclusive` carries b's exclusive Loan while
     // it is used (exclusiveB; 15.6).
     [Fact]
@@ -2925,7 +2925,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // SPEC 8.15.2, 8.15 (PLAN G1507): a Drop whose Type, as the body's identity premises make it, contains a pair layer makes its body
-    // view-dependent, since A2 judges per view what it destroys: a by-value `w: s/U` (own) and `x: T` under `T is s/string during a`
+    // view-dependent, since A2 judges per view what it destroys: a by-value `w: s/U` (own) and `x: T` under `T is s{a}/string`
     // (premised) do; `w: ref/(s/U)` has no Drop (borrowed). No body has a case-dependent access or a case branch.
     [Fact]
     public void ADropWhoseTypeACaseSubstitutesMakesTheBodyViewDependent()
@@ -3869,7 +3869,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // A3 6.4 (DIAGNOSTICS A6 `Store`): a holder whose next use lies past the chain, after the `if` it leaves, is witnessed by its
     // declaration, the value retaining the Loan: a chain between body Origins (OriginRelationDiagnosticTest) and a fixed input's capture
-    // (InputDependentValueCallTest), its slot written `during r`: unwritten, a captured `let` local's slot is its own region (PLAN G492-a
+    // (InputDependentValueCallTest), its slot written `{r}`: unwritten, a captured `let` local's slot is its own region (PLAN G492-a
     // (ii)), carried at its candidate, r's published value (the owner's O-385 (a)), while the Closure's signature only names r's region,
     // which gives no premise there (SPEC 15.6.5's last clause; R7-O2 A1), so the body's store is Unknown and no Loan is followed
     // (InputDependentValueCallTest.AFixedInputIsNoPerCallInput's hp1 row; whether a `let` bound reads as published is D-993's).
@@ -4224,10 +4224,10 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     }
 
     // V16: A5 on a program version it checked before allocates nothing: its sets, tables, call rows (an intrinsic's too), a raw Ref's
-    // and a `during self` layer's reads (selfRead's beside a Loan, ownStepOnly's alone), a Chain row's closure and the dataflow keep their
+    // and a `{own}` layer's reads (selfRead's beside a Loan, ownStepOnly's alone), a Chain row's closure and the dataflow keep their
     // storage. The record count is the form's precondition, not the allocation assertion: 7 from raw C A3a, whose raw pointer value
     // carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so addressed's `y = 2` went (V, FIRST A3a; p = w@raw kept w's holder used
-    // until then). selfRead's `y = 2` stays until A3b: p, a Copy of b's `during self` layer, still carries b's state (V by S1-h26 and
+    // until then). selfRead's `y = 2` stays until A3b: p, a Copy of b's `{own}` layer, still carries b's state (V by S1-h26 and
     // S2-h13, ra2f's class; ST-2), and went at A3b: 6.
     [Trait("Purpose", "Allocation")]
     [Fact]

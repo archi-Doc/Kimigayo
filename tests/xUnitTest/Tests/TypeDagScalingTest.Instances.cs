@@ -362,8 +362,8 @@ public partial class TypeDagScalingTest
     }
 
     // D1 to Dn (structs, or enums whose Case A holds the part), each storing the next at its Type argument doubled (a Tuple, or a Tuple of
-    // two fixed arrays), the last storing the argument; D1 at i32, at `raw/i32` for `raw`, or at `ref/i32 during a` for `ref`, whose
-    // Closure with two captures also takes a second chain `during b`. A struct chain's functions read the path to Dn's argument.
+    // two fixed arrays), the last storing the argument; D1 at i32, at `raw/i32` for `raw`, or at `ref{a}/i32` for `ref`, whose
+    // Closure with two captures also takes a second chain `{b}`. A struct chain's functions read the path to Dn's argument.
     private static string InstanceChain(string form, int n)
     {
         var argument = form == "array" ? "([2 of T], [2 of T])" : "(T, T)";

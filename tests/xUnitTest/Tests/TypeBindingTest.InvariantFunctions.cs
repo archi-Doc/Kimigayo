@@ -8,7 +8,7 @@ namespace XunitTest;
 
 // PLAN G900 (SPEC 3.8, 10.7, 15.3.5): a Function Type at an invariant position (the target of `uniq/` or `raw/`, an invariant slot)
 // relates both ways. A Callable comparison is oriented: it instantiates only the implementation's per-call inputs. So `(ref/i32) -> i32`
-// (PC, a per-call input) is a subtype of `(ref/i32 during b) -> i32` (FX(b), a fixed one) and of the `static` one (ST), never the
+// (PC, a per-call input) is a subtype of `(ref{b}/i32) -> i32` (FX(b), a fixed one) and of the `static` one (ST), never the
 // reverse, and the two are not equal. The rows are the unit's coverage table by id (one per holder, entry, nesting and Origin kind),
 // each invalid row beside a valid twin, through the check entry: an invalid row has one UnprovenOriginContract_Kd at the fitted
 // value, beside the records the declared Type itself gives and every independent plain position's (SPEC 23.1.2: the rn3 rows).
@@ -500,7 +500,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // e3i (invalid, SPEC 15.3.5, 10.7, 3.8): Function holder (a contravariant input, no generic); arg (uniq/FX(b) during p) -> i32, param (uniq/PC during p) -> i32.
+        // e3i (invalid, SPEC 15.3.5, 10.7, 3.8): Function holder (a contravariant input, no generic); arg (uniq{p}/FX(b)) -> i32, param (uniq{p}/PC) -> i32.
         {
             "e3i",
             """
@@ -513,7 +513,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h0@move"
         },
-        // e3j (invalid, SPEC 15.3.5, 10.7, 3.8): Function holder; arg (uniq/PC during p) -> i32, param (uniq/FX(c) during p) -> i32.
+        // e3j (invalid, SPEC 15.3.5, 10.7, 3.8): Function holder; arg (uniq{p}/PC) -> i32, param (uniq{p}/FX(c)) -> i32.
         {
             "e3j",
             """
@@ -527,7 +527,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h0@move"
         },
-        // e3v (valid, SPEC 15.3.5, 3.8): Function holder; arg (uniq/FX(b) during p) -> i32, param (uniq/FX(c) during p) -> i32.
+        // e3v (valid, SPEC 15.3.5, 3.8): Function holder; arg (uniq{p}/FX(b)) -> i32, param (uniq{p}/FX(c)) -> i32.
         {
             "e3v",
             """
@@ -554,7 +554,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // f1v (valid, SPEC 10.7, 15.3.5): named function value; impl inputs (ref/i32 during b, uniq/FX(b)), required (ref/i32 during c, uniq/FX(c)).
+        // f1v (valid, SPEC 10.7, 15.3.5): named function value; impl inputs (ref{b}/i32, uniq/FX(b)), required (ref{c}/i32, uniq/FX(c)).
         {
             "f1v",
             """
@@ -658,7 +658,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // i1i (invalid, SPEC 15.3.5, 10.7, 3.8): uniq borrow of a local; arg uniq/PC during a local region, param uniq/FX(c), c a local's region.
+        // i1i (invalid, SPEC 15.3.5, 10.7, 3.8): uniq borrow of local; arg uniq/PC at a local region, param uniq/FX(c), c a local's region.
         {
             "i1i",
             """
@@ -675,7 +675,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd k@uniq"
         },
-        // i1v (valid, SPEC 15.3.5, 3.8): uniq borrow of a local; arg uniq/PC during a local region, param uniq/PC.
+        // i1v (valid, SPEC 15.3.5, 3.8): uniq borrow of a local; arg uniq/PC at a local region, param uniq/PC.
         {
             "i1v",
             """
@@ -736,7 +736,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // n1f (invalid, SPEC 15.3.5, 10.7, 3.8): R<uniq/R<X> during p>; let; value X = PC, declared X = FX(b) (review-i2-r2's n1f).
+        // n1f (invalid, SPEC 15.3.5, 10.7, 3.8): R<uniq{p}/R<X>>; let; value X = PC, declared X = FX(b) (review-i2-r2's n1f).
         {
             "n1f",
             """
@@ -754,7 +754,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd r0@move"
         },
-        // n1fv (valid, SPEC 15.3.5, 3.8): R<uniq/R<X> during p>; let; value and declared X = FX(b).
+        // n1fv (valid, SPEC 15.3.5, 3.8): R<uniq{p}/R<X>>; let; value and declared X = FX(b).
         {
             "n1fv",
             """
@@ -772,7 +772,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // f1k (invalid, SPEC 10.7, 15.3.5): named function value; f1j with the per-call input at another position: impl (i32, ref/i32 during b, uniq/FX(b)), required (i32, ref/i32, uniq/PC).
+        // f1k (invalid, SPEC 10.7, 15.3.5): named function value; f1j with the per-call input at another position: impl (i32, ref{b}/i32, uniq/FX(b)), required (i32, ref/i32, uniq/PC).
         {
             "f1k",
             """
@@ -927,7 +927,7 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd r0@move|UnprovenOriginRelation_Kd r0@move"
         },
-        // ro1i (invalid, review): Option<uniq/F during p>, an enum Case payload; PC against FX(c).
+        // ro1i (invalid, review): Option<uniq{p}/F>, an enum Case payload; PC against FX(c).
         {
             "ro1i",
             """
@@ -993,7 +993,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // ry1i (invalid, review): Array<uniq/F during p> element.
+        // ry1i (invalid, review): Array<uniq{p}/F> element.
         {
             "ry1i",
             """

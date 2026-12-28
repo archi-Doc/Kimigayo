@@ -28,7 +28,7 @@ public sealed partial class RetentionTest
     internal const string Box65 = "B<" + Box64 + ">";
 
     // G240's forms (the designs' and R4's probes; the rejected spelling MISSING is a Binding failure, its repair valid). Bad's Field;
-    // Sx holding Bad through a handle; keep2's result during x beside a Bad input, then v written while the result lives; stash storing
+    // Sx holding Bad through a handle; keep2's result `{x}` beside a Bad input, then v written while the result lives; stash storing
     // x's borrow into slot beside a Bad input, then x written while slot lives; Pick's payload Origin, with a conflict beside its call;
     // Bad beside a Field of height 65; G growing beside a failed Field.
     internal const string Bad = "struct Bad\n    public var m: MISSING\n";
@@ -142,7 +142,7 @@ public sealed partial class RetentionTest
         "struct Vl {origin a}\n    internal let at: raw/Bx\n    internal let loan: Loan<ref{a}/i64>\n" +
         "struct Gl {origin a}\n    internal let peer: ref{a}/Ar\n";
 
-    // PLAN G2484's forms: a Contract whose writers take a projection Pl(a, q) by value, in Hd's Field and behind a shared borrow (put and px may
+    // PLAN G2484's forms: a Contract whose writers take a projection Pl{a, q} by value, in Hd's Field and behind a shared borrow (put and px may
     // keep e in it; po's e has an Origin that it does not name, and ps reaches it for reads only), and the struct Hd that holds one.
     private const string Places = "contract Ln\n    associate Pl{origin a, origin q}\n        origin a outlives q\n" +
         "    func put(self: ref{origin q}/Self, p: Self.Pl{a, q}, e: ref{origin a}/i32) -> ()\n        origin a outlives q\n" +
@@ -174,7 +174,7 @@ public sealed partial class RetentionTest
         "    public func item(self: uniq/Self) -> ref{self.source}/T => self.data\n";
 
     // AnOwningLayersContentIsHeldAtEveryPosition's holders (PLAN G2555's `min-t-i` and the sweep's `CT-min-i`): a struct H whose Field p
-    // holds a `during self` layer, its Type and value completed by a row, which its constructor fills with x; an enum H whose Case Full
+    // holds a `{own}` layer, its Type and value completed by a row, which its constructor fills with x; an enum H whose Case Full
     // holds one in a Tuple, which `slot` fills, and the match of `mk` reading it.
     private const string OwningStruct = "struct H {origin a}\n    internal let p: ";
 
@@ -189,9 +189,9 @@ public sealed partial class RetentionTest
     // A struct whose Field a Type argument supplies (SPEC 5.7 Calls' `Wrap`).
     private const string Wrap = "struct Wrap<E>\n    internal var value: E\n";
 
-    // AResultUntiesOnlyWhereItsOwnValueStatesAnUnreachedOrigin's shapes (G415's probes): holders of a Type argument in their own `during
-    // self` content, one beside a Loan and one a Field down, a phantom holder, a holder by value, one Type argument at two positions, and
-    // makers of a T, of a callable returning one, of a holder of one and of a Wrap of a holder.
+    // AResultUntiesOnlyWhereItsOwnValueStatesAnUnreachedOrigin's shapes (G415's probes): holders of a Type argument in their own `{own}`
+    // content, one beside a Loan and one a Field down, a phantom holder, a holder by value, one Type argument at two positions, and makers
+    // of a T, of a callable returning one, of a holder of one and of a Wrap of a holder.
     private const string Unties = Phantom + "    public init() => ()\n" + Wrap +
         "struct PunCell<T>\n    internal var buffer: raw{own}/u8\n    public init()\n        unsafe => self.buffer = Raw.allocate<u8>(16)\n" +
         "struct Outer<T>\n    internal var inner: PunCell<T>\n    public init() => self.inner = PunCell<T>.init()\n" +
@@ -319,11 +319,11 @@ public sealed partial class RetentionTest
         "struct E {origin s}\n    public let f: (ref{s}/i32) -> ref{s}/i32\n    public init(f: (ref{s}/i32) -> ref{s}/i32) => self.f = f@move\n" +
         "func f()\n    var n: Array<i32> = [7, 8, 9]\n    let x = n[0]@ref\n    let mk = func [x] ()\n";
 
-    // SPEC 15.6.4, 15.6.1, 15.3.3: a result during an input retains it, a meet retains each operand, a declared `outlives` clause or the
+    // SPEC 15.6.4, 15.6.1, 15.3.3: a result at an input retains it, a meet retains each operand, a declared `outlives` clause or the
     // well-formedness of a borrowed input makes another input reachable, and an Origin of no output's atoms' closure is not retained. A
     // result naming an abstract part of a borrowed input's referent retains it as Content (step 4). A reachable input is retained by
-    // Value only where the result can hold its value or a borrow formed through it: `ref/(ref/i32 during c) during o -> ref/i32 during
-    // o` keeps `b`'s Content (`**b` lies past a second shared layer; the owner's 「SPEC 15.6.4 の読み (iii) と (β)」, DECISIONS R4-M154).
+    // Value only where the result can hold its value or a borrow formed through it: `ref{o}/ref{c}/i32 -> ref{o}/i32`
+    // keeps `b`'s Content (`**b` lies past a second shared layer; the owner's 「SPEC 15.6.4 の読み (iii) と (β)」, DECISIONS R4-M154).
     [Theory]
     [InlineData("func f<T>(x: ref/T, y: ref/T) -> ref{x}/T => x", "result {0 Value, 1 Content}")]
     [InlineData("func f(x: ref/i32, y: ref/i32) -> ref/i32 => y", "result {0 Value, 1 Value}")]
@@ -362,10 +362,10 @@ public sealed partial class RetentionTest
                     "    let get = func [r] () => r\n    let v: ref{r}/i32 = apply(get@ref)\n"),
                 "apply"));
 
-    // SPEC 15.8.2, 15.6.5, 15.3.6 (DECISIONS R7-M444; PLAN G2538): a `let` region of the maker's body with no candidate (y.s: the `.None`
+    // SPEC 15.8.2, 15.6.5, 15.3.6 (DECISIONS R7-M444; PLAN G2538): a `let` region of the maker's body with no candidate (y: the `.None`
     // fixes none) is outlived by its sources in that body, which `mk()` runs, so the returned Closure over k keeps what x holds, the
-    // receiver's Content: y.s covariant in its holder (D), contravariant (C) or invariant (E), and through a second such region (y2.s, then
-    // y.s). On dev 1e155f64c the call kept none of x's Loans.
+    // receiver's Content: y covariant in its holder (D), contravariant (C) or invariant (E), and through a second such region (y2, then
+    // y). On dev 1e155f64c the call kept none of x's Loans.
     [Theory]
     [InlineData("        let b: Option<D{origin y}> = .None\n        let k: ref{y}/i32 = x\n")]
     [InlineData("        let b: Option<C{origin y}> = .None\n        let k: ref{y}/i32 = x\n")]
@@ -401,7 +401,7 @@ public sealed partial class RetentionTest
         => Assert.Equal(expected, Declared(Bind(View), method));
 
     // SPEC 15.6.4 (S2-h2), 5.7, 5.2 (PLAN G415; DECISIONS BU-91 as R7-M195 narrows it): storage a value holds through an owning raw layer
-    // (`during self` content) holds any Type, so a borrow formed within it, punned to another Type than the pointee's, is a borrow formed
+    // (`{own}` content) holds any Type, so a borrow formed within it, punned to another Type than the pointee's, is a borrow formed
     // through the receiver's layer: `at` keeps the receiver by Value. The pointee of a layer stating no Origin is no storage of the
     // receiver (raw-c B1a), so `at` keeps only a read through `self` there (Content), punned or not.
     [Theory]
@@ -442,7 +442,7 @@ public sealed partial class RetentionTest
     // through the argument carries"; PLAN G2347): raw storage it owns and what an abstract part or a view of an open struct hides may still
     // lend there, by the authority of their own pointers (5.2.1, 5.2.2), the input by Value or, past a second layer, its read (`ref/(ref/Ar)`).
     // A layer is shared or exclusive only where it is so in every admitted case; an rc or arc handle is a shared one (PLAN G2376), while by
-    // value it still holds its payload's parts (`k: rc/(Bu during a)`). Fail-before on 429ace819: each shared input beside an exclusive
+    // value it still holds its payload's parts (`k: rc/Bu{a}`). Fail-before on 429ace819: each shared input beside an exclusive
     // position was Value; on ff7caa359 the non-lending ones were Content; on 659806fc4 each exclusive layer past a counted handle was Value.
     [Theory]
     [InlineData("func f(m: uniq/Bx, k: ref/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")]
@@ -538,7 +538,7 @@ public sealed partial class RetentionTest
     // with write authority can be its referent: a part an exclusive layer met there holds by value, or a punned Place where the referent is
     // punnable. So `w`, whose inner exclusive layers reach i64 Places alone (a nested layer, a Field, a Tuple, an Option payload, an array
     // element, three layers, an rc handle), keeps no read in a `uniq/Bx` result; where the inner layer reaches a Bx (or the handle itself),
-    // the result keeps `w` (at `during a`, inside w's referent, by a read through a Type argument's Field, Ho's), and a `uniq/i32` keeps a
+    // the result keeps `w` (at `{a}`, inside w's referent, by a read through a Type argument's Field, Ho's), and a `uniq/i32` keeps a
     // read punned over the i64 or handle bytes. The rows are G2375's `kr-*` and `kr2-*` twins (`keepsread/labels2.tsv`, `labels3.tsv`).
     // Fail-before on 659806fc4: each first-half row kept `0 Content`.
     [Theory]
@@ -605,8 +605,8 @@ public sealed partial class RetentionTest
     public void ALoanFieldTiesABorrowOfAnyTypeToTheBorrowOfItsHolder(string signature, string expected)
         => Assert.Equal(expected, Declared(Bind(SharedLayer + Lenders + LoanHolders + "func f(" + signature + " => $abort(\"x\")\n"), "f").Split(", store")[0]);
 
-    // The same rule at a position (SPEC 5.7 Calls: through `during self` a call may store what the holder's Type admits, an Origin bound):
-    // a result whose `during self` storage `x` reaches by its Origin can hold `x`'s own value, so `make` keeps it by Value; without the
+    // The same rule at a position (SPEC 5.7 Calls: through `{own}` a call may store what the holder's Type admits, an Origin bound):
+    // a result whose `{own}` storage `x` reaches by its Origin can hold `x`'s own value, so `make` keeps it by Value; without the
     // raw layer, Content (PLAN G415's review B1). Fails on dev a788e14d5: `{0 Content, 1 Value}` with the layer.
     [Theory]
     [InlineData("raw{own}/u8", "null", "result {0 Value, 1 Value}")]
@@ -640,7 +640,7 @@ public sealed partial class RetentionTest
         Assert.Equal(records, MirBorrowsTest.Records(declarations + $"func g()\n    var j: i32 = 9\n    var arr: Array<i32> = [5, 6]\n    let r = mk({value}, j@ref)\n    {use}\npublic func main() => ()\n"));
     }
 
-    // The same rule per holding instance (SPEC 5.2.1 Calls, row 13; PLAN G2555, its review's B1): a `during self` layer admits its holder's
+    // The same rule per holding instance (SPEC 5.2.1 Calls, row 13; PLAN G2555, its review's B1): a `{own}` layer admits its holder's
     // Type arguments, Cg's U besides its pointee, so a by-value `s` holding Bg's and Cg's layers, one Type at Bg<X> and Cg<X, Y>, keeps
     // what Cg's admits in either order, as Cg alone does: the walk's state names the holder where its Type holds such a layer (HoldsHolder).
     // `mk` returns `w`. Fail-before on 8aac78f31: the `Bg Cg` rows, Field and Tuple, kept `s` only as a read (`0 Content`; natively 77 for 5,
@@ -793,7 +793,7 @@ public sealed partial class RetentionTest
         Assert.Equal("ComparisonLoanConflict_Kd x = 3", NestRecords(string.Empty, string.Concat(Enumerable.Repeat("Dictionary<i32, ", dictionaries)) + leaf + new string('>', dictionaries)));
     }
 
-    // SPEC 15.6.4 (G408B-6, G408B-17): `ref/P during q` can hold neither x nor a borrow formed through it, so slot never carries x's Loan
+    // SPEC 15.6.4 (G408B-6, G408B-17): `ref{q}/P` can hold neither x nor a borrow formed through it, so slot never carries x's Loan
     // and both twins are valid (pr32Ok, pr32OwnOk). The handed-callable walk (TyCtxt.Handed) meets struct P at part 33 over make's result
     // and over f's input and leaves its stored parts past HandedBound; they are i32, so no part it left can carry a Loan or an address, and
     // no call is the Limit of G408B-9 R3. Rule R (SPEC 15.6.4; DECISIONS Q34): x enters at q, W's slot in dst, so slot has its Loan and
@@ -913,7 +913,7 @@ public sealed partial class RetentionTest
     public void AHeapBufferHoldsByItsDeclaredFields(string form, string expected)
         => Assert.Equal(expected, HoldingRecords(form));
 
-    // SPEC 15.6.4 (G416 C): Start, End, BufferFull and InvalidUtf8 declare no storage, so no borrow forms within them and a result during one
+    // SPEC 15.6.4 (G416 C): Start, End, BufferFull and InvalidUtf8 declare no storage, so no borrow forms within them and a result at one
     // holds no part of it. Dev's false rejection goes; a struct with a Field keeps its conflict.
     // Rule R (SPEC 15.6.4; DECISIONS Q34), "the signature and the Type arguments of the call alone say where Loans go .. whether or not its body
     // does it or could": w stands at dst's Origin, so each row conflicts; the summary's own answer (`row`) stays what it was.
@@ -1066,7 +1066,7 @@ public sealed partial class RetentionTest
     // `store 0: own {0 Content}, reached {}`, each pair form beside its concrete twin. Through no exclusive layer (`(T, i32)`) the call
     // writes nothing. The referent `ref/i32` can hold neither the layer's borrow nor a borrow formed through it, whatever its Origins, so
     // the input's own value is not retained there, `1 Content`, in an Option and a Tuple as at the top level (the owner's WK decision,
-    // DECISIONS R4-M154, superseding BU-49's own-Origin row, which kept `1 Value store 1` with `during q` on both layers).
+    // DECISIONS R4-M154, superseding BU-49's own-Origin row, which kept `1 Value store 1` with `{q}` on both layers).
     [Theory]
     [InlineData("func f(a: ref{origin q}/i32, b: Option<uniq{q}/ref{q}/i32>) => ()", "store 1: own {0 Value, 1 Content}, reached {}")]
     [InlineData("func f(a: ref{origin q}/i32, b: (uniq{q}/ref{q}/i32, i32)) => ()", "store 1: own {0 Value, 1 Content}, reached {}")]
@@ -1166,10 +1166,10 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 15.6, 5.7 Calls, 5.2.1 condition 3 (DECISIONS BU-278): a call's result is untied only where its own value states a non-static
-    // Origin no input reaches, outside a `during self` storage, and read-only past a shared layer, an rc payload included. The holder's own
-    // `during self` content unties nothing (O-529 (a)), nor does a phantom Type argument (15.3.5) or a nominal's Origin argument; a
+    // Origin no input reaches, outside a `{own}` storage, and read-only past a shared layer, an rc payload included. The holder's own
+    // `{own}` content unties nothing (O-529 (a)), nor does a phantom Type argument (15.3.5) or a nominal's Origin argument; a
     // by-value position, a callable's occurrence (15.6.4 route 5) and a Type met again Writable after a ReadOnly visit do. A Type argument
-    // stating `during static` at the occurrence is static there. rcPastWriteBad (the `rc/Hold<raw/(ref/i32)>` row: z's borrow initialized
+    // stating `{static}` at the occurrence is static there. rcPastWriteBad (the `rc/Hold<raw/(ref/i32)>` row: z's borrow initialized
     // through the raw layer past the rc payload, then `z = 3`) is V from B1a (S2-h2, S1-h12; RC-F54, M's raw-c ruling 59): `Raw.initialize`
     // holds no owning raw layer, so it keeps `z@ref` nowhere (S2-h2, S1-h11), and `z = 3` after it is undefined behavior by 5.2.1
     // condition 3, not an error. Its `untied read-only` was the hold walk's raw layer past the rc payload, not BU-278's (the result states
@@ -1224,7 +1224,7 @@ public sealed partial class RetentionTest
         Assert.Equal(["result {0 Value}", "result {0 Value, 1 Value}", "result {0 Value}", "result {1 Value}"], ValueCalls(c));
     }
 
-    // SPEC 15.8.2, 7.7.2 (DECISIONS R4-M126, R4-M148): a Closure's contract has its call receiver at input 0, `R/Env during ρ` over the
+    // SPEC 15.8.2, 7.7.2 (DECISIONS R4-M126, R4-M148): a Closure's contract has its call receiver at input 0, `R{ρ}/Env` over the
     // definition's environment (the calling local's Type names the Origins its initializer infers, so a parameter would reach no binding
     // there), its bindings Fields of the referent: a `var` binding of an Exclusive receiver is written (exchange, varPair: `1 Value store 0`
     // and the receiver's own content, `0 Content store 0`), a `let` one never (letPair), what a captured exclusive reference refers to is
@@ -1316,7 +1316,7 @@ public sealed partial class RetentionTest
 
     // Owner decision 2026-10-17 (DECISIONS R4-M52), SPEC 15.6.4: a callable whose implementation the call cannot see, a Function Type
     // value or a callable Type a contract names, was compared under premises no view reads, so each fixed Origin of its inputs reaches
-    // each fixed Origin of its outputs. `make` stores functions returning their last input under `s.a outlives s.b`, so each `r` is `x`:
+    // each fixed Origin of its outputs. `make` stores functions returning their last input under `sA outlives sB`, so each `r` is `x`:
     // through a field's signature (its own per-call input aside), with no clause in the calling definition, and through `apply`'s
     // callable input, whose body maps `a` to `b`.
     [Theory]
@@ -1441,7 +1441,7 @@ public sealed partial class RetentionTest
     }
 
     // The same rule for a Callable bound (SPEC 8.10): a value of a bounded Type parameter is erased (C8), and a callee's bounds are
-    // erased callables its body may call: with Origin sets its clauses relate to `x` and the result (which retains `g` without the
+    // erased callables its body may call: with Origins that its clauses relate to `x` and the result (which retains `g` without the
     // bound too); with carriers, whose hidden Origins are fixed too (R4-M36), `map`'s result retains `x`, in its contract, through `g`
     // in its body and as a call instantiates it. `g` takes the T by value, so it writes what x's T hides, where it may store a part of
     // x (PLAN G963: `store 1` of map's contract, `store 1` of its body's call); the concrete call (T = `ref/i32`) has no such part.
@@ -1466,7 +1466,7 @@ public sealed partial class RetentionTest
     // SPEC 15.6.4, 15.3.3 (PLAN G2278): an erased callee's own clauses relate its per-call Origins, whatever its implementation is: a
     // requirement's (one it inherits, one over a Type parameter's layer, one that states a meet on either side or a chain, one that
     // relates a storage it writes) and a virtual's, whose clause may name its Type's slot. An input that no clause relates to the output's
-    // Origin is not kept: without the clause, with the clause the other way round, or with `b outlives (p and q)` at a result during p.
+    // Origin is not kept: without the clause, with the clause the other way round, or with `b outlives (p and q)` at a result `{p}`.
     // Fail-before on db06c1c12: each row that a clause adds lacked it. The last row needs no clause: its conforming Type's formation may
     // relate `w` and `z` (ALendingErasedCallableKeepsEachFixedInput's rule), so `e`, input 0, is kept.
     [Theory]
@@ -1497,7 +1497,7 @@ public sealed partial class RetentionTest
     public void AWhereClausesTypesRelateItsContractsOrigins(string declarations, string clause, string expected)
         => Assert.Equal(expected, Declared(Bind($"{declarations}func g<T>(c: uniq{{origin q}}/i32, m: T, d: ref{{origin w}}/bool) -> ref{{w}}/i32\n    {clause}\n    return $abort(\"x\")\n"), "g"));
 
-    // The same, as each call instantiates them (`K is Mark<ref/T during w>` gives OwnedOrigins(T) outlives w, here q): a visible callee and a
+    // The same, as each call instantiates them (`K is Mark<ref{w}/T>` gives OwnedOrigins(T) outlives w, here q): a visible callee and a
     // requirement on an abstract Self; then a Type identity and a Type whose declaration states the relation, whose input, as the call
     // instantiates it, relates the caller's Origins alone. Fail-before on b4641cfdf: the borrow (`b`, `c`) was not kept.
     [Theory]
@@ -1858,7 +1858,7 @@ public sealed partial class RetentionTest
     // SPEC 8.2.3, 15.6.4, 15.8.2 (PLAN G2447): a Closure's signature is read in its use's view as an erased callable's is, so a parameter W that
     // the enclosing premise makes an exclusive reference takes the borrow (`cp-val-par`; fail-before, 2 for 1 native). The storage behind x0
     // is the caller's, so the borrow of b lives as long as c. SPEC 15.6, fourth bullet (rule R; DECISIONS Q34): W "counts as that Type written out, with the
-    // names that it writes" (`cp-wr`), so x is lent during c, and "a Loan in a fixed Origin of the body .. is live to the end of the body": the last
+    // names that it writes" (`cp-wr`), so x is lent as `{c}`, and "a Loan in a fixed Origin of the body .. is live to the end of the body": the last
     // read of x is refused without the write too. A callable whose header has names of its own (`cp-own`), which a Closure's cannot, lends x for the call alone.
     [Theory]
     [InlineData("let f = func (s: W, v: ref{c}/i32) -> ()", "ComparisonLoanConflict_Kd x@follow@follow")] // cp-val-par
@@ -1882,8 +1882,8 @@ public sealed partial class RetentionTest
         $"    W is uniq{{c}}/ref{{c}}/i32\n    var t: Option<{held}> = .None\n    put(t@uniq, b@follow@ref)\n    eat(t@move)\n    b@follow = 2\npublic func main() => ()\n"));
 
     // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521; class 1; `artifacts/units/g2521/`): the identities that a callee states give its instance's abstract
-    // Types their forms (Binding.CalleeFormsOf), whatever Origins the call solves: h's `T.(Fam).View(o1)` is another application than the caller's
-    // `W.(Fam).View(c)`, and h's own clause says what it holds. v may be stored where its Origin is the form's (KEPT is a), and is not where it is
+    // Types their forms (Binding.CalleeFormsOf), whatever Origins the call solves: h's `T.(Fam).View{o1}` is another application than the caller's
+    // `W.(Fam).View{c}`, and h's own clause says what it holds. v may be stored where its Origin is the form's (KEPT is a), and is not where it is
     // another (KEPT is z), though b is written before k is read. Fail-before: every row's first form was accepted (2 for 1, native).
     [Theory]
     [InlineData("func h<T>(k: uniq{origin q}/T.(Fam).View{o1}, n: ref{origin o1}/i32, u: ref{origin a}/i32, v: ref{KEPT}/i32)\n    T is Fam\n    T.(Fam).View{o1} is ref{a}/i32\n    k@follow = u\nfunc g<W>(s: ref{origin c}/i32, b: uniq{c}/i32)\n    W is Fam\n    W.(Fam).View{c} is ref{c}/i32\n    var k: W.(Fam).View{c} = s\n    h<W>(k@uniq, s, s, b@follow@ref)\n")] // val
@@ -1900,7 +1900,7 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521; class 1): a callee's identities are those that its Contract premises supply too, at any depth: `T is
-    // Ny<X>`, whose Contract states `Self.(Nx).Next is SubF<X>`, makes `T.(Nx).Next.(Fam).View(o3)` X, and no scope lists that fact. Each first
+    // Ny<X>`, whose Contract states `Self.(Nx).Next is SubF<X>`, makes `T.(Nx).Next.(Fam).View{o3}` X, and no scope lists that fact. Each first
     // program may store b's borrow in k, each second one stores what s lends. Fail-before: every first program was accepted (2 for 5, native).
     [Theory]
     [InlineData("contract Fam\n    associate View{origin o}\nstruct Im {origin e}\n    Self is Fam\n    associate Fam.View{_} is ref{e}/i32\ncontract SubF<X>: Fam\n    associate Fam.View{_} is X\nstruct Zq {origin e}\n    Self is SubF<ref{e}/i32>\n    associate Fam.View{_} is ref{e}/i32\ncontract Nx\n    associate Next is Fam\ncontract Ny<X>: Nx\n    Self.(Nx).Next is SubF<X>\nstruct Zn {origin e}\n    Self is Ny<ref{e}/i32>\n    associate Nx.Next is Zq{e}\nfunc h<T, U>(k: uniq{origin q}/U.(Fam).View{o1}, n: ref{origin o1}/i32, u: T.(Nx).Next.(Fam).View{o3}, v: T.(Nx).Next.(Fam).View{o3}, n3: ref{origin o3}/i32)\n    U is Fam\n    T is Ny<U.(Fam).View{o1}>\n    k@follow = v@move\nfunc g<W>(s: ref{origin c}/i32, b: uniq{c}/i32) -> i32\n    W is Fam\n    W.(Fam).View{c} is ref{c}/i32\n    var k: W.(Fam).View{c} = s\n    h<Zn{c}, W>(k@uniq, s, s, b@follow@ref, s)\n    b@follow = 2\n    return k@follow\n", "contract Fam\n    associate View{origin o}\nstruct Im {origin e}\n    Self is Fam\n    associate Fam.View{_} is ref{e}/i32\ncontract SubF<X>: Fam\n    associate Fam.View{_} is X\nstruct Zq {origin e}\n    Self is SubF<ref{e}/i32>\n    associate Fam.View{_} is ref{e}/i32\ncontract Nx\n    associate Next is Fam\ncontract Ny<X>: Nx\n    Self.(Nx).Next is SubF<X>\nstruct Zn {origin e}\n    Self is Ny<ref{e}/i32>\n    associate Nx.Next is Zq{e}\nfunc h<T, U>(k: uniq{origin q}/U.(Fam).View{o1}, n: ref{origin o1}/i32, u: T.(Nx).Next.(Fam).View{o3}, v: ref{origin z}/i32, n3: ref{origin o3}/i32)\n    U is Fam\n    T is Ny<U.(Fam).View{o1}>\n    k@follow = u@move\nfunc g<W>(s: ref{origin c}/i32, b: uniq{c}/i32) -> i32\n    W is Fam\n    W.(Fam).View{c} is ref{c}/i32\n    var k: W.(Fam).View{c} = s\n    h<Zn{c}, W>(k@uniq, s, s, b@follow@ref, s)\n    b@follow = 2\n    return k@follow\n")] // m-unni: an image stays abstract: only h knows that T's projection and U's are one
@@ -2005,7 +2005,7 @@ public sealed partial class RetentionTest
             "func g<T>(q: ref{origin e}/i32, s: ref/T.(Fam).X{e}) -> ()\n    T is Pq\n    T.(Fam).X{e} is H\n    h<T>(q, s)\npublic func main() => ()\n"));
 
     // SPEC 15.6.4, 8.2.3 (PLAN G3442; class 3): a contract's Type and the caller's may be unlike in a part that a premise gives a form, and only those
-    // parts meet everywhere: f's `m: uniq/A` stands at a contract's `uniq/(ref/i32 during c)`, so what x lends may come to A, and what m itself borrows
+    // parts meet everywhere: f's `m: uniq/A` stands at a contract's `uniq/ref{c}/i32`, so what x lends may come to A, and what m itself borrows
     // may not. Fail-before: both programs were refused at `var k = w@move`.
     [Theory]
     [InlineData("one<T.(H).I")] // the callee's premises one step away, the caller's two
@@ -2049,7 +2049,7 @@ public sealed partial class RetentionTest
     }
 
     // The same rule where the family is an exclusive reference handed by value (`byv`), and its bound: h states no identity for its own
-    // `T.(Fam).View(o1)`, so it stores nothing there (`nid`, O-360 (a), DECISIONS BU-231: accepted before and after).
+    // `T.(Fam).View{o1}`, so it stores nothing there (`nid`, O-360 (a), DECISIONS BU-231: accepted before and after).
     [Theory]
     [InlineData("contract Ln\n    associate Pl{origin a, origin q}\n        origin a outlives q\nfunc h<T>(k: T.(Ln).Pl{a, o2}, u: ref{origin a}/i32, v: ref{a}/i32, m: ref{origin o2}/i32)\n    T is Ln\n    T.(Ln).Pl{a, o2} is uniq{o2}/ref{a}/i32\n    k@follow = v\nfunc g<W>(p: W.(Ln).Pl{c, d}, s: ref{origin c}/i32, b: uniq{c}/i32, e: ref{origin d}/i32)\n    W is Ln\n    W.(Ln).Pl{c, d} is uniq{d}/ref{c}/i32\n    origin c outlives d\n    h<W>(p@move, s, b@follow@ref, e)\n    b@follow = 2\n", "ComparisonLoanConflict_Kd b@follow = 2")] // byv-i
     [InlineData("contract Fam\n    associate View{origin o}\nfunc h<T>(k: uniq{origin q}/T.(Fam).View{o1}, u: ref{origin o1}/i32, v: ref{o1}/i32)\n    T is Fam\n    ()\nfunc g<W>(s: ref{origin c}/i32, b: uniq{c}/i32) -> i32\n    W is Fam\n    W.(Fam).View{c} is ref{c}/i32\n    var k: W.(Fam).View{c} = s\n    h<W>(k@uniq, s, b@follow@ref)\n    b@follow = 2\n    return k@follow\n", "ComparisonLoanConflict_Kd b@follow = 2")] // nid-i, I by rule R (SPEC 15.6.4): v enters at o1, an Origin argument of k's own Type
@@ -2084,7 +2084,7 @@ public sealed partial class RetentionTest
     // SPEC 15.2.3, 8.2.3 (PLAN G2515): reading a projection as its form drops none of its relations: its atom stays what its subject bounds
     // (the first three, refused before and after, the last three their valid twins), identical projections relate no Origin arguments
     // (`fa-loc`: r gets nothing) and an identity that the caller alone knows makes a callee's storage hold nothing (`lc2-noT`).
-    // SPEC 15.6.4, 15.6 (rule R; DECISIONS Q34): `U is T.(Fam).View(o)` is an identity that proves a Constraint of f, so it passes Loans: v's may
+    // SPEC 15.6.4, 15.6 (rule R; DECISIONS Q34): `U is T.(Fam).View{o}` is an identity that proves a Constraint of f, so it passes Loans: v's may
     // come to stand in t, "whether or not its body does it or could". Where t is a parameter of `use` (`fa-dec`), its Origins are fixed there and the
     // Loan is live to the end of the body. `fa-put-i`, the same relations with a requirement that does it, leaves the borrow of b in main's slot.
     [Theory]
@@ -2209,7 +2209,7 @@ public sealed partial class RetentionTest
     // PLAN G1976 (class 1; R7-E5 `same`): `X.(K<V>).Y` and `X.(K<i32>).Y` are one Type under `V is i32`, though no premise names either, so
     // slot and the result keep y (t5, t6; fail-before: neither did).
     // PLAN G1985 (class 1; DECISIONS R7-M306): the same where a Contract argument names an Origin (the KeyedY rows): `X.(K<V>).Y` and
-    // `X.(K<ref/i32 during o>).Y` under `V is ref/i32 during o`, also inside a Tuple, beside `origin o == p`, through a premise that names
+    // `X.(K<ref{o}/i32>).Y` under `V is ref{o}/i32`, also inside a Tuple, beside `origin o == p`, through a premise that names
     // another spelling (`X.(J).W`), under a pair layer and through a supplied Constraint; y's part, its content, the result, and a handed
     // callable's result and write. Fail-before: none kept y. The last row is the kept cost: with nothing relating o and p the two Types
     // are apart by their Origins alone, which both spellings count as one ("decided per argument, never per Origin").
@@ -2253,10 +2253,10 @@ public sealed partial class RetentionTest
         Assert.Equal((Declared(Bind(spelled + "\n"), "f"), true), (record, record.Contains(kept, StringComparison.Ordinal)));
     }
 
-    // SPEC 8.2.3, 15.6.4 (DECISIONS R7-M306): setting Origins aside makes no other Types one: an argument `ref/u8 during o` beside
-    // `V is ref/i32 during o`, another associated Type and another subject keep slot free of y, as do a handed callable's result and write.
+    // SPEC 8.2.3, 15.6.4 (DECISIONS R7-M306): setting Origins aside makes no other Types one: an argument `ref{o}/u8` beside
+    // `V is ref{o}/i32`, another associated Type and another subject keep slot free of y, as do a handed callable's result and write.
     // The last two rows are held under PLAN G2395 (the owner's O-867 (A)): design-t 13.1's Abstract entry stands at every abstract place
-    // with no Type test, so mk's and set's entries for what their `X.(K<ref/u8 during o>).Y` hides stand at slot's `X.(K<V>).Y` too (an
+    // with no Type test, so mk's and set's entries for what their `X.(K<ref{o}/u8>).Y` hides stand at slot's `X.(K<V>).Y` too (an
     // over-retention, refusing more and accepting nothing more). Removal: G2395's unit gives the Abstract entry its hiding part's Type,
     // and both rows return to `store 0: own {0 Content}, reached`.
     [Theory]
@@ -2272,7 +2272,7 @@ public sealed partial class RetentionTest
     // its twin with slot spelled as y (`spelled`). A conflicting class, of f's premises or only with Origins set aside (two applications of
     // one family bound apart, true in no instance), leaves f uncallable. A class Unproven by its Origins keeps its one record, and the
     // write conflicts as in the twin. Past the closure limit (Z's clause grows) the write conflicts under the premise (fail-before: not)
-    // and without it, for both projections are `ref/i32 during a` at SK (rule R, SPEC 15.6.4; PLAN G3192: accepted before).
+    // and without it, for both projections are `ref{a}/i32` at SK (rule R, SPEC 15.6.4; PLAN G3192: accepted before).
     [Theory]
     [InlineData("conflict", "struct SK {origin a}\n    Self is K<ref{static}/i32>\n    associate K<ref{static}/i32>.Y is ref{a}/i32\n    let q: ref{a}/i32\n    public init(q: ref{a}/i32) => self.q = q\n", "func f<X, V>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref{origin o}/i32, y: X.(K<ref{o}/i32>).Y)\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    V is i32\n    ()\n", "func g()\n", "let w = SK.init(z@ref)\n    f(h@uniq, w@ref, st(), st(), y@ref)", "K<ref{o}/i32>", "InvalidConstraint_Kd V is i32; NoApplicableOverload_Kd f(h@uniq, w@ref, st(), st(), y@ref)")]
     [InlineData("aside-conflict", "contract C\n    associate A{origin c}\nstruct SK {origin a}\n    Self is C\n    associate C.A{_} is i32\n    Self is K<i32>\n    associate K<i32>.Y is ref{a}/i32\n    Self is K<string>\n    associate K<string>.Y is ref{a}/i32\n    let q: ref{a}/i32\n    public init(q: ref{a}/i32) => self.q = q\n", "func f<X, V>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref{origin o}/i32, t: ref{origin p}/i32, y: X.(K<i32>).Y)\n    X is C\n    X.(C).A{o} is i32\n    X.(C).A{p} is V\n    X is K<i32>\n    X is K<V>\n    V is string\n    ()\n", "func g()\n", "let w = SK.init(z@ref)\n    f(h@uniq, w@ref, \"s\", st(), st(), y@ref)", "K<string>", "NoApplicableOverload_Kd f(h@uniq, w@ref, \"s\", st(), st(), y@ref)")]
@@ -2293,10 +2293,10 @@ public sealed partial class RetentionTest
     // a handed `set` that takes `X.(K<i32>).Y` takes f's `y: X.(K<V>).Y` under `V is i32` (t3), and one that takes `B.(K<i32>).Y` takes
     // `y: A.(K<i32>).Y` under `A is B` (t4): no premise names either projection. So h keeps y's Loan, as with one spelling (t3s), and
     // `y = 3` conflicts while h is used. Without the premise `set` cannot take y (t4n: valid). Fail-before: t3 and t4 were accepted.
-    // PLAN G1985 (class 1): ci1 is t3 with an argument that names an Origin (`V is ref/i32 during o`; fail-before: accepted), ci1n t3n (accepted until PLAN G3192).
+    // PLAN G1985 (class 1): ci1 is t3 with an argument that names an Origin (`V is ref{o}/i32`; fail-before: accepted), ci1n t3n (accepted until PLAN G3192).
     [Theory]
     [InlineData("t3", "<T, X, V>(slot: uniq/T, x: ref/X, v: V, y: X.(K<V>).Y, set: (uniq/T, X.(K<i32>).Y) -> ())\n    X is K<V>\n    X is K<i32>\n    V is i32\n    set(slot, y@move)\n", "7", "ComparisonLoanConflict_Kd y = 3")]
-    [InlineData("t3n", "<T, X, V>(slot: uniq/T, x: ref/X, v: V, y: X.(K<V>).Y, set: (uniq/T, X.(K<i32>).Y) -> ())\n    X is K<V>\n    X is K<i32>\n    ()\n", "7", "ComparisonLoanConflict_Kd y = 3")] // I by rule R (SPEC 15.6.4): at SK the slot's projection and y's are both `ref/i32 during a`
+    [InlineData("t3n", "<T, X, V>(slot: uniq/T, x: ref/X, v: V, y: X.(K<V>).Y, set: (uniq/T, X.(K<i32>).Y) -> ())\n    X is K<V>\n    X is K<i32>\n    ()\n", "7", "ComparisonLoanConflict_Kd y = 3")] // I by rule R (SPEC 15.6.4): at SK the slot's projection and y's are both `ref{a}/i32`
     [InlineData("t3s", "<T, X>(slot: uniq/T, x: ref/X, v: i32, y: X.(K<i32>).Y, set: (uniq/T, X.(K<i32>).Y) -> ())\n    X is K<i32>\n    set(slot, y@move)\n", "7", "ComparisonLoanConflict_Kd y = 3")]
     [InlineData("t4", "<T, A, B>(slot: uniq/T, a: ref/A, b: ref/B, y: A.(K<i32>).Y, set: (uniq/T, B.(K<i32>).Y) -> ())\n    A is K<i32>\n    B is K<i32>\n    A is B\n    set(slot, y@move)\n", "k@ref", "ComparisonLoanConflict_Kd y = 3")]
     [InlineData("t4n", "<T, A, B>(slot: uniq/T, a: ref/A, b: ref/B, y: A.(K<i32>).Y, set: (uniq/T, B.(K<i32>).Y) -> ())\n    A is K<i32>\n    B is K<i32>\n    ()\n", "k@ref", "")]
@@ -2452,7 +2452,7 @@ public sealed partial class RetentionTest
 
     // SPEC 15.6.4, O-840 (A) (design-t section 2, "of a Function value by its own Type"; PLAN G2301): a Callable bound's record, where
     // its instance is a concrete Function Type, is that Type's erased record (its stated result, its per-call Origins with its Binder), not
-    // the bound's signature's: F := (Option<ref/i32>, Option<ref/i32>) -> Option<ref/i32 during static> keeps nothing, where the bound's
+    // the bound's signature's: F := (Option<ref/i32>, Option<ref/i32>) -> Option<ref{static}/i32> keeps nothing, where the bound's
     // (A, B) -> B over abstract A and B keeps every input wherever it may (BU-66). F still abstract, the record is the bound's, its receiver at
     // input 0 (twins for T2d: ret-hold/t2bfix/p/t2bf-st-*): `ref/F`, since SPEC 8.10's `Callable<S>` means `Callable<ref, S>` and a Shared
     // call only reads it (7.7), so input 0 is Content and no store (design-t 13.2), as the direct `ref/F` rows of
@@ -2742,7 +2742,7 @@ public sealed partial class RetentionTest
         => Assert.Equal([expected], Calls(Bind(source), "f"));
 
     // Review r3's B3: an erased callable's carrier output is a fixed Origin its fixed inputs reach, so `mk`'s result `a` retains the
-    // View borrowing `*q` (under `v.source == c`, `use`'s result retains `q`), and a generic caller passing its own carriers to `map`
+    // View borrowing `*q` (under `View<i32>{c}`, `use`'s result retains `q`), and a generic caller passing its own carriers to `map`
     // retains `a` through the bound `map`'s call instantiates; `g` takes the T by value and writes what it hides (PLAN G963: the
     // generic call's `store 1`, map's body call's `store 1`). Each bounded call has its callee's call receiver at input 0 (SPEC 15.6.4,
     // 8.10; PLAN G2296), whose environment the result may hold (0 Content), and so do the bounded callees' own records (8.10, 15.8.2).
@@ -2778,13 +2778,13 @@ public sealed partial class RetentionTest
     // SPEC 15.6.4, 5.7 ("A raw layer retains as §5.7 states: with an Origin, as the borrow that Origin belongs to would"; G147 ruling 39):
     // a raw layer an input holds stating an Origin retains as its borrow twin (`ref/i32` for `raw/i32`) does, never by its raw kind; one
     // stating none retains nothing (SPEC 15's S2-h2, raw-c B1a; before, by what a chain of reads through the input carried). nextOf's
-    // handed `next` may fill its abstract `I.Item` (Iterator's `associate LendingIterator.LentItem(step) is Item`, a proven identity), so a
+    // handed `next` may fill its abstract `I.Item` (Iterator's `associate LendingIterator.LentItem{_} is Item`, a proven identity), so a
     // raw layer `it` holds in a Field or a Type argument is kept there by that classification (labels F\G147\d933\labels-r39.tsv): the
     // unstated Field and Type argument not at all (B1a: no raw source past a borrow; before, by the chain), beside their borrow twins; the
     // stated Field and Type argument rows went with C1b-2b (S1-h44: a raw layer states no Origin but the owning mark). A
-    // `during self` Field layer past `it`'s borrow reads with that borrow's Origin (SPEC 5.7, "Reading a Field"; G147 rulings 44 and 47):
+    // `{own}` Field layer past `it`'s borrow reads with that borrow's Origin (SPEC 5.7, "Reading a Field"; G147 rulings 44 and 47):
     // stated, it gives no result row, as its holder without the layer does, as does its unstated twin since B1a (fail-before: e0a190260
-    // gave the `during self` row `result {0 Chain}` too; labels-r44.tsv). The stated one keeps `reached {0 Content}`: the call may store
+    // gave the `{own}` row `result {0 Chain}` too; labels-r44.tsv). The stated one keeps `reached {0 Content}`: the call may store
     // through the layer (the delta read's O1, a pre-existing loan-conflict cause, rests on it); past the unstated one nothing is reached.
     [Theory]
     [InlineData("struct It {origin source}\n" + LentIterator + "    var p: ref{source}/i32\n    public init(keep: ref{source}/i32, p: ref{source}/i32)\n        self.keep = keep\n        self.p = p\n" + LentNext + NextOf + LentUse, "result {0 Content}, store 0: own {0 Content}, reached {}")]
@@ -2797,8 +2797,8 @@ public sealed partial class RetentionTest
     public void ARawLayerWithAnOriginRetainsThroughItsOrigin(string source, string expected)
         => Assert.Equal([expected], Calls(Bind(source), "nextOf"));
 
-    // DECISIONS R4-M154 (rule 1's All): All joins every entry with its pairs, the Abstract one's too. A `during self` layer whose holder has
-    // an Origin argument the Subst brings (`H during o`) lets the call write any value at that Origin, a position in the root's storage and
+    // DECISIONS R4-M154 (rule 1's All): All joins every entry with its pairs, the Abstract one's too. A `{own}` layer whose holder has
+    // an Origin argument the Subst brings (`H{o}`) lets the call write any value at that Origin, a position in the root's storage and
     // in the Abstract one, so a source whose fit relates two Subst Origins (`p > o`) lists its pair in both, and in All.
     [Fact]
     public void AllJoinsTheAbstractEntrysPairs()
@@ -2810,7 +2810,7 @@ public sealed partial class RetentionTest
 
     // SPEC 22.2.3, 15.6.3, 8.4: a requirement on the caller's abstract Self is read as the caller's premises make its contract: under
     // `I is Iterator`, `next`'s item is `I.Item`, which names no `step`, so it descends from the receiver's referent (Content) and two
-    // items stay valid together; with no calling definition the same Subst reads `LentItem(step)`, which retains the receiver Borrow.
+    // items stay valid together; with no calling definition the same Subst reads `LentItem{step}`, which retains the receiver Borrow.
     [Fact]
     public void RequirementsReadUnderTheCallersPremises()
     {
@@ -2853,9 +2853,9 @@ public sealed partial class RetentionTest
     // Type admits"; 15.6.4: what the call stores there, "also as a part of a value of that layer's pointee Type", is retained "as above"):
     // since raw-c B1a (SPEC 15's S2-h2) t's raw layer stores no row past it, so t's store keeps only what its Origins admit: v fitting `a`
     // and q whose referent names `a` their Content, a `T` the abstract part admits its Value; not v of an unrelated Origin and Type, even
-    // two layers deep, nor q whose chain of reads gives a `ref/i32 during c`, nor v past a second layer stating no Origin (the control).
+    // two layers deep, nor q whose chain of reads gives a `ref{c}/i32`, nor v past a second layer stating no Origin (the control).
     // Before B1a each kept rule A's rows (Holding's Chained). The
-    // re-check's C9 twins: q's chain admitted by `origin c outlives a`, a chain through a Field (`Hd during a` admitted, `during c` not),
+    // re-check's C9 twins: q's chain admitted by `origin c outlives a`, a chain through a Field (`Hd{a}` admitted, `{c}` not),
     // and an Option payload position (v of another Origin and Type not admitted, v fitting `a` kept by its Value).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
@@ -3079,16 +3079,16 @@ public sealed partial class RetentionTest
     // storage, which a callable the contract hands the body fills where it writes what the part hides (`1 Value`: y): a Function value
     // through `uniq/T`, one in a Field, a requirement with a `uniq/Self` receiver, one that takes the T by value, one through exclusive
     // layers; one past a shared layer (`ref/T` in its slot) writes none of it (no `store 0`), one handed nothing of y keeps no `1`, and
-    // with no callable there is no record. A by-value holder's `during self` layer admitting any value at `o` (Q2 (a)) keeps y in what
+    // with no callable there is no record. A by-value holder's `{own}` layer admitting any value at `o` (Q2 (a)) keeps y in what
     // such a value may refer to; one admitting nothing has no record. What a by-value part hides takes rule 3's fill alone, never a hold
     // walk of the part (C-386's F2): a by-value `T.Box` whose Contract argument holds a raw layer (`raw/u8`, a Plain Field), with no
     // callable, has no record (SPEC 15.6.4: a raw layer the abstract Type does not show adds no reach of its own; rule A's record on
     // aefb3194d), and with a writer of the Box handed keeps y, a raw `y` by rule 3, in the Abstract storage alone (the storage the part
     // hides; rows belong to the storage they fill, C-352: x's own value is the callee's, so `own {}`); a Box that the premises make Copy hides
     // nothing a call may write (SPEC 3.5, PLAN G2560), so a by-value one has no record and `uniq/T.Box` the slot's alone. *y keeps the Origin-free H2 (`store
-    // 1`) by R (the owner's O-359 (a): its i32 Field fits *y's i32); it keeps nothing of `h: H during o`, whose Type states an Origin: *y is
+    // 1`) by R (the owner's O-359 (a): its i32 Field fits *y's i32); it keeps nothing of `h: H{origin o}`, whose Type states an Origin: *y is
     // an i32 position, which may retain no Origin of h (the owner's O-435 (a), SPEC 15.6.4 for results and writable storage alike; H's
-    // `raw/i32 during self` is a layer with an Origin, F's G935 ruling 79), so it carries none of h's Loans. The rows of A5's verdicts are MirBorrowsTest's
+    // `raw{own}/i32` is a layer with an Origin, F's G935 ruling 79), so it carries none of h's Loans. The rows of A5's verdicts are MirBorrowsTest's
     // AWriterOfWhatAPartHidesKeepsTheArgumentThere. Fails on 0658a2b82: every row but the two without a record (no callable, H2)
     // has no record there (no position for a by-value part). A handed Function value's own entry is of a common Function Type, Owned
     // (design-t 14.1 F2: SPEC 15.6.4's hidden-environment sentence), so no store keeps it (2), and a by-value x keeps what set writes
@@ -3104,7 +3104,7 @@ public sealed partial class RetentionTest
     [InlineData("func f<T, E>(x: T, y: E, set: (T, E) -> ())", "store 0: own {}, reached {0 Value, 1 Value}, store 1: own {}, reached {0 Value, 1 Value}")]
     [InlineData("func f<T, E>(x: T, y: E, set: (uniq/T) -> ())", "store 0: own {}, reached {0 Value}")]
     [InlineData("func f<T, E>(x: T, y: E)", "")]
-    [InlineData("func f<T, E>(x: T, y: E, ka: ref{origin a}/i32, ku: ref{origin u}/i32, set: (uniq{u}/uniq{a}/T, E) -> ())", "store 0: own {}, reached {1 Value}, store 1: own {}, reached {1 Value}")] // C: ka and ku meet set by Origins only; f cannot form uniq/T during a from x
+    [InlineData("func f<T, E>(x: T, y: E, ka: ref{origin a}/i32, ku: ref{origin u}/i32, set: (uniq{u}/uniq{a}/T, E) -> ())", "store 0: own {}, reached {1 Value}, store 1: own {}, reached {1 Value}")] // C: ka and ku meet set by Origins only; f cannot form uniq{a}/T from x
     [InlineData("func f<T, E>(x: T, y: E, ka: ref{origin a}/i32, ku: ref{origin u}/i32, set: (uniq{u}/ref{a}/T, E) -> ())", "store 1: own {}, reached {1 Value}")] // C: as above; past ref/T set writes no T storage
     [InlineData("func f(h: H{origin o}, y: uniq{o}/i32)", "store 0: own {}, reached {0 Value, 1 Value}")]
     [InlineData("func f(h: H2, y: uniq{origin o}/i32)", "store 1: own {0 Value}, reached {}")]
@@ -3124,12 +3124,12 @@ public sealed partial class RetentionTest
     // PLAN G935, G993 (SPEC 15.6.4 "through its writes"; DECISIONS BU-1 as narrowed by G993): a handed writer that may store a fresh owning
     // handle in storage it writes writes a value of the handle's payload Type, so `*x`, storage of f's kept T, keeps y (`store 0`) where
     // that payload holds T: a Function value through `uniq/(rc/T)`, a requirement of a Contract premise through `uniq/(rc/Self)`, a fresh
-    // `Bx<raw/T>` whose raw layer states no Origin; never past a borrow (`uniq/(ref/T during a)`) or a shared layer (`ref/(rc/Self)`).
+    // `Bx<raw/T>` whose raw layer states no Origin; never past a borrow (`uniq/ref{a}/T`) or a shared layer (`ref/(rc/Self)`).
     // The rows of A5's verdicts are MirBorrowsTest's
     // AWriterOfAFreshValueOfTheTypeKeepsTheArgumentThere. Fails on f7e5308d3: the rows with a fresh T keep nothing in `*x`.
     // set's own entry is Owned (design-t 14.1 F2), and `*x` leaves the storages set may write where f cannot form their layer from it:
-    // `ref/T during a` (15.6.5) and the payload past `raw/T`, which holds nothing (15.6.4's raw sentence).
-    // ku (2, `ref/i32 during u`) and set (3, a Function value) are kept nowhere: neither is an Object Target value, handle or borrow
+    // `ref{a}/T` (15.6.5) and the payload past `raw/T`, which holds nothing (15.6.4's raw sentence).
+    // ku (2, `ref{u}/i32`) and set (3, a Function value) are kept nowhere: neither is an Object Target value, handle or borrow
     // (design-t 5.3 (3)'s X side) nor Identical to the fresh handle's payload (case 1), so the handle place holds neither (15.6.4: storage
     // holds an argument only through a part that can hold its Type; M's ruling on the object arm). R2.6 had kept them as dev's over-retention.
     [Theory]
@@ -4039,8 +4039,8 @@ public sealed partial class RetentionTest
         Assert.Equal(expected, LentRows(c));
     }
 
-    // SPEC 15.2.3 (Unresolved projections: a use's binding of F.Pl(w, u) may name w), 15.6.4 route 2 (PLAN G2484): what a projection hides is
-    // storage of its own, so a writer that takes it may keep e (during w) there, and y's write while p's lender may read it is invalid: for an
+    // SPEC 15.2.3 (Unresolved projections: a use's binding of F.Pl{w, u} may name w), 15.6.4 route 2 (PLAN G2484): what a projection hides is
+    // storage of its own, so a writer that takes it may keep e (`{w}`) there, and y's write while p's lender may read it is invalid: for an
     // erased requirement and a visible forwarder, for a Field, a payload, a nested struct, a Closure's capture, a virtual, a projection of an
     // associated Type, and storage that a handed callable lends as the projection or in a Field. With z in e's place each is valid.
     // Fail-before on c1058ab64: each invalid row accepted (cells g2484r/r2/p/<form>-i; their natives print 91 on 566f2013d).

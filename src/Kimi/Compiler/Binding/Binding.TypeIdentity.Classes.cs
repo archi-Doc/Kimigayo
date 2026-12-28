@@ -943,8 +943,8 @@ public sealed partial class Binding
             return type;
         }
 
-        // Whether a form, read part by part with each application in its own form, comes to `type` again (`associate X(o) is S<Self.X(o)>` makes
-        // X(o) its own N): it says nothing of `type`, and no walk through it would end (SPEC 8.2.3, Cycles: no error).
+        // Whether a form, read part by part with each application in its own form, comes to `type` again (`associate X{origin o} is S<Self.X{o}>`
+        // makes X{o} its own N): it says nothing of `type`, and no walk through it would end (SPEC 8.2.3, Cycles: no error).
         private bool LeadsBack(BoundType form, BoundType type, ref HashSet<BoundType>? met)
         {
             for (var i = 0; i < form.Components.Count; i++)
@@ -1155,7 +1155,7 @@ public sealed partial class Binding
         // ground past it is not taken and its class is in state Limit, recorded once at the declaration as AnalysisLimit_Kd
         // (a Resource record); a growing expansion (`associate C.X is Option<G<Option<A>>.(C).X>`) and a descent deeper than the limit
         // (ground-deep) reach it alike. Finite: each binding is used a bounded number of times along any chain.
-        // R7-C3 (B4; SPEC 8.2.3 Projections, 8.5.4): a family application that is a node of its own (a premise's side, `U.(L).Lent(b)`)
+        // R7-C3 (B4; SPEC 8.2.3 Projections, 8.5.4): a family application that is a node of its own (a premise's side, `U.(L).Lent{b}`)
         // is its family's instance at its Origin arguments, as Applied reads one of no node: once per node it joins that instance (the
         // family class's least non-family member instanced at its Origin arguments) inside the rounds, as a binding ground does; no class
         // joins after Close. It reads FamilyMember, the one instance rule Applied reads (a class of families only answers its least

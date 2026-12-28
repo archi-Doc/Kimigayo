@@ -104,7 +104,7 @@ public sealed class FailedDeclarationUseTest
 
     // PLAN G2183: a written Origin whose nearest Origin owner is a named function keeps its own record for now, with dev's records. In
     // its header, which is bound again at the function's statement: a cycle through the header, its record at the header's first name
-    // (the owner's G230H-7 (b): cyc_init, through a further local cyc_two, through a local's annotation cyc_ann, whose `during a` rests);
+    // (the owner's G230H-7 (b): cyc_init, through a further local cyc_two, through a local's annotation cyc_ann, whose `{a}` rests);
     // cyc_init with a further header that names the local, in both orders (a1-i, a1r-i): the first starts the local's binding, whose
     // re-entry records at the local (Binding.DeclQuery, Variable);
     // a parameter's Type naming itself (selfpar) or a sibling parameter whose Type failed (parf, a method's), and a nested header's
@@ -341,7 +341,7 @@ public sealed class FailedDeclarationUseTest
     [InlineData("enum Box {origin s, origin t}\n    origin s = t\n    Value(ref{s}/i32)\n    Empty\nfunc f(x: ref/i32) -> i32\n    let b: Box = .Value(x)\n    match b\n        .Value(let n) => return n@follow\n        .Empty => return 0\npublic func main() => ()\n", "    origin s = t\n", "")]
     // a C-layout struct held by value and in a fixed array (b1 / b1n).
     [InlineData("#Layout(\"C\")\nstruct S\n    origin static = static\n    public let v: i32\n    public init(v: i32) => self.v = v\n#Layout(\"C\")\nstruct Outer\n    public let inner: S\n    public init(inner: S) => self.inner = inner@move\nfunc make() -> Outer => Outer.init(inner: S.init(v: 1))\nfunc arr() -> i32\n    let a: [2 of S] = [S.init(v: 1), S.init(v: 2)]\n    return a[0].v\nlet wrong: i32 = true\n", "    origin static = static\n", "")]
-    // A5's record on a newly published body: a local's borrow returned `during static` (c01 / its `==` twin).
+    // A5's record on a newly published body: a local's borrow returned `{static}` (c01 / its `==` twin).
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{static}/i32\n    origin a = b\n    let local = 1\n    return local@ref\nlet wrong: i32 = true\n", "    origin a = b\n", "    origin a == b\n")]
     public void AFailedOriginClauseFailsOnlyItself(string source, string written, string repair)
     {

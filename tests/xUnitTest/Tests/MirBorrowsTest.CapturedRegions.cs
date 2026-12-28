@@ -127,8 +127,8 @@ public sealed partial class MirBorrowsTest
     // A named function's header over its own original `x: s/T` (SPEC 15.4.3 rules 2 and 4; the rows h, h_n).
     private const string NamedH = Main + "func h<s/T>(x: s/T) -> Box\n    s is owner or ref\n";
 
-    // A view D over one Origin and use's Array n, whose element x borrows; a maker mk over x whose `let` region y.s has no candidate (the
-    // `.None` fixes none) and k, x during y.s, returning a Closure over k; g's use after n is written or before (the rows of
+    // A view D over one Origin and use's Array n, whose element x borrows; a maker mk over x whose `let` region y has no candidate (the
+    // `.None` fixes none) and k, x at `{y}`, returning a Closure over k; g's use after n is written or before (the rows of
     // AReturnedClosureKeepsTheSourcesOfItsMakersValuelessRegion).
     private const string OneView = "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
 
@@ -175,7 +175,7 @@ public sealed partial class MirBorrowsTest
     // (A)). In h, v's region is one with its candidate q (15.6.5), and each call passes Loans along that equality, so the result at q
     // carries the Loan on `*v` that the capture carries. A Closure
     // read through another keeps all this: called in its environment, through a borrow of it, defined in its body, held in a Field of it.
-    // An annotation `during r` names the region itself, and a call adds to it: stored in a `var` binding, and the argument the result may
+    // An annotation `{r}` names the region itself, and a call adds to it: stored in a `var` binding, and the argument the result may
     // hold though the body returns the capture. A result over a `var` region one of whose sources is a captured `let` local's value may
     // retain that capture, the local's region being its solved value (PLAN G492-a (ii); each accepted before): the body returning the
     // parameter, the source added after the Closure, two bodies deep, a call's region in the capture, a meet with a parameter Origin, a
@@ -324,12 +324,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc t(x: ref{static}/i32)\n    var s = x\n    need(s)\n" + Main)]
     [InlineData("func apply<T>(t: T, f: (T) -> ()) -> ()\n    T is Owned\n    return\nfunc t(x: ref{static}/i32)\n    var s = x\n    apply(s, func (v) => ())\n" + Main)]
     [InlineData("struct K\n    public init() => ()\n    public func need<T>(self: ref/Self, t: T) -> ()\n        T is Owned\n        ()\nfunc t(x: ref{static}/i32)\n    let k = K.init()\n    var s = x\n    k.need(s)\n" + Main)]
-    [InlineData(NeedSlot + "func t(p: ref{static}/i32, q: ref/i32)\n    origin q outlives static\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = p\n    let g: ref{q}/i32 = z\n    a = z\n    need(z)\n" + Main)] // b1-q-v: V (SPEC 15.2.3, 15.3.6): a is no proven lower bound of x.s, but q is proven to outlive it from the premise alone, so x.s = q and z is Owned
-    [InlineData(NeedSlot + "func t(p: ref{static}/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = p\n    let g: ref{static}/i32 = z\n    a = z\n    need(z)\n" + Main)] // b1-static-v: V (SPEC 15.3.6): a is no proven lower bound of x.s, `static` outlives every Origin, so x.s = static
-    [InlineData(NeedSlot + "func t(p: ref{static}/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = a\n    a = z\n    need(z)\n" + Main)] // l8-keep-static: V (SPEC 15.3.6): a and x.s are one outlives variable, solved as invariant, its covariant candidate `static`
-    [InlineData(NeedSlot + "func t(p: ref{static}/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    var k: Option<C{origin y}> = .None\n    let z: ref{x}/i32 = a\n    let w: ref{y}/i32 = z\n    a = w\n    need(z)\n" + Main)] // l9: V (SPEC 15.3.6): a, x.s and y.s are one outlives variable whose covariant candidate is `static`
-    [InlineData(NeedSlot + "func t(p: ref{static}/i32, q: ref/i32)\n    origin q outlives static\n    var h: Option<C{origin x}> = .None\n    var k: Option<C{origin y}> = .None\n    let z: ref{x}/i32 = p\n    let l: ref/i32 = z\n    let w: ref{y}/i32 = z\n    let g: ref{q}/i32 = w\n    var b: ref/i32 = l\n    b = w\n    need(z)\n" + See + Main)] // q13-exit: V (SPEC 15.3.6; the owner's O-730 (A)): x.s outlives y.s, y.s outlives q, and q is `static`
-    [InlineData(NeedSlot + "func t(p: ref{static}/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    var k: Option<C{origin y}> = .None\n    let w: ref{y}/i32 = p\n    let z: ref{x}/i32 = a\n    let v: ref{x}/i32 = w\n    a = z\n    need(a)\n" + Main)] // r3b1: V (SPEC 15.3.6): x.s and y.s have no candidate and give a nothing, so a is `static`, as without them
+    [InlineData(NeedSlot + "func t(p: ref{static}/i32, q: ref/i32)\n    origin q outlives static\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = p\n    let g: ref{q}/i32 = z\n    a = z\n    need(z)\n" + Main)] // b1-q-v: V (SPEC 15.2.3, 15.3.6): a is no proven lower bound of x, but q is proven to outlive it from the premise alone, so x = q and z is Owned
+    [InlineData(NeedSlot + "func t(p: ref{static}/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = p\n    let g: ref{static}/i32 = z\n    a = z\n    need(z)\n" + Main)] // b1-static-v: V (SPEC 15.3.6): a is no proven lower bound of x, `static` outlives every Origin, so x = static
+    [InlineData(NeedSlot + "func t(p: ref{static}/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = a\n    a = z\n    need(z)\n" + Main)] // l8-keep-static: V (SPEC 15.3.6): a and x are one outlives variable, solved as invariant, its covariant candidate `static`
+    [InlineData(NeedSlot + "func t(p: ref{static}/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    var k: Option<C{origin y}> = .None\n    let z: ref{x}/i32 = a\n    let w: ref{y}/i32 = z\n    a = w\n    need(z)\n" + Main)] // l9: V (SPEC 15.3.6): a, x and y are one outlives variable whose covariant candidate is `static`
+    [InlineData(NeedSlot + "func t(p: ref{static}/i32, q: ref/i32)\n    origin q outlives static\n    var h: Option<C{origin x}> = .None\n    var k: Option<C{origin y}> = .None\n    let z: ref{x}/i32 = p\n    let l: ref/i32 = z\n    let w: ref{y}/i32 = z\n    let g: ref{q}/i32 = w\n    var b: ref/i32 = l\n    b = w\n    need(z)\n" + See + Main)] // q13-exit: V (SPEC 15.3.6; the owner's O-730 (A)): x outlives y, y outlives q, and q is `static`
+    [InlineData(NeedSlot + "func t(p: ref{static}/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    var k: Option<C{origin y}> = .None\n    let w: ref{y}/i32 = p\n    let z: ref{x}/i32 = a\n    let v: ref{x}/i32 = w\n    a = z\n    need(a)\n" + Main)] // r3b1: V (SPEC 15.3.6): x and y have no candidate and give a nothing, so a is `static`, as without them
     [InlineData(Keep + "func f(x: ref/i32, t: ref/i32, s: ref{static}/i32) -> () -> i32\n    origin t outlives static\n    origin x outlives static\n    var u: ref/i32 = s\n    let m: ref{u and t}/i32 = x\n    return keep(m, rd)\n" + Main)] // meetvarrun-v
     [InlineData(Keep + "func id(x: ref{origin a}/i32) -> ref{a}/i32 => x\nfunc f(x: ref/i32, t: ref/i32, s: ref{static}/i32, p: raw/i32) -> () -> i32\n    origin t outlives static\n    origin x outlives static\n    unsafe\n        let u = s\n        let m: ref{u and t}/i32 = x\n        let r = id(m)\n        return keep(r, rd)\n" + Main)] // meetid-v: meetid-i with a `static` source in the Borrow's place
     public void AStaticOnlyRegionIsOwnedOnceEveryBodyIsBound(string source) => MirTargetSide.Check(source);
@@ -345,10 +345,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc t(x: ref{static}/i32)\n    var a: i32 = 1\n    var s = x\n    need(s)\n    s = a@ref\n    see(s)\n" + See + Main, "need(s)")]
     [InlineData("func apply<T>(t: T, f: (T) -> ()) -> ()\n    T is Owned\n    return\nfunc t(x: ref{static}/i32)\n    var a: i32 = 1\n    var s = x\n    apply(s, func (v) => ())\n    s = a@ref\n    see(s)\n" + See + Main, "apply(s, func (v) => ())")]
     [InlineData("func need<T>(value: T) -> i64\n    T is Owned\n    return 0\nfunc f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> i64 => need(a)\n    return 0\n" + Main, "need(a)")]
-    [InlineData(NeedSlot + "func t(p: ref/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = p\n    a = z\n    need(z)\n" + Main, "need(z)")] // b1-static-i: I (SPEC 15.3.6): {a}, {x.s} is a reading cycle, so a is no proven lower bound and x.s has no candidate
-    [InlineData(NeedSlot + "func t(p: ref/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = a\n    a = z\n    need(z)\n" + Main, "need(z)")] // l8-keep: I (SPEC 15.3.6, 15.2.3): x.s = a = p, which is not `static`
-    [InlineData(NeedSlot + "func f(p: ref/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = p\n    a = z\n    need(a)\n" + Main, "need(a)")] // l6-keep: I (SPEC 15.3.6, 15.2.3): a = (p and x.s), and p is not `static`
-    [InlineData(NeedSlot + "func f(p: ref/i32)\n    var h: Option<C{origin x}> = .None\n    var k: Option<C{origin y}> = .None\n    let z: ref{x}/i32 = p\n    let w: ref{y}/i32 = z\n    let u: ref{x}/i32 = w\n    need(z)\n" + Main, "need(z)")] // l7-keep: I (SPEC 15.3.6): x.s and y.s are one contravariant variable with no lower bound outside it, so it has no candidate
+    [InlineData(NeedSlot + "func t(p: ref/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = p\n    a = z\n    need(z)\n" + Main, "need(z)")] // b1-static-i: I (SPEC 15.3.6): {a}, {x} is a reading cycle, so a is no proven lower bound and x has no candidate
+    [InlineData(NeedSlot + "func t(p: ref/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = a\n    a = z\n    need(z)\n" + Main, "need(z)")] // l8-keep: I (SPEC 15.3.6, 15.2.3): x = a = p, which is not `static`
+    [InlineData(NeedSlot + "func f(p: ref/i32)\n    var a: ref/i32 = p\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = p\n    a = z\n    need(a)\n" + Main, "need(a)")] // l6-keep: I (SPEC 15.3.6, 15.2.3): a = (p and x), and p is not `static`
+    [InlineData(NeedSlot + "func f(p: ref/i32)\n    var h: Option<C{origin x}> = .None\n    var k: Option<C{origin y}> = .None\n    let z: ref{x}/i32 = p\n    let w: ref{y}/i32 = z\n    let u: ref{x}/i32 = w\n    need(z)\n" + Main, "need(z)")] // l7-keep: I (SPEC 15.3.6): x and y are one contravariant variable with no lower bound outside it, so it has no candidate
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        let m: ref{u}/i32 = x\n        need(m)\n" + Main, "need(m)")]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        var k: ref{u}/i32 = u@follow@ref\n        var i = 0\n        while i < 2\n            need(k)\n            k = x\n            i += 1\n" + Main, "need(k)")]
     [InlineData("struct OwnBox<T>\n    T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\nfunc f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref{t}/i32\n    unsafe\n        let u = (*p)@ref\n        let m: ref{u}/i32 = x\n        let r = OwnBox.init(m)\n        return t\n" + Main, "OwnBox.init(m)")]
@@ -368,7 +368,7 @@ public sealed partial class MirBorrowsTest
     // candidate in the body that forms it, whatever the body's relations put above it, so no value held during it is Owned there (an
     // UnprovenConstraint_Kd at the question): the Borrow itself (a temporary, a method's result), a value held during it with x `static`
     // or not, in a `var` with no other source, a struct, a view, a meet (with a `static` parameter, a `var`'s region, a second Borrow), in a
-    // nested body, in a generic body's keep, and whose `during static` is written past the question (f-exp-i). Each row whose x is not
+    // nested body, in a generic body's keep, and whose `{static}` is written past the question (f-exp-i). Each row whose x is not
     // `static` reads ended storage where it is accepted (g1997/atk2; b-closanc-i read 32759 for 63: g2080-anchor, g1997/review-b-g2080w).
     // A call's region left open by a waiting argument beside a pair limit (Open) reads its sources, such a Borrow or a value held during it
     // among them, each region of a meet alike (two-open-i); PLAN G2274 read the Borrow by what its body holds during it (x read 32758 for 7), which
@@ -446,7 +446,7 @@ public sealed partial class MirBorrowsTest
             (DiagnosticCode.UnprovenConstraint_Kd, MirTargetSide.At("need(u)", null)),
             (DiagnosticCode.UnprovenConstraint_Kd, MirTargetSide.At("need(v)", null)));
 
-    // The valid counterparts: `during static` written where the Borrow's value is asked, at a local, a parameter, a result and the local
+    // The valid counterparts: `{static}` written where the Borrow's value is asked, at a local, a parameter, a result and the local
     // of a later one, also before an erasure, where what is held during the Borrow's own region must outlive `static` (g-hop-x-i, at its value);
     // a call's open region whose sources are all `static` (v-static-v).
     [Theory]
@@ -457,7 +457,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("func f(p: raw/i32) -> () -> i32\n    unsafe\n        let v: ref{static}/i32 = (*p)@ref\n        let h: () -> i32 = func [v] () -> i32 => v@follow\n        return h@move\n" + Main, null)] // g-erase-v
     [InlineData(Open + "    let g = g5<s/i32>\n    let t = g(.Some(sv), z@move)\n    return keep(t, rd)\n" + Main, null)] // v-static-v
     [InlineData(Keep + "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let m: ref{u}/i32 = x\n        let v: ref{static}/i32 = m\n        return keep(v, rd)\n" + Main, "{static}/i32 = m")] // g-hop-x-i
-    public void ARawBorrowWrittenDuringStaticIsOwned(string source, string? unproven)
+    public void ARawBorrowWrittenStaticIsOwned(string source, string? unproven)
         => MirTargetSide.Check(source, unproven is null ? [] : [(DiagnosticCode.UnprovenOriginRelation_Kd, MirTargetSide.At(unproven, "m"))]);
 
     // SPEC 15.6.5 (the owner's O-744 (A); PLAN G2080): a region whose candidate a Closure body or a Constraint proof takes as its value
@@ -559,8 +559,8 @@ public sealed partial class MirBorrowsTest
         => MirTargetSide.Check(source);
 
     // The same rule, a bound that does not outlive the position (15.6.5, one tense): a later local (b3), a later parameter (b2), a source
-    // through a reference before the literal (b5), a call's argument to a `during r` parameter (b4), a nested body with a later source (b8),
-    // a loop's back edge (c1), a second capture's Origin (v7r). A result written `during s` over a `let s` is s's region, in the Closure a
+    // through a reference before the literal (b5), a call's argument to a `{r}` parameter (b4), a nested body with a later source (b8),
+    // a loop's back edge (c1), a second capture's Origin (v7r). A result written `{s}` over a `let s` is s's region, in the Closure a
     // fixed Origin equal to its candidate, the Borrow of b (the owner's O-948 (3); PLAN G2514), which r's candidate reads to: b1n is valid
     // (above), and b1-stated-var, with a later write of the borrowed local, keeps the write's Loan conflict alone (SPEC 15.6.1, 23.1.2):
     // the Closure's retention reads r's region as its solved value, s's region (PLAN G492-a (ii), N6), so the result retains the capture. eqw's twin
@@ -598,7 +598,7 @@ public sealed partial class MirBorrowsTest
     // `let` slot's (p5v), a retention through it (p10v, ret_v2) and a `var` region's candidate by its row (lv_var, eq_var, p10v_var, a `var`
     // Pattern binding pc_eq_var). Each was rejected with BU-127's shorter-end limit (Q-542's nine, O-443 (a); the `var` rows G572 (ii)).
     // j1, cmp (PLAN G2255): the carried region's candidate also reads a bound that a comparison records on another region after that one was
-    // fixed as it (j1's unannotated Closure, cmp's w.s); without the relation to that end each was accepted.
+    // fixed as it (j1's unannotated Closure, cmp's w); without the relation to that end each was accepted.
     [Theory]
     [InlineData("p2v", "func see(p: ref/i32) => ()\nfunc f(p: ref/i32)\n    let r = p\n    let c = func [r] () -> i32\n        let w: i32 = 1\n            origin r == p\n        return w\n    let n = c()\n    see(n@ref)\npublic func main() => ()\n", "")]
     [InlineData("p5v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f(a: ref/i32, g: (ref{a}/i32) -> i32) -> i32\n    let h = C.init(g@move)\n    let k = func [h@move, a] () -> i32 => (h.call)(a)\n    return k@move()\npublic func main() => ()\n", "")]
@@ -623,13 +623,13 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.3.6 ("a `let` local's region has only the candidate its declaration fixes"), 15.4.4, 15.6.5's Closure sentence (PLAN G1974;
     // DECISIONS R7-M305): the region of `let t = mc()`, whose call's region nothing bounds, has no candidate, and the later bound p of z
     // gives it none, so a Closure that carries t, or a b whose candidate is t's region (a copy, a waiting call's result), reads no premise
-    // for it: each was accepted, e01-safe returning m during w with nothing relating them (wait-i had its record at `return d(m)` alone). A
+    // for it: each was accepted, e01-safe returning m as `{w}` with nothing relating them (wait-i had its record at `return d(m)` alone). A
     // candidate the declaration gives (-v) is the premise; f05-letlet-v and waitref-v name the region itself, which r's candidate is
     // (rejected before), and g2's meet asks nothing of it (15.6.5). The last five read such a region's floor in the oracle (R7-M352): a
     // call's (d06-safe), a slot of `.None` (capslotlate-i), a local input (alias-i), the record in d (a10-conlate-i) and a pair binder
     // (letfel-t0-i); the floor fill reads RegionValue's gate, so the later bound of z gives none there either. letfel-v is valid (blind
-    // f-blind-1222r): the bounds of k.input's own row are w.source alone, so "followed without passing that other" they "reach nothing", it "is no
-    // bound in the candidate of another variable of that declaration", and w.source is x.source, which outlives t0 (15.3.6); letfel-t0-i lacks that relation.
+    // f-blind-1222r): the bounds of k's own row are w alone, so "followed without passing that other" they "reach nothing", it "is no
+    // bound in the candidate of another variable of that declaration", and w is x.source, which outlives t0 (15.3.6); letfel-t0-i lacks that relation.
     [Theory]
     [InlineData("e01-safe", "struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc mc() -> C{origin q} => C.init()\nfunc k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref{w}/i32\n    origin p outlives w\n    let t = mc()\n    let z: ref{t.s}/i32 = p\n    let d = func [t@move] (y: ref{t.s and w}/i32) -> ref{w}/i32 => y\n    return d(m)\n", "UnprovenOriginRelation_Kd: let d = func [t@move] (y: ref{t.s and w}/i32) -> ref{w}/i32 => y")]
     [InlineData("e01-v", "struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc mc() -> C{origin q} => C.init()\nfunc k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref{w}/i32\n    origin p outlives w\n    origin m outlives w\n    let t: C{p} = mc()\n    let z: ref{t.s}/i32 = p\n    let d = func [t@move] (y: ref{t.s and w}/i32) -> ref{w}/i32 => y\n    return d(m)\n", "")]
@@ -706,7 +706,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.1.6, 14.8.3, 15.3.6 (O-735 (A): a variable that a `let` local's Subject forms), 14.8.2 (PLAN G1974; FormBindingTypes): a `let`-bound
     // part of the value a Pattern takes apart, a match Subject not borrowed in place or a for item: each variable of it that a `let` binding
-    // or an immutable for slot stores is one region of the construct with only the candidate its declaration fixes. A later `during t.s = p`
+    // or an immutable for slot stores is one region of the construct with only the candidate its declaration fixes. A later `{t.s}` given p
     // gives it none, so a Closure, a nested function or a returned Field that carries t has no premise for it (-own, -i: each accepted before;
     // -ref keeps its Loan's record and adds the Closure's, an independent failure, SPEC 23.1.2). A candidate the Subject gives (cand-clo-v), two
     // bindings of one variable (two-v, 14.8.3) and bounds in the own body (pl-patb, pl-ford) stay accepted. A `var` binding (14.8.2, 14.6.1) reads
@@ -836,8 +836,8 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6.4, 8.15.2 (DECISIONS R7-M351; PLAN G1801 (8)): retention reads a captured region at each borrow pattern of the call's view,
     // never at its case-free value. `var r = z1` is `o1` where s is owner and `o1 and o` where it is ref, but m's Loan is in the Origin of
-    // h's capture m alone (SPEC 15.6: "Of a Closure the Origins of its captures count", a named one "passes no Loan"), so h's result `during o1` has it in
-    // no case (rvf-par-w-v; with two binders, rvf-par2-w-v) and one `during m` has it (rvf-par-i); without the write nothing conflicts (rvf-par-v).
+    // h's capture m alone (SPEC 15.6: "Of a Closure the Origins of its captures count", a named one "passes no Loan"), so h's result `{o1}` has it in
+    // no case (rvf-par-w-v; with two binders, rvf-par2-w-v) and one `{m}` has it (rvf-par-i); without the write nothing conflicts (rvf-par-v).
     [Theory]
     [InlineData("rvf-par-w-v", "func k<s/T>(z1: ref{origin o1}/i32, x2: s{origin o}/T) -> i32\n    s is owner or ref\n    var loc: i32 = 1\n    var r = z1\n    let c = func [r] (y: s{r}/T) -> i32 => 0\n    let e = c(x2@move)\n    var m = loc@ref\n    let h = func [r, m] (z: ref{o1}/i32) -> ref{o1}/i32 => z\n    let a = h(z1)\n    loc = 2\n    return a@follow + e\n", "")]
     [InlineData("rvf-par-i", "func k<s/T>(z1: ref{origin o1}/i32, x2: s{origin o}/T) -> i32\n    s is owner or ref\n    var loc: i32 = 1\n    var r = z1\n    let c = func [r] (y: s{r}/T) -> i32 => 0\n    let e = c(x2@move)\n    var m = loc@ref\n    let h = func [r, m] (z: ref{o1}/i32) -> ref{m}/i32 => m\n    let a = h(z1)\n    loc = 2\n    return a@follow + e\n", "ComparisonLoanConflict_Kd: loc = 2")]
@@ -847,9 +847,9 @@ public sealed partial class MirBorrowsTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
     // SPEC 15.6.5 (a region solved from its lower bounds with no candidate outlives only its fixed or finite ends), 15.3.6 (DECISIONS
-    // R7-M351): where x.s reads its lower bounds and has no strongest end (s ref, v owner: q and w), it outlives only q and w there, never its
-    // upper bound `static`, so g's result `during t` retains nothing of the receiver (rvl-e3-v). One `during w`, an end of every case, has what is in
-    // z's Origin, never the Loan in mm's (SPEC 15.6; rvl-e3-w-v), which one `during mm` has (rvl-e3-i).
+    // R7-M351): where x reads its lower bounds and has no strongest end (s ref, v owner: q and w), it outlives only q and w there, never its
+    // upper bound `static`, so g's result `{t}` retains nothing of the receiver (rvl-e3-v). One `{w}`, an end of every case, has what is in
+    // z's Origin, never the Loan in mm's (SPEC 15.6; rvl-e3-w-v), which one `{mm}` has (rvl-e3-i).
     [Theory]
     [InlineData("rvl-e3-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T, v/U>(p: ref{static}/i32, q: ref/i32, m: ref/i32, w: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin m outlives q\n    origin m outlives w\n    var loc: i32 = 1\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = p\n    let k: Option<s{q}/ref{x}/i32> = .None\n    let k2: Option<ref{w}/ref{x}/i32> = .None\n    let k3: Option<v{m}/ref{x}/i32> = .None\n    var mm = loc@ref\n    let g = func [z, mm] (y: ref{t}/i32) -> ref{t}/i32 => y\n    let a = g(t)\n    loc = 2\n    return a@follow\n", "")]
     [InlineData("rvl-e3-w-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T, v/U>(p: ref{static}/i32, q: ref/i32, m: ref/i32, w: ref/i32) -> i32\n    s is owner or ref\n    v is owner or ref\n    origin m outlives q\n    origin m outlives w\n    var loc: i32 = 1\n    var h: Option<C{origin x}> = .None\n    let z: ref{x}/i32 = p\n    let k: Option<s{q}/ref{x}/i32> = .None\n    let k2: Option<ref{w}/ref{x}/i32> = .None\n    let k3: Option<v{m}/ref{x}/i32> = .None\n    var mm = loc@ref\n    let g = func [z, mm] (y: ref{w}/i32) -> ref{w}/i32 => y\n    let a = g(w)\n    loc = 2\n    return a@follow\n", "")]
@@ -944,7 +944,7 @@ public sealed partial class MirBorrowsTest
     // carries (O-443 (a), O-466 (b)), in turn: an Owned proof that reads a region with no answer yet while a body is bound is the erasure's
     // obligation, judged in Binding's Final prologue (JudgeErasedOwned). Valid, each `static` through R's one bound: the erasure in the
     // region's own body of a literal (s2: through y's `let`; eo0v, eol0v: a later `r = p`, `b = p`) or of a named Closure value (e6v, s2h,
-    // rv1v: its result during R itself; dev's O-61 (a) reading superseded for the Owned condition); in a nested body that carries R (c11,
+    // rv1v: its result `{R}` itself; dev's O-61 (a) reading superseded for the Owned condition); in a nested body that carries R (c11,
     // c11own0, s2own0), at a `return` (rt1v) and at a call's argument (ag1v: a Closure literal bound at its destination, judged at the
     // literal, not by the applicability row that judges a named value's erasure, s2c). An object view's payload erasure reads the same
     // (obj1v, SPEC 15.8.1: RequireObjectErasure takes the same obligation). Each was rejected with UnprovenConstraint_Kd before. Where a
@@ -1082,7 +1082,7 @@ public sealed partial class MirBorrowsTest
     // returning r, f2v; forwarded by an enclosing omitted list, h5vv) and a body-local annotation's Function Type over a `var` r (fty1v)
     // are valid; each was rejected with MissingOriginBinding_Kd at the slot before (fty1v also UnresolvedBinding_Kd at the literal). So
     // are the readers of the atom, which take its completion `static`: a call of c (f7v), its result where `T is Owned` is checked
-    // (own1v), at a `during static` parameter (take1v), returned (ret1v), held by a `var` (vb1v), in a nested body (nst1v), a call of g
+    // (own1v), at a `{static}` parameter (take1v), returned (ret1v), held by a `var` (vb1v), in a nested body (nst1v), a call of g
     // (fty3v), an erasure to g whose written result is p's (fsh1v, fsh2v), a body returning a carried value (bod2v), a second default over
     // a value read from c's result (def3v), a condition with take's universal at its shorter end (fda3v) and an annotated original's
     // borrow case, rule 1's operand r (pm3v; `static` at Final). The original `y: s/T` is rule 1's operand o in its borrow cases (SPEC
@@ -1190,12 +1190,12 @@ public sealed partial class MirBorrowsTest
     // binder's borrow case is read in that case alone, by A5's oracle under the class's borrows. t4d_w (I): where s is owner the fit of
     // `x@move` gives r no bound (q's slot exists only when s is ref), so r = `static` and c's body returning q needs `q outlives static`,
     // Unknown; accepted before (the oracle read `RegionValue(r)`, the meet of every case's bounds, as r's value in the owner case). Its V
-    // twins: c returning the captured r into `during q` (t4d_wr: r is `static` or q) and r bounded by q in every case (t4d_wv: R1's merge
+    // twins: c returning the captured r into `{q}` (t4d_wr: r is `static` or q) and r bounded by q in every case (t4d_wv: R1's merge
     // keeps q's Condition-0 entry). Guards, rule 4 of c's header (15.4.3) unchanged here: t4d (V) and t4d_b (V, the fit's `b outlives r`
     // in the ref case alone) keep MissingOriginBinding_Kd at c's `Box` until R3, and t4d_i (I: r = n's Loan in the owner case) keeps it.
     // s2_na_i (V; (s2) m-ruling item 44 (a)): P's `{r}` is a declared Origin slot in every case (15.3.2); in the owner case it is
-    // Phantom, which keeps its dependency (8.1.2, 15.3.5), so h's declaration fit gives `h1.r outlives x.r` in every case (15.6.1): x.r's
-    // candidate is h1.r (15.3.6), d reads x.r as h1.r (15.6.5) and `origin h1.r outlives t` proves d's requirement. Its I twin na-noprem,
+    // Phantom, which keeps its dependency (8.1.2, 15.3.5), so h's declaration fit gives `h1.r outlives x` in every case (15.6.1): x's
+    // candidate is h1.r (15.3.6), d reads x as h1.r (15.6.5) and `origin h1.r outlives t` proves d's requirement. Its I twin na-noprem,
     // without that premise, is Unknown at d. The pair pins the declaration fit's Condition 0.
     [Theory]
     [InlineData("t4d_w", Main + "func g<s/T>(p: ref{static}/i32, q: ref/i32, x: s{q}/T) -> i32\n    s is owner or ref\n    T is Owned\n    var r = p\n    let c = func [r, q] (y: s{r}/T) -> ref{r}/i32 => q\n    r = p\n    let b = c(x@move)\n    return 0\n", "UnprovenOriginRelation_Kd: let c = func [r, q] (y: s{r}/T) -> ref{r}/i32 => q")]
@@ -1222,7 +1222,7 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.3.6, 15.6.5, 15.8.2 (DECISIONS: G570): an inferred result names an enclosing region itself, as an annotated one does, so what
-    // the region takes after the literal stays in it. A later call's argument to a `during r` parameter, captured or not: the Loan (u1, u1a)
+    // the region takes after the literal stays in it. A later call's argument to a `{r}` parameter, captured or not: the Loan (u1, u1a)
     // and the chain (u2, u2c). A store in a `[var r]` binding (u3). A source below a literal in a loop (z50) or a `defer` (z65). The same
     // chain with the literal before the loop (u16i), since relations are judged with neither flow nor liveness (the Front's C-108).
     [Theory]
@@ -1253,12 +1253,12 @@ public sealed partial class MirBorrowsTest
     public void AMakersRegionKeepsItsSourcesAtTheCaller(string source, DiagnosticCode code, string context, string? subject)
         => MirTargetSide.Check(source, (code, MirTargetSide.At(context, subject)));
 
-    // SPEC 15.8.2, 15.6.4, 15.6.5, 15.3.6 (DECISIONS R7-M444; PLAN G2538): a `let` region of the maker's body with no candidate (y.s) is an
+    // SPEC 15.8.2, 15.6.4, 15.6.5, 15.3.6 (DECISIONS R7-M444; PLAN G2538): a `let` region of the maker's body with no candidate (y) is an
     // inner node of that body's chains, outlived by each of its sources (x), and the call `mk()` runs that body, so the returned Closure
     // keeps its capture's Loans: `n = ` while g is used later is a Loan conflict (-i), none where g is used first (-v). The result read
     // directly (env) and through a generic `run` (b-run); the maker through two generic forwarders (fwd2) and held in a generic struct's
     // Field (hold); the Closure stored and moved before its return (sto); a Closure returning one with its own such region (n3b); the
-    // maker's maker (mm); a result `during y.s` (rr); a parameter's referent as the source, alone (ut) or second (twp). Each -i was accepted
+    // maker's maker (mm); a result `{y}` (rr); a parameter's referent as the source, alone (ut) or second (twp). Each -i was accepted
     // on dev 1e155f64c.
     [Theory]
     [InlineData("env-i", OneView + UseLocal + MakerOfK + "    let g = mk()\n" + ReadLate, WriteN)]
@@ -1294,14 +1294,14 @@ public sealed partial class MirBorrowsTest
     public void AReturnedClosureGivesBackWhatItKeepsWithItsLoans(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
-    // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (PLAN G1961, G1962): z.s reads its lower
+    // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (PLAN G1961, G1962): z reads its lower
     // bound hz.s, and a bound outside that comparison (on a reading cycle, through another variable, a call's region or a meet) requires it
-    // to outlive t too. A Closure that carries z.s reads `x outlives z.s` only by an Origin that outlives both: without the second premise
+    // to outlive t too. A Closure that carries z reads `x outlives z` only by an Origin that outlives both: without the second premise
     // (-i) `d` would return `x` as a reference that lives for t, so its body's relation is unproven; with it (-v) each program is valid.
     // optret, optmeet, init: the path passes an Origin that a local's annotation or initializer omits (FollowedIn), in init at the longer
     // end of the relation that needs t. Through an exclusive raw Borrow's Origin (PLAN G1997) no premise helps: it is an end that nothing orders with t (the owner's O-1010 (A); MirOriginsTest, rawVar-i). reach: t itself outlives hz.s, so the end is t. rc-mem: the end is the one of hz.s and hm.s that outlives the other. case: the bound
-    // exists only where s is ref. contra2, viaw: the end lies behind another lower reader. lower: z.s read at its longer end alone needs no
-    // upper one. outer-end, outer-value: an end, or z.s's own candidate, that is an enclosing body's region.
+    // exists only where s is ref. contra2, viaw: the end lies behind another lower reader. lower: z read at its longer end alone needs no
+    // upper one. outer-end, outer-value: an end, or z's own candidate, that is an enclosing body's region.
     [Theory]
     [InlineData("varq", "(x: ref/i32, hz: C, t: ref/i32) -> ref{t}/i32\n    origin x outlives hz.s\n", "    origin hz.s outlives t\n", "    var zk: C{origin z} = hz@move\n    let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y\n    var q = d(x)\n    return q\n", "UnprovenOriginRelation_Kd: let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y")]
     [InlineData("hop", "(x: ref/i32, hz: C, t: ref/i32) -> ref{t}/i32\n    origin x outlives hz.s\n", "    origin hz.s outlives t\n", "    var zk: C{origin z} = hz@move\n    let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y\n    var q = d(x)\n    var r = q\n    return r\n", "UnprovenOriginRelation_Kd: let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y")]
@@ -1329,7 +1329,7 @@ public sealed partial class MirBorrowsTest
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", LowerReader + "func f" + head + premise + body + Main, string.Empty);
     }
 
-    // SPEC 15.3.6, 15.6.5 (PLAN G1961): what the relations from z.s lead to asks nothing more of its upper end where the region outlives it
+    // SPEC 15.3.6, 15.6.5 (PLAN G1961): what the relations from z lead to asks nothing more of its upper end where the region outlives it
     // whatever its value is: a meet with a region they reach (rmeet), or with one that lies within an Origin hz.s outlives (rmeet2), and a
     // holder's region that q joins as one more source, whose own bounds do not bound q (fixedt, pusht, cellu: hz.s and u are unrelated).
     [Theory]
@@ -1342,7 +1342,7 @@ public sealed partial class MirBorrowsTest
         => CompilationTestHelper.AssertRecordsAtLines(form, LowerReader + "func f" + program + Main, string.Empty);
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G1961): an end that rests on a failure asks nothing: k publishes g's parameter over the located
-    // limit, so `g(q)` requires z.s to outlive that image, and the limit's own record stands alone.
+    // limit, so `g(q)` requires z to outlive that image, and the limit's own record stands alone.
     [Fact]
     public void ALowerReadingsUpperEndOwesNothingToAnEndThatRests()
     {
