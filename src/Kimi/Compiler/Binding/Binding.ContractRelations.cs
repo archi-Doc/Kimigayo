@@ -443,6 +443,12 @@ public sealed partial class Binding
                 var (longer, shorter) = direction == 0 ? (premise.Value, premise.Substituted) : (premise.Substituted, premise.Value);
                 if (!this.ComparedFit(longer, shorter, use, comparison, premise.Cases.Fixed, premise.Clause))
                 {
+                    if (comparison.Scope is { } scope && longer.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } value &&
+                        this.HeldSide(this.ContractType(value, scope), this.UndecidedProjection(value, scope, use), scope))
+                    {
+                        continue; // SPEC 15.2.3, 8.3.3: what a value that is not known yet stores is not known: held, as a side that is the value.
+                    }
+
                     var limited = this.ComparedRegionLimit(longer, shorter, false, use, comparison, premise.Cases.Fixed);
                     if (Decides(new(limited ? ComparisonFailureKind.Limit : kind, longer, shorter, false, comparison), comparison, ref limit) is { } failure)
                     {
