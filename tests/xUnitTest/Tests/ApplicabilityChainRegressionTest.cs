@@ -433,6 +433,56 @@ public partial class ApplicabilityChainRegressionTest
         }
     }
 
+    // SPEC 10.2.2 item 1: a bare target of a read Type takes the terminal referent, as a slot does, so a reference beside the pair is value-read
+    // in every order of the declaration; no other parameter takes it, and a referent of another Type agrees with nothing.
+    [Theory]
+    [InlineData("literal", "5, r", true, false)]
+    [InlineData("own", "same(5), r", true, false)]
+    [InlineData("own-reference", "lent(5), r", true, false)]
+    [InlineData("typed", "k, r", true, false)]
+    [InlineData("references", "r, r", true, false)]
+    [InlineData("value", "r, k", true, true)]
+    [InlineData("misfit", "l, r", false, false)]
+    [InlineData("misfit-reference", "r, q", false, false)]
+    public void AReadTypeAtAPairsTargetTakesTheReferentInEveryOrder(string form, string arguments, bool read, bool other)
+    {
+        var parts = arguments.Split(", ");
+        foreach (var (constraint, valid) in new[] { ("    T is PrimitiveInteger\n", read), (string.Empty, other) })
+        {
+            foreach (var (parameters, statement) in new[] { ("a: s/T, b: T", $"let z = split({parts[0]}, {parts[1]})"), ("b: T, a: s/T", $"let z = split({parts[1]}, {parts[0]})") })
+            {
+                var declaration = $"func split<s/T>({parameters}) -> i32\n    s is owner or ref\n{constraint}    return 1\n";
+                var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, l: i64, r: ref/i32,");
+                CompilationTestHelper.AssertRecordsAtLines(form + constraint, declaration + typed + $"    {statement}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {statement}");
+            }
+        }
+    }
+
+    // SPEC 10.8: a literal at the original stands at the layer that the binder's sources form over its target, so where another argument
+    // gives `s = ref` it is a borrowed temporary there, in every order of the declaration; it still fits the target alone.
+    [Theory]
+    [InlineData("typed", "5, k, r", true)]
+    [InlineData("other-target", "5, l, r", true)]
+    [InlineData("literals", "5, 5, r", true)]
+    [InlineData("owner", "5, k, l", true)]
+    [InlineData("misfit", "1.5, k, r", false)]
+    [InlineData("reference-target", "5, r, r", false)]
+    [InlineData("typed-reference", "r, k, r", true)]
+    [InlineData("typed-owner", "k, k, r", false)]
+    [InlineData("other-semantics", "r, k, l", false)]
+    public void ALiteralAtAnOriginalStandsAtTheLayerThatAnotherArgumentGives(string form, string arguments, bool valid)
+    {
+        string[] parameters = ["a: s/T", "b: T", "c: s/V"];
+        var parts = arguments.Split(", ");
+        var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, l: i64, r: ref/i32,");
+        foreach (var (a, b, c) in new[] { (0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0) })
+        {
+            var statement = $"let z = split({parts[a]}, {parts[b]}, {parts[c]})";
+            var declaration = $"func split<s/T, V>({parameters[a]}, {parameters[b]}, {parameters[c]}) -> i32\n    s is owner or ref\n    return 1\n";
+            CompilationTestHelper.AssertRecordsAtLines(form, declaration + typed + $"    {statement}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {statement}");
+        }
+    }
+
     // SPEC 10.8 (O-1326): a typed argument at a layer that other evidence forms, `y: s/U` over another pair's target, is evidence for
     // `U` like any other, so a `ref/i64` there and an `i64` at `U` disagree in every order of the declaration, whatever `s` admits. A literal is
     // none: it fits the target that stands, a reference too where the layer is `s/V` over a slot of its own.
