@@ -677,8 +677,10 @@ public class GenericFunctionReferenceTest
 
     // SPEC 10.8, 15.3.6 (PLAN G1128 (1)): what the parameters of S bind bounds a slot from above, what its result binds from below, "a result reverses
     // the bound", and a contravariant part again. The bound that serves for all of its row is the slot's, an upper one that the others outlive or a lower
-    // one that outlives them, and the contract asks every other binding against it. Labels by SPEC before the run; the rows ending in v, but up-ord1-v and
-    // region-v, and low-i, low-names-i, two-i and use-i were the limit, up-ord2-v UnprovenOriginContract_Kd, inf-res-v MissingOriginBinding_Kd.
+    // one that outlives them, and the contract asks every other binding against it. An omitted Origin inside a parameter of S is read as a region of the body
+    // (PLAN G2974): it serves for lower bounds, and a relation of it across the two sides stays the limit (use-i, across-*). Labels by SPEC before the run; the
+    // rows ending in v, but up-ord1-v and region-v, and low-i, low-names-i and two-i were the limit, up-ord2-v UnprovenOriginContract_Kd, inf-res-v
+    // MissingOriginBinding_Kd.
     [Theory]
     [InlineData("slot-meet-v", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    p outlives static\n    q outlives static\n    let g: (ref{p}/i32, ref{q}/i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("cie-ord1-v", "struct CI<A, B>\n    public let a: Option<A>\n    public let h: Option<(B) -> B>\n    public init()\n        self.a = .None\n        self.h = .None\nfunc apply<F, X, Y>(f: F, x: X, y: Y) -> i32\n    F is Callable<(X, Y) -> i32>\n    return 0\nfunc f<T>(a: T, b: T) -> i32 => 0\nfunc host(x: CI<ref{origin p}/i32, ref{origin r}/i32>, y: CI<ref{origin q}/i32, ref{origin s}/i32>) -> i32\n    p outlives static\n    r outlives static\n    s outlives static\n    return apply(f, x@move, y@move)\npublic func main() => ()\n", "")]
@@ -693,7 +695,10 @@ public class GenericFunctionReferenceTest
     [InlineData("up-ord1-v", SlotBounds + "    let h: (ref{a}/i32) -> Sk<ref{static}/i32> = sk\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("up-ord2-v", SlotBounds + "    let h: (ref{static}/i32) -> Sk<ref{a}/i32> = sk\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("region-v", SlotBounds + "    let h: (Sk<ref/i32>) -> ref{a}/i32 = sp\n    return 0\npublic func main() => ()\n", "")]
-    [InlineData("use-i", SlotBounds + "    let h: (Array<ref/i32>) -> Option<ref{a}/i32> = of\n    let r = h([y])\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 9:53")]
+    [InlineData("use-i", SlotBounds + "    let h: (Array<ref/i32>) -> Option<ref{a}/i32> = of\n    let r = h([y])\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 9:53")]
+    [InlineData("across-up-i", SlotBounds + "    let h: (Array<ref/i32>) -> Option<ref{static}/i32> = of\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 9:58")]
+    [InlineData("across-low-i", "struct Sk<T>\n    let call: (T) -> i32\nfunc ss<W>(m: Sk<W>) -> Sk<W> => m@move\nfunc g(x: ref{origin a}/i32) -> i32\n    let h: (Sk<ref/i32>) -> Sk<ref{a}/i32> = ss\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 5:46")]
+    [InlineData("region-low-v", "struct Sk<T>\n    let call: (T) -> i32\nfunc s2<W>(m: Sk<W>, n: Sk<W>) -> i32 => 0\nfunc g(ks: Sk<ref{static}/i32>, ka: Sk<ref{origin a}/i32>) -> i32\n    let h: (Sk<ref/i32>, Sk<ref{a}/i32>) -> i32 = s2\n    return h(ks@move, ka@move)\npublic func main() => ()\n", "")]
     public void ASlotTakesTheBoundThatServesForItsRow(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
