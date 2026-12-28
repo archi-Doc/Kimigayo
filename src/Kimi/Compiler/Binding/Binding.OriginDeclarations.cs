@@ -1041,7 +1041,7 @@ public sealed partial class Binding
             var clause = clauses[i];
             var a = this.BindOrigin(clause.Left, declaration.Forming.Scope!);
             var b = this.BindOrigin(clause.Right, declaration.Forming.Scope!);
-            if (IsRecovery(clause, out _) || a is null || b is null)
+            if (a is null || b is null)
             {
                 this.FailOriginClause(declaration, clause, a, b);
             }
