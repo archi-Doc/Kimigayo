@@ -467,6 +467,10 @@ public partial class AssociatedInferenceTest
     [InlineData("G3554", "field-failed", "contract KP\n    property p: i32 has get\nstruct V\n    Self is KP\n    public let p: Nope\npublic func main() => ()\n", "UnresolvedBinding_Kd: public let p: Nope")]
     [InlineData("G3554", "field-failed-set", "contract KP\n    property p: i32 has get, set\nstruct V\n    Self is KP\n    public let p: Nope\npublic func main() => ()\n", "IncompatibleContractImplementation_Kd: Self is KP | UnresolvedBinding_Kd: public let p: Nope")]
     [InlineData("G3554", "field-failed-v", "contract KP\n    property p: i32 has get\nstruct V\n    Self is KP\n    public let p: i32\npublic func main() => ()\n", "")]
+
+    // PLAN G3719 (SPEC 23.1.2): the check of an input in a premise binds the header that names it again, so a projection joins the list
+    // that the check walks. Inner is no K for any A, whose `k` gives A where V is i32, so D's X has no evidence.
+    [InlineData("G3719", "nested-premise", UnjudgedHead + "contract K\n    associate V\n    func k(self: ref/Self) -> Self.V\ncontract Q\n    associate W\n    func w(self: ref/Self) -> Self.W\nstruct D<T>\n    T is Outer<E.(Q).W>.Inner\n    Self is C\n    Self is C2 when T is K\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct Outer<A>\n    public struct Inner\n        Self is K\n        associate K.V is i32\n        public func k(self: ref/Self) -> A => $abort(\"x\")\nstruct E\n    Self is Q\n    public func w(self: ref/Self) -> D<Outer<E.(Q).W>.Inner>.(C).X => $abort(\"x\")\npublic func main() => ()\n", "AssociatedTypeInferenceFailed_Kd: Self is C | IncompatibleContractImplementation_Kd: Self is C2 when T is K | IncompatibleContractImplementation_Kd: Self is K | UnprovenConstraint_Kd: Self is Q")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [{unit}]", program, records);
 

@@ -388,8 +388,9 @@ public sealed partial class Binding
 
     private void ValidateDeclarationProjectionInputs(BindingMode mode)
     {
-        foreach (var use in this.projectionUses)
+        for (var i = 0; i < this.projectionUses.Count; i++)
         {
+            var use = this.projectionUses[i];
             if (ProjectionDeclarationOwner(use.Use) is { } declaration)
             {
                 this.failedCause = null; // the input's own check (InputRestsOnLimit)
@@ -432,8 +433,9 @@ public sealed partial class Binding
     private bool FailPremiseInputs()
     {
         var changed = false;
-        foreach (var use in this.projectionUses)
+        for (var i = 0; i < this.projectionUses.Count; i++)
         {
+            var use = this.projectionUses[i];
             if (ProjectionDeclarationOwner(use.Use) is not { } declaration || this.PremiseClause(use.Use, declaration) is null)
             {
                 continue;
@@ -528,8 +530,9 @@ public sealed partial class Binding
 
     private void ValidateExpressionProjectionInputs(BindingMode mode)
     {
-        foreach (var use in this.projectionUses)
+        for (var i = 0; i < this.projectionUses.Count; i++)
         {
+            var use = this.projectionUses[i];
             ConstraintProof? proof = null;
             Koto? cause = null; // One proof's, for every use it judges.
             for (var node = use.Use; node.Parent is { } parent && parent is not DeclarationKoto; node = parent)
