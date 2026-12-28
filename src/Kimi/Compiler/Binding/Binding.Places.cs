@@ -432,12 +432,13 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 step 3: the Type of a place without a typed part, and the parts that give it (ownTypeParts from `own` on): the one that
-    // its literals or the places below give (`formed`), where every other part checks there; else the one Type that a call there has
-    // alone (KindRecord.Alone) and at which every other part checks, which the calls of that Type give. Where reference layers over one read
-    // Type meet there as in step 2 (LayeredType), or no one Type is, null is returned and their calls give, each its own Type, which step 2
-    // judges. A Type that names an Origin is returned as a structure, and the calls that have it give it with whatever else does, since only
-    // their own binding gives the Origin; without one they would add nothing, so they are not gathered. Where no such Type is, `formed`
-    // stands with its givers and the misfit is its part's record. No part is queried where the calls' own Types are `formed`.
+    // its literals or the places below give (`formed`), where every other part checks there; else the read Type in which reference layers over
+    // it meet as in step 2 (LayeredType), which their calls give, each its own Type for step 2 to judge; else the one Type that a call there
+    // has alone (KindRecord.Alone) and at which every other part checks, which the calls of that Type give. Null where two Types are such: the
+    // calls of both give, each its own. A Type that names an Origin is returned as a structure, and the calls that have it give it with
+    // whatever else does, since only their own binding gives the Origin; without one they would add nothing, so they are not gathered. Where
+    // no such Type is, `formed` stands with its givers and the misfit is its part's record. No part is queried where the calls' own Types are
+    // `formed`.
     private BoundType? OneSourceType(int start, BoundType? formed, int own)
     {
         var agree = formed is not null;

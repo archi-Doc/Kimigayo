@@ -239,6 +239,8 @@ public class OperandTypeTest
     [InlineData("null + n", "UnresolvedBinding_Kd null")]
     [InlineData("1 + (if c => wrap(5) else => 2.0) + 1", "NoApplicableOverload_Kd wrap(5)", "TypeMismatch_Kd 2.0")]
     [InlineData("pair(5) == flip(5)", "TypeMismatch_Kd flip(5)")]
+    [InlineData("(wrap(5) + lent(lent(make(\"a\")))) * 2", "NonNumericOperand_Kd wrap(5) + lent(lent(make(\"a\")))")]
+    [InlineData("(lent(lent(make(\"a\"))) + wrap(5)) * 2", "NonNumericOperand_Kd lent(lent(make(\"a\"))) + wrap(5)")]
     public void AnOperandThatNothingTypesIsAnError(string operation, params string[] records)
         => Assert.Equal(records, Records($"let k = {operation}"));
 
