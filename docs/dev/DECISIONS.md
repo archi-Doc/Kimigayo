@@ -958,6 +958,25 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     of Origin Brace Notation's plan by (a).
   - **Evaluated and not proposed:** a rule of SPEC against the circle of Q-1633 (the owner's question of 01:04): it refuses everyday data (`simplify/circle/eval.md`, `simplify/circle/attack/attack.md`).
 
+- **Q50 Three VALID forms that the text of Q48 and Q49 does not name may fall with the simplification** (2026-12-28, the owner in K's dialog, 09:03, O-1308, verbatim
+  「簡略化による書き方の変化について →了承します。作業を続けて、着地させてください。」; programs and rewrites: `artifacts/units/k-owner/simplify/o1308`). Extends Q48 and Q49.
+  - (a) `T is Keeper<ref{n}/i32>` in a Type whose own `Self is Keeper<ref{origin n}/i32>` declares `n` (Q48 (1)); instead: `Self is .. when T is ..`. None of 113,296 programs has it.
+  - (b) the equalities of a local's Type that nothing else states (Q48 (3)); instead: the outer Name itself at the slot. One test row, `handed-d-o`, has no rewrite until PLAN G3842 is repaired.
+  - (c) a nested function's body that names an outer local's Origin, as its signature may not (Q49 (d)); instead: leave the entry out.
+  - Any other VALID form that is accepted today and would fall goes to the owner by name first.
+- **Q51 A relation of Origins is written `a outlives b`; the word `origin` only declares** (2026-12-28, the owner in K's dialog, 09:20, O-1309, verbatim: 「O-1309 / それで進めてください」; unit Q-1713). Today the same word begins a declaration (`{origin a}`) and a relation (`origin a outlives b`), and the owner found the two hard to tell apart (09:10). The relation takes the form of a Constraint: subject, word, object; its meaning, places and order do not change. The rule that takes `origin(b) == a` in a leading region away from a call of a function named `origin` (F.3.2) goes with the word. It is built after Q-1701 to Q-1706 have landed, which remove many of these lines, and before the parked branches are converted from the old notation. Until it lands, SPEC and the compiler keep `origin a outlives b`. Rejected: another word at the declaration (`{let a}` reads as a variable, R7-M754); `where a outlives b` (a Constraint has no such word).
+- **Q52 One more VALID form may fall with the simplification; a specialization's header includes its Type arguments** (2026-12-28, the owner in K's dialog, 12:03; verbatim 「O-1311 / OK」 and
+  「O-1310 / 進めてください」). Extends Q48 to Q50.
+  - (a) O-1311, Q-1701: a conformance clause's Origin that `origin n outlives static` then fixes (PLAN G3841); instead: `static` in its place.
+  - (b) O-1311, Q-1704: the owner allowed that a local whose Name two aliases also open as a Type falls. **Not used** (K, the same day): R7-M159 had decided the opposite, an ambiguity inside one namespace
+    fails that path only, and SPEC 9.6 now says so; the program stays accepted, and no program of the family falls.
+  - (c) O-1310, Q-1706: SPEC 8.13.2's header is its inputs, its result and its Type arguments alike; the compiler binds them again together, after all of them have forgotten their first Types.
+  - Any other VALID form that is accepted today and would fall goes to the owner by name first.
+- **Q53 `Kimi.Intrinsics` goes; its operations take the `@` form** (2026-12-28, the owner in K's dialog, 12:03 and 12:21; verbatim 「Kimi.Intrinsics自体をなくし、@に統一する方向で進めてください。」).
+  `P@exchange(v)`, `a@swap(b@uniq)`, `h@clone`, `h@downgrade`, `w@upgrade`; the factories go for `@obj`, `@rc`, `@arc`, and `replace` for `=` (O-978 (A)). Cyclic construction calls the user's
+  function, so it becomes `Weak<s/T>.cyclic(build)` (agreed 12:23). The build begins after the simplification and the three plans; design and work plan: `docs/proposals/2026-12-28 At Operations and
+  Implementation Plan.md`. Until it lands, SPEC and the compiler keep the functions.
+
 ## Code rules (2026-10-12)
 
 CR-R1 supersedes only the analyzer enforcement, Report and approval requirements in CR-A0–CR-A9b below.
@@ -42865,6 +42884,22 @@ current plan's prefix (R7-M* during R7).
   - **Rejected:** no relation at a resting end (14 programs lost a relation that fails for every value of the Origin); an open proof that rests for the whole Type
     (it hid independent `UnprovenConstraint_Kd` at other positions); a repair for each of the four places where a review found a lost or a false record.
   - **Not covered:** an unknown Origin name (PLAN G3826) and a failed annotation whose Name has a clause (PLAN G3830).
+- **R7-M757 A specialization or an override infers no Origin of its own** (Back, 2026-12-28; Q-1706; the owner's Q49 (e); SPEC 8.13.2; `artifacts/units/simplify-spec/design.md`)
+  - **Rule.** An Origin that a projection of the header leaves out is the one that the original's contract has at the same position: in its Types, or in the same
+    projection (receiver, Contract reference and associated Type alike but for their Origins) that the original writes there too. Every other one is
+    `MissingOriginBinding_Kd` at the receiver's Type or at the borrow, one for each slot. What a Function Type leaves out is its own.
+  - **Position.** The same way down the two written Types from the same input or result, aligned from the last component, so that `X?` is `Option<X>`. `InheritRepeats` walks
+    both once and hands each pair of receivers and of Contract references to `InheritPlaces`; the original is read with the header's Type arguments or through the base path.
+  - **Refusal.** One loop in `CompleteImplementationOrigins` over the slots still pending below a projection; it does not ask again whether a Type shows the Origin.
+  - **A specialization's own Type argument** is a part of the header like its inputs and its result (Q52, O-1310). It is bound with its slots pending: the Type of its first binding gives those that it shows, and
+    the same loop refuses the others.
+  - **Relations of a receiver.** While the header forms, its scope selects a conformance without them (`HeadConditions`), since what it leaves out is not the original's yet. `CheckProjectionInputs` judges them once
+    the header states the original's contract, for the inputs, the result and a specialization's Type arguments alike (`ProjectionDeclarationOwner`, `SpecializedBy`), under the original's `origin` clauses and its
+    signature's well-formedness; one `UnprovenConstraint_Kd` at the header.
+  - **Order.** Every preliminary Type of the header, a Type argument's included, is reset before any part is bound again, and every part is bound before one is compared. So a name in any part is the inherited
+    Origin, never the header's own first one.
+  - **Supersedes** the inference of a hidden Origin as the longest that its relations allow, for a header that restates a contract.
+  - **Rejected:** a search of the original for a like projection anywhere; judging a Type argument where it is first bound, before the original is selected, so that its clauses are no premise.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)

@@ -321,7 +321,7 @@ public sealed partial class Binding
             // What the first binding filed of its projections names that binding's Origins, as its obligations do (Reset): each part files them again.
             for (var i = this.projectionUses.Count - 1; i >= 0; i--)
             {
-                if (ReferenceEquals(FunctionSignatureOwner(this.projectionUses[i].Use), function))
+                if (InHeaderType(HeaderPart(this.projectionUses[i].Use, function), function))
                 {
                     this.projectionUses.RemoveAt(i);
                 }
@@ -335,18 +335,40 @@ public sealed partial class Binding
                 }
             }
 
-            // The names in the Type arguments are looked up again as well; an override has none.
+            // Every input's preliminary Type, and the result's, goes before any part, a Type argument included, is bound again, and every part is bound before one is
+            // compared, so an Origin that a part names through an input or through the result, a later one included, is that part's inherited one.
+            for (var i = 0; i < definition.Parameters.Count; i++)
+            {
+                Reset(function.Parameters[i].Type);
+            }
+
+            if (function.ReturnType is { } returnSyntax)
+            {
+                Reset(returnSyntax);
+            }
+
+            // The names in the Type arguments are looked up again as well; an override has none. An argument is bound for its slots, as the parts below: each
+            // call gives those that its Type shows (SPEC 15.4.2), which the first binding has completed.
+            forming.State = 1;
             for (var i = 0; i < arguments.Length; i++)
             {
-                if (arguments[i] is not null)
+                if (arguments[i] is { } called)
                 {
                     var argument = function.GenericArguments[i];
                     Reset(argument);
-                    arguments[i] = this.BindType(argument, scope);
-                    failed ??= arguments[i] is null ? argument : null;
+                    if (this.BindType(argument, scope) is { } shown)
+                    {
+                        this.InheritPlaces(inheritedDeclaration, argument, -1, called, shown);
+                    }
+                    else
+                    {
+                        arguments[i] = null;
+                        failed ??= argument;
+                    }
                 }
             }
 
+            forming.State = 3;
             var valid = true;
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
@@ -397,18 +419,6 @@ public sealed partial class Binding
                 this.typeScratch.Return(subjects, clearArray: true);
             }
 
-            // Every preliminary Type, the result's too, goes before an input is bound again, and every part is bound before one is compared, so an Origin
-            // that a header names through another input or through the result, a later one included, is that part's inherited one.
-            for (var i = 0; i < definition.Parameters.Count; i++)
-            {
-                Reset(function.Parameters[i].Type);
-            }
-
-            if (function.ReturnType is { } returnSyntax)
-            {
-                Reset(returnSyntax);
-            }
-
             forming.State = 1; // An omitted slot is pending, as in a declaration with clauses.
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
@@ -417,12 +427,30 @@ public sealed partial class Binding
                 {
                     this.InheritPlaces(inheritedDeclaration, function.Parameters[i].Type, i, inherited, written);
                 }
+
+                InheritRepeats(definition.Parameters[i].Type, function.Parameters[i].Type, i);
             }
 
             symbol.Type = function.ReturnType is { } restated ? this.BindType(restated, scope) : BoundType.Unit;
             if (function.ReturnType is { } place && symbol.Type is { } writtenResult && result is not null)
             {
                 this.InheritPlaces(inheritedDeclaration, place, -1, result, writtenResult);
+                if (definition.ReturnType is { } original)
+                {
+                    InheritRepeats(original, place, -1);
+                }
+            }
+
+            // SPEC 8.13.2: an Origin that a projection of the header leaves out and that the contract does not give is missing, each by itself. Those of a
+            // Function Type are its own.
+            for (var i = forming.Pending.Count - 1; i >= 0; i--)
+            {
+                var omitted = forming.Pending[i];
+                if (omitted.Context.Projected && ReferenceEquals(FormationEnd(omitted.Use).Parent, function) && ReferenceEquals(this.ResolveOrigin(omitted.Origin, inheritedDeclaration), omitted.Origin))
+                {
+                    this.RecordAtOrdinal(omitted.Use, BindingRequirement.MissingOrigin, [new(ProblemFactKind.Related, this.FactSite(definition), 2)], (ushort)Math.Max(omitted.Slot, 0));
+                    forming.Pending.RemoveAt(i);
+                }
             }
 
             // A part held for a projection over a pending Origin (Withheld) is formed again with the Origins that its slots have now.
@@ -513,6 +541,68 @@ public sealed partial class Binding
 
         BoundOrigin BindContractOrigin(BoundOrigin origin)
             => this.SubstituteStoredOrigin(this.AtCall(origin, declaringType), definition, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count));
+
+        // SPEC 8.13.2: a projection that the header writes where the original writes the same one but for its Origins, by the same way down the two written
+        // Types, repeats it: the original's receiver and Contract reference give what the repeat leaves out, an Origin that no Type shows included. The header
+        // is read as written, the original with the header's arguments: a layer that has its operand's Type there, as `s/` at `owner`, is no step.
+        void InheritRepeats(Koto original, Koto written, int index)
+        {
+            (original, written) = (Normalized(original), Normalized(written));
+            while (original is TypeSemanticsKoto { Type: { } operand } && HirTables.TypeOf(original) is { } layer && HirTables.TypeOf(operand) is { } inner &&
+                BindContractType(layer) is { } read && ReferenceEquals(read, BindContractType(inner)))
+            {
+                original = Normalized(operand);
+            }
+
+            var (from, to) = (ProjectionOf(original), ProjectionOf(written));
+            if (from is null && to is null)
+            {
+                for (var i = 1; original is not FunctionTypeKoto && i <= Math.Min(original.TypeComponentCount, written.TypeComponentCount); i++)
+                {
+                    InheritRepeats(original.TypeComponent(original.TypeComponentCount - i), written.TypeComponent(written.TypeComponentCount - i), index); // `X?` is `Option<X>`.
+                }
+
+                return;
+            }
+
+            if (from is null || to is null || !ReferenceEquals(from.Symbol, to.Symbol) ||
+                BindContractType(from.Components[0]) is not { } receiver || BindContractType(from.Components[1]) is not { } reference ||
+                !this.types.SameExceptOrigins(receiver, to.Components[0]) || !this.types.SameExceptOrigins(reference, to.Components[1]))
+            {
+                return; // No projection on one side, or another one: nothing in it stands at one place with a part of the original's.
+            }
+
+            var declaration = this.OriginDeclarationFor(function);
+            this.InheritPlaces(declaration, written, index, receiver, to.Components[0]);
+            this.InheritPlaces(declaration, written, index, reference, to.Components[1]);
+            var ((subject, asked), (repeated, named)) = (PartsOf(original), PartsOf(written));
+            InheritRepeats(subject, repeated, index);
+            if (asked is not null && named is not null)
+            {
+                InheritRepeats(asked, named, index);
+            }
+        }
+
+        // The receiver of a projection and the Contract reference, if it is written: `X.(D).Item` and `X.Item` have the one receiver X.
+        static (Koto Receiver, Koto? Reference) PartsOf(Koto projection)
+        {
+            var left = Normalized(((MemberAccessKoto)projection).Left);
+            return left is MemberAccessKoto { Right: ParenthesizedTypeKoto contract } qualified ? (qualified.Left, contract) : (left, null);
+        }
+
+        // A projection's Type before it is resolved, which its name holds (FormAssociatedProjection).
+        static BoundType? ProjectionOf(Koto syntax)
+            => syntax is MemberAccessKoto member && HirTables.TypeOf(member.Right) is { Kind: BoundTypeKind.AssociatedProjection } projection ? projection : null;
+
+        static Koto Normalized(Koto syntax)
+        {
+            while ((TypeKoto.TransparentInner(syntax) ?? (syntax is SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } rooted] } ? rooted : null)) is { } inner)
+            {
+                syntax = inner;
+            }
+
+            return syntax;
+        }
 
         void FormHeld(Koto? syntax, BoundType? formed)
         {
