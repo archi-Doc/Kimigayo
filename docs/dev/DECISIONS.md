@@ -958,6 +958,13 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     of Origin Brace Notation's plan by (a).
   - **Evaluated and not proposed:** a rule of SPEC against the circle of Q-1633 (the owner's question of 01:04): it refuses everyday data (`simplify/circle/eval.md`, `simplify/circle/attack/attack.md`).
 
+- **Q50 Three VALID forms that the text of Q48 and Q49 does not name may fall with the simplification** (2026-12-28, the owner in K's dialog, 09:03, O-1308, verbatim
+  「簡略化による書き方の変化について →了承します。作業を続けて、着地させてください。」; programs and rewrites: `artifacts/units/k-owner/simplify/o1308`). Extends Q48 and Q49.
+  - (a) `T is Keeper<ref{n}/i32>` in a Type whose own `Self is Keeper<ref{origin n}/i32>` declares `n` (Q48 (1)); instead: `Self is .. when T is ..`. None of 113,296 programs has it.
+  - (b) the equalities of a local's Type that nothing else states (Q48 (3)); instead: the outer Name itself at the slot. One test row, `handed-d-o`, has no rewrite until PLAN G3842 is repaired.
+  - (c) a nested function's body that names an outer local's Origin, as its signature may not (Q49 (d)); instead: leave the entry out.
+  - Any other VALID form that is accepted today and would fall goes to the owner by name first.
+
 ## Code rules (2026-10-12)
 
 CR-R1 supersedes only the analyzer enforcement, Report and approval requirements in CR-A0–CR-A9b below.
@@ -42865,6 +42872,19 @@ current plan's prefix (R7-M* during R7).
   - **Rejected:** no relation at a resting end (14 programs lost a relation that fails for every value of the Origin); an open proof that rests for the whole Type
     (it hid independent `UnprovenConstraint_Kd` at other positions); a repair for each of the four places where a review found a lost or a false record.
   - **Not covered:** an unknown Origin name (PLAN G3826) and a failed annotation whose Name has a clause (PLAN G3830).
+- **R7-M757 A specialization or an override infers no Origin of its own** (Back, 2026-12-28; Q-1706; the owner's Q49 (e); SPEC 8.13.2; `artifacts/units/simplify-spec/design.md`)
+  - **Rule.** An Origin that a projection of the header leaves out is the one that the original's contract has at the same position: in its Types, or in the same
+    projection (receiver, Contract reference and associated Type alike but for their Origins) that the original writes there too. Every other one is
+    `MissingOriginBinding_Kd` at the receiver's Type or at the borrow, one for each slot. What a Function Type leaves out is its own.
+  - **Position.** The same way down the two written Types from the same input or result, aligned from the last component, so that `X?` is `Option<X>`. `InheritRepeats` walks
+    both once and hands each pair of receivers and of Contract references to `InheritPlaces`; the original is read with the header's Type arguments or through the base path.
+  - **Refusal.** One loop in `CompleteImplementationOrigins` over the slots still pending below a projection; it does not ask again whether a Type shows the Origin.
+  - **A specialization's own Type argument** is bound with its slots pending, as the other parts are: the Type of its first binding gives those that it shows, and the same loop refuses the others.
+  - **Relations of a receiver.** While the header forms, its scope selects a conformance without them (`HeadConditions`), since what it leaves out is not the original's yet; `CheckProjectionInputs` judges
+    them once the header's Origins stand, and `PrepareSpecializations` those of a Type argument, where it closes and from the header alone (`RelationConditions`).
+  - **Supersedes** the inference of a hidden Origin as the longest that its relations allow, for a header that restates a contract.
+  - **Rejected:** a search of the original for a like projection anywhere; judging the Type argument by `CheckProjectionInputs`, which would read the original's clauses and Constraints
+    where `V<ref{x}/i32>.Item` under `x == static` is not proven yet.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
