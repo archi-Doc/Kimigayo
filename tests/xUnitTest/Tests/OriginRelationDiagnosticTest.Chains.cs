@@ -192,7 +192,7 @@ public partial class OriginRelationDiagnosticTest
         var source = declaration.Replace("x == zz", "x == a", StringComparison.Ordinal) + UseOf("D", "ab", "    origin b0 outlives a0\n") + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(
-            (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<D{a: origin zA, b: origin zB}>", "requires a0 outlives b0, which is not proven", "ref{b}/ref{y}/i32"),
+            (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<D{a: a0, b: b0}>", "requires a0 outlives b0, which is not proven", "ref{b}/ref{y}/i32"),
             (error.Code, Text(source, error.Span), error.Label, Text(source, Assert.Single(error.Related!).Span)));
     }
 
