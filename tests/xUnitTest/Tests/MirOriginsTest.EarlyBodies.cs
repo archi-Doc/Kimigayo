@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -88,7 +90,8 @@ public sealed partial class MirOriginsTest
     // reads that local's Type too, so it binds the local ahead of its statement: one whose annotation names another local's Origin (w11), one in a
     // Closure in a Closure, whose environments form then (z-row-in-b), and one whose initializer calls a nested function whose Constraint the step
     // has not reached yet, which is valid and G2497's located limit (y01). An Origin's name in such a local asks for a local before it, while that one's
-    // initializer calls the function: one that states its Origins answers by its written Type (written-v), and one that infers its Origin has none yet, so
+    // initializer calls the function: one that states its Origins answers by its written Type (written-v), one that omits its Origin closes the cycle, valid
+    // and refused as before (omitted-v, PLAN G3687), and one asked while its Origin is being inferred has none yet, so
     // the later local is bound again at its statement, within its bounds (inferred-v) or not (inferred-i). A local bound ahead owes what one bound
     // at its statement does: its Loan (loan-*) and the domain of a callee whose statement comes later (domain-*).
     [Theory]
@@ -96,6 +99,7 @@ public sealed partial class MirOriginsTest
     [InlineData("z-row-in-b", "group Cfg\n    public let n: isize = 2\nstruct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct P<F> {origin s}\n    public let f: Option<F>\n    public let v: Option<ref{s}/i32>\nfunc again(x: ref/Option<C{origin q0}>) -> Option<C{q0}> => .None\nfunc t<T>(z: ref/i32) -> i32\n    let q = func [z] () -> i32\n        let k = func [z] () -> i32\n            var r = z\n            let Cfg: Option<P<(ref{z}/T) -> Option<ref{r}/T>>{origin x}> = .None\n            func h(q: [Cfg.n of i32]) -> i32 => 0\n            return 0\n        return 0\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("y01", "contract Is<A>\n    func the(self: ref/Self) -> i32\ngroup Cfg\n    public let n: isize = 2\nfunc o(p: ref/i32) -> i32\n    let Cfg = (g(p), 2)\n    func h<T>(a: T) -> i32\n        T is Is<[Cfg.n of i32]>\n        return 0\n    func g<T>(x: T) -> i32\n        T is Copy\n        return 1\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 11:9")]
     [InlineData("written-v", "group Cfg\n    public let n: isize = 2\nfunc pick(n: i32, p: ref/i32) -> ref{p}/i32 => p\nfunc o(p: ref/i32) -> i32\n    let r: ref{p}/i32 = pick(h([1, 2]), p)\n    let Cfg: Option<ref{r}/i32> = .None\n    func h(a: [Cfg.n of i32]) -> i32 => a[0]\n    return r@follow\npublic func main() => ()\n", "")]
+    [InlineData("omitted-v", "group Cfg\n    public let n: isize = 2\nfunc pick(n: i32, p: ref/i32) -> ref{p}/i32 => p\nfunc o(p: ref/i32) -> i32\n    let r: ref/i32 = pick(h([1, 2]), p)\n    let Cfg: Option<ref{r}/i32> = .None\n    func h(a: [Cfg.n of i32]) -> i32 => a[0]\n    return r@follow\npublic func main() => ()\n", "PrerequisiteUnavailable_Kd 5:22")]
     [InlineData("inferred-v", "group Cfg\n    public let n: isize = 2\ngroup R\n    public let n: isize = 2\nstruct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc pick(n: i32, p: ref/i32) -> ref{p}/i32 => p\nfunc o(p: ref/i32) -> Option<ref{p}/i32>\n    let R: ref/i32 = pick(h([1, 2]), p)\n    let Cfg: (Option<ref{R}/i32>, i32) = (.Some(R), 2)\n    func h0(a: [R.n of i32]) -> i32 => a[0]\n    func h(a: [Cfg.n of i32]) -> i32 => a[0]\n    return Cfg.0\npublic func main() => ()\n", "")]
     [InlineData("inferred-i", "group Cfg\n    public let n: isize = 2\ngroup R\n    public let n: isize = 2\nfunc pick(n: i32, p: ref/i32) -> ref{p}/i32 => p\nfunc o(p: ref/i32) -> Option<ref{static}/i32>\n    let R: ref/i32 = pick(h([1, 2]), p)\n    let Cfg: Option<ref{R}/i32> = .None\n    func h0(a: [R.n of i32]) -> i32 => 0\n    func h(a: [Cfg.n of i32]) -> i32 => 0\n    return Cfg\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 11:12")]
     [InlineData("loan-v", "group Cfg\n    public let n: isize = 2\ncontract KP\nstruct Lo\n    Self is KP\n    public init() => ()\nfunc g<T>(c: ref{origin w}/Array<i32>, o: ref/T, m: Option<i32>) -> ref{w}/i32\n    T is KP\n    return c@follow[0]@ref\nfunc f() -> i32\n    var a: Array<i32> = [7, 8, 9]\n    let lo = Lo.init()\n    let Cfg = (g(a@ref, lo@ref, .None), 2)\n    func inner(u: [Cfg.n of i32]) -> i32 => 0\n    let z = Cfg.0@follow\n    a = [5, 6, 4]\n    return z\npublic func main() => ()\n", "")]
@@ -104,6 +108,27 @@ public sealed partial class MirOriginsTest
     [InlineData("domain-i", "group Cfg\n    public let n: isize = 2\ncontract KV\n    associate View{origin a, origin b}\n        origin a outlives b\nstruct S0\n    Self is Copy\n    Self is KV\n    associate View{_, _} is i32\n    public init() => ()\nfunc k(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    let Cfg = (g(a, b, S0.init(), .None), 2)\n    func inner(u: [Cfg.n of i32]) -> i32 => 0\n    func g<X>(x: ref{origin q}/i32, y: ref{origin r}/i32, o: X, m: Option<X.(KV).View{q, r}>) -> ref{r}/i32\n        X is KV\n        return x\n    return Cfg.0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 17:12")]
     public void ALengthInANestedHeaderReadsALocalAhead(string id, string source, string records)
         => Assert.Equal((id, records), (id, LocatedCodes(source)));
+
+    // Whether a local's annotation states every Origin is read in each pass (PLAN G2869): a row that an earlier one made for an Origin the annotation omitted
+    // then decides nothing after an edit, back and forth. The programs are omitted-v and written-v above.
+    [Fact]
+    public void AWrittenLocalIsReadAsItStandsInThePass()
+    {
+        const string Omitted = "group Cfg\n    public let n: isize = 2\nfunc pick(n: i32, p: ref/i32) -> ref{p}/i32 => p\nfunc o(p: ref/i32) -> i32\n    let r: ref/i32 = pick(h([1, 2]), p)\n    let Cfg: Option<ref{r}/i32> = .None\n    func h(a: [Cfg.n of i32]) -> i32 => a[0]\n    return r@follow\npublic func main() => ()\n";
+        var c = MinimalEmissionTest.Analyze(Omitted);
+        var local = Local(c);
+        var original = local.TypeKoto!;
+        var donor = Local(MinimalEmissionTest.Analyze(Omitted.Replace("r: ref/i32 =", "r: ref{p}/i32 =", StringComparison.Ordinal))).TypeKoto!;
+        var written = ParseTestHelper.Detach(donor, new CodeBlockKoto(donor.CodeContext));
+        Assert.False(c.Bind().IsComplete);
+        Assert.True(KotoHelper.Replace(local, original, written));
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.True(c.Bind().IsComplete);
+        Assert.True(KotoHelper.Replace(local, written, original));
+        Assert.False(c.Bind().IsComplete);
+
+        static VariableKoto Local(Compilation c) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "r");
+    }
 
     // A program's records as "code line:column", in ordinal order.
     private static string LocatedCodes(string source)

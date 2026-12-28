@@ -13,7 +13,7 @@ public sealed partial class Binding
     private BoundType? BindVariable(VariableKoto variable, BindingScope scope)
     {
         // A variable is checked in its own frame, also when a use binds it first (BindReference), and a local in its declaring body
-        // (FormingBodyOf; PLAN G1369), also when a use, a capture, a length in a nested header or an Origin's name in a local that such a
+        // (FormingBodyOf; PLAN G1369), also when a use, a capture, a length in a named function's header or an Origin's name in a local that such a
         // length demands binds it first. A Closure body's local reads its literal's environment (BodyEnvironment, which forms it when the
         // local comes first; PLAN G230-H (i)). Where it is not ready, the demand cannot form the declaration before its evaluating construct
         // binds (F's G230H-6, Q-B's class): it rests with no record and no read, the local stays unbound, and its statement binds it.
