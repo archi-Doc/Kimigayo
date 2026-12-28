@@ -194,13 +194,12 @@ public partial class ModuleBindingTest
     public void ADefaultAliasOpensNoFormalParameter()
     {
         // SPEC 18.2.1, 18.2.3 (PLAN G574): a default alias opens its target's direct members, never its formal parameters. A generic
-        // target is never fully bound (F's rulings N1-2 C1, N1-9 (1)): one record at the configured path's `Box`, and the use of `T`,
-        // resting on it, records nothing (N1-2 C2; it was one UnresolvedBinding_Kd at `T`).
+        // target is never fully bound (F's rulings N1-2 C1, N1-9 (1)): one record at the configured path's `Box`. The target is found by its
+        // name alone (DECISIONS R7-M759), so its members are known and `T` is missing whatever its arguments are: a record of its own.
         var compilation = Create("public struct Box<T>\n    public var a: i32 = 0\nfunc f(x: T) => ()", "public group Api", configure: (root, _) => root.Alias = ["Box"]);
         Assert.False(compilation.Bind().IsComplete);
-        var issue = Assert.Single(compilation.Binding.Issues);
-        Assert.Equal(DiagnosticCode.InvalidTypeFormation_Kd, issue.Code);
-        AssertConfiguredAt(issue.Node, "Box", 0, "Box");
+        Assert.Equal(["InvalidTypeFormation_Kd Box", "UnresolvedBinding_Kd T"], compilation.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal));
+        AssertConfiguredAt(compilation.Binding.Issues.Single(static x => x.Code == DiagnosticCode.InvalidTypeFormation_Kd).Node, "Box", 0, "Box");
     }
 
     // SPEC 18.2.3, 18.2.1, 23.1.2 (F's rulings N1-2, N1-7 (2), (5), N1-9 (1), N1-13 B1; design d rows): a configured default alias

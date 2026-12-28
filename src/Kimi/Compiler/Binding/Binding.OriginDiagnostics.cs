@@ -3,8 +3,8 @@
 // Origin failure explanations (SPEC 5.7, 10.6, 15.3.2, 15.4.3, 23.1): the parts of an Origin failure's record beyond the
 // typed facts its check records.
 // - Responsibility: the records of a per-call slot (ReportPerCallSlot), a per-call Origin (ReportPerCallOrigin), an undeclared
-//   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan) and an absent
-//   slot (ReportAbsentSlot), each a ReportProblem row; the omitted-result Note
+//   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), an absent
+//   slot (ReportAbsentSlot) and a name barred to a named nested function (ReportBarredOrigin), each a ReportProblem row; the omitted-result Note
 //   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, SlotProjection, OriginIncludes), the atom that
 //   supplied a row's record's end (RowSupplier) and the Borrow that supplies an end (BorrowSource, LocalBorrow), which the records of
 //   Binding.Diagnostics.cs and A5's through the publication's Relation row show and relate.
@@ -205,6 +205,20 @@ public sealed partial class Binding
             ? [declaration.OriginNames is OriginNameList { HeaderSpan.Length: > 0 } written ? ("header", declaration, written.HeaderSpan, "the Origin header") : ("type", declaration, TypeNameSpan(declaration), "the Type, which writes no Origin header")]
             : null;
         node.ReportIn(store, requirement, code, note: note, at: slot, evidence: [$"{symbol.Name} has no Origin slot {slot.IdentifierName}"], condition: problem.Condition, relatedSpans: related);
+    }
+
+    // SPEC 15.3.4: a name in a named nested function whose candidate is a local's or a Closure's (FindOriginCandidate's record: role 2 or 3), with
+    // the declaration it finds related, at its part where the record has a Span fact.
+    private void ReportBarredOrigin(Koto use, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact found)
+    {
+        var at = this.compilation.SyntaxOf(found.Site);
+        use.ReportIn(
+            store,
+            problem.Requirement,
+            problem.Code,
+            evidence: [$"a named nested function names no Origin of a {(found.Value == 2 ? "local" : "Closure")} around it"],
+            condition: problem.Condition,
+            relatedSpans: [("declaration", at, this.LocatedPart(index) ?? DuplicateSpan(at), null)]);
     }
 
     // The part of RowSupplier's `supplied` whose receiver resolution (ResolveReceiver, the step after SuppliedAtUse; DECISIONS R4-M133)

@@ -169,30 +169,29 @@ public class ConstantLengthBindingTest
     public void ALengthRestsOnItsFailedName(string source, string records) => AssertLengthRecords(source, records);
 
     // SPEC 4.2, 18.2.1 (the owner's O-1292): a length in an alias's target names direct members alone, but a constant that it names is read
-    // where it is declared, by the ordinary rules: through a member that D inherits, whose base another alias opens or a projection gives.
-    // A constant that needs the alias itself, directly, through another alias or through a base clause, forms no length. No order of the
-    // aliases or the declarations changes an answer.
+    // where it is declared, by the ordinary rules: through a member that D inherits, whose base another alias opens.
+    // A constant that needs the alias itself, directly, through another alias or through a base clause, forms no length, and the use that closes
+    // the circle has its record. No order of the aliases or the declarations changes an answer; in a circle of two aliases the closing use is the
+    // one that needs the alias formed first (`turned`: the records with the aliases turned, where they differ).
     [Theory]
     [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + InheritedK + FamilyH + UseF, "")]
     [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + InheritedK + FamilyH + UseF + "    let y = D.G.k\n", "")]
     [InlineData("alias Family<[Limits.n of i32]>\n" + LimitsN + "D.G.k\n" + InheritedK + "struct Family<T>\n    public func f() -> i32 => 1\n" + UseF, "")]
     [InlineData("alias Family<[Limits.n of i32]>.H\nalias Names\n" + LimitsN + "D.G.k\ngroup Names\n    public open struct Q\n        public group G\n            public let k: isize = 3\nstruct D: Q\n" + FamilyH + UseF, "")]
-    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\ncontract C\n    associate Y\nstruct Outer\n    Self is C\n    associate Y is B1\nopen struct B1\n    public group G\n        public let k: isize = 3\nstruct D: Outer.(C).Y\n" + FamilyH + UseF, "")]
     [InlineData("alias Family<[D.G.k of i32]>.H\n" + InheritedK + FamilyH + UseF, "UnresolvedBinding_Kd D.G.k")]
     [InlineData("alias Family<[Base.G.k of i32]>.H\n" + InheritedK + FamilyH + UseF, "")]
-    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "k\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "InvalidTypeFormation_Kd Limits.n")]
-    [InlineData("alias Family<[Limits.n of i32]>.H\nalias Other<[Limits.p of i32]>.J\n" + LimitsN + "j\n    public let p: isize = k\nstruct Other<T>\n    public group J\n        public let j: isize = 3\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "InvalidTypeFormation_Kd Limits.n|InvalidTypeFormation_Kd Limits.p")]
-    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + FamilyH + "        public open struct Q\n            public group G\n                public let k: isize = 3\nstruct D: Q\n" + UseF, "InvalidTypeFormation_Kd Limits.n|UnresolvedBinding_Kd D.G.k")]
-    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\ncontract C\n    associate Y\nopen struct B1\n    public group G\n        public let k: isize = 3\n" + FamilyH + "        public struct Outer\n            Self is C\n            associate Y is B1\nstruct D: Outer.(C).Y\n" + UseF, "InvalidTypeFormation_Kd Limits.n|UnresolvedBinding_Kd D.G.k")]
-    public void ATargetsLengthReadsItsConstantWhereItIsDeclared(string source, string records)
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "k\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "CyclicBinding_Kd k|InvalidTypeFormation_Kd Limits.n")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\nalias Other<[Limits.p of i32]>.J\n" + LimitsN + "j\n    public let p: isize = k\nstruct Other<T>\n    public group J\n        public let j: isize = 3\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "CyclicBinding_Kd k|InvalidTypeFormation_Kd Limits.n|InvalidTypeFormation_Kd Limits.p", "CyclicBinding_Kd j|InvalidTypeFormation_Kd Limits.n|InvalidTypeFormation_Kd Limits.p")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + FamilyH + "        public open struct Q\n            public group G\n                public let k: isize = 3\nstruct D: Q\n" + UseF, "CyclicBinding_Kd Q|InvalidTypeFormation_Kd Limits.n")]
+    public void ATargetsLengthReadsItsConstantWhereItIsDeclared(string source, string records, string? turned = null)
     {
         var parts = Regex.Split(source.TrimEnd('\n'), "\n(?! )");
         string[] reversed = [.. parts.Where(IsAlias).Reverse(), .. parts.Where(static x => !IsAlias(x)).Reverse()];
-        foreach (var program in new[] { source, string.Join('\n', reversed) })
+        foreach (var (program, expected) in new[] { (source, records), (string.Join('\n', reversed), turned ?? records) })
         {
             var c = CompilationTestHelper.Parse(program);
-            Assert.Equal(records.Length == 0, c.Bind().IsComplete);
-            Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+            Assert.Equal(expected.Length == 0, c.Bind().IsComplete);
+            Assert.Equal(expected, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
         }
 
         static bool IsAlias(string part) => part.StartsWith("alias ", StringComparison.Ordinal);

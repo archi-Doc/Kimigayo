@@ -14,8 +14,6 @@ public partial class OriginRelationDiagnosticTest
     private const string Pair = "struct P {origin s, origin t}\n    public let r: ref{s}/i32\n    public let q: ref{t}/i32\n" +
         "    public init(r: ref{s}/i32, q: ref{t}/i32)\n        self.r = r\n        self.q = q\n";
 
-    private const string PairLocal = Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    let p: P{s: origin xS, t: origin xT} = P.init(a, l@ref)\n";
-
     private const string Unsatisfied = nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + " ";
 
     private const string SlotV = "struct V {origin source}\n    public let value: ref{source}/i32\n" +
@@ -27,11 +25,11 @@ public partial class OriginRelationDiagnosticTest
     private const string PickResting = "func pick(x: V) -> V{origin r}\n    origin r == zz\n    return x@move\n";
 
     // SPEC 23.1.2, 15.6.5 (R7-O2 A4-L, the Middle's Q-C): the whole located record list, beside OriginRecords' filter, of a local
-    // whose omitted slot a later Type puts below a (bu68_r6c: I), of the same program without the annotation (bu68_un: I) and as a `var`
+    // whose own Tuple puts its omitted slot below a (bu68_r6c: I), of the same program without the annotation (bu68_un: I) and as a `var`
     // local (bu68_var: I). l's Borrow reaches a through p.q, Refuted; that relation passes no Loan (15.6.5), so nothing conflicts at `l`'s
     // end.
     [Theory]
-    [InlineData(PairLocal + "    let e0: Option<ref{xT}/ref{a}/i32> = .None\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 11:12")]
+    [InlineData(Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    let p: (P{s: origin xS, t: origin xT}, Option<ref{xT}/ref{a}/i32>) = (P.init(a, l@ref), .None)\n    return p.0.q\n", "UnsatisfiedOriginRelation_Kd 10:12")]
     [InlineData(Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    let p = P.init(a, l@ref)\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 10:12")]
     [InlineData(Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    var p: P{s: origin xS, t: origin xT} = P.init(a, l@ref)\n    let e0: Option<ref{xT}/ref{a}/i32> = .None\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 11:12")]
     public void ALocalsBorrowThroughItsSlotHasItsWholeRecordList(string source, string records)

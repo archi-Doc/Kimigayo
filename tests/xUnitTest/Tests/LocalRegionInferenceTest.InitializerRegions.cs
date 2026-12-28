@@ -6,9 +6,9 @@ namespace XunitTest;
 
 public partial class LocalRegionInferenceTest
 {
-    // A relation of a local's Type, whose slots stand at no position: `Option<Over{a: x, b: y}>` states that x outlives y, `Option<Eql{a: x, b: y}>` that they are equal.
-    private const string OverType = "struct Over {origin a, origin b}\n    origin a outlives b\n";
-    private const string EqlType = "struct Eql {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n";
+    // The relations of a local's Type.
+    private const string OverType = LocalOriginClauseTest.OverType;
+    private const string EqlType = LocalOriginClauseTest.EqlType;
 
     // C holds a function whose input is `{s}`, a contravariant slot.
     private const string CallC = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n";
@@ -123,8 +123,9 @@ public partial class LocalRegionInferenceTest
         { "jl-low-v", JoinedJ + OverType + "func mk1(slot: uniq/Option<ref{origin q}/i32>) -> J{q} => $abort(\"no\")\nfunc f(one: ref/i32, w: ref/i32) -> ref{w}/i32\n    var cell: Option<ref/i32> = .None\n    let b: (J{origin j}, Option<Over{a: j, b: w}>) = ((if one@follow > 0 => mk1(cell@uniq) else => mk1(cell@uniq)), .None)\n    let k = func [cell] () -> ref{w}/i32 => un(cell)\n    return k()\n", string.Empty },
         { "jl-low-i", JoinedJ + OverType + "func mk1(slot: uniq/Option<ref{origin q}/i32>) -> J{q} => $abort(\"no\")\nfunc f(one: ref/i32, w: ref/i32) -> ref{w}/i32\n    var cell: Option<ref/i32> = .None\n    let b: (J{origin j}, Option<Over{a: j, b: one}>) = ((if one@follow > 0 => mk1(cell@uniq) else => mk1(cell@uniq)), .None)\n    let k = func [cell] () -> ref{w}/i32 => un(cell)\n    return k()\n", "UnprovenOriginRelation_Kd: let k = func [cell] () -> ref{w}/i32 => un(cell)" },
         // a slot that a set of the initializer names is one variable at each place, no merged paths of the Type (15.4.4; DECISIONS R8-M56).
+        // Both slots have the candidate w: lim-two's by the payload, lim-nones' by the value y0.
         { "lim-two-v", ViewD + OverType + "func f(one: ref/i32, w: ref/i32) -> i32\n    origin w outlives one\n    let b: (Option<D{origin y}>, Option<ref{y}/i32>, Option<ref{y}/i32>, Option<Over{a: w, b: y}>) = (.None, .None, .Some(w), .None)\n    let t1: ref{y}/i32 = w\n    let h2: Option<ref{y}/i32> = .None\n    let k2 = func [h2] (r: ref{t1}/i32) -> ref{y}/i32 => r\n    let t2 = k2(t1)\n    return 0\n", string.Empty },
-        { "lim-nones-v", ViewD + OverType + "func f(one: ref/i32, w: ref/i32) -> i32\n    origin w outlives one\n    let b: (Option<D{origin y}>, Option<ref{y}/i32>, Option<ref{y}/i32>, Option<Over{a: w, b: y}>) = (.None, .None, .None, .None)\n    let t1: ref{y}/i32 = w\n    let h2: Option<ref{y}/i32> = .None\n    let k2 = func [h2] (r: ref{t1}/i32) -> ref{y}/i32 => r\n    let t2 = k2(t1)\n    return 0\n", string.Empty },
+        { "lim-nones-v", ViewD + "func f(one: ref/i32, w: ref/i32) -> i32\n    origin w outlives one\n    let y0: Option<D{w}> = .None\n    let b: (Option<D{origin y}>, Option<ref{y}/i32>, Option<ref{y}/i32>) = (y0@move, .None, .None)\n    let t1: ref{y}/i32 = w\n    let h2: Option<ref{y}/i32> = .None\n    let k2 = func [h2] (r: ref{t1}/i32) -> ref{y}/i32 => r\n    let t2 = k2(t1)\n    return 0\n", string.Empty },
         { "lim-paren-v", ViewD + "func f(one: ref/i32, w: ref/i32) -> i32\n    let b: (D{origin y}, Option<ref{y}/i32>, Option<ref{y}/i32>) = (D.init(w), .None, .Some(w))\n    let t1: ref{y}/i32 = w\n    let k2 = func [] (r: ref{t1}/i32) -> ref{y}/i32 => r\n    return k2(w)@follow\n", string.Empty },
         { "lim-two-i", ViewD + "func un(o: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return match o@move\n        .Some(let r) => r\n        .None => $abort(\"none\")\nfunc f(one: ref/i32, w: ref/i32) -> ref{one}/i32\n    origin w outlives one\n    let short: i32 = 7\n    let b: (Option<D{origin y}>, Option<ref{y}/i32>, Option<ref{y}/i32>) = (.None, .Some(short@ref), .Some(w))\n    let t1: ref{y}/i32 = w\n    let k2 = func [] (r: ref{t1}/i32) -> ref{y}/i32 => r\n    return k2(un(b.1))\n", "UnsatisfiedOriginRelation_Kd: return k2(un(b.1))" },
         { "lim-write-i", ViewD + "func un(o: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return match o@move\n        .Some(let r) => r\n        .None => $abort(\"none\")\nfunc f(one: ref/i32, w: ref/i32) -> i32\n    origin w outlives one\n    var x: i32 = 1\n    let b: (Option<D{origin y}>, Option<ref{y}/i32>, Option<ref{y}/i32>) = (.None, .Some(x@ref), .Some(w))\n    let t1: ref{y}/i32 = w\n    let k2 = func [] (r: ref{t1}/i32) -> ref{y}/i32 => r\n    let t2 = k2(un(b.1))\n    x = 2\n    return t2@follow\n", "ComparisonLoanConflict_Kd: x = 2" },
@@ -186,7 +187,7 @@ public partial class LocalRegionInferenceTest
 
     // A warm rebind of unannotated `let`s whose initializers infer Origins with relations in their Types, bounded by each other and named by several
     // written Types, allocates nothing: the regions, their rows and the close's members are reused.
-    // Not covered: `Option<Over{a: c, b: x}>` in d's Type, an own relation beside a bound of x, allocates a list per rebind (`artifacts/units/simp/rows/s2b/alloc.md`).
+    // Not covered: `Option<Over{a: c, b: x}>` in d's Type, an own relation beside a bound of x, allocates a list per rebind (PLAN G3860).
     [Fact]
     [Trait("Purpose", "Allocation")]
     public void AWarmRebindOfAnInitializersRegionsDoesNotAllocate()

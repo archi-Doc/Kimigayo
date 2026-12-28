@@ -291,7 +291,7 @@ public partial class LocalRegionInferenceTest
     [Fact]
     public void AMeetWithAnOperandThatReachesNoEndIsNoLowerBound()
     {
-        var body = "    let f = func [o, b, p] ()\n        var hh: Option<C{origin h}> = .None\n        let tt: (Option<C{origin t}>, Option<ref{h}/ref{t}/i32>) = (.None, .None)\n        var cc: Option<C{origin c}> = .None\n" +
+        var body = "    let f = func [o, b, p] ()\n        var hh: Option<C{origin h}> = .None\n        let t0: Option<C{h}> = .None\n        let tt: Option<C{origin t}> = t0@move\n        var cc: Option<C{origin c}> = .None\n" +
             "        let e0: Option<ref{b}/ref{c}/i32> = .None\n        let e4: Option<ref{t}/ref{c}/i32> = .None\n        let w = func [e4] (z: ref{b}/i32) -> ref{t}/i32 => z\n        let r = w(b)\n" +
             "        let r2: ref{h and o}/i32 = r\n        return func [r2] (s: uniq/ref{h and o}/i32, u: uniq/ref{h and p}/i32) => s@follow = r2\n" +
             "    let g = f@move()\n    var x: ref/i32 = o\n    var y: ref/i32 = p\n    g(x@uniq, y@uniq)\n    return x\n";

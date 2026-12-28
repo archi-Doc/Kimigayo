@@ -77,23 +77,31 @@ public class ClosureEnvironmentOriginTest
     private const string BodyError = "func ok() -> isize\n    let arr: Array<ref/i32> = []\n    var f = func [var arr@move] () -> isize\n" +
         "        let wrong: bool = 5\n        return arr.length\n    return f@uniq()\npublic func main() => ()\n";
 
-    // A local clause in a Closure body relating the local's slot to a capture's Origin (the final review's k06, k07, k09).
+    // Relations of a local's Origins: an element of its Tuple publishes its Type's conditions (SPEC 15.3.4).
+    private const string OverType = LocalOriginClauseTest.OverType;
+
+    private const string EqlType = LocalOriginClauseTest.EqlType;
+
+    // C's slot is contravariant: a value of `C{p}` in a slot `C{x}` makes x outlive p.
+    private const string Callee = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n";
+
+    // A local in a Closure body whose slot must outlive a capture's Origin (the final review's k06, k07, k09).
     private const string Holder = "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n";
 
     private const string CallHolder = "    public func call(self: ref/Self, y: ref{s}/i32) -> ref{s}/i32 => y\n";
 
-    private const string ClauseOverParameter = Holder + "func g(p: ref/i32) -> i32\n    let a: i32 = 1\n    let r = a@ref\n    let f = func [r, p] () -> i32\n" +
-        "        let h: H{origin x} = H.init(r)\n            origin x outlives p\n        return h.item@follow\n    return f()\npublic func main() => ()\n";
+    private const string ClauseOverParameter = Callee + Holder + "func g(p: ref/i32) -> i32\n    let a: i32 = 1\n    let r = a@ref\n    let f = func [r, p] () -> i32\n" +
+        "        let cP: Option<C{p}> = .None\n        let h: (H{origin x}, Option<C{x}>) = (H.init(r), cP@move)\n        return h.0.item@follow\n    return f()\npublic func main() => ()\n";
 
-    private const string ClauseOverCapture = Holder + "func g(p: ref/i32) -> i32\n    let a: i32 = 1\n    let b: i32 = 2\n    let r = a@ref\n    let q = b@ref\n" +
-        "    let f = func [r, q] () -> i32\n        let h: H{origin x} = H.init(r)\n            origin x outlives q\n        return h.item@follow\n    return f()\n" +
+    private const string ClauseOverCapture = Callee + Holder + "func g(p: ref/i32) -> i32\n    let a: i32 = 1\n    let b: i32 = 2\n    let r = a@ref\n    let q = b@ref\n" +
+        "    let f = func [r, q] () -> i32\n        let cQ: Option<C{q}> = .None\n        let h: (H{origin x}, Option<C{x}>) = (H.init(r), cQ@move)\n        return h.0.item@follow\n    return f()\n" +
         "public func main() => ()\n";
 
-    private const string ClauseOverCaptureFromInput = Holder + "func g(p: ref/i32) -> i32\n    let b: i32 = 2\n    let q = b@ref\n" +
-        "    let f = func [q] (y: ref/i32) -> i32\n        let h: H{origin x} = H.init(y)\n            origin x outlives q\n        return h.item@follow\n" +
+    private const string ClauseOverCaptureFromInput = Callee + Holder + "func g(p: ref/i32) -> i32\n    let b: i32 = 2\n    let q = b@ref\n" +
+        "    let f = func [q] (y: ref/i32) -> i32\n        let cQ: Option<C{q}> = .None\n        let h: (H{origin x}, Option<C{x}>) = (H.init(y), cQ@move)\n        return h.0.item@follow\n" +
         "    let a: i32 = 1\n    return f(a@ref)\npublic func main() => ()\n";
 
-    // PLAN G230's d6 family (G227's design B): `leak` and a `var w` whose Type declares `x`; the nested functions name `x` or `w.s`.
+    // PLAN G230's d6 family (G227's design B): `leak` and a `var w` whose Type declares `x`; the nested Closures name `x` or `w.s`.
     private const string WStruct = "struct W {origin s}\n    public var items: Array<ref{s}/i32>\n" +
         "    public init(items: Array<ref{s}/i32>) => self.items = items@move\n";
 
@@ -106,10 +114,6 @@ public class ClosureEnvironmentOriginTest
 
     private const string PutSignatureBoth = "(slot: uniq/Array<ref{x}/i32>, v: ref{x}/i32) => slot@follow.append(v)\n";
 
-    private const string PutStore = "    func put" + PutSignatureStore;
-
-    private const string PutBoth = "    func put" + PutSignatureBoth;
-
     // d6's store of a block's `inner` and the later read of it.
     private const string NestedStore = "    if true\n        let inner: i32 = 41\n        put(w.items@uniq, inner@ref)\n    let items = w.items@move\n" +
         "    let old: i32 = items[1]@follow\n    return old\npublic func main() => ()\n";
@@ -119,24 +123,24 @@ public class ClosureEnvironmentOriginTest
 
     private const string OtherStore = "    var other: Array<ref/i32> = []\n    put(other@uniq, a)\n    return 0\npublic func main() => ()\n";
 
-    // The root form's top-level local `r` (SPEC 6.1.1) and a getter's local `r` (SPEC 11.3), which the functions declared there name.
+    // The root form's top-level local `r` (SPEC 6.1.1) and a getter's local `r` (SPEC 11.3), which the Closures there name.
     private const string RootLocal = "var arr: Array<ref/i32> = []\nlet z: i32 = 0\narr.append(z@ref)\nlet r: ref/i32 = arr[0]\n";
 
     private const string GetterLocal = "struct M\n    var n: i32 = 0\n    public computed v: i32\n        get() -> i32\n            let y: i32 = 1\n" +
         "            let r = y@ref\n";
 
-    // A Property initializer's Closure literal's local `r` (SPEC 7.7), which the functions declared there name.
+    // A Property initializer's Closure literal's local `r` (SPEC 7.7), which the Closures there name.
     private const string PropertyLocal = "group K\n    public let v: i32 = run(func [] () -> i32\n        let y: i32 = 1\n        let r = y@ref\n";
 
     // T1's and T2's reborrow of a `{r}` input passed to `read`.
-    private const string Peek = "func peek(v: ref{r}/i32) -> i32 => read(v@follow@ref)\nlet k = peek(r)\n";
+    private const string Peek = "let peek = func [] (v: ref{r}/i32) -> i32 => read(v@follow@ref)\nlet k = peek(r)\n";
 
-    private const string ReadInGetter = "            func h(x: ref{r}/i32) -> i32 => read(x@follow@ref)\n            return h(r)\npublic func main() => ()\n";
+    private const string ReadInGetter = "            let h = func [] (x: ref{r}/i32) -> i32 => read(x@follow@ref)\n            return h(r)\npublic func main() => ()\n";
 
     private const string Read = "func read(x: ref/i32) -> i32 => x@follow\n";
 
-    // PLAN G1369's rows: a `let` local whose clause equates the Origin `k` with f's input (the Cursor: LocalOriginClauseTest.CursorType).
-    private const string CursorLocal = LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    let c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n";
+    // PLAN G1369's rows: a `let` local whose Tuple equates the Origin `k` with f's input (the Cursor: LocalOriginClauseTest.CursorType).
+    private const string CursorLocal = EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    let c: (Cursor{origin k}, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None)\n";
 
     // PLAN G2514's chain rows (fix-eq): mid's `let h = r`, carried by g, whose `let h2 = h` a body nested in g names; with mid's clause
     // `q outlives r` (MidChain) or without it (MidChainNoClause), each closed by MidChainEnd.
@@ -148,12 +152,8 @@ public class ClosureEnvironmentOriginTest
 
     private const string MidChainEnd = "        return g2(q)\n    return g()\npublic func main() => ()\n";
 
-    // PLAN G230-H's G1369 twins: a nested header naming c's slot before f's statements, beside the comparison of a Closure naming it.
-    private const string HeaderLift = "    func lift(v: ref{k}/i32) -> i32 => 0\n    let h = func [] (v: ref{k}/i32) -> i32 => 0\n" +
-        "    let g: (ref{q}/i32) -> i32 = h@move\n    return lift(c.item)\npublic func main() => ()\n";
-
     // C-537's t7 family: a nested `pass` naming the `let` local r, called in r's own body; the block's `inner` kept past its end.
-    private const string LetPass = "func f(p: ref/i32) -> i32\n    let r = p\n    func pass(v: ref{r}/i32) -> ref{r}/i32 => v\n";
+    private const string LetPass = "func f(p: ref/i32) -> i32\n    let r = p\n    let pass = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n";
 
     private const string PassBlock = "    if true\n        let inner: i32 = 41\n        keep = pass(inner@ref)\n    return keep@follow\npublic func main() => ()\n";
 
@@ -289,28 +289,28 @@ public class ClosureEnvironmentOriginTest
     private const string RegionStore = "func use(p: uniq/i32, q: uniq/ref{p}/i32, s: ref{p}/i32) -> i32\n    let n: i32 = 1\n" +
         "    var c = func [q@move, n, s] () -> i32\n        var r = s\n        r = n@ref\n        q@follow = r\n        return 0\n    return 0\n";
 
-    private const string ClauseHolder = "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n";
+    private const string ClauseHolder = Callee + "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n";
 
-    private const string ClauseHolder2 = "struct H2 {origin s, origin t}\n    public let a: ref{s}/i32\n    public let b: ref{t}/i32\n" +
+    private const string ClauseHolder2 = Callee + "struct H2 {origin s, origin t}\n    public let a: ref{s}/i32\n    public let b: ref{t}/i32\n" +
         "    public init(a: ref{s}/i32, b: ref{t}/i32)\n        self.a = a\n        self.b = b\n";
 
-    private const string ClauseOverEnv = ClauseHolder + EnvBorrow + "    let c = func [n] () -> i32\n        let h: H{origin x} = H.init(n@ref)\n" +
-        "            origin x outlives p\n        return h.item@follow\n    return c()\n";
+    private const string ClauseOverEnv = ClauseHolder + EnvBorrow + "    let c = func [n] () -> i32\n        let cP: Option<C{p}> = .None\n" +
+        "        let h: (H{origin x}, Option<C{x}>) = (H.init(n@ref), cP@move)\n        return h.0.item@follow\n    return c()\n";
 
-    private const string ClauseOverMovedLocal = ClauseHolder + EnvBorrow + "    let c = func [n] () -> i32\n        let h0 = H.init(n@ref)\n" +
-        "        let h: H{origin x} = h0@move\n            origin x outlives p\n        return h.item@follow\n    return c()\n";
+    private const string ClauseOverMovedLocal = ClauseHolder + EnvBorrow + "    let c = func [n] () -> i32\n        let cP: Option<C{p}> = .None\n" +
+        "        let h0 = (H.init(n@ref), cP@move)\n        let h: (H{origin x}, Option<C{x}>) = h0@move\n        return h.0.item@follow\n    return c()\n";
 
     private const string ClauseOverSecondEnv = ClauseHolder2 + EnvBorrow + "    let m: i32 = 2\n    let c = func [n, m] () -> i32\n" +
-        "        let h: H2{s: origin xS, t: origin xT} = H2.init(n@ref, m@ref)\n            origin xT outlives p\n        return h.a@follow\n    return c()\n";
+        "        let cP: Option<C{p}> = .None\n        let h: (H2{s: origin xS, t: origin xT}, Option<C{xT}>) = (H2.init(n@ref, m@ref), cP@move)\n        return h.0.a@follow\n    return c()\n";
 
-    private const string ClauseOverPlain = ClauseHolder + EnvBorrow + "    let h: H{origin x} = H.init(n@ref)\n        origin x outlives p\n" +
-        "    return h.item@follow\n";
+    private const string ClauseOverPlain = ClauseHolder + EnvBorrow + "    let cP: Option<C{p}> = .None\n    let h: (H{origin x}, Option<C{x}>) = (H.init(n@ref), cP@move)\n" +
+        "    return h.0.item@follow\n";
 
-    private const string ClauseOverSecondPlain = ClauseHolder2 + EnvBorrow + "    let m: i32 = 2\n    let h: H2{s: origin xS, t: origin xT} = H2.init(n@ref, m@ref)\n" +
-        "        origin xT outlives p\n    return h.a@follow\n";
+    private const string ClauseOverSecondPlain = ClauseHolder2 + EnvBorrow + "    let m: i32 = 2\n    let cP: Option<C{p}> = .None\n" +
+        "    let h: (H2{s: origin xS, t: origin xT}, Option<C{xT}>) = (H2.init(n@ref, m@ref), cP@move)\n    return h.0.a@follow\n";
 
     private const string ClauseOverEnvConsuming = Consume + ClauseHolder + EnvBorrow + "    let t = \"a\"\n    let c = func [n, t@move] () -> i32\n" +
-        "        consumeText(t@move)\n        let h: H{origin x} = H.init(n@ref)\n            origin x outlives p\n        return h.item@follow\n    return 0\n";
+        "        consumeText(t@move)\n        let cP: Option<C{p}> = .None\n        let h: (H{origin x}, Option<C{x}>) = (H.init(n@ref), cP@move)\n        return h.0.item@follow\n    return 0\n";
 
     private const string FieldHolder = "struct S\n    public var f: i32\n    public init(f: i32) => self.f = f\n" + "func pass(x: ref/i32) -> ref/i32 => x\n";
 
@@ -512,10 +512,10 @@ public class ClosureEnvironmentOriginTest
     // is Refuted. dev accepted the first rows and read the dead argument natively (`leak 41`); the class S rows (TwoRegions
     // to StaticDirect) are memory-safe and rejected because SPEC 15.6.5 stays (the owner, 2026-10-23), their rewrites over a written Origin
     // are valid (the G229 rows of AnEnvironmentReadOrItsOwnOriginStaysValid), and a written element Origin alone does not admit an input
-    // of another Origin. A local clause over a capture's Origin is Binding's record at the initializer, as one over an enclosing
+    // of another Origin. A local's bound over a capture's Origin is Binding's record at the initializer, as one over an enclosing
     // parameter's (the final review's B1; ClauseOverCaptureFromInput); where the initializer's capture is a `let` local, its Origin is
-    // that local's region, an enclosing region of the Closure, so the relation is A5's row and its one record is at the clause (PLAN
-    // G492-a (ii), superseding BU-28 in part; BU-127: ClauseOverParameter and ClauseOverCapture, at the initializer before). The body is
+    // that local's region, an enclosing region of the Closure, so the relation is A5's row, its one record at the initializer too
+    // (PLAN G492-a (ii), superseding BU-28 in part; BU-127: ClauseOverParameter and ClauseOverCapture). The body is
     // bound, so its own errors stay (BodyError, BU's N15). CopyStore and MovedStore, whose borrow reaches the environment through the
     // aggregate `.Some(...)`, have no conflict at the local's end: the failed relation passed no Loan (SPEC 15.6.5's `store`).
     [Theory]
@@ -540,12 +540,12 @@ public class ClosureEnvironmentOriginTest
     [InlineData(CapturedBorrow, Unproven, "r)")]
     [InlineData(StaticThroughLocal, Unproven, "tmp[0]\n")]
     [InlineData(StaticDirect, Unproven, "arr[0]\n")]
-    // A local clause whose end `x` the initializer supplies is recorded at the initializer (R7-O1 H's D5, H11b T9), as
+    // A local's bound whose end `x` the initializer supplies is recorded at the initializer (R7-O1 H's D5, H11b T9), as
     // ClauseOverCaptureFromInput's; with PLAN G492-a (ii) the `let` local's slot is its region in the Closure body too, so the end is the
     // inferred one there (the merge of W-279).
-    [InlineData(ClauseOverParameter, Unproven, "H.init(r)")]
-    [InlineData(ClauseOverCapture, Unproven, "H.init(r)")]
-    [InlineData(ClauseOverCaptureFromInput, Unproven, "H.init(y)")]
+    [InlineData(ClauseOverParameter, Unproven, "(H.init(r), cP@move)")]
+    [InlineData(ClauseOverCapture, Unproven, "(H.init(r), cQ@move)")]
+    [InlineData(ClauseOverCaptureFromInput, Unproven, "(H.init(y), cQ@move)")]
     [InlineData(BodyError, nameof(DiagnosticCode.TypeMismatch_Kd), "5\n")]
     public void AStoreIntoTheEnvironmentIsJudgedAgainstItsFixedOrigins(string source, string code, string at)
     {
@@ -572,8 +572,6 @@ public class ClosureEnvironmentOriginTest
     [Theory]
     [InlineData("cm-v", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    let g = func [] (x: ref{c}/i32) -> i32 => x@follow\n    let k = func [g, w] () -> i32 => g(w)\n    return k()\npublic func main() => ()\n", "")]
     [InlineData("cm-i", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    let g = func [] (x: ref{c}/i32) -> i32 => x@follow\n    let k = func [g, one] () -> i32 => g(one)\n    return k()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let k = func [g, one] () -> i32 => g(one)")]
-    [InlineData("cm-item-v", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    func g(x: ref{c}/i32) -> i32 => x@follow\n    let h = g\n    let k = func [h, w] () -> i32 => h(w)\n    return k()\npublic func main() => ()\n", "")] // The value of a named nested function names its signature's regions as a Closure's does (SPEC 15.3.4).
-    [InlineData("cm-item-i", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    func g(x: ref{c}/i32) -> i32 => x@follow\n    let h = g\n    let k = func [h, one] () -> i32 => h(one)\n    return k()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let k = func [h, one] () -> i32 => h(one)")]
     [InlineData("cm-tup-v", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    let g = func [] (x: ref{c}/i32) -> i32 => x@follow\n    let h = (g, 1)\n    let k = func [h, w] () -> i32 => h.0(w)\n    return k()\npublic func main() => ()\n", "")]
     [InlineData("cm-tup-i", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    let g = func [] (x: ref{c}/i32) -> i32 => x@follow\n    let h = (g, 1)\n    let k = func [h, one] () -> i32 => h.0(one)\n    return k()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let k = func [h, one] () -> i32 => h.0(one)")]
     [InlineData("cm-res-v", "func f(one: ref/i32, w: ref/i32) -> ref{w}/i32\n    var c: ref/i32 = w\n    let g = func [] (x: ref{c}/i32) -> ref{c}/i32 => x\n    let k = func [g, w] () -> ref{w}/i32 => g(w)\n    return k()\npublic func main() => ()\n", "")]
@@ -879,228 +877,195 @@ public class ClosureEnvironmentOriginTest
         Assert.Empty(ContextualCaptureTest.PublishedRecords(function + "public func main() => ()\n"));
     }
 
-    // SPEC 15.3.4, 15.6.5 (PLAN G230 (A), R7-O3 O3-A; BU-56's interim removed, Q13): a named nested function's signature that names an
-    // enclosing body local's Origin or annotated value names that local's region, a fixed Origin of the nested function with no premise. d6
-    // (put stores its own input into `{x}`), the `w.s` and `r` forms: the relation's record at `v` in put; d6c (`v` at `{x}`): the
-    // call's store of the block's `inner` is the leak's Loan record; d6v and the reading `first` are valid. A function the walk declares in a
-    // module's top-level statements or an accessor body has that body as its declaring body (SPEC 6.1.1, 11.3; PLAN G230-R), so the root
-    // form (a top-level function naming a top-level statement's local: F's O3-16 (1)), a function nested in one (rf_nest) and one in a
-    // getter naming the getter's local (acc_inv) are d6's: the relation's record at the input alone, the root form's call storing no
-    // borrow of `inner` since put's signature relates `v` to nothing (SPEC 15.4, 15.6.4). A root function passing its own input to one
-    // that needs it `{r}` (rv2_relay_inv) and one returning its own input as `{r}` of a top-level `var` r (rv8_var_bound: no
-    // record in the module body, the relation bounding no top-level region there) are the relation's record at the input alone. Their
-    // valid twins (rf_ok, acc_ok, pi_ok3, T2b_group, T3) read r at MIR sites, where a broken contract throws since Z9 c2; pi3 is
-    // acc_inv's form in a Property initializer's literal, and x1 a meet with the enclosing body's r (SPEC 15.4.3 rule 2). A
-    // Reborrow through such an input passed on is valid (T1, T2b; SPEC 15.6.3, 15.6.4) and an independent error beside it is its own
-    // record alone (T1x; T2, whose getter sees no document-local `read`, SPEC 6.1.1). The default template's edge (SPEC 7.2.3; F's O3-21
-    // (4)): g, declared in a capture-free Closure literal that is f's default for `action`, has the Closure as its declaring body, whose
-    // evaluating body is (f, 1): g's `{r}` and `{q}` name the Closure's `let` local regions, in g fixed Origins equal to their
-    // candidate, y's Borrow (SPEC 15.6.5; the owner's O-948 (3)), so returning x as `{q}` (dt_lift4) is valid as the pass-through twin
-    // is (dt_ok4); dev gave both the located limit. The counted moves pinned (F's O3-22 C5; labels from SPEC 15.3.4, 15.6.5 written before
-    // their runs, o3\labels.tsv, z9r and the review's rv-impl\labels.tsv): a name of the enclosing f's `let` local reached through two named
-    // levels (nest2) or a Closure (clo), an annotated local (ann, a_ann_res) and a function value (a_fval): r's region is a fixed Origin
-    // equal to p there, so each `lift` twin returning it `{p}` is valid (a_nf_lift_nest2, nest2_lift, clo_lift, ann_lift; PLAN G2514:
-    // V by the blind label, each refused before), as each pass-through twin is; the borrowed local bl, whose candidate is y's Borrow, keeps
-    // the relation's record at the returned value (z_bl). A member of a Type declared in a body (C6's form) is misplaced syntax, so the
-    // declaring-body chain is the only answer RegionBounded reads. A call of such a function in r's own body reads `{r}` there as r's
-    // value (DECISIONS R8-M56; SPEC 15.4.4), so passing a block's borrow is Refuted for a `let` r (t7d_fn, t7e_blk,
-    // t7_leak beside its Loan conflict, F's O3-25) and judged through the region for a `var` r (t7v_fn, t7v_leak), as for a root pass (t7c_top).
+    // SPEC 15.3.4, 15.6.5 (PLAN G230 (A), R7-O3 O3-A; BU-56's interim removed, Q13): a Closure's signature that names an enclosing body local's
+    // Origin or annotated value names that local's region, a fixed Origin of its body with no premise. The `w.s` and `r` forms (put stores its own
+    // input): the relation's record at `v` in put; d6c (`v` at `{x}`): the call's store of the block's `inner` is the leak's Loan record; the reading
+    // `first` is valid. A module's top-level statements and an accessor body are bodies as a function's is (SPEC 6.1.1, 11.3; PLAN G230-R), so the
+    // root form (a top-level Closure naming a top-level statement's local: F's O3-16 (1)) and a Closure in a getter naming the getter's local
+    // (acc_inv) are d6's: the relation's record at the input alone, the root form's call storing no borrow of `inner` since put's signature relates
+    // `v` to nothing (SPEC 15.4, 15.6.4). A Closure returning its own input as `{r}` of a top-level `var` r (rv8_var_bound: no record in the module
+    // body, the relation bounding no top-level region there) is the relation's record at the input alone. Their valid twins (rf_ok, acc_ok, pi_ok3,
+    // T2b_group, T3) read r at MIR sites, where a broken contract throws since Z9 c2; pi3 is acc_inv's form in a Property initializer's literal, and
+    // x1 a meet with the enclosing body's r (SPEC 15.4.3 rule 2). A Reborrow through such an input passed on is valid (T1, T2b; SPEC 15.6.3, 15.6.4)
+    // and an independent error beside it is its own record alone (T1x; T2, whose getter sees no document-local `read`, SPEC 6.1.1). The default
+    // template's edge (SPEC 7.2.3; F's O3-21 (4)): g, in a capture-free Closure literal that is f's default for `action`, has that Closure's body
+    // around it, whose evaluating body is (f, 1): g's `{r}` and `{q}` name the Closure's `let` local regions, in g fixed Origins equal to their
+    // candidate, y's Borrow (SPEC 15.6.5; the owner's O-948 (3)), so returning x as `{q}` (dt_lift4) is valid as the pass-through twin is (dt_ok4);
+    // dev gave both the located limit. The counted moves pinned (F's O3-22 C5; labels from SPEC 15.3.4, 15.6.5 written before their runs,
+    // o3\labels.tsv, z9r and the review's rv-impl\labels.tsv): a name of the enclosing f's `let` local reached through a Closure's parameter Type
+    // (a_nf_nest2) or not (clo), an annotated local (ann, a_ann_res) and a function value (a_fval): r's region is a fixed Origin equal to p there, so
+    // each `lift` twin returning it `{p}` is valid (a_nf_lift_nest2, clo_lift, ann_lift; PLAN G2514: V by the blind label, each refused before), as
+    // each pass-through twin is; the borrowed local bl, whose candidate is y's Borrow, keeps the relation's record at the returned value (z_bl). A
+    // member of a Type declared in a body (C6's form) is misplaced syntax, so the declaring-body chain is the only answer RegionBounded reads. A call
+    // of such a Closure in r's own body reads `{r}` there as r's value (DECISIONS R8-M56; SPEC 15.4.4), so passing a block's borrow is Refuted for a
+    // `let` r (t7d_fn, t7e_blk, t7_leak beside its Loan conflict, F's O3-25) and judged through the region for a `var` r (t7v_fn, t7v_leak), as for a
+    // root pass (t7c_top).
     [Theory]
-    [InlineData("func f(a: i32, action: () -> i32 = func [] () -> i32\n    let y: i32 = 1\n    let q = y@ref\n    let r = q\n    func g(x: ref{r}/i32) -> ref{q}/i32 => x\n    return 0\n) -> i32 => action()\npublic func main() => ()\n")] // dt_lift4: PLAN G2514, V by the blind label
-    [InlineData("func f(a: i32, action: () -> i32 = func [] () -> i32\n    let y: i32 = 1\n    let q = y@ref\n    let r = q\n    func g(x: ref{r}/i32) -> ref{r}/i32 => x\n    return 0\n) -> i32 => action()\npublic func main() => ()\n")]
-    [InlineData(NestedHead + PutStore + NestedStore, "UnprovenOriginRelation_Kd v)")]
-    [InlineData(NestedHead + PutBoth + NestedStore, "ComparisonLoanConflict_Kd let inner")]
-    [InlineData(NestedHead + PutBoth + NestedValid)]
+    [InlineData("func f(a: i32, action: () -> i32 = func [] () -> i32\n    let y: i32 = 1\n    let q = y@ref\n    let r = q\n    let g = func [] (x: ref{r}/i32) -> ref{q}/i32 => x\n    return 0\n) -> i32 => action()\npublic func main() => ()\n")] // dt_lift4: PLAN G2514, V by the blind label
+    [InlineData("func f(a: i32, action: () -> i32 = func [] () -> i32\n    let y: i32 = 1\n    let q = y@ref\n    let r = q\n    let g = func [] (x: ref{r}/i32) -> ref{r}/i32 => x\n    return 0\n) -> i32 => action()\npublic func main() => ()\n")]
+    [InlineData(NestedHead + "    let put = func [] " + PutSignatureBoth + NestedStore, "ComparisonLoanConflict_Kd let inner")]
     [InlineData(
-        WStruct + Leak + "    var w: W = W.init(items: arr@move)\n    func put(slot: uniq/Array<ref{w.s}/i32>, v: ref/i32) => slot@follow.append(v)\n" +
+        WStruct + Leak + "    var w: W = W.init(items: arr@move)\n    let put = func [] (slot: uniq/Array<ref{w.s}/i32>, v: ref/i32) => slot@follow.append(v)\n" +
             NestedStore,
         "UnprovenOriginRelation_Kd v)")]
     [InlineData(
-        Leak + "    let r: ref/i32 = arr[0]\n    func put(slot: uniq/Array<ref{r}/i32>, v: ref/i32) => slot@follow.append(v)\n" + OtherStore,
+        Leak + "    let r: ref/i32 = arr[0]\n    let put = func [] (slot: uniq/Array<ref{r}/i32>, v: ref/i32) => slot@follow.append(v)\n" + OtherStore,
         "UnprovenOriginRelation_Kd v)")]
     [InlineData(
-        NestedHead + "    func first(slot: ref/Array<ref{x}/i32>) -> i32 => slot[0]@follow\n    let got = first(w.items@ref)\n" +
+        NestedHead + "    let first = func [] (slot: ref/Array<ref{x}/i32>) -> i32 => slot[0]@follow\n    let got = first(w.items@ref)\n" +
             "    let items = w.items@move\n    return got + items[0]@follow\npublic func main() => ()\n")]
     [InlineData(
-        RootLocal + "func put(slot: uniq/Array<ref{r}/i32>, v: ref/i32) => slot@follow.append(v)\nif true\n    let inner: i32 = 41\n" +
+        RootLocal + "let put = func [] (slot: uniq/Array<ref{r}/i32>, v: ref/i32) => slot@follow.append(v)\nif true\n    let inner: i32 = 41\n" +
             "    put(arr@uniq, inner@ref)\nlet old: i32 = arr[1]@follow\nConsole.writeLine(\"leak \\(old)\")\n",
         "UnprovenOriginRelation_Kd v)")] // rf_d6
     [InlineData(
-        RootLocal + "func put(n: i32) -> i32\n    func g(s: uniq/Array<ref{r}/i32>, w: ref/i32) => s@follow.append(w)\n    return n\nlet k = put(1)\n",
-        "UnprovenOriginRelation_Kd w)")] // rf_nest
-    [InlineData(
-        GetterLocal + "            func h(x: ref{r}/i32, q: ref/i32) -> ref{q}/i32 => x\n            return 0\npublic func main() => ()\n",
+        GetterLocal + "            let h = func [] (x: ref{r}/i32, q: ref/i32) -> ref{q}/i32 => x\n            return 0\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd x\n")] // acc_inv
     [InlineData(RootLocal + Read + Peek)] // T1_rf_reborrow
     [InlineData(RootLocal + Read + Peek + "let bad: bool = 1\n", "TypeMismatch_Kd 1\n")] // T1x
     [InlineData(GetterLocal + "            " + Read + ReadInGetter)] // T2b_acc_reborrow
     [InlineData(Read + GetterLocal + ReadInGetter, "UnresolvedBinding_Kd read(x@follow@ref)")] // T2_acc_reborrow
     [InlineData(
-        RootLocal + "func peek(v: ref{r}/i32) -> i32 => v@follow\nfunc relay(w: ref/i32) -> i32 => peek(w)\nlet k = relay(r)\n",
-        "UnprovenOriginRelation_Kd w)")] // rv2_relay_inv
-    [InlineData(
-        "let y: i32 = 1\nvar r = y@ref\nfunc f(v: ref{r}/i32, w: ref/i32) -> ref{r}/i32 => w\nlet k = f(r, y@ref)@follow\nr = y@ref\n",
+        "let y: i32 = 1\nvar r = y@ref\nlet f = func [] (v: ref{r}/i32, w: ref/i32) -> ref{r}/i32 => w\nlet k = f(r, y@ref)@follow\nr = y@ref\n",
         "UnprovenOriginRelation_Kd w\n")] // rv8_var_bound
-    [InlineData(RootLocal + "func put(slot: uniq/Array<ref{r}/i32>, v: ref{r}/i32) => slot@follow.append(v)\nput(arr@uniq, r)\nlet n = arr.length\n")] // rf_ok
-    [InlineData(GetterLocal + "            func h(x: ref{r}/i32) -> ref{r}/i32 => x\n            return h(r)@follow\npublic func main() => ()\n")] // acc_ok
-    [InlineData(PropertyLocal + "        func h(x: ref{r}/i32) -> ref{r}/i32 => x\n        return h(r)@follow\n    )\n    func run(f: () -> i32) -> i32 => f()\npublic func main()\n    let n = K.v\n")] // pi_ok3
-    [InlineData(PropertyLocal + "        func h(x: ref{r}/i32, q: ref/i32) -> ref{q}/i32 => x\n        return 0\n    )\n    func run(f: () -> i32) -> i32 => f()\npublic func main()\n    let n = K.v\n", "UnprovenOriginRelation_Kd x\n")] // pi_inv3
-    [InlineData("group G\n    public func read(x: ref/i32) -> i32 => x@follow\n" + GetterLocal + "            func h(x: ref{r}/i32) -> i32 => G.read(x@follow@ref)\n            return h(r)\npublic func main() => ()\n")] // T2b_group
-    [InlineData(RootLocal + "func keep(x: ref/i32) -> i32 => x@follow\nfunc peek(v: ref{r}/i32) -> i32\n    let w = v\n    return keep(w)\nlet k = peek(r)\n")] // T3
-    [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    func h(a: ref{r}/i32, b: ref/i32) -> ref/i32 => b\n    return h(r, p)@follow\npublic func main() => ()\n")] // x1_meet
-    [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    func h(a: ref{r}/i32, b: ref/i32) -> ref{a}/i32 => b\n    return h(r, p)@follow\npublic func main() => ()\n", "UnprovenOriginRelation_Kd b\n")] // x1i_meet
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func outer(v: ref{r}/i32) -> i32\n        func inner(w: ref{r}/i32) -> ref{r}/i32 => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n")] // a_nf_nest2
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func outer(v: ref{r}/i32) -> i32\n        func inner(w: ref{r}/i32) -> ref{p}/i32 => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n")] // a_nf_lift_nest2: PLAN G2514, V by the blind label
-    [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r: ref/i32 = p\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pick(r)\n    return w@follow\n")] // a_ann_res
-    [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    let g = pick\n    let w = g(r)\n    return w@follow\n")] // a_fval
-    [InlineData("func outer(p: ref/i64, q: ref/i64) -> i32\n    let y: i64 = 1\n    let x = y@ref\n    let z = x@ref\n    func inner(w: ref{q}/ref{z}/i64, v: ref{x}/i64) -> ref{q}/i64\n        return v\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd v\n")] // z_bl
-    [InlineData("func outer(p: ref/i64, q: ref/i64) -> i32\n    let y: i64 = 1\n    let x = y@ref\n    let z = x@ref\n    func inner(w: ref{q}/ref{z}/i64, v: ref{x}/i64) -> ref{x}/i64\n        return v\n    return 0\npublic func main() => ()\n")] // z_bl_ok
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func g() -> i32\n        func h(v: ref{r}/i32) -> ref{p}/i32 => v\n        return 0\n    return g()\npublic func main() => ()\n")] // nest2_lift: PLAN G2514, V by the blind label
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func g() -> i32\n        func h(v: ref{r}/i32) -> ref{r}/i32 => v\n        return 0\n    return g()\npublic func main() => ()\n")] // nest2_ok
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let c = func [] () -> i32\n        func h(v: ref{r}/i32) -> ref{p}/i32 => v\n        return 0\n    return c()\npublic func main() => ()\n")] // clo_lift: PLAN G2514, V by the blind label
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let c = func [] () -> i32\n        func h(v: ref{r}/i32) -> ref{r}/i32 => v\n        return 0\n    return c()\npublic func main() => ()\n")] // clo_ok
+    [InlineData(RootLocal + "let put = func [] (slot: uniq/Array<ref{r}/i32>, v: ref{r}/i32) => slot@follow.append(v)\nput(arr@uniq, r)\nlet n = arr.length\n")] // rf_ok
+    [InlineData(GetterLocal + "            let h = func [] (x: ref{r}/i32) -> ref{r}/i32 => x\n            return h(r)@follow\npublic func main() => ()\n")] // acc_ok
+    [InlineData(PropertyLocal + "        let h = func [] (x: ref{r}/i32) -> ref{r}/i32 => x\n        return h(r)@follow\n    )\n    func run(f: () -> i32) -> i32 => f()\npublic func main()\n    let n = K.v\n")] // pi_ok3
+    [InlineData(PropertyLocal + "        let h = func [] (x: ref{r}/i32, q: ref/i32) -> ref{q}/i32 => x\n        return 0\n    )\n    func run(f: () -> i32) -> i32 => f()\npublic func main()\n    let n = K.v\n", "UnprovenOriginRelation_Kd x\n")] // pi_inv3
+    [InlineData("group G\n    public func read(x: ref/i32) -> i32 => x@follow\n" + GetterLocal + "            let h = func [] (x: ref{r}/i32) -> i32 => G.read(x@follow@ref)\n            return h(r)\npublic func main() => ()\n")] // T2b_group
+    [InlineData(RootLocal + "func keep(x: ref/i32) -> i32 => x@follow\nlet peek = func [] (v: ref{r}/i32) -> i32\n    let w = v\n    return keep(w)\nlet k = peek(r)\n")] // T3
+    [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    let h = func [] (a: ref{r}/i32, b: ref/i32) -> ref/i32 => b\n    return h(r, p)@follow\npublic func main() => ()\n")] // x1_meet
+    [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    let h = func [] (a: ref{r}/i32, b: ref/i32) -> ref{a}/i32 => b\n    return h(r, p)@follow\npublic func main() => ()\n", "UnprovenOriginRelation_Kd b\n")] // x1i_meet
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let outer = func [] (v: ref{r}/i32) -> i32\n        let inner = func [] (w: ref{r}/i32) -> ref{r}/i32 => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n")] // a_nf_nest2
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let outer = func [] (v: ref{r}/i32) -> i32\n        let inner = func [] (w: ref{r}/i32) -> ref{p}/i32 => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n")] // a_nf_lift_nest2: PLAN G2514, V by the blind label
+    [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r: ref/i32 = p\n    let pick = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pick(r)\n    return w@follow\n")] // a_ann_res
+    [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r = p\n    let pick = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n    let g = pick\n    let w = g(r)\n    return w@follow\n")] // a_fval
+    [InlineData("func outer(p: ref/i64, q: ref/i64) -> i32\n    let y: i64 = 1\n    let x = y@ref\n    let z = x@ref\n    let inner = func [] (w: ref{q}/ref{z}/i64, v: ref{x}/i64) -> ref{q}/i64\n        return v\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd v\n")] // z_bl
+    [InlineData("func outer(p: ref/i64, q: ref/i64) -> i32\n    let y: i64 = 1\n    let x = y@ref\n    let z = x@ref\n    let inner = func [] (w: ref{q}/ref{z}/i64, v: ref{x}/i64) -> ref{x}/i64\n        return v\n    return 0\npublic func main() => ()\n")] // z_bl_ok
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let c = func [] () -> i32\n        let h = func [] (v: ref{r}/i32) -> ref{p}/i32 => v\n        return 0\n    return c()\npublic func main() => ()\n")] // clo_lift: PLAN G2514, V by the blind label
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let c = func [] () -> i32\n        let h = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n        return 0\n    return c()\npublic func main() => ()\n")] // clo_ok
     // SPEC 15.6.5 (PLAN G2514; artifacts/units/g2514/d41/land5/fix-eq): an enclosing `let` whose value is another enclosing `let` region is
     // read in turn: in g2, h2 is a fixed Origin equal to h and h one equal to r, so mid's `q outlives r` gives g2's `q outlives h2`, in a
-    // Closure carrying h2 (e2-cap-v, refused on the chain before EqualRaw read the chain to its end) and in a named function (e2-fn-v,
-    // refused before), and Unknown without mid's clause (e2-cap-i).
+    // Closure carrying h2 (e2-cap-v, refused on the chain before EqualRaw read the chain to its end), and Unknown without mid's clause (e2-cap-i).
     [InlineData(MidChain + "        let g2 = func [h2] (x: ref{q}/i32) -> ref{h2}/i32 => x\n" + MidChainEnd)] // e2-cap-v
-    [InlineData(MidChain + "        func g2(x: ref{q}/i32) -> ref{h2}/i32 => x\n" + MidChainEnd)] // e2-fn-v
     [InlineData(MidChainNoClause + "        let g2 = func [h2] (x: ref{q}/i32) -> ref{h2}/i32 => x\n" + MidChainEnd, "UnprovenOriginRelation_Kd x\n")] // e2-cap-i
-    [InlineData("func f(p: ref/i32) -> ref{p}/i32\n    let r: ref/i32 = p\n    func lift(v: ref{r}/i32) -> ref{p}/i32 => v\n    return lift(r)\npublic func main() => ()\n")] // ann_lift: PLAN G2514, V by the blind label
-    [InlineData("func f(p: ref/i32) -> ref{p}/i32\n    let r: ref/i32 = p\n    func pass(v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pass(r)\n    return p\npublic func main() => ()\n")] // ann_ok
+    [InlineData("func f(p: ref/i32) -> ref{p}/i32\n    let r: ref/i32 = p\n    let lift = func [] (v: ref{r}/i32) -> ref{p}/i32 => v\n    return lift(r)\npublic func main() => ()\n")] // ann_lift: PLAN G2514, V by the blind label
+    [InlineData("func f(p: ref/i32) -> ref{p}/i32\n    let r: ref/i32 = p\n    let pass = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pass(r)\n    return p\npublic func main() => ()\n")] // ann_ok
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    struct S\n        public func get(self: ref/Self, x: ref{r}/i32) -> i32 => x@follow\n    return 0\npublic func main() => ()\n", "MisplacedSyntax_Kd struct S\n")] // mt_member
     [InlineData(LetPass + "    let inner: i32 = 41\n    let k = pass(inner@ref)\n    return k@follow\npublic func main() => ()\n", "UnsatisfiedOriginRelation_Kd inner@ref")] // t7d_fn
     [InlineData(LetPass + "    if true\n        let inner: i32 = 41\n        let k = pass(inner@ref)\n        return k@follow\n    return 0\npublic func main() => ()\n", "UnsatisfiedOriginRelation_Kd inner@ref")] // t7e_blk
     [InlineData(LetPass + "    var keep = r\n" + PassBlock, "ComparisonLoanConflict_Kd let inner", "UnsatisfiedOriginRelation_Kd inner@ref")] // t7_leak
     [InlineData("func pass(v: ref/i32) -> ref{v}/i32 => v\nfunc f(p: ref/i32) -> i32\n    var keep = p\n" + PassBlock, "ComparisonLoanConflict_Kd let inner")] // t7c_top
-    [InlineData("func f(p: ref/i32) -> i32\n    var r = p\n    func pass(v: ref{r}/i32) -> ref{r}/i32 => v\n    let inner: i32 = 41\n    let k = pass(inner@ref)\n    return k@follow\npublic func main() => ()\n")] // t7v_fn
-    [InlineData("func f(p: ref/i32) -> i32\n    var r = p\n    func pass(v: ref{r}/i32) -> ref{r}/i32 => v\n    var keep = r\n" + PassBlock, "ComparisonLoanConflict_Kd let inner")] // t7v_leak
-    // PLAN G1369 (SPEC 15.3.3's Local row, 15.6.1) and PLAN G2514 (SPEC 15.3.6, 15.6.5; the owner's O-948 (3)): a local's clause
-    // assumes nothing in a nested signature, but its equality fixes k to p, and a `let` local's region with a candidate is a fixed
-    // Origin equal to it in a nested body, so lift's `k outlives p` holds (t4_clause: V by the blind label, refused from G1369 to
-    // G2514). lift's own clause is its contract (15.3.3's function row): a premise of lift's body (t4_sig). A nested clause naming a local's declared Origin demands the
-    // local (PLAN G230-H's rule D), so k is c's region with the initializer's value: lift's requirement `k outlives p` holds at the
-    // call for c of p (t4_fwd_ok, valid) and is Unknown there for c of q (t4_fwd, one record at the call; SPEC 15.3.3, 15.6.5).
-    [InlineData(CursorLocal + "    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_clause: PLAN G2514, V by the blind label
-    [InlineData(CursorLocal + "    func lift(v: ref{k}/i32) -> ref{p}/i32\n        origin k outlives p\n        return v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_sig
-    [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> ref{p}/i32\n    let c: Cursor{origin k} = Cursor.init(q)\n    let w = lift(c.item)\n" +
-            "    func lift(v: ref{origin s}/i32) -> ref{p}/i32\n        origin s == k\n        origin k outlives p\n        return v\n    return w\npublic func main() => ()\n",
-        "UnprovenOriginRelation_Kd c.item)")] // t4_fwd
-    [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> ref{p}/i32\n    let c: Cursor{origin k} = Cursor.init(p)\n    let w = lift(c.item)\n" +
-            "    func lift(v: ref{origin s}/i32) -> ref{p}/i32\n        origin s == k\n        origin k outlives p\n        return v\n    return w\npublic func main() => ()\n")] // t4_fwd_ok
+    [InlineData("func f(p: ref/i32) -> i32\n    var r = p\n    let pass = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n    let inner: i32 = 41\n    let k = pass(inner@ref)\n    return k@follow\npublic func main() => ()\n")] // t7v_fn
+    [InlineData("func f(p: ref/i32) -> i32\n    var r = p\n    let pass = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n    var keep = r\n" + PassBlock, "ComparisonLoanConflict_Kd let inner")] // t7v_leak
+    // PLAN G1369 (SPEC 15.3.3's Local row, 15.6.1): lift's own clause is its contract (15.3.3's function row): a premise of lift's body, which the
+    // call proves for c's slot by its equality (t4_sig).
+    [InlineData(CursorLocal + "    func lift(v: ref{origin o}/i32) -> ref{p}/i32\n        origin o outlives p\n        return v\n    return lift(c.0.item)\npublic func main() => ()\n")] // t4_sig
     // PLAN G1369 rule 4 (SPEC 15.3.6, 15.4.4; DECISIONS R8-M56 as amended) and the owner's O-1042 (A) (SPEC 15.6.5; PLAN G2514): a
     // `var` slot that an equality of its declaration fixes is read as a `let` slot is, in lift a fixed Origin equal to p, since every
-    // later assignment must fit the equality: valid (t4_clause_var, refused before), in a Closure literal's signature (q-var-clo), after
-    // such an assignment (q-var-run) and where the slot must outlive `static`, which makes it equal to `static` (q-var-static-v). It stays
-    // an error without the equality (q-var-noeq), with an equality to a `var` local's region, which remains that region (q-var-eqvar), and
-    // where an assignment does not fit the equality, Refuted alone, for a failed relation passes no Loan (q-var-asgn); labels in
-    // artifacts/units/g2514/d41/owner-q/labels.md and land/labels.md. A clause equating the slot with a `let` local of the body
-    // (t4_q) is valid: lift's header demands c, whose clause demands q (PLAN G230-H's rule D), so k's value is q's, p, in f's body.
+    // later assignment must fit the equality: valid (q-var-clo), after such an assignment too (q-var-run) and where the slot must outlive `static`,
+    // which makes it equal to `static` (q-var-static-v). It stays an error without the equality (q-var-noeq), with an equality to a `var` local's
+    // region, which remains that region (q-var-eqvar), and where an assignment does not fit the equality, Refuted alone, for a failed relation passes
+    // no Loan (q-var-asgn); labels in artifacts/units/g2514/d41/owner-q/labels.md and land/labels.md. An equality of the slot with a `let` local
+    // of the body (t4_q) is valid: k's value is q's, p, in f's body.
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n" +
-            "    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_clause_var: PLAN G2514, V by O-1042 (A)
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> i32\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
+            "    let g = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return g(c.0.item)@follow\npublic func main() => ()\n")] // q-var-clo
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> i32\n    var c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n" +
-            "    let g = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return g(c.item)@follow\npublic func main() => ()\n")] // q-var-clo
-    [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n" +
-            "    c = Cursor.init(p)\n    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main()\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
+            "    c = (Cursor.init(p), .None)\n    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main()\n" +
             "    let x: i32 = 42\n    let r = f(x@ref)\n    Console.writeLine(\"\\(r@follow)\")\n")] // q-var-run
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func make() -> ref{static}/i32 => $abort(\"unused\")\nfunc f() -> ref{static}/i32\n" +
-            "    var c: Cursor{origin k} = Cursor.init(make())\n        origin k outlives static\n" +
-            "    func lift(v: ref{k}/i32) -> ref{static}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // q-var-static-v
+        OverType + LocalOriginClauseTest.CursorType + "func make() -> ref{static}/i32 => $abort(\"unused\")\nfunc f() -> ref{static}/i32\n" +
+            "    var c: (Cursor{origin k}, Option<Over{a: k, b: static}>) = (Cursor.init(make()), .None)\n" +
+            "    let lift = func [] (v: ref{k}/i32) -> ref{static}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // q-var-static-v
     [InlineData(
         LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: Cursor{origin k} = Cursor.init(p)\n" +
-            "    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n",
+            "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // q-var-noeq
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: Cursor{origin k} = Cursor.init(b)\n        origin k == b\n" +
-            "    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n",
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: b}>) = (Cursor.init(b), .None)\n" +
+            "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // q-var-eqvar
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n" +
-            "    let one: i32 = 1\n    c = Cursor.init(one@ref)\n    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
+            "    let one: i32 = 1\n    c = (Cursor.init(one@ref), .None)\n    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
-        "UnsatisfiedOriginRelation_Kd Cursor.init(one@ref)")] // q-var-asgn
+        "UnsatisfiedOriginRelation_Kd (Cursor.init(one@ref), .None)")] // q-var-asgn
     // The equality may follow from the declaration's relations and its declared Types' published conditions taken together (SPEC
     // 15.3.6, 15.2.2; O-1042 (A)), each refused before: Tie's `at == h` with `kH == p` (q-var-pub-v), Tie nested in the written Type
-    // (ns-var-opt-v), a Field's condition that its Type publishes (ns-var-field-v: Wrap's `a == b`), an attached pair of relations
-    // (pr-var-pair-v), one published and one attached (pr-var-pubpair-v) and a pair with a meet end, read by the solver's meet laws as
+    // (ns-var-opt-v), a Field's condition that its Type publishes (ns-var-field-v: Wrap's `a == b`), a pair of single relations
+    // (pr-var-pair-v), one of its own Type beside one of the Tuple (pr-var-pubpair-v) and a pair with a meet end, read by the solver's meet laws as
     // its written equality is (att-cyc-meet-v; pub-review-m/labels.md); accepted before, a published `outlives static`
     // (st-var-pub-v). It stays an error where no fixed Origin closes the equality (pb-var-noeq-i), with one relation alone (pr-var-one-i)
     // and where an assignment does not fit it (pb-var-asgn-i: each slot's relation); labels in artifacts/units/g2514/d41/pub/labels.md.
     [InlineData(
-        TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: Tie{at: origin kAt, h: origin kH} = Tie.init(p, p)\n        origin kH == p\n" +
-            "    func lift(v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // q-var-pub-v
+        EqlType + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Eql{a: kH, b: p}>) = (Tie.init(p, p), .None)\n" +
+            "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // q-var-pub-v
     [InlineData(
-        TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: Option<Tie{at: origin kAt, h: origin kH}> = .Some(Tie.init(p, p))\n        origin kH == p\n" +
-            "    func lift(v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(p)\npublic func main() => ()\n")] // ns-var-opt-v
+        EqlType + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Option<Tie{at: origin kAt, h: origin kH}>, Option<Eql{a: kH, b: p}>) = (.Some(Tie.init(p, p)), .None)\n" +
+            "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(p)\npublic func main() => ()\n")] // ns-var-opt-v
     [InlineData(
-        TieType + "struct Wrap {origin a, origin b}\n    public let t: Tie{at: a, h: b}\n    public init(t: Tie{at: a, h: b})\n" +
+        EqlType + TieType + "struct Wrap {origin a, origin b}\n    public let t: Tie{at: a, h: b}\n    public init(t: Tie{at: a, h: b})\n" +
             "        self.t = t@move\nfunc f(p: ref/i32) -> ref{p}/i32\n" +
-            "    var c: Wrap{a: origin kA, b: origin kB} = Wrap.init(Tie.init(p, p))\n        origin kB == p\n" +
-            "    func lift(v: ref{kA}/i32) -> ref{p}/i32 => v\n    return lift(c.t.item)\npublic func main() => ()\n")] // ns-var-field-v
+            "    var c: (Wrap{a: origin kA, b: origin kB}, Option<Eql{a: kB, b: p}>) = (Wrap.init(Tie.init(p, p)), .None)\n" +
+            "    let lift = func [] (v: ref{kA}/i32) -> ref{p}/i32 => v\n    return lift(c.0.t.item)\npublic func main() => ()\n")] // ns-var-field-v
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: Cursor{origin k} = Cursor.init(p)\n" +
-            "        origin k outlives p\n        origin p outlives k\n" +
-            "    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // pr-var-pair-v
+        OverType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Over{a: k, b: p}>, Option<Over{a: p, b: k}>) = (Cursor.init(p), .None, .None)\n" +
+            "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // pr-var-pair-v
     [InlineData(
-        "struct Lo {origin at, origin h}\n    origin h outlives at\n    public let item: ref{at}/i32\n    public let hold: ref{h}/i32\n" +
+        OverType + EqlType + "struct Lo {origin at, origin h}\n    origin h outlives at\n    public let item: ref{at}/i32\n    public let hold: ref{h}/i32\n" +
             "    public init(item: ref{at}/i32, hold: ref{h}/i32)\n        self.item = item\n        self.hold = hold\n" +
-            "func f(p: ref/i32) -> ref{p}/i32\n    var c: Lo{at: origin kAt, h: origin kH} = Lo.init(p, p)\n        origin kAt outlives kH\n        origin kH == p\n" +
-            "    func lift(v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // pr-var-pubpair-v
+            "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Lo{at: origin kAt, h: origin kH}, Option<Over{a: kAt, b: kH}>, Option<Eql{a: kH, b: p}>) = (Lo.init(p, p), .None, .None)\n" +
+            "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // pr-var-pubpair-v
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> ref{p and q}/i32\n    var c: Cursor{origin k} = Cursor.init(p)\n" +
-            "        origin k outlives (p and q)\n        origin (p and q) outlives k\n" +
-            "    func lift(v: ref{k}/i32) -> ref{p and q}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // att-cyc-meet-v
+        OverType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> ref{p and q}/i32\n    var c: (Cursor{origin k}, Option<Over{a: k, b: p and q}>, Option<Over{a: p and q, b: k}>) = (Cursor.init(p), .None, .None)\n" +
+            "    let lift = func [] (v: ref{k}/i32) -> ref{p and q}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // att-cyc-meet-v
     [InlineData(
         "struct Kept {origin s}\n    origin s outlives static\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n" +
             "func make() -> ref{static}/i32 => $abort(\"unused\")\nfunc f() -> ref{static}/i32\n    var c: Kept{origin k} = Kept.init(make())\n" +
-            "    func lift(v: ref{k}/i32) -> ref{static}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // st-var-pub-v
+            "    let lift = func [] (v: ref{k}/i32) -> ref{static}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // st-var-pub-v
     [InlineData(
         TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: Tie{at: origin kAt, h: origin kH} = Tie.init(p, p)\n" +
-            "    func lift(v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n",
+            "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // pb-var-noeq-i
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: Cursor{origin k} = Cursor.init(p)\n        origin p outlives k\n" +
-            "    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n",
+        OverType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Over{a: p, b: k}>) = (Cursor.init(p), .None)\n" +
+            "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // pr-var-one-i
     [InlineData(
-        TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: Tie{at: origin kAt, h: origin kH} = Tie.init(p, p)\n        origin kH == p\n" +
-            "    let one: i32 = 1\n    c = Tie.init(one@ref, one@ref)\n    func lift(v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\n" +
+        EqlType + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Eql{a: kH, b: p}>) = (Tie.init(p, p), .None)\n" +
+            "    let one: i32 = 1\n    c = (Tie.init(one@ref, one@ref), .None)\n    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
-        "UnsatisfiedOriginRelation_Kd Tie.init(one@ref, one@ref)",
-        "UnsatisfiedOriginRelation_Kd Tie.init(one@ref, one@ref)")] // pb-var-asgn-i
-    // SPEC 15.3.3 (clauses are conjunctive, so their order changes nothing), 15.6.5 ("a region that the declaration makes equal to another
+        "UnsatisfiedOriginRelation_Kd (Tie.init(one@ref, one@ref), .None)",
+        "UnsatisfiedOriginRelation_Kd (Tie.init(one@ref, one@ref), .None)")] // pb-var-asgn-i
+    // SPEC 15.3.3 (relations are conjunctive, so their order changes nothing), 15.6.5 ("a region that the declaration makes equal to another
     // inferred region remains that region"; the Middle's ruling on the re-review's B3, 12-21): where the slot's set holds a fixed Origin and a `var`
     // local's region, the slot is that region in either order, so lift has no premise: written (ord-pb, ord-bp) and through Tie's published
     // `at == h` (ord-pub-pb, ord-pub-bp); labels in artifacts/units/g2514/d41/pub-review-m/labels.md.
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: Cursor{origin k} = Cursor.init(p)\n" +
-            "        origin k == p\n        origin k == b\n    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: p}>, Option<Eql{a: k, b: b}>) = (Cursor.init(p), .None, .None)\n" +
+            "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // ord-pb
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: Cursor{origin k} = Cursor.init(p)\n" +
-            "        origin k == b\n        origin k == p\n    func lift(v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: b}>, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None, .None)\n" +
+            "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // ord-bp
     [InlineData(
-        TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: Tie{at: origin kAt, h: origin kH} = Tie.init(p, p)\n" +
-            "        origin kAt == p\n        origin kH == b\n    func lift(v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\n" +
+        EqlType + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Eql{a: kAt, b: p}>, Option<Eql{a: kH, b: b}>) = (Tie.init(p, p), .None, .None)\n" +
+            "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // ord-pub-pb
     [InlineData(
-        TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: Tie{at: origin kAt, h: origin kH} = Tie.init(p, p)\n" +
-            "        origin kH == b\n        origin kAt == p\n    func lift(v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\n" +
+        EqlType + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Eql{a: kH, b: b}>, Option<Eql{a: kAt, b: p}>) = (Tie.init(p, p), .None, .None)\n" +
+            "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // ord-pub-bp
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    let q = p\n    let c: Cursor{origin k} = Cursor.init(q)\n        origin k == q\n" +
-            "    func lift(v: ref{k}/i32) -> ref{k}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_q
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    let q = p\n    let c: (Cursor{origin k}, Option<Eql{a: k, b: q}>) = (Cursor.init(q), .None)\n" +
+            "    let lift = func [] (v: ref{k}/i32) -> ref{k}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // t4_q
     // Other forms of the same rule (SPEC 15.3.6, 15.6.5; PLAN G2514: V by the blind label, each refused before): a Closure literal's
     // signature (t4_clo_sig); an equality of two slots, solved as one variable whose candidate is p, so lift reads both as fixed Origins
     // equal to p (t4_two); an equality with another local's equality-fixed slot (rv_chain_x: m equal to k, equal to p); a top-level
@@ -1109,69 +1074,40 @@ public class ClosureEnvironmentOriginTest
     // slot an equality fixes to a `var` local's region reads it at its candidate (SPEC 15.6.5's Closure sentence; DECISIONS R8-M56 (ii)
     // fact (a): the value holds that `var` region, read through its bounds), so rvi_var_carry is valid and accepted.
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> i32\n    let c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n" +
-            "    let g = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return g(c.item)@follow\npublic func main() => ()\n")] // t4_clo_sig: PLAN G2514, V by the blind label
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> i32\n    let c: (Cursor{origin k}, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
+            "    let g = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return g(c.0.item)@follow\npublic func main() => ()\n")] // t4_clo_sig: PLAN G2514, V by the blind label
     [InlineData(
-        LocalOriginClauseTest.TwoType + "func f(p: ref/i32) -> i32\n    let t: Two{a: origin sA, b: origin sB} = Two.init(p, p)\n        origin sA == sB\n" +
-            "    func lift(v: ref{sA}/i32) -> ref{sB}/i32 => v\n    return lift(t.x)@follow\npublic func main() => ()\n")] // t4_two: PLAN G2514, V by the blind label
+        EqlType + LocalOriginClauseTest.TwoType + "func f(p: ref/i32) -> i32\n    let t: (Two{a: origin sA, b: origin sB}, Option<Eql{a: sA, b: sB}>) = (Two.init(p, p), .None)\n" +
+            "    let lift = func [] (v: ref{sA}/i32) -> ref{sB}/i32 => v\n    return lift(t.0.x)@follow\npublic func main() => ()\n")] // t4_two: PLAN G2514, V by the blind label
     [InlineData(
-        CursorLocal + "    let b: Cursor{origin m} = Cursor.init(c.item)\n        origin m == k\n" +
-            "    func lift(v: ref{m}/i32) -> ref{p}/i32 => v\n    return lift(b.item)\npublic func main() => ()\n")] // rv_chain_x: PLAN G2514, V by the blind label
+        CursorLocal + "    let b: (Cursor{origin m}, Option<Eql{a: m, b: k}>) = (Cursor.init(c.0.item), .None)\n" +
+            "    let lift = func [] (v: ref{m}/i32) -> ref{p}/i32 => v\n    return lift(b.0.item)\npublic func main() => ()\n")] // rv_chain_x: PLAN G2514, V by the blind label
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func make() -> ref{static}/i32 => $abort(\"unused\")\nlet c: Cursor{origin k} = Cursor.init(make())\n    origin k == static\n" +
-            "func lift(v: ref{k}/i32) -> ref{k}/i32 => v\nlet g = func [] (v: ref{k}/i32) -> ref{static}/i32 => v\n" +
-            "Console.writeLine(\"\\(g(c.item)@follow)\")\n")] // rv_root_clo: PLAN G2514, V by the blind label
+        EqlType + LocalOriginClauseTest.CursorType + "func make() -> ref{static}/i32 => $abort(\"unused\")\nlet c: (Cursor{origin k}, Option<Eql{a: k, b: static}>) = (Cursor.init(make()), .None)\n" +
+            "let lift = func [] (v: ref{k}/i32) -> ref{k}/i32 => v\nlet g = func [] (v: ref{k}/i32) -> ref{static}/i32 => v\n" +
+            "Console.writeLine(\"\\(g(c.0.item)@follow)\")\n")] // rv_root_clo: PLAN G2514, V by the blind label
     [InlineData(
-        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var r = p\n    let c: Cursor{origin k} = Cursor.init(r)\n        origin k == r\n" +
-            "    r = c.item\n    let h = func [c@move] () -> ref{p}/i32 => c.item\n    return h()\npublic func main() => ()\n")] // rvi_var_carry
-    // PLAN G230-H's rule D (SPEC 15.3.4 "Resolution does not depend on declaration order", 15.4.4, 9.3): a header bound before its
-    // declaring body reaches a local its written Origins name demands the local, so it names the local's region as a header bound after
-    // it does. A call before the declaration is valid (a_fwd_par, a_two_par, nest2_fwd; the root form rf_fwd, SPEC 6.1.1; a getter's
-    // local, acc_fwd, and one borrowing the receiver, acc_self, SPEC 11.3), an unrelated argument is the relation's record (a_fwd_inv).
-    // A function clause naming the local is its requirement at the call (a_clause; a_clause_inv, the call's record; SPEC 15.3.3); a
-    // top-level `let` local's equality-fixed slot is, in a root function naming it, a fixed Origin equal to q (t4_root, SPEC 15.6.5, 22.4.1;
-    // PLAN G2514: V by the blind label, refused before). Two equal overloads naming the
-    // local are a duplicate (dup_let, SPEC 9.1). A named function in a Closure body naming a local that borrows a capture is valid
-    // (clo_cap, SPEC 7.7.2; an omitted list's, clo_cap_om), as is one naming a local of a parameter the literal writes (clo_par,
-    // SPEC 7.7.1): the local demands its literal's environment (PLAN G230-H (i)); a parameter the literal omits is given by its expected
-    // Function Type (SPEC 7.7.1), so the demand rests and the local binds at its statement (clo_par_inf, F's G230H-6). An entry whose
-    // source the pass has not bound (a `for` binding) is not ready either, so a header bound first waits for it (clo_for_own; its
-    // control clo_for_ctrl names no Origin; F's G230H-10 C1); a name past the not-ready literal, an enclosing parameter, is selected
-    // normally (clo_inf_outer_cl, SPEC 9.3; C2), as is a name of an enclosing named function between (clo_inf_mid_cl; G230H-11 C-2);
-    // an entry's record and the early header's own are both reported (clo_bad_entry_hdr, SPEC 7.7.2, 15.3.4, 23.1.2). A written
-    // entry's name in the literal's body selects its environment binding, with the Type its entry fixes, whether or not the literal
-    // omits a parameter Type (clo_ref_inf_cal, a `@ref` entry, and its control clo_ref_ctrl_cal; a clause naming a value entry,
-    // clo_val_cl_cal; C-1). Each literal is an argument under a Callable (SPEC 10.5.2, 8.10), which erases nothing, so no Owned
-    // environment is asked (7.7.4; G230H-12 C-c). The literal's own header never selects an environment binding, in either order
-    // (SPEC 15.8.2; G230H-12 C-a): a result Type naming the entry's source is the enclosing p's, so returning the binding is the
-    // relation's record whether or not a body header formed the entries first (hdr_res_early, hdr_res_late), and a parameter Type
-    // naming it is p's too (hdr_par_early; its control hdr_par_late), so each result has p's Origin, to which no relation leads from the
-    // capture's: p's storage end meets no Loan, nor does a local's (loc_ret; SPEC 15.6.4: "Without a relation, nothing is passed").
-    // hdr_par_early is a visibility row, not a scope (F's G230H-13): the
-    // parameters share the body's one space, so a body local repeating one is a duplicate (hdr_dup_par, SPEC 9.3), and an inner
-    // literal in the body captures the environment binding (env_inner, SPEC 7.7.2), and an inner literal's own header names it
-    // (hdr_outer_env, SPEC 7.7.2, 15.8.2; F's G230H-14 (ii)): returning the inner parameter's own Origin against it is Unknown
-    // (hdr_outer_env_inv, SPEC 15.6.5). An entry's record that a body header's demand
-    // makes first and the literal's header mismatch are independent, so both are reported (thdr_inf, SPEC 23.1.2, 10.5, 7.7.2;
-    // G230H-12 C-b). A nested header that completes c before f's statements
-    // gives the comparison's located limit at h@move, as its header-free twins do (rvd_hdr_let, rvd_hdr_set; R7 O-400 (b)).
-    [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r = p\n    let w = pick(r)\n    func pick(v: ref{r}/i32) -> i32 => v@follow\n    return w\n")] // a_fwd_par
-    [InlineData("public func main() => ()\nfunc f(p: ref/i32, q: ref/i32) -> i32\n    let r = p\n    let w = pick(q)\n    func pick(v: ref{r}/i32) -> i32 => v@follow\n    return w\n", "UnprovenOriginRelation_Kd q)")] // a_fwd_inv
-    [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r = p\n    func b(v: ref{r}/i32) -> i32 => a(v)\n    func a(v: ref{r}/i32) -> i32 => v@follow\n    return b(r)\n")] // a_two_par
-    [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{p}/i32) -> i32\n        origin p outlives r\n        return v@follow\n    return pick(p)\n")] // a_clause
-    [InlineData("public func main() => ()\nfunc f(p: ref/i32, q: ref/i32) -> i32\n    let r = q\n    func pick(v: ref{p}/i32) -> i32\n        origin p outlives r\n        return v@follow\n    return pick(p)\n", "UnprovenOriginRelation_Kd p)")] // a_clause_inv
-    [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    func outer(q: ref/i32) -> i32\n        let s = q\n        let w = inner(s)\n        func inner(v: ref{s}/i32) -> i32 => v@follow\n        return w\n    return outer(p)\n")] // nest2_fwd
-    [InlineData("let y: i32 = 1\nlet r = y@ref\nlet k = peek(r)\nfunc peek(v: ref{r}/i32) -> i32 => v@follow\nConsole.writeLine(\"\\(k)\")\n")] // rf_fwd
-    [InlineData(GetterLocal + "            let k = h(r)\n            func h(x: ref{r}/i32) -> i32 => x@follow\n            return k\npublic func main() => ()\n")] // acc_fwd
-    [InlineData("struct M\n    var n: i32 = 0\n    public computed v: i32\n        get() -> i32\n            let r = self.n@ref\n            let k = h(r)\n            func h(x: ref{r}/i32) -> i32 => x@follow\n            return k\npublic func main() => ()\n")] // acc_self
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var r = p\n    let c: (Cursor{origin k}, Option<Eql{a: k, b: r}>) = (Cursor.init(r), .None)\n" +
+            "    r = c.0.item\n    let h = func [c@move] () -> ref{p}/i32 => c.0.item\n    return h()\npublic func main() => ()\n")] // rvi_var_carry
+    // A top-level `let` local's equality-fixed slot is, in a top-level Closure naming it, a fixed Origin equal to q (t4_root, SPEC 15.6.5,
+    // 22.4.1; PLAN G2514: V by the blind label, refused before).
     [InlineData(
-        LocalOriginClauseTest.CursorType + "let y: i32 = 1\nlet q = y@ref\nlet c: Cursor{origin k} = Cursor.init(q)\n    origin k == q\n" +
-            "func lift(v: ref{k}/i32) -> ref{q}/i32 => v\nConsole.writeLine(\"\\(lift(c.item)@follow)\")\n")] // t4_root: PLAN G2514, V by the blind label
-    [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{r}/i32) -> i32 => v@follow\n    func pick(v: ref{r}/i32) -> i32 => v@follow\n    return pick(r)\n", "DuplicateBinding_Kd pick(v")] // dup_let
-    [InlineData("func f(p: ref/i32) -> i32\n    let n: i32 = 1\n    let c = func [n] () -> i32\n        let r = n@ref\n        let w = h(r)\n        func h(v: ref{r}/i32) -> i32 => v@follow\n        return w\n    return c()\npublic func main() => ()\n")] // clo_cap
-    [InlineData("func f(p: ref/i32) -> i32\n    let n: i32 = 1\n    let c = func () -> i32\n        let r = n@ref\n        let w = h(r)\n        func h(v: ref{r}/i32) -> i32 => v@follow\n        return w\n    return c()\npublic func main() => ()\n")] // clo_cap_om
-    [InlineData("func f(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32) -> i32\n        let r = x\n        let w = h(r)\n        func h(v: ref{r}/i32) -> i32 => v@follow\n        return w\n    return c(p)\npublic func main() => ()\n")] // clo_par
-    [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        let r = x\n        func h(v: ref{r}/i32) -> i32 => v@follow\n        return h(r)\n    return c(p)\npublic func main() => ()\n")] // clo_par_inf
+        EqlType + LocalOriginClauseTest.CursorType + "let y: i32 = 1\nlet q = y@ref\nlet c: (Cursor{origin k}, Option<Eql{a: k, b: q}>) = (Cursor.init(q), .None)\n" +
+            "let lift = func [] (v: ref{k}/i32) -> ref{q}/i32 => v\nConsole.writeLine(\"\\(lift(c.0.item)@follow)\")\n")] // t4_root: PLAN G2514, V by the blind label
+    // Nested headers beside a literal's environment. A `for` binding is an entry whose source the pass has not bound, so a header bound first waits
+    // for it (clo_for_own; its control clo_for_ctrl names no Origin; F's G230H-10 C1); a name past the not-ready literal, an enclosing parameter, is
+    // selected normally (clo_inf_outer_cl, SPEC 9.3; C2), as is a name of an enclosing named function between (clo_inf_mid_cl; G230H-11 C-2); an
+    // entry's record and the early header's own are both reported (clo_bad_entry_hdr, SPEC 7.7.2, 15.3.4, 23.1.2). A written entry's name in the
+    // literal's body selects its environment binding, with the Type its entry fixes, whether or not the literal omits a parameter Type
+    // (clo_ref_inf_cal, a `@ref` entry, and its control clo_ref_ctrl_cal; C-1). Each literal is an argument under a Callable (SPEC 10.5.2, 8.10),
+    // which erases nothing, so no Owned environment is asked (7.7.4; G230H-12 C-c). The literal's own header never selects an environment binding
+    // (SPEC 15.8.2; G230H-12 C-a): a result Type naming the entry's source is the enclosing p's, so returning the binding is the relation's record
+    // (hdr_res_late), and a parameter Type naming it is p's too (hdr_par_late), so each result has p's Origin, to which no relation leads from the
+    // capture's: p's storage end meets no Loan, nor does a local's (loc_ret; SPEC 15.6.4: "Without a relation, nothing is passed"). The parameters
+    // share the body's one space, so a body local repeating one is a duplicate (hdr_dup_par, SPEC 9.3), and an inner literal in the body captures the
+    // environment binding (env_inner, SPEC 7.7.2), and an inner literal's own header names it (hdr_outer_env, SPEC 7.7.2, 15.8.2; F's G230H-14 (ii)):
+    // returning the inner parameter's own Origin against it is Unknown (hdr_outer_env_inv, SPEC 15.6.5). An entry's record and the literal's header
+    // mismatch are independent, so both are reported (thdr_inf, SPEC 23.1.2, 10.5, 7.7.2; G230H-12 C-b).
     [InlineData(ForItems + "            func h(v: ref/i32) -> ref{v}/i32 => v\n            return h(item)@follow\n" + ForTotal)] // clo_for_own
     [InlineData(ForItems + "            func h(v: ref/i32) -> i32 => v@follow\n            return h(item)\n" + ForTotal)] // clo_for_ctrl
     [InlineData(
@@ -1183,25 +1119,15 @@ public class ClosureEnvironmentOriginTest
         "InvalidCaptureBinding_Kd zz]",
         "MissingOriginBinding_Kd qq outlives")] // clo_bad_entry_hdr
     [InlineData(
-        ApplyHead + "    return apply(func [p@ref] (k) -> i32\n        func h(v: ref{p}/ref{p}/i32) -> i32 => 0\n" +
+        ApplyHead + "    return apply(func [p@ref] (k) -> i32\n        let h = func [] (v: ref{p}/ref{p}/i32) -> i32 => 0\n" +
             "        return h(p) + k\n    )\npublic func main() => ()\n")] // clo_ref_inf_cal
     [InlineData(
-        ApplyHead + "    return apply(func [p@ref] (k: i32) -> i32\n        func h(v: ref{p}/ref{p}/i32) -> i32 => 0\n" +
+        ApplyHead + "    return apply(func [p@ref] (k: i32) -> i32\n        let h = func [] (v: ref{p}/ref{p}/i32) -> i32 => 0\n" +
             "        return h(p) + k\n    )\npublic func main() => ()\n")] // clo_ref_ctrl_cal
-    [InlineData(
-        ApplyHead + "    return apply(func [p] (k) -> i32\n        func h(v: ref{origin q}/i32) -> i32\n            origin p outlives q\n" +
-            "            return v@follow\n        return h(p) + k\n    )\npublic func main() => ()\n")] // clo_val_cl_cal
-    [InlineData(
-        "func f(p: ref/i32) -> i32\n    let c = func [p@ref] () -> ref{p}/ref{p}/i32\n        func h(v: ref{p}/i32) -> i32 => 0\n" +
-            "        return p\n    return c()@follow@follow\npublic func main() => ()\n",
-        "UnprovenOriginRelation_Kd p\n    return c()")] // hdr_res_early
     [InlineData(
         "func f(p: ref/i32) -> i32\n    let c = func [p@ref] () -> ref{p}/ref{p}/i32\n        func h(v: ref/i32) -> i32 => 0\n" +
             "        return p\n    return c()@follow@follow\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd p\n    return c()")] // hdr_res_late
-    [InlineData(
-        "func f(p: ref/i32) -> ref{p}/i32\n    let c = func [p@ref] (v: ref{p}/i32) -> ref{v}/i32\n" +
-            "        func h(w: ref{p}/i32) -> i32 => 0\n        return v\n    return c(p)\npublic func main() => ()\n")] // hdr_par_early
     [InlineData(
         "func f(p: ref/i32) -> ref{p}/i32\n    let c = func [p@ref] (v: ref{p}/i32) -> ref{v}/i32\n" +
             "        return v\n    return c(p)\npublic func main() => ()\n")] // hdr_par_late
@@ -1224,15 +1150,13 @@ public class ClosureEnvironmentOriginTest
             "            return v\n        return d(p)@follow@follow\n    return c()\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n        return d(p)")] // hdr_outer_env_inv
     [InlineData(
-        "func f(p: ref/i32) -> i32\n    let g: i32 = func [p, p] (k) -> i32\n        func h(v: ref{p}/i32) -> i32 => 0\n        return 0\n" +
+        "func f(p: ref/i32) -> i32\n    let g: i32 = func [p, p] (k) -> i32\n        func h(v: ref/i32) -> i32 => 0\n        return 0\n" +
             "    return g\npublic func main() => ()\n",
         "TypeMismatch_Kd func [p, p]",
         "DuplicateBinding_Kd p] (k)")] // thdr_inf
     [InlineData(
         "func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        func g(w: ref/i32) -> i32\n            func h(v: ref{origin q}/i32) -> i32\n" +
             "                origin w outlives q\n                return v@follow\n            return h(w)\n        return g(x)\n    return c(p)\npublic func main() => ()\n")] // clo_inf_mid_cl
-    [InlineData(LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> i32\n    let r: ref/i32 = p\n    let c: Cursor{origin k} = Cursor.init(r)\n        origin k == r\n" + HeaderLift, "Unsupported_Kd h@move")] // rvd_hdr_let
-    [InlineData(LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> i32\n    let a: Cursor{origin m} = Cursor.init(p)\n    let c: Cursor{origin k} = Cursor.init(a.item)\n        origin k == m\n" + HeaderLift, "Unsupported_Kd h@move")] // rvd_hdr_set
     public void ANestedSignatureNamingABodyLocalNamesItsRegion(string source, params string[] records)
     {
         var errors = ContextualCaptureTest.PublishedRecords(source).Where(static x => x.Severity == DiagnosticSeverity.Error)
@@ -1246,30 +1170,12 @@ public class ClosureEnvironmentOriginTest
         }
     }
 
-    // A function clause naming a body local's Origin is its contract (SPEC 15.3.3, 15.3.4; PLAN G230-H's rule D demands w), so `put` is
-    // checked: the store of the block's `inner` through it is the leak's own record, which the clause-free twin reports too.
-    [Fact]
-    public void AClauseNamingABodyLocalsSlotLeavesTheLeaksOwnRecord()
-    {
-        const string Clause = "        origin q == x\n";
-        var source = NestedHead + "    func put(slot: uniq/Array<ref{origin q}/i32>, v: ref{q}/i32)\n" + Clause + "        slot@follow.append(v)\n" + NestedStore;
-        var twin = source.Replace(Clause, string.Empty, StringComparison.Ordinal);
-        Assert.Equal(
-            [$"{nameof(DiagnosticCode.ComparisonLoanConflict_Kd)} let inner: i32 = 41"],
-            ContextualCaptureTest.PublishedRecords(source).Where(static x => x.Severity == DiagnosticSeverity.Error).OrderBy(static x => x.Span.Start)
-                .Select(x => $"{x.Code} {source.Substring(x.Span.Start, x.Span.Length)}"));
-        Assert.Equal(
-            [$"{nameof(DiagnosticCode.ComparisonLoanConflict_Kd)} let inner: i32 = 41"],
-            ContextualCaptureTest.PublishedRecords(twin).Where(static x => x.Severity == DiagnosticSeverity.Error).Select(x => $"{x.Code} {twin.Substring(x.Span.Start, x.Span.Length)}"));
-    }
-
     // The forms BU-56 leaves to their judges: an enclosing parameter's Origin, also through a local annotated with it (d6b's store of the
     // call's own input stays Unknown) or through a slot the local's Type completes from it (`{r.s}` of `let r: ref{a}/W`: the
     // omitted slot is the local's own region, PLAN G492-a (ii), and a nested signature naming it at a fixed end is the located
     // `Unsupported_Kd` its `var` twin has, a1p's limit; the store's relation reads `slot`'s Type from that signature, a resting input,
     // so its Unknown at `v`, d6b's, is not reported beside it), an enclosing contract's (SPEC 15.3.4's `pass`),
-    // an unannotated local's value, whose declaration the header demands (d6u, PLAN G230-H's rule D; LocalRegionCompletionTest's
-    // NestedNamedFinite; its input row is the signature's premise, DECISIONS BU-89, and a call that cannot prove it keeps the call's
+    // an unannotated local's value (d6u; its input row is the signature's premise, DECISIONS BU-89, and a call that cannot prove it keeps the call's
     // record, `put(rr)`), a name that selects no Origin (a non-borrow local, an absent slot: InvalidOriginBinding_Kd, SPEC 15.2.1,
     // 15.3.1) and a Closure header naming the same Origin, bound in its evaluating body (BU-28's EnclosingAtom: storing the call's own
     // input is Unknown, the valid twin is accepted).
@@ -1279,17 +1185,17 @@ public class ClosureEnvironmentOriginTest
         Unproven,
         "v)")]
     [InlineData(
-        Leak + "    let r: ref{a}/i32 = arr[0]\n    func put(slot: uniq/Array<ref{r}/i32>, v: ref/i32) => slot@follow.append(v)\n" +
+        Leak + "    let r: ref{a}/i32 = arr[0]\n    let put = func [] (slot: uniq/Array<ref{r}/i32>, v: ref/i32) => slot@follow.append(v)\n" +
             "    return 0\npublic func main() => ()\n",
         Unproven,
         "v)")]
     [InlineData(
-        Leak + "    let r = arr[0]\n    func put(slot: uniq/Array<ref{r}/i32>, v: ref{r}/i32) => slot@follow.append(v)\n" +
+        Leak + "    let r = arr[0]\n    let put = func [] (slot: uniq/Array<ref{r}/i32>, v: ref{r}/i32) => slot@follow.append(v)\n" +
             "    var other: Array<ref/i32> = []\n    other.append(a)\n    put(other@uniq, r)\n    return 0\npublic func main() => ()\n",
         null,
         null)]
     [InlineData(
-        Leak + "    let r = arr[0]\n    func put(slot: ref{a}/ref{r}/i32) -> i32 => 0\n    let rr = r@ref\n    _ = put(rr)\n" +
+        Leak + "    let r = arr[0]\n    let put = func [] (slot: ref{a}/ref{r}/i32) -> i32 => 0\n    let rr = r@ref\n    _ = put(rr)\n" +
             "    return 0\npublic func main() => ()\n",
         Unsatisfied,
         "rr)")]
@@ -1301,12 +1207,12 @@ public class ClosureEnvironmentOriginTest
         null)]
     [InlineData(
         WStruct + "func leak(a: ref/W) -> i32\n    let r: ref{a}/W = a\n" +
-            "    func keep(slot: uniq/Array<ref{r.s}/i32>, v: ref/i32) => slot@follow.append(v)\n    return 0\npublic func main() => ()\n",
+            "    let keep = func [] (slot: uniq/Array<ref{r.s}/i32>, v: ref/i32) => slot@follow.append(v)\n    return 0\npublic func main() => ()\n",
         Unproven,
         "v)")] // R7-O3 O3-A (Q13: BU-56's located limit at r.s): r.s is r's region slot, fixed in keep with no premise for v (SPEC 15.3.4).
     [InlineData(NestedHead + "    func get(v: ref{w}/i32) -> i32 => v@follow\n    return 0\npublic func main() => ()\n", InvalidOrigin, "w}")]
-    [InlineData(NestedHead + "    func get(v: ref{w.zz}/i32) -> i32 => v@follow\n    return 0\npublic func main() => ()\n", InvalidOrigin, "zz}")]
-    [InlineData(NestedHead + "    func get(v: ref{x.zz}/i32) -> i32 => v@follow\n    return 0\npublic func main() => ()\n", InvalidOrigin, "x.zz}")]
+    [InlineData(NestedHead + "    let get = func [] (v: ref{w.zz}/i32) -> i32 => v@follow\n    return 0\npublic func main() => ()\n", InvalidOrigin, "zz}")]
+    [InlineData(NestedHead + "    let get = func [] (v: ref{x.zz}/i32) -> i32 => v@follow\n    return 0\npublic func main() => ()\n", InvalidOrigin, "x.zz}")]
     [InlineData(NestedHead + "    let put = func [] " + PutSignatureBoth + NestedValid, null, null)]
     [InlineData(NestedHead + "    let put = func [] " + PutSignatureStore + NestedStore, Unproven, "v)")]
     public void AnEnclosingContractOriginOrAClosureHeaderKeepsItsJudgment(string source, string? code, string? at)
@@ -1475,21 +1381,21 @@ public class ClosureEnvironmentOriginTest
         Assert.Equal([("borrow", borrow), ("origin", borrow)], error.Related!.Select(static x => (x.Role, x.Span!.Value.Start)));
     }
 
-    // SPEC 23.1, 15.3.3 (DECISIONS R4-M133): a local clause over an environment Borrow names the Borrow its end resolves to through the
-    // local's declaration, before the receiver (the Supplier): directly, through a moved local and at the clause's second slot; the
+    // SPEC 23.1, 15.3.3 (DECISIONS R4-M133): a local's bound over an environment Borrow names the Borrow its end resolves to through the
+    // local's declaration, before the receiver (the Supplier): directly, through a moved local and at the local's second slot; the
     // plain and Consuming twins name it too. An implicit Borrow of a Field shows by its Place, `s.f`, plain or through the environment.
     // Each is its function's one record, A5's since R7-O1 H (the twin A5 had beside Binding's record at the clause or the `return` is
     // gone with Binding's), also beside an unrelated Binding error (SPEC 23.1.2).
     [Theory]
-    [InlineData(ClauseOverEnv, Unproven, "H.init(n@ref)", "the borrow n@ref", "n@ref", null)]
-    [InlineData(ClauseOverMovedLocal, Unproven, "h0@move", "the borrow n@ref", "n@ref", null)]
-    [InlineData(ClauseOverSecondEnv, Unproven, "H2.init(n@ref, m@ref)", "the borrow m@ref", "m@ref", null)]
-    [InlineData(ClauseOverPlain, Unsatisfied, "H.init(n@ref)", "the borrow n@ref", "n@ref", null)]
-    [InlineData(ClauseOverSecondPlain, Unsatisfied, "H2.init(n@ref, m@ref)", "the borrow m@ref", "m@ref", null)]
-    [InlineData(ClauseOverEnvConsuming, Unsatisfied, "H.init(n@ref)", "the borrow n@ref", "n@ref", null)]
+    [InlineData(ClauseOverEnv, Unproven, "(H.init(n@ref), cP@move)", "the borrow n@ref", "n@ref", "C")]
+    [InlineData(ClauseOverMovedLocal, Unproven, "h0@move", "the borrow n@ref", "n@ref", "C")]
+    [InlineData(ClauseOverSecondEnv, Unproven, "(H2.init(n@ref, m@ref), cP@move)", "the borrow m@ref", "m@ref", "C")]
+    [InlineData(ClauseOverPlain, Unsatisfied, "(H.init(n@ref), cP@move)", "the borrow n@ref", "n@ref", "C")]
+    [InlineData(ClauseOverSecondPlain, Unsatisfied, "(H2.init(n@ref, m@ref), cP@move)", "the borrow m@ref", "m@ref", "C")]
+    [InlineData(ClauseOverEnvConsuming, Unsatisfied, "(H.init(n@ref), cP@move)", "the borrow n@ref", "n@ref", "C")]
     [InlineData(ImplicitFieldPlain, Unsatisfied, "pass(s.f)", "the borrow s.f", "s.f", "ref{p}/i32")]
     [InlineData(ImplicitFieldEnv, Unproven, "pass(s.f)", "the borrow s.f", "s.f", "ref{p}/i32")]
-    public void AClauseOrFieldRecordShowsTheBorrowThatSuppliedItsEnd(string function, string code, string at, string longer, string related, string? destination)
+    public void AClauseOrFieldRecordShowsTheBorrowThatSuppliedItsEnd(string function, string code, string at, string longer, string related, string destination)
     {
         foreach (var beside in new[] { false, true })
         {
@@ -1501,7 +1407,7 @@ public class ClosureEnvironmentOriginTest
             Assert.Equal((code, $"requires {longer} outlives p, which is {verdict}"), (error.Code, error.Label));
             Assert.StartsWith(at, source[error.Span!.Value.Start..], StringComparison.Ordinal);
             Assert.StartsWith(related, source[error.Related![0].Span!.Value.Start..], StringComparison.Ordinal);
-            Assert.Equal(destination ?? "declared", destination is null ? error.Reason![3].Value : error.Reason![4].Value);
+            Assert.Equal(("fit", destination), (error.Reason![3].Value, error.Reason![4].Value));
         }
     }
 
@@ -1863,16 +1769,14 @@ public class ClosureEnvironmentOriginTest
     // R-7 and D1-D3, landing L3): a nested body reads an enclosing `let` region with a value per Semantics case as equal to that value in
     // each case (AddRegionPairs at its interning; ValueNumbers, the numbers by which a published value differs, is E's one owner), so a
     // failing chain at it is its own record, not the located limit: ir-turn and b5-up-i (LIM before), the 16 g-*-clo2-* (all I by the
-    // Middle's labels, the six named -v included; LIM before, no RS-6b cover assert in Debug), and tw-nf-v, tw-nc-v accepted (UOR before).
+    // Middle's labels, the six named -v included; LIM before, no RS-6b cover assert in Debug), and tw-nc-v accepted (UOR before).
     // tw-n-clo-out-i is c2-1's guard. tw-ex-two-i, tw-ord-two-i (blind .85): where s is ref u has two unordered lower bounds, so no candidate, and nothing
     // shows that it outlives x; tw-ord-v (.80): x outlives each of its lower bounds. Labels:
     // `artifacts/units/rs-7/c2/a1-m/labels.tsv`, `r5/labels.tsv`, `impl-read-b`, `review-b5`, `review-b/twins`.
     [Theory]
-    [InlineData("ir-turn-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<t/U>(h1: C, r: ref/i32, wr: (t{r}/U) -> i32, wiu: t{r}/U) -> i32\n    t is owner or ref\n    let a: (C{origin x}, (t{x}/U) -> i32) = (h1@move, wr@move)\n    let b: C{origin u} = a.0@move\n    func d(w: ref{h1.s}/i32, z: Option<t{u}/ref{h1.s}/i32>) -> ref{u}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
-    [InlineData("ir-turn-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<t/U>(h1: C, r: ref/i32, wr: (t{r}/U) -> i32, wiu: t{r}/U) -> i32\n    t is owner or ref\n    let a: (C{origin x}, (t{x}/U) -> i32) = (h1@move, wr@move)\n    let b: C{origin u} = a.0@move\n    func d(w: ref{h1.s}/i32) -> ref{u}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 8:47")]
-    [InlineData("b5-up-i", "struct S {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(h: S, q: ref/i32, x: s{q}/T) -> i32\n    s is owner or ref\n    let b: (S{origin u}, s{u}/T) = (h@move, x@move)\n    func d(w: ref{u}/i32) -> ref{h.s}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 7:46")]
-    [InlineData("tw-nf-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(h1: C, q: ref/i32, wq: (s{q}/T) -> i32, wit: s{q}/T) -> i32\n    s is owner or ref\n    let b: (C{origin u}, (s{u}/T) -> i32) = (h1@move, wq@move)\n    func d(w: ref{h1.s}/i32, z: Option<s{u}/ref{h1.s}/i32>) -> ref{u}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
-    [InlineData("tw-nf-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(h1: C, q: ref/i32, wq: (s{q}/T) -> i32, wit: s{q}/T) -> i32\n    s is owner or ref\n    let b: (C{origin u}, (s{u}/T) -> i32) = (h1@move, wq@move)\n    func d(w: ref{h1.s}/i32) -> ref{u}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 7:47")]
+    [InlineData("ir-turn-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<t/U>(h1: C, r: ref/i32, wr: (t{r}/U) -> i32, wiu: t{r}/U) -> i32\n    t is owner or ref\n    let a: (C{origin x}, (t{x}/U) -> i32) = (h1@move, wr@move)\n    let b: C{origin u} = a.0@move\n    let d = func [] (w: ref{h1.s}/i32, z: Option<t{u}/ref{h1.s}/i32>) -> ref{u}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("ir-turn-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<t/U>(h1: C, r: ref/i32, wr: (t{r}/U) -> i32, wiu: t{r}/U) -> i32\n    t is owner or ref\n    let a: (C{origin x}, (t{x}/U) -> i32) = (h1@move, wr@move)\n    let b: C{origin u} = a.0@move\n    let d = func [] (w: ref{h1.s}/i32) -> ref{u}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 8:57")]
+    [InlineData("b5-up-i", "struct S {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(h: S, q: ref/i32, x: s{q}/T) -> i32\n    s is owner or ref\n    let b: (S{origin u}, s{u}/T) = (h@move, x@move)\n    let d = func [] (w: ref{u}/i32) -> ref{h.s}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 7:56")]
     [InlineData("tw-nc-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(h1: C, q: ref/i32, wq: (s{q}/T) -> i32, wit: s{q}/T) -> i32\n    s is owner or ref\n    let b: (C{origin u}, (s{u}/T) -> i32) = (h1@move, wq@move)\n    let d = func [] (w: ref{h1.s}/i32, z: Option<s{u}/ref{h1.s}/i32>) -> ref{u}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("tw-nc-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(h1: C, q: ref/i32, wq: (s{q}/T) -> i32, wit: s{q}/T) -> i32\n    s is owner or ref\n    let b: (C{origin u}, (s{u}/T) -> i32) = (h1@move, wq@move)\n    let d = func [] (w: ref{h1.s}/i32) -> ref{u}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 7:57")]
     [InlineData("tw-ex-two-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(h1: C, q: ref/i32, wq: (s{q}/T) -> i32, wit: s{q}/T) -> i32\n    s is owner or ref\n    var h: Option<C{origin x}> = .None\n    let b: (C{origin u}, (s{u}/T) -> i32) = (h1@move, wq@move)\n    let e1: Option<ref{u}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{u}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 9:60")]
@@ -1902,7 +1806,7 @@ public class ClosureEnvironmentOriginTest
     // enclosing paired `let` region its view names, so every bit R-7's pairs are stamped on is fixed in each class and b5-up-v's pair is
     // followed (u == (h.s and q) where s is ref; LIM before, refused at L3). Labels: `artifacts/units/rs-7/c2/review-b5`.
     [Theory]
-    [InlineData("b5-up-v", "struct S {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(h: S, q: ref/i32, x: s{q}/T) -> i32\n    s is owner or ref\n    let b: (S{origin u}, s{u}/T) = (h@move, x@move)\n    func d(w: ref{u}/i32, z: Option<s{h.s}/ref{q}/i32>) -> ref{h.s}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("b5-up-v", "struct S {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(h: S, q: ref/i32, x: s{q}/T) -> i32\n    s is owner or ref\n    let b: (S{origin u}, s{u}/T) = (h@move, x@move)\n    let d = func [] (w: ref{u}/i32, z: Option<s{h.s}/ref{q}/i32>) -> ref{h.s}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
     public void AnA5ClassFixesEveryBinderAnEnclosingLetRegionsPairsAreStampedOn(string form, string program, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {CaseRecords(program)}");
 

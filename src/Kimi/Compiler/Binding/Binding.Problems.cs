@@ -288,6 +288,9 @@ public sealed partial class Binding
                 // Role 0, "declaration": the base a sealed, inaccessible or uncovered base clause judged (ValidateBaseDeclaration, SPEC 6.2.2).
                 node.ReportIn(store, problem.Requirement, problem.Code, related: [("declaration", this.compilation.SyntaxOf(judged.Site), "base declaration")], condition: problem.Condition);
                 break;
+            case BindingRequirement.InvalidTypeFormation when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 2 }]:
+                ReportIndirectBase(node, store, problem, HirTables.Symbol(this.compilation.SyntaxOf(this.report.Facts(index)[0].Site))!);
+                break;
             case BindingRequirement.InvalidTypeFormation when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 }] or [{ Kind: ProblemFactKind.Instance }]:
                 // A Loan<T> whose T is no borrow Type (UnformedLoan, SPEC 15.3.5): role 1, "argument", at a written occurrence (BindConstructedType),
                 // or the Instance an inferred construction formed (PublishSelected), read here and not shown: the record stays at the occurrence or
@@ -449,11 +452,17 @@ public sealed partial class Binding
             case BindingRequirement.InvalidOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 1 } typeDeclaration:
                 ReportAbsentSlot(node, store, problem, this.compilation.SyntaxOf(typeDeclaration.Site)); // Role 1: the Type that declares no such slot.
                 break;
+            case BindingRequirement.InvalidOrigin when this.FactOf(index, ProblemFactKind.Related) is { } barred:
+                this.ReportBarredOrigin(node, store, index, problem, barred); // Role 2, a local, or 3, a Closure: what a named nested function may not name.
+                break;
             case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 0 }:
                 this.ReportPerCallSlot(node, store, index, problem); // Role 0: the declaration whose Type parameter S's per-call Origins would satisfy.
                 break;
             case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 1 }:
                 this.ReportPerCallOrigin(node, store, index, problem); // Role 1: the argument whose own per-call Origin would satisfy the slot.
+                break;
+            case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 2 } original: // Role 2: the restated declaration.
+                node.ReportIn(store, problem.Requirement, problem.Code, evidence: ["the original's contract has no Origin at this place"], related: [("declaration", this.compilation.SyntaxOf(original.Site), "the original")], condition: problem.Condition);
                 break;
             case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is null && this.FactOf(index, ProblemFactKind.Reason) is { } formation:
                 ReportFormationCause(node, store, problem, formation.Value); // SPEC 8.1.2: FailTypeRole's Language cause, at the occurrence.

@@ -28,8 +28,8 @@ public sealed partial class Binding
     private enum OriginTargetKind : byte
     {
         None,
-        Environment,
         Duplicate,
+        Barred,
         Declared,
         Scalar,
         Input,
@@ -124,18 +124,18 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether a node lies in a `specialize func` header's Type argument (the nearest enclosing function's).
-    private static bool InSpecializationArgument(Koto node)
+    // The `specialize func` in whose header's Type arguments a node lies (the nearest enclosing function), or null.
+    private static FunctionKoto? SpecializedBy(Koto node)
     {
         for (var current = node; current.Parent is { } parent; current = parent)
         {
             if (parent is FunctionKoto function)
             {
-                return IsSpecializationArgument(function, current);
+                return IsSpecializationArgument(function, current) ? function : null;
             }
         }
 
-        return false;
+        return null;
     }
 
     // The conversion whose target holds `syntax`: Type syntax holds no conversion, so it is the first conversion above, reached from its Right.
@@ -153,9 +153,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.1 (OriginAtom := Name ("." Name)? | "static" | "(" OriginExpression ")"; OriginExpression := OriginAtom ("and" OriginAtom)*):
-    // the parts of a written Origin node, the one decomposition its binder (BindOrigin), OriginDeclarations' discovery and EntersBody's walk
-    // (PLAN G2497) read. A name reads itself; a projection `input.slot` reads its input's name (`first`: the input, `target`: the slot); a
-    // parenthesis has one operand (`first`) and a meet two (`first`, `second`); any other node has none of them.
+    // the parts of a written Origin node, the one decomposition that its binder (BindOrigin), OriginDeclarations' discovery and OriginUseWalk read. A
+    // name reads itself; a projection `input.slot` reads its input's name (`first`: the input, `target`: the slot); a parenthesis has one operand
+    // (`first`) and a meet two (`first`, `second`); any other node has none of them.
     private static string? OriginParts(Koto syntax, out Koto? first, out Koto? second, out IdentifierNameKoto? target)
     {
         (first, second, target) = (null, null, null);
@@ -176,11 +176,6 @@ public sealed partial class Binding
                 return null;
         }
     }
-
-    // Whether a literal's scope holds the written entry `name` as a declared binding (an entry the closure header or a formation declared).
-    private static bool DeclaredEntry(BindingScope scope, string name)
-        => scope.Owner is FunctionKoto { IsAnonymous: true } literal && CaptureEntryOf(literal, name) is not null &&
-            scope.Values.GetValueOrDefault(name) is { Kind: BindingSymbolKind.Capture };
 
     // SPEC 15.3.6 ("the declaration, call, contract comparison or other expression that introduces it"; PLAN G2771): the expression a body
     // Type parameterizes or qualifies. Its path climbs the Type positions that hold it (TypeComponent: a Type argument, a generic head, a
@@ -322,7 +317,7 @@ public sealed partial class Binding
 
         if (this.OriginCandidate(name, use, scope, out var scalar, out var carrier, out var refused) is not { } candidate)
         {
-            return null; // SPEC 15.3.4, 23.1.2: the lookup failed the use (its DuplicateBinding_Kd); the Origin reads that failed input.
+            return null; // SPEC 15.3.4, 23.1.2: the lookup failed the use (its own record); the Origin reads that failed input.
         }
 
         if (candidate)
@@ -363,9 +358,9 @@ public sealed partial class Binding
     // SPEC 15.3.1, 23.1.2: a written Origin expression. A parenthesis or meet whose operand did not resolve has no Origin for that
     // reason alone and rests on the operand (CompleteDependent), which reports the cause; only a failure of its own is its record. It binds
     // as the slot it names (SlotAtUse): a `let` region's value is read at each use (PLAN G492-a (ii); Binding.LocalRegions.cs's contract).
-    // A node bound again is decided again, as a header bound ahead of its locals is at its function's statement (BindFunction's Q-B row):
-    // the earlier attempt's failure leaves first, so the node keeps this attempt's outcome alone and a Resolved node no failure
-    // (Binding.Problems' invariant). Only this binder's own checks record at a written Origin node while it can be bound again.
+    // A node bound again (in a local's annotation or an associated application's list) is decided again: the earlier attempt's failure leaves
+    // first, so the node keeps this attempt's outcome alone and a Resolved node no failure (Binding.Problems' invariant). Only this binder's
+    // own checks record at a written Origin node while it can be bound again.
     private BoundOrigin? BindOrigin(Koto syntax, BindingScope scope)
     {
         if (this.RecordedFailure(syntax) != BindingRequirement.None)
@@ -482,8 +477,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4: whether `origin`, or an operand of it, is a variable that a local's declaration still infers while `use` stands outside that
-    // local: in the header of a nested function, or in another local, that the local's own initializer demanded. Only the local's Type gets its
-    // solution (InferLocalOrigins), so the name has no Origin yet: a located limit. A slot that rests on a failed part names no Origin at all.
+    // local: in another local, which its initializer demanded by a use of a function whose header has a length that reads that one ahead (SPEC 9.6).
+    // Only the inferring local's Type gets its solution (InferLocalOrigins), so the name has no Origin yet: a located limit. A slot that rests on a
+    // failed part names no Origin at all.
     private bool StillInferred(BoundOrigin origin, Koto use)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -501,35 +497,25 @@ public sealed partial class Binding
     // SPEC 23.1.2 (PLAN G2165): a written Origin's name or projection that reads a value is a use of it. Where the value has no Type
     // (`carrier`, OriginCandidate's), the Origin reads the part that gives it one, TypeSource (a parameter's written Type, a capture's
     // written entry, a local's declaration), and rests (BindOrigin's CompleteDependent) on the record that part's failure is, its own or
-    // the one it rests on (ReportedRecord, the test of dependence on an input), which stays failed when a header binds the part again
-    // (a located limit leaves its Type Resolved, DIAGNOSTICS 4.3). Otherwise it keeps its own record, as a value whose Type has no borrow
-    // Origin does (SPEC 15.2.1). Its two callers name it, so the record rests on the part
-    // whatever the name's lookup read (PLAN G2190: a capture's reads nothing).
-    // Temporary (PLAN G2183): an Origin whose nearest Origin owner is a named function (the owner test BindType's Signature demand
-    // makes) keeps its own record: in its header, which is bound again at its function's statement (BindFunction), where an input its
-    // first binding's demand began, a cycle through the header included, reads as final; and in its body's positions outside any local,
-    // accessor or literal (a Type argument in a `return`), which that second binding never reaches. A Constraint binds once, so its Origins
-    // rest. It goes when a named header binds once (G230-H (rest)); the input's state at the demand then decides those Origins too.
+    // the one it rests on (ReportedRecord, the test of dependence on an input). Otherwise it keeps its own record, as a value whose Type has no
+    // borrow Origin does (SPEC 15.2.1). Its two callers name it, so the record rests on the part whatever the name's lookup read (PLAN G2190: a
+    // capture's reads nothing).
     private Koto? FailedTypeSource(Koto name, BoundType? carrier)
-        => carrier is null && (this.bindingConstraintTypes || OriginOwner(name) is not FunctionKoto { IsAnonymous: false }) && HirTables.Symbol(name) is { } value &&
-            TypeSource(value) is { } source ? this.ReportedRecord(source) : null;
+        => carrier is null && HirTables.Symbol(name) is { } value && TypeSource(value) is { } source ? this.ReportedRecord(source) : null;
 
     // True when the name has an Origin-context candidate (its Origin, carrier or set in the outputs), false when it has none, and null when
-    // the lookup itself failed the use: a same-scope conflict between value and Origin roles (SPEC 15.3.4), its DuplicateBinding_Kd.
+    // the lookup itself failed the use: a same-scope conflict between value and Origin roles, its DuplicateBinding_Kd, or a name that a named
+    // nested function may not use (Barred), its InvalidOriginBinding_Kd (SPEC 15.3.4).
     // A declared Name without an Origin yields one that is not known (UnknownOrigin), or the node that failed as `refused` (RestOnRefusedOrigins), which binds nothing.
-    // SPEC 15.3.4, 15.4.4 (PLAN G230-H, rule D): a name of a local, its value or its set, outside that local's own declaration reads the
-    // local's declared Type, so it demands the declaration as a value use does (QueryValueType); the local forms in its declaring body
-    // (FormingBodyOf), so a header bound before that body (R4-M101 E3) selects the Type and the regions the body forms. A local's own
-    // declaration (its Type and clauses) reads its declared Type as it forms and is never demanded from inside it (SPEC 9.3). Asked once,
-    // where the name's candidate is found (G230H-6, G230H-8, G230H-11 C-2): a name that a not-ready literal itself declares (its
-    // parameter, a body local, set or Origin, a written entry not yet formed), for a header bound ahead of that literal's environment
-    // (EnvironmentPending, which it demands), rests. The name selects nothing, so the header fails there and is bound again at the function's statement
-    // (BindFunction); a clause keeps that failure (Q-B's class). A formed written entry selects its environment binding, whose Type its
-    // entry fixes (SPEC 7.7.2, C-1), and a name of a named function's scope is selected normally (SPEC 9.3, 15.3.4).
+    // SPEC 15.3.4, 15.4.4: a name of a local, its value or its set, outside that local's own declaration reads the local's declared Type, so it demands
+    // the declaration as a value use does (QueryValueType). It is the first to ask only in a local that the length of a named function's header reads
+    // ahead of its statement (SPEC 9.6; PLAN G3688). A local's own declaration reads its declared Type as it forms and is
+    // never demanded from inside it (SPEC 9.3). A written entry selects its environment binding, whose Type its entry fixes (SPEC 7.7.2): a
+    // literal's body binds behind its environment (BindConcreteClosure).
     private bool? OriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out Koto? refused)
     {
-        // What a name in a body's function's clause demands (a local, a set, a parameter, a literal's environment) is its own declaration's,
-        // no clause's Type, so it binds outside the clause's state (PLAN G2437).
+        // What a name in a body's function's clause demands (a set, a parameter) is its own declaration's, no clause's Type, so it binds outside the
+        // clause's state (PLAN G2437).
         var clause = this.bindingConstraintTypes;
         this.bindingConstraintTypes &= !this.clausesBindable;
         var found = this.FindOriginCandidate(name, use, scope, out scalar, out carrier, out refused);
@@ -543,23 +529,6 @@ public sealed partial class Binding
         carrier = null;
         refused = null;
         var target = this.OriginTargetOf(name, use, scope);
-        FunctionKoto? formed = null;
-        while (target.Kind == OriginTargetKind.Environment)
-        {
-            formed = target.Scope!.Function!;
-            if (this.FormEnvironment(formed) == DeclState.NotStarted && !DeclaredEntry(target.Scope, name))
-            {
-                return true; // G230H-6: the demand rests; nothing the environment forms is read before it is ready (a formed entry is, C-1).
-            }
-
-            target = this.OriginTargetOf(name, use, scope); // Formed, forming or its entry declared: the lookup reads on.
-        }
-
-        if (target.Forms is { } literal && !ReferenceEquals(literal, formed))
-        {
-            _ = this.FormEnvironment(literal); // AheadOfEnvironment's demand where the entry is already declared: the lookup reads on.
-        }
-
         var current = target.Scope!;
         var nameNode = use is MemberAccessKoto member ? member.Left : use;
         if (target.Declared is { } declared)
@@ -588,6 +557,13 @@ public sealed partial class Binding
         if (target.Kind == OriginTargetKind.Duplicate)
         {
             this.Record(use, BindingRequirement.Duplicate, []);
+            return null;
+        }
+
+        if (target.Barred is var (at, part, role))
+        {
+            ProblemFact found = new(ProblemFactKind.Related, this.FactSite(at), role);
+            this.Record(use, BindingRequirement.InvalidOrigin, part is { } span ? [found, LocatedFact(at, span)] : [found]);
             return null;
         }
 
@@ -631,11 +607,11 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it is no array
-    // annotation (InferArrayAnnotation) and it omits and declares none, so the initializer gives it nothing and a name of the local reads the Type alone. This
-    // binds that Type, since only its binding tells an omitted Origin (OmittedOrigin's atom at a part of the annotation: the local's row in
-    // originDeclarations is kept across passes, so it tells none); EntersBody, which binds nothing, takes every local as one whose declaration is
-    // demanded.
+    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it is no array annotation
+    // (InferArrayAnnotation) and it omits and declares none, so the initializer gives it nothing and a name of the local reads the Type alone.
+    // Such a name is asked before the local has its Type only behind a length of a named function's header, which reads a later local ahead (SPEC 9.6),
+    // also while the local's own initializer calls that function. This binds the written Type, since only its binding tells an omitted Origin
+    // (OmittedOrigin's atom at a part of the annotation: the local's row in originDeclarations is kept across passes, so it tells none).
     private bool WrittenLocal(BindingSymbol local)
     {
         if (local is not { Kind: BindingSymbolKind.Local, Type: null, Declaration: FieldKoto { TypeKoto: { } annotation } variable } ||
@@ -662,14 +638,12 @@ public sealed partial class Binding
         }
     }
 
-    // FindOriginCandidate's lookup, which demands and writes nothing (one lookup, so a reader that asks only where a name leads reads the
-    // same answer: EntersBody, PLAN G2497): the candidate a name finds and the scope it finds it in, by OriginCandidate's rule. A name that the
-    // use's own Origin owner declares; else, from the innermost scope out: Environment where that scope holds a candidate and is a literal's whose
-    // environment the owner's header would be bound ahead of (EnvironmentPending; FindOriginCandidate demands it and reads again), a
-    // same-scope conflict (Duplicate), a scalar Origin, a declared name (Symbol: the local that a local's one demands), an input of the scope's owner
-    // (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none. While a root specialization awaits its inherited
-    // names, the lookup ends at its scope: they are nearer than a local around it (SPEC 8.13.2). Around a member's header stand no locals, and a slot of
-    // the Type around, which an inherited name may hide in the second binding, is read in the first one as well.
+    // FindOriginCandidate's lookup, which demands and writes nothing: the candidate a name finds and the scope it finds it in, by OriginCandidate's
+    // rule. A name that the use's own Origin owner declares; else, from the innermost scope out: a candidate that a named function between it and
+    // the use may not name (Barred), a same-scope conflict (Duplicate), a scalar Origin, a declared name (Symbol: the local that a local's one
+    // demands), an input of the scope's owner (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none. While a root
+    // specialization awaits its inherited names, the lookup ends at its scope: they are nearer than a local around it (SPEC 8.13.2). Around a member's
+    // header stand no locals, and a slot of the Type around, which an inherited name may hide in the second binding, is read in the first one as well.
     private OriginTarget OriginTargetOf(string name, Koto use, BindingScope scope)
     {
         var owner = OriginOwner(use);
@@ -679,11 +653,14 @@ public sealed partial class Binding
             return new(OriginTargetKind.Declared, scope, own);
         }
 
-        FunctionKoto? forms = null;
-        for (var current = scope; current is not null; current = this.AwaitsNames(current) && HeaderRank(HirTables.Symbol(current.Owner)!) == RootRank ? null : current.Parent)
+        var outside = false; // Whether a named function lies between the use and the scope (SPEC 15.3.4).
+        for (var current = scope; current is not null; outside |= current.Owner is FunctionKoto { IsAnonymous: false }, current = this.AwaitsNames(current) && HeaderRank(HirTables.Symbol(current.Owner)!) == RootRank ? null : current.Parent)
         {
+            // SPEC 15.8.2: a literal's own header never sees its environment bindings (VisibleAt), and a named function in its body none at all: whether
+            // they are formed yet decides no name (15.3.4).
             var visibleValue = current.Values.TryGetValue(name, out var competing) &&
-                competing.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture && this.VisibleAt(competing, use);
+                competing.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture &&
+                !(outside && competing.Kind == BindingSymbolKind.Capture) && this.VisibleAt(competing, use);
             var origin = current.Origins?.GetValueOrDefault(name);
             var declared = this.originDeclarations.GetValueOrDefault(current.Owner)?.DeclaredAt(name);
             if ((origin is not null || declared is not null) && !IsWithin(use, current.Owner))
@@ -701,31 +678,39 @@ public sealed partial class Binding
                 (declared, demanded) = (local, ReferenceEquals(declarer, owner) ? null : declarer);
             }
 
-            var entry = current.Owner is FunctionKoto { IsAnonymous: true } literal && CaptureEntryOf(literal, name) is not null;
-            var pending = (entry || visibleValue || declared is not null || origin is not null) && this.EnvironmentPending(owner, current);
-            if (pending && !DeclaredEntry(current, name))
+            // SPEC 15.3.4: a named nested function names no Origin of a local around it (role 2: the local, or a name that its annotation declares) and
+            // none of a Closure around it (role 3: a written entry, a parameter, a name of the header). The candidate ends the lookup and demands
+            // nothing, so an entry is read from the list, formed or not; what an omitted list captures is none (visibleValue).
+            if (outside)
             {
-                return new(OriginTargetKind.Environment, current);
+                var literal = current.Owner is FunctionKoto { IsAnonymous: true } closure ? closure : null;
+                (Koto At, SourceSpan? Part, int Role)? barred = literal is not null && CaptureEntryOf(literal, name) is { } entry ? (entry, null, 3)
+                    : demanded is not null ? (declared!, null, 2)
+                    : visibleValue && competing!.Kind == BindingSymbolKind.Local ? (competing.Declaration, null, 2)
+                    : literal is null ? null
+                    : declared is not null ? (declared, null, 3)
+                    : visibleValue ? (literal, literal.Parameters[competing!.Slot].InternalNameSpan, 3) : null;
+                if (barred is not null)
+                {
+                    return new(OriginTargetKind.Barred, current, Barred: barred);
+                }
             }
-
-            // A written entry the closure header already declared (BindClosureArgument) is read on, after the environment is demanded.
-            forms ??= pending ? current.Function : null;
 
             // A refused name rests on its record alone, whatever value of the scope it would clash with.
             var declaring = demanded is null ? null : HirTables.Symbol(demanded);
             if (visibleValue && (origin is not null || (declared is not null && this.RefusalOf(declared) is null)))
             {
-                return new(OriginTargetKind.Duplicate, current, declared, declaring) { Forms = forms };
+                return new(OriginTargetKind.Duplicate, current, declared, declaring);
             }
 
             if (origin is not null)
             {
-                return new(OriginTargetKind.Scalar, current, Scalar: origin) { Forms = forms };
+                return new(OriginTargetKind.Scalar, current, Scalar: origin);
             }
 
             if (declared is not null)
             {
-                return new(OriginTargetKind.Declared, current, declared, declaring) { Forms = forms };
+                return new(OriginTargetKind.Declared, current, declared, declaring);
             }
 
             // SPEC 7.2.3 with 15.3.4 (the owner's D-1236 (A)): a parameter the position may not name, a later one in its function's
@@ -740,17 +725,17 @@ public sealed partial class Binding
             {
                 if (InputName(current.Owner, i) == name)
                 {
-                    return new(OriginTargetKind.Input, current, Symbol: current.Values.GetValueOrDefault(name), Input: i) { Forms = forms };
+                    return new(OriginTargetKind.Input, current, Symbol: current.Values.GetValueOrDefault(name), Input: i);
                 }
             }
 
             if (visibleValue)
             {
-                return new(OriginTargetKind.Value, current, Symbol: competing) { Forms = forms };
+                return new(OriginTargetKind.Value, current, Symbol: competing);
             }
         }
 
-        return new(OriginTargetKind.None) { Forms = forms };
+        return new(OriginTargetKind.None);
 
         // SPEC 15.3.4, 9.3: whether the use sees what the annotation of `local` declares: in its Type and the following scope, not in its
         // initializer. Every other owner's names are visible throughout it.
@@ -879,12 +864,12 @@ public sealed partial class Binding
                     ? this.MissingOrigin(use, unowned) : Provisional(meet);
             }
 
-            if (InSpecializationArgument(context.Owner))
+            if (SpecializedBy(context.Owner) is not null)
             {
                 // SPEC 8.13.2, 15.4.2 (PLAN G863): a Function Type result in a specialization's Type argument that no input of its own
                 // gives is the call's T-Origin, not a default (the key excludes Origins): the borrow layer's located limit above. Removed
                 // with it when the Type argument has a TypePosition of its own (PLAN G863's remainder), which TypeContext decides once
-                // instead of this syntax walk (InSpecializationArgument).
+                // instead of this syntax walk (SpecializedBy).
                 this.Record(use, BindingRequirement.Unsupported, []);
                 return null;
             }
@@ -1093,9 +1078,9 @@ public sealed partial class Binding
         return null;
     }
 
-    // A lookup's answer (OriginTargetOf): its kind, the scope it ends in, what it names there, and the literal whose environment it
-    // demands before it reads on (Forms: a scope whose written entry the closure header already declared, AheadOfEnvironment's demand).
-    private readonly record struct OriginTarget(OriginTargetKind Kind, BindingScope? Scope = null, IdentifierNameKoto? Declared = null, BindingSymbol? Symbol = null, BoundOrigin? Scalar = null, int Input = 0, FunctionKoto? Forms = null);
+    // A lookup's answer (OriginTargetOf): its kind, the scope it ends in and what it names there. A barred candidate has the declaration its
+    // record relates (HiddenBy's form, with the role that ReportBarredOrigin reads).
+    private readonly record struct OriginTarget(OriginTargetKind Kind, BindingScope? Scope = null, IdentifierNameKoto? Declared = null, BindingSymbol? Symbol = null, BoundOrigin? Scalar = null, int Input = 0, (Koto At, SourceSpan? Part, int Role)? Barred = null);
 
     /// <summary>The `deferredDefaults` family's one accessor (DECISIONS BU-220): a pass family, a result slot's deferred default
     /// (ProveDefaultOwned), kept in its node's module's NodeColumns at its SyntaxId; absent after a pass until the column's first write.</summary>

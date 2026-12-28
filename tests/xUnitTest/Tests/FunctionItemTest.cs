@@ -116,34 +116,34 @@ public class FunctionItemTest
     public void AnItemIsOwnedOnlyWhenWhatItsSignatureNamesIs(string id, string body, string? at)
         => AssertOwnedRecord(id, Need + body + "public func main() -> () => ()\n", at);
 
-    // SPEC 15.3.4 (PLAN G230 (A), R7-O3 O3-A; BU-56's and D-990's interims removed, Q13): a nested function's written Origin naming an
-    // enclosing local (`{r}`), for a `let` local as for a `var` one, names that local's region, a fixed Origin of the nested function
-    // through its declaring body. y5local (invalid: pk is not Owned) keeps its Owned record alone, at the call as o1blk's, as its `var`
+    // SPEC 15.3.4 (PLAN G230 (A), R7-O3 O3-A; BU-56's and D-990's interims removed, Q13): a Closure's written Origin naming an
+    // enclosing local (`{r}`), for a `let` local as for a `var` one, names that local's region, a fixed Origin of the Closure's body
+    // (15.6.5). y5local (invalid: pk is not Owned) keeps its Owned record alone, at the call as o1blk's, as its `var`
     // twin; y5ok2 (valid, 10.8: r read at the call is its value) is accepted. An unannotated local's Origin (D-990): a parameter and a
     // result bind alike (d990par, d990parv, d990let, d990var, d990nocall: valid, accepted; d990inv, p outlives r's region in pick: valid
     // too, r being a `let` local whose region is a fixed Origin equal to p there, SPEC 15.6.5; PLAN G2514: V by the blind label, refused
     // before); a non-borrow local keeps its InvalidOriginBinding_Kd in either slot (d990nbp, d990nbr: SPEC 15.2.1); an
     // Origin the header binds is accepted (d990ctl).
     [Theory]
-    [InlineData("y5local", "func h(anchor0: ref{origin a}/u8) -> i32\n    let r: ref/u8 = anchor0\n    if true\n        func pk(x: ref{r}/u8) -> i32 => 0\n        return need(pk)\n    return 0\n", "UnprovenConstraint_Kd need(pk)")]
-    [InlineData("y5localv", "func h(anchor0: ref{origin a}/u8) -> i32\n    var r: ref/u8 = anchor0\n    if true\n        func pk(x: ref{r}/u8) -> i32 => 0\n        return need(pk)\n    return 0\n", "UnprovenConstraint_Kd need(pk)")]
-    [InlineData("y5ok2", "func h(anchor0: ref{origin a}/u8) -> i32\n    let r: ref/u8 = anchor0\n    func pk(x: ref{r}/u8) -> i32 => 0\n    return pk(r)\n", "")]
-    [InlineData("d990let", "func f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pick(r)\n    return w@follow\n", "")]
-    [InlineData("d990var", "func f(p: ref/i32) -> i32\n    var r = p\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pick(r)\n    return w@follow\n", "")]
-    [InlineData("d990nocall", "func f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    return 0\n", "")]
-    [InlineData("d990inv", "func f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{p}/i32) -> ref{r}/i32 => v\n    return 0\n", "")] // PLAN G2514, V by the blind label
-    [InlineData("d990par", "func f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{r}/i32) -> i32 => v@follow\n    let w = pick(r)\n    return w\n", "")]
-    [InlineData("d990parv", "func f(p: ref/i32) -> i32\n    var r = p\n    func pick(v: ref{r}/i32) -> i32 => v@follow\n    let w = pick(r)\n    return w\n", "")]
+    [InlineData("y5local", "func h(anchor0: ref{origin a}/u8) -> i32\n    let r: ref/u8 = anchor0\n    if true\n        let pk = func [] (x: ref{r}/u8) -> i32 => 0\n        return need(pk)\n    return 0\n", "UnprovenConstraint_Kd need(pk)")]
+    [InlineData("y5localv", "func h(anchor0: ref{origin a}/u8) -> i32\n    var r: ref/u8 = anchor0\n    if true\n        let pk = func [] (x: ref{r}/u8) -> i32 => 0\n        return need(pk)\n    return 0\n", "UnprovenConstraint_Kd need(pk)")]
+    [InlineData("y5ok2", "func h(anchor0: ref{origin a}/u8) -> i32\n    let r: ref/u8 = anchor0\n    let pk = func [] (x: ref{r}/u8) -> i32 => 0\n    return pk(r)\n", "")]
+    [InlineData("d990let", "func f(p: ref/i32) -> i32\n    let r = p\n    let pick = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pick(r)\n    return w@follow\n", "")]
+    [InlineData("d990var", "func f(p: ref/i32) -> i32\n    var r = p\n    let pick = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pick(r)\n    return w@follow\n", "")]
+    [InlineData("d990nocall", "func f(p: ref/i32) -> i32\n    let r = p\n    let pick = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n    return 0\n", "")]
+    [InlineData("d990inv", "func f(p: ref/i32) -> i32\n    let r = p\n    let pick = func [] (v: ref{p}/i32) -> ref{r}/i32 => v\n    return 0\n", "")] // PLAN G2514, V by the blind label
+    [InlineData("d990par", "func f(p: ref/i32) -> i32\n    let r = p\n    let pick = func [] (v: ref{r}/i32) -> i32 => v@follow\n    let w = pick(r)\n    return w\n", "")]
+    [InlineData("d990parv", "func f(p: ref/i32) -> i32\n    var r = p\n    let pick = func [] (v: ref{r}/i32) -> i32 => v@follow\n    let w = pick(r)\n    return w\n", "")]
     [InlineData("d990ctl", "func f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{p}/i32) -> ref{p}/i32 => v\n    let w = pick(p)\n    return w@follow\n", "")]
-    [InlineData("d990nbp", "func f(p: ref/i32) -> i32\n    let w = 1\n    func g(x: ref{w}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd w")]
-    [InlineData("d990nbr", "func f(p: ref/i32) -> i32\n    let w = 1\n    func g(x: ref/i32) -> ref{w}/i32 => x\n    return 0\n", "InvalidOriginBinding_Kd w")]
+    [InlineData("d990nbp", "func f(p: ref/i32) -> i32\n    let w = 1\n    let g = func [] (x: ref{w}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd w")]
+    [InlineData("d990nbr", "func f(p: ref/i32) -> i32\n    let w = 1\n    let g = func [] (x: ref/i32) -> ref{w}/i32 => x\n    return 0\n", "InvalidOriginBinding_Kd w")]
     public void ALocalsOriginInANestedSignatureIsTheInterimsLimit(string id, string body, string records)
         => Assert.Equal((id, records), (id, Records(Need + body + "public func main() -> () => ()\n")));
 
     // SPEC 15.2.3 ("for a callable ... OwnedOrigins of the input and result Types of its call signature as instantiated"), 15.3.4, 3.5
     // (PLAN G826, G2986; DECISIONS R7-M595): an Item's Owned parts are the Types and Origins its call signature names, an enclosing
     // body's included (an enclosing struct's Type parameter or Origin for a function in a method's block: x8bstructT, x10bstructS),
-    // never an argument it does not name (m1memberUnused), never its own Constraint set's slot, which it quantifies (b8setk); a
+    // never an argument it does not name (m1memberUnused), never a slot of its own, which it quantifies, named by its Constraint set too (b8setk); a
     // projection there counts by its subject (p1projgen, r2reqok, p7selfreq); Copy reads no Origin (a1copy). SPEC 7.7.4 ("a Function
     // Item has none"): an Item's erasure asks nothing of its arguments or of its Contract's inherited Origins (q1era2, w3era, w6unusedera,
     // w9eraneed). A root function's Item read in a generic body holds none of the body's (k22btop).
@@ -154,7 +154,7 @@ public class FunctionItemTest
     [InlineData("p1projgen", Need + "contract Source\n    associate Item\nfunc pk<T>(x: ref/T) -> Option<T.(Source).Item>\n    T is Source\n    return .None\nfunc h<T>(x: ref/T) -> i32\n    T is Source and Owned\n    return need(pk<T>)\n", null)]
     [InlineData("r2reqok", Need + "func r<T, U>(x: ref/T, y: ref/U) -> i32\n    T is Addable<U> and Owned\n    U is Owned\n    return need(T.added)\n", null)]
     [InlineData("p7selfreq", Need + "contract Maker\n    associate Out\n    func make(self: ref/Self) -> Option<Self.(Maker).Out>\nfunc r<T>(x: ref/T) -> i32\n    T is Maker and Owned\n    return need(T.make)\n", null)]
-    [InlineData("b8setk", Need + "contract Source\n    associate Item\nstruct Cursor {origin at}\n    Self is Source\n    associate Item is i32\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Src\n    Self is Source\n    associate Item is i32\nfunc f<T>(v: ref/T, x: ref{k}/i32) -> i32\n    T is Source\n    T.(Source).Item is Cursor{origin k}.Item\n    return 0\nfunc h() -> i32 => need(f<Src>)\n", null)]
+    [InlineData("b8setk", Need + "contract Source\n    associate Item\nstruct Cursor {origin at}\n    Self is Source\n    associate Item is i32\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Src\n    Self is Source\n    associate Item is i32\nfunc f<T>(v: ref/T, x: ref{origin k}/i32) -> i32\n    T is Source\n    T.(Source).Item is Cursor{k}.Item\n    return 0\nfunc h() -> i32 => need(f<Src>)\n", null)]
     [InlineData("x1fnarg", Need + "func pk<U>(y: U) -> i32 => 0\nfunc h() -> i32 => need(pk<(ref/u8) -> i32>)\n", null)]
     [InlineData("x4assocfn", Need + "contract Source\n    associate Item\nstruct Src\n    Self is Source\n    associate Item is (ref/u8) -> i32\nfunc pk<T>(x: ref/T) -> Option<T.(Source).Item>\n    T is Source\n    return .None\nfunc h() -> i32 => need(pk<Src>)\n", null)]
     [InlineData("w6unusedera", ViewC2 + "func r<T>(x: ref/T, anchor: ref{origin a}/u8) -> i32\n    T is S{a}.C2 and Owned\n    let op: (ref/T) -> i32 = T.get\n    return op(x)\n", null)]
@@ -169,14 +169,11 @@ public class FunctionItemTest
     public void AnItemsOwnedPartsAreWhatItsSignatureNames(string id, string program, string? at)
         => AssertOwnedRecord(id, program + "public func main() -> () => ()\n", at);
 
-    // SPEC 6.1.1, 15.3.4, 15.2.3 (PLAN G826, the review's N12): a root function lies in the execution scope with the top-level bindings, so
-    // its Item inherits a top-level local's Origin that its signature names (z1toplocal was accepted); one with per-call Origins only is
-    // Owned. The top-level code is the startup body, without a `main`.
-    [Theory]
-    [InlineData("z1toplocal", "func top(x: ref{r}/u8) -> i32 => 0\n", "need(top)")]
-    [InlineData("z2toplocalok", "func top(x: ref/u8) -> i32 => 0\n", null)]
-    public void ARootFunctionsItemInheritsTheExecutionScopesOrigins(string id, string function, string? at)
-        => AssertOwnedRecord(id, Need + "var cell: u8 = 1\nlet r = cell@ref\n" + function + "let n = need(top)\n", at);
+    // SPEC 6.1.1, 15.2.3 (PLAN G826, the review's N12): a root function lies in the execution scope with the top-level bindings; its Item
+    // with per-call Origins only is Owned. The top-level code is the startup body, without a `main`.
+    [Fact]
+    public void ARootFunctionsItemWithPerCallOriginsOnlyIsOwned()
+        => AssertOwnedRecord("z2toplocalok", Need + "var cell: u8 = 1\nlet r = cell@ref\nfunc top(x: ref/u8) -> i32 => 0\nlet n = need(top)\n", null);
 
     // SPEC 15.2.3, 7.7.4 ("no argument of the callable or of a declaration around it"), 6.1.3 (PLAN G826b, G2986; the owner's O-1112
     // question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595): an Item of a function nested in a body is Owned, and erased,
@@ -275,9 +272,9 @@ public class FunctionItemTest
     // (u8-item-rel-i). A Function Item formed in its own body with that body's Origin as an argument names a fixed one (x01-ownbody). A projection
     // there is proven by its own proof (lost-prj) or by its subject's Origins and its own (clo-i; twice-v, a projection of a projection), also in a stored Function Type
     // (x08-field-prj-v), not where it is stored itself (x10-field-both-i), and gives no premise (prem-prj-i). A borrow layer over a Closure
-    // asks the Origins its signature names, as over a Function Type (15.6.1; x12-wf-closig-i), as does one over an Item, local regions included (wf-none-i,
-    // wf-item-i); passed by value it asks nothing of them (bound-clo-v, bound-item-v). An Item whose signature names nothing may be called
-    // after an Origin of its argument has ended (7.7.4; late-v: through an object of a view).
+    // asks the Origins its signature names, as over a Function Type (15.6.1; x12-wf-closig-i), local regions included (wf-none-i), and one over an
+    // Item those of the function around it (wf-item-par-i, -v); passed by value it asks nothing of them (bound-clo-v). An Item whose
+    // signature names nothing may be called after an Origin of its argument has ended (7.7.4; late-v: through an object of a view).
     [Theory]
     [InlineData("u8-item-own-v", "func keep<F>(callback: F) -> i32\n    F is Owned\n    return 1\nfunc first(x: ref{origin q}/i32, y: ref{q}/i32) -> ref{q}/i32 => x\npublic func main() => Console.writeLine(\"\\(keep(first))\")\n", "")]
     [InlineData("u8-item-rel-i", "func keep<F>(callback: F) -> i32\n    F is Owned\n    return 1\nfunc use(p: ref{origin a}/i32) -> i32\n    if true\n        func pick(y: ref{origin c}/i32) -> i32\n            origin c outlives a\n            return 0\n        return keep(pick)\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd keep(pick)")]
@@ -291,9 +288,9 @@ public class FunctionItemTest
     [InlineData("x02-ownbody-v", "func keep<F>(f: F) -> i32\n    F is Owned\n    return 1\nfunc pk<T>(x: ref{origin a}/i32, y: T) -> i32\n    return keep(pk<i32>)\npublic func main() => ()\n", "")]
     [InlineData("x12-wf-closig-i", "func hold<F>(f: F, b: uniq/ref{origin o}/i32) -> Option<ref{o}/F> => .None\nfunc later(x: ref{origin a}/i32, b: uniq/ref{origin s}/i32) -> i32\n    let g = func [] (y: ref{a}/i32) -> i32 => 5\n    let w = hold(g, b)\n    return 5\npublic func main() => ()\n", "UnprovenOriginRelation_Kd hold(g, b)")]
     [InlineData("wf-none-i", "func id2(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc none<F>(f: F) -> Option<ref{static}/F> => .None\nfunc k(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let g = func [] (x: ref{t}/i32) -> i32 => 0\n    let w = none(g)\n    b = n@ref\n    return 0\npublic func main() => ()\n", "UnsatisfiedOriginRelation_Kd none(g)")]
-    [InlineData("wf-item-i", "func id2(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc none<F>(f: F) -> Option<ref{static}/F> => .None\nfunc k(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    func g(x: ref{t}/i32) -> i32 => 0\n    let w = none(g)\n    b = n@ref\n    return 0\npublic func main() => ()\n", "UnsatisfiedOriginRelation_Kd none(g)")]
+    [InlineData("wf-item-par-v", "func none<F>(f: F) -> Option<ref{static}/F> => .None\nfunc k(p: ref{static}/i32) -> i32\n    func g(x: ref{p}/i32) -> i32 => 0\n    let w = none(g)\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("wf-item-par-i", "func none<F>(f: F) -> Option<ref{static}/F> => .None\nfunc k(p: ref/i32) -> i32\n    func g(x: ref{p}/i32) -> i32 => 0\n    let w = none(g)\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd none(g)")]
     [InlineData("bound-clo-v", "func id2(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use2<T>(v: T, f: (T) -> i32) -> i32 => f(v@move)\nfunc any<T>(v: T) -> i32 => 0\nfunc k(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let g = func [] (x: ref{t}/i32) -> i32 => 0\n    let r = use2(g, any)\n    b = n@ref\n    return r\npublic func main() => ()\n", "")]
-    [InlineData("bound-item-v", "func id2(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use2<T>(v: T, f: (T) -> i32) -> i32 => f(v@move)\nfunc any<T>(v: T) -> i32 => 0\nfunc k(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    func g(x: ref{t}/i32) -> i32 => 0\n    let r = use2(g, any)\n    b = n@ref\n    return r\npublic func main() => ()\n", "")]
     [InlineData("x08-field-prj-v", "contract Has\n    associate Out\n    func out(self: ref/Self) -> Self.(Has).Out\nfunc keep<F>(f: F) -> i32\n    F is Owned\n    return 1\nstruct S<T>\n    T is Has\n    public let p: () -> T.(Has).Out\n    public init(p: () -> T.(Has).Out) => self.p = p@move\nfunc h<T>(s: S<T>) -> i32\n    T is Has\n    T is Owned\n    return keep(s@move)\npublic func main() => ()\n", "")]
     [InlineData("x10-field-both-i", "contract Has\n    associate Out\n    func out(self: ref/Self) -> Self.(Has).Out\nfunc keep<F>(f: F) -> i32\n    F is Owned\n    return 1\nstruct S<T>\n    T is Has\n    public let p: () -> T.(Has).Out\n    public let q: Option<T.(Has).Out>\n    public init(p: () -> T.(Has).Out, q: Option<T.(Has).Out>)\n        self.p = p@move\n        self.q = q@move\nfunc h<T>(s: S<T>) -> i32\n    T is Has\n    T is Owned\n    return keep(s@move)\npublic func main() => ()\n", "UnprovenConstraint_Kd keep(s@move)")]
     public void ACallablesOwnTypeCountsItsSignature(string id, string program, string records)

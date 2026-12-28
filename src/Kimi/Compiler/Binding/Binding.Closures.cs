@@ -444,13 +444,14 @@ public sealed partial class Binding
     }
 
     // DeclQueryKind.Environment (SPEC 7.7.1, 7.7.2, 15.3.4; PLAN G230-H (i), F's G230H-6): what a literal's body reads of its literal,
-    // formed once in the pass by its binding (after its header) or by a demand from its body that comes first (a local of the body bound
-    // before the literal, BindVariable through BodyEnvironment): its evaluating body's own environment where that body is a Closure's,
-    // its written parameter Types as its header binds them (a probe may have bound one already), and its written entries
-    // (CaptureEntries, the plan created at the header scope), formed before the expected input is read, as each entry's Type needs
-    // only its own source (F's G230H-11 C-1), so a header in the body names an entry's environment binding on every program. Not ready
-    // (abandoned: nothing recorded, asked again later), one criterion (F's G230H-6, G230H-10 C1): the environment cannot form before
-    // what it reads binds. An omitted parameter Type, which only the literal's expected Function Type gives (SPEC 7.7.1), is unbound
+    // formed once in the pass by its binding (after its header) or by a demand from its body that comes first (BindVariable through
+    // BodyEnvironment: a local that the length of a named function's header reads ahead of its statement, SPEC 9.6): its evaluating
+    // body's own environment where that body is a Closure's, its written parameter Types as its header binds them (a probe may have
+    // bound one already), and its written entries (CaptureEntries, the plan created at the header scope), formed before the expected
+    // input is read, as each entry's Type needs only its own source (F's G230H-11 C-1), so the header of a literal in the body names an
+    // entry's environment binding on every program. Not ready (abandoned: nothing recorded, asked again later), one criterion (F's
+    // G230H-6, G230H-10 C1): the environment cannot form before what it reads binds. An omitted parameter Type, which only the
+    // literal's expected Function Type gives (SPEC 7.7.1), is unbound
     // until the literal's binding binds its header; an evaluating body's environment that is not ready waits the same way; and an
     // entry's source that is pending (unbound in the pass, a retry with no recorded failure, or one resting on another's reported
     // record, whose record the literal's then derives: rule W) leaves the literal resting on it, the formed entries kept; pending decides
@@ -525,15 +526,6 @@ public sealed partial class Binding
         literal = body.Definition?.Declaration is FunctionKoto { IsAnonymous: true } function ? function : null;
         return literal is null ? DeclState.Done : this.FormEnvironment(literal);
     }
-
-    // SPEC 7.7.1, F's G230H-6, G230H-8 (1) and G230H-11 C-2: whether a function's header (`owner`) may be bound ahead of the environment
-    // of the literal one of whose own scopes `scope` is (its header scope or a body scope, the published scope Function), an environment
-    // the demand cannot form before its evaluating construct binds: that literal, another than the owner, whose Environment query has not
-    // started. FindOriginCandidate demands it (FormEnvironment), and the header is ahead where it stays not ready; this read demands
-    // nothing (OriginTargetOf's). A named function's scope, a ready literal's and the owner's own are never ahead (SPEC 9.3, 15.3.4).
-    private bool EnvironmentPending(Koto? owner, BindingScope scope)
-        => owner is FunctionKoto && scope.Function is { IsAnonymous: true } literal && !ReferenceEquals(literal, owner) &&
-            this.QueryNotStarted(this.symbols[literal], DeclQueryKind.Environment);
 
     // SPEC 7.7.2, 23.1.2 (R7-M150; BU-265): the written list's entries, each judged once at its node: its own record there; a rest on
     // its source where that source's TypeSource is Invalid; no judgment where the source is pending (no Type, not Invalid). Error where

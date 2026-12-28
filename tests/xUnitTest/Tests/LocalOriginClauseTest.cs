@@ -34,11 +34,6 @@ public partial class LocalOriginClauseTest
 
     private const string Main = "public func main() => ()\n";
 
-    // Types without a Field: each occurrence owes its clause, a relation of the Origins it names, and holds no value (SPEC 15.3.3, 15.6.1).
-    private const string Over = "struct Over {origin a, origin b}\n    origin a outlives b\n";
-
-    private const string Eql = "struct Eql {origin a, origin b}\n    origin a == b\n";
-
     private const string AliasOuter = "alias H => (Outer<i32>{static}.Helpers)\n" +
         "struct Outer<T> {origin source}\n    public group Helpers\n        public func keep(value: ref{source}/i32) -> ref{source}/i32 => value\n";
 
@@ -196,7 +191,7 @@ public partial class LocalOriginClauseTest
     [Fact]
     public void AClauseThatDoesNotHoldIsADeclaredRelation()
         => AssertDeclared(
-            Over + Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Over{a: x, b: b}>) = (h0@move, .None)\n    return 0\n" + Main,
+            OverType + Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Over{a: x, b: b}>) = (h0@move, .None)\n    return 0\n" + Main,
             "(H{origin x}, Option<Over{a: x, b: b}>)",
             "requires a outlives b, which is not proven",
             "origin a outlives b");
@@ -209,7 +204,7 @@ public partial class LocalOriginClauseTest
     [InlineData("    let l = 5\n    var v: H{origin y} = H.init(l@ref)\n", "Option<Over{a: v.s, b: x.s}>")]
     public void AClauseOnAnotherLocalsVarRegionIsJudgedOnce(string earlier, string? at)
     {
-        var source = Over + Holder + "func f(x: H, a: ref/i32) -> i32\n" + earlier + "    let h: H{origin w} = H.init(a)\n    let o: Option<Over{a: v.s, b: x.s}> = .None\n    return h.item@follow + v.item@follow\n" + Main;
+        var source = OverType + Holder + "func f(x: H, a: ref/i32) -> i32\n" + earlier + "    let h: H{origin w} = H.init(a)\n    let o: Option<Over{a: v.s, b: x.s}> = .None\n    return h.item@follow + v.item@follow\n" + Main;
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal(at is null ? [] : [(nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), at)], errors.Select(x => (x.Code, Text(source, x.Span))));
     }
@@ -226,9 +221,9 @@ public partial class LocalOriginClauseTest
     // Borrow that supplied the slot and relating the Type's clause; its twin (R6-check H5, H0b §5.4, R4-M108, H3b T50) went with Binding's
     // record.
     [Fact]
-    public void ABodyLocalBorrowsClauseIsOneRecordAtTheInitializer()
+    public void ABodyLocalBorrowsClauseIsOneRecordAtTheTypeThatRequiresIt()
     {
-        var source = Over + Holder + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: H{origin x} = H.init(local@ref)\n    let o: Option<Over{a: x, b: a}> = .None\n    return h.item@follow\n" + Main;
+        var source = OverType + Holder + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: H{origin x} = H.init(local@ref)\n    let o: Option<Over{a: x, b: a}> = .None\n    return h.item@follow\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(
             (nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), DiagnosticCategory.Language, "Option<Over{a: x, b: a}>", "requires the borrow local outlives a, which is false"),
@@ -271,11 +266,11 @@ public partial class LocalOriginClauseTest
 
     // An `==` clause with neither direction proven is an `==` declared relation, at a local and in an anonymous function.
     [Theory]
-    [InlineData(Eql + "func f(a: ref/i32, b: ref/i32) -> i32\n    let x: Option<Eql{a: a, b: b}> = .None\n    return 0\n" + Main)]
-    [InlineData(Eql + "public func main()\n    let one = 1\n    let g = func (a: ref/i32, b: ref/i32) -> i32\n        let x: Option<Eql{a: a, b: b}> = .None\n        return 0\n    Console.writeLine(\"\\(g(one@ref, one@ref))\")\n")]
+    [InlineData(Equal + "func f(a: ref/i32, b: ref/i32) -> i32\n    let x: Option<Eq{a: a, b: b}> = .None\n    return 0\n" + Main)]
+    [InlineData(Equal + "public func main()\n    let one = 1\n    let g = func (a: ref/i32, b: ref/i32) -> i32\n        let x: Option<Eq{a: a, b: b}> = .None\n        return 0\n    Console.writeLine(\"\\(g(one@ref, one@ref))\")\n")]
     public void ADeclaredEqualityRequiresAnEqualityPremise(string source)
     {
-        AssertDeclared(source, "Option<Eql{a: a, b: b}>", "requires a == b, which is not proven", "origin a == b");
+        AssertDeclared(source, "Option<Eq{a: a, b: b}>", "requires a == b, which is not proven", "origin a == b");
     }
 
     // SPEC 15.3.6, 15.4.4: the Milestone 13 and 29 shapes, a slot written equal to its initializer's or proven by a premise, a covariant
@@ -287,7 +282,7 @@ public partial class LocalOriginClauseTest
     [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> ref{a}/i32\n    let h0 = H.init(a)\n    let h: H{a} = h0@move\n    return h.item\n")]
     [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    origin a outlives b\n    let h0 = H.init(a)\n    let h: H{b} = h0@move\n    return h.item\n")]
     [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<ref{x}/ref{b}/i32>) = (h0@move, .None)\n    return h.0.item@follow\n")]
-    [InlineData(Over + Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    origin a outlives b\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Over{a: x, b: b}>) = (h0@move, .None)\n    return h.0.item@follow\n")]
+    [InlineData(OverType + Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    origin a outlives b\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Over{a: x, b: b}>) = (h0@move, .None)\n    return h.0.item@follow\n")]
     [InlineData(Callback + "func f(a: ref/i32, b: ref/i32, g: (ref{a}/i32) -> i32) -> i32\n    origin b outlives a\n    let h0 = C.init(g@move)\n    let h: C{b} = h0@move\n    return 0\n")]
     // A Type argument at an invariant position with equal slots, at a contravariant one under the reversed premise, and at value
     // call arguments of both.
@@ -303,7 +298,7 @@ public partial class LocalOriginClauseTest
     [InlineData(Ordered + "func f() -> i32\n    let g = func (a: ref{static}/i32, b: ref/i32) -> i32\n        let s: Option<S{a: a, b: b}> = .None\n        return 0\n    return 0\n")]
     [InlineData(Ordered + "func outer(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let g = func [p, q] () -> i32\n        let s: Option<S{a: p, b: q}> = .None\n        return 0\n    return g()\n")]
     // The `==` premise applied to an occurrence's `==` clause.
-    [InlineData(Eql + "func f(a: ref/i32, b: ref/i32) -> i32\n    origin a == b\n    let x: Option<Eql{a: a, b: b}> = .None\n    return 0\n")]
+    [InlineData(Equal + "func f(a: ref/i32, b: ref/i32) -> i32\n    origin a == b\n    let x: Option<Eq{a: a, b: b}> = .None\n    return 0\n")]
     public void AProvenLocalRelationIsAccepted(string body)
     {
         var output = DiagnosticCorpus.Check(body + Main);
@@ -361,26 +356,26 @@ public partial class LocalOriginClauseTest
     // `outlives` relation, relating the `==` clause (R6-check H5, DECISIONS R5-M185; H3b T47: it was `q == p`). Also where a slot is the
     // region b, `var` or `let` (SPEC 15.6.5, the owner's O-1042 (A)): the published clause fails at its use, whatever value b takes (the
     // Middle's rule 12-21; pub/rr inf-var-i, inf-let-i). Where the relations of two later Types (Eql) alone give the slot wA two values, p
-    // and q, the one that names p records alone, relating its own clause, in either order, and S's adds none (pub/rr two-inf-i,
+    // and q, the one that names p records alone, relating its own `a outlives b`, in either order, and S's adds none (pub/rr two-inf-i,
     // two-inf-rev-i). Origins that the premises prove equal in every case are one (SPEC 15.2.2, 15.6.1; PLAN G2857: as a meet's operands, as
     // a `let` region's value): the published clause fails once at its use; equal in one case only (the last row), they are two.
     [Theory]
     [InlineData("func f(p: ref/i32, q: ref/i32, s: S{a: p, b: p}) -> i32\n    origin p outlives q\n    let s2: S{a: p, b: q} = s@move\n    return 0\n", "S{a: p, b: q}", "p")]
     [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: p, b: b}> = .None\n    return 0\n", "Option<S{a: p, b: b}>", "p")]
     [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let b = q\n    let s2: Option<S{a: p, b: b}> = .None\n    return 0\n", "Option<S{a: p, b: b}>", "p")]
-    [InlineData(Eql + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: p}> = .None\n    let k: Option<Eql{a: wA, b: q}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p")]
-    [InlineData(Eql + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: q}> = .None\n    let k: Option<Eql{a: wA, b: p}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p")]
+    [InlineData(EqlType + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: p}> = .None\n    let k: Option<Eql{a: wA, b: q}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p")]
+    [InlineData(EqlType + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: q}> = .None\n    let k: Option<Eql{a: wA, b: p}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p")]
     [InlineData("func f(p: ref/i32, q: ref/i32, t: ref/i32) -> i32\n    origin p outlives q\n    origin p outlives t\n    origin t outlives p\n    var b = q\n    let s2: Option<S{a: p and t, b: b}> = .None\n    return 0\n", "Option<S{a: p and t, b: b}>", "(p and t)")]
     [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let t = p\n    let s2: Option<S{a: t, b: b}> = .None\n    return 0\n", "Option<S{a: t, b: b}>", "p")]
     [InlineData("func f(p: ref/i32, q: ref/i32, t: ref/i32) -> i32\n    origin p outlives q\n    origin t outlives p\n    var b = q\n    let s2: Option<S{a: p and t, b: b}> = .None\n    return 0\n", "Option<S{a: p and t, b: b}>", "(p and t)")]
-    [InlineData(Eql + "func f<s/T>(p: ref/i32, q: ref/i32, m: Option<s{p}/ref{q}/i32>) -> i32\n    s is owner or ref\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: p}> = .None\n    let k: Option<Eql{a: wA, b: q}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p")]
+    [InlineData(EqlType + "func f<s/T>(p: ref/i32, q: ref/i32, m: Option<s{p}/ref{q}/i32>) -> i32\n    s is owner or ref\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: p}> = .None\n    let k: Option<Eql{a: wA, b: q}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p")]
     public void ATypesEqualityClauseIsJudgedAtTheOccurrence(string body, string at, string shorter)
     {
         var source = Ordered.Replace("origin a outlives b", "origin a == b", StringComparison.Ordinal) + body + Main;
-        var error = AssertDeclared(source, at, $"requires q outlives {shorter}, which is not proven", "origin a == b");
+        var clause = at.Contains("Eql", StringComparison.Ordinal) ? "origin a outlives b" : "origin a == b"; // Eql's or S's, each written once.
+        var error = AssertDeclared(source, at, $"requires q outlives {shorter}, which is not proven", clause);
         Assert.Equal(source.IndexOf(at, StringComparison.Ordinal), error.Span!.Value.Start);
-        var owner = source.IndexOf(at.Contains("Eql", StringComparison.Ordinal) ? "struct Eql" : "struct S", StringComparison.Ordinal);
-        Assert.Equal(source.IndexOf("origin a == b", owner, StringComparison.Ordinal), error.Related![0].Span!.Value.Start);
+        Assert.Equal(source.IndexOf(clause, StringComparison.Ordinal), error.Related![0].Span!.Value.Start);
     }
 
     // tcsf: SPEC 15.3.6 with 15.3.3 and 15.6.1 (R7-O2 A4-L, the Middle's Q-A): the local's Type's own clause is a bound of its omitted
@@ -614,7 +609,8 @@ public partial class LocalOriginClauseTest
     // SPEC 15.3.6, 15.2.3: a condition that a local's Type publishes puts its slot above another local's region: the slot is `static` where that region's
     // value is, in every Semantics case (StaticEnd), so a nested signature reads it, a raw Place's Borrow that fills it is Owned, and nothing shorter fits it.
     [Theory]
-    [InlineData("name", "struct V {origin s}\n    public let at: ref{s}/i32\n    public init(at: ref{s}/i32) => self.at = at\nstruct O {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f(z: ref{static}/i32, q: ref/i32) -> i32\n    let v: V{origin m} = V.init(z)\n    let o: Option<O{a: origin k, b: m}> = .None\n    func lift(w: ref{k}/i32) -> ref{static}/i32 => w\n    return 0\n", "")]
+    [InlineData("name", "struct V {origin s}\n    public let at: ref{s}/i32\n    public init(at: ref{s}/i32) => self.at = at\nstruct O {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f(z: ref{static}/i32, q: ref/i32) -> i32\n    let v: V{origin m} = V.init(z)\n    let o: Option<O{a: origin k, b: m}> = .None\n    let lift = func [] (w: ref{k}/i32) -> ref{static}/i32 => w\n    return 0\n", "")]
+    [InlineData("nameFree", "struct V {origin s}\n    public let at: ref{s}/i32\n    public init(at: ref{s}/i32) => self.at = at\nstruct O {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f(z: ref{static}/i32, q: ref/i32) -> i32\n    let v: V{origin m} = V.init(q)\n    let o: Option<O{a: origin k, b: m}> = .None\n    let lift = func [] (w: ref{k}/i32) -> ref{static}/i32 => w\n    return 0\n", "UnprovenOriginRelation_Kd: let lift = func [] (w: ref{k}/i32) -> ref{static}/i32 => w")]
     [InlineData("nameOpen", "struct V {origin s}\n    public let at: ref{s}/i32\n    public init(at: ref{s}/i32) => self.at = at\nstruct O {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc f(z: ref{static}/i32, q: ref/i32) -> i32\n    let v: V{origin m} = V.init(z)\n    let o: Option<O{a: origin k, b: m}> = .None\n    let r: ref{k}/i32 = q\n    return 0\n", "UnprovenOriginRelation_Kd: let r: ref{k}/i32 = q")]
     [InlineData("raw", "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nstruct O {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\nfunc f(p: raw/i32, t: ref{static}/i32, q: ref/i32) -> i32\n    unsafe\n        let c: D{origin m} = D.init(t)\n        let o: O{a: origin k, b: m} = O.init((*p)@ref, t)\n        need(o@move)\n    return 0\n", "")]
     [InlineData("rawOpen", "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\nstruct O {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\nfunc f(p: raw/i32, t: ref{static}/i32, q: ref/i32) -> i32\n    unsafe\n        let c: D{origin m} = D.init(q)\n        let o: O{a: origin k, b: m} = O.init((*p)@ref, q)\n        need(o@move)\n    return 0\n", "UnprovenConstraint_Kd: need(o@move)")]

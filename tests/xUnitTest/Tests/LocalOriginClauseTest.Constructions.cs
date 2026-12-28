@@ -10,6 +10,15 @@ namespace XunitTest;
 // c2fix/sweep.md, attack-c2/labels.md; the rows' names are their programs').
 public partial class LocalOriginClauseTest
 {
+    // The Types that hold no value and only relate their Origins (SPEC 15.3.3, 15.6.1), for the rows of every class: `Option<Over{a: x, b: y}>` states
+    // `x outlives y`, `Option<Eql{a: x, b: y}>` that both are equal, by two relations. In a local's own Tuple Over is an own relation: it joins the candidate
+    // that the slot's other bounds give, and gives none itself, but over `static` the slot is `static`; Eql fixes the slot that it names (15.3.6). A later
+    // local bounds a `var` region alone and fixes nothing (15.4.4). Without a Field their Origins are Phantom, so invariant (15.3.5): a slot's region that
+    // one of them names in the slot's own Tuple is at an invariant position too.
+    internal const string OverType = "struct Over {origin a, origin b}\n    origin a outlives b\n";
+
+    internal const string EqlType = "struct Eql {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n";
+
     private const string RelHeader = "    Self is Copy\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n";
 
     private const string RelMembers = "    public func conv(self: ref/Self, y: ref{a}/i32) -> ref{b}/i32 => y\n    public func pick(self: ref/Self, y: ref{b}/i32) -> ref{b}/i32 => y\n    public func n(self: ref/Self) -> i32 => 0\n";
@@ -125,7 +134,7 @@ public partial class LocalOriginClauseTest
     private const string LetLow = "struct Hook {origin input}\n    public let call: Option<(ref{input}/i32) -> i32>\n    public init() => self.call = .None\n" +
         "func make(t: ref{origin a}/i32) -> Hook{origin k}\n    origin k outlives a\n    return Hook.init()\nfunc pick(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    origin y outlives x\n";
 
-    private const string LetLowEnd = "    func inner(w: ref{i}/i32) -> ref{x}/i32 => w\n    return inner(y)\n";
+    private const string LetLowEnd = "    let inner = func [] (w: ref{i}/i32) -> ref{x}/i32 => w\n    return inner(y)\n";
 
     public static TheoryData<string, string, string> ConstructionRows => new()
     {
@@ -177,7 +186,7 @@ public partial class LocalOriginClauseTest
 
         // Kept: a slot that the expected result or a written Type fixes, and one beside a slot that no argument gives.
         { "wi-v", InvariantSlot + "func f(x: ref/i32, k: ref/i32) -> Iv{a: x, b: k, c: k}\n    origin x outlives k\n    return Iv.init(v: x)\n", string.Empty },
-        { "gbt-i", Rel + "func f(x: ref/i32, t: ref/i32) -> i32\n    let o: Rel{b: origin s} = Rel.init(v: x, w: t)\n        origin s == t\n    return 0\n", Unproven + "let o: Rel{b: origin s} = Rel.init(v: x, w: t)" }, // The clause over the `let`'s region is the construction's row (R7-M318).
+        { "gbt-i", EqlType + Rel + "func f(x: ref/i32, t: ref/i32) -> i32\n    let o: (Rel{b: origin s}, Option<Eql{a: s, b: t}>) = (Rel.init(v: x, w: t), .None)\n    return 0\n", Unproven + "let o: (Rel{b: origin s}, Option<Eql{a: s, b: t}>) = (Rel.init(v: x, w: t), .None)" }, // The relation over the `let`'s region is the construction's row (R7-M318).
         { "noneret-v", Waiting + "func f(t: ref/i32) -> ref{t}/i32\n    let o = Wa.init(v: .None, w: t)\n    return o.w\n", string.Empty },
         { "nonecp-v", Waiting + "func f(t: ref/i32) -> i32\n    let o = Wa.init(v: .None, w: t)\n    let c = func [o] () -> ref{t}/i32 => o.w\n    return c()@follow\n", string.Empty },
 
@@ -379,7 +388,7 @@ public partial class LocalOriginClauseTest
 
         // A `let` region with a fixed lower bound and no candidate outlives that bound in a nested body (the owner's O-1135 (A)); not one that a later statement gives it.
         { "low-let-v", LetLow + "    let h: Hook{origin i} = make(x)\n" + LetLowEnd, string.Empty },
-        { "low-late-i", LetLow + "    let h: Hook{origin i} = Hook.init()\n    let g: Hook{x} = h@move\n" + LetLowEnd, Unproven + "func inner(w: ref{i}/i32) -> ref{x}/i32 => w" },
+        { "low-late-i", LetLow + "    let h: Hook{origin i} = Hook.init()\n    let g: Hook{x} = h@move\n" + LetLowEnd, Unproven + "let inner = func [] (w: ref{i}/i32) -> ref{x}/i32 => w" },
     };
 
     [Theory]

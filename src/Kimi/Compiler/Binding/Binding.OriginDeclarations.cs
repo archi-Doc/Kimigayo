@@ -198,8 +198,7 @@ public sealed partial class Binding
     // clause, a Property's Type, an alias, an expression, an anonymous function and the header of a specialization or an override (SPEC 8.13.2). Each Name
     // that it declares is its own Error.
     private static bool DeclaresNone(TypeSemanticsKoto written)
-        => (DeclaringSignature(written) is null && !InConformanceClause(written) && AnnotatedLocal(written) is null) ||
-            (OriginOwner(written) is FunctionKoto { InheritsContract: true } header && InInheritedContract(written, header));
+        => DeclaringSignature(written) is null && !InConformanceClause(written) && AnnotatedLocal(written) is null;
 
     // SPEC 15.3.1: whether a raw layer's list declares an Origin, which a raw layer does not take: one Error at the Type
     // (PrepareOriginDeclarations), and no Type is formed with it.

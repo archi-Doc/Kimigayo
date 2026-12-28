@@ -304,13 +304,13 @@ public sealed partial class Binding
         {
             for (var i = 0; i < aliases.Count; i++)
             {
-                this.AddContainerParty(this.AliasTarget(aliases[i].Declaration!), fact);
+                this.AddContainerParty(this.AliasScope(aliases[i].Declaration!), fact);
             }
         }
 
         foreach (var row in this.compilation.DefaultAliases(fact.At.CodeContext.Kotonoha))
         {
-            this.AddContainerParty(this.DefaultAliasTarget(row).Target, fact);
+            this.AddContainerParty(this.AliasScope(row.Alias), fact);
         }
     }
 
@@ -353,7 +353,7 @@ public sealed partial class Binding
         }
 
         var head = declaration is StructKoto && HirTables.Symbol(declaration) is { } owner
-            ? this.LookupMember(this.SelfType(owner), fact.Name, fact.Scope, fact.Role).Member : scope.Values.GetValueOrDefault(fact.Name);
+            ? this.FindMember(this.SelfType(owner), fact.Name, fact.Scope, fact.Role).Member : scope.Values.GetValueOrDefault(fact.Name);
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
             if (!IsInstanceMember(candidate) && HasLookupRole(candidate, fact.Role) && this.Accessible(candidate, fact.Scope))
@@ -412,7 +412,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (IsWithin(use, clause))
+        if (InBaseClause(use))
         {
             return null; // A base clause never searches its own base layers, including its arguments.
         }

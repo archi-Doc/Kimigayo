@@ -58,7 +58,7 @@ public sealed partial class MirOriginsTest
     // record per failing position and nothing else (SPEC 23.1.2), but where a check over a marked variable repeats the failed equality
     // at another input (DECISIONS R7-M617): G3's failing row (`b outlives a` at p too), a dependent record (Q13; PLAN's class-4 row).
     // The Unknown part's R7Inv, Phantom,
-    // h0@move, ClauseBound, r7-subst, c2, c22 and j-pick rows hold the other cells.
+    // h0@move, SlotBound, r7-subst, c2, c22 and j-pick rows hold the other cells.
     [Theory]
     [InlineData(CovariantCall + "    origin b outlives a\n" + PutMove)]
     [InlineData(CovariantCall + PutMove, "value@move: b > a")]

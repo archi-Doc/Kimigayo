@@ -377,12 +377,12 @@ public class ReferenceDiagnosticTest
         Assert.Equal("declaration", Assert.Single(error.Related!).Role);
     }
 
-    // A set that names the first declaration checks clean in each position, and the grouped and Case forms run (native fixture
+    // A new set related to the reused one checks clean in each position, and the grouped and Case forms run (native fixture
     // OriginSetRepeatForms).
     [Theory]
-    [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{x} = h\n    return k.peek()\n" + RunTail)]
-    [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let t: (ref/Holder{x}, i32) = (h, 1)\n    return t.0.peek()\n" + RunTail)]
-    [InlineData(Holder + Slotted + "    public func get(self: ref/Self) -> i32\n        let j = Holder.init(self.item)\n        let k: ref/Holder{x} = j@ref\n        return k.peek()\nlet n = 3\nlet s = S.init(n@ref)\nrequire s.get() == 3 else => $abort(\"s\")")]
+    [InlineData(Holder + LocalOriginClauseTest.EqlType + "func run(h: ref/Holder{origin x}) -> i32\n    let k: (ref/Holder{origin x2}, Option<Eql{a: x2, b: x}>) = (h, .None)\n    return k.0.peek()\n" + RunTail)]
+    [InlineData(Holder + LocalOriginClauseTest.EqlType + "func run(h: ref/Holder{origin x}) -> i32\n    let t: (ref/Holder{origin x2}, i32, Option<Eql{a: x2, b: x}>) = (h, 1, .None)\n    return t.0.peek()\n" + RunTail)]
+    [InlineData(Holder + LocalOriginClauseTest.EqlType + Slotted + "    public func get(self: ref/Self) -> i32\n        let j = Holder.init(self.item)\n        let k: (ref/Holder{origin x2}, Option<Eql{a: x2, b: x}>) = (j@ref, .None)\n        return k.0.peek()\nlet n = 3\nlet s = S.init(n@ref)\nrequire s.get() == 3 else => $abort(\"s\")")]
     [InlineData(Holder + Slotted + "    public func get(self: ref/Self, h: ref/Holder{x}) -> i32\n        return h.peek()\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]
     [InlineData(Holder + Slotted + "    public func make(self: ref/Self) -> Holder{x}\n        return Holder.init(self.item)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]
     [InlineData(Holder + "contract Peeks\n    func get(self: ref/Self, h: ref/Holder{origin x}, g: ref/Holder{x}) -> i32\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]

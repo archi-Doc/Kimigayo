@@ -102,33 +102,24 @@ public sealed class FailedDeclarationUseTest
             $"group G\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\nfunc keep(x: uniq/i32) -> () => ()\nfunc f()\n    var n = 1\n    let r = n@uniq\n    let q = {operation}\n    keep(r)\npublic func main() => ()\n",
             $"UnresolvedBinding_Kd: #Foo | ComparisonLoanConflict_Kd: let q = {operation}");
 
-    // PLAN G2183: a written Origin whose nearest Origin owner is a named function keeps its own record for now, with dev's records. In
-    // its header, which is bound again at the function's statement: a cycle through the header, its record at the header's first name
-    // (the owner's G230H-7 (b): cyc_init, through a further local cyc_two, through a local's annotation cyc_ann, whose `{a}` rests);
-    // cyc_init with a further header that names the local, in both orders (a1-i, a1r-i): the first starts the local's binding, whose
-    // re-entry records at the local (Binding.DeclQuery, Variable);
-    // a parameter's Type naming itself (selfpar) or a sibling parameter whose Type failed (parf, a method's), and a nested header's
-    // clause naming a failed local (clsf). In its body outside any local: a Type argument in a `return` (bexpr). A local's annotation
-    // does not see the local itself (selfloc; SPEC 15.3.4), and a Closure parameter whose Type is inferred is selected
-    // (parinf, valid). A projection of such a value (`x.s`), of a set whose Type failed (`v.at`), and of a Closure parameter whose
-    // environment is not ready at the header's first binding (`x.a`, valid).
+    // SPEC 23.1.2 (PLAN G2183): a written Origin reads the Type of the value that it names, so over a Type that failed it is dependent and
+    // that Type's record stands alone, in a named function too: a parameter's Type naming itself (selfpar), a sibling parameter whose Type
+    // failed (parf, a method's; its projection `x.s`), a nested header's clause naming such a parameter (clsf) and, in a body, a Type
+    // argument in a `return` that names a failed local (bexpr). A local's annotation does not see the local itself (selfloc; SPEC 15.3.4),
+    // and a name of the failed Type's own set keeps its record (`v.at`). A Closure's parameter whose Type only the expected Function Type gives
+    // (SPEC 7.7.1) has not failed: a Closure in its body names its Origin (par-inf-v), which is not that of another input (par-inf-i).
     [Theory]
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    return r@follow\n", "InvalidOriginBinding_Kd@3:22 | InvalidOriginBinding_Kd@3:37")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func h(v: ref{r}/i32) -> i32 => 0\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    return 0\n", "CyclicBinding_Kd@2:5 | InvalidOriginBinding_Kd@3:19 | InvalidOriginBinding_Kd@4:22 | InvalidOriginBinding_Kd@4:37")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    func h(v: ref{r}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd@3:22 | InvalidOriginBinding_Kd@3:37 | InvalidOriginBinding_Kd@4:19")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    let s = r\n    func pick(v: ref{s}/i32) -> ref{s}/i32 => v\n    return r@follow\n", "InvalidOriginBinding_Kd@4:22 | InvalidOriginBinding_Kd@4:37")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let a = pick(p)\n    let b: ref{a}/i32 = p\n    func pick(v: ref{b}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd@4:22")]
-    [InlineData("func k(n: ref{n}/i32) -> i32 => 0\n", "CyclicBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:15")]
-    [InlineData("func k(x: Nosuch, n: ref{x}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:26")]
-    [InlineData("struct S\n    var v: i64 = 0\n    public init() => ()\n    public computed item: i64\n        get(self: ref/Nosuch) -> i64 => 0\n    public func m(self: ref/Self, x: Nosuch, y: ref{x}/i64) -> i64 => 0\n", "UnresolvedBinding_Kd@5:23 | UnresolvedBinding_Kd@6:38 | InvalidOriginBinding_Kd@6:53")]
-    [InlineData("func k(p: ref/i32) -> i32\n    let t = nosuch(p)\n    func inner(x: ref{p}/i32) -> i32\n        origin p outlives t\n        return 0\n    return inner(p)\n", "UnresolvedBinding_Kd@2:13 | InvalidOriginBinding_Kd@4:27")]
+    [InlineData("func k(n: ref{n}/i32) -> i32 => 0\n", "CyclicBinding_Kd@1:11")]
+    [InlineData("func k(x: Nosuch, n: ref{x}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11")]
+    [InlineData("struct S\n    var v: i64 = 0\n    public init() => ()\n    public computed item: i64\n        get(self: ref/Nosuch) -> i64 => 0\n    public func m(self: ref/Self, x: Nosuch, y: ref{x}/i64) -> i64 => 0\n", "UnresolvedBinding_Kd@5:23 | UnresolvedBinding_Kd@6:38")]
+    [InlineData("func k(p: ref/i32, t: Missing) -> i32\n    func inner(x: ref{p}/i32) -> i32\n        origin p outlives t\n        return 0\n    return inner(p)\n", "UnresolvedBinding_Kd@1:23")]
     [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    let m: ref{m}/i32 = n\n    return m@follow\n", "MissingOriginBinding_Kd@2:16")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        func h(v: ref{x}/i32) -> i32 => v@follow\n        return h(x)\n    return c(p)\n", "")]
-    [InlineData("func id<T>(x: T) -> T => x@move\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    return id<ref{r}/i32>(n)@follow\n", "UnresolvedBinding_Kd@4:13 | InvalidOriginBinding_Kd@6:19")]
-    [InlineData("func k(x: Nosuch, n: ref{x.s}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:26")]
-    [InlineData("struct U {origin a}\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc f(p: U) -> i32\n    let c: (U) -> i32 = func [] (x) -> i32\n        func h(v: ref{x.a}/i32) -> i32 => v@follow\n        return h(x.x)\n    return c(p@move)\n", "")]
+    [InlineData("func id<T>(x: T) -> T => x@move\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    return id<ref{r}/i32>(n)@follow\n", "UnresolvedBinding_Kd@4:13")]
+    [InlineData("func k(x: Nosuch, n: ref{x.s}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11")]
     [InlineData("func f(y: ref/i32, x: Missing{origin v}) -> i32\n    origin v.at == y\n    return 0\n", "UnresolvedBinding_Kd@1:23 | InvalidOriginBinding_Kd@2:12")]
-    public void AnOriginOwnedByANamedFunctionKeepsItsRecord(string declarations, string sites)
+    [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        let h = func [] (v: ref{x}/i32) -> i32 => v@follow\n        return h(x)\n    return c(p)\n", "")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        let h = func [] (v: ref/i32) -> ref{x}/i32 => v\n        return h(x)@follow\n    return c(p)\n", "UnprovenOriginRelation_Kd@3:55")]
+    public void ANamedFunctionsOriginRestsOnTheFailedTypeItReads(string declarations, string sites)
         => Assert.Equal(sites, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations));
 
     // PLAN G206, rule W at the candidate's verdict: a parameter or result Type that failed to bind is a wildcard in every fit. A candidate
@@ -325,7 +316,7 @@ public sealed class FailedDeclarationUseTest
     // G612's form through a derived struct (vo2b / vo2bn).
     [InlineData("open struct Base {origin a}\n    origin a = a\n    public init() => ()\n    public virtual func score(self: objref/Self) -> i32 => 1\nstruct Leaf {origin b}: Base{b}\n    public init() => ()\n    override func score(self: objref/Self) -> bool => true\n", "    origin a = a\n", "")]
     // a member's unsatisfied constraint (q7 / q7r).
-    [InlineData("contract Marked\nstruct V<T> {origin source}\n    T is Marked\n    public let item: ref{source}/T\nstruct S {origin a}\n    public let item: V<i32>{a}\n        origin a = a\n\npublic func main() => ()\n", "        origin a = a\n", "        origin a == a\n")]
+    [InlineData("contract Marked\nstruct V<T> {origin source}\n    T is Marked\n    public let item: ref{source}/T\nstruct S {origin a}\n    origin a = a\n    public let item: V<i32>{a}\n\npublic func main() => ()\n", "    origin a = a\n", "    origin a outlives a\n")]
     // a callee's effect bound (e1_caller_clause / e1n_caller_noclause).
     [InlineData("group State\n    public var count: i32 = 0\nfunc apply<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n        effect confined\n    return f()\nfunc touch(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    origin a = b\n    State.count = 3\n    return 0\npublic func main() => ()\nfunc entry() -> i32\n    let f = func [] () -> i32\n        let one = 1\n        return touch(one@ref, one@ref)\n    return apply(f@ref)\n", "    origin a = b\n", "")]
     // a call's Type constraint (cc1 / cc1n).

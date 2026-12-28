@@ -32,7 +32,7 @@ public partial class ClosureResultOriginTest
     // PubLow, a sibling region with the lower bound hb.s; PubVal, one with the value x.
     private const string PubCell = "var vv: Option<Inv{origin v}> = .None";
 
-    private const string PubOwes = "|    origin v outlives hb.s";
+    private const string PubOwes = "|let ow: Option<ref{hb.s}/ref{v}/i32> = .None";
 
     // v with one lower bound, a meet that each row ends.
     private const string PubMeet = "let ll: Option<V{origin l}> = .None|" + PubCell + "|let e: Option<ref{";
@@ -43,7 +43,7 @@ public partial class ClosureResultOriginTest
 
     private const string PubNone = "let g = f@move()|return x";
 
-    private const string PubLow = "|var uu: Option<Inv{origin u}> = .None|    origin u outlives hb.s";
+    private const string PubLow = "|var uu: Option<Inv{origin u}> = .None|let ow: Option<ref{hb.s}/ref{u}/i32> = .None";
 
     private const string PubLowSig = "[vv@move, uu@move] (a: uniq/ref{v}/i32, c: uniq/ref{hb.s}/i32, w: uniq/ref{u}/i32) -> i32";
 
@@ -69,11 +69,6 @@ public partial class ClosureResultOriginTest
     private const string LetMeet = "    let f = func [t, u, c] ()\n        let b = if c => t else => u\n        let p: (ref{b}/i32) -> ref{b}/i32 = mk(b)\n" + LetBoth;
     private const string LetDay = "    let f = func [t] ()\n        let b = t\n        let p: (ref{b}/i32) -> i32 = func [] (y: ref{b}/i32) -> i32 => y@follow\n" +
         "        return func [p@move] (y: ref{b}/i32) -> i32 => p(y)\n    let g = f@move()\n";
-
-    // ItemMaker, a body with three nested functions over its region u: h reads one Borrow, m an Option of one, o gives one back.
-    private const string ItemMaker = "func k(y: ref/i32, n: ref/i32) -> ref{y}/i32\n    let f = func [] ()\n        let b: Option<V{origin u}> = .None\n" +
-        "        func h(a: ref{u}/i32) -> i32\n            return 0\n        func m(a: Option<ref{u}/i32>) -> i32\n            return 0\n" +
-        "        func o() -> Option<ref{u}/i32>\n            return .None\n";
 
     // A ring a0, a1, a2, one variable (SPEC 15.3.6), whose member a1 has v0's region m above it: the fixed Origin of mk's result.
     private const string MeetRing = "func g(p0: ref/i32)\n    origin p0 outlives static\n    let c = func (x0: ref{p0}/i32)\n        let mk = func [] () => Inv.init()\n" +
@@ -108,7 +103,7 @@ public partial class ClosureResultOriginTest
     // SPEC 15.8.2, 15.3.6 ("never replaced by `static`"): an Origin at `static` (q) that the body puts above a region without a candidate is no
     // value of it, so the result is not Owned at a contravariant or an invariant position (in, both, inv), over a `let` region or a raw
     // Borrow's below (raw), through one more region (hop), and for the `let` region itself (self), nor is it converted to a Function Type at `static` (fn,
-    // blind I .88, set 1225-m-xh); an argument at `static` holds (arg), and a region that is `static` by a clause is (eq).
+    // blind I .88, set 1225-m-xh); an argument at `static` holds (arg), and a region that a Type holds at `static` is (eq).
     [Theory]
     [InlineData("in-i", LetBelow, "func [] (y: ref{z}/i32) -> i32 => 0", "hold(f@move())", false)]
     [InlineData("both-i", LetBelow, "func [] (y: ref{z}/i32) -> ref{z}/i32 => y", "hold(f@move())", false)]
@@ -118,10 +113,10 @@ public partial class ClosureResultOriginTest
     [InlineData("self-i", "let zk: Option<C{origin z}> = .None", "func [] (y: ref{z}/i32) -> i32 => 0", "hold(f@move())", false)]
     [InlineData("arg-v", LetBelow, "func [] (y: ref{z}/i32) -> i32 => 0", "return f@move()(q)", true)]
     [InlineData("fn-i", LetBelow, "func [] (y: ref{z}/i32) -> ref{z}/i32 => y", "let n: (ref{static}/i32) -> ref/i32 = f@move()", false, "UnprovenOriginContract_Kd")]
-    [InlineData("eq-v", "var zk: C{origin z} = hz@move|    origin z == q", "func [] (y: ref{z}/i32) -> i32 => 0", "hold(f@move())", true)]
+    [InlineData("eq-v", "var zk: (C{origin z}, Option<Eql{a: z, b: q}>) = (hz@move, .None)", "func [] (y: ref{z}/i32) -> i32 => 0", "hold(f@move())", true)]
     public void AStaticBoundAboveARegionWithoutACandidateIsNoValueOfIt(string form, string body, string result, string use, bool valid, string code = "UnprovenConstraint_Kd")
     {
-        var head = ValuelessSlots + ValuelessMaker + "func g(hz: C, t: ref/i32, q: ref/i32, p: raw/i32) -> i32\n    origin t outlives hz.s\n    origin q outlives static\n    let f = func [hz@move, t, q, p] ()\n        ";
+        var head = ValuelessSlots + LocalOriginClauseTest.EqlType + ValuelessMaker + "func g(hz: C, t: ref/i32, q: ref/i32, p: raw/i32) -> i32\n    origin t outlives hz.s\n    origin q outlives static\n    let f = func [hz@move, t, q, p] ()\n        ";
         var tail = "\n        let e: Option<ref{z}/ref{q}/i32> = .None\n        return " + result + "\n    " + use + (valid && use[0] == 'r' ? "\n" : "\n    return 0\n") + "public func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, head + body.Replace("|", "\n        ") + tail, valid ? string.Empty : $"{code}: {use}");
     }
@@ -208,7 +203,7 @@ public partial class ClosureResultOriginTest
     // (two), one with a lower bound (low, cross) or one with a value (val), and in a nested literal that the result does not name (one). Each was
     // accepted through the published Origin, which outlives every Origin; inv, ret, con and call, and low and val once called, read freed storage.
     // So did a region published as a meet, from its one lower bound (x and l) with l a `let` region without a candidate (own-con, own-inv): x there
-    // is part of its own value, never an upper bound of it. Valid beside them: a region that needs no relation (swap), one with a clause (clause; con-v, cov-v, meet-v), a
+    // is part of its own value, never an upper bound of it. Valid beside them: a region that needs no relation (swap), one with a bound of its own (bound; con-v, cov-v, meet-v), a
     // sibling with a value or a lower bound (val-own, low-own), a meet that proves the relation (own-con-v, own-inv-v), and a region that a nested
     // literal relates to another returned value (fit).
     [Theory]
@@ -229,7 +224,7 @@ public partial class ClosureResultOriginTest
     [InlineData("own-con-v", PubMeet + "x and hb.s}/ref{v}/i32> = .None|var cc: Option<C{v}> = .None", "[cc@move] (a: ref{v}/i32) -> ref{hb.s}/i32", "return a", "", "let g = f@move()|return g(x)", true)]
     [InlineData("own-inv-v", PubMeet + "x and hb.s}/ref{v}/i32> = .None", PubSig, "c@follow = a@follow", "return 0", "var g = f@move()|var c0: ref{hb.s}/i32 = x|var x1 = x|let r = g(x1@uniq, c0@uniq)|return c0", true)]
     [InlineData("swap-v", PubCell, "[vv@move] (a: uniq/ref{v}/i32, c: uniq/ref{v}/i32) -> i32", "c@follow = a@follow", "return 0", "let g = f@move()|var c0 = x|var x1 = x|let r = g(x1@uniq, c0@uniq)|return c0", true)]
-    [InlineData("clause-v", PubCell + PubOwes, PubSig, "c@follow = a@follow", "return 0", PubNone, true)]
+    [InlineData("bound-v", PubCell + PubOwes, PubSig, "c@follow = a@follow", "return 0", PubNone, true)]
     [InlineData("con-v", PubCell + PubOwes + "|var cc: Option<C{v}> = .None", "[cc@move] (a: ref{v}/i32) -> ref{hb.s}/i32", "return a", "", PubNone, true)]
     [InlineData("cov-v", PubCell + PubOwes + "|var dd: Option<V{v}> = .None|let e: Option<ref{v}/i32> = .None", "[dd@move, e] (c: uniq/Option<ref{hb.s}/i32>) -> Option<ref{v}/i32>", "c@follow = e", "return .None", PubNone, true)]
     [InlineData("meet-v", PubCell + PubOwes, "[vv@move] (a: uniq/ref{v and hb.s}/i32, c: uniq/ref{hb.s}/i32) -> i32", "c@follow = a@follow", "return 0", PubNone, true)]
@@ -272,19 +267,6 @@ public partial class ClosureResultOriginTest
     [InlineData("own-i", LetHead + "    origin a outlives z\n    let f = func [] ()\n        let one: i32 = 1\n        let b = one@ref\n" + LetOut, "UnprovenOriginContract_Kd: return func [p@move] () -> ref{b}/i32 => p() | UnsatisfiedOriginRelation_Kd: return func [p@move] () -> ref{b}/i32 => p()")]
     [InlineData("store-i", LetHead + "    origin a outlives z\n    let f = func [t] ()\n        let one: i32 = 1\n        var v = t\n        let b = v\n        v = one@ref\n" + LetOut, "UnsatisfiedOriginRelation_Kd: return func [p@move] () -> ref{b}/i32 => p()")]
     public void AnOwnResultsFitReadsALetRegionAsWhatItsDeclarationFixed(string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
-
-    // SPEC 15.3.4, 15.8.2 (PLAN G2954; DECISIONS R7-M598): a Function Item's Type does not list the Origins around its declaration, so one that a Closure returns
-    // names regions of that Closure's body in its signature. A call whose relations name one is the located limit (call, held in a Tuple: tup),
-    // beside every record of the program (uor); a call that leaves no such relation is none (res, none), nor is the Item alone (idle). Each limit was CheckFaulted_Kd.
-    [Theory]
-    [InlineData("call-lim", ItemMaker + "        return h\n    let g = f@move()\n    let r = g(y)\n    return y\n", "Unsupported_Kd: let r = g(y)")]
-    [InlineData("tup-lim", ItemMaker + "        return (h, 1)\n    let g = f@move()\n    let r = g.0(y)\n    return y\n", "Unsupported_Kd: let r = g.0(y)")]
-    [InlineData("uor-lim", ItemMaker + "        return h\n    let g = f@move()\n    let r = g(y)\n    return n\n", "Unsupported_Kd: let r = g(y) | UnprovenOriginRelation_Kd: return n")]
-    [InlineData("none-v", ItemMaker + "        return m\n    let g = f@move()\n    let r = g(.None)\n    return y\n", "")]
-    [InlineData("res-v", ItemMaker + "        return o\n    let g = f@move()\n    let r = g()\n    return y\n", "")]
-    [InlineData("idle-v", ItemMaker + "        return h\n    let g = f@move()\n    return y\n", "")]
-    public void ACalledItemThatLeftItsBodyIsTheLimitWhereARelationNamesItsRegion(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 
     // SPEC 15.8.2, 15.6.4 step 1, 15.3.5, 15.3.6 (M's g1982 ruling 27): a call of the Closure solves a region that its result names at covariant

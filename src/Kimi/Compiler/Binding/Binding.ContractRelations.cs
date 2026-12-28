@@ -360,8 +360,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared `clauses`, the conditions it states of
     // its Types' evidence included (StateEvidence), under its solution, each left to the body's rows (LeavesBodyRows, asked first: DECISIONS
-    // R7-M516) or proven from the premises at `use`: the comparison's failure for the first that is neither, substituted, that is no limit,
-    // else the first limit (Decides), none where each holds.
+    // R7-M516), proven from the premises at `use`, or held by an end that rests (HoldsResting, as in ComparedFit): the comparison's failure for
+    // the first that is none of them, substituted, that is no limit, else the first limit (Decides), none where each holds.
     private ComparisonFailure OweClauses(in ComparedContract implementation, ReadOnlySpan<OriginRelation> clauses, Koto use, in CallableInstance comparison)
     {
         var limit = default(ComparisonFailure);
@@ -381,7 +381,8 @@ public sealed partial class Binding
             this.PublishSupply(row.Longer, row.Shorter, row.Equality, use, comparison, condition);
 
             bool Holds(BoundOrigin longer, BoundOrigin shorter, in CallableInstance comparison)
-                => this.LeavesBodyRows(longer, shorter, use, comparison, condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition));
+                => this.LeavesBodyRows(longer, shorter, use, comparison, condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
+                    this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, use, this.formingBody, comparison));
         }
 
         return limit;

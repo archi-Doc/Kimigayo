@@ -196,8 +196,8 @@ public sealed partial class Binding
         }
 
         // A Type expression is checked like an expression: the components that failed are its prerequisites. A Type a local owns is
-        // formed in the local's declaring body whoever demands it, a nested header bound with no body included (FormingBodyOf; SPEC
-        // 15.3.4, DECISIONS R8-M56; PLAN G1369): the atoms, rows and regions of its Origin declaration are that body's.
+        // formed in the local's declaring body whoever demands it (FormingBodyOf; SPEC 15.3.4, DECISIONS R8-M56; PLAN G1369):
+        // the atoms, rows and regions of its Origin declaration are that body's.
         var frame = this.BeginSite(syntax);
         var parts = this.formingParts;
         this.formingParts = this.withheldTypes;
@@ -208,6 +208,7 @@ public sealed partial class Binding
         {
             var originDeclaration = owner is not null and not (FunctionKoto or PropertyAccessorKoto) ? this.BeginOriginDeclaration(owner, scope) : null;
             var type = this.HeightChecked(syntax, this.BindTypeStructure(syntax, scope, context));
+            type = this.BarredBase(syntax, scope) is { } barred ? this.CompleteDependent(syntax, barred) : type;
             if (IsRecovery(syntax, out _))
             {
                 // The children were checked in their Type/length contexts; the rejected combination establishes no Type.
@@ -529,7 +530,7 @@ public sealed partial class Binding
 
         if (symbol is null)
         {
-            return this.FailMissing(this.UnselectedTypeSite(syntax, out var recorded), scope, BindingRequirement.MissingType, search.MissRead, recorded);
+            return this.FailTypeName(syntax, scope, search.MissRead);
         }
 
         HirTables.WriteSymbol(syntax, symbol);
@@ -582,6 +583,41 @@ public sealed partial class Binding
             : symbol.Type;
     }
 
+    // A Type name that selected nothing, recorded where its walk failed: a base clause's component that an associated Type or an inherited
+    // member would name (SPEC 6.2.2) relates that declaration (role 2); any other is a missing Name.
+    private BoundType? FailTypeName(Koto syntax, BindingScope scope, IdentityClasses? read)
+    {
+        var site = this.UnselectedTypeSite(syntax, out var recorded);
+        return recorded is null && InBaseHead(site) && this.IndirectBase(site, scope) is { } declared
+            ? this.Record(site, BindingRequirement.InvalidTypeFormation, [new(ProblemFactKind.Related, this.FactSite(declared.Declaration), 2)])
+            : this.FailMissing(site, scope, BindingRequirement.MissingType, read, recorded);
+    }
+
+    // What a base clause's refused component names, for its record alone: the associated Type of a written projection, the inherited member
+    // or the associated Type that the short form means. No base's search asks this.
+    private BindingSymbol? IndirectBase(Koto site, BindingScope scope)
+    {
+        if (site is not MemberAccessKoto member)
+        {
+            return null;
+        }
+
+        if (member.Right is ParenthesizedTypeKoto written)
+        {
+            return member.Parent is MemberAccessKoto { Right: var right } && TypeSpelling(right) is { } associated &&
+                this.ProbePath(written.Type, scope, LookupRole.ContractReference, Omitted).Symbol is { IsContract: true } contract
+                ? this.scopes[contract.Declaration].Types.GetValueOrDefault(associated) : null;
+        }
+
+        if (this.ProbePath(member.Left, scope, UseRow(UseNode(member.Left)), 0).Symbol is not { Declaration: StructKoto structure } left || TypeSpelling(member.Right) is not { } name)
+        {
+            return null;
+        }
+
+        return this.InheritedDeclaration(structure, name, scope, LookupRole.Qualifier) ??
+            (left.Named.Type is { } type ? this.SearchAssociatedUse(type, scope, name, null, member).Found : null);
+    }
+
     private BoundType? BindConstructedType(GenericsKoto generic, BindingSymbol? definition, BindingScope scope, TypeBindingContext context)
     {
         var container = definition?.Declaration as DeclarationContainerKoto;
@@ -590,7 +626,7 @@ public sealed partial class Binding
             // A missing Name, a head that is no Type or a wrong arity (the symbol's own: a Self has none) forms no application (SPEC 9.5,
             // 9.7), and each is its own record.
             this.BindUnappliedArguments(generic, scope, context.Nested);
-            return definition is null ? this.FailMissing(this.UnselectedTypeSite(generic, out var recorded), scope, BindingRequirement.MissingType, null, recorded)
+            return definition is null ? this.FailTypeName(generic, scope, null)
                 : container is null or ContractKoto ? this.Record(generic, BindingRequirement.InvalidTypeFormation, [])
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }

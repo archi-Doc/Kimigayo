@@ -118,10 +118,11 @@ public sealed partial class Binding
 
     private static Koto? ProjectionDeclarationOwner(Koto use)
     {
-        if (((Koto?)FunctionSignatureOwner(use) ?? PropertySignatureOwner(use)) is { } signature)
+        if ((FunctionSignatureOwner(use) ?? SpecializedBy(use) ?? PropertySignatureOwner(use)) is { } signature)
         {
-            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: what it writes is proven
-            // from the original's contract (CheckProjectionInputs). No other function of a document's scope or a body is (PLAN G3020).
+            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: what it writes, a specialization's Type
+            // arguments included, is proven from the original's contract (CheckProjectionInputs). No other function of a document's scope or a body is
+            // (PLAN G3020).
             return signature is FunctionKoto { InheritsContract: false } function && !HasApiSignature(function) ? null : signature;
         }
 
@@ -230,17 +231,21 @@ public sealed partial class Binding
     // An unproven input fails no premise: it is its declaration's own requirement, recorded after the bodies with its uses' records
     // (ValidateDeclarationProjectionInputs, which names it). The scopes of the declarations of the ranks lowest to highest (InRanks): their
     // first walk judges each whatever the change signal, which the latest walk, of other ranks, may have set. The document-local ranks'
-    // fixpoint follows the bodies they demand (BindDocumentLocalDeclarations, PLAN G2588): a demanded body's read of such a premise before
-    // it is the remaining exception to "before the bodies", as before.
-    private void SettlePremiseFailures(BindingMode mode, int lowest, int highest)
+    // fixpoint follows the bodies that a length in their headers demands (BindDocumentLocalDeclarations, PLAN G2588): such a body's read of
+    // such a premise before it is the remaining exception to "before the bodies". True when a round failed something.
+    private bool SettlePremiseFailures(BindingMode mode, int lowest, int highest)
     {
         this.environmentsJudged = -1;
+        var any = false;
         var failed = this.ValidateConstraintEnvironments(mode, lowest, highest);
         while (mode == BindingMode.Final && (this.FailPremiseInputs() | failed))
         {
+            any = true;
             this.ClearCapabilityResults();
             failed = this.ValidateConstraintEnvironments(mode, lowest, highest);
         }
+
+        return any;
     }
 
     // The running pass's environments, its own modules' scopes (In, PLAN G949 S1-r2), judged before the bodies and again after them only
@@ -567,7 +572,7 @@ public sealed partial class Binding
 
         // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
         var subject = this.CompletedSubject(use.Use, use.Type);
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(FunctionSignatureOwner(use.Use))), this.ProveConformance(subject, this.CompletedContract(use.Use, use.Contract), scope, site), true);
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), this.ProveConformance(subject, this.CompletedContract(use.Use, use.Contract), scope, site), true);
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)
