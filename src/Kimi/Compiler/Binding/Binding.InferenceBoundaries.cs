@@ -329,7 +329,7 @@ public sealed partial class Binding
             return this.positionParts[i].Location;
         }
 
-        // A whole that a bare slot takes keeps the slot at each of its places (SlotSolution.DefaultChildren likewise).
+        // A whole that a bare slot takes keeps the slot at each of its places (SlotSolution.DefaultPlace likewise).
         Koto? failed = null;
         for (var i = 0; i < this.ChildPositions(start, end); i++)
         {

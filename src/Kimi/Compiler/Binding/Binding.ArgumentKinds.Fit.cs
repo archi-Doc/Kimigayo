@@ -311,12 +311,22 @@ public sealed partial class Binding
     // for a row that forms no operation of its own (a failed or held part, a shape, a late Type); an aggregate position's are a value's.
     // `target` is the Target Result Type of the join whose sources meet here (TargetAt), `type` at any other position. Where it is null, at
     // an `objref/U` that borrows them as one value, a waiting part is checked at the Type at which the join binds it (WaitedTypeAt; SPEC
-    // 14.9.2 steps 2 and 3); with none, at `type`, which excludes candidates by their results (10.3).
+    // 14.9.2 steps 2 and 3): of the typed parts, or without one the Type that the parts take alone (PlaceAlone), which `type` must admit;
+    // with none, at `type`, which excludes candidates by their results (10.3).
     private bool FitsPosition(int start, BoundType type, BoundType? target, ref ArgumentAdaptation least)
     {
         var end = this.positionParts.Count;
         var typed = false;
-        var kind = this.PositionKind(start, end, out var common, ref typed, out _);
+        var kind = this.PositionKind(start, end, out var common, ref typed, out var failed);
+        if (target is null && kind == PartKind.Call && !typed && !failed && this.positionParts[start].Node! is var first)
+        {
+            common = this.PlaceAlone(start, this.ConstraintScope(first), first);
+            if (common is not null && !this.AdmitsAt(common, type, first))
+            {
+                return false;
+            }
+        }
+
         var shape = kind == PartKind.Aggregate ? this.PartsShape(start, end) : null;
         var inner = ArgumentAdaptation.Exact; // A value's parts: it ranks by its own fit.
         if (shape is not null && this.Materialization(shape, type, this.ConstraintScope(shape)) is { } value)
