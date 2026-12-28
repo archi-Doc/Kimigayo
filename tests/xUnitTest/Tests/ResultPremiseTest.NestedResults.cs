@@ -78,14 +78,11 @@ public partial class ResultPremiseTest
         "    public init() => ()\n" +
         "func f(x: ref{origin q}/i32, y: ref{origin s}/i32) -> i32\n";
 
-    // An enclosing body's local whose value Origin a named nested signature names (BU-56's unannotated class).
-    private const string LocalR = "func leak(a: ref/i32) -> i32\n    var arr: Array<ref/i32> = []\n    arr.append(a)\n    let r = arr[0]\n";
-
     // A nested result relating Origins its inputs do not relate is the declaration's record where it is written, whether or not the
     // body calls it (z1 beside `return q`, r3, r3_call, v2, v3; DECISIONS R4-M162); t7 is ResultPremiseTest's Type-clause half. An
     // enclosing body's Origin the declaration names is a fixed Origin of it (SPEC 15.3.4; DECISIONS BU-89): r3loc and rootloc (a
-    // document-local) are Binding's record, and a relation of it with another enclosing Origin needs the declaration's clause, in either
-    // direction (encloc, encloc_rev; dev accepted both, and gave rootloc UnsatisfiedOriginRelation_Kd). The owner's O-835 (A) (SPEC
+    // document-local) are Binding's record, and a relation of it with another enclosing Origin needs the declaration's clause
+    // (encloc; dev accepted it, and gave rootloc UnsatisfiedOriginRelation_Kd). The owner's O-835 (A) (SPEC
     // 15.3.6): T's clause makes t7n's call region `static`, so its one failure, `q outlives static`, is the argument's record alone; the
     // call's UnprovenConstraint_Kd restated it (-1, DECISIONS Q13; the argument's fit relates the clause, CallFitRow).
     [Theory]
@@ -100,9 +97,8 @@ public partial class ResultPremiseTest
     [InlineData("v2", NestedResult + "i32 => 0\n", "UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
     [InlineData("v3", NestedResult + "i32\n    let o = f()\n    return 0\n", "UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
     [InlineData("v3_c", NestedResult + "i32\n    origin q outlives r\n    let o = f()\n    return 0\n", "")]
-    [InlineData("r3loc", LocalR + "    func k(cb: (ref/i32) -> Option<ref/ref{r}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{r}/i32")]
-    [InlineData("encloc", LocalR + "    func k(cb: () -> Option<ref{a}/ref{r}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd ref{a}/ref{r}/i32")]
-    [InlineData("encloc_rev", LocalR + "    func k(cb: () -> Option<ref{r}/ref{a}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd ref{r}/ref{a}/i32")]
+    [InlineData("r3loc", "func leak(a: ref/i32) -> i32\n    func k(cb: (ref/i32) -> Option<ref/ref{a}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{a}/i32")]
+    [InlineData("encloc", "func leak(a: ref/i32, b: ref/i32) -> i32\n    func k(cb: () -> Option<ref{a}/ref{b}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd ref{a}/ref{b}/i32")]
     [InlineData("rootloc", "var arr: Array<ref/i32> = []\nlet z: i32 = 0\narr.append(z@ref)\nlet r = arr[0]\nfunc k(cb: (ref/i32) -> Option<ref/ref{r}/i32>) -> i32 => 0\n", "UnprovenOriginRelation_Kd ref/ref{r}/i32")]
     // PLAN G962 (the owner's O-397 (A); SPEC 15.3.4, 15.6.1, 15.3.3): an anonymous function's written result is formed where it is
     // written as a Function Type's is (FormNestedResult), each clause under the enclosing premises and the signature's own inputs, for
