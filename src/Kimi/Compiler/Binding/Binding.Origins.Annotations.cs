@@ -484,9 +484,10 @@ public sealed partial class Binding
     // nested function may not use (Barred), its InvalidOriginBinding_Kd (SPEC 15.3.4).
     // A declared Name without an Origin yields one that is not known (UnknownOrigin), or the node that failed as `refused` (RestOnRefusedOrigins), which binds nothing.
     // SPEC 15.3.4, 15.4.4: a name of a local, its value or its set, outside that local's own declaration reads the local's declared Type, so it demands
-    // the declaration as a value use does (QueryValueType), formed in its declaring body (FormingBodyOf). A local's own declaration (its Type and
-    // clauses) reads its declared Type as it forms and is never demanded from inside it (SPEC 9.3). A written entry selects its environment binding,
-    // whose Type its entry fixes (SPEC 7.7.2): a literal's body binds behind its environment (BindConcreteClosure).
+    // the declaration as a value use does (QueryValueType). It is the first to ask only in a local that the length of a named function's header reads
+    // ahead of its statement (SPEC 9.6; PLAN G3688). A local's own declaration (its Type and clauses) reads its declared Type as it forms and is
+    // never demanded from inside it (SPEC 9.3). A written entry selects its environment binding, whose Type its entry fixes (SPEC 7.7.2): a
+    // literal's body binds behind its environment (BindConcreteClosure).
     private bool? OriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out Koto? refused)
     {
         // What a name in a body's function's clause demands (a set, a parameter) is its own declaration's, no clause's Type, so it binds outside the
@@ -582,9 +583,9 @@ public sealed partial class Binding
     }
 
     // FindOriginCandidate's lookup, which demands and writes nothing: the candidate a name finds and the scope it finds it in, by OriginCandidate's
-    // rule. A name that the use's own Origin owner declares; else, from the innermost scope out: a same-scope conflict (Duplicate), a candidate that a
-    // named function between it and the use may not name (Barred), a scalar Origin, a declared name (Symbol: the local that a local's one demands), an
-    // input of the scope's owner (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none. While a root
+    // rule. A name that the use's own Origin owner declares; else, from the innermost scope out: a candidate that a named function between it and
+    // the use may not name (Barred), a same-scope conflict (Duplicate), a scalar Origin, a declared name (Symbol: the local that a local's one
+    // demands), an input of the scope's owner (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none. While a root
     // specialization awaits its inherited names, the lookup ends at its scope: they are nearer than a local around it (SPEC 8.13.2). Around a member's
     // header stand no locals, and a slot of the Type around, which an inherited name may hide in the second binding, is read in the first one as well.
     private OriginTarget OriginTargetOf(string name, Koto use, BindingScope scope)
@@ -628,28 +629,26 @@ public sealed partial class Binding
             // SPEC 15.3.4: a named nested function names no Origin of a local around it (role 2: the local, or a name that its annotation declares) and
             // none of a Closure around it (role 3: a written entry, a parameter, a name of the header). The candidate ends the lookup and demands
             // nothing, so an entry is read from the list, formed or not; what an omitted list captures is none (Visible).
-            (Koto At, SourceSpan? Part, int Role)? barred = null;
             if (outside)
             {
                 var literal = current.Owner is FunctionKoto { IsAnonymous: true } closure ? closure : null;
-                barred = literal is not null && CaptureEntryOf(literal, name) is { } entry ? (entry, null, 3)
+                (Koto At, SourceSpan? Part, int Role)? barred = literal is not null && CaptureEntryOf(literal, name) is { } entry ? (entry, null, 3)
                     : demanded is not null ? (declared!, null, 2)
                     : visibleValue && competing!.Kind == BindingSymbolKind.Local ? (competing.Declaration, null, 2)
                     : literal is null ? null
                     : declared is not null ? (declared, null, 3)
                     : visibleValue ? (literal, literal.Parameters[competing!.Slot].InternalNameSpan, 3) : null;
+                if (barred is not null)
+                {
+                    return new(OriginTargetKind.Barred, current, Barred: barred);
+                }
             }
 
             // A refused name rests on its record alone, whatever value of the scope it would clash with.
             var declaring = demanded is null ? null : HirTables.Symbol(demanded);
             if (visibleValue && (origin is not null || (declared is not null && this.RefusalOf(declared) is null)))
             {
-                return barred is null ? new(OriginTargetKind.Duplicate, current, declared, declaring) : new(OriginTargetKind.Duplicate, current);
-            }
-
-            if (barred is not null)
-            {
-                return new(OriginTargetKind.Barred, current, Barred: barred);
+                return new(OriginTargetKind.Duplicate, current, declared, declaring);
             }
 
             if (origin is not null)

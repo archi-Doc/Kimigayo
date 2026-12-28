@@ -84,6 +84,17 @@ public sealed partial class MirOriginsTest
     public void ALengthAsksItsConstantsFormBeforeItBindsIt(string id, string source, string records)
         => Assert.Equal((id, records), (id, LocatedCodes(source)));
 
+    // SPEC 9.6, 15.3.4 (PLAN G2497, G3688): `[Cfg.n of i32]` in a named function's header or Constraint, whose head Name is a group and an outer local,
+    // reads that local's Type too, so it binds the local ahead of its statement: one whose annotation names another local's Origin (w11), one in a
+    // Closure in a Closure, whose environments form then (z-row-in-b), and one whose initializer calls a nested function whose Constraint the step
+    // has not reached yet, which is valid and G2497's located limit (y01).
+    [Theory]
+    [InlineData("w11", "group Cfg\n    public let n: isize = 2\nfunc o(p: ref/i32) -> i32\n    let r = p\n    let Cfg: (Option<ref{r}/i32>, i32) = (.None, 2)\n    func h(a: [Cfg.n of i32]) -> i32 => a[0]\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("z-row-in-b", "group Cfg\n    public let n: isize = 2\nstruct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct P<F> {origin s}\n    public let f: Option<F>\n    public let v: Option<ref{s}/i32>\nfunc again(x: ref/Option<C{origin q0}>) -> Option<C{q0}> => .None\nfunc t<T>(z: ref/i32) -> i32\n    let q = func [z] () -> i32\n        let k = func [z] () -> i32\n            var r = z\n            let Cfg: Option<P<(ref{z}/T) -> Option<ref{r}/T>>{origin x}> = .None\n            func h(q: [Cfg.n of i32]) -> i32 => 0\n            return 0\n        return 0\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("y01", "contract Is<A>\n    func the(self: ref/Self) -> i32\ngroup Cfg\n    public let n: isize = 2\nfunc o(p: ref/i32) -> i32\n    let Cfg = (g(p), 2)\n    func h<T>(a: T) -> i32\n        T is Is<[Cfg.n of i32]>\n        return 0\n    func g<T>(x: T) -> i32\n        T is Copy\n        return 1\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 11:9")]
+    public void ALengthInANestedHeaderReadsALocalAhead(string id, string source, string records)
+        => Assert.Equal((id, records), (id, LocatedCodes(source)));
+
     // A program's records as "code line:column", in ordinal order.
     private static string LocatedCodes(string source)
         => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2))).Order(StringComparer.Ordinal));

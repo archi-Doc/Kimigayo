@@ -156,13 +156,55 @@ public partial class OriginRedesignTest
     public void ADeclarationHidesNothing(string source, string at, string hidden)
     {
         var record = Assert.Single(DiagnosticCorpus.Check(source + "\npublic func main() => ()\n").Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.DuplicateBinding_Kd), at, hidden), (record.Code, Place(record.Span), Place(Assert.Single(record.Related!).Span)));
+        Assert.Equal((nameof(DiagnosticCode.DuplicateBinding_Kd), at, hidden), (record.Code, Place(source, record.Span), Place(source, Assert.Single(record.Related!).Span)));
         Assert.Equal("An Origin is declared once in its scope and hides no visible Origin, parameter or local (SPEC 15.3.4)", record.Note);
-
-        // A place's line and column, and the first line of its text.
-        string Place(SourceSpan? span)
-            => new string(source.AsSpan(0, span!.Value.Start)) is var before ? $"{before.Count('\n') + 1}:{before.Length - before.LastIndexOf('\n')} {source.Substring(span.Value.Start, span.Value.Length).Split('\n')[0]}" : string.Empty;
     }
+
+    // SPEC 15.3.4, 23.1.2: a named nested function, in its signature, defaults, Constraints and body, names no Origin of an outer local, of a `for` or
+    // Pattern binding, or of a parameter or a written entry of a Closure around it, at whatever depth: one record at each name, which relates the
+    // declaration that the name finds. A written entry hides the parameter that it captures, and a nearer local a parameter further out; a top-level
+    // binding is a local around a document-local function.
+    [Theory]
+    [InlineData("func o(p: ref/i32) -> ref{p}/i32\n    let r = p\n    func h(v: ref{r}/i32) -> ref{r}/i32 => v\n    return h(r)" + Main, "3:19 r <- 2:9 r | 3:34 r <- 2:9 r", "local")]
+    [InlineData("struct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n\nfunc o(p: ref/i32, q: ref/i32) -> i32\n    var c = Cur.init(p)\n    func put(slot: uniq/Cur{c.at}, v: ref{c.at}/i32) => slot@follow = Cur.init(v)\n    put(c@uniq, q)\n    return c.item@follow" + Main, "7:29 c.at <- 6:9 c | 7:43 c.at <- 6:9 c", "local")]
+    [InlineData("struct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n\nfunc o(p: ref/i32) -> i32\n    let c: Cur{origin k} = Cur.init(p)\n    func h(v: ref{k}/i32) -> i32 => v@follow\n    return h(c.item)" + Main, "7:19 k <- 6:23 k", "local")]
+    [InlineData("func o(p: ref/i32) -> ref{p}/i32\n    let r = p\n    func h(v: ref{r}/i32) -> ref{p}/i32\n        origin r outlives p\n        return v\n    return h(r)" + Main, "3:19 r <- 2:9 r | 4:16 r <- 2:9 r", "local")]
+    [InlineData("func o() -> i32\n    let near: i32 = 3\n    let r = near@ref\n    func run<F>(f: ref/F) -> i32\n        F is Callable<() -> ref{r}/i32>\n        return f()@follow\n    let g = func [r] () => r\n    return run(g@ref)" + Main, "5:33 r <- 3:9 r", "local")]
+    [InlineData("func o(p: ref/i32) -> i32\n    let r = p\n    func h(v: Option<ref{origin a}/i32> = Option<ref{r}/i32>.None) -> i32\n        return match v\n            .Some(let w) => w@follow\n            .None => 0\n    return h()" + Main, "3:54 r <- 2:9 r", "local")]
+    [InlineData("struct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n\nfunc o(p: ref/i32) -> i32\n    let r = p\n    func h() -> i32\n        let z: Option<ref{r}/i32> = .None\n        return match z\n            .Some(let w) => w@follow\n            .None => 0\n    return h()" + Main, "8:27 r <- 6:9 r", "local")]
+    [InlineData("func o(p: ref/i32) -> i32\n    let r = p\n    func h(v: ref{origin a}/i32, cb: (ref{a and r}/i32) -> i32) -> i32 => 0\n    return 0" + Main, "3:49 r <- 2:9 r", "local")]
+    [InlineData("func o(xs: Slice<i32>) -> i32\n    var n = 0\n    for x in xs\n        func h(v: ref{x}/i32) -> i32 => v@follow\n        n += h(x)\n    return n" + Main, "4:23 x <- 3:9 x", "local")]
+    [InlineData("func o(x: Option<ref{origin q}/i32>) -> i32\n    match x\n        .Some(let v)\n            func h(w: ref{v}/i32) -> i32 => w@follow\n            return h(v)\n        .None => return 0" + Main, "4:27 v <- 3:15 let v", "local")]
+    [InlineData("func o(p: ref/i32) -> i32\n    let r = p\n    func a(x: ref/i32) -> i32\n        let s = x\n        func b(v: ref{r}/i32, w: ref{s}/i32) -> i32 => v@follow + w@follow\n        return b(r2(), s)\n    func r2() -> ref{static}/i32 => $abort(\"x\")\n    return a(r)" + Main, "5:23 r <- 2:9 r | 5:38 s <- 4:13 s", "local")]
+    [InlineData("func o(p: ref/i32) -> i32\n    let r = p\n    let f = func () -> i32\n        func h(w: ref{r}/i32) -> i32 => w@follow\n        return h(r)\n    return f()" + Main, "4:23 r <- 2:9 r", "local")]
+    [InlineData("func o(p: ref/i32) -> i32\n    func g(y: ref/i32) -> i32\n        let p = y\n        func h(v: ref{p}/i32) -> i32 => v@follow\n        return h(p)\n    return g(p)" + Main, "4:23 p <- 3:13 p", "local")]
+    [InlineData("let n: i32 = 4\nlet r = n@ref\nfunc h(v: ref{r}/i32) -> i32 => v@follow\nConsole.writeLine(\"\\(h(r))\")\n", "3:15 r <- 2:5 r", "local")]
+    [InlineData("func o(p: ref/i32) -> i32\n    let f = func [] (x: ref/i32) -> i32\n        func h(w: ref{x}/i32) -> i32 => w@follow\n        return h(x)\n    return f(p)" + Main, "3:23 x <- 2:22 x", "Closure")]
+    [InlineData("func o(p: ref/i32) -> i32\n    let f = func [p@ref] () -> i32\n        func g(y: ref/i32) -> i32\n            func h(w: ref{p}/i32) -> i32\n                let z: Option<ref{p}/i32> = .None\n                return 0\n            return 0\n        return 0\n    return f()" + Main, "4:27 p <- 2:19 p@ref | 5:35 p <- 2:19 p@ref", "Closure")]
+    [InlineData("func run<F>(f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return f(1)\nfunc o(p: ref/i32) -> i32\n    return run(func [p@ref] (x)\n        func h(w: ref{p}/i32) -> i32 => w@follow\n        return x\n    )" + Main, "6:23 p <- 5:22 p@ref", "Closure")]
+    public void ANamedFunctionNamesNoOriginOfALocalAroundIt(string source, string records, string around)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(x =>
+        {
+            Assert.Equal((nameof(DiagnosticCode.InvalidOriginBinding_Kd), $"a named nested function names no Origin of a {around} around it"), (x.Code, x.Label));
+            return $"{Place(source, x.Span)} <- {Place(source, Assert.Single(x.Related!).Span)}";
+        })));
+
+    // SPEC 15.3.4: it names what a named function around it declares, also through a Closure that writes no entry of that name, and its own locals.
+    [Theory]
+    [InlineData("func o(p: ref/i32) -> i32\n    let f = func () -> i32\n        func h(w: ref{p}/i32) -> i32 => w@follow\n        return h(p)\n    return f()" + Main)]
+    [InlineData("func o(p: ref/i32) -> i32\n    let f = func [] () -> i32\n        func h(w: ref{p}/i32) -> i32 => w@follow\n        return 0\n    return f()" + Main)]
+    [InlineData("func o(p: ref/i32, q: ref{origin a}/i32) -> i32\n    func g(y: ref/i32, z: ref{origin b}/i32) -> i32\n        let f = func [] () -> i32\n            func h(u: ref{p}/i32, v: ref{a}/i32, w: ref{y}/i32, x: ref{b}/i32) -> i32 => 0\n            return 0\n        return f()\n    return g(p, q)" + Main)]
+    [InlineData("struct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n\nfunc o(p: ref/i32) -> i32\n    func h(v: ref/i32) -> i32\n        let r = v\n        let c: Cur{origin k} = Cur.init(v)\n        let z: Option<ref{r}/i32> = .None\n        let y: Option<ref{k}/i32> = .None\n        let f = func [] (w: Option<ref{r}/i32>, t: Option<ref{k}/i32>) -> i32 => 0\n        return f(z, y)\n    return h(p)" + Main)]
+    [InlineData("func o(r: ref/i32) -> i32\n    func g(y: ref/i32) -> i32\n        func h(v: ref{r}/i32) -> ref{r}/i32 => v\n        let r = y\n        return r@follow\n    return g(r)" + Main)]
+    public void ANamedFunctionNamesTheOriginsOfTheFunctionsAroundIt(string source) => Assert.Empty(DiagnosticCorpus.LocatedRecords(source));
+
+    // SPEC 15.3.4, 23.1.2: a local and a declared Origin of one Name around the function are outer names, in its header and its body alike, whether or
+    // not the later of the two may have the Name (a declared Origin may not: its own record).
+    [Theory]
+    [InlineData("func o(p: ref/i32) -> i32\n    let k = p\n    let c: ref{origin k}/i32 = p\n    func h(w: ref{k}/i32) -> i32\n        let z: ref{k}/i32 = w\n        return 0\n    return 0" + Main, "DuplicateBinding_Kd 3:23 | InvalidOriginBinding_Kd 4:19 | InvalidOriginBinding_Kd 5:20")]
+    [InlineData("func o(p: ref/i32) -> i32\n    let c: ref{origin k}/i32 = p\n    let k = p\n    func h(w: ref{k}/i32) -> i32\n        let z: ref{k}/i32 = w\n        return 0\n    return 0" + Main, "InvalidOriginBinding_Kd 4:19 | InvalidOriginBinding_Kd 5:20")]
+    public void ANameInConflictAroundANamedFunctionIsAnOuterName(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
 
     // SPEC 15.3.2, 23.1.2: a refused Name leaves the slot an Origin that is not known, not the Type without the slot. What reads the slot rests on the
     // refusal, in every place and order, and a slot that the Type does not have keeps its whole record.
@@ -1426,6 +1468,10 @@ public partial class OriginRedesignTest
     private static string Inner(string place, string member)
         => (place == "\n" ? Inherited + member : Inherited.Replace(place, member, StringComparison.Ordinal)).Replace("        OWN\n", string.Empty, StringComparison.Ordinal)
             .Replace("        TWO\n", string.Empty, StringComparison.Ordinal).Replace("    OUTER\n", string.Empty, StringComparison.Ordinal);
+
+    // A place's line and column, and the first line of its text.
+    private static string Place(string source, SourceSpan? span)
+        => new string(source.AsSpan(0, span!.Value.Start)) is var before ? $"{before.Count('\n') + 1}:{before.Length - before.LastIndexOf('\n')} {source.Substring(span.Value.Start, span.Value.Length).Split('\n')[0]}" : string.Empty;
 
     private static string Records(string source) => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "\npublic func main() => ()\n"));
 
