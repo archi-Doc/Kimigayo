@@ -35,8 +35,8 @@ public class TypeArgumentOriginEvidenceTest
     }
 
     // q12: the first invariant binding is kept, so only the second argument fails, as one `==` record that relates the first; it was a
-    // meet `(x and y)` reported at both arguments. Since R7-O1 b1 the second argument's instantiated parameter Type, `uniq/(ref/i32 during
-    // x)` over b's per-call Origin, is judged well formed at q too (SPEC 15.6.4 step 3), an independent relation (SPEC 23.1.2; the Middle's
+    // meet `(x and y)` reported at both arguments. Since R7-O1 b1 the second argument's instantiated parameter Type, `uniq/ref{x}/i32`
+    // over b's per-call Origin, is judged well formed at q too (SPEC 15.6.4 step 3), an independent relation (SPEC 23.1.2; the Middle's
     // ruling of 2026-11-19). Since PLAN G1115 that relation, `x outlives` b's per-call Origin, is also an upper bound of that Origin in
     // the call's solve (SPEC 15.3.6: the meet of all upper bounds, `(q and x)`), so it holds and the `==` is the program's one record.
     [Fact]

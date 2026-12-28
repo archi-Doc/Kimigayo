@@ -29,7 +29,7 @@ public class LendingIteratorContractTest
     }
 
     // SPEC 8.1.2, 15.3.1: a wrapper stores its inner LendingIterator and forwards its lending family: the receiver borrow
-    // `uniq/Wrapper<I> during step` proves that I lives during step, so `I.(LendingIterator).LentItem(step)` is well formed.
+    // `uniq{step}/Wrapper<I>` proves that `I outlives step`, so `I.(LendingIterator).LentItem{step}` is well formed.
     [Fact]
     public void AWrapperForwardsTheLendingFamilyOfItsParameter()
     {

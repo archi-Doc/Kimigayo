@@ -25,7 +25,7 @@ public class AssociatedNominalFormationTest
         Assert.False(c.Analysis.IsVerified);
     }
 
-    // SPEC 15.3.7: the published stored-Origin condition of the result S.Item(a, b) is a premise of f and an obligation of its calls
+    // SPEC 15.3.7: the published stored-Origin condition of the result S.Item{a, b} is a premise of f and an obligation of its calls
     // (AssociatedFormationTest.ACallProvesThePublishedFormationCondition), so f is valid with or without a clause.
     [Theory]
     [InlineData("origin a outlives b")]

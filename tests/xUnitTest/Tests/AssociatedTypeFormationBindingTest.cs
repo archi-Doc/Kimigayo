@@ -30,8 +30,8 @@ public class AssociatedTypeFormationBindingTest
     private const string OriginC = "contract C\n    associate Item{origin a} is i32\nstruct S\n    Self is C\nfunc f(x: ref{origin source}/i32) -> ";
 
     // SPEC 8.5.2 (PLAN G727): only the suffix `.(C).` names a projection's Contract; `T.C.X` and `T.P.C.X` are ordinary paths (9.6).
-    // Each invalid row has its valid twin and was accepted by the old unparenthesized reading, except S.C.Item(source): its Origins
-    // application was rejected by a rule of that reading, and is now rejected as an ordinary path. q01 and q02 were rejected by the
+    // Each invalid row has its valid twin and was accepted by the old unparenthesized reading, except S.C.Item{source}: its Origin braces
+    // were rejected by a rule of that reading, and it is now rejected as an ordinary path. q01 and q02 were rejected by the
     // reading, q01p faulted. A Type parameter prefix forms no Type of its own (PLAN G1156): `T.Item.make()` (Item unique under
     // `T is Holder`) is a projection's static requirement, and `T.size.count` fails at `T.size`; both faulted on a member-access left.
     [Theory]

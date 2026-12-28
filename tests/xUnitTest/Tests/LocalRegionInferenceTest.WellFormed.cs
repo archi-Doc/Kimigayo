@@ -65,9 +65,9 @@ public partial class LocalRegionInferenceTest
 
     private const string QNamesY = "let k = func [t] () -> Option<ref{y}/i32> => t.q";
 
-    private const string QDuringY = "    " + QNamesY + "\n";
+    private const string QNamesYLine = "    " + QNamesY + "\n";
 
-    // `zk` gives its slot `own.s` the lower bound `hb` or `h.b` through the `let`'s region, which RS-F3's letlayer-inf-v and letmeet-inf-v relate.
+    // `zk` gives its slot `own2` the lower bound `hb` or `h.b` through the `let`'s region, which RS-F3's letlayer-inf-v and letmeet-inf-v relate.
     private const string LetOfVarLayer = ContraSlot + "func f(x: ref/i32, hz: C, h: ref{origin hb}/ref{origin ha}/i32, t: ref/i32) -> i32\n    origin x outlives hz.s\n    origin hb outlives t\n    origin hz.s outlives hb\n" +
         "    var zk: C{origin own2} = hz@move\n    var v = h\n    let r = v\n    let e: Option<ref{r}/ref{own2}/i32> = .None\n    let o: ref{t}/ref{ha}/i32 = r\n" + GivesSlot;
 
@@ -137,10 +137,10 @@ public partial class LocalRegionInferenceTest
 
         // SPEC 15.3.6 ("What a bound gives"), 15.6.5 (PLAN G2973): an open slot beside a fixed one. t.a has no candidate and gives t.b nothing, so t.b is y,
         // which the Closure reads, whatever forms t.a's bound (open-named, open-named-call; blind V .90) and once y bounds it too (open-set, blind V .93).
-        { "open-named", OpenSlots + NamesY + "    let s = D.init(p: .None, q: .Some(y))\n    var t = s\n" + QDuringY + "    return k()\n", string.Empty, string.Empty },
-        { "open-named-call", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    return k()\n", string.Empty, string.Empty },
-        { "open-set", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    t.p = .Some(y)\n    return k()\n", string.Empty, string.Empty },
-        { "open-let", OpenSlots + NamesY + "    let t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    return k()\n", string.Empty, string.Empty },
+        { "open-named", OpenSlots + NamesY + "    let s = D.init(p: .None, q: .Some(y))\n    var t = s\n" + QNamesYLine + "    return k()\n", string.Empty, string.Empty },
+        { "open-named-call", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QNamesYLine + "    return k()\n", string.Empty, string.Empty },
+        { "open-set", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QNamesYLine + "    t.p = .Some(y)\n    return k()\n", string.Empty, string.Empty },
+        { "open-let", OpenSlots + NamesY + "    let t = D.init(p: .None, q: .Some(y))\n" + QNamesYLine + "    return k()\n", string.Empty, string.Empty },
         { "open-omitted", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n    let k = func [t] () => t.q\n    return k()\n", string.Empty, string.Empty },
         { "open-body", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n    return t.q\n", string.Empty, string.Empty },
     };
@@ -165,7 +165,7 @@ public partial class LocalRegionInferenceTest
     }
 
     // Each road on which a raw Borrow's layer reaches a body that assumes it, and each on which a `var`'s clause does: `p`, stored at a, comes
-    // back during q, or goes through b into `slot`. Each was accepted before R7-M310 (the drop and a Closure's omitted result read freed
+    // back as `{q}`, or goes through b into `slot`. Each was accepted before R7-M310 (the drop and a Closure's omitted result read freed
     // memory at O2); the twin with the clause `«z»` is accepted.
     public static TheoryData<string, string, string, string> RoadRows => new()
     {
@@ -267,7 +267,7 @@ public partial class LocalRegionInferenceTest
         { "owned-let-of-raw", "struct Node<K>\n    public var key: i32\n    public var value: K\nunsafe func key<K>(p: raw/Node<K>) -> ref{origin o}/i32\n    unsafe\n        let n = (*p)@ref\n        return n.key@ref\n", string.Empty },
 
         // holder-of-raw, valid (o757 ruling 8, S; O-757 (A), SPEC 15.3.2, 15.3.3): W's Field condition is W's formation, assumed of get's written
-        // result `W<s/T> during o` in its body; the A2 formation twins (a2-let-i, a2-arg-i, a2-fld-i) stay rejected. Refused as on dev until
+        // result `W<s/T>{o}` in its body; the A2 formation twins (a2-let-i, a2-arg-i, a2-fld-i) stay rejected. Refused as on dev until
         // a construction's slot has a value per Semantics case (JoinOwnerBounds joins the pair's o, stored only in s's borrow cases, into the
         // one value every case reads; M's design-j item 4, open for F): the record is dev's.
         { "holder-of-raw", "public struct W<T> {origin a}\n    public let v: ref{a}/T\n    public init(v: ref{a}/T) => self.v = v@move\nunsafe func get<s/T>(p: raw/(s/T)) -> W<s/T>{origin o}\n    unsafe\n        let w = W.init((*p)@ref)\n        return w@move\n", "UnprovenOriginRelation_Kd: return w@move" },

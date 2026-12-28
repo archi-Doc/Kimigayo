@@ -170,7 +170,7 @@ public class CompilerFunctionReferenceTest
     [Fact]
     public void Utf8EntryWithAFixedOriginCanBeErased()
     {
-        const string Source = "let f: (Text.Utf8Slice{origin t}) -> () = Console.writeLine\n    origin t == static";
+        const string Source = "let f: (Text.Utf8Slice{static}) -> () = Console.writeLine";
         Assert.Empty(DiagnosticCorpus.Check(Source).Diagnostics);
         ScalarEmissionTest.EmitFixture("CompilerReferenceUtf8Erasure", Source, string.Empty);
     }

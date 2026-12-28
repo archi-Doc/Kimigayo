@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 // witness's result in the library witness table (Binding.LibraryWitnesses) of its entry conformance.
 public sealed partial class Binding
 {
-    // `T.(Iterable).IteratorType(a)` with `T = [N of E]`: the binding the Type's built-in Library row of the projection's Contract gives
+    // `T.(Iterable).IteratorType{a}` with `T = [N of E]`: the binding the Type's built-in Library row of the projection's Contract gives
     // (ImplTable.Builtin, BuiltinBinding). Null for any other projection. No closure: this runs on every associated-projection
     // normalization. W5 (ContractSolver's Completion): Complete at the static gate (no Library row, or no binding the row gives),
     // Provisional past it (the witness is read and substituted, or not read yet: `pending`).

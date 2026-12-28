@@ -538,11 +538,11 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(records, Records(declaration + "func f() -> i32\n    var n: i32 = 1\n    let g: i32 = 3\n    " + construction + "\n    n = 5\n    return t@follow\npublic func main() => ()\n"));
 
     // SPEC 15.6.4, 8.2.3, 15.2.3 (o757 2c-R; PLAN G2278): a call's retention holds the relations that the callee's own Constraint scopes
-    // give its body, instantiated by the call: under `T is ref/i32 during z` the body may return y's borrow during b (z outlives
+    // give its body, instantiated by the call: under `T is ref{z}/i32` the body may return y's borrow as `{b}` (z outlives
     // OwnedOrigins(T) outlives b), so r may hold it and the write before r's last use conflicts; after it, it is valid. Fail-before on
     // 3bfde4fad: each invalid twin was accepted (n-ident-i, the Array form of the first row, a use after free).
     [Theory]
-    [InlineData("func two(t: ref{origin b}/ref{origin z}/i32, y: uniq{z}/i32) -> ref{b}/i32 => y@follow@ref\nfunc need<T>(t: ref{origin b}/T, y: uniq{origin z}/i32) -> ref{b}/i32\n    T is ref{z}/i32\n    return two(t, y@move)\nfunc g(h: ref{origin d}/ref{origin w}/i32, y: uniq{w}/i32) -> i32\n    let r = need<ref{w}/i32>(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // the body passes t on as ref/(ref/i32 during z) (b-ident-i)
+    [InlineData("func two(t: ref{origin b}/ref{origin z}/i32, y: uniq{z}/i32) -> ref{b}/i32 => y@follow@ref\nfunc need<T>(t: ref{origin b}/T, y: uniq{origin z}/i32) -> ref{b}/i32\n    T is ref{z}/i32\n    return two(t, y@move)\nfunc g(h: ref{origin d}/ref{origin w}/i32, y: uniq{w}/i32) -> i32\n    let r = need<ref{w}/i32>(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // the body passes t on as ref/ref{z}/i32 (b-ident-i)
     [InlineData("func need<T>(t: ref{origin b}/T, y: uniq{origin z}/i32) -> ref{b}/i32\n    T is ref{z}/i32\n    return y@follow@ref\nfunc g(h: ref{origin d}/ref{origin w}/i32, y: uniq{w}/i32) -> i32\n    let r = need<ref{w}/i32>(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // over a concrete T: w is z
     [InlineData("func need<T>(t: ref{origin b}/T, y: uniq{origin z}/i32) -> ref{b}/i32\n    T is ref{z}/i32\n    return y@follow@ref\nfunc g(h: ref{origin d}/ref{origin w}/i32, y: uniq{w}/i32) -> i32\n    let r = need(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // T inferred
     [InlineData("func need<T>(t: ref{origin b}/T, y: uniq{origin z}/i32) -> ref{b}/i32\n    T is ref{z}/i32\n    return y@follow@ref\nfunc g<V>(h: ref{origin d}/V, y: uniq{origin w}/i32) -> i32\n    V is ref{w}/i32\n    let r = need<V>(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // over an abstract V
@@ -557,7 +557,7 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.4, 15.3.7 (DECISIONS R4-M52 as amended; PLAN G2278): where an erased callable's result or written storage lends, names a
-    // per-call Origin, its implementation may relate any two fixed Origins of its inputs (as `Self is K<uniq/i32 during c>` on a Type over
+    // per-call Origin, its implementation may relate any two fixed Origins of its inputs (as `Self is K<uniq{c}/i32>` on a Type over
     // c does), so it keeps each input: a requirement on an abstract Self, a Function value and a Callable bound, called and handed to a
     // body. Fail-before on db06c1c12: each invalid twin but the last two, guards, was accepted, a use after free.
     [Theory]

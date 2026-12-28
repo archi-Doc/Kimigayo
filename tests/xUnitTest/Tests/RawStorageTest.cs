@@ -12,7 +12,7 @@ namespace XunitTest;
 // nothing, and placed values leave the storage only through raw Place Take or relocation (SPEC 5.2).
 public class RawStorageTest
 {
-    // SPEC 5.6's Buffer and BufferView (S1 h30): a `during self` Field written in an unsafe context in the constructor, with no claim, and
+    // SPEC 5.6's Buffer and BufferView (S1 h30): a `{own}` Field written in an unsafe context in the constructor, with no claim, and
     // read through each borrow.
     internal const string Buffer = "public struct Buffer<T>\n    internal let data: raw{own}/T\n    internal var length: isize\n    let capacity: isize\n" +
         "    public init(capacity: isize)\n        unsafe => self.data = Raw.allocate<T>(capacity)\n        self.length = 0\n        self.capacity = capacity\n" +
@@ -29,7 +29,7 @@ public class RawStorageTest
         "    public func get(self: ref/Self, index: isize) -> ref{self.source}/T\n        require 0 <= index and index < self.length else => $abort(\"Index out of range\")\n" +
         "        unsafe => return self.data[index]@ref\n";
 
-    // A struct holding `during self` layers alone and in a Tuple, and an enum with a `during self` payload (SPEC 5.7, DECISIONS R4-M105).
+    // A struct holding `{own}` layers alone and in a Tuple, and an enum with a `{own}` payload (SPEC 5.7, DECISIONS R4-M105).
     internal const string Block = "struct Block\n    internal var data: raw{own}/u8\n    internal var pair: (raw{own}/u8, isize)\n" +
         "    internal var arr: [2 of raw{own}/u8]\n" +
         "    public init()\n        unsafe\n            self.data = Raw.allocate<u8>(1)\n            self.pair = (Raw.allocate<u8>(1), 1)\n" +
@@ -38,7 +38,7 @@ public class RawStorageTest
         "struct Outer\n    internal var inner: Block\n    public init(fresh: raw/u8)\n        self.inner = Block.init()\n        {0}\n" +
         "func reset(fresh: raw/u8)\n    var b = Block.init()\n    {1}\n";
 
-    // Block's construction line ({0}) closed, then a struct holding Block inline beside its own `during self` layer, its constructor's
+    // Block's construction line ({0}) closed, then a struct holding Block inline beside its own `{own}` layer, its constructor's
     // last lines or a drop following (SPEC 5.7: in its bodies the nested layer's holding value is `self.inner`, not the receiver).
     private const string Nested = "()\nstruct Nest\n    internal var own: raw{own}/u8\n    internal var inner: Block\n    public init(fresh: raw/u8)\n" +
         "        self.own = null\n        self.inner = Block.init()\n";
@@ -255,14 +255,14 @@ public class RawStorageTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 5.6, 5.7, E12 (S1 h30, h31; DECISIONS R7-M195): Buffer's storage is its own (`during self`): the constructor's write in an
+    // SPEC 5.6, 5.7, E12 (S1 h30, h31; DECISIONS R7-M195): Buffer's storage is its own (`{own}`): the constructor's write in an
     // unsafe context with no claim (class 1: an Origin relation error before C1a), drop's reads and Take, and the reads through a shared
     // or exclusive receiver; BufferView reads `buffer.data` through `source`, so its Field needs no claim.
     [Fact]
     public void ABufferOwnsItsStorageThroughSelf()
         => Assert.Empty(RawPointerSyntaxTest.Records(Buffer + "func use()\n    var b = Buffer<i32>.init(capacity: 4)\n    b.push(1)\n    let v = b.view()\n    require v.get(0) == 1 else => $abort(\"view\")"));
 
-    // SPEC 5.6 (raw-c plan I12-I15, A1): the `during self` storage is part of the Buffer, so an inserted value keeps its Loans while the
+    // SPEC 5.6 (raw-c plan I12-I15, A1): the `{own}` storage is part of the Buffer, so an inserted value keeps its Loans while the
     // Buffer, or the value it moved to, lives: a write of the lender before the last use is a Loan conflict, and after the Buffer's
     // destruction it is valid (I12, I13). A raw element borrows nothing of its target (I14). A result taken or borrowed from the Buffer
     // keeps its shared Loan, so `push` before its last use is a conflict and after it is valid (I15).
@@ -545,7 +545,7 @@ public class RawStorageTest
     }
 
     // SPEC 5.6, 5.7 (DECISIONS BU-24, the owner's Q-O3 D5 exception): MIR code generation generates and runs the programs Q-O3's
-    // measurement found failing (q-o3-measure: `during self` holders, Case payloads built with null and matched, SPEC 5.6's Buffer and
+    // measurement found failing (q-o3-measure: `{own}` holders, Case payloads built with null and matched, SPEC 5.6's Buffer and
     // BufferView, Lenses and typed paths), the forms B1 made valid and G212's Moves of a layer's
     // Place restored by null (DECISIONS R4-M110); each runs natively. A generic instance's raw Place borrows of a remainder's raw
     // Field beside its Loan, met with their anchors, generate as the closed twin does (the owner's second D5 exception, design-final §15 B).

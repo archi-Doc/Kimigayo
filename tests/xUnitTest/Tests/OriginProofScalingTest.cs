@@ -120,17 +120,17 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(rows[2].WrittenEdges <= (4 * rows[1].WrittenEdges) + (4 * rows[2].Layers) && rows[2].Environments <= 2 * rows[1].Environments, string.Join(' ', rows));
     }
 
-    // SPEC 15.3.6, 15.6.1 (R7-O2 A4-L; its implementation review's C1): one `let` of a Tuple of n `View<T>{r_i}` slots, each fit to its own
-    // x_i, with the local clauses `origin r_{i+1}.source outlives r_i.source` written in reverse order, so each slot's upper bounds name
-    // the next slot: r_i is x_i and every later x. Each size is valid. The chain has no outlives cycle: each slot is its own variable,
-    // its bounds read once by OutlivesCycles and once by its CaseValue (CandidateSteps 2n, G1504 design.md r2.8's C4).
-    // AssertLinearChain asserts it at n = 16 to 128.
+    // SPEC 15.3.6, 15.6.1 (R7-O2 A4-L; its implementation review's C1): one `let` of a Tuple of n `View<T>{origin r_i}` slots, each fit to
+    // its own x_i, with the local clauses `origin r_{i+1} outlives r_i` written in reverse order, so each slot's upper bounds name the next
+    // slot: r_i is x_i and every later x. Each size is valid. The chain has no outlives cycle: each slot is its own variable, its bounds
+    // read once by OutlivesCycles and once by its CaseValue (CandidateSteps 2n, G1504 design.md r2.8's C4). AssertLinearChain asserts it at
+    // n = 16 to 128.
     [Fact]
     public void ALetsChainOfOmittedSlotsGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], 2, static n => LetChain(ChainView, "View<T>", "View<T>", n, string.Empty));
 
     // SPEC 15.3.6, 15.3.5 (G1504 design.md r2.8's C4): the chain row in Sink form, each slot contravariant (a stored Function Type's
-    // parameter, the Callback row) and fit to `Sink<T> during a`: r_i outlives a, and r_{i+1} outlives r_i, with no outlives cycle, so
+    // parameter, the Callback row) and fit to `Sink<T>{a}`: r_i outlives a, and r_{i+1} outlives r_i, with no outlives cycle, so
     // each r_i is its own variable whose candidate is its strongest lower bound, a. Each size is valid. A contravariant row reads no upper
     // bound (ReadsLowerBounds), so its bounds are read once by OutlivesCycles (n steps); a set a close forms is born waiting and stays
     // waiting until that close ends (the RS key), so each slot but the last also reads the next slot's row once on each side (2(n - 1)
@@ -141,7 +141,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         => this.AssertLinearChain([8, 16, 32, 64], 3, static n => LetChain(ChainView + SinkView, "Sink<T>{a}", "Sink<T>", n, string.Empty));
 
     // SPEC 15.3.6, chapter 15 :445 (G1502's ring, a4l-c1 S1; G1504 design.md r2.8's C4): the chain row closed into a ring by
-    // `origin r0.source outlives r{n-1}.source`, so the n slots are one outlives cycle, one covariant variable V, the meet of every
+    // `origin r0 outlives r{n-1}`, so the n slots are one outlives cycle, one covariant variable V, the meet of every
     // x_i.source: each fit holds and each clause is V outlives V. Each size is valid. The ring is read once by OutlivesCycles and once by
     // V's CaseValue over its n members (CandidateSteps 2n; a walk per read-through atom was cubic). AssertLinearChain asserts it at
     // n = 16 to 128.
@@ -186,8 +186,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             $"struct S {{origin s}}\n    public let v: {field}\n    public init(v: {field}) => self.v = v@move\nfunc f(q: ref/i32) -> i32\n    let b: ({string.Join(", ", Enumerable.Range(0, n).Select(static i => $"Option<S{{origin y{i}}}>"))}) = ({string.Join(", ", Enumerable.Repeat(".None", n))})\n" +
             string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"        origin y{i - 1} outlives y{i}\n")) + $"        {end.Replace("«last»", $"{n - 1}", StringComparison.Ordinal)}\n    return 0\npublic func main() => ()\n");
 
-    // SPEC 15.3.6, chapter 15 :445 (LR-cyc's l9-chain): a `var a` over `p: ref/i32 during static` and n - 1 contravariant slots, each
-    // fit to the one before it, a fit to the last: a -> x1.s -> ... -> x{n-1}.s -> a is one outlives cycle, one invariant variable of n
+    // SPEC 15.3.6, chapter 15 :445 (LR-cyc's l9-chain): a `var a` over `p: ref{static}/i32` and n - 1 contravariant slots, each
+    // fit to the one before it, a fit to the last: a -> x1 -> ... -> x{n-1} -> a is one outlives cycle, one invariant variable of n
     // members whose covariant candidate is `static`, so keep(z1) holds. Each size is valid. The ring is read once by OutlivesCycles and once
     // by its CaseValue (CandidateSteps 2n), and A5 asks each member, which keep's proof takes as `static`, once whether that leaves out one of its bounds
     // (SPEC 15.3.6, 15.6.5, as revised for O-1106; LeavesOut), 3n: whether the member has an upper candidate, what its bound gives by its own position, and by
@@ -304,9 +304,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrows(rows, factor);
     }
 
-    // SPEC 15.3.6 (PLAN G2420): a ring of n `var` regions v_i, one variable, each over its own later `let` region h_i.s without a candidate,
-    // which reaches only w.s, one more without a candidate, and x: each h_i.s is left out of the ring's candidate z and checked against it,
-    // x -> w.s -> h_i.s -> z, which `origin x outlives z` proves, so each size is valid. A5 asks the check at every member (ReadsShorter); the
+    // SPEC 15.3.6 (PLAN G2420): a ring of n `var` regions v_i, one variable, each over its own later `let` region h_i without a candidate,
+    // which reaches only w, one more without a candidate, and x: each h_i is left out of the ring's candidate z and checked against it,
+    // x -> w -> h_i -> z, which `origin x outlives z` proves, so each size is valid. A5 asks the check at every member (ReadsShorter); the
     // first ask in a case reads the ring once and answers every member (RegionTable's leftRows), so the exclusion's walks (CandidateSteps)
     // grow linearly with n = 16 to 128 (asserted; every counter and the time are printed). Asked member by member, each ask read the whole
     // ring: quadratic (G2420's p1, `artifacts/units/g2420/design/scale/`: n = 1,600 took 80 s against dev's 7 s).
@@ -319,7 +319,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps);
     }
 
-    // SPEC 15.8.2, 15.6.5, 15.3.6 (PLAN G3045): what a nested body supplies at h.s, a region of the body around it, read through the nested bodies' own
+    // SPEC 15.8.2, 15.6.5, 15.3.6 (PLAN G3045): what a nested body supplies at h, a region of the body around it, read through the nested bodies' own
     // regions, each once in a reading (ReadAbove), so the steps grow linearly in n; each program is valid as b outlives o. `bodies`: n bodies, each inside
     // the last, whose variable takes the next one's inferred result; `locals`: a chain of n variables of one body; `ring`: that chain closed (n = 25 to
     // 200, asserted; every counter and the time are printed).
@@ -408,9 +408,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // RS-4b R1 (SPEC 15.3.6's reading-cycle sentence, 15.6.5's choices; design §6's ring row): a ring of n `var` regions joined by meet
-    // ends, r_i outlives (r_{i+1}.s and t), or (r_{i-1}.s and t) where `reverse`, closed at the last, each over its own h_i.s (which outlives
-    // t), with d carrying r0 and judging `r0.s outlives t`. Each size is valid: each region's meet end reads its ring operand through that
-    // operand's chain end h.s (EndsIn), on one partition of the ring per case, so the candidate steps, requests and case solves grow
+    // ends, r_i outlives (r_{i+1} and t), or (r_{i-1} and t) where `reverse`, closed at the last, each over its own h_i.s (which outlives
+    // t), with d carrying r0 and judging `r0 outlives t`. Each size is valid: each region's meet end reads its ring operand through that
+    // operand's chain end h_i.s (EndsIn), on one partition of the ring per case, so the candidate steps, requests and case solves grow
     // linearly in n (n = 16 to 128, asserted; NamesInTurn's walk per operand per ask was quadratic); every counter and the time are
     // printed. The proofs' insertions are CaseSolves x (2n + 8) less 2: each solve's premise closure inserts the body graph over the n
     // signature premises, the proof engine's cost per solve, not the ring read's (dev's: about twice, with 2n + 1 solves).
@@ -425,9 +425,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.Requests, static x => x.CaseSolves);
     }
 
-    // RS-4b R1's class (M's rs-4b ruling 4 C2; SPEC 15.6.5: "for each choice of one fixed or finite Origin per operand"): r.s outlives a
-    // meet of m regions a_j, each on r.s's reading cycle (a_j outlives (r.s and t)) and over c unrelated fixed h_j_k, so EndsIn reads the
-    // meet as c^m ends, one per combination; hr outlives each h_0_k and t, so r.s's candidate is hr and d's `r.s outlives t` holds. Each size
+    // RS-4b R1's class (M's rs-4b ruling 4 C2; SPEC 15.6.5: "for each choice of one fixed or finite Origin per operand"): r outlives a
+    // meet of m regions a_j, each on r's reading cycle (a_j outlives (r and t)) and over c unrelated fixed h_j_k, so EndsIn reads the
+    // meet as c^m ends, one per combination; hr outlives each h_0_k and t, so r's candidate is hr and d's `r outlives t` holds. Each size
     // is valid. The class, asserted at each size against its bound: the requests linear in c, at most 6m(c + 2) (each region read once);
     // the proofs' insertions at most 5 c^m times the program's (2m + 1)c + m + 3 relations (one proof per combination, each closing over
     // the relations: SPEC 15.3.6's lower bounds, "a meet once for each choice of its operands"; M's rs-4b rulings 4 C2, 22.2). m = 1:
@@ -450,9 +450,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // PLAN G2458 (SPEC 15.3.6: "a meet once for each choice of its operands"): where the ends of a meet's operands are meets that are read on,
-    // the work follows the ends that remain, not the orders they are reached in. `ladder`: x.s over n regions, each over two meets of the
+    // the work follows the ends that remain, not the orders they are reached in. `ladder`: x over n regions, each over two meets of the
     // next, over a or b, so 2^n paths lead to the two ends a and b of each rung: each rung is read over those below it, so the steps are
-    // quadratic in n and the requests linear. `ends`: two operands on x.s's cycle, each over n meets, so n^2 ends remain. Each size is valid;
+    // quadratic in n and the requests linear. `ends`: two operands on x's cycle, each over n meets, so n^2 ends remain. Each size is valid;
     // the time is printed.
     [Theory]
     [InlineData("ladder", new[] { 8, 16, 32, 64 })]
@@ -465,10 +465,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.CandidateSteps)], 4.5), string.Join(' ', rows));
     }
 
-    // PLAN G2458 (SPEC 15.3.6, 15.6.5): AMeetRingIsReadThroughOnePartitionPerCase's ring, each r_i.s outliving a `let` region v_i.s without a
-    // candidate (which outlives h_i, which outlives t): v_i.s is no lower bound of r_i.s (SPEC 15.3.6 as revised for O-1110 4; the form that takes v0.s is
-    // ring1-i, MirOriginsTest), so h_i is r_i.s's candidate, and a choice of each meet that names r_i.s. (h_j and t) is t (SPEC
-    // 15.2.2), in which each (v_j.s and t) lies, so a region keeps three bounds, and each such candidate is read once: the steps
+    // PLAN G2458 (SPEC 15.3.6, 15.6.5): AMeetRingIsReadThroughOnePartitionPerCase's ring, each r_i outliving a `let` region v_i without a
+    // candidate (which outlives h_i, which outlives t): v_i is no lower bound of r_i (SPEC 15.3.6 as revised for O-1110 4; the form that takes v0 is
+    // ring1-i, MirOriginsTest), so h_i is r_i's candidate, and a choice of each meet that names r_i. (h_j and t) is t (SPEC
+    // 15.2.2), in which each (v_j and t) lies, so a region keeps three bounds, and each such candidate is read once: the steps
     // and the requests are linear in n. Each size is valid; the largest is timed, the less of two runs.
     [Fact]
     public void ARegionThatStandsOnAMeetRingIsReadOncePerRegion()
@@ -482,11 +482,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(Math.Min(rows[^1].Ms, last.Ms) <= 10_000, text);
     }
 
-    // PLAN G2458 (SPEC 15.3.6; design-k0k3 section 8's fan): x.s over z and n `let` regions without a candidate, each over the first of n `var`
-    // regions in a chain that every one's way shares and that reaches nothing: none takes part in x.s's candidate, and the exclusion follows
+    // PLAN G2458 (SPEC 15.3.6; design-k0k3 section 8's fan): x over z and n `let` regions without a candidate, each over the first of n `var`
+    // regions in a chain that every one's way shares and that reaches nothing: none takes part in x's candidate, and the exclusion follows
     // the chain once for all of them (LeadsToOrigin's exclusionOpen), so the steps are linear in n. Where the first is over each `let` region and
     // each is over a meet with the next (`meets`), the last without a choice, none gives one (ReachWalk; SPEC 15.6.5), and the candidate reads a
-    // choice per meet, each over the cycle partition while the body is being bound: at most quadratic. Each size is valid (x.s = z; labels: `units/g2199/review-final/labels.md` fan-v-sN).
+    // choice per meet, each over the cycle partition while the body is being bound: at most quadratic. Each size is valid (x = z; labels: `units/g2199/review-final/labels.md` fan-v-sN).
     [Theory]
     [InlineData(false, 2.5)]
     [InlineData(true, 4.1)]
@@ -498,9 +498,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, factor, static x => x.CandidateSteps);
     }
 
-    // PLAN G2199 (SPEC 15.6.5: "a meet with an operand that has no choice gives none"): n `var` regions xa_i.s, each over z and over a meet with va0.s,
+    // PLAN G2199 (SPEC 15.6.5: "a meet with an operand that has no choice gives none"): n `var` regions xa_i, each over z and over a meet with va0,
     // which lies under a chain of n variables that names no end: each asker reads the chain while the body is being bound, where no table keeps it,
-    // each region of it once (HasCandidateBy's answer, kept while the rows stand), so the steps are at most quadratic in n. Each size is valid (xa_i.s = z).
+    // each region of it once (HasCandidateBy's answer, kept while the rows stand), so the steps are at most quadratic in n. Each size is valid (xa_i = z).
     [Fact]
     public void AnOperandWithoutACandidateIsReadOncePerAsker()
     {
@@ -527,7 +527,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // PLAN G2199 (SPEC 15.3.6: "without passing that other", in each case the case variable that the bound is recorded on): n `var` regions that are one
     // variable where s is a borrow and n where it is an owner, each under a `let` region without a candidate that leads on into one chain of n
     // that reaches nothing: the chain is followed once where they are one and once for each where they are apart, as each passes another "that
-    // other", so the steps are at most quadratic in n. Each size is valid (a0.s = z).
+    // other", so the steps are at most quadratic in n. Each size is valid (a0 = z).
     [Fact]
     public void ABoundIsFollowedOncePerCaseVariableItIsRecordedOn()
     {
@@ -537,10 +537,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 4.1, static x => x.CandidateSteps);
     }
 
-    // PLAN G2199 U4 (SPEC 15.3.6: "at each variable reached, only the bounds of the variable's own row"): x.s over u.s and z, u0.s over t1.s over ..
-    // over tn.s over u.s and a1, each t_i.s an invariant `var` region: from u.s each is read by its upper bounds, as its cycle has one that
-    // names none of it (Bounded), up to u0.s, which reaches nothing. Bounded reads the regions above each t_i.s, once per cycle and case, so
-    // the steps are at most n^2 / 2 (design section 3's named bound). Each size is valid (x.s = z); the time is printed.
+    // PLAN G2199 U4 (SPEC 15.3.6: "at each variable reached, only the bounds of the variable's own row"): x over u and z, t0 over t1 over ..
+    // over tn over u and a1, each t_i an invariant `var` region: from u each is read by its upper bounds, as its cycle has one that
+    // names none of it (Bounded), up to t0, which reaches nothing. Bounded reads the regions above each t_i, once per cycle and case, so
+    // the steps are at most n^2 / 2 (design section 3's named bound). Each size is valid (x = z); the time is printed.
     [Fact]
     public void AnInvariantChainIsReadUpwardOncePerRegion()
     {
@@ -550,11 +550,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 4.1, static x => x.CandidateSteps);
     }
 
-    // PLAN G2199 U3 (SPEC 15.3.6: "the body's Proven relations ... also prove the one they lead from to outlive the other"): x.s over u.s and
-    // y, u.s over q0.s over ... over q(n-1).s over z, each q_i.s a `var` region (an inner node), `z outlives y`; a comparison reads the way down
+    // PLAN G2199 U3 (SPEC 15.3.6: "the body's Proven relations ... also prove the one they lead from to outlive the other"): x over u and
+    // y, u over q0 over ... over q(n-1) over z, each q_i a `var` region (an inner node), `z outlives y`; a comparison reads the way down
     // from its longer end once per request (AddBodyRelations), each inner node once: the steps and the requests are linear in n. Each size is
-    // valid: u.s has no candidate, so it is no lower bound of x.s, whose ends are z and y (SPEC 15.3.6 as revised for O-1110 4): x.s = z, which the Closure
-    // takes. The form that takes u.s, as this row did, is way0-i (MirOriginsTest's AVarRegionsLowerBoundsAreWhatItsRelationsLeadTo). The time is printed.
+    // valid: u has no candidate, so it is no lower bound of x, whose ends are z and y (SPEC 15.3.6 as revised for O-1110 4): x = z, which the Closure
+    // takes. The form that takes u, as this row did, is way0-i (MirOriginsTest's AVarRegionsLowerBoundsAreWhatItsRelationsLeadTo). The time is printed.
     [Fact]
     public void ABodysRelationsAreReadOnceAlongTheirWay()
     {
@@ -610,9 +610,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         static string Slots(string name, int n) => string.Join(", ", Enumerable.Range(0, n).Select(i => $"a{i}: origin {name}{i}"));
     }
 
-    // PLAN G2483 (SPEC 15.3.6, 8.15.2): y.s over its own relation, asked for in the cases alone that a binder met by the question makes (TakenBounds). `let`:
+    // PLAN G2483 (SPEC 15.3.6, 8.15.2): y over its own relation, asked for in the cases alone that a binder met by the question makes (TakenBounds). `let`:
     // none is met, so it is asked once however many binders are in scope, also beyond the case bound (n = 24), where the definition has its CaseLimit
-    // record and its body is still bound. `var`: y.s also over n regions without a candidate, the i-th where the i-th binder is a borrow, so each of the
+    // record and its body is still bound. `var`: y also over n regions without a candidate, the i-th where the i-th binder is a borrow, so each of the
     // 2^n cases within the bound reads the row and those regions, at most twice. The counts are printed.
     [Theory]
     [InlineData("let", new[] { 2, 6, 24 })]
@@ -653,8 +653,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps);
     }
 
-    // PLAN G2722 (SPEC 15.8.2, 15.3.6; the Front's review B1): c.s over m0.s over .. over m(n-1).s, each a `var` region, an input at c.s, and a
-    // Closure's result that names every m_i.s at a covariant position, from the top (down) or from the bottom (up): what stands above each region
+    // PLAN G2722 (SPEC 15.8.2, 15.3.6; the Front's review B1): c over m0 over .. over m(n-1), each a `var` region, an input at c, and a
+    // Closure's result that names every m_i at a covariant position, from the top (down) or from the bottom (up): what stands above each region
     // (SourcesAbove) is read once per root and case, and a region's reading is composed of the one above it, so the requests grow linearly in n in
     // both orders, and the steps keep dev's own n^2 term of the chain's other reads (7eed499a4: 4,840, 17,304, 65,272, 253,368 at n = 16 to 128;
     // with a walk per region, 10,962, 57,698, 356,994: cubic). Each size is valid.
@@ -690,7 +690,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // r0 over r{n-1} where s is ref, so the ring is one outlives variable only there; d reads r0 (near) or r{n-1} (far, F's N1: where s
     // is owner every member is read in turn), or w closes the ring where t is ref and w1 closes {r0, r1} where s is ref (partial, the
     // owner's O-715 point 1: one cycle over all cases, only {r0, r1} where s alone is ref), d reading r{n-1}, or the far ring on a reading
-    // cycle (pass, F's N7: k.s reads r{n-1} through e1, so RegionValue's reading-cycle pass reads each member at the owner-case request).
+    // cycle (pass, F's N7: k reads r{n-1} through e1, so RegionValue's reading-cycle pass reads each member at the owner-case request).
     // Each size is valid. A request partitions each case once (CaseSet) and reads each case variable once per joined Condition
     // (UpperEntries), and a reading-cycle pass reads each case variable's meet once (CaseValue), so
     // the candidate steps, term walks and insertions grow linearly with n = 16 to 128 (asserted; the steps and time are printed).
@@ -718,7 +718,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G1975 (SPEC 15.3.6, 15.6.5): A5's meet law relates each in-edge of a meet also to the meet read, each region it names read as
     // its candidate in turn, each region once per read (Binding.ReadMeetIn): n `var` regions in a chain, r{i} over r{i-1}, the last an
-    // operand of the meet a Closure's parameter is during (chain), n regions over n Origins, all operands of that one meet (fan), the same
+    // operand of the meet a Closure's parameter is at (chain), n regions over n Origins, all operands of that one meet (fan), the same
     // n regions each also with a chain end of its own (ends: the read meet is one node beside the meet's choice of ends), two operands
     // that each also bound n reassigned locals, whose own candidates are no choice (spread), and n levels of two `var` regions, each over
     // both of the level below (tw: 2^n paths of reading in turn, each region read once; valid by `n outlives g`, which the candidate (p
@@ -747,9 +747,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
-    // PLAN G3087 (SPEC 15.3.6, 8.15.2): a ring of n regions under x.s that closes through the `let` slot m, which is x.s alone where every binder is owner, so it is
+    // PLAN G3087 (SPEC 15.3.6, 8.15.2): a ring of n regions under x that closes through the `let` slot m, which is x alone where every binder is owner, so it is
     // one variable in that case and its closing bound leaves with any borrow. Valid. The walks, steps and insertions grow linearly with the ring (one binder), and
-    // at most 2.5 times with each binder, as a request reads the cases above its own (asserted; the time is printed). So too where the region that leaves x.s
+    // at most 2.5 times with each binder, as a request reads the cases above its own (asserted; the time is printed). So too where the region that leaves x
     // is contravariant, with a lower bound of its own: its row takes one entry for each case where it is alone (LowRing).
     [Fact]
     public void ARingWhoseClosingBoundLeavesIsReadOncePerCase()
@@ -773,8 +773,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 15.3.6, 8.15.2 (the owner's O-730 (A)): rc2-own-v's reading-cycle set with w as a chain w0 .. w{n-1} (y.s over w0 in every case,
-    // w{i} under w{i-1}, x.s over w{n-1} where t is ref, y.s over x.s where s is ref), read by need(yk@move) in each borrow pattern. The walk
+    // SPEC 15.3.6, 8.15.2 (the owner's O-730 (A)): rc2-own-v's reading-cycle set with w as a chain w0 .. w{n-1} (y over w0 in every case,
+    // w{i} under w{i-1}, x over w{n-1} where t is ref, y over x where s is ref), read by need(yk@move) in each borrow pattern. The walk
     // closes the set's relations once per case (ChainsOf), so the candidate steps grow linearly with n = 16 to 128 (asserted; the steps and
     // time are printed). Each size is valid.
     [Fact]
@@ -798,9 +798,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), string.Join(' ', rows));
     }
 
-    // PLAN G1904 (SPEC 15.3.6, 8.15.2; F's C1): a reading-cycle set of n lower readers, rc2's e2 shape as a ladder: y{i}.s over w{i} and
-    // y{i+1}.s over w{i} in every case and y0.s over w{n-1} where t is ref, so y{i}.s reads its lower bounds w{i}, w{i-1} and w{i} its
-    // upper bounds y{i}.s, y{i+1}.s (one set, no outlives cycle), read by d capturing yk0. Each y{i}.s waits at the set's close with its
+    // PLAN G1904 (SPEC 15.3.6, 8.15.2; F's C1): a reading-cycle set of n lower readers, rc2's e2 shape as a ladder: y{i} over w{i} and
+    // y{i+1} over w{i} in every case and y0 over w{n-1} where t is ref, so y{i} reads its lower bounds w{i}, w{i-1} and w{i} its
+    // upper bounds y{i}, y{i+1} (one set, no outlives cycle), read by d capturing yk0. Each y{i} waits at the set's close with its
     // Targets in the set. The set is walked once per close and case (ReadingCycle's partition, kept for the close), each member reading its
     // own variable's set there, so the candidate steps grow linearly with n = 16 to 128 (asserted; the steps and time are printed). Each
     // size is valid.
@@ -827,7 +827,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // RS-0b3 (RegionSolution's baseline: reading-cycle size m and kept members K; DECISIONS BU-301, PLAN G1669, G1584; SPEC 15.2.3,
     // 15.3.6, 8.15.2): the ladder above with each h{i}.s `static` by its premise, Owned judged over K independent `var` regions of
-    // `static` parameters, then every yk{i}. Each size is valid: y{i}.s's lower bounds besides h{i}.s are its reading-cycle partners w{i}
+    // `static` parameters, then every yk{i}. Each size is valid: y{i}'s lower bounds besides h{i}.s are its reading-cycle partners w{i}
     // and w{i-1}, which are not compared, so its value is h{i}.s in each borrow pattern. With the region table each strongest end is solved
     // once per (region, case) (StrongestEnd's rows): the candidate steps, the ValueIn reads and the strongest-end solves grow linearly in m
     // (m = 16 to 128, K = 0) and in K (K = 16 to 128, m = 16) (asserted), the solves two per member where RS-3's parent solved four; the
@@ -846,9 +846,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(solves[0] != 0 && MirBorrowsTest.Grows(solves[..3], factor) && MirBorrowsTest.Grows(solves[1..], factor), string.Join(' ', rows));
     }
 
-    // PLAN G1961 (SPEC 15.3.6, 15.6.5): z.s reads hz.s, and d, which carries it, reads its upper end against its chain ends (ChainsOf):
-    // hops, n `var` regions from z.s to the one end t, ends, n ends t{i} behind one, and lets (PLAN G2255), n unannotated Closures over z.s,
-    // each compared with a Function Type whose result is a region of its own. A request reads each region from z.s
+    // PLAN G1961 (SPEC 15.3.6, 15.6.5): z reads hz.s, and d, which carries it, reads its upper end against its chain ends (ChainsOf):
+    // hops, n `var` regions from z to the one end t, ends, n ends t{i} behind one, and lets (PLAN G2255), n unannotated Closures over z,
+    // each compared with a Function Type whose result is a region of its own. A request reads each region from z
     // once (CandidateSteps) and proves each end once, so the steps and the proofs' requests grow linearly with n = 8 to 64 (asserted; the
     // counts and time are printed). Each size is valid.
     [Theory]
@@ -885,7 +885,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.3.6, 15.8.2: a published region's end is read in turn over a diamond: n pairs of sinks, each above the meet of the next pair
-    // (`origin x0.s outlives (x1.s and y1.s)`), x0.s published. Each region is read once, so 40 levels end at once. Valid.
+    // (`origin x0 outlives (x1 and y1)`), x0 published. Each region is read once, so 40 levels end at once. Valid.
     // The strongest ends solved (CaseSolves) are those of the values read: at most 176 and 546 at n = 5 and 10. A floor filled for each region
     // as well, which no published position needs of a row that reads its lower bounds (FloorEnd), made them 824 and 4,434.
     [Fact(Timeout = 120000)]
@@ -897,7 +897,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(solves is [<= 176, <= 546], string.Join(' ', solves));
     }
 
-    // SPEC 15.3.6, 15.6.5 (RS-4b c3b; the owner's O-799 (P)): the diamond of n pairs below one `let` slot, z.s outlives (x0.s and y0.s), that its
+    // SPEC 15.3.6, 15.6.5 (RS-4b c3b; the owner's O-799 (P)): the diamond of n pairs below one `let` slot, z outlives (x0 and y0), that its
     // body's end closes: the close reads the rows of the region table at its own key, and a candidate for its `let` members alone. The case
     // solves and the candidate steps grow linearly with n = 8 to 64 (asserted; every counter and the time are printed). Each size is valid.
     [Fact(Timeout = 120000)]
@@ -986,7 +986,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.All(rows, x => Assert.Equal((perMatch * x.Matches) + flat, x.Steps));
     }
 
-    // PLAN G1997 (SPEC 15.6.5): x held through n raw borrows in turn, m{i} during raw{i} = m{i-1}, the last returned at t. Each borrow adds
+    // PLAN G1997 (SPEC 15.6.5): x held through n raw borrows in turn, m{i} at raw{i} = m{i-1}, the last returned at t. Each borrow adds
     // two rows to the body, its own at raw{i} and m{i}'s fit, so A5's work grows linearly with n = 8 to 64 (asserted; the counts are
     // printed). Each size is valid, by `x outlives t`.
     [Fact]
@@ -1004,7 +1004,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows(rows.Select(static x => x.Work).ToArray(), 2.5), string.Join(' ', rows));
     }
 
-    // SPEC 15.3.6, 15.6.5: rc2-v's d over a diamond ladder, b{i} and c{i} each pick(b{i-1}, c{i-1}) from z (y.s, carried, which reads its
+    // SPEC 15.3.6, 15.6.5: rc2-v's d over a diamond ladder, b{i} and c{i} each pick(b{i-1}, c{i-1}) from z (y, carried, which reads its
     // lower bounds), b{n} returned at t0. The oracle's memo answers each region once per Close and condition, so the region reads grow at
     // most linearly with n = 16 to 128 and the check ends (asserted; the reads and time are printed). Each size is valid.
     [Fact(Timeout = 120000)]
@@ -1095,7 +1095,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.1, 15.6.4 (o757 ruling 10, O-764 (A); PLAN G2134): without `T is Owned` the diamonds' chain is I where s is ref: mk's result
-    // `ref/T during q{i}` needs T's owned Origins to outlive q{i}, which reaches d's result `during a`, an input Origin g states nothing
+    // `ref{q{i}}/T` needs T's owned Origins to outlive q{i}, which reaches d's result `{a}`, an input Origin g states nothing
     // about. One record, at d's return (records growing with n would be duplicates).
     [Fact]
     public void AChainOfConditionalDiamondsWithoutOwnedTRecordsItsAtomOnce()
@@ -1109,7 +1109,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 8.15.2, 15.3.6 (PLAN G1801 (13); DECISIONS R7-M256): n calls in one generic body, each callee's `q` with a bound
-    // that only some cases have (`x_i: s/T during o` where s is ref, beside `p` in every case), so each is a region of its call
+    // that only some cases have (`x_i: s{o}/T` where s is ref, beside `p` in every case), so each is a region of its call
     // whose value is `static` where s is owner and `o` where s is ref; `w` needs `o` (valid). Each call's solve reads its own bounds
     // once in each case (SolveCall), so the proofs' closure insertions grow linearly with n = 16 to 128 (asserted; the
     // time is printed; these programs read no region in a proof and take no candidate step). With `pick2` the result's `r`, bounded
@@ -1221,7 +1221,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.3.6 ("each case keeps its own bounds and the premises of its proofs"; "a lower bound proven to outlive every other lower bound"), 8.15.2: a call that names no
-    // binder still has the cases of a premise that orders two of its ends. e.s (c in the measured call) outlives q and m; `w: s/(ref/i32 during q) during m` proves that q outlives m where s is a borrow, so e.s is
+    // binder still has the cases of a premise that orders two of its ends. e (c in the measured call) outlives q and m; `w: s{m}/ref{q}/i32` proves that q outlives m where s is a borrow, so e is
     // q there and outlives m but not p (invalid at p). `w` at p orders no two ends of the call, which is solved once then, in half the steps.
     [Fact]
     public void ACallHasTheCasesOfAPremiseThatOrdersItsEnds()
@@ -1360,7 +1360,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 15.3.6, 15.6.5 (PLAN G1584's LowerEnds): a `let` of a Tuple declaring x whose x.r has n lower bounds p_j in every case, equal
+    // SPEC 15.3.6, 15.6.5 (PLAN G1584's LowerEnds): a `let` of a Tuple declaring x, which has n lower bounds p_j in every case, equal
     // to h1.r by premise, and one b_i where s_i is ref for each of u pair binders (each a parameter slot of its own annotation): no premise
     // proves b_i's fit without its case, so its bound is conditional (u binders in the Targets), and a borrow-case premise makes b_i equal
     // to h1.r there, so each case has its strongest and the two ends are one Origin. Each size is valid. The per-case pass reads the 2^u
@@ -1379,9 +1379,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // RS-0b3 (RegionSolution's baseline: the lower floor at u condition bits; PLAN G1584's LowerEnds; SPEC 15.2.3, 15.3.6, 8.15.2): the row
-    // above with x1 a `var`, e.r `static` by a premise and each T_i Owned, Owned judged over x1 (var), and the same with `var wz`, a
-    // reading-cycle partner of x.r (partner). Each size is valid: each case's strongest lower bound is e.r, the partner not compared. A
-    // borrow pattern's read solves every case above it (ChainCandidate), each over x.r's n + u + 1 lower bounds, and x1 has as many
+    // above with x1 a `var`, e `static` by a premise and each T_i Owned, Owned judged over x1 (var), and the same with `var wz`, a
+    // reading-cycle partner of x (partner). Each size is valid: each case's strongest lower bound is e, the partner not compared. A
+    // borrow pattern's read solves every case above it (ChainCandidate), each over x's n + u + 1 lower bounds, and x1 has as many
     // components. With the region table each of the 2^u cases is solved once (StrongestEnd's rows): the strongest-end solves
     // (OriginProofMetrics.CaseSolves) at most double per bit, the proof requests (3^u pairs of EndOutlives at most) at most triple, and
     // ValueInReads and CandidateSteps grow at most 2.5-fold (u = 1 to 6 at n = 4, asserted; every counter and the time are printed). RS-3 c1
@@ -1400,11 +1400,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             string.Join(' ', rows)));
     }
 
-    // RS-3 c0 (design N1: the lower floor's every search; SPEC 15.3.6, 15.6.5, 8.15.2): x.r, of `var x1`, is told to outlive e.r in every
-    // case (C{x}, contravariant) and, where s_i is ref, is outlived by q_i (Option<s_i/T_i during x.r>, covariant), and d carries x1 and
-    // returns at t0 what is during x.r. Each size is valid: where every s_i is owner x.r reads its lower bound e.r; where some s_i is ref it
-    // is invariant with an upper bound present, so its value is the meet of the q_i present; e.r outlives t0 and each q_i outlives e.r, so
-    // each case's value outlives t0. The request of the case with no borrow is not exact (e.r does not outlive a meet of q_i), so it has no other
+    // RS-3 c0 (design N1: the lower floor's every search; SPEC 15.3.6, 15.6.5, 8.15.2): x, of `var x1`, is told to outlive e in every
+    // case (C{x}, contravariant) and, where s_i is ref, is outlived by q_i (Option<s_i{x}/T_i>, covariant), and d carries x1 and
+    // returns at t0 what is `{x}`. Each size is valid: where every s_i is owner x reads its lower bound e; where some s_i is ref it
+    // is invariant with an upper bound present, so its value is the meet of the q_i present; e outlives t0 and each q_i outlives e, so
+    // each case's value outlives t0. The request of the case with no borrow is not exact (e does not outlive a meet of q_i), so it has no other
     // end, and no case's end is compared with another case's (RS-6a c3-3 removed that search, which added a comparison per case). The proof requests
     // are one per case beside a part linear in u, 2^u + 4u + 7, the candidate steps stay at dev's count and from u = 2 on grow at most 2-fold plus
     // one per bit, and the strongest-end solves do not grow (u = 1 to 6, asserted; every counter and the time are printed).
@@ -1493,7 +1493,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): n declaration Origins t{i}, each `static` by its own premise, each met with a
-    // `var` region u at a fit, `let m{i}: ref/i32 during (u and t{i}) = x`, where t{i} leaves the meet. Which Origins the premises prove
+    // `var` region u at a fit, `let m{i}: ref{u and t{i}}/i32 = x`, where t{i} leaves the meet. Which Origins the premises prove
     // `static` is their fact, formed with a closure once per signature and BindDeclarations run whose premises end at `static`, not per
     // meet read: at every size f's alone, the one such signature the program reads a meet in, so its closure's insertions grow linearly
     // with n = 16 to 128 (asserted; the counts are printed). Each size is valid, by `x outlives static` (CarriedMetrics asserts no record).
@@ -1762,7 +1762,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.3, 15.6.5 (PLAN G1526 P2a, G1526-27, G672; RC-F76 2): n nested Closures, each capturing in turn a raw Borrow past a stored
-    // borrow, `(*p).r.x@ref` with `p: raw/(X during a)` (ClosureEnvironmentOriginTest's rwsb), and relating it to `a`: the borrow takes the
+    // borrow, `(*p).r.x@ref` with `p: raw/X{origin a}` (ClosureEnvironmentOriginTest's rwsb), and relating it to `a`: the borrow takes the
     // stored borrow's Origin `a`, no anchor, which each body that carries it reads as a fixed Origin, so the premise closures' work grows
     // linearly with n = 15, 30, 60 (asserted; the time is printed). Each is valid.
     [Fact]
@@ -1834,8 +1834,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrows(rows, 2.5);
     }
 
-    // SPEC 15.6.5, 23.1.2 (DECISIONS BU-62; PLAN G318): k Semantics binders and k declaration rows b >= x.s, each in one binder's borrow
-    // cases, reach the last edge x.s >= a through x.s, which a failed clause leaves Unbound: the declaration judge's chain work grows with
+    // SPEC 15.6.5, 23.1.2 (DECISIONS BU-62; PLAN G318): k Semantics binders and k declaration rows b >= x, each in one binder's borrow
+    // cases, reach the last edge x >= a through x, which a failed clause leaves Unbound: the declaration judge's chain work grows with
     // the rows, never with the combinations of their conditions. Every size is invalid by the clause (15.3.3) and the chain (15.6.5).
     [Fact]
     public void DeclarationChainWorkGrowsWithTheRows()
@@ -1884,7 +1884,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.3.7, 15.6.4 step 3 (R7-O1 d; its design review's C2): a signature part's well-formedness premises over a Type that shares
-    // its parts. n locals each pair the one before, a Tuple DAG of 2^n paths over `ref/i32 during t`; `see` takes the last by reference
+    // its parts. n locals each pair the one before, a Tuple DAG of 2^n paths over `ref{t}/i32`; `see` takes the last by reference
     // (its instantiated input: the selection's bounds and the selected call's obligations) and `pick` returns it again (a result that
     // carries premises: the inference's bounds and the call's obligations). Each walk visits a distinct part once per query beside the
     // same argument and substituted parts (DECISIONS BU-132), so its visits grow linearly in n (32, 64, 128); a walk per path meets 2^128.
@@ -1897,7 +1897,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(visits[1] > visits[0] && MirBorrowsTest.Grows(visits, 2), $"well-formed parts {string.Join(", ", visits)}");
     }
 
-    // SPEC 15.2.3 (PLAN G2264, its design section 8): a chain of n nested projections `P.(C<ref/i32 during y>).N` ... `.N` below a layer, in
+    // SPEC 15.2.3 (PLAN G2264, its design section 8): a chain of n nested projections `P.(C<ref{y}/i32>).N` ... `.N` below a layer, in
     // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row keeps the atom whole (PLAN G2422), and at a call
     // whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
     // projection (OwnedOrigin's one atom per abstract Type, O-757 C1: the projection atoms interned at the program's binders), beside a
@@ -1975,7 +1975,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.6.1 (PLAN G1995; DECISIONS R7-M310): what each of n unannotated locals adds to a body, the parts of its Type that are walked
     // and the relations that it states as rows: nothing for a Type that relates nothing (BoundType.FormsRelation), one row per relation of a
     // `var`'s own regions, and for a `let` one per relation between two regions of its value and none over fixed Origins or a local's Borrow.
-    // An abstract Type's owned atom, under `ref/P` or a pair's `s/P during k` alike (PLAN G2134), is walked, and stated by the initializer alone.
+    // An abstract Type's owned atom, under `ref/P` or a pair's `s{k}/P` alike (PLAN G2134), is walked, and stated by the initializer alone.
     [Theory]
     [InlineData("view", "    var r# = y\n", 0, 0)]
     [InlineData("layer", "    var r# = v\n", 3, 1)]
@@ -2072,7 +2072,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.2.2, 15.6.1 (PLAN G2485; M's review r3, condition 1): u's call of g owes the chain p{k-1} outlives p{k} through the domains of
-    // n applications `X.(KV).View(p{k-1}, p{k})` among a nested signature's inputs (g2485/rv1/scale/s-call<n>), which u's clauses give.
+    // n applications `X.(KV).View{p{k-1}, p{k}}` among a nested signature's inputs (g2485/rv1/scale/s-call<n>), which u's clauses give.
     // The call's solve reads each domain as an input's well-formedness, so each p{k}'s value meets the values before it, and Conditional
     // asks each operand of such a meet once in the solve (OriginInference.Proofs). Asked whole, each new meet was one more node that every
     // later closure walked: n = 128 took 457 s. From n = 32 to 64 the proof requests and their closures grow as n^2, the meets formed as
@@ -2097,7 +2097,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.3.6, 15.6.5 (RegionTable's partition rule; RS-6g, PLAN G2208): n `var` regions a{i} in one outlives cycle, each also over its own
-    // p{i}, read by r.s's chain-end comparisons (StrongestEnd's LongerRead) as the operands of one meet end (meet) or as n ends beside t (ends).
+    // p{i}, read by r's chain-end comparisons (StrongestEnd's LongerRead) as the operands of one meet end (meet) or as n ends beside t (ends).
     // The cycle's value, the meet of the n p{i}, is a function of its least case alone, so each read takes the one meet formed there, whatever its
     // other cases: the meets formed grow linearly with n = 16, 32, 64, not as n^2 (once per member). meet guards the floor that the body's oracle
     // equates each member by (FloorOf's harvest), ends the read of each end's value, met whole (OperandsAt); both the readers before them.
@@ -2187,8 +2187,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 15.8.2 ("one supplied at a meet that meet"; PLAN G3045): b, supplied at r0.s, asked of the input that names r<n>.s, over n steps, each by `width`
-    // regions with a parameter of their own beside each. The ways to r0.s are width^n; the walk asked for b (SuppliedEnds) reads each region once, so the
+    // SPEC 15.8.2 ("one supplied at a meet that meet"; PLAN G3045): b, supplied at r0, asked of the input that names r<n>, over n steps, each by `width`
+    // regions with a parameter of their own beside each. The ways to r0 are width^n; the walk asked for b (SuppliedEnds) reads each region once, so the
     // steps grow linearly in n. b outlives the first step's parameters alone, so the walk goes back to them and b is not asked: each program is valid.
     // Wider steps grow as width^n without a supply too (Choices; PLAN G2194), so they show nothing here.
     [Theory]
@@ -2418,7 +2418,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(CultureInfo.InvariantCulture, $"    let d = func [r{n}] () -> ref{{a}}/i32 => r{n}\n    return 0\n").ToString();
     }
 
-    // CallsWithAValueByCaseGrowLinearly's program with `n` calls of `callee` (its result during `result`, with `clause`).
+    // CallsWithAValueByCaseGrowLinearly's program with `n` calls of `callee` (its result at `result`, with `clause`).
     private static string CaseOpenedCalls(int n, string callee, string result, string clause)
     {
         var source = CaseOpenedHead(n, callee, result, clause);
@@ -2576,10 +2576,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             .Append("    let d = func [x1@move] (z: ref{x}/i32) -> ref{t0}/i32 => z\n    return 0\n").ToString();
     }
 
-    // ALowerBoundRowsCasesGrowWithItsBinders' program: x.r's lower bounds h1.r (e.r) and p_j in every case, each p_j equal to e.r by a
-    // clause, and b_i where s_i is ref, which only `b_i outlives e.r` bounds in every case and o_i's borrow-case premise makes e.r there.
-    // ALowerFloorSolvesTheCasesAboveEachBorrowPattern's forms: x1 is a `var`, e.r `static`, each T_i Owned, and need reads x1; partner
-    // adds `var wz`, whose upper bound is x.r.
+    // ALowerBoundRowsCasesGrowWithItsBinders' program: x's lower bounds h1.r (e) and p_j in every case, each p_j equal to e by a
+    // clause, and b_i where s_i is ref, which only `b_i outlives e` bounds in every case and o_i's borrow-case premise makes e there.
+    // ALowerFloorSolvesTheCasesAboveEachBorrowPattern's forms: x1 is a `var`, e `static`, each T_i Owned, and need reads x1; partner
+    // adds `var wz`, whose upper bound is x.
     private static string PerCaseLowerBounds(int u, int n, string form)
     {
         var (binders, bounds, read) = (Enumerable.Range(0, u), Enumerable.Range(0, n), form != "let");
@@ -3151,7 +3151,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // ARingClosedInSomeCasesIsReadLinearly's program at n: r0 over y, r_i over p and r_{i-1}, w's layer (under t for the partial form,
-    // whose w1 closes {r0, r1} under s), and d reading r0 (near) or r{n-1}; the pass form adds e1, r{n-1} over the contravariant k.s
+    // whose w1 closes {r0, r1} under s), and d reading r0 (near) or r{n-1}; the pass form adds e1, r{n-1} over the contravariant k
     // whose lower bound is y.
     private static string CaseRing(int n, string form)
     {
@@ -3173,7 +3173,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(CultureInfo.InvariantCulture, $"    let w: Option<{(partial ? 't' : 's')}{{r0}}/ref{{r{n - 1}}}/i32> = .None\n    let d = func [r{reader}@move] (z: ref{{x}}/i32) -> ref{{r{reader}}}/i32 => z\n    return 0\npublic func main() => ()\n").ToString();
     }
 
-    // ARingWhoseClosingBoundLeavesIsReadOncePerCase's program: x.s over r1, r{i} over r{i+1}, r{n-1} over m.s, m the slot of (x0, v0 .. v{binders-1}).
+    // ARingWhoseClosingBoundLeavesIsReadOncePerCase's program: x over r1, r{i} over r{i+1}, r{n-1} over m, m the slot of (x0, v0 .. v{binders-1}).
     private static string LeavingRing(int n, int binders)
     {
         var source = new StringBuilder("struct S {origin s}\n    Self is Copy\n    public let v: Option<ref{s}/i32>\n    public init(v: Option<ref{s}/i32>) => self.v = v\n");
@@ -3191,7 +3191,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.ToString();
     }
 
-    // The same with r.s alone on the ring and contravariant, over lo: r.s is x.s's variable where every binder is owner, and lo in each other case.
+    // The same with r alone on the ring and contravariant, over lo: r is x's variable where every binder is owner, and lo in each other case.
     private static string LowRing(int binders)
     {
         string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, binders).Select(text));
@@ -3224,7 +3224,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(CultureInfo.InvariantCulture, $"    let e3: Option<t{{w{n - 1}}}/ref{{x}}/i32> = .None\n    need(yk@move)\n    return 0\npublic func main() => ()\n").ToString();
     }
 
-    // AReadingCycleSetIsPartitionedOncePerCloseAndCase's program at n: rc2's e2 shape as a ladder of n lower readers y{i}.s and n w{i}.
+    // AReadingCycleSetIsPartitionedOncePerCloseAndCase's program at n: rc2's e2 shape as a ladder of n lower readers y{i} and n w{i}.
     private static string ReadingLadder(int n)
     {
         var source = new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
@@ -3245,7 +3245,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return Rungs(source, m).Append("    need((").AppendJoin(", ", read).Append("))\n    return 0\npublic func main() => ()\n").ToString();
     }
 
-    // The ladders' n lower readers y{i}.s, over w{i} and w{i-1} in every case and y0.s over w{n-1} where t is ref.
+    // The ladders' n lower readers y{i}, over w{i} and w{i-1} in every case and y0 over w{n-1} where t is ref.
     private static StringBuilder Rungs(StringBuilder source, int n)
     {
         for (var i = 0; i < n; i++)
@@ -3416,7 +3416,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return MeetBody("a: ref/i32, b: ref/i32", regions, rows);
     }
 
-    // AMeetOfMeetsIsReadByTheEndsThatRemain's two operands a.s and b.s of r0's end, each on r0's cycle and over n meets.
+    // AMeetOfMeetsIsReadByTheEndsThatRemain's two operands a and b of r0's end, each on r0's cycle and over n meets.
     private static string MeetEnds(int n)
     {
         var (parameters, regions, rows) = (new StringBuilder("t: ref/i32"), new StringBuilder("    var h0: Option<C{origin r0}> = .None\n"), new StringBuilder("    let x0: Option<ref{z}/ref{r0}/i32> = .None\n"));
@@ -3479,7 +3479,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return text.Append("    let d = func [rk@move] (z: ref{r}/i32) -> ref{t}/i32 => z\n    return 0\npublic func main() => ()\n").ToString();
     }
 
-    // ABodysRelationsAreReadOnceAlongTheirWay's chain (units/g2199/u1/b-p6/bwq-*): x.s over u.s and y, u.s over q0.s, q_i.s over q_{i+1}.s, the
+    // ABodysRelationsAreReadOnceAlongTheirWay's chain (units/g2199/u1/b-p6/bwq-*): x over u and y, u over q0, q_i over q_{i+1}, the
     // last over z.
     private static string BodyWay(int n)
     {
@@ -3493,7 +3493,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             "    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n";
     }
 
-    // APublishedChainsSourcesAreReadOncePerRegion's chain (the Front's gen3.py): r_i names m_{i-1}.s above m_i.s, the result names r_0 .. r_{n-1}, or
+    // APublishedChainsSourcesAreReadOncePerRegion's chain (the Front's gen3.py): r_i names m_{i-1} above m_i, the result names r_0 .. r_{n-1}, or
     // r_{n-1} .. r_0 (`up`).
     private static string PublishedChain(int n, bool up)
     {
@@ -3517,7 +3517,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             "            var m: ref/i32 = a0\n            return m\n    let r: ref{y}/i32 = c()\n    return r\npublic func main() => ()\n";
     }
 
-    // ARegionThatStandsOnAMeetRingIsReadOncePerRegion's ring: each r_i.s over v_i.s, a `let` region without a candidate declared before it.
+    // ARegionThatStandsOnAMeetRingIsReadOncePerRegion's ring: each r_i over v_i, a `let` region without a candidate declared before it.
     private static string StandingRing(int n)
     {
         var each = Enumerable.Range(0, n).ToArray();
@@ -3530,8 +3530,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             "    let d = func [k0@move] (w: ref{h0}/i32) -> ref{r0}/i32 => w\n    return 0\npublic func main() => ()\n";
     }
 
-    // LetEndsWithNoCandidateAreReadOnce's fan: x.s over z and each ya_i.s, which is over va0.s, and va_i.s over va_(i+1).s;
-    // with `meets`, va0.s over each ya_i.s and va_i.s over (va_(i+1).s and z).
+    // LetEndsWithNoCandidateAreReadOnce's fan: x over z and each ya_i, which is over va0, and va_i over va_(i+1);
+    // with `meets`, va0 over each ya_i and va_i over (va_(i+1) and z).
     private static string LetEndsOverAChain(int n, bool meets)
     {
         var each = Enumerable.Range(0, n).ToArray();
@@ -3544,7 +3544,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             "    let g0: Option<ref{z}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n";
     }
 
-    // AnOperandWithoutACandidateIsReadOncePerAsker's chain va_(n-1).s over .. over va0.s, and each xa_i.s over (va0.s and a2) and z.
+    // AnOperandWithoutACandidateIsReadOncePerAsker's chain va_(n-1) over .. over va0, and each xa_i over (va0 and a2) and z.
     private static string AskersOfOneOperand(int n)
     {
         var each = Enumerable.Range(0, n).ToArray();
@@ -3578,7 +3578,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             "    let g0: Option<ref{a0}/ref{z}/i32> = .None\n    let d = func [m0@move] (w: ref{a0}/i32) -> ref{z}/i32 => w\n    return 0\npublic func main() => ()\n";
     }
 
-    // AnInvariantChainIsReadUpwardOncePerRegion's chain of n invariant regions between u0.s and u.s, a1 below the last.
+    // AnInvariantChainIsReadUpwardOncePerRegion's chain of n invariant regions between t0 and u, a1 below the last.
     private static string InvariantChain(int n)
         => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct V {origin s}\n    public let both: (ref{s}/i32) -> ref{s}/i32\n" +
@@ -3618,7 +3618,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return text.Append("    let d = func [k0@move] (z: ref{r0}/i32) -> ref{t}/i32 => z\n    return 0\npublic func main() => ()\n").ToString();
     }
 
-    // l9-chain's program at n: `var a` and the n - 1 slots x{i}.s of its outlives cycle, then keep(z1), or keep over the Tuple of
+    // l9-chain's program at n: `var a` and the n - 1 slots x{i} of its outlives cycle, then keep(z1), or keep over the Tuple of
     // z1 .. z{kept}, under b `owner or ref` binders, each a parameter's.
     private static string VarRing(int n, int binders, int kept)
     {
@@ -3643,7 +3643,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // ARingsLeftOutBoundsAreCheckedOncePerCase's program (`artifacts/units/g2420/design/scale/gen.py`'s ring-v): v0 .. v{n-1} assign
-    // each other in a ring, and each v_i its own y_i, of h_i.s.
+    // each other in a ring, and each v_i its own y_i, of h_i.
     private static string LeftOutRing(int n)
         => "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
             "func g(z: ref/i32, x: ref/i32) -> ref{z}/i32\n    origin x outlives z\n" +
@@ -3722,11 +3722,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         // - call: T's region at `pickw(p, n, .None)` has the upper bounds p and n in every case (covariant, 15.3.6) and is fixed at its call
         //   (10.8, `.None` waiting), its value `(p and n)`, which outlives m by f's premises;
         // - carried: the Closure carries v's region, whose value is a, and `v@follow` reads it while g's call holds a;
-        // - lr-inv-v (RegionTableTest's, rs-6b/c1b/labels.md): the Closure carries x.s, whose end k.s reads its lower bound ha where s is owner
+        // - lr-inv-v (RegionTableTest's, rs-6b/c1b/labels.md): the Closure carries x, whose end k reads its lower bound ha where s is owner
         //   and its upper bound u2 where s is ref (15.3.6, 8.15.2); `q0 outlives u2` proves the result (LeadsUp's meet arm, ShorterRead);
-        // - lr-chain-v: x.s's end is u.s (e1) and u.s's is w (e2); u.s, a `var` region read in turn, takes w (15.3.6), so x.s's value is w,
+        // - lr-chain-v: x's end is u (e1) and u's is w (e2); u, a `var` region read in turn, takes w (15.3.6), so x's value is w,
         //   which q0 outlives (GatheredEnds' link);
-        // - ring-c2-v (RingChoices(1, 2)): a0.s lies on r.s's reading cycle, and its ends h0_0 and h0_1 make r.s's meet end read once per
+        // - ring-c2-v (RingChoices(1, 2)): a0 lies on r's reading cycle, and its ends h0_0 and h0_1 make r's meet end read once per
         //   choice (15.3.6, 15.6.5; Choices).
         [Theory]
         [InlineData("func pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\nfunc f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    origin p outlives m\n    origin n outlives m\n    let k = pickw(p, n, .None)\n    return k\n")]

@@ -1141,7 +1141,7 @@ public sealed partial class MirBorrowsTest
     // holding a value through a raw layer only at an owning raw layer's pointee, so a call storing a borrow in the holder keeps no Loan and
     // `z = 5` is accepted: beside a supplied argument (pairM), in a user enum's payload (enumHeld), a Tuple in a Type argument (tupleWrap),
     // a nested holder (deeper), a pair slot's argument (pairSlot) and its application `s/U` (hpu), and outside
-    // a stored part, an Array element of a Field (hold2) and a `during self` pointee's `raw/u8` content (selfBuf); as where the parameter's
+    // a stored part, an Array element of a Field (hold2) and a `{own}` pointee's `raw/u8` content (selfBuf); as where the parameter's
     // Type expression writes it over a Loan-free pointee (supplied, pairM2, pu, wrap).
     [Fact]
     public void ARawLayerADeclarationWritesRetainsNothing()

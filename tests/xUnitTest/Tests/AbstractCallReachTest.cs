@@ -106,7 +106,7 @@ public class AbstractCallReachTest
 
     private const string Cell = "struct Cell\n    Self is View\n    var value: i32 = 1\n    public func read(self: ref/Self) -> ref/i32 => self.value@ref\n";
 
-    // A conformance to RequirementIdentityTest's Q<i32>, one take per key Type, and one to Q<uniq/i32 during src> whose results keep a
+    // A conformance to RequirementIdentityTest's Q<i32>, one take per key Type, and one to Q<uniq{src}/i32> whose results keep a
     // uniq Loan of its source.
     private const string Keyed = "struct Keyed\n    Self is Q<i32>\n    public func take(self: uniq/Self, key: i32) -> i32 => key\n" +
         "    public func take(self: uniq/Self, key: i64) -> i32 => 2\n";

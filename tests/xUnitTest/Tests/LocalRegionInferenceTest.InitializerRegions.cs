@@ -6,7 +6,7 @@ namespace XunitTest;
 
 public partial class LocalRegionInferenceTest
 {
-    // C holds a function whose input is `during s`, a contravariant slot.
+    // C holds a function whose input is `{s}`, a contravariant slot.
     private const string CallC = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n";
 
     // Two slots of one Type parameter, and the same with the first through an object, so that the Origins of two arguments are one variable.
@@ -199,13 +199,13 @@ public partial class LocalRegionInferenceTest
         "func own3(y: Option<ref{origin a}/i32>, x: (Option<D{origin m}>, Option<ref{m}/i32>, Option<ref{a and m}/i32>)) -> Option<ref{a and m}/i32> => x.2\n" +
         "func got(x: Option<ref{origin a}/i32>) -> ref{a}/i32\n    match x\n        .Some(let z) => return z\n        .None => return $abort(\"none\")\n";
 
-    // c hands out during e what is during d, read as d's candidate: p alone, or p and n.
+    // c hands out as `{e}` what is `{d}`, read as d's candidate: p alone, or p and n.
     private const string HandsOut = "    let q: Option<ref{d}/i32> = .None\n    let c = func [q] (z: ref{d}/i32) -> ref{e}/i32 => z\n";
     private const string Lent = "func k<s/T>(p: ref/i32, m0: s/T, n: ref/i32, e0: ref{origin e}/i32) -> ref{e}/i32\n    s is owner or ref\n    origin p outlives e\n";
     private const string OverD = "    var d = p\n    let a0: Option<ref{d}/i32> = .None\n    let a1: Option<ref{d}/i32> = .None\n";
 
     // SPEC 15.3.6, 15.6.5, 15.4.4 (PLAN G3166): `n outlives (d and r)` bounds what the meet is once r has its value. Where r is a region of the same declaration, or of the same call, it has none
-    // when the relation is formed, and with the value d the meet is d, so n is a bound of d and c needs `n outlives e`: without it n came out during e, and freed memory was read. m.s is named
+    // when the relation is formed, and with the value d the meet is d, so n is a bound of d and c needs `n outlives e`: without it n came out as `{e}`, and freed memory was read. m is named
     // by a layer of its own local (own-layer) or stands beside another slot of it (own-two); the call's region has it from its arguments
     // (call, call-own, a local function's in call-local), a call in a condition and in a loop.
     // Labels: blind, `artifacts/units/f-blind-1225gg/notes.md` (.73 to .93), the author's for own-two, call-cond and call-loop.
@@ -225,7 +225,7 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", program.Replace("#", "    origin n outlives e\n", StringComparison.Ordinal), string.Empty);
     }
 
-    // The same where m.s has the value d where s is ref alone (own-case), and where d has no bound of its own, a slot of a local without a value (own-give; rejected before, PLAN G3166): the meet
+    // The same where m has the value d where s is ref alone (own-case), and where d has no bound of its own, a slot of a local without a value (own-give; rejected before, PLAN G3166): the meet
     // gives it n, so c is proven by `n outlives e` alone. Labels: blind, the same notes (.75 to .93).
     [Theory]
     [InlineData("own-case", "s", "    var d = p\n    let a0: Option<s{d}/i32> = .None\n", "d", "z@follow@s")]
@@ -239,8 +239,8 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", program.Replace("#", "    origin n outlives e\n", StringComparison.Ordinal), string.Empty);
     }
 
-    // own-give with a living main (PLAN G3166): n, the one bound of w.s, comes only through the meet, and what is handed out by it is read after the block that lent the other argument. Rejected before.
-    // Its closed leak is refused above, as `own-i`: without `n outlives e`, n lent by a block came out during e, and `after drop 91` was read from freed memory at O0 and O2.
+    // own-give with a living main (PLAN G3166): n, the one bound of w, comes only through the meet, and what is handed out by it is read after the block that lent the other argument. Rejected before.
+    // Its closed leak is refused above, as `own-i`: without `n outlives e`, n lent by a block came out as `{e}`, and `after drop 91` was read from freed memory at O0 and O2.
     [Fact]
     public void AMeetThatAloneBoundsARegionHandsOutItsValue()
     {
