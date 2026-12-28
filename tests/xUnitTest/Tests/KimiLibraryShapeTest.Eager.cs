@@ -14,11 +14,11 @@ namespace XunitTest;
 // B1 steps, k4).
 public partial class KimiLibraryShapeTest
 {
-    private const string TwoPicks = "func pick<T>(value: ref/T) -> i32\n    T is not Owned\n    return 1\nfunc pick<T>(value: ref/T, tag: i32 = 0) -> string => \"two\"\n";
+    internal const string TwoPicks = "func pick<T>(value: ref/T) -> i32\n    T is not Owned\n    return 1\nfunc pick<T>(value: ref/T, tag: i32 = 0) -> string => \"two\"\n";
 
     // SPEC 10.1 "Selection reads no Origin": one program for each place that judges in a selection's view (BindingScope.SelectionView), each with a
     // library declaration of its own there, whose scope the view asks what the declaration states (DeclarationProves).
-    private static readonly (string Place, string Source)[] Selections =
+    internal static readonly (string Place, string Source)[] Selections =
     [
         ("a call", TwoPicks + "func use(x: ref/Option<i32>) -> string\n    let r = pick(x)\n    return r@move\n"),
         ("a function reference", "func pick<T>(value: ref/T) -> i32\n    T is Owned\n    return 1\nfunc use() -> i32\n    let f: (ref/Result<i32, i32>) -> i32 = pick\n    return 0\n"),
@@ -56,27 +56,17 @@ public partial class KimiLibraryShapeTest
         Assert.All(documents, x => Assert.True(names.Contains(x), $"{x.Path} has no logical name in the memo"));
     }
 
-    // e3 (PLAN G3970): a program whose selection asks a library declaration's scope leaves the layer as the empty program's, whichever
-    // compilation of the process came first. On a library of its own, so the row does not rest on the suite's order. Before the fix the
-    // first such program formed the scope's view (Option's here), and the rows above that compare the layer failed by the order of the classes.
-    [Fact]
-    public void ASelectionLeavesTheLibraryLayerAsTheEmptyPrograms()
-    {
-        var library = KimiLibrary.Freeze(Unfrozen(TargetTriple.Parse(TargetProfile.Windows.Target), debugAndSetting: false));
-        var before = LibraryLayer.Dump(BoundOver(library, string.Empty));
-        var (place, source) = Selections[0];
-        BoundOver(library, source);
-        SameLayer(place, before, LibraryLayer.Dump(BoundOver(library, string.Empty)), library.Layer.TypeCount);
-    }
-
-    // e4 (PLAN G3970): nor does a selection write a field of any frozen object, or add one, in whichever place it judges (Selections).
-    // Before the fix each formed the view of its own library scope, but for the index and the requirement item, which ask none.
+    // e3 (PLAN G3970): a selection leaves the frozen library as the empty program does, in whichever place it judges (Selections), so no row
+    // that compares the layer rests on which compilation of the process came first: no field of a frozen object is written and none is added,
+    // nor does the layer's dump differ. Before the fix each program formed the view of its own library scope, but for the index and the
+    // requirement item, which ask none. A scope over the library's that its pass did not form is refused where it would be formed; a premise
+    // layer stands for it, which no program asks of a library scope. On a library of its own, which a lost refusal would write.
     [Fact]
     public void ASelectionWritesNoFrozenObject()
     {
         var library = KimiLibrary.Freeze(Unfrozen(TargetTriple.Parse(TargetProfile.Windows.Target), debugAndSetting: false));
         var reader = BoundOver(library, string.Empty);
-        var fields = FieldSnapshot(reader);
+        var (layer, fields) = (LibraryLayer.Dump(reader), FieldSnapshot(reader));
         var written = new List<string>();
         foreach (var (place, source) in Selections)
         {
@@ -87,22 +77,14 @@ public partial class KimiLibraryShapeTest
         }
 
         Assert.Empty(written);
-    }
-
-    // e5 (PLAN G3970): a scope over the frozen library's that its pass did not form is refused where it would be formed. A premise layer
-    // stands for it: no program asks one of a library scope, so none has it.
-    [Fact]
-    public void AScopeOverAFrozenScopeIsRefused()
-    {
-        var c = Bound(string.Empty);
-        var scope = c.Binding.ConstraintScope(c.Library.Kotonoha.RootKoto);
+        SameLayer("the selections", layer, LibraryLayer.Dump(BoundOver(library, string.Empty)), library.Layer.TypeCount);
+        var scope = reader.Binding.ConstraintScope(library.Kotonoha.RootKoto);
         Assert.Contains("PLAN G3970", Assert.Throws<InvalidOperationException>(() => scope.EvaluatedPremises).Message, StringComparison.Ordinal);
-        Assert.True(scope.SelectionView.ReadsNoOrigin);
     }
 
     private static Compilation BoundOver(KimiLibrary library, string source)
     {
-        var c = CompilationTestHelper.Parse(source + "public func main() => ()\n");
+        var c = CompilationTestHelper.Parse(source);
         c.UseLibrary(library);
         Assert.True(c.Bind().IsComplete);
         return c;

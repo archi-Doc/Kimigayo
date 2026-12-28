@@ -338,7 +338,9 @@ public sealed partial class Binding
             => root.SyntaxOwner is { } table && HirTables.In(table).Families.Documents.Get(root.SyntaxId) is { } documents && IndexOf(documents, document) is var i and >= 0
                 ? documents[i].Scope : null;
 
-        internal BindingScope? GetValueOrDefault(Koto node) => node.SyntaxOwner is { } table ? HirTables.In(table).Families.Scopes.Get(node.SyntaxId) : null;
+        internal static BindingScope? Node(Koto node) => node.SyntaxOwner is { } table ? HirTables.In(table).Families.Scopes.Get(node.SyntaxId) : null;
+
+        internal BindingScope? GetValueOrDefault(Koto node) => Node(node);
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out BindingScope? scope) => (scope = this.GetValueOrDefault(node)) is not null;
 

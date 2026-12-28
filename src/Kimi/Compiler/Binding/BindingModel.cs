@@ -1504,7 +1504,7 @@ internal sealed class BindingScope(Koto owner)
     // process reads (PLAN G3970): one kept at its node, since a scope that a program keeps may have a library node as its Owner too (Binding's
     // WitnessScope and LendScope).
     private BindingScope Layer(bool readsNoOrigin)
-        => this.Owner.SyntaxOwner is { Frozen: true } library && ReferenceEquals(HirTables.In(library).Families.Scopes.Get(this.Owner.SyntaxId), this)
+        => this.Owner.SyntaxOwner is { Frozen: true } && ReferenceEquals(Binding.KeptScopes.Node(this.Owner), this)
             ? throw new InvalidOperationException($"A scope over the frozen library's at {this.Owner} was formed (InternalInvariant; PLAN G3970).")
             : new(this.Owner) { Parent = this, Function = this.Function, ReadsNoOrigin = readsNoOrigin };
 
