@@ -431,8 +431,8 @@ A function reference is resolved under [§10.5](10-overload-resolution-and-infer
 
 At a position whose fixed expected Type ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)) is a common Function Type, a Function Item or concrete Closure is erased implicitly exactly when:
 
-- its signature fits, with the same task-slot presence ([§24.2.4](24-suspension-and-asynchronous-tasks.md#2424-compatibility)), and its minimum receiver is Shared;
-- its **environment** is Owned, and its result contract does not depend on its receiver;
+- its signature fits, with the same task-slot presence ([§24.2.4](24-suspension-and-asynchronous-tasks.md#2424-compatibility)), its minimum receiver is Shared, and its result contract does not depend on its receiver;
+- its **environment** is Owned;
 - all public Origin and Loan contracts hold, and ordinary acquisition of the source is legal.
 
 The **environment** of a Closure is its captures; a Function Item has none. It is Owned when each capture is a Function Item, a common Function value (its environment was Owned at its own erasure), a concrete Closure whose environment is Owned, or a value of another Type whose complete Type is Owned ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)). Nothing else is part of it: no generic argument of the callable or of a declaration around it ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)), used or not, and no Origin that only the body or its own call signature names. A callable that is itself a capture brings none of the Origins that its call signature names; a callable inside a value of another Type, such as a Tuple, an Option, a struct or an `rc`, does, since there the complete Type of the capture must be Owned. So with a `ref{a}/i32` for `T`, `func f<T>(v: T) => ()` may become a `(ref{a}/i32) -> ()`, and `func size<T>() -> i32` a `() -> i32`.

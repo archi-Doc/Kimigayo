@@ -48,7 +48,7 @@ An operation on a Field needs these accessible standard accessors, on the Field 
 
 A custom accessor never satisfies these requirements: through a custom `get`, reads and borrows use the getter result ([§11.5](#115-getter-results)), never the hidden storage; a custom `set` is called only by an assignment whose final target is the Property; a write, Move or exclusive borrow of a child path through it, including method-receiver and operator adaptations, is an error (the table above). The ordinary capability, initialization, Origin, Loan and Move Path rules also apply. Simple assignment needs the final target's `set` ([§13.7](13-operators-and-assignment.md#137-assignment)).
 
-Borrows follow [§13.5.5](13-operators-and-assignment.md#1355-follow). For a Field of Type `ref/U`, `@ref` borrows the Field as `ref/(ref/U)`; bare acquisition or an expected `ref/U` Copies the stored reference ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)), and `@follow@ref` Reborrows its referent.
+Borrows follow [§13.5.6](13-operators-and-assignment.md#1356-borrow-and-reborrow). For a Field of Type `ref/U`, `@ref` borrows the Field as `ref/(ref/U)`; bare acquisition or an expected `ref/U` Copies the stored reference ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)), and `@follow@ref` Reborrows its referent.
 
 ```kimi
 // position: Point is Copy, with standard get and custom set.
