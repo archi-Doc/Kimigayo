@@ -213,7 +213,6 @@ public sealed partial class Binding
             "borrow" => "the borrow " + origin.Text,
             "omitted" => "the omitted Origin of " + origin.Text,
             "closure" => "the closure's " + origin.Text,
-            "quantified" => "every choice of " + origin.Text,
             _ => origin.Text,
         };
     }

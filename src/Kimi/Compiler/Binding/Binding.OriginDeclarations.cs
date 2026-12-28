@@ -79,27 +79,26 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.2.1, 8.5.4, 15.3.4: the clause that `node` stands in and that owns the Origins declared there: a Constraint of a function, a struct or an
-    // enum, of a `when` list with its conformance's Contract reference, or of a Contract; or an associated Type's declaration or specification, its
-    // formation Type included. Null elsewhere: an `is` test in an expression.
-    private static Koto? ClauseOf(Koto node)
-    {
-        var owner = OriginOwner(node); // The clause lies between the node and its Origin owner, or is the owner (an associated Type's, a Contract-wide one).
-        for (var parent = node.Parent; parent is not null; parent = parent.Parent)
-        {
-            if (parent is IsKoto clause)
-            {
-                return clause.IsAssociatedConstraint || clause.Parent is DeclarationContainerKoto or { Akind: KotoKind.ConditionalConformance } ||
-                    (clause.Parent is FunctionKoto function && function.TypeConstraints.Contains(clause)) ? clause : null;
-            }
+    // SPEC 8.6.1, 8.8.1, 15.3.4: whether `node` stands in a conformance clause, `Self is C` of a struct or an enum, with `when` conditions or without: the one
+    // clause whose Contract reference declares Origins, its Type's or its block's.
+    private static bool InConformanceClause(Koto node)
+        => ConstraintAt(node) is { } clause && (DeclaresConformance(clause) ||
+            (IsSelfConstraint(clause) && clause.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto }));
 
-            if (ReferenceEquals(parent, owner))
-            {
-                return parent.Akind == KotoKind.AssociatedType ? parent : null;
-            }
+    // SPEC 15.3.2, 15.3.4: whether the Type at `node` names public Origins alone, so no other that a conformance clause declares: in storage, the base Type
+    // included, and in every other Constraint of a struct or an enum.
+    private static bool NamesPublicOrigins(Koto node)
+        => StorageType(node) is not null || (ConstraintAt(node) is { Parent: StructKoto or EnumKoto } clause && !IsSelfConstraint(clause));
+
+    private static IsKoto? ConstraintAt(Koto node)
+    {
+        var parent = node.Parent;
+        while (parent is not (null or IsKoto) && !IsOriginOwner(parent))
+        {
+            parent = parent.Parent;
         }
 
-        return null;
+        return parent as IsKoto;
     }
 
     // SPEC 15.3.3, 15.3.4: the declarations that own declared Origins and clauses, one row per kind; OriginOwner returns the nearest. An alias
@@ -109,7 +108,7 @@ public sealed partial class Binding
         FunctionKoto or PropertyAccessorKoto or AliasKoto or VariableKoto => true,
         DeclarationContainerKoto or IsKoto { IsAssociatedConstraint: true } => true,
 
-        // SPEC 15.3.4: a name declared in a Constraint is its declaration's; a conditional conformance owns its `when` list's and its
+        // SPEC 15.3.4: a name declared in a conformance clause is its declaration's; a conditional conformance owns its `when` list's and its
         // implementation block's, and a Contract-wide clause its own (a Contract has no Origins).
         IsKoto { Parent: ContractKoto } or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto } => true,
         _ => node.Akind is KotoKind.EnumCase or KotoKind.AssociatedType,
@@ -194,11 +193,12 @@ public sealed partial class Binding
         => written.SemanticsKind != SemanticsKind.Raw && OriginOwner(written) is { } owner &&
             owner is PropertyAccessorKoto or FunctionKoto { IsAnonymous: false, InheritsContract: false } && InSignature(written, owner) ? owner : null;
 
-    // SPEC 15.3.4: whether a written Type stands where no Origin is declared: outside a named callable's signature (DeclaringSignature), a clause
-    // (ClauseOf) and a local's annotation, thus in storage, a base clause, a Property's Type, an alias, an expression, an anonymous function and the
-    // header of a specialization or an override (SPEC 8.13.2). Each Name that it declares is its own Error.
+    // SPEC 15.3.4: whether a written Type stands where no Origin is declared: outside a named callable's signature (DeclaringSignature), a conformance
+    // clause (InConformanceClause) and a local's annotation, thus in a Constraint, an associated Type's right-hand side or formation Type, storage, a base
+    // clause, a Property's Type, an alias, an expression, an anonymous function and the header of a specialization or an override (SPEC 8.13.2). Each Name
+    // that it declares is its own Error.
     private static bool DeclaresNone(TypeSemanticsKoto written)
-        => (DeclaringSignature(written) is null && ClauseOf(written) is null && AnnotatedLocal(written) is null) ||
+        => (DeclaringSignature(written) is null && !InConformanceClause(written) && AnnotatedLocal(written) is null) ||
             (OriginOwner(written) is FunctionKoto { InheritsContract: true } header && InInheritedContract(written, header));
 
     // SPEC 15.3.1: whether a raw layer's list declares an Origin, which a raw layer does not take: one Error at the Type
@@ -669,16 +669,6 @@ public sealed partial class Binding
                 this.Record(annotation, BindingRequirement.InvalidOrigin, []);
             }
 
-            // SPEC 15.3.4: a name of a function's Constraint is the signature's where its own input or result names it. The pass visits a function's
-            // Constraints before its signature.
-            if (declarer is FunctionKoto && this.originDeclarations.GetValueOrDefault(declarer) is { HasSets: true } constrained && InSignature(annotation, declarer))
-            {
-                foreach (var entry in entries.Items)
-                {
-                    Adopt(entry.Value, constrained);
-                }
-            }
-
             foreach (var entry in entries.Items)
             {
                 if (entry is not { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto name } || declarer is null)
@@ -705,24 +695,6 @@ public sealed partial class Binding
                 }
             }
         }
-
-        void Adopt(Koto expression, OriginDeclaration constrained)
-        {
-            var read = OriginParts(expression, out var first, out var second, out var target);
-            if (read is not null && target is null && constrained.DeclaredAt(read) is { } name && this.RefusalOf(name) is null)
-            {
-                constrained.Forming.Declared.Remove(read);
-                this.Introduce(name, constrained.Owner);
-            }
-            else if (read is null && first is not null)
-            {
-                Adopt(first, constrained);
-                if (second is not null)
-                {
-                    Adopt(second, constrained);
-                }
-            }
-        }
     }
 
     // The names that a signature introduces, in order, kept with it across passes.
@@ -737,7 +709,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.4: the signature declares the Origin that `name` names (`origin a`), once: a second declaration is its own Error, and references bind
-    // to the first in the text (a function's Constraints are visited before its parameters).
+    // to the first in the text, which the pass visits first.
     private void Introduce(IdentifierNameKoto name, Koto signature)
     {
         var names = this.IntroducedNames(signature);
@@ -747,14 +719,11 @@ public sealed partial class Binding
         }
         else
         {
-            var known = (IdentifierNameKoto)names.Places[at].Name!;
-            var (first, second) = known.Span.Start <= name.Span.Start ? (known, name) : (name, known);
-            names.Places[at] = (first.Span, first);
-            this.RecordReusedName(second, (first, null, 1));
+            this.RecordReusedName(name, ((IdentifierNameKoto)names.Places[at].Name!, null, 1));
         }
     }
 
-    // SPEC 15.3.4: a Constraint of `owner`, or the annotation of the local `owner`, declares the Origin that `name` names, once in the declaration.
+    // SPEC 15.3.4: a conformance clause of `owner`, or the annotation of the local `owner`, declares the Origin that `name` names, once in the declaration.
     // DeclaredOrigin gives it.
     private void Declare(IdentifierNameKoto name, Koto owner)
     {
@@ -764,9 +733,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.1, 15.3.4, 15.4.4: the Origin of a good Name that a Constraint or a local's annotation declares, for its own place and every use, asked once
+    // SPEC 8.6.1, 15.3.4, 15.4.4: the Origin of a good Name that a conformance clause or a local's annotation declares, for its own place and every use, asked once
     // its declaration forms or has formed (FormDeclarationOf, a local's by its Type's demand): a pending one while its clauses may fix it, which the
-    // completion rewrites, then what they fixed, else what OmittedOrigin gives at the Name's place: quantified in a Constraint, inferred in a local, whose
+    // completion rewrites, then what they fixed, else what OmittedOrigin gives at the Name's place: fixed in a conformance clause, inferred in a local, whose
     // other omitted Origins it joins. It belongs to the declaration, whatever body names it.
     private BoundOrigin? DeclaredOrigin(IdentifierNameKoto name, BindingScope scope)
     {
@@ -813,22 +782,14 @@ public sealed partial class Binding
         return context;
     }
 
-    // SPEC 15.3.4: the declaration whose Constraint declares a name forms before the name is read, since its clauses fix the name in any order: a
-    // function with its header, any other owner alone; nothing where it forms now or has formed. It is never the use's prerequisite (SPEC 23.1.2), so
-    // the use's site is suspended.
+    // SPEC 15.3.4: the declaration whose conformance clause declares a name forms before the name is read, since its clauses fix the name in any order;
+    // nothing where it forms now or has formed. It is never the use's prerequisite (SPEC 23.1.2), so the use's site is suspended.
     private void FormDeclarationOf(Koto owner, BindingScope scope)
     {
         var outer = this.SuspendSite();
         try
         {
-            if (owner is FunctionKoto)
-            {
-                this.BindHeader(HirTables.Symbol(owner)!);
-            }
-            else
-            {
-                this.FormOriginDeclaration(owner, scope);
-            }
+            this.FormOriginDeclaration(owner, scope);
         }
         finally
         {
@@ -837,7 +798,7 @@ public sealed partial class Binding
 
         if (this.originDeclarations.GetValueOrDefault(owner) is not { Forming.State: not 0 })
         {
-            throw new InvalidOperationException($"The declaration of an Origin that a Constraint of {owner.Akind} declares did not form before the name's use (InternalInvariant; SPEC 15.3.4).");
+            throw new InvalidOperationException($"The declaration of an Origin that a conformance clause of {owner.Akind} declares did not form before the name's use (InternalInvariant; SPEC 15.3.4).");
         }
     }
 

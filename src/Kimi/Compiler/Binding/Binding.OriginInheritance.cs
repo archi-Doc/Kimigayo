@@ -276,7 +276,6 @@ public sealed partial class Binding
             var scope = this.scopes[function];
             var symbol = HirTables.Symbol(function)!;
             scope.Origins?.Clear(); // A name that the original lacks is unbound from here on.
-            scope.ConstraintNames?.Clear();
             for (var i = 0; i < definitionOrigins.Count; i++)
             {
                 // Omission affects spelling only. The original names remain visible to body annotations and clauses.
@@ -461,21 +460,6 @@ public sealed partial class Binding
             else if (result is not null)
             {
                 valid &= this.RestatesContract(function.ReturnType ?? function, function, definition, scope, result, actualResult, -1, ref incompatible);
-            }
-
-            // SPEC 15.3.4: an Origin that only a Constraint of the original's declares is in scope in the clauses and the body, but is no name of the
-            // header: ConstraintNames tells the lookup (OriginTargetOf). It enters in the header's terms as what the original's relations fixed, or as
-            // the quantified one.
-            if (originalDeclaration is not null)
-            {
-                foreach (var (name, declared) in originalDeclaration.DeclaredNames)
-                {
-                    if (this.RefusalOf(declared) is null && this.DeclaredOrigin(declared, this.scopes[definition]) is { } origin)
-                    {
-                        (scope.Origins ??= new(StringComparer.Ordinal))[name] = BindContractOrigin(origin);
-                        _ = (scope.ConstraintNames ??= new(StringComparer.Ordinal)).Add(name);
-                    }
-                }
             }
 
             var clauses = OriginClauses.Get(function);

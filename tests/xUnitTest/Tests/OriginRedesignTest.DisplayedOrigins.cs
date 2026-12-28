@@ -52,7 +52,6 @@ public partial class OriginRedesignTest
     [InlineData("struct B {origin b}\n    let data: raw{own}/ref{b}/u8", "data", "raw{own}/ref{b}/u8")]
     [InlineData("func f(x: ref/i32) -> i32\n    let v = S.init(x)\n    return v.v@follow", "v", "S{<inference origin at 5:5>}")]
     [InlineData("func f(x: ref/i32) -> i32\n    let v: S{x} = S.init(x)\n    return v.v@follow", "v", "S{x}")]
-    [InlineData(Source + "func f<T>(v: ref/T, x: T.(Source).Item) -> i32\n    T is Source\n    T.(Source).Item is S{origin k}\n    let z: ref{k}/i32 = x.v\n    return 0", "z", "ref{k}/i32")]
     public void HoverShowsTheOriginsOfAVariable(string source, string name, string type)
     {
         var c = Bound(source);
@@ -84,7 +83,6 @@ public partial class OriginRedesignTest
     [InlineData("a slot of the receiver", TwoSlots + "    func f(self: ref/Self, x: ref/i32) -> ref{self.a}/i32 => x", "ref{self.a}/i32")]
     [InlineData("a Function Type", "func f(a: ref/((i32) -> i32), b: ref/i32) -> i32\n    let c: ref{b}/((i32) -> i32) = a\n    return 0", "ref{b}/((i32) -> i32)")]
     [InlineData("a meet with an unnamed Origin", "func f<s/T>(x: s/T, y: ref/i32) -> ref/i32\n    s is ref\n    let l = 1\n    return l@ref", "ref{<omitted origin: s/T> and y}/i32")]
-    [InlineData("an Origin that a Constraint declares", Source + "func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is ref{origin k}/i32\n    let z: ref{k}/i32 = y\n    return 0", "ref{k}/i32")]
     public void ARecordShowsTheOriginOfTheFailedLayer(string form, string source, string destination)
     {
         var record = Assert.Single(DiagnosticCorpus.Check(source + Main).Diagnostics);
