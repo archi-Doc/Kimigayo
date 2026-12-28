@@ -657,7 +657,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.3.6, 15.6.5 (PLAN G1974, G1544; DECISIONS R7-M305): in its own body such a region is an inferred region, which counts as
     // reached: it may go out where nothing bounds it, or where its later bounds allow, as a `var`'s does, never as `static` (15.2.3). A
-    // waiting input's lower bound is a candidate (waitcon, conlate3), and a name outside the body reads the region itself (mergename, path).
+    // waiting input's lower bound is a candidate (waitcon, conlate3).
     [Theory]
     [InlineData("find-v", "func k(p: ref/i32) -> Option<ref{p}/i32>\n    let none: Option<ref/i32> = .None\n    return none\n", "")]
     [InlineData("arg-v", "func nn() -> ref{origin q}/i32 => $abort(\"no\")\nfunc keep(x: ref{static}/i32) -> i32 => 0\nfunc k() -> i32\n    let t = nn()\n    return keep(t)\n", "")]

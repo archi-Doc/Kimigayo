@@ -102,16 +102,11 @@ public sealed class FailedDeclarationUseTest
             $"group G\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\nfunc keep(x: uniq/i32) -> () => ()\nfunc f()\n    var n = 1\n    let r = n@uniq\n    let q = {operation}\n    keep(r)\npublic func main() => ()\n",
             $"UnresolvedBinding_Kd: #Foo | ComparisonLoanConflict_Kd: let q = {operation}");
 
-    // PLAN G2183: a written Origin whose nearest Origin owner is a named function keeps its own record for now, with dev's records. In
-    // its header, which is bound again at the function's statement: a cycle through the header, its record at the header's first name
-    // (the owner's G230H-7 (b): cyc_init, through a further local cyc_two, through a local's annotation cyc_ann, whose `{a}` rests);
-    // cyc_init with a further header that names the local, in both orders (a1-i, a1r-i): the first starts the local's binding, whose
-    // re-entry records at the local (Binding.DeclQuery, Variable);
-    // a parameter's Type naming itself (selfpar) or a sibling parameter whose Type failed (parf, a method's), and a nested header's
-    // clause naming a parameter whose Type failed (clsf). In its body outside any local: a Type argument in a `return` (bexpr). A local's annotation
-    // does not see the local itself (selfloc; SPEC 15.3.4), and a Closure parameter whose Type is inferred is selected
-    // (parinf, valid). A projection of such a value (`x.s`), of a set whose Type failed (`v.at`), and of a Closure parameter whose
-    // environment is not ready at the header's first binding (`x.a`, valid).
+    // PLAN G2183: a written Origin whose nearest Origin owner is a named function keeps its own record for now, with dev's records: a
+    // parameter's Type naming itself (selfpar) or a sibling parameter whose Type failed (parf, a method's), and a nested header's clause
+    // naming a parameter whose Type failed (clsf). In its body outside any local: a Type argument in a `return` (bexpr). A local's
+    // annotation does not see the local itself (selfloc; SPEC 15.3.4). A projection of such a value (`x.s`), and of a set whose Type failed
+    // (`v.at`).
     [Theory]
     [InlineData("func k(n: ref{n}/i32) -> i32 => 0\n", "CyclicBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:15")]
     [InlineData("func k(x: Nosuch, n: ref{x}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:26")]
