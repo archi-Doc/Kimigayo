@@ -207,7 +207,8 @@ public class SelectionViewTest
 
     // SPEC 10.1, 8.2.3, 8.6.1: in a selection the references `P<V>` and `P<W>` are one, and a projection by it takes the binding of either path; the selected row is judged at the use's
     // Origins, where the Item at `static` is V alone. `p`, which lives during a, does not fit it and `s` does, in either order of the clauses. Fail-before, in one order each: `p` ran in
-    // the first six forms (a dangling reference: `q1638/rv4/p/leak-*`) and `s` was refused in the last.
+    // the first six forms (a dangling reference: `q1638/rv4/p/leak-*`) and `s` was refused in the last. In the last two the call opens the region of D that the path which does not
+    // prove `X is P` names: that path agrees with `static` by the region's choice alone, so it gives no Item beside the other one (it did in one order: `p` ran and was read dead).
     [Theory]
     [InlineData("function", "func keep<X>(d: ref/X, u: %) -> #\n    X is P<#>\n    % is #\n    return u\n", "    return keep(d@ref, $)\n", "UnprovenOriginRelation_Kd p")]
     [InlineData("overload", "func keep<X>(d: ref/X, u: %) -> #\n    X is P<#>\n    % is #\n    return u\nfunc keep<X>(d: ref/X, u: %, tag: i32 = 0) -> i32\n    X is P<#>\n    return 1\n", "    return keep(d@ref, $)\n", "UnprovenOriginRelation_Kd p")]
@@ -216,6 +217,8 @@ public class SelectionViewTest
     [InlineData("a part of the parameter", "func keep<X>(d: ref/X, u: [1 of %]) -> #\n    X is P<#>\n    % is #\n    return u[0]\n", "    return keep(d@ref, [$])\n", "UnprovenOriginRelation_Kd p")]
     [InlineData("a projection of the projection", "func keep<X>(d: ref/X, u: %.(Q).Y) -> #\n    X is P<#>\n    % is Q\n    %.(Q).Y is #\n    return u\n", "    return keep(d@ref, $)\n", "UnprovenOriginRelation_Kd p", "Hold<", ">")]
     [InlineData("an inferred argument", "func keep<X, U>(d: ref/X, u: U) -> %\n    X is P<#>\n    U is %\n    return u@move\n", "    return keep(d@ref, $)\n", "UnprovenConstraint_Kd keep(d@ref, p)")]
+    [InlineData("a result that stores the Item", "struct K<X>\n    X is P<#>\n    public let u: %\n    public init(u: %) => self.u = u@move\nstruct H<X>\n    public init(d: ref/X) => ()\n    public func wrap(self: ref/Self, u: %) -> K<X>\n        X is P<#>\n        return K<X>.init(u@move)\nfunc take<X>(k: ref/K<X>) -> #\n    X is P<#>\n    % is #\n    return k.u\n", "    let h = H.init(d@ref)\n    let k = h.wrap($)\n    return take(k@ref)\n", "UnprovenOriginRelation_Kd p")]
+    [InlineData("a result kept at a", "struct H<X>\n    public init(d: ref/X) => ()\n    public func m(self: ref/Self, u: %) -> %\n        X is P<#>\n        return u@move\n", "    let h = H.init(d@ref)\n    let r: ref/i32 during a = h.m($)\n    return s\n", "UnprovenOriginRelation_Kd p")]
     public void AProjectionIsReadAtTheOriginsOfTheUse(string form, string declarations, string use, string records, string open = "", string close = "")
     {
         const string Static = "ref/i32 during static";
@@ -227,6 +230,21 @@ public class SelectionViewTest
             OriginRelationDiagnosticTest.AssertRecords($"{form}, p: {paths}", source + use.Replace("$", "p"), records, null);
             OriginRelationDiagnosticTest.AssertRecords($"{form}, s: {paths}", source + use.Replace("$", "s"), string.Empty, null);
         }
+    }
+
+    // SPEC 8.2.3, 15.6.1: a region of the body that the one conformance to P names agrees with `static` by the region's choice, which the proof of `X is P` asks, so the projection has that
+    // Item, by however many paths the conformance is declared. Both were TypeMismatch_Kd at `h.u` before.
+    [Theory]
+    [InlineData("    Self is A<V>\n")]
+    [InlineData("    Self is A<V>\n    Self is B<V>\n")]
+    public void TheOneConformanceGivesTheItemAtARegion(string paths)
+    {
+        const string Item = "X.(P<ref/i32 during static>).Item";
+        var source = $"contract P<E>\n    associate Item\ncontract A<E>: P<E>\ncontract B<E>: P<E>\nstruct D<V>\n{paths}    associate P<V>.Item is V\n    public init() => ()\n" +
+            $"struct H<X>\n    X is P<ref/i32 during static>\n    public var u: Option<{Item}>\n    public init(d: ref/X) => self.u = .None\n" +
+            "func go(p: ref/i32 during a, s: ref/i32 during static)\n    let d = D<ref/i32 during static>.init()\n    var h = H.init(d@ref)\n    h.u = .Some($)\n";
+        OriginRelationDiagnosticTest.AssertRecords($"p: {paths}", source.Replace("$", "p"), "UnprovenOriginRelation_Kd H.init(d@ref)", null);
+        OriginRelationDiagnosticTest.AssertRecords($"s: {paths}", source.Replace("$", "s"), string.Empty, null);
     }
 
     private static string Records(string program)

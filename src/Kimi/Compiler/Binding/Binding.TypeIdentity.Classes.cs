@@ -520,8 +520,7 @@ public sealed partial class Binding
         // the Types' distinct parts, not in the paths to them). A head's match (Binding.MatchHead) asks an open table too, in its grounds'
         // rounds: a yes there grows with the table, and a class that ends in an error is its premises'. `provisional`: a no that rests on an
         // Origin's while a declaration it read is not complete.
-        // `leaves`: whether the reader leaves an agreement over a region or an anchor of a body, not proven, to each site that forms the two Types there (SPEC 15.6.1:
-        // a row of that body); no other reader does.
+        // `leaves`: whether an agreement over a region or an anchor of a body, not proven, counts: for MatchHead alone, which says who asks it (HeadMatchKind's Left).
         internal bool Same(BoundType a, BoundType b) => this.Same(a, b, leaves: false, out _);
 
         internal bool Same(BoundType a, BoundType b, bool leaves, out bool provisional)
@@ -1819,7 +1818,7 @@ public sealed partial class Binding
             => !ReferenceEquals(a, b) && (a is { IsPerCall: true } || b is { IsPerCall: true }) ? Unsupported
                 : this.freeAside || binding.OriginsAgree(a, b, this, ref this.meetProvisional) || this.Leaves(a, b) ? One : Unproven;
 
-        // Whether the running Same leaves the agreement of two slots to a body (its `leaves`).
+        // Whether the running Same counts the agreement of two slots, not proven (its `leaves`).
         private bool Leaves(BoundOrigin? a, BoundOrigin? b)
             => this.leaves && a is not null && b is not null && (NamesFollowed(a) || NamesFollowed(b));
 
