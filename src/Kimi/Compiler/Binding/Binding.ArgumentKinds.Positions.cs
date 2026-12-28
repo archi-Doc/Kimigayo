@@ -118,6 +118,20 @@ public sealed partial class Binding
         return start;
     }
 
+    // The evidence's place of an argument: a join its call classifies is its sources there, as at an element's place (AddResultPart;
+    // SPEC 10.5.1, 14.9.2), each evidence at the place's own pattern.
+    private int OpenPlace(in ArgumentPart part)
+    {
+        if (Core(part).Node is not { } core || this.ComposedJoin(core) is not { } join)
+        {
+            return this.OpenPosition(part);
+        }
+
+        var start = this.positionParts.Count;
+        this.AddResults(join);
+        return start;
+    }
+
     private void ClosePosition(int start) => this.positionParts.RemoveRange(start, this.positionParts.Count - start);
 
     // The child positions of [start, end), by index (SPEC 10.5.1; the owner, 2026-10-31): of one part, its literal's (IndexedChildren;
