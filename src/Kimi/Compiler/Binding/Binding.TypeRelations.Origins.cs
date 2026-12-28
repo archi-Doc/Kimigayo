@@ -15,7 +15,7 @@ public sealed partial class Binding
 {
     // SPEC 15.3.6: a column's order: equalities, upper bounds, lower bounds, and in each row CompareOrigins, so what is formed over it is a function of the set.
     private static readonly Comparison<(BoundOrigin Origin, OriginVariance At)> ColumnOrder =
-        static (a, b) => a.At == b.At ? CompareOrigins(a.Origin, b.Origin) : a.At == OriginVariance.Invariant ? -1 : b.At == OriginVariance.Invariant ? 1 : a.At.CompareTo(b.At);
+        static (a, b) => a.At == b.At ? CompareOrigins(a.Origin, b.Origin) : a.At == OriginVariance.Invariant ? -1 : b.At == OriginVariance.Invariant ? 1 : ((byte)a.At).CompareTo((byte)b.At); // An enum's own CompareTo boxes.
 
     private readonly List<(BoundType Type, OriginVariance At)> columnTypes = new(); // OwnPlaceType's bindings of a part, a range per part.
 
@@ -291,10 +291,13 @@ public sealed partial class Binding
             place = this.Meet(place!, column[i].Origin);
         }
 
-        var apart = at == OriginVariance.Invariant ? named && !one : at == OriginVariance.Covariant && row - start > 1;
-        for (var i = start; at == OriginVariance.Contravariant && !apart && i < row; i++)
+        // Bounds are apart where none of them serves for all: no upper one that every other outlives (the place, their meet, outlives that one), or a lower one
+        // that the place does not outlive. A region of the body beside a name is no name: the contract bounds it.
+        var apart = at == OriginVariance.Invariant ? named && !one : at == OriginVariance.Covariant;
+        for (var i = start; at != OriginVariance.Invariant && i < row; i++)
         {
-            apart = !slots.Outlives(place!, column[i].Origin);
+            var holds = (named && this.PlaceVariable(column[i].Origin, slots.Body)) || slots.Outlives(place!, column[i].Origin);
+            apart = at == OriginVariance.Covariant ? apart && !holds : apart || !holds;
         }
 
         (slots.Equates, slots.Differs) = (slots.Equates || (at == OriginVariance.Invariant && end - start > 1), apart && at > slots.Differs ? at : slots.Differs);

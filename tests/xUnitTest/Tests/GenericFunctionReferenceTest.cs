@@ -14,6 +14,7 @@ namespace XunitTest;
 // keeps those bound arguments (SPEC 7.7.4); calls and erasure enter the instance of the bound arguments.
 public class GenericFunctionReferenceTest
 {
+    private const string SlotBounds = "struct Sk<T>\n    let call: (T) -> i32\nfunc ft<W>(m: W) -> W => m@move\nfunc sk<W>(m: W) -> Sk<W> => $abort(\"no\")\nfunc sp<W>(m: Sk<W>) -> W => $abort(\"no\")\nfunc two<W>(m: W) -> (W, W) => $abort(\"no\")\nfunc of<W>(m: Array<W>) -> Option<W> => $abort(\"no\")\nfunc host(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n";
     private const string Identity = "func identity<T>(value: T) -> T => value@move\n";
     private const string Show = "func show(value: i32) -> () => Console.writeLine(\"plain\")\nfunc show<T>(value: T) -> () => Console.writeLine(\"generic\")\n";
     private const string Invoke = "func invoke<F>(action: ref/F) -> ()\n    F is Callable<(i32) -> ()>\n    action(1)\n";
@@ -664,29 +665,46 @@ public class GenericFunctionReferenceTest
     public void ALetRegionKeepsItsNameInANestedBody(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
-    // SPEC 10.8, 15.3.6 (PLAN G379 (b), G1128 R1.3 (h)): a covariant or contravariant place whose bindings differ is a choice of the slot, the
-    // located limit of the selected function, valid or not and in either order of S's parameters (TypeMismatch_Kd at a contravariant place
-    // and at an `F` before). A slot that a per-call Origin of S reaches from the result has no value yet (inf-res-v, valid: PLAN G2974).
+    // SPEC 10.8, 15.3.6 (PLAN G379 (b), G1128 R1.3 (h)): a covariant or contravariant place none of whose bindings serves for all is a choice of the
+    // slot, the located limit of the selected function, valid or not and in either order of S's parameters (TypeMismatch_Kd at a contravariant place
+    // and at an `F` before).
     [Theory]
-    [InlineData("slot-meet-v", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    p outlives static\n    q outlives static\n    let g: (ref{p}/i32, ref{q}/i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 5:46")]
     [InlineData("slot-meet-i", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    let g: (ref{p}/i32, ref{q}/i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 3:46")]
     [InlineData("con-i", "struct Sink<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T) -> i32 => 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    let g: (Sink<ref{p}/i32>, Sink<ref{q}/i32>) -> i32 = f\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 6:58")]
     [InlineData("con-own-i", "struct Sink<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T) -> i32\n    T is Owned\n    return 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    let g: (Sink<ref{p}/i32>, Sink<ref{q}/i32>) -> i32 = f\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 8:58")]
-    [InlineData("cie-ord1-v", "struct CI<A, B>\n    public let a: Option<A>\n    public let h: Option<(B) -> B>\n    public init()\n        self.a = .None\n        self.h = .None\nfunc apply<F, X, Y>(f: F, x: X, y: Y) -> i32\n    F is Callable<(X, Y) -> i32>\n    return 0\nfunc f<T>(a: T, b: T) -> i32 => 0\nfunc host(x: CI<ref{origin p}/i32, ref{origin r}/i32>, y: CI<ref{origin q}/i32, ref{origin s}/i32>) -> i32\n    p outlives static\n    r outlives static\n    s outlives static\n    return apply(f, x@move, y@move)\npublic func main() => ()\n", "Unsupported_Kd 15:18")]
-    [InlineData("cie-ord2-v", "struct CI<A, B>\n    public let a: Option<A>\n    public let h: Option<(B) -> B>\n    public init()\n        self.a = .None\n        self.h = .None\nfunc apply<F, X, Y>(f: F, x: X, y: Y) -> i32\n    F is Callable<(X, Y) -> i32>\n    return 0\nfunc f<T>(a: T, b: T) -> i32 => 0\nfunc host(x: CI<ref{origin p}/i32, ref{origin r}/i32>, y: CI<ref{origin q}/i32, ref{origin s}/i32>) -> i32\n    p outlives static\n    r outlives static\n    s outlives static\n    return apply(f, y@move, x@move)\npublic func main() => ()\n", "Unsupported_Kd 15:18")]
-    [InlineData("inf-res-v", "func fst<T>(a: ref/i32, b: T) -> T => b@move\nfunc host() -> i32\n    let f: (ref/i32, ref{static}/i32) -> ref/i32 = fst\n    return 0\npublic func main() => ()\n", "MissingOriginBinding_Kd 3:52")]
     public void AChoiceOfASlotIsTheLimitOfTheSelectedFunction(string id, string program, string records)
+        => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
+
+    // SPEC 10.8, 15.3.6 (PLAN G1128 (1)): what the parameters of S bind bounds a slot from above, what its result binds from below, "a result reverses
+    // the bound", and a contravariant part again. The bound that serves for all of its row is the slot's, an upper one that the others outlive or a lower
+    // one that outlives them, and the contract asks every other binding against it. Labels by SPEC before the run; the rows ending in v, but up-ord1-v and
+    // region-v, and low-i, low-names-i, two-i and use-i were the limit, up-ord2-v UnprovenOriginContract_Kd, inf-res-v MissingOriginBinding_Kd.
+    [Theory]
+    [InlineData("slot-meet-v", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    p outlives static\n    q outlives static\n    let g: (ref{p}/i32, ref{q}/i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("cie-ord1-v", "struct CI<A, B>\n    public let a: Option<A>\n    public let h: Option<(B) -> B>\n    public init()\n        self.a = .None\n        self.h = .None\nfunc apply<F, X, Y>(f: F, x: X, y: Y) -> i32\n    F is Callable<(X, Y) -> i32>\n    return 0\nfunc f<T>(a: T, b: T) -> i32 => 0\nfunc host(x: CI<ref{origin p}/i32, ref{origin r}/i32>, y: CI<ref{origin q}/i32, ref{origin s}/i32>) -> i32\n    p outlives static\n    r outlives static\n    s outlives static\n    return apply(f, x@move, y@move)\npublic func main() => ()\n", "")]
+    [InlineData("cie-ord2-v", "struct CI<A, B>\n    public let a: Option<A>\n    public let h: Option<(B) -> B>\n    public init()\n        self.a = .None\n        self.h = .None\nfunc apply<F, X, Y>(f: F, x: X, y: Y) -> i32\n    F is Callable<(X, Y) -> i32>\n    return 0\nfunc f<T>(a: T, b: T) -> i32 => 0\nfunc host(x: CI<ref{origin p}/i32, ref{origin r}/i32>, y: CI<ref{origin q}/i32, ref{origin s}/i32>) -> i32\n    p outlives static\n    r outlives static\n    s outlives static\n    return apply(f, y@move, x@move)\npublic func main() => ()\n", "")]
+    [InlineData("inf-res-v", "func fst<T>(a: ref/i32, b: T) -> T => b@move\nfunc host() -> i32\n    let f: (ref/i32, ref{static}/i32) -> ref/i32 = fst\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("low-v", SlotBounds + "    let h: (ref{static}/i32) -> ref{a}/i32 = ft\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("low-i", SlotBounds + "    let h: (ref{a}/i32) -> ref{static}/i32 = ft\n    return 0\npublic func main() => ()\n", "UnprovenOriginContract_Kd 9:46")]
+    [InlineData("low-names-i", SlotBounds + "    let h: (ref{a}/i32) -> ref{b}/i32 = ft\n    return 0\npublic func main() => ()\n", "UnprovenOriginContract_Kd 9:41")]
+    [InlineData("low-call-i", SlotBounds + "    let h: (ref/i32) -> ref{a}/i32 = ft\n    return 0\npublic func main() => ()\n", "UnprovenOriginContract_Kd 9:38")]
+    [InlineData("two-v", SlotBounds + "    let h: (ref{static}/i32) -> (ref{a}/i32, ref{b}/i32) = two\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("two-i", SlotBounds + "    let h: (ref{a}/i32) -> (ref{a}/i32, ref{static}/i32) = two\n    return 0\npublic func main() => ()\n", "UnprovenOriginContract_Kd 9:60")]
+    [InlineData("up-ord1-v", SlotBounds + "    let h: (ref{a}/i32) -> Sk<ref{static}/i32> = sk\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("up-ord2-v", SlotBounds + "    let h: (ref{static}/i32) -> Sk<ref{a}/i32> = sk\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("region-v", SlotBounds + "    let h: (Sk<ref/i32>) -> ref{a}/i32 = sp\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("use-i", SlotBounds + "    let h: (Array<ref/i32>) -> Option<ref{a}/i32> = of\n    let r = h([y])\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 9:53")]
+    public void ASlotTakesTheBoundThatServesForItsRow(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
     // G1128 R1.3 (h) (SPEC 10.5.3, 10.8; F's G147 ruling 16): a reference has no late solve, so a slot whose bindings from S differ in
     // Origins that would be slot variables is the located Unsupported_Kd at the reference, its one record; dev's TypeMismatch_Kd (a
-    // Language error on the valid forms) goes. Labels from SPEC before any run (the design review's twins): r-fr1, r-fr2, r-fr2-u and
-    // r-fr3 valid; r-fr3-e invalid, which the limit also rejects. S's own per-call inputs are no slot variables, so a slot they bind keeps
+    // Language error on the valid forms) goes. Labels from SPEC before any run (the design review's twins): r-fr1 and r-fr2-u
+    // valid; r-fr3-e invalid, which the limit also rejects (r-fr2 and r-fr3 are the next theory's). S's own per-call inputs are no slot variables, so a slot they bind keeps
     // dev's records (ReferenceSlotFailuresNameTheirCause's Origin conflicts, the per-call rows), and so does a Constraint of the met binding.
     [Theory]
     [InlineData("r-fr1", "func pick2<T>(x: T, y: T) -> i32 => 0\nfunc u(w: ref{origin a}/i32, w2: ref{origin b}/i32) -> i32\n    let f: (ref{a}/i32, ref{b}/i32) -> i32 = pick2\n    return 0", "pick2")]
     [InlineData("r-fr2-u", "func app2r<T>(g: (T) -> i32, h: (T) -> i32) -> i32 => 0\nfunc u(w: ref{origin a}/i32, w2: ref{origin b}/i32) -> i32\n    let f: ((ref{a}/i32) -> i32, (ref{b}/i32) -> i32) -> i32 = app2r\n    return 0", "app2r")]
-    [InlineData("r-fr3", "func pick2r<T>(x: T, y: T) -> T => $abort(\"no\")\nfunc u(w: ref{origin a}/i32, w2: ref{origin b}/i32) -> i32\n    b outlives a\n    let f: (ref{a}/i32, ref{b}/i32) -> ref{a}/i32 = pick2r\n    return 0", "pick2r")]
     [InlineData("r-fr3-e", "func pick2r<T>(x: T, y: T) -> T => $abort(\"no\")\nfunc u(w: ref{origin a}/i32, w2: ref{origin b}/i32) -> i32\n    let f: (ref{a}/i32, ref{b}/i32) -> ref{a}/i32 = pick2r\n    return 0", "pick2r")]
     public void AReferenceSlotThatWouldTakeVariablesIsTheLimit(string name, string source, string reference)
     {
@@ -699,8 +717,8 @@ public class GenericFunctionReferenceTest
 
     // G1128 R1.3 (h): the limit's controls, valid by SPEC (labels before any run). A slot whose Type carries no Origin takes no variables
     // (c-fr0, accepted); one covariant binding (c-fr1), two bindings of one Type (c-fr0r, c-fr2: by the shortcut theorem their solve is
-    // that binding), a lower bound proven to outlive the other (r-fr2, SPEC 15.3.6: the slot is as c-fr1's; the limit before) and written
-    // Type arguments, which fix the slot (c-fr2x), are accepted: an Item holds nothing, so its
+    // that binding), a lower bound proven to outlive the other (r-fr2, SPEC 15.3.6: the slot is as c-fr1's; the limit before), an upper bound
+    // that the other outlives (r-fr3, the same) and written Type arguments, which fix the slot (c-fr2x), are accepted: an Item holds nothing, so its
     // erasure asks nothing of the argument (SPEC 7.7.4; DECISIONS R7-M595; they were UnprovenConstraint_Kd).
     [Theory]
     [InlineData("c-fr0", "func pick2<T>(x: T, y: T) -> i32 => 0\nfunc u() -> i32\n    let f: (i32, i32) -> i32 = pick2\n    return 0", "")]
@@ -709,6 +727,7 @@ public class GenericFunctionReferenceTest
     [InlineData("c-fr2", Identity + "func u(w: ref{origin a}/i32) -> i32\n    let f: (ref{a}/i32) -> ref{a}/i32 = identity\n    return 0", "")]
     [InlineData("c-fr2x", Identity + "func u(w: ref{origin a}/i32) -> i32\n    let f: (ref{a}/i32) -> ref{a}/i32 = identity<ref{a}/i32>\n    return 0", "")]
     [InlineData("r-fr2", "func app2r<T>(g: (T) -> i32, h: (T) -> i32) -> i32 => 0\nfunc u(w: ref{origin a}/i32, w2: ref{origin b}/i32) -> i32\n    a outlives b\n    let f: ((ref{a}/i32) -> i32, (ref{b}/i32) -> i32) -> i32 = app2r\n    return 0", "")]
+    [InlineData("r-fr3", "func pick2r<T>(x: T, y: T) -> T => $abort(\"no\")\nfunc u(w: ref{origin a}/i32, w2: ref{origin b}/i32) -> i32\n    b outlives a\n    let f: (ref{a}/i32, ref{b}/i32) -> ref{a}/i32 = pick2r\n    return 0", "")]
     public void AReferenceSlotWithoutVariablesKeepsItsResult(string name, string source, string codes)
     {
         var c = MinimalEmissionTest.Analyze(source + "\npublic func main() => ()");
