@@ -467,7 +467,8 @@ public sealed partial class Binding
     //   BoundedInitializer); an end that rests on a failed part holds there as in the fit (HoldsResting).
     // - SPEC 15.6.1 (DECISIONS R7-M516, PLAN G2819): each asks LeavesBodyRows first, as FitOrigin does, and the premises decide only a
     //   conjunct that leaves no row.
-    // - the ends are read first (ComparedEnd): a region read as a meet is that meet, one end for the steps below (15.3.6).
+    // - the ends are read first (OriginAtUse with the comparison): a region read as a meet is that meet, one end for the steps below (15.3.6). A region that a
+    //   call fixed is asked before that as the region, which the body's row names (ComparedEnd).
     // - a meet at the longer end is read operand by operand, so each operand meets the two readings above.
     // - a comparison made with the evidence for its requirement's premises takes what that alone proves, a meet at the shorter end whole (Take).
     // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the members'
@@ -475,8 +476,14 @@ public sealed partial class Binding
     // UnprovenOriginContract_Kd to a fit that bounds an open initializer.
     private bool ComparedFit(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
     {
-        (longer, shorter) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
-        if (ReferenceEquals(longer, shorter) || longer.Kind == OriginKind.Static)
+        var (from, to) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
+        (longer, shorter) = (this.OriginAtUse(from, use, comparison, new(condition)), this.OriginAtUse(to, use, comparison, new(condition)));
+        if (ReferenceEquals(from, to) || longer.Kind == OriginKind.Static || ((!ReferenceEquals(from, longer) || !ReferenceEquals(to, shorter)) && this.LeavesBodyRows(from, to, use, comparison, condition, clause)))
+        {
+            return true;
+        }
+
+        if (ReferenceEquals(longer, shorter))
         {
             return true;
         }
@@ -528,7 +535,8 @@ public sealed partial class Binding
     // SPEC 15.3.7, 15.6.1 (RR-1 c2 design 1.2, 2.2 step 4): what the implementation `actual`, under its comparison's solution, owes once its
     // members fit (RelationWalk.FunctionFits), in this order: each input's well-formedness, the binder's declared clauses, the result's. A
     // definition's contract owes each input, for a Function Type's where its solve replaced an Origin of the required input (OweInput), its
-    // declared clauses (OweClauses), for a conformance the Types its where clause names, and its result premises (OweResult); a Function Type's owes its
+    // declared clauses (OweClauses), the Types its where clause names and its result premises (OweResult). A function value's owes first its
+    // Constraints that name a call Origin (ProveCallOriginClauses), and of the where Types those that name one. A Function Type's owes its
     // parts' own well-formedness (OweSignature). The first failure that is no limit, else the first limit (Decides); default where every
     // row is proven.
     private ComparisonFailure Owe(in ComparedContract implementation, BoundType actual, in CallableInstance comparison, Koto use)
@@ -539,6 +547,14 @@ public sealed partial class Binding
         }
 
         var (inputs, required, limit) = (actual.Components[0], comparison.Expected!.Components[0], default(ComparisonFailure));
+        var solved = SubstitutionOf(function, implementation.Declaring, implementation.Pairs.Types, implementation.Pairs.Lengths, implementation.Origins, implementation.Inputs!) with { Self = implementation.Pairs.Self };
+
+        // SPEC 15.3.7, 10.5: a function value's clauses that name a call Origin are conditions of its contract, which the premises at the use prove for the solution.
+        if (comparison.Requirement.Conformance is null && function is FunctionKoto named && this.ProveCallOriginClauses(named, solved, this.ConstraintScope(use), use) is { } refused)
+        {
+            return new(ComparisonFailureKind.Constraint, null, null, false, comparison) { Constraint = new(refused) };
+        }
+
         for (var i = 0; i < inputs.Components.Count; i++)
         {
             if (Decides(this.OweInput(function, inputs.Components[i], required.Components[i], i, use, comparison), comparison, ref limit) is { } owed)
@@ -570,14 +586,14 @@ public sealed partial class Binding
 
         // SPEC 8.6.3 (Constraints), 15.3.7, 15.6.1 (PLAN G2485): a conformance's premises prove the Types that its implementation's own where clause
         // names (WhereType) well formed, which its body assumes (AddWherePremises); a call and a Function Item prove them where they are made
-        // (RequireWhereTypes).
-        if (comparison.Requirement.Conformance is not null && this.scopes.GetValueOrDefault(function)?.Constraints is { } clauses)
+        // (RequireWhereTypes), a function value's fit those that name a call Origin.
+        if (this.scopes.GetValueOrDefault(function)?.Constraints is { } clauses)
         {
-            var substitution = SubstitutionOf(function, implementation.Declaring, implementation.Pairs.Types, implementation.Pairs.Lengths, implementation.Origins, implementation.Inputs!);
             foreach (var fact in clauses.DirectFacts)
             {
-                if (WhereType(fact) is { } type && this.Substitute(clauses.Stated(type), substitution) is { } named &&
-                    Decides(this.FirstUnproven(ComparisonFailureKind.WhereType, new(this, named, default, named, null, WellFormedSubject.Input, function, use, comparison), use, comparison), comparison, ref limit) is { } unproven)
+                if (WhereType(fact) is { } type && (comparison.Requirement.Conformance is not null || this.NamesCallOrigin(clauses.Stated(type), function)) &&
+                    this.Substitute(clauses.Stated(type), solved) is { } image &&
+                    Decides(this.FirstUnproven(ComparisonFailureKind.WhereType, new(this, image, default, image, null, WellFormedSubject.Input, function, use, comparison), use, comparison), comparison, ref limit) is { } unproven)
                 {
                     return unproven;
                 }

@@ -153,9 +153,9 @@ public sealed partial class Binding
 
     // SPEC 8.3.3 Limits, 8.8.2 (Error): a head's answer rests on `fact` (its Limited bit: own-selection reads past the limit; its Error bit:
     // the head's premise error) only where the head's final answer is Open, the one answer a projection left unread can still change; an
-    // Excluded or Selected answer needs no limited analysis, and an Excluded one no premise. Read on a head's final answer: the gate's
+    // Excluded or matched answer needs no limited analysis, and an Excluded one no premise. Read on a head's final answer: the gate's
     // first loop (HeadMatch's) and a builtin row's arm (MatchHead's).
-    private static bool OpenOn(HeadMatchKind kind, HeadMatchKind fact) => (kind & (HeadMatchKind.Selected | HeadMatchKind.Excluded | fact)) == fact;
+    private static bool OpenOn(HeadMatchKind kind, HeadMatchKind fact) => (kind & (HeadMatchKind.Matched | HeadMatchKind.Excluded | fact)) == fact;
 
     // SPEC 8.6.1 (DECISIONS BU-50): what a projection names before its subject substitutes it, asked in the owner declaration's scope, one
     // outcome for every subject. Finality is independence of scope: a Type found there is the answer, since the declaration's premises are
@@ -269,7 +269,7 @@ public sealed partial class Binding
             var rest = OpenOn(kind, HeadMatchKind.Open) ? this.WalkRest() : null;
             this.headTerms.RemoveRange(terms, this.headTerms.Count - terms);
             (this.gateReads, this.walkReads) = outer;
-            if ((kind & HeadMatchKind.Selected) != 0)
+            if ((kind & HeadMatchKind.Matched) != 0)
             {
                 this.bindingScratch.Add(new(null, default, bound, bound));
             }
@@ -292,11 +292,12 @@ public sealed partial class Binding
         var end = paths.Count;
         var kinds = this.pathReads.Count - first;
         Koto? error = null;
+        var (applying, rivals) = ((BoundConformance?)null, false);
         this.gateReads = this.projectionReads.Count; // this call's reads; they outlive it (OuterSelection removes them: ForgetReads)
         for (var i = first; i < end; i++)
         {
             var terms = this.headTerms.Count;
-            var kind = this.HeadMatch(paths[i], in read, ref pending, out var failed); // every view: the Selected bit
+            var kind = this.HeadMatch(paths[i], in read, ref pending, out var failed); // every view: the Matched bits
             var resting = this.Rests(paths[i], member, terms, read.Classes); // MatchHead's terms; outside a request nothing rests; read on an excluded path too
             this.headTerms.RemoveRange(terms, this.headTerms.Count - terms);
             this.pathReads.Add((kind, resting));
@@ -304,6 +305,11 @@ public sealed partial class Binding
             error ??= OpenOn(kind, HeadMatchKind.Error) ? failed : OpenOn(kind, HeadMatchKind.Open) ? this.WalkRest() : null;
             restingPaths += resting ? 1 : 0;
             open += (kind & HeadMatchKind.Excluded) != 0 || resting ? 0 : 1;
+            if ((kind & HeadMatchKind.Excluded) == 0)
+            {
+                rivals |= applying is not null && !ReferenceEquals(applying, paths[i].Identity);
+                applying = paths[i].Identity;
+            }
         }
 
         (this.gateReads, this.walkReads) = outer; // each path's MatchHead set its own walk
@@ -311,9 +317,9 @@ public sealed partial class Binding
         for (var i = first; i < end; i++)
         {
             var path = paths[i];
-            if ((this.pathReads[kinds + i].Kind & HeadMatchKind.Selected) == 0)
+            if ((this.pathReads[kinds + i].Kind & (rivals ? HeadMatchKind.Selected : HeadMatchKind.Matched)) == 0)
             {
-                continue; // not selected (its head does not match the node)
+                continue; // not selected (its head does not match the node, or by what it leaves alone while another conformance may apply: Left)
             }
 
             BoundRequirement selected = new(associated, path.Contract); // `associated`'s own Contract is the path's (ConformancesTo)
@@ -488,7 +494,11 @@ public sealed partial class Binding
     // the head scope's facts. Excluded: no unifier. Selected: an exact unifier (Unification's collisionExact), a pair of head terms that the view
     // proves one Type (IdentityClasses.Same: its Origins and lengths agree by a premise, or a Function Type's quantified Origins by position)
     // counted as exact (8.2.3: the references match in this identity; DECISIONS R7-M659). A top class matches every term,
-    // so both bits are set. Open: neither bit. Selected and Excluded each only grow with the view. Limited: an own-selection read of a head term
+    // so both bits are set. Left: in place of Selected where the references match but for an Origin of a body, whose agreement is not proven (IdentityClasses.Same,
+    // `leaves`). It selects only where every path not Excluded, a resting one too, is of its conformance (SelectedBindings' `rivals`): the proof of `member is C<..>`,
+    // which each reader of the projection owes, then goes by that conformance and asks the same agreement, there or with the region's value. Where another
+    // conformance may prove it, nothing asks, and the order of two declarations would choose. Open: none of these bits. Selected and Excluded each only grow with
+    // the view, and so does what Left selects, since the paths that may apply only grow fewer. Limited: an own-selection read of a head term
     // was past PremiseClosureLimit, a qualifier of the answer that is read with it (OpenOn). Error: the head's failed input (HeadMatch's: its
     // premise error or its Language-failed eligibility's failed path; 8.8.2, 8.3.2: never Selected, and not Excluded by it), read with the
     // answer as Limited is (OpenOn). No judgment: Contract, capability and Callable atoms are the projection's obligations (8.5.2).
@@ -500,6 +510,8 @@ public sealed partial class Binding
         Excluded = 2,
         Limited = 4,
         Error = 8,
+        Left = 16,
+        Matched = Selected | Left,
     }
 
     // MatchHead (the enum's comment):
@@ -517,7 +529,7 @@ public sealed partial class Binding
         var member = read.Member;
         var projection = read.Projection;
         var first = this.headTerms.Count;
-        var readLimited = false;
+        var (readLimited, left) = (false, false);
         var formed = headReference is not null || projection.Components.Count != 2;
         this.walkReads = this.projectionReads.Count; // this head's walk: read by the walk below and the caller's Rests; the gate restores it
         if (projection.Components.Count == 2 && headReference is not null)
@@ -550,15 +562,20 @@ public sealed partial class Binding
             unifies = this.UnifyTypes(new(asked, CollisionSide.None), new(stated, CollisionSide.None));
             if (exact && unifies && !this.collisionExact)
             {
-                this.collisionExact = read.Classes.Same(asked, stated, out var provisional, out _);
-                pending |= provisional; // The relation's declaration is not complete: the reader's table is Provisional (W7).
+                (asked, stated) = (this.ReadPartForm(asked) ?? asked, this.ReadPartForm(stated) ?? stated);
+                this.collisionExact = read.Classes.Same(asked, stated);
+                if (!this.collisionExact)
+                {
+                    this.collisionExact = left = read.Classes.Same(asked, stated, leaves: true, out var provisional, out _);
+                    pending |= provisional; // The relation's declaration is not complete: the reader's table is Provisional (W7).
+                }
             }
         }
 
         this.collisionReads = int.MaxValue;
         this.collisionIdentity = null; // the walk's end (Unification's collisionIdentity)
         pending |= !formed; // a refused instance (StoredType's frame): as a refused binding's (SelectedBindings)
-        return ((unifies && formed && this.collisionExact) || this.collisionTop ? HeadMatchKind.Selected : 0) | (!unifies ? HeadMatchKind.Excluded : 0) |
+        return (this.collisionTop ? HeadMatchKind.Selected : !unifies || !formed || !this.collisionExact ? 0 : left ? HeadMatchKind.Left : HeadMatchKind.Selected) | (!unifies ? HeadMatchKind.Excluded : 0) |
             (readLimited ? HeadMatchKind.Limited : 0);
     }
 
@@ -645,9 +662,9 @@ public sealed partial class Binding
         var self = this.SubstituteStoredOrigins(this.SelfType(path.Type), member.Symbol!.Declaration, OccurrenceOrigins(member, single));
         var kind = this.MatchHead(self, head, this.ConformanceInstance(path.Contract.Type!, member), in read, ref pending);
         kind = this.HeadConditions(head, member, read.Classes, kind, ref pending);
-        kind = eligibility is ConstraintProof.Proven or ConstraintProof.Unknown ? kind : kind & ~HeadMatchKind.Selected; // Refuted (found ineligible, 8.6.2) and Error (a failed input, 8.3.2) never select; an undecided eligibility selects by its head ((4))
+        kind = eligibility is ConstraintProof.Proven or ConstraintProof.Unknown ? kind : kind & ~HeadMatchKind.Matched; // Refuted (found ineligible, 8.6.2) and Error (a failed input, 8.3.2) never select; an undecided eligibility selects by its head ((4))
         rest = head.Constraints!.HeadError ?? (eligibility == ConstraintProof.Error ? FailedPath(path)?.Use : null); // the head's failed input's record
-        kind = rest is null ? kind : (kind & ~HeadMatchKind.Selected) | HeadMatchKind.Error;
+        kind = rest is null ? kind : (kind & ~HeadMatchKind.Matched) | HeadMatchKind.Error;
         return eligibility == ConstraintProof.Refuted ? kind | HeadMatchKind.Excluded : kind;
     }
 
@@ -696,14 +713,16 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3 Projections (revised (4)), 8.3.4, 15.6.5 (O-639 (e) A2): a head's own conditions applied to its match `kind`, each in the
-    // view's scope (the table's, IdentityClasses.Scope) and at the member's instance; Selected needs every condition, and each only clears
-    // Selected or sets Excluded, so the Limited bit reaches OpenOn:
+    // view's scope (the table's, IdentityClasses.Scope) and at the member's instance; a match needs every condition, and each only clears
+    // it or sets Excluded, so the Limited bit reaches OpenOn:
     // - each Semantics atom: kept where the view admits only Semantics within the atom's set (AdmittedSemantics, fixed per scope, 8.3.4;
     //   a closed subject admits its own Semantics alone, as ProveProposition's closed arm reads it), Excluded where they share none, else
     //   Open;
     // - each Origin clause of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
     //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7). None in the header of a
-    //   specialization or an override, whose Origins are the original's only later: CheckProjectionInputs judges them then (SPEC 8.13.2).
+    //   specialization or an override, whose Origins are the original's only later: CheckProjectionInputs judges them then (SPEC 8.13.2). Each
+    //   holds in a selection's view (SPEC 10.1). One that names a region or an anchor of a body is the row that each site that forms the member
+    //   owes there (RequireClause): A5 judges it, and no reader outside that body can, so it is kept.
     private HeadMatchKind HeadConditions(BindingScope head, BoundType member, IdentityClasses classes, HeadMatchKind kind, ref bool pending)
     {
         var view = classes.Scope!;
@@ -717,20 +736,20 @@ public sealed partial class Binding
             if (this.StoredType(fact.Subject, member) is not { } whole)
             {
                 pending = true; // a refused instance (StoredType's frame), as a refused head term's (MatchHead)
-                kind &= ~HeadMatchKind.Selected;
+                kind &= ~HeadMatchKind.Matched;
                 continue;
             }
 
             var admitted = whole.IsAbstract ? this.AdmittedSemantics(whole, view) : whole.Semantics.ToMask(); // a closed subject: its own Semantics
             if ((admitted & ~fact.Mask) != 0)
             {
-                kind &= ~HeadMatchKind.Selected; // an admitted Semantics outside the atom's set: not proven
+                kind &= ~HeadMatchKind.Matched; // an admitted Semantics outside the atom's set: not proven
                 kind |= (admitted & fact.Mask) == 0 ? HeadMatchKind.Excluded : 0; // none inside it: the path does not apply
             }
         }
 
         var declaration = member.Symbol!.Declaration;
-        if (!this.originDeclarations.TryGetValue(declaration, out var origins) || (!this.formingBody.IsBody && view.Owner is FunctionKoto { InheritsContract: true }))
+        if (view.ReadsNoOrigin || !this.originDeclarations.TryGetValue(declaration, out var origins) || (!this.formingBody.IsBody && view.Owner is FunctionKoto { InheritsContract: true }))
         {
             return kind;
         }
@@ -741,11 +760,16 @@ public sealed partial class Binding
         {
             var longer = this.SubstituteStoredOrigin(relation.Longer, declaration, arguments);
             var shorter = this.SubstituteStoredOrigin(relation.Shorter, declaration, arguments);
+            if (NamesFollowed(longer) || NamesFollowed(shorter))
+            {
+                continue; // The forming site owes it: a row of its body, or, for an Origin of an enclosing one, its verdict (CheckTypeOriginRelations).
+            }
+
             var provisional = false;
             if (!this.OriginOutlivesAt(longer, shorter, view.Owner, ref provisional) || (relation.Equality && !this.OriginOutlivesAt(shorter, longer, view.Owner, ref provisional)))
             {
                 pending |= provisional;
-                kind &= ~HeadMatchKind.Selected;
+                kind &= ~HeadMatchKind.Matched;
                 kind |= provisional ? 0 : HeadMatchKind.Excluded; // a final "no": the path does not apply
             }
         }

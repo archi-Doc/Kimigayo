@@ -139,8 +139,9 @@ public partial class TypeDagScalingTest
     // at most 2n + 4 steps (the call's PositionWork, AssertOneCallsWork) at n = 0, 1,024 and 8,190 levels (4, 2,052, 16,384; with the leaf's ref and
     // i32, H = 8,192), with no stack failure. A list that walks down from each level anew takes about n^2 / 2, 33.6 million at 8,190 (measured on
     // 3e0bff488d). The two are paired by a second walk, no part of that number: at most n + 3 pairs of parts (PairingWork: 3, 1,027, 8,193). The
-    // call's relation steps (RelationVisitWork) are at most 2n + 5 (5, 2,053, 16,385): the call fit's walk enters the relation once at its root (R7-T3
-    // R4; the owner's decision O-644 (A), 12-04). TermWalkWork, which counted a question for each position (Holds) up to 2n + 4, asks none: 2 at each n.
+    // call's relation steps (RelationVisitWork) are at most 2n + 6 (6, 2,054, 16,386): the call fit's walk enters the relation once at its root (R7-T3
+    // R4; the owner's decision O-644 (A), 12-04) in each of the selected candidate's two judgments, in the selection and at the Origins of its use
+    // (SPEC 10.1, the owner's O-1228 (A)). TermWalkWork, which counted a question for each position (Holds) up to 2n + 4, asks none: 2 at each n.
     [Fact]
     public void TheHoldFitsOfOneCallAreLinearInTheLevels()
         => AssertOneCallsWork(
@@ -150,7 +151,7 @@ public partial class TypeDagScalingTest
             "    var d = make(x@ref)\n",
             2,
             4,
-            5);
+            6);
 
     // SPEC 15.6, 15.6.4 (PLAN G408, G408B-11, G408B-12): the same chain where x's own Type, `uniq{q}/(i64, i32)`, fits no level. Whether a level can be a
     // borrow formed through x's layer is not asked (15.6: only the Origins say where Loans go), so the lists take what they take above, and x's three

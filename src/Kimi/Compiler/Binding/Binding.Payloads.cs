@@ -16,7 +16,7 @@ public sealed partial class Binding
         var objects = this.ObjectCases(actual, scope, out var view); // Every case an object form of `view` (a pair layer's included).
         if (objects == SemanticsMask.None ||
             pattern.SafeReferent is not { } referent ||
-            !ReferenceEquals(view, referent))
+            !this.ReachesReferent(view, referent))
         {
             return false;
         }

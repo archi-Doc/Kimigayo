@@ -16,8 +16,7 @@ public sealed partial class Binding
 
     // SPEC 10.5.1: the operations of the element positions of each candidate's Tuple and array literal arguments, each element fitted as
     // an argument at its position, in each fit's order (BoundArgumentOperation.Positions; FitElement appends them): ranked by their
-    // classes (SPEC 10.4 step 1) and read by step 5 as the arguments' (ErasedArgumentsEnvironment); a candidate evaluation removes what
-    // it appended when it ends.
+    // classes (SPEC 10.4 step 1); a candidate evaluation removes what it appended when it ends.
     private readonly List<BoundArgumentOperation> positionOperations = new();
 
     private enum CandidateApplicability : byte
@@ -79,8 +78,26 @@ public sealed partial class Binding
     private static bool Ranked(in EvaluatedCandidate candidate, bool premises)
         => candidate.State is CandidateApplicability.Applicable or CandidateApplicability.Waiting || (premises && candidate is { State: CandidateApplicability.Pending, PremiseUnknown: true });
 
+    // SPEC 10.1 "Selection reads no Origin", 10.3: a selection ends here. The selected row was judged in the view; it goes back to the scope of
+    // its use, and its selection tries it once more there, its slots, its Types with their fits and its clauses, by the trial that selected it. It
+    // never reselects: a misfit is its failure, a refuted clause its obligation (AsSelected). Always, for no list of shapes says what the view
+    // changed: a projection has there the binding of the first of two paths whose references differ in an Origin alone. What
+    // stays is structure (an argument's child rows) and the region that waiting evidence opened, which only names it: each fit asks the region itself.
+    private static void LeaveView(ref EvaluatedCandidate row, ref SlotFrame frame, BindingScope scope)
+        => (row.Scope, frame) = (scope, frame with { View = scope });
+
     private int SelectBest(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride)
         => StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, false));
+
+    // The solution of a selected row's trial once more (LeaveView): from the declaring Type that its first one started from, a construction's
+    // before its trial filled the slots in (SPEC 10.8.1).
+    private SlotSolution SolutionAgain(in CallEvaluation evaluation, int candidate)
+    {
+        ref readonly var row = ref evaluation.Evaluated[candidate];
+        var function = (FunctionKoto)row.Symbol!.Declaration;
+        return this.Solution(
+            evaluation, candidate, function, function.IsConstructor ? evaluation.Construction ?? this.ConstructorType(evaluation, candidate, function, default) : row.DeclaringType);
+    }
 
     // SPEC 8.3.3: an Unknown premise cannot affect the selection when an applicable candidate is strictly best even with every
     // premise-unproven candidate ranked as applicable; no judgment of those premises then changes the winner. The ordinary comparison
@@ -109,27 +126,8 @@ public sealed partial class Binding
         return StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, true));
     }
 
-    // SPEC 10.1, 8.3.3 (PLAN G2968): the selection committed at `use` dropped each candidate that a clause refuted. Refuted by the bounds
-    // that a region had so far (ClauseFact.SoFar: `not` of a Proven that a later line may take away), the clause is owed: it must refute the
-    // candidate still at Final (JudgeRefutation). Nothing is owed where the winner is better whatever the clause says (SPEC 10.4), nor
-    // where another clause refuted the candidate for good, which its fact names first (ClauseFact.Rank). A reference's candidates all have
-    // S's parameter Types and no default (SPEC 10.5.3), so they compare with no operations (`stride` 0); `required` is S.
-    private void OweRefutations(Koto use, ReadOnlySpan<EvaluatedCandidate> candidates, int winner, BoundArgumentOperation[] operations, int stride, BoundType? required = null)
-    {
-        for (var i = 0; i < candidates.Length; i++)
-        {
-            if (candidates[i] is { State: CandidateApplicability.Inapplicable, ConstraintFailure: { SoFar: true } refuted } &&
-                !this.BetterCandidate(candidates[winner], candidates[i], Row(winner), Row(i)))
-            {
-                this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Type: required, Discharge: OriginDischarge.Refutation) { Refuted = refuted, Dropped = candidates[i].Symbol });
-            }
-        }
-
-        ReadOnlySpan<BoundArgumentOperation> Row(int candidate) => stride == 0 ? default : operations.AsSpan(candidate * stride, stride - 1);
-    }
-
-    // R7-I2 c: a selection's frames, one per candidate, each clean (InferCtxt.Rent), keyed by the solve's node and judged in the use's
-    // `view`; a candidate's trial and re-trials write only its own.
+    // R7-I2 c: a selection's frames, one per candidate, each clean (InferCtxt.Rent), keyed by the solve's node and judged in `view`,
+    // the candidates' (EvaluatedCandidate.Scope); a candidate's trial and re-trials write only its own.
     private SlotFrame[] RentFrames(int count, int capacity, Koto node, BindingScope view)
     {
         var frames = this.frameScratch.Rent(count);
@@ -213,7 +211,7 @@ public sealed partial class Binding
     // (R > L > U > E), read where the trial left it and never proven again (AGENTS Diagnostics). None when the trial left no fact, as for
     // a candidate that failed before its Constraints were judged, or when the clause did not bind (its binding failure is its own record).
     private static ReferenceConstraintFailure? ClauseFailure(ClauseFact? fact, BindingSymbol? declaration)
-        => fact is { Constraint: { } constraint } clause ? new(clause.Clause, constraint, clause.Outcome, declaration, clause.Conformance, clause.Cases, clause.SoFar) : null;
+        => fact is { Constraint: { } constraint } clause ? new(clause.Clause, constraint, clause.Outcome, declaration, clause.Conformance, clause.Cases) : null;
 
     // SPEC 10.2.2, 10.4 step 1: two adaptation classes at one argument or position; false when they are incomparable (an erasure and
     // any other row), which no other argument or tie-breaker rescues.
@@ -322,7 +320,8 @@ public sealed partial class Binding
             var callable = a.State == CandidateApplicability.Waiting && b.State == CandidateApplicability.Waiting &&
                 left[i].Adaptation != ArgumentAdaptation.Erasure && left[i].Source is { } source && this.IsWaitingCallable(source);
             var metOpenSlot = false;
-            var fits = x is not null && y is not null && (!callable || x.ContainsOpenSlot || y.ContainsOpenSlot) && this.FitsStructuralPart(x, y, out metOpenSlot);
+            var fits = x is not null && y is not null && (!callable || x.ContainsOpenSlot || y.ContainsOpenSlot) &&
+                this.FitsStructuralPart(this.ClassForm(x, a.Scope!, out _), this.ClassForm(y, a.Scope!, out _), out metOpenSlot); // In the rows' scope, as every fit (8.2.3).
             if (metOpenSlot)
             {
                 return false;
@@ -490,6 +489,10 @@ public sealed partial class Binding
         // The candidate's declared signature, the view its inputs are read through (ParameterOf; DECISIONS R7-M132): written for every
         // function row, an inaccessible one's included.
         internal FnSig Signature { get; set; }
+
+        // SPEC 10.1 "Selection reads no Origin": the scope that the row is judged in: the view of its use's (BindingScope.SelectionView, RentCandidates)
+        // while it is a candidate, its use's own once it is selected (LeaveView).
+        internal BindingScope? Scope { get; set; }
 
         internal Refusal? HeldRefusal { get; set; }
 

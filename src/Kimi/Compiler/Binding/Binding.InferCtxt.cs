@@ -10,15 +10,16 @@ namespace Kimi.Compiler;
 //   seeding leaves open and the bindings and lengths its seeding fixes before any evidence: a call candidate's, one per candidate, a Case
 //   construction's, a fixed construction's re-check, an implicit constructor's, a function reference's), held privately, with each pair
 //   slot's selector evidence (SPEC 8.1.2, 10.8: the first source's Type, whose outer Semantics every other source of the slot's binder
-//   must have; none for a slot fixed before any evidence; and the stage that gave it, SlotFrame.Since) and the solve's node; their writes,
+//   must have; none for a slot fixed before any evidence; and the stage that gave it, SlotFrame.Since), with the Type that the first
+//   evidence gave its bare target while the slot is unbound (SlotFrame.Targets) and the solve's node; their writes,
 //   each logged while a snapshot is open; Snapshot and Rollback. A frame lives as long as its solve, so its bindings, judgments, open
 //   marks, fixed bindings and selectors are that solve's alone (R7-M40).
 // - Inputs: Rent, with the solve's node and the scope of the use the solve judges (no default: each Rent site gives its own), and
 //   Return from the solve that owns a frame; writes through a SlotFrame (SetType, SetLength, AddBinding, SetEnvironmentJudgment, SetOpen,
-//   SetFixedType, SetFixedLength, SetSelector, ClearTypes, ClearLengths) from the unifier (Infer, InferLength,
+//   SetFixedType, SetFixedLength, SetSelector, SetTarget, ClearTypes, ClearLengths) from the unifier (Infer, InferLength,
 //   InferArrayLength), a solve's seeding and clearing and a trial's write-back.
 // - Outputs: read-only views (SlotFrame.Types, SlotFrame.Lengths, SlotFrame.Bindings, SlotFrame.EnvironmentJudgment, SlotFrame.OpenMarks,
-//   SlotFrame.FixedTypes, SlotFrame.FixedLengths, SlotFrame.Selectors) and SlotFrame.Node, which SlotSolution and the
+//   SlotFrame.FixedTypes, SlotFrame.FixedLengths, SlotFrame.Selectors, SlotFrame.Targets) and SlotFrame.Node, which SlotSolution and the
 //   other solves read; SlotFrame.View, the frame's scope as given, which only the unifier reads (R7-C2c2 c2-4b, design R4.12c: J4 forms
 //   a slot's bindings in that view).
 // - Invariants: no array or mutable span of a frame leaves this file, so the compiler admits no unlogged write but the environment
@@ -52,23 +53,23 @@ public sealed partial class Binding
     }
 
     // One solve's slot frame: its Type slots, length slots, slot bindings, environment judgments, open marks, fixed bindings and pair
-    // slots' selector evidence, and the solve's node, read through read-only views and written only through its operations (logged but
+    // slots' selector evidence and kept targets, and the solve's node, read through read-only views and written only through its operations (logged but
     // the judgments', the open marks' and the fixed bindings', which are written with no snapshot open).
     private readonly struct SlotFrame
     {
         private readonly InferCtxt store;
         private readonly int id;
-        private readonly BindingScope view;
 
         internal SlotFrame(InferCtxt store, int id, BindingScope view)
         {
             this.store = store;
             this.id = id;
-            this.view = view;
+            this.View = view;
         }
 
-        // The scope of the use whose solve owns the frame (a call's, a construction's, a reference's), carried for J4 (design R4.12c).
-        internal BindingScope View => this.view;
+        // The scope that the solve owning the frame is judged in, carried for J4 (design R4.12c): a candidate's row's (EvaluatedCandidate.Scope),
+        // else that of its use.
+        internal BindingScope View { get; init; }
 
         internal ReadOnlySpan<BoundType?> Types => this.store.Types(this.id);
 
@@ -79,6 +80,11 @@ public sealed partial class Binding
         // SPEC 8.1.2, 10.8: per pair slot, the first source of its binder (an occurrence of the original or an application), the
         // evidence every other source is compared with (Binding.IsSource); none for a slot fixed before any evidence.
         internal ReadOnlySpan<BoundType?> Selectors => this.store.Selectors(this.id);
+
+        // SPEC 8.1.1, 10.8: per pair slot, the Type that the first evidence at the pair's bare target gave while the slot is unbound: every
+        // other evidence there and the Type that binds the slot agree with it (Infer), and it is the target's Type until then
+        // (SlotSolution.FrameType). A bound slot's target is its Type's (Binding.DirectTarget).
+        internal ReadOnlySpan<BoundType?> Targets => this.store.Targets(this.id);
 
         // The node of the solve the frame belongs to (a call, a reference's use, a construction), whose open regions it keys.
         internal Koto Node => this.store.Node(this.id);
@@ -164,6 +170,8 @@ public sealed partial class Binding
 
         internal void SetSelector(int slot, BoundType value) => this.store.SetSelector(this.id, slot, value, this.Since);
 
+        internal void SetTarget(int slot, BoundType value) => this.store.SetTarget(this.id, slot, value);
+
         internal void ClearTypes(int count) => this.store.ClearTypes(this.id, count);
 
         internal void ClearLengths(int count) => this.store.ClearLengths(this.id, count);
@@ -177,6 +185,7 @@ public sealed partial class Binding
         private BoundType?[][] types = new BoundType?[8][];
         private BoundLength?[][] lengths = new BoundLength?[8][];
         private BoundType?[][] selectors = new BoundType?[8][];
+        private BoundType?[][] targets = new BoundType?[8][];
         private int[][] since = new int[8][]; // SlotFrame.Since at each selector evidence's write, read beside it alone.
         private Koto?[] nodes = new Koto?[8];
         private object?[][] marks = new object?[8][];
@@ -214,6 +223,7 @@ public sealed partial class Binding
                     Array.Resize(ref this.types, this.frameCount * 2);
                     Array.Resize(ref this.lengths, this.frameCount * 2);
                     Array.Resize(ref this.selectors, this.frameCount * 2);
+                    Array.Resize(ref this.targets, this.frameCount * 2);
                     Array.Resize(ref this.since, this.frameCount * 2);
                     Array.Resize(ref this.nodes, this.frameCount * 2);
                     Array.Resize(ref this.marks, this.frameCount * 2);
@@ -232,6 +242,7 @@ public sealed partial class Binding
                 this.types[id] = [];
                 this.lengths[id] = [];
                 this.selectors[id] = [];
+                this.targets[id] = [];
                 this.since[id] = [];
                 this.marks[id] = [];
                 this.environments[id] = [];
@@ -247,6 +258,7 @@ public sealed partial class Binding
                 this.types[id] = new BoundType?[Math.Max(capacity, 4)];
                 this.lengths[id] = new BoundLength?[Math.Max(capacity, 4)];
                 this.selectors[id] = new BoundType?[Math.Max(capacity, 4)];
+                this.targets[id] = new BoundType?[Math.Max(capacity, 4)];
                 this.since[id] = new int[Math.Max(capacity, 4)];
                 this.marks[id] = new object?[Math.Max(capacity, 4)];
                 this.environments[id] = new PendingJudgment?[Math.Max(capacity, 4)];
@@ -270,6 +282,7 @@ public sealed partial class Binding
             Array.Clear(this.types[frame.Id]);
             Array.Clear(this.lengths[frame.Id]);
             Array.Clear(this.selectors[frame.Id]);
+            Array.Clear(this.targets[frame.Id]);
             this.nodes[frame.Id] = null;
             Array.Clear(this.marks[frame.Id]);
             Array.Clear(this.environments[frame.Id]);
@@ -324,6 +337,8 @@ public sealed partial class Binding
         internal ReadOnlySpan<BoundLength?> Lengths(int id) => this.lengths[id];
 
         internal ReadOnlySpan<BoundType?> Selectors(int id) => this.selectors[id];
+
+        internal ReadOnlySpan<BoundType?> Targets(int id) => this.targets[id];
 
         internal int FixedSince(int id, int slot) => this.since[id][slot];
 
@@ -441,13 +456,22 @@ public sealed partial class Binding
             (frame[slot], this.since[id][slot]) = (value, since);
         }
 
-        // A solve's Type slots are cleared with their bindings (the marks column's heads) and selector evidence: each describes the slot
-        // it clears.
+        internal void SetTarget(int id, int slot, BoundType value)
+        {
+            this.CheckOpenWrite(id, value.ContainsOpenSlot);
+            var frame = this.targets[id];
+            this.Push(frame, slot);
+            frame[slot] = value;
+        }
+
+        // A solve's Type slots are cleared with their bindings (the marks column's heads), selector evidence and kept targets: each
+        // describes the slot it clears.
         internal void ClearTypes(int id, int count)
         {
             this.Clear(this.types[id], count);
             this.Clear(this.marks[id], count);
             this.Clear(this.selectors[id], count);
+            this.Clear(this.targets[id], count);
             this.environments[id].AsSpan(0, count).Clear(); // A judgment describes the solve the slots begin.
             this.open[id].AsSpan(0, count).Clear(); // So does an open mark: a re-seeding writes its own.
             this.fixedTypes[id].AsSpan(0, count).Clear(); // And a fixed binding.

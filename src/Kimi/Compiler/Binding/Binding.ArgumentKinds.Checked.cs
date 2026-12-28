@@ -75,7 +75,8 @@ public sealed partial class Binding
     // The memo: the part's verdict at `type`, queried on a miss as a selection's evaluation (candidateTrials: its fits bound no omitted
     // Origin and a refusal it reads is held), counted toward its resolution's limit. A contextual Case and a call whose probe published
     // a Case are constructions (FitConstructionAt); every other call is selected (SelectCallAt). `scope` is the scope its call's
-    // arguments are bound in, the one its probe bound the part in.
+    // arguments are bound in, the one its probe bound the part in; whoever asks, the part is judged in its view (SPEC 10.1: a selection
+    // reads no Origin), as a call's candidates are, for the memo's one verdict serves every reader.
     private CheckedVerdict CheckedAt(Koto part, PartKind kind, BoundType type, BindingScope scope)
     {
         var node = PartCore(part);
@@ -102,9 +103,10 @@ public sealed partial class Binding
         this.candidateTrials++;
         try
         {
-            verdict = IsOperation(node) ? this.FitOperationAt(node, type, scope)
+            var view = scope.SelectionView;
+            verdict = IsOperation(node) ? this.FitOperationAt(node, type, view)
                 : kind == PartKind.Call && node is InvocationKoto call && HirTables.Symbol(CheckedCallee(call, out _))?.EnumCase is null
-                ? this.SelectCallAt(call, type, scope) : this.FitConstructionAt(node, type, scope);
+                ? this.SelectCallAt(call, type, view) : this.FitConstructionAt(node, type, view);
         }
         finally
         {
@@ -154,7 +156,7 @@ public sealed partial class Binding
             this.EndSelectionQuery(query);
         }
 
-        bool Fits(Koto? operand, BoundType? at) => at is null || this.FitsOperand(operand!, at);
+        bool Fits(Koto? operand, BoundType? at) => at is null || this.FitsOperand(operand!, at, scope);
     }
 
     // SPEC 10.6 (ArgFlow ruling 188): an outermost resolution begins where no evaluation is open, its count afresh: a named call's
