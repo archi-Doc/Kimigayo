@@ -241,6 +241,12 @@ public partial class SpecializationBindingTest
     [InlineData(Hiding + "func g<T>(t: T) -> i32 => 0\nspecialize func g<Fre{b: static}.(C).Item>(t: V) -> i32 => 1", "")]
     [InlineData(Hiding + "func g<T>(t: T) -> i32 => 0\nspecialize func g<Rel{b: static}.(C).Item>(t: V) -> i32 => 1", "InvalidTypeFormation_Kd 33:17 g<Rel{b: static}.(C).Item>(t: V) -> i32 => 1")]
     [InlineData(Hiding + "func g<T>(t: T, x: Wr<T>.(C).Item) -> i32 => 0\nspecialize func g<V>(t: V, x: Wr<V>.(C).Item) -> i32 => 1", "")]
+    [InlineData(Hiding + "contract G<T>\n    associate Item\nstruct Gx {origin x}\n    Self is G<V{x}>\n    associate Item is N\n    public let r: ref{x}/i32\nfunc g<T>(t: T, y: V{origin p}, x: Gx{p}.(G<Fre{a: p, b: static}.(C).Item>).Item) -> i32 => 0\nspecialize func g<i32>(t: i32, y: V, x: Gx{p}.(G<Fre{a: p}.(C).Item>).Item) -> i32 => 1", "")]
+    [InlineData(Hiding + "contract G<T>\n    associate Item\nstruct Gx {origin x}\n    Self is G<V{x}>\n    associate Item is N\n    public let r: ref{x}/i32\nfunc g<T>(t: T, y: V{origin p}, x: N) -> i32 => 0\nspecialize func g<i32>(t: i32, y: V, x: Gx{p}.(G<Fre{a: p}.(C).Item>).Item) -> i32 => 1", "MissingOriginBinding_Kd 39:50 Fre{a: p}, the original")]
+    [InlineData(Hiding + "func g<T>(t: T, x: Wr<Fre.(C).Item>.(C).Item) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Wr<Fre.(C).Item>.Item) -> i32 => 1", "")]
+    [InlineData(Hiding + "struct Wo<T>\n    Self is C\n    associate Item is Option<Option<T>>\n    public let t: Option<T>\nfunc g<T>(t: T, x: Wo<Fre.(C).Item>.Item) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Option<Option<Fre.(C).Item>>) -> i32 => 1", "MissingOriginBinding_Kd 37:49 Fre, the original")]
+    [InlineData(Hiding + "struct Wo<T>\n    Self is C\n    associate Item is Option<Option<T>>\n    public let t: Option<T>\nfunc g<T>(t: T, x: Option<Option<Fre.(C).Item>>) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Wo<Fre.(C).Item>.Item) -> i32 => 1", "MissingOriginBinding_Kd 37:38 Fre, the original")]
+    [InlineData(Hiding + "func g<T>(t: T, x: N) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Wr<V>.(C).Item) -> i32 => 1", "MissingOriginBinding_Kd 33:38 V, the original")]
     public void AHeaderInfersNoOriginOfItsOwn(string program, string records)
     {
         Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));

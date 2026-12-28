@@ -547,23 +547,40 @@ public sealed partial class Binding
         void InheritRepeats(Koto original, Koto written, int index)
         {
             (original, written) = (Normalized(original), Normalized(written));
-            if (ProjectionOf(original) is { } from && ProjectionOf(written) is { } to)
+            var (from, to) = (ProjectionOf(original), ProjectionOf(written));
+            if (from is null && to is null)
             {
-                if (!ReferenceEquals(from.Symbol, to.Symbol) || BindContractType(from.Components[0]) is not { } receiver || BindContractType(from.Components[1]) is not { } reference ||
-                    !this.types.SameExceptOrigins(receiver, to.Components[0]) || !this.types.SameExceptOrigins(reference, to.Components[1]))
+                for (var i = 1; original is not FunctionTypeKoto && i <= Math.Min(original.TypeComponentCount, written.TypeComponentCount); i++)
                 {
-                    return; // Another projection: nothing in it stands at one place with a part of the original's.
+                    InheritRepeats(original.TypeComponent(original.TypeComponentCount - i), written.TypeComponent(written.TypeComponentCount - i), index); // `X?` is `Option<X>`.
                 }
 
-                var declaration = this.OriginDeclarationFor(function);
-                this.InheritPlaces(declaration, written, index, receiver, to.Components[0]);
-                this.InheritPlaces(declaration, written, index, reference, to.Components[1]);
+                return;
             }
 
-            for (var i = 1; original is not FunctionTypeKoto && i <= Math.Min(original.TypeComponentCount, written.TypeComponentCount); i++)
+            if (from is null || to is null || !ReferenceEquals(from.Symbol, to.Symbol) ||
+                BindContractType(from.Components[0]) is not { } receiver || BindContractType(from.Components[1]) is not { } reference ||
+                !this.types.SameExceptOrigins(receiver, to.Components[0]) || !this.types.SameExceptOrigins(reference, to.Components[1]))
             {
-                InheritRepeats(original.TypeComponent(original.TypeComponentCount - i), written.TypeComponent(written.TypeComponentCount - i), index); // `X?` is `Option<X>`.
+                return; // No projection on one side, or another one: nothing in it stands at one place with a part of the original's.
             }
+
+            var declaration = this.OriginDeclarationFor(function);
+            this.InheritPlaces(declaration, written, index, receiver, to.Components[0]);
+            this.InheritPlaces(declaration, written, index, reference, to.Components[1]);
+            var ((subject, asked), (repeated, named)) = (PartsOf(original), PartsOf(written));
+            InheritRepeats(subject, repeated, index);
+            if (asked is not null && named is not null)
+            {
+                InheritRepeats(asked, named, index);
+            }
+        }
+
+        // The receiver of a projection and the Contract reference, if it is written: `X.(D).Item` and `X.Item` have the one receiver X.
+        static (Koto Receiver, Koto? Reference) PartsOf(Koto projection)
+        {
+            var left = Normalized(((MemberAccessKoto)projection).Left);
+            return left is MemberAccessKoto { Right: ParenthesizedTypeKoto contract } qualified ? (qualified.Left, contract) : (left, null);
         }
 
         // A projection's Type before it is resolved, which its name holds (FormAssociatedProjection).
@@ -572,7 +589,7 @@ public sealed partial class Binding
 
         static Koto Normalized(Koto syntax)
         {
-            while (TypeKoto.TransparentInner(syntax) is { } inner)
+            while ((TypeKoto.TransparentInner(syntax) ?? (syntax is SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } rooted] } ? rooted : null)) is { } inner)
             {
                 syntax = inner;
             }
