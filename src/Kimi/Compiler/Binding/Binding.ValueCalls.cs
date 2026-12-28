@@ -547,7 +547,8 @@ public sealed partial class Binding
             // R7-M354 (SPEC 15.6.4 step 3, 10.5.3): its result premises are read under the Function Item's binding of the callee's slots, as
             // a named call's are under its own; a Closure or a Function Type value binds none.
             var pairs = this.ItemSubstitution(HirTables.TypeOf(call.Method!));
-            if (ownBinder is not null && this.HasUnsubstitutedInput(signature, ownBinder))
+            // An Origin that only its Constraints name has its value there too (SPEC 15.3.7): a region of the call.
+            if (ownBinder is not null && (originCount != 0 || this.HasUnsubstitutedInput(signature, ownBinder)))
             {
                 this.SolveValueCallOrigins(
                     ownBinder, parameters, instantiated.AsSpan(0, count), origins, argumentOrigins, call, solution, scope, signature.Components[1], expected, pairs);

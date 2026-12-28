@@ -549,6 +549,9 @@ public sealed class BoundOrigin
     internal static int InputSlot(int level, int input)
         => input < RigidLevel ? checked((level * RigidLevel) + input)
             : throw new InvalidOperationException($"A compared signature has {RigidLevel} inputs or more (InternalInvariant; PLAN G2248).");
+
+    // The level of a slot that InputSlot made.
+    internal static int InputLevel(int slot) => slot / RigidLevel;
 }
 
 /// <summary>A retained semantic requirement, independent of successful name resolution. An <see cref="BindingObligationKind.OriginOutlives"/>
