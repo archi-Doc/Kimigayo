@@ -264,13 +264,17 @@ public partial class LocalOriginClauseTest
         AssertDeclared(source, at, label, "origin a outlives b");
     }
 
-    // An `==` clause with neither direction proven is an `==` declared relation, at a local and in an anonymous function.
+    // Two clauses that make a Type's Origins equal, with neither direction proven, are two declared relations, each relating its own clause, at a local
+    // and in an anonymous function (SPEC 15.3.3, 23.1.2).
     [Theory]
     [InlineData(Equal + "func f(a: ref/i32, b: ref/i32) -> i32\n    let x: Option<Eq{a: a, b: b}> = .None\n    return 0\n" + Main)]
     [InlineData(Equal + "public func main()\n    let one = 1\n    let g = func (a: ref/i32, b: ref/i32) -> i32\n        let x: Option<Eq{a: a, b: b}> = .None\n        return 0\n    Console.writeLine(\"\\(g(one@ref, one@ref))\")\n")]
     public void ADeclaredEqualityRequiresAnEqualityPremise(string source)
     {
-        AssertDeclared(source, "Option<Eq{a: a, b: b}>", "requires a == b, which is not proven", "origin a == b");
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal(2, errors.Length);
+        AssertDeclared(source, errors[0], "Option<Eq{a: a, b: b}>", "requires a outlives b, which is not proven", "origin a outlives b");
+        AssertDeclared(source, errors[1], "Option<Eq{a: a, b: b}>", "requires b outlives a, which is not proven", "origin b outlives a");
     }
 
     // SPEC 15.3.6, 15.4.4: the Milestone 13 and 29 shapes, a slot written equal to its initializer's or proven by a premise, a covariant
@@ -297,7 +301,7 @@ public partial class LocalOriginClauseTest
     // PLAN G972, the owner's O-403 (b)): OriginRelationDiagnosticTest's loc row.
     [InlineData(Ordered + "func f() -> i32\n    let g = func (a: ref{static}/i32, b: ref/i32) -> i32\n        let s: Option<S{a: a, b: b}> = .None\n        return 0\n    return 0\n")]
     [InlineData(Ordered + "func outer(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let g = func [p, q] () -> i32\n        let s: Option<S{a: p, b: q}> = .None\n        return 0\n    return g()\n")]
-    // The `==` premise applied to an occurrence's `==` clause.
+    // Two lines that make p and q equal, applied to an occurrence's two clauses.
     [InlineData(Equal + "func f(a: ref/i32, b: ref/i32) -> i32\n    origin a outlives b\n    origin b outlives a\n    let x: Option<Eq{a: a, b: b}> = .None\n    return 0\n")]
     public void AProvenLocalRelationIsAccepted(string body)
     {
@@ -637,14 +641,16 @@ public partial class LocalOriginClauseTest
     }
 
     private static CheckDiagnostic AssertDeclared(string source, string at, string label, string clause)
+        => AssertDeclared(source, Assert.Single(DiagnosticCorpus.Check(source).Diagnostics), at, label, clause);
+
+    private static CheckDiagnostic AssertDeclared(string source, CheckDiagnostic error, string at, string label, string clause)
     {
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), DiagnosticCategory.Proof), (error.Code, error.Category));
         Assert.Equal((at, label), (Text(source, error.Span), error.Label));
         var reason = error.Reason!;
         // SPEC 23.1: a declared relation names no destination; it relates its clause instead.
         Assert.Equal(["relation", "longer", "shorter", "source"], reason.Select(static x => x.Name));
-        Assert.Equal((label.Contains(" == ", StringComparison.Ordinal) ? "==" : "outlives", "declared"), (reason[0].Value, reason[3].Value));
+        Assert.Equal(("outlives", "declared"), (reason[0].Value, reason[3].Value));
         Assert.Equal([("relation", clause)], error.Related!.Select(x => (x.Role, Text(source, x.Span))));
         return error;
     }
