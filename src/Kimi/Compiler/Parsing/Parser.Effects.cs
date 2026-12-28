@@ -114,7 +114,7 @@ public static partial class Parser
 
     /// <summary>Parses an effect item that starts an item of an executable body (SPEC 8.11.1, 7.5, F.3), never read as an
     /// expression: in a function's leading region it is kept and judged from that function (<see cref="ParseEffectItem"/>); anywhere
-    /// else, including the top level, it is misplaced and, as a misplaced <c>origin</c> clause, introduces nothing.</summary>
+    /// else, including the top level, it is misplaced and, as a misplaced Origin clause, introduces nothing.</summary>
     /// <param name="reader">The token reader, at <c>effect</c>.</param>
     /// <param name="leading">The function whose leading region holds the item, or <see langword="null"/>.</param>
     /// <returns>The key of the misplaced item's Error, or <see langword="null"/> when the item is kept or reports nowhere.</returns>

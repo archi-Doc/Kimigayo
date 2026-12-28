@@ -395,7 +395,7 @@ public static partial class Parser
                     inspectHeader = true;
                     continue;
 
-                case TokenKind.Static:
+                case TokenKind.Static when !IsOriginRelationStart(ref reader):
                     // static is not a declaration modifier; each is reported here and kept only for recovery (SPEC 6.1), so
                     // neither a repetition nor a declaration check reports it again (Judged).
                     reader.Unexpected(SyntaxForm.StaticModifier);

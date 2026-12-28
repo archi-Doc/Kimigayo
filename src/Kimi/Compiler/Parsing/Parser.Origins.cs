@@ -19,84 +19,25 @@ public static partial class Parser
     private const OriginEntryKind InDeclaration = OriginEntryKind.Declaration; // OriginHeader (F.8), of a struct, an enum or an associated Type.
     private const OriginEntryKind InSpecification = OriginEntryKind.Declaration | OriginEntryKind.Unused;
 
+    // SPEC F.3.2: an item is an Origin clause where an OriginExpression, `outlives` and a token that begins an OriginAtom follow each other.
     internal static bool IsOriginRelationStart(ref TokenReader reader)
     {
-        if (!reader.IsCurrentIdentifier("origin"))
+        var end = SkipOriginExpression(ref reader);
+        if (end == 0 || !reader.IsIdentifierToken(reader.PeekToken(end), "outlives"))
         {
             return false;
         }
 
-        if (reader.PeekKind(1).IsIdentifierOrContextualKeyword())
-        {
-            return true;
-        }
-
-        // Keep ordinary origin(...) calls available, while accepting a grouped left side.
-        if (reader.PeekKind(1) == TokenKind.OpenParenthesis)
-        {
-            var depth = 0;
-            for (var offset = 1; offset < reader.Remaining; offset++)
-            {
-                var kind = reader.PeekKind(offset);
-                if (kind == TokenKind.OpenParenthesis)
-                {
-                    depth++;
-                }
-                else if (kind == TokenKind.CloseParenthesis && --depth == 0)
-                {
-                    var next = reader.PeekToken(offset + 1);
-                    return next.Kind is TokenKind.EqualsEquals or TokenKind.And || reader.GetSpan(next) is "outlives";
-                }
-                else if (kind is TokenKind.Separator or TokenKind.EndBlock or TokenKind.Invalid)
-                {
-                    break;
-                }
-            }
-        }
-
-        return false;
+        var next = reader.PeekKind(end + 1);
+        return next == TokenKind.OpenParenthesis || next.IsIdentifierOrContextualKeyword();
     }
 
     internal static OriginRelationKoto ParseOriginRelation(ref TokenReader reader)
     {
-        var start = reader.Read().Span.Start;
         var left = ParseOriginExpression(ref reader);
-        var equality = reader.TryConsume(TokenKind.EqualsEquals);
-        DiagnosticKey? cause = null;
-        if (!equality)
-        {
-            if (reader.IsCurrentIdentifier("outlives"))
-            {
-                reader.Advance();
-            }
-            else if (reader.CurrentTokenKind is TokenKind.Separator or TokenKind.StartBlock or TokenKind.EndBlock || !reader.CanRead)
-            {
-                // The line ends after the left operand: the operator is missing at its insertion point, and the right operand,
-                // missing at the same point, rests on it (DIAGNOSTICS.md §4.4).
-                var at = new SourceSpan(reader.PreviousSyntaxEnd, 0);
-                reader.Diagnostic.Add(at, DiagnosticCode.OriginRelationOperator_Kd);
-                var missing = new ErrorKoto(ref reader, at) { Cause = reader.Diagnostic.LastError };
-                var incomplete = new OriginRelationKoto(ref reader, SourceSpan.FromBounds(start, left.Span.End), left, missing, false);
-                RecoverItem(ref reader, incomplete, missing.Cause);
-                reader.ExpectLineEnd();
-                return incomplete;
-            }
-            else
-            {
-                reader.AddDiagnostic(DiagnosticCode.OriginRelationOperator_Kd);
-                cause = reader.Diagnostic.LastError;
-                // A misspelled relation operator, a comparison operator or `=`, is the cause; preserve the right operand for recovery.
-                // A missing operator before an Origin atom does not consume that atom.
-                if (IsComparisonOperator(reader.CurrentTokenKind) || reader.CurrentTokenKind == TokenKind.Equals)
-                {
-                    reader.Advance();
-                }
-            }
-        }
-
+        reader.Advance(); // `outlives` (IsOriginRelationStart).
         var right = ParseOriginExpression(ref reader);
-        var relation = new OriginRelationKoto(ref reader, SourceSpan.FromBounds(start, Math.Max(left.Span.End, right.Span.End)), left, right, equality);
-        RecoverItem(ref reader, relation, cause);
+        var relation = new OriginRelationKoto(ref reader, SourceSpan.FromBounds(left.Span.Start, Math.Max(left.Span.End, right.Span.End)), left, right, equality: false);
         reader.ExpectLineEnd();
         return relation;
     }
@@ -141,7 +82,7 @@ public static partial class Parser
         }
     }
 
-    // SPEC 15.3.3: a local and an enum Case own no block. Each `origin` clause below one is an Error of its own, as any misplaced one, and the Type of the
+    // SPEC 15.3.3: a local and an enum Case own no block. Each Origin clause below one is an Error of its own, as any misplaced one, and the Type of the
     // declaration stays as written; the other items there are one indented body without a header, an Error at the first.
     private static void RejectAttachedBlock(ref TokenReader reader)
     {
@@ -462,6 +403,37 @@ public static partial class Parser
         }
 
         return failed ?? reader.Diagnostic.LastError;
+    }
+
+    // The offset behind the OriginExpression (SPEC F.8) at the reader, or 0 where none stands: one pass over the tokens, which a line's end ends.
+    private static int SkipOriginExpression(ref TokenReader reader)
+    {
+        var (offset, depth) = (0, 0);
+        while (true)
+        {
+            for (; reader.PeekKind(offset) == TokenKind.OpenParenthesis; offset++)
+            {
+                depth++;
+            }
+
+            if (!reader.PeekKind(offset).IsIdentifierOrContextualKeyword())
+            {
+                return 0;
+            }
+
+            offset += reader.PeekKind(offset + 1) == TokenKind.Dot && reader.PeekKind(offset + 2).IsIdentifierOrContextualKeyword() ? 3 : 1;
+            for (; depth > 0 && reader.PeekKind(offset) == TokenKind.CloseParenthesis; offset++)
+            {
+                depth--;
+            }
+
+            if (reader.PeekKind(offset) != TokenKind.And)
+            {
+                return depth == 0 ? offset : 0;
+            }
+
+            offset++;
+        }
     }
 
     private static Koto ParseOriginExpression(ref TokenReader reader)

@@ -33,7 +33,7 @@
   + Name="AttachedOriginRelation_Kd"
     Category="Language"
     Message="This declaration-attached block admits only Origin relation clauses"
-    Label="expected 'origin' followed by a relation"
+    Label="expected an Origin relation here"
 
   + Name="CallableOriginList_Kd"
     Category="Language"

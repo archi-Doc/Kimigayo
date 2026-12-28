@@ -22,7 +22,6 @@ public sealed class OriginRelationKoto : BinaryKoto
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
     {
-        builder.Append("origin ");
         this.Left.WriteTo(ref builder);
         builder.Append(this.IsEquality ? " == " : " outlives ");
         this.Right.WriteTo(ref builder);

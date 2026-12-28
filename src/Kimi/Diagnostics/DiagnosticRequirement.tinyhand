@@ -263,8 +263,8 @@
     Phrase="'value: Type'"
 
   + Name="Syntax.OriginClause"
-    Description="the 'origin' clauses lead the body"
-    Phrase="'origin' clause"
+    Description="the Origin clauses lead the body"
+    Phrase="Origin clause"
 
   + Name="Syntax.ConstraintPrefix"
     Description="the Constraint prefix leads the body and names a generic parameter"
