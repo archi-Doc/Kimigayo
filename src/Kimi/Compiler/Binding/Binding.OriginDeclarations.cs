@@ -82,6 +82,15 @@ public sealed partial class Binding
     // SPEC 8.6.1, 8.8.1, 15.3.4: whether `node` stands in a conformance clause, `Self is C` of a struct or an enum, with `when` conditions or without: the one
     // clause whose Contract reference declares Origins, its Type's or its block's.
     private static bool InConformanceClause(Koto node)
+        => ConstraintAt(node) is { } clause && (DeclaresConformance(clause) ||
+            (IsSelfConstraint(clause) && clause.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto }));
+
+    // SPEC 15.3.2, 15.3.4: whether the Type at `node` names public Origins alone, so no other that a conformance clause declares: in storage, the base Type
+    // included, and in every other Constraint of a struct or an enum.
+    private static bool NamesPublicOrigins(Koto node)
+        => StorageType(node) is not null || (ConstraintAt(node) is { Parent: StructKoto or EnumKoto } clause && !IsSelfConstraint(clause));
+
+    private static IsKoto? ConstraintAt(Koto node)
     {
         var parent = node.Parent;
         while (parent is not (null or IsKoto) && !IsOriginOwner(parent))
@@ -89,8 +98,7 @@ public sealed partial class Binding
             parent = parent.Parent;
         }
 
-        return parent is IsKoto clause && (DeclaresConformance(clause) ||
-            (IsSelfConstraint(clause) && clause.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto }));
+        return parent as IsKoto;
     }
 
     // SPEC 15.3.3, 15.3.4: the declarations that own declared Origins and clauses, one row per kind; OriginOwner returns the nearest. An alias
@@ -727,7 +735,7 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 15.3.4, 15.4.4: the Origin of a good Name that a conformance clause or a local's annotation declares, for its own place and every use, asked once
     // its declaration forms or has formed (FormDeclarationOf, a local's by its Type's demand): a pending one while its clauses may fix it, which the
-    // completion rewrites, then what they fixed, else what OmittedOrigin gives at the Name's place: every choice in a conformance clause, inferred in a local, whose
+    // completion rewrites, then what they fixed, else what OmittedOrigin gives at the Name's place: fixed in a conformance clause, inferred in a local, whose
     // other omitted Origins it joins. It belongs to the declaration, whatever body names it.
     private BoundOrigin? DeclaredOrigin(IdentifierNameKoto name, BindingScope scope)
     {

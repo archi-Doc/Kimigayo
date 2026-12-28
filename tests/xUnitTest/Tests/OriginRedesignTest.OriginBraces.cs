@@ -625,6 +625,20 @@ public partial class OriginRedesignTest
     [InlineData("struct W {origin w}\n    Self is K<Cur{origin p}>\n    origin p == w\n    public let v: ref{p}/i32", "")]
     public void AConformanceClauseDeclaresItsOrigins(string source, string records) => Assert.Equal(records, Placed(source));
 
+    // SPEC 15.3.2, 15.3.4: storage and every other Constraint of the Type hold it only where a relation makes it a public Origin: a hidden one is an error at the
+    // name, in either order of the clauses. Another conformance clause and the `when` list of its own one name it freely.
+    [Theory]
+    [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{p}>\n    public let r: ref{h}/i32", "InvalidOriginBinding_Kd 3:16")]
+    [InlineData("struct Q<T> {origin h}\n    T is K<Cur{p}>\n    Self is K<Cur{origin p}>\n    public let r: ref{h}/i32", "InvalidOriginBinding_Kd 2:16")]
+    [InlineData("enum Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is Callable<(ref{p}/i32) -> i32>\n    One(ref{h}/i32)", "InvalidOriginBinding_Kd 3:24")]
+    [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{p}>\n    origin p outlives h\n    public let r: ref{h}/i32", "InvalidOriginBinding_Kd 3:16")]
+    [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{p and h}>\n    public let r: ref{h}/i32", "InvalidOriginBinding_Kd 3:16")]
+    [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{p}>\n    origin p == h\n    public let r: ref{h}/i32", "")]
+    [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{h}>\n    public let r: ref{h}/i32", "")]
+    [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    public let r: ref{p}/i32", "InvalidOriginBinding_Kd 3:23")]
+    [InlineData("struct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is K<Cur{origin p}> when T is K<Cur{p}>", "")]
+    public void AConformancesOriginIsHiddenElsewhere(string source, string records) => Assert.Equal(records, Placed(source));
+
     // SPEC 8.10, 15.3.4: a Callable bound names Origins as a Function Type does, and each is fixed for every call.
     [Theory]
     [InlineData("func pick(c: Cur{static}) -> i32 => c.item@follow\nfunc f<F>(g: ref/F, x: ref/i32) -> i32\n    F is Callable<(Cur{x}) -> i32>\n    return g(Cur.init(x))\nfunc run(x: ref/i32) -> i32\n    let c = pick\n    return f(c@ref, x)", "UnprovenConstraint_Kd 7:14")]
