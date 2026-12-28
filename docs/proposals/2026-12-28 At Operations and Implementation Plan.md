@@ -452,10 +452,10 @@ measured, not assumed.
 - **By hand, as far as known:** 20 uses of the factories (12 function values, 7 with a Type argument that matters, 1 with an
   expected Type), 22 Closure literals that need parentheses, about 25 other function values, 37 lines of
   `DiagnosticPrecisionTest` that use the group to test overloads and need another one, each call with named arguments out of
-  order, each update of a Temporary Value, and each `replace` but two kinds: its target is a local, a parameter or a stored Field path of one, or its value is a
-  literal without parts (a number, `bool`, `char`, `null`, `()` or a string without interpolation). That leaves 26 of the 152
-  calls that a text search reads, and those whose target is a static. That the value is a Name excuses nothing (§2.5), and the
-  tool judges no effects: what it cannot tell, it lists.
+  order, each update of a Temporary Value, and each `replace` but two kinds: its target is a local, a parameter or a stored
+  Field path of one, or its value is a literal without parts (a number, `bool`, `char`, `null`, `()` or a string without
+  interpolation). That leaves 26 of the 152 calls that a text search reads, and those whose target is a static. That the value
+  is a Name excuses nothing (§2.5), and the tool judges no effects: what it cannot tell, it lists.
 
 ### 6.1. Meeting other work
 
