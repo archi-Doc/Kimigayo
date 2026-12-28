@@ -1051,7 +1051,17 @@ public sealed partial class Binding
             return;
         }
 
-        this.SubstituteOriginEqualities(declaration);
+        // SPEC 15.4.1, 15.4.3: an input's omitted slot is its own Origin, which no line fixes; a result defaults by its inputs as the lines have made them.
+        if (declaration.Relations.Length != 0)
+        {
+            this.CompletePendingOrigins(declaration, inputs: true);
+            this.SubstituteOriginEqualities(declaration);
+        }
+        else if (declaration.IsLocal)
+        {
+            this.SubstituteOriginEqualities(declaration);
+        }
+
         this.CompletePendingOrigins(declaration);
         this.RewriteDeclaredTypes(declaration);
         for (var i = 0; i < declaration.Forming.Relations.Count; i++)
@@ -1135,92 +1145,68 @@ public sealed partial class Binding
         }
     }
 
-    // Equalities are substitutions before result defaulting. Outside a local declaration, revisit equations after each substitution so
-    // chains are independent of clause order: an equality of an unfixed slot (Flexibility above 0) with an Origin that is no unfixed slot
-    // substitutes it. A local has no clause (SPEC 15.3.3) and its slots are its regions (DECISIONS R8-M56): each
-    // equality that follows from the clauses of the declared Types in its written Type, taken together (SPEC
-    // 15.3.6 "Equalities of a local declaration or call"; the owner's O-1042 (A); CloseEqualities), fixes each unfixed slot (an Unbound
-    // Origin) of a set with an Origin that is no unfixed slot to the set's value: the slot's region, numbered first (FixedRegions), whose
-    // value is that Origin as the body reads it (FixedRegion; SPEC 15.3.6 "Unless fixed by equality", 15.4.4), so its own body reads the
-    // value and a nested signature or body the region, fixed there with no premise (SPEC 15.3.4, 15.6.1, 15.6.5); two unfixed slots of a set
-    // with no such Origin are one variable (Equal); a slot no equality fixes completes as its own region.
+    // Equalities are substitutions, before a result defaults. What the declaration states (its relations; a local, which has no clause (SPEC 15.3.3), the
+    // conditions that the declared Types in its written Type publish: AddPublished, NextClause, a formation's rows of every Semantics case), taken
+    // together, makes the Origins of each cycle of `outlives` equal (SPEC 15.3.3, 15.3.6; the owner's O-1042 (A); CloseEqualities), and every one that is
+    // the declaration's own to fix (OwnRank) takes its set's value, so that each Type of the declaration holds one Origin for each set, whatever the
+    // order of the lines. A signature's own Origins are those that it declares; a local's its unfixed slots, its regions
+    // (DECISIONS R8-M56): a slot takes its region, numbered first (FixedRegions), whose value is the set's as the body reads it (FixedRegion; SPEC 15.3.6
+    // "Unless fixed by equality", 15.4.4), so its own body reads the value and a nested signature or body the region, fixed there with no premise (SPEC
+    // 15.3.4, 15.6.1, 15.6.5); two unfixed slots of a set with no other Origin are one variable (Equal); a slot no equality fixes completes as its own region.
     private void SubstituteOriginEqualities(OriginDeclaration declaration)
     {
         var forming = declaration.Forming;
-        var (slots, regions, changed) = (forming.Pending, 0, false);
-        for (var pass = 0; !declaration.IsLocal && pass <= declaration.Relations.Length; pass++)
+        var (slots, regions, start) = (forming.Pending, 0, this.staticClauses.Count);
+
+        // A value can make two meets or two projections one Origin, which adds a set: at most one for each line. A local has none and takes one pass.
+        for (var (pass, changed) = (0, declaration.IsLocal || declaration.Relations.Length != 0); changed && pass <= declaration.Relations.Length; pass++)
         {
             changed = false;
             foreach (var relation in declaration.Relations)
             {
-                if (!relation.Equality)
-                {
-                    continue;
-                }
+                AddStaticClause(this.staticClauses, this.ResolveOrigin(relation.Longer, declaration), this.ResolveOrigin(relation.Shorter, declaration), relation.Equality, relation.Syntax);
+            }
 
-                var a = this.ResolveOrigin(relation.Longer, declaration);
-                var b = this.ResolveOrigin(relation.Shorter, declaration);
-                if (ReferenceEquals(a, b))
+            if (declaration.IsLocal && slots.Count != 0 && ((VariableKoto)declaration.Owner).TypeKoto is { } annotation && AnnotationType(annotation) is { } type)
+            {
+                var query = this.visitedParts.Begin(this.storageVersion);
+                try
                 {
-                    continue;
+                    AddPublished(type, annotation, query);
                 }
-
-                var leftRank = Flexibility(a);
-                var rightRank = Flexibility(b);
-                if (rightRank > leftRank || (rightRank == leftRank && rightRank != 0 && CompareOrigins(a, b) < 0))
+                finally
                 {
-                    (a, b) = (b, a);
-                }
-
-                if (Flexibility(a) != 0 && !ContainsOrigin(b, a))
-                {
-                    Substitute(a, b);
+                    this.visitedParts.End(query);
                 }
             }
 
-            if (!changed)
+            // An equality may follow through an Origin omitted in a nested result, but none fixes it (PendingOriginSlot.Inferred).
+            var fixes = this.CloseEqualities(this.staticClauses, start, declaration);
+            for (var i = 0; i < fixes.Length; i++)
             {
-                break;
+                if (fixes[i] is var at and >= 0 && at != i && this.equalityEnds[i] is var own && OwnRank(own, declaration) != 0 && Inferred(own) &&
+                    this.ResolveOrigin(this.equalityEnds[at], declaration) is var value && !ContainsOrigin(value, own))
+                {
+                    Substitute(own, value);
+                    changed = true;
+                }
             }
-        }
 
-        // SPEC 15.3.6 (the owner's O-835 (A), O-1042 (A)): the clauses of the declared Types in a local's written Type
-        // (AddPublished: NextClause, a formation's rows of every Semantics case), taken together: each
-        // equality that follows from them fixes its slots (CloseEqualities), and each slot they put above `static` is `static`,
-        // from `static` and each end equal to it by no clause (StaticEnd). An equality may follow through an Origin
-        // omitted in a nested result, but none fixes it (PendingOriginSlot.Inferred). They stay obligations (AddTypeClauseObligations).
-        var start = this.staticClauses.Count;
-        if (declaration.IsLocal && slots.Count != 0 && ((VariableKoto)declaration.Owner).TypeKoto is { } annotation && AnnotationType(annotation) is { } type)
-        {
-            var query = this.visitedParts.Begin(this.storageVersion);
-            try
+            if (declaration.IsLocal)
             {
-                AddPublished(type, annotation, query);
+                // SPEC 15.3.6 (the owner's O-835 (A)): each slot that the conditions put above `static` is `static`, from `static` and each end equal to it
+                // by no clause (StaticEnd). They stay obligations (AddTypeClauseObligations).
+                CloseStatics(this.statics, this.staticClauses, start);
+                foreach (var pending in slots)
+                {
+                    if (pending.Inferred && this.ResolveOrigin(pending.Origin, declaration) is { Kind: OriginKind.Unbound } slot && this.statics.ContainsKey(slot))
+                    {
+                        Substitute(slot, BoundOrigin.Static);
+                    }
+                }
             }
-            finally
-            {
-                this.visitedParts.End(query);
-            }
-        }
 
-        var fixes = declaration.IsLocal ? this.CloseEqualities(this.staticClauses, start, declaration) : default;
-        for (var i = 0; i < fixes.Length; i++)
-        {
-            if (fixes[i] is var at and >= 0 && this.equalityEnds[i] is { Kind: OriginKind.Unbound } slot && !ContainsOrigin(this.equalityEnds[at], slot) && Inferred(slot))
-            {
-                Substitute(slot, this.equalityEnds[at]);
-            }
-        }
-
-        CloseStatics(this.statics, this.staticClauses, start);
-        this.staticClauses.RemoveRange(start, this.staticClauses.Count - start);
-        foreach (var pending in slots)
-        {
-            if (declaration.IsLocal && pending.Inferred &&
-                this.ResolveOrigin(pending.Origin, declaration) is { Kind: OriginKind.Unbound } slot && this.statics.ContainsKey(slot))
-            {
-                Substitute(slot, BoundOrigin.Static);
-            }
+            this.staticClauses.RemoveRange(start, this.staticClauses.Count - start);
         }
 
         // Whether an equality that a local's Types publish fixes `slot`, an open end of their clauses: every one but a pending slot that is not Inferred.
@@ -1242,7 +1228,6 @@ public sealed partial class Binding
         {
             forming.Replacements[slot] = declaration.IsLocal ? this.FixedRegion(declaration.Owner, slot, value, -1 - regions++) : value;
             this.originStateVersion++;
-            changed = true;
         }
 
         void AddClause(OriginRelation relation)
@@ -1302,29 +1287,6 @@ public sealed partial class Binding
                 AddPublished(type.Components[i], annotation, query);
             }
         }
-
-        int Flexibility(BoundOrigin origin)
-        {
-            if (origin.Kind == OriginKind.Unbound)
-            {
-                // An enclosing input can complete an equality class containing a nested
-                // signature or result. Such dependent occurrences must not elide first. A body
-                // expression's Type (Expression, owned by its expression) is the declaration's own.
-                foreach (var pending in slots)
-                {
-                    if (ReferenceEquals(pending.Origin, origin))
-                    {
-                        return pending.Context.Position != TypePosition.Expression && !ReferenceEquals(pending.Context.Owner, declaration.Owner) ? 4 :
-                            pending.Context.Position == TypePosition.Parameter ? 2 : 3;
-                    }
-                }
-
-                return 3;
-            }
-
-            return ReferenceEquals(origin.Binder, declaration.Owner) && declaration.Owner is FunctionKoto or PropertyAccessorKoto &&
-                origin.Kind is OriginKind.Parameter or OriginKind.Input ? 1 : 0;
-        }
     }
 
     // A local's slot `pending` an equality fixes to `value` (SubstituteOriginEqualities): its region at `slot`, its row the slot's
@@ -1363,17 +1325,22 @@ public sealed partial class Binding
     }
 
     // The pending slots no equality substituted and no failed clause rests (RestsOnFailedClause) complete by the position rule
-    // (OmittedOrigin).
-    private void CompletePendingOrigins(OriginDeclaration declaration)
+    // (OmittedOrigin); `inputs`: those of the inputs alone.
+    private void CompletePendingOrigins(OriginDeclaration declaration, bool inputs = false)
     {
         var forming = declaration.Forming;
         forming.State = 2; // Further omission performs the established position rule.
         this.originStateVersion++;
-        this.RestDeclaredNames(declaration, forming.Scope!, forming.Replacements);
+        if (!inputs)
+        {
+            this.RestDeclaredNames(declaration, forming.Scope!, forming.Replacements);
+        }
+
         foreach (var pending in forming.Pending)
         {
             var origin = this.ResolveOrigin(pending.Origin, declaration);
-            if (origin.Kind != OriginKind.Unbound || !ReferenceEquals(origin, pending.Origin) || this.RestsOnFailedClause(declaration, origin))
+            if ((inputs && pending.Context.Position != TypePosition.Parameter) ||
+                origin.Kind != OriginKind.Unbound || !ReferenceEquals(origin, pending.Origin) || this.RestsOnFailedClause(declaration, origin))
             {
                 continue;
             }
@@ -1428,13 +1395,31 @@ public sealed partial class Binding
         return false;
     }
 
-    // The Types and the Origins that the owner's nodes outside its body hold, as the declaration's replacements give them.
+    // The one step that puts the declaration's replacements into what was bound before them, once, so that every reader reads it as it is: the Types, the
+    // Origins and the Constraints that the owner's nodes outside its body hold, a computed Property's Type, which binds as its getter's result (SPEC 11.4),
+    // and the facts of the owner's Constraints, which bind before a header (15.3.4). A name bound after them gives its replacement (OriginCandidate).
     private void RewriteDeclaredTypes(OriginDeclaration declaration)
     {
         var visitor = this.originRewriteVisitor ??= new(this);
         visitor.Declaration = declaration;
         visitor.Visit(declaration.Owner);
+        if (declaration.Owner is PropertyAccessorKoto { AccessorKind: PropertyAccessorKind.Get } getter && Accessor(getter).Property is { IsStored: false } property)
+        {
+            visitor.Visit(property.Declaration.TypeKoto!);
+            property.Symbol.Type = HirTables.TypeOf(property.Declaration.TypeKoto!) ?? property.Symbol.Type;
+        }
+
         visitor.Declaration = null;
+        if (declaration.Substitutions != 0 && this.scopes.GetValueOrDefault(declaration.Owner)?.Constraints is { } environment)
+        {
+            environment.Rewrite(this, declaration, this.rewrittenFacts, this.statedForms);
+            foreach (var (written, form) in this.statedForms)
+            {
+                environment.State(this.RewriteOrigins(written, declaration), this.RewriteOrigins(form, declaration));
+            }
+
+            this.statedForms.Clear();
+        }
     }
 
     // SPEC 15.4.1: the subject of a projection, filed as `use` was bound, with the Origins that the declaration around it has given its slots since: the
@@ -1679,6 +1664,11 @@ public sealed partial class Binding
                 {
                     binding.Record(node, BindingRequirement.InvalidOrigin, []);
                 }
+            }
+
+            if (node is IsKoto clause && HirTables.Constraint(clause) is { } constraint)
+            {
+                HirTables.WriteConstraint(clause, binding.RewriteConstraint(constraint, declaration));
             }
 
             if (HirTables.Symbol(node) is { Type: { } symbolType } symbol && ReferenceEquals(symbol.Declaration, node))

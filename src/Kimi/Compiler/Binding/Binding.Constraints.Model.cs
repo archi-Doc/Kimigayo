@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -262,13 +263,76 @@ internal sealed class ConstraintEnvironment
     // SPEC 8.2.3, 15.6.1 (PLAN G2863): the Type that a fact names (Binding.WhereType), `written`, as the declaration's contract states it
     // (Binding.StatedType): what the declaration's premises, its own rows and each use's proof of them read. The Type as written before the
     // publication, whose premises are true but weaker (SPEC 15.2.3: the atom of the projection), and where nothing is resolved. Written by
-    // Binding.PublishStatedTypes alone, for the Types it changes; Reset clears it and keeps its capacity.
+    // Binding.PublishStatedTypes, for the Types it changes, and once more by the header's completion (Rewrite); Reset clears it and keeps its capacity.
     internal BoundType Stated(BoundType written) => this.StatedForm(written) ?? written;
 
     // Stated's published form, or null where the publication formed none.
     internal BoundType? StatedForm(BoundType written) => this.stated?.GetValueOrDefault(written);
 
     internal void State(BoundType written, BoundType form) => (this.stated ??= new())[written] = form;
+
+    // SPEC 15.3.3, 15.3.4: the facts with the Origins that `declaration` gives (Binding.RewriteDeclaredTypes, the one caller, at the completion of the
+    // header that the Constraints bind before), each column in its order; Stated's forms leave into `forms` for the caller to state again. A Statement is
+    // of another declaration's premise and an Origin of an Error, so neither changes. `facts`: scratch.
+    internal void Rewrite(Binding binding, Binding.OriginDeclaration declaration, List<BoundConstraint> facts, List<(BoundType Written, BoundType Form)> forms)
+    {
+        if (!Each(this.Facts))
+        {
+            return;
+        }
+
+        _ = Each(this.DirectFacts);
+        foreach (ref var derived in CollectionsMarshal.AsSpan(this.DerivedFacts))
+        {
+            derived.Fact = binding.RewriteConstraint(derived.Fact, declaration);
+        }
+
+        foreach (ref var failed in CollectionsMarshal.AsSpan(this.FailedPremises))
+        {
+            failed = binding.RewriteConstraint(failed, declaration);
+        }
+
+        this.IdentityFacts.Clear();
+        foreach (var fact in this.Facts)
+        {
+            if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null })
+            {
+                this.IdentityFacts.Add(fact);
+            }
+        }
+
+        this.PublishDeclared();
+        if (this.stated is { } stated)
+        {
+            foreach (var (written, form) in stated)
+            {
+                forms.Add((written, form));
+            }
+
+            stated.Clear();
+        }
+
+        this.Version++;
+
+        bool Each(HashSet<BoundConstraint> set)
+        {
+            var other = false;
+            foreach (var fact in set)
+            {
+                facts.Add(binding.RewriteConstraint(fact, declaration));
+                other |= !ReferenceEquals(facts[^1], fact);
+            }
+
+            if (other)
+            {
+                set.Clear();
+                set.UnionWith(facts);
+            }
+
+            facts.Clear();
+            return other;
+        }
+    }
 
     // The number of changes of this environment's state.
     internal int Version { get; private set; }

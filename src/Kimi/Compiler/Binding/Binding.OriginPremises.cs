@@ -27,7 +27,8 @@ public sealed partial class Binding
     // PremisesProveStatic's published fact per signature (SourceRef.Written) and BindDeclarations run: the signature's entry with
     // `static` marks it formed, each other entry is a declaration Origin its premises prove `static`.
     private readonly HashSet<(SourceRef Signature, BoundOrigin Origin)> staticPremises = new();
-    private readonly List<(BoundType Written, BoundType Form)> statedForms = new(); // PublishStatedTypes' scratch.
+    private readonly List<(BoundType Written, BoundType Form)> statedForms = new(); // PublishStatedTypes' and RewriteDeclaredTypes' scratch.
+    private readonly List<BoundConstraint> rewrittenFacts = new(); // RewriteDeclaredTypes' scratch.
 
     // AddRegionPairs' per-case values of a region being interned (R-7), one range per interning, read by index and removed, as internings nest; reused.
     private readonly List<BoundOrigin> regionPairValues = new();

@@ -599,7 +599,8 @@ public sealed partial class Binding
 
         if (target.Kind == OriginTargetKind.Scalar)
         {
-            scalar = target.Scalar;
+            // The Origin that the declaration's completion put in its place (RewriteDeclaredTypes).
+            scalar = this.originDeclarations.GetValueOrDefault(current.Owner) is { Completed: true } completed ? this.ResolveOrigin(target.Scalar!, completed) : target.Scalar;
             return true;
         }
 

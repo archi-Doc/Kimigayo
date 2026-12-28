@@ -200,18 +200,22 @@ public sealed partial class Binding
         => (uint)origin.Slot < (uint)values.Length ? origin.Slot
             : throw new InvalidOperationException("A variable of the call solve is read and written only within its span (InternalInvariant; OriginInference.IsVariable).");
 
-    // SPEC 15.3.6 ("an equality that follows from the Origin conditions that the declared Types ... publish ..., taken together"), 15.6.5 (the owner's
-    // O-1042 (A)): the conditions that a local declaration's Types publish (`clauses` from `start` on) closed over each other (CloseEqualitySets).
-    // Answers, for each end, the value that fixes it, its set's: another declaration's inferred region first ("a region that the declaration makes
-    // equal to another inferred region remains that region"); -1 in a set of open slots alone, where two that one clause relates are equal, appended
-    // to the declaration's Equal (FixDeclaredRegions records them). A call and a construction need none: their solve joins such slots as one
-    // variable. Not reentrant: the answer is read before the next declaration's.
+    // How far an Origin is the declaration's own to fix: 0, not; 1, one that the signature declares, by a Name or as an input's; 2, an open slot.
+    private static int OwnRank(BoundOrigin origin, OriginDeclaration declaration)
+        => origin.Kind == OriginKind.Unbound ? 2 : origin.Kind is OriginKind.Parameter or OriginKind.Input && declaration.Owner is FunctionKoto or PropertyAccessorKoto && ReferenceEquals(origin.Binder, declaration.Owner) ? 1 : 0;
+
+    // SPEC 15.3.3, 15.3.6 ("an equality that follows from the Origin conditions that the declared Types ... publish ..., taken together"), 15.6.5 (the
+    // owner's O-1042 (A)): what a declaration states, a signature's or a Type's relations, a local's the conditions that its Types publish (`clauses` from
+    // `start` on), closed over each other (CloseEqualitySets). Answers, for each end, the end that is the value of its set (Precedes); -1 in a local's set of
+    // open slots alone, where two that one clause relates are equal, appended to the declaration's Equal (FixDeclaredRegions records them). `a outlives
+    // static` alone closes nothing (PLAN G3841). A call and a construction need none: their solve joins such slots as one variable. Not reentrant: the
+    // answer is read before the next declaration's.
     private ReadOnlySpan<int> CloseEqualities(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start, OriginDeclaration declaration)
     {
         var any = false;
         for (var i = start; !any && i < clauses.Count; i++)
         {
-            any = clauses[i].Longer.Kind == OriginKind.Unbound || clauses[i].Shorter.Kind == OriginKind.Unbound;
+            any = OwnRank(clauses[i].Longer, declaration) != 0 || OwnRank(clauses[i].Shorter, declaration) != 0;
         }
 
         this.equalityNumbers.Clear();
@@ -222,7 +226,7 @@ public sealed partial class Binding
             this.equalityArcs.Add((this.EqualityEnd(clauses[i].Longer), this.EqualityEnd(clauses[i].Shorter)));
         }
 
-        var n = this.CloseEqualitySets();
+        var n = this.CloseEqualitySets(declaration);
         var answer = this.equalityState.AsSpan(0, n);
         var index = this.equalityState.AsSpan(n, n);
         for (var i = start; i < clauses.Count && n != 0; i++)
@@ -247,9 +251,9 @@ public sealed partial class Binding
     // strongly connected sets, as VisitChains forms a region's). A meet end is outlived by each operand (`a outlives (a and b)`) and outlives each end
     // that every operand outlives (`(a and b) outlives c`; a meet at a clause's longer end is its operands already, AddStaticClause): the sets are
     // formed again after a meet's new arcs, a round only where a meet is an end. Answers the number of ends n; equalityState then holds each end's set
-    // (the first n) and each set's value (the next n): of its ends that are no open slot (Unbound), another declaration's inferred region first,
-    // within a kind the first by CompareOrigins, never by clause order; -1 where there is none.
-    private int CloseEqualitySets()
+    // (the first n) and each set's value (the next n): the first of its ends by Precedes that no other of them is part of (a meet with an operand in its
+    // own set gives no value), a local's open slot aside; -1 where there is none.
+    private int CloseEqualitySets(OriginDeclaration declaration)
     {
         var n = this.equalityEnds.Count;
         if (this.equalityState.Length < 6 * n)
@@ -300,7 +304,8 @@ public sealed partial class Binding
         for (var i = 0; i < n; i++)
         {
             var at = index[answer[i]];
-            if (this.equalityEnds[i].Kind != OriginKind.Unbound && (at < 0 || Before(this.equalityEnds[i], this.equalityEnds[at])))
+            if (!(declaration.IsLocal && this.equalityEnds[i].Kind == OriginKind.Unbound) && !this.HoldsMember(this.equalityEnds[i], answer, answer[i]) &&
+                (at < 0 || Precedes(this.equalityEnds[i], this.equalityEnds[at], declaration)))
             {
                 index[answer[i]] = i;
             }
@@ -308,8 +313,11 @@ public sealed partial class Binding
 
         return n;
 
-        static bool Before(BoundOrigin a, BoundOrigin b)
-            => (a.Kind == OriginKind.Inference) != (b.Kind == OriginKind.Inference) ? a.Kind == OriginKind.Inference : CompareOrigins(a, b) < 0;
+        // The end least the declaration's own first; another declaration's inferred region next ("a region that the declaration makes equal to another
+        // inferred region remains that region"); then the first by CompareOrigins, never by the order of the lines.
+        static bool Precedes(BoundOrigin a, BoundOrigin b, OriginDeclaration declaration)
+            => OwnRank(a, declaration).CompareTo(OwnRank(b, declaration)) is var own and not 0 ? own < 0
+                : (a.Kind == OriginKind.Inference) != (b.Kind == OriginKind.Inference) ? a.Kind == OriginKind.Inference : CompareOrigins(a, b) < 0;
 
         // Tarjan's strongly connected sets of the lists: `component` per end; the arcs read.
         static int Components(ReadOnlySpan<int> lists, int n, Span<int> component, Span<int> index, Span<int> low, Span<int> stack, Span<int> call, Span<int> next)
@@ -388,6 +396,20 @@ public sealed partial class Binding
 
             return work;
         }
+    }
+
+    // Whether a meet has an operand, at any depth, in `set` of the ends' `sets`.
+    private bool HoldsMember(BoundOrigin meet, ReadOnlySpan<int> sets, int set)
+    {
+        for (var i = 0; meet.Kind == OriginKind.Intersection && i < meet.Operands.Count; i++)
+        {
+            if (sets[this.equalityNumbers[meet.Operands[i]]] == set || this.HoldsMember(meet.Operands[i], sets, set))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // `end`'s number among CloseEqualities' ends, a meet's operands numbered with it, each with its arc `operand outlives (a and b)`.

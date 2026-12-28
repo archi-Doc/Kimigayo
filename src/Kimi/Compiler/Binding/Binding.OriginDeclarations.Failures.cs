@@ -178,7 +178,7 @@ public sealed partial class Binding
 
         foreach (var relation in rests ? declaration.Relations : default)
         {
-            rests = rests && !(relation.Equality && (Fixes(relation.Longer) || Fixes(relation.Shorter)));
+            rests = rests && !(Fixes(relation.Longer) || Fixes(relation.Shorter));
         }
 
         return rests;
