@@ -686,7 +686,8 @@ public sealed partial class Binding
     //   a closed subject admits its own Semantics alone, as ProveProposition's closed arm reads it), Excluded where they share none, else
     //   Open;
     // - each `origin` relation of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
-    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7).
+    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7). None in the header of a
+    //   specialization or an override, whose Origins are the original's only later: CheckProjectionInputs judges them then (SPEC 8.13.2).
     private HeadMatchKind HeadConditions(BindingScope head, BoundType member, IdentityClasses classes, HeadMatchKind kind, ref bool pending)
     {
         var view = classes.Scope!;
@@ -713,7 +714,7 @@ public sealed partial class Binding
         }
 
         var declaration = member.Symbol!.Declaration;
-        if (!this.originDeclarations.TryGetValue(declaration, out var origins) || (!this.formingBody.IsBody && this.AwaitsContract(view)))
+        if (!this.originDeclarations.TryGetValue(declaration, out var origins) || (!this.formingBody.IsBody && view.Owner is FunctionKoto { InheritsContract: true }))
         {
             return kind;
         }

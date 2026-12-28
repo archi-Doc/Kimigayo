@@ -238,7 +238,6 @@ public sealed partial class Binding
             Koto? failed = null;
             Koto? failedLength = null;
             var scope = this.scopes[function];
-            var uses = this.projectionUses.Count;
             for (var i = 0; i < arguments.Length; i++)
             {
                 // SPEC 8.13: a length slot takes an evaluated constant (LengthKey(N)); a Type slot takes one closed Type.
@@ -259,13 +258,6 @@ public sealed partial class Binding
             if (RestsOn(function, failed))
             {
                 continue; // SPEC 23.1.2: the closedness verdict over an argument that failed to bind.
-            }
-
-            // A projection written in an argument that selects no conformance, as where a relation of its receiver does not hold (HeadConditions), closes none,
-            // also where the Type around it does not show it.
-            for (; closed && uses < this.projectionUses.Count; uses++)
-            {
-                closed = HirTables.TypeOf(this.projectionUses[uses].Use) is { } written && Closed(written);
             }
 
             // SPEC 23.1.2: a length argument that failed to bind is the verdict's input where every other argument is closed. Numbered: the

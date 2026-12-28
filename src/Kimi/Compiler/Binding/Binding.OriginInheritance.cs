@@ -34,12 +34,6 @@ public sealed partial class Binding
         => scope.Owner is FunctionKoto { InheritsContract: true } header && ReferenceEquals(this.scopes[header], scope) && HirTables.Symbol(header) is { } symbol &&
             this.QueryNotStarted(symbol, DeclQueryKind.InheritedContract);
 
-    // SPEC 8.13.2: whether a relation that a receiver in `scope` needs is judged later, because the scope is such a header's and what it omits is not the
-    // original's yet (CheckProjectionInputs, once it is). Only a specialization's own Type arguments are judged at once, where they are first bound:
-    // after the signature and before the names (PrepareSpecializations); no check judges them later.
-    private bool AwaitsContract(BindingScope scope)
-        => scope.Owner is FunctionKoto { InheritsContract: true } header && (!this.AwaitsNames(scope) || this.QueryOpen(HirTables.Symbol(header)!, DeclQueryKind.Signature));
-
     // The scope of such a header around `scope`, or null.
     private BindingScope? AwaitingHeader(BindingScope? scope)
     {
@@ -327,7 +321,7 @@ public sealed partial class Binding
             // What the first binding filed of its projections names that binding's Origins, as its obligations do (Reset): each part files them again.
             for (var i = this.projectionUses.Count - 1; i >= 0; i--)
             {
-                if (ReferenceEquals(FunctionSignatureOwner(this.projectionUses[i].Use), function))
+                if (InHeaderType(HeaderPart(this.projectionUses[i].Use, function), function))
                 {
                     this.projectionUses.RemoveAt(i);
                 }

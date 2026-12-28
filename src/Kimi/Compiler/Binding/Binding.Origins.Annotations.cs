@@ -124,18 +124,18 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether a node lies in a `specialize func` header's Type argument (the nearest enclosing function's).
-    private static bool InSpecializationArgument(Koto node)
+    // The `specialize func` in whose header's Type arguments a node lies (the nearest enclosing function), or null.
+    private static FunctionKoto? SpecializedBy(Koto node)
     {
         for (var current = node; current.Parent is { } parent; current = parent)
         {
             if (parent is FunctionKoto function)
             {
-                return IsSpecializationArgument(function, current);
+                return IsSpecializationArgument(function, current) ? function : null;
             }
         }
 
-        return false;
+        return null;
     }
 
     // The conversion whose target holds `syntax`: Type syntax holds no conversion, so it is the first conversion above, reached from its Right.
@@ -897,12 +897,12 @@ public sealed partial class Binding
                     ? this.MissingOrigin(use, unowned) : Provisional(meet);
             }
 
-            if (InSpecializationArgument(context.Owner))
+            if (SpecializedBy(context.Owner) is not null)
             {
                 // SPEC 8.13.2, 15.4.2 (PLAN G863): a Function Type result in a specialization's Type argument that no input of its own
                 // gives is the call's T-Origin, not a default (the key excludes Origins): the borrow layer's located limit above. Removed
                 // with it when the Type argument has a TypePosition of its own (PLAN G863's remainder), which TypeContext decides once
-                // instead of this syntax walk (InSpecializationArgument).
+                // instead of this syntax walk (SpecializedBy).
                 this.Record(use, BindingRequirement.Unsupported, []);
                 return null;
             }
