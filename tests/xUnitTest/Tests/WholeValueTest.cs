@@ -34,7 +34,7 @@ public class WholeValueTest
         Assert.Equal(expected ? ConstraintProof.Proven : ConstraintProof.Refuted, c.Binding.ProveSealed(f.Parameters[0].Type.TypeOf()!, f));
     }
 
-    // A body-local projection isolates the capability: rc/arc have no outer Origin for a `during x` result.
+    // A body-local projection isolates the capability: rc/arc have no outer Origin for a `{x}` result.
     [Theory]
     [InlineData("objref", "ref", true)]
     [InlineData("objuniq", "ref", true)]

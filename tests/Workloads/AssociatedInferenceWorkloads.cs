@@ -153,7 +153,7 @@ internal static class AssociatedInferenceWorkloads
             $"contract K{n}\n    associate V is Copy\nstruct B{n}\n    Self is K{n}\n    associate K{n}.V is M\nstruct M\n    Self is Copy\n()";
 
     // O-639 (e) A1e C2 (twin c2-form; valid by SPEC 8.5.4, 8.6.2, 8.9.2, 8.5.5: X is Option<bool>, E's Tag bool): D's two paths to C
-    // (its explicit one and B's inherited one), whose closure names E's hole only in C's `associate V(a) is K for ref/E during a`, so D's
+    // (its explicit one and B's inherited one), whose closure names E's hole only in C's `associate V{origin a} is K for ref{a}/E`, so D's
     // paths are entries only when discovery walks an is-form associated declaration's formation Type.
     internal static string HeirThroughFormationType()
         => "contract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract K\ncontract C\n    associate X\n" +

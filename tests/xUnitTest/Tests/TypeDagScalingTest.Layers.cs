@@ -134,7 +134,7 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 15.6, 15.6.4 ("A value carries the Loans in the Origins of its Type"; PLAN G408, G408B-9 R1, R2): where a Loan can stand in a call's
-    // result is listed from its Type (Binding.Positions) at any number of levels up to H. make's result is a Tuple chain over `ref/i32 during q`
+    // result is listed from its Type (Binding.Positions) at any number of levels up to H. make's result is a Tuple chain over `ref{q}/i32`
     // (D_n's chains: a written one is past the syntax depth), and the call has two such Types, its result's and d's. Their lists take each part once:
     // at most 2n + 4 steps (the call's PositionWork, AssertOneCallsWork) at n = 0, 1,024 and 8,190 levels (4, 2,052, 16,384; with the leaf's ref and
     // i32, H = 8,192), with no stack failure. A list that walks down from each level anew takes about n^2 / 2, 33.6 million at 8,190 (measured on
@@ -152,7 +152,7 @@ public partial class TypeDagScalingTest
             4,
             5);
 
-    // SPEC 15.6, 15.6.4 (PLAN G408, G408B-11, G408B-12): the same chain where x's own Type, `uniq/(i64, i32) during q`, fits no level. Whether a level can be a
+    // SPEC 15.6, 15.6.4 (PLAN G408, G408B-11, G408B-12): the same chain where x's own Type, `uniq{q}/(i64, i32)`, fits no level. Whether a level can be a
     // borrow formed through x's layer is not asked (15.6: only the Origins say where Loans go), so the lists take what they take above, and x's three
     // parts: 2n + 7 steps at n = 0, 1,024 and 8,190 (7, 2,055, 16,387), at most the row's 4n + 14, and the pairing is the same. TermWalkWork is 0.
     [Fact]
@@ -168,7 +168,7 @@ public partial class TypeDagScalingTest
 
     // SPEC 15.6 ("A value carries the Loans in the Origins of its Type"), 15.6.4, PLAN G408 (G408B-17; design section 4's s1, s2): what a call's input
     // can carry is read once from the list of its Type's positions, however many bodies and calls ask. f's input d is an n-level Tuple chain past
-    // HandedBound, beside r: over i32 (s1) its list is empty, and over `ref/i32 during q` (s2) it has the one position below n levels. At n = 64, 128,
+    // HandedBound, beside r: over i32 (s1) its list is empty, and over `ref{q}/i32` (s2) it has the one position below n levels. At n = 64, 128,
     // 256 and 512 the parts that the lists' walks take (PositionWork) and TermWalkWork, which over i32 is the same at every n, together grow linearly,
     // and do grow; a list formed anew at each level grows with the square (134,427 parts for 1,548 at 512 on 3e0bff488d). The time is printed.
     [Theory]

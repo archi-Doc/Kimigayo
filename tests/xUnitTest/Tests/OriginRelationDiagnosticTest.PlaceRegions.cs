@@ -28,7 +28,7 @@ public partial class OriginRelationDiagnosticTest
     // position below a borrow, as a value and as an argument's operand; two: two regions of one place, the parts in both orders; order: two functions, whose
     // places have the same paths, in both orders of the text.
     // later: one more bound, asked of a place's region after its end valued it (`@uniq` equates the region with the callee's), is judged against the value; what
-    // that does not prove is the located limit, as another value might have done; r.s, which must outlive the value, fails for each value (later-equal-i).
+    // that does not prove is the located limit, as another value might have done; r, which must outlive the value, fails for each value (later-equal-i).
     // owned, identity, callable: a waited call reads, among the bounds of its regions, the Origins that its place has, before its Constraints are judged, at
     // every variance and in both orders of the branches (O-1175 (A)). lower: so does one with a lower bound of its own, where the place's Origin is proven to
     // outlive that bound (not in own-bounds and lower-apart, whose regions stay their own). third: the place's Origin comes from all its parts, so a part that

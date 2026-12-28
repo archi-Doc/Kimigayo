@@ -250,7 +250,7 @@ public sealed partial class OriginRowsTest
     // Origin ι is the body's variable, which the call's rows name where the body calls the value (k's argument fits into ι) and no row
     // names otherwise (g). The forms: G216's h1 and h2, a Closure body that needs the premise, a written enclosing Origin, a struct input,
     // a Function Type annotation called, a named function's Function Type parameter called (its row was a declaration's), and a Function
-    // Type inside a Closure's parameter. Two inputs related by a written Origin, `(p: ref/i32, r: ref/(ref/i32 during p))`, name the
+    // Type inside a Closure's parameter. Two inputs related by a written Origin, `(p: ref/i32, r: ref/ref{p}/i32)`, name the
     // signature's own per-call Origin in an input, which SPEC 15.3.4 and 8.10 forbid (PLAN G972, the owner's O-403 (b)): its record is
     // OriginRelationDiagnosticTest's g216 row.
     [Theory]

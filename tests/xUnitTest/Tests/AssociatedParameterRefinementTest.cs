@@ -63,7 +63,7 @@ public class AssociatedParameterRefinementTest
     }
 
     // SPEC 8.6.1: a family of a generic Contract is identified by its bound reference, so a parameter conforming to C<i32>
-    // and C<i64> keeps `T.(C<i32>).Item(a)` and `T.(C<i64>).Item(a)` apart, and the instance uses the matching witness.
+    // and C<i64> keeps `T.(C<i32>).Item{a}` and `T.(C<i64>).Item{a}` apart, and the instance uses the matching witness.
     private const string TwoFamilies = "contract C<E>\n    associate Item{origin a}\n    func borrow(self: ref/Self, value: ref{origin a}/E) -> Self.Item{a}\n" +
         "struct S\n    Self is C<i32>\n    Self is C<i64>\n    associate C<i32>.Item{origin a} is ref{a}/i32\n    associate C<i64>.Item{origin a} is ref{a}/i64\n    public init() => ()\n" +
         "    public func borrow(self: ref/Self, value: ref{origin a}/i32) -> ref{a}/i32 => value\n    public func borrow(self: ref/Self, value: ref{origin a}/i64) -> ref{a}/i64 => value\n";

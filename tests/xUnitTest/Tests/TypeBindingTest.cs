@@ -203,9 +203,9 @@ public partial class TypeBindingTest
     }
 
     // PLAN G1553 (SPEC 15.3.5, 15.8.1, 3.8): `obj` is invariant in its target, as `uniq`, `objuniq` and `raw` are, at a value fit and in
-    // declaration variance, so `obj/Rh<ref/i32 during x>` fits `obj/Rh<ref/i32 during w>` only where `x == w`: an invalid row has A5's
+    // declaration variance, so `obj/Rh<ref{x}/i32>` fits `obj/Rh<ref{w}/i32>` only where `x == w`: an invalid row has A5's
     // record at the fitted value; a valid one proves the equality or creates the handle at `w`. SPEC 13.6.2 (G1553-8): a creation keeps
-    // its operand's Origins, so `Rh.init(x)@obj` is `obj/Rh<ref/i32 during x>`, while an unannotated `var r = Rh.init(x)` can shorten.
+    // its operand's Origins, so `Rh.init(x)@obj` is `obj/Rh<ref{x}/i32>`, while an unannotated `var r = Rh.init(x)` can shorten.
     public static TheoryData<string, string, string> ObjectTargetRows => new()
     {
         { "objLetBad2", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x outlives w", StringComparison.Ordinal), "UnprovenOriginRelation_Kd h@move" },

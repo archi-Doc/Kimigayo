@@ -225,9 +225,9 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
 
     // The same as a call instantiates it: a node is a place of the call's Subst, so two arguments with one Origin have two, and so have two places of one argument, `(v, v)`
     // (PLAN G3471), an argument that the signature names twice has one, a projection of an argument names the argument's place, and one at `static` is `static`, whatever
-    // another call of the callee has there. That a Constraint of the callee makes two places one (`K is Mark<ref/T during w>`, whose evidence is
+    // another call of the callee has there. That a Constraint of the callee makes two places one (`K is Mark<ref{w}/T>`, whose evidence is
     // of another place) is no edge here: what the callee calls through it states it. What the conformance that proves the Constraint relates is one (8.6.1;
-    // the owner's O-1214 (A)): `Mk<Y> during c` is `Mark<ref/Y during c>` where Y outlives c, which relates what the call asks there too, `ref/T during w` (O-1258 (A)), and
+    // the owner's O-1214 (A)): `Mk<Y>{c}` is `Mark<ref{c}/Y>` where Y outlives c, which relates what the call asks there too, `ref{w}/T` (O-1258 (A)), and
     // `Mn`'s relates nothing.
     [Theory]
     [InlineData("func g<T>(x: T) -> T => x@move\n", "(v: Option<Zp<ref{origin a}/i32>{origin b}>)", "g(v@move)", "#0 #1; #0 #1 | #1>#0")]
@@ -713,10 +713,10 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(0, AllocationMeasurement.Measure(Run));
     }
 
-    // SPEC 15.6.4 (PLAN G3332): a hidden part that names an Origin which the signature chooses stands in the contract at some choice, `K.Pl(some1)`, a part of its
-    // own beside `K.Pl(static)`: it outlives what each part does that differs from it there alone, at whatever depth, and nothing but `static` leads back. So
+    // SPEC 15.6.4 (PLAN G3332): a hidden part that names an Origin which the signature chooses stands in the contract at some choice, `K.Pl{some1}`, a part of its
+    // own beside `K.Pl{static}`: it outlives what each part does that differs from it there alone, at whatever depth, and nothing but `static` leads back. So
     // the callable leaves at `q` where the part, or the one that it names, outlives `q`; with a second one above that does not, at none, for a hidden part is no
-    // Origin that it may choose. What another callable names (`hd` of `K.Pl(e)`) is no part of the contract's own. A part that names one of them twice may be
+    // Origin that it may choose. What another callable names (`hd` of `K.Pl{e}`) is no part of the contract's own. A part that names one of them twice may be
     // one that has one Origin at both places alone.
     [Theory]
     [InlineData("ref{origin d}/K.Pl{e}", "ref{origin q}/K.Pl{e}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>q K.Pl{some1}>K.Pl{e} | q")]
@@ -742,7 +742,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
 
     // SPEC 15.2.3, 15.6, 15.6.4 (PLAN G3403): a Loan at a slot of a Type goes to the part that the Type stores there, and nothing outlives anything by that. `s`
     // says that the heads of a row outlive `q`, and nothing of the row, whether one struct holds them or two do; `w` says it. Nor are two parts one Type by it:
-    // in the last row `a` and `b` lead to each other, but `K.Pl(a)` is no `K.Pl(b)`.
+    // in the last row `a` and `b` lead to each other, but `K.Pl{a}` is no `K.Pl{b}`.
     [Theory]
     [InlineData("s: Heads<K.Row>{origin q}", "K.Row.Head>q K.Row.Head>K.Row", "K.Row>q K.Row>K.Row.Head")]
     [InlineData("s: Deep<K.Row>{origin q}", "K.Row.Head>q K.Row.Head>K.Row", "K.Row>q K.Row>K.Row.Head")]

@@ -40,7 +40,7 @@ public class BorrowedDefaultTest
     }
 
     // SPEC 7.2.3, 15.6.5, 23.1.2: one failure at `x@ref`, the result keeping a new Borrow of a preceding parameter whose fit
-    // `ref/i32 during a` is Refuted (one edit repairs both requirements), so the relation is its one record and the default's
+    // `ref{a}/i32` is Refuted (one edit repairs both requirements), so the relation is its one record and the default's
     // DefaultArgumentBorrow_Kd is derived from it (Z19, the owner's O-496 (a); it was published beside the relation since R7-O1 H, the
     // Middle's class (iii) of 11-19).
     [Fact]

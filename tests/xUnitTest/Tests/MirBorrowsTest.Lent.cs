@@ -4,7 +4,7 @@ using System.Text;
 
 namespace XunitTest;
 
-/// <summary>The shapes of `during self` layers and the chain programs A5's work bounds read (CallableRegionScalingTest; SPEC 5.7, 15.6
+/// <summary>The shapes of `{own}` layers and the chain programs A5's work bounds read (CallableRegionScalingTest; SPEC 5.7, 15.6
 /// Holders): a read of a layer carries its layer only, since a raw pointer's value carries no Loan (SPEC 5).</summary>
 public sealed partial class MirBorrowsTest
 {
@@ -46,7 +46,7 @@ public sealed partial class MirBorrowsTest
     // A loop condition the body cannot decide, for the store-cycle rows.
     private const string Cond = "func cond() -> bool => true\n";
 
-    // A struct holding a `during self` layer that reaches itself through an owning handle (SPEC 6.2 permits it), for the store-cycle rows
+    // A struct holding a `{own}` layer that reaches itself through an owning handle (SPEC 6.2 permits it), for the store-cycle rows
     // whose cycle runs through a payload (G1301 U1d: cyo, cyov, cyw, cyoqr).
     private const string CycleNode = "struct Node\n    internal var data: raw{own}/u8\n    internal var next: obj/Node\n";
 
@@ -195,7 +195,7 @@ public sealed partial class MirBorrowsTest
         return text.ToString();
     }
 
-    // A program whose body Copies b.pair, a Tuple enclosing a `during self` layer, n times through no dereference, each Copy used right
+    // A program whose body Copies b.pair, a Tuple enclosing a `{own}` layer, n times through no dereference, each Copy used right
     // after it is made (CallableRegionScalingTest.EnclosingCopiesScaleWithTheDenseTerm).
     internal static string EnclosingCopyChain(int n)
     {
@@ -208,7 +208,7 @@ public sealed partial class MirBorrowsTest
         return text.ToString();
     }
 
-    // A program whose body reads whole a Field enclosing a `during self` layer k Tuples deep and uses the layer through the Copy's k steps
+    // A program whose body reads whole a Field enclosing a `{own}` layer k Tuples deep and uses the layer through the Copy's k steps
     // (CallableRegionScalingTest.ADeepEnclosingReadIsWithinItsWalk).
     internal static string DeepEnclosingRead(int k)
         => LentShapes + $"struct Deep\n    internal var t: {new string('(', k)}raw{{own}}/u8{string.Concat(Enumerable.Repeat(", i32)", k))}\n" +

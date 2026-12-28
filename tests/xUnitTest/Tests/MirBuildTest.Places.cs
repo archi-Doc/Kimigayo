@@ -328,7 +328,7 @@ public sealed partial class MirBuildTest
     }
 
     // SPEC 8.2.3, 3.5.1, 13.5.6, 9.6.1 (DECISIONS R8-M9; PLAN G593): a Place whose own Type agrees with the Type Binding names for it only
-    // under the body's identity premises (`uniq/One<T>` against `uniq/One<uniq/Meter during a>`) is Reborrowed and borrowed as it is: the
+    // under the body's identity premises (`uniq/One<T>` against `uniq/One<uniq{a}/Meter>`) is Reborrowed and borrowed as it is: the
     // Reborrow's contract and the Place walks read MirTypes.Agrees, so indexUniq's receiver is a Reborrow at `*_1` (for an argument, a
     // receiver, or an explicit Type argument's parameter), `one@ref` borrows `_1` itself, under a premise of any Type, and a base's method
     // borrows the base subobject whose Type agrees (`HBase<T>` against `HBase<i32>`), with no record or finding (fail-before:
