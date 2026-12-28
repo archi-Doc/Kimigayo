@@ -6329,9 +6329,13 @@ public sealed partial class Binding
         }
     }
 
-    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in.
+    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in. An own relation is a local's, none that an argument of a call states (RegionBound.Formed): marked so
+    // too, it would stand beside the ordinary bound that gives the same in its cases (MergeEntry).
     private RegionBound BoundOf(in BindingObligation row)
-        => new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = this.OwnRelation(row), Formed = OwnRelationForm(row) && !row.OfSignature, Equal = row.Equality };
+    {
+        var own = this.OwnRelation(row);
+        return new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = own, Formed = !own && OwnRelationForm(row) && !row.OfSignature, Equal = row.Equality };
+    }
 
     // The relation `source outlives target` on both of its sides: the target's (RecordBound) and the source's (RecordRegionTarget). `body` is
     // the body the relation is formed in (RecordRegionTarget).
