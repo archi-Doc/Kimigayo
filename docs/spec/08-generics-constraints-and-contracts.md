@@ -921,7 +921,7 @@ At a use, a proof of `P` for the substituted arguments enables the verified conf
 | Unknown | Unproven ([§10.1](10-overload-resolution-and-inference.md#101-candidate-applicability)) | Neither conformance nor absence |
 | Error | Error | Error |
 
-Conditions never change the committed lookup layer, an inapplicable member never reopens lookup, condition strength does not rank candidates, and a later Loan failure never causes reselection. Step 5 of [§10.1](10-overload-resolution-and-inference.md#101-candidate-applicability) owns how Unknown applicability affects selection.
+Conditions never change the committed lookup layer, an inapplicable member never reopens lookup, condition strength does not rank candidates, and a later Loan failure never causes reselection. [§10.1](10-overload-resolution-and-inference.md#101-candidate-applicability) owns what a condition reads before selection and how an Unknown one affects it.
 
 ```kimi
 contract Flag
@@ -1405,14 +1405,12 @@ func count<s/T>(value: s/T) -> i32
 ```kimi
 func run(q: ref/i32, f: (ref{q}/i32) -> i32) -> i32 => 0
 
-func run<F>(q: ref/i32, f: F) -> i32 => 1
-
 func pairCapture<s/T>(p: ref/i32, q: ref/i32, marker: s/T) -> i32
     s is owner or ref
     var a: i32 = 1
     let t = a@s
-    let c = func [t] (x: ref{p}/i32) -> i32 => 0
-    return run(q, c@move)             // Valid: where s is ref, c holds a Borrow of a, so its environment is not Owned and the first run is inapplicable.
+    let c = func [t] (x: ref{q}/i32) -> i32 => 0
+    return run(q, c@move)             // Error: where s is ref, c holds a Borrow of a, so its environment is not Owned: one refuting case refutes.
 ```
 
 ### 8.15.3. Concrete layout and representation
