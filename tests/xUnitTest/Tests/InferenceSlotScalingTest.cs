@@ -424,7 +424,8 @@ public class InferenceSlotScalingTest
     }
 
     // PLAN G2000 (SPEC 10.8, 15.3.6): n covariant bindings `(p and r and q_i)` that hold one region r another call opened give one slot
-    // variable, whatever n is, and the slot's walks and the relations' steps grow linearly in n, as over the fixed `(p and q_i)`.
+    // variable, whatever n is, and the slot's walks and the relations' steps grow linearly in n, as over the fixed `(p and q_i)`. A candidate that
+    // stands alone is judged once, at the Origins of its use (SPEC 10.1).
     [Fact]
     public void ASlotsBindingsOverAnotherCallsRegionTakeOneVariable()
     {
@@ -566,14 +567,14 @@ public class InferenceSlotScalingTest
     }
 
     // SPEC 10.5.1, 14.9.2 step 3: the same of places with two parts of one Type: each of the 2d + 1 nested calls is asked at the Type its
-    // outer call gives it, and each but the outermost `pick2` and the `idf(1)` at its place once at the Type it has alone: 4d. In Debug the
+    // outer call gives it, and each but the outermost `pick2` once at the Type it has alone, which its whole place is asked for: 4d + 1. In Debug the
     // row also holds that no part is asked while its call's snapshot is open (InferCtxt; SlotSolution.AloneType).
     [Fact]
     public void PartsOfOneTypeAreQueriedOnceMoreAtTheTypeTheyHaveAlone()
     {
         var queries = new[] { 10, 20, 40 }.Select(d => Bound("func idf<T>(value: T) -> T => value@move\nfunc pick2<T>(x: [2 of T]) -> T => $abort(\"no\")\n" +
             $"func take(x: i64) -> () => ()\nfunc k() -> i32\n    take({string.Concat(Enumerable.Repeat("pick2([", d))}idf(1){string.Concat(Enumerable.Repeat(", idf(1)])", d))})\n    return 0\n()").Binding.InferenceMetrics.Queries);
-        Assert.Equal(new[] { 10L, 20L, 40L }.Select(static d => 4 * d), queries);
+        Assert.Equal(new[] { 10L, 20L, 40L }.Select(static d => (4 * d) + 1), queries);
     }
 
     [Fact]
@@ -586,13 +587,21 @@ public class InferenceSlotScalingTest
     }
 
     // G379 (a)'s C3 (SPEC 10.5.1, 10.1 step 5): a chain of nested Tuple literals with an erasure at its innermost element, which step 5 reads
-    // among the element positions (tl): at depth 10, 20 and 40 the first run is inapplicable there and run<T> is selected, and the one call's
+    // among the element positions (tl). The Closure holds a borrow; that its environment is not Owned leaves the first run Unknown and chooses
+    // nothing (the owner's O-1228 (A)), so at depth 10, 20 and 40 the two runs tie, as with a Closure that holds none, and the one call's
     // selection work does not grow with the depth (each element position is fitted and read once per candidate). From depth 80 the Type's
     // nesting passes the implementation's bounds (OwnershipDepthLimit_Kd, GenerationResourceLimit_Kd, SPEC 23.1.1), as with run<T> alone.
     [Fact]
     public void AnElementsErasureInANestedLiteralChainTakesSelectionWorkIndependentOfItsDepth()
     {
-        long[] work = [.. new[] { 10, 20, 40 }.Select(depth => Work(Bound(NestedArgument("tl", depth))))];
+        long[] work = [.. new[] { 10, 20, 40 }.Select(static depth =>
+        {
+            var c = CompilationTestHelper.Parse(NestedArgument("tl", depth));
+            c.Binding.MeasureCallInference = true;
+            c.Bind();
+            Assert.Equal(BindingRequirement.Ambiguous, Assert.Single(c.Binding.Issues).Failure);
+            return Work(c);
+        })];
         Assert.True(work.Distinct().Count() == 1, $"work {string.Join(", ", work)}");
     }
 

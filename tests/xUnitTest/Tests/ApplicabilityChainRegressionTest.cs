@@ -35,6 +35,15 @@ public partial class ApplicabilityChainRegressionTest
         "func stop() -> Never => $abort(\"stop\")\nfunc make<T>(action: () -> T) -> T => action()\nenum W<T>\n    Make(T, Option<T>)\n    Empty\n" +
         "func mkP<A, B>(x: A, w: Option<B>) -> i32 => 0\nenum P<A, B>\n    Make(A, Option<B>)\n    Empty\n";
 
+    private const string OnePlace =
+        "struct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc cell<T>(v: T) -> obj/Cell<T> => Cell<T>.init(v@move)@obj\n" +
+        "func none<T>(v: Option<T>) -> obj/Cell<T> => $abort(\"none\")\nfunc stop() -> Never => $abort(\"stop\")\nfunc identity<T>(v: T) -> T => v@move\n" +
+        "func same<T>(v: T) -> T => v@move\nfunc wrap<T>(v: T) -> Wrapping<T>\n    T is PrimitiveInteger\n    return $abort(\"wrap\")\n" +
+        "func lent<T>(v: T) -> ref{static}/T => $abort(\"lent\")\nfunc lend<T>(v: T, q: ref/i64) -> ref{q}/T => $abort(\"lend\")\n" +
+        "func pair<T>(v: T, q: ref/i64) -> (T, ref{q}/i64) => $abort(\"pair\")\nfunc first<T>(a: T, b: T) -> T => a@move\n" +
+        "func under<s/T, X>(a: s/T, b: s{origin c}/(ref{c}/X)) -> i32\n    s is owner or ref\n    return 0\n" +
+        "func seeAny<T>(x: objref/Cell<T>) -> i32 => 1\nfunc seeNever(x: objref/Cell<Never>) -> i32 => 1\nfunc t(c: bool, d: bool, q: ref/i64) -> i32\n";
+
     private const string WrapOpt = "func wrapOpt<T>(o: Option<T>) -> Option<T> => o@move\n";
 
     [Theory]
@@ -146,12 +155,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("func make<T>(value: i32) -> Option<T> => .None\nfunc keep(o: Option<i32>) => ()\nkeep(make(missing))", nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing")]
 
     // SPEC 10.5.1, 4.3.1, 10.8 (PLAN G924, the owner's O-408 (a) and O-679 (B); K's G924 SPEC revision 11): the invalid twins of
-    // LiteralDefaultsBindBeforeANestedCallTakesItsOwnType. A whole a slot takes holds its parts' own Types (`mkZero()` alone fails; the
-    // slot rests on it, SPEC 23.1.2; PLAN G1874: V under O-679 (B), the slot's late pass still needing every part's own Type); a nested
-    // call at a place no literal reaches takes its own Type (`[1: mkZero()]`), and one a literal's default reaches is checked against it
+    // LiteralDefaultsBindBeforeANestedCallTakesItsOwnType. A nested call at a place no literal reaches takes its own Type (`[1: mkZero()]`), and one a literal's default reaches is checked against it
     // (`[1, id(2.0)]`, as at a join); conflicting evidence; a Never part and an anonymous function's body are no evidence (10.5.2's own
     // example).
-    [InlineData(OwnTypeDeclarations + "let a = identity([1, mkZero()])", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkZero()")]
     [InlineData(OwnTypeDeclarations + "let a = [1: mkZero()]", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkZero()")]
     [InlineData(OwnTypeDeclarations + "func id<T>(v: T) -> T => v@move\nlet a = [1, id(2.0)]", nameof(DiagnosticCode.NoApplicableOverload_Kd), "id(2.0)")]
     [InlineData(OwnTypeDeclarations + "let r = mkT(1@i32, mkNone<i64>())", nameof(DiagnosticCode.NoApplicableOverload_Kd), "mkT(1@i32, mkNone<i64>())")]
@@ -222,6 +228,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData(OwnTypeDeclarations + "let r = mkT(identity(1), .None)")]
     [InlineData(OwnTypeDeclarations + "let r = f(identity(1), [])")]
     [InlineData(OwnTypeDeclarations + "let a = [1, mkZero()]")]
+    [InlineData(OwnTypeDeclarations + "let a = identity([1, mkZero()])")]
     [InlineData(OwnTypeDeclarations + "let c = true\nlet j = if c => (1, 0) else => (mkZero(), 0)")]
     [InlineData(OwnTypeDeclarations + "let a = [(1, 0), (mkZero(), 0)]")]
     [InlineData(OwnTypeDeclarations + "let c = true\nlet a = [if c => 1 else => mkZero()]")]
@@ -261,6 +268,268 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("fit", OwnTypeDeclarations + "let a = [identity(99999999999999999999)]", "InvalidNumericLiteral_Kd: let a = [identity(99999999999999999999)]")]
     public void ASlotThatNoNestedCallBindsAloneIsAnError(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 4.3.1 Places, 14.9.2 step 3, 10.5.1 (PLAN G3354, G3702, G1874): the parts of one place take one Type at a slot that nothing binds, as they do
+    // behind a `let`: the literals that the slot takes whole, from every argument, and the sources of a selection at one position. A literal's
+    // default or the Type that one call takes alone reaches every other part, whatever the order; where that Type names an Origin, or two calls
+    // have it in different reference layers over one read Type, those calls alone give it; a literal beside one such call takes its read Type,
+    // as it does beside a typed part. Two Types, and two arguments at one slot that are no whole, are an error.
+    [Theory]
+    [InlineData("list", "let r = identity([same(if d => 5 else => 6), wrap(5)])", "")]
+    [InlineData("list-last", "let r = identity([wrap(5), same(if d => 5 else => 6)])", "")]
+    [InlineData("list-calls", "let r = identity([same(5), wrap(5)])", "")]
+    [InlineData("list-lists", "let r = identity([same(if d => [5, 6] else => [7, 8]), same([2 of 5])])", "")]
+    [InlineData("list-beside-call", "let r = identity([[5, 6], same([wrap(5), wrap(6)])])", "")]
+    [InlineData("list-read", "let r = identity([lent(5), 6])", "")]
+    [InlineData("list-types", "let r = identity([same(if d => 5 else => 6), same(\"a\")])", "NoApplicableOverload_Kd: let r = identity([same(if d => 5 else => 6), same(\"a\")])")]
+    [InlineData("sources", "let r = identity(if c => [same(if d => 5 else => 6)] else => [wrap(5)])", "")]
+    [InlineData("sources-tuple", "let r = identity(if c => (wrap(5), 2) else => (same(if d => 5 else => 6), 1))", "")]
+    [InlineData("sources-types", "let r = identity(if c => [same(5)] else => [same(\"a\")])", "NoApplicableOverload_Kd: let r = identity(if c => [same(5)] else => [same(\"a\")])")]
+    [InlineData("arguments", "let r = first([same(if d => 5 else => 6)], [wrap(5)])", "")]
+    [InlineData("arguments-last", "let r = first([wrap(5)], [same(5)])", "")]
+    [InlineData("arguments-tuple", "let r = first((same(5), 1), (wrap(5), 2))", "")]
+    [InlineData("arguments-types", "let r = first([same(5)], [same(\"a\")])", "NoApplicableOverload_Kd: let r = first([same(5)], [same(\"a\")])")]
+    [InlineData("arguments-no-whole", "let r = first(same(if d => 5 else => 6), wrap(5))", "NoApplicableOverload_Kd: let r = first(same(if d => 5 else => 6), wrap(5))")]
+    [InlineData("selection", "let r = identity(if c => cell(if d => 5 else => 6) else => cell(wrap(5)))", "")]
+    [InlineData("selection-lists", "let r = identity(if c => [5, 6] else => same([wrap(5), wrap(6)]))", "")]
+    [InlineData("selection-object", "let r = seeAny(if c => cell(5) else => cell(wrap(5)))", "")]
+    [InlineData("selection-object-types", "let r = seeAny(if c => cell(5) else => cell(\"a\"))", "NoApplicableOverload_Kd: let r = seeAny(if c => cell(5) else => cell(\"a\"))")]
+    [InlineData("selection-borrow", "let r = under(7, if c => 5 else => wrap(6))", "")]
+    [InlineData("selection-borrow-last", "let r = under(7, if c => wrap(6) else => 5)", "")]
+    [InlineData("selection-borrow-types", "let r = under(7, if c => 5 else => same(\"a\"))", "TypeMismatch_Kd: let r = under(7, if c => 5 else => same(\"a\"))")]
+    [InlineData("selection-beside-literal", "let r = first(5, if c => 5 else => wrap(6))", "NoApplicableOverload_Kd: let r = first(5, if c => 5 else => wrap(6))")]
+    [InlineData("never-tuple", "let r = identity(if c => (stop(), 1) else => (same(5), 2))", "")]
+    [InlineData("never", "let r = seeAny(if c => cell(stop()) else => cell(5))", "")]
+    [InlineData("never-alone", "let r = seeNever(if c => cell(stop()) else => none(.None))", "NoApplicableOverload_Kd: let r = seeNever(if c => cell(stop()) else => none(.None))")]
+    [InlineData("never-sources", "let r = seeNever(if c => cell(if d => stop() else => stop()) else => none(.None))", "NoApplicableOverload_Kd: let r = seeNever(if c => cell(if d => stop() else => stop()) else => none(.None))")]
+    [InlineData("origin-list", "let r = identity([lent(same(if d => 5 else => 6)), lent(wrap(5))])", "")]
+    [InlineData("origin-list-let", "let r = [lent(same(if d => 5 else => 6)), lent(wrap(5))]", "")]
+    [InlineData("origin-list-types", "let r = identity([lent(same(if d => 5 else => 6)), lent(same(\"a\"))])", "NoApplicableOverload_Kd: let r = identity([lent(same(if d => 5 else => 6)), lent(same(\"a\"))])")]
+    [InlineData("origin-list-last", "let r = identity([lent(wrap(5)), lent(same(5))])", "")]
+    [InlineData("origin-list-last-let", "let r = [lent(wrap(5)), lent(same(5))]", "")]
+    [InlineData("origin-list-last-types", "let r = identity([lent(same(\"a\")), lent(same(5))])", "NoApplicableOverload_Kd: let r = identity([lent(same(\"a\")), lent(same(5))])")]
+    [InlineData("origin-selection", "let r = identity(if c => lent(same(if d => 5 else => 6)) else => lent(wrap(5)))", "")]
+    [InlineData("origin-selection-let", "let r = if c => lent(same(if d => 5 else => 6)) else => lent(wrap(5))", "")]
+    [InlineData("origin-selection-types", "let r = identity(if c => lent(same(if d => 5 else => 6)) else => lent(same(\"a\")))", "NoApplicableOverload_Kd: let r = identity(if c => lent(same(if d => 5 else => 6)) else => lent(same(\"a\")))")]
+    [InlineData("origin-lists", "let r = identity(if c => [lent(same(if d => 5 else => 6))] else => [lent(wrap(5))])", "")]
+    [InlineData("origin-lists-let", "let r = if c => [lent(same(if d => 5 else => 6))] else => [lent(wrap(5))]", "")]
+    [InlineData("origin-lists-types", "let r = identity(if c => [lent(same(if d => 5 else => 6))] else => [lent(same(\"a\"))])", "NoApplicableOverload_Kd: let r = identity(if c => [lent(same(if d => 5 else => 6))] else => [lent(same(\"a\"))])")]
+    [InlineData("origin-arguments", "let r = first([lent(same(if d => 5 else => 6))], [lent(wrap(5))])", "")]
+    [InlineData("origin-arguments-types", "let r = first([lent(same(if d => 5 else => 6))], [lent(same(\"a\"))])", "NoApplicableOverload_Kd: let r = first([lent(same(if d => 5 else => 6))], [lent(same(\"a\"))])")]
+    [InlineData("neighbour", "let r = identity(if c => (wrap(5), q) else => pair(same(if d => 5 else => 6), q))", "")]
+    [InlineData("neighbour-let", "let r = if c => (wrap(5), q) else => pair(same(if d => 5 else => 6), q)", "")]
+    [InlineData("neighbour-types", "let r = identity(if c => (wrap(5), q) else => pair(same(\"a\"), q))", "NoApplicableOverload_Kd: let r = identity(if c => (wrap(5), q) else => pair(same(\"a\"), q))")]
+    [InlineData("neighbour-list", "let r = identity([pair(same(if d => 5 else => 6), q), (wrap(5), q)])", "")]
+    [InlineData("neighbour-list-let", "let r = [pair(same(if d => 5 else => 6), q), (wrap(5), q)]", "")]
+    [InlineData("neighbour-list-types", "let r = identity([pair(same(\"a\"), q), (wrap(5), q)])", "NoApplicableOverload_Kd: let r = identity([pair(same(\"a\"), q), (wrap(5), q)])")]
+    [InlineData("neighbour-origins", "let r = identity(if c => (lent(wrap(5)), q) else => pair(lend(wrap(5), q), q))", "")]
+    [InlineData("neighbour-origins-let", "let r = if c => (lent(wrap(5)), q) else => pair(lend(wrap(5), q), q)", "")]
+    [InlineData("neighbour-origins-types", "let r = identity(if c => (lent(wrap(5)), q) else => pair(lend(same(\"a\"), q), q))", "NoApplicableOverload_Kd: let r = identity(if c => (lent(wrap(5)), q) else => pair(lend(same(\"a\"), q), q))")]
+    [InlineData("layers", "let r = identity([lent(wrap(5)), wrap(5), same(if d => 5 else => 6)])", "")]
+    [InlineData("layers-let", "let r = [lent(wrap(5)), wrap(5), same(if d => 5 else => 6)]", "")]
+    [InlineData("layers-types", "let r = identity([lent(wrap(5)), wrap(5), same(\"a\")])", "NoApplicableOverload_Kd: let r = identity([lent(wrap(5)), wrap(5), same(\"a\")])")]
+    [InlineData("layers-last", "let r = identity([same(if d => 5 else => 6), lent(lent(wrap(5))), lent(wrap(5))])", "")]
+    [InlineData("layers-last-let", "let r = [same(if d => 5 else => 6), lent(lent(wrap(5))), lent(wrap(5))]", "")]
+    [InlineData("layers-last-types", "let r = identity([same(\"a\"), lent(lent(wrap(5))), lent(wrap(5))])", "NoApplicableOverload_Kd: let r = identity([same(\"a\"), lent(lent(wrap(5))), lent(wrap(5))])")]
+    [InlineData("layers-selection", "let r = identity(if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(if d => 5 else => 6)))", "")]
+    [InlineData("layers-selection-let", "let r = if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(if d => 5 else => 6))", "")]
+    [InlineData("layers-selection-types", "let r = identity(if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(\"a\")))", "NoApplicableOverload_Kd: let r = identity(if c => lent(lent(wrap(5))) else => (if d => lent(wrap(5)) else => same(\"a\")))")]
+    [InlineData("layers-literal", "let r = identity([5, lent(lent(wrap(5)))])", "")]
+    [InlineData("layers-literal-let", "let r = [5, lent(lent(wrap(5)))]", "")]
+    [InlineData("layers-literal-types", "let r = identity([2.5, lent(lent(wrap(5)))])", "NoApplicableOverload_Kd: let r = identity([2.5, lent(lent(wrap(5)))])")]
+    [InlineData("layers-literal-arguments", "let r = first([lent(lent(wrap(5)))], [5])", "")]
+    [InlineData("layers-literal-selection", "let r = identity(if c => (lent(lent(wrap(5))), 1) else => (5, 2))", "")]
+    [InlineData("component-origins", "let r = identity([(lent(same(if d => 5 else => 6)), 1), (lent(wrap(5)), 2)])", "")]
+    [InlineData("component-origins-let", "let r = [(lent(same(if d => 5 else => 6)), 1), (lent(wrap(5)), 2)]", "")]
+    [InlineData("component-origins-types", "let r = identity([(lent(same(if d => 5 else => 6)), 1), (lent(same(\"a\")), 2)])", "NoApplicableOverload_Kd: let r = identity([(lent(same(if d => 5 else => 6)), 1), (lent(same(\"a\")), 2)])")]
+    public void ThePartsOfOnePlaceTakeOneTypeAtASlot(string form, string statement, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, OnePlace + "    " + statement + "\n    return 0\n()", records);
+
+    // SPEC 10.5.1, 10.2.2 item 1 (PLAN G3702; the owner's O-1288): what the arguments of one step bind to one slot agrees, or the call is
+    // refused with its one record, whatever the order of the arguments: the literals' defaults first, at which every call checks, then the
+    // calls' own Types, none checked at another's. The sources of one argument are one binding, and so are the literals that the slot takes
+    // whole, from every argument. The Type that such a call takes alone, which its neighbour `make()` in a list needs, follows the same rule.
+    [Theory]
+    [InlineData("calls", "same(5)", "same(6)", true)]
+    [InlineData("calls-selection", "same(if d => 5 else => 6)", "same(6)", true)]
+    [InlineData("wrapped", "wrap(5)", "wrap(6)", true)]
+    [InlineData("borrows", "lent(5)", "lent(6)", true)]
+    [InlineData("literal", "same(5)", "6", true)]
+    [InlineData("literal-borrow", "lent(5)", "6", true)]
+    [InlineData("literal-selection", "if c => same(5) else => lent(5)", "6", true)]
+    [InlineData("typed", "lent(5)", "k", true)]
+    [InlineData("lists", "[same(5)]", "[lent(5)]", true)]
+    [InlineData("list-literal", "[5]", "[lent(5)]", true)]
+    [InlineData("sources", "if c => same(5) else => lent(5)", "same(6)", true)]
+    [InlineData("call-wrapped", "same(5)", "wrap(5)", false)]
+    [InlineData("selection-wrapped", "same(if d => 5 else => 6)", "wrap(5)", false)]
+    [InlineData("call-borrow", "same(5)", "lent(5)", false)]
+    [InlineData("selection-borrow", "same(if d => 5 else => 6)", "lent(5)", false)]
+    [InlineData("wrapped-borrow", "wrap(5)", "lent(wrap(5))", false)]
+    [InlineData("literal-wrapped", "wrap(same(if d => 5 else => 6))", "5", false)]
+    [InlineData("sources-borrow", "if c => same(5) else => wrap(5)", "lent(wrap(5))", false)]
+    [InlineData("sources-borrow-call", "if c => same(5) else => lent(5)", "lent(5)", false)]
+    [InlineData("single-source", "(do => lent(5))", "if c => same(5) else => lent(5)", false)]
+    [InlineData("tuples", "(same(5), 1)", "lent((5, 1))", false)]
+    public void TheOwnTypesOfOneSlotAgreeInEveryOrder(string form, string left, string right, bool valid)
+    {
+        var typed = "func make<T>() -> T => $abort(\"make\")\n" + OnePlace.Replace("d: bool,", "d: bool, k: i32,");
+        foreach (var arguments in new[] { $"{left}, {right}", $"{right}, {left}" })
+        {
+            var alone = $"let r = first({arguments})";
+            var listed = $"let r = identity([first({arguments}), make()])";
+            CompilationTestHelper.AssertRecordsAtLines(form, typed + $"    {alone}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {alone}");
+            if (form != "borrows")
+            {
+                CompilationTestHelper.AssertRecordsAtLines(form, typed + $"    {listed}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {listed} | UnboundTypeArgument_Kd: {listed}");
+            }
+        }
+    }
+
+    // As above with three arguments: the literal's default binds the slot first, so that every call checks there; two calls that agree carry
+    // no third.
+    [Theory]
+    [InlineData("literal", "same(5)", "6", "lent(5)", true)]
+    [InlineData("calls", "same(5)", "same(6)", "same(7)", true)]
+    [InlineData("borrow", "same(5)", "lent(5)", "same(6)", false)]
+    [InlineData("literal-wrapped", "5", "wrap(same(if d => 5 else => 6))", "same(6)", false)]
+    [InlineData("sources", "if c => same(5) else => wrap(5)", "wrap(6)", "same(5)", false)]
+    public void TheOwnTypesOfThreeArgumentsAgreeInEveryOrder(string form, string first, string second, string third, bool valid)
+    {
+        string[] parts = [first, second, third];
+        foreach (var (a, b, c) in new[] { (0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0) })
+        {
+            var statement = $"let r = three({parts[a]}, {parts[b]}, {parts[c]})";
+            CompilationTestHelper.AssertRecordsAtLines(form, "func three<T>(a: T, b: T, c: T) -> i32 => 1\n" + OnePlace + $"    {statement}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {statement}");
+        }
+    }
+
+    // SPEC 8.1.1, 10.8, 10.2.2 item 1: the evidence at a pair's bare target and the target of the pair's own binding agree whatever the order
+    // of the declaration (each order of the three parameters, the first argument always the original's): typed arguments, then literals,
+    // then the calls' own Types, which meet at an open target alone. A literal at the original fits a target that is fixed already.
+    [Theory]
+    [InlineData("own-typed", "same(5)", "k", "lent(5)", true)]
+    [InlineData("own-literal", "same(5)", "5", "lent(5)", true)]
+    [InlineData("literal-target", "5", "l", "6", true)]
+    [InlineData("borrow", "r", "k", "5", true)]
+    [InlineData("borrow-own", "lent(5)", "k", "same(5)", true)]
+    [InlineData("typed-borrow", "k", "k", "r", false)]
+    [InlineData("typed-reference", "r", "r", "r", false)]
+    [InlineData("literal-borrow", "5", "r", "r", false)]
+    [InlineData("literal-misfit", "1.5", "k", "k", false)]
+    [InlineData("own-borrow", "same(5)", "lent(5)", "lent(5)", false)]
+    [InlineData("wrapped-literal", "wrap(5)", "5", "5", false)]
+    [InlineData("borrow-wrapped-literal", "lent(wrap(5))", "5", "lent(wrap(5))", false)]
+    public void TheEvidenceAtAPairsTargetAgreesInEveryOrder(string form, string original, string second, string third, bool valid)
+    {
+        string[] parameters = ["a: s/T", "b: T", "c: T"];
+        string[] parts = [original, second, third];
+        var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, l: i64, r: ref/i32,");
+        foreach (var (a, b, c) in new[] { (0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0) })
+        {
+            var statement = $"let z = split({parts[a]}, {parts[b]}, {parts[c]})";
+            var declaration = $"func split<s/T>({parameters[a]}, {parameters[b]}, {parameters[c]}) -> i32\n    s is owner or ref\n    return 1\n";
+            CompilationTestHelper.AssertRecordsAtLines(form, declaration + typed + $"    {statement}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {statement}");
+        }
+    }
+
+    // SPEC 10.2.2 item 1: a bare target of a read Type takes the terminal referent, as a slot does, so a reference beside the pair is value-read
+    // in every order of the declaration; no other parameter takes it, and a referent of another Type agrees with nothing.
+    [Theory]
+    [InlineData("literal", "5, r", true, false)]
+    [InlineData("own", "same(5), r", true, false)]
+    [InlineData("own-reference", "lent(5), r", true, false)]
+    [InlineData("typed", "k, r", true, false)]
+    [InlineData("references", "r, r", true, false)]
+    [InlineData("value", "r, k", true, true)]
+    [InlineData("misfit", "l, r", false, false)]
+    [InlineData("misfit-reference", "r, q", false, false)]
+    public void AReadTypeAtAPairsTargetTakesTheReferentInEveryOrder(string form, string arguments, bool read, bool other)
+    {
+        var parts = arguments.Split(", ");
+        foreach (var (constraint, valid) in new[] { ("    T is PrimitiveInteger\n", read), (string.Empty, other) })
+        {
+            foreach (var (parameters, statement) in new[] { ("a: s/T, b: T", $"let z = split({parts[0]}, {parts[1]})"), ("b: T, a: s/T", $"let z = split({parts[1]}, {parts[0]})") })
+            {
+                var declaration = $"func split<s/T>({parameters}) -> i32\n    s is owner or ref\n{constraint}    return 1\n";
+                var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, l: i64, r: ref/i32,");
+                CompilationTestHelper.AssertRecordsAtLines(form + constraint, declaration + typed + $"    {statement}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {statement}");
+            }
+        }
+    }
+
+    // SPEC 10.8: a literal at the original stands at the layer that the binder's sources form over its target, so where another argument
+    // gives `s = ref` it is a borrowed temporary there, in every order of the declaration; it still fits the target alone.
+    [Theory]
+    [InlineData("typed", "5, k, r", true)]
+    [InlineData("other-target", "5, l, r", true)]
+    [InlineData("literals", "5, 5, r", true)]
+    [InlineData("owner", "5, k, l", true)]
+    [InlineData("misfit", "1.5, k, r", false)]
+    [InlineData("reference-target", "5, r, r", false)]
+    [InlineData("typed-reference", "r, k, r", true)]
+    [InlineData("typed-owner", "k, k, r", false)]
+    [InlineData("other-semantics", "r, k, l", false)]
+    public void ALiteralAtAnOriginalStandsAtTheLayerThatAnotherArgumentGives(string form, string arguments, bool valid)
+    {
+        string[] parameters = ["a: s/T", "b: T", "c: s/V"];
+        var parts = arguments.Split(", ");
+        var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, l: i64, r: ref/i32,");
+        foreach (var (a, b, c) in new[] { (0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0) })
+        {
+            var statement = $"let z = split({parts[a]}, {parts[b]}, {parts[c]})";
+            var declaration = $"func split<s/T, V>({parameters[a]}, {parameters[b]}, {parameters[c]}) -> i32\n    s is owner or ref\n    return 1\n";
+            CompilationTestHelper.AssertRecordsAtLines(form, declaration + typed + $"    {statement}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {statement}");
+        }
+    }
+
+    // SPEC 10.2 Temporaries, 3.6: the temporary that such a literal lends ends with its statement, so a result that keeps the layer is
+    // refused where it is used later; the place of a reference goes on.
+    [Theory]
+    [InlineData("literal", "let z = keep(5, k, j)", true)]
+    [InlineData("reference", "let z = keep(r, k, j)", false)]
+    public void TheTemporaryOfALiteralAtAnOriginalEndsWithItsStatement(string form, string statement, bool ended)
+    {
+        const string Declarations = "func keep<s/T, V>(a: s/T, b: T, c: s/V) -> s/T\n    s is owner or ref\n    return a@move\nfunc look(v: ref/i32) -> i32 => 1\n";
+        var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, r: ref/i32, j: ref/u8,");
+        CompilationTestHelper.AssertRecordsAtLines(form, Declarations + typed + $"    {statement}\n    return look(z)\n()", ended ? $"ComparisonLoanConflict_Kd: {statement}" : string.Empty);
+    }
+
+    // SPEC 10.8 (O-1326): a typed argument at a layer that other evidence forms, `y: s/U` over another pair's target, is evidence for
+    // `U` like any other, so a `ref/i64` there and an `i64` at `U` disagree in every order of the declaration, whatever `s` admits. A literal is
+    // none: it fits the target that stands, a reference too where the layer is `s/V` over a slot of its own.
+    [Theory]
+    [InlineData("reference", "s/W, t/U", "a: s/W", "b: s/U", "c: t/U", "k, q, l", "owner or ref", false)]
+    [InlineData("reference-owner", "s/W, t/U", "a: s/W", "b: s/U", "c: t/U", "k, q, l", "owner", false)]
+    [InlineData("reference-followed", "s/W, t/U", "a: s/W", "b: s/U", "c: t/U", "k, q@follow, l", "owner or ref", true)]
+    [InlineData("value", "s/W, t/U", "a: s/W", "b: s/U", "c: t/U", "k, l, l", "owner or ref", true)]
+    [InlineData("literal", "s/W, t/U", "a: s/W", "b: s/U", "c: t/U", "k, 5, l", "owner or ref", true)]
+    [InlineData("literal-reference", "s/T, V", "a: s/T", "b: s/V", "c: V", "k, 5, r", "owner or ref", true)]
+    public void ATypedArgumentAtAFormedLayerIsEvidenceInEveryOrder(string form, string slots, string first, string second, string third, string arguments, string semantics, bool valid)
+    {
+        string[] parameters = [first, second, third];
+        var parts = arguments.Split(", ");
+        foreach (var (a, b, c) in new[] { (0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0) })
+        {
+            var statement = $"let z = total({parts[a]}, {parts[b]}, {parts[c]})";
+            var program = $"func total<{slots}>({parameters[a]}, {parameters[b]}, {parameters[c]}) -> i32\n    s is {semantics}\n" + (slots.Contains("t/", StringComparison.Ordinal) ? "    t is owner\n" : string.Empty) +
+                $"    return 1\nfunc use(k: i32, l: i64, r: ref/i32, q: ref/i64) -> i32\n    {statement}\n    return 0\n()";
+            CompilationTestHelper.AssertRecordsAtLines(form, program, valid ? string.Empty : $"NoApplicableOverload_Kd: {statement}");
+        }
+    }
+
+    // The Type that such a call takes alone, which its neighbour `make()` needs, is told by the same evidence: a literal, a call, and an
+    // array literal, which is evidence at the original and is checked at the bare target.
+    [Theory]
+    [InlineData("literal", "same(5)", "6")]
+    [InlineData("calls", "same(5)", "same(6)")]
+    [InlineData("lists", "[same(5)]", "[5]")]
+    public void ACallOverAPairTellsItsTypeAloneInEveryOrder(string form, string original, string target)
+    {
+        const string Declarations = "func split<s/T>(a: s/T, b: T) -> T\n    s is owner or ref\n    $abort(\"split\")\n" +
+            "func turned<s/T>(b: T, a: s/T) -> T\n    s is owner or ref\n    $abort(\"turned\")\nfunc make<T>() -> T => $abort(\"make\")\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Declarations + OnePlace + $"    let y = [split({original}, {target}), make()]\n    let z = [turned({target}, {original}), make()]\n    return 0\n()", string.Empty);
+    }
 
     // SPEC 10.5.1 (PLAN G924, rulings 113 B1 and 115 B2): the valid twins of NestedInferenceHasOneBoundary's B1 and B2 rows generate: a
     // nested call or Case checked at the Type the defaults or an own Type fixed is completed there; completion skips only a part that failed.

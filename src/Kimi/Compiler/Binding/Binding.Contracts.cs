@@ -597,7 +597,8 @@ public sealed partial class Binding
 
     // SPEC 8.3.2: what a use takes of "`type` is `contract`": the Contract judge's answer, and what the premises state of the opposite, which
     // contradicts a proven answer and refutes an open one. A use is a requirement of its own beside a failure of its declaration (23.1.2), so
-    // it reads no failed context of its operands (OperandContexts), which a clause's proposition reads (ProveConstraint).
+    // it reads no failed context of its operands (OperandContexts), which a clause's proposition reads (ProveConstraint). In a selection's view the two
+    // may be of two Types (SPEC 10.1), as in ProveProposition.
     private ConstraintProof ProveUse(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
         this.BeginProof(site);
@@ -605,7 +606,8 @@ public sealed partial class Binding
         if (proof is ConstraintProof.Proven or ConstraintProof.Unknown &&
             this.Supply(this.NormalizeProofConstraint(this.Proposition(type, contract), scope, out _), this.ViewOf(scope)).Negative)
         {
-            proof = proof == ConstraintProof.Proven ? ConstraintProof.Error : ConstraintProof.Refuted;
+            proof = proof != ConstraintProof.Proven ? ConstraintProof.Refuted
+                : scope.ReadsNoOrigin && this.ProveUse(type, contract, scope.Parent!, QuerySite.Nested) != ConstraintProof.Error ? ConstraintProof.Unknown : ConstraintProof.Error;
         }
 
         return this.EndProof(proof);

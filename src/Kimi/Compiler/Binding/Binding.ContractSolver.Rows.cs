@@ -194,7 +194,9 @@ public sealed partial class Binding
         {
             var found = this.premiseRows[i];
             var states = found.Clause is { } clause && RowAtom(clause) is { } row && row.Kind == atom.Kind && row.Mask == atom.Mask &&
-                this.SameProofPremise(this.NormalizeProofConstraint(this.InternConstraint(new(row.Kind, subject, row.RequiredType, row.Contract, row.Mask)), scope, out _), atom);
+                this.NormalizeProofConstraint(this.InternConstraint(new(row.Kind, subject, row.RequiredType, row.Contract, row.Mask)), scope, out _) is var read &&
+                (this.SameProofPremise(read, atom) || (scope.ReadsNoOrigin && read.Contract is { } x && atom.Contract is { } y && HasArguments(y) &&
+                    ReferenceEquals(x.Declaration, y.Declaration) && this.IdentityProven(x.Type!, y.Type!, scope, out _)));
             if (this.Stands(found, states, ref rests))
             {
                 var agrees = (found.Clause!.Kind == ConstraintKind.Not) == (proposition.Kind == ConstraintKind.Not);

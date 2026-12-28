@@ -167,7 +167,7 @@ public sealed partial class Binding
             if (symbol.Kind == BindingSymbolKind.Local)
             {
                 this.HandOmittedBounds(variable); // SPEC 15.4.4: both of its declarations are resolved.
-                this.HandErasure(judged, (inferred, declared));
+                this.HandErasure(judged, (inferred, declared), variable);
             }
 
             // The misfit fails the node that delivers the value: a Property's initializer, as a body's delivering node does (a return

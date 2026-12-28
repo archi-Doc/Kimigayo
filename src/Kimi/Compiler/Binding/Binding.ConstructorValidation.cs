@@ -64,7 +64,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8.1: whether each row of the call's group already is the query's answer at the construction (FB's contract): the
-    // selected row Stable, without an Unknown premise, at this construction; every other row rejected at every construction.
+    // selected row Stable at this construction; every other row rejected at every construction.
     private static bool AnswersFixedConstruction(in CallEvaluation evaluation, BoundType construction, int selected)
     {
         var rows = evaluation.Evaluated.AsSpan(0, evaluation.Count);
@@ -72,7 +72,7 @@ public sealed partial class Binding
         {
             ref readonly var row = ref rows[i];
             if (i == selected
-                ? !row.StableConstruction || row.PremiseUnknown || !ReferenceEquals(row.DeclaringType, construction)
+                ? !row.StableConstruction || !ReferenceEquals(row.DeclaringType, construction)
                 : row.ArgumentMap.Valid && row.Accessible && !row.IndependentRejection)
             {
                 return false;
@@ -134,7 +134,11 @@ public sealed partial class Binding
                     // the trial's does (RestSelection), taken here before EndSelectionQuery restores the channel; no other constructor.
                     error = (true, this.SelectionCause(fixedCall));
                 }
-                else if ((verdict = this.JudgeFixedConstruction(evaluation, ref fixedCall, selected)).Check is null)
+                else if ((verdict = this.JudgeFixedConstruction(evaluation, ref fixedCall, selected)).Check is null && !this.FixesOutsideView(ref fixedCall, selected))
+                {
+                    verdict = (ConstructionCheck.ChangedSelection, null);
+                }
+                else if (verdict.Check is null)
                 {
                     fixedCall.OriginsOf(selected).CopyTo(evaluation.OriginsOf(selected));
                     fixedCall.InputsOf(selected).CopyTo(evaluation.InputsOf(selected));
@@ -184,26 +188,38 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 10.1 "Selection reads no Origin", 10.8.1: the query chooses in the view, as every selection does; what it hands to the call comes from its
+    // selected row outside it (LeaveView). Whether that row fits there.
+    private bool FixesOutsideView(ref CallEvaluation query, int selected)
+    {
+        var again = LeaveView(ref query.Evaluated[selected], ref query.Frames[selected], query.Scope);
+        var row = query.Evaluated[selected]; // A local copy, as every trial after the first (CheckDefaulted).
+        if (again)
+        {
+            this.TryCandidate(this.TrialSolution(query, selected), query.Expected, query.OperationsOf(selected), ref row);
+        }
+
+        return AsSelected(row.State, row.ConstraintFailure, CandidateApplicability.Applicable) == CandidateApplicability.Applicable;
+    }
+
     // SPEC 10.8.1's verdict over the query's rows, which hold no Error (ValidateFixedConstruction rests the call on one first), in group
-    // order: a candidate the check cannot prove (Pending other than by an Unknown premise, Unsolved), a completed waiting argument whose context differs at the fixed Type (SPEC 10.5.4) or a candidate still
-    // waiting; then an Unknown premise that can affect the selection (SPEC 8.3.3), then another winner. SPEC 10.1, 10.2.1 (PLAN G680):
+    // order: a candidate the check cannot prove (Pending, Unsolved), a completed waiting argument whose context differs at the fixed Type (SPEC 10.5.4) or a candidate still
+    // waiting; then another winner. An Unknown premise is the selected call's obligation (SPEC 10.1). SPEC 10.1, 10.2.1 (PLAN G680):
     // the selected constructor keeps its selection past a refuted clause (AsSelected), which ClassifySelection cannot know. The State
     // it writes is the query's own row's, never the call's (R7-M52 D2-3: the call's row keeps its one writer).
     private (ConstructionCheck? Check, FunctionKoto? Other) JudgeFixedConstruction(in CallEvaluation evaluation, ref CallEvaluation query, int selected)
     {
         var rows = query.Evaluated.AsSpan(0, query.Count);
-        FunctionKoto? unproven = null;
         for (var i = 0; i < rows.Length; i++)
         {
             ref var row = ref rows[i];
             var function = (FunctionKoto)row.Symbol!.Declaration;
             row.State = i == selected ? AsSelected(row.State, row.ConstraintFailure, CandidateApplicability.Applicable) : row.State;
-            if ((row.State == CandidateApplicability.Pending && !row.PremiseUnknown) || row.Unsolved)
+            if (row.State == CandidateApplicability.Pending || row.Unsolved)
             {
                 return (ConstructionCheck.UnprovenCandidate, function);
             }
 
-            unproven ??= row.PremiseUnknown ? function : null;
             if (row.State == CandidateApplicability.Waiting ||
                 (row.State == CandidateApplicability.Applicable && !this.KeepsWaitingContexts(evaluation, query, i)))
             {
@@ -211,12 +227,7 @@ public sealed partial class Binding
             }
         }
 
-        if (unproven is not null && !this.PremisesCannotAffect(evaluation.Call, rows, query.Operations, query.OperationStride, query.Scope))
-        {
-            return (ConstructionCheck.UnprovenCandidate, unproven);
-        }
-
-        var winner = this.SelectBest(rows, query.Operations, query.OperationStride, query.Scope);
+        var winner = this.SelectBest(rows, query.Operations, query.OperationStride);
         var other = winner;
         for (var i = 0; other < 0 && i < rows.Length; i++)
         {
@@ -246,7 +257,7 @@ public sealed partial class Binding
             var contextPattern = this.WasWaitingCallable(PartAt(call, a)) ? solution.ExpectedSignature(pattern) : pattern;
             var context = contextPattern is null ? null : solution.Type(contextPattern);
             var used = evaluation.WaitingContexts[a];
-            if (!ReferenceEquals(context, used) && (context is null || used is null || !this.SameStructuralPart(context, used, query.Scope)))
+            if (!ReferenceEquals(context, used) && (context is null || used is null || !this.SameStructuralPart(context, used, call, solution.View, out _)))
             {
                 return false;
             }

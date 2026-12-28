@@ -183,18 +183,44 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // PLAN G3546 (SPEC 8.5.5, 8.3.2: valid; IMPL A.4): in a chain of values as long as the program, each reading the next one under a
+    // PLAN G3780 (SPEC 8.5.5: valid; IMPL A.4): whether a source of D's X gives it a Type (GivesType), which the selection in S asks, is read
+    // through `[A]`, N projections that double A: a diamond of 2^N paths, none of which answers, since each ends at a premise's projection,
+    // which only the image reads, or at another value.
+    [Theory]
+    [InlineData("X", "[Option<Self.X>]", "[T.(Q).Y]", 32)]
+    [InlineData("X\n    associate Z", "([Self.Z], Self.X)", "([bool], i32)", 20)]
+    public void AWrittenSourceOverADiamondIsReadOncePerPart(string values, string required, string written, int depth)
+    {
+        var (first, second, third) = (Work(depth / 4), Work(depth / 2), Work(depth));
+        Assert.True(first < second && third - second <= 2 * (second - first), $"{first}, {second}, {third} at {depth}");
+
+        int Work(int n)
+            => CompilationTestHelper.BindSuccess("contract Q\n    associate Y\nstruct Db<T>\n    Self is Q\n    associate Q.Y is (T, T)\n" +
+                $"contract CC\n    associate {values}\n    func a(self: ref/Self) -> {Doubled(required, n)}\n" +
+                $"struct Wr<T>\n    T is Q\n    Self is Q\n    associate Q.Y is {Doubled(written, n)}\n" +
+                "struct D<T>\n    T is Q\n    T.(Q).Y is Option<i32>\n    Self is CC\n    public func a(self: ref/Self) -> Wr<T>.(Q).Y => $abort(\"a\")\n" +
+                "struct Ns\n    Self is Q\n    associate Q.Y is Option<i32>\ncontract E\n    func e(self: ref/Self) -> i32\nstruct S\n    Self is E\n" +
+                "    public func e(self: ref/Self) -> D<Ns>.(CC).X => $abort(\"e\")\n()").Binding.InferredEvidenceWork;
+
+        static string Doubled(string type, int n) => type.Replace("[", string.Concat(Enumerable.Repeat("Db<", n))).Replace("]", string.Concat(Enumerable.Repeat(">.(Q).Y", n)));
+    }
+
+    // PLAN G3546, G3780 (SPEC 8.5.5, 8.3.2: valid; IMPL A.4): in a chain of values as long as the program, each reading the next one under a
     // premise, no value's evidence is formed inside another's (Binding.HasImage). Formed so, each shape passes the compile stack at this length.
     [Theory]
     [InlineData("chain")]
     [InlineData("turns")]
     [InlineData("ring")]
+    [InlineData("specified")]
+    [InlineData("specified-arguments")]
     public void ALongChainOfPremisesEntersNoEvidenceInAnother(string shape)
         => Assert.Empty(CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(shape switch
         {
             "chain" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChain(30_000),
             "turns" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChainInTurns(30_000),
             "ring" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChainAboveRing(30_000),
+            "specified" => Verification.AssociatedInferenceWorkloads.SpecifiedValueChain(30_000),
+            "specified-arguments" => Verification.AssociatedInferenceWorkloads.SpecifiedValueChainInArguments(30_000),
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         })));
 }

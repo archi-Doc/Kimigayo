@@ -566,7 +566,9 @@ public sealed partial class Binding
     // whose relations are records beside it, RecordOrigin) is no instance of its parameter, so its well-formedness, read from its
     // supplied Type, would rest on that failure (SPEC 23.1.2); a premise over a variable that `solved`, the call's solve, marked reads
     // what OweOverMarks gives in its place. `definition`: the callee, which states what its signature's Types use as evidence (StateEvidence).
-    private void RequireInputPremises(Koto at, BoundType? pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, Koto? definition, OriginInference? solved)
+    // `call`: the selected call that may have opened the Origins of its receiver's Type (OpenOccurrence), whose Type arguments' no condition of a conformance
+    // bounds (OpenedInArgument); null for any other.
+    private void RequireInputPremises(Koto at, BoundType? pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, Koto? definition, OriginInference? solved, Koto? call)
     {
         this.SupplyHanded(parameter, at);
         if (parameter.StoresOrigin && (supplied is null || this.RecordedFailure(at) == BindingRequirement.None))
@@ -574,7 +576,12 @@ public sealed partial class Binding
             var actual = contribution == Contribution.Evidence ? supplied : null;
             foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, actual, WellFormedSubject.Input, definition, at, default))
             {
-                this.OweOverMarks(solved, premise.Longer, premise.Outer, WellFormedRow(premise, at));
+                // What a Type argument of the opened occurrence needs is abstract to the callee, which assumes nothing of it: the call only states it (SPEC 15.8.2).
+                var stated = call is not null && (pairs.Self ?? pairs.Declaring) is { } occurrence && OpenedInArgument(premise.Substituted, occurrence, call);
+                if (!stated || premise.Rule != OriginPremiseRule.Evidence)
+                {
+                    this.OweOverMarks(solved, premise.Longer, premise.Outer, WellFormedRow(premise, at) with { OfSignature = actual is null, Stated = stated });
+                }
             }
         }
     }
@@ -691,10 +698,10 @@ public sealed partial class Binding
 
     // SPEC 15.6.1, 15.3.7, 8.15.1, 10.5.3 (owner O-789 (P), O-873 (B)): the Types the callee's where clause names (WhereType) are premises
     // of its body, which each use proves under its substitution, as a default's Type (no argument writes them): a selected call under its
-    // solve (JudgeSelectedCall), a Function Item where it is formed (CompleteFunctionItem). An Item's substitution has no per-call image,
-    // so a per-call Origin a where Type names stays the callee's own and is proven for every choice of it (SPEC 15.3.4), as the Item's
-    // Constraints are (ReferenceArgumentProof). A requirement's Self is the substitution's column (PLAN G2798; SPEC 15.6.1, 8.6.1: Self's
-    // image is in the caller's terms), as CheckConstraints and OweEvidence read the same clause.
+    // solve (JudgeSelectedCall), a Function Item where it is formed (CompleteFunctionItem) but for one that names a call Origin,
+    // which is open there (CallSubstitution.OpensCallOrigins): each fit (Owe) and each call of the value (RequireCallOriginWhereTypes) proves it,
+    // as such a Constraint. A requirement's Self is the substitution's column (PLAN G2798; SPEC 15.6.1, 8.6.1: Self's image is in the caller's
+    // terms), as CheckConstraints and OweEvidence read the same clause.
     private void RequireWhereTypes(Koto use, FunctionKoto callee, in CallSubstitution substitution, BindingScope scope, OriginInference? solved)
     {
         if (this.scopes.GetValueOrDefault(callee)?.Constraints is not { } clauses)
@@ -704,10 +711,35 @@ public sealed partial class Binding
 
         foreach (var fact in clauses.DirectFacts)
         {
-            if (WhereType(fact) is { } named && clauses.Stated(named) is var type && this.DeclaredImage(type, substitution, scope) is { } instance)
+            if (WhereType(fact) is { } named && clauses.Stated(named) is var type && !(substitution.OpensCallOrigins && this.NamesCallOrigin(type, callee)))
             {
-                this.RequireInputPremises(use, type, substitution, this.ReadLayers(instance, scope), null, Contribution.Signature, callee, solved);
+                this.RequireWhereType(use, callee, type, substitution, scope, solved);
             }
+        }
+    }
+
+    // SPEC 15.3.7, 15.6.4 step 3: a value's call proves the where Types that the reference left open, those that name a call Origin, under its solve.
+    private void RequireCallOriginWhereTypes(Koto use, FunctionKoto callee, in CallSubstitution substitution, BindingScope scope, OriginInference? solved)
+    {
+        if (this.scopes.GetValueOrDefault(callee)?.Constraints is not { } clauses)
+        {
+            return;
+        }
+
+        foreach (var fact in clauses.DirectFacts)
+        {
+            if (WhereType(fact) is { } named && clauses.Stated(named) is var type && this.NamesCallOrigin(type, callee))
+            {
+                this.RequireWhereType(use, callee, type, substitution, scope, solved);
+            }
+        }
+    }
+
+    private void RequireWhereType(Koto use, FunctionKoto callee, BoundType type, in CallSubstitution substitution, BindingScope scope, OriginInference? solved)
+    {
+        if (this.DeclaredImage(type, substitution, scope) is { } instance)
+        {
+            this.RequireInputPremises(use, type, substitution, this.ReadLayers(instance, scope), null, Contribution.Signature, callee, solved, call: null);
         }
     }
 
@@ -828,6 +860,12 @@ public sealed partial class Binding
     private BoundType? WrittenItemPart(Koto? binder, in CallSubstitution pairs, int i)
         => pairs.Binder is null || binder is not FunctionKoto function ? null
             : i < function.Parameters.Count ? this.ParameterOf(new(function), i) : HirTables.Symbol(function)!.Type;
+
+    // SPEC 15.6.4, 8.1.2 (PLAN G457 (R2)): that part of a named function's Item as `call`, the Item's binding with the call's solution, gives it in one pass and
+    // the calling code at `scope` reads it, as a named call's (CallType): the formed signature has read a call Origin of the function's own body as that body's.
+    // Null for any other callable value, and for a requirement's Item, whose Self the pass does not hold yet (PLAN G2852).
+    private BoundType? ItemPartImage(Koto? binder, in CallSubstitution pairs, in CallSubstitution call, int i, BindingScope scope)
+        => binder is FunctionKoto { IsRequirement: false } && this.WrittenItemPart(binder, pairs, i) is { } written ? this.DeclaredImage(written, call, scope) : null;
 
     // A value call instantiates the same nested input/signature Origins and result premises as an ordinary call.
     // The selected contract supplies structure; Origin relations are checked after solving, at their supplying values. A waiting part,

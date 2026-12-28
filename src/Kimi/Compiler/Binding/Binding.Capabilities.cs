@@ -698,8 +698,14 @@ public sealed partial class Binding
     // view, as ProveConformance does: not every request has passed Supply (a component summary's argument has not), and no verdict changes with
     // what stands beside the premise. A derivation asks none: it proves what the storage gives (SPEC 3.5.2, 15.3.5), and a premise about the
     // whole Type says nothing of its parts.
+    // SPEC 10.1: a premise against the structure in a selection's view may be of another Type, so it leaves the answer Unknown; what one Type's premise contradicts,
+    // it does in the view's own scope too (Parent), as in ProveProposition.
     private ConstraintProof WithPremises(ConstraintProof proof, BoundType type, BindingSymbol intrinsic, BindingScope scope, bool derivation = false)
-        => PremiseJoin(!derivation && proof != ConstraintProof.Error && this.PremiseRefines(this.JudgedSubject(type, scope), intrinsic, scope), proof);
+    {
+        var joined = PremiseJoin(!derivation && proof != ConstraintProof.Error && this.PremiseRefines(this.JudgedSubject(type, scope), intrinsic, scope), proof);
+        return joined == ConstraintProof.Error && proof == ConstraintProof.Refuted && scope.ReadsNoOrigin && this.RequestCapability(type, intrinsic, scope.Parent!, QuerySite.Nested) != ConstraintProof.Error
+            ? ConstraintProof.Unknown : joined;
+    }
 
     private ConstraintProof CapabilityByStructure(CapabilityWork work)
     {
@@ -844,7 +850,13 @@ public sealed partial class Binding
             return this.SummaryCapability(work, (DeclarationContainerKoto)work.Type.Symbol!.Declaration);
         }
 
-        if (this.JudgedForm(work.Type, work.Row) is not { } form)
+        if (work.Row.StaticOrigins && work.Scope.ReadsNoOrigin && work.Type is { Kind: BoundTypeKind.FunctionItem, Components.Count: > 0, Symbol: { Declaration: FunctionKoto { IsRequirement: false } } symbol } &&
+            this.DeclarationProves(this.FunctionItemType(symbol, []), work, symbol.Declaration))
+        {
+            return ConstraintProof.Proven; // The signature is, whatever the arguments.
+        }
+
+        if (this.JudgedForm(work.Type, work.Row, work.Scope.ReadsNoOrigin ? BoundOrigin.Closed : BoundOrigin.Static) is not { } form)
         {
             var limit = this.ReadVerdict(ConstraintProof.Unknown, work.Site ??= new(this.neededSites) { Use = work.Type.Symbol!.Declaration }, null);
             this.ScopeReads.Origin = work.Part(work.Type.Components.Count, limit, null, this.ScopeReads.Origin, null);

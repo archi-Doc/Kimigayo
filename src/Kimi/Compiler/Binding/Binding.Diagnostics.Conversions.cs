@@ -65,11 +65,11 @@ public sealed partial class Binding
     // SPEC 15.4.4: a failed erasure of a local's whole initializer is judged at the annotation's Type as declared, while the declaration's own record
     // reads the Type its Origins resolved to (ResolveInitializerOrigins, InferLocalOrigins). Its outcome goes from the pair `judged` to the
     // pair `resolved`, so an outcome has one key. A part's outcome, or a nested declaration's, is read before that and stays.
-    private void HandErasure((BoundType? Actual, BoundType? Expected) judged, (BoundType? Actual, BoundType? Expected) resolved)
+    private void HandErasure((BoundType? Actual, BoundType? Expected) judged, (BoundType? Actual, BoundType? Expected) resolved, Koto use)
     {
-        if (this.erasureOutcomes is { } outcomes && judged is ({ } actual, { } expected) && outcomes.Remove((actual, expected), out var outcome))
+        if (this.erasureOutcomes is { } outcomes && judged is ({ } actual, { } expected) && outcomes.Remove(this.ErasureKey(actual, expected, use), out var outcome))
         {
-            outcomes[(resolved.Actual!, resolved.Expected!)] = outcome;
+            this.PublishErasure(resolved.Actual!, resolved.Expected!, use, outcome);
         }
     }
 
@@ -111,6 +111,10 @@ public sealed partial class Binding
         if (failure.IsCondition)
         {
             _ = this.RecordErasure(node, BindingRequirement.OriginContract, [this.OriginFact(node, new(null, this.ContractFact(node, failure, node)))]);
+        }
+        else if (failure is { Kind: ComparisonFailureKind.Constraint, Constraint: { } clause })
+        {
+            _ = this.FailClauseRecord(node, clause.Value, BindingState.Invalid);
         }
         else if (failure.Kind == ComparisonFailureKind.Limit)
         {
@@ -231,7 +235,6 @@ public sealed partial class Binding
     private readonly record struct ErasureOutcome(ErasurePart Part, OwnedFact Owned);
 
     // An erasure's Owned fact (R4-M161; G379 R4, OwnedMember): an Error's held cause; the explaining member (-1 none, -2 no work) with
-    // its Origin; whether a part at any depth is Refuted in the forming body; and whether one is decided only once the body is bound
-    // (Final: read by applicability, ErasedArgumentsEnvironment; the record keeps O-57's recorded limit).
-    private readonly record struct OwnedFact(ICheckCause? Cause, int Member, BoundOrigin? Origin, bool Refuted, bool Final);
+    // its Origin; and whether a part at any depth is Refuted in the forming body.
+    private readonly record struct OwnedFact(ICheckCause? Cause, int Member, BoundOrigin? Origin, bool Refuted);
 }

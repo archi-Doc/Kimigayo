@@ -658,6 +658,12 @@ public sealed partial class Binding
             ? this.WithOrigins(actual, this.AnnotatedOuterRegion(frame.Node, slot), (BoundOrigin[])actual.OriginArguments) : actual;
     }
 
+    // SPEC 10.8 Solving: whether evidence agrees with what stands at a pair's bare target in structure and Semantics (Origins are judged
+    // after selection), as the two meet in `view` (InOneForm); none agrees with a pair whose binding forms no target (DirectTarget, BU-240).
+    private bool AgreeAtTarget(BoundType? target, BoundType actual, BindingScope view)
+        => target is not null && this.InOneForm(target, actual, view) is var (bound, met) &&
+            (ReferenceEquals(bound, met) || (this.FitsStructuralPart(met, bound) && this.FitsStructuralPart(bound, met)));
+
     // With `evidence`, the actual is a known call signature (SPEC 10.5, 10.8): an argument's, or the parts an anonymous header writes.
     // Its structure and Semantics are evidence, and its Origins are not compared: applicability judges no Origin part (SPEC 15.6.1),
     // and the argument fits the substituted parameter after selection. An Origin the signature itself quantifies, such as a per-call
@@ -696,14 +702,29 @@ public sealed partial class Binding
         if (pattern.Kind == BoundTypeKind.TargetProjection && pattern.Symbol is { } projected &&
             FrameSlot(binder.SlotOwner, projected.Root) is >= 0 and var projectionSlot)
         {
-            // The target alone does not determine a pair's Semantics; final candidate fitting checks a still-open projection. Once another
-            // input, an explicit argument or the result fixes the whole Type, its direct target is the target's binding: evidence agrees
-            // with it in structure and Semantics (SPEC 10.8; Origins are judged after selection). A binding is the caller's Type and never a
-            // pattern: in a recursive call or a construction of the enclosing structure its symbols are the callee's own slots.
-            return projectionSlot < arguments.Length && (arguments[projectionSlot] is not { } whole ||
-                (this.DirectTarget(whole) is { } target && this.InOneForm(target, actual, frame.View) is var (bound, met) &&
-                    (ReferenceEquals(bound, met) || (this.FitsStructuralPart(met, bound) && this.FitsStructuralPart(bound, met)))) ||
-                Misfit(pattern));
+            // The target's binding is the direct target of the pair's, once another input, an explicit argument or the result fixes it, and
+            // until then the first evidence here, which the frame keeps (SlotFrame.Targets): the target alone does not determine a pair's
+            // Semantics. All evidence (SlotEvidence, as a slot's) agrees with it (AgreeAtTarget). A binding is the caller's Type and never a
+            // pattern: in a recursive call or a construction of the enclosing structure its symbols are the callee's own slots. A Type that
+            // is not whole yet (a hole, an open slot) is compared and not kept.
+            if (projectionSlot >= arguments.Length)
+            {
+                return false;
+            }
+
+            var part = SlotEvidence(actual);
+            var whole = arguments[projectionSlot];
+            if (part is not null && (whole is not null || frame.Targets[projectionSlot] is not null))
+            {
+                return this.AgreeAtTarget(whole is null ? frame.Targets[projectionSlot] : this.DirectTarget(whole), part, frame.View) || Misfit(pattern);
+            }
+
+            if (part is { ContainsOpenSlot: false } && !HasArrayLengthHole(part))
+            {
+                frame.SetTarget(projectionSlot, part);
+            }
+
+            return true;
         }
 
         if (pattern.Kind == BoundTypeKind.SemanticsApplication)
@@ -790,29 +811,17 @@ public sealed partial class Binding
                 return arguments[slot] is not { } establishedArray || (this.InOneForm(establishedArray, actual, frame.View) is var (array, hole) && this.FitsStructuralPart(array, hole));
             }
 
-            // SPEC 10.2.2: a parameter constrained to Position, PositionRange or PrimitiveInteger binds the referent; the
-            // argument is then value-read.
-            if (!structural && actual.SafeReferent is not null &&
-                ComparisonReferent(actual) is var referent && !ReferenceEquals(referent, actual) && this.InfersReadReferent(pattern, binder.Declaration, frame.Node))
+            if (SlotEvidence(actual) is not { } given)
             {
-                actual = referent;
-            }
-
-            if (evidence is { Binder: FunctionKoto closure } && ClosureDef.Of(closure) is not null && this.HasEnvironmentOrigin(actual, closure))
-            {
-                // SPEC 8.10, 7.7.4: a result over the closure's hidden environment receiver satisfies no Callable signature and no
-                // erasure, so that part is no evidence for the slot; the Callable proof or the conversion judges it against the rest.
                 if (frame.EnvironmentJudgment(slot) is null)
                 {
-                    frame.SetEnvironmentJudgment(slot, new(PendingJudgmentKind.EnvironmentResult, evidence.Value.Source, pattern.Symbol));
+                    frame.SetEnvironmentJudgment(slot, new(PendingJudgmentKind.EnvironmentResult, evidence!.Value.Source, pattern.Symbol));
                 }
 
                 return true;
             }
 
-            // SPEC 10.8, 15.3.4 (PLAN G2342): a call's evidence opens the per-call Origins it would lend a slot (OpenKnownOrigins). S's at a
-            // function reference, at any level, are the reference's own rule's (PerCallReferenceSlot, DECISIONS R7-M387; DIAGNOSTICS).
-            actual = reference ? actual : this.OpenKnownOrigins(actual, evidence?.Binder, evidence?.Source, frame.Node);
+            actual = given;
             if (arguments[slot] is { } previous)
             {
                 // R7-C2c2 c2-4b (design R4.12c, J4): a slot's bindings agree (SPEC 10.8 Solving: an explicit Type argument is kept; the
@@ -901,6 +910,12 @@ public sealed partial class Binding
                     return true;
                 }
 
+                return Misfit(pattern);
+            }
+
+            // SPEC 10.8: the pair's binding agrees with the evidence its bare target already has, as that evidence would with it.
+            if (frame.Targets[slot] is { } fixedTarget && !this.AgreeAtTarget(this.DirectTarget(actual), fixedTarget, frame.View))
+            {
                 return Misfit(pattern);
             }
 
@@ -1004,6 +1019,24 @@ public sealed partial class Binding
         }
 
         return matches;
+
+        // What a part's Type gives as evidence, at a slot and at a pair's bare target alike. SPEC 10.2.2: a parameter of a read Type
+        // (Position, PositionRange, PrimitiveInteger) binds the terminal referent; the argument is then value-read. SPEC 8.10, 7.7.4: a
+        // result over the closure's hidden environment receiver satisfies no Callable signature and no erasure, so it is none (null); the
+        // Callable proof or the conversion judges it against the rest. SPEC 10.8, 15.3.4 (PLAN G2342): the per-call Origins that it would
+        // lend a slot are opened (OpenKnownOrigins); S's at a function reference, at any level, are the reference's own rule's
+        // (PerCallReferenceSlot, DECISIONS R7-M387; DIAGNOSTICS).
+        BoundType? SlotEvidence(BoundType part)
+        {
+            if (!structural && part.SafeReferent is not null &&
+                ComparisonReferent(part) is var referent && !ReferenceEquals(referent, part) && this.InfersReadReferent(pattern, binder.Declaration, frame.Node))
+            {
+                part = referent;
+            }
+
+            return evidence is { Binder: FunctionKoto closure } && ClosureDef.Of(closure) is not null && this.HasEnvironmentOrigin(part, closure)
+                ? null : reference ? part : this.OpenKnownOrigins(part, evidence?.Binder, evidence?.Source, frame.Node);
+        }
 
         // A local annotation's length hole (a negative Length, above) supplies no evidence for a callee's length slot. SPEC 10.8 Solving,
         // Binding.OpenSlots (ArgFlow rulings 166, 167): a length slot's bindings agree by the Type slot's rule above: the first is kept and an

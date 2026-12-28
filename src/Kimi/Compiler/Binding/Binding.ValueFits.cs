@@ -42,9 +42,13 @@ public sealed partial class Binding
         this.comparisonFacts.Clear();
         this.comparisonRoot = default;
         this.fitLeavesRows = false;
-        var walk = new RelationWalk(this, this, use, this.comparisonFacts); // No reader of region conjuncts: FitsValueAt's CheckTypeUse is.
+        var (parts, positions) = (this.relationParts, this.relationPositions);
+        var (start, positionStart) = (parts.Count, positions.Count);
+        var walk = new RelationWalk(this, this, use, this.comparisonFacts, parts, positions, OriginPart.Judged); // No reader of region conjuncts: FitsValueAt's CheckTypeUse is.
         var fits = NeverFits(actual) || walk.Fits(actual, expected);
         failure = walk.Failure;
+        parts.RemoveRange(start, parts.Count - start);
+        positions.RemoveRange(positionStart, positions.Count - positionStart);
         return fits;
     }
 
@@ -64,13 +68,14 @@ public sealed partial class Binding
     // own fit judges them (DECISIONS R4-M155, landing review B1). SPEC 4.3.1, 12.3.1: also a contextual array literal's element against the
     // expected element Type (BindContextualArrayLiteral), whose Origin part, a Function's contract included, the element's use-site fit to
     // the place's Type judges (PLAN G1379); its failure is the element's Type mismatch.
-    internal bool FitsStructuralPartAt(BoundType actual, BoundType expected, Koto use)
-        => NeverFits(actual) || new RelationWalk(this, this, use, OriginPart.Everywhere).Fits(actual, expected);
+    // `scope` is the one it is judged in, which forms the two Types (SPEC 8.2.3; J3): a candidate's row's (EvaluatedCandidate.Scope), else the use's.
+    internal bool FitsStructuralPartAt(BoundType actual, BoundType expected, Koto use, BindingScope scope)
+        => NeverFits(actual) || new RelationWalk(this, this, use, OriginPart.Everywhere, scope).Fits(actual, expected);
 
     // The same fit, with the walk's failure and the components down to it where it does not hold (ComponentPath; none where it holds).
-    internal bool FitsStructuralPartAt(BoundType actual, BoundType expected, Koto use, out ComparisonFailure failure, out ComponentPath failed)
+    internal bool FitsStructuralPartAt(BoundType actual, BoundType expected, Koto use, BindingScope scope, out ComparisonFailure failure, out ComponentPath failed)
     {
-        var walk = new RelationWalk(this, this, use, OriginPart.Everywhere);
+        var walk = new RelationWalk(this, this, use, OriginPart.Everywhere, scope);
         var fits = NeverFits(actual) || walk.Fits(actual, expected);
         (failure, failed) = fits ? default : (walk.Failure, walk.FailedComponents);
         return fits;
@@ -93,12 +98,13 @@ public sealed partial class Binding
         => this.SameStructuralPart(this.ReadLayers(a, scope), this.ReadLayers(b, scope), out failure);
 
     // The same identity with the walk's failure where it does not hold, which a reader that records the difference passes on.
-    internal bool SameStructuralPart(BoundType a, BoundType b, out ComparisonFailure failure) => this.SameStructuralPart(a, b, use: null, out failure);
+    internal bool SameStructuralPart(BoundType a, BoundType b, out ComparisonFailure failure) => this.SameStructuralPart(a, b, null, null, out failure);
 
-    // The same identity at a use, in whose view the walk forms the two Types (SPEC 8.2.3; J3): a function reference's input against S's (10.7).
-    internal bool SameStructuralPart(BoundType a, BoundType b, Koto? use, out ComparisonFailure failure)
+    // The same identity at a use, its two Types formed in `scope` as FitsStructuralPartAt's are: a function reference's input against S's (10.7), a
+    // completed argument's context against the fixed construction's (10.8.1).
+    internal bool SameStructuralPart(BoundType a, BoundType b, Koto? use, BindingScope? scope, out ComparisonFailure failure)
     {
-        var walk = new RelationWalk(this, this, use, OriginPart.Everywhere);
+        var walk = new RelationWalk(this, this, use, OriginPart.Everywhere, scope);
         var fits = walk.Fits(a, b);
         failure = fits ? default : walk.Failure;
         return fits;

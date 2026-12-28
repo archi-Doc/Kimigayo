@@ -270,7 +270,7 @@ public sealed partial class Binding
             }
 
             var type = this.BindType(function.Parameters[i].Type, scope);
-            if (!(inputs.Components[i].ContainsOpenSlot ? type is not null && this.FitsStructuralPartAt(inputs.Components[i], type, function) : this.StorageMeets(inputs.Components[i], type, scope)))
+            if (!(inputs.Components[i].ContainsOpenSlot ? type is not null && this.FitsStructuralPartAt(inputs.Components[i], type, function, scope) : this.StorageMeets(inputs.Components[i], type, scope)))
             {
                 return false;
             }
@@ -282,7 +282,7 @@ public sealed partial class Binding
         }
 
         return this.ClosureResultType(function, inputs, scope) is { } result && RequiredResult(result, expected.Components[1]) is var required &&
-            (required.ContainsOpenSlot ? this.FitsStructuralPartAt(result, required, function) : this.StorageMeets(required, result, scope));
+            (required.ContainsOpenSlot ? this.FitsStructuralPartAt(result, required, function, scope) : this.StorageMeets(required, result, scope));
     }
 
     private BoundType? BindClosure(FunctionKoto function, BindingScope scope, BoundType? expected, OpenParts open = default)

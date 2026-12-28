@@ -39,9 +39,9 @@ public sealed partial class Binding
                 var signature = this.FunctionItemSignature(item);
                 signatures[i] = signature is null ? null : this.ContractType(signature, scope);
 
-                // SPEC 10.5.3, 15.6.1: a member applies by its signature's structure; the selected one's Origins are judged by the erasure below,
-                // at an `F` by its Callable proof.
-                if (required is not null && (signatures[i] is null || !this.ErasureSignatureFits(item, required, use)))
+                // SPEC 10.5.3, 15.6.1, 10.1: a member applies by its signature's structure, in the view of `scope`; the selected one's Origins, and
+                // its structure in `scope` itself, are judged by the erasure below, at an `F` by its Callable proof.
+                if (required is not null && (signatures[i] is null || !this.ErasureSignatureFits(item, required, use, scope.SelectionView)))
                 {
                     continue;
                 }
@@ -89,6 +89,15 @@ public sealed partial class Binding
         if (DirectCallOnly((FunctionKoto)selected!.Symbol!.Declaration))
         {
             return this.Record(use, BindingRequirement.DirectCallFunctionValue, []);
+        }
+
+        // SPEC 10.5, 8.4: the requirement's own Constraints, as any referenced function's (FormFunctionItem).
+        var requirement = (FunctionKoto)selected.Symbol.Declaration;
+        var stated = this.CheckConstraints(requirement.TypeConstraints, ReferenceSubstitution(requirement, selected.Components[1], default, default) with { Self = selected.Components[0] }, scope, use);
+        if (stated != ConstraintProof.Proven)
+        {
+            this.RequireClauses(use, stated, this.capabilityMode);
+            return null;
         }
 
         if (this.CompleteFunctionItem(use, selected) is null)

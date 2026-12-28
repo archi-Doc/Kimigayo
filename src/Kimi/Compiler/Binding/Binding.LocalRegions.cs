@@ -312,9 +312,13 @@ public sealed partial class Binding
 
         bool Own { get; }
 
+        bool Formed { get; }
+
+        bool Equal { get; }
+
         BoundOrigin? Beside { get; }
 
-        TEntry WithCases(RegionCases cases, bool own);
+        TEntry InCasesOf(TEntry entry);
     }
 
     // The region graph's version: every recorded bound moves it, so a body's last one is the whole-body graph.
@@ -1089,6 +1093,20 @@ public sealed partial class Binding
     // RowBinders; M's rs-6b ruling 7): a region (Inference) or a raw anchor. A meet is read as its operands, any other Origin as itself.
     private static bool FollowedKind(BoundOrigin origin) => origin.Kind is OriginKind.Inference or OriginKind.Anchor;
 
+    // Whether `origin` is of a followed kind, or a meet that holds one.
+    private static bool NamesFollowed(BoundOrigin origin)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (NamesFollowed(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return FollowedKind(origin);
+    }
+
     // SPEC 15.8.2: whether `origin` is a raw anchor that `body` formed, a source that gives no bound ("a shared raw Borrow gives the published Origin
     // no bound and is not judged against it"): SourcesAbove's test of what it keeps.
     private static bool RawFormedIn(BoundOrigin origin, ExecutableBody body) => origin.Kind == OriginKind.Anchor && FormedIn(origin, body);
@@ -1261,7 +1279,7 @@ public sealed partial class Binding
     // R1 (t4d-j3; SPEC 8.1.2, 15.3.1): records `entry` among a row's entries, which keep per Origin the largest sets of cases,
     // pairwise incomparable. A stored entry of its Origin within it makes it redundant, and nothing is written. Otherwise the first stored one it
     // lies within takes its cases in place (its index and evidence kept, so the walks' order and LocalRegionSourceUse's evidence are
-    // dev's), the others it lies within are removed (equal entries keep one), and with none it is added. A replacement or a removal is a
+    // dev's, save where the new one alone is an argument's own statement, RegionBound.Formed), the others it lies within are removed (equal entries keep one), and with none it is added. A replacement or a removal is a
     // write like an add: EnsureWritable precedes it, and the caller moves the graph's version when it wrote. A Closure's own entries
     // (ClosureDef.Carried, `region` null) are no row of the graph.
     private static bool MergeEntry<TEntry>(LocalRegion? region, List<TEntry> entries, TEntry entry)
@@ -1275,18 +1293,18 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (entry.Cases.Within(entries[i].Cases) && (entry.Own || !entries[i].Own))
+            if (entry.Cases.Within(entries[i].Cases) && (entry.Own || !entries[i].Own) && (entries[i].Formed || !entry.Formed) && (entries[i].Equal || !entry.Equal))
             {
                 return false; // Present wherever the new one is; stored entries are incomparable, so none before it was replaced.
             }
 
-            if (entries[i].Cases.Within(entry.Cases) && (entries[i].Own || !entry.Own))
+            if (entries[i].Cases.Within(entry.Cases) && (entries[i].Own || !entry.Own) && (entry.Formed || !entries[i].Formed) && (entry.Equal || !entries[i].Equal))
             {
                 EnsureWritable(region);
                 if (at < 0)
                 {
                     at = i;
-                    entries[i] = entries[i].WithCases(entry.Cases, entry.Own);
+                    entries[i] = entries[i].InCasesOf(entry);
                 }
                 else
                 {
@@ -2631,112 +2649,6 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.3.6 ("What a bound gives"), 15.2.3, 8.15.2 (the owner's O-1183 (B)): what a bound at `origin` gives a use in `body` at `use`: its value in each Semantics
-    // case (CaseValue), null where it leads to no fixed Origin in any. A meet asked itself keeps its own name where an operand gives nothing in any case; one that gives
-    // nothing in a case is left out there, as inside a region's value. The value of one case is the bound's where each other case's equals it by the premises there;
-    // `origin` itself where none is, as two cases then give two Origins. `Every` false where some case gives none: a premise that the others alone have is no reader's
-    // to ask, so an operand that they prove to outlive another is left out here (LeastOperands). `Open`: CaseValue.
-    private (BoundOrigin? Value, bool Every, bool Open) BoundValue(BoundOrigin origin, Koto use, ExecutableBody body)
-    {
-        var (whole, open, held) = (true, false, this.readsUnboundedRegion);
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            var (given, _, waits) = this.BoundValue(origin.Operands[i], use, body);
-            (whole, open) = (whole && given is not null, open || waits);
-        }
-
-        if (!whole)
-        {
-            return (origin, true, open);
-        }
-
-        body = IsLocalRegion(origin) ? origin.Body : body;
-        var (values, start, varying, borrows, every) = (this.caseValues, this.caseValues.Count, BorrowPattern.None, BorrowPattern.None, true);
-        do
-        {
-            var there = this.CaseValue(origin, body, borrows, ref varying, ref open);
-            every &= there is not null;
-            if (there is not null)
-            {
-                values.Add((there, borrows));
-            }
-        }
-        while (!(borrows = borrows.Next(varying)).IsNone);
-
-        var (value, none) = ((BoundOrigin?)null, values.Count == start);
-        for (var i = start; value is null && i < values.Count; i++)
-        {
-            var one = values[i].Value;
-            value = this.OutlivesInCases(one, null, start, varying, use, body) && this.OutlivesInCases(null, one, start, varying, use, body) ? one : null;
-        }
-
-        value = every || value is not { Kind: OriginKind.Intersection } ? value : this.LeastOperands(value, start, varying, use, body);
-        values.RemoveRange(start, values.Count - start);
-        this.readsUnboundedRegion = held;
-        return value is null && !none ? (origin, true, open) : (value, every, open);
-    }
-
-    // Whether `longer` outlives `shorter`, null for the value that a case has (caseValues from `start` on), by the premises of each of these cases at `use`.
-    private bool OutlivesInCases(BoundOrigin? longer, BoundOrigin? shorter, int start, BorrowPattern varying, Koto use, ExecutableBody body)
-    {
-        for (var i = start; i < this.caseValues.Count; i++)
-        {
-            var (value, borrows) = this.caseValues[i];
-            if (!ReferenceEquals(longer ?? value, shorter ?? value) && !this.ProvesOriginOutlives(longer ?? value, shorter ?? value, use, body, RegionCases.Exact(borrows, varying)))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // BoundValue in the case whose borrows are `borrows`: the meet of all fixed Origins that `origin` leads to there, null for none; a fixed one outlives a Borrow of
-    // `body` without a premise (15.6.5). A region leads to its value in the body that declares it, each read once, so regions that name each other end. One without an
-    // answer yet makes it `open`, and so does, until the bodies are bound, any other Origin that neither the contract fixes nor a Borrow of a Place gave: an open
-    // initializer's (15.4.4), an unclassified Closure's own, a raw Borrow's anchor. A deferred atom is read as `static` (15.4.4), which its own row judges.
-    // `varying` gains the numbers of each definition with a region that reads by case.
-    private BoundOrigin? CaseValue(BoundOrigin origin, ExecutableBody body, BorrowPattern borrows, ref BorrowPattern varying, ref bool open)
-    {
-        var (work, start, value) = (this.settledWork, this.settledWork.Count, (BoundOrigin?)null);
-        work.Add(origin);
-        for (var i = start; i < work.Count; i++)
-        {
-            var at = work[i] = this.InitializerSlot(work[i]);
-            if (work.IndexOf(at, start) < i)
-            {
-                continue;
-            }
-
-            if (at.Kind == OriginKind.Intersection)
-            {
-                work.AddRange(at.Operands);
-                continue;
-            }
-
-            at = at.Kind == OriginKind.Unbound && this.DeferredAtom(at) is not null ? BoundOrigin.Static : at;
-            if (IsLocalRegion(at) ? this.NoAnswerYet(at) : this.formingBody.IsBody && !FixedOrigin(at) && (at.Kind != OriginKind.Projection || PendingAtom(at)))
-            {
-                open = true;
-                continue;
-            }
-
-            if (IsLocalRegion(at))
-            {
-                var own = this.RegionBody(at);
-                var (read, cased) = this.ValueIn(at, own, borrows);
-                varying |= cased ? this.VaryingBinders(own) ?? BorrowPattern.None : BorrowPattern.None;
-                work.Add(read);
-                continue;
-            }
-
-            value = value is null || RefutesOriginRelation(at, value, body) ? at : RefutesOriginRelation(value, at, body) ? value : this.Meet(value, at);
-        }
-
-        work.RemoveRange(start, work.Count - start);
-        return value;
-    }
-
     // Whether each Origin that `origin` leads to in the case whose borrows are `borrows` is `static`, null where it leads to none. A region leads on by one step in the body that
     // declares it (ReadOnce), and what it leads to is a row of its own, so regions that lead to each other, each asked, are read once each; one without an answer yet leads to
     // another. A row found while a region of its own way was open is not kept. `varying` gains the numbers of each definition with a region that reads by case.
@@ -2790,14 +2702,6 @@ public sealed partial class Binding
         this.staticOpen.Remove(origin);
         varying |= row.Varying;
         return row.Static;
-    }
-
-    // SPEC 15.2.2: `meet` without each operand that outlives another in each case with a value (OutlivesInCases).
-    private BoundOrigin LeastOperands(BoundOrigin meet, int start, BorrowPattern varying, Koto use, ExecutableBody body)
-    {
-        var ends = new List<BoundOrigin>(meet.Operands);
-        DropImplied(ends, (kept, dropped) => this.OutlivesInCases(dropped, kept, start, varying, use, body));
-        return this.MeetOf(CollectionsMarshal.AsSpan(ends));
     }
 
     // ValueIn's one reading of `origin` in the body of `function`, for `request`, and whether it is Cased (ValueIn). A region of that body is
@@ -2865,7 +2769,7 @@ public sealed partial class Binding
     // (ClosureDef.Classified; its publication's fit re-enters it), or it is a call's region that its call completed (R1-a:
     // CallRegionComplete, Binding.OpenOrigins; a value that names a `var`'s region is complete with its body), or a `let` region its declaration fixed, with a candidate in every case, in some or in none (SPEC
     // 15.4.4; FixedWithNoCandidate). The one gate of a candidate's Binding-time reading: RegionValue, ValueIn's deferral fact,
-    // SolvedStatic and the erasure's Final class (RegionLeaf) read it, and OutlivesCycles (ReadThrough), which reads a `var` region
+    // SolvedStatic read it, and OutlivesCycles (ReadThrough), which reads a `var` region
     // without an answer as an atom: so a `let` declaration's close at the declaration (FixDeclaredRegions) reads a `var` region of its own
     // body as itself (R7-O2 A4-L, F's B1), and a set that needs its value waits (Unanswered). A `Pending` region has no answer until
     // its close publishes it (O-799 (P)); a body whose relations are complete (completedBody, while CompletePendingCloses closes it)
@@ -6425,9 +6329,13 @@ public sealed partial class Binding
         }
     }
 
-    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in.
+    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in. An own relation is a local's, none that an argument of a call states (RegionBound.Formed): marked so
+    // too, it would stand beside the ordinary bound that gives the same in its cases (MergeEntry).
     private RegionBound BoundOf(in BindingObligation row)
-        => new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = this.OwnRelation(row) };
+    {
+        var own = this.OwnRelation(row);
+        return new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = own, Formed = !own && OwnRelationForm(row) && !row.OfSignature, Equal = row.Equality };
+    }
 
     // The relation `source outlives target` on both of its sides: the target's (RecordBound) and the source's (RecordRegionTarget). `body` is
     // the body the relation is formed in (RecordRegionTarget).
@@ -6854,8 +6762,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"): the positions in `type`, one of the
-    // Types of `call`, of each open region of it (Gather) without a value that no relation of the call bounds from above and that one bounds from below, in `pass` of the
-    // call's solve (SolveCallRegions). An input's are placed before it (pass 0): they are 15.3.6's, and join the region's row, each in its cases (RowsOf). The contravariant ones of
+    // Types of `call`, of each open region of it (Gather) without a value that no relation of the call bounds from above, but another region of it by a relation that a layer of a Type or the callee
+    // states (RegionBound.Formed), and that one bounds from below, in `pass` of the call's solve (SolveCallRegions). An input's are placed before it (pass 0): they are 15.3.6's, and join the region's row, each in its cases (RowsOf). The contravariant ones of
     // the result and the declaring Type are the one departure from it, for a result reverses, so that the region has no candidate and gives none to another: each of its
     // readers stands at a place that reads its lower ends, through it as an inner node of the chain, and its value is what each of them would come to, so it is read once the
     // others have theirs (pass 1). None counts in a case where an input names the region at a covariant position: that input's argument bounds it from above there, though it gives
@@ -6865,7 +6773,7 @@ public sealed partial class Binding
         var (rows, placed) = ((Dictionary<BoundOrigin, RegionRow>?)null, false);
         foreach (var node in type is null ? [] : this.SummaryOf(type).Nodes)
         {
-            if (scratch.Index.ContainsKey(node) && this.Region(node) is { Published.IsEmpty: true, Parents.Count: 0, BelowCount: not 0 })
+            if (scratch.Index.ContainsKey(node) && this.Region(node) is { Published.IsEmpty: true, BelowCount: not 0 } row && UnderLayersAlone(row, call))
             {
                 var at = (rows ??= this.RowsOf(type!, SlotScope.At(call, default))).GetValueOrDefault(node);
                 if (pass == 0)
@@ -6883,6 +6791,20 @@ public sealed partial class Binding
         }
 
         return placed;
+
+        // Whether nothing bounds the region of `row` from above but relations that a layer of a Type or the callee states between it and other regions of `call` (RegionBound.Formed).
+        static bool UnderLayersAlone(LocalRegion row, Koto call)
+        {
+            foreach (var bound in row.Parents)
+            {
+                if (!bound.Formed || !ReferenceEquals(bound.Origin.Binder, call))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     // SPEC 15.6.5: `longer`, a region judged through its sources, outlives `shorter` in the request's case `condition` (k) when each source
@@ -6932,9 +6854,16 @@ public sealed partial class Binding
         // the row's region's is `Giving`'s answer (TakenBounds); null where the region is the whole end there; of one to be read again (LocalRegion.Unread), the meet as named; null in every other bound.
         public BoundOrigin? Beside { get; init; }
 
+        // SPEC 15.6.1, 15.6.4 step 3: whether an argument whose own Type states it brings the bound: a layer's relation or a clause of the Type's declaration, none that the called
+        // signature alone asks (BoundOf writes it; Binding.StatedAtArgument). The evidence of such a bound stays with the entry.
+        public bool Formed { get; init; }
+
+        // SPEC 15.3.6 ("Unless fixed by equality"), 15.6.4 step 3: whether the row that gives the bound is an equality (BoundOf), which fixes a call's region at every position (SolveCallRegions).
+        public bool Equal { get; init; }
+
         internal RegionEntry Entry => new(this.Origin, this.Cases) { Own = this.Own };
 
-        RegionBound IRegionEntry<RegionBound>.WithCases(RegionCases cases, bool own) => this with { Cases = cases, Own = own };
+        RegionBound IRegionEntry<RegionBound>.InCasesOf(RegionBound entry) => this with { Evidence = entry.Formed && !this.Formed ? entry.Evidence : this.Evidence, Cases = entry.Cases, Own = entry.Own, Formed = entry.Formed, Equal = entry.Equal };
     }
 
     // An Origin a slot region is recorded to outlive (LocalRegion.Targets) with its Semantics cases, as RegionBound's. An exact entry of a `let` row
@@ -6967,9 +6896,11 @@ public sealed partial class Binding
         // publishes (LeadsTo), and the published Origin is asked of it (SuppliedEnds).
         public bool Supplied { get; init; }
 
+        bool IRegionEntry<RegionEntry>.Formed => false;
+
         BoundOrigin? IRegionEntry<RegionEntry>.Beside => null;
 
-        RegionEntry IRegionEntry<RegionEntry>.WithCases(RegionCases cases, bool own) => this with { Cases = cases, Own = own };
+        RegionEntry IRegionEntry<RegionEntry>.InCasesOf(RegionEntry entry) => this with { Cases = entry.Cases, Own = entry.Own };
     }
 
     // SPEC 15.3.6, 15.3.5, 8.1.2, 8.15.2 (RS-F5a; DECISIONS R7-M339): a region variable's positions in its declaration's Type (RowOf), of
@@ -7190,7 +7121,7 @@ public sealed partial class Binding
         // SPEC 15.6.5 ("A region whose candidate a nested body or a Constraint proof takes as its value ... outlives that candidate in its own body"),
         // 8.15.2: the cases, patterns of its definition's varying binders (PatternsIn's bits), in which its candidate was used, in turn included. The one record of
         // that use, by each reader of a candidate: a proof of Owned (StaticOrigin: a Constraint, a conformance's condition, a late use's too, an erasure, a capture, a runtime
-        // test) and a Constraint over a reference's slot (ReferenceSlots) from the judgment on (Take), a nested body that carries the region (MarkTaken). No other judgment uses one:
+        // test) from the judgment on (Take), a nested body that carries the region (MarkTaken). No other judgment uses one:
         // an identity proof reads published values alone (IdentityProven), and applicability only structural parts (15.6.1). Read by A5 (ReadsShorter).
         internal ulong Taken { get; set; }
 

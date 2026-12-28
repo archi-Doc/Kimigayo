@@ -20,6 +20,7 @@ public class OperandTypeTest
         func flip<T>(value: T) -> (i64, T) => (3, value@move)
         func two<T, U>(first: T, second: U) -> (T, U) => (first@move, second@move)
         func first<T>(values: ref/Array<T>) -> ref/T => values[0]
+        func lent<T>(value: T) -> ref{static}/T => $abort("later")
         func ranked<T>(key: ref/i64, value: T) -> (ref/i64, T, i64) => (key, value@move, 3)
         func some<T>(value: T) -> Option<T> => .Some(value@move)
         func none<T>() -> Option<T> => .None
@@ -137,6 +138,7 @@ public class OperandTypeTest
     [InlineData("pair(5)", "(n, 3)", "NoApplicableOverload_Kd pair(5)")]
     [InlineData("ranked(r, 5)", "(r, 5, 3, 1)", "NoApplicableOverload_Kd ranked(r, 5)")]
     [InlineData("first([5])", "2.0", "NoApplicableOverload_Kd first([5])")]
+    [InlineData("lent(lent(wrap(5)))", "2.0", "NoApplicableOverload_Kd lent(lent(wrap(5)))")]
     public void ATypeThatASourceDoesNotFitIsNotTaken(string call, string other, string record)
     {
         foreach (var (first, second) in new[] { (call, other), (other, call) })
@@ -156,6 +158,10 @@ public class OperandTypeTest
     [InlineData("(-first([5]))", "make(4)", "i32", "NoApplicableOverload_Kd")]
     [InlineData("(if c => first([5]) else => 4)", "1", "i32", "NoApplicableOverload_Kd")]
     [InlineData("first([wrap(5)])", "1", "Wrapping<i32>", "NoApplicableOverload_Kd")]
+    [InlineData("lent(wrap(5))", "wrap(5)", "Wrapping<i32>", "NoApplicableOverload_Kd")]
+    [InlineData("lent(lent(wrap(5)))", "wrap(5)", "Wrapping<i32>", "NoApplicableOverload_Kd")]
+    [InlineData("lent(lent(wrap(5)))", "lent(wrap(5))", "Wrapping<i32>", "NoApplicableOverload_Kd")]
+    [InlineData("lent(lent(wrap(5)))", "1", "Wrapping<i32>", "NoApplicableOverload_Kd")]
     public void AReferenceItsLiteralsTypeIsReadAsAValue(string call, string other, string type, string misfit)
     {
         foreach (var (first, second) in new[] { (call, other), (other, call) })
@@ -233,6 +239,8 @@ public class OperandTypeTest
     [InlineData("null + n", "UnresolvedBinding_Kd null")]
     [InlineData("1 + (if c => wrap(5) else => 2.0) + 1", "NoApplicableOverload_Kd wrap(5)", "TypeMismatch_Kd 2.0")]
     [InlineData("pair(5) == flip(5)", "TypeMismatch_Kd flip(5)")]
+    [InlineData("(wrap(5) + lent(lent(make(\"a\")))) * 2", "NonNumericOperand_Kd wrap(5) + lent(lent(make(\"a\")))")]
+    [InlineData("(lent(lent(make(\"a\"))) + wrap(5)) * 2", "NonNumericOperand_Kd lent(lent(make(\"a\"))) + wrap(5)")]
     public void AnOperandThatNothingTypesIsAnError(string operation, params string[] records)
         => Assert.Equal(records, Records($"let k = {operation}"));
 

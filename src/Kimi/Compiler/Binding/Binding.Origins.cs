@@ -27,7 +27,7 @@ public sealed partial class Binding
     private readonly Dictionary<int, List<BoundOrigin>> originExpressions = new();
     private long originRowProbes;
 
-    // The program's atoms at binders of the frozen library table (OriginAtomRows; ruling 203 (4)): the family's column form over the
+    // The program's atoms at binders of the frozen library table (OriginAtomRows, OpenOriginRows; ruling 203 (4)): the families' column form over the
     // library's ids (DECISIONS BU-220), outside the frozen layer; emptied where the item contexts are (Invalidate), whose memoized plans
     // hold its atoms, never per pass, so one key keeps one atom object across Binds until an edit (G949 ruling 205 N4).
     private PagedColumn<BoundOrigin?[]?> programAtoms;
@@ -228,6 +228,24 @@ public sealed partial class Binding
         => ReferenceEquals(atom.BorrowRoot ?? atom.Binder, owner) && AtomKey(atom) == key ? atom
             : throw new InvalidOperationException($"{atom} was interned at ({owner}, {key}) (InternalInvariant; DECISIONS BU-220).");
 
+    // An owner-keyed interner's atom of `owner` at `row`: its family's (`atoms`), else, where the owner is the frozen library's, the program's.
+    private BoundOrigin? FindAtom(in PagedColumn<BoundOrigin?[]?> atoms, Koto owner, AtomRowKey row)
+        => KeyedRow.Find(atoms.Get(owner.SyntaxId), row, AtomKey, ref this.originRowProbes) ??
+            (owner.SyntaxOwner is { Frozen: true } ? KeyedRow.Find(this.programAtoms.Get(owner.SyntaxId), row, AtomKey, ref this.originRowProbes) : null);
+
+    // Whether `owner` is the frozen library's, whose atoms formed since are the program's.
+    private bool PutProgramAtom(Koto owner, BoundOrigin atom)
+    {
+        if (owner.SyntaxOwner is not { Frozen: true } library)
+        {
+            return false;
+        }
+
+        this.programAtoms.Grow(library.Count); // A frozen table's count is final.
+        KeyedRow.Put(ref this.programAtoms.Ref(owner.SyntaxId), atom, AtomKey, ref this.originRowProbes);
+        return true;
+    }
+
     // SPEC 15.2.3, Unresolved projections (PLAN G2264): the one atom for what the unresolved projection `type` stores, whatever that is:
     // O-757 C1's owned atom (OwnedOrigin, keyed by the projection's root). A layer over the projection relates this atom, never the Origins
     // that the projection names: their relations imply the atom's, and neither implication holds in reverse. Any other Type is a broken
@@ -286,8 +304,8 @@ public sealed partial class Binding
         return this.MeetOf([a, b]);
     }
 
-    // The meet of `origins`, the union of their operands without `static`, interned once: `static` where nothing is left, an atom alone where one
-    // is. The one union past Meet's shortcuts, for its two and for every operand's image of a meet (MeetImage).
+    // The meet of `origins`, the union of their operands without `static`, interned once: `static` where nothing is left (what a signature closes,
+    // where each is that), an atom alone where one is. The one union past Meet's shortcuts, for its two and for every operand's image of a meet (MeetImage).
     private BoundOrigin MeetOf(ReadOnlySpan<BoundOrigin> origins)
     {
         var capacity = 0;
@@ -307,7 +325,7 @@ public sealed partial class Binding
 
             if (count <= 1)
             {
-                return count == 0 ? BoundOrigin.Static : scratch[0];
+                return count != 0 ? scratch[0] : origins.ContainsAnyExcept(BoundOrigin.Closed) ? BoundOrigin.Static : BoundOrigin.Closed;
             }
 
             this.OriginProofMetrics?.Union();
@@ -422,12 +440,7 @@ public sealed partial class Binding
             set
             {
                 var atom = Interned(value, key.Owner, new(key.Kind, key.Slot, key.HasBorrowRoot, key.Binder));
-                if (key.Owner.SyntaxOwner is { Frozen: true } library)
-                {
-                    binding.programAtoms.Grow(library.Count); // A frozen table's count is final.
-                    KeyedRow.Put(ref binding.programAtoms.Ref(key.Owner.SyntaxId), atom, AtomKey, ref binding.originRowProbes);
-                }
-                else
+                if (!binding.PutProgramAtom(key.Owner, atom))
                 {
                     KeyedRow.Put(ref HirTables.Of(key.Owner).Families.OriginAtoms.Ref(key.Owner.SyntaxId), atom, AtomKey, ref binding.originRowProbes);
                 }
@@ -436,14 +449,7 @@ public sealed partial class Binding
 
         internal bool TryGetValue((Koto Owner, OriginKind Kind, int Slot, Koto Binder, bool HasBorrowRoot) key, [NotNullWhen(true)] out BoundOrigin? origin)
         {
-            var table = key.Owner.SyntaxOwner;
-            var row = new AtomRowKey(key.Kind, key.Slot, key.HasBorrowRoot, key.Binder);
-            origin = table is null ? null : KeyedRow.Find(HirTables.In(table).Families.OriginAtoms.Get(key.Owner.SyntaxId), row, AtomKey, ref binding.originRowProbes);
-            if (origin is null && table is { Frozen: true })
-            {
-                origin = KeyedRow.Find(binding.programAtoms.Get(key.Owner.SyntaxId), row, AtomKey, ref binding.originRowProbes);
-            }
-
+            origin = key.Owner.SyntaxOwner is { } table ? binding.FindAtom(HirTables.In(table).Families.OriginAtoms, key.Owner, new(key.Kind, key.Slot, key.HasBorrowRoot, key.Binder)) : null;
             return origin is not null;
         }
 

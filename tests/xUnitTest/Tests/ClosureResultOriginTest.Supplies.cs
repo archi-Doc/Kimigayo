@@ -141,7 +141,7 @@ public partial class ClosureResultOriginTest
     // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a nested body calls may store z in y at t, a region of that body, by a clause of its own or by what
     // it assumes of an input's Type, so b is a source of t, unlike where a Type only states the relation (the row stated-inner;
     // BindingObligation.Stated), also where the argument's own Type proves the premise, so that the call forms no row of it (proven;
-    // RecordContractSupply; PLAN G3093), and where a callee may call what the body hands it: a comparison proves what it relates (handed; SupplyCallable,
+    // RecordContractSupply; PLAN G3093), and where a callee may call what the body hands it: a comparison proves what it relates (handed; OweCallable,
     // FormComparisonRows), also by the condition of a conformance or a Type, or by what the evidence for such a condition rests on (type-clause, contract-clause, and
     // written-argument, where no declaration states it; PLAN G3151), and a Function value that another body converted has none (handed-on; SupplyHanded), "whether or not
     // anything calls it" (handed-uncalled; the owner's O-1132 (A)). An argument's form decides nothing: a literal that holds the place supplies as a local does (literal-*); nor does a second place
@@ -251,7 +251,8 @@ public partial class ClosureResultOriginTest
     // converted or handed on (Binding.MayStore), and whether its argument is a literal or a local (called-*). handed-struct, handed-pointer, handed-result and literal-* above are the
     // twins of a contract that does; handed-option that of handed-number, whose slot no Borrow fits (PLAN G3106). A literal's layer has the meet of
     // the Origins that its call signature stores, and one of them is no supply at the others there (Binding.RecordSupply). A Closure's signature names b and t as they
-    // are (15.6.5), so its call needs the same question (nested-header). An assignment asks it too (stored-number), and a holder into which no callable is put supplies nothing (stored-none; PLAN G3445).
+    // are (15.6.5), so its call needs the same question (nested-header). An assignment asks it too (stored-number), and a holder into which no callable is put supplies nothing (stored-none; PLAN G3445),
+    // also where the call opens a slot at a contravariant position that no argument names: its lower bound decides, not the layer above it (stored-one; Binding.PlaceBelow).
     // A struct or enum is no place by itself: its slots are covariant here (view, union, record and stored-view; their twins are holder-* above; PLAN G3106).
     [Theory]
     [InlineData("handed", "let h5 = none\n            _ = test(h5@ref, g@ref)")]
@@ -268,6 +269,7 @@ public partial class ClosureResultOriginTest
     [InlineData("literal-array", "var n: Array<i32> = [1]\n            _ = has(func (x, w, s) => true, z, g@ref, n@uniq)")]
     [InlineData("stored-number", "let h5: (ref{b}/i32, ref/Option<ref{t}/ref{b}/i32>, uniq/i32) -> bool\n            h5 = counts(z, y)\n            var n = 0\n            _ = h5(z, g@ref, n@uniq)")]
     [InlineData("stored-none", "var bx: Bx<ref{b}/i32, ref{t}/i32, Option<ref{t}/ref{b}/i32>> = Bx.init(g@ref)\n            bx.call(z, y@uniq, g)")]
+    [InlineData("stored-one", "var bx: Bx<ref{b}/i32, ref{t}/i32, Option<ref{t}/ref{b}/i32>> = Bx.init(g@ref)\n            bx.one(z)")]
     [InlineData("view", "let h5: Option<Vw<ref{b}/i32>{t}> = .None\n            _ = test(func (x) => true, h5@ref)")]
     [InlineData("union", "let h5: Result<Option<ref{t}/ref{b}/i32>, i32> = .Ok(g)\n            _ = test(func (x) => true, h5@ref)")]
     [InlineData("record", "let h5 = Kr.init(g)\n            _ = test(func (x) => true, h5@ref)")]
@@ -467,7 +469,7 @@ public partial class ClosureResultOriginTest
             "func made(a: ref{origin p}/i32, c: ref{origin q}/i32) -> ((ref{p}/i32, uniq/ref{q}/i32, Option<ref{q}/ref{p}/i32>) -> ()) => take\n" +
             "func giving(a: ref{origin p}/i32, c: ref{origin q}/i32) -> Option<(ref{p}/i32, uniq/ref{q}/i32, Option<ref{q}/ref{p}/i32>) -> ()> => .Some(take)\n" +
             "func counts(a: ref{origin p}/i32, c: ref{origin q}/i32) -> ((ref{p}/i32, ref/Option<ref{q}/ref{p}/i32>, uniq/i32) -> bool) => count\n" +
-            "struct Bx<A, Q, W>\n    public var f: Option<(A, uniq/Q, W) -> ()>\n    public init(w: ref/W) => self.f = .None\n    public func call(self: ref/Self, x: A, s: uniq/Q, w: W)\n        match self.f@ref\n            .Some(let f) => f(x@move, s, w@move)\n            .None => ()\n" +
+            "struct Bx<A, Q, W>\n    public var f: Option<(A, uniq/Q, W) -> ()>\n    public init(w: ref/W) => self.f = .None\n    public func one(self: ref/Self, x: A) => ()\n    public func call(self: ref/Self, x: A, s: uniq/Q, w: W)\n        match self.f@ref\n            .Some(let f) => f(x@move, s, w@move)\n            .None => ()\n" +
             "struct Bp<A, Q, W>\n    var p: raw/u8\n    public init(w: ref/W)\n        let p = Kimi.Raw.allocate<Option<(A, uniq/Q, W) -> ()>>(1)\n        unsafe => Kimi.Raw.initialize(p, .None)\n        self.p = p@raw/u8\n    public func at(self: uniq/Self) -> uniq{self}/Option<(A, uniq/Q, W) -> ()>\n        unsafe => return (*(self.p@raw/Option<(A, uniq/Q, W) -> ()>))@uniq\n    public func call(self: ref/Self, x: A, s: uniq/Q, w: W)\n        unsafe\n            match (*(self.p@raw/Option<(A, uniq/Q, W) -> ()>))@ref\n                .Some(let f) => f(x@move, s, w@move)\n                .None => ()\n" +
             "struct Bd<A, Q, W> {origin e}\n    public var f: Option<(A, uniq/Q, W) -> ()>\n    var x: Option<(A, W)>\n    var s: uniq{e}/Q\n    public init(x: A, s: uniq{e}/Q, w: W)\n        self.f = .None\n        self.x = .Some((x@move, w@move))\n        self.s = s\n    drop\n        let n: Option<(A, W)> = .None\n        let t = Kimi.Intrinsics.exchange(self.x@uniq, with: n@move)\n        match t@move\n            .Some((let x, let w))\n                match self.f@ref\n                    .Some(let f) => f(x@move, self.s, w@move)\n                    .None => ()\n            .None => ()\n" +
             "struct Kc<T>\n    public let c: Ce<T>\n    public init(c: Ce<T>) => self.c = c@move\n" +

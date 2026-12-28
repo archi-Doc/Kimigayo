@@ -236,8 +236,7 @@ public enum BindingObligationKind : byte
 
     /// <summary>An erasure's Owned condition at <c>Use</c>, the converted value, whose proof read a region with no answer yet while a body
     /// is bound; <c>Type</c> is its subject, judged under Finality at the Final pass (SPEC 7.7.4, 15.8.1, 15.2.3, 8.3.3). With
-    /// <see cref="OriginDischarge.ResultDefault"/>, a result slot's default at <c>Use</c>, the slot, with no <c>Type</c>; with
-    /// <see cref="OriginDischarge.Refutation"/>, the clause that dropped a candidate of the selection at <c>Use</c>.</summary>
+    /// <see cref="OriginDischarge.ResultDefault"/>, a result slot's default at <c>Use</c>, the slot, with no <c>Type</c>.</summary>
     Owned,
 }
 
@@ -262,10 +261,6 @@ public enum OriginDischarge : byte
     /// <summary>A result slot's default (SPEC 15.4.3 rule 4) whose inputs' Owned its last resolution deferred while a body was bound: an
     /// Owned obligation at the slot with no Type, judged at Final over the slot's deferred inputs (SPEC 15.4.4, 8.3.3).</summary>
     ResultDefault,
-
-    /// <summary>A clause that dropped a candidate of the selection at the use by the bounds a region had so far: an Owned obligation with
-    /// that clause (<c>Refuted</c>) and no Type, which must still be Refuted at Final (SPEC 10.1, 8.3.3).</summary>
-    Refutation,
 }
 
 /// <summary>The slot fixed point's walk state at a part of a declaration's stored Type (SlotPropertyPart; PLAN G1456, G1466),
@@ -554,6 +549,9 @@ public sealed class BoundOrigin
     internal static int InputSlot(int level, int input)
         => input < RigidLevel ? checked((level * RigidLevel) + input)
             : throw new InvalidOperationException($"A compared signature has {RigidLevel} inputs or more (InternalInvariant; PLAN G2248).");
+
+    // The level of a slot that InputSlot made.
+    internal static int InputLevel(int slot) => slot / RigidLevel;
 }
 
 /// <summary>A retained semantic requirement, independent of successful name resolution. An <see cref="BindingObligationKind.OriginOutlives"/>
@@ -580,11 +578,6 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows).
     internal bool OnOpenPath { get; init; }
 
-    // The clause of an OriginDischarge.Refutation, as the trial of the dropped candidate (Dropped) substituted it; none for any other.
-    internal Binding.ReferenceConstraintFailure? Refuted { get; init; }
-
-    internal BindingSymbol? Dropped { get; init; }
-
     // A Callable comparison's row (Binding.LeavesBodyRows, PLAN G492-a (ii)): its ends are read as the comparison reads them, a `let`
     // region of the use's body as the region (Binding.OriginAtUse with an obligation; the owner's O-363 (a)).
     internal bool Compared { get; init; }
@@ -597,8 +590,12 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). In its key, so that a stated row never stands for a supply.
     internal bool Stated { get; init; }
 
+    // SPEC 15.6.4 step 3: a clause of the called signature (FormCallClauses), a Contract's that the signature reads included, or what a parameter's Type needs where no argument's own
+    // Type stands (RequireInputPremises: a literal, a default): the call owes it, and no Type of an argument states it.
+    internal bool OfSignature { get; init; }
+
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
-    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, SupplyCallable), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
+    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, OweCallable), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }
 }
 
@@ -808,7 +805,8 @@ internal readonly struct CallableInstance
 // CallQualifier: the Type expression qualifies a called member in an expression (SPEC 15.4.4), whose omitted Origin slots the call
 // infers; Member judges them once the member is known.
 // Projected: the Type stands in a projection's subject or Contract reference, which the projection's Type does not hold (SPEC 8.2.3).
-internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false)
+// Inputs: the inputs of the Function Type whose result the Type is, as formed so far, since no node keeps a withheld one's (InputLoan).
+internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false, BoundType? Inputs = null)
 {
     internal TypeBindingContext Nested => this with { Direct = false, SuppressOuter = false };
 }

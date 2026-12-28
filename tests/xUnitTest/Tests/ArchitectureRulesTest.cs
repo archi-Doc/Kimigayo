@@ -56,11 +56,11 @@ public class ArchitectureRulesTest
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConformanceConditions.Projections.cs=1;" +
-        "Binding.ConformanceConditions.cs=4;" +
+        "Binding.ConformanceConditions.cs=5;" +
         "Binding.ConstraintValidation.cs=2;" +
         "Binding.Constraints.Requirements.cs=1;" +
         "Binding.ContractSolver.cs=2;" +
-        "Binding.Contracts.cs=2;" +
+        "Binding.Contracts.cs=3;" +
         "Binding.EffectDeclarations.cs=1;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
@@ -84,17 +84,16 @@ public class ArchitectureRulesTest
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConditionalConformances.cs=1;" +
-        "Binding.ConformanceConditions.cs=3;" +
+        "Binding.ConformanceConditions.cs=4;" +
         "Binding.ConstraintValidation.cs=8;" +
-        "Binding.Constraints.Substitution.cs=2;" +
-        "Binding.Constraints.cs=8;" +
+        "Binding.Constraints.Substitution.cs=1;" +
+        "Binding.Constraints.cs=9;" +
         "Binding.ContractAgreement.cs=1;" +
         "Binding.ContractMatching.cs=3;" +
-        "Binding.Contracts.cs=4;" +
+        "Binding.Contracts.cs=5;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
         "Binding.InlineLayouts.cs=1;" +
-        "Binding.Obligations.cs=1;" +
         "Binding.Operators.cs=1;" +
         "Binding.ReadTypes.cs=1;" +
         "Binding.RequirementItems.cs=1;" +
@@ -250,6 +249,7 @@ public class ArchitectureRulesTest
         "Binding.Aliases.cs:CommonEnvironment=1 declared",
         "Binding.Aliases.cs:FormAliases=1 declared",
         "Binding.ArgumentKinds.Evidence.cs:ClosedPartsRefuted=2 sufficient", // PLAN G2467: StorageMatches as written, else 10.7's refutation, which reads (CallableSignatureRefuted)
+        "Binding.ArgumentKinds.Completion.cs:CompleteArguments=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferBoundary=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferClosureHeader=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferComposite=1 unchanged",
@@ -259,12 +259,13 @@ public class ArchitectureRulesTest
         "Binding.ArgumentKinds.Solution.cs:RestoreSlotValues=1 unchanged",
         "Binding.ArgumentKinds.Wholes.cs:BindWholes=1 key",
         "Binding.ArgumentKinds.Wholes.cs:HoldsNeverPart=1 kind",
-        "Binding.ArgumentOperations.cs:AdaptInput=2 declared",
+        "Binding.ArgumentKinds.Wholes.cs:OpenWhole=1 key",
+        "Binding.ArgumentOperations.cs:AdaptInput=1 declared",
         "Binding.ArgumentOperations.cs:AdaptInput=2 kind",
         "Binding.ArgumentOperations.cs:AdaptInput=2 sufficient",
         "Binding.ArgumentOperations.cs:AdaptInput=1 read", // PLAN G2467: StorageMatches of the pattern and the part, both read at the head
         "Binding.ArgumentOperations.cs:AdaptedAt=1 unchanged",
-        "Binding.ArgumentOperations.cs:ReachesReferent=1 sufficient",
+        "Binding.ArgumentOperations.cs:ReachesReferent=3 sufficient", // SameExceptOrigins, and beside it the two without their Origins.
         "Binding.ArithmeticContracts.cs:NotString=1 kind",
         "Binding.ArithmeticOperators.cs:FitsArithmeticCounterpart=1 read", // PLAN G2467: the compared counterpart beside a row's (the site list of r6)
         "Binding.ArrayInference.cs:ArrayElementEvidence=1 kind",
@@ -283,6 +284,7 @@ public class ArchitectureRulesTest
         "Binding.AssociatedOrigins.cs:ConstraintAt=2 unchanged",
         "Binding.AssociatedOrigins.cs:FactAt=2 key", // PLAN G3285: a fact found by the Type it states (interned)
         "Binding.AssociatedTypes.Specification.cs:Asks=1 key", // O-639 (e) A2: an own-selection read's record found by its member (ReusableRead, WalkHolds)
+        "Binding.AssociatedTypes.Specification.cs:Follow=1 unchanged", // Q-1694c: a written binding whose next form is itself ends its steps (WrittenReader)
         "Binding.AssociatedTypes.Specification.cs:HeldPair=1 sufficient", // PLAN G2467: SignatureEquals as written, else the held pair's relation
         "Binding.AssociatedTypes.Specification.cs:InWalk=1 key", // O-639 (e) A2: a walk's read record found by its projection
         "Binding.AssociatedTypes.Specification.cs:ReadMember=1 key", // O-639 (e) A4-2: a read's instances, a repeated one once (interned)
@@ -299,12 +301,14 @@ public class ArchitectureRulesTest
         "Binding.BoundContracts.cs:BoundContractReference=1 declared",
         "Binding.BoundContracts.cs:SubstituteRequirementContract=1 unchanged",
         "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: the trial's `ref/U` read, moved
+        "Binding.CallSlots.cs:AgreeAtTarget=1 sufficient",
+        "Binding.CallSlots.cs:AgreeAtTarget=2 read", // PLAN G2467: a pair's target and its evidence after InOneForm
         "Binding.CallSlots.cs:FittedPattern=1 unchanged",
         "Binding.CallSlots.cs:FormedApplication=1 unchanged",
         "Binding.CallSlots.cs:Infer=3 formed",
-        "Binding.CallSlots.cs:Infer=2 sufficient",
+        "Binding.CallSlots.cs:Infer=1 sufficient",
         "Binding.CallSlots.cs:Infer=3 unchanged",
-        "Binding.CallSlots.cs:Infer=10 read", // PLAN G2467, G379 (b): a slot's two bindings, a projection's target and an array's hole after InOneForm
+        "Binding.CallSlots.cs:Infer=8 read", // PLAN G2467, G379 (b): a slot's two bindings and an array's hole after InOneForm
         "Binding.CallSlots.cs:IsSource=1 finding", // PLAN G898 (D-next): two formed layers whose pairs admit one Semantics have one head, compared as written
         "Binding.CallSlots.cs:IsSource=1 formed",
         "Binding.CallSlots.cs:IsSource=1 kind",
@@ -502,7 +506,6 @@ public class ArchitectureRulesTest
         "Binding.Patterns.cs:BorrowsInPlace=1 kind",
         "Binding.Patterns.cs:CalculateMatchCoverage=1 kind",
         "Binding.Patterns.cs:TryPatternLiteral=3 kind",
-        "Binding.Payloads.cs:TryPayloadProjection=1 sufficient",
         "Binding.PlaceAuthority.cs:BorrowableTemporary=1 kind",
         "Binding.Places.cs:SameBinding=1 sufficient",
         "Binding.Positions.cs:ArgumentOf=2 declared", // PLAN G3008: a Type a declaration writes against its own parameters (SelfType).
@@ -820,7 +823,7 @@ public class ArchitectureRulesTest
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
     // subject the judge judged). The well-formedness walk reads none (G2871): the instance it is given is ContractTypeCore's answer.
-    // PLAN G3093 (R7-M610): SupplyCallable reads it once, as JudgeConstraintAtom's Callable arm does, so that what a use supplies is of the callable that the judge compared.
+    // PLAN G3093 (R7-M610): OweCallable reads it once, as JudgeConstraintAtom's Callable arm does, so that what a use supplies is of the callable that the judge compared.
     // Q-1666: the Contract judge, the capability judge's rows and its key read it in the class's form, through JudgedSubject alone, counted with it.
     // A further reader fails here until its row is reviewed.
     [InlineData("Readers of a class's Member", "src/Kimi/Compiler", @"\b(?:MemberOf|JudgedSubject)\(", "Binding/Binding.Capabilities.cs=3;Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractTypes.cs=1;Binding/Binding.Contracts.cs=1;Binding/Binding.TypeIdentity.Keys.cs=3")]
@@ -852,8 +855,10 @@ public class ArchitectureRulesTest
     // ClassForm, NormalizeProofConstraint's subject and required Type, NormalizedContract's reference).
     // And (x) SPEC 15.6.4's Types that a contract states (PLAN G3285: Retention.Storage.cs, CalleeFormsOf): the form of each abstract one in the
     // classes that the callee's own premises give at any depth (StatedClasses).
+    // And (xi) SPEC 10.4 step 2's two parameter Types at one argument (Q-1638: CandidateEvaluation.cs, BetterCandidate): identical by a premise of the rows' scope as by
+    // their spelling (SelectionViewTest, yz-over-y-v), as each candidate's fit read them.
     // A further reader fails here until its row is reviewed.
-    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=3;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.OriginProof.cs=1;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.SemanticsAdaptations.cs=1;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=6;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
+    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.CandidateEvaluation.cs=2;Binding/Binding.Constraints.cs=5;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=3;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.OriginProof.cs=1;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.SemanticsAdaptations.cs=1;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=6;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
     // H11b-0 B0 (RP6): an Origin declaration's state is private; its formation alone names `Forming`, file by file, each occurrence
     // forming the declaration it names (the type's file: the member and its contract's three mentions). Every other read is one of
     // OriginDeclaration's read members, so the readers of a declaration, a failed one included, are those members' callers. R7-O2 A4-L:
@@ -977,11 +982,12 @@ public class ArchitectureRulesTest
     //   verification (ContractMatching, InheritedConformances), an intrinsic capability that rests on a conformance (Capabilities, ComponentSummaries).
     // - Questions: the proof's own recursion (Constraints, ConditionalConformances, ConstraintValidation's fact and closed clauses, SourceStates),
     //   which form or member applies (AdmittedForms, ArithmeticContracts, ContractAgreement, Operators, ReadTypes, VirtualOverrides), a failed
-    //   loop's record (Sequences' FailIterationSubject), a dropped candidate's record (Obligations'
-    //   JudgeRefutation), a value call's Callable premise, which no conformance states (Check's RequireValueCall), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
+    //   loop's record (Sequences' FailIterationSubject), a value call's Callable premise, which no conformance states (Check's RequireValueCall), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
     //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use; which conditions of a path a late use still waits for (ConformanceConditions'
     //   OpenConditions; PLAN G2658): the use owes what the path leaves; whether a call's contract, which names its Origins by number, knows the path of its Constraint
-    //   (GivenEvidence): the call has owed it; which alternatives of an `or` are proven (ConformanceConditions' AlternativeRows; PLAN G3160): the use owes what they need. Dispatch proves nothing again (RequirementWitness' WitnessPath).
+    //   (GivenEvidence): the call has owed it; which alternatives of an `or` are proven (ConformanceConditions' AlternativeRows; PLAN G3160): the use owes what they need; which regions of a call its receiver's proof names unproven
+    //   (ConformanceConditions' UnprovenRegions; SPEC 15.6.4 step 1): the call proves each proposition again at Final (RequireCallVerdicts). Constraints' ninth (Q-1638): in a selection's view, whether a contradiction is one Type's own, asked in the view's own
+    //   scope, as Contracts' fifth does for a use (ProveUse). Dispatch proves nothing again (RequirementWitness' WitnessPath).
     [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveUse|ProveConstraint|ProveProposition)\(", ConformanceProofSites)]
     // PLAN G2646 (SPEC 8.6.1, 9.7.1; Binding.BoundContractReference): a question about a conformance names a reference. The compiler's own questions
     // by declaration, with any arguments: a key that the index selects by afterwards (4.7.1), an operator's operand (13.3.4), a projection's

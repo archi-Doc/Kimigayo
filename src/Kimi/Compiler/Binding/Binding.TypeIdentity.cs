@@ -121,6 +121,12 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 10.1: what an identity in `scope` compares of an Origin before any relation is asked: itself; in a selection's view one and the
+    // same for each that no Function Type quantifies. The one member that says which Origins are one there: OriginsAgree and the classes'
+    // congruence ask it.
+    private static BoundOrigin? OriginKey(BoundOrigin? origin, BindingScope scope)
+        => scope.ReadsNoOrigin && origin is { IsPerCall: false } ? BoundOrigin.Static : origin;
+
     // The one keep rule of what was formed under `serial` (R7-M20): kept while the scope's view is the one the serial names (-1 names
     // none). Its reader: a table built for a reading, kept only when Final and the serial is unchanged across its build (C-b, R3.1).
     private static bool Keeps(BindingScope scope, int serial) => SerialOf(scope) == serial;
@@ -493,7 +499,7 @@ public sealed partial class Binding
     private bool ClassesProven(BoundType a, BoundType b, BindingScope scope, IdentityClasses classes, out IdentityClasses? read)
     {
         read = null;
-        if (classes.Same(a, b, out _, out var rests))
+        if (classes.Same(a, b, leaves: false, out _, out var rests))
         {
             return true;
         }
@@ -961,13 +967,21 @@ public sealed partial class Binding
     // leaves the table and the walk not Complete, as an availability read that is not final in the publication does (the class header's
     // Kept rows): the value is of a body still being bound, as every identity request in a body is made while it binds, so neither the
     // table (TableOf) nor the walk's rows (KeepRows) are kept, and tables reset per pass, so none outlives a value change.
+    // In a body an Origin fixed around it (FixedAround) also outlives each end that is finite there (15.6.5: it "contains every point of the
+    // body"; EndOutlives' rule), so it leaves a meet beside such an operand (15.2.2): `(e and s)` is s for a Borrow s of a local.
     private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, IdentityClasses classes, ref bool provisional)
     {
-        var (scope, valued) = (classes.Scope!, false);
-        if (a is not null && b is not null && !ReferenceEquals(a, b))
+        var (scope, valued, judged) = (classes.Scope!, false, default(ExecutableBody));
+        if (ReferenceEquals(OriginKey(a, scope), OriginKey(b, scope)))
+        {
+            return true;
+        }
+
+        if (a is not null && b is not null)
         {
             var body = ScopeBody(scope);
             (a, b) = (this.IdentityEnd(a, scope.Owner, body, ref valued), this.IdentityEnd(b, scope.Owner, body, ref valued));
+            judged = body is null ? default : this.JudgedBody(scope);
         }
 
         if (valued)
@@ -976,7 +990,50 @@ public sealed partial class Binding
             this.WalkAvailable(true, Completion.Provisional);
         }
 
-        return this.OriginOutlivesRead(a, b, scope.Owner, ref provisional) && this.OriginOutlivesRead(b, a, scope.Owner, ref provisional);
+        return Outlives(a, b, ref provisional) && Outlives(b, a, ref provisional);
+
+        bool Outlives(BoundOrigin? longer, BoundOrigin? shorter, ref bool provisional)
+        {
+            var rests = false;
+            var holds = this.OriginOutlivesRead(longer, shorter, scope.Owner, ref rests);
+            if (!holds && judged.IsBody && longer is not null && shorter is not null && this.EndsIn(shorter, judged))
+            {
+                holds = true;
+                for (var i = 0; holds && i < AtomCount(longer); i++)
+                {
+                    holds = this.FixedAround(AtomAt(longer, i), judged) || this.OriginOutlivesRead(AtomAt(longer, i), shorter, scope.Owner, ref rests);
+                }
+            }
+
+            provisional |= !holds && rests;
+            return holds;
+        }
+    }
+
+    // SPEC 15.6.5, 15.4.4: whether `origin` ends in `body` in every Semantics case: it is finite there or a meet with a finite operand
+    // (BodyLocalIn), or a region of the body that the bounds recorded so far lead to one, as a later bound only shortens it.
+    private bool EndsIn(BoundOrigin origin, ExecutableBody body)
+    {
+        var (scratch, ends) = (this.RentRegionScratch(), false);
+        scratch.Work.Add(origin);
+        for (var i = 0; !ends && i < scratch.Work.Count; i++)
+        {
+            ends = BodyLocalIn(scratch.Work[i], body);
+            for (var j = 0; !ends && j < AtomCount(scratch.Work[i]); j++)
+            {
+                var atom = AtomAt(scratch.Work[i], j);
+                for (var k = 0; RegionIn(atom, body) && (k != 0 || scratch.Index.TryAdd(atom, 0)) && this.LocalRegionBound(atom, k) is { } bound; k++)
+                {
+                    if (bound.Cases == RegionCases.Every)
+                    {
+                        scratch.Work.Add(bound.Origin);
+                    }
+                }
+            }
+        }
+
+        this.ReturnRegionScratch(scratch);
+        return ends;
     }
 
     // An end of OriginsAgree as its scope reads it: OriginAtUse at `body`, else DeclaredAtUse at `owner`; `valued` is set where a value

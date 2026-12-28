@@ -44,7 +44,7 @@ public sealed partial class Binding
 
     private readonly TypeMemo<(BoundType Left, BoundType Right), bool> layeredPairs = new(); // SameLayers' pairs met, each in one form (PLAN G2467).
 
-    // FormOfPlace's opened parts (PartForm), and a reference's Constraints' read ones (ReferenceSlots.Part), each keyed by the variance it stands at too, by which its Origins are regions or the place's own.
+    // FormOfPlace's opened parts (PartForm), each keyed by the variance it stands at too, by which its Origins are regions or the place's own.
     private readonly TypeMemo<(BoundType Part, OriginVariance At), BoundType> partForms = new();
 
     // Viewed's images of a declared Type's parts as its function's body sees them (PLAN G935 c3-2), each keyed by its depth too: the depth
