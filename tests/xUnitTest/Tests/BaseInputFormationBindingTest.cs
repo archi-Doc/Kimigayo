@@ -122,18 +122,13 @@ public class BaseInputFormationBindingTest
     public void ABaseIsFoundByTheNamesOfItsClause(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(form, program + "public func main() => ()\n", records);
 
-    // SPEC 9.5: a clause bound inside another struct's clause: a Name in U's, W, stops at the W that D inherits from Q, whose clause
-    // reads D.U.X; without that member it is the outer W. The declarations in the reverse order have the same records.
+    // SPEC 9.5: a clause bound inside another struct's clause: a Name in U's, W, is found without any base layer, so it is the outer W
+    // whether or not D inherits a W from Q, whose clause reads D.U.X.
     [Theory]
     [InlineData(ThroughW + "open struct Q<T>\n    public struct W2\n    public init() => ()\nstruct D: Q<D.U.X>\n" + ThroughU)]
-    [InlineData(ThroughW + "open struct Q<T>\n    public struct W\n    public init() => ()\nstruct D: Q<D.U.X>\n" + ThroughU, "QualificationRequired_Kd")]
-    public void AClauseBoundInsideAnotherReadsItsBase(string source, params string[] codes)
-    {
-        Assert.Equal(codes, Codes(source));
-        Assert.Equal(codes, Codes(string.Join('\n', Regex.Split(source.TrimEnd('\n'), "\n(?! )").Reverse())));
-
-        static IEnumerable<string> Codes(string source) => DiagnosticCorpus.LocatedRecords(source + "\npublic func main() => ()\n").Select(static x => x.Split(' ')[0]).Order();
-    }
+    [InlineData(ThroughW + "open struct Q<T>\n    public struct W\n    public init() => ()\nstruct D: Q<D.U.X>\n" + ThroughU)]
+    public void AClauseBoundInsideAnotherIgnoresTheBases(string source)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(nameof(this.AClauseBoundInsideAnotherIgnoresTheBases), source + "\npublic func main() => ()\n", string.Empty);
 
     // SPEC 9.5, 9.6, 18.2.1 (the owner's O-1292; O-1171 (A) before): an alias's target is found by directly declared names alone, so a member
     // that a struct inherits is missing there, whatever opens the struct's base: an alias of the document, of another one or a default, or a
