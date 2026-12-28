@@ -102,21 +102,21 @@ public sealed class FailedDeclarationUseTest
             $"group G\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\nfunc keep(x: uniq/i32) -> () => ()\nfunc f()\n    var n = 1\n    let r = n@uniq\n    let q = {operation}\n    keep(r)\npublic func main() => ()\n",
             $"UnresolvedBinding_Kd: #Foo | ComparisonLoanConflict_Kd: let q = {operation}");
 
-    // PLAN G2183: a written Origin whose nearest Origin owner is a named function keeps its own record for now, with dev's records: a
-    // parameter's Type naming itself (selfpar) or a sibling parameter whose Type failed (parf, a method's), and a nested header's clause
-    // naming a parameter whose Type failed (clsf). In its body outside any local: a Type argument in a `return` (bexpr). A local's
-    // annotation does not see the local itself (selfloc; SPEC 15.3.4). A projection of such a value (`x.s`), and of a set whose Type failed
-    // (`v.at`).
+    // SPEC 23.1.2 (PLAN G2183): a written Origin reads the Type of the value that it names, so over a Type that failed it is dependent and
+    // that Type's record stands alone, in a named function too: a parameter's Type naming itself (selfpar), a sibling parameter whose Type
+    // failed (parf, a method's; its projection `x.s`), a nested header's clause naming such a parameter (clsf) and, in a body, a Type
+    // argument in a `return` that names a failed local (bexpr). A local's annotation does not see the local itself (selfloc; SPEC 15.3.4),
+    // and a name of the failed Type's own set keeps its record (`v.at`).
     [Theory]
-    [InlineData("func k(n: ref{n}/i32) -> i32 => 0\n", "CyclicBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:15")]
-    [InlineData("func k(x: Nosuch, n: ref{x}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:26")]
-    [InlineData("struct S\n    var v: i64 = 0\n    public init() => ()\n    public computed item: i64\n        get(self: ref/Nosuch) -> i64 => 0\n    public func m(self: ref/Self, x: Nosuch, y: ref{x}/i64) -> i64 => 0\n", "UnresolvedBinding_Kd@5:23 | UnresolvedBinding_Kd@6:38 | InvalidOriginBinding_Kd@6:53")]
-    [InlineData("func k(p: ref/i32, t: Missing) -> i32\n    func inner(x: ref{p}/i32) -> i32\n        origin p outlives t\n        return 0\n    return inner(p)\n", "UnresolvedBinding_Kd@1:23 | InvalidOriginBinding_Kd@3:27")]
+    [InlineData("func k(n: ref{n}/i32) -> i32 => 0\n", "CyclicBinding_Kd@1:11")]
+    [InlineData("func k(x: Nosuch, n: ref{x}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11")]
+    [InlineData("struct S\n    var v: i64 = 0\n    public init() => ()\n    public computed item: i64\n        get(self: ref/Nosuch) -> i64 => 0\n    public func m(self: ref/Self, x: Nosuch, y: ref{x}/i64) -> i64 => 0\n", "UnresolvedBinding_Kd@5:23 | UnresolvedBinding_Kd@6:38")]
+    [InlineData("func k(p: ref/i32, t: Missing) -> i32\n    func inner(x: ref{p}/i32) -> i32\n        origin p outlives t\n        return 0\n    return inner(p)\n", "UnresolvedBinding_Kd@1:23")]
     [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    let m: ref{m}/i32 = n\n    return m@follow\n", "MissingOriginBinding_Kd@2:16")]
-    [InlineData("func id<T>(x: T) -> T => x@move\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    return id<ref{r}/i32>(n)@follow\n", "UnresolvedBinding_Kd@4:13 | InvalidOriginBinding_Kd@6:19")]
-    [InlineData("func k(x: Nosuch, n: ref{x.s}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:26")]
+    [InlineData("func id<T>(x: T) -> T => x@move\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    return id<ref{r}/i32>(n)@follow\n", "UnresolvedBinding_Kd@4:13")]
+    [InlineData("func k(x: Nosuch, n: ref{x.s}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11")]
     [InlineData("func f(y: ref/i32, x: Missing{origin v}) -> i32\n    origin v.at == y\n    return 0\n", "UnresolvedBinding_Kd@1:23 | InvalidOriginBinding_Kd@2:12")]
-    public void AnOriginOwnedByANamedFunctionKeepsItsRecord(string declarations, string sites)
+    public void ANamedFunctionsOriginRestsOnTheFailedTypeItReads(string declarations, string sites)
         => Assert.Equal(sites, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations));
 
     // PLAN G206, rule W at the candidate's verdict: a parameter or result Type that failed to bind is a wildcard in every fit. A candidate
