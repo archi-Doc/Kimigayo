@@ -29,20 +29,20 @@ public partial class TypeIdentityTest
     // (key-origin-i: equal modulo Origins alone), of another Type of the class, one or two Contracts below a premise (key-below, key-deep: no list
     // holds it, AddClassPremises), and an Origin that a deeper identity bounds. own-*: that join proves no identity itself, whose
     // Origins the declaration's own relations compare: `T.(P).X.(Q).Z` and `U.(Q).Z` are one Type for what both are said to be, which
-    // `origin a == c` alone allows. again-*: the identity table asks for an Origin while it is built, and the join waits for it. read-*: it asks while
-    // it is read (a family's own application beside its instance), and the join waits too: the premises' own error, that V(o) is an Option and a Gq, which
+    // `a outlives c` with `c outlives a` alone allows. again-*: the identity table asks for an Origin while it is built, and the join waits for it. read-*: it asks while
+    // it is read (a family's own application beside its instance), and the join waits too: the premises' own error, that V{o} is an Option and a Gq, which
     // Option is not (8.3.2), or a false closed clause elsewhere, is the one record, and without it there is none. bad-*: a class
     // in error joins nothing, and what misses it rests on its record. func-*: two spellings of one Function Type are one argument (SPEC
     // 15.6.1). order-*: one answer with no use before the call, with one before it and with one behind it.
     public static TheoryData<string, string, string> UsesThatSupplyNothingRows()
     {
         const string Trees = "contract Tree\n    associate N\ncontract OTree: Tree\n    Self.(Tree).N is Owned\ncontract P\n    associate X\ncontract Q\n    associate Z\n" +
-            "contract R<V>\n    associate Y\ncontract L\n    associate Item(o)\ncontract L1: L\n    Self.(L).Item(static) is OTree\n    associate L.Item(o) is Tree\n" +
+            "contract R<V>\n    associate Y\ncontract L\n    associate Item{origin o}\ncontract L1: L\n    Self.(L).Item{static} is OTree\n    associate L.Item{_} is Tree\n" +
             "contract P0: P\n    Self.(P).X is Tree\ncontract P1: P\n    Self.(P).X is OTree\ncontract P2: P\n    Self.(P).X is P0\ncontract P3: P\n    Self.(P).X is P1\n";
         const string Functions = "contract W<A>\n    associate I\ncontract W2<A>\n    associate J is W<A>\ncontract G\nfunc need<Y>(y: ref/Y) -> i32\n    Y is G\n    return 0\n";
         const string Steps = "contract D4\n    associate X4\ncontract D3\n    associate X3 is D4\ncontract D2\n    associate X2 is D3\ncontract D1\n    associate X1 is D2\n" +
             "func need<Y>(y: ref/Y) -> i32\n    Y is D4\n    return 0\n";
-        const string Origins = "p: ref/i32 during a, q: ref/i32 during c";
+        const string Origins = "p: ref{origin a}/i32, q: ref{origin c}/i32";
         const string Relation = "UnprovenOriginRelation_Kd: ";
         const string Proof = "UnprovenConstraint_Kd: ";
         var rows = new TheoryData<string, string, string>();
@@ -51,12 +51,12 @@ public partial class TypeIdentityTest
             ("key-via", "T, U, V", "T is P|T.(P).X is U|T.(P).X is V", "U is OTree", "U is Tree", "V"),
             ("key-two", "T, U, V", "T is P|U is Q|T.(P).X is U|U.(Q).Z is V", "V is OTree", "V is Tree", "T.(P).X.(Q).Z"),
             ("key-cycle", "T", "T is P|T.(P).X is T", "T is OTree", "T is Tree", "T.(P).X.(P).X"),
-            ("key-family", "T, V", "T is L1", "V is T.(L).Item(static)", "V is T.(L).Item(a)", "V"),
+            ("key-family", "T, V", "T is L1", "V is T.(L).Item{static}", "V is T.(L).Item{a}", "V"),
             ("key-below", "T, V", "T is P|V is T.(P).X", "T is P1", "T is P0", "V"),
             ("key-deep", "T, U, V", "T is P|T.(P).X is P|T.(P).X is U|U.(P).X is V", "T is P3", "T is P2", "V"),
-            ("key-origin", "T, U", "T is R<ref/i32 during a>|T is R<ref/i32 during c>|T.(R<ref/i32 during c>).Y is Tree|U is OTree|T.(R<ref/i32 during a>).Y is U",
-                "origin a == c", "origin a outlives c", "T.(R<ref/i32 during c>).Y"),
-            ("again", "T, U, V", "T is P|T is Q|T.(P).X is U|T.(P).X is V|T.(Q).Z is ref/i32 during a|T.(Q).Z is ref/i32 during c|origin a == c",
+            ("key-origin", "T, U", "T is R<ref{a}/i32>|T is R<ref{c}/i32>|T.(R<ref{c}/i32>).Y is Tree|U is OTree|T.(R<ref{a}/i32>).Y is U",
+                "a outlives c|c outlives a", "a outlives c", "T.(R<ref{c}/i32>).Y"),
+            ("again", "T, U, V", "T is P|T is Q|T.(P).X is U|T.(P).X is V|T.(Q).Z is ref{a}/i32|T.(Q).Z is ref{c}/i32|a outlives c|c outlives a",
                 "U is OTree", "U is Tree", "V"),
         })
         {
@@ -72,28 +72,28 @@ public partial class TypeIdentityTest
 
         foreach (var (row, types, premises, last) in new[]
         {
-            ("own-congruent", "T, U", "T is P|U is Q|T.(P).X is U|T.(P).X.(Q).Z is ref/i32 during a", "U.(Q).Z is ref/i32 during c"),
-            ("own-self", "T, U", "T is P|T.(P).X is U|T.(P).X is ref/i32 during a", "U is ref/i32 during c"),
-            ("own-pair", "T, U", "T is P|U is Q|T.(P).X is U.(Q).Z|T.(P).X is ref/i32 during a", "U.(Q).Z is ref/i32 during c"),
+            ("own-congruent", "T, U", "T is P|U is Q|T.(P).X is U|T.(P).X.(Q).Z is ref{a}/i32", "U.(Q).Z is ref{c}/i32"),
+            ("own-self", "T, U", "T is P|T.(P).X is U|T.(P).X is ref{a}/i32", "U is ref{c}/i32"),
+            ("own-pair", "T, U", "T is P|U is Q|T.(P).X is U.(Q).Z|T.(P).X is ref{a}/i32", "U.(Q).Z is ref{c}/i32"),
         })
         {
-            Add(row + "-v", Trees, $"{types}>({Origins}", $"{premises}|{last}|origin a == c", "return 0", string.Empty);
+            Add(row + "-v", Trees, $"{types}>({Origins}", $"{premises}|{last}|a outlives c|c outlives a", "return 0", string.Empty);
             Add(row + "-i", Trees, $"{types}>({Origins}", $"{premises}|{last}", "return 0", Proof + last);
         }
 
-        foreach (var (twin, relation) in new[] { ("-v", "|origin a outlives b"), ("-i", string.Empty) })
+        foreach (var (twin, relation) in new[] { ("-v", "|a outlives b"), ("-i", string.Empty) })
         {
-            // V is `ref/i32 during a` through a key that names S's projection by T's.
-            const string Use = "let w: Option<ref/V during b> = .None";
-            Add("key-congruent" + twin, Trees, "T, S, V>(p: ref/i32 during a, q: ref/i32 during b", $"T is P|S is Q|T.(P).X is S|V is T.(P).X.(Q).Z|S.(Q).Z is ref/i32 during a{relation}", Use + "|return 0", Refused(twin, Relation + Use));
+            // V is `ref{a}/i32` through a key that names S's projection by T's.
+            const string Use = "let w: Option<ref{b}/V> = .None";
+            Add("key-congruent" + twin, Trees, "T, S, V>(p: ref{origin a}/i32, q: ref{origin b}/i32", $"T is P|S is Q|T.(P).X is S|V is T.(P).X.(Q).Z|S.(Q).Z is ref{{a}}/i32{relation}", Use + "|return 0", Refused(twin, Relation + Use));
         }
 
-        foreach (var (twin, bound, argument, input) in new[] { ("-v", "ref/i32 during a", "A", "ref/i32"), ("-i", "i32", "B", "uniq/i32") })
+        foreach (var (twin, bound, argument, input) in new[] { ("-v", "ref{a}/i32", "A", "ref/i32"), ("-i", "i32", "B", "uniq/i32") })
         {
-            const string Use = "let w: Option<ref/(ref/i32 during a) during q> = .None";
+            const string Use = "let w: Option<ref{q}/ref{a}/i32> = .None";
             var closed = $"let n: Option<ref/T.(W2<({input}) -> i32>).J.(W<({input}) -> i32>).I> = .None";
             var bounds = $"T is P|U is Q|T.(P).X is U|U.(Q).Z is R<{bound}>";
-            Add("key-bound" + twin, Trees, "T, U>(p: ref/i32 during a, y: ref/T.(P).X.(Q).Z during q", bounds, Use + "|return 0", Refused(twin, Relation + Use));
+            Add("key-bound" + twin, Trees, "T, U>(p: ref{origin a}/i32, y: ref{origin q}/T.(P).X.(Q).Z", bounds, Use + "|return 0", Refused(twin, Relation + Use));
             const string Facts = "T is W2<(ref/i32, A) -> i32>|T is W2<(ref/i32, B) -> i32>|T.(W2<(ref/i32, A) -> i32>).J is U|U is G";
             var header = $"T, A, B, U>(u: ref/T.(W2<(ref/i32, {argument}) -> i32>).J";
             Add("func-fact" + twin, Functions, header, Facts, "return need(u)", Refused(twin, Proof + "return need(u)"));
@@ -102,17 +102,17 @@ public partial class TypeIdentityTest
 
         foreach (var (row, parent, clauses, record) in new[]
         {
-            ("read-v", string.Empty, "V(o) is Gq", string.Empty),
-            ("read-clash-i", string.Empty, "V(o) is Gq|V(o) is Self.(Fam).W(o)", "InvalidConstraint_Kd: contract Pr: Fam"),
-            ("read-turned-i", string.Empty, "V(o) is Self.(Fam).W(o)|V(o) is Gq", "InvalidConstraint_Kd: contract Pr: Fam"),
-            ("read-far-i", ", Bad", "V(o) is Gq", "UnsatisfiedConstraint_Kd: Foo is Mark"),
+            ("read-v", string.Empty, "V{_} is Gq", string.Empty),
+            ("read-clash-i", string.Empty, "V{_} is Gq|V{origin o} is Self.(Fam).W{o}", "InvalidConstraint_Kd: contract Pr: Fam"),
+            ("read-turned-i", string.Empty, "V{origin o} is Self.(Fam).W{o}|V{_} is Gq", "InvalidConstraint_Kd: contract Pr: Fam"),
+            ("read-far-i", ", Bad", "V{_} is Gq", "UnsatisfiedConstraint_Kd: Foo is Mark"),
         })
         {
             var source = $"contract Mark\nstruct Foo\n    public init() => ()\n{(parent.Length == 0 ? string.Empty : "contract Bad\n    Foo is Mark\n")}" +
-                "contract Fam\n    associate V(a)\n    associate W(a)\n    associate Z(a)\ncontract Gam\n    associate H(a)\n    associate G(a)\n" +
-                $"contract Gq: Gam{parent}\n    associate Gam.H(u) is Self.(Gam).H(static)\n    associate Gam.G(u) is Self.(Gam).H(static)\n" +
-                $"contract Pr: Fam\n    associate Fam.W(o) is Option<Self.(Fam).Z(o)>\n    associate Fam.{clauses.Replace("|", "\n    associate Fam.", StringComparison.Ordinal)}\n" +
-                "func h<T>(x: ref/T.(Fam).V(z), q: ref/i32 during z) -> ()\n    T is Pr\n    ()\npublic func main() => ()\n";
+                "contract Fam\n    associate V{origin a}\n    associate W{origin a}\n    associate Z{origin a}\ncontract Gam\n    associate H{origin a}\n    associate G{origin a}\n" +
+                $"contract Gq: Gam{parent}\n    associate Gam.H{{_}} is Self.(Gam).H{{static}}\n    associate Gam.G{{_}} is Self.(Gam).H{{static}}\n" +
+                $"contract Pr: Fam\n    associate Fam.W{{origin o}} is Option<Self.(Fam).Z{{o}}>\n    associate Fam.{clauses.Replace("|", "\n    associate Fam.", StringComparison.Ordinal)}\n" +
+                "func h<T>(x: ref/T.(Fam).V{z}, q: ref{origin z}/i32) -> ()\n    T is Pr\n    ()\npublic func main() => ()\n";
             rows.Add(row, source, record);
         }
 
@@ -131,7 +131,7 @@ public partial class TypeIdentityTest
         // One use whose Type holds `held`'s N behind a borrow: well formed where N's Origins outlive it.
         void Held(string row, string types, string premises, string held, string records)
         {
-            var use = $"let w: Option<ref/{held}.(Tree).N during b> = .None";
+            var use = $"let w: Option<ref{{b}}/{held}.(Tree).N> = .None";
             Add(row, Trees, $"{types}>({Origins}, b: ref/i32", premises, use + "|return 0", records == Relation ? Relation + use : records);
         }
 
@@ -184,28 +184,28 @@ public partial class TypeIdentityTest
     // the call's fit compares two forms. Fail-before (both clauses in the supply): InternalInvariant_Kd at the call. A family that is built of
     // itself is the premises' own error, and Y is another Type.
     [Theory]
-    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(o, p)|Z(o, p) is Self.(Fam).X(o, p)", "X", "", "")]
-    [InlineData("Y Z X", "X(o, p) is Self.(Fam).Z(o, p)|Z(o, p) is Self.(Fam).X(o, p)", "X", "", "")]
-    [InlineData("X Z Y", "Z(o, p) is Self.(Fam).X(o, p)|X(o, p) is Self.(Fam).Z(o, p)", "X", "", "")]
-    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(o, p)", "X", "", "")]
-    [InlineData("X Z Y", "Z(o, p) is Self.(Fam).X(o, p)", "X", "", "")]
-    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(o, p)|Z(o, p) is Self.(Fam).X(o, p)", "X", "    T.(Fam).X(e, f) is Q\n", "")]
-    [InlineData("Y Z X", "X(o, p) is Self.(Fam).Z(o, p)|Z(o, p) is Self.(Fam).X(o, p)", "X", "    T.(Fam).Z(e, f) is Q\n", "")]
-    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(p, o)|Z(o, p) is Self.(Fam).X(o, p)", "X", "", "")]
-    [InlineData("Y Z X", "X(o, p) is Self.(Fam).Z(p, o)|Z(o, p) is Self.(Fam).Y(o, p)|Y(o, p) is Self.(Fam).X(o, p)", "X", "", "")]
-    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(p, o)|Z(o, p) is Self.(Fam).X(o, p)", "X", "    T.(Fam).Z(f, e) is Q\n", "")]
-    [InlineData("X Z Y", "X(o, p) is Self.(Fam).X(p, o)", "X", "    T.(Fam).X(e, f) is Q\n", "")]
-    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(o, p)|Z(o, p) is Self.(Fam).X(o, p)", "Y", "", "NoApplicableOverload_Kd: h<T>(x, q, r)")]
-    [InlineData("X Z Y", "X(o, p) is Option<Self.(Fam).Z(p, o)>|Z(o, p) is Self.(Fam).X(o, p)", "X", "", "InvalidConstraint_Kd: func h<T>(x: ref/T.(Fam).X(z, y), q: ref/i32 during z, r: ref/i32 during y) -> () | InvalidConstraint_Kd: func g<T>(x: ref/T.(Fam).X(e, f), q: ref/i32 during e, r: ref/i32 during f) -> ()")]
+    [InlineData("X Z Y", "X{origin o, origin p} is Self.(Fam).Z{o, p}|Z{origin o, origin p} is Self.(Fam).X{o, p}", "X", "", "")]
+    [InlineData("Y Z X", "X{origin o, origin p} is Self.(Fam).Z{o, p}|Z{origin o, origin p} is Self.(Fam).X{o, p}", "X", "", "")]
+    [InlineData("X Z Y", "Z{origin o, origin p} is Self.(Fam).X{o, p}|X{origin o, origin p} is Self.(Fam).Z{o, p}", "X", "", "")]
+    [InlineData("X Z Y", "X{origin o, origin p} is Self.(Fam).Z{o, p}", "X", "", "")]
+    [InlineData("X Z Y", "Z{origin o, origin p} is Self.(Fam).X{o, p}", "X", "", "")]
+    [InlineData("X Z Y", "X{origin o, origin p} is Self.(Fam).Z{o, p}|Z{origin o, origin p} is Self.(Fam).X{o, p}", "X", "    T.(Fam).X{e, f} is Q\n", "")]
+    [InlineData("Y Z X", "X{origin o, origin p} is Self.(Fam).Z{o, p}|Z{origin o, origin p} is Self.(Fam).X{o, p}", "X", "    T.(Fam).Z{e, f} is Q\n", "")]
+    [InlineData("X Z Y", "X{origin o, origin p} is Self.(Fam).Z{p, o}|Z{origin o, origin p} is Self.(Fam).X{o, p}", "X", "", "")]
+    [InlineData("Y Z X", "X{origin o, origin p} is Self.(Fam).Z{p, o}|Z{origin o, origin p} is Self.(Fam).Y{o, p}|Y{origin o, origin p} is Self.(Fam).X{o, p}", "X", "", "")]
+    [InlineData("X Z Y", "X{origin o, origin p} is Self.(Fam).Z{p, o}|Z{origin o, origin p} is Self.(Fam).X{o, p}", "X", "    T.(Fam).Z{f, e} is Q\n", "")]
+    [InlineData("X Z Y", "X{origin o, origin p} is Self.(Fam).X{p, o}", "X", "    T.(Fam).X{e, f} is Q\n", "")]
+    [InlineData("X Z Y", "X{origin o, origin p} is Self.(Fam).Z{o, p}|Z{origin o, origin p} is Self.(Fam).X{o, p}", "Y", "", "NoApplicableOverload_Kd: h<T>(x, q, r)")]
+    [InlineData("X Z Y", "X{origin o, origin p} is Option<Self.(Fam).Z{p, o}>|Z{origin o, origin p} is Self.(Fam).X{o, p}", "X", "", "InvalidConstraint_Kd: func h<T>(x: ref/T.(Fam).X{z, y}, q: ref{origin z}/i32, r: ref{origin y}/i32) -> () | InvalidConstraint_Kd: func g<T>(x: ref/T.(Fam).X{e, f}, q: ref{origin e}/i32, r: ref{origin f}/i32) -> ()")]
     public void FamiliesBoundToEachOtherHaveOneForm(string families, string clauses, string parameter, string premise, string records)
     {
         var bound = clauses.Split('|');
         var contracts = string.Concat(bound.Select(static (clause, i) => $"contract P{i}: Fam\n    associate Fam.{clause}\n"));
         var premises = string.Concat(bound.Select(static (_, i) => $"    T is P{i}\n"));
-        var named = string.Concat(families.Split(' ').Select(static name => $"    associate {name}(a, b)\n"));
+        var named = string.Concat(families.Split(' ').Select(static name => $"    associate {name}{{origin a, origin b}}\n"));
         var program = $"contract Q\n    associate N\ncontract Fam\n{named}{contracts}" +
-            $"func h<T>(x: ref/T.(Fam).{parameter}(z, y), q: ref/i32 during z, r: ref/i32 during y) -> ()\n{premises}    ()\n" +
-            $"func g<T>(x: ref/T.(Fam).X(e, f), q: ref/i32 during e, r: ref/i32 during f) -> ()\n{premises}{premise}    h<T>(x, q, r)\n    ()\npublic func main() => ()\n";
+            $"func h<T>(x: ref/T.(Fam).{parameter}{{z, y}}, q: ref{{origin z}}/i32, r: ref{{origin y}}/i32) -> ()\n{premises}    ()\n" +
+            $"func g<T>(x: ref/T.(Fam).X{{e, f}}, q: ref{{origin e}}/i32, r: ref{{origin f}}/i32) -> ()\n{premises}{premise}    h<T>(x, q, r)\n    ()\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines($"{families}: {clauses} [G3285]", program, records);
     }
 

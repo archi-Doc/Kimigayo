@@ -1073,7 +1073,7 @@ public class ConformanceConditionTest
 
     [Theory]
     [InlineData("grow-tt-v", "struct Gt<T> {origin a, origin b}\n    Self is M\n    associate M.Item is Option<ref{b}/ref{a}/i32>\n    public let z: Option<T>\n    public let w: Option<Wk<Gt<(T, T)>{a: a, b: b}>>\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    p outlives q\n    let w: Option<Gt<i32>{a: p, b: q}> = .None\n    return 0\n", "")]
-    [InlineData("grow-opt-use-v", "struct Gs<T> {a}\n    Self is M\n    associate M.Item is Option<ref/T during a>\n    public let r: ref/T during a\n    public let w: Option<Wk<Gs<Option<T>>{c}>>\n        origin c.a == a\nfunc use<T>(x: ref/T during q) -> i32\n    let w: Option<Gs<T>{t}> = .None\n        origin t.a == q\n    return 0\n", "")]
+    [InlineData("grow-opt-use-v", "struct Gs<T> {origin a}\n    Self is M\n    associate M.Item is Option<ref{a}/T>\n    public let r: ref{a}/T\n    public let w: Option<Wk<Gs<Option<T>>{a}>>\nfunc use<T>(x: ref{origin q}/T) -> i32\n    let w: Option<Gs<T>{q}> = .None\n    return 0\n", "")]
     [InlineData("grow-ev-use", "contract N\n    associate Next is N\nstruct Gs<T> {origin a}\n    T is N\n    Self is M\n    associate M.Item is Option<ref{a}/T>\n    public let r: ref{a}/T\n    public let w: Option<Wk<Gs<T.(N).Next>{a}>>\nfunc use<T>(x: ref{origin q}/T) -> i32\n    T is N\n    let w: Option<Gs<T>{q}> = .None\n    return 0\n", "CyclicBinding_Kd contract")]
     public void AFormationThatGrowsThroughItsEvidenceEnds(string form, string source, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, "contract M\n    associate Item\nstruct Wk<X>\n    X is M\n    public let n: i32\n" + source, records, null);
@@ -2218,9 +2218,9 @@ public class ConformanceConditionTest
     [InlineData("", "contract Q: Copy\n    Held is Copy\n")]
     public void AContractThatASecondPublicationWithdrawsIsReadAgain(string before, string after)
     {
-        foreach (var binding in new[] { "Option<ref/(ref/i32 during s) during static>", "i32" })
+        foreach (var binding in new[] { "Option<ref{static}/ref{s}/i32>", "i32" })
         {
-            var source = $"contract Ke<Q>\n    associate W\nstruct X {{s}}\n    Self is Ke<B>\n    associate Ke<B>.W is i32\n    Self is Ke<D>\n    associate Ke<D>.W is {binding}\n    public let r: Option<ref/i32 during s>\n" +
+            var source = $"contract Ke<Q>\n    associate W\nstruct X {{origin s}}\n    Self is Ke<B>\n    associate Ke<B>.W is i32\n    Self is Ke<D>\n    associate Ke<D>.W is {binding}\n    public let r: Option<ref{{s}}/i32>\n" +
                 $"{Fam}open struct D : B\n    public init() : base() => ()\n{before}contract R: Copy\n    D is C\n{after}struct Pair<T>\n    T is R\n    Self is Copy\n    var first: T\nstruct Y\n    Self is Copy\n    Self is R\nstruct Held\n    Self is Copy\n    var first: Pair<Y>\n" +
                 "func take<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc caller<T>(x: T) -> i32\n    T is Q\n    return take(x)\n";
             OriginRelationDiagnosticTest.AssertRecords($"{before}|{after} {binding}", source, binding == "i32" ? string.Empty : "UnsatisfiedConstraint_Kd D is C; UnsatisfiedConstraint_Kd Pair<Y>; UnsatisfiedConstraint_Kd Self is R; UnsatisfiedConstraint_Kd var first: Pair<Y>", null);

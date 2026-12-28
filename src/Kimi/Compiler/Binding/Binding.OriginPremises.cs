@@ -1021,7 +1021,7 @@ public sealed partial class Binding
 
     // The law of a projection's atom, SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's
     // atom outlives the meet of what the projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And
-    // SPEC 8.2.3: two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a ==
+    // SPEC 8.2.3: two projections that are one Type (EqualOrigins) have one atom, so `X{a}`'s outlives `X{b}`'s and the reverse where a ==
     // b is proven (PLAN G2414); each is compared with the atoms the graph named before it. SPEC 15.6.4: a projection at some choice of a
     // callable (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads
     // back: a Loan at one of them is none of a call that may have chosen another. Two projections of one choice are judged each alone,

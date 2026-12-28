@@ -223,7 +223,7 @@ internal sealed class ConstraintEnvironment
 
     // e2-7 (G1406-11 C-e): the environment's Type-identity facts with both sides, in Facts' order: the identity tables' one walk of
     // an environment's facts (Binding.CloseTable, PremiseErrorSupplier), which reads no other fact, and the Origin premises' identity
-    // walk (Binding.AddConstraintPremises). Written only by Add and Reset, as Facts is, so it holds exactly Facts' identity facts.
+    // walk (Binding.AddConstraintPremises). Written only by Add, Rewrite and Reset, as Facts is, so it holds exactly Facts' identity facts.
     internal List<BoundConstraint> IdentityFacts { get; } = new();
 
     // Whether the list leaves out a conformance that the scope's premises supply (Binding.Derives), which its readers find from the listed ones.

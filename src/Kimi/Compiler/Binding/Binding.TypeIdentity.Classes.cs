@@ -734,7 +734,7 @@ public sealed partial class Binding
         // A family node: an associated projection applied at its own declaration's Origin parameters, in order (a clause's subject).
         private static bool IsFamily(BoundType type) => IsFamilyLink(type);
 
-        // A pattern with a family link below its outermost one (`T.X(o).Item`): no FamilyKey names its applications, their forms do (FileDeep).
+        // A pattern with a family link below its outermost one (`T.X{o}.Item`): no FamilyKey names its applications, their forms do (FileDeep).
         private static bool IsDeep(BoundType type) => type.Kind == BoundTypeKind.AssociatedProjection && IsFamilyPattern(type.Components[0]);
 
         // A node's components (SPEC 8.2.3's Structure): a pair layer's one component is its target (TryPairLayer), so the original `s/T`
@@ -858,8 +858,8 @@ public sealed partial class Binding
             => this.closed && type.Kind == BoundTypeKind.AssociatedProjection && (type.OriginArguments.Count != 0 || this.deep.Count != 0) && !this.node.ContainsKey(type);
 
         // Where the families lead an application, one step (FamilyForm) after the other, so that all on one way answer alike: the Type of no entry,
-        // the last one before a form that leads back to it (LeadsBack), or, where families are bound to each other (`X(o) is Z(o)`, `Z(o) is
-        // X(o)`), the least by Order of those that lead round, all of one class, as a node's class reads (Representative). The way ends: a step
+        // the last one before a form that leads back to it (LeadsBack), or, where families are bound to each other (`X{o} is Z{o}`, `Z{o} is
+        // X{o}`), the least by Order of those that lead round, all of one class, as a node's class reads (Representative). The way ends: a step
         // is a member of one of the table's patterns, a finite list, at Origins of `type`, of the patterns and `static`, a finite set too, and a
         // step into a Type that is built of an earlier one leads back.
         private BoundType FamilyEnd(BoundType type)
@@ -958,7 +958,7 @@ public sealed partial class Binding
         }
 
         // SPEC 8.5.3, 8.2.3: what a deep pattern's class says at each application of it that is a node, and at each of a prefix of it that another
-        // Type of its class may name (`V.Item` where V is `T.X(a)`): the pattern there is one Type with each member of its class there, or with
+        // Type of its class may name (`V.Item` where V is `T.X{a}`): the pattern there is one Type with each member of its class there, or with
         // the least of a class of patterns alone. Each join is a class's from the next round on, so the rounds end when none is new.
         private void DeepGrounds(int count)
         {

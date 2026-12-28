@@ -64,7 +64,7 @@ public sealed partial class RecursiveContractTest
     private const string SelD = "contract Sel<T>\n    associate Item\nstruct D\n    Self is Sel<i32>\n    associate Sel<i32>.Item is i32\n";
 
     // G1418's Origin rows: D conforms to Sel<ref{static}/i32> only.
-    private const string Held = "contract Maker\n    associate Item\nstruct Two {a, b}\n    Self is Maker\n    associate Item is Option<ref/(ref/i32 during a) during b>\n    public init() => ()\nstruct Hold<T>\n    T is Maker\n    public init() => ()\ncontract C<X>\n    X is Maker\n    associate V\n    Self.V is Hold<X>\n";
+    private const string Held = "contract Maker\n    associate Item\nstruct Two {origin a, origin b}\n    Self is Maker\n    associate Item is Option<ref{b}/ref{a}/i32>\n    public init() => ()\nstruct Hold<T>\n    T is Maker\n    public init() => ()\ncontract C<X>\n    X is Maker\n    associate V\n    Self.V is Hold<X>\n";
 
     private const string SelStatic = "contract Sel<T>\n    associate Item\nstruct D\n    Self is Sel<ref{static}/i32>\n    associate Sel<ref{static}/i32>.Item is i32\n";
 
@@ -965,8 +965,8 @@ public sealed partial class RecursiveContractTest
 
     // PLAN G3573 (SPEC 8.2.3): `E is C<Q>` beside `Q is Two{w}` puts `Hold<Q>` and `Hold<Two{w}>` into one class. A table for each asked
     // Type named the other as the class's member, and the atom's judge turned between the two until the stack ended; a view has one table.
-    [InlineData("G3573", "member-v", Held + "func run<E, Q>(e: ref/E, k: ref/Q)\n    E is C<Q>\n    Q is Two{w}\n    ()\n", "")]
-    [InlineData("G3573", "member-i", Held + "func run<E, Q>(e: ref/E, k: ref/Q, x: uniq/(ref/i32 during b), y: ref/i32 during a)\n    E is C<Q>\n    Q is Two{w}\n    x@follow = y\n", "UnprovenOriginRelation_Kd: x@follow = y")]
+    [InlineData("G3573", "member-v", Held + "func run<E, Q>(e: ref/E, k: ref/Q, x: ref{origin a}/i32, y: ref{origin b}/i32)\n    E is C<Q>\n    Q is Two{a: a, b: b}\n    ()\n", "")]
+    [InlineData("G3573", "member-i", Held + "func run<E, Q>(e: ref/E, k: ref/Q, x: uniq/ref{origin b}/i32, y: ref{origin a}/i32)\n    E is C<Q>\n    Q is Two{a: a, b: b}\n    x@follow = y\n", "UnprovenOriginRelation_Kd: x@follow = y")]
     public void APremiseSuppliesItsRefinementsByDemand(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", ContractChain.Expand(program + "()"), records);
 

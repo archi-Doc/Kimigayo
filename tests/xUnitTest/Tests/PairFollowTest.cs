@@ -799,10 +799,10 @@ public class PairFollowTest
     [Theory]
     [InlineData("p: s/P", "p")]
     [InlineData("p: s/P", "(p@move)")]
-    [InlineData("p: ref/(s/P during b)", "p@follow")]
-    [InlineData("p: (s/P during b, i32)", "p.0")]
-    [InlineData("p: ref/[2 of s/P during b]", "p[0]")]
-    [InlineData("p: Box<s/P during b>", "p.item")]
+    [InlineData("p: ref/s{origin b}/P", "p@follow")]
+    [InlineData("p: (s{origin b}/P, i32)", "p.0")]
+    [InlineData("p: ref/[2 of s{origin b}/P]", "p[0]")]
+    [InlineData("p: Box<s{origin b}/P>", "p.item")]
     public void AnOwnerLayerIsFollowed(string parameter, string place)
     {
         Assert.Equal(string.Empty, Codes("owner", $"return {place}@follow.v"));
@@ -820,11 +820,11 @@ public class PairFollowTest
     [Theory]
     [InlineData("let r = if b => p@move else => q@move")]
     [InlineData("let r = match b\n        true => p@move\n        false => q@move")]
-    [InlineData("let f = func [] (a: z/P during static) -> z/P during static => a@move\n    let r = f(p@move)")]
-    [InlineData("let f: (z/P during static) -> z/P during static = same\n    let r = f(p@move)")]
-    [InlineData("let f = same<z/P during static>\n    let r = f(p@move)")]
-    [InlineData("let r = same<z/P during static>(p@move)")]
-    [InlineData("let c = Cell<z/P during static>.init(p@move)\n    let r = c@move.out()")]
+    [InlineData("let f = func [] (a: z{static}/P) -> z{static}/P => a@move\n    let r = f(p@move)")]
+    [InlineData("let f: (z{static}/P) -> z{static}/P = same\n    let r = f(p@move)")]
+    [InlineData("let f = same<z{static}/P>\n    let r = f(p@move)")]
+    [InlineData("let r = same<z{static}/P>(p@move)")]
+    [InlineData("let c = Cell<z{static}/P>.init(p@move)\n    let r = c@move.out()")]
     [InlineData("let r = unw(.Some(p@move), q@move)")]
     [InlineData("let h: Sel<z/Y>.Item = p@move\n    let r = h@move")]
     public void AnOwnerLayerLeavesItsComparison(string binding)
@@ -838,8 +838,8 @@ public class PairFollowTest
         string Codes(string premise, string use)
             => string.Join(' ', MinimalEmissionTest.Analyze(Selected + "func same<T>(v: T) -> T => v@move\nstruct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n    public func out(self: Self) -> T => self.v@move\n" +
                 "func unw<T>(o: Option<T>, d: T) -> T\n    match o@move\n        .Some(let q) => return q@move\n        .None => return d@move\ncontract Src\n    associate Item\n" +
-                $"struct Sel<t/Y>\n    t is {premise}\n    Self is Src\n    associate Item is t/P during static\n    public init() => ()\n" +
-                $"func g<z/Y>(p: z/P during static, q: z/P during static, b: bool, k: z/Y) -> i32\n    z is {premise}\n    {binding}\n    {use}\n").Binding.Issues.Select(static x => x.Code));
+                $"struct Sel<t/Y>\n    t is {premise}\n    Self is Src\n    associate Item is t{{static}}/P\n    public init() => ()\n" +
+                $"func g<z/Y>(p: z{{static}}/P, q: z{{static}}/P, b: bool, k: z/Y) -> i32\n    z is {premise}\n    {binding}\n    {use}\n").Binding.Issues.Select(static x => x.Code));
     }
 
     // SPEC 8.10, 10.8, 14.9.2 (PLAN G2467): a Closure's written header meets a Callable signature whose slot another argument binds to the same
@@ -861,11 +861,11 @@ public class PairFollowTest
     [InlineData("func pk<T>(x: Option<T>) -> i32 => 1\nfunc pk(x: Option<i32>) -> i32 => 2\nfunc g<z/Y>(x: Option<z/i32>, k: z/Y) -> i32\n    z is owner\n    return pk(x@move)\n")]
     [InlineData("func g<z/Y>(x: Option<z/i32>, k: z/Y) -> i32\n    z is owner\n    return match x\n        Option<i32>.Some(_) => 1\n        Option<i32>.None => 0\n")]
     [InlineData("struct S<t/Y>\n    t is owner\n    public var n: i32 = 0\n    public init(k: t/Y) => ()\n    public computed p: t/i32\n        get() -> i32 => self.n\n")]
-    [InlineData("func g<z/Y>(x: ref/i32 during a, y: z/(ref/i32 during a), k: z/Y) -> ref/i32 during a\n    z is owner\n    let r: [2 of ref/i32 during a] = [x, y]\n    return r[1]\n")]
+    [InlineData("func g<z/Y>(x: ref{origin a}/i32, y: z/ref{a}/i32, k: z/Y) -> ref{a}/i32\n    z is owner\n    let r: [2 of ref{a}/i32] = [x, y]\n    return r[1]\n")]
     [InlineData("func h<t/Y>(y: t/i64, o: Option<t/i64>, f: (Option<t/i64>) -> i32, k: t/Y) -> i32\n    t is owner\n    return 1\nfunc cnt(x: Option<i64>) -> i32 => 1\nfunc g<z/Y>(k: z/Y) -> i32\n    z is owner\n    return h(5, .Some(6), cnt, k@move)\n")]
-    [InlineData("contract Src\n    associate Item\n    func next(self: ref/Self) -> Self.Item\nstruct S<t/Y> {a}\n    t is owner\n    Self is Src\n    public let v: ref/i32 during a\n    public let k: t/Y\n    public init(v: ref/i32 during a, k: t/Y)\n        self.v = v\n        self.k = k@move\n    public func next(self: ref/Self) -> t/(ref/i32 during a) => self.v\n")]
+    [InlineData("contract Src\n    associate Item\n    func next(self: ref/Self) -> Self.Item\nstruct S<t/Y> {origin a}\n    t is owner\n    Self is Src\n    public let v: ref{a}/i32\n    public let k: t/Y\n    public init(v: ref{a}/i32, k: t/Y)\n        self.v = v\n        self.k = k@move\n    public func next(self: ref/Self) -> t/ref{a}/i32 => self.v\n")]
     [InlineData("struct P\n    public var s: string\n    public init() => self.s = \"a\"\nstruct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc idp<s/T>(x: s/T) -> s/T\n    s is owner or ref or uniq\n    return x@move\nfunc g<z/Y>(x: Cell<z/P>, k: z/Y)\n    z is owner\n    var r = idp<Cell<z/P>>(x@move)\n    r.v@follow.s = \"b\"\n")]
-    [InlineData("open struct K<T>\n    public init() => ()\nstruct D<t/Y>: K<t/i32>\n    t is owner\n    public init() : base() => ()\nfunc g<z/Y>(d: objref/D<z/Y>, k: z/Y) -> objref/K<i32> during d\n    z is owner\n    Y is Owned\n    return d@objref/K<i32>\n")]
+    [InlineData("open struct K<T>\n    public init() => ()\nstruct D<t/Y>: K<t/i32>\n    t is owner\n    public init() : base() => ()\nfunc g<z/Y>(d: objref/D<z/Y>, k: z/Y) -> objref{d}/K<i32>\n    z is owner\n    Y is Owned\n    return d@objref/K<i32>\n")]
     [InlineData("func g<z/Y>(o: Option<z/i32>, k: z/Y) -> i32\n    z is owner\n    let r = o@ref/Option<i32>\n    let s = o@Option<i32>\n    return 1\n")]
     [InlineData("func id<T>(x: T) -> T => x@move\nfunc g<z/Y>(k: z/Y) -> i32\n    z is owner\n    let f: (i32) -> i32 = id<z/i32>\n    return f(1)\n")]
     public void AnOwnerLayerAndItsTargetAreOneTypeWhereverTheyMeet(string program)
@@ -904,29 +904,41 @@ public class PairFollowTest
 
     [Fact]
     public void AClosureOverAnOwnerLayerFailsItsErasureOnce()
-        => Assert.All(["z/(ref/i32 during a)", "ref/i32 during a"], x => Assert.Equal("1*UnprovenConstraint_Kd", DiagnosticCorpus.RecordProfile($"func g<z/Y>(x: {x}, k: z/Y) -> i32\n    z is owner\n    Y is Owned\n    let f: () -> i32 = func [x] () -> i32 => 1\n    return f()\n")));
+        => Assert.All(["z/ref{origin a}/i32", "ref{origin a}/i32"], x => Assert.Equal("1*UnprovenConstraint_Kd", DiagnosticCorpus.RecordProfile($"func g<z/Y>(x: {x}, k: z/Y) -> i32\n    z is owner\n    Y is Owned\n    let f: () -> i32 = func [x] () -> i32 => 1\n    return f()\n")));
 
     // SPEC 8.2.3 Structure, 13.5.5, 10.2 (PLAN G2467): under `z is owner` a program that writes z over its layers has the records of the one
     // that does not, where a value meets a destination one layer below it, a parameter or a result: no reborrow outlives what it borrows.
     [Theory]
-    [InlineData("s: uniq/(ref/(z/(ref/i32 during b)) during a), x: z/(uniq/(z/(ref/i32 during b)) during a)", "s@follow = x@follow@ref", "s@follow = x@ref", false)]
-    [InlineData("s: uniq/(z/(ref/i32 during a)), x: z/(uniq/i32 during a)", "s@follow = x@follow@ref", "s@follow = x@ref", false)]
-    [InlineData("s: uniq/(z/(ref/i32 during a)), x: z/(uniq/i32 during a)", "s@follow = x", "s@follow = x", true)]
-    [InlineData("s: uniq/(z/(uniq/(z/(uniq/i32 during b)) during a)), x: z/(uniq/(z/(uniq/i32 during b)) during a)", "keep(s, x, k@move)", "keep(s, x, k@move)", true)]
-    [InlineData("s: uniq/(ref/(z/(ref/i32 during b)) during a), x: z/(ref/(z/(ref/i32 during b)) during a)", "keep(s, x, k@move)", "keep(s, x, k@move)", true)]
-    [InlineData("s: uniq/(z/(ref/i32 during a)), x: z/(ref/i32 during a)", "s@follow = give(x@move, k@move)", "s@follow = give(x@move, k@move)", true)]
-    [InlineData("s: uniq/(z/(ref/i32 during a)), x: z/(ref/i32 during b)", "s@follow = give(x@move, k@move)", "s@follow = give(x@move, k@move)", false)]
+    [InlineData("s: uniq/(ref{a}/z/ref{b}/i32), x: z/uniq{a}/z/ref{b}/i32", "s@follow = x@follow@ref", "s@follow = x@ref", false)]
+    [InlineData("s: uniq/(z/ref{a}/i32), x: z/uniq{a}/i32", "s@follow = x@follow@ref", "s@follow = x@ref", false)]
+    [InlineData("s: uniq/(z/ref{a}/i32), x: z/uniq{a}/i32", "s@follow = x", "s@follow = x", true)]
+    [InlineData("s: uniq/(z/uniq{a}/z/uniq{b}/i32), x: z/uniq{a}/z/uniq{b}/i32", "keep(s, x, k@move)", "keep(s, x, k@move)", true)]
+    [InlineData("s: uniq/(ref{a}/z/ref{b}/i32), x: z/ref{a}/z/ref{b}/i32", "keep(s, x, k@move)", "keep(s, x, k@move)", true)]
+    [InlineData("s: uniq/(z/ref{a}/i32), x: z/ref{a}/i32", "s@follow = give(x@move, k@move)", "s@follow = give(x@move, k@move)", true)]
+    [InlineData("s: uniq/(z/ref{a}/i32), x: z/ref{b}/i32", "s@follow = give(x@move, k@move)", "s@follow = give(x@move, k@move)", false)]
     public void AWrittenOwnerLayerMeetsItsDestinationAsItsTarget(string parameters, string layered, string plain, bool valid)
     {
         var destination = parameters[(parameters.IndexOf('(') + 1)..parameters.IndexOf("), x: ", StringComparison.Ordinal)];
-        var records = DiagnosticCorpus.RecordProfile(Program(parameters.Replace("z/(", "("), destination.Replace("z/(", "("), plain));
+        var records = DiagnosticCorpus.RecordProfile(Program(parameters.Replace("z/", string.Empty), destination.Replace("z/", string.Empty), plain));
         Assert.Equal(valid, records == "clean");
         Assert.Equal(valid, DiagnosticCorpus.RecordProfile(Program(parameters, destination, layered)) == "clean");
 
         static string Program(string parameters, string destination, string body)
-            => $"func keep<z/Y>(s: uniq/({destination}), v: {destination}, k: z/Y)\n    z is owner\n    s@follow = v@move\n" +
-                $"func give<z/Y>(v: {destination}, k: z/Y) -> {destination}\n    z is owner\n    return v@move\n" +
-                $"func g<z/Y>({parameters}, k: z/Y)\n    z is owner\n    {body}\n";
+            => Declared($"func keep<z/Y>(s: uniq/({destination}), v: {destination}, k: z/Y)\n    z is owner\n    s@follow = v@move\n") +
+                Declared($"func give<z/Y>(v: {destination}, k: z/Y) -> {destination}\n    z is owner\n    return v@move\n") +
+                Declared($"func g<z/Y>({parameters}, k: z/Y)\n    z is owner\n    {body}\n");
+
+        // Each header declares its Origins at their first places (SPEC 15.3.4).
+        static string Declared(string function)
+        {
+            foreach (var name in "ab")
+            {
+                var first = function.IndexOf($"{{{name}}}", StringComparison.Ordinal);
+                function = first < 0 ? function : function.Insert(first + 1, "origin ");
+            }
+
+            return function;
+        }
     }
 
     // SPEC 3.4.3, 8.15.2, 13.5.5 (PLAN G760): a pair layer whose admitted set lies in the object family is an object handle or borrow in

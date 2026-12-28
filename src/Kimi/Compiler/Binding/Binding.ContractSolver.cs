@@ -21,7 +21,7 @@
 //   FirstRows' rows, the Contracts R with `subject is R` in the view: a Contract's own Self; and each Contract fact of the chain that states
 //   the subject or a Type of its identity class, as written and, where its reading can differ from it (a projection or a pair
 //   application in one of its Types, or an identity premise in the view: NormalizeProofConstraint's own test, per fact; R7-C2c2 c2-5c), as the view reads it
-//   (Reading). A fact of a family's pattern (`T.X(o) is C`; IsFamilyPattern) is one fact and states each application of the pattern, where
+//   (Reading). A fact of a family's pattern (`T.X{o} is C`; IsFamilyPattern) is one fact and states each application of the pattern, where
 //   it is read whole at the Origins there (FactAt; SPEC 8.5.1, 8.5.3); each family link of a supplied fact has parameters of its own
 //   (FreshFamilies). A row carries whether it is available (R7-C2c2 c2-3a): its fact and its Contract are; the
 //   strongest of its derivations wins. A constraint of another kind with a reader (RowAtom; R7-C2c2 c2-3b: Callable), and the

@@ -787,16 +787,16 @@ public partial class TypeDagScalingTest
             "premises" => "contract Pr<V>: H\n    Self.(H).I is Fa<V>\n",
             "links" => Each(static i => $"contract C{i}<V>: H\n    Self.(H).I is C{i + 1}<V>\n") + $"contract C{n}<V>: Fa<V>\n",
             "plain" => $"contract Fam\n{Each(static i => $"    associate X{i}\n")}contract Fk<V>: Fam\n    associate M is Fa<V>\n",
-            _ => $"contract Fam\n    associate X(o)\ncontract Fk<V>: Fam\n    associate {(grown == "free" ? "M" : "Fam.X(o)")} is Fa<V>\n",
+            _ => $"contract Fam\n    associate X{{origin o}}\ncontract Fk<V>: Fam\n    associate {(grown == "free" ? "M" : "Fam.X{_}")} is Fa<V>\n",
         };
         var (parameters, premises) = grown == "premises" ? (Each(static i => $", T{i}"), (Func<string, string>)(key => Each(i => $"    T{i} is Pr<{key}>\n")))
             : (", T", grown == "links" ? Links : Applied);
-        string Inputs(string origin) => family ? Each(i => $", q{i}: ref/i32 during {origin}{i}, s{i}: ref/T.(Fam).X({origin}{i})")
-            : grown == "plain" ? Each(i => $", q{i}: ref/i32 during {origin}{i}, s{i}: ref/T.(Fam).X{i}") : string.Empty;
+        string Inputs(string origin) => family ? Each(i => $", q{i}: ref{{origin {origin}{i}}}/i32, s{i}: ref/T.(Fam).X{{{origin}{i}}}")
+            : grown == "plain" ? Each(i => $", q{i}: ref{{origin {origin}{i}}}/i32, s{i}: ref/T.(Fam).X{i}") : string.Empty;
         var functions = call is null ? string.Empty :
             $"func h<A, B{parameters}>(k: uniq/A, v: B{Inputs("z")}) -> ()\n{premises("A")}    ()\n" +
-            $"func g<{parameters[2..]}>(w: ref/i32 during c{Inputs("e")}) -> ()\n{premises("ref/i32 during c")}    var k = w\n" +
-            $"    {call}ref/i32 during c, ref/i32 during c{parameters}>(k@uniq, w{(family || grown == "plain" ? Each(static i => $", q{i}, s{i}") : string.Empty)})\n    ()\n";
+            $"func g<{parameters[2..]}>(w: ref{{origin c}}/i32{Inputs("e")}) -> ()\n{premises("ref{c}/i32")}    var k = w\n" +
+            $"    {call}ref{{c}}/i32, ref{{c}}/i32{parameters}>(k@uniq, w{(family || grown == "plain" ? Each(static i => $", q{i}, s{i}") : string.Empty)})\n    ()\n";
         var c = MinimalEmissionTest.Analyze("contract H\n    associate N\n    associate I\ncontract Fa<V>: H\n    Self.(H).N is V\n" + contracts + functions + "public func main() -> ()\n    return\n");
         Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
         return c.Binding.IdentityClassWork;
