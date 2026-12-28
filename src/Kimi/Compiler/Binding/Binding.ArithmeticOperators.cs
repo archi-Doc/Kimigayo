@@ -39,8 +39,9 @@ public sealed partial class Binding
         // A compound assignment's left is its destination (CompleteRoutedUpdate), which waits for no Type.
         var left = compound ? this.BindNode(binary.Left, scope) : this.BindOperand(binary, binary.Left, scope);
         right = this.BindOperand(binary, binary.Right, scope);
-        var leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
-        var rightCore = right is null ? null : this.OperandTerminal(binary.Right, right);
+        var leftCore = Terminal(binary.Left, left, null);
+        var rightCore = Terminal(binary.Right, right, leftCore);
+        leftCore ??= Terminal(binary.Left, left, rightCore);
         // SPEC 13.3.4 row 1, before any premise: both operands numeric (built-in numeric terminal Types, or numeric literal-only operands,
         // SPEC 12.3.3), whatever arithmetic premise is stated or supplied.
         if (this.NumericOperand(left is null ? binary.Left : null, leftCore, scope, binary) &&
@@ -57,14 +58,14 @@ public sealed partial class Binding
         if (evidence == 0 && left is null && this.TakesProvider(binary.Left, scope))
         {
             left = this.BindAlone(binary, binary.Left, scope);
-            leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
+            leftCore = Terminal(binary.Left, left, rightCore);
         }
 
         if (evidence != 1 && right is null && !IsUnfittedLiteral(binary.Right) &&
             (evidence > 1 || (leftCore is not null && UserArithmeticProvider(leftCore)) || this.TakesProvider(binary.Right, scope)))
         {
             right = this.BindAlone(binary, binary.Right, scope);
-            rightCore = right is null ? null : this.OperandTerminal(binary.Right, right);
+            rightCore = Terminal(binary.Right, right, leftCore);
             evidence = evidence == 0 || right is null ? evidence : this.ApplicablePremises(leftCore!, binary.Right, rightCore, ArithmeticContract(operation), scope, binary);
         }
 
@@ -72,8 +73,10 @@ public sealed partial class Binding
             (UserArithmeticProvider(rightCore) || this.ApplicablePremises(rightCore, binary.Left, null, ArithmeticContract(operation, true), scope, binary) > 0))
         {
             left = this.BindAlone(binary, binary.Left, scope);
-            leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
         }
+
+        leftCore ??= Terminal(binary.Left, left, rightCore);
+        rightCore ??= Terminal(binary.Right, right, leftCore);
 
         // SPEC 13.3.4: a user provider fixes its route; otherwise only directly applicable evidence for the pair does.
         var ordinary = evidence > 0 || (leftCore is not null && UserArithmeticProvider(leftCore));
@@ -136,6 +139,11 @@ public sealed partial class Binding
         }
 
         return true;
+
+        // An operand's terminal Type. SPEC 13.3.4 Literals: a Never operand proves no direction or counterpart; it fits the Type of the `other` operand, so it counts with that one's as soon
+        // as it is known. By its own (it fits every Type, NeverFits) evidence for another pair, `V is LeftAddable<T>`, would select the route.
+        BoundType? Terminal(Koto operand, BoundType? type, BoundType? other)
+            => type is null ? null : NeverFits(type) ? other : this.OperandTerminal(operand, type);
     }
 
     // SPEC 13.3.4 row 1's test of one operand, read before any premise by every arithmetic arm: a numeric literal-only operand waiting for

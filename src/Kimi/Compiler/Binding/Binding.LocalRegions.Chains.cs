@@ -46,10 +46,6 @@ public sealed partial class Binding
     private readonly List<(BoundOrigin End, int Length)> passedEnds = new();
     private readonly List<BoundOrigin> endStack = new();
 
-    // The regions of the variable each kept set is, a range per set (ChainSet.Members): its members but an end as itself (a region that stands,
-    // a call's region) and an anchor on the cycle. Cleared with the sets.
-    private readonly List<BoundOrigin> endMembers = new();
-
     // SPEC 15.8.2, 15.3.6: whether `region` reads its lower bounds in the case whose borrows are `borrows`, has some (RegionEnds) and a candidate by them
     // (LowersExist), so a published position with no value there is undecided (ReadPublishedEnd, LowerWithoutCandidate); and whether one of them is open around its
     // body (15.6.5; OpenAround), so that which of them outlives each other is not known yet.
@@ -1239,22 +1235,6 @@ public sealed partial class Binding
         return this.endSets[set];
     }
 
-    // SPEC 15.3.6: the regions of a body that outlive each other in every case are one variable (ChainSet's members), a clause attached to a local included: the least
-    // of them names it where it has no candidate. Any other Origin is its own name, and in a body nested in theirs, `body`, so is a `let` local's region: a later use may
-    // have made it one with another (SPEC 15.6.5).
-    private BoundOrigin VariableName(BoundOrigin origin, ExecutableBody body)
-    {
-        var (region, enclosed) = (IsLocalRegion(origin), !RegionIn(origin, body));
-        var set = region && (!enclosed || VarRegion(origin)) ? this.ChainsOf(origin, origin, this.RegionBody(origin), BorrowPattern.None) : default;
-        for (var i = 0; set.Conditions.IsNone && i < set.MemberCount; i++)
-        {
-            var member = this.endMembers[set.Members + i];
-            origin = CompareOrigins(member, origin) < 0 && (!enclosed || VarRegion(member)) ? member : origin;
-        }
-
-        return origin;
-    }
-
     // ChainsOf's walk: Tarjan's strongly connected sets from `node` over the relations present in the case between inner nodes, each closed as a
     // set (CloseChains). Each region is visited once per case and graph, counted (CandidateSteps). Returns the low link, a endStack
     // position.
@@ -1371,18 +1351,13 @@ public sealed partial class Binding
             this.endIndex[(this.endStack[m], borrows)] = this.endSets.Count;
         }
 
-        var members = this.endMembers.Count;
         foreach (var member in CollectionsMarshal.AsSpan(this.endStack)[own..])
         {
             open |= member.IsOpenStandIn && !this.RegionBounded(member);
-            if (member.Kind == OriginKind.Inference && (this.NodeOf(member, asked.Body) & RelationNode.End) == 0)
-            {
-                this.endMembers.Add(member);
-            }
         }
 
         this.endStack.RemoveRange(own, this.endStack.Count - own);
-        this.endSets.Add(new(first, kept, this.keptEnds.Count - first, resting, conditions, members, this.endMembers.Count - members, owns, open, less));
+        this.endSets.Add(new(first, kept, this.keptEnds.Count - first, resting, conditions, owns, open, less));
 
         void Add(BoundOrigin origin, int length)
         {
@@ -1408,9 +1383,9 @@ public sealed partial class Binding
 
     // A closed set of the walk (ChainsOf): its kept ends, the range of keptEnds from Start, then to Gathered the ends it gathered and did not
     // keep and, with length 0, a link to each set it reaches (the reached node: what its comparisons may read in another case, ChainEnds),
-    // the first end met that rests on a failure, the Conditions of every relation met from it, present in its case or not, the regions of
-    // the variable it is (the range of endMembers; EndsIn's exclusion), and whether a relation met from it is an own one (Own), it passes a
+    // the first end met that rests on a failure, the Conditions of every relation met from it, present in its case or not,
+    // and whether a relation met from it is an own one (Own), it passes a
     // call's region that a later relation may still bound (Open; RegionBounded), whose value is then read in the region's place (CallEnds),
     // or a region that is read as less than its row records, or ends in a meet that names a region of the body, whose choices are read later (Less; LowersExist).
-    private readonly record struct ChainSet(int Start, int Count, int Gathered, BoundOrigin? Resting, BorrowPattern Conditions, int Members, int MemberCount, bool Own, bool Open, bool Less);
+    private readonly record struct ChainSet(int Start, int Count, int Gathered, BoundOrigin? Resting, BorrowPattern Conditions, bool Own, bool Open, bool Less);
 }
