@@ -64,17 +64,17 @@ public sealed partial class MirBorrowsTest
                 keepP(cell@raw, (0, w@raw@raw/u8))
                 y@follow = 5
             """,
-        ["tripleDuringShownBad"] = """
+        ["tripleNamedShownBad"] = """
             func keepQ<T>(slot: raw/(raw/T), value: (T, ref{origin a}/i32, raw/u8)) => ()
-            func tripleDuringShown(y: uniq/i32)
+            func tripleNamedShown(y: uniq/i32)
                 let w = y@follow@ref
                 var cell: raw/i32 = null
                 keepQ(cell@raw, (0, w, w@raw@raw/u8))
                 y@follow = 5
             """,
-        ["tripleDuringCtlOk"] = """
+        ["tripleNamedCtlOk"] = """
             func keepQ1(slot: raw/(raw/i32), value: (i32, ref{origin a}/i32, raw/u8)) => ()
-            func tripleDuringShownCtl(y: uniq/i32)
+            func tripleNamedShownCtl(y: uniq/i32)
                 let w = y@follow@ref
                 var cell: raw/i32 = null
                 keepQ1(cell@raw, (0, w, w@raw@raw/u8))
@@ -409,8 +409,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("keepHalfTBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("abstractBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("keepPairTBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("tripleDuringShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("tripleDuringCtlOk", "")] // V, its non-generic control: the i32 storage is Origin-free as a whole, so it keeps none of an input whose Type states an Origin (O-435 (a))
+    [InlineData("tripleNamedShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("tripleNamedCtlOk", "")] // V, its non-generic control: the i32 storage is Origin-free as a whole, so it keeps none of an input whose Type states an Origin (O-435 (a))
     [InlineData("keepRefTOk", "")] // V, a borrowed input: i32 storage retains no read through value (15.6.4: no Origin inside i32); a move
     [InlineData("keepValueTBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("tupShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
