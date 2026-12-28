@@ -108,7 +108,7 @@ public sealed class FailedDeclarationUseTest
     // cyc_init with a further header that names the local, in both orders (a1-i, a1r-i): the first starts the local's binding, whose
     // re-entry records at the local (Binding.DeclQuery, Variable);
     // a parameter's Type naming itself (selfpar) or a sibling parameter whose Type failed (parf, a method's), and a nested header's
-    // clause naming a failed local (clsf). In its body outside any local: a Type argument in a `return` (bexpr). A local's annotation
+    // clause naming a parameter whose Type failed (clsf). In its body outside any local: a Type argument in a `return` (bexpr). A local's annotation
     // does not see the local itself (selfloc; SPEC 15.3.4), and a Closure parameter whose Type is inferred is selected
     // (parinf, valid). A projection of such a value (`x.s`), of a set whose Type failed (`v.at`), and of a Closure parameter whose
     // environment is not ready at the header's first binding (`x.a`, valid).
@@ -121,7 +121,7 @@ public sealed class FailedDeclarationUseTest
     [InlineData("func k(n: ref{n}/i32) -> i32 => 0\n", "CyclicBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:15")]
     [InlineData("func k(x: Nosuch, n: ref{x}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:26")]
     [InlineData("struct S\n    var v: i64 = 0\n    public init() => ()\n    public computed item: i64\n        get(self: ref/Nosuch) -> i64 => 0\n    public func m(self: ref/Self, x: Nosuch, y: ref{x}/i64) -> i64 => 0\n", "UnresolvedBinding_Kd@5:23 | UnresolvedBinding_Kd@6:38 | InvalidOriginBinding_Kd@6:53")]
-    [InlineData("func k(p: ref/i32) -> i32\n    let t = nosuch(p)\n    func inner(x: ref{p}/i32) -> i32\n        origin p outlives t\n        return 0\n    return inner(p)\n", "UnresolvedBinding_Kd@2:13 | InvalidOriginBinding_Kd@4:27")]
+    [InlineData("func k(p: ref/i32, t: Missing) -> i32\n    func inner(x: ref{p}/i32) -> i32\n        origin p outlives t\n        return 0\n    return inner(p)\n", "UnresolvedBinding_Kd@1:23 | InvalidOriginBinding_Kd@3:27")]
     [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    let m: ref{m}/i32 = n\n    return m@follow\n", "MissingOriginBinding_Kd@2:16")]
     [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        func h(v: ref{x}/i32) -> i32 => v@follow\n        return h(x)\n    return c(p)\n", "")]
     [InlineData("func id<T>(x: T) -> T => x@move\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    return id<ref{r}/i32>(n)@follow\n", "UnresolvedBinding_Kd@4:13 | InvalidOriginBinding_Kd@6:19")]

@@ -853,8 +853,8 @@ public partial class ClosureResultOriginTest
     [InlineData("func m", "u", "        let x = m()\n", "q and r", "")]
     [InlineData("func m", "u", "", "r", "")]
     [InlineData("func m", "k and t", "", "r", "")]
-    [InlineData("func m", "u", "        let x = m()\n", "r", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
-    [InlineData("func m", "k and t", "        let x = m()\n", "r", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
+    [InlineData("let m = func [] ", "u", "", "r", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
+    [InlineData("let m = func [] ", "k and t", "", "r", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     public void AWrittenResultReadsItsSlotBeforeAPremiseShortensTheMeet(string form, string slot, string call, string read, string records)
     {
         var program = RegionSlots + "func f(q: ref/i32, r: ref/i32, t: ref/i32) -> i32\n    origin t outlives static\n" +

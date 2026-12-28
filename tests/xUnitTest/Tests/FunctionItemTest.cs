@@ -116,27 +116,27 @@ public class FunctionItemTest
     public void AnItemIsOwnedOnlyWhenWhatItsSignatureNamesIs(string id, string body, string? at)
         => AssertOwnedRecord(id, Need + body + "public func main() -> () => ()\n", at);
 
-    // SPEC 15.3.4 (PLAN G230 (A), R7-O3 O3-A; BU-56's and D-990's interims removed, Q13): a nested function's written Origin naming an
-    // enclosing local (`{r}`), for a `let` local as for a `var` one, names that local's region, a fixed Origin of the nested function
-    // through its declaring body. y5local (invalid: pk is not Owned) keeps its Owned record alone, at the call as o1blk's, as its `var`
+    // SPEC 15.3.4 (PLAN G230 (A), R7-O3 O3-A; BU-56's and D-990's interims removed, Q13): a Closure's written Origin naming an
+    // enclosing local (`{r}`), for a `let` local as for a `var` one, names that local's region, a fixed Origin of the Closure's body
+    // (15.6.5). y5local (invalid: pk is not Owned) keeps its Owned record alone, at the call as o1blk's, as its `var`
     // twin; y5ok2 (valid, 10.8: r read at the call is its value) is accepted. An unannotated local's Origin (D-990): a parameter and a
     // result bind alike (d990par, d990parv, d990let, d990var, d990nocall: valid, accepted; d990inv, p outlives r's region in pick: valid
     // too, r being a `let` local whose region is a fixed Origin equal to p there, SPEC 15.6.5; PLAN G2514: V by the blind label, refused
     // before); a non-borrow local keeps its InvalidOriginBinding_Kd in either slot (d990nbp, d990nbr: SPEC 15.2.1); an
     // Origin the header binds is accepted (d990ctl).
     [Theory]
-    [InlineData("y5local", "func h(anchor0: ref{origin a}/u8) -> i32\n    let r: ref/u8 = anchor0\n    if true\n        func pk(x: ref{r}/u8) -> i32 => 0\n        return need(pk)\n    return 0\n", "UnprovenConstraint_Kd need(pk)")]
-    [InlineData("y5localv", "func h(anchor0: ref{origin a}/u8) -> i32\n    var r: ref/u8 = anchor0\n    if true\n        func pk(x: ref{r}/u8) -> i32 => 0\n        return need(pk)\n    return 0\n", "UnprovenConstraint_Kd need(pk)")]
-    [InlineData("y5ok2", "func h(anchor0: ref{origin a}/u8) -> i32\n    let r: ref/u8 = anchor0\n    func pk(x: ref{r}/u8) -> i32 => 0\n    return pk(r)\n", "")]
-    [InlineData("d990let", "func f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pick(r)\n    return w@follow\n", "")]
-    [InlineData("d990var", "func f(p: ref/i32) -> i32\n    var r = p\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pick(r)\n    return w@follow\n", "")]
-    [InlineData("d990nocall", "func f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    return 0\n", "")]
-    [InlineData("d990inv", "func f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{p}/i32) -> ref{r}/i32 => v\n    return 0\n", "")] // PLAN G2514, V by the blind label
-    [InlineData("d990par", "func f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{r}/i32) -> i32 => v@follow\n    let w = pick(r)\n    return w\n", "")]
-    [InlineData("d990parv", "func f(p: ref/i32) -> i32\n    var r = p\n    func pick(v: ref{r}/i32) -> i32 => v@follow\n    let w = pick(r)\n    return w\n", "")]
+    [InlineData("y5local", "func h(anchor0: ref{origin a}/u8) -> i32\n    let r: ref/u8 = anchor0\n    if true\n        let pk = func [] (x: ref{r}/u8) -> i32 => 0\n        return need(pk)\n    return 0\n", "UnprovenConstraint_Kd need(pk)")]
+    [InlineData("y5localv", "func h(anchor0: ref{origin a}/u8) -> i32\n    var r: ref/u8 = anchor0\n    if true\n        let pk = func [] (x: ref{r}/u8) -> i32 => 0\n        return need(pk)\n    return 0\n", "UnprovenConstraint_Kd need(pk)")]
+    [InlineData("y5ok2", "func h(anchor0: ref{origin a}/u8) -> i32\n    let r: ref/u8 = anchor0\n    let pk = func [] (x: ref{r}/u8) -> i32 => 0\n    return pk(r)\n", "")]
+    [InlineData("d990let", "func f(p: ref/i32) -> i32\n    let r = p\n    let pick = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pick(r)\n    return w@follow\n", "")]
+    [InlineData("d990var", "func f(p: ref/i32) -> i32\n    var r = p\n    let pick = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n    let w = pick(r)\n    return w@follow\n", "")]
+    [InlineData("d990nocall", "func f(p: ref/i32) -> i32\n    let r = p\n    let pick = func [] (v: ref{r}/i32) -> ref{r}/i32 => v\n    return 0\n", "")]
+    [InlineData("d990inv", "func f(p: ref/i32) -> i32\n    let r = p\n    let pick = func [] (v: ref{p}/i32) -> ref{r}/i32 => v\n    return 0\n", "")] // PLAN G2514, V by the blind label
+    [InlineData("d990par", "func f(p: ref/i32) -> i32\n    let r = p\n    let pick = func [] (v: ref{r}/i32) -> i32 => v@follow\n    let w = pick(r)\n    return w\n", "")]
+    [InlineData("d990parv", "func f(p: ref/i32) -> i32\n    var r = p\n    let pick = func [] (v: ref{r}/i32) -> i32 => v@follow\n    let w = pick(r)\n    return w\n", "")]
     [InlineData("d990ctl", "func f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref{p}/i32) -> ref{p}/i32 => v\n    let w = pick(p)\n    return w@follow\n", "")]
-    [InlineData("d990nbp", "func f(p: ref/i32) -> i32\n    let w = 1\n    func g(x: ref{w}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd w")]
-    [InlineData("d990nbr", "func f(p: ref/i32) -> i32\n    let w = 1\n    func g(x: ref/i32) -> ref{w}/i32 => x\n    return 0\n", "InvalidOriginBinding_Kd w")]
+    [InlineData("d990nbp", "func f(p: ref/i32) -> i32\n    let w = 1\n    let g = func [] (x: ref{w}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd w")]
+    [InlineData("d990nbr", "func f(p: ref/i32) -> i32\n    let w = 1\n    let g = func [] (x: ref/i32) -> ref{w}/i32 => x\n    return 0\n", "InvalidOriginBinding_Kd w")]
     public void ALocalsOriginInANestedSignatureIsTheInterimsLimit(string id, string body, string records)
         => Assert.Equal((id, records), (id, Records(Need + body + "public func main() -> () => ()\n")));
 
