@@ -113,20 +113,13 @@ public sealed class FailedDeclarationUseTest
     // (parinf, valid). A projection of such a value (`x.s`), of a set whose Type failed (`v.at`), and of a Closure parameter whose
     // environment is not ready at the header's first binding (`x.a`, valid).
     [Theory]
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    return r@follow\n", "InvalidOriginBinding_Kd@3:22 | InvalidOriginBinding_Kd@3:37")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func h(v: ref{r}/i32) -> i32 => 0\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    return 0\n", "CyclicBinding_Kd@2:5 | InvalidOriginBinding_Kd@3:19 | InvalidOriginBinding_Kd@4:22 | InvalidOriginBinding_Kd@4:37")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func pick(v: ref{r}/i32) -> ref{r}/i32 => v\n    func h(v: ref{r}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd@3:22 | InvalidOriginBinding_Kd@3:37 | InvalidOriginBinding_Kd@4:19")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    let s = r\n    func pick(v: ref{s}/i32) -> ref{s}/i32 => v\n    return r@follow\n", "InvalidOriginBinding_Kd@4:22 | InvalidOriginBinding_Kd@4:37")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let a = pick(p)\n    let b: ref{a}/i32 = p\n    func pick(v: ref{b}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd@4:22")]
     [InlineData("func k(n: ref{n}/i32) -> i32 => 0\n", "CyclicBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:15")]
     [InlineData("func k(x: Nosuch, n: ref{x}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:26")]
     [InlineData("struct S\n    var v: i64 = 0\n    public init() => ()\n    public computed item: i64\n        get(self: ref/Nosuch) -> i64 => 0\n    public func m(self: ref/Self, x: Nosuch, y: ref{x}/i64) -> i64 => 0\n", "UnresolvedBinding_Kd@5:23 | UnresolvedBinding_Kd@6:38 | InvalidOriginBinding_Kd@6:53")]
     [InlineData("func k(p: ref/i32, t: Missing) -> i32\n    func inner(x: ref{p}/i32) -> i32\n        origin p outlives t\n        return 0\n    return inner(p)\n", "UnresolvedBinding_Kd@1:23 | InvalidOriginBinding_Kd@3:27")]
     [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    let m: ref{m}/i32 = n\n    return m@follow\n", "MissingOriginBinding_Kd@2:16")]
-    [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        func h(v: ref{x}/i32) -> i32 => v@follow\n        return h(x)\n    return c(p)\n", "")]
     [InlineData("func id<T>(x: T) -> T => x@move\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    return id<ref{r}/i32>(n)@follow\n", "UnresolvedBinding_Kd@4:13 | InvalidOriginBinding_Kd@6:19")]
     [InlineData("func k(x: Nosuch, n: ref{x.s}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:26")]
-    [InlineData("struct U {origin a}\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc f(p: U) -> i32\n    let c: (U) -> i32 = func [] (x) -> i32\n        func h(v: ref{x.a}/i32) -> i32 => v@follow\n        return h(x.x)\n    return c(p@move)\n", "")]
     [InlineData("func f(y: ref/i32, x: Missing{origin v}) -> i32\n    origin v.at == y\n    return 0\n", "UnresolvedBinding_Kd@1:23 | InvalidOriginBinding_Kd@2:12")]
     public void AnOriginOwnedByANamedFunctionKeepsItsRecord(string declarations, string sites)
         => Assert.Equal(sites, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations));

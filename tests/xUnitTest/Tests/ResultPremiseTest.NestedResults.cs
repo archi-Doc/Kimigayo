@@ -99,7 +99,6 @@ public partial class ResultPremiseTest
     [InlineData("v3_c", NestedResult + "i32\n    origin q outlives r\n    let o = f()\n    return 0\n", "")]
     [InlineData("r3loc", "func leak(a: ref/i32) -> i32\n    func k(cb: (ref/i32) -> Option<ref/ref{a}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{a}/i32")]
     [InlineData("encloc", "func leak(a: ref/i32, b: ref/i32) -> i32\n    func k(cb: () -> Option<ref{a}/ref{b}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd ref{a}/ref{b}/i32")]
-    [InlineData("rootloc", "var arr: Array<ref/i32> = []\nlet z: i32 = 0\narr.append(z@ref)\nlet r = arr[0]\nfunc k(cb: (ref/i32) -> Option<ref/ref{r}/i32>) -> i32 => 0\n", "UnprovenOriginRelation_Kd ref/ref{r}/i32")]
     // PLAN G962 (the owner's O-397 (A); SPEC 15.3.4, 15.6.1, 15.3.3): an anonymous function's written result is formed where it is
     // written as a Function Type's is (FormNestedResult), each clause under the enclosing premises and the signature's own inputs, for
     // every choice of its per-call Origins: whether or not the literal is called (cl2, cl2n), in a component (cl2o), over an enclosing

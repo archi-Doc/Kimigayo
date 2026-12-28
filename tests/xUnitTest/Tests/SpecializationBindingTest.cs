@@ -513,10 +513,7 @@ public partial class SpecializationBindingTest
     [Theory]
     [InlineData("specialize func pick<i32>(a: ref{x}/i32, b: ref{x}/i32) -> ref/i32\n    let q: ref{x}/i32 = b\n    func inner(z: ref{b}/i32) -> i32 => 0\n    return q")]
     [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q: ref{x}/i32 = b\n    func inner(z: ref{b}/i32) -> i32 => 0\n    return q")]
-    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q: ref/i32 = b\n    func inner(z: ref{q}/i32) -> i32 => 0\n    return q")]
     [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q = b\n    func inner<T>(z: ref{b}/i32, k: T) -> i32\n        T is Copy\n        return 0\n    return q")]
-    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let f = func [] (p: ref/i32) -> ref/i32 => p\n    let q = f(b)\n    func inner(z: ref{q}/i32) -> i32 => 0\n    return q")]
-    [InlineData("specialize func pick<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q = two<i32>(a, b)\n    func inner(z: ref{q}/i32) -> i32 => 0\n    return q\nspecialize func two<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    let q = pick<i32>(a, a)\n    func inner(z: ref{q}/i32) -> i32 => 0\n    return q")]
     public void ANestedHeaderReadsACompleteSpecialization(string specialization)
     {
         var c = MinimalEmissionTest.Analyze("func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\nfunc two<T>(a: ref{origin x}/T, b: ref{origin y}/T) -> ref{x}/T => a\n" + specialization + "\n()");

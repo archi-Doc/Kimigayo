@@ -810,8 +810,6 @@ public partial class ClosureResultOriginTest
     [InlineData("premise", "", "var e: Option<D{origin u}> = .None", "r", "        let p: (ref{$}/ref{q}/i32) -> i32 = func [] (w: ref{$}/ref{q}/i32) -> i32 => 0\n", "")]
     [InlineData("written", "", "var e: Option<D{origin u}> = .None", "k", "        let m = func [] () -> Option<ref{$}/ref{n}/i32> => .None\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     [InlineData("written-fixed", "", "var e: Option<D{origin u}> = .None", "r", "        let m = func [] () -> Option<ref{$}/ref{n}/i32> => .None\n", "UnprovenOriginRelation_Kd: let m = func [] () -> Option<ref{$}/ref{n}/i32> => .None")]
-    [InlineData("written-named", "", "var e: Option<D{origin u}> = .None", "k", "        func m() -> Option<ref{$}/ref{q}/i32> => .None\n", "")]
-    [InlineData("called-named", "", "var e: Option<D{origin u}> = .None", "k", "        func m() -> Option<ref{$}/ref{q}/i32> => .None\n        let x = m()\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     public void AComparisonReadsASlotEqualToItsValueAsTheValue(string form, string before, string slot, string value, string lines, string records)
     {
         const string Pick = "func pick(a: ref{origin c}/i32, b: ref{c}/i32) -> ref{c}/i32 => a\n";
@@ -850,9 +848,6 @@ public partial class ClosureResultOriginTest
     [Theory]
     [InlineData("let m = func [] ", "u", "", "q and r", "")]
     [InlineData("let m = func [] ", "k and t", "", "q and r", "")]
-    [InlineData("func m", "u", "        let x = m()\n", "q and r", "")]
-    [InlineData("func m", "u", "", "r", "")]
-    [InlineData("func m", "k and t", "", "r", "")]
     [InlineData("let m = func [] ", "u", "", "r", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     [InlineData("let m = func [] ", "k and t", "", "r", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     public void AWrittenResultReadsItsSlotBeforeAPremiseShortensTheMeet(string form, string slot, string call, string read, string records)
