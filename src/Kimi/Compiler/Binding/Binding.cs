@@ -323,7 +323,7 @@ public sealed partial class Binding
         this.VerifyConformances();
         this.VerifyEarlyProjections();
         this.SettleVirtualOverridePremises(); // R7-C2c2 c2-4: a refuted inherited condition fails the override (SPEC 6.4.3).
-        this.SettlePremiseFailures(mode, DeclarationRank, DeclarationRank);
+        _ = this.SettlePremiseFailures(mode, DeclarationRank, DeclarationRank);
         this.CompleteImplicitConstructors();
         this.PublishConformanceConditions(); // SPEC 8.6.1: over formed bindings and premises, before any body's use (PLAN G2242).
         this.PrepareSpecializations(DeclarationRank, DeclarationRank); // SPEC 8.13.2: each inherits its original's clauses, which are complete from here on.
@@ -339,21 +339,30 @@ public sealed partial class Binding
     // statement reads. The root functions are complete before any nested one, as every other declaration is: a local that a nested one
     // demands may read a parameter of a function around it or call a root function, in any order of declaration (PLAN G2437), and its
     // header reads the names that a root specialization around it inherits (SPEC 8.13.2). So each rank takes every step before the next;
-    // ValidateLibraryImports' walk meets a root function's attribute.
+    // ValidateLibraryImports' walk meets a root function's attribute. The steps behind a rank's headers judge the rank's own functions, but two
+    // reach further: the settle fails a premise of any rank over a conformance that PublishConformanceConditions refused, and the cut before it
+    // drops the filings that a failed premise left stale. So a rank without a function leaves the steps out only where the settle before it, behind
+    // the publication, failed nothing and the change signal stands: a filing stale for another reason (a witness scope filled again) would form
+    // again the same (PLAN G3857).
     // A header's supply writes its own scope, and so does an effect selector's (PrepareCallableEffects), so the identity filings made
     // under an earlier serial are cut where these writers end, before SettlePremiseFailures reads them, as the capability phase's first
     // publication cuts the Container ranks' (E27-BOUND (P), G2588).
     private void BindDocumentLocalDeclarations(BindingMode mode)
     {
+        var settled = false;
         for (var rank = RootRank; rank <= BodyRank; rank++)
         {
             this.BindBodyFunctionConstraints(rank);
-            this.BindLaterHeaders(rank);
+            if (!this.BindLaterHeaders(rank) && settled && this.environmentsJudged == this.invalidations)
+            {
+                continue;
+            }
+
             this.ValidateSignatures(rank, rank);
             this.ValidateContractDeclarations(rank, rank);
             this.PrepareCallableEffects(rank, rank);
             this.ForgetUnkeptClosures(); // E27-BOUND (P): the writers above moved their scopes' views (G2588)
-            this.SettlePremiseFailures(mode, rank, rank);
+            settled = !this.SettlePremiseFailures(mode, rank, rank);
             this.PrepareSpecializations(rank, rank);
             this.CompleteDuplicateGroups(rank, rank);
         }
@@ -385,9 +394,10 @@ public sealed partial class Binding
         }
     }
 
-    // One later rank's headers and stated clauses, in declaration order.
-    private void BindLaterHeaders(int rank)
+    // One later rank's headers and stated clauses, in declaration order. False: the rank has none.
+    private bool BindLaterHeaders(int rank)
     {
+        var bound = false;
         for (var i = 0; i < this.laterHeaders.Count; i++)
         {
             if (HeaderRank(this.laterHeaders[i]) == rank)
@@ -395,8 +405,11 @@ public sealed partial class Binding
                 this.RefuseInheritedNames(this.laterHeaders[i].Declaration);
                 this.BindHeader(this.laterHeaders[i]);
                 _ = this.StateClauses(this.laterHeaders[i].Declaration);
+                bound = true;
             }
         }
+
+        return bound;
     }
 
     // The pass's bodies: its source modules', then, when it binds the library, the library's declarations it binds
