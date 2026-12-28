@@ -74,10 +74,11 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 8.9.2, 15.6.4 step 1 (Binding.UnprovenRegions): what a call proves of its receiver's Type is read once for each part, over N conformances of which each holds by the next, also where the last
-    // compares two Types (Eats<T>), whose Origins the receiver keeps. Counted are the references that the proofs of the call read (ReferenceWork) beside those of the same function without it: `references` for each part. A second asking of the whole reads one more for each, as what is Proven for good is kept, and is refused.
+    // compares two Types (Eats<T>), whose Origins the receiver keeps. Counted are the references that the proofs of the call read (ReferenceWork) beside those of the same function without it: `references` for each part, one
+    // of them the selected row's, which is judged once more at the Origins of its use (SPEC 10.1; the owner's O-1228 (A)). A second asking of the whole reads one more for each, as what is Proven for good is kept, and is refused.
     [Theory]
-    [InlineData("F is Mark", 3)]
-    [InlineData("F is Eats<T>", 5)]
+    [InlineData("F is Mark", 4)]
+    [InlineData("F is Eats<T>", 6)]
     public async Task WhatAnOpenedReceiverProvesIsReadOnceForEachPart(string last, int references)
     {
         var cancel = TestContext.Current.CancellationToken;
