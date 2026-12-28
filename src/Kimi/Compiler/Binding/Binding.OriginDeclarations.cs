@@ -1072,7 +1072,7 @@ public sealed partial class Binding
         }
 
         this.CompletePendingOrigins(declaration);
-        this.RewriteDeclaredTypes(declaration);
+        this.RewriteDeclaredTypes(declaration.Owner);
         for (var i = 0; i < declaration.Forming.Relations.Count; i++)
         {
             var relation = declaration.Forming.Relations[i];
@@ -1399,22 +1399,41 @@ public sealed partial class Binding
         return false;
     }
 
-    // The one step that puts the declaration's replacements into what was bound before them, once, so that every reader reads it as it is: the Types, the
-    // Origins and the Constraints that the owner's nodes outside its body hold, a computed Property's Type, which binds as its getter's result (SPEC 11.4),
-    // and the facts of the owner's Constraints, which bind before a header (15.3.4). A name bound after them gives its replacement (FindOriginCandidate).
-    private void RewriteDeclaredTypes(OriginDeclaration declaration)
+    // SPEC 15.2.2, 15.3.4: once a header has closed, nothing that is read names an Origin that the header replaced. A declaration rewrites at its own close
+    // everything that it bound before it: its nodes outside its body, its columns without a node (an accessor's receiver, input and result, a computed
+    // Property's Type) and the facts of its Constraints. It rewrites them by its own replacements and by those of every declaration around it, since its
+    // clauses may name their Origins and bind before they have closed (BindBodyFunctionConstraints). A name bound after a close gives its replacement
+    // (FindOriginCandidate), and a projection filed before one is completed by the same two rules where it is read (CompletedSubject).
+    private void RewriteDeclaredTypes(Koto owner)
+    {
+        for (var at = owner; at is not null; at = at.Parent)
+        {
+            if (this.originDeclarations.TryGetValue(at, out var declaration) && (ReferenceEquals(at, owner) || declaration is { IsLocal: false, Substitutions: not 0 }))
+            {
+                this.RewriteDeclaredTypes(owner, declaration);
+            }
+        }
+    }
+
+    private void RewriteDeclaredTypes(Koto owner, OriginDeclaration declaration)
     {
         var visitor = this.originRewriteVisitor ??= new(this);
         visitor.Declaration = declaration;
-        visitor.Visit(declaration.Owner);
-        if (declaration.Owner is PropertyAccessorKoto { AccessorKind: PropertyAccessorKind.Get } getter && Accessor(getter).Property is { IsStored: false } property)
+        visitor.Visit(owner);
+        if (owner is PropertyAccessorKoto syntax && Accessor(syntax) is var accessor)
         {
-            visitor.Visit(property.Declaration.TypeKoto!);
-            property.Symbol.Type = HirTables.TypeOf(property.Declaration.TypeKoto!) ?? property.Symbol.Type;
+            accessor.Receiver = accessor.Receiver is { } receiver ? this.RewriteOrigins(receiver, declaration) : null;
+            accessor.Input = accessor.Input is { } input ? this.RewriteOrigins(input, declaration) : null;
+            accessor.Result = accessor.Result is { } result ? this.RewriteOrigins(result, declaration) : null;
+            if (accessor is { Kind: PropertyAccessorKind.Get, Property: { IsStored: false } property })
+            {
+                visitor.Visit(property.Declaration.TypeKoto!); // It binds as its getter's result (SPEC 11.4).
+                property.Symbol.Type = HirTables.TypeOf(property.Declaration.TypeKoto!) ?? property.Symbol.Type;
+            }
         }
 
         visitor.Declaration = null;
-        if (declaration.Substitutions != 0 && this.scopes.GetValueOrDefault(declaration.Owner)?.Constraints is { } environment)
+        if (declaration.Substitutions != 0 && this.scopes.GetValueOrDefault(owner)?.Constraints is { } environment)
         {
             environment.Rewrite(this, declaration, this.rewrittenFacts, this.statedForms);
             foreach (var (written, form) in this.statedForms)
@@ -1426,15 +1445,30 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.4.1: the subject of a projection, filed as `use` was bound, with the Origins that the declaration around it has given its slots since: the
-    // filed Type names each pending one, which no judgment and no record may read.
+    // SPEC 15.4.1, 15.2.2: the subject of a projection, filed as `use` was bound, with the Origins that the declarations around it have given since: the
+    // filed Type names each pending or replaced one (RewriteDeclaredTypes), which no judgment and no record may read.
     private BoundType CompletedSubject(Koto use, BoundType filed)
-        => OriginOwner(use) is { } owner && this.originDeclarations.TryGetValue(owner, out var declaration) ? this.RewriteOrigins(filed, declaration) : filed;
+    {
+        var owner = OriginOwner(use);
+        for (var at = owner; at is not null; at = at.Parent)
+        {
+            if (this.originDeclarations.TryGetValue(at, out var declaration) && (ReferenceEquals(at, owner) || declaration is { IsLocal: false, Substitutions: not 0 }))
+            {
+                filed = this.RewriteOrigins(filed, declaration);
+            }
+        }
+
+        return filed;
+    }
+
+    // Its Contract reference, likewise.
+    private BindingSymbol CompletedContract(Koto use, BindingSymbol filed)
+        => filed.Type is { CarriesAnyOrigin: true } reference ? this.BoundContractReference(this.CompletedSubject(use, reference)) : filed;
 
     private (Koto Use, BoundType Type, BindingSymbol Contract) ProjectionUse(int index)
     {
         var use = this.projectionUses[index];
-        return use with { Type = this.CompletedSubject(use.Use, use.Type) };
+        return use with { Type = this.CompletedSubject(use.Use, use.Type), Contract = this.CompletedContract(use.Use, use.Contract) };
     }
 
     private BoundType RewriteOrigins(BoundType type, OriginDeclaration declaration)

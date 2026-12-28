@@ -433,7 +433,7 @@ public sealed partial class Binding
             }
 
             FormHeld(function.ReturnType, symbol.Type);
-            this.RewriteDeclaredTypes(inheritedDeclaration);
+            this.RewriteDeclaredTypes(function);
             forming.State = 3;
             symbol.Type = function.ReturnType is null ? BoundType.Unit : HirTables.TypeOf(function.ReturnType);
             for (var i = 0; i < definition.Parameters.Count; i++)

@@ -275,7 +275,15 @@ public sealed partial class Binding
             return false;
         }
 
-        this.CompleteOriginDeclaration(originDeclaration ?? this.originDeclarations.GetValueOrDefault(function));
+        if ((originDeclaration ?? this.originDeclarations.GetValueOrDefault(function)) is { } stated)
+        {
+            this.CompleteOriginDeclaration(stated);
+        }
+        else
+        {
+            this.RewriteDeclaredTypes(function); // Its clauses may name an Origin that a declaration around it has replaced.
+        }
+
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             this.ParameterSymbol(function, i).Type = HirTables.TypeOf(function.Parameters[i].Type);

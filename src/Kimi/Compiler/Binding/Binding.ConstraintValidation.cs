@@ -499,7 +499,7 @@ public sealed partial class Binding
 
         if (proof == ConstraintProof.Unknown)
         {
-            environment.NameUnprovenInput(this.CompletedSubject(use.Use, use.Type), use.Contract, declaration);
+            environment.NameUnprovenInput(this.CompletedSubject(use.Use, use.Type), this.CompletedContract(use.Use, use.Contract), declaration);
             this.premiseFailures++; // The Failed state's census (ConstraintEnvironment's contract).
             return false;
         }
@@ -567,7 +567,7 @@ public sealed partial class Binding
 
         // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
         var subject = this.CompletedSubject(use.Use, use.Type);
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(FunctionSignatureOwner(use.Use))), this.ProveConformance(subject, use.Contract, scope, site), true);
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(FunctionSignatureOwner(use.Use))), this.ProveConformance(subject, this.CompletedContract(use.Use, use.Contract), scope, site), true);
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)

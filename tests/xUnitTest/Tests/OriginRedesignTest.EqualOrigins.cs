@@ -9,6 +9,8 @@ namespace XunitTest;
 public partial class OriginRedesignTest
 {
     private const string Equal = "    origin c outlives d\n    origin d outlives c\n";
+    private const string Held = "struct Bx {origin h}\n    public var x: ref{h}/i32\n    let v: i32\n    public init(x: ref{h}/i32, v: i32)\n        self.x = x\n        self.v = v\n";
+    private const string Getter = Held + "    public computed n: ref{h}/i32\n        get() -> ref{h}/i32\n            origin self outlives h\n            origin h outlives self\n            return self.v@ref\n";
     private const string Slotted = "struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n";
     private const string Kinds = "contract Source\n    associate Item\ncontract Take<X>\n    func take(self: ref/Self, t: X) -> i32\n" + Slotted;
 
@@ -35,6 +37,8 @@ public partial class OriginRedesignTest
             Assert.Equal("UnprovenConstraint_Kd", Codes(Required(string.Empty)));
             Assert.Equal(string.Empty, Codes(Nested(Equal)));
             Assert.Equal("UnprovenConstraint_Kd", Codes(Nested(string.Empty)));
+            Assert.Equal(string.Empty, Codes(Deeper(Equal)));
+            Assert.Equal("UnprovenConstraint_Kd", Codes(Deeper(string.Empty)));
 
             string Of(string name, string indent = "    ") => (indent + constraint + "\n").Replace("O}", name + "}", StringComparison.Ordinal).Replace("\n    T", "\n" + indent + "T", StringComparison.Ordinal);
 
@@ -49,7 +53,68 @@ public partial class OriginRedesignTest
             string Nested(string lines) => Kinds + "func ask<T>(t: ref/T, v: ref{origin e}/i32) -> i32\n" + Of("e") + "    return 0\n" +
                 "func outer(x: ref{origin c}/i32, y: ref{origin d}/i32) -> i32\n" + lines + "    func from<T>(t: ref/T, v: ref{" + asked + "}/i32) -> i32\n" + Of(stated, "        ") +
                 "        return ask(t, v)\n    return 0";
+
+            // Its clauses bind before the header around it has closed.
+            string Deeper(string lines) => Kinds + "func ask<T>(t: ref/T, v: ref{origin e}/i32) -> i32\n" + Of("e") + "    return 0\n" +
+                "func outer() -> i32\n    func middle(x: ref{origin c}/i32, y: ref{origin d}/i32) -> i32\n" + lines.Replace("    origin", "        origin", StringComparison.Ordinal) +
+                "        func from<T>(t: ref/T, v: ref{" + asked + "}/i32) -> i32\n" + Of(stated, "            ") + "            return ask(t, v)\n        return 0\n    return 0";
         }
+    }
+
+    // SPEC 15.3.4: the same where the outermost declaration is a method, and where the deepest function has lines of its own.
+    [Theory]
+    [InlineData("struct S\n    let n: i32\n    public init() => self.n = 0\n    func go(self: ref/Self) -> i32\n@        return 0", "")]
+    [InlineData("func outer() -> i32\n@    return 0", "            origin e outlives d\n            origin c outlives e\n")]
+    public void ADeeperFunctionsConstraintIsReadAsEachHeaderAroundItMadeIt(string outer, string own)
+    {
+        const string Asks = "contract Keep<X>\n";
+        var indent = outer.StartsWith("struct", StringComparison.Ordinal) ? "    " : string.Empty;
+        Assert.Equal(string.Empty, Codes(Program("        origin c outlives d\n        origin d outlives c\n")));
+        Assert.Contains("UnprovenConstraint_Kd", Codes(Program("        origin c outlives d\n")), StringComparison.Ordinal);
+
+        string Program(string lines)
+        {
+            var middle = "    func middle(x: ref{origin c}/i32, y: ref{origin d}/i32) -> i32\n" + lines +
+                "        func low<T>(t: ref/T, w: ref{origin e}/i32, v: uniq/ref{c}/i32) -> i32\n            T is Keep<ref{d}/i32>\n" + own +
+                "            func need<G>(g: ref/G, u: uniq/ref{origin z}/i32) -> i32\n                G is Keep<ref{z}/i32>\n                return 0\n" +
+                "            return need(t, v)\n        return 0\n";
+            return Asks + outer.Replace("@", string.Concat(middle.Split('\n').SkipLast(1).Select(x => indent + x + "\n")), StringComparison.Ordinal);
+        }
+    }
+
+    // SPEC 11.3.1, 15.3.3: a receiver that an accessor omits is the one that it could write, also where its lines make it equal to another Origin: a use
+    // proves what they state, a requirement and its witness are compared by it, and the body lends it.
+    [Theory]
+    [InlineData(Getter + "func rd(b: ref/Bx{origin e}) -> ref{e}/i32 => b.n", "UnprovenOriginRelation_Kd")]
+    [InlineData(Getter + "func rd(b: ref{origin e}/Bx{e}) -> ref{e}/i32 => b.n", "")]
+    [InlineData(Getter + "func rd(r: ref{origin e}/i32) -> ref{e}/i32\n    let b = Bx.init(r, 7)\n    return b.n", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("struct Outer {origin o}\n    public contract Cell\n        property item: ref{o}/i32\n            get() -> ref{o}/i32\n                origin self outlives o\n                origin o outlives self\n    public func go<T>(t: ref/T) -> ref{o}/i32\n        T is Cell\n        return t.item", "UnprovenOriginRelation_Kd")]
+    [InlineData("struct Bx {origin h}\n    let v: i32\n    public var x: ref{h}/i32\n        get() -> ref{h}/i32\n            origin self outlives h\n            origin h outlives self\n            return self.v@ref\n    public init(x: ref{h}/i32, v: i32)\n        self.x = x\n        self.v = v\nfunc rd(r: ref{origin e}/i32) -> ref{e}/i32\n    let b = Bx.init(r, 7)\n    return b.x", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("struct By {origin h, origin k}\n    let x: ref{h}/i32\n    let y: ref{k}/i32\n    let v: i32\n    public init(x: ref{h}/i32, y: ref{k}/i32, v: i32)\n        self.x = x\n        self.y = y\n        self.v = v\n    public computed n: ref{h}/i32\n        get() -> ref{h}/i32\n            origin self outlives k\n            origin k outlives h\n            origin h outlives self\n            return self.v@ref\nfunc rd(r: ref{origin e}/i32) -> ref{e}/i32\n    let b = By.init(r, r, 7)\n    return b.n", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData(Held + "    public computed n: i32\n        get() -> i32 => self.v\n        set(value: i32) -> ()\n            origin self outlives h\n            origin h outlives self\n            self.x = self.v@ref\nfunc rd(r: ref{origin e}/i32) -> ref{e}/i32\n    var b = Bx.init(r, 7)\n    b.n = 3\n    return b.x", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("struct Outer {origin o}\n    public contract Cell\n        property item: ref{o}/i32\n            get() -> ref{o}/i32\n    public struct W\n        Self is Cell\n        let v: i32\n        public init(v: i32) => self.v = v\n        public computed item: ref{o}/i32\n            get() -> ref{o}/i32\n                origin self outlives o\n                origin o outlives self\n                return self.v@ref", "IncompatibleContractImplementation_Kd")]
+    [InlineData("struct Outer {origin o}\n    public contract Cell\n        property item: ref{o}/i32\n            get() -> ref{o}/i32\n                origin self outlives o\n                origin o outlives self\n    public struct W\n        Self is Cell\n        let v: i32\n        public init(v: i32) => self.v = v\n        public computed item: ref{self}/i32\n            get() -> ref{self}/i32\n                return self.v@ref", "")]
+    public void AnOmittedReceiverIsTheWrittenOneWhereLinesFixIt(string source, string codes)
+    {
+        Assert.Equal(codes, Codes(source));
+        Assert.Equal(Unplaced(source), Unplaced(source.Replace("get()", "get(self: ref/Self)", StringComparison.Ordinal).Replace("set(value", "set(self: uniq/Self, value", StringComparison.Ordinal)));
+    }
+
+    // SPEC 15.3.4: a conformance clause's Origin is the conformance's alone unless the Type's lines make it equal to a slot: then a Field, another
+    // Constraint and an associated specification may name it.
+    [Theory]
+    [InlineData("struct Q {origin h}\n    Self is K<Cur{origin n}>\n", "    public let r: ref{n}/i32\n")]
+    [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin n}>\n    T is K<Cur{n}>\n", "")]
+    [InlineData("struct Q {origin h}\n    Self is Source\n    Self is K<Cur{origin n}>\n", "    associate Item is Cur{n}\n")]
+    public void AConformancesOriginEqualToASlotIsNamedOutsideIt(string header, string member)
+    {
+        const string One = "    origin n outlives h\n", Other = "    origin h outlives n\n";
+        Assert.Equal(string.Empty, Codes(Program(One + Other)));
+        Assert.Equal(string.Empty, Codes(Program(Other + One)));
+        Assert.Equal("InvalidOriginBinding_Kd", Codes(Program(One)));
+        Assert.Equal("InvalidOriginBinding_Kd", Codes(Program(Other)));
+
+        string Program(string lines) => "contract Source\n    associate Item\ncontract K<X>\nstruct Cur {origin at}\n    public let item: ref{at}/i32\n" + header + lines + member + "    public let q: ref{h}/i32";
     }
 
     // SPEC 6.4.2, 8.13.2: an override's premises are its original's, as the original's lines have made them.
