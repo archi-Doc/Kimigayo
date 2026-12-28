@@ -164,7 +164,7 @@ public sealed partial class Binding
     // SPEC 8.6.1 (11), 8.9.1 (13a) as revised, 8.3.3 Limits (O-639 (e) A1b; DECISIONS R7-M271): two bound references of `type` to one
     // Contract declaration (an identity's reference or a clause's qualifier, read at the Type: ReferenceOf) in the head scope of its Constraints,
     // per pair (TypeHeadScope(type, a, b)), read in its one table (HeadClasses over both): One when Same there (ClassesProven: D's identity
-    // atoms, D's origin relations through the Owner, the bindings SelectedBindings selects); Apart when known heads differ (IdentityRead
+    // atoms, D's Origin clauses through the Owner, the bindings SelectedBindings selects); Apart when known heads differ (IdentityRead
     // gives no reading) or, at a reading that is not Limited, 8.9.1's unifier over the table (MayUnify with its identity) finds none; else
     // MayMeet. `read`: the reading for the limit of a MayMeet answer, which each record writer passes to ReadIdentityLimit before its
     // record (TI's rule); null for One and Apart. `pending`: the table is not Final (a binding or a held qualification it read is not

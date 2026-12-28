@@ -592,7 +592,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // A clause's OriginRelation.Layer, which a holder's formation keeps.
     internal BindingSymbol? Layer { get; init; }
 
-    // SPEC 15.8.2 ("a relation that a Type or an `origin` clause only states bounds the region and is no source"): the well-formedness or a clause of a Type
+    // SPEC 15.8.2 ("a relation that a Type or an Origin clause only states bounds the region and is no source"): the well-formedness or a clause of a Type
     // where the body writes or infers it, or a check over an Origin whose own equality failed in the call (OweOverMarks). Any other row may be what a value or a callee supplies "by its contract": a callee's
     // clause, what its body assumes of its inputs, its result and its constructor's Type (15.6.4). In its key, so that a stated row never stands for a supply.
     internal bool Stated { get; init; }

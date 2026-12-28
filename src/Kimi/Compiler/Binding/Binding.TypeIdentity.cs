@@ -1007,7 +1007,7 @@ public sealed partial class Binding
     // scope (HeadScope, JointHeadScope), the Types as stored (written): one complete Type, or one class of the head scope's classes, whose
     // nodes are its premises' Types and its Types (r1.5: ConstraintEnvironment.HeadTypes; a joint head's are the pair's bindings and its
     // connective atoms' Types), and whose grounds are its identity premises, the bindings SelectedBindings gives its projection nodes and,
-    // through its Owner, D's `origin` relations. No premise gate: a head's Types are not normalized, so a selected binding or an Origin
+    // through its Owner, D's Origin clauses. No premise gate: a head's Types are not normalized, so a selected binding or an Origin
     // relation joins two Types in a head with no identity premise; the table is read only where the two are not one complete Type. `read`
     // is the answer's reading for the limit: AssociatedTypesAgree's record writer passes it to ReadIdentityLimit; SameEvidence answers
     // Unknown over a Limited one, which DecideAtLimit decides as the component's InferenceStates record (PLAN G1887). Readers:
@@ -1479,13 +1479,13 @@ public sealed partial class Binding
         return read;
     }
 
-    // The path head's `origin` relation (AssociatedTypes.Specification's HeadConditions; O-639 (e) A2): one way of the judgment in a
+    // The path head's Origin clause (AssociatedTypes.Specification's HeadConditions; O-639 (e) A2): one way of the judgment in a
     // declaration's frame, its ends read through the declarations at `owner` (DeclaredAtUse: chains, meets and projections resolved).
     private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
         => longer is null || shorter is null || ReferenceEquals(longer, shorter) ? ReferenceEquals(longer, shorter)
             : this.OriginOutlivesRead(this.DeclaredAtUse(longer, owner), this.DeclaredAtUse(shorter, owner), owner, ref provisional);
 
-    // One way of OriginsAgree over ends already read (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): the
+    // One way of OriginsAgree over ends already read (O-639 (e) A2; an Origin clause `longer outlives shorter` is this half alone): the
     // outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's premises) at `owner`. It records no relation (SPEC
     // 8.2.3: decomposition creates none), and no proof rests on a raw anchor's top reading (EntailsOrigin) or on what a body states of the
     // anchor (OrderedInBody), which no solver rule of 15.3.6 gives (15.6.5; 15.2.3's example; the owner's O-851 (B)): two distinct raw
