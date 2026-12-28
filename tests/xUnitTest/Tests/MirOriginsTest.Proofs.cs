@@ -52,7 +52,7 @@ public sealed partial class MirOriginsTest
     // reverse at a contravariant one (B, E: a value call, a solved Type parameter, a `return` fit and under a Type argument; C's slot is
     // named only by a stored Function Type Field's parameter, hence contravariant, SPEC 15.3.5 and the owner's O-536 (a)) and `==` at an
     // invariant one (C, F: a `uniq` target, one record failing both ways, else its failing direction). A substituted clause stands at the
-    // first input naming its longer Origin (G); G3 is 15.6.1's "several fixed Origins" sentence, reached through a declared `==`. A pair
+    // first input naming its longer Origin (G); G3 is 15.6.1's "several fixed Origins" sentence, reached through two clauses that make two Origins equal. A pair
     // layer's target is invariant where `uniq` is admitted (H3: the only A5 row for a generic pair layer's invariant target, the verdict's
     // layer since R7-M66), and a case's well-formedness premise serves the case that requires it (H4, SPEC 15.6.5). Each I row is one
     // record per failing position and nothing else (SPEC 23.1.2), but where a check over a marked variable repeats the failed equality
@@ -67,7 +67,7 @@ public sealed partial class MirOriginsTest
     [InlineData(ContravariantCall + "    k(value@move)\n", "value@move: a > b")]
     [InlineData(ContravariantCall + "    origin b outlives a\n    k(value@move)\n", "value@move: a > b")]
     [InlineData("func put<T>(slot: uniq/T, value: T) => ()\nfunc run(slot: uniq/C{origin a}, value: C{origin b})\n    origin b outlives a\n" + PutMove, "value@move: a > b")]
-    [InlineData(InvariantCall + "    origin a == b\n    tie(slot, other)\n")]
+    [InlineData(InvariantCall + "    origin a outlives b\n    origin b outlives a\n    tie(slot, other)\n")]
     [InlineData(InvariantCall + "    tie(slot, other)\n", "other: b == a")]
     [InlineData(InvariantCall + "    origin b outlives a\n    tie(slot, other)\n", "other: a > b")]
     [InlineData(InvariantCall + "    origin a outlives b\n    tie(slot, other)\n", "other: b > a")]
@@ -79,14 +79,14 @@ public sealed partial class MirOriginsTest
     [InlineData(ContravariantFit + ReturnMove, "value@move: a > b")]
     [InlineData(ContravariantFit + "    origin b outlives a\n" + ReturnMove, "value@move: a > b")]
     [InlineData("func run(value: Option<C{origin b}>) -> Option<C{origin a}>\n" + ReturnMove, "value@move: a > b")]
-    [InlineData(InvariantFit + "    origin a == b\n" + ReturnMove)]
+    [InlineData(InvariantFit + "    origin a outlives b\n    origin b outlives a\n" + ReturnMove)]
     [InlineData(InvariantFit + ReturnMove, "value@move: b == a")]
     [InlineData(InvariantFit + "    origin b outlives a\n" + ReturnMove, "value@move: a > b")]
     [InlineData(InvariantFit + "    origin a outlives b\n" + ReturnMove, "value@move: b > a")]
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    origin a outlives b\n    link(p, q)\n")]
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    link(p, q)\n", "p: a > b")]
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    origin b outlives a\n    link(p, q)\n", "p: a > b")]
-    [InlineData(Link + "    origin u == w\n" + LinkReturnAndCaller + "    origin a outlives b\n    link(p, q)\n", "q: b > a", "p: b > a")]
+    [InlineData(Link + "    origin u outlives w\n    origin w outlives u\n" + LinkReturnAndCaller + "    origin a outlives b\n    link(p, q)\n", "q: b > a", "p: b > a")]
     [InlineData(Link + "    origin w outlives u\n" + LinkReturnAndCaller + "    link(p, q)\n", "q: b > a")]
     [InlineData("func run<m/T>(value: m{origin c}/ref{origin b}/i32) -> m{c}/ref{origin a}/i32\n    m is owner or uniq\n    origin a outlives b\n" + ReturnMove, "value@move: b > a")]
     [InlineData("struct Box<E>\n    public let item: E\nfunc pick<m/T>(b: ref{origin c}/Box<m{origin a}/T>, x: ref{a}/i32) -> ref{c}/i32\n" +

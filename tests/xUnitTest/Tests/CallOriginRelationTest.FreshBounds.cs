@@ -91,7 +91,7 @@ public partial class CallOriginRelationTest
     [InlineData("published", ", p: Option<S{q}>", "", ", .None", false)]
     [InlineData("layer", ", p: Option<ref{q}/ref{static}/i32>", "", ", .None", false)]
     [InlineData("formation", ", p: Option<R<ref{static}/i32>{q}>", "", ", .None", false)]
-    [InlineData("equality", "", "    origin q == static\n", "", true)]
+    [InlineData("equality", "", "    origin q outlives static\n    origin static outlives q\n", "", true)]
     [InlineData("clause-at-call", ", p: ref{origin m0}/i32", "    origin static outlives q\n    origin m0 outlives q\n", ", o", true)]
     [InlineData("layer-at-call", ", p: ref{origin m0}/i32, u: Option<ref{q}/ref{m0}/i32>", "", ", o, .None", true)]
     [InlineData("formation-at-call", ", p: ref{origin m0}/i32, u: Option<R<ref{m0}/i32>{q}>", "", ", o, .None", true)]

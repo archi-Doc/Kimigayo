@@ -57,7 +57,7 @@ public sealed partial class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a == b\n    ()")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a outlives b\n    origin b outlives a\n    ()")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a outlives b\n    ()")]
     [InlineData("struct S {origin a, origin b}\n    origin a outlives b")]
     [InlineData("func f<T, U>(x: T)\n    T is ref{a}/U and Copy\n    ()")]

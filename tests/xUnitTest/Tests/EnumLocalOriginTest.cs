@@ -19,7 +19,7 @@ public partial class EnumLocalOriginTest
 
     private const string Slots = "struct A {origin a}\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n    public open struct Bp {origin b} : Outer{b}.B9\n        public init() : base() => ()\n    public open struct Bo {origin b} : Outer{a}.B9\n        public let r: ref{b}/i32\n        public init(r: ref{b}/i32) : base() => self.r = r\n";
 
-    private const string Clauses = "contract L\n    associate View\nstruct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public enum C {origin w}\n        origin o outlives w\n        None\n        Two(ref{o}/i32, ref{w}/i32)\n        One(ref{w}/i32)\n    public enum D {origin w}\n        origin w == o\n        None\n        One(ref{w}/i32)\n    public enum M {origin w}\n        None\n        Mut(uniq{w}/ref{o}/i32)\n    public enum N {origin w}\n        None\n        In(ref{o}/ref{w}/i32)\n";
+    private const string Clauses = "contract L\n    associate View\nstruct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public enum C {origin w}\n        origin o outlives w\n        None\n        Two(ref{o}/i32, ref{w}/i32)\n        One(ref{w}/i32)\n    public enum D {origin w}\n        origin w outlives o\n        origin o outlives w\n        None\n        One(ref{w}/i32)\n    public enum M {origin w}\n        None\n        Mut(uniq{w}/ref{o}/i32)\n    public enum N {origin w}\n        None\n        In(ref{o}/ref{w}/i32)\n";
 
     [Theory]
     [InlineData("let n = 7\nlet value: Option<ref/i32> = .Some(n@ref)")]

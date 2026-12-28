@@ -13,9 +13,9 @@ public class OriginProjectionOwnershipTest
     private const string View = "public struct View<T> {origin source}\n    public let data: ref{source}/T\n    public init(data: ref{source}/T) => self.data = data\n";
 
     [Theory]
-    [InlineData("func forward<T>(value: View<T>) -> View<T>{origin result}\n    origin result == value.source\n    return value@move\n")]
+    [InlineData("func forward<T>(value: View<T>) -> View<T>{origin result}\n    origin result outlives value.source\n    origin value.source outlives result\n    return value@move\n")]
     [InlineData("func single<T>(value: View<T>) -> View<T>{value.source}\n    return value@move\n")]
-    [InlineData("func pair<T>(value: View<T>, other: View<T>) -> (View<T>{origin a}, View<T>{origin b})\n    origin a == value.source\n    origin b == other.source\n    return (value@move, other@move)\n")]
+    [InlineData("func pair<T>(value: View<T>, other: View<T>) -> (View<T>{origin a}, View<T>{origin b})\n    origin a outlives value.source\n    origin value.source outlives a\n    origin b outlives other.source\n    origin other.source outlives b\n    return (value@move, other@move)\n")]
     public void AResultBoundToAnOwnedInputSlotMayMoveTheInput(string function)
     {
         var c = MinimalEmissionTest.Analyze(View + function + "public func main() => ()\n");

@@ -72,7 +72,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("lowmeetpre-i", "", "UnprovenOriginRelation_Kd: let d = func [k0@move] (w: ref{c}/i32) -> ref{v}/i32 => w")]
     public void ABoundHandedToAValueOfOtherCasesIsReadByTheBodysRelations(string form, string premise, string records)
     {
-        var program = Callback + "func use(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: ref{origin c}/i32, r0: ref/i32, rp: raw/i32, fc: C, fs: (s{static}/i32) -> i32) -> i32\n    s is owner or ref\n    origin fc.s == c\n" + premise +
+        var program = Callback + "func use(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: ref{origin c}/i32, r0: ref/i32, rp: raw/i32, fc: C, fs: (s{static}/i32) -> i32) -> i32\n    s is owner or ref\n    origin fc.s outlives c\n    origin c outlives fc.s\n" + premise +
             "    unsafe\n        let u = (*rp)@uniq\n        let cb: C{u} = C.init(use)\n        let w0: (C{origin y}, (s{y}/i32) -> i32) = (cb@move, fs@move)\n" +
             "        var k0: Option<C{origin v}> = .Some(fc@move)\n        let e: Option<ref{u and r0}/ref{v}/i32> = .None\n" +
             "        let d = func [k0@move] (w: ref{c}/i32) -> ref{v}/i32 => w\n    return 0\npublic func main() => ()\n";

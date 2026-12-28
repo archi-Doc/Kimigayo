@@ -123,12 +123,12 @@ public class ConformanceConditionTest
     private const string Ww = "w: Option<Bp<Op<Tw{a: origin tA, b: origin tB}>>>";
     private const string Both = "    origin p outlives q\n    origin q outlives p\n";
     private const string Wpq = "    let w: Option<Bp<Op<Tw{a: p, b: q}>>> = .None\n";
-    private const string Fw = "func f(" + Ww + ", x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n    origin tA == u\n    origin tB == v\n    return x\n";
-    private const string Mw = "func m(self: ref/Self, " + Ww + ", x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n        origin tA == u\n        origin tB == v\n";
+    private const string Fw = "func f(" + Ww + ", x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n    origin tA outlives u\n    origin u outlives tA\n    origin tB outlives v\n    origin v outlives tB\n    return x\n";
+    private const string Mw = "func m(self: ref/Self, " + Ww + ", x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n        origin tA outlives u\n        origin u outlives tA\n        origin tB outlives v\n        origin v outlives tB\n";
     private const string Kw = "contract Kw\n    " + Mw;
-    private const string Gw = "struct Gw {origin a, origin b}\n    public let k: ref{a}/i32\n    public var o: ref{b}/i32\n    public init(k: ref{a}/i32, o: ref{b}/i32)\n        self.k = k\n        self.o = o\n    public func put(self: uniq/Self, " + Ww + ") -> ()\n        origin tA == a\n        origin tB == b\n        self.o = self.k\n";
+    private const string Gw = "struct Gw {origin a, origin b}\n    public let k: ref{a}/i32\n    public var o: ref{b}/i32\n    public init(k: ref{a}/i32, o: ref{b}/i32)\n        self.k = k\n        self.o = o\n    public func put(self: uniq/Self, " + Ww + ") -> ()\n        origin tA outlives a\n        origin a outlives tA\n        origin tB outlives b\n        origin b outlives tB\n        self.o = self.k\n";
     private const string Cw = "func [] (v: Option<Bp<Op<Tw{a: sa, b: sb}>>>, z: ref{sa}/i32) -> ref{sb}/i32 => z\n";
-    private const string Nw = "    func n(" + Ww + ", z: ref{origin u}/i32) -> ref{q}/i32\n        origin tA == u\n        origin tB == q\n        return z\n";
+    private const string Nw = "    func n(" + Ww + ", z: ref{origin u}/i32) -> ref{q}/i32\n        origin tA outlives u\n        origin u outlives tA\n        origin tB outlives q\n        origin q outlives tB\n        return z\n";
 
     // S{a: a, b: b} is K, which Pj's binding of X uses, needs `a outlives b`; what a block of ASpecificationHoldsByWhatEachPathThatItSpecifiesGives writes, each E one Type, and the
     // specification that needs the relation, at the Type's level or in a block.
@@ -1045,7 +1045,7 @@ public class ConformanceConditionTest
     [Theory]
     [InlineData("D{c: p, d: q}", "", "p outlives q", "UnprovenOriginRelation_Kd Option<D{c: p, d: q}>")]
     [InlineData("D{c: p, d: q}", "", "q outlives p", "UnprovenOriginRelation_Kd Option<D{c: p, d: q}>")]
-    [InlineData("D{c: p, d: q}", "", "p == q", "")]
+    [InlineData("D{c: p, d: q}", "", "p outlives q\n    origin q outlives p", "")]
     [InlineData("D{c: p, d: q}", "    origin c outlives d\n", "p outlives q", "")]
     [InlineData("Bp<Op<Tw{a: p, b: q}>>", "", "p outlives q", "")]
     public void AFormationFixesTheConditionsOfSeveralPaths(string type, string clause, string given, string records)
@@ -1272,7 +1272,7 @@ public class ConformanceConditionTest
     [InlineData(Fw, "    origin q outlives p\n" + Wpq + "    let g = f\n    return g(w@move, x, y)\n", "g(w@move, x, y)")] // as its direct call: f's conditions bound u and v to (p and q)
     [InlineData(Fw, "    origin p outlives q\n" + Wpq + "    let g = f\n    return g(w@move, x, y)\n", "")]
     [InlineData(Kw + "struct Im\n    Self is Kw\n    public let n: i32\n    public " + Mw + "        return x\n", "", null)]
-    [InlineData(Kw + "func g<T>(s: ref/T, " + Ww + ", x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n    T is Kw\n    origin tA == u\n    origin tB == v\n    return s.m(w@move, x, y)\n", "", null)]
+    [InlineData(Kw + "func g<T>(s: ref/T, " + Ww + ", x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n    T is Kw\n    origin tA outlives u\n    origin u outlives tA\n    origin tB outlives v\n    origin v outlives tB\n    return s.m(w@move, x, y)\n", "", null)]
     [InlineData(Kw + "func g<T>(s: ref/T, x: ref{origin p}/i32, y: ref{origin q}/i32) -> ref{q}/i32\n    T is Kw\n    origin q outlives p\n" + Wpq + "    return s.m(w@move, x, y)\n", "", "s.m(w@move, x, y)")]
     [InlineData(Gw, "", null)]
     [InlineData(Gw, Both + Wpq + "    var g = Gw.init(x, y)\n    g.put(w@move)\n    return g.o\n", "")]
@@ -1282,7 +1282,7 @@ public class ConformanceConditionTest
     [InlineData("struct Hk<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n", "    let h0: Option<Tw{a: origin sa, b: origin sb}> = .None\n    let c = " + Cw + "    let h = Hk.init(c@move)\n    return y\n", "")] // a Closure's Type states none of them
     [InlineData("", Both + Nw + Wpq + "    return n(w@move, x)\n", "")]
     [InlineData("", "    origin q outlives p\n" + Nw + Wpq + "    return n(w@move, x)\n", "w@move")]
-    [InlineData("func f(" + Ww + ", x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n    origin tA == u\n    origin tB == v\n    origin v outlives u\n    return y\n", "    origin q outlives p\n" + Wpq + "    return f(w@move, x, y)\n", "")]
+    [InlineData("func f(" + Ww + ", x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n    origin tA outlives u\n    origin u outlives tA\n    origin tB outlives v\n    origin v outlives tB\n    origin v outlives u\n    return y\n", "    origin q outlives p\n" + Wpq + "    return f(w@move, x, y)\n", "")]
     [InlineData("func f<T>(w: Option<Bp<Op<T>>>, y: ref{origin v}/i32) -> ref{v}/i32\n    T is A1\n    return y\n", "    origin p outlives q\n" + Wpq + "    return f(w@move, y)\n", "")]
     [InlineData("func f<T>(w: Option<Bp<Op<T>>>, y: ref{origin v}/i32) -> ref{v}/i32\n    T is A1\n    return y\n", "    origin q outlives p\n" + Wpq + "    return f(w@move, y)\n", "f(w@move, y)")]
     public void ADefinitionChoosesThePathsOnceAndEachUseOwesItsChoice(string declarations, string body, string? failure)

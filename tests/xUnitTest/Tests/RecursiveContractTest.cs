@@ -913,13 +913,13 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "np-i", SelD + "struct User<U>\n    let p: Option<D.(Sel<U>).Item>\n", "UnprovenConstraint_Kd: let p: Option<D.(Sel<U>).Item>")]
 
     // G1418's selection (SPEC 6.1.4, 8.2.3): a projection whose subject or Contract reference names an input, an Origin included, waits
-    // for its substitution, so a stored Field is selected once the instance closes it: at `User{static}` (org-v) or under a declared
-    // `origin q == static` (orgeq-v) it is D's binding, as at `User<i32>` (ts-v). A use whose condition D does not declare is the use's
+    // for its substitution, so a stored Field is selected once the instance closes it: at `User{static}` (org-v) or where two
+    // lines make q `static` (orgeq-v) it is D's binding, as at `User<i32>` (ts-v). A use whose condition D does not declare is the use's
     // error (ts-i), and without the premise there is no evidence (8.5.2, orgnp-i). In a body without Type parameters too an instance's
     // Types are erased (InstanceCollector.TypeOf), so User's constructor, whose own `a` stays open, lays out the Field as D's binding (orgctor-v).
     [InlineData("G1418", "org-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{static}) => ()\n", "")]
-    [InlineData("G1418", "orgeq-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{origin q})\n    origin q == static\n    ()\n", "")]
-    [InlineData("G1418", "orgctor-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: Option<D.(Sel<ref{a}/i32>).Item>\n    public init() => self.p = .None\nfunc hold(x: User{origin q}) -> i32\n    origin q == static\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
+    [InlineData("G1418", "orgeq-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{origin q})\n    origin q outlives static\n    origin static outlives q\n    ()\n", "")]
+    [InlineData("G1418", "orgctor-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: Option<D.(Sel<ref{a}/i32>).Item>\n    public init() => self.p = .None\nfunc hold(x: User{origin q}) -> i32\n    origin q outlives static\n    origin static outlives q\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
     [InlineData("G1418", "ts-v", SelD + "struct User<U>\n    D is Sel<U>\n    let p: Option<D.(Sel<U>).Item>\nfunc hold(x: User<i32>) => ()\n", "")]
     [InlineData("G1418", "ts-i", SelD + "struct User<U>\n    D is Sel<U>\n    let p: Option<D.(Sel<U>).Item>\nfunc hold(x: User<i64>) => ()\n", "UnsatisfiedConstraint_Kd: func hold(x: User<i64>) => ()")]
     [InlineData("G1418", "orgnp-i", SelStatic + "struct User {origin a}\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{static}) => ()\n", "UnprovenConstraint_Kd: let p: Option<D.(Sel<ref{a}/i32>).Item>")]

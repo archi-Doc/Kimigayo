@@ -1048,11 +1048,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(PairW + "    pairw(p, q@move, s, t)\n", "2*UnprovenOriginRelation_Kd")]
     [InlineData(PairW + "    pairw2(q@move, p, s, t)\n", "2*UnprovenOriginRelation_Kd")]
     [InlineData(PairW + "    origin z outlives u\n    pairw(p, q@move, s, t)\n", "1*UnprovenOriginRelation_Kd")]
-    [InlineData(EnumTwo + "    origin x == y\n    let e = E.Two(p, q, w)\n    return 0\n", "clean")]
+    [InlineData(EnumTwo + "    origin x outlives y\n    origin y outlives x\n    let e = E.Two(p, q, w)\n    return 0\n", "clean")]
     [InlineData(SwapK + "    T is Swap<i32>\n    T is Swap<i64>\n    T.sw(p, q, n)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(SwapK + "    T is Swap<i64>\n    T is Swap<i32>\n    T.sw(p, q, n)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(SwapC + "    T is Swap<i32>\n    T is Swap<i64>\n    T.sw(p, q, r, n)\n", "3*UnprovenOriginRelation_Kd")]
-    [InlineData(SwapK + "    T is Swap<i32>\n    T is Swap<i64>\n    origin x == y\n    origin w outlives x\n    T.sw(p, q, n)\n", "clean")]
+    [InlineData(SwapK + "    T is Swap<i32>\n    T is Swap<i64>\n    origin x outlives y\n    origin y outlives x\n    origin w outlives x\n    T.sw(p, q, n)\n", "clean")]
     public void AFailedEqualityIsTheRecordItsReadersRestOn(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
@@ -1544,7 +1544,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         var unproven = nameof(DiagnosticCode.UnprovenOriginRelation_Kd);
         Assert.Equal([(unproven, "x@move"), (unproven, "m2@move"), (unproven, argument), (unproven, argument)], errors.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin c == a\n    origin a outlives b\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c outlives d\n    origin d outlives c\n    origin c outlives a\n    origin a outlives c\n    origin a outlives b\n")).Diagnostics);
     }
 
     // SPEC 10.1 step 5, 15.6.4, 23.1.2 (PLAN G2106; DECISIONS Q13, BU-241 as R7-M617 amends it): vA is fixed to c and to d at
@@ -1565,21 +1565,21 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         var unproven = nameof(DiagnosticCode.UnprovenOriginRelation_Kd);
         Assert.Equal([(unproven, "q@move"), (unproven, "m2@move")], errors.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin wA outlives c\n    origin c outlives wB\n")).Diagnostics);
-        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c == d\n    origin wA outlives c\n    origin wA outlives d\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c outlives d\n    origin d outlives c\n    origin wA outlives c\n    origin c outlives wB\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c outlives d\n    origin d outlives c\n    origin wA outlives c\n    origin wA outlives d\n")).Diagnostics);
 
         // vB fixed at wB by an exclusive input, no meet: `c outlives wB` and `d outlives wB` fail whatever the equality (independent).
         string Fixed(string clauses) => Source(clauses).Replace("y: ref{vB}/i32", "y: uniq/ref{vB}/i32").Replace("y: ref{wB}/i32", "y: uniq/ref{wB}/i32").Replace(", y)\n", ", y@move)\n");
         source = Fixed("    origin wA outlives c\n    origin wA outlives d\n");
         Assert.Equal([(unproven, "q@move"), (unproven, "q@move"), (unproven, "m2@move")], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Fixed("    origin c == d\n    origin wA outlives c\n    origin c outlives wB\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Fixed("    origin c outlives d\n    origin d outlives c\n    origin wA outlives c\n    origin c outlives wB\n")).Diagnostics);
     }
 
     // SPEC 15.6.4 step 3 (PLAN G2094): at a recursive call V := `ref{c}/i32` (the caller's c) and the callee's c := the caller's d
     // (m's invariant fit), so w stores the caller's c below the callee's c: `c outlives d` at `null`, one record. The premise is stated in
     // the callee pattern's own terms (none inside V's solution) and checked in the use's, so the caller's c and the callee's c, one
     // object, never meet in one comparison: k states nothing, k states c and d outlive b, s := a local's uniq borrow, a method of
-    // `P<s/T>` calling itself on self. Each program's `%` is the place of its twin's clause `c == d`, indented as `indent` (accepted).
+    // `P<s/T>` calling itself on self. Each program's `%` is the place of its twin's two clauses, which make c and d equal, indented as `indent` (accepted).
     [Theory]
     [InlineData("func k<s/T, V>(t: s/T, " + CrossedInputs + "    s is ref or uniq\n%    if n > 0\n        return k(t@move, pc, null, y, md@move, m@move, pd, pc, n - 1)\n    return 0\n", "    ")]
     [InlineData(
@@ -1599,7 +1599,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         string Source(string clause) => program.Replace("%", clause) + Main;
         var source = Source(string.Empty);
         Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "null")], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source(indent + "origin c == d\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source(indent + "origin c outlives d\n" + indent + "origin d outlives c\n")).Diagnostics);
     }
 
     // SPEC 15.3.7, 15.6.4 step 3 (PLAN G2094): w at `null` needs `a outlives b`, unproven (one record); g's result premise for
@@ -1614,7 +1614,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(
         "func g<s/T>(t: s/T, z: uniq/ref{origin a}/i32, w: raw/ref{origin b}/ref{a}/i32, y: uniq/ref{b}/i32, n: i32) -> Option<s{b}/ref{a}/i32>\n" +
         "    s is ref or uniq\n%    if n > 0\n        let o = g(t@move, y@move, null, z@move, n - 1)\n    return .None\n",
-        "    origin a == b\n")]
+        "    origin a outlives b\n    origin b outlives a\n")]
     public void AResultPremiseTheDefinitionProvesAddsNoRecordAtTheCall(string program, string clause)
     {
         string Source(string twin) => program.Replace("%", twin) + Main;
@@ -1643,7 +1643,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(
         "func k<s/T, V>(t: s/T, u: V, w: raw/ref{origin c}/s{origin e}/V, m: uniq/ref{c}/i32, md: uniq/ref{origin d}/i32, pc: ref{c}/i32, pd: ref{d}/i32, n: i32) -> i32\n" +
         "    s is owner or ref\n%    if n > 0\n        let z = 7\n        return k(z, pc, null, md@move, m@move, pd, pc, n - 1)\n    return 0\n",
-        "    origin c == d\n",
+        "    origin c outlives d\n    origin d outlives c\n",
         "null")]
     [InlineData(
         "func k<s/T, r/X, V>(t: s/T, x: r/X, u: V, w: raw/ref{origin b}/s{origin e}/r{origin e2}/V, y: uniq/ref{b}/i32) -> i32\n" +
@@ -1663,7 +1663,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(
         "func k<s/T, r/X, V>(t: s/T, x: r/X, u: V, w: raw/r{origin c}/s{origin e}/V, m: uniq/ref{c}/i32, md: uniq/ref{origin d}/i32, pc: ref{c}/i32, pd: ref{d}/i32, n: i32) -> i32\n" +
         "    s is owner or ref\n    r is owner or ref\n%    if n > 0\n        let z = 7\n        return k(z, pc, pc, null, md@move, m@move, pd, pc, n - 1)\n    return 0\n",
-        "    origin c == d\n",
+        "    origin c outlives d\n    origin d outlives c\n",
         "null")]
     [InlineData(
         "func k<s/T, r/X, V>(t: s/T, x: r/X, u: V, w: raw/s{origin b}/r{origin e}/V, y: uniq/ref{b}/i32) -> i32\n" +
@@ -2825,7 +2825,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // a waiting argument, a struct's Origin, a constructor's, a Case's, a pair slot's and a raw borrow's; fnres-v, its T a Function Type
     // with the meet at its result, was the located limit. The guards cov2-v to pc2-v join two regions of one value, at a covariant, an
     // invariant and a contravariant T, the last two through the parameter's own Type too. An invariant T whose two bindings differ
-    // (inv-i, PLAN G2006) fails at the second one, as r is read as its candidate p (DECISIONS R7-M302); inv-v, its twin: `origin q == n`.
+    // (inv-i, PLAN G2006) fails at the second one, as r is read as its candidate p (DECISIONS R7-M302); inv-v, its twin: two lines make q and n equal.
     // Some rows state SPEC's records in forms rejected at the argument that does not fit the T kept at one argument (PLAN G1921);
     // recv-i and copy-i stay Explicit until PLAN G2006 closes, the others run: a contravariant or invariant T (conc-i, red3-i), a Case construction's waiting payload (enuw-i; PLAN G2007), a T that the
     // receiver fixes (recv-i), one that a written callback header binds too (key-i) and a waiting argument beside a Constraint that reads T
@@ -2876,7 +2876,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // g2000-inv-i (PLAN G2006)
     [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + JoinRegion + "    let k = pick(Iv.init(both(t, n)), Iv.init(both(t, q)))\n    return m\n", "UnprovenOriginRelation_Kd@Iv.init(both(t, q)))|UnprovenOriginRelation_Kd@Iv.init(both(t, q)))")]
     // g2000-inv-v
-    [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + "    origin q == n\n" + JoinRegion + "    let k = pick(Iv.init(both(t, n)), Iv.init(both(t, q)))\n    return m\n", "")]
+    [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + "    origin q outlives n\n    origin n outlives q\n" + JoinRegion + "    let k = pick(Iv.init(both(t, n)), Iv.init(both(t, q)))\n    return m\n", "")]
     // g2000-conc-i (PLAN G2006)
     [InlineData(JoinCv + JoinCall + JoinRegion + "    let k = pick(Cv.init(both(t, n)), Cv.init(both(t, q)))\n    let g = func [k@move] (y: ref{n}/i32) -> i32 => k.give(y)\n    let v = g(n)\n    return m\n", "UnprovenOriginRelation_Kd@y)")]
     // g2000-red3-i (PLAN G2006)

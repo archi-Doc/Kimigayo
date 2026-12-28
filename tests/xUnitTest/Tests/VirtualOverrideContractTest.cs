@@ -106,7 +106,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
 
     [Theory]
     [InlineData("origin a outlives b")]
-    [InlineData("origin a == b")]
+    [InlineData("origin a outlives b\n        origin b outlives a")]
     [InlineData("origin a outlives static")]
     public void AnImplementationCannotProveAnAddedRelationUsingItself(string clause)
     {
@@ -124,7 +124,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     public void OriginalNamedEqualityIsInherited(string first, string? second = null)
     {
         second ??= first;
-        var c = MinimalEmissionTest.Analyze("open struct Base\n    public virtual func choose(self: objref/Self, a: ref{origin first}/i32, b: ref{origin second}/i32) -> ref{first}/i32\n        origin first == second\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref" + first + "/i32, b: ref" + second + "/i32) -> ref" + first + "/i32 => a\n()");
+        var c = MinimalEmissionTest.Analyze("open struct Base\n    public virtual func choose(self: objref/Self, a: ref{origin first}/i32, b: ref{origin second}/i32) -> ref{first}/i32\n        origin first outlives second\n        origin second outlives first\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref" + first + "/i32, b: ref" + second + "/i32) -> ref" + first + "/i32 => a\n()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 

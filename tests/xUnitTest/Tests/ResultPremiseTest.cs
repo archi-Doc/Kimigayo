@@ -111,7 +111,7 @@ public partial class ResultPremiseTest
 
     private const string PairClause = "struct D {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n";
 
-    private const string EqualClause = "struct D {origin a, origin b}\n    origin a == b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n";
+    private const string EqualClause = "struct D {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n";
 
     private const string Stores = "func mk(p: ref/i32, q: ref/i32, slot: uniq/ref{q}/i32) -> Option<D{a: p, b: q}>\n    slot@follow = p\n    return .None\n";
 
@@ -423,9 +423,9 @@ public partial class ResultPremiseTest
         { "reference-i", PairClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
         { "reference-v", PairClause + Stores + Reference("    origin e outlives c\n"), string.Empty },
         { "equality-v", EqualClause + Stores + Reference("    origin e outlives c\n"), string.Empty },
-        { "equality-stated-v", EqualClause.Replace("    origin a == b\n", string.Empty, StringComparison.Ordinal) + Stores.Replace("    slot@follow", "    origin p == q\n    slot@follow", StringComparison.Ordinal) + Reference("    origin e outlives c\n"), string.Empty },
+        { "equality-stated-v", EqualClause.Replace("    origin a outlives b\n    origin b outlives a\n", string.Empty, StringComparison.Ordinal) + Stores.Replace("    slot@follow", "    origin p outlives q\n    origin q outlives p\n    slot@follow", StringComparison.Ordinal) + Reference("    origin e outlives c\n"), string.Empty },
         { "equality-i", EqualClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
-        { "equality-both-v", EqualClause + StoresHeld + Reference("    origin e == c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), string.Empty },
+        { "equality-both-v", EqualClause + StoresHeld + Reference("    origin e outlives c\n    origin c outlives e\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), string.Empty },
         { "equality-both-i", EqualClause + StoresHeld + Reference("    origin e outlives c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), "UnprovenOriginContract_Kd: " + ConvertedHeld },
         { "method-i", ClauseConformance(string.Empty, "Option<D{a: a, b: d}>"), "IncompatibleContractImplementation_Kd: Self is K" },
         { "method-v", ClauseConformance("    origin a outlives b\n", "Option<D{a: a, b: d}>"), string.Empty },

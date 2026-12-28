@@ -19,7 +19,7 @@ public partial class LocalRegionInferenceTest
     // Two stored views whose Origins a clause relates; D's with a candidate each, or (Open) Options, whose `.None` gives none.
     private const string PairSlots = SlotsA + "ref{a}/i32\n    public let q: ref{b}/i32\n    public init(p: ref{a}/i32, q: ref{b}/i32)\n" + InitSlots;
 
-    private const string EqualSlots = "struct D {origin a, origin b}\n    Self is Copy\n    origin a == b\n    public let p: ref{a}/i32\n    public let q: ref{b}/i32\n" +
+    private const string EqualSlots = "struct D {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    origin b outlives a\n    public let p: ref{a}/i32\n    public let q: ref{b}/i32\n" +
         "    public init(p: ref{a}/i32, q: ref{b}/i32)\n" + InitSlots;
 
     private const string HalfSlots = SlotsA + "Option<ref{a}/i32>\n    public let q: ref{b}/i32\n    public init(p: Option<ref{a}/i32>, q: ref{b}/i32)\n" + InitSlots;

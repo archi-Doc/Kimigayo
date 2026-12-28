@@ -27,7 +27,7 @@ public partial class CallOriginRelationTest
         "struct D {origin s}\n    Self is Copy\n    public let v: Option<ref{s}/i32>\n    public init(v: Option<ref{s}/i32>) => self.v = v\n" +
         "struct R2 {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n" +
         "    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\n" +
-        "struct Q2 {origin a, origin b}\n    Self is Copy\n    origin a == b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n" +
+        "struct Q2 {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    origin b outlives a\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n" +
         "    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\n" +
         "func none() -> Option<ref{origin q}/i32> => .None\n";
 
@@ -143,7 +143,7 @@ public partial class CallOriginRelationTest
         }
     }
 
-    // SPEC 15.6.4 step 3, 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"): a result Type's own clause `origin a == b` bounds the call's Origins each way, so
+    // SPEC 15.6.4 step 3, 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"): a result Type's own clauses `a outlives b` and `b outlives a` bound the call's Origins each way, so
     // a0 and a3 are one, the meet of v's and y's. One way alone, a0 stayed v's own and the call owed `y outlives w0`, which nothing needs. pair: s/i32, whose Origin is only where s is a borrow;
     // plain and whole (the Type as the result itself): no binder. -v holds `w0 outlives y`; -i does not, and has the one record at the value that is kept. Labels from SPEC.
     [Theory]

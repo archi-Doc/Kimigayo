@@ -216,7 +216,7 @@ public class ReferenceDiagnosticTest
         var related = Assert.Single(error.Related!);
         Assert.Equal(("declaration", "Origin slot", new SourceSpan(Source.IndexOf("{origin a}", StringComparison.Ordinal) + 8, 1)), (related.Role, related.Label, related.Span!.Value));
         Assert.Empty(DiagnosticCorpus.Check(Head + "    public func make(value: ref{a}/i32) -> Holder{a} => Holder.init(value)\n" + Tail).Diagnostics);
-        Assert.Empty(DiagnosticCorpus.Check(Head + "    public func make(value: ref{a}/i32) -> Holder{origin a2}\n        origin a2 == a\n        return Holder.init(value)\n" + Tail).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Head + "    public func make(value: ref{a}/i32) -> Holder{origin a2}\n        origin a2 outlives a\n        origin a outlives a2\n        return Holder.init(value)\n" + Tail).Diagnostics);
     }
 
     // SPEC 15.3.1, 15.3.2 (R7-E5 b2-set; PLAN G1375): a signature's second declared Origin of one name relates the first, which it repeats; the first
@@ -334,7 +334,7 @@ public class ReferenceDiagnosticTest
     [Theory]
     [InlineData(Holder + "func run(h: ref/Holder{origin x}, g: ref/Holder{origin y}) -> i32\n    let k: (ref/Holder{origin y}, Option<ref{y}/ref{x}/i32>) = (h, .None)\n    return k.0.peek()\nlet n = 3\nlet h = Holder.init(n@ref)\nrequire run(h@ref, h@ref) == 3 else => $abort(\"run\")", "y}, Option")]
     [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{origin x} = h\n    let j: ref{x}/i32 = k.item\n    return j@follow\n" + RunTail, "x} = h")]
-    [InlineData(Holder + "struct Box {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func make(value: ref{a}/i32) -> Holder{origin a}\n        origin a == a\n        return Holder.init(value)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "a}\n        origin a ==")]
+    [InlineData(Holder + "struct Box {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func make(value: ref{a}/i32) -> Holder{origin a}\n        origin a outlives a\n        return Holder.init(value)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "a}\n        origin a outlives")]
     public void ARepeatedOriginRestsItsUsesOnTheDuplicate(string source, string set)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);

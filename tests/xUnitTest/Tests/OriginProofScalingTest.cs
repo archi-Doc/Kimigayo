@@ -1250,7 +1250,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             => "public func main() => ()\nstruct F {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
                 strong + "    return $abort(\"no\")\n" +
                 $"func f<s/T>(p: ref/i32, q: ref/i32, m: ref/i32, w: s{{{at}}}/ref{{q}}/i32, kq: F, km: F) -> i32\n" +
-                "    s is owner or ref\n    origin kq.s == q\n    origin km.s == m\n    let t: F{origin u} = strong(.None, kq@move, km@move)\n" +
+                "    s is owner or ref\n    origin kq.s outlives q\n    origin q outlives kq.s\n    origin km.s outlives m\n    origin m outlives km.s\n    let t: F{origin u} = strong(.None, kq@move, km@move)\n" +
                 $"    let z: Option<s{{{outlived}}}/ref{{u}}/i32> = .None\n    return 0\n";
     }
 
@@ -2302,7 +2302,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         source.AppendJoin(string.Empty, Enumerable.Range(1, binders).Select(static i => $"p{i}: ref{{b}}/T{i}, ")).Append("mk: () -> Option<(C{x}, ");
         source.AppendJoin(", ", Enumerable.Range(1, binders).Select(static i => $"ref{{x}}/s{i}{{b}}/T{i}")).Append(", ref{a}/ref{x}/i32)>) -> Option<C{origin x}>\n");
         source.AppendJoin(string.Empty, Enumerable.Range(1, binders).Select(static i => $"        s{i} is owner or ref\n        T{i} is Copy\n"));
-        source.Append("        origin x == zz\npublic func main() => ()\n");
+        source.Append("        origin x outlives zz\npublic func main() => ()\n");
         var c = Compilation.CreateForTest();
         Assert.True(c.Prepare(TargetProfile.Windows.Target));
         c.Kotonoha.AddSource(new SourceDocument("chains.kimi", source.ToString()));
@@ -2603,7 +2603,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             .AppendJoin(string.Empty, bounds.Select(static j => $", p{j}: ref/i32, k{j}: (ref{{p{j}}}/i32) -> i32")).Append(form == "partner" ? ", z: ref/i32" : string.Empty).Append(") -> i32\n")
             .AppendJoin(string.Empty, binders.Select(i => $"    s{i} is owner or ref\n" + (read ? $"    T{i} is Owned\n" : string.Empty))).Append(read ? "    origin e outlives static\n" : string.Empty)
             .AppendJoin(string.Empty, binders.Select(static i => $"    origin b{i} outlives e\n"))
-            .AppendJoin(string.Empty, bounds.Select(static j => $"    origin p{j} == e\n"))
+            .AppendJoin(string.Empty, bounds.Select(static j => $"    origin p{j} outlives e\n    origin e outlives p{j}\n"))
             .Append(read ? "    var x1: (C{origin x}" : "    let x1: (C{origin x}").AppendJoin(string.Empty, binders.Select(static i => $", (s{i}{{x}}/T{i}) -> i32"))
             .AppendJoin(string.Empty, bounds.Select(static _ => ", (ref{x}/i32) -> i32")).Append(") = (h1@move")
             .AppendJoin(string.Empty, binders.Select(static i => $", w{i}@move")).AppendJoin(string.Empty, bounds.Select(static j => $", k{j}@move"))
@@ -3350,7 +3350,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             string Each(string separator, Func<int, string> at) => string.Join(separator, Enumerable.Range(0, n).Select(at));
             return "func nn() -> ref{origin q}/i32 => $abort(\"no\")\nstruct S {" + Each(", ", static i => $"origin a{i}") + "}\n" + Each(string.Empty, static i => $"    public let v{i}: Option<ref{{a{i}}}/i32>\n") +
                 "    public init()\n" + Each(string.Empty, static i => $"        self.v{i} = .None\n") + "func mk(" + Each(", ", static i => $"x{i}: Option<ref{{{(i == 0 ? "origin " : string.Empty)}s}}/i32>") + ") -> S{" + Each(", ", static i => $"a{i}: origin d{i}") + "}\n" +
-                Each(string.Empty, static i => $"    origin d{i} == s\n") + "    return $abort(\"no\")\nfunc f() -> i32\n    let t = mk(" + Each(", ", static _ => ".Some(nn())") + ")\n    return 0\npublic func main() => ()\n";
+                Each(string.Empty, static i => $"    origin d{i} outlives s\n    origin s outlives d{i}\n") + "    return $abort(\"no\")\nfunc f() -> i32\n    let t = mk(" + Each(", ", static _ => ".Some(nn())") + ")\n    return 0\npublic func main() => ()\n";
         }
 
         var source = new StringBuilder("func nn() -> ref{origin q}/i32 => $abort(\"no\")\nfunc wait(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc f() -> i32\n    let t0 = ");

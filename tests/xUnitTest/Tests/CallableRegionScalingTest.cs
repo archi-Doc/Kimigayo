@@ -279,7 +279,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
             return $"func mk<s2/U, t2/V>({Each(static i => $"x{i}: Option<s2{{{(i == 1 ? "origin " : string.Empty)}q}}/U>", static i => $"y{i}: Option<t2{{q}}/V>")}) -> ref{{q}}/i32\n" +
                 "    s2 is owner or ref\n    t2 is owner or ref\n    return $abort(\"no\")\n" +
                 $"func k<s/T, t/U>({Each(static k => $"x{k}: s{{origin b{k}}}/T", static k => $"y{k}: t{{origin d{k}}}/U")}) -> i32\n    s is owner or ref\n" +
-                $"    t is owner or ref\n{string.Concat(Enumerable.Range(1, h).Select(static i => (i > 1 ? $"    origin b{i} == b1\n" : string.Empty) + $"    origin d{i} == b1\n"))}" +
+                $"    t is owner or ref\n{string.Concat(Enumerable.Range(1, h).Select(static i => (i > 1 ? $"    origin b{i} outlives b1\n    origin b1 outlives b{i}\n" : string.Empty) + $"    origin d{i} outlives b1\n    origin b1 outlives d{i}\n"))}" +
                 $"    let c = func ({Each(static k => $"a{k}: s{{b{k}}}/T", static k => $"c{k}: t{{d{k}}}/U")})\n" +
                 $"        let r = mk<s/T, t/U>({Each(static i => $".Some(a{i}@move)", static i => $".Some(c{i}@move)")})\n" +
                 $"        return func [] (z: ref{{r}}/i32) -> i32 => 0\n    let g = c({Each(static i => $"x{i}@move", static i => $"y{i}@move")})\n" +

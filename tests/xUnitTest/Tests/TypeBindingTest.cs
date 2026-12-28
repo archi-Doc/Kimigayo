@@ -37,7 +37,7 @@ public partial class TypeBindingTest
     [InlineData("func f(x: obj/ref{static}/i32)", DiagnosticCode.InvalidTypeFormation_Kd)]
     [InlineData("func f(x: i32{slots})", DiagnosticCode.InvalidOriginBinding_Kd)]
     [InlineData("struct View {origin source}\n    let value: ref{source}/i32\nstruct Stored\n    let value: View", DiagnosticCode.MissingOriginBinding_Kd)]
-    [InlineData("struct View {origin source}\n    let value: ref{source}/i32\nfunc f(x: View)\n    origin x.wrong == static", DiagnosticCode.InvalidOriginBinding_Kd)]
+    [InlineData("struct View {origin source}\n    let value: ref{source}/i32\nfunc f(x: View)\n    origin x.wrong outlives static", DiagnosticCode.InvalidOriginBinding_Kd)]
     [InlineData("struct View {origin source}\n    let value: ref{source}/i32\nfunc f(x: View{origin v}, y: View{origin v})", DiagnosticCode.DuplicateBinding_Kd)]
     public void InvalidTypeAndOriginFormsAreDiagnosed(string source, DiagnosticCode code)
     {
@@ -159,7 +159,7 @@ public partial class TypeBindingTest
     [Fact]
     public void OriginRelationsUseSchemaIdentityAndInternTypes()
     {
-        var c = Parse("struct Pair {origin left, origin right}\n    let x: ref{left}/i32\n    let y: ref{right}/i32\nfunc f(x: Pair, y: Pair)\n    origin y.right == x.right\n    origin x.left == y.left");
+        var c = Parse("struct Pair {origin left, origin right}\n    let x: ref{left}/i32\n    let y: ref{right}/i32\nfunc f(x: Pair, y: Pair)\n    origin y.right outlives x.right\n    origin x.right outlives y.right\n    origin x.left outlives y.left\n    origin y.left outlives x.left");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Nodes(c).OfType<FunctionKoto>().Single(x => x.Name == "f");
         Assert.Same(f.Parameters[0].Type.TypeOf(), f.Parameters[1].Type.TypeOf());
@@ -174,7 +174,7 @@ public partial class TypeBindingTest
     [Fact]
     public void ResultElisionUsesOnlyDirectInputsAndPreservesExplicitRelations()
     {
-        var c = Parse("struct Pair {origin left, origin right}\n    let x: ref{left}/i32\n    let y: ref{right}/i32\nfunc f(x: ref/i32, y: ref/i32, value: Pair) -> Pair{left: x}\n    origin value.left == x\n    origin value.right == x and y\n    return value@move");
+        var c = Parse("struct Pair {origin left, origin right}\n    let x: ref{left}/i32\n    let y: ref{right}/i32\nfunc f(x: ref/i32, y: ref/i32, value: Pair) -> Pair{left: x}\n    origin value.left outlives x\n    origin x outlives value.left\n    origin value.right outlives x and y\n    origin x and y outlives value.right\n    return value@move");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Nodes(c).OfType<FunctionKoto>().Single(x => x.Name == "f");
         var result = f.ReturnType!.TypeOf()!;
@@ -209,7 +209,7 @@ public partial class TypeBindingTest
     public static TheoryData<string, string, string> ObjectTargetRows => new()
     {
         { "objLetBad2", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x outlives w", StringComparison.Ordinal), "UnprovenOriginRelation_Kd h@move" },
-        { "objLetEqOk", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x == w", StringComparison.Ordinal), string.Empty },
+        { "objLetEqOk", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x outlives w\n    origin w outlives x", StringComparison.Ordinal), string.Empty },
         { "objLetSwapBad", ObjectTargetLet.Replace("{premise}", "x outlives w", StringComparison.Ordinal) + ObjectTargetRh, "UnprovenOriginRelation_Kd h@move" },
         {
             "objRetBad",

@@ -583,7 +583,7 @@ public partial class CallableOriginForwardingTest
     // R7-T3 M2 (SPEC 3.8, 15.3.5, 15.6.1, 15.6.5): a uniq target is invariant, so every Origin position below it relates `==` and its
     // Callable comparison fits both directions whatever the other answers. Under `a outlives b` alone, `b outlives a` is Unknown between
     // fixed Origins: one Proof record naming the failed direction first, at a parameter's uniq target (m2_1), inside a uniq Function Type
-    // (m2_f) and below a contravariant Reader (m2_f_r), never the located limit the proven direction gave; `origin a == b` holds (m2_1v)
+    // (m2_f) and below a contravariant Reader (m2_f_r), never the located limit the proven direction gave; with both lines between a and b it holds (m2_1v)
     // and without a clause the record names the ends in the walk's order, the implementation's input first (m2_2; R7-T3 R2). A
     // `var` region of `a` equal to `b` leaves both directions as rows (PLAN G1476, the owner's O-655 (a)); the comparison's solve meets the
     // target's omitted outer Origin with `b` (its input's well-formedness, O-802 (A)), so the comparison holds with those rows. The record
@@ -592,7 +592,7 @@ public partial class CallableOriginForwardingTest
     // F's ruling of 12-17 04:5x). A region of `b` holds both ways (m2_bv).
     [Theory]
     [InlineData("m2_1", UniqInputHead + "    origin a outlives b\n" + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
-    [InlineData("m2_1v", UniqInputHead + "    origin a == b\n" + UniqInputTarget, "", null)]
+    [InlineData("m2_1v", UniqInputHead + "    origin a outlives b\n    origin b outlives a\n" + UniqInputTarget, "", null)]
     [InlineData("m2_2", UniqInputHead + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
     [InlineData("m2_b", UniqInputHead + "    var z = x\n    let g: (uniq/ref{z}/i32) -> i32 = h@move\n    return 0\n", "UnprovenOriginRelation_Kd h@move", "requires a outlives b, which is not proven")]
     [InlineData("m2_bv", UniqInputHead + "    var z = y\n    let g: (uniq/ref{z}/i32) -> i32 = h@move\n    return 0\n", "", null)]
@@ -1267,7 +1267,7 @@ public partial class CallableOriginForwardingTest
     // in a Callable proof, is judged at its use with the use's premises, as a Function value's is (nest2_c): a member Origin that a
     // clause relates (one1, `b outlives a`), a member and the Closure's own well-formedness each related by one of two clauses (two2), an
     // invariant member equal through two clauses (uniq2), the Closure converted at an argument after selection (arg2) and a Function
-    // Type proven Callable at a Type argument (cal2) are valid. Equality by one clause (eq2) holds without premises. two2_n and uniq2_n are
+    // Type proven Callable at a Type argument (cal2) are valid. two2_n and uniq2_n are
     // valid too (the owner's O-802 (A), SPEC 15.3.7): the Closure's per-call input is bounded by its input's well-formedness, which the
     // comparison's solve reads (RR-1 c2 commit 3), and so is cal2_n's Function Type in its Callable proof, a nested comparison, which
     // solves as a root does (RR-1 c2 commit 3b). The holder's T has an omitted outer Origin t whose only relation is its own layer's, so t has no
@@ -1287,7 +1287,6 @@ public partial class CallableOriginForwardingTest
     [InlineData("two2", InnerHead + BothWays + InnerLet, "")]
     [InlineData("two2_n", InnerHead + BOutlivesA + InnerLet, "")]
     [InlineData("two2_none", InnerHead + InnerLet, "UnprovenOriginContract_Kd " + InnerClosure)]
-    [InlineData("eq2", InnerHead + "    origin a == b\n" + InnerLet, "")]
     [InlineData("uniq2", UniqHead + BothWays + UniqLet, "")]
     [InlineData("uniq2_n", UniqHead + BOutlivesA + UniqLet, "")]
     [InlineData("arg2", ValueRun + InnerHead + BothWays + "    return run(" + InnerClosure + ", w)\n", "")]

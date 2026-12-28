@@ -25,7 +25,7 @@ public partial class LocalOriginClauseTest
 
     private const string Rel = "struct Rel {origin a, origin b}\n" + RelHeader + RelMembers;
 
-    private const string Equal = "struct Eq {origin a, origin b}\n    Self is Copy\n    origin a == b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" + RelMembers;
+    private const string Equal = "struct Eq {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    origin b outlives a\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" + RelMembers;
 
     // `a` is given by no argument at `.None`.
     private const string Waiting = "struct Wa {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let v: Option<ref{a}/i32>\n    public let w: ref{b}/i32\n    public init(v: Option<ref{a}/i32>, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n";

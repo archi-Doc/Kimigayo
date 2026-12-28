@@ -30,7 +30,7 @@ public class ConditionalConformanceBindingTest
     private const string HandOut = "let g = func [r0] (u: ref{q}/i32) -> ref{r}/i32 => u|return g(p)"; // q's value at the slot
     private const string NestedStatedRow = "let mk = func [n] ()|    var r0: Option<S{origin r}> = .Some(S.init(.Some(n)))|    let b = func [r0] ()|        let c0: Option<Wc<s{m}/Q<P<ref{q}/i32>{r}>>> = .None|    return ";
 
-    private const string ResOfCases = ResultPremiseTest.Convs + ResultPremiseTest.ConvSink + "    origin h == a0\n" + ResultPremiseTest.ConvEnds + "    return idc()\n" +
+    private const string ResOfCases = ResultPremiseTest.Convs + ResultPremiseTest.ConvSink + "    origin h outlives a0\n    origin a0 outlives h\n" + ResultPremiseTest.ConvEnds + "    return idc()\n" +
         ResultPremiseTest.ConvCaller + ResultPremiseTest.ConvCall + ResultPremiseTest.ConvRead;
 
     // g's result needs `q outlives x` for its layer in every case and for the Copy of `Q<P<..>>` where s2 is an owner; `#` is f's relations.
@@ -664,7 +664,7 @@ public class ConditionalConformanceBindingTest
             $"struct H<s/T> {{origin a}}\n    s is {admitted}\n    Self is R<s{{a}}/ref{{a}}/i32>{condition}\n" +
             "    public var item: s{a}/ref{static}/i32\n"));
 
-    // SPEC 11.9.2, 8.8.2, 15.2 (PLAN G801; the Middle's MR5: k-eq-when, k-eq-nowhen): where the conformance scope's `origin a == b`
+    // SPEC 11.9.2, 8.8.2, 15.2 (PLAN G801; the Middle's MR5: k-eq-when, k-eq-nowhen): where the conformance scope's equality of a and b
     // proves the fit in any variance (rejected before C2: the bridge compared without premises), the Copy proof decides: `when s is
     // ref` proves it; without the `when` Copy is unproven, so the conformance's one record is `UnprovenConstraint_Kd` at the same
     // location (the move opposite to the invariant rows', whose fit now fails first).
@@ -674,7 +674,7 @@ public class ConditionalConformanceBindingTest
     public void ACopyBridgeWhoseFitHoldsIsDecidedByItsCopyProof(string condition, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             "contract R<G>\n    property item: G has get\n" +
-            "struct H<s/T> {origin a, origin b}\n    s is ref or uniq\n    origin a == b\n" +
+            "struct H<s/T> {origin a, origin b}\n    s is ref or uniq\n    origin a outlives b\n    origin b outlives a\n" +
             $"    Self is R<s{{a}}/ref{{a}}/i32>{condition}\n" +
             "    public var item: s{a}/ref{b}/i32\n    var other: ref{b}/i32\n"));
 

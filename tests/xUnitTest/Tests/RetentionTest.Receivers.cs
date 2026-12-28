@@ -9,9 +9,9 @@ namespace XunitTest;
 /// environment as its body sees it, each held Closure's in turn, never the Closure Type a local opened into its own regions.</summary>
 public sealed partial class RetentionTest
 {
-    // Holders of two related Origins (`==`, outlives, the converse) and one whose method returns its input at the receiver's Origin.
+    // Holders of two related Origins (equal, outlives, the converse) and one whose method returns its input at the receiver's Origin.
     private const string ReceiverHolders =
-        "struct D {origin a, origin b}\n    Self is Copy\n    origin a == b\n" + HolderBody +
+        "struct D {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    origin b outlives a\n" + HolderBody +
         "struct E {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n" + HolderBody +
         "struct N {origin a, origin b}\n    Self is Copy\n    origin b outlives a\n" + HolderBody +
         "struct H {origin a}\n    Self is Copy\n    public let p: Option<ref{a}/i32>\n    public let v: i32\n    public init(p: Option<ref{a}/i32>, v: i32)\n" +
@@ -26,7 +26,7 @@ public sealed partial class RetentionTest
     private const string OverH = "let h = H.init(p: .None, v: 1)\n    let k = func [h@ref] (z: ref{h.a}/i32) => h.pick(z)\n    ";
 
     // SPEC 15.6.4: the result keeps z (`1 Value`) wherever the environment's Type, as the body sees it, makes z's Origin outlive the result's:
-    // by a captured holder's clause (`==`; a holder in a Tuple; one below a raw layer, whose regions no atom names), by a capture's borrow
+    // by a captured holder's two clauses (its Origins equal; a holder in a Tuple; one below a raw layer, whose regions no atom names), by a capture's borrow
     // layer with no clause (h.a outlives `h@ref`'s Origin, the result of `pick`), through a Closure the environment holds (`j` over k, by
     // value and over the borrow capture) and where a local that holds the Closure opened its Type again (a Tuple). A write follows the same
     // premises (`var s` keeps z, 15.8.2). N's converse clause keeps z too: `N.init(p: .None, q: .None)` leaves a with the one bound b, so t.a is read as
