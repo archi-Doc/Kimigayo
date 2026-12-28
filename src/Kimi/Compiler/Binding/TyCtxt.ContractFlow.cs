@@ -482,6 +482,8 @@ internal sealed partial class TyCtxt
                         this.AddRunning(types, view);
                     }
 
+                    var open = erased && types is not null && (!types.Types.IsEmpty || Binding.StatesClauses(types)) ? this.AsDeclared(callee, types.Self, types.Declaring) : null;
+                    var named = open is null ? default : this.InstanceView(declaration, this.Declared(callee), open, key.View);
                     var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: what its clauses hand is not known, so its own Type parameters, and each Origin that they name (FormContract), are of its group.
                     foreach (var clause in own ?? [])
                     {
@@ -493,7 +495,12 @@ internal sealed partial class TyCtxt
                     }
 
                     Binding.HandedCallable? itself = erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null;
-                    itself = itself is { Member.Types.IsEmpty: false } given ? binding.WithWays(given, view) : itself;
+                    itself = itself is { Member: not null } given && open is not null ? binding.WithWays(given, this.AsDeclared(given), this.StatedOf(declaration, open, named), named, view) : itself;
+                    if (itself is { Ways: { } ways })
+                    {
+                        ways.Handed = this.retentionBounds.Count;
+                    }
+
                     var handed = this.HandedBy(inputs, result, types?.Declaring, itself, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
                 }
@@ -615,6 +622,15 @@ internal sealed partial class TyCtxt
     {
         var handed = this.Stated(declaration, scope) is { } stated ? Array.ConvertAll(stated, x => this.HandedInstance(x, instance, view)) : [null];
         return Array.Exists(handed, static x => x is null) ? null : [.. handed.Select(static x => x!.Value with { Declared = null })];
+    }
+
+    // What a requirement's own clauses state, each signature as they write it and each member at `open`, the requirement with its own Type parameters for themselves; null where one does not
+    // substitute.
+    private Binding.HandedCallable[]? StatedOf(FunctionKoto requirement, Subst open, Binding.RetentionView view)
+    {
+        var stated = this.Stated(requirement, binding.ConstraintScope(requirement));
+        var members = Array.ConvertAll(stated ?? [], x => this.HandedInstance(x, open, view));
+        return stated is null || Array.Exists(members, static x => x is null) ? null : [.. stated.Select((x, i) => x with { Member = this.Open(members[i]!.Value.Member) })];
     }
 
     // The callables that the premises of `scope` state (HandedSignatures), once per scope: a declared Type's, a path's of its conformance, or a

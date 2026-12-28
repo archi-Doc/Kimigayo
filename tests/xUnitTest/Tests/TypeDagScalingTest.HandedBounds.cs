@@ -64,6 +64,18 @@ public partial class TypeDagScalingTest
             "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]");
     }
 
+    // `size` callables that hang on one Type parameter of a requirement, none of which takes an Item: each is read once, and the names they give are one.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(64)]
+    public Task TheCallablesOfOneSubjectAreReadOnceEach(int size)
+        => Ends(
+            "contract Items<X>\n    associate Item\n    Self.Item is X\ncontract Bag<X>\n" +
+            string.Concat(Enumerable.Range(0, size).Select(static i => $"    associate A{i} is Items<X>\n    func h{i}(self: ref/Self, x: ref/Self.A{i}.Item) -> bool\n")) +
+            "contract Give<E>\n    func run<S>(self: ref/Self, e: E, s: uniq/S)\n        S is Bag<E>\nfunc mid<Q, S>(q: Q, m: uniq{origin a}/Array<i32>, s: S)\n    Q is Give<ref{a}/Array<i32>>\n    S is Bag<ref{a}/Array<i32>>\n" +
+            "    var t = s@move\n    q.run<S>(m@follow@ref, t@uniq)\n    m@follow = [1, 2, 3, 4]\n    let n = t@move\npublic func main() => ()\n",
+            string.Empty);
+
     // A clause whose Contract supplies its identity n steps on, and whose member names it there (PLAN G3440): the forms are asked over what the clause hands, each Type once.
     [Fact]
     public async Task AFormThatAClauseSuppliesByStepsIsReadOncePerStep()

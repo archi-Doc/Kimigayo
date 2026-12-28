@@ -1103,13 +1103,18 @@ public sealed partial class MirBorrowsTest
     [InlineData("Z is Hz<@R>", "E", true)]
     [InlineData("Z is Iterator|Z.(Iterator).Item is @R", "E", true)]
     [InlineData("Z is H<@R>", "J<@R, @R>", true)]
+    [InlineData("Z is Hq<@R>", "E", true)] // f-repairs/percall/ob2/w4/p: kp-re
+    [InlineData("Z is Hq<@R>", "J<@R, @R>", true)]
+    [InlineData("Z is Hb|Z.(Hb).A is Hq<@R>", "E", true)] // kr-re
+    [InlineData("Z is Hb|Z.(Hb).A is N<@R>", "E", false)]
     [InlineData("Z is N<@R>", "E", false)]
     [InlineData("Z is N<@R>", "J<@R, @R>", false)]
     public void WhatAClauseRelatesToTheCallGivesToTheBodyOfItsRequirement(string clauses, string argument, bool owed)
     {
         var own = argument == "E";
         var source = "contract H<X>\n    associate A\ncontract Hi<X>: H<X>\ncontract Hb\n    associate A\ncontract Hz<X>: Hb\ncontract N<X>\n" +
-            "struct J<Y, V>\n    Y is Copy\n    V is Copy\n    Self is Copy\n    Self is H<Y>\n    Self is N<Y>\n    associate H<Y>.A is Y\n    public var y: Y\n    public var w: V\n    public init(y: Y, w: V)\n        self.y = y\n        self.w = w\n" +
+            "contract In<X>\n    associate T\n    Self.T is X\nstruct Ih<W>\n    Self is In<W>\n    associate T is W\ncontract Hq<X>\n    associate Nx is In<X>\n    func sz(self: ref/Self, x: ref/Self.Nx.T) -> i32\n" +
+            "struct J<Y, V>\n    Y is Copy\n    V is Copy\n    Self is Copy\n    Self is H<Y>\n    Self is N<Y>\n    Self is Hq<Y>\n    associate H<Y>.A is Y\n    associate Hq<Y>.Nx is Ih<Y>\n    public func sz(self: ref/Self, x: ref/Y) -> i32 => 0\n    public var y: Y\n    public var w: V\n    public init(y: Y, w: V)\n        self.y = y\n        self.w = w\n" +
             $"contract Vs<Z>\n    func see(self: uniq/Self, v: ref{{origin u}}/i32)\n{Lines(clauses, 8, "u")}" +
             $"func mid<S{(own ? ", E" : string.Empty)}>(m: uniq{{origin a}}/Array<i32>, s: uniq/S, t: ref{{origin c}}/i32)\n    a outlives c\n{Lines($"S is Vs<{argument}>", 4, "c")}" +
             (own ? Lines(clauses.Replace("Z", "E", StringComparison.Ordinal), 4, "c") : string.Empty) + "    let e: ref{c}/i32 = m@follow[0]@ref\n    s.see(e)\n";
@@ -1272,12 +1277,12 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.4 (`f-repairs/percall/rv6/p`: ex1, kp; `f-repairs/percall/atk6/p`: c1, k3): a clause at a projection of a requirement's own Type parameter relates the parameter, for a
-    // projection and its subject are related; so what it leads to takes what comes at the parameter, also where the signature names the projection alone, and where the requirement that
-    // has the clause is one that a clause hands (`extend`). Where such a clause names nothing else, it relates nothing.
+    // projection and its subject are related where a callable of the clauses takes the one or gives it (the owner's O-1323), as `extend` does; so what it leads to takes what comes at the
+    // parameter, also where the signature names the projection alone. Where such a clause names nothing else, or no callable has the projection (`Src`), it relates nothing.
     [Theory]
     [InlineData("func run<S>(self: ref/Self, e: E, s: uniq/S)|    S is Sink<E>", "|S is Sink<ref{a}/Array<i32>>", "var g = s@move|x.run<S>(e, g@uniq)", true)]
     [InlineData("func run<S>(self: ref/Self, e: E, s: uniq/S)|    S is Sums", "|S is Sums", "var g = s@move|x.run<S>(e, g@uniq)", false)]
-    [InlineData("func run<B>(self: ref/Self, e: E, b: uniq/B)|    B is Src|    W is Src|    B.(Src).Item is W.(Src).Item", "", "var g = Bag.init(x.own())|x.run(e, g@uniq)", true)]
+    [InlineData("func run<B>(self: ref/Self, e: E, b: uniq/B)|    B is Src|    W is Src|    B.(Src).Item is W.(Src).Item", "", "var g = Bag.init(x.own())|x.run(e, g@uniq)", false)]
     [InlineData("func run<B>(self: ref/Self, e: E, b: uniq/B)|    B is Src|    W is Src|    B.(Src).Item is Num|    W.(Src).Item is Num", "|W.(Src).Item is Num", "var g = Bag.init(x.own())|x.run(e, g@uniq)", false)]
     [InlineData("func run<B>(self: ref/Self, e: E, h: uniq/B.(Src).Item)|    B is Src|    W is Src|    B.(Src).Item is W.(Src).Item", "", "var g = x.own()|x.run<Bag<W.(Src).Item>>(e, g@uniq)", true)]
     public void AProjectionOfARequirementsOwnTypeParameterIsOneWithIt(string requirement, string clauses, string call, bool owed)
@@ -1354,6 +1359,122 @@ public sealed partial class MirBorrowsTest
             call.Replace("@I", Item, StringComparison.Ordinal),
             "let n = g@move")));
     }
+
+    // SPEC 15.6.4 (`f-repairs/percall/ob2/part/p`): a requirement's own Type parameter and its projections meet by one call of a callable that the clauses hand, from what it is given to what it gives: an Item comes into s
+    // where a function takes it, by its own parameter too, where a Property has a set, and where the result may be written through; not where the callable only reads it or gives it.
+    [Theory]
+    [InlineData("func has(self: ref/Self, x: ref/Self.All.Item) -> bool", false)]
+    [InlineData("func take(self: uniq/Self, x: Self.All.Item)", true)]
+    [InlineData("func nop<V>(self: ref/Self, v: V) -> i32|        V is Self.All.Item", false)]
+    [InlineData("func put<V>(self: uniq/Self, v: V)|        V is Self.All.Item", true)]
+    [InlineData("property v: i32|        get() -> i32|    func see(self: ref/Self, x: ref/X) -> i32", false)]
+    [InlineData("property v: i32|        get() -> i32|        set(value: X) -> ()", true)]
+    [InlineData("func at(self: ref/Self) -> ref{self}/X", false)]
+    [InlineData("func at(self: uniq/Self) -> uniq{self}/X", true)]
+    public void AnOwnTypeParameterMeetsItsProjectionsByOneCallOfWhatTheClausesHand(string member, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records((
+            $"contract Items<X>|    associate Item|    Self.Item is X|contract Bag<X>|    associate All is Items<X>|    {member}|contract Give<E>|    func run<S>(self: ref/Self, e: E, s: uniq/S)|        S is Bag<E>|" +
+            "func mid<Q, S>(q: Q, m: uniq{origin a}/Array<i32>, s: S)|    Q is Give<ref{a}/Array<i32>>|    S is Bag<ref{a}/Array<i32>>|    var t = s@move|    q.run<S>(m@follow@ref, t@uniq)|" +
+            "    m@follow = [1, 2, 3, 4]|    let n = t@move|public func main() => ()|").Replace('|', '\n')));
+
+    // SPEC 15.6.4 (the same folder; `repairs/grdm/alone/rvl/p`: pg, pj): what a callable gives leads back to what gave it where a body may write behind it: a value of an abstract Type unless the
+    // caller's premises prove the Type Copy, and one behind `uniq`; not a `ref`.
+    [Theory]
+    [InlineData("V", "", true)]
+    [InlineData("V", "    V is Copy|", false)]
+    [InlineData("ref{b}/i32", "", false)]
+    [InlineData("uniq{b}/Option<ref{a}/Array<i32>>", "", true)]
+    public void WhatACallableGivesLeadsBackWhereItMayBeWrittenThrough(string given, string premise, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records((
+            "contract Fold<E, V>|    func load<I>(self: ref/Self, e: E, it: uniq/I) -> ()|        I is Iterator|        I.(Iterator).Item is V|" +
+            $"func fill<X, V, I>(x: ref/X, m: uniq{{origin a}}/Array<i32>, k: ref{{origin b}}/i32, it: uniq/I) -> ()|{premise}    X is Fold<ref{{a}}/Array<i32>, {given}>|    I is Iterator|    I.(Iterator).Item is {given}|" +
+            "    x.load<I>(m@follow@ref, it)|    m@follow = [1, 2, 3, 4]|    let n = it.next()|public func main() => ()|").Replace('|', '\n')));
+
+    // SPEC 15.6.4, 8.2.3 (the same folder; `f-repairs/percall/rvm/p`: ppf, ppt): an identity makes two Types one and moves nothing: of a parameter without a value or a callable (`H is Option<T>` with an h brings
+    // its T), of two forms of one projection, whose names are one, and of the parts of one, which are related over it.
+    [Theory]
+    [InlineData("T", "H is Option<T>", "h: H, ", ".Some(e), ", "Option<@E>, @E, @E, i32", true)]
+    [InlineData("U", "H is Option<T>", "h: H, ", ".Some(e), ", "Option<@E>, @E, @E, i32", false)]
+    [InlineData("U", "H is Src|        H.(Src).Item is () -> T|        H.(Src).Item is () -> U", "h: T, ", "e, ", "Fn, @E, @E, i32", true)]
+    [InlineData("U", "H is Src|        H.(Src).Item is () -> U", "h: T, ", "e, ", "Fn, @E, @E, i32", false)]
+    [InlineData("U", "H is (T) -> U", "h: T, ", "e, ", "(@E) -> @E, @E, @E, i32", false)]
+    public void AnIdentityOfARequirementsOwnTypeParameterMovesNothing(string into, string clauses, string input, string given, string types, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records((
+            $"contract Src|    associate Item|struct Fn {{origin z}}|    Self is Src|    associate Item is () -> ref{{z}}/Array<i32>|    let n: Option<ref{{z}}/i32>|contract Give|    func run<H, T, U, K>(self: ref/Self, {input}t: uniq/{into})|        {clauses}|" +
+            $"func mid<Q>(q: Q, m: uniq{{origin a}}/Array<i32>, o: ref{{a}}/Array<i32>)|    Q is Give|    var v: ref{{a}}/Array<i32> = o|    let e: ref{{a}}/Array<i32> = m@follow@ref|" +
+            $"    q.run<{types.Replace("Fn", "Fn{a}", StringComparison.Ordinal).Replace("@E", "ref{a}/Array<i32>", StringComparison.Ordinal)}>({given}v@uniq)|    m@follow = [1, 2, 3, 4]|    let n = v@follow[0]|public func main() => ()|").Replace('|', '\n')));
+
+    // SPEC 15.6.4, 6.4.1 (`f-repairs/percall/ob2/nv`; `repairs/grdm/join/p`: nv1, nv3): a virtual function whose body the call does not see keeps what it is given in the arguments of its receiver's Type, with a clause of its own as
+    // without one: its contract has no other to ask of itself. An Origin that each call chooses comes to none of them but by a clause.
+    [Theory]
+    [InlineData("{origin q}", "", "", "M is Hv", true)]
+    [InlineData("{origin q}", "", "|        M is Hv", "M is Hv", true)]
+    [InlineData("{origin q}", "    M.H{q} is T|", "|        M is Hv", "M is Hv|    M.H{q} is T", true)]
+    [InlineData("", "", "|        M is Hv|        M.H{q} is T", "M is Hv|    M.H{q} is T", true)]
+    [InlineData("", "    M is Owned|", "|        M is Hv|        M is Owned", "M is Hv|    M is Owned", false)]
+    public void AnUnseenVirtualIsItsOwnGroupWithAClauseOfItsOwn(string owner, string outside, string own, string clauses, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m" : string.Empty, Records((
+            $"contract Hv|    associate H{{origin a}}|    func lend(self: uniq{{origin a}}/Self) -> Self.H{{a}}|open struct Vb<M, T> {owner}|    M is Hv|{outside}    let n: Option<{(owner.Length == 0 ? "i32" : "ref{q}/i32")}>|    let k: Option<raw/M>|    let l: Option<raw/T>|" +
+            $"    public init()|        self.n = .None|        self.k = .None|        self.l = .None|    public virtual func go(self: objref/Self, m: uniq{{{(owner.Length == 0 ? "origin q" : "q")}}}/M, t: uniq/T) -> (){own}|        ()|" +
+            $"func wipe<M>(m: uniq/M) -> () => ()|func see<T>(t: ref/T) -> () => ()|func run<M, T>(x: objref/Vb<M, T>{(owner.Length == 0 ? string.Empty : "{q}")}, m: uniq{{origin q}}/M, t: uniq/T) -> ()|    {clauses}|    x.go(m, t)|" +
+            "    wipe<M>(m)|    see<T>(t@ref)|public func main() => ()|").Replace('|', '\n')));
+
+    // SPEC 15.6.4 (`f-repairs/percall/ob2/t/p`: tp1, tp3, tp5 to tp9): a value of a requirement's own Type parameter moves whole, each place of what the call gives to the same place, also through
+    // a function from T to T; to another place it comes by way of another Type alone, here a K that the body gives and takes for it. A function that
+    // the caller gives may move one place to another by its own clause (`cross`), which the call has to prove: that relates the two.
+    [Theory]
+    [InlineData("t: uniq/T)", "g@uniq", false)]
+    [InlineData("t: uniq/T, f: (T) -> T)", "g@uniq, same", false)]
+    [InlineData("t: uniq/T, f: (T) -> K)", "g@uniq, into", false)]
+    [InlineData("t: uniq/T, f: (T) -> K, h: (K) -> T)", "g@uniq, into, into", true)]
+    [InlineData("t: uniq/T, f: (T) -> T)", "g@uniq, cross", true)]
+    public void AValueOfAnOwnTypeParameterMovesWhole(string inputs, string arguments, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records((
+            $"contract C<K>|    func run<T>(self: ref/Self, {inputs}|struct Pr{{origin p, origin q}}|    public var x: ref{{p}}/Array<i32>|    public var y: ref{{q}}/Array<i32>|" +
+            "    public init(x: ref{p}/Array<i32>, y: ref{q}/Array<i32>)|        self.x = x|        self.y = y|func same<B>(q: B) -> B => q@move|func into<A, B>(q: A) -> B => into<A, B>(q@move)|" +
+            "func cross(v: Pr{p: origin c, q: origin d}) -> Pr{p: c, q: d}|    c outlives d|    return Pr.init(v.x, v.x)|" +
+            $"func mid<X, K>(x: X, m: uniq/Array<i32>, k: ref/Array<i32>, i: K) -> i32|    X is C<K>|    var g = Pr.init(m@follow@ref, k)|    x.run({arguments})|    let r = g.y|" +
+            "    m@follow = [1, 2, 3, 4]|    return r@follow[0]|public func main() => ()|").Replace('|', '\n')));
+
+    // SPEC 8.2.3, 15.6.4 (the same folder: id1 to id6): where an identity makes two parameters of a requirement's own one, the body has the one's value for the other's, each place for the same one.
+    // Without an identity two parameters have nothing in common.
+    [Theory]
+    [InlineData("        H is Option<T>|", "Option<ref{a}/Array<i32>>", ".Some(m@follow@ref)", true)]
+    [InlineData("        H is T|", "ref{a}/Array<i32>", "m@follow@ref", true)]
+    [InlineData("", "ref{a}/Array<i32>", "m@follow@ref", false)]
+    public void AnIdentityMakesTwoOwnTypeParametersOne(string clause, string type, string given, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records((
+            $"contract C|    func run<H, T>(self: ref/Self, h: H, t: uniq/T)|{clause}func mid<X>(x: X, m: uniq{{origin a}}/Array<i32>, k: ref{{a}}/Array<i32>) -> i32|    X is C|    var v: ref{{a}}/Array<i32> = k|" +
+            $"    x.run<{type}, ref{{a}}/Array<i32>>({given}, v@uniq)|    m@follow = [1, 2, 3, 4]|    return v@follow[0]|public func main() => ()|").Replace('|', '\n')));
+
+    [Theory]
+    [InlineData("        U is T|", "x", true)]
+    [InlineData("        U is T|", "y", false)]
+    [InlineData("", "x", false)]
+    public void AnIdentityMakesEachPlaceOneWithTheSameOne(string clause, string read, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records((
+            $"contract C|    func run<T, U>(self: ref/Self, t: uniq/T, u: uniq/U)|{clause}struct Pr{{origin p, origin q}}|    public var x: ref{{p}}/Array<i32>|    public var y: ref{{q}}/Array<i32>|" +
+            "    public init(x: ref{p}/Array<i32>, y: ref{q}/Array<i32>)|        self.x = x|        self.y = y|" +
+            "func mid<X>(x: X, m: uniq{origin a}/Array<i32>, k: ref{a}/Array<i32>, j: ref{origin b}/Array<i32>) -> i32|    X is C|    var g: Pr{p: a, q: b} = Pr.init(m@follow@ref, j)|" +
+            $"    var h: Pr{{p: a, q: b}} = Pr.init(k, j)|    x.run<Pr{{p: a, q: b}}, Pr{{p: a, q: b}}>(g@uniq, h@uniq)|    let r = h.{read}|    m@follow = [1, 2, 3, 4]|    return r@follow[0]|public func main() => ()|").Replace('|', '\n')));
+
+    // SPEC 15.6.4 (the same folder: tp1): `t: T` is given `uniq/I`, whose borrow of g comes neither into the I behind it nor into anything that lasts.
+    [Fact]
+    public void ABorrowThatARequirementIsGivenByValueEndsWithTheCall()
+        => Assert.Equal(string.Empty, Records("contract C\n    func run<T>(self: ref/Self, t: T)\nfunc mid<X, I>(x: X, i: I)\n    X is C\n    var g = i@move\n    x.run(g@uniq)\n    let n = g@move\npublic func main() => ()\n"));
+
+    // SPEC 15.6.4 (`f-repairs/ownreq/p`: n20-v-opt; `f-repairs/g3517/p`: g-keu; `f-repairs/percall/atk2/p`: t-cmp): each Origin that the signature, its Constraints or the reference names relates to each other
+    // one, also a D that a clause alone names: e comes by it into what stores an S.Item. No Loan stays where the signature has a name past a shared layer alone (`key: ref/K`), or in no place.
+    [Theory]
+    [InlineData("s: uniq/Box<S>)|        S is Src|        S.Item is D", true)]
+    [InlineData("s: ref/Box<S>)|        S is Src|        S.Item is D", false)]
+    [InlineData("s: uniq/Box<S>)|        S is Src|        D is Copy", false)]
+    public void ANameThatAClauseAloneHasPassesALoanOn(string rest, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records((
+            "contract Src|    associate Item|struct Tag<W>|    Self is Src|    associate Src.Item is W|    public init() => ()|struct Box<I>|    I is Src|    public var item: Option<I.Item>|    public init(item: I.Item) => self.item = .Some(item@move)|" +
+            $"contract Give<E, D>|    func run<S>(self: ref/Self, e: E, {rest}|func mid<X>(x: X, m: uniq{{origin a}}/Array<i32>, k: ref{{origin b}}/i32)|    X is Give<ref{{a}}/Array<i32>, ref{{b}}/i32>|" +
+            $"    var s: Box<Tag<ref{{b}}/i32>> = Box<Tag<ref{{b}}/i32>>.init(k)|    x.run<Tag<ref{{b}}/i32>>(m@follow@ref, s@{(rest.StartsWith("s: ref", StringComparison.Ordinal) ? "ref" : "uniq")})|" +
+            "    m@follow = [1, 2, 3, 4]|    let n = s@move|public func main() => ()|").Replace('|', '\n')));
 
     // SPEC 15.6.4 (PLAN G3518; `f-repairs/g3517/p`: bn, bn3, c1h, bfh): what a requirement leaves at an Origin that each call of it chooses goes on, where a generic function hands the
     // requirement on, to each Origin of the function that what leads there may lead to, one that no clause of the function names (`W.(Src).Item`) to any; and to no other. So whichever clause says it

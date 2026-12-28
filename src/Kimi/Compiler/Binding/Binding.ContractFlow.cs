@@ -149,7 +149,7 @@ public sealed partial class Binding
         for (var i = 0; i < callables.Length; i++)
         {
             var asked = StatesClauses(handed[i].Member) || (callables[i].Chosen.Count > 0 && this.types.HandsFunctions(handed[i].Member)); // Its own contract tells what it leaves at what it chooses.
-            if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased && (own || !asked))
+            if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased && (own || !asked || Callee(handed[i])))
             {
                 callables[i].Takers.ForEach(taker => flow.AddUnseen(callables[i], taker.Above, taker.Into));
                 unseen.Add((handed[i], callables[i]));
@@ -246,8 +246,10 @@ public sealed partial class Binding
             flow.State = unread || (keeps && (this.retentionUnsupported || this.retentionUnformed)) ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
             // SPEC 15.6.4: a clause passes a Loan as far as what it gives relates its Types; what its evidence owes beyond that is no such relation.
             flow.Links = clauses.Count > 0 ? new ulong[flow.Rows.Length] : null;
-            this.Relate(environment.Closure, at, flow);
-            flow.ClausePlaces = flow.Itself is not null && (handed.Length > 1 || clauses.Count > 0) ? this.ClausePlaces(handed, callables, inputs, result, flow) : []; // What premises alone lead there ChosenAt has.
+            var declared = flow.Itself is null ? null : handed[^1].Ways;
+            var requirement = declared is null ? default : handed[^1];
+            this.Relate(environment.Closure, at, flow, declared is null ? null : x => this.GivesFor(requirement, x) && !declared.Names(x));
+            flow.ClausePlaces = flow.Itself is not null && (handed.Length > 1 || clauses.Count > 0 || declared is not null) ? this.ClausePlaces(handed, callables, inputs, result, flow) : []; // What premises alone lead there ChosenAt has.
             return flow;
         }
         finally
@@ -255,10 +257,12 @@ public sealed partial class Binding
             this.EndRetention(environment);
         }
 
-        // The requirement itself among what it hands its body, the last one, where its Self is abstract (TyCtxt.HandedBy, Unseen): at the contract's own instance. What a
-        // clause or a declared Type states has no Declared either (AddStated), but is another requirement or stands at another instance.
-        bool Itself(HandedCallable callable) => own && types is not { Self.HasAbstractPart: false } && callable is { Declared: null, Instance: null } &&
-            (callable.Member is null || ReferenceEquals(callable.Member, this.types.Open(types)));
+        // The callee itself among what its contract hands its body, the last one, where the call does not see what runs (TyCtxt.HandedBy, Unseen): at the contract's own instance, which
+        // has no other contract to ask. What a clause or a declared Type states has no Declared either (AddStated), but is another callable or stands at another instance.
+        bool Callee(HandedCallable callable) => callable is { Declared: null, Instance: null } && (callable.Member is null || ReferenceEquals(callable.Member, this.types.Open(types)));
+
+        // A requirement whose Self is abstract among what it hands its body.
+        bool Itself(HandedCallable callable) => own && types is not { Self.HasAbstractPart: false } && Callee(callable);
 
         List<BoundOrigin> ClausesOf(HandedCallable callable) => Itself(callable) ? callable.Member is null ? named : []
             : own ? Stated(this.LinkedOrigins(callable, view)) : this.ClauseOrigins(Stated(this.ClauseTypes(callable.Member, view)));
@@ -424,17 +428,20 @@ public sealed partial class Binding
     internal bool Quantifies(in HandedCallable callable, BoundOrigin origin) => callable.Ways?.Fixed.ContainsKey(origin) != true && this.GivesFor(callable, origin);
 
     // SPEC 15.6.4: a requirement that its own contract hands, with what its declared signature relates between its names whatever the call gives (DeclaredWays): `x.put<X.(Hd).H>(..)` gives a
-    // Type that `t: uniq/Self.(Hd).H` names too, and in the instance the two are one. A Function part of an input passes Loans between the names in it as the comparison of a value's own Type
-    // with the asked one does (SPEC 15.3.7), and so does the signature that a Callable bound asks for, whose subject leads and takes there; any other clause, an identity with a Function Type too, relates each two of its names, and a Type
-    // each of its names with the Origins that are written in it (SPEC 15.3.4). A callable in the result relates none here (SPEC 7.7.4). Nothing of the requirement is the call's where a Type
-    // of the signature or of a clause is past a limit or does not substitute: it has no Member then.
-    internal HandedCallable WithWays(HandedCallable itself, RetentionView view)
+    // Type that `t: uniq/Self.(Hd).H` names too, and in the instance the two are one. An identity makes a projection and the Type that it states one name, in both ways, and moves nothing. The
+    // unseen body was written for `Self` and the arguments of the reference, so what they hold comes to each projection of theirs; of a Type parameter that each call chooses it knows the
+    // callables alone that the clauses hand (`handed`), so that parameter and its projections meet by one call of such a callable, from what it is given to what it gives. A Function part of an
+    // input passes Loans as the comparison of a value's own Type with the asked one does (SPEC 15.3.7), and a Type each of its names on with the Origins that are written in it (SPEC 15.3.4). A
+    // callable in the result relates none here (SPEC 7.7.4). `named` shows a Type of the declaration in the names, `view` what the call gives. Nothing of the requirement is the call's where a
+    // Type of the signature or of a clause is past a limit or does not substitute: it has no Member then.
+    internal HandedCallable WithWays(HandedCallable itself, HandedCallable declared, HandedCallable[]? handed, RetentionView named, RetentionView view)
     {
-        var (ways, member, formed) = (new DeclaredWays(), itself.Member!, true);
+        var (ways, member, formed, one) = (new DeclaredWays(), itself.Member!, handed is not null, new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        var forms = new Dictionary<BoundType, BoundType>(ReferenceEqualityComparer.Instance);
         var parameters = this.types.AsDeclared(member.Target, null, null); // The parameters alone: no Self and no Contract argument that a caller wrote by them.
-        var (declared, copies) = (this.types.AsDeclared(itself), new TyCtxt.CopyFacts(this, view.Premises!));
+        var copies = new TyCtxt.CopyFacts(this, view.Premises!);
         var functions = this.types.HandedCallables(declared.Signature, out var past);
-        if (!past.IsEmpty || this.ClauseTypes(declared.Member, view) is not { } clauses)
+        if (!past.IsEmpty || !formed || this.ClauseTypes(declared.Member, view) is not { } clauses)
         {
             return itself with { Member = null };
         }
@@ -446,6 +453,25 @@ public sealed partial class Binding
 
         itself = itself with { Ways = ways };
         Whole(member.Declaring);
+        ways.Stated.UnionWith(this.ClauseOrigins(clauses).Where(x => !Own(x)));
+        foreach (var (type, form) in named.Callee?.Identities ?? [])
+        {
+            if (this.Instantiated(type, declared.Member) is { } side && this.Instantiated(form, declared.Member) is { } other)
+            {
+                forms[side] = other; // The form in the declaration's scope is the last (CalleeFormsOf).
+            }
+        }
+
+        foreach (var (side, other) in forms)
+        {
+            One(side);
+            One(other);
+            if (!side.IsAbstractType)
+            {
+                Same(this.InView(side, view), this.InView(other, named));
+            }
+        }
+
         for (var f = 0; f < functions.Length; f++)
         {
             var inputs = TyCtxt.Inputs(functions[f]);
@@ -455,36 +481,128 @@ public sealed partial class Binding
             }
         }
 
-        var stated = this.StatedClauses(member);
-        for (var i = 0; i < stated.Count && formed; i++)
+        foreach (var callable in handed!)
         {
-            var (both, signature) = (this.ClauseOrigins(clauses.GetRange(2 * i, 2)), stated[i].Kind == ConstraintKind.Callable);
-            var names = this.WithOwn(declared, signature ? this.ClauseOrigins(clauses.GetRange(2 * i, 1)) : both);
-            ways.Stated.UnionWith(both.Where(x => this.OwnParameter(declared.Member, x) is null));
-            if (signature)
-            {
-                Function(stated[i].Required, names);
-            }
-            else
-            {
-                ways.Relate(names, names);
-            }
+            Function(callable.Signature, callable);
         }
 
         return itself with { Member = formed ? member : null };
+
+        bool Own(BoundOrigin origin) => this.OwnParameter(parameters, origin) is not null;
+
+        // The name of an Origin: a projection of a parameter has one whatever Origins it names, for a call may choose them.
+        BoundOrigin Key(BoundOrigin origin) => origin.Projection is { } projection && Own(origin) ? this.OwnedOrigin(this.types.Erase(projection)) ?? origin : origin;
+
+        // An abstract part of the declaration, in which each parameter of its own stands for itself, as its identity states it, not as a known subject shows it.
+        BoundType Formed(BoundType type)
+        {
+            var form = this.Instantiated(type, declared.Member);
+            formed &= form is not null;
+            return this.InView(form is null ? type : forms.GetValueOrDefault(form, form), named);
+        }
+
+        // Two Types that are one: what stands at each same place has one name.
+        void Same(BoundType left, BoundType right)
+        {
+            var pairs = new List<FlowPair>();
+            this.Pair(left, right, OriginVariance.Invariant, pairs);
+            foreach (var pair in pairs)
+            {
+                ways.Relate([Key(pair.Left)], [Key(pair.Right)]);
+                ways.Relate([Key(pair.Right)], [Key(pair.Left)]);
+            }
+        }
+
+        // The outermost Function parts of a Type of the declaration, those of the forms of its parts among them.
+        List<BoundType> Functions(BoundType type)
+        {
+            var functions = this.types.OuterFunctions(type);
+            foreach (var place in this.Positions(type).ToArray())
+            {
+                functions.AddRange(place.Hidden is { } hidden ? this.types.OuterFunctions(Formed(hidden)) : []);
+            }
+
+            return functions;
+        }
+
+        // SPEC 8.2.3: an identity makes each abstract Type that a clause or the signature of a callable names one with its form. SPEC 15.6.4: the body was written for `Self` and the arguments
+        // of the reference, so it knows each projection of those: a Loan comes there from the subject without a callable.
+        void One(BoundType type)
+        {
+            foreach (var origin in this.Instantiated(type, declared.Member) is { } raw ? this.CallableOrigins(raw) : [])
+            {
+                if (origin.OwnedType is not { } part || !one.Add(part))
+                {
+                    continue;
+                }
+
+                var (form, name) = (Formed(part), Key(origin));
+                var names = this.CallableOrigins(form).ConvertAll(Key);
+                if (!Own(origin))
+                {
+                    var shown = this.InView(part, view); // An argument of the reference, or a part of one, as the caller's premises show it.
+                    List<BoundOrigin> same = [name, .. this.CallableOrigins(shown)];
+                    ways.Relate([.. same], [.. same]);
+                    Same(shown, form);
+                }
+
+                if (form.IsAbstractType && !names.Contains(name))
+                {
+                    ways.Relate([.. names], [name]);
+                    ways.Relate([name], [.. names]);
+                    ways.Aliases.Add(name);
+                }
+                else if (origin.Projection is not null)
+                {
+                    ways.Relate([.. names], [.. names]); // SPEC 15.6.4: two parts of a Type that is an unresolved projection are related over it.
+                }
+
+                if (origin.Projection is { Components: [var subject, ..] } projection)
+                {
+                    One(subject);
+                    if (this.PlaceOrigins(Formed(subject)) is var known && !known.Exists(Own))
+                    {
+                        List<BoundOrigin> arguments = [.. projection.OriginArguments.Select(x => this.InstanceOrigin(x, member))];
+                        ways.Relate([.. known, .. arguments, .. this.OwnedOrigin(subject) is { } atom ? [atom] : (BoundOrigin[])[]], [name, .. names]);
+                        ways.Relate([name, .. names], [.. arguments]);
+                    }
+                }
+
+                One(form);
+            }
+        }
 
         // The names of a Type of the signature: which are fixed and take at their own place, what the call gives for a parameter, and, of an input of the requirement (`itself`), its Function parts.
         void Name(BoundType type, bool own, bool result)
         {
             var written = new List<BoundOrigin>();
-            foreach (ref readonly var place in this.Positions(type))
+            One(type);
+            foreach (var (origin, place) in Places(type))
             {
-                if (this.PlaceOrigin(place) is { } origin && Given(place) is var given && formed)
+                var stored = !ReferenceEquals(this.PlaceOrigin(place), origin);
+                var hidden = stored ? origin.OwnedType : place.Hidden;
+                if ((!stored || Own(origin)) && Given(hidden) is var given && formed)
                 {
                     var keeps = own && Keeps(place, result);
-                    if (this.OwnParameter(parameters, origin) is { } parameter)
+                    if (Own(origin))
                     {
-                        ways.Bring(parameter, keeps, own ? this.PlaceOrigins(given) : []);
+                        var pairs = new List<FlowPair>(); // Of a part, what stands at each same place; of a pair layer's own Origin, which has no part, what the whole Type has there.
+                        var form = hidden is not null ? Formed(hidden) : this.Instantiated(type, declared.Member) ?? type;
+                        List<BoundOrigin> names = hidden is null ? [origin] : this.PlaceOrigins(form);
+                        names.ForEach(x => ways.Bring(Key(x), keeps, []));
+                        if (own && Given(hidden ?? type) is { } there)
+                        {
+                            this.Pair(there, form, OriginVariance.Covariant, pairs);
+                        }
+
+                        var inside = new List<FlowPair>(); // A stored part stands in what the call gives for the part around it, which an identity makes one with its form.
+                        if (own && stored && Given(place.Hidden) is { } whole && Given(Formed(place.Hidden!)) is { } its)
+                        {
+                            this.Pair(whole, its, OriginVariance.Invariant, inside);
+                        }
+
+                        pairs.FindAll(x => names.Contains(x.Right))
+                            .ForEach(x => ways.Bring(Key(x.Right), keeps, stored ? inside.FindAll(y => ReferenceEquals(y.Right, x.Left)).ConvertAll(static y => y.Left) : [x.Left]));
                         continue;
                     }
 
@@ -497,8 +615,8 @@ public sealed partial class Binding
 
             if (own && formed)
             {
-                ways.Relate(Standing(type).ConvertAll(static x => x.Name), written);
-                (result ? [] : this.types.OuterFunctions(type)).ForEach(x => Function(x, []));
+                ways.Relate([.. Standing(type).ConvertAll(static x => x.Name)], [.. written]);
+                (result ? [] : Functions(type)).ForEach(x => Function(x, null));
             }
         }
 
@@ -508,20 +626,31 @@ public sealed partial class Binding
             if (given is not null && this.HandsFunction(given))
             {
                 var names = this.CallableOrigins(given);
-                ways.Relate(names, names);
+                ways.Relate([.. names], [.. names]);
             }
         }
 
-        // One Function part with those inside it, `names` leading and taking there. A name takes nothing at an input's place past a shared layer alone, on the whole way through what the call
-        // gives, unless it stands in the result or in the signature of a callable inside too: the callable can give nothing there.
-        void Function(BoundType function, List<BoundOrigin> names)
+        // One Function part with those inside it, or the signature of a callable that a clause hands (`handed`), a parameter of whose own passes on what it takes (Passed). A name takes nothing
+        // at an input's place past a shared layer alone, on the whole way through what the call gives, unless it stands in the result or in the signature of a callable inside too: the callable
+        // can give nothing there.
+        void Function(BoundType function, HandedCallable? handed)
         {
-            var (leaders, takers, late, seen, walked) = (names.ToHashSet(), names.ToHashSet(), new HashSet<BoundOrigin>(), new HashSet<BoundOrigin>(), new HashSet<(BoundType, bool, bool)>());
+            var (leaders, takers, late, seen, walked) = (new HashSet<BoundOrigin>(), new HashSet<BoundOrigin>(), new HashSet<BoundOrigin>(), new HashSet<BoundOrigin>(), new HashSet<(BoundType, bool, bool)>());
             this.types.HandedCallables(function, out var past);
             formed &= past.IsEmpty;
             Read(function, turned: false, inner: false);
             late.IntersectWith(seen);
-            ways.Relate(leaders, [.. takers, .. late]);
+            takers.UnionWith(late);
+            if (handed is { } callable)
+            {
+                var steps = this.ClauseSteps(callable, named);
+                formed &= steps is not null;
+                leaders = Passed(leaders, callable, steps ?? []);
+                takers = Passed(takers, callable, steps ?? []);
+                ways.Stated.UnionWith(leaders.Union(takers).Where(x => !Own(x)));
+            }
+
+            ways.Relate([.. leaders], [.. takers]);
 
             // A place leads where it is contravariant or invariant, and takes where it is covariant or invariant; the inputs and the result of a callable that is an input change sides
             // (`turned`). One of an abstract Type is invariant unless the Type is proven Copy (CopyFacts.Exclusive).
@@ -531,48 +660,130 @@ public sealed partial class Binding
                 for (var i = 0; i <= inputs.Length && formed && (i > 0 || walked.Add((part, turned, inner))); i++)
                 {
                     var (type, result) = (i < inputs.Length ? inputs[i] : part.Components[1], i == inputs.Length);
+                    One(type);
                     foreach (var (name, above, at) in Standing(type))
                     {
-                        var exclusive = above.ExclusiveLayers > 0 || copies.Exclusive(at);
-                        var gives = result ^ turned ^ (above.Variance == OriginVariance.Contravariant) ^ (at.Variance == OriginVariance.Contravariant);
                         var shared = !result && !inner && (above.PastShared || (above.ExclusiveLayers == 0 && at.PastShared));
+                        var exclusive = above.ExclusiveLayers > 0 || copies.Exclusive(at) || (handed is not null && !inner && !result && !shared); // Any other callable may keep what it is given (CallableNodes).
+                        var gives = result ^ turned ^ (above.Variance == OriginVariance.Contravariant) ^ (at.Variance == OriginVariance.Contravariant);
                         _ = (exclusive || !gives) && leaders.Add(name);
                         _ = (exclusive || gives) && (shared ? late : takers).Add(name);
                         _ = (result || inner) && seen.Add(name);
                     }
 
-                    this.types.OuterFunctions(type).ForEach(x => Read(x, turned == result, inner: true));
+                    Functions(type).ForEach(x => Read(x, turned == result, inner: true));
                 }
             }
         }
 
-        // Each name that stands in a Type of the signature, at each place of what the call gives for it, with the place that the signature has above it.
-        List<(BoundOrigin Name, OriginPlace Above, OriginPlace At)> Standing(BoundType type)
+        // Names of a callable that a clause hands, without those that a call of it chooses, each with what its clauses say of it.
+        HashSet<BoundOrigin> Passed(HashSet<BoundOrigin> names, HandedCallable callable, List<List<BoundOrigin>> steps)
         {
-            var names = new List<(BoundOrigin, OriginPlace, OriginPlace)>();
-            foreach (ref readonly var place in this.Positions(type))
+            names.UnionWith(this.WithOwn(callable, [.. names]));
+            for (var count = -1; count != names.Count;)
             {
-                if (this.PlaceOrigin(place) is { } origin && Given(place) is var given && formed)
+                count = names.Count;
+                foreach (var step in steps)
                 {
-                    foreach (ref readonly var at in given is null ? [place] : this.Positions(given))
+                    if (step.Exists(x => Chosen(x) && names.Contains(x)))
                     {
-                        if (this.PlaceOrigin(at) is { } stands)
-                        {
-                            names.Add((this.OwnParameter(parameters, origin) ?? (given is null ? this.InstanceOrigin(origin, member) : stands), given is null ? default : place, at));
-                        }
+                        names.UnionWith(step.ConvertAll(Key));
                     }
                 }
             }
 
-            formed &= !this.PastPositionLimit(type);
+            names.RemoveWhere(x => Chosen(x) && x.OwnedType is null);
+            names.RemoveWhere(x => this.OwnParameter(callable.Member, x) is not null);
+            names.UnionWith(names.Where(Chosen).Select(x => this.ChoiceOf(x, callable.Binder, callable.Signature.Binder)).ToArray()); // Such a part at some choice, as the contract shows it.
             return names;
+
+            bool Chosen(BoundOrigin x) => this.OwnParameter(callable.Member, x) is not null || this.Chooses(x, callable.Binder, callable.Signature.Binder);
         }
 
-        // What the call gives for an abstract part at a place; null for an Origin.
-        BoundType? Given(in OriginPlace place)
+        // Each place of a Type of the declaration with the Origin there. A projection that a declared Type stores (AddStoredMeets) stands where its slots do, in one step or several, also where
+        // that Type is the form of a part of the requirement's own.
+        List<(BoundOrigin Origin, OriginPlace Place)> Places(BoundType type)
         {
-            var given = place.Hidden is { } hidden && this.Instantiated(hidden, member) is { } part ? this.InView(part, view) : null;
-            formed &= place.Origin is not null || (given is not null && !this.PastPositionLimit(given));
+            var (places, origins, meets, inside) = (new List<(BoundOrigin, OriginPlace)>(), new List<BoundOrigin>(), new List<StoredMeet>(), new Dictionary<short, short[]>());
+            this.AddStoredMeets(type, Numbered, meets);
+            foreach (var place in this.Positions(type).ToArray())
+            {
+                List<short> there = this.PlaceOrigin(place) is { } origin ? [Numbered(origin)] : [];
+                for (var i = 0; i < there.Count; i++)
+                {
+                    places.Add((origins[there[i]], place));
+                    var slots = Inside(there[i]);
+                    there.AddRange(meets.Where(x => origins[x.Node].Projection is not null && x.Slots.Intersect(slots).Any()).Select(static x => x.Node).Except(there).ToArray());
+                }
+            }
+
+            formed &= !this.PastPositionLimit(type);
+            return places;
+
+            // An Origin of the Type with those of its form, whose stored parts are read once.
+            short[] Inside(short node)
+            {
+                if (inside.TryGetValue(node, out var slots))
+                {
+                    return slots;
+                }
+
+                if (Own(origins[node]) && origins[node].OwnedType is { } part && Formed(part) is { IsAbstractType: false } form)
+                {
+                    this.AddStoredMeets(form, Numbered, meets);
+                    return inside[node] = [node, .. this.PlaceOrigins(form).Select(Numbered)];
+                }
+
+                return inside[node] = [node];
+            }
+
+            short Numbered(BoundOrigin origin)
+            {
+                if (!origins.Contains(origin))
+                {
+                    origins.Add(origin);
+                }
+
+                return (short)origins.IndexOf(origin);
+            }
+        }
+
+        // Each name that stands in a Type of the declaration, at each place of what the call gives for it, with the place that the Type has above it.
+        List<(BoundOrigin Name, OriginPlace Above, OriginPlace At)> Standing(BoundType type)
+        {
+            var names = new List<(BoundOrigin, OriginPlace, OriginPlace)>();
+            Places(type).ForEach(x => Stand(x.Origin, x.Place));
+            return names;
+
+            void Stand(BoundOrigin origin, OriginPlace place)
+            {
+                if (origin.OwnedType is not { } hidden)
+                {
+                    names.Add((Own(origin) ? origin : this.InstanceOrigin(origin, member), default, place));
+                    return;
+                }
+
+                var form = Formed(hidden);
+                foreach (var at in this.Positions(form).ToArray())
+                {
+                    if (this.PlaceOrigin(at) is not { } name)
+                    {
+                        continue;
+                    }
+
+                    foreach (var its in at.Hidden is { } own && Own(name) && Given(own) is { } given ? this.Positions(given).ToArray() : [at])
+                    {
+                        names.Add((Key(name), place, form.IsAbstractType ? its : at));
+                    }
+                }
+            }
+        }
+
+        // What the call gives for an abstract part; null for none.
+        BoundType? Given(BoundType? hidden)
+        {
+            var given = hidden is not null && this.Instantiated(hidden, member) is { } part ? this.InView(part, view) : null;
+            formed &= hidden is null || (given is not null && !this.PastPositionLimit(given));
             return given;
         }
     }
@@ -638,11 +849,19 @@ public sealed partial class Binding
     }
 
     // The closure of the edges between the nodes `at`, into the graph's rows; and that of the premises alone, where an edge is none.
-    private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow)
+    // SPEC 15.6.4: what an identity proves of a Type that a call gives for a parameter (`given`; null for no such parameter), or 15.2.3 of what a reference stores, moves nothing there: a value goes
+    // from the one to the other as the declared signature relates the two (ClausePlaces).
+    private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow, Predicate<BoundOrigin>? given)
     {
         var way = OriginPremiseRules.Of(OriginPremiseRule.Way);
-        Close(default, flow.Relate);
-        if (closure.HasEdges(way))
+        var called = Array.ConvertAll(flow.Origins.ToArray(), x => given?.Invoke(x) == true);
+        Close(default, (from, to) => flow.Relate(from, called[from] || called[to] ? from : to));
+        if (Array.IndexOf(called, true) >= 0)
+        {
+            Close(OriginPremiseRules.Of(OriginPremiseRule.Identity).With(OriginPremiseRule.Associated), flow.Relate);
+            Close(way, flow.Prove);
+        }
+        else if (closure.HasEdges(way))
         {
             Close(way, flow.Prove);
         }
@@ -902,7 +1121,7 @@ public sealed partial class Binding
     // premise or by a callable that the contract hands it, whether or not a clause names that Origin (PLAN G3517, G3518). No Loan rests at the one that leads.
     //
     // A name that is fixed whatever the call gives (`F is Self.(Hd).H`), also where a call gives that very Type for a Type parameter, meets it there only as the declared signature relates the
-    // two (DeclaredWays): a pair that only what the call gives brings there counts nowhere. An Origin that nothing of the requirement names, of a callable that a clause hands, meets each.
+    // two (DeclaredWays): a pair that only what the call gives brings there counts nowhere. The rows have what the ways lead to beside the premises.
     // Not seen yet (PLAN G3575): an identity that a clause's Contract supplies, and one of a requirement that is handed on.
     private HandedPlace[] ClausePlaces(ReadOnlySpan<HandedCallable> handed, CallableFlow[] callables, ReadOnlySpan<BoundType> inputs, BoundType result, ContractFlow flow)
     {
@@ -921,25 +1140,40 @@ public sealed partial class Binding
         }
 
         var nodes = Enumerable.Range(0, chosen.Count == 0 ? 0 : flow.Origins.Length).Select(static x => (short)x).Where(Leads).ToArray();
+        var names = chosen.Keys.ToDictionary(static u => u, u => (List<(BoundOrigin Name, bool Kept)>)[.. itself.Ways?.Bringing(flow.Origins[u]) ?? [], .. this.Chooses(flow.Origins[u], itself.Binder, null) ? [(flow.Origins[u], true)] : (List<(BoundOrigin, bool)>)[]]);
         if (itself.Ways is { } declared)
         {
-            this.AddGraph(declared, handed, callables, flow, [.. nodes, .. chosen.Keys.Where(x => this.Chooses(flow.Origins[x], itself.Binder, null))]);
+            // SPEC 15.6.4: each Origin that the signature, its Constraints or the reference has there and that the signature does not quantify outlives each other such Origin.
+            var known = Array.ConvertAll(nodes, x => flow.Origins[x]);
+            declared.Relate([.. known], [.. known]);
+            this.AddGraph(declared, handed, callables, flow, [.. nodes, .. chosen.Keys.Where(x => this.Chooses(flow.Origins[x], itself.Binder, null))], names);
         }
 
+        // Where a Loan that the requirement is given may stay: at a place of its signature that is not past a shared layer. What a clause alone names is given it and passes it on, and keeps none.
+        var takers = callables[^1].Takers.SelectMany(static x => x.Into).ToHashSet();
         foreach (var (u, (given, taken)) in chosen)
         {
-            var to = flow.Origins[u];
-            var (names, reached) = (itself.Ways?.Bringing(to) ?? [], new HashSet<BoundOrigin>()); // The names that the node has, and what a Loan at one of them may come to.
-            names.AddRange(this.Chooses(to, itself.Binder, null) ? [(to, true)] : []);
-            names.ForEach(n => reached.UnionWith(itself.Ways?.From(n.Name) ?? []));
             foreach (var x in nodes)
             {
-                var from = flow.Origins[x];
-                var (gives, takes) = itself.Ways is not { } ways || !ways.Names(from) ? (x != u, x != u) : (reached.Contains(from), names.Exists(n => n.Kept && ways.From(from).Contains(n.Name)));
+                var (gives, takes) = itself.Ways is not { } ways ? (x != u, x != u) : (names[u].Exists(n => ways.From(n.Name).Contains(flow.Origins[x])), names[u].Exists(n => n.Kept && ways.From(flow.Origins[x]).Contains(n.Name)));
                 places.Add(new(x, x, given && gives, taken && takes, u));
+                if (given && gives && takers.Contains(x) && itself.Ways is not null)
+                {
+                    flow.Relate(u, x);
+                }
+            }
+
+            foreach (var (other, (_, takes)) in given ? chosen : [])
+            {
+                var one = flow.Proven(u, other) && flow.Proven(other, u); // One place of what the call gives: an identity, or the caller's premises, make the two equal.
+                if (takes && other != u && itself.Ways is { } ways && names[other].Exists(to => to.Kept && names[u].Exists(from => ways.Leads(from.Name, to.Name, one))))
+                {
+                    flow.Relate(u, other);
+                }
             }
         }
 
+        flow.Close();
         return [.. places.Where(static x => x.Given || x.Taken)];
 
         // Whether an Origin stands there whatever a call chooses and gives.
@@ -948,22 +1182,24 @@ public sealed partial class Binding
 
     // Adds to what a declared signature relates what the graph of its contract does between the nodes `at`, which no parameter of its own alone brings: by the premises, and by each callable
     // that is handed but for a Function part and a clause's own signature, which the declared ones say (WithWays).
-    private void AddGraph(DeclaredWays ways, ReadOnlySpan<HandedCallable> handed, CallableFlow[] callables, ContractFlow flow, short[] at)
+    private void AddGraph(DeclaredWays ways, ReadOnlySpan<HandedCallable> handed, CallableFlow[] callables, ContractFlow flow, short[] at, Dictionary<short, List<(BoundOrigin Name, bool Kept)>> names)
     {
         foreach (var from in at)
         {
-            ways.Relate([flow.Origins[from]], Origins(Array.FindAll(at, to => to != from && (flow.Links is { } links ? flow.Has(links, from, to) : flow.Has(flow.Rows, from, to)))));
+            // Where a call chooses or gives a node the rows leave out what moves nothing (Relate), and elsewhere the links, which leave out what evidence owes.
+            ways.Relate([flow.Origins[from]], [.. Origins(Array.FindAll(at, to => to != from && flow.Has(flow.Links is { } links && !names.ContainsKey(from) && !names.ContainsKey(to) ? links : flow.Rows, from, to)))]);
         }
 
-        for (var i = 0; i < handed.Length - 1; i++)
+        for (var i = ways.Handed; i < handed.Length - 1; i++)
         {
-            if (handed[i].Instance is not { Kind: BoundTypeKind.Function } && !flow.Clauses.Contains(handed[i].Signature))
+            if (handed[i].Instance is not { Kind: BoundTypeKind.Function })
             {
-                ways.Relate(Origins(callables[i].Nodes.Intersect(at)), Origins(callables[i].Takers.SelectMany(static x => x.Into).Intersect(at)));
+                ways.Relate([.. Origins(callables[i].Nodes)], [.. Origins(callables[i].Takers.SelectMany(static x => x.Into))]);
             }
         }
 
-        List<BoundOrigin> Origins(IEnumerable<short> nodes) => [.. nodes.Select(x => flow.Origins[x])];
+        List<BoundOrigin> Origins(IEnumerable<short> nodes)
+            => [.. nodes.SelectMany(x => (BoundOrigin[])[.. at.Contains(x) ? [flow.Origins[x]] : (BoundOrigin[])[], .. names.GetValueOrDefault(x)?.Select(static n => n.Name) ?? []])];
     }
 
     // SPEC 15.6.4: the Origins to which the clauses of a callable that a requirement hands lead from one of its signature that a call of it chooses, or gives for a Type
@@ -1129,7 +1365,7 @@ public sealed partial class Binding
 }
 
 /// <summary>What the declared signature of a requirement relates between its names, whatever a call gives (SPEC 15.6.4; <see cref="Binding.WithWays"/>). A name is a Type parameter of its
-/// own, by the parameter's owned atom, with each projection of it; an Origin that each call chooses; or any other, which is fixed, as the call's instance has it.</summary>
+/// own or a projection of one, by the owned atom of the form that the identities give it; an Origin that each call chooses; or any other, which is fixed, as the call's instance has it.</summary>
 internal sealed class DeclaredWays
 {
     private readonly Dictionary<BoundOrigin, (bool Kept, HashSet<BoundOrigin> At)> own = new(ReferenceEqualityComparer.Instance);
@@ -1146,6 +1382,12 @@ internal sealed class DeclaredWays
 
     /// <summary>Gets the Origins that stand in what the call gives for the Type parameters, in the caller's view: a form that an identity gives there is no name of the signature.</summary>
     internal HashSet<BoundOrigin> Given { get; } = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Gets the names that an identity makes one with another name, by which everything else is written.</summary>
+    internal HashSet<BoundOrigin> Aliases { get; } = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Gets or sets the number of the callables that the clauses state, the first ones of those that the contract hands.</summary>
+    internal int Handed { get; set; }
 
     /// <summary>Gets whether an Origin of the instance is a name of the signature or of a clause by itself.</summary>
     /// <param name="origin">The Origin.</param>
@@ -1171,15 +1413,24 @@ internal sealed class DeclaredWays
     /// <summary>Adds a part of the signature, or of the contract's graph: a Loan at each of the one names may come to each of the others.</summary>
     /// <param name="leaders">The names that lead.</param>
     /// <param name="takers">Those that take; `static` takes nothing.</param>
-    internal void Relate(IReadOnlyCollection<BoundOrigin> leaders, IReadOnlyCollection<BoundOrigin> takers)
+    internal void Relate(ReadOnlySpan<BoundOrigin> leaders, ReadOnlySpan<BoundOrigin> takers)
     {
-        foreach (var leader in takers.Count == 0 ? [] : leaders)
+        foreach (var leader in takers.IsEmpty ? [] : leaders)
         {
             (this.leading.TryGetValue(leader, out var parts) ? parts : this.leading[leader] = []).Add(this.takers.Count);
         }
 
-        this.takers.Add([.. takers.Where(static x => x.Kind != OriginKind.Static)]);
+        this.takers.Add(Array.FindAll(takers.ToArray(), static x => x.Kind != OriginKind.Static));
     }
+
+    /// <summary>Gets whether a Loan at one place of a name may come to another place of a name. A value of an own Type parameter moves whole, each place to the same one, so to another place of the
+    /// same name it comes by way of a different name alone.</summary>
+    /// <param name="from">The name that has the Loan.</param>
+    /// <param name="to">The other name, or the same one.</param>
+    /// <param name="one">Whether the two are proven to be one place of what the call gives.</param>
+    /// <returns>Whether it may.</returns>
+    internal bool Leads(BoundOrigin from, BoundOrigin to, bool one)
+        => one || !ReferenceEquals(from, to) ? this.From(from).Contains(to) : this.From(from).Any(x => !ReferenceEquals(x, from) && !this.Aliases.Contains(x) && this.From(x).Contains(from));
 
     /// <summary>Gets the names that a Loan at one may come to, in one part or by several; asked once every part is there.</summary>
     /// <param name="name">The name.</param>
@@ -1192,7 +1443,7 @@ internal sealed class DeclaredWays
             var (open, read) = (new Queue<BoundOrigin>([name]), new HashSet<int>());
             while (open.TryDequeue(out var at))
             {
-                foreach (var part in this.leading.GetValueOrDefault(at, []).Where(read.Add))
+                foreach (var part in this.leading.GetValueOrDefault(at, []).FindAll(read.Add))
                 {
                     Array.ForEach(Array.FindAll(this.takers[part], names.Add), open.Enqueue);
                 }
@@ -1418,6 +1669,21 @@ internal sealed class ContractFlow
     /// <param name="from">The node with the Loan.</param>
     /// <param name="to">The other node.</param>
     internal void Relate(int from, int to) => this.ways[(from * this.words) + (to >> 6)] |= 1UL << to;
+
+    /// <summary>Closes <see cref="Rows"/> over what was related since the premises were.</summary>
+    internal void Close()
+    {
+        for (var by = 0; by < this.origins.Length; by++)
+        {
+            for (var from = 0; from < this.origins.Length; from++)
+            {
+                for (var i = 0; from != by && this.Has(this.ways, from, by) && i < this.words; i++)
+                {
+                    this.ways[(from * this.words) + i] |= this.ways[(by * this.words) + i];
+                }
+            }
+        }
+    }
 
     /// <summary>Says that one node outlives another, of a graph with an edge that is no premise: every such pair is said so then, a node and itself too.</summary>
     /// <param name="from">The node that outlives.</param>
