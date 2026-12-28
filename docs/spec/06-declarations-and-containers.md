@@ -194,7 +194,7 @@ Inheritance grants no private access. Nonvirtual calls use the implementation se
 
 ### 6.3.1. Declaration
 
-A constructor is an optional access specification, `init`, a parameter list, an optional `: base(arguments)` clause and a Body ([§14.2](14-control-flow.md#142-bodies-and-evaluation-contexts)); a Kimi constructor whose definition the implementation supplies may omit the Body ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)). It has no Name, explicit receiver, task slot, own generic parameters or result annotation; modifiers follow [§F.3](appendices/F-syntax-summary.md#f3-keywords). It uses the structure's Type parameters, Origins and Constraints. The parameters may declare per-call Origins with `origin` ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), input omission follows [§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision), parameter labels, defaults and Type checking follow ordinary function parameters, and Origin relations precede the executable items. Access defaults to `private`. Only the structure's own fragments declare its constructors.
+A constructor is an optional access specification, `init`, a parameter list, an optional `: base(arguments)` clause and a Body ([§14.2](14-control-flow.md#142-bodies-and-evaluation-contexts)); a Kimi constructor whose definition the implementation supplies may omit the Body ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)). It has no Name, explicit receiver, task slot, own generic parameters or result annotation; modifiers follow [§F.3](appendices/F-syntax-summary.md#f3-keywords). It uses the structure's Type parameters, Origins and Constraints. The parameters may declare per-call Origins with `origin` ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), input omission follows [§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision), parameter labels, defaults and Type checking follow ordinary function parameters, and Origin clauses precede the executable items. Access defaults to `private`. Only the structure's own fragments declare its constructors.
 
 ```kimi
 public open struct Named
@@ -293,7 +293,7 @@ The original alone owns the public contract; an override inherits it as an expli
 | Task slot | As the original ([§24.2.1](24-suspension-and-asynchronous-tasks.md#2421-form)) |
 | Result | Same kind and normalized Type; no covariance |
 | Parameter names | Same external names; internal names may change |
-| Origins | Inherited, and written as in a specialization's header ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)); a written relation must follow from the inherited contract |
+| Origins | Inherited, and written as in a specialization's header ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)); a written Origin clause must follow from the inherited contract |
 | Access, `!`, defaults, Constraints, effects | Inherited with the original's access domain (`protected internal` is not reinterpreted relative to the derived Kotonoha); never redeclared |
 | Attributes, other modifiers | None |
 

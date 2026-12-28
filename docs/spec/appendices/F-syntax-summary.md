@@ -158,7 +158,7 @@ A body's leading region is defined in [§7.5](../07-functions-and-callable-value
 
 ```kimi
 func pick(a: ref/i32, b: ref/i32) -> ref{a}/i32
-    b outlives a            // An Origin relation: `outlives` follows the Origin that begins the item
+    b outlives a            // An Origin clause: `outlives` follows the Origin that begins the item
     return b
 
 let outlives = 1            // An ordinary Name
