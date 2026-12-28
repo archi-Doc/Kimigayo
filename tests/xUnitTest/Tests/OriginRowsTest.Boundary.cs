@@ -20,11 +20,9 @@ public sealed partial class OriginRowsTest
 
     private const string Holder = "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n";
 
-    private const string OverType = "struct Over {origin a, origin b}\n    origin a outlives b\n";
-
     private const string Bad = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    return local@ref\n";
 
-    private const string LocalRelation = Holder + OverType + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: (H{origin x}, Option<Over{a: x, b: a}>) = (H.init(local@ref), .None)\n" +
+    private const string LocalRelation = Holder + MirOriginsTest.Over + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: (H{origin x}, Option<Over{a: x, b: a}>) = (H.init(local@ref), .None)\n" +
         "    return h.0.item@follow\n";
 
     // SPEC 15.6.5's `bad`: the return's fit is Refuted at the Borrow, and its position is a row of bad, finite to fixed.
@@ -50,7 +48,7 @@ public sealed partial class OriginRowsTest
     // no row), at a fit and at a relation of a local's Type, that one's at the Type.
     [Theory]
     [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{y}/i32 => x\n", "x", "Fn:f Fit Fixed Fixed")]
-    [InlineData(Holder + OverType + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Over{a: x, b: b}>) = (h0@move, .None)\n    return 0\n", "(H{origin x}, Option<Over{a: x, b: b}>)", "Fn:f Declared Fixed Fixed")]
+    [InlineData(Holder + MirOriginsTest.Over + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Over{a: x, b: b}>) = (h0@move, .None)\n    return 0\n", "(H{origin x}, Option<Over{a: x, b: b}>)", "Fn:f Declared Fixed Fixed")]
     public void AFixedRelationIsARow(string source, string at, string row)
         => Assert.Equal([row], Recorded(source, [$"{Unproven} {at}"], at));
 
