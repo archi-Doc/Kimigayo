@@ -169,6 +169,51 @@ public class LateConstraintEnvironmentBindingTest
         Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {(x.Span is { } at ? source.Substring(at.Start, at.Length).Split('\n')[0] : string.Empty)}"))));
     }
 
+    // SPEC 8.2.3, 8.3.2 (DECISIONS Q70; Q-1666): a Contract obtains its own `Self is C`, so where its scope makes Self the constructed Type I, which is
+    // refuted to conform to it, it is the Contract's one premise error, used or not, never again at uses. The twin, where I declares C, stands.
+    [Theory]
+    [InlineData("alone", "contract C: P\n", "")]
+    [InlineData("function", "contract C: P\n", "func f<T>(x: ref/T) -> ()\n    T is C\n    ()\n")]
+    [InlineData("function beside a premise", "contract C: P\n", "contract Mk\nfunc f<T, U>(x: ref/T, y: ref/U) -> ()\n    T is C\n    U is Mk\n    ()\n")]
+    [InlineData("closed clause", "contract C: P\n    O is Mk\n", "contract Mk\nstruct O\n    Self is Mk\n    public var n: i32\nfunc f<T>(x: ref/T) -> ()\n    T is C\n    ()\n")]
+    [InlineData("struct", "contract C: P\n", "struct D<T>\n    T is C\n    public var t: T\n")]
+    [InlineData("condition", "contract C: P\n", "contract Mk\nstruct D<T>\n    Self is Mk when T is C\n    public var t: T\n")]
+    [InlineData("associated Type", "contract C: P\n", "contract D\n    associate X is C\n")]
+    [InlineData("associated Type's use", "contract C: P\n", "contract D\n    associate X is C\nfunc g<T>(x: ref/T) -> ()\n    T is D\n    ()\n")]
+    [InlineData("requirement", "contract C: P\n", "contract D\n    func m<U>(self: ref/Self, u: ref/U) -> ()\n        U is C\n")]
+    [InlineData("requirement's projection", "contract C: P\n", "contract D\n    associate X\n    func m(self: ref/Self) -> ()\n        Self.(D).X is C\n")]
+    public void AContractIsJudgedForTheTypeThatItMakesSelf(string id, string contract, string use)
+    {
+        foreach (var (declared, records) in new[] { ("P", "InvalidConstraint_Kd: contract C: P"), ("C", string.Empty) })
+        {
+            var program = $"struct I\n    Self is {declared}\n    associate P.X is I\n    public var n: i32\ncontract P\n    associate X is Self\n    Self.(P).X is I\n" + contract + use + "public func main() => ()\n";
+            CompilationTestHelper.AssertRecordsInEveryOrder($"{id}, {declared}", program, records);
+        }
+    }
+
+    // The same by the whole identity of the Contract's scope. Each Contract is its own proposition (`Self is D` beside a refused C), a failed
+    // implementation is the implementing Type's record, and what stays open leaves the Contract standing: its uses are judged.
+    [Theory]
+    [InlineData("generic", "struct G<A>\n    Self is P<A>\n    associate P<A>.X is G<A>\n    public var a: A\ncontract P<A>\n    associate X is Self\n    Self.(P<A>).X is G<A>\ncontract C<A>: P<A>\n", "InvalidConstraint_Kd: contract C<A>: P<A>")]
+    [InlineData("generic, declared", "struct G<A>\n    Self is C<A>\n    associate P<A>.X is G<A>\n    public var a: A\ncontract P<A>\n    associate X is Self\n    Self.(P<A>).X is G<A>\ncontract C<A>: P<A>\n", "")]
+    [InlineData("child of a refused one", "struct I\n    Self is P\n    associate P.X is I\n    public var n: i32\ncontract P\n    associate X is Self\n    Self.(P).X is I\ncontract C: P\ncontract D: C\n", "InvalidConstraint_Kd: contract C: P | InvalidConstraint_Kd: contract D: C")]
+    [InlineData("child alone", "struct I\n    Self is C\n    associate P.X is I\n    public var n: i32\ncontract P\n    associate X is Self\n    Self.(P).X is I\ncontract C: P\ncontract D: C\n", "InvalidConstraint_Kd: contract D: C")]
+    [InlineData("child, declared", "struct I\n    Self is D\n    associate P.X is I\n    public var n: i32\ncontract P\n    associate X is Self\n    Self.(P).X is I\ncontract C: P\ncontract D: C\n", "")]
+    [InlineData("at the second link", "struct I\n    public var n: i32\nstruct J\n    Self is Q<I>\n    public var n: i32\ncontract Q<S>\n    S is I\ncontract C\n    associate X is Q<Self>\n", "InvalidConstraint_Kd: contract C")]
+    [InlineData("at the second link, declared", "struct I\n    Self is C\n    associate C.X is J\n    public var n: i32\nstruct J\n    Self is Q<I>\n    public var n: i32\ncontract Q<S>\n    S is I\ncontract C\n    associate X is Q<Self>\n", "")]
+    [InlineData("through two associated Types", "struct I\n    Self is P\n    associate P.X is I\n    associate P.Y is I\n    public var n: i32\ncontract P\n    associate X is Self\n    associate Y\n    Self.(P).X is Self.(P).Y\n    Self.(P).Y is I\ncontract C: P\n", "InvalidConstraint_Kd: contract C: P")]
+    [InlineData("through two associated Types, declared", "struct I\n    Self is C\n    associate P.X is I\n    associate P.Y is I\n    public var n: i32\ncontract P\n    associate X is Self\n    associate Y\n    Self.(P).X is Self.(P).Y\n    Self.(P).Y is I\ncontract C: P\n", "")]
+    [InlineData("through the parent's argument", "struct I\n    Self is P\n    Self is As<I>\n    associate P.X is I\n    associate As<I>.Y is I\n    public var n: i32\ncontract P\n    associate X is Self\n    Self.(P).X is I\ncontract As<A>\n    associate Y is Self\n    Self.(As<A>).Y is A\ncontract C: As<I>\n", "InvalidConstraint_Kd: contract C: As<I>")]
+    [InlineData("through the enclosing Type's Constraint", "struct I\n    Self is P\n    Self is As<I>\n    associate P.X is I\n    associate As<I>.Y is I\n    public var n: i32\ncontract P\n    associate X is Self\n    Self.(P).X is I\ncontract As<A>\n    associate Y is Self\n    Self.(As<A>).Y is A\nstruct W<T>\n    T is P\n    public contract C: As<T>\n", "InvalidConstraint_Kd: public contract C: As<T>")]
+    [InlineData("with a requirement", "struct I\n    Self is P\n    associate P.X is I\n    public var n: i32\n    public func m(self: ref/Self) -> i32\n        return 1\ncontract P\n    associate X is Self\n    Self.(P).X is I\ncontract C: P\n    func m(self: ref/Self) -> i32\nfunc f<T>(x: ref/T) -> i32\n    T is C\n    return x.m()\n", "InvalidConstraint_Kd: contract C: P")]
+    [InlineData("with a requirement, declared", "struct I\n    Self is C\n    associate P.X is I\n    public var n: i32\n    public func m(self: ref/Self) -> i32\n        return 1\ncontract P\n    associate X is Self\n    Self.(P).X is I\ncontract C: P\n    func m(self: ref/Self) -> i32\nfunc f<T>(x: ref/T) -> i32\n    T is C\n    return x.m()\n", "")]
+    [InlineData("a failed implementation", "struct I\n    Self is C\n    associate P.X is I\n    public var n: i32\ncontract P\n    associate X is Self\n    Self.(P).X is I\ncontract C: P\n    func m(self: ref/Self) -> i32\nfunc f<T>(x: ref/T) -> ()\n    T is C\n    ()\n", "MissingContractImplementation_Kd: Self is C")]
+    [InlineData("open", "contract Mark\nstruct Box<A>\n    Self is C when A is Mark\n        associate C.E is A\n        associate C.X is Box<A>\n    public var a: A\ncontract C\n    associate E\n    associate X is Self\n    Self.(C).X is Box<Self.(C).E>\nfunc f<T>(x: ref/T) -> ()\n    T is C\n    ()\nfunc g(b: ref/Box<M>) -> () => f(b)\nstruct M\n    Self is Mark\n    public var m: i32\n", "")]
+    [InlineData("open, proven by a clause", "contract Mark\nstruct Box<A>\n    Self is C when A is Mark\n        associate C.E is A\n        associate C.X is Box<A>\n    public var a: A\ncontract C\n    associate E is Mark\n    associate X is Self\n    Self.(C).X is Box<Self.(C).E>\nfunc f<T>(x: ref/T) -> ()\n    T is C\n    ()\n", "")]
+    [InlineData("open, refuted at a use", "contract Mark\nstruct Box<A>\n    Self is C<A> when A is Mark\n        associate C<A>.X is Box<A>\n    public var a: A\ncontract C<A>\n    associate X is Self\n    Self.(C<A>).X is Box<A>\nfunc f<T>(x: ref/T) -> ()\n    T is C<i32>\n    ()\n", "InvalidConstraint_Kd: func f<T>(x: ref/T) -> ()")]
+    public void AContractsSelfIsReadInItsWholeScope(string id, string program, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(id, program + "public func main() => ()\n", records);
+
     private const string Marker = "public contract Marker: Copy\n    string is Copy\n";
 
     private const string Needs = "group G\n    func need<T>()\n        T is Marker\n        ()\n    func caller<T>(value: T)\n        T is Marker\n        need<T>()\n";

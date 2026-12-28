@@ -240,6 +240,9 @@ internal sealed class ConstraintEnvironment
     // What the supply was last formed from (Binding.SupplyScope): the clauses of Contracts bound then, and this environment's own facts.
     internal (int ContractClauses, int Facts) SuppliedAt { get; set; } = (-1, 0);
 
+    // Whether it is open that the constructed Type that a Contract's Self is conforms to it (Binding.JudgeContractSelves, the one writer). Reset clears it.
+    internal bool SelfOpen { get; set; }
+
     // Whether a body's function's own premises are expanded in the pass (Binding.SupplyOwnPremises, the one caller of MarkSupplied).
     internal bool Supplied { get; private set; }
 
@@ -496,7 +499,7 @@ internal sealed class ConstraintEnvironment
         this.HeadError = null;
         this.statements?.Clear();
         (this.Cut, this.SuppliedAt) = (false, (-1, 0));
-        this.Supplied = false;
+        (this.Supplied, this.SelfOpen) = (false, false);
         this.FailedPremises?.Clear();
         this.UnprovenInputs?.Clear();
         this.origins?.Clear();

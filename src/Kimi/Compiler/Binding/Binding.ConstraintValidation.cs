@@ -233,11 +233,47 @@ public sealed partial class Binding
     private void SettlePremiseFailures(BindingMode mode, int lowest, int highest)
     {
         this.environmentsJudged = -1;
+        this.JudgeContractSelves(lowest, highest);
         var failed = this.ValidateConstraintEnvironments(mode, lowest, highest);
         while (mode == BindingMode.Final && (this.FailPremiseInputs() | failed))
         {
             this.ClearCapabilityResults();
             failed = this.ValidateConstraintEnvironments(mode, lowest, highest);
+        }
+    }
+
+    // SPEC 8.2.3, 8.3.2: whether the constructed Type that a Contract's Self is in its scope conforms to the Contract, from the evidence alone, for
+    // `Self is C` is a premise there. Refuted: the Contract's premise error, used or not, resting on no other record. Open: the Contract stands and its
+    // uses are judged (SelfOpen). All are asked before a scope is judged or a refusal recorded, so no answer depends on the declarations' order; not
+    // a scope spared its judgment, which makes nothing of Self (MetAtItsContract), nor an erroneous class of Self (RecordIdentityPremiseError).
+    private void JudgeContractSelves(int lowest, int highest)
+    {
+        List<Koto>? refuted = null;
+        foreach (var scope in this.scopes.Values.In(this.pass))
+        {
+            if (scope is not { Owner: ContractKoto, Constraints: { } environment } || HirTables.Symbol(scope.Owner) is not { } contract || !InRanks(contract, lowest, highest) ||
+                this.MetAtItsContract(scope, environment))
+            {
+                continue;
+            }
+
+            var frame = this.BeginSite(scope.Owner);
+            this.BeginProof(scope.Owner);
+            var self = this.ContractSelfType(contract);
+            var erroneous = this.ClassesOf(scope, out _)?.Holds(self) == true;
+            this.ConformanceInput(ref self, ref contract, scope);
+            var proof = this.EndProof(erroneous || self.IsAbstractType ? ConstraintProof.Proven : this.ConformanceEvidence(self, contract, scope, QuerySite.Nested));
+            this.EndSite(frame);
+            (this.failedCause, environment.SelfOpen) = (null, proof is ConstraintProof.Unknown or ConstraintProof.Error); // nothing here takes an open answer's cause
+            if (proof == ConstraintProof.Refuted)
+            {
+                (refuted ??= new()).Add(scope.Owner);
+            }
+        }
+
+        for (var i = 0; i < refuted?.Count; i++)
+        {
+            this.RecordConstraint(refuted[i], BindingRequirement.InvalidConstraint, [], BindingState.Invalid);
         }
     }
 
@@ -321,8 +357,9 @@ public sealed partial class Binding
     // (so none makes two of its Types one), stands as declared (its published source state, which holds a closed clause's failure before its
     // record). Its premises met in the Contract, whose step judges them, and nothing first meets here. The view is not read for the answer:
     // a scope that is spared its judgment forms no classes. A projection is abstract as its root is, for a constructed Type under it can give it a
-    // constructed one (`S<U>.(Q).Z`), and nothing that such a Contract supplies names the premise's own subject. Not where the Contract or
-    // `scope`'s own declaration holds an error, on which what reads the premise rests.
+    // constructed one (`S<U>.(Q).Z`). What the Contract supplies can make the subject itself a constructed Type: that this Type conforms to it is
+    // proven at the Contract (JudgeContractSelves); where it is open there, the premise is judged here. Not where the Contract or `scope`'s own
+    // declaration holds an error, on which what reads the premise rests.
     private bool MetAtItsContract(BindingScope scope, ConstraintEnvironment environment)
     {
         if (environment.DirectFacts.Count != 1 || HirTables.State(scope.Owner) == BindingState.Invalid || (scope.Owner is ContractKoto && HirTables.Symbol(scope.Owner)!.Contract!.Ancestors.Count != 0))
@@ -349,7 +386,7 @@ public sealed partial class Binding
 
             met = fact is { Kind: ConstraintKind.Contract, Contract: { SourceState: ConstraintProof.Proven } contract } && root is { IsAbstractType: true } &&
                 ReferenceEquals(contract, HirTables.Symbol(contract.Declaration)) && HirTables.State(contract.Declaration) != BindingState.Invalid &&
-                this.scopes.TryGetValue(contract.Declaration, out var source) && source.Constraints is { FailedPremise: null } && !this.identityRecorded.ContainsKey(source);
+                this.scopes.TryGetValue(contract.Declaration, out var source) && source.Constraints is { FailedPremise: null, SelfOpen: false } && !this.identityRecorded.ContainsKey(source);
         }
 
         return met;
