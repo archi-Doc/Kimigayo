@@ -213,7 +213,7 @@ public sealed partial class Binding
 
     // SPEC 8.3.3 Finality, 8.5.5 Completion (PLAN G3554): ProveWays inside an inference request, which evaluates each `T is C` once for a
     // hold and a state of the premises: a Type whose parts recur, or Contracts that meet again, ask it at every occurrence. An answer that
-    // rests on an obligation open around it is not kept, nor one of a request past its limit, nor one whose cause is in the channel alone
+    // rests on an obligation open around it is not kept, nor one of an evaluation given up (GivenUp), nor one whose cause is in the channel alone
     // (failedCause); one that rests on the body's binding is, since no body moves while the request is open. The key leaves out the
     // running site: a reader asks it only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed
     // one leave the same facts: what the proof read (ProofReads) and what it rests on.
@@ -231,7 +231,7 @@ public sealed partial class Binding
             _ = this.EndAnswer(mark, proof);
             this.RequestProofWork++;
             var caused = this.failedCause != cause || (proof == ConstraintProof.Error && known.Reads.Error is null);
-            if (!open && !caused && !this.inferenceLimited && this.ProvisionalReads + this.unsettledReads == provisional)
+            if (!open && !caused && !this.GivenUp && this.ProvisionalReads + this.unsettledReads == provisional)
             {
                 this.requestProofs.Add(key, known);
             }

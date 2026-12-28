@@ -53,7 +53,9 @@ public partial class TypeDagScalingTest
     // one only in the definition's head: the row asserts the states, linear in N, and no record (no head image is pending, OE-254 item 2).
     // A chain of values with a premise at each link (`G<C(i+1).(CC).X>.(CC).X` with `T is Copy`; valid by SPEC 8.5.5, every X i32) of 30 and
     // 60 is 32 and 62 one-binding components in order, G's own among them, one held state each.
-    // The states and the verdict are one in every order; the sizes that show the growth alone (8, 60, 361, 362) stay in the written one for their time.
+    // PLAN Q-1724: a state is evaluated again where it read one with no answer; every source of a state names what it waits for, so there are at most
+    // three evaluations a state here, whatever the size. The states and the verdict are one in every order; the sizes that show the growth alone
+    // (8, 60, 361, 362) stay in the written one for their time.
     [Theory]
     [InlineData("ring", 4, 364)]
     [InlineData("ring", 6, 4122)]
@@ -96,6 +98,7 @@ public partial class TypeDagScalingTest
         {
             var c = MinimalEmissionTest.Analyze(program);
             Assert.Equal((shape, size, states, 0), (shape, size, c.Binding.InferenceStates, CompilationTestHelper.PublishedErrors(c).Length));
+            Assert.True(c.Binding.InferenceEvaluations <= 3 * states, $"{shape} {size}: {c.Binding.InferenceEvaluations} evaluations of {states} states");
             Assert.True(c.Generate(TextWriter.Null), $"{shape} {size}: {MinimalEmissionTest.Describe(c)}");
         }
     }
@@ -129,9 +132,9 @@ public partial class TypeDagScalingTest
         Assert.Equal((2002, 0), (c.Binding.InferenceStates, CompilationTestHelper.BindingErrors(c).Length));
     }
 
-    // C4 ruling 17 C4: Explicit for its time (the review's 36.4 s cold in one Bind, 58.2 s in the Unit with the chain; dev did not finish
-    // in 400 s): 65,536 states over 20,000 bindings, the decision at the limit reading every binding once.
-    [Fact(Explicit = true)]
+    // C4 ruling 17 C4: 65,536 states over 20,000 bindings, the decision at the limit reading every binding once. PLAN Q-1724: each state reads the
+    // next one's, so a run inside the run that read it nested 17,000 deep, past the stack; they are evaluated from one list.
+    [Fact]
     public void ARingOfTenThousandDefinitionsStaysWithinTheStack() => AssertOneLimitRecord(10000);
 
     // C4 ruling 17 B2, C1 (the review's probes, labelled before any run, `C4\review-rev3.md` §1): past the bound the component's one

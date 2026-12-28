@@ -20,8 +20,8 @@ public sealed partial class Binding
     private HashSet<BoundRequirement>? ambiguousAssociatedMatches;
 
     // Whether the pass's declaration evidence of conformance bindings is incomplete: before PrepareAssociatedInference has discovered it,
-    // or in a run, whose answers are its hold's (a state-3 verdict then is provisional; PrepareAssociatedInference resolves every binding again).
-    private bool AssociatedEvidencePending => !this.associatedInferenceReady || this.inferenceOpen.Run is not null;
+    // or in a request of values, whose answers are a hold's (a state-3 verdict then is provisional; PrepareAssociatedInference resolves every binding again).
+    private bool AssociatedEvidencePending => !this.associatedInferenceReady || (this.InferenceRequestOpen && this.inferenceBindings.Count != 0);
 
     // SPEC 8.4: whether a Type is the Self of a Contract, a Type parameter standing for any conforming Type. It is distinct
     // from every reference to the Contract itself, such as the declaring Contract of a projection.
