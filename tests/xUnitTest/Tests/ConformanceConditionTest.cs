@@ -121,7 +121,7 @@ public class ConformanceConditionTest
     // and its implementation (Kw, Mw), a method (Gw), a Closure (Cw) and a nested function (Nw), and a use's value (Wpq).
     private const string Ww = "w: Option<Bp<Op<Tw{a: origin tA, b: origin tB}>>>";
     private const string Both = "    origin p outlives q\n    origin q outlives p\n";
-    private const string Wpq = "    let " + Ww + " = .None\n        origin tA == p\n        origin tB == q\n";
+    private const string Wpq = "    let w: Option<Bp<Op<Tw{a: p, b: q}>>> = .None\n";
     private const string Fw = "func f(" + Ww + ", x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n    origin tA == u\n    origin tB == v\n    return x\n";
     private const string Mw = "func m(self: ref/Self, " + Ww + ", x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n        origin tA == u\n        origin tB == v\n";
     private const string Kw = "contract Kw\n    " + Mw;
@@ -334,7 +334,7 @@ public class ConformanceConditionTest
         const string Source = "contract Kn\n    associate N\nstruct Qy<s/T, X>\n    s is owner or ref\n    Self is Kn\n    associate Kn.N is Option<s{static}/X>\n    public let t: Option<s/T>\n    public let x: Option<X>\n" +
             $"contract Run\n    {Signature}Qy<t/V, Self>\nstruct R<s/T> {{origin a}}\n    Self is Run\n    public let n: Option<s/T>\n    public let q: ref{{a}}/i32\n    public {Signature}Kn\n        return 0\n" +
             "struct Hold<D>\n    D is Run\n    public let d: Option<D>\nfunc use(x: ref{origin p}/i32) -> i32\n";
-        OriginRelationDiagnosticTest.AssertRecords(given, $"{Source}{given}    let h: Option<Hold<R<i32>{{origin k}}>> = .None\n        origin k == p\n    return 0\n", proven ? string.Empty : "UnprovenOriginRelation_Kd Option<Hold<R<i32>{origin k}>>", null);
+        OriginRelationDiagnosticTest.AssertRecords(given, $"{Source}{given}    let h: Option<Hold<R<i32>{{p}}>> = .None\n    return 0\n", proven ? string.Empty : "UnprovenOriginRelation_Kd Option<Hold<R<i32>{p}>>", null);
     }
 
     // The owner case of a pair is numbered the same way (3.5.2; PLAN G2957): the requirement's Qo<w/W, Self> needs the Copy of `P<Self>`'s holder where w is an
@@ -351,8 +351,8 @@ public class ConformanceConditionTest
         var source = CopyOwners + "struct Qo<s/T, X> {origin c}\n    s is owner or ref\n    Self is Kn\n    associate Kn.N is Option<Wc<s{c}/Q<P<X>{static}>>>\n    public let t: Option<s/T>\n    public let x: Option<X>\n    public let e: ref{c}/i32\n" +
             $"contract Run<w/W, x/Y>\n    {Signature}        w is owner or ref\n        x is owner or ref\n        U is Qo<{pair}, Self>{{m}}\n" +
             $"struct R<s/T, r/M> {{origin a}}\n    s is owner or ref\n    r is owner or ref\n    Self is Run<s/T, r/M>\n    public let n: Option<s/T>\n    public let o: Option<r/M>\n    public let q: ref{{a}}/i32\n    public {Signature}        U is Kn\n        return 0\n" +
-            $"struct Hold<D, X, Y>\n    D is Run<X, Y>\n    public let d: Option<D>\nfunc use(x: ref{{origin p}}/i32) -> i32\n    let h: Option<Hold<R<{arguments}>{{origin k}}, {arguments}>> = .None\n        origin k == p\n    return 0\n";
-        OriginRelationDiagnosticTest.AssertRecords($"{pair}, {arguments}", source, proven ? string.Empty : $"UnprovenOriginRelation_Kd Option<Hold<R<{arguments}>{{origin k}}, {arguments}>>", null);
+            $"struct Hold<D, X, Y>\n    D is Run<X, Y>\n    public let d: Option<D>\nfunc use(x: ref{{origin p}}/i32) -> i32\n    let h: Option<Hold<R<{arguments}>{{p}}, {arguments}>> = .None\n    return 0\n";
+        OriginRelationDiagnosticTest.AssertRecords($"{pair}, {arguments}", source, proven ? string.Empty : $"UnprovenOriginRelation_Kd Option<Hold<R<{arguments}>{{p}}, {arguments}>>", null);
     }
 
     // SPEC 8.3.3, 15.3.5 (PLAN G3021): `TB<.., S{a}> is Pb` rests on `TA<..> is Pa` and that on it. What the walk of one of them left out for
@@ -388,7 +388,7 @@ public class ConformanceConditionTest
     [InlineData("a conditional Property write", S + "contract H\n    property pr: i32 has get, set\n" + Op + "    Self is H when T is K\n        public computed pr: i32\n            get() -> i32 => self.v.num()\n            set(value: i32) -> () => ()\n", "s: uniq/Op<S{a: p, b: q}>", "    s.pr = 1\n    return 0\n", "s.pr")]
     [InlineData("a function taken as a value", S + G, OnS, "    let c = g<S{a: p, b: q}>\n    return c(s)\n", "g<S{a: p, b: q}>")] // later calls of the value owe nothing more
     [InlineData("a Callable argument", S + G + "func ap<F, X>(f: F, x: ref/X) -> i32\n    F is Callable<(ref/X) -> i32>\n    return f(x)\n", OnS, "    return ap(g, s)\n", "g")]
-    [InlineData("a written projection", S, OnS, "    let w: Option<S{a: origin uA, b: origin uB}.(K).Item> = .None\n        origin uA == p\n        origin uB == q\n    return 0\n", "S{a: origin uA, b: origin uB}.(K).Item")]
+    [InlineData("a written projection", S, OnS, "    let w: Option<S{a: p, b: q}.(K).Item> = .None\n    return 0\n", "S{a: p, b: q}.(K).Item")]
     [InlineData("a loop", S + "struct Cn\n    Self is Iterator\n    public init() => ()\n    public func next(self: uniq/Self) -> Option<i32> => .None\n" + Op + "    Self is IntoIterable when T is K\n        associate IntoIterable.IteratorType is Cn\n        public func intoIterator(self: Self) -> Cn => Cn.init()\n", "s: Op<S{a: p, b: q}>", "    for e in s@move => ()\n    return 0\n", "for e in s@move => ()")]
     [InlineData("an operator", S + Op + "    Self is Addable<i32> when T is K\n        public func added(self: ref/Self, right: ref/i32) -> i32 => 0\n", OnOp, "    return s + 1\n", "s + 1")]
     [InlineData("a composed comparison", S + Op + "    Self is Equatable when T is K\n        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n", "s: ref/(Op<S{a: p, b: q}>, i32)", "    let w = s@follow == s@follow\n    return 0\n", "s@follow == s@follow")]
@@ -455,7 +455,7 @@ public class ConformanceConditionTest
     [InlineData("a body without the premise", "func go<T>(p: Option<T>, x: ref{origin q}/i32) -> ref{static}/i32\n    let w = QQ.init(p@move, x)\n    return up(w@ref)\n", "UnprovenConstraint_Kd up(w@ref)")]
     [InlineData("an Origin that is not static", "func go(x: ref{origin q}/i32, y: ref{origin j}/i32) -> ref{static}/i32\n    let o: Option<ref{j}/i32> = .Some(y)\n    var p = o\n    let w = QQ.init(p, x)\n    return up(w@ref)\n", "UnprovenConstraint_Kd up(w@ref)")]
     [InlineData("a local value's", "func go(x: ref{origin q}/i32) -> ref{static}/i32\n    let n = 1\n    var p: Option<ref/i32> = .None\n    p = .Some(n@ref)\n    let w = QQ.init(p, x)\n    return up(w@ref)\n", "UnprovenConstraint_Kd up(w@ref)")]
-    [InlineData("a part of a written Type", "struct Bo<S>\n    S is Kz\n    public let s: Option<S>\nfunc go(x: ref{origin q}/i32) -> i32\n    let w: Option<Bo<QQ<ref/i32>{origin u}>> = .None\n        origin u == q\n    return 0\n", "UnprovenConstraint_Kd Bo<QQ<ref/i32>{origin u}>")]
+    [InlineData("a part of a written Type", "struct Bo<S>\n    S is Kz\n    public let s: Option<S>\nfunc go(x: ref{origin q}/i32) -> i32\n    let w: Option<Bo<QQ<ref/i32>{q}>> = .None\n    return 0\n", "UnprovenConstraint_Kd Bo<QQ<ref/i32>{q}>")]
     public void AUseThatIsRefusedOwesNothingOfAnOpenPath(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, Late + body, records, null);
 
@@ -528,8 +528,8 @@ public class ConformanceConditionTest
     [InlineData("a Closure that captures what owes nothing", "    let z = D.init(p, q, S.init(xa, xa))\n    let f = func [z@move] () -> i32 => need(z@ref)\n    return f()\n", "")]
     [InlineData("two Loans of locals", "    let n = 5\n    let m = 6\n    let z = D.init(p, q, S.init(n@ref, m@ref))\n    return need(z@ref)\n", "")]
     [InlineData("a Loan of a local, to b", "    let n = 5\n    let z = D.init(p, q, S.init(n@ref, xb))\n    return need(z@ref)\n", "UnsatisfiedOriginRelation_Kd need(z@ref)")]
-    [InlineData("a written Type", "    var r = hs\n    var k = xa\n    let h: Option<Held<D<ref{r}/i32, ref{k}/i32, S{a: origin sA, b: origin sB}>>> = .None\n        origin sA == a\n        origin sB == b\n    return 0\n", "UnprovenOriginRelation_Kd Option<Held<D<ref{r}/i32, ref{k}/i32, S{a: origin sA, b: origin sB}>>>")]
-    [InlineData("a written Type that owes nothing", "    var r = hs\n    var k = xa\n    let h: Option<Held<D<ref{r}/i32, ref{k}/i32, S{a: origin sA, b: origin sB}>>> = .None\n        origin sA == a\n        origin sB == a\n    return 0\n", "")]
+    [InlineData("a written Type", "    var r = hs\n    var k = xa\n    let h: Option<Held<D<ref{r}/i32, ref{k}/i32, S{a: a, b: b}>>> = .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<Held<D<ref{r}/i32, ref{k}/i32, S{a: a, b: b}>>>")]
+    [InlineData("a written Type that owes nothing", "    var r = hs\n    var k = xa\n    let h: Option<Held<D<ref{r}/i32, ref{k}/i32, S{a: a, b: a}>>> = .None\n    return 0\n", "")]
     [InlineData("two paths, one free", "    var w = hs\n    let t = own(w)\n    let z = D.init(p, p, S.init(xa, w))\n    return need(z@ref)\n", "")]
     [InlineData("two paths that owe it", "    var w = hs\n    let t = own(w)\n    let z = D.init(p, p, S.init(xa, w))\n    return need(z@ref)\n", "UnprovenConstraint_Kd own(w)", "U is Owned, Y is K")] // owed at the use, so it bounds w
     [InlineData("two paths that owe it to a region", "    var w = hs\n    let z = D.init(p, p, S.init(xa, w))\n    return need(z@ref)\n", "", "U is Owned, Y is K")]
@@ -827,7 +827,7 @@ public class ConformanceConditionTest
     // SPEC 8.6.1: what uses no evidence owes nothing: the Type alone, its own member, a candidate that is not selected and a
     // conformance whose condition does not hold. A member gets no premise from the conformance, so it owes what it uses.
     [Theory]
-    [InlineData("the Type", S, "    let w: Option<S{a: origin uA, b: origin uB}> = .None\n        origin uA == p\n        origin uB == q\n    return 0\n", "")]
+    [InlineData("the Type", S, "    let w: Option<S{a: p, b: q}> = .None\n    return 0\n", "")]
     [InlineData("its own member", S, "    return s.num()\n", "")]
     [InlineData("an unselected candidate", S + G + "func g(t: ref/S) -> i32 => 0\n", "    return g(s)\n", "")]
     [InlineData("a family's requirement", S + "contract E\n    associate El{origin step} is K for ref{step}/Self\nstruct H {origin c}\n    Self is E\n    associate E.El{origin step} is S{a: c, b: step}\n    public let x: ref{c}/i32\nfunc ge<T>(t: ref/T) -> i32\n    T is E\n    return 0\nfunc u(h: ref/H) -> i32 => ge(h)\n", "    return 0\n", "")] // SPEC 8.5.4: `c outlives step` is the specification's, which has `ref{step}/Self`.
@@ -966,19 +966,19 @@ public class ConformanceConditionTest
     // formation uses for its Constraints hold, its declaration's, its containers' and those its stored Types publish, at any depth, in any order of the declarations. Each local
     // forms `type` at (p, q), whose S{a: p, b: q} is K needs `p outlives q`.
     [Theory]
-    [InlineData("a Constraint", Bx, "Box<S{a: origin uA, b: origin uB}>", "uA", "uB")]
-    [InlineData("an enum's Constraint", "enum Ek<T>\n    T is K\n    One(Option<T>)\n    Two\n", "Ek<S{a: origin uA, b: origin uB}>", "uA", "uB")]
-    [InlineData("a container's Constraint", "struct Oc<T>\n    T is K\n    public let v: Option<T>\n    public struct In\n        public let n: i32\n", "Oc<S{a: origin uA, b: origin uB}>.In", "uA", "uB")]
-    [InlineData("a Constraint beside an argument's layer", "struct B2<X, T>\n    T is K\n    public let w: Option<X>\n    public let v: Option<T>\n", "B2<Slice<i32>{p}, S{a: origin uA, b: origin uB}>", "uA", "uB")]
-    [InlineData("a Field's", Bx + Fl, "Fl{c: origin uC, d: origin uD}", "uC", "uD")]
-    [InlineData("a Field's Field's", W + Fl + Bx, "W{e: origin uE, f: origin uF}", "uE", "uF")]
-    [InlineData("a payload's", Bx + "enum Pay<X>\n    X is K\n    Two(Option<Box<X>>)\n    Non\nstruct Fe {origin c, origin d}\n    public let f: Option<Pay<S{a: c, b: d}>>\n", "Fe{c: origin uC, d: origin uD}", "uC", "uD")]
-    [InlineData("a sibling's at a taller Type in a recursive Type", Bt + "struct Ln {origin c, origin d}\n    public let x: Option<Qh<i32>{c: c, d: c}>\n    public let y: Option<Qh<Option<i32>>{c: c, d: d}>\n    public let n: Option<rc/Ln{c: c, d: d}>\n", "Ln{c: origin uC, d: origin uD}", "uC", "uD")]
-    public void AFormationOwesTheConditionsItUses(string form, string declarations, string type, string longer, string shorter)
+    [InlineData("a Constraint", Bx, "Box<S{a: p, b: q}>")]
+    [InlineData("an enum's Constraint", "enum Ek<T>\n    T is K\n    One(Option<T>)\n    Two\n", "Ek<S{a: p, b: q}>")]
+    [InlineData("a container's Constraint", "struct Oc<T>\n    T is K\n    public let v: Option<T>\n    public struct In\n        public let n: i32\n", "Oc<S{a: p, b: q}>.In")]
+    [InlineData("a Constraint beside an argument's layer", "struct B2<X, T>\n    T is K\n    public let w: Option<X>\n    public let v: Option<T>\n", "B2<Slice<i32>{p}, S{a: p, b: q}>")]
+    [InlineData("a Field's", Bx + Fl, "Fl{c: p, d: q}")]
+    [InlineData("a Field's Field's", W + Fl + Bx, "W{e: p, f: q}")]
+    [InlineData("a payload's", Bx + "enum Pay<X>\n    X is K\n    Two(Option<Box<X>>)\n    Non\nstruct Fe {origin c, origin d}\n    public let f: Option<Pay<S{a: c, b: d}>>\n", "Fe{c: p, d: q}")]
+    [InlineData("a sibling's at a taller Type in a recursive Type", Bt + "struct Ln {origin c, origin d}\n    public let x: Option<Qh<i32>{c: c, d: c}>\n    public let y: Option<Qh<Option<i32>>{c: c, d: d}>\n    public let n: Option<rc/Ln{c: c, d: d}>\n", "Ln{c: p, d: q}")]
+    public void AFormationOwesTheConditionsItUses(string form, string declarations, string type)
     {
         foreach (var given in new[] { string.Empty, "    origin p outlives q\n" })
         {
-            var source = $"{S}{declarations}func k(p: ref/i32, q: ref/i32) -> i32\n{given}    let w: Option<{type}> = .None\n        origin {longer} == p\n        origin {shorter} == q\n    return 0\n";
+            var source = $"{S}{declarations}func k(p: ref/i32, q: ref/i32) -> i32\n{given}    let w: Option<{type}> = .None\n    return 0\n";
             OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length != 0 ? string.Empty : $"UnprovenOriginRelation_Kd Option<{type}>", null);
         }
     }
@@ -1001,7 +1001,7 @@ public class ConformanceConditionTest
 
         static int Work(string declarations, string type)
         {
-            var c = CompilationTestHelper.ParseSuccess($"{S}{Bt}{declarations}func k(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let w: Option<{type}{{c: origin uC, d: origin uD}}> = .None\n        origin uC == p\n        origin uD == q\n    return 0\n");
+            var c = CompilationTestHelper.ParseSuccess($"{S}{Bt}{declarations}func k(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let w: Option<{type}{{c: p, d: q}}> = .None\n    return 0\n");
             Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.EvidencePathWork;
         }
@@ -1045,16 +1045,15 @@ public class ConformanceConditionTest
     // formation that uses a conformance of two paths publishes what its own premises leave of both, or nothing where one has nothing left, and
     // no use chooses again; the same Type judged at the use itself needs one path alone.
     [Theory]
-    [InlineData("D{c: origin uC, d: origin uD}", "", "p outlives q", "UnprovenOriginRelation_Kd Option<D{c: origin uC, d: origin uD}>")]
-    [InlineData("D{c: origin uC, d: origin uD}", "", "q outlives p", "UnprovenOriginRelation_Kd Option<D{c: origin uC, d: origin uD}>")]
-    [InlineData("D{c: origin uC, d: origin uD}", "", "p == q", "")]
-    [InlineData("D{c: origin uC, d: origin uD}", "    origin c outlives d\n", "p outlives q", "")]
-    [InlineData("Bp<Op<Tw{a: origin uA, b: origin uB}>>", "", "p outlives q", "")]
+    [InlineData("D{c: p, d: q}", "", "p outlives q", "UnprovenOriginRelation_Kd Option<D{c: p, d: q}>")]
+    [InlineData("D{c: p, d: q}", "", "q outlives p", "UnprovenOriginRelation_Kd Option<D{c: p, d: q}>")]
+    [InlineData("D{c: p, d: q}", "", "p == q", "")]
+    [InlineData("D{c: p, d: q}", "    origin c outlives d\n", "p outlives q", "")]
+    [InlineData("Bp<Op<Tw{a: p, b: q}>>", "", "p outlives q", "")]
     public void AFormationFixesTheConditionsOfSeveralPaths(string type, string clause, string given, string records)
     {
-        var (longer, shorter) = type.StartsWith('D') ? ("uC", "uD") : ("uA", "uB");
         var source = "contract A1\n    associate X1\ncontract A2\n    associate X2\nstruct Tw {origin a, origin b}\n    Self is A1\n    associate A1.X1 is Option<ref{b}/ref{a}/i32>\n    Self is A2\n    associate A2.X2 is Option<ref{a}/ref{b}/i32>\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\ncontract P\ncontract P1: P\ncontract P2: P\nstruct Op<T>\n    Self is P1 when T is A1\n    Self is P2 when T is A2\n    public let v: Option<T>\nstruct Bp<T>\n    T is P\n    public let v: Option<T>\n" +
-            $"struct D {{origin c, origin d}}\n{clause}    public let f: Option<Bp<Op<Tw{{a: c, b: d}}>>>\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin {given}\n    let w: Option<{type}> = .None\n        origin {longer} == p\n        origin {shorter} == q\n    return 0\n";
+            $"struct D {{origin c, origin d}}\n{clause}    public let f: Option<Bp<Op<Tw{{a: c, b: d}}>>>\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin {given}\n    let w: Option<{type}> = .None\n    return 0\n";
         OriginRelationDiagnosticTest.AssertRecords($"{type} {clause} {given}", source, records, null);
     }
 
@@ -1068,15 +1067,15 @@ public class ConformanceConditionTest
     public void ARecursiveFormationIsAFixedPoint(string type, string argument)
     {
         var declarations = $"{S}{Bt}struct Nt<T> {{origin c, origin d}}\n    public let f: Option<Box<St<T>{{a: c, b: d}}>>\n    public let n: Option<rc/Nt<{argument}>{{c: d, d: c}}>\n";
-        foreach (var (longer, records) in new[] { ("p", $"UnprovenOriginRelation_Kd Option<{type}{{c: origin uC, d: origin uD}}>"), ("q", string.Empty) })
+        foreach (var (longer, records) in new[] { ("p", $"UnprovenOriginRelation_Kd Option<{type}{{c: p, d: q}}>"), ("q", string.Empty) })
         {
-            OriginRelationDiagnosticTest.AssertRecords($"{argument} {longer}", $"{declarations}func k(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let w: Option<{type}{{c: origin uC, d: origin uD}}> = .None\n        origin uC == {longer}\n        origin uD == q\n    return 0\n", records, null);
+            OriginRelationDiagnosticTest.AssertRecords($"{argument} {longer}", $"{declarations}func k(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let w: Option<{type}{{c: {longer}, d: q}}> = .None\n    return 0\n", records, null);
         }
     }
 
     [Theory]
-    [InlineData("grow-tt-v", "struct Gt<T> {origin a, origin b}\n    Self is M\n    associate M.Item is Option<ref{b}/ref{a}/i32>\n    public let z: Option<T>\n    public let w: Option<Wk<Gt<(T, T)>{a: a, b: b}>>\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let w: Option<Gt<i32>{a: origin tA, b: origin tB}> = .None\n        origin tA == p\n        origin tB == q\n    return 0\n", "")]
-    [InlineData("grow-ev-use", "contract N\n    associate Next is N\nstruct Gs<T> {origin a}\n    T is N\n    Self is M\n    associate M.Item is Option<ref{a}/T>\n    public let r: ref{a}/T\n    public let w: Option<Wk<Gs<T.(N).Next>{a}>>\nfunc use<T>(x: ref{origin q}/T) -> i32\n    T is N\n    let w: Option<Gs<T>{origin t}> = .None\n        origin t == q\n    return 0\n", "CyclicBinding_Kd contract")]
+    [InlineData("grow-tt-v", "struct Gt<T> {origin a, origin b}\n    Self is M\n    associate M.Item is Option<ref{b}/ref{a}/i32>\n    public let z: Option<T>\n    public let w: Option<Wk<Gt<(T, T)>{a: a, b: b}>>\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let w: Option<Gt<i32>{a: p, b: q}> = .None\n    return 0\n", "")]
+    [InlineData("grow-ev-use", "contract N\n    associate Next is N\nstruct Gs<T> {origin a}\n    T is N\n    Self is M\n    associate M.Item is Option<ref{a}/T>\n    public let r: ref{a}/T\n    public let w: Option<Wk<Gs<T.(N).Next>{a}>>\nfunc use<T>(x: ref{origin q}/T) -> i32\n    T is N\n    let w: Option<Gs<T>{q}> = .None\n    return 0\n", "CyclicBinding_Kd contract")]
     public void AFormationThatGrowsThroughItsEvidenceEnds(string form, string source, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, "contract M\n    associate Item\nstruct Wk<X>\n    X is M\n    public let n: i32\n" + source, records, null);
 
@@ -1148,7 +1147,7 @@ public class ConformanceConditionTest
     [InlineData("where-and-v", "", "", "    return 0\ncontract Mr\n    func r(self: ref/Self) -> i32\nfunc bk<W>(x: ref/W, p: ref/i32, q: ref/i32) -> i32\n    W is Mr and Hold<Box<S{a: p, b: q}>>\n    return 0\n", "")]
     [InlineData("fldread-v", "", "", "    let y = w.f@ref\n    match w.f@ref\n        .Some(let x) => return 1\n        .None => return 0\n", "")]
     [InlineData("pass-v", "", "", "    let y = w\n    return h(p, q, y)\nfunc h(p: ref/i32, q: ref/i32, w: ref/Fl{c: p, d: q}) -> i32\n    return 0\n", "")]
-    [InlineData("layfn-v", "    public let g: Option<ref{d}/((Option<Box<S{a: d, b: c}>>) -> i32)>\n", "", "    let y: Option<Fl{c: origin vC, d: origin vD}> = .None\n        origin vC == static\n        origin vD == q\n    return 0\n", "")]
+    [InlineData("layfn-v", "    public let g: Option<ref{d}/((Option<Box<S{a: d, b: c}>>) -> i32)>\n", "", "    let y: Option<Fl{c: static, d: q}> = .None\n    return 0\n", "")]
     [InlineData("fnres-v", "    public let g: () -> Option<Box<S{a: c, b: d}>>\n", "", "    return 0\n", "")] // as a layer of the same Origins beside Fl's own (`c2/r2/p/w01-layres-v`, `w02-evres-v`, accepted on dev)
     [InlineData("fnres-i", "    public let g: () -> Option<Box<S{a: d, b: c}>>\n", "", "    return 0\n", "UnprovenOriginRelation_Kd Option<Box<S{a: d, b: c}>>")]
     public void WhatADefinitionAssumesOwesNothing(string form, string head, string members, string body, string records)
@@ -1247,7 +1246,7 @@ public class ConformanceConditionTest
     [InlineData("result-v", "func f(x: ref{origin p}/i32, y: ref{origin q}/i32) -> Cv<Sc{a: p, b: q}>\n    return Cv.init()\n")]
     [InlineData("accessor-v", Z + "struct A {origin p}\n    public let x: Option<ref{p}/i32>\n    public computed c: Cv<Z{p}>\n        get() -> Cv<Z{p}> => Cv.init()\n")]
     [InlineData("literal-v", Z + "func f(x: ref{origin p}/i32) -> i32\n    let g = func [] (z: ref{p}/i32, w: Cv<Z{p}>) -> ref{static}/i32\n        var c = w@move\n        return c.go(z)\n    return 0\n")]
-    [InlineData("own-v", "struct A {origin p, origin q}\n    public let c: Cv<Sc{a: p, b: q}>\n    public init() => self.c = Cv.init()\n    public func m(self: ref/Self, x: ref{p}/i32) -> ref{q}/i32\n        let h: Cv<Sc{a: origin rA, b: origin rB}> = Cv.init()\n            origin rA == p\n            origin rB == q\n        return h.go(x)\n")]
+    [InlineData("own-v", "struct A {origin p, origin q}\n    public let c: Cv<Sc{a: p, b: q}>\n    public init() => self.c = Cv.init()\n    public func m(self: ref/Self, x: ref{p}/i32) -> ref{q}/i32\n        let h: Cv<Sc{a: p, b: q}> = Cv.init()\n        return h.go(x)\n")]
     public void WhatASignaturesTypesNeedIsAPremiseOfItsBody(string form, string declarations)
         => OriginRelationDiagnosticTest.AssertRecords(form, Cv + declarations, string.Empty, null);
 
@@ -1259,8 +1258,8 @@ public class ConformanceConditionTest
     {
         const string Source = K + "contract A1\n    associate X1\ncontract A2\n    associate X2\nstruct Tw {origin a, origin b}\n    Self is K\n    Self is A1\n    associate A1.X1 is Option<ref{b}/ref{a}/i32>\n    Self is A2\n    associate A2.X2 is Option<ref{a}/ref{b}/i32>\n" + Fields + Members + Bx +
             "contract P\ncontract P1: P\ncontract P2: P\nstruct Op<T>\n    Self is P1 when T is A1\n    Self is P2 when T is A2\n    public let v: Option<T>\nstruct Bp<T>\n    T is P\n    public let v: Option<T>\n" +
-            "struct D {origin c, origin d}\n    public let f: Option<Box<Tw{a: c, b: d}>>\n    public func g(self: ref/Self) -> i32\n        let w: Option<Bp<Op<Tw{a: origin uA, b: origin uB}>>> = .None\n            origin uA == c\n            origin uB == d\n        return 0\n";
-        OriginRelationDiagnosticTest.AssertRecords("tp-own-i", Source, "UnprovenOriginRelation_Kd Option<Bp<Op<Tw{a: origin uA, b: origin uB}>>>", null);
+            "struct D {origin c, origin d}\n    public let f: Option<Box<Tw{a: c, b: d}>>\n    public func g(self: ref/Self) -> i32\n        let w: Option<Bp<Op<Tw{a: c, b: d}>>> = .None\n        return 0\n";
+        OriginRelationDiagnosticTest.AssertRecords("tp-own-i", Source, "UnprovenOriginRelation_Kd Option<Bp<Op<Tw{a: c, b: d}>>>", null);
     }
 
     // SPEC 8.6.1 "A declaration that publishes these obligations publishes their conjunction", 15.6.1, 8.9.2 (O-829 (D); `g2242/c2/r3/p/b6` to
@@ -1316,11 +1315,11 @@ public class ConformanceConditionTest
     // of the same Types owes nothing, whatever the use relates (PLAN G2242; `g2242/c2/r2/p/y12-itemin-v`, `y13-local-v`, `y15-wit-v`, V).
     [Theory]
     [InlineData("an argument", "func hin(f: (ref{u}/i32, uniq/ref{v}/i32, Option<Cv<Sc{a: u, b: v}>>) -> i32, x: ref{origin u}/i32, z: uniq/ref{origin v}/i32) -> i32\n    return 0\nfunc k(x: ref{origin p}/i32, y: uniq/ref{origin q}/i32) -> i32 => hin(pin, x, y)\n")]
-    [InlineData("a local", "func k(x: ref{origin p}/i32, y: uniq/ref{origin q}/i32) -> i32\n    let f: (ref{p}/i32, uniq/ref{q}/i32, Option<Cv<Sc{a: origin tA, b: origin tB}>>) -> i32 = pin\n        origin tA == p\n        origin tB == q\n    return 0\n")]
+    [InlineData("a local", "func k(x: ref{origin p}/i32, y: uniq/ref{origin q}/i32) -> i32\n    let f: (ref{p}/i32, uniq/ref{q}/i32, Option<Cv<Sc{a: p, b: q}>>) -> i32 = pin\n    return 0\n")]
     [InlineData("a witness", "contract Rq\n    func m(self: ref/Self, x: ref{origin u}/i32, z: uniq/ref{origin v}/i32, b: Option<Cv<Sc{a: u, b: v}>>) -> i32\nstruct Im\n    Self is Rq\n    public init() => ()\n    public func m(self: ref/Self, x: ref{origin u}/i32, z: uniq/ref{origin v}/i32, b: Option<Cv<Sc{a: u, b: v}>>) -> i32\n        z@follow = x\n        return 0\n")]
     [InlineData("a witness's result", "contract Rq\n    func m(self: ref/Self, x: ref{origin u}/i32, y: ref{origin v}/i32, b: Option<Cv<Sc{a: u, b: v}>>) -> ref{v}/i32\nstruct Im\n    Self is Rq\n    public init() => ()\n    public func m(self: ref/Self, x: ref{origin u}/i32, y: ref{origin v}/i32, b: Option<Cv<Sc{a: u, b: v}>>) -> ref{u}/i32\n        return x\n")]
     [InlineData("a witness's input", "contract Rq\n    func m(self: ref/Self, x: ref{origin u}/i32, y: ref{origin v}/i32, b: Option<Cv<Sc{a: u, b: v}>>) -> i32\nstruct Im\n    Self is Rq\n    public init() => ()\n    public func m(self: ref/Self, x: ref{origin v}/i32, y: ref{v}/i32, b: Option<Cv<Sc{b: v}>>) -> i32\n        return 0\n")]
-    [InlineData("a local's result", "func im(x: ref{origin u}/i32, y: ref{origin v}/i32, b: Option<Cv<Sc{a: u, b: v}>>) -> ref{u}/i32\n    return x\nfunc k(x: ref{origin p}/i32, y: ref{origin q}/i32) -> i32\n    let f: (ref{p}/i32, ref{q}/i32, Option<Cv<Sc{a: origin tA, b: origin tB}>>) -> ref{q}/i32 = im\n        origin tA == p\n        origin tB == q\n    return 0\n")]
+    [InlineData("a local's result", "func im(x: ref{origin u}/i32, y: ref{origin v}/i32, b: Option<Cv<Sc{a: u, b: v}>>) -> ref{u}/i32\n    return x\nfunc k(x: ref{origin p}/i32, y: ref{origin q}/i32) -> i32\n    let f: (ref{p}/i32, ref{q}/i32, Option<Cv<Sc{a: p, b: q}>>) -> ref{q}/i32 = im\n    return 0\n")]
     public void AComparisonAssumesTheEvidenceOfItsRequiredSignature(string form, string declarations)
         => OriginRelationDiagnosticTest.AssertRecords(form, $"{Cv}func pin(x: ref{{origin u}}/i32, z: uniq/ref{{origin v}}/i32, b: Option<Cv<Sc{{a: u, b: v}}>>) -> i32\n    z@follow = x\n    return 0\n{declarations}", string.Empty, null);
 
@@ -1690,7 +1689,7 @@ public class ConformanceConditionTest
     {
         var types = $"{S}contract Mark\ncontract Nt\ncontract K8\nstruct Zw<I, Y>\n    Self is Mark when Y is K\n    Self is Nt when {condition}\n    public let i: Option<I>\n    public let y: Option<Y>\nstruct H<D>\n    D is Mark or Nt\n    public let d: Option<D>\n";
         const string Signature = "h: Option<H<Zw<I, S{a: p, b: q}>>>, x: ref{origin p}/i32, y: ref{origin q}/i32) -> ref{q}/i32\n";
-        OriginRelationDiagnosticTest.AssertRecords($"a Function Type: {condition}", $"{types}func reader<I>(v: ref{{origin p}}/i32, w: ref{{origin q}}/i32, i: ref/I) -> i32\n    let c: (Option<H<Zw<I, S{{a: origin tA, b: origin tB}}>>>, ref{{p}}/i32) -> ref{{q}}/i32 = func [] (h, x) -> ref{{q}}/i32 => x\n        origin tA == p\n        origin tB == q\n    return 0\n", gives ? string.Empty : "UnprovenOriginContract_Kd func [] (h, x) -> ref{q}/i32 => x", null);
+        OriginRelationDiagnosticTest.AssertRecords($"a Function Type: {condition}", $"{types}func reader<I>(v: ref{{origin p}}/i32, w: ref{{origin q}}/i32, i: ref/I) -> i32\n    let c: (Option<H<Zw<I, S{{a: p, b: q}}>>>, ref{{p}}/i32) -> ref{{q}}/i32 = func [] (h, x) -> ref{{q}}/i32 => x\n    return 0\n", gives ? string.Empty : "UnprovenOriginContract_Kd func [] (h, x) -> ref{q}/i32 => x", null);
         OriginRelationDiagnosticTest.AssertRecords($"an implementation: {condition}", $"{types}contract Cm\n    func m<I>(self: ref/Self, {Signature}        I is K8\nstruct Im\n    Self is Cm\n    public let n: i32\n    public func m<I>(self: ref/Self, {Signature}        return x\n", gives ? string.Empty : "IncompatibleContractImplementation_Kd Self is Cm", null);
     }
 
@@ -2035,8 +2034,8 @@ public class ConformanceConditionTest
                 $"contract PA\ncontract CA: PA\ncontract CC: PA\nstruct Op<T, D>\n{paths}    public let v: Option<T>\n    public let d: Option<D>\n" +
                 $"struct Box<T>\n    T is PA\n    public let v: Option<T>\nfunc f{binder}(w: Option<Box<Op<Two{{a: u, b: v}}, {d}>>>, x: ref{{origin u}}/i32, y: ref{{origin v}}/i32) -> ref{{v}}/i32\n" +
                 premises + "    return x\n";
-            var value = $"func h{binder}(x: ref{{origin p}}/i32, y: ref{{origin q}}/i32{(d.Contains('k') ? ", z: ref{origin k}/i32" : string.Empty)}) -> i32\n{premises}    let g: (Option<Box<Op<Two{{a: origin tA, b: origin tB}}, {d.Replace("origin ", string.Empty, StringComparison.Ordinal)}>>>, ref{{p}}/i32, ref{{q}}/i32) -> ref{{q}}/i32 = f{binder}\n" +
-                "        origin tA == p\n        origin tB == q\n    return 0\n";
+            var value = $"func h{binder}(x: ref{{origin p}}/i32, y: ref{{origin q}}/i32{(d.Contains('k') ? ", z: ref{origin k}/i32" : string.Empty)}) -> i32\n{premises}    let g: (Option<Box<Op<Two{{a: p, b: q}}, {d.Replace("origin ", string.Empty, StringComparison.Ordinal)}>>>, ref{{p}}/i32, ref{{q}}/i32) -> ref{{q}}/i32 = f{binder}\n" +
+                "    return 0\n";
             OriginRelationDiagnosticTest.AssertRecords(paths, source, records.EndsWith(" x", StringComparison.Ordinal) ? records : string.Empty, null);
             if (!records.EndsWith(" x", StringComparison.Ordinal))
             {
@@ -2062,8 +2061,8 @@ public class ConformanceConditionTest
                 "    Self is MC\n    associate MC.Wd is Option<ref{m}/ref{c}/i32>\n    public let x: Option<ref{c}/i32>\n    public let y: Option<ref{m}/i32>\n    public let z: Option<ref{d}/i32>\n" +
                 $"struct S<E>\n{paths}    public let e: Option<E>\nstruct Table<T>\n    T is Fw\n    public let v: Option<T>\n" +
                 "func f(t: Option<Table<S<Two{c: u, d: v}>>>, x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n    origin u outlives v\n    return x\n" +
-                "func h(x: ref{origin p}/i32, y: ref{origin q}/i32, z: ref{origin e}/i32) -> i32\n    let g: (Option<Table<S<Two{c: origin sC, m: origin sM, d: origin sD}>>>, ref{p}/i32, ref{q}/i32) -> ref{q}/i32 = f\n" +
-                "        origin sC == p\n        origin sD == q\n        origin sM == e\n    return 7\n";
+                "func h(x: ref{origin p}/i32, y: ref{origin q}/i32, z: ref{origin e}/i32) -> i32\n    let g: (Option<Table<S<Two{c: p, m: e, d: q}>>>, ref{p}/i32, ref{q}/i32) -> ref{q}/i32 = f\n" +
+                "    return 7\n";
             OriginRelationDiagnosticTest.AssertRecords(paths, source, records, null);
         }
     }
@@ -2135,8 +2134,8 @@ public class ConformanceConditionTest
     [InlineData("a layer, owed at s ref", true, "func k<s/T>(z: s/T, u: ref{origin o}/i32, v: ref/i32) -> i32\n    s is ref\n    let w: Option<W<H<s{o}/ref{o}/i32>>> = .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<W<H<s{o}/ref{o}/i32>>>")]
     [InlineData("the owner case, given where r is a Borrow", false, "func k<s/T>(z: s/T, u: ref{origin o}/i32, v: ref{origin e}/i32, d: ref/W<P<s/ref{o}/i32>{e}>) -> i32\n    s is owner\n    return keep(v)\n", "UnprovenOriginRelation_Kd v")]
     [InlineData("the owner case, given where r is owner", false, "func k<s/T>(z: s/T, u: ref{origin o}/i32, v: ref{origin e}/i32, d: ref/W<P<s/i32>{e}>) -> i32\n    s is owner\n    return keep(v)\n", "")]
-    [InlineData("the owner case, owed where r is a Borrow", false, "func k<s/T>(z: s/T, u: ref{origin o}/i32, v: ref/i32) -> i32\n    s is owner\n    let w: Option<W<P<s/ref{o}/i32>{origin t}>> = .None\n        origin t == v\n    return 0\n", "")]
-    [InlineData("the owner case, owed where r is owner", false, "func k<s/T>(z: s/T, u: ref{origin o}/i32, v: ref/i32) -> i32\n    s is owner\n    let w: Option<W<P<s/i32>{origin t}>> = .None\n        origin t == v\n    return 0\n", "UnprovenOriginRelation_Kd Option<W<P<s/i32>{origin t}>>")]
+    [InlineData("the owner case, owed where r is a Borrow", false, "func k<s/T>(z: s/T, u: ref{origin o}/i32, v: ref/i32) -> i32\n    s is owner\n    let w: Option<W<P<s/ref{o}/i32>{v}>> = .None\n    return 0\n", "")]
+    [InlineData("the owner case, owed where r is owner", false, "func k<s/T>(z: s/T, u: ref{origin o}/i32, v: ref/i32) -> i32\n    s is owner\n    let w: Option<W<P<s/i32>{v}>> = .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<W<P<s/i32>{v}>>")]
     [InlineData("a function value that leaves its maker", true, "func mk<s/T>(z: s/T, w: ref{origin o}/i32) -> (Option<W<H<s/ref{o}/i32>>>, ref{o}/i32) -> ref{static}/i32\n    s is owner\n    T is Owned\n    return func [] (d, v) => v\n", "UnprovenOriginRelation_Kd v")] // printed 91 for 7
     [InlineData("a function value that keeps the Borrow", true, "func mk<s/T>(z: s/T, w: ref{origin o}/i32) -> (Option<W<H<s/ref{o}/i32>>>, ref{o}/i32) -> ref{o}/i32\n    s is owner\n    T is Owned\n    return func [] (d, v) => v\n", "")]
     public void AConditionIsReadWhereItsArgumentSplits(string form, bool layer, string body, string records)

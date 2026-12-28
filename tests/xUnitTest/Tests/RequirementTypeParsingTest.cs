@@ -150,7 +150,7 @@ public class RequirementTypeParsingTest
     [Theory]
     [InlineData("S{origin k}.Item\n        origin k == w", "")]
     [InlineData("S{origin k}.Item", "MissingOriginBinding_Kd")]
-    [InlineData("S{origin k}.Nope\n        origin k == w", "UnresolvedBinding_Kd")]
+    [InlineData("S{w}.Nope", "UnresolvedBinding_Kd")]
     [InlineData("S{w}.Item", "")]
     public void BoundQualifierProjectionsAreSpecificationTypes(string specification, string codes)
     {
