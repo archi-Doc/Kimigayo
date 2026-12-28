@@ -6,9 +6,9 @@ namespace XunitTest;
 
 public partial class LocalRegionInferenceTest
 {
-    // A relation of a local's Type, whose slots stand at no position: `Option<Over{a: x, b: y}>` states that x outlives y, `Option<Eql{a: x, b: y}>` that they are equal.
-    private const string OverType = "struct Over {origin a, origin b}\n    origin a outlives b\n";
-    private const string EqlType = "struct Eql {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n";
+    // The relations of a local's Type.
+    private const string OverType = LocalOriginClauseTest.OverType;
+    private const string EqlType = LocalOriginClauseTest.EqlType;
 
     // C holds a function whose input is `{s}`, a contravariant slot.
     private const string CallC = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n";

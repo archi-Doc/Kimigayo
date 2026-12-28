@@ -36,7 +36,7 @@ public class ConformanceConditionTest
     private const string OnS = "s: ref/S{a: p, b: q}";
 
     // A Closure for a Function Type whose first input names the three slots of Pair: g's Tuple fixes two of them, and sC to the Origin between the two texts.
-    private const string TwoBorrows = "func h(x: ref{origin p}/i32, y: ref{origin q}/i32) -> i32\n    let g: ((Option<Page<List<Pair{a: origin sA, b: origin sB, c: origin sC}>>>, ref{p}/i32, ref{q}/i32) -> ref{q}/i32, Option<Same{a: sA, b: p}>, Option<Same{a: sB, b: q}>, Option<Same{a: sC, b: ";
+    private const string TwoBorrows = "func h(x: ref{origin p}/i32, y: ref{origin q}/i32) -> i32\n    let g: ((Option<Page<List<Pair{a: origin sA, b: origin sB, c: origin sC}>>>, ref{p}/i32, ref{q}/i32) -> ref{q}/i32, Option<Eql{a: sA, b: p}>, Option<Eql{a: sB, b: q}>, Option<Eql{a: sC, b: ";
     private const string TwoBorrowsEnd = "}>) = (func [] (t, a, b) => a, .None, .None, .None)\n    return 7\n";
 
     // Ky<S{a: a, b: b}> is Copy by S{a: a, b: b} is K; Hd's Copy by that of its Field; Zi's projection `It` is i32, and its conformance needs `p outlives q`.
@@ -2071,7 +2071,7 @@ public class ConformanceConditionTest
     [Theory]
     [InlineData(TwoBorrows + "q" + TwoBorrowsEnd, "")]
     [InlineData(TwoBorrows + "p" + TwoBorrowsEnd, "UnprovenOriginRelation_Kd a")]
-    [InlineData("func last(x: ref{origin q}/i32, c: uniq/Array<i32>) -> ref{q}/i32\n    let z = c@follow[0]@ref\n    let g: ((Option<Page<List<Pair{a: origin sA, b: origin sB, c: origin sC}>>>, ref{z}/i32) -> ref{q}/i32, Option<Same{a: sA, b: z}>, Option<Same{a: sB, b: q}>, Option<Same{a: sC, b: z}>) = (func [] (t, a) => a, .None, .None, .None)\n    return g.0(.None, z)\n", "UnprovenOriginRelation_Kd a")]
+    [InlineData("func last(x: ref{origin q}/i32, c: uniq/Array<i32>) -> ref{q}/i32\n    let z = c@follow[0]@ref\n    let g: ((Option<Page<List<Pair{a: origin sA, b: origin sB, c: origin sC}>>>, ref{z}/i32) -> ref{q}/i32, Option<Eql{a: sA, b: z}>, Option<Eql{a: sB, b: q}>, Option<Eql{a: sC, b: z}>) = (func [] (t, a) => a, .None, .None, .None)\n    return g.0(.None, z)\n", "UnprovenOriginRelation_Kd a")]
     public void ThePathsOfAnAnnotationAreComparedOverItsOrigins(string use, string records)
     {
         string[] clauses = ["    Self is ShowName when E is Name\n", "    Self is ShowText when E is Text\n"];
@@ -2081,7 +2081,7 @@ public class ConformanceConditionTest
                 "contract Name\n    associate N\ncontract Text\n    associate X\ncontract Show\ncontract ShowName: Show\ncontract ShowText: Show\n" +
                 "struct Pair {origin a, origin b, origin c}\n    Self is Name\n    associate Name.N is Option<ref{b}/ref{a}/i32>\n    Self is Text\n    associate Text.X is Option<ref{c}/ref{a}/i32>\n" +
                 "    public let x: Option<ref{a}/i32>\n    public let y: Option<ref{b}/i32>\n    public let z: Option<ref{c}/i32>\n" +
-                $"struct List<E>\n{paths}    public let e: Option<E>\nstruct Page<T>\n    T is Show\n    public let v: Option<T>\n{use}" + LocalOriginClauseTest.SameType;
+                $"struct List<E>\n{paths}    public let e: Option<E>\nstruct Page<T>\n    T is Show\n    public let v: Option<T>\n{use}" + LocalOriginClauseTest.EqlType;
             OriginRelationDiagnosticTest.AssertRecords(paths, source, records, null);
         }
     }
@@ -2090,7 +2090,7 @@ public class ConformanceConditionTest
     // signatures): a use may have proven it, as where the region is bound, so CC counts and the input gives nothing (`joint-1222/review/p3/rl-min-call*`).
     [Theory]
     [InlineData("", "")]
-    [InlineData(", Option<Same{a: m, b: i}>, Option<Same{a: n, b: j}>", ", .None, .None")]
+    [InlineData(", Option<Eql{a: m, b: i}>, Option<Eql{a: n, b: j}>", ", .None, .None")]
     public void APathWhoseCallableConditionReadsAnOpenRegionIsAvailable(string bound, string values)
     {
         static string Type(string two, string m, string n) => $"Option<Box<Op<Two{{{two}}}, (Hold{{{m}}}) -> i32, Hold{{{n}}}>>>";
@@ -2102,7 +2102,7 @@ public class ConformanceConditionTest
             "    public let v: Option<T>\n    public let f: Option<F>\n    public let b: Option<B>\nstruct Box<T>\n    T is PA\n    public let v: Option<T>\n" +
             $"func first(w: {Type("a: k, b: l", "i", "j")}, {Inputs}    return x\n" +
             $"func h({Inputs}    origin j outlives i\n    let g: (({Type("a: k, b: l", "origin m", "origin n")}, ref{{k}}/i32, ref{{l}}/i32, ref{{i}}/i32, ref{{j}}/i32) -> ref{{l}}/i32{bound}) = (first{values})\n" +
-            "    return y\n" + LocalOriginClauseTest.SameType;
+            "    return y\n" + LocalOriginClauseTest.EqlType;
         OriginRelationDiagnosticTest.AssertRecords(bound, source, "UnprovenOriginContract_Kd first", null);
     }
 

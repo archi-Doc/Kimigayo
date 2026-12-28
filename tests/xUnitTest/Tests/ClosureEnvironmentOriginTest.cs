@@ -78,9 +78,9 @@ public class ClosureEnvironmentOriginTest
         "        let wrong: bool = 5\n        return arr.length\n    return f@uniq()\npublic func main() => ()\n";
 
     // Relations of a local's Origins: an element of its Tuple publishes its Type's conditions (SPEC 15.3.4).
-    private const string Over = LocalOriginClauseTest.OverType;
+    private const string OverType = LocalOriginClauseTest.OverType;
 
-    private const string Same = LocalOriginClauseTest.SameType;
+    private const string EqlType = LocalOriginClauseTest.EqlType;
 
     // C's slot is contravariant: a value of `C{p}` in a slot `C{x}` makes x outlive p.
     private const string Callee = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n";
@@ -140,7 +140,7 @@ public class ClosureEnvironmentOriginTest
     private const string Read = "func read(x: ref/i32) -> i32 => x@follow\n";
 
     // PLAN G1369's rows: a `let` local whose Tuple equates the Origin `k` with f's input (the Cursor: LocalOriginClauseTest.CursorType).
-    private const string CursorLocal = Same + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    let c: (Cursor{origin k}, Option<Same{a: k, b: p}>) = (Cursor.init(p), .None)\n";
+    private const string CursorLocal = EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    let c: (Cursor{origin k}, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None)\n";
 
     // PLAN G2514's chain rows (fix-eq): mid's `let h = r`, carried by g, whose `let h2 = h` a body nested in g names; with mid's clause
     // `q outlives r` (MidChain) or without it (MidChainNoClause), each closed by MidChainEnd.
@@ -969,14 +969,14 @@ public class ClosureEnvironmentOriginTest
     // no Loan (q-var-asgn); labels in artifacts/units/g2514/d41/owner-q/labels.md and land/labels.md. An equality of the slot with a `let` local
     // of the body (t4_q) is valid: k's value is q's, p, in f's body.
     [InlineData(
-        Same + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> i32\n    var c: (Cursor{origin k}, Option<Same{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> i32\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
             "    let g = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return g(c.0.item)@follow\npublic func main() => ()\n")] // q-var-clo
     [InlineData(
-        Same + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Same{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
             "    c = (Cursor.init(p), .None)\n    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main()\n" +
             "    let x: i32 = 42\n    let r = f(x@ref)\n    Console.writeLine(\"\\(r@follow)\")\n")] // q-var-run
     [InlineData(
-        Over + LocalOriginClauseTest.CursorType + "func make() -> ref{static}/i32 => $abort(\"unused\")\nfunc f() -> ref{static}/i32\n" +
+        OverType + LocalOriginClauseTest.CursorType + "func make() -> ref{static}/i32 => $abort(\"unused\")\nfunc f() -> ref{static}/i32\n" +
             "    var c: (Cursor{origin k}, Option<Over{a: k, b: static}>) = (Cursor.init(make()), .None)\n" +
             "    let lift = func [] (v: ref{k}/i32) -> ref{static}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // q-var-static-v
     [InlineData(
@@ -984,11 +984,11 @@ public class ClosureEnvironmentOriginTest
             "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // q-var-noeq
     [InlineData(
-        Same + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Cursor{origin k}, Option<Same{a: k, b: b}>) = (Cursor.init(b), .None)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: b}>) = (Cursor.init(b), .None)\n" +
             "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // q-var-eqvar
     [InlineData(
-        Same + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Same{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
             "    let one: i32 = 1\n    c = (Cursor.init(one@ref), .None)\n    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
         "UnsatisfiedOriginRelation_Kd (Cursor.init(one@ref), .None)")] // q-var-asgn
@@ -1000,26 +1000,26 @@ public class ClosureEnvironmentOriginTest
     // (st-var-pub-v). It stays an error where no fixed Origin closes the equality (pb-var-noeq-i), with one relation alone (pr-var-one-i)
     // and where an assignment does not fit it (pb-var-asgn-i: each slot's relation); labels in artifacts/units/g2514/d41/pub/labels.md.
     [InlineData(
-        Same + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Same{a: kH, b: p}>) = (Tie.init(p, p), .None)\n" +
+        EqlType + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Eql{a: kH, b: p}>) = (Tie.init(p, p), .None)\n" +
             "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // q-var-pub-v
     [InlineData(
-        Same + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Option<Tie{at: origin kAt, h: origin kH}>, Option<Same{a: kH, b: p}>) = (.Some(Tie.init(p, p)), .None)\n" +
+        EqlType + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Option<Tie{at: origin kAt, h: origin kH}>, Option<Eql{a: kH, b: p}>) = (.Some(Tie.init(p, p)), .None)\n" +
             "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(p)\npublic func main() => ()\n")] // ns-var-opt-v
     [InlineData(
-        Same + TieType + "struct Wrap {origin a, origin b}\n    public let t: Tie{at: a, h: b}\n    public init(t: Tie{at: a, h: b})\n" +
+        EqlType + TieType + "struct Wrap {origin a, origin b}\n    public let t: Tie{at: a, h: b}\n    public init(t: Tie{at: a, h: b})\n" +
             "        self.t = t@move\nfunc f(p: ref/i32) -> ref{p}/i32\n" +
-            "    var c: (Wrap{a: origin kA, b: origin kB}, Option<Same{a: kB, b: p}>) = (Wrap.init(Tie.init(p, p)), .None)\n" +
+            "    var c: (Wrap{a: origin kA, b: origin kB}, Option<Eql{a: kB, b: p}>) = (Wrap.init(Tie.init(p, p)), .None)\n" +
             "    let lift = func [] (v: ref{kA}/i32) -> ref{p}/i32 => v\n    return lift(c.0.t.item)\npublic func main() => ()\n")] // ns-var-field-v
     [InlineData(
-        Over + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Over{a: k, b: p}>, Option<Over{a: p, b: k}>) = (Cursor.init(p), .None, .None)\n" +
+        OverType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Over{a: k, b: p}>, Option<Over{a: p, b: k}>) = (Cursor.init(p), .None, .None)\n" +
             "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // pr-var-pair-v
     [InlineData(
-        Over + Same + "struct Lo {origin at, origin h}\n    origin h outlives at\n    public let item: ref{at}/i32\n    public let hold: ref{h}/i32\n" +
+        OverType + EqlType + "struct Lo {origin at, origin h}\n    origin h outlives at\n    public let item: ref{at}/i32\n    public let hold: ref{h}/i32\n" +
             "    public init(item: ref{at}/i32, hold: ref{h}/i32)\n        self.item = item\n        self.hold = hold\n" +
-            "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Lo{at: origin kAt, h: origin kH}, Option<Over{a: kAt, b: kH}>, Option<Same{a: kH, b: p}>) = (Lo.init(p, p), .None, .None)\n" +
+            "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Lo{at: origin kAt, h: origin kH}, Option<Over{a: kAt, b: kH}>, Option<Eql{a: kH, b: p}>) = (Lo.init(p, p), .None, .None)\n" +
             "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // pr-var-pubpair-v
     [InlineData(
-        Over + LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> ref{p and q}/i32\n    var c: (Cursor{origin k}, Option<Over{a: k, b: p and q}>, Option<Over{a: p and q, b: k}>) = (Cursor.init(p), .None, .None)\n" +
+        OverType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> ref{p and q}/i32\n    var c: (Cursor{origin k}, Option<Over{a: k, b: p and q}>, Option<Over{a: p and q, b: k}>) = (Cursor.init(p), .None, .None)\n" +
             "    let lift = func [] (v: ref{k}/i32) -> ref{p and q}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // att-cyc-meet-v
     [InlineData(
         "struct Kept {origin s}\n    origin s outlives static\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n" +
@@ -1030,11 +1030,11 @@ public class ClosureEnvironmentOriginTest
             "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.item)\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // pb-var-noeq-i
     [InlineData(
-        Over + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Over{a: p, b: k}>) = (Cursor.init(p), .None)\n" +
+        OverType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Cursor{origin k}, Option<Over{a: p, b: k}>) = (Cursor.init(p), .None)\n" +
             "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // pr-var-one-i
     [InlineData(
-        Same + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Same{a: kH, b: p}>) = (Tie.init(p, p), .None)\n" +
+        EqlType + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Eql{a: kH, b: p}>) = (Tie.init(p, p), .None)\n" +
             "    let one: i32 = 1\n    c = (Tie.init(one@ref, one@ref), .None)\n    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
         "UnsatisfiedOriginRelation_Kd (Tie.init(one@ref, one@ref), .None)",
@@ -1044,27 +1044,27 @@ public class ClosureEnvironmentOriginTest
     // local's region, the slot is that region in either order, so lift has no premise: written (ord-pb, ord-bp) and through Tie's published
     // `at == h` (ord-pub-pb, ord-pub-bp); labels in artifacts/units/g2514/d41/pub-review-m/labels.md.
     [InlineData(
-        Same + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Cursor{origin k}, Option<Same{a: k, b: p}>, Option<Same{a: k, b: b}>) = (Cursor.init(p), .None, .None)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: p}>, Option<Eql{a: k, b: b}>) = (Cursor.init(p), .None, .None)\n" +
             "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // ord-pb
     [InlineData(
-        Same + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Cursor{origin k}, Option<Same{a: k, b: b}>, Option<Same{a: k, b: p}>) = (Cursor.init(p), .None, .None)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Cursor{origin k}, Option<Eql{a: k, b: b}>, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None, .None)\n" +
             "    let lift = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // ord-bp
     [InlineData(
-        Same + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Same{a: kAt, b: p}>, Option<Same{a: kH, b: b}>) = (Tie.init(p, p), .None, .None)\n" +
+        EqlType + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Eql{a: kAt, b: p}>, Option<Eql{a: kH, b: b}>) = (Tie.init(p, p), .None, .None)\n" +
             "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // ord-pub-pb
     [InlineData(
-        Same + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Same{a: kH, b: b}>, Option<Same{a: kAt, b: p}>) = (Tie.init(p, p), .None, .None)\n" +
+        EqlType + TieType + "func f(p: ref/i32) -> ref{p}/i32\n    var b = p\n    var c: (Tie{at: origin kAt, h: origin kH}, Option<Eql{a: kH, b: b}>, Option<Eql{a: kAt, b: p}>) = (Tie.init(p, p), .None, .None)\n" +
             "    let lift = func [] (v: ref{kAt}/i32) -> ref{p}/i32 => v\n    return lift(c.0.item)\n" +
             "public func main() => ()\n",
         "UnprovenOriginRelation_Kd v\n")] // ord-pub-bp
     [InlineData(
-        Same + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    let q = p\n    let c: (Cursor{origin k}, Option<Same{a: k, b: q}>) = (Cursor.init(q), .None)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    let q = p\n    let c: (Cursor{origin k}, Option<Eql{a: k, b: q}>) = (Cursor.init(q), .None)\n" +
             "    let lift = func [] (v: ref{k}/i32) -> ref{k}/i32 => v\n    return lift(c.0.item)\npublic func main() => ()\n")] // t4_q
     // Other forms of the same rule (SPEC 15.3.6, 15.6.5; PLAN G2514: V by the blind label, each refused before): a Closure literal's
     // signature (t4_clo_sig); an equality of two slots, solved as one variable whose candidate is p, so lift reads both as fixed Origins
@@ -1074,25 +1074,25 @@ public class ClosureEnvironmentOriginTest
     // slot an equality fixes to a `var` local's region reads it at its candidate (SPEC 15.6.5's Closure sentence; DECISIONS R8-M56 (ii)
     // fact (a): the value holds that `var` region, read through its bounds), so rvi_var_carry is valid and accepted.
     [InlineData(
-        Same + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> i32\n    let c: (Cursor{origin k}, Option<Same{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> i32\n    let c: (Cursor{origin k}, Option<Eql{a: k, b: p}>) = (Cursor.init(p), .None)\n" +
             "    let g = func [] (v: ref{k}/i32) -> ref{p}/i32 => v\n    return g(c.0.item)@follow\npublic func main() => ()\n")] // t4_clo_sig: PLAN G2514, V by the blind label
     [InlineData(
-        Same + LocalOriginClauseTest.TwoType + "func f(p: ref/i32) -> i32\n    let t: (Two{a: origin sA, b: origin sB}, Option<Same{a: sA, b: sB}>) = (Two.init(p, p), .None)\n" +
+        EqlType + LocalOriginClauseTest.TwoType + "func f(p: ref/i32) -> i32\n    let t: (Two{a: origin sA, b: origin sB}, Option<Eql{a: sA, b: sB}>) = (Two.init(p, p), .None)\n" +
             "    let lift = func [] (v: ref{sA}/i32) -> ref{sB}/i32 => v\n    return lift(t.0.x)@follow\npublic func main() => ()\n")] // t4_two: PLAN G2514, V by the blind label
     [InlineData(
-        CursorLocal + "    let b: (Cursor{origin m}, Option<Same{a: m, b: k}>) = (Cursor.init(c.0.item), .None)\n" +
+        CursorLocal + "    let b: (Cursor{origin m}, Option<Eql{a: m, b: k}>) = (Cursor.init(c.0.item), .None)\n" +
             "    let lift = func [] (v: ref{m}/i32) -> ref{p}/i32 => v\n    return lift(b.0.item)\npublic func main() => ()\n")] // rv_chain_x: PLAN G2514, V by the blind label
     [InlineData(
-        Same + LocalOriginClauseTest.CursorType + "func make() -> ref{static}/i32 => $abort(\"unused\")\nlet c: (Cursor{origin k}, Option<Same{a: k, b: static}>) = (Cursor.init(make()), .None)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func make() -> ref{static}/i32 => $abort(\"unused\")\nlet c: (Cursor{origin k}, Option<Eql{a: k, b: static}>) = (Cursor.init(make()), .None)\n" +
             "let lift = func [] (v: ref{k}/i32) -> ref{k}/i32 => v\nlet g = func [] (v: ref{k}/i32) -> ref{static}/i32 => v\n" +
             "Console.writeLine(\"\\(g(c.0.item)@follow)\")\n")] // rv_root_clo: PLAN G2514, V by the blind label
     [InlineData(
-        Same + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var r = p\n    let c: (Cursor{origin k}, Option<Same{a: k, b: r}>) = (Cursor.init(r), .None)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    var r = p\n    let c: (Cursor{origin k}, Option<Eql{a: k, b: r}>) = (Cursor.init(r), .None)\n" +
             "    r = c.0.item\n    let h = func [c@move] () -> ref{p}/i32 => c.0.item\n    return h()\npublic func main() => ()\n")] // rvi_var_carry
     // A top-level `let` local's equality-fixed slot is, in a top-level Closure naming it, a fixed Origin equal to q (t4_root, SPEC 15.6.5,
     // 22.4.1; PLAN G2514: V by the blind label, refused before).
     [InlineData(
-        Same + LocalOriginClauseTest.CursorType + "let y: i32 = 1\nlet q = y@ref\nlet c: (Cursor{origin k}, Option<Same{a: k, b: q}>) = (Cursor.init(q), .None)\n" +
+        EqlType + LocalOriginClauseTest.CursorType + "let y: i32 = 1\nlet q = y@ref\nlet c: (Cursor{origin k}, Option<Eql{a: k, b: q}>) = (Cursor.init(q), .None)\n" +
             "let lift = func [] (v: ref{k}/i32) -> ref{q}/i32 => v\nConsole.writeLine(\"\\(lift(c.0.item)@follow)\")\n")] // t4_root: PLAN G2514, V by the blind label
     // Nested headers beside a literal's environment. A `for` binding is an entry whose source the pass has not bound, so a header bound first waits
     // for it (clo_for_own; its control clo_for_ctrl names no Origin; F's G230H-10 C1); a name past the not-ready literal, an enclosing parameter, is

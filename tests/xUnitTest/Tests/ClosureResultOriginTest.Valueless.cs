@@ -113,10 +113,10 @@ public partial class ClosureResultOriginTest
     [InlineData("self-i", "let zk: Option<C{origin z}> = .None", "func [] (y: ref{z}/i32) -> i32 => 0", "hold(f@move())", false)]
     [InlineData("arg-v", LetBelow, "func [] (y: ref{z}/i32) -> i32 => 0", "return f@move()(q)", true)]
     [InlineData("fn-i", LetBelow, "func [] (y: ref{z}/i32) -> ref{z}/i32 => y", "let n: (ref{static}/i32) -> ref/i32 = f@move()", false, "UnprovenOriginContract_Kd")]
-    [InlineData("eq-v", "var zk: (C{origin z}, Option<Two{a: z, b: q}>) = (hz@move, .None)", "func [] (y: ref{z}/i32) -> i32 => 0", "hold(f@move())", true)]
+    [InlineData("eq-v", "var zk: (C{origin z}, Option<Eql{a: z, b: q}>) = (hz@move, .None)", "func [] (y: ref{z}/i32) -> i32 => 0", "hold(f@move())", true)]
     public void AStaticBoundAboveARegionWithoutACandidateIsNoValueOfIt(string form, string body, string result, string use, bool valid, string code = "UnprovenConstraint_Kd")
     {
-        var head = ValuelessSlots + MirOriginsTest.Two + ValuelessMaker + "func g(hz: C, t: ref/i32, q: ref/i32, p: raw/i32) -> i32\n    origin t outlives hz.s\n    origin q outlives static\n    let f = func [hz@move, t, q, p] ()\n        ";
+        var head = ValuelessSlots + LocalOriginClauseTest.EqlType + ValuelessMaker + "func g(hz: C, t: ref/i32, q: ref/i32, p: raw/i32) -> i32\n    origin t outlives hz.s\n    origin q outlives static\n    let f = func [hz@move, t, q, p] ()\n        ";
         var tail = "\n        let e: Option<ref{z}/ref{q}/i32> = .None\n        return " + result + "\n    " + use + (valid && use[0] == 'r' ? "\n" : "\n    return 0\n") + "public func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, head + body.Replace("|", "\n        ") + tail, valid ? string.Empty : $"{code}: {use}");
     }

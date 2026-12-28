@@ -10,10 +10,13 @@ namespace XunitTest;
 // c2fix/sweep.md, attack-c2/labels.md; the rows' names are their programs').
 public partial class LocalOriginClauseTest
 {
-    // Two Types that hold no value and only relate their Origins: a Tuple of a local names one for each relation of its slots.
+    // The Types that hold no value and only relate their Origins (SPEC 15.3.3, 15.6.1), for the rows of every class: `Option<Over{a: x, b: y}>` states
+    // `x outlives y`, `Option<Eql{a: x, b: y}>` that both are equal, by two relations. In a local's own Tuple Over is a relation of the declaration and Eql
+    // fixes the slot that it names (15.3.6); a later local bounds a `var` region alone and fixes nothing (15.4.4). Without a Field their Origins are
+    // Phantom, so invariant (15.3.2): a slot's region that one of them names in the slot's own Tuple is at an invariant position too.
     internal const string OverType = "struct Over {origin a, origin b}\n    origin a outlives b\n";
 
-    internal const string SameType = "struct Same {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n";
+    internal const string EqlType = "struct Eql {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n";
 
     private const string RelHeader = "    Self is Copy\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n";
 
@@ -182,7 +185,7 @@ public partial class LocalOriginClauseTest
 
         // Kept: a slot that the expected result or a written Type fixes, and one beside a slot that no argument gives.
         { "wi-v", InvariantSlot + "func f(x: ref/i32, k: ref/i32) -> Iv{a: x, b: k, c: k}\n    origin x outlives k\n    return Iv.init(v: x)\n", string.Empty },
-        { "gbt-i", SameType + Rel + "func f(x: ref/i32, t: ref/i32) -> i32\n    let o: (Rel{b: origin s}, Option<Same{a: s, b: t}>) = (Rel.init(v: x, w: t), .None)\n    return 0\n", Unproven + "let o: (Rel{b: origin s}, Option<Same{a: s, b: t}>) = (Rel.init(v: x, w: t), .None)" }, // The relation over the `let`'s region is the construction's row (R7-M318).
+        { "gbt-i", EqlType + Rel + "func f(x: ref/i32, t: ref/i32) -> i32\n    let o: (Rel{b: origin s}, Option<Eql{a: s, b: t}>) = (Rel.init(v: x, w: t), .None)\n    return 0\n", Unproven + "let o: (Rel{b: origin s}, Option<Eql{a: s, b: t}>) = (Rel.init(v: x, w: t), .None)" }, // The relation over the `let`'s region is the construction's row (R7-M318).
         { "noneret-v", Waiting + "func f(t: ref/i32) -> ref{t}/i32\n    let o = Wa.init(v: .None, w: t)\n    return o.w\n", string.Empty },
         { "nonecp-v", Waiting + "func f(t: ref/i32) -> i32\n    let o = Wa.init(v: .None, w: t)\n    let c = func [o] () -> ref{t}/i32 => o.w\n    return c()@follow\n", string.Empty },
 

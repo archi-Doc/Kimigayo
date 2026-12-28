@@ -612,13 +612,13 @@ public partial class ClosureResultOriginTest
     [InlineData("launderpub-cov", "(hz: C, hn: D, t: ref/i32, u: ref/i32) -> i32\n    origin hn.s outlives t\n", "    origin hz.s outlives t\n    origin hz.s outlives u\n", "    let k = func [hz@move, hn@move, t] ()\n        var zk: C{origin z} = hz@move\n        var nk: D{origin n} = hn@move\n        let e1: Option<ref{n}/ref{z}/i32> = .None\n        let e2: Option<ref{t}/ref{n}/i32> = .None\n        let o: Option<ref{z}/i32> = .None\n        return o\n    let g = k@move()\n    let h: Option<ref{u}/i32> = g\n    return 0\n", "Unsupported_Kd var zk: C{origin z} = hz@move")] // without it z has no candidate: 15.8.2 names no published Origin (pubz-v)
     [InlineData("min", "(x: ref/i32, hz: C, t: ref/i32) -> ref{t}/i32\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{origin z} = hz@move\n        let zz = func [] (y: ref{z}/i32) -> ref{z}/i32 => y\n        let p3: (ref{z}/i32) -> ref{t}/i32 = zz@move\n        return func [p3@move] (y: ref{z}/i32) -> ref{t}/i32 => p3(y)\n    let g = f1@move()\n    return g(x)\n", "UnprovenOriginRelation_Kd x")]
     [InlineData("n1", "(x: ref/i32, hz: C, t: ref/i32) -> ref{t}/i32\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{origin z} = hz@move\n        let zu: C{origin u} = zk@move\n        let p3: (ref{u}/i32) -> ref{t}/i32 = func [] (y: ref{u}/i32) -> ref{u}/i32 => y\n        return func [p3@move] (y: ref{u}/i32) -> ref{t}/i32 => p3(y)\n    let g = f1@move()\n    return g(x)\n", "UnprovenOriginRelation_Kd x")]
-    [InlineData("eq1", "(x: ref/i32, hz: C, t: ref/i32) -> ref{t}/i32\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{origin z} = hz@move\n        var zv: (C{origin u}, Option<Two{a: u, b: z}>) = (zk@move, .None)\n        let p3: (ref{u}/i32) -> ref{t}/i32 = func [] (y: ref{u}/i32) -> ref{u}/i32 => y\n        return func [p3@move] (y: ref{u}/i32) -> ref{t}/i32 => p3(y)\n    let g = f1@move()\n    return g(x)\n", "UnprovenOriginRelation_Kd x")]
-    [InlineData("me", "(x: ref/i32, hz: C, t: ref/i32, hn: C) -> ref{t}/i32\n    origin x outlives hz.s\n    origin t outlives hz.s\n    origin t outlives hn.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t, hn@move] ()\n        var zk: C{origin z} = hz@move\n        var nk: C{origin n} = hn@move\n        let k: (Option<D{origin m}>, Option<Two{a: m, b: z and n}>) = (.None, .None)\n        let a2: () -> Option<ref{t}/i32> = func [] () -> Option<ref{m}/i32> => .None\n        return func [] (y: ref{z}/i32) -> i32 => 0\n    let g = f1@move()\n    let r = g(x)\n    return t\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("eq1", "(x: ref/i32, hz: C, t: ref/i32) -> ref{t}/i32\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{origin z} = hz@move\n        var zv: (C{origin u}, Option<Eql{a: u, b: z}>) = (zk@move, .None)\n        let p3: (ref{u}/i32) -> ref{t}/i32 = func [] (y: ref{u}/i32) -> ref{u}/i32 => y\n        return func [p3@move] (y: ref{u}/i32) -> ref{t}/i32 => p3(y)\n    let g = f1@move()\n    return g(x)\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("me", "(x: ref/i32, hz: C, t: ref/i32, hn: C) -> ref{t}/i32\n    origin x outlives hz.s\n    origin t outlives hz.s\n    origin t outlives hn.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t, hn@move] ()\n        var zk: C{origin z} = hz@move\n        var nk: C{origin n} = hn@move\n        let k: (Option<D{origin m}>, Option<Eql{a: m, b: z and n}>) = (.None, .None)\n        let a2: () -> Option<ref{t}/i32> = func [] () -> Option<ref{m}/i32> => .None\n        return func [] (y: ref{z}/i32) -> i32 => 0\n    let g = f1@move()\n    let r = g(x)\n    return t\n", "UnprovenOriginRelation_Kd x")]
     [InlineData("x15", "(x: ref/i32, hz: C, t: ref/i32) -> ref{t}/i32\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t] ()\n        var zk: C{origin z} = hz@move\n        let zu: C{origin u} = zk@move\n        var d: Option<ref{t}/i32> = .None\n        let a1: () -> Option<ref{u}/i32> = func [] () -> Option<ref{u}/i32> => .None\n        let a2: () -> Option<ref{t}/i32> = keepo(a1@move, d)\n        return func [] (y: ref{z}/i32) -> i32 => 0\n    let g = f1@move()\n    let r = g(x)\n    return t\nfunc keepo(f: () -> Option<ref{b}/i32>, o: Option<ref{origin b}/i32>) -> () -> Option<ref{b}/i32> => f@move\n", "UnprovenOriginRelation_Kd x")]
     [InlineData("eqin", "(x: ref/i32, hz: C, t: ref/i32) -> ref{t}/i32\n    origin x outlives hz.s\n    origin t outlives hz.s\n", "    origin x outlives t\n", "    let f1 = func [hz@move, t, x] ()\n        var zk: C{origin z} = hz@move\n        var zv: C{origin u} = zk@move\n        let b0: Option<ref{z}/ref{u}/i32> = .None\n        let b1: Option<ref{u}/ref{z}/i32> = .None\n        var n: ref/i32 = x\n        let p: (ref{n}/i32) -> ref{u}/i32 = func [] (y: ref{u}/i32) -> ref{u}/i32 => y\n        let zz = func [] (y: ref{z}/i32) -> ref{z}/i32 => y\n        let p3: (ref{z}/i32) -> ref{t}/i32 = zz@move\n        return func [p@move, n] () -> ref{z}/i32 => p(n)\n    let g = f1@move()\n    return g()\n", "UnprovenOriginRelation_Kd zz@move; UnprovenOriginRelation_Kd func [p@move, n] () -> ref{z}/i32 => p(n)")]
     public void APublishedPositionReadsTheEndOfALowerReadingItsRelationNames(string form, string head, string premise, string body, string record)
     {
-        const string Slots = MirOriginsTest.Two + "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
+        const string Slots = LocalOriginClauseTest.EqlType + "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
             "struct I {origin s}\n    public let both: (ref{s}/i32) -> ref{s}/i32\n    public init(both: (ref{s}/i32) -> ref{s}/i32) => self.both = both@move\n";
         const string Main = "public func main() => ()\n";
@@ -748,7 +748,7 @@ public partial class ClosureResultOriginTest
     // the Closure's hid the second bound, so it accepted the unordered argument and rejected res-t-long.
     [Theory]
     [InlineData("unordered", "", "K{origin z} = hz@move", false, "UnprovenOriginRelation_Kd: let i = g(x)")]
-    [InlineData("eq", "", "(K{origin z}, Option<Two{a: z, b: x}>) = (hz@move, .None)", false, "")]
+    [InlineData("eq", "", "(K{origin z}, Option<Eql{a: z, b: x}>) = (hz@move, .None)", false, "")]
     [InlineData("t-long", "    origin t outlives hz.s\n", "K{origin z} = hz@move", false, "")]
     [InlineData("hz-long", "    origin hz.s outlives t\n", "K{origin z} = hz@move", false, "")]
     [InlineData("res-unordered", "", "K{origin z} = hz@move", true, "Unsupported_Kd: var zk: K{origin z} = hz@move")]
@@ -759,7 +759,7 @@ public partial class ClosureResultOriginTest
         var (made, use) = result ? ("func [] () -> Option<ref{z}/i32> => .None", "let o: Option<ref{t}/i32> = g()") : ("func [] (y: ref{z}/i32) -> i32 => 0", "let i = g(x)");
         foreach (var (closure, value) in new[] { (string.Empty, Literal), ($"        let c = {Literal}\n", "c@move") })
         {
-            var program = RegionSlots + MirOriginsTest.Two + "func f(x: ref/i32, hz: K, t: ref/i32) -> i32\n    origin x outlives hz.s\n    origin x outlives t\n" + premise +
+            var program = RegionSlots + LocalOriginClauseTest.EqlType + "func f(x: ref/i32, hz: K, t: ref/i32) -> i32\n    origin x outlives hz.s\n    origin x outlives t\n" + premise +
                 $"    let f1 = func [hz@move, t] ()\n        var zk: {slot}\n" + closure + $"        let p: (ref{{z}}/i32) -> ref{{t}}/i32 = {value}\n" +
                 $"        return {made}\n    let g = f1@move()\n    {use}\n    return 0\npublic func main() => ()\n";
             CompilationTestHelper.AssertRecordsAtLines($"{form}: {value}", program, records);
@@ -798,11 +798,11 @@ public partial class ClosureResultOriginTest
     [Theory]
     [InlineData("var", "", "var e: (Option<D{origin u}>, %) = (.None, .None)", "k", "        let p: (ref{n}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     [InlineData("let", "", "let e: (Option<D{origin u}>, %) = (.None, .None)", "k", "        let p: (ref{n}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
-    [InlineData("chain", "        var d: (Option<D{origin m}>, Option<Two{a: m, b: k}>) = (.None, .None)\n", "var e: (Option<D{origin u}>, %) = (.None, .None)", "m", "        let p: (ref{n}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
+    [InlineData("chain", "        var d: (Option<D{origin m}>, Option<Eql{a: m, b: k}>) = (.None, .None)\n", "var e: (Option<D{origin u}>, %) = (.None, .None)", "m", "        let p: (ref{n}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     [InlineData("meet", "        var d: Option<D{origin m}> = .Some(D.init(r))\n", "var e: (Option<D{origin u}>, %) = (.None, .None)", "k and m", "        let p: (ref{n}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let p: (ref{n}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0")]
     [InlineData("fixed", "", "var e: (Option<D{origin u}>, %) = (.None, .None)", "r", "        let p: (ref{n}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let p: (ref{n}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0")]
     [InlineData("fixed-longer", "", "var e: (Option<D{origin u}>, %) = (.None, .None)", "k", "        let p: (ref{q}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
-    [InlineData("both", "        var d: Option<D{origin m}> = .Some(D.init(q))\n        var b: (Option<D{origin t}>, Option<Two{a: t, b: m}>) = (.None, .None)\n", "var e: (Option<D{origin u}>, %) = (.None, .None)", "k", "        let p: (ref{t}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
+    [InlineData("both", "        var d: Option<D{origin m}> = .Some(D.init(q))\n        var b: (Option<D{origin t}>, Option<Eql{a: t, b: m}>) = (.None, .None)\n", "var e: (Option<D{origin u}>, %) = (.None, .None)", "k", "        let p: (ref{t}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     [InlineData("invariant", "", "var e: (Option<D{origin u}>, %) = (.None, .None)", "k", "        let p: (uniq/ref{n}/i32) -> i32 = func [] (w: uniq/ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     [InlineData("result", "        let a: () -> Option<ref{n}/i32> = func [] () -> Option<ref{n}/i32> => .None\n", "var e: (Option<D{origin u}>, %) = (.None, .None)", "k", "        let p: () -> Option<ref{$}/i32> = a@move\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     [InlineData("solved", "", "var e: (Option<D{origin u}>, %) = (.None, .None)", "k", "        let p: (ref{n}/i32, ref{k}/i32) -> ref{$}/i32 = pick\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
@@ -817,9 +817,9 @@ public partial class ClosureResultOriginTest
         {
             foreach (var premise in new[] { string.Empty, "    origin q outlives r\n" })
             {
-                var program = RegionSlots + MirOriginsTest.Two + Pick + "func f(q: ref/i32, r: ref/i32) -> i32\n" + premise +
+                var program = RegionSlots + LocalOriginClauseTest.EqlType + Pick + "func f(q: ref/i32, r: ref/i32) -> i32\n" + premise +
                     "    let f1 = func [q, r] ()\n        var g: Option<D{origin k}> = .None\n        var h: Option<ref{k}/i32> = .Some(r)\n        var n: ref/i32 = q\n" +
-                    before + $"        {slot.Replace("%", $"Option<Two{{a: u, b: {value}}}>")}\n" + lines.Replace("$", written) +
+                    before + $"        {slot.Replace("%", $"Option<Eql{{a: u, b: {value}}}>")}\n" + lines.Replace("$", written) +
                     "        return func [h] () => h\n    let c = f1()\n    let o: Option<ref{r}/i32> = c()\n    return 0\npublic func main() => ()\n";
                 CompilationTestHelper.AssertRecordsAtLines($"{form}: {written}", program, premise.Length == 0 ? records.Replace("$", written) : string.Empty);
             }
@@ -851,9 +851,9 @@ public partial class ClosureResultOriginTest
     [InlineData("k and t", "r", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     public void AWrittenResultReadsItsSlotBeforeAPremiseShortensTheMeet(string slot, string read, string records)
     {
-        var program = RegionSlots + MirOriginsTest.Two + "func f(q: ref/i32, r: ref/i32, t: ref/i32) -> i32\n    origin t outlives static\n" +
+        var program = RegionSlots + LocalOriginClauseTest.EqlType + "func f(q: ref/i32, r: ref/i32, t: ref/i32) -> i32\n    origin t outlives static\n" +
             "    let f1 = func [q, r, t] ()\n        var g: Option<D{origin k}> = .None\n        var h: Option<ref{k}/i32> = .None\n        h = .Some(r)\n" +
-            $"        var h2: (Option<D{{origin u}}>, Option<Two{{a: u, b: k and t}}>) = (.None, .None)\n        let m = func [] () -> Option<ref{{{slot}}}/ref{{q}}/i32> => .None\n" +
+            $"        var h2: (Option<D{{origin u}}>, Option<Eql{{a: u, b: k and t}}>) = (.None, .None)\n        let m = func [] () -> Option<ref{{{slot}}}/ref{{q}}/i32> => .None\n" +
             $"        return func [h] () => h\n    let c = f1()\n    let o: Option<ref{{{read}}}/i32> = c()\n    return 0\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines($"{slot} {read}", program, records);
     }

@@ -333,7 +333,7 @@ public partial class OriginPremiseCatalogTest
     public void ALocalClauseDoesNotProveItself()
     {
         const string Box = "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n";
-        var local = Box + "func f(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Same{a: x, b: b}>) = (h0@move, .None)\n    return h.0.item\n" + Main + LocalOriginClauseTest.SameType;
+        var local = Box + "func f(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Eql{a: x, b: b}>) = (h0@move, .None)\n    return h.0.item\n" + Main + LocalOriginClauseTest.EqlType;
         Assert.Contains(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), Check(local).Codes);
         Assert.Empty(Check(local.Replace("    let h0", "    origin a outlives b\n    let h0", StringComparison.Ordinal)).Codes);
     }
