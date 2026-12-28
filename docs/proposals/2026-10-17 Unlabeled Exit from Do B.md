@@ -1,13 +1,15 @@
-# `do` のラベルなし `exit`（案B）— 仕様変更案・実装計画
+# Unlabeled `exit` from `do` (Plan B) and Implementation Plan
 
-2026-10-19 作成。[案A](<../archive/Obsolete/2026-10-17 Unlabeled Exit from Do.md>)の改訂案で、2026-10-20 に所有者の指示で受付し、案Aを置き換えた。
-正式仕様とコンパイラーは変更していない。実装は案Aの決定どおり、**R9完了後**に始める。
+Status: 一部取り込み (open, intake only): nothing is integrated into SPEC or IMPL, and no text is frozen. Nothing of it is built; adoption claims no support.
+Written 2026-10-19, taken in on 2026-10-20 by the owner's instruction in place of [plan A](<../archive/Obsolete/2026-10-17 Unlabeled Exit from Do.md>), which the owner had
+adopted ([INTEGRATED](../archive/INTEGRATED.md), "2026-10-20 — Unlabeled `exit` from `do` (plan B)"). Revised on 2026-12-28 ([Revision](#10-revision-2026-12-28)).
+Owner of the plan: the Front session (Syntax and Binding). Source: dev 95974d834. Paths are below `src/Kimi/Compiler/`. Evidence: `artifacts/units/k-owner/prop3/exit/`.
 
-## 1. 概要
+## 1. Position
 
-### 1.1. 目的
+### 1.1. Purpose
 
-値を返す `do` から、ラベルなしの `exit` で抜けられるようにする。値を返すためだけのラベルを不要にする。
+A `do` that supplies a value needs a label today, only so that `exit` can name it. The label goes:
 
 ```kimi
 let size = do
@@ -15,114 +17,83 @@ let size = do
     exit value
 ```
 
-ただし、結果を捨てる `do`（スコープを区切るための `do`）が、外側宛ての `exit` を黙って受け取らないようにする。
+A `do` whose result is discarded, written only to bound a scope, must not silently take an `exit` that was meant for the loop around it. There an unlabeled `exit` is an error.
 
-### 1.2. 規則
+### 1.2. The rule
 
-1. **対象の決定**: ラベルなし `exit` は、最も内側の `for`・`while`・`loop`・`do`・Deferred Block を対象とする。変更点は `do` の追加だけである。
-2. **可否の検査**: 対象が Discard Context の `do` なら、その `exit` はエラーとする。外側を探し直すことはしない。
+1. **Target.** An unlabeled `exit` targets the innermost `for`, `while`, `loop`, `do` or Deferred Block around it. Only `do` is new.
+2. **Check.** If that target is a `do` in Discard Context, the `exit` is an error. The search does not go on outward.
 
-2は、ラベルなし `yield` の既存規則（[§14.5.2](../../docs/spec/14-control-flow.md#1452-targets-and-barriers)）と同じ規則である。
-選択（`if`・`match`）と `do` がラベルなし転送を受け取れるのは、その結果が使われる場合に限る。
+The second sentence is today's rule for `yield` ([§14.5.2](../spec/14-control-flow.md#1452-targets-and-barriers)). A selection and a `do` take an unlabeled transfer only where their result is used. The context never chooses the target; it only decides whether the transfer is valid.
 
-### 1.3. 案Aとの違い
+### 1.3. Principles
 
-| 項目 | 案A | 案B |
-| --- | --- | --- |
-| 対象の決定 | ラベル・オペランド・型・文脈によらない | 同じ |
-| 結果を捨てる `do` へのラベルなし `exit` | Unit の `exit` なら受理 | エラー |
-| 結果を捨てる `do` の中の既存コード | 対象が変わっても、Unit 同士なので型検査で検出できない | すべてエラーとして検出できる |
-| 値を使う `do` の中の既存コード | 対象が変わる | 対象が変わる（U0で列挙する。§3.2） |
-| `yield` の規則との関係 | 食い違う | 同じ規則になる |
-
-文脈によらず対象を決める点は、案Aから変えない。案Bでは、文脈は転送が有効かどうかだけを決める。
-
-### 1.4. 原則との対応
-
-| 原則 | 本書での適用 |
+| Principle | Here |
 | --- | --- |
-| One Concept, One Canonical Form | 既存の `exit` を使う。結果を捨てる構文へのラベルなし転送を、`yield` と同じ一つの規則で扱う。 |
-| Local Reasoning | 対象は構文の入れ子だけで決まる。スコープ用の `do` で囲んでも、中の `exit` の行き先は黙って変わらない。 |
-| Explicit Semantics | 早期終了は `exit`、外側の対象は `exit to`、Non-Copy値の転送は `@move` で示す。 |
-| Compiler Server Protocol | 解決した対象をHIRの対象行で一度だけ公開する。無効な転送の診断は、同じ可否判定から既存の診断規則で出す。 |
+| One Concept, One Canonical Form | The existing `exit` ends a `do`. One rule covers unlabeled transfers to every construct whose result can be discarded. |
+| Local Reasoning | Nesting alone fixes the target. A new `do` written around code for its scope cannot silently change where an `exit` goes. |
+| Explicit Semantics | An early end is `exit`, an outer target `exit to`, a Non-Copy result `@move`. |
+| Compiler Server Protocol | One component resolves the target, and the record comes from the same judgment. |
 
-## 2. 仕様
+## 2. Specification
 
-例は独立した断片である。エラーと記した例は、不受理であることを要求する。
+The examples are independent fragments. A line marked `Error` must be refused.
 
-### 2.1. 対象の決定
+### 2.1. Targets
 
-| 制御転送 | ラベルなしの対象 | 名前付きの対象 |
+| Transfer | Unlabeled target | Named target |
 | --- | --- | --- |
-| `exit` | `for`・`while`・`loop`・**`do`**・Deferred Block | `for`・`while`・`loop`・`do` |
-| `continue` | `for`・`while`・`loop` | 同左 |
-| `yield` | `if`・`match` | 同左 |
-| `return` | 関数 | なし |
+| `exit` | iteration, **`do`** or Deferred Block | iteration or `do` |
+| `continue` | iteration | iteration |
+| `yield` | `if` or `match` | `if` or `match` |
+| `return` | function | none |
 
-- 次の条件は対象の選択を変えない。
-  - `do` のラベルの有無、および本体が単一項目（`=> item`）かインデント本体か。
-  - `exit` のオペランドの有無・型、期待型、到達可能性。
-  - `do` が Value Context にあるか Discard Context にあるか。
-- 先に対象を決め、その後で可否（§2.2）と結果型（§2.3）を検査する。検査に失敗しても、外側を探し直さない。`exit` は `exit ()` と同じである。
-- 構文が対象になるのは、その本体の中だけである。条件・列挙元・ガードの中からは、その構文を対象にできない。
-  ただし、それらの位置に書かれた `do` は、その `do` 自身の本体から対象にできる。
-- `if`・`match`・`unsafe`・`require` は `exit` の対象にならない。
-- 次の境界は、既存の規則を変えない。
-  - Function Boundary（関数・クロージャーなど）を越えて転送することはできない。
-  - 既定引数の中から、宣言の外側へ転送することはできない。
-  - `$expect` / `$require` の `message:` の中から、外側へ転送することはできない（[§17.6.3](../../docs/spec/17-failure-handling.md#1763-message-and-observed-values)）。
-  - Deferred Block については §2.5 を参照する。
+- None of these changes the target: a label on the `do`; its Body form (`=> item` or indented); the operand of the `exit`, its Type or the expected Type; reachability; Value or Discard Context.
+- The target is resolved first and checked afterwards (§2.2, §2.3); a failed check never resumes the search. `exit` is `exit ()`.
+- A construct is a target only inside its Body, not in its condition, Subject or guards. A `do` written in such a position is a target inside its own Body.
+- `if`, `match`, `unsafe` and `require` are no targets of `exit`.
+- The barriers stay as they are: Function Boundaries, a parameter default, the message of `$expect` and `$require` ([§17.6.3](../spec/17-failure-handling.md#1763-message-and-observed-values)) and the Deferred Block (§2.5).
 
-### 2.2. 結果を捨てる `do` への制限
+### 2.2. A discarded `do`
 
-ラベルなし `exit` の対象が Discard Context の `do` なら、エラーとする。`do` のラベル、本体の形、オペランドの有無は問わない。
+An unlabeled `exit` whose target is a `do` in Discard Context is an error, whatever the label, the Body form and the operand.
 
-- Discard Context は [§14.2.2](../../docs/spec/14-control-flow.md#1422-evaluation-contexts-and-body-results) の定義に従い、本体を検査する前に決まる。
-  - たとえば、単独の式、インデント本体の直下の式、反復や Deferred Block の単一項目本体がこれにあたる。
-  - 関数の単一項目本体では、戻り値型が Unit に固定されているかどうかにもよる。
-  - 括弧やラベルを付けても、文脈は変わらない。
-  - 明示的な破棄 `_ = do …` のオペランドは Value Context である（[§14.2.4](../../docs/spec/14-control-flow.md#1424-explicit-discard)）。
-    したがって、その中のラベルなし `exit` は受理される。`_ = if …` の中のラベルなし `yield` と同じ扱いである。
-- 結果を捨てる `do` を途中で終えるには、ラベルを付けて `exit to` を使う。結果を捨てる選択を `yield to` で終えるのと同じ形である（[§14.7](../../docs/spec/14-control-flow.md#147-if-and-yield)）。
-- この制限は、結果を届ける構文（選択と `do`）にだけ課す。反復と Deferred Block には課さない。
-  これらをラベルなし `exit` で終えることは、その本来の用途だからである。
+- Discard Context is that of [§14.2.2](../spec/14-control-flow.md#1422-evaluation-contexts-and-body-results), fixed before the Body is checked. It covers a standalone `do`, a direct item of an indented body,
+  and a single-item body that its owner discards by the table of that section: the body of an iteration, a `defer`, an `unsafe`, a `require` failure, a setter, an `init` and a `drop`; of a function or getter
+  whose result is fixed as Unit; and of an `if`, `match` or `do` that is itself in Discard Context. Parentheses and labels keep the context.
+- An anonymous function whose result is inferred uses its single-item body, also where Unit is what is inferred (DECISIONS BU-109). One whose result is written as `()` or fixed by the expected Type discards it.
+- The operand of `_ = do …` is in Value Context ([§14.2.4](../spec/14-control-flow.md#1424-explicit-discard)), so an unlabeled `exit` ends that `do`, as an unlabeled `yield` ends the selection in `_ = if …`.
+- To end a discarded `do` early, name it and write `exit to`, as [§14.7](../spec/14-control-flow.md#147-if-and-yield) says for a discarded selection.
+- Iterations and Deferred Blocks are not restricted: to end them is what an unlabeled `exit` is for.
 
 ```kimi
 loop
     do
         let guard = registry.lock()
-        if guard.isEmpty() => exit       // エラー: 結果を捨てる do へのラベルなし exit
+        if guard.isEmpty() => exit       // Error: the target is the do, whose result is discarded.
         guard.flushPending()
     sleep(interval)
 
 label worker: loop
     do
-        let guard = registry.lock()      // ロックは do を出るときに解放される
+        let guard = registry.lock()      // Released when the do is left.
         if guard.isEmpty() => exit to worker
         guard.flushPending()
     sleep(interval)
 
 label scope: do
-    if skip => exit to scope             // 有効: 名前付きなら、結果を捨てる do も終えられる
+    if skip => exit to scope             // Valid: a named exit ends a discarded do.
     work()
 
-do => exit                               // エラー
-func f() => do => exit                   // エラー: 戻り値型が Unit に固定された関数の単一項目本体は結果を捨てる
-let g = func () => do => exit            // 有効: 戻り値型を推論する無名関数の本体は Value Context
+do => exit                               // Error
+func f() => do => exit                   // Error: the result is fixed as Unit, so the body is discarded.
+let g = func () => do => exit            // Valid: the result is inferred, so the do is used.
 ```
 
-### 2.3. 結果・所有権・後始末
+### 2.3. Results, ownership and cleanup
 
-既存の [§14.2.2](../../docs/spec/14-control-flow.md#1422-evaluation-contexts-and-body-results)・
-[§14.9](../../docs/spec/14-control-flow.md#149-result-validation)・第15章・
-[§16.2](../../docs/spec/16-scope-exit-and-destruction.md#162-scope-exit) の規則を、新しい対象にもそのまま適用する。
-
-- **結果源**
-  - `do` 自身を対象とする `exit` のオペランドが、その `do` の結果源になる。オペランドを省略した場合は Unit が結果源になる。
-  - インデント本体の末尾の式は、これまでどおり結果を捨てる。末尾まで通常どおり到達する経路があれば、Unit が結果源になる。
-- **型**: Target Result Type・共通型・Never の規則、および到達不能な結果源も検査する規則は変えない。
-- **配送**: オペランドを評価して結果を確保し、去るスコープを内側から後始末したうえで、対象へ届ける。
-  Non-Copy値の Move、Loan、および後始末が配送を阻止する場合の扱いは、既存の規則に従う。
+[§14.2.2](../spec/14-control-flow.md#1422-evaluation-contexts-and-body-results), [§14.9](../spec/14-control-flow.md#149-result-validation), Chapter 15 and [§16.2](../spec/16-scope-exit-and-destruction.md#162-scope-exit) apply unchanged.
+An unlabeled `exit` to a `do` does what `exit to` does at the same place: its operand is a result source, reachable or not, and it is delivered after the cleanup of the scopes that it leaves. The end of an indented body still supplies Unit.
 
 ```kimi
 func choose(ready: bool) -> i32
@@ -130,49 +101,41 @@ func choose(ready: bool) -> i32
         if ready => exit 42
         exit 0
 
-let unit: () = do => exit              // 有効。exit () と同じ。
-let value = do => exit 42              // 有効。型は i32。
+let unit: () = do => exit                // Valid: exit ()
+let value = do => exit 42                // Valid: i32
 
 func incomplete(ready: bool) -> i32
     return do
         if ready => exit 42
-        ()                             // エラー: 末尾に到達したときの Unit が i32 に合わない。
+        ()                               // Error: the end of the body supplies Unit, not i32.
 ```
 
-### 2.4. 入れ子とラベル
+### 2.4. Nesting
 
-内側の反復構文や `do` が、ラベルなし `exit` を受け取る。外側の対象を終えるにはラベルを使う。
-ラベルを追加・削除しても、ラベルなし転送の対象は変わらない。
+The innermost iteration or `do` takes an unlabeled `exit`. An outer one is ended by its label.
 
 ```kimi
 let first = do
     for value in values
-        if value > 0 => exit value     // エラー: 対象は for で、その Target Result Type は Unit。
+        if value > 0 => exit value       // Error: the target is the for, whose result is Unit.
     exit 0
 
 func findPositive(values: ref/Array<i32>) -> i32
     return label search: do
         for value in values
             if value > 0 => exit to search value
-        exit 0                         // 対象は search の do。
+        exit 0                           // Ends the do named search.
 ```
 
-### 2.5. Deferred Block
+### 2.5. Deferred Blocks
 
-- Deferred Block は、Unit を結果とする終了対象であり、外向き転送の境界である。これは変えない。
-  名前付き転送で境界を越えることはできず、`defer` にラベルを付けることもできない。
-- 本体の中のラベルなし `exit` は、§2.1 に従って最も内側の対象へ向かう。
-  - 最も内側の対象が Value Context の `do` なら、その `do` を終える。
-  - 最も内側の対象が Discard Context の `do` なら、§2.2 によりエラーとする。
-  - 内側に対象がなければ、Deferred Block の本体を終える。
-- 内側の `do` から本体全体を終えたい場合は、ラベル付きの `do` で包む。
-  `exit to` で抜けた後も、そのスコープの後始末は実行する。保留中の結果や転送が置き換わることはない。
+A Deferred Block stays a target with the result Unit and a barrier for every outward transfer, and it has no label. Inside a nested `do`, the `do` is the nearer target. To end the whole body from there, wrap it in a labeled `do`:
 
 ```kimi
 defer
     do
         let handle = acquire()
-        if handle.closed => exit         // エラー: 結果を捨てる do へのラベルなし exit
+        if handle.closed => exit         // Error: the target is the do, whose result is discarded.
         handle.flush()
     log("closed")
 
@@ -180,150 +143,294 @@ defer
     label cleanup: do
         do
             let handle = acquire()
-            if handle.closed => exit to cleanup   // 有効: log("closed") を実行せずに終える
+            if handle.closed => exit to cleanup   // Valid: leaves both, without log("closed").
             handle.flush()
         log("closed")
 ```
 
-## 3. 互換性と採用理由
+## 3. Programs of today that change
 
-### 3.1. エラーになる既存コード
+### 3.1. What moves
 
-Discard Context の `do` の中にあり、現在は外側の反復や Deferred Block を終えているラベルなし `exit` は、エラーになる（§2.2・§2.5の例）。
-修正方法は二つある。
+- An `exit` **moves** when it has no label and a `do` lies between it and its target of today, inside the same barriers (§2.1: a closure, a parameter default and a test message are not left), the **old target**: an iteration, a Deferred Block or none.
+- With it go its **path** (its target ends there, and the code after that target goes on) and its **result source** (its operand, checked at the Type of that target).
+- Both leave the old target. They go to the innermost `do` around the `exit` if the result of that `do` is used. If it is discarded, they go nowhere, and the `exit` is an error.
 
-- 外側の反復にラベルを付けて、`exit to` を使う。
-- Deferred Block の中では、ラベル付きの `do` で包む。
+Nothing else changes. Every other rule of SPEC is then applied to the program with the new target. So a program with such an `exit` can be refused, become valid, or stay valid with another meaning. In the last case there is no record, since nothing in it is wrong.
 
-既存のテストでは、`ControlFlowConformanceTest.AcceptsSpecifiedResults` の `loop / do / exit` がこれに当たる（§4.3）。
-
-逆に、現在は対象がなくてエラーになる Value Context の `do` の中の `exit`（例: `let v = do => exit 42`）は、受理されるようになる。
-
-### 3.2. 黙って意味が変わる既存コード
-
-黙って意味が変わりうるのは、Value Context の `do`（ラベルの有無を問わず、`_ = do …` を含む）の中にあるラベルなし `exit` が、現在は外側の反復か Deferred Block を対象にしている場合である。
-その `exit` のオペランド（省略時は Unit）が `do` の結果型に合えば、型検査でも検出できない。
-`do` の推論された型が Never からオペランドの型に変わる場合も、値の使い方によっては検出されない。
+**Examples** of what can follow. They are the common cases, not a list of all; `items` is a `ref/Array<i32>`, and `n` and `m` are `i32` variables:
 
 ```kimi
-let code = loop
-    let step: i32 = label calc: do
-        if failed() => exit -1        // 現行: loop を -1 で終える。案B: calc を -1 で終え、反復を続ける。
-        exit to calc next()
-    total += step
+// Valid today, refused after
+
+loop
+    do
+        if stop() => exit            // Refused: the do is discarded.
+        work()
+
+loop
+    let p: i32
+    let s: () = do
+        if stop() => exit            // Its path now goes on after the do ...
+        p = 1
+    use(p)                           // ... and brings no value here: refused.
+
+let x: i32 = loop
+    let s: i32 = do
+        if stop() => exit 1          // Both end the loop today and only the do afterwards,
+        exit 2                       // so the loop loses its ways out ...
+return x                             // ... so x has no value: refused.
 
 for item in items
-    let skipped: () = do
-        if item.last => exit          // 現行: for を終える。案B: do を終え、反復を続ける。
-        record(item)
+    let k = if item > 3 => 1 else => do => exit   // The do is Never today, () afterwards: refused at the 1.
+    use(k)
+
+let w = loop
+    let v = label b: do
+        if stop() => exit n@ref      // The do now lends n as well ...
+        exit to b m@ref
+    n = 3                            // ... while v is still read: refused.
+    read(v)
+read(w)                              // Refused too: the loop lost its only way out.
+
+let y = loop
+    _ = do
+        if stop() => exit some()     // The loop loses the source that gave its Type ...
+        return
+    exit .None                       // ... so this .None has none: refused.
+_ = y
+
+// Refused today, valid after
+
+let v = do => exit 42                // No target today.
+
+for item in items
+    let v: i32 = do
+        if item < 0 => exit 0        // Today the target is the for, which takes no i32.
+        exit item
+    use(v)
+
+// Valid today and after, with another meaning
+
+loop
+    _ = do
+        if stop() => exit            // Today: ends the loop. After: ends the do, and nothing ends the loop.
+        work()
 ```
 
-U0では、この形を型によらず構文だけで列挙する。具体的には、現行の `ResolveTransferTarget` の対象が、Value Context（`IsValueContext`）の `do` より外側にあるラベルなし `exit` をすべて挙げる。
-このプローブは一時的なもので、コミットしない。
+**The way out** is the same for all: name the old target and write `exit to`; in a `defer`, wrap the body (§2.5). That program is valid today, and it means the same before and after, so a program can be changed before the plan lands.
 
-- コミット `7f7038df` での簡易調査では、`.kimi`（ライブラリ・milestone・MIR fixture）とSPEC・IMPLの例に該当箇所はなかった。ラベル付きの `do` も調べた。
-- C#テストの文字列でも、該当箇所はなかった。見つかったのは結果を捨てる `do` の2件だけで、§3.1のテストと、既に不受理のテストである。
-  この調査は近似なので、U0のプローブで確かめる。
+Each example was run, as were further forms (`p6`, `rv`): today's program, and its **twin**, which stands for the program after the change. In the twin the `exit` names its `do`; where that `do` is discarded, it is an `exit to` without a target.
 
-凍結済みの過去文書は書き換えない。互換モード、型による再探索、旧規則の恒久的な複製は追加しない。
+### 3.2. How many there are
 
-### 3.3. 不採用案
+Every unlabeled `exit` in dev was checked for a `do` between it and its target of today: the `.kimi` files (Library, milestones, `tests/mir`, `docs/examples`, benchmarks), the examples of SPEC, IMPL and the guides, and the program texts in the tests (`exit-count.py`).
 
-| 案 | 理由 |
+| Place | Hits |
 | --- | --- |
-| 案A（すべての `do` が受け取る） | 結果を捨てる `do` が外側宛ての `exit` を黙って受け取る。`do` で囲む編集だけで意味が変わり、`yield` の規則とも食い違う。 |
-| 現状維持 | 安全だが、値を返す `do` ごとにラベル名が要る。案Bは、結果を捨てる `do` については同じ安全性を保ったまま、ラベルを不要にできる。 |
-| Value Context の `do` だけを対象にする | 文脈によって対象が変わる。案Bは対象を固定し、可否だけを文脈で検査する。 |
-| 型が合う対象を外側へ探す | 対象の決定が型推論に依存し、失敗後の再探索を持ち込む。 |
-| 値付き `exit` だけ `do` を対象にする | `exit` と `exit ()` の同値性を壊す。 |
-| `do` を `yield` の対象にする | 内側の `if` が `yield` を受け取ってしまい、条件付きの早期終了が書きにくくなる。 |
-| `do` の本体の末尾式を結果にする | §14.2.2 の「インデント本体の式は結果を捨てる」規則の例外になる。 |
-| `yield` を廃止して `exit` に統合する | `if condition => exit` でループや `do` を抜けられなくなる。 |
-| 反復構文にも §2.2 の制限を設ける | 反復を終えることが `exit` の本来の用途であり、既存の正しいコードを大量に壊す。 |
+| Library (no `do` at all), milestones, `tests/mir`, `docs/examples`, benchmarks, `scripts` | 0 |
+| Examples of SPEC, IMPL, GUIDE and SPECJ | 0 |
+| Tests, discarded `do` | `ControlFlowConformanceTest.AcceptsSpecifiedResults` (`loop`, `do`, `exit`), accepted today; the row `UnlabeledExitSkipsDo` of `DiagnosticPrecisionTest`, refused today for another reason |
+| Tests, used `do`, refused after | `MirBorrowsTest.AGuardCandidatesOriginEndsAtItsCleanup`, function `g44c`: `cursor.child(label w: do …)` inside a `while`; the Unit of its `exit` does not fit the parameter |
+| Tests, valid both times with another meaning | none |
+| Tests that keep their verdict | `ControlFlowConformanceTest.RejectsInvalidResultsAndTargets` (`do => exit`) changes its record; `ControlFlowRevisionParseTest` (`label block: do`, `exit value`) only parses |
 
-## 4. 実装計画 — R9完了後
+So the plan migrates three tests and no other source. Text that a test puts together at run time is read by hand here and by the probe of §6.2.
+Frozen documents stay as they are. There is no compatibility mode, no search by Type and no lasting copy of the old rule.
 
-### 4.1. 設計
+## 4. Alternatives not taken
 
-- **必要な意味**: §2の対象表と可否の規則。
-- **表現に欠けているもの**
-  - 対象解決が、`do` の本体をラベルなし `exit` の対象として扱わない。
-  - 可否判定の「捨てる文脈」の条件が、選択へのラベルなし `yield` だけを見ている。
-- **所有コンポーネント**: `KotoHelper` の `ResolveTransferTarget` と `IsValidTransfer`。DECISIONS Q11 で、転送の可否を決める唯一の規則と定められている。
-- **不要になるもの**
-  - SPEC の「`do` だけはラベルが必要」という規則と、その説明文。
-  - コードには `do` を除外する分岐がもともとないので、コードの削除はない。
+| Alternative | Why not |
+| --- | --- |
+| Plan A: every `do` takes an unlabeled `exit` | A `do` added for its scope silently changes the target of the `exit` in it, and the rule departs from that of `yield`. |
+| Today's rule | Safe, but every `do` that supplies a value early needs a label. This plan keeps the safety for a discarded `do`. |
+| Only a used `do` is a target | The context would choose the target. |
+| Search outward for a target whose Type fits | The target would depend on inference, and a failure would start a second search. |
+| Only an `exit` with an operand targets a `do` | `exit` and `exit ()` would differ. |
+| `yield` ends a `do` | The nearest `if` would take it, so an early end under a condition would still need a label. |
+| The last expression of an indented `do` is its result | An exception to [§14.2.2](../spec/14-control-flow.md#1422-evaluation-contexts-and-body-results). |
+| `exit` alone, without `yield` | `if condition => exit` could no longer leave a loop or a `do`. |
+| The restriction of §2.2 for iterations too | It would refuse the ordinary use of `exit`. |
 
-比較した案は二つで、1を採用する。
+## 5. Design
 
-1. 所有コンポーネントの規則に、`do` の節を一つ加え、可否の条件を広げる。
-2. 共有構造に、対象種別ごとの能力表や列を加える。結果対象としての `do` は既に表現されており、一つの形のために表を足すことになるので採用しない。
+### 5.1. Cause and owners
 
-所在はコミット `7f7038df` での調査結果である。R9後は [CODEMAP](../../docs/dev/CODEMAP.md) と
-[COMPILER_ARCHITECTURE](../../docs/dev/COMPILER_ARCHITECTURE.md) で後継の所有者を確かめ、旧経路は復活させない。
+SPEC §14.1 already lets a `do` receive an `Exit`, and the compiler already builds, checks and generates it for a named one. Only two decisions keep an unlabeled `exit` away. Each has one owner.
 
-| 責任 | 所在 | 変更 |
+| Decision | Owner | Change |
 | --- | --- | --- |
-| 対象解決 | `KotoHelper.ResolveTransferTarget`（`Parsing/Koto/Common/ControlFlowContext.cs`） | `do` の本体を、ラベルなし `exit` の対象に加える。 |
-| 可否 | `KotoHelper.IsValidTransfer`・`IsValueContext`（同じファイル） | 条件を「選択へのラベルなし `yield`」から「選択または `do` へのラベルなし転送」へ広げる。 |
-| 診断 | `Binding.Lints` の行10（`LintRow.UnlabeledYieldTarget`）、`UnlabeledYieldTarget_Kd`（`DiagnosticCode.cs`、メッセージは `DiagnosticCode.tinyhand`） | 名前（案: `DiscardedTransferTarget_Kd`）、メッセージ、行名、説明コメントを一般化する。語彙の変更なので所有者の承認が要る。DECISIONS Q11 の規則文を置き換える新しいエントリーを加える。 |
-| 対象の公開・MIR | `Binding.ControlFlow.BindTransferTarget`（HIRの対象行）、`MirBuilder.Transfers` | 変更しない見込み。可否を通った転送だけが対象行を持ち、MIRはその行を読む。 |
-| 結果源・完了 | `Binding.ResultSurvey`、`StructuralCompletion`、旧経路の `ControlFlowAnalysis`（R9後に残っていれば） | 変更しない見込み。`ResolveTransferTarget` を直接呼ぶので、解決の変更に従う。可否は見ないため、無効な転送も結果源・完了として数える。これはラベルなし `yield` と同じ扱いである。 |
+| The target of a transfer | `KotoHelper.TransfersControl` (`Parsing/Koto/Common/ControlFlowContext.cs`) | The Body of a `do` receives an unlabeled `exit`, as an iteration's does. `IsInsideLabeledBody` holds the same test of the Body for named transfers; both read one helper. |
+| Whether the transfer may go there | `Binding.TransferTarget` (`Binding/Binding.ValueContext.cs`; DECISIONS BU-101) | The clause for an unlabeled `yield` to a discarded selection becomes one for every unlabeled transfer to a discarded selection or `do`. |
+| The record | Row 10 of `Binding.Lints` with `LintFacts`; `Diagnostics/DiagnosticCode.cs` and `DiagnosticCode.tinyhand` | One name and one message for the one rule (§5.2). |
 
-- HIRの契約（対象行が null なら、Bindingが行9か行10を記録している）は保つ。
-- 新しいモード引数、機能専用の表、転送種別は追加しない。
-- R9後の表現がこの前提と異なる場合、実装者は局所的な回避を加えず、設計に差し戻す。
-- 規模は数行の追加と名前の変更を見込む。可否検査が文脈を調べるのは、`do` を対象とするラベルなし `exit` に限られる。
-  生成コードと実行時のメモリー割当ては、同じ対象へ向かう名前付きの形と同じになることを期待し、§4.3で確かめる。
-- レビューの重み: 一つの所有コンポーネント内の規則変更で、共有表現は変えない。AGENTSに従い、完了前に一回の独立レビューを受ける。
+The second change is one condition, and it tests no keyword, because an unlabeled transfer reaches a selection only as `yield` and a `do` only as `exit`:
 
-### 4.2. 作業単位
+```csharp
+!(node is JumpKoto { Label: null } && target is IfKoto or MatchKoto or DoKoto && !IsValueContext(target))
+```
 
-| 順序 | 作業 | 完了条件 |
+**Everything else follows without a change**, because it reads these two:
+
+- the jump's binding and its target row (`Binding.BindTransferTarget`, `HirTables.JumpTarget`), the result sources (`Binding.ResultSurvey`), Structural Completion (`StructuralCompletion.Completes`) and the message barrier (`Binding.Testing`);
+- the MIR builder: `MirBuilder.Transfer` reads the target row, which names the `do` itself and not its label. A named and an unlabeled `exit` to the same `do` therefore give the same MIR and the same code.
+
+**An invalid `exit` goes to no target** (BU-101): it supplies no result, completes no `do`, and its operand has no expected Type. `do => exit 1` in Discard Context has one record, at the `exit`, and no `TypeMismatch_Kd`. A loop that has no other `exit` gives no value, so a use of it has its own record beside this one, as with `InvalidJumpTarget_Kd` today.
+
+**Evidence** (`exit-out*.tsv`, 230 programs with `check` and 6 with `test --list`, dev 95974d834): at each of the twelve used positions tried, the named form is accepted today and the unlabeled one refused, or taken by the loop around it.
+At each of the seventeen discarded positions tried, all owners of §2.2 among them, the rule already gives its record for a selection with an unlabeled `yield`. So both halves of the new rule are judgments that the compiler makes today, for another form.
+
+**What goes:** SPEC's sentence that an unlabeled `exit` skips `do`, and the special clause for `yield`. The compiler has no branch that excludes `do`, so there is no other code to delete.
+
+**Speed:** the search ends at the `do` where it went on to the loop. `IsValueContext` is asked for such an `exit` alone, as for a `yield` today. No walk, column or table is added, and generated code does not change.
+
+**Not taken:** a table of the capabilities of each target kind, since two conditions already state them all; `TransfersControl` answering null for a discarded `do`, since the lint tells a missing target from a discarded one by it (BU-101); a second check in the lint walk, which would copy the rule.
+
+### 5.2. The diagnostic
+
+| | Today | After |
 | --- | --- | --- |
-| U0 | R9の完了、本書の正式仕様への取り込み、関連するDECISIONS/SETTLEDを確認する。§4.1の所在を確かめ、§3.2の監査を行う。 | 移行対象と検証対象が明確になっている。 |
-| U1 | 対象解決・可否・診断名を変更し、テストと既存コードの移行を同じ単位で行う。構造変更が要ると分かったら、振る舞いを変えないコミットを先に分ける。 | §2を満たし、後続処理に重複した規則がない。期待を変えた理由を本書に結び付けている。 |
-| U2 | Session、独立レビュー、STATUSの該当欄の更新を行う。 | 必須検証が通り、証跡とコミットが対応し、originへpush済みである。 |
+| Code, lint row | `UnlabeledYieldTarget_Kd`, `UnlabeledYieldTarget` | `DiscardedTransferTarget_Kd`, `DiscardedTransferTarget` |
+| Message | An unlabeled yield cannot target a discarded selection | An unlabeled {0} cannot target a selection or do whose result is discarded |
+| Argument | none | `keyword:Text`, as `InvalidJumpTarget_Kd` has |
 
-### 4.3. 検証
+- The code is renamed in place, so its place in the catalog, the row number and the number of codes stay. A rename adds no vocabulary entry and needs no approval; the owner is told at the landing (DECISIONS R4-M176, applied again in BU-158). This replaces the approval that the text of October and INTEGRATED asked for.
+- No repair candidate is offered. Naming the loop and naming the `do` are both possible, and the compiler cannot know which was meant.
 
-規則は、それを観測できる最も低い公開層で一度だけ検査する。名前付き形で既に検査している規則の例は増やさない。
+## 6. Implementation plan
 
-- **受理と診断**（`ControlFlowConformanceTest`）
-  - 対象: ラベルの有無、本体の形、入れ子の `do`、`do` と反復の両方向の入れ子、型が合わなくても再探索しないこと。
-  - 可否: Discard Context の各位置ではエラーになること。単独の式、本体の直下、単一項目本体、括弧・ラベル付き、Unit に固定された関数本体を含む。
-    Value Context の各位置では受理されること。初期化子、引数、`return`、`_ =`、無名関数本体を含む。
-  - 境界: 条件・列挙元・ガードの中の `do`。関数・クロージャー・既定引数・検証メッセージ・Deferred Block の境界。
-  - 回帰: 新しく受理される例（`let v = do => exit 42` など）は、変更前に失敗し、変更後に通ること。
-- **対象行**（`HirFormsTest.AnInvalidTransferHasANullTargetRow`）: 結果を捨てる `do` へのラベルなし `exit` の行を一つ加える。
-- **MIR**（`MirBuildTest`）: 同じ対象へ向かう名前付き形とラベルなし形で、MIRが等しいこと。
-  - 結果・所有権・後始末（Move、Loan、破棄の順序、配送の阻止）は、この同等性で担保する。既存の名前付き形のテストに重ねて例を加えない。
+### 6.1. Units
 
-既存のテストは次のように扱う。
+| Unit | Content | Main files | Session; class | Size (lines) |
+| --- | --- | --- | --- | --- |
+| **U1** The name | §5.2: the rename and the message with its keyword. Verdicts, places and the number of records stay. | `Binding/Binding.Lints.cs`, `DiagnosticCode.cs`, `DiagnosticCode.tinyhand`; the name in 7 test files (31 places) | Front; Minor | src +8 −7, tests 31 changed |
+| **U2** The rule | §5.1, the migration of the three tests of §3.2, the tests of §6.2 | `Parsing/Koto/Common/ControlFlowContext.cs`, `Binding/Binding.ValueContext.cs`, comments that say "named exit" (`StructuralCompletion.cs`, `MirBuilder.Control.cs`, `Binding.Lints.cs`) | Front; Major, since it moves acceptance both ways, and a small diff (DECISIONS Q30); the Middle's consent (Q23) | src about +5 −4 without comments, tests about +130 |
+| **U3** The examples | The six programs of `docs/examples` that name a `do` only to end it drop the label: `AggregateResults`, `Cleanup`, `ElementBorrowOwners`, `ElementReplacements`, `Results`, `StringResults` | these six files | Front; Minor, test inputs only | +13 −13 |
 
-- `ControlFlowConformanceTest.AcceptsSpecifiedResults` の `func f() / loop / do / exit / ()` は、§3.1によりエラーになる。
-  `RejectsInvalidResultsAndTargets` へ移すか、ループにラベルを付けた形に書き換える。期待を変える理由は、SPECの改訂としてコミットに記す。
-- `ControlFlowConformanceTest.RejectsInvalidResultsAndTargets` の `func f() / do => exit` は、不受理のまま残る。理由は「対象なし」から §2.2 に変わる。
-- `HirFormsTest`・`ContextualLabelTest`・`HirColumnsTest` の診断コード名を、改名に合わせて更新する。
-  診断スナップショットの基準が変わる場合は、所有者の決定を理由としてコミットに記す。
+Order: U1, U2, U3. U2 is cut from U1's head, and both may land in one window; U3 needs U2 on dev. No unit leaves dev accepting something invalid, and nothing temporary is made. Each phase fits in the hour of DECISIONS Q12 (U2: design about 30 minutes, implementation about 45).
 
-native fixture は、MIRが名前付き形と異なる場合に限って追加する。NativeAOT は明示の指示がなければ実行しない。
-[VERIFICATION](../../docs/dev/VERIFICATION.md) に従って Unit検証と最後の Session を行い、`scripts/verify-commit.ps1` で証跡を対応付けてから push する。
+**Documents.** The Coordinator edits them; the unit requests them, and they land in its window: with U1 the name of the code in COMPILER_ARCHITECTURE, with U2 the SPEC text of §7 and the entry of DECISIONS (§8).
 
-## 5. 正式仕様への取り込み対応
+The named form stays valid. The labels of the milestones (5 places), of `tests/mir` (9) and of the test classes (about 750) stay: many of them test the named form, and none is wrong.
 
-正式取り込みを指示されたときに、次の箇所をまとめて整合させる。今回はこれらのファイルを変更しない。
+### 6.2. Checks
 
-| 本書 | 取り込み先 | 変更 |
+**U2 begins with the probe,** on the head of U1: throwaway code that holds both rules side by side and prints every `exit` that moves (§3.1), over the test suite and the program collection. Which `exit` moves is a closed fact, so this list is complete for these programs. It is made before the unit's own results, and the probe is not committed.
+
+**The acceptance check of U2** compares the unit with the head of U1 over the same programs. Dev without U1 is no base, since U1 renames the code of every refused `yield`.
+
+1. **A program that is not on the list** keeps its verdict and its records. That its meaning stays is shown by the rows on `continue` and by the unchanged IR of the fixtures (below).
+2. **A program on the list** passes when the unit answers as the base answers on its twin (§3.1): the same verdict and the same records at the same source text, with `DiscardedTransferTarget_Kd` for the twin's `InvalidJumpTarget_Kd` at a discarded `do`. If both are accepted, their MIR is equal too, source positions aside, or their output; so a wrong meaning is seen.
+3. **Where the two differ, or no twin can be written,** the program is read. A reader who does not see the unit's answer labels it from SPEC: verdict, records and meaning. The page of the unit names the program, its label and the reason for the difference.
+
+The twin is a help and not the truth. In two cases it is known to be another program: dev accepts `read(do => 1)` for a `ref/i32` parameter and refuses `read(label a: do => 1)`; and an `exit to` without a target in a test message has `InvalidTestDefinition_Kd` too, which a discarded `do` inside the message does not give (by reading `Binding.Testing`).
+
+| Unit | Checks |
+| --- | --- |
+| U1 | `ControlFlowAnalysisTest`, `ContextualLabelTest`, `DiagnosticPrecisionTest`, `HirColumnsTest`, `HirFormsTest`, `NeverContinuationTest`, `DiagnosticCatalogTest`. The diagnostic snapshot differs in the name and the text of this one code; the semantic snapshot and the generated IR do not differ. |
+| U2 | The classes of U1, `ControlFlowConformanceTest`, `ControlFlowRevisionParseTest`, `CurrentControlFlowTest`, `DefaultBindingTest`, `MirBuildTest`, `MirBorrowsTest`, `DeferredEmissionTest`, `TestExecutionAnalysisTest`, `ArchitectureRulesTest`. The acceptance check above and the A5 oracle. The generated IR of all fixtures is unchanged. |
+| U3 | The example fixtures: the same output; the IR differs at most in the columns of Abort locations. |
+
+**New test rows of U2**, each rule once, at the lowest layer that shows it:
+
+- `ControlFlowConformanceTest`, accepted: a used `do` as initializer, `return` operand, argument, single-item body, branch, arm, parameter default, `_ =` operand, body of an anonymous function with an inferred result, and in a condition and a guard; both Body forms; labeled and not; `findPositive` of §2.4. Each valid row fails before the unit and passes after it.
+- `ControlFlowConformanceTest`: the examples of §3.1 that are refused or become valid, one row each; one with two overloads, which shows the new Type of a `do`; refused also `incomplete` (§2.3) and the `for` in a `do` (§2.4).
+- `HirFormsTest.AnInvalidTransferHasANullTargetRow`: `do => exit` inside a `loop`.
+- `HirFormsTest.AnInvalidTransferSuppliesNoSource`: every discard position of §2.2, each with its record and place; a discarded `do` inside a used one, which shows that the search does not go on; `do => exit 1` without a `TypeMismatch_Kd`; a loop whose only `exit` is refused, with the second record at its use.
+  The helper prints the Type and completion of `if`, `match` and `loop` only. It gets `do` too, so that a row shows that the `do` is not completed; no row of today holds a `do`.
+- `continue` passes a used and a discarded `do` and reaches the loop, one row each, valid today and after: the new clause stands in the condition that `exit` and `continue` share.
+- The barriers: an `exit` in a closure, in a default and in a `$expect` message (`TestExecutionAnalysisTest`), each once to a `do` inside and once across; a discarded `do` inside a message has `DiscardedTransferTarget_Kd` alone.
+- `MirBuildTest`: a named and an unlabeled `exit` to the same `do` build the same MIR: a Moved result, a `defer` between, a nested `do`, a result that a cleanup blocks. This one equality stands for ownership and cleanup, which the tests of the named form cover.
+
+**Migrated tests of U2.** The commit names the SPEC change as the reason.
+
+| Test | Change |
+| --- | --- |
+| `ControlFlowConformanceTest.AcceptsSpecifiedResults`, `loop` / `do` / `exit` | The loop is named, `exit to`; the old text moves to the refused rows. |
+| `DiagnosticPrecisionTest`, `UnlabeledExitSkipsDo` | Its record becomes `DiscardedTransferTarget_Kd` instead of `FunctionFallthrough_Kd` (the loop has no valid `exit`, so its end is never reached); a twin with a named loop keeps the old assertion. |
+| `MirBorrowsTest`, `g44c` | The `while` is named, `exit to`; the three expected problems stay. |
+
+### 6.3. Stop conditions
+
+- The probe finds a test or source of dev that §3.2 does not list: it joins the migration, by the way out of §3.1, and is named to the Coordinator; if it belongs to the Library or a milestone, the planning session looks at it first.
+- A program that is not on the probe's list changes: stop.
+- The label of a program that was read (§6.2) contradicts the unit: stop. A difference from the twin alone is no reason to stop.
+- Code that reads the target needs to know the label or the context beside `TransferTarget`: stop. The cause was missed; no local patch.
+
+### 6.4. Schedule and other plans
+
+- **Gate.** The start gate of October, the end of R9, is met. The plan is not begun: after the simplification of SPEC come the three plans of [docs/implementing](../implementing/README.md) and one line of repairs in each session (DECISIONS Q56). Then the open proposals follow in four steps, and this plan is the Front's first of step 1 (DECISIONS Q57; both of 2026-12-28).
+  The owner's order to build moves this file to `docs/implementing` and includes the instruction to change SPEC as §7 states.
+- **Dependencies.** None. The plan declares no Origin and no relation of Origins, so the simplification changes no line of it. It needs no other plan, and none needs it.
+
+| Plan | Shared | Order |
 | --- | --- | --- |
-| §2.1 | SPEC §14.5.2 の表 | ラベルなし `exit` の対象に `do` を加える。 |
-| §2.2 | SPEC §14.5.2 の本文、§14.3 | 「Discard Context の選択へのラベルなし `yield` はエラー」を、選択または `do` へのラベルなし転送に一般化する。§14.3 の「unlabeled `exit` skips `do`」を置き換え、新しい規則を示す例を一つ加える。 |
-| §2.3 | SPEC §14.2.2 の表 | `do` の結果転送を「named `exit`」から「`exit`」に改める。 |
-| §2.5 | SPEC §16.1.1 | 「入れ子の `do` からも Deferred Block を終える」から `do` を除く。 |
-| — | SPEC §14.1・§14.9・第15章・§16.2・付録F | 変更しない（文法・結果・所有権・後始末）。 |
-| §4 | CODEMAP、COMPILER_ARCHITECTURE（診断コード名）、DECISIONS、STATUS、PLAN | 各文書の更新条件に当たる事項だけを記録する。 |
+| [Named Conditions](<2026-12-26 Named Conditions and Implementation Plan.md>) | Chapter 14 (other sections: §14.2.3, §14.6.1, §14.9, §14.10); `Binding.ValueContext.cs`, `StructuralCompletion.cs` | Better first: U2 is small, and that plan rewrites these files. |
+| [Accessor Result Contracts](<2026-10-20 Accessor Result Contracts and Implementation Plan.md>) | `DiscardsFunctionBody` in `Binding.ValueContext.cs`, another function | Any. The setter row of §6.2 is written in the accessor form of that day. |
+| [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | The diagnostic catalog | Any |
+| [As Naming Syntax](<2026-10-20 As Naming Syntax and Implementation Plan.md>), [Named Alias Declarations](<2026-10-16 Named Alias Declarations.md>), [Introduction-Site Requirements](<2026-10-21 Introduction-Site Requirements and Implementation Plan.md>), [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Nothing but the catalog and large test classes | Any |
 
-- SPEC.md は索引のままとし、規則を重複して定義しない。
-- SPECJ・GUIDE・履歴との同期は、別途の明示の指示に従う。
-- 案Aは、本書による置き換えで `draft/Obsolete` へ移した。
-  本書の受付、案Aの処理、取り込み先は [INTEGRATED](../archive/INTEGRATED.md) に記録する。正式取り込みと実装完了は、それぞれ区別して記録する。
+U2 moves acceptance, so it takes the Front's place for such a unit in its window ([WORKFLOW](../dev/WORKFLOW.md#windows)).
+
+## 7. SPEC text
+
+A request to the Coordinator. It lands with U2, after an independent review.
+
+| Section | Today | After |
+| --- | --- | --- |
+| §14.2.2, table, row "`if`, `match`, `do`" | `yield`; named `exit` for `do` | `yield`; `exit` for `do` |
+| §14.3, first paragraph | A label permits a self-targeted `exit to Label`; an unlabeled `exit` skips `do`, so an unlabeled indented `do` cannot supply a non-Unit result. | An `exit` that targets it completes it with the operand (§14.5.2); to end a `do` in Discard Context early, name it. |
+| §14.3, example | `let result = label work: do` with two `exit to work` | The same without the label, and a labeled discarded `do` that is ended by `exit to` |
+| §14.5.2, table, row `exit`, unlabeled target | iteration or `defer` | iteration, `do` or `defer` |
+| §14.5.2, text | …, and so is an unlabeled `yield` to a selection in Discard Context. | …, and so is an unlabeled `yield` or `exit` whose target, a selection or a `do`, is in Discard Context. |
+| §14.5.2, example | | The first two `loop` examples of §2.2, shortened |
+| §16.1.1, first item | …, ends the body, also from nested selections, `do`, `unsafe` and `require` failure bodies. | …, ends the body, also from nested selections, `unsafe` and `require` failure bodies. Inside a nested `do`, an unlabeled `exit` targets that `do`; to end the Deferred Block from there, wrap its body in a labeled `do`. |
+| §14.1, example | `let size = label measure: do` with two `exit to measure` | The same without the label |
+
+Unchanged: §14.4, §14.5.1, §14.6 to §14.9, Chapter 15, §16.2, §17.6.3 and Appendix F (no grammar changes). IMPL does not mention the rule.
+
+## 8. Other documents and records
+
+All of them are requests to the Coordinator.
+
+| Document | Change |
+| --- | --- |
+| DECISIONS | One entry with U2 that amends the rule of R5-M31's Q11 and BU-101: the target set, the one condition, the renamed row. |
+| COMPILER_ARCHITECTURE | The row "Binding facts for MIR" names the code (U1). |
+| INTEGRATED | This revision; later the integration. |
+| STATUS, CODEMAP, PLAN, LIBRARY, IMPL, STYLE | None: no support boundary, owner file or public declaration changes, and no open issue belongs to the plan. |
+| GUIDE, SPECJ | Only on explicit instruction. GUIDE says that a labeled `do` gives its value by `exit to target value`. That stays true but is no longer the short way. |
+
+## 9. Decisions for the owner
+
+None is open. What the text of October left to approve or to check is settled:
+
+- the rename of the diagnostic: DECISIONS R4-M176 and BU-158 (§5.2);
+- the body of an anonymous function whose result is inferred: DECISIONS BU-109 (§2.2);
+- the records beside an invalid transfer: DECISIONS BU-101 and Q13 (§5.1).
+
+What remains is the order to build (§6.4). It is given with this in view:
+
+- **The change.** An unlabeled `exit` in a used `do` ends that `do`, and no longer the loop or the deferred body around it. In a discarded `do` it is refused.
+- **What can follow for a program that is valid today** (examples in §3.1). It is refused, because the path now stays in the loop (a missing value, a second Move, a Loan), because a Type no longer fits, or because the loop loses its only way out and its value, or a variable set on the way, is missing after it.
+  Or it stays valid and changes its meaning without a record: the loop goes on, possibly for ever. Other rules can be met too; these are the common cases.
+- **In dev,** by the count of §3.2: two functions that have no error today are refused, both in tests; none changes its meaning.
+- **The way out:** the loop gets a name, and the `exit` becomes `exit to`; in a `defer`, the body goes into a labeled `do`. That is valid today and keeps today's meaning.
+
+## 10. Revision 2026-12-28
+
+| Before | Now | Why |
+| --- | --- | --- |
+| Japanese | English | The owner's order of 2026-12-28 |
+| `KotoHelper.ResolveTransferTarget`, `KotoHelper.IsValidTransfer`, both in `ControlFlowContext.cs` | `KotoHelper.TransfersControl` (Syntax) and `Binding.TransferTarget` (`Binding.ValueContext.cs`) | BU-101 joined the validity to the target, and H14 (R5-M193) moved it into Binding. |
+| An invalid transfer still counts as a result source and as a completion | It counts as neither | BU-101 |
+| `ControlFlowAnalysis` as a possible third reader | Gone | The old analysis was deleted. |
+| The rename needs the owner's approval | It needs none; the owner is told | R4-M176, BU-158 |
+| Two hits in the tests, both with a discarded `do`; no other form | Five test texts, three of them to migrate, among them `g44c` with a used `do` | Counted again on today's dev |
+| Two groups: an error at a discarded `do`, and a silent change where the operand fits a used `do`, or where the Type of the `do` goes from Never to that of the operand | One rule for what moves, and examples of what follows (§3.1) | A used `do` can also be refused, and more becomes valid than an `exit` without a target. |
+| Units U0 to U2 "after R9", with a Session of their own | U1 to U3 with files, sizes and stop conditions; the gate is the owner's order | R9 is complete; WORKFLOW's windows, Q12, Q23, Q30, Q56 |
+| SPEC sections named | The text itself, and the examples of §14.1 and §14.3 | So that it can be reviewed now |
+
+**After the first review** (2026-12-28). §3.1 sorted the programs by whether the operand fits; it now starts from what the `exit` moves. The Never case of October, which the first revision had dropped, is back among its examples. Also corrected: the list of discarded positions, the second record at a loop's value, three test rows, the documents as requests, and the order of Q56.
+
+**After the second review** (2026-12-28). What moves is stated as a closed rule, and what follows only by examples (§3.1, §9); the check of U2 rests on the list of moved `exit`s, with the twin as a help and a reading from SPEC where the two differ (§6.2, §6.3).

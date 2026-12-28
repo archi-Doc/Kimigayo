@@ -2407,3 +2407,26 @@ decision that the check names, and 5 were left; about 230 programs of the checke
     (`artifacts/benchmarks/2026-12-28-origin-braces-series`), and the branches that wait in the old notation (`docs/implementing/README.md`).
   - GUIDE and SPECJ keep the old notation until the owner orders their revision (AGENTS).
 - Found beside the plan and left as rows of PLAN: G3836, G3837, G3838 and G3840. Closure implies no support beyond STATUS.
+
+## 2026-12-28 — Three open proposals revised against dev, with implementation plans
+
+The owner's order of 2026-12-28 (K's dialog, about 16:35, translated): have the three proposals below reviewed independently and correct what the review finds; examine
+above all whether they agree with dev, source and SPEC, and correct them; change Japanese text to English; add an implementation plan where there is none. Text alone:
+none of them is built or integrated, no text is frozen, and no support is claimed. Each was read by a reviewer who wrote none of it. When they are built: DECISIONS Q57.
+All three stay 一部取り込み (open).
+
+- [Unlabeled Exit from Do B](../proposals/2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md) (intake: the entry of 2026-10-20): the rule is unchanged. English, checked against dev
+  95974d834, with units U1 to U3. It corrects that entry: the rename of `UnlabeledYieldTarget_Kd` needs no approval (DECISIONS R4-M176, BU-158); "after R9" is met, and the
+  start is the owner's order; the programs that change are named by what the `exit` moves (its §3.1): an `exit` in a used `do` can also be refused, for its path or for a changed
+  Type, or change its meaning without a record. Planned mapping: SPEC 14.2.2, 14.3, 14.5.2, 16.1.1; the example of 14.1 loses its label; the text of 14.1, 14.9, Chapter 15,
+  16.2 and Appendix F stay.
+- [Accessor Result Contracts and Implementation Plan](../proposals/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md) (registered with this entry; it had
+  none of its own): the owner's rule of 2026-10-20 (commit e307e9f924), a getter and a setter write no result. Checked against dev 95974d834: the Origin rules that SPEC states
+  by now are gone, the placement of clauses is one question to the owner (its §9), and the SPEC text, what falls, the units AR0 to AR5 and the migration are written anew; the
+  wrong number "PLAN G174" is gone. Planned mapping: its §2.1 and §2.2 → SPEC 3.4, 11.1, 11.3, 11.3.1, 11.4, 11.6, 11.9, 15.4.2, F.4.3, F.7 and the examples of 6.5.1, 7.7.2,
+  9.4.6, 11.2.2, 11.3.3, 13.7.1; its §9, if approved → 11.6, 15.3.3, F.7.
+- [Introduction-Site Requirements and Implementation Plan](../proposals/2026-10-21%20Introduction-Site%20Requirements%20and%20Implementation%20Plan.md) (intake: the entry of
+  2026-10-21): checked against dev 5b22f1eccf. Units IR0 to IR12, with IRPa and IRPb before them for PLAN G3899, replace GR0 to GR6; a clause that a header cannot hold (effect
+  list, directive) stays in the region; `<length>` stays a slot; the repair kind is dropped; the owner's open decisions are three (its §9). Planned mapping (its §5.2): F.2.1,
+  F.3.2, F.4.3, F.5, 6.1.2, 7.5, 8.2.1, 8.4.1, 8.4.2, 8.5.2, 8.11.4, 9.4.4, 15.3.2, 15.3.4, 19.1, 19.4, 22.1, 22.3.6, Appendix E; 8.5.1 only with its decision 2.
+- Found beside the plans and left as rows of PLAN: G3894 to G3902 and a line in G3412.
