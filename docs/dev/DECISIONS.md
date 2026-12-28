@@ -1008,6 +1008,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **The door** (`Copy`) serves the six analysis files that [Published Copy Verdicts](../proposals/2026-11-03%20Published%20Copy%20Verdicts%20Plan.md), §1, names; ArchitectureRulesTest refuses it anywhere else. No program changes its answer.
   - **Reason.** `MirEffects` asks about Types composed from its callees' effects, which stand nowhere in the caller. To publish them, Binding would compose the effects too, a second owner of that rule, with more rows than today's proofs.
   - Built with that plan's units, in step 1 of Q57; nothing begins before.
+- **Q61 The second part of Q-1694c is built now** (2026-12-28, the owner in K's dialog, 22:01, verbatim 「Q-1694c（計画書 G172、Middle）の後半も始めてください。」). Adds Q-1717 (PLAN G3554 (b) and (d), class 3) to the plan G172 of Q56, though the plan's own items do not ask for it; the order of the rest stays.
 
 ## Code rules (2026-10-12)
 

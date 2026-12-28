@@ -7,7 +7,7 @@ Updated: 2026-12-28 (W-708). None of the three plans is complete.
 | Order | Plan | Session | What is left |
 | --- | --- | --- | --- |
 | 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Q-1666, then the last check and measurement |
-| 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | Q-1694c, and one item that is met only in part |
+| 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | Q-1694c, one item that is met only in part, and Q-1717 |
 | 3 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Front | Q-1695, then the plan can close |
 
 ## 1. G170 PlanB
@@ -30,6 +30,7 @@ Updated: 2026-12-28 (W-708). None of the three plans is complete.
 **Left**
 
 - **Q-1694c**, being built: surplus records in a circle that is still undecided (PLAN G3725), a surplus `CyclicBinding_Kd` where a requirement's argument is decided by its own conformance (PLAN G3719), and, as a commit of its own, the chain of item 4.4 (PLAN G3780).
+- **Q-1717**, begun on 2026-12-28 by the owner's order (DECISIONS Q61): a comparison with itself needs no value, so 138 VALID programs that end in a limit today are accepted (PLAN G3554 (b) and (d)). It follows Q-1694c's commits.
 
 **Done**
 
