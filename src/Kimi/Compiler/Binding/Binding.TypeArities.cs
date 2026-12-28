@@ -65,15 +65,15 @@ public sealed partial class Binding
         var omitted = arity is Omitted or OmittedBeforeMember;
         result.BeforeMember = arity == OmittedBeforeMember;
         var member = result.BeforeMember && head is not null ? MemberAfter(use) : null;
+        var based = head is not null && InBaseHead(use); // SPEC 6.2.2: the first name reads no derivation, a later one no access (BarredBase asks it).
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
-            if (!HasLookupRole(candidate, role) || !this.Accessible(candidate, scope))
+            if (!HasLookupRole(candidate, role) || !((based && use is MemberAccessKoto) || this.Accessible(candidate, scope, underived: based)))
             {
                 continue;
             }
 
             result.First ??= candidate;
-            this.NoteAnswer(import);
             if (member is not null && !result.CaseSeen)
             {
                 result.CaseSeen = this.CaseIn(candidate, member);
@@ -94,13 +94,13 @@ public sealed partial class Binding
                 continue;
             }
 
-            var same = ReferenceEquals(result.Kept, candidate) && ReferenceEquals(result.Witness.Environment, import.Environment);
+            var same = ReferenceEquals(result.Kept, candidate); // Its imports' environments are compared where the reference forms (ImportEnvironment).
             if (result.Kept is not null && !same)
             {
                 result.Several = true;
             }
 
-            result.Witness = same ? result.Witness.MergeWitness(import) : import;
+            result.Witness = same ? this.MergeWitness(result.Witness, import) : import;
             result.Kept = candidate;
         }
     }

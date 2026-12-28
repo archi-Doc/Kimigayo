@@ -288,6 +288,9 @@ public sealed partial class Binding
                 // Role 0, "declaration": the base a sealed, inaccessible or uncovered base clause judged (ValidateBaseDeclaration, SPEC 6.2.2).
                 node.ReportIn(store, problem.Requirement, problem.Code, related: [("declaration", this.compilation.SyntaxOf(judged.Site), "base declaration")], condition: problem.Condition);
                 break;
+            case BindingRequirement.InvalidTypeFormation when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 2 }]:
+                ReportIndirectBase(node, store, problem, HirTables.Symbol(this.compilation.SyntaxOf(this.report.Facts(index)[0].Site))!);
+                break;
             case BindingRequirement.InvalidTypeFormation when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 }] or [{ Kind: ProblemFactKind.Instance }]:
                 // A Loan<T> whose T is no borrow Type (UnformedLoan, SPEC 15.3.5): role 1, "argument", at a written occurrence (BindConstructedType),
                 // or the Instance an inferred construction formed (PublishSelected), read here and not shown: the record stays at the occurrence or

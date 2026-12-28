@@ -955,8 +955,9 @@ public sealed partial class Binding
         }
 
         // A name the requirement could not resolve: missing, a projection before registration (G621's limit, Unsupported), or one that
-        // rests on such a record (`A.B` on an ambiguous `A`).
-        return (this.failedSignaturePartVisitor ??= new(this)).Find(clause.Right, static (binding, node) => HirTables.Symbol(node) is null && binding.IsMissingInformation(node));
+        // rests on such a record (`A.B` on an ambiguous `A`), also one found through an alias that gives no Type (ImportEnvironment).
+        return (this.failedSignaturePartVisitor ??= new(this)).Find(clause.Right, static (binding, node) =>
+            (HirTables.Symbol(node) is null || binding.ImportedContainer(node).Declaration is not null) && binding.IsMissingInformation(node));
     }
 
     // The first written part of a syntax, in source order, that a test names; the test is static, so a warm Bind allocates nothing.

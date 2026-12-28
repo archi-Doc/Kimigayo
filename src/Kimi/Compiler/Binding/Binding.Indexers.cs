@@ -270,7 +270,7 @@ public sealed partial class Binding
         }
         else
         {
-            var (member, declaringType, basePath, _, _, _) = this.ConformanceMember(conformance, requirement, core, scope, source, out var path);
+            var (member, declaringType, basePath, _, _, _, _) = this.ConformanceMember(conformance, requirement, core, scope, source, out var path);
             if (member is null)
             {
                 this.CompleteDependent(source, path.Use); // The conformance's own record (SPEC 23.1.2).
