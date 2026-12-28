@@ -547,14 +547,16 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 9.5.1, 18.2.1: a chain of opening aliases, each length read through a base that the next alias opens, forms each target once,
-    // nested to the chain's length with no stack failure: the member walks and the walks over the base layers are linear in it.
+    // nested to the chain's length with no stack failure: the member walks, the walks over the base layers and the Type walks' member steps are
+    // linear in it.
     [Fact]
     public void AnAliasChainFormsEachTargetOnce()
     {
         var work = new[] { 32, 64, 128 }.Select(static length => Work(length)).ToArray();
         int[] members = [.. work.Select(static x => x.Members)];
         int[] layers = [.. work.Select(static x => x.Layers)];
-        Assert.True(members[0] > 0 && layers[0] > 0 && Linear(members) && Linear(layers), string.Join(' ', work));
+        int[] names = [.. work.Select(static x => x.Names)];
+        Assert.True(members[0] > 0 && layers[0] > 0 && names[0] > 0 && Linear(members) && Linear(layers) && Linear(names), string.Join(' ', work));
 
         static bool Linear(int[] w) => w[2] - w[1] <= (2 * (w[1] - w[0])) + 64;
 
