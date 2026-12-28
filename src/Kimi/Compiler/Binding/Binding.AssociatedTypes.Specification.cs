@@ -364,13 +364,49 @@ public sealed partial class Binding
 
         foreach (var source in binding.EvidenceSources)
         {
-            if (this.InferenceHoleOf(source.Path, source.Required) == source.Identity)
+            if (this.Supplies(source.Path, source.Identity, source.Required, source.Written))
             {
                 return true;
             }
         }
 
         return binding.Candidates.Count != 0;
+    }
+
+    // Whether a source gives a Type at the value: InferredEvidence's Read down to the hole, over the source as written, since what that reads is
+    // the formed image. A projection in the way is replaced by its binding as formed, one step at a time: each step is the image's own
+    // (ContractTypeCore's route, in the same head and evidence), so the image has a part wherever this answers so. One without such a
+    // binding is left to the image, and so is every one in an open request, whose states are counted (HeldValue).
+    private bool Supplies(BoundConformancePath path, BoundRequirement identity, BoundType required, BoundType written)
+    {
+        if (this.InferenceHoleOf(path, required) is { } hole)
+        {
+            return hole == identity;
+        }
+
+        while (written.Kind == BoundTypeKind.AssociatedProjection)
+        {
+            if (this.InferenceRequestOpen || this.ProjectionSpecification(written, this.HeadScope(path, identity), QuerySite.Nested) is not { Type: { } step, Pending: false } outcome ||
+                (outcome.Subject is { } subject ? this.StoredType(step, subject) : step) is not { } next || ReferenceEquals(next, written))
+            {
+                return false;
+            }
+
+            written = next;
+        }
+
+        if (ExtractionFollows(required, written))
+        {
+            for (var i = 0; i < required.Components.Count; i++)
+            {
+                if (this.Supplies(path, identity, required.Components[i], written.Components[i]))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // An own selection outside any read (O-639 (e) A2): BindingGrounds' and TestRests' gate for their node (asker n), and ContractTypeCore's Member
