@@ -26,7 +26,7 @@ internal enum OriginPremiseRule : byte
     /// <summary>I4: a meet outlives a target when every operand does.</summary>
     MeetCompletion,
 
-    /// <summary>R1: a relation of an enclosing declaration's established contract (`==` adds both directions, I5).</summary>
+    /// <summary>R1: a relation of an enclosing declaration's established contract.</summary>
     Declaration,
 
     /// <summary>R2: input well-formedness: a Type's own relations and its stored Origins outliving an outer borrow.</summary>

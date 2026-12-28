@@ -150,9 +150,25 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("origin §own§ outlives a")]
     [InlineData("origin (§own§) outlives a")]
     [InlineData("origin a outlives (§own§ and a)")]
-    [InlineData("origin a == a.§own§")]
+    [InlineData("origin a outlives a.§own§")]
     [InlineData("origin §origin§ outlives a")]
     public void ARelationNamesNoOriginOwn(string clause) => OneRecord("func f(x: ref{origin a}/i32)\n    " + clause + "\n    return", "ExpectedSyntax_Kd", "Expected Name");
+
+    // SPEC 15.3.3, 23.1.2, F.8: `outlives` is the one operator of a relation: `==` is one record at the operator wherever a relation stands, also behind a
+    // grouped left side, and nothing rests on it but the Origins of its clause; an independent failure is reported beside it.
+    [Theory]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    origin a == b\n    return 0\nfunc g(z: ref/i32) -> i32 => f(z, z)", "OriginRelationOperator_Kd 2:14 ==")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32, z: ref{origin c}/i32) -> i32\n    origin (a and b) == c\n    return 0", "OriginRelationOperator_Kd 2:22 ==")]
+    [InlineData("func f(x: ref{origin a}/i32) -> i32\n    origin a == static\n    return 0", "OriginRelationOperator_Kd 2:14 ==")]
+    [InlineData("struct S {origin a, origin b}\n    origin a == b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32", "OriginRelationOperator_Kd 2:14 ==")]
+    [InlineData("contract K<X>\nstruct S {origin a}\n    Self is K<ref{origin r}/i32>\n    origin r == a\n    public let v: ref{a}/i32", "OriginRelationOperator_Kd 4:14 ==")]
+    [InlineData("contract C\n    func f(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n        origin a == b", "OriginRelationOperator_Kd 3:18 ==")]
+    [InlineData("contract C\n    associate Item{origin a, origin b}\n        origin a == b", "OriginRelationOperator_Kd 3:18 ==")]
+    [InlineData("struct S\n    let v: i32\n    public computed p: i32\n        get(self: ref{origin a}/Self) -> i32\n            origin a == static\n            return self.v", "OriginRelationOperator_Kd 5:22 ==")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    origin a == b\n    origin b == a\n    return 0", "OriginRelationOperator_Kd 2:14 == | OriginRelationOperator_Kd 3:14 ==")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    origin a == b\n    let n: i32 = true\n    return n", "OriginRelationOperator_Kd 2:14 == | TypeMismatch_Kd 3:18 true")]
+    public void AnEqualityIsNoRelation(string program, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
     // SPEC 8.5.4, F.6.2: an associated Type's declaration is a header too; its specification also holds `_`.
     [Theory]

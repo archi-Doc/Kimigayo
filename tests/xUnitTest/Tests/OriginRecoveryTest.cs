@@ -50,6 +50,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData("a == b")]
     [InlineData("a = b")]
     [InlineData("a <= b")]
     [InlineData("a b")]

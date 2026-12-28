@@ -1046,7 +1046,7 @@ public sealed partial class Binding
             }
             else
             {
-                declaration.Forming.Relations.Add(new(a, b, clause.IsEquality, clause));
+                declaration.Forming.Relations.Add(new(a, b, Equality: false, clause));
                 HirTables.WriteState(clause, BindingState.Resolved);
             }
         }
@@ -1297,7 +1297,7 @@ public sealed partial class Binding
     // initializer's written Type) is invariant, as SPEC 15.3.5 compares an unused position (ComposeVariance, ClosureArgumentOccurrence);
     // publishing `value` as the region's value (DECISIONS R8-M56 as amended, C-548, C-554). The region is `value`, so the published value,
     // `value` as the body reads it, is an equality, unless `value` holds a region of the body published as an inclusion (ReadsLetValue),
-    // which the region then is: an inclusion (`P{a: r, b: origin k}` whose P states `a == b`, with `let r = p`, publishes p as an inclusion, as r's region does; with a
+    // which the region then is: an inclusion (`P{a: r, b: origin k}` whose P makes a and b equal, with `let r = p`, publishes p as an inclusion, as r's region does; with a
     // region published as an equality the equality composes). Where the published value is a `var` region of the body, the slot is one
     // variable with it (SPEC 15.3.6, the owner's O-725 (a); M's ruling 21 (1)) and its positions join that region's row, as two clauses join them.
     private BoundOrigin FixedRegion(Koto local, BoundOrigin pending, BoundOrigin value, int slot)

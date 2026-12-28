@@ -20,7 +20,7 @@ public partial class SpecializationBindingTest
     private const string Two = "func two<T>(a: ref{origin x}/T, b: ref{origin y}/T) -> ref{x}/T => a\n";
     private const string EqualNames = "func eq<T>(k: T, a: ref{origin x}/i32, b: ref{origin y}/i32, c: ref{origin z}/i32) -> ref{x}/i32\n    origin x outlives y\n    origin y outlives x\n    return a\n";
     private const string Slots = "struct Pair {origin a, origin b}\n    public let u: ref{a}/i32\n    public let v: ref{b}/i32\nfunc pr<T>(k: T, p: Pair{a: origin x, b: origin y}) -> ref{x}/i32 => p.u\n";
-    private const string Equal = "func eq<T>(k: T, a: ref{origin x}/i32, b: ref{origin y}/i32) -> ref{x}/i32\n    origin x == y\n    return a\n";
+    private const string Equal = "func eq<T>(k: T, a: ref{origin x}/i32, b: ref{origin y}/i32) -> ref{x}/i32\n    origin x outlives y\n    origin y outlives x\n    return a\n";
     private const string Meet = "func me<T>(a: ref{origin x}/T, b: ref{origin y}/T) -> ref{x and y}/T => a\n";
 
     // SPEC 8.13.2: the original's Origin names are in scope in the header and the body, nearer than every name around them. The header names all, some
@@ -168,8 +168,8 @@ public partial class SpecializationBindingTest
     // SPEC 8.13.2: a specialization writes no relation: each clause is one syntax record, whatever it names.
     [Theory]
     [InlineData(Two + "specialize func two<i32>(a: ref{x}/i32, b: ref{y}/i32) -> ref{x}/i32\n    origin x outlives y\n    return a", "MisplacedSyntax_Kd 3:5 origin x outlives y")]
-    [InlineData(Equal + "specialize func eq<i32>(k: i32, a: ref{x}/i32, b: ref{y}/i32) -> ref{y}/i32\n    origin x == y\n    return a", "MisplacedSyntax_Kd 5:5 origin x == y")]
-    [InlineData(Equal + "specialize func eq<i32>(k: i32, a: ref/i32, b: ref/i32) -> ref/i32\n    origin x == y\n    return a", "MisplacedSyntax_Kd 5:5 origin x == y")]
+    [InlineData(Equal + "specialize func eq<i32>(k: i32, a: ref{x}/i32, b: ref{y}/i32) -> ref{y}/i32\n    origin x outlives y\n    return a", "MisplacedSyntax_Kd 6:5 origin x outlives y")]
+    [InlineData(Equal + "specialize func eq<i32>(k: i32, a: ref/i32, b: ref/i32) -> ref/i32\n    origin x outlives y\n    return a", "MisplacedSyntax_Kd 6:5 origin x outlives y")]
     [InlineData(Two + "specialize func two<i32>(a: ref/i32, b: ref/i32) -> ref/i32\n    origin z outlives x\n    origin q outlives y\n    return a", "MisplacedSyntax_Kd 3:5 origin z outlives x | MisplacedSyntax_Kd 4:5 origin q outlives y")]
     public void ASpecializationWritesNoRelation(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
