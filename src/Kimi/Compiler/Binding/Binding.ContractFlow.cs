@@ -292,7 +292,7 @@ public sealed partial class Binding
     internal List<BoundType>? ClauseTypes(Subst? member, RetentionView view)
     {
         var types = new List<BoundType>();
-        foreach (var (subject, required) in this.StatedClauses(member))
+        foreach (var (_, subject, required) in this.StatedClauses(member))
         {
             if (this.Instantiated(subject, member) is not { } given || this.Instantiated(required, member) is not { } asked)
             {
@@ -303,6 +303,16 @@ public sealed partial class Binding
         }
 
         return types;
+    }
+
+    // SPEC 15.6.4: the Types that a callable which a contract hands its body names in its signature or in its clauses, in the terms of the scope that hands it. An identity that names no Type
+    // parameter of the callable's own is one of the premises there: it names nothing besides.
+    internal IEnumerable<BoundType> NamedTypes(HandedCallable callable)
+    {
+        var clauses = this.StatedClauses(callable.Member).ConvertAll(x => (x.Kind, Types: (BoundType?[])[this.types.Apply(x.Subject, callable.Member!).Type, this.types.Apply(x.Required, callable.Member!).Type]));
+        return clauses.Where(x => x.Kind != ConstraintKind.TypeIdentity || Array.Exists(x.Types, Own)).SelectMany(static x => x.Types).OfType<BoundType>().Prepend(callable.Signature);
+
+        bool Own(BoundType? type) => type is not null && this.CallableOrigins(type).Exists(x => this.OwnParameter(callable.Member, x) is not null);
     }
 
     // SPEC 8.2.3, 8.3.2: the Types that the clauses of `scope` and of the scopes around it name, as each contract states them: every subject, each Type that a
@@ -415,7 +425,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.4: a requirement that its own contract hands, with what its declared signature relates between its names whatever the call gives (DeclaredWays): `x.put<X.(Hd).H>(..)` gives a
     // Type that `t: uniq/Self.(Hd).H` names too, and in the instance the two are one. A Function part of an input passes Loans between the names in it as the comparison of a value's own Type
-    // with the asked one does (SPEC 15.3.7), and so does the signature that a clause asks for, whose subject leads and takes there; any other clause relates each two of its names, and a Type
+    // with the asked one does (SPEC 15.3.7), and so does the signature that a Callable bound asks for, whose subject leads and takes there; any other clause, an identity with a Function Type too, relates each two of its names, and a Type
     // each of its names with the Origins that are written in it (SPEC 15.3.4). A callable in the result relates none here (SPEC 7.7.4). Nothing of the requirement is the call's where a Type
     // of the signature or of a clause is past a limit or does not substitute: it has no Member then.
     internal HandedCallable WithWays(HandedCallable itself, RetentionView view)
@@ -448,7 +458,7 @@ public sealed partial class Binding
         var stated = this.StatedClauses(member);
         for (var i = 0; i < stated.Count && formed; i++)
         {
-            var (both, signature) = (this.ClauseOrigins(clauses.GetRange(2 * i, 2)), stated[i].Required.Kind == BoundTypeKind.Function);
+            var (both, signature) = (this.ClauseOrigins(clauses.GetRange(2 * i, 2)), stated[i].Kind == ConstraintKind.Callable);
             var names = this.WithOwn(declared, signature ? this.ClauseOrigins(clauses.GetRange(2 * i, 1)) : both);
             ways.Stated.UnionWith(both.Where(x => this.OwnParameter(declared.Member, x) is null));
             if (signature)
@@ -852,16 +862,16 @@ public sealed partial class Binding
             => node(origin, false) is >= 0 and var own && own < shown ? own : node(this.ChoiceOf(origin, callable.Binder, inner), true);
     }
 
-    // The two Types of each clause of a member's own that requires one, as its declaration states them (ClauseTypes); none where it has none, or none of them bound.
-    private List<(BoundType Subject, BoundType Required)> StatedClauses(Subst? member)
+    // The kind and the two Types of each clause of a member's own that requires one, as its declaration states them (ClauseTypes); none where it has none, or none of them bound.
+    private List<(ConstraintKind Kind, BoundType Subject, BoundType Required)> StatedClauses(Subst? member)
     {
-        var stated = new List<(BoundType, BoundType)>();
+        var stated = new List<(ConstraintKind, BoundType, BoundType)>();
         var clauses = StatesClauses(member) ? this.scopes.GetValueOrDefault(member!.Target.Declaration)?.Constraints : null;
         foreach (var fact in clauses?.DirectFacts ?? [])
         {
             if (fact.Subject is { } subject && RequiredBy(fact) is { } required)
             {
-                stated.Add((clauses!.Stated(subject), clauses.Stated(required)));
+                stated.Add((fact.Kind, clauses!.Stated(subject), clauses.Stated(required)));
             }
         }
 

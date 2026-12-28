@@ -1211,8 +1211,25 @@ public sealed partial class MirBorrowsTest
     [InlineData("func pick<Y, G>(self: ref/Self, e: E, q: @R, g: ref/G) -> @R|    Y is @R|    G is Callable<ref, (D) -> Y>", "X is Give<ref{a}/Array<i32>, W, W>|T is @R|S is Callable<ref, (W) -> T>", "let r = x.pick<T, S>(e, k, s@ref)", "let n = r@follow", true)]
     [InlineData("func pick<S>(self: ref/Self, e: E, q: @R, o: Option<S>) -> @R|    W is Cn<D, @R>", "S is Src|X is Give<ref{a}/Array<i32>, S.(Src).Item, W>|W is Cn<S.(Src).Item, @R>", "let r = x.pick<S>(e, k, .None)", "let n = r@follow", false)] // dpr
     [InlineData("func pick<S>(self: ref/Self, e: E, q: @R, o: Option<S>) -> @R|    W is Cv<D, @R>", "S is Src|X is Give<ref{a}/Array<i32>, S.(Src).Item, W>|W is Cv<S.(Src).Item, @R>", "let r = x.pick<S>(e, k, .None)", "let n = r@follow", true)]
+    [InlineData("func run<S, N>(self: ref/Self, e: E, s: uniq/S)|    S is Src|    S.(Src).Item is () -> N|    S.(Src).Item is () -> D|    S is Take<N>", "S is Src|S.(Src).Item is () -> @R|S is Take<@R>", "var g = s@move|x.run<S, @R>(e, g@uniq)", "let n = g@move", true)] // h-dfr
+    [InlineData("func run<S, N>(self: ref/Self, e: E, s: uniq/S)|    S is Take<N>", "S is Take<@R>", "var g = s@move|x.run<S, @R>(e, g@uniq)", "let n = g@move", false)]
     public void ARequirementLeavesAtWhatACallChoosesWhateverLeadsThere(string requirement, string clauses, string use, string read, bool owed)
         => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(requirement, string.Empty, clauses, use, read)));
+
+    // SPEC 15.6.4: what the Contract of a clause supplies in several steps (`S.Nx.T is E`) relates S with E where a callable that the clause hands names S.Nx.T, in its signature or in its clauses; one that only states
+    // the identity names nothing by it. `gives`: the member of the Contract; `runs`: that of the Type, whose W stands for both.
+    [Theory]
+    [InlineData("func take(self: ref/Self) -> Self.Nx.T", "func take(self: ref/Self) -> W => self.v", true)] // gv-two
+    [InlineData("func take<V>(self: ref/Self) -> V|        V is Self.Nx.T", "func take<V>(self: ref/Self) -> V|        V is W|        return self.v", true)] // r-l2g
+    [InlineData("func take(self: ref/Self) -> Self.Nx", "func take(self: ref/Self) -> Ih<W> => Ih<W>.init(self.v)", true)] // gv-chn: Nx.get names it
+    [InlineData("func take(self: ref/Self) -> i32", "func take(self: ref/Self) -> i32 => 1", false, "")]
+    [InlineData("func take(self: ref/Self) -> i32|        Self.Nx.T is X", "func take(self: ref/Self) -> i32 => 1", false, "")] // nt-id
+    public void AClauseRelatesByWhatTheCallablesThatItHandsName(string gives, string runs, bool owed, string get = "    func get(self: ref/Self) -> Self.T|")
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(
+            ("contract In<X>|    associate T|    Self.T is X|" + get + "struct Ih<W>|    W is Copy|    Self is In<W>|    associate T is W|    public let v: W|    public init(v: W) => self.v = v|    public func get(self: ref/Self) -> W => self.v|" +
+                $"contract Sr<X>|    associate Nx is In<X>|    {gives}|struct Bx<W>|    W is Copy|    Self is Sr<W>|    associate Nx is Ih<W>|    public let v: W|    public init(v: W) => self.v = v|    public {runs}|" +
+                "contract Give<E, D>|    func run<S>(self: ref/Self, s: S, d: D) -> D|        S is Sr<E>|func mid<X>(x: X, m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32)|    a outlives b|    X is Give<ref{a}/Array<i32>, ref{b}/i32>|" +
+                "    let s = Bx<ref{a}/Array<i32>>.init(m@follow@ref)|    let d = x.run<Bx<ref{a}/Array<i32>>>(s@move, k)|    m@follow = [1, 2, 3, 4]|    let n = d@follow|public func main() => ()|").Replace('|', '\n')));
 
     // SPEC 15.6.4, 23.1.2: a requirement with an input that does not bind has no signature to read, so what the clause that hands it brings is not known; the check goes on.
     [Fact]

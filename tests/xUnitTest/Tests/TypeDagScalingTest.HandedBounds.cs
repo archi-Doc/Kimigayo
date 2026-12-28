@@ -64,6 +64,31 @@ public partial class TypeDagScalingTest
             "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]");
     }
 
+    // A clause whose Contract supplies its identity n steps on, and whose member names it there (PLAN G3440): the forms are asked over what the clause hands, each Type once.
+    [Fact]
+    public async Task AFormThatAClauseSuppliesByStepsIsReadOncePerStep()
+    {
+        await Ends(Steps(32), "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]");
+        long[] work = [.. new[] { 8, 16, 32 }.Select(static n =>
+        {
+            var c = MirBuildTest.Compile("contract G0<X>\n    func put(self: uniq/Self, x: X)\n" + Steps(n));
+            _ = c.BuildMir();
+            return c.Binding.RetentionWork + c.Binding.TermWalkWork + c.Types.HandedWork + c.Binding.IdentityClassWork;
+        })];
+        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"work {string.Join(", ", work)}");
+
+        static string Steps(int n)
+        {
+            string Each(Func<int, string> form) => string.Concat(Enumerable.Range(0, n).Select(form));
+            string Struct(int i, string rest) => $"struct B{i}<W>\n    W is Copy\n    Self is C{i}<W>\n    associate {rest}\n    public let v: W\n    public init(v: W) => self.v = v\n";
+            return Each(static i => $"contract C{i}<X>\n    associate Nx is C{i + 1}<X>\n") + $"    func last(self: ref/Self) -> Self.Nx.T\ncontract C{n}<X>\n    associate T\n    Self.T is X\n" +
+                $"contract Sr<X>: C0<X>\n    func take(self: ref/Self) -> Self{string.Concat(Enumerable.Repeat(".Nx", n))}.T\n" + Each(i => Struct(i, $"Nx is B{i + 1}<W>") + (i < n - 1 ? string.Empty : "    public func last(self: ref/Self) -> W => self.v\n")) + Struct(n, "T is W") +
+                "struct Bx<W>\n    W is Copy\n    Self is Sr<W>\n    associate Nx is B1<W>\n    public let v: W\n    public init(v: W) => self.v = v\n    public func take(self: ref/Self) -> W => self.v\n" +
+                "contract Give<E, D>\n    func run<S>(self: ref/Self, s: S, d: D) -> D\n        S is Sr<E>\nfunc mid<X>(x: X, m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32)\n    a outlives b\n    X is Give<ref{a}/Array<i32>, ref{b}/i32>\n" +
+                "    let s = Bx<ref{a}/Array<i32>>.init(m@follow@ref)\n    let d = x.run<Bx<ref{a}/Array<i32>>>(s@move, k)\n    m@follow = [1, 2, 3, 4]\n    let n = d@follow\npublic func main() => ()\n";
+        }
+    }
+
     private static async Task Ends(string source, string records)
     {
         var cancel = TestContext.Current.CancellationToken;
