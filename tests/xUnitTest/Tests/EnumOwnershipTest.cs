@@ -93,7 +93,7 @@ public class EnumOwnershipTest
         var c = Parse("struct S<T>\n    var value: T\nenum E\n    Empty\nlet x = E.Empty");
         Assert.True(c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
         var originalCases = AdtDef.CaseTypes(c.Types, TypeOfX(c))!;
-        c.Kotonoha.CreateCodeContext().Parse(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<EnumKoto>().Single(), "Again(ref/i32 during static)");
+        c.Kotonoha.CreateCodeContext().Parse(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<EnumKoto>().Single(), "Again(ref{static}/i32)");
         Assert.True(c.Bind().IsComplete);
         Assert.True(c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
         Assert.Single(originalCases);
@@ -107,8 +107,8 @@ public class EnumOwnershipTest
 
     // SPEC 12.2, 15.2: complete shared-reference payloads retain their Origin, including Static.
     [Theory]
-    [InlineData("func f(x: ref/i32 during static) -> Option<ref/i32 during static> => .Some(x)")]
-    [InlineData("func f() -> Option<ref/i32 during static> => .None")]
+    [InlineData("func f(x: ref{static}/i32) -> Option<ref{static}/i32> => .Some(x)")]
+    [InlineData("func f() -> Option<ref{static}/i32> => .None")]
     public void StaticReferencePayloadsUseCompleteEnumStorage(string source)
     {
         var c = Parse(source);
@@ -118,8 +118,8 @@ public class EnumOwnershipTest
 
     // SPEC 10.2, 12.2: implicit borrowed payloads use the ordinary borrow/reborrow acquisition and retain their Loans.
     [Theory]
-    [InlineData("enum V<T> {a}\n    Some(ref/T during a)\nfunc f()\n    var n = 1\n    let v = V<i32>.Some(n)")]
-    [InlineData("func f(x: uniq/i32) -> Option<uniq/i32 during x> => .Some(x)")]
+    [InlineData("enum V<T> {origin a}\n    Some(ref{a}/T)\nfunc f()\n    var n = 1\n    let v = V<i32>.Some(n)")]
+    [InlineData("func f(x: uniq/i32) -> Option<uniq{x}/i32> => .Some(x)")]
     public void BorrowedPayloadAcquisitionsVerify(string source)
     {
         var c = Parse(source);

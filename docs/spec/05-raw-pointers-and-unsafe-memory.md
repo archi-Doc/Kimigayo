@@ -43,7 +43,7 @@ A contract states dependencies by one rule ([§15.6.4](15-ownership-and-lifetime
 
 Undefined behavior therefore has one of these causes: an unsafe operation whose conditions do not hold, an unsafe body or a foreign implementation that breaks its contract, a platform's conformance whose promise does not hold ([§22.4.5](22-core-execution-and-foreign-functions.md#2245-platform)), a caller that breaks a stated precondition, or code in `D` that breaks a fact that `D` answers for. Where none of them holds, the fault is the compiler's or this specification's.
 
-`raw/T` is a non-owning **raw pointer** to storage for the complete Type `T`, which may itself be a pointer or reference (`raw/raw/i32`). It is Copy for every `T`; copying or destroying it does not touch the pointee. A raw layer states no Origin; one in the inline storage of a struct or enum may be declared owning, `raw/T during self` ([§5.7](#57-owning-raw-layers)).
+`raw/T` is a non-owning **raw pointer** to storage for the complete Type `T`, which may itself be a pointer or reference (`raw/raw/i32`). It is Copy for every `T`; copying or destroying it does not touch the pointee. A raw layer states no Origin; one in the inline storage of a struct or enum may be declared owning, `raw{own}/T` ([§5.7](#57-owning-raw-layers)).
 
 Only forming a raw Place (`*p`, `p[n]`, [§5.2](#52-raw-places)), pointer arithmetic ([§5.3](#53-pointer-arithmetic-and-indexing)), calling an unsafe function, `noinit` ([§4.3.4](04-arrays-indexing-and-slices.md#434-noinit)) and a write of a source other than a `null` literal to an owning raw layer ([§5.7](#57-owning-raw-layers)) need an unsafe context; outside one, they are compile-time errors. Everything else, including `null`, `==`, `@raw`, `@raw/U` from a raw pointer, `usize` or `null`, and `@usize` from a raw pointer, needs none and needs no valid provenance. Converting an integer to a pointer is still an environment effect ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)).
 
@@ -116,7 +116,7 @@ The conditions below and the punning rules of [§5.2](#52-raw-places) are obliga
 2. **Liveness and value.** The storage is live and aligned for `T`, also when `T` is zero-sized; a read needs a valid, initialized value. Replacing, moving or taking the contents ends only the contents; the storage stays live, but storage that the old contents owned (for example their heap buffer) ends with them.
 3. **Authority.** The access does not exceed the capability that the path from which the address was taken has for that Place ([§13.5.5](13-operators-and-assignment.md#1355-follow) object-payload table, [§11.8](11-properties.md#118-static-storage)) or, for a punned Place ([§5.2](#52-raw-places)), instead for each Place that holds one of its bytes. Reading needs read capability; writing, Take and in-place destruction (`_ = (*p)@move`) need write capability; a borrow needs the capabilities that the operation table of [§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition) requires of its mode. For example, a `let` binding, a `ref` referent, an immutable static, and a payload reached through `let h: obj/T`, `rc`, `arc` or `objref` are read-only; a writable owning path (including the payload of a writable owning `obj/T`) and a mutable static are readable and writable; a `uniq` or `objuniq` referent is readable and writable only while that Loan is live. `Raw.allocate` storage is readable and writable; a pointer from an integer conversion has the authority that the guarantee of [§5.5](#55-integer-addresses) gives, and a pointer that an operation with an operation contract produces, such as a foreign import, the authority that contract states. A raw pointer read from a Place past a shared layer ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)), and every pointer derived from it (copies, displacements, conversions between raw pointer Types), has no write authority.
 4. **Loans.** The access conflicts with no live Loan of a Place overlapping what it acts on, or of the dynamic collection whose element storage it acts on ([§4.9](04-arrays-indexing-and-slices.md#49-dynamic-collections)), except the Loan of the path the pointer was taken from. Here a Loan is live only while the borrow that formed it, or a reference derived from it, may be used: that an Origin still has the Loan ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)) is no conflict of an untracked access.
-5. **Untracked values.** While a value that the access writes or reads, or a value copied, read or borrowed from it, may still be used, the Places that the safe references in it refer to stay live, and no access conflicts with the Loans of the borrows that formed those references ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). Into an argument whose Type names an Origin only past a shared layer a call passes no Loan ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)): a body stores a value past a shared layer, by an operation contract or through a raw layer, an owning one included, only where the value's Type is proven `Owned`; and it keeps there no raw pointer, for use after the call, to what any other value refers to. A Type that keeps a borrowed value takes `self: uniq/Self` for it and stores it past no shared layer.
+5. **Untracked values.** While a value that the access writes or reads, or a value copied, read or borrowed from it, may still be used, the Places that the safe references in it refer to stay live, and no access conflicts with the Loans of the borrows that formed those references ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). Into an argument whose Type names an Origin only past a shared layer a call passes no Loan ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)): a body stores a value past a shared layer, by an operation contract or through a raw layer, an owning one included, only where the value's Type is proven `Owned`; and it keeps there no raw pointer, for use after the call, to what any other value refers to. A Type that keeps a borrowed value takes `self: uniq/Self` for it, stores it past no shared layer, and lets safe code reach it after the call only through values and Places that get its Loans ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). An earlier copy of the receiver need not get them, and what gave the receiver out past a shared layer, as `dup(self: ref/Self) -> Self` does, gets none.
 
 ```kimi
 func h() -> ()
@@ -154,7 +154,7 @@ Any other function that cannot keep its contract for some inputs is an unsafe fu
 **Values stored through a supplied borrow.** When a body lends an exclusive borrow of a raw Place to a call or in its result, only the Origins of the borrow's Type keep the Loans of a value stored through it ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). Unsafe code that later reads or takes from that storage, or gives safe code a borrow of it, meets condition 5 of [§5.2.1](#521-access-conditions) for every such value, as after a store through a raw pointer. Where a safe path to a borrowed raw Place remains that no contract shows, as `x` does in the example below, the code that forms the borrow meets that condition for every use through that path.
 
 ```kimi
-func put(slot: uniq/(ref/i32 during q), value: ref/i32 during q) => slot@follow = value
+func put(slot: uniq/ref{value}/i32, value: ref/i32) => slot@follow = value
 
 func anchored()
     var z: i32 = 0
@@ -210,17 +210,12 @@ r@follow += 1                 // r's Loan is live above.
 ```
 
 ```kimi
-struct Cursor {at}
-    public let item: ref/i32 during at
-    public init(item: ref/i32 during at) => self.item = item
+func takeR2(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()
 
-func takeR2(b: ref/i32, c: ref/i32, q: raw/(ref/Option<ref/i32 during b> during c)) => ()
-
-func equalPointee(b: ref/i32, c: ref/i32, p: raw/(ref/Option<ref/i32 during b> during b))
-    var k0: Cursor{k} = Cursor.init(b)
-        origin k.at == b
-    let p2: raw/(ref/Option<ref/i32 during k.at> during b) = p
-    takeR2(b, c, p2@raw/(ref/Option<ref/i32 during b>))   // Error: with k.at == b the pointee Types are the same, so the conversion is a Copy keeping b, not c.
+func equalPointee(b: ref/i32, k: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{k}/i32>)
+    k outlives b
+    b outlives k
+    takeR2(b, c, p@raw/(ref/Option<ref{b}/i32>))   // Error: k and b are equal, so the pointee Types are the same and the conversion is a Copy keeping b, not c.
 ```
 
 ## 5.5. Integer addresses
@@ -240,7 +235,7 @@ public group Raw   // Kimi.Raw
     public func allocate<T>(count: isize) -> raw/T
     public unsafe func release<T>(storage: raw/T)
     public unsafe func initialize<T>(storage: raw/T, value: T)
-    public unsafe func slice<T>(storage: raw/T, length: isize) -> Slice<T> during s
+    public unsafe func slice<T>(storage: raw/T, length: isize) -> Slice<T>{origin s}
     public unsafe func readVolatile<T>(storage: raw/T) -> T
         T is PrimitiveInteger
     public unsafe func writeVolatile<T>(storage: raw/T, value: T)
@@ -257,7 +252,7 @@ In an effect summary, `allocate` is an allocation and the others are raw accesse
 
 ```kimi
 public struct Buffer<T>
-    internal let data: raw/T during self   // Buffer owns the storage; internal: BufferView reads it.
+    internal let data: raw{own}/T          // Buffer owns the storage; internal: BufferView reads it.
     internal var length: isize
     let capacity: isize                    // private: only Buffer uses it.
 
@@ -288,17 +283,17 @@ public struct Buffer<T>
             unsafe => _ = data[self.length]@move   // Destroy in place, in reverse order.
         unsafe => Raw.release(data)
 
-public struct BufferView<T> {source}
-    let loan: Loan<ref/Buffer<T> during source>
+public struct BufferView<T> {origin source}
+    let loan: Loan<ref{source}/Buffer<T>>
     let data: raw/T
     let length: isize
 
-    internal init(buffer: ref/Buffer<T> during source)   // internal: Buffer.view calls it.
+    internal init(buffer: ref{source}/Buffer<T>)   // internal: Buffer.view calls it.
         self.data = buffer.data
         self.length = buffer.length
         self.loan = Loan.init(buffer)
 
-    public func get(self: ref/Self, index: isize) -> ref/T during self.source
+    public func get(self: ref/Self, index: isize) -> ref{self.source}/T
         require 0 <= index and index < self.length else => $abort("Index out of range")
         unsafe => return self.data[index]@ref
 ```
@@ -319,15 +314,15 @@ func example()
 
 ## 5.7. Owning raw layers
 
-A raw layer states no Origin. A raw layer in the inline storage of a struct or enum (a Field, a Tuple or fixed-array element there, a Case payload) may be declared owning with the **owning mark** `during self`. The pointee of such an **owning raw layer**, `raw/T during self`, of any Type, counts as stored content of the holding value for slot properties and OwnedOrigins ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)), so values stored there keep their Loans in the holding value's Type ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), and the holding struct or enum is not Copy. `during` on a raw layer anywhere else, or naming anything but `self`, is an error. The owning mark belongs to the layer's position, not to values: the layer's Place holds a `raw/T`, which a read gives (Reading a Field), a write takes (Writing a Field) and a borrow, `@raw` or binding of the Place refers to (for a local `a` with the Field `data: raw/u8 during self`, `a.data@raw` is a `raw/raw/u8`). The layer and a Tuple or fixed array holding it are Copy ([§3.5.2](03-types-and-values.md#352-copy-capability)); their Places follow Writing a Field (below) and an explicit `@move` ([§13.5.3](13-operators-and-assignment.md#1353-defined-adaptations)).
+A raw layer states no Origin. A raw layer in the inline storage of a struct or enum (a Field, a Tuple or fixed-array element there, a Case payload) may be declared owning with the **owning mark** `{own}`. The pointee of such an **owning raw layer**, `raw{own}/T`, of any Type, counts as stored content of the holding value for slot properties and OwnedOrigins ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)), so values stored there keep their Loans in the holding value's Type ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), and the holding struct or enum is not Copy. Braces on a raw layer anywhere else, or holding anything but `own`, are an error. The owning mark belongs to the layer's position, not to values: the layer's Place holds a `raw/T`, which a read gives (Reading a Field), a write takes (Writing a Field) and a borrow, `@raw` or binding of the Place refers to (for a local `a` with the Field `data: raw{own}/u8`, `a.data@raw` is a `raw/raw/u8`). The layer and a Tuple or fixed array holding it are Copy ([§3.5.2](03-types-and-values.md#352-copy-capability)); their Places follow Writing a Field (below) and an explicit `@move` ([§13.5.3](13-operators-and-assignment.md#1353-defined-adaptations)).
 
-- **Reading a Field.** Reading an owning raw layer gives its pointer without the owning mark, a `raw/T`. A Tuple or fixed-array Place that holds such a layer within the same holding value is read element by element: for a local `b` with the Field `pair: (raw/u8 during self, i32)`, `b.pair` is a `(raw/u8, i32)`. A slot of the Field's Type is replaced by the value's binding, as for any Field.
-- **Writing a Field.** A write to an owning raw layer's Place of a source other than a `null` literal, also as an element of an enclosing Tuple or fixed-array Place or as a Case payload, needs an unsafe context; the source of any write there is a `raw/T`, and no fit by Origins applies. An exclusive borrow of the Place (also as an argument of `exchange`, `swap` or `replace`) is an error, in an unsafe context too. A Tuple or fixed-array Place that holds an owning raw layer within the same holding value is read, Moved, written and borrowed as the layer's Place is, element by element: a Move reads the layer's element and Moves the others, and a restore writes `null` in the layer's position. For a local `b` with the Field `pair: (raw/u8 during self, i32)` and a raw pointer `q`, `b.pair = (q, 1)` needs an unsafe context and `exchange(b.pair@uniq, with: (q, 1))` is an error.
+- **Reading a Field.** Reading an owning raw layer gives its pointer without the owning mark, a `raw/T`. A Tuple or fixed-array Place that holds such a layer within the same holding value is read element by element: for a local `b` with the Field `pair: (raw{own}/u8, i32)`, `b.pair` is a `(raw/u8, i32)`. A slot of the Field's Type is replaced by the value's binding, as for any Field.
+- **Writing a Field.** A write to an owning raw layer's Place of a source other than a `null` literal, also as an element of an enclosing Tuple or fixed-array Place or as a Case payload, needs an unsafe context; the source of any write there is a `raw/T`, and no fit by Origins applies. An exclusive borrow of the Place (also as an argument of `exchange`, `swap` or `replace`) is an error, in an unsafe context too. A Tuple or fixed-array Place that holds an owning raw layer within the same holding value is read, Moved, written and borrowed as the layer's Place is, element by element: a Move reads the layer's element and Moves the others, and a restore writes `null` in the layer's position. For a local `b` with the Field `pair: (raw{own}/u8, i32)` and a raw pointer `q`, `b.pair = (q, 1)` needs an unsafe context and `exchange(b.pair@uniq, with: (q, 1))` is an error.
 - **Ownership.** A write of a source other than a `null` literal to an owning raw layer gives the holding value ownership of the storage within the pointer's provenance ([§5.2](#52-raw-places)) while the layer holds that pointer, until the layer is next written or taken from or the holding value ends; the writer has that ownership to give (for example, the pointer came from `Raw.allocate` and no other value owns the storage). Meanwhile no other value owns it: only code acting for the holding value (its constructor or `drop`, or code given the value, a borrow of it or of a value holding it, or a pointer to either, also through references such code lends) releases the storage or ends or takes values placed in it, and code other than `drop` that releases it writes the layer again before the holding value is next used. The promise concerns ownership, not access paths: each access to the storage meets the conditions of [§5.2.1](#521-access-conditions) whatever pointer it uses, the written pointer and others formed before the write included, and a release meets those of `Raw.release` ([§5.6](#56-raw-storage-operations)). Breaking the promise is undefined behavior.
 
 ```kimi
 struct Allocation
-    let data: raw/u8 during self
+    let data: raw{own}/u8
 
     /// Creates an Allocation that owns the storage at pointer.
     ///
@@ -347,7 +342,7 @@ struct Allocation
 
 ```kimi
 struct Packet
-    internal var pair: (raw/u8 during self, i32)
+    internal var pair: (raw{own}/u8, i32)
     public init() => self.pair = (null, 0)
 
 func demo(q: raw/u8) -> i32

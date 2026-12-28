@@ -27,7 +27,7 @@ public sealed partial class Binding
         => syntax is LengthParameterKoto ? GenericSlotKind.Length : symbol.Pair is not null ? GenericSlotKind.Pair : GenericSlotKind.Type;
 
     private static SourceSpan OriginSpan(Koto owner, IReadOnlyList<string> names, int index)
-        => names is OriginNameList locations && index < locations.Spans.Count ? locations.Spans[index] : owner.Span;
+        => names is OriginNameList locations && index < locations.Places.Count ? locations.Places[index].Span : owner.Span;
 
     private void BindSchemas()
     {
@@ -150,7 +150,7 @@ public sealed partial class Binding
                 origin.InStoredSignature = false;
                 origin.Layers = PositionLayers.None;
                 origin.ResetCases();
-                if (i < origins.Count && scope.Parent is { } enclosing && FindAbstractOrigin(origin.Name, enclosing) is not null)
+                if (i < origins.Count && this.HiddenBy(origin.Name, node, scope) is not null)
                 {
                     this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
@@ -161,19 +161,6 @@ public sealed partial class Binding
                     this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
             }
-        }
-
-        static BoundOrigin? FindAbstractOrigin(string name, BindingScope scope)
-        {
-            for (var current = scope; current is not null; current = current.Parent)
-            {
-                if (current.Origins?.TryGetValue(name, out var origin) == true)
-                {
-                    return origin;
-                }
-            }
-
-            return null;
         }
     }
 

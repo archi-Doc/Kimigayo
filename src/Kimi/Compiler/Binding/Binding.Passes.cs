@@ -6,13 +6,12 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
-// The pass driver (PLAN G949 S1-r1a, S1-r1b, S1-1 and Stage 2 U3; DECISIONS BU-220): a Bind's runs and, in each run, its passes in
+// The pass driver (PLAN G949 S1-r1a, S1-r1b, S1-1 and Stage 2 U3; DECISIONS BU-220): a Bind's one run and its passes in
 // order: the library pass (the library module, LibraryLayer.Part) only in the freeze compilation, which holds the one library neither
 // frozen nor refused, then frozen (FreezeLibrary), and the program pass (the source modules, Binding's own part).
 // - Responsibility: the three levels of a Bind's state: per Bind (BeginBind: the SyntaxIds, the Result discarded with the later
-//   phases' facts, StartRuns), per run (BeginRun: the counter every stamp compares, the work counters, the local-region graph's
-//   version) and per pass (ResetPass); the runs, a new one whenever the program pass asks for it (LearnBases); the library's
-//   freeze (FreezeLibrary: verify, stamp, publish); each pass's steps in order
+//   phases' facts), per run (BeginRun: the counter every stamp compares, the work counters, the local-region graph's
+//   version) and per pass (ResetPass); the library's freeze (FreezeLibrary: verify, stamp, publish); each pass's steps in order
 //   over its module set (BindingPass); each pass's part of the per-pass collections (PassPart: the published lists, the local-region
 //   graph, the Contract shapes, the effect bounds, the import declarations, the prune steps' sets, the contract
 //   solver's Closure(view) entries and the documents' unnamed aliases), handed over as the fields every step writes (EnterPass);
@@ -21,9 +20,8 @@ namespace Kimi.Compiler;
 //   (PassPart.Levels: Parts, Interned; PLAN G949 Stage 2 U4), whose seal is the freeze's library table freeze (Syntax.Freeze()).
 // - Inputs: the compilation's modules, the mode. Outputs: the parts (Binding's own, programPart; LibraryLayer.Part), the composed
 //   views, the Result.
-// - Invariants: one counter value per run; a restart starts a new run of the program pass, never a new Bind (StartRuns runs once per
-//   Bind, and each run it asks for knows more, LearnBases, so the runs end); the library pass runs only while the compilation's library is neither
-//   frozen nor refused (the freeze compilation's), in the first run of a Bind, and its freeze seals the library last (Syntax.Freeze()),
+// - Invariants: one counter value per run, and one run per Bind; the library pass runs only while the compilation's library is neither
+//   frozen nor refused (the freeze compilation's), and its freeze seals the library last (Syntax.Freeze()),
 //   so a library pass that throws leaves no Frozen stamp and the next Bind runs it again; after the freeze the library's stamps are
 //   Frozen and its facts the library pass's, the same in every Bind of the compilation, and the library HIR identical in each (C-379,
 //   G949 ruling 174); a step walks the running pass's modules, in their order, and writes its part; a library pass with a record of any
@@ -106,7 +104,7 @@ public sealed partial class Binding
 
     internal static bool Current(int stamp, int counter) => stamp == counter || stamp == FrozenRegion;
 
-    // Per Bind: the SyntaxIds, the Result and the later phases' facts discarded, the runs started.
+    // Per Bind: the SyntaxIds, the Result and the later phases' facts discarded.
     private void BeginBind(BindingMode mode)
     {
         // SyntaxIds: each module is renumbered only when parsing or an edit changed its syntax since it was last numbered, and then its
@@ -131,10 +129,9 @@ public sealed partial class Binding
         this.Result = default;
         this.compilation.Diagnostics.InvalidateSemantics();
         this.compilation.InvalidateMir();
-        this.StartRuns(mode);
     }
 
-    // Per run, a restart's included, and per edit (Invalidate): a new counter value, so no stamp of an earlier run reads current, and
+    // Per run and per edit (Invalidate): a new counter value, so no stamp of an earlier run reads current, and
     // the work counters, which the scaling checks read as the last run's work. The local-region graph's version starts again: every
     // bound a run records moves it, whichever part holds the row, so it only rises within a run (n55-design 2.4); the region table, read
     // per key, is stale with it, so no run reads another run's rows or keeps its keys.
@@ -168,9 +165,9 @@ public sealed partial class Binding
         this.ResetInferenceMetrics();
     }
 
-    // The runs: the library pass while the library is not frozen (its publication version 0), Final whatever the Bind's mode (no
+    // The run: the library pass while the library is not frozen (its publication version 0), Final whatever the Bind's mode (no
     // Provisional answer on a library object; a Provisional Bind's program pass reads Final library facts), and its freeze; then the
-    // program pass, whose request for a rerun starts a new run of the program pass alone. False: the library pass was refused (its
+    // program pass. False: the library pass was refused (its
     // refusal kept, FreezeLibrary), so the library part is reset, Binding's own part entered and reset, and no program pass runs.
     private bool Run(BindingMode mode)
     {
@@ -182,23 +179,25 @@ public sealed partial class Binding
             return false;
         }
 
-        do
+        this.BeginRun();
+        if (this.BindsLibrary)
         {
-            this.BeginRun();
-            if (this.BindsLibrary && !this.FreezeLibrary(this.RunPass(this.LibraryPass, BindingMode.Final)))
+            this.RunPass(this.LibraryPass, BindingMode.Final);
+            if (!this.FreezeLibrary())
             {
                 this.StartPass(this.LibraryPass, BindingMode.Final); // The refused library part emptied: no reader sees a partial layer (C2).
                 this.StartPass(this.ProgramPass, mode); // Binding's own part, empty; no program is bound over a refused library.
                 return false;
             }
         }
-        while (!this.RunPass(this.ProgramPass, mode));
+
+        this.RunPass(this.ProgramPass, mode);
         return true;
     }
 
     // PLAN G949 S1-1 (s11-design 2.3; DECISIONS BU-105 as BU-219 amends it): the library's freeze at the end of its pass, in three phases.
     // Verify (writes no library fact; a failure is a compiler-build defect, thrown as the internal-invariant form before any Frozen is
-    // written): the library pass asked for no rerun (it is the same in every run, so a rerun would ask again); it publishes no record of
+    // written): it publishes no record of
     // any kind through the per-record steps, which run on every library pass while its tables stand (ReportFailures: its issues, the
     // Origin records outside them and its derived issues; ReportNonFailingRecords: warnings and lints; no list is counted beside them. Each
     // is the pass's: the program pass's reset empties the lists, so a layer record would be dropped or explained by another pass's tables. A
@@ -215,13 +214,8 @@ public sealed partial class Binding
     // it. Publish, last: L (LibraryLayer.TypeCount, the ids of the Types the library pass made), then the seal (Syntax.Freeze():
     // KimiLibrary.Frozen, from which the library's publication version is Frozen in every compilation, HirTables.LibraryVersion, and the
     // driver skips the library pass).
-    private bool FreezeLibrary(bool completed)
+    private bool FreezeLibrary()
     {
-        if (!completed)
-        {
-            throw new InvalidOperationException("The library pass asked for a rerun (InternalInvariant; PLAN G949 S1-1).");
-        }
-
         // The Binding partition holds only this pass's records (BeginBind discarded the semantic ones), so what the steps publish is the
         // refusal.
         var diagnostics = this.compilation.Diagnostics;
@@ -277,17 +271,13 @@ public sealed partial class Binding
     }
 
     // One pass over its modules: its reset, indexing, declarations, bodies, the bound-declaration validations, Check and, in a Final
-    // pass, the lint walk (so the library pass's lints reach its freeze). False: its declarations asked for a rerun (LearnBases).
-    private bool RunPass(BindingPass pass, BindingMode mode)
+    // pass, the lint walk (so the library pass's lints reach its freeze).
+    private void RunPass(BindingPass pass, BindingMode mode)
     {
         this.producing = true; // Each pass produces its failures from its start until its Check has counted them (Binding.Check.cs).
         this.StartPass(pass, mode);
         this.Index();
-        if (!this.BindDeclarations(mode))
-        {
-            return false;
-        }
-
+        this.BindDeclarations(mode);
         this.BindBodies();
         this.EndUnboundBodies();
         this.ValidateBoundDeclarations(mode);
@@ -311,8 +301,6 @@ public sealed partial class Binding
         {
             this.WalkLints();
         }
-
-        return true;
     }
 
     // A pass's start: its part handed over and every per-pass fact of the latest pass over its modules discarded (the one reset site, which

@@ -219,7 +219,7 @@ public sealed partial class Binding
     private readonly TypeMemo<(BoundType Sub, BoundType Sup, bool Invariant), CallableInstance> fittingParts = new();
 
     // SPEC 8.6.3, 8.3.1, 15.3.6 (R7-C2e2 e2-5b, design R2.2 and R2.10 N1; O-639 (e) A4-2): the held sink, the count of sides R9 held
-    // (HeldSide, its one writer: an Undecided projection, or a rested projection, in a comparison's relations or identification): such a
+    // (HeldSide, its writer: an Undecided projection, or a rested projection, in a comparison's relations or identification; UnreadLoan: a layer without its Origin): such a
     // pair neither holds nor fails, so a comparison's reader marks the count before its judgments and reads a verdict that may rest on
     // one (`heldPairs != mark`, RestsOnHeld) as Unknown. Only grows.
     private int heldPairs;
@@ -543,7 +543,7 @@ public sealed partial class Binding
 
             var structural = this.part is OriginPart.Structural or OriginPart.Everywhere;
             var (outer, longer, shorter) = this.owner.FitOuterOrigins(sub, sup, this.use, this.Site, instance);
-            if (outer == OuterOriginFit.Mismatch)
+            if (outer == OuterOriginFit.Mismatch && !this.owner.UnreadLoan(instance))
             {
                 return this.End(instance, actual, expected);
             }

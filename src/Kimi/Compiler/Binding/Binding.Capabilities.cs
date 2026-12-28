@@ -411,7 +411,7 @@ public sealed partial class Binding
             var mark = this.BeginAnswer();
             this.CapabilityEvaluationWork++;
             var result = this.ComputeCapability(next);
-            var bodyBinding = this.dependence == BodyBinding || this.readsUnboundedRegion;
+            var bodyBinding = this.readsBodyBinding || this.readsUnboundedRegion;
             next.Depends = this.EndAnswer(mark, result);
             next.ReadsBodyBinding = next.Depends && bodyBinding;
             if (next.Depends)
@@ -941,7 +941,7 @@ public sealed partial class Binding
                 : type is null ? ConstraintProof.Unknown : this.ProveConstraint(type, work.Intrinsic, work.Scope, QuerySite.Nested);
             if (work.Intrinsic.Intrinsic == IntrinsicKind.Copy && type is not null && this.HoldsHolder(type))
             {
-                proof = ConstraintProof.Refuted; // SPEC 5.7: a `during self` layer makes its Type non-Copy.
+                proof = ConstraintProof.Refuted; // SPEC 5.7: a `raw{own}` layer makes its Type non-Copy.
             }
 
             result = CombineProof(result, proof, true);

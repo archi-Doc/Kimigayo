@@ -172,6 +172,33 @@ public class LateConstraintEnvironmentBindingTest
         Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {(x.Span is { } at ? source.Substring(at.Start, at.Length).Split('\n')[0] : string.Empty)}"))));
     }
 
+    // SPEC 8.2.3, 8.3.3, 23.1.2 (Q-1707; BindDocumentLocalDeclarations): a header rank without a function still settles what the settle before it left.
+    // No function here is one of the program or of a body, and H's conformance is refused behind the Container declarations' settle: the premise over it
+    // fails in the first empty rank, so u's body reads a failed premise and reports nothing of its own.
+    [Fact]
+    public void ARankWithoutAFunctionFailsThePremisesOverARefusedConformance()
+        => AssertPlaces(
+            "contract V\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct H<T>\n    T is Copy\n    Self is V\n    associate V.Item is string\n    public var f: T\n    public func get(self: ref/Self) -> i32 => 1\n" +
+            "group G\n    public func u<T, X>(x: X, t: ref/T) -> i32\n        T is Copy\n        X is H<T>.(V).Item\n        let a = x\n        let b = x\n        return 0\n",
+            "IncompatibleContractImplementation_Kd 6:5");
+
+    // f's settle fails its premise at the height limit, and the bodies' empty rank cuts the filings that this left stale: f keeps its own two
+    // records (21:6, 22:5) and gets none at the use `P<T>.(HasX).X`.
+    [Fact]
+    public void ARankWithoutAFunctionCutsTheFilingsOfAFailedPremise()
+    {
+        static string Tall(string type, int height) => new string('(', height) + type + string.Concat(Enumerable.Repeat(", i32)", height));
+
+        var chain = string.Concat(Enumerable.Range(1, 8).Select(i => $"contract C{i}<X>: C{i - 1}<{Tall("X", 1000)}>\n"));
+        AssertPlaces(
+            $"contract Base\ncontract C0<X>: Base\n{chain}contract HasX\n    associate X\nstruct W<U>\n    U is Base\n    var w: i32\nstruct P<T>\n    T is C8<{Tall("T", 195)}>\n    Self is HasX\n" +
+            $"    associate HasX.X is W<T>\n    var n: i32\nfunc f<T, A, B>(a: ref/A, b: ref/B, t: ref/T)\n    T is C8<{Tall("T", 195)}>\n    A is P<T>.(HasX).X\n    ()\n",
+            "TypeHeightLimit_Kd 16:1 | TypeHeightLimit_Kd 17:5 | TypeHeightLimit_Kd 19:25 | TypeHeightLimit_Kd 21:6 | TypeHeightLimit_Kd 22:5");
+    }
+
+    private static void AssertPlaces(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
+
     private const string Marker = "public contract Marker: Copy\n    string is Copy\n";
 
     private const string Needs = "group G\n    func need<T>()\n        T is Marker\n        ()\n    func caller<T>(value: T)\n        T is Marker\n        need<T>()\n";

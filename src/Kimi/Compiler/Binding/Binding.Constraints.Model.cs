@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -156,7 +157,7 @@ internal readonly struct ConstraintKey(ConstraintKind kind, BoundType? subject =
 }
 
 // A scope's premises. Its state (the three fact sets, the two flags they set, Failed and the head Types) is written only by its own
-// members (Add, AddHeadType, Fail, Reset; ArchitectureRulesTest), each counting a change in Version, which the view's serial reads (ContractSolver.ViewOf); a head
+// members (Add, AddHeadType, Fail, Rewrite, Reset; ArchitectureRulesTest), each counting a change in Version, which the view's serial reads (ContractSolver.ViewOf); a head
 // scope's premise error (HeadError) only by FailHead and Reset, with no Version change; the
 // supply's cut (Cut) only by MarkCut and Reset; the recorded Statements only by AddStatement and Reset, with
 // no Version change, AddStatement's callers being the two writers that hold another declaration's premise under a substitution
@@ -283,13 +284,83 @@ internal sealed class ConstraintEnvironment
     // SPEC 8.2.3, 15.6.1 (PLAN G2863): the Type that a fact names (Binding.WhereType), `written`, as the declaration's contract states it
     // (Binding.StatedType): what the declaration's premises, its own rows and each use's proof of them read. The Type as written before the
     // publication, whose premises are true but weaker (SPEC 15.2.3: the atom of the projection), and where nothing is resolved. Written by
-    // Binding.PublishStatedTypes alone, for the Types it changes; Reset clears it and keeps its capacity.
+    // Binding.PublishStatedTypes, for the Types it changes, and once more by the header's completion (Rewrite); Reset clears it and keeps its capacity.
     internal BoundType Stated(BoundType written) => this.StatedForm(written) ?? written;
 
     // Stated's published form, or null where the publication formed none.
     internal BoundType? StatedForm(BoundType written) => this.stated?.GetValueOrDefault(written);
 
     internal void State(BoundType written, BoundType form) => (this.stated ??= new())[written] = form;
+
+    // SPEC 15.3.3, 15.3.4: the facts with the Origins that `declaration` gives (Binding.RewriteDeclaredTypes, the one caller, at the completion of the
+    // header that the Constraints bind before), each column in its order, the supply's rows and their links among them; Stated's forms leave into `forms`
+    // for the caller to state again. A Statement is of another declaration's premise and an Origin of an Error, so neither changes. `facts`: scratch.
+    internal void Rewrite(Binding binding, Binding.OriginDeclaration declaration, List<BoundConstraint> facts, List<(BoundType Written, BoundType Form)> forms)
+    {
+        if (!Each(this.Facts))
+        {
+            return;
+        }
+
+        var direct = this.DirectFacts.Count;
+        _ = Each(this.DirectFacts);
+        this.SuppliedAt = this.SuppliedAt with { Facts = this.SuppliedAt.Facts + this.DirectFacts.Count - direct };
+        this.firstRows.Clear();
+        this.nextRows.Clear();
+        var rows = 0;
+        foreach (var (fact, source, origin, premise) in CollectionsMarshal.AsSpan(this.DerivedFacts))
+        {
+            // A row's source is the reference that its premise names (Binding.AddContractPremises).
+            var from = premise is null ? null : binding.RewriteConstraint(premise, declaration);
+            rows += this.AddRow(new(binding.RewriteConstraint(fact, declaration), from?.Contract?.Contract!.Symbol ?? source, origin, from), rows) ? 1 : 0;
+        }
+
+        this.DerivedFacts.RemoveRange(rows, this.DerivedFacts.Count - rows);
+        foreach (ref var failed in CollectionsMarshal.AsSpan(this.FailedPremises))
+        {
+            failed = binding.RewriteConstraint(failed, declaration);
+        }
+
+        this.ClearColumns();
+        foreach (var fact in this.Facts)
+        {
+            this.AddToColumns(fact);
+        }
+
+        if (this.stated is { } stated)
+        {
+            foreach (var (written, form) in stated)
+            {
+                forms.Add((written, form));
+            }
+
+            stated.Clear();
+        }
+
+        this.Version++;
+
+        bool Each(HashSet<BoundConstraint> set)
+        {
+            var other = false;
+            foreach (var fact in set)
+            {
+                facts.Add(binding.RewriteConstraint(fact, declaration));
+                other |= !ReferenceEquals(facts[^1], fact);
+            }
+
+            if (other)
+            {
+                set.Clear();
+                foreach (var fact in facts)
+                {
+                    _ = set.Add(fact); // UnionWith would allocate the list's enumerator.
+                }
+            }
+
+            facts.Clear();
+            return other;
+        }
+    }
 
     // The number of changes of this environment's state.
     internal int Version { get; private set; }
@@ -298,7 +369,7 @@ internal sealed class ConstraintEnvironment
     // (DerivedFact); an Error fact's writer names the failed node (Fail), and a direct one's `origin` is the clause whose binding failed it (origins).
     internal void Add(BoundConstraint fact, BindingSymbol? source, IsKoto? origin, BoundConstraint? from)
     {
-        var availability = source is null ? this.DirectFacts.Add(fact) : this.AddRow(new(fact, source, origin, from));
+        var availability = source is null ? this.DirectFacts.Add(fact) : this.AddRow(new(fact, source, origin, from), this.DerivedFacts.Count);
         if (source is null && origin is not null)
         {
             this.NoteOrigin(fact, origin);
@@ -307,24 +378,7 @@ internal sealed class ConstraintEnvironment
         var added = this.Facts.Add(fact);
         if (added)
         {
-            if (fact is { Kind: ConstraintKind.Contract, Subject: { } type, Contract: not null })
-            {
-                this.contractFacts.Add((fact, this.contractsOf.GetValueOrDefault(type, -1)));
-                this.contractsOf[type] = this.contractFacts.Count - 1;
-            }
-
-            this.HasAssociatedProjection |= fact.HasAssociatedProjection;
-            this.HasInterpretedPart |= fact.HasInterpretedPart;
-            this.HasTypeIdentity |= fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null } ||
-                (fact is { Kind: ConstraintKind.Contract, Contract.Declaration: { } declaration } && HirTables.Symbol(declaration) is { Contract.HoldsIdentity: true });
-            if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null })
-            {
-                this.IdentityFacts.Add(fact);
-            }
-            else if (fact.Kind != ConstraintKind.TypeIdentity && Binding.RowAtom(fact) is null)
-            {
-                this.UnfiledFacts.Add(fact);
-            }
+            this.AddToColumns(fact);
         }
 
         if (added || availability)
@@ -388,7 +442,7 @@ internal sealed class ConstraintEnvironment
     /// <param name="written">The premise as that declaration writes it.</param>
     internal void AddStatement(BoundConstraint fact, Koto owner, BoundConstraint written)
     {
-        if (!this.Recorded(fact, owner, written))
+        if (this.statements?.Contains((fact, owner, written)) != true)
         {
             (this.statements ??= new()).Add((fact, owner, written));
         }
@@ -487,11 +541,8 @@ internal sealed class ConstraintEnvironment
         this.DerivedFacts.Clear();
         this.firstRows.Clear();
         this.nextRows.Clear();
-        this.contractFacts.Clear();
-        this.contractsOf.Clear();
+        this.ClearColumns();
         (this.Unlisted, this.UnlistedTies) = (false, false);
-        this.IdentityFacts.Clear();
-        this.UnfiledFacts.Clear();
         this.HeadTypes?.Clear();
         this.HeadError = null;
         this.statements?.Clear();
@@ -504,6 +555,37 @@ internal sealed class ConstraintEnvironment
         this.HasAssociatedProjection = false;
         this.HasInterpretedPart = false;
         this.HasTypeIdentity = false;
+    }
+
+    // What each of Facts gives in their order: a subject's Contract facts, the identities, those that file no row, and the flags, which stay.
+    private void AddToColumns(BoundConstraint fact)
+    {
+        if (fact is { Kind: ConstraintKind.Contract, Subject: { } type, Contract: not null })
+        {
+            this.contractFacts.Add((fact, this.contractsOf.GetValueOrDefault(type, -1)));
+            this.contractsOf[type] = this.contractFacts.Count - 1;
+        }
+
+        this.HasAssociatedProjection |= fact.HasAssociatedProjection;
+        this.HasInterpretedPart |= fact.HasInterpretedPart;
+        this.HasTypeIdentity |= fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null } ||
+            (fact is { Kind: ConstraintKind.Contract, Contract.Declaration: { } declaration } && HirTables.Symbol(declaration) is { Contract.HoldsIdentity: true });
+        if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null })
+        {
+            this.IdentityFacts.Add(fact);
+        }
+        else if (fact.Kind != ConstraintKind.TypeIdentity && Binding.RowAtom(fact) is null)
+        {
+            this.UnfiledFacts.Add(fact);
+        }
+    }
+
+    private void ClearColumns()
+    {
+        this.contractFacts.Clear();
+        this.contractsOf.Clear();
+        this.IdentityFacts.Clear();
+        this.UnfiledFacts.Clear();
     }
 
     private void NoteOrigin(BoundConstraint fact, IsKoto origin)
@@ -543,8 +625,8 @@ internal sealed class ConstraintEnvironment
         return false;
     }
 
-    // A supply's row, linked behind the others of its fact; false where it is there already.
-    private bool AddRow(in DerivedFact row)
+    // A supply's row at `place`, the end or, as the rows are rewritten, where one stood, linked behind the others of its fact; false where it is there already.
+    private bool AddRow(in DerivedFact row, int place)
     {
         var last = -1;
         for (var at = this.FirstRow(row.Fact); at >= 0; at = this.nextRows[at])
@@ -559,14 +641,22 @@ internal sealed class ConstraintEnvironment
 
         if (last < 0)
         {
-            this.firstRows.Add(row.Fact, this.DerivedFacts.Count);
+            this.firstRows.Add(row.Fact, place);
         }
         else
         {
-            this.nextRows[last] = this.DerivedFacts.Count;
+            this.nextRows[last] = place;
         }
 
-        this.DerivedFacts.Add(row);
+        if (place == this.DerivedFacts.Count)
+        {
+            this.DerivedFacts.Add(row);
+        }
+        else
+        {
+            this.DerivedFacts[place] = row;
+        }
+
         this.nextRows.Add(-1);
         return true;
     }

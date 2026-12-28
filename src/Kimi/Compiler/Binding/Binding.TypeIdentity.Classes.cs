@@ -74,6 +74,7 @@ public sealed partial class Binding
         private (BoundType X, BoundType Y, int First) innermost; // the innermost walked Function pair and the start of its own entries in `correspondence`
         private bool closed; // Close ended: the congruence index holds the final partition (ClassOf reads it)
         private int reading; // the meets of its readers in progress (Reading)
+        private Koto? rests; // what the first pair of Origins that Same passed because one of them rests, rests on (Rests)
         private bool freeAside; // whether two Origins that no Function Type quantifies count as one (SameButForFreeOrigins)
         private int restTest = -1; // the projection node RestingPass tests (RestingClass records it as a reader), else -1
         private IdentityClasses? aside; // OriginsAside's table, reused
@@ -102,7 +103,7 @@ public sealed partial class Binding
         // Worst. Read by Binding.HeadClasses.
         internal bool Cut => this.unbounded.Count != 0;
 
-        // The view the table was opened for (Open): a head's conditions read their Semantics and origin relations in it (Binding.HeadConditions).
+        // The view the table was opened for (Open): a head's conditions read their Semantics and Origin clauses in it (Binding.HeadConditions).
         internal BindingScope? Scope => this.scope;
 
         // SPEC 8.2.3's Refuted at known heads (G1406-26 D1): whether `a` and `b` differ at a corresponding position where both heads are
@@ -426,14 +427,16 @@ public sealed partial class Binding
         // Verdict's Proven (SPEC 8.2.3): every pair at corresponding positions is SamePair, each distinct pair judged once (BU-55: linear in
         // the Types' distinct parts, not in the paths to them). A head's match (Binding.MatchHead) asks an open table too, in its grounds'
         // rounds: a yes there grows with the table, and a class that ends in an error is its premises'. `provisional`: a no that rests on an
-        // Origin's while a declaration it read is not complete.
-        internal bool Same(BoundType a, BoundType b) => this.Same(a, b, out _);
+        // Origin's while a declaration it read is not complete. `rests`: a no of two Types that are one but for pairs of Origins of which one
+        // rests (Rests), the failed part the first of these rests on; the answer rests on it (SPEC 23.1.2). None where they differ elsewhere.
+        internal bool Same(BoundType a, BoundType b) => this.Same(a, b, out _, out _);
 
-        internal bool Same(BoundType a, BoundType b, out bool provisional)
+        internal bool Same(BoundType a, BoundType b, out bool provisional, out Koto? rests)
         {
             var (start, same) = (this.parts.Count, true);
             this.compared.Clear();
             this.meetProvisional = false;
+            this.rests = null;
             this.parts.Add((a, b));
             for (var i = start; same && i < this.parts.Count; i++)
             {
@@ -442,7 +445,8 @@ public sealed partial class Binding
 
             this.parts.RemoveRange(start, this.parts.Count - start);
             provisional = !same && this.meetProvisional;
-            return same;
+            rests = same ? this.rests : null;
+            return same && rests is null;
         }
 
         // SPEC 15.3.5, Virtual slots (PLAN G3474): whether two Types of one structure (SPEC 3.8's, which their reader compares) are one where any
@@ -597,7 +601,7 @@ public sealed partial class Binding
             return classes;
         }
 
-        // R7-C3 (design §3 R1; SPEC 8.2.3 Projections, 8.5.4): a Contract binds a family "for every a" (Iterator's `LentItem(step) is
+        // R7-C3 (design §3 R1; SPEC 8.2.3 Projections, 8.5.4): a Contract binds a family "for every a" (Iterator's `LentItem{step} is
         // Item`). Close publishes each family node at its own binder parameters (the clause a `T is C` premise supplies; IsFamily) by its
         // FamilyKey (the head and its components' classes, no Origin arguments). Once closed, an application with Origin arguments of no
         // node of its own whose FamilyKey has an entry in a final One class reads as that class's least non-family member by Order
@@ -988,8 +992,8 @@ public sealed partial class Binding
             }
         }
 
-        // Whether a form, read part by part with each application in its own form, comes to `type` again (`associate X(o) is S<Self.X(o)>` makes
-        // X(o) its own N): it says nothing of `type`, and no walk through it would end (SPEC 8.2.3, Cycles: no error).
+        // Whether a form, read part by part with each application in its own form, comes to `type` again (`associate X{origin o} is S<Self.X{o}>`
+        // makes X{o} its own N): it says nothing of `type`, and no walk through it would end (SPEC 8.2.3, Cycles: no error).
         private bool LeadsBack(BoundType from, BoundType type, ref HashSet<BoundType>? met)
         {
             for (var i = 0; i < from.Components.Count; i++)
@@ -1200,7 +1204,7 @@ public sealed partial class Binding
         // Limit, recorded once at the declaration as AnalysisLimit_Kd
         // (a Resource record); a growing expansion (`associate C.X is Option<G<Option<A>>.(C).X>`) and a descent deeper than the limit
         // (ground-deep) reach it alike. Finite: each binding is used a bounded number of times along any chain.
-        // R7-C3 (B4; SPEC 8.2.3 Projections, 8.5.4): a family application that is a node of its own (a premise's side, `U.(L).Lent(b)`)
+        // R7-C3 (B4; SPEC 8.2.3 Projections, 8.5.4): a family application that is a node of its own (a premise's side, `U.(L).Lent{b}`)
         // is its family's instance at its Origin arguments, as Applied reads one of no node: once per node it joins that instance (the
         // family class's least non-family member instanced at its Origin arguments) inside the rounds, as a binding ground does; no class
         // joins after Close. It reads FamilyMember, the one instance rule Applied reads (a class of families only answers its least
@@ -1863,8 +1867,20 @@ public sealed partial class Binding
         // quantifies one are quantification structure, which only the Function row's correspondence compares (Pair); outside it (a pair
         // application's layer at a Function position) they are no form of that domain: Unsupported.
         private byte OriginMeet(BoundOrigin? a, BoundOrigin? b)
-            => !ReferenceEquals(a, b) && (a is { IsPerCall: true } || b is { IsPerCall: true }) ? Unsupported
-                : this.freeAside || binding.OriginsAgree(a, b, this, ref this.meetProvisional) ? One : Unproven;
+        {
+            var quantified = !ReferenceEquals(a, b) && (a is { IsPerCall: true } || b is { IsPerCall: true });
+            return !quantified && (this.freeAside || binding.OriginsAgree(a, b, this, ref this.meetProvisional)) ? One
+                : this.Rests(a, b) ? One : quantified ? Unsupported : Unproven;
+        }
+
+        // SPEC 23.1.2 (DECISIONS Q13 rule W): whether an end of a pair that does not agree is not known (UnknownPart). A question
+        // about two Types passes the pair, so that every other position decides, and its answer rests (Same); while the table closes it joins nothing.
+        private bool Rests(BoundOrigin? a, BoundOrigin? b)
+        {
+            var part = this.reading == 0 || a is null || b is null ? null : binding.UnknownPart(a) ?? binding.UnknownPart(b);
+            this.rests ??= part;
+            return part is not null;
+        }
 
         // A Function pair walked position by position under its own correspondence: every Origin slot pairs a quantified Origin with one
         // other only (else the structures differ), a meet of them operand by operand; fixed Origins agree by their domain; abstract
@@ -1961,7 +1977,7 @@ public sealed partial class Binding
         {
             if (a is { IsPerCall: true } != b is { IsPerCall: true })
             {
-                return Structure;
+                return this.Rests(a, b) ? One : Structure;
             }
 
             if (a is not { IsPerCall: true })

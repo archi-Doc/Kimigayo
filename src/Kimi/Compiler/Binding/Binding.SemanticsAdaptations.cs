@@ -999,7 +999,7 @@ public sealed partial class Binding
     private bool AdmitsOwnerAlone(BindingSymbol pair, BindingScope scope)
         => pair.WholeType is { } whole && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner;
 
-    // SPEC 8.1.2: an occurrence of a pair's original under its binding, annotated with `origin` (`s/T during b`): the binding with that
+    // SPEC 8.1.2: an occurrence of a pair's original under its binding, annotated with `origin` (`s{b}/T`): the binding with that
     // outer-Origin slot where it keeps one (HasOuterSlot); a value binding keeps none. Substitution and PairApplication read it.
     private BoundType AnnotatedOriginal(BoundType binding, BoundOrigin? origin)
         => origin is not null && this.HasOuterSlot(binding) ? this.WithOrigins(binding, origin, (BoundOrigin[])binding.OriginArguments) : binding;

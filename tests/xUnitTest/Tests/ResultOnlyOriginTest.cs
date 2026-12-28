@@ -9,23 +9,23 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 15.3.6: in an executable body, a callee Origin that nothing at the call bounds, such as the result-only `s` of
-// `none() -> Option<ref/i32 during s>` at a call whose result initializes an unannotated local, is a local region of the call. It needs
+// `none() -> Option<ref{origin s}/i32>` at a call whose result initializes an unannotated local, is a local region of the call. It needs
 // no annotation, is never replaced by static and never makes the candidate pending; no input supplies it, so it holds no Loans. A use
 // that stores a borrow contributes its Loan to the local region.
 public class ResultOnlyOriginTest
 {
     private const string Main = "public func main() => ()\n";
 
-    private const string None = "func none() -> Option<ref/i32 during s> => .None\n";
+    private const string None = "func none() -> Option<ref{origin s}/i32> => .None\n";
 
     // v7/s4: the call was the fact-less UnprovenConstraint_Kd at the call.
     [Theory]
-    [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc f() -> i32\n    let k = constant()\n    return k@follow\n")]
-    [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc f() -> i32\n    let k = constant()\n    let x: i32 = 1\n    let j = constant()\n    return k@follow + j@follow + x\n")]
+    [InlineData("func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc f() -> i32\n    let k = constant()\n    return k@follow\n")]
+    [InlineData("func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc f() -> i32\n    let k = constant()\n    let x: i32 = 1\n    let j = constant()\n    return k@follow + j@follow + x\n")]
     [InlineData(None + "func f() -> i32\n    var k = none()\n    k = none()\n    return 1\n")]
-    [InlineData("func make<T>() -> Option<ref/T during s> => .None\nfunc f() -> i32\n    let g = make<i32>()\n    return 1\n")]
-    [InlineData(None + "func keep(o: Option<ref/i32 during x>) -> Option<ref/i32 during x> => o@move\nfunc f() -> i32\n    let w = keep(none())\n    return 1\n")]
-    [InlineData(None + "group G\n    public func make() -> Option<ref/i32 during s> => .None\nfunc f() -> i32\n    let m = G.make()\n    return 1\n")]
+    [InlineData("func make<T>() -> Option<ref{origin s}/T> => .None\nfunc f() -> i32\n    let g = make<i32>()\n    return 1\n")]
+    [InlineData(None + "func keep(o: Option<ref{origin x}/i32>) -> Option<ref{x}/i32> => o@move\nfunc f() -> i32\n    let w = keep(none())\n    return 1\n")]
+    [InlineData(None + "group G\n    public func make() -> Option<ref{origin s}/i32> => .None\nfunc f() -> i32\n    let m = G.make()\n    return 1\n")]
     public void AResultOnlyOriginIsALocalRegionOfTheCall(string body)
     {
         var check = DiagnosticCorpus.Check(body + Main);
@@ -52,11 +52,11 @@ public class ResultOnlyOriginTest
     [Fact]
     public void AnExpectedResultFixesTheResultOnlyOrigin()
     {
-        var program = None + "func keep(o: Option<ref/i32 during x>) -> Option<ref/i32 during x> => o@move\nfunc fixedResult(x: ref/i32) -> Option<ref/i32 during x> => none()\nfunc staticResult() -> Option<ref/i32 during static> => none()\n" +
+        var program = None + "func keep(o: Option<ref{origin x}/i32>) -> Option<ref{x}/i32> => o@move\nfunc fixedResult(x: ref/i32) -> Option<ref{x}/i32> => none()\nfunc staticResult() -> Option<ref{static}/i32> => none()\n" +
             "var k = none()\nk = none()\nlet w = keep(none())\nlet a: i32 = 4\nlet f = fixedResult(a@ref)\nlet s = staticResult()\nmatch k\n    .Some(let v) => $abort(\"k\")\n    .None => ()\nmatch w\n    .Some(let v) => $abort(\"w\")\n    .None => ()\nmatch f\n    .Some(let v) => $abort(\"f\")\n    .None => ()\nmatch s\n    .Some(let v) => $abort(\"s\")\n    .None => ()";
         ScalarEmissionTest.EmitFixture("ResultOnlyOriginLocalRegion", program, string.Empty);
 
-        var source = "func bounded(a: ref/i32) -> ref/i32 during s\n    origin a outlives s\n    return a\nfunc caller(p: ref/i32) -> ref/i32 during static => bounded(p)\nfunc local(p: ref/i32) -> i32\n    let k = bounded(p)\n    return k@follow\n" + Main;
+        var source = "func bounded(a: ref/i32) -> ref{origin s}/i32\n    a outlives s\n    return a\nfunc caller(p: ref/i32) -> ref{static}/i32 => bounded(p)\nfunc local(p: ref/i32) -> i32\n    let k = bounded(p)\n    return k@follow\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "bounded(p)", "requires p outlives static, which is not proven"), (error.Code, Text(source, error.Span), error.Label));
         Assert.Equal("fit", error.Reason![3].Value);
@@ -66,7 +66,7 @@ public class ResultOnlyOriginTest
     [Theory]
     [InlineData("Store", None + "func f() -> i32\n    var k = none()\n    let y: i32 = 3\n    k = .Some(y@ref)\n    return 1\n")]
     [InlineData("IndirectStore", None + "func put<T>(slot: uniq/T, v: T) -> ()\n    slot@follow = v@move\nfunc f() -> i32\n    var q = none()\n    let y: i32 = 3\n    put(q@uniq, .Some(y@ref))\n    return 1\n")]
-    [InlineData("EmptyStatic", None + "func needsStatic(o: Option<ref/i32 during static>) -> i32 => 1\nfunc f() -> i32 => needsStatic(none())\n")]
+    [InlineData("EmptyStatic", None + "func needsStatic(o: Option<ref{static}/i32>) -> i32 => 1\nfunc f() -> i32 => needsStatic(none())\n")]
     public void LocalRegionsComposeWithStoresAndEmptyResults(string name, string body)
         => ScalarEmissionTest.EmitFixture("ResultOnlyRegion" + name, body + "public func main() => require f() == 1 else => $abort(\"region\")", string.Empty);
 
@@ -74,7 +74,7 @@ public class ResultOnlyOriginTest
     [Fact]
     public void WarmResultOnlyCallsAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze(None + "func keep(o: Option<ref/i32 during x>) -> Option<ref/i32 during x> => o@move\nvar k = none()\nk = none()\nlet w = keep(none())\nmatch w\n    .Some(let v) => $abort(\"w\")\n    .None => ()");
+        var c = MinimalEmissionTest.Analyze(None + "func keep(o: Option<ref{origin x}/i32>) -> Option<ref{x}/i32> => o@move\nvar k = none()\nk = none()\nlet w = keep(none())\nmatch w\n    .Some(let v) => $abort(\"w\")\n    .None => ()");
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(c.Binding.CheckStartup(OutputKind.Application).IsComplete);

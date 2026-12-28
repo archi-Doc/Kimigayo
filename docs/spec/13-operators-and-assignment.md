@@ -233,19 +233,21 @@ Comparing two operands of one user Type requires the Kimi Contract below, whose 
 | `E@raw`, `E@raw/U`, `E@usize` | Raw pointer forms: see [§5.4](05-raw-pointers-and-unsafe-memory.md#54-addresses-and-conversions) |
 | `E@wrap<U>`, `E@bits<U>` | Wrapping and bit conversion ([§13.5.4](#1354-numeric-wrapping-and-bit-conversions)) |
 
-An **adaptation target** gives Semantics and a Core, a complete inner Type for a borrow or pointer layer, or an object View Target. Origins written on its outer Semantics chain are an error, even through grouping; they are inferred (a raw layer states none). Container path syntax ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)) relaxes none of this, and a bound Container qualifier never heads the written path of the Core or View Target that the target reaches through grouping and Semantics layers, including the inner Type of a borrow or pointer layer. Every Type nested inside that Core or View Target, such as an Option payload (including one written with `?`), a Type argument, a Tuple or fixed-array element, or a Function Type's parameter or result, stands in an ordinary Type position: it keeps its annotations and may use a bound Container qualifier.
+An **adaptation target** gives Semantics and a Core, a complete inner Type for a borrow or pointer layer, or an object View Target. Braces that give a layer's Origin on its outer Semantics chain are an error, even through grouping; those Origins are inferred (a raw layer states none). The chain is judged after Optional expansion, so braces inside an Option payload, as in `saved@ref{a}/T?` and `saved@(ref{a}/T?)`, are kept. Everything else in the target, its Core or View Target and every Type nested in it included, is written as in an ordinary Type position: a name may carry its Origin braces, by reference, as in `d@objref/Base{static}`, an unwritten slot outside a nested signature is inferred ([§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules)), and an associated Type's Origin parameters are always written, as in `x@Self.LentItem{a}`.
 
 **Syntactic extent.** The extent of a target (Semantics prefixes, `/`, `<`, closed and open targets, and where postfix suffixes may follow) is defined in [§F.9.3](appendices/F-syntax-summary.md#f93-type-arguments-or-less-than) and [§F.9.4](appendices/F-syntax-summary.md#f94-adaptation-targets). Each Semantics prefix must resolve to a concrete Semantics or a declared pair binder; primitive keywords cannot be pair binders, so `x@i32 / y` is division.
 
-A grouped target is always a Type, so `x@(copy)` is no operation. Semantics shorthand takes neither `?` nor `during`; `?` applies to the complete target Type ([§3.2.3](03-types-and-values.md#323-optional-types)), so for `x: i32`, `x@i32?` is an error.
+A grouped target is always a Type, so `x@(copy)` is no operation. Semantics shorthand takes neither `?` nor Origin braces; `?` applies to the complete target Type ([§3.2.3](03-types-and-values.md#323-optional-types)), so for `x: i32`, `x@i32?` is an error.
 
 ```kimi
 let n = tasks@uniq.length            // Closed target: postfix continues.
 let x = (point@Point).x              // Open target: group before selection.
-let o = saved@(ref/T? during a)      // saved: Option<ref/T during a>; the payload annotation is kept.
+let kept = saved@ref{a}/T?           // saved: Option<ref{a}/T>; the payload annotation is kept.
+let item = y@Self.LentItem{a}        // A family's Origin parameters are written on the Core.
+let up = d@objref/Base{static}       // So may be a slot of the View Target.
 // let e = items@Array<i32>[0]       // Error: group the adaptation first.
-// let w = value@(ref/T during a)    // Error: Origin written on the outer borrow.
-// let d = saved@ref/T? during a     // Error: group the annotated target.
+// let w = value@ref{a}/T            // Error: Origin written on the outer borrow, grouped or not.
+// let p = q@raw{r}/u8               // Error: a raw layer states no Origin.
 ```
 
 **Bare target names.** In `E@X`, built-in Semantics names are recognized first; otherwise `X` is looked up separately as a Type (including aliases and Type parameters) and as a pair binder. A Type only gives `@Type`, a pair binder only gives shorthand, and both, or an ambiguity in one role, is an error that no operand or expected Type resolves.
@@ -268,7 +270,7 @@ The operation is chosen from the written target and the operand's Type and categ
 
 **Transfer.** `E@move` on a Movable Place ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)) transfers its value and destruction responsibility and marks it Moved, even for a Copy Type. On a borrow value it moves the reference; a Place reached through a reference is never transferred. On a Temporary Value, including a getter result, it has no effect. `holder.item@move` transfers the Field or getter result, never the receiver ([§7.3](07-functions-and-callable-values.md#73-receivers)).
 
-**Copy.** `E@copy` Copies the value and leaves a Place unchanged; a Non-Copy or Copy-unproven operand is an error, so a generic `T` needs `T is Copy`. `r@copy` Copies the reference; `r@follow@copy` Copies a Copy referent. It is the Copy counterpart of `E@move` where an owned value must be written, as for a ByValue Subject ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)), and names no overload candidate ([§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape)). `move`, `copy` and `follow` take no Type, `?`, `during` or binding set.
+**Copy.** `E@copy` Copies the value and leaves a Place unchanged; a Non-Copy or Copy-unproven operand is an error, so a generic `T` needs `T is Copy`. `r@copy` Copies the reference; `r@follow@copy` Copies a Copy referent. It is the Copy counterpart of `E@move` where an owned value must be written, as for a ByValue Subject ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)), and names no overload candidate ([§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape)). `move`, `copy` and `follow` take no Type, `?` or Origin braces.
 
 **Identity Acquisition** Copies a Copy Place and transfers a Temporary Value; a Non-Copy Place is an error. A target whose outer Semantics is `ref`, `uniq`, `objref` or `objuniq` selects a Borrow or Reborrow ([§13.5.6](#1356-borrow-and-reborrow)), never Identity Acquisition. Bare `@owner` is invalid. Complete owning and generic targets and the short forms `@obj`, `@rc`, `@arc` select same-Type acquisition, object creation or upcast, or are errors; none duplicates a strong owner.
 
@@ -351,7 +353,7 @@ let child = r@follow@uniq // Exclusive Reborrow of number through r.
 These permissions also govern View borrows, upcasts and implicit receiver borrows; open Views keep their own rules ([§12.7](12-expressions.md#127-object-receiver-compatibility)). A Borrow whose lending point lies in an object reached through an `obj`, `rc` or `arc` handle keeps its Loan, in its own mode, on an access path through that handle Place with no dereference between ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)): while it is live, that handle cannot be Moved, replaced, exclusively borrowed or destroyed ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)), though a shared Borrow permits reading and cloning it. Through an `objref` or `objuniq` handle, a borrow, the Borrow carries that handle's Loans, which keep the owning handle in place; replacing or destroying the borrow handle releases nothing, and assigning it, when it is a Move Path, ends the child Loans whose access paths it exactly prefixes ([§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)).
 
 ```kimi
-func borrowPayload<T>(source: objref/T) -> ref/T during source
+func borrowPayload<T>(source: objref/T) -> ref{source}/T
     T is Sealed and ObjectPayload
     return source@follow@ref
 ```
@@ -378,11 +380,11 @@ func read<s/T>(whole: s/T, part: s/i32) -> i32
 ```
 
 ```kimi
-func view<s/T>(c: ref/Collection<s/T>, i: isize) -> ref/T during c
+func view<s/T>(c: ref/Collection<s/T>, i: isize) -> ref{c}/T
     s is value or valueborrow
     return c[i]@follow@ref   // owner: Borrow of the element; ref, uniq: shared Reborrow.
 
-func viewUniq<s/T>(c: uniq/Collection<s/T>, i: isize) -> uniq/T during c
+func viewUniq<s/T>(c: uniq/Collection<s/T>, i: isize) -> uniq{c}/T
     s is owner or uniq
     return c[i]@follow@uniq  // Rejected for Collection<ref/Node>: s is owner or uniq is Refuted.
 ```
@@ -514,7 +516,7 @@ let after = Kimi.Intrinsics.upgrade(node.selfWeak) // Some after publication.
 
 In an ordinary expression, `value is T` and `value is not T` test the runtime object. The context decides the meaning of `is` before lookup: Constraint Clauses, including the leading region of a body ([§7.5](07-functions-and-callable-values.md#75-function-constraints)), and associated-Type conditions use the requirement test ([§8.2](08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions)); compile-time directives reject every `is` test. An `is` test ends after its one target, so `value is Dog or Cat` is `(value is Dog) or Cat`.
 
-The target is one named struct Core, optionally qualified, without Semantics, binding name or composition. Its Type arguments are complete Types; no Origin, `during` or binding set is written anywhere in it, also after alias expansion, and target completion ([§13.6.5](#1365-checked-casts-and-target-completion)) supplies its bindings. The target itself must not be a Type parameter, an associated Type or a non-struct Core; its Type arguments may contain enclosing Type parameters and associated Types (`value is Slot<T>`). The target's object form under the left side's Semantics must be formable ([§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload)).
+The target is one named struct Core, optionally qualified, without Semantics, binding name or composition. Its Type arguments are complete Types; no Origin braces are written anywhere in it, also after alias expansion, and target completion ([§13.6.5](#1365-checked-casts-and-target-completion)) supplies its bindings. The target itself must not be a Type parameter, an associated Type or a non-struct Core; its Type arguments may contain enclosing Type parameters and associated Types (`value is Slot<T>`). The target's object form under the left side's Semantics must be formable ([§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload)).
 
 The left side has Type `obj/S`, `rc/S`, `arc/S`, `objref/S` or `objuniq/S` with a struct Core `S`. It is evaluated once, and the result is `Supports(D, T)` over runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) for the Dynamic Type `D` of `value`, or its negation, generic arguments included. The test Copies, Moves and acquires nothing and changes no count. A test with a statically known result is still valid and evaluates its operand. Refinement follows [§14.10](14-control-flow.md#1410-type-refinement).
 
@@ -548,10 +550,10 @@ struct Slot<U> : Base
     public var value: U
     public init(value: U) : base() => self.value = value@move
 
-func readValue(view: objref/Base) -> ref/i32 during static
+func readValue(view: objref/Base) -> ref{static}/i32
     require view is Slot<ref/i32> else => $abort("Not a slot")
-    // require view is Slot<ref/i32 during static> else => $abort("Not a slot") // Error: a target writes no Origin.
-    return view.value // view is objref/Slot<ref/i32 during static>.
+    // require view is Slot<ref{static}/i32> else => $abort("Not a slot") // Error: a target writes no Origin.
+    return view.value // view is objref/Slot<ref{static}/i32>.
 
 func callValue(view: objref/Base, x: ref/i32)
     require view is Slot<(ref/i32) -> ()> else => return

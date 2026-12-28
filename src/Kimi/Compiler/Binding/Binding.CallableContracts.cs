@@ -117,7 +117,7 @@ public sealed partial class Binding
             // (ContractRelations.Owe), the result premises, a getter's too (SPEC 15.3.7, 11.9.1). R7-C3 (C-f4;
             // design §3, J3; SPEC 8.2.3, 8.6.3; DECISIONS BU-209): the walk forms the root's pair in the comparison's one view, its relation
             // scope, the requirement's premises at this conformance (`scope`), in which the solve read both sides formed too, so that an
-            // identity that names an Origin (`T is ref/i32 during a`) aligns it; the solve's input premises are over the correspondence
+            // identity that names an Origin (`T is ref{a}/i32`) aligns it; the solve's input premises are over the correspondence
             // (ContractRelations.Bound; owner O-885).
             for (int i = 0, j = 0; i < requirement.InputCount; i++)
             {

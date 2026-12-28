@@ -1,18 +1,57 @@
-# 実装中の計画書
+# Plans being implemented
 
-このフォルダーの計画書は、[PLAN](../dev/PLAN.md) の項目より優先して実装する。進み具合は、このページだけに書く。W-690 の着地後は、4 と 5 を最優先にする（オーナー、2026-12-26）。更新：2026-12-26（W-690 の着地時）。
+The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) landed with W-700 and is closed. The simplification of SPEC (DECISIONS Q48, Q49, Q51) is complete with W-708, so the three plans go on (DECISIONS Q56), with one line of repair beside them in each session. Their branches (Q-1666, Q-1694c, Q-1695), and those of Q-1585, Q-1589, Q-1631 and Q-1633, are written in the old notation; the tool on the branch `tool/ob-day6` converts each when its work goes on.
 
-| 順 | 計画書 | 担当 | 残りの作業 | 状態 |
-| --- | --- | --- | --- | --- |
-| 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | 1. Q-1609：前提の先にある型の一致を、呼び出し側でも確かめる（漏れ）<br>2. Q-1613：制約を反証する前に、射影した型を正規化する（後半）<br>3. PLAN G3285 の残りのコミット<br>4. 最後の測定と、全項目の確認 | 済み：Q-1612（射影した型の捕獲）と、先に必要だった漏れの修正 Q-1637（W-672）<br>1、2：済み（W-678）<br>3：1 件目（Q-1476）は済み（W-685）。2 件目（Q-1666）は、設計を直して作り直している。3、4 件目も一緒に入れる。5 件目は不要になった（2 件目の規則で通る、2026-12-26）<br>4：足りないテストと測定の道具は済み（Q-1655、W-681）。全項目の点検は 1 回目を終え、最後の点検と測定の準備を始めた（2026-12-26） |
-| 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front | 1. Q-1611：除外した値を場所と一緒に示す診断と、不要なコードの削除<br>2. Q-1662：宣言の順番で診断が変わる 3 組の修理と、全項目の点検で足りなかったテスト<br>3. Q-1668：Contract の要件を書く順番で、型の推論の結果が変わる問題の修理（最後のレビューで見つかった）<br>4. Q-1670：`when` の条件が、宣言した Contract への適合だけで成り立つ場合の推論（計画書の要求で、作られていなかった） | 1：済み（W-682）。足りないテストと測定も済み（Q-1655、W-681、W-684）<br>2：追加のテストは済み（W-684）。修理（Q-1662）も済み（W-687）<br>3：済み（W-688）<br>4：1 件目は済み（W-690）。残りは作成中（Middle）<br>全項目の点検と、足りないテスト 3 件の作成は済み |
-| 3 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Front | 1. Q-1602：境界の型が後で決まる範囲（`idf(1)..3` など）を、`if` や `match` の枝に書いて引数へ渡せるようにする<br>2. Q-1603：要素が参照の `[2 of u]` を、`[u, u]` と同じように扱う<br>3. Q-1604：参照の深さが違う部分を、`ref/T` の引数に渡せるようにする<br>4. 全項目の確認<br>5. Q-1673：`let r: ref/i64 = loop => exit idf(1)` のように、分岐や `loop` の中の呼び出しで参照先の値を作れるようにする<br>6. `w..10` のような範囲を、`if` などを通して渡す場合の型<br>7. 参照の引数に、`obj/T` の一時的な値（PLAN G954）と、`ref` と `uniq` が混ざった分岐（PLAN G1967）を渡せるようにする | 本体（原則 A と B、仕様の文）は済み（DECISIONS BU-224、BU-244、BU-252〜254）<br>1、2：済み（W-687）<br>3：済み（W-687）<br>4：点検は済み。見つかった不足 1 件が Q-1673<br>5：済み（W-690、Q-1679 と一緒に。DECISIONS R7-M733〜R7-M735）<br>6：O-1256 は (A)（オーナー、2026-12-26）。済み（W-689）<br>7：最後の点検（2026-12-26）で見つかった。Q-1684 で作成中 |
-| 4 | [Intrinsic Contract Parents](<2026-11-29 Intrinsic Contract Parents.md>) | Front（ライブラリーの変更は Back の同意、仕様の文は Coordinator） | Contract が `Copy` や `Owned` を求める書き方を、親としての書き方（`contract C: Copy`）だけにする。<br>1. U0：変わってはいけない結果をテストで固定する<br>2. U1a：ライブラリーを親の書き方に直す（仕様の例の直しと一緒）<br>3. U1b-1〜3：テストを親の書き方に直す<br>4. U2：Contract の本体に書いた `Self is Copy` などをエラーにする（仕様の規則の直しと一緒） | 開始の指示：オーナー、2026-12-26（DECISIONS Q45）。独立レビューは Accept（直しは反映済み。元の計画の最初の修理 UF は、dev で済んでいたので不要になった）<br>開始：2026-12-26 22:30（W-690 の着地時）。1〜3：済み（W-691、Q-1685、Q-1686、Q-1688）<br>4：済み（W-692、Q-1687、DECISIONS R7-M736。仕様の規則の直しと一緒）<br>残り：この計画に関わっていない担当が、全項目を点検する |
-| 5 | [Origin Brace Notation](<2026-11-29 Origin Brace Notation.md>) | Front（移行の道具は、席の空いた担当。仕様の文は Coordinator） | `during` と、型の後ろの `{名前}` をやめて、`ref{a}/T` の形に統一する。50 の作業に分かれる（計画書 14.5）。<br>1. T：古い書き方を新しい書き方に直す道具（12 個。dev には入れない）<br>2. N：コンパイラー（17 個。専用のブランチで作る）<br>3. S：仕様の文（9 個）<br>4. C、H：テストと例の変換と、手で直す箇所<br>5. D：試し着地、一回での着地、残りのブランチの変換 | 開始の指示：オーナー、2026-12-26（DECISIONS Q45）。独立レビューは Accept（二人。直しは反映済み）<br>開始：2026-12-26 22:30。専用のブランチは `claude/f-ob-trunk`（始まりは W-690 の着地 `2bb1a5508b`）、道具のブランチは `tool/origin-brace-migration`<br>専用のブランチでの済み：S1、S2、S6、S7。道具のブランチでの済み：T2。作り終えて、レビューか直しの途中：T1、T3、T4、N1<br>作成中：N2、T5、T9a。設計は済み：N3、T6、T7、T10。設計中：N4、N7、N12、T8、T11<br>N9、N10、S4、S5、S8 は、専用のブランチに W-692 を取り込んでから始める |
+Updated: 2026-12-28 (W-708). None of the three plans is complete.
 
-## 決まり
+| Order | Plan | Session | What is left |
+| --- | --- | --- | --- |
+| 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Q-1666, then the last check and measurement |
+| 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | Q-1694c, and one item that is met only in part |
+| 3 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Front | Q-1695, then the plan can close |
 
-1. 計画書をここへ移すのは、オーナーの指示があったときだけとする。必要な判断と仕様への反映の指示は、移す前にそろえる。
-2. 着地のたびに、このページを更新する。計画書の本文は変えない。
-3. 途中で見つかった別の問題は PLAN に書く。計画書の範囲は広げない。
-4. 完了は、作業していない担当が全項目を確かめてから、オーナーに報告する。その後、計画書を `docs/archive/Changes` へ移し、[INTEGRATED](../archive/INTEGRATED.md) に記録して、このページの表から削除する。
+## 1. G170 PlanB
+
+**Left**
+
+- **PLAN G3285, Q-1666:** its second commit, together with the third and the fourth. It is built; its review asks for two repairs. It lands after Q-1589.
+- **The end:** the last check of every item, and the last measurement.
+
+**Done**
+
+- Q-1612 and the leak repair Q-1637, which it needed first (W-672); Q-1609 and Q-1613 (W-678).
+- PLAN G3285: the first commit (Q-1476, W-685). The fifth is not needed: the rule of the second covers it.
+- The missing tests and the measuring tool (Q-1655, W-681), and the first check of every item.
+
+## 2. G172 Associated Value Inference
+
+85 of the 86 items are met. Item 4.4, that a chain does not grow the stack, is met except for a chain whose every link gives its value only below a projection of another shape (PLAN G3780).
+
+**Left**
+
+- **Q-1694c**, not designed yet: surplus records in a circle that is still undecided (PLAN G3725), and a surplus `CyclicBinding_Kd` where a requirement's argument is decided by its own conformance (PLAN G3719).
+
+**Done**
+
+- Q-1611 (W-682), Q-1655 (W-681, W-684), Q-1662 (W-687) and Q-1668 (W-688).
+- Q-1670 (W-690, W-693, DECISIONS R7-M725, R7-M739); its remaining limits are PLAN G3554.
+- Q-1694a (W-697) and Q-1694b (W-699, DECISIONS R7-M752).
+
+## 3. Expected Types and Argument Temporaries
+
+**Left**
+
+- **Q-1695 (PLAN G3702):** at an `objref/U` argument, a branch without a source of known Type, and a call whose Type only the branches decide. It is built, but the whole test run showed that it refuses a valid program. The cause is known, and its repair is next. The plan closes after it.
+
+**Done**
+
+- Principles A and B and the SPEC text (DECISIONS BU-224, BU-244, BU-252 to BU-254).
+- Q-1602, Q-1603 and Q-1604 (W-687); ranges such as `w..10` through a branch (O-1256 (A), W-689); Q-1673 (W-690, DECISIONS R7-M733 to R7-M735); Q-1684 (W-693, DECISIONS R7-M737); Q-1693 (W-695, DECISIONS R7-M746).
+- The check of every item; what it found last is Q-1695.
+
+## Rules
+
+1. A plan moves here only on the owner's instruction. The decisions that it needs, and the instruction to change SPEC, are given before the move.
+2. This page is updated at each landing. The text of a plan is not changed.
+3. Another problem found on the way goes to PLAN. The scope of a plan does not grow.
+4. A plan is complete when somebody who did not work on it has checked every item and the result has been reported to the owner. The plan then moves to `docs/archive/Changes`, gets its entry in [INTEGRATED](../archive/INTEGRATED.md), and leaves this page.

@@ -28,10 +28,10 @@ public partial class EffectBoundImplementationTest
     private const string Step = "contract Step\n    func step(self: uniq/Self)\n        effect confined\n";
 
     private const string Box = "struct Box\n    Self is UniqIndexable<isize>\n    associate Element is i32\n    var value: i32 = 0\n" +
-        "    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\n" +
-        "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/i32 during self\n        Console.writeLine(\"step\")\n        return self.value@uniq\n";
+        "    public func index(self, key: ref/isize) -> ref{self}/i32 => self.value@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/i32\n        Console.writeLine(\"step\")\n        return self.value@uniq\n";
 
-    private const string Cleanup = "struct Cleanup {step}\n    let cursor: uniq/Cursor during step\n    public init(cursor: uniq/Cursor during step) => self.cursor = cursor@move\n    ";
+    private const string Cleanup = "struct Cleanup {origin step}\n    let cursor: uniq{step}/Cursor\n    public init(cursor: uniq{step}/Cursor) => self.cursor = cursor@move\n    ";
 
     private const string Stepped = "struct Cursor\n    Self is Step\n    public var count: i32 = 0\n    public func step(self: uniq/Self)\n        do\n            let cleanup = Cleanup.init(self)\n";
 
@@ -335,9 +335,9 @@ public partial class EffectBoundImplementationTest
     [Theory]
     // SPEC 8.11.3, 8.3.2, 8.5.4: a Contract's bound reaches an associated Type that a premise makes conform, for every Origin argument of its family;
     // without the bound the conformance is rejected at its Self clause.
-    [InlineData("guard", "g234", StableSources + "contract C\n    associate Item(s) is StableSource and Copy\n    func get(self: uniq/Self during s) -> Self.Item(s)\n        effect confined\n" + Step + TakingCursor, "")]
+    [InlineData("guard", "g234", StableSources + "contract C\n    associate Item{origin s} is StableSource and Copy\n    func get(self: uniq{origin s}/Self) -> Self.Item{s}\n        effect confined\n" + Step + TakingCursor, "")]
     [InlineData("guard", "g234p", StableSources + "contract C\n    associate Item is StableSource and Copy\n    func get(self: uniq/Self) -> Self.Item\n        effect confined\n" + Step + TakingCursor, "")]
-    [InlineData("guard", "g234n", StableSources + "contract C\n    associate Item(s) is Source and Copy\n    func get(self: uniq/Self during s) -> Self.Item(s)\n        effect confined\n" + Step + TakingCursor, "IncompatibleContractImplementation_Kd: Self is Step")]
+    [InlineData("guard", "g234n", StableSources + "contract C\n    associate Item{origin s} is Source and Copy\n    func get(self: uniq{origin s}/Self) -> Self.Item{s}\n        effect confined\n" + Step + TakingCursor, "IncompatibleContractImplementation_Kd: Self is Step")]
     // SPEC 8.2.3, 8.11.3: under an identity premise (U is i32) a Contract's bound is read through any spelling of its reference.
     [InlineData("guard", "gi1", "contract Feed<E>\n    func next(self: uniq/Self) -> i32\n        effect confined\n" + Step + "struct Meter<T, U>\n    T is Feed<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.next()\n", "")]
     [InlineData("guard", "gi1n", "contract Feed<E>\n    func next(self: uniq/Self) -> i32\n" + Step + "struct Meter<T, U>\n    T is Feed<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.next()\n", "IncompatibleContractImplementation_Kd: Self is Step")]
@@ -375,8 +375,8 @@ public partial class EffectBoundImplementationTest
     public void AnIndexSelectedByCaseHasItsCasesEffects(string cases, string expected)
     {
         var source = "struct Two<T>\n    Self is UniqIndexable<isize>\n    associate Element is T\n    var first: T\n    public init(first: T) => self.first = first@move\n" +
-            "    public func index(self, key: ref/isize) -> ref/T during self\n        Console.writeLine(\"index\")\n        return self.first@ref\n" +
-            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq\n" +
+            "    public func index(self, key: ref/isize) -> ref{self}/T\n        Console.writeLine(\"index\")\n        return self.first@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T => self.first@uniq\n" +
             $"contract Poke\n    func poke<s/T>(self: uniq/Self, v: uniq/Two<s/T>)\n        s is {cases}\n        effect confined\n" +
             $"struct Holder\n    Self is Poke\n    public init() => ()\n    public func poke<s/T>(self: uniq/Self, v: uniq/Two<s/T>)\n        s is {cases}\n" +
             "        let x = v[0]\n        _ = x\nConsole.writeLine(\"ok\")\n";

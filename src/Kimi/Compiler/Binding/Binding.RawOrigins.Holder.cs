@@ -4,14 +4,14 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Raw Origins, owning raw layers (`during self`; SPEC 5.7 Reading and Writing a Field; DECISIONS BU-24, R4-M105, R7-M195; contract in
+// Raw Origins, owning raw layers (`raw{own}`; SPEC 5.7 Reading and Writing a Field; DECISIONS BU-24, R4-M105, R7-M195; contract in
 // Binding.RawOrigins.cs): a Type holding one in inline storage (HoldsHolder), the layer a Place's stored part holds (HolderPlace), the
 // layer read and written as `raw/T` (ReadHolder, ReplaceHolder), and whether a write puts a pointer in a layer (WritesHolder, which
 // JudgeHolderWrite records at a write expression and the standard `set` bridge reads). An exclusive borrow of its Place is
 // PlaceAuthority's verdict (OwningLayerBorrow, SPEC 5.7 J4), never an access verdict here.
 public sealed partial class Binding
 {
-    // Whether a Type holds a `during self` layer in its inline storage: the layer, or a Tuple or fixed array with a component holding one
+    // Whether a Type holds a `raw{own}` layer in its inline storage: the layer, or a Tuple or fixed array with a component holding one
     // (its Origin summary's bit, Binding.OriginSummaries).
     private bool HoldsHolder(BoundType type) => this.SummaryOf(type).HoldsHolder;
 
@@ -20,7 +20,7 @@ public sealed partial class Binding
     // struct or enum value holds no layer inline, so a Place selecting no stored Field is no layer's Place.
     private BoundType? HolderPlace(Koto place) => this.PathOrigin(place).Stored is { } stored && this.HoldsHolder(stored) ? stored : null;
 
-    // SPEC 5.1, 5.7 (R4-M105, OQ-R1 (a)): what a write of `source` puts in a `during self` layer that `stored` is or holds inline, other
+    // SPEC 5.1, 5.7 (R4-M105, OQ-R1 (a)): what a write of `source` puts in a `raw{own}` layer that `stored` is or holds inline, other
     // than the null literal: `source` itself at the layer, or the first such element at a layer's position of a Tuple or array literal,
     // recursively; any other source reaches the layers as a whole. Null when every layer receives null. A failed part (PartFailed) is
     // no evidence of what it writes (rule W, DECISIONS BU-79): it is passed over, its own record reported, and the other layers judged.
@@ -56,14 +56,14 @@ public sealed partial class Binding
         return elements is null ? source : null;
     }
 
-    // SPEC 5.7 Reading and Writing a Field (S1-h44, h31): a `during self` layer is read and written as `raw/T`, whatever Place it is read
+    // SPEC 5.7 Reading and Writing a Field (S1-h44, h31): a `raw{own}` layer is read and written as `raw/T`, whatever Place it is read
     // at (a Field, a Case payload or a key past the layer) or written at (an `=`'s target, a Field's initializer, a Case payload's
     // construction, PayloadTypeAt): neither states an Origin.
     private BoundType ReadHolder(BoundType type) => type.CarriesRawOrigin && this.HoldsHolder(type) ? this.ReplaceHolder(type) : type;
 
-    // `type` with each `during self` layer stating no Origin. A part holding no layer is unchanged (HoldsHolder, its Origin summary's
+    // `type` with each `raw{own}` layer stating no Origin. A part holding no layer is unchanged (HoldsHolder, its Origin summary's
     // bit), so only the parts holding one are rebuilt, each a Tuple or fixed array a declaration writes inline: no Type argument or
-    // projection states `during self` (SPEC 5.7; PLAN G309).
+    // projection states `{own}` (SPEC 5.7; PLAN G309).
     private BoundType ReplaceHolder(BoundType type)
     {
         if (type.RawOrigin?.Kind == OriginKind.Holder)

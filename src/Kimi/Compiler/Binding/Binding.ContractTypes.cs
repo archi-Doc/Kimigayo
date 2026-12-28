@@ -72,7 +72,7 @@ public sealed partial class Binding
     // selects states, at `self` (KnownConformance), with the conformance's associated-Type bindings in it; null where `self` declares none.
     // The one reading of a handed requirement at a known Self: its record (TyCtxt.RecordOf), its clauses (AddEvidence) and the relation of
     // its Contract arguments (Binding.ConformanceArguments).
-    internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference, out _)?.Reference;
+    internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference, default, out _)?.Reference;
 
     // SPEC 3.3.1, 8.13.3 (DECISIONS R7-M659): the view in which the back end asks, after the pass, about `self`, a Type with no abstract part, and a
     // Contract reference. Where neither names an Origin, the key is one Type and is asked as that Type, a condition as it is written. Any other key
@@ -114,13 +114,14 @@ public sealed partial class Binding
     // its associated projections normalized; t-restart revision 1, R1.1): of `reference`'s Contract declaration, and one Type with
     // `reference` but for Origins, which the handing contract relates at each same place (ConformanceArguments). `Self is Multipliable<f64>`
     // and `Self is Multipliable<Vec2>` are two conformances, told apart by their Type arguments. Not SelectConformance: it compares
-    // complete Types, Origins included (SameCompleteType), and the reference's Origins are the handing callee's own (`Src<ref/i32 during
-    // j>` at a conformance `Src<ref/i32 during w>`), so it selects none. Exact by 8.9.1: two conformances differing by Origins alone
+    // complete Types, Origins included (SameCompleteType), and the reference's Origins are the handing callee's own (`Src<ref{j}/i32>`
+    // at a conformance `Src<ref{w}/i32>`), so it selects none. Exact by 8.9.1: two conformances differing by Origins alone
     // collide, so two matches with different references select none (M's C12 guard), never the first; members naming one reference are
     // one conformance (SelectConformance's set), the first its representative. Null where `self` declares none. Two that differ by
     // Origins alone may be given by refinements (`Np<A>` and `Np<C>`; 8.9.1 compares the direct ones): `known` lists every match, of which a
-    // use takes any (EvidenceAt). The one lookup of ConformanceReference, HasEvidence and EvidenceAt.
-    private (BoundConformance Identity, BoundType Reference)? KnownConformance(BoundType self, BoundType reference, out List<(BoundConformance Identity, BoundType Reference)> known)
+    // use takes any (EvidenceAt). The one lookup of ConformanceReference, HasEvidence, EvidenceAt and GivenEvidence, whose `view` reads the references that the
+    // conformances state as the caller's premises give them (Seen), as it reads `reference`; no other has one.
+    private (BoundConformance Identity, BoundType Reference)? KnownConformance(BoundType self, BoundType reference, in RetentionView view, out List<(BoundConformance Identity, BoundType Reference)> known)
     {
         List<(BoundConformance Identity, BoundType Reference)> found = known = [];
         if (self.Symbol is not { } owner || this.ConformancesOf(owner) is not { } identities)
@@ -128,11 +129,11 @@ public sealed partial class Binding
             return null;
         }
 
-        var (erased, scope) = (this.types.Erase(reference), this.ConstraintScope(owner.Declaration));
+        var erased = this.types.Erase(reference);
         for (var i = 0; i < identities.Count; i++)
         {
-            if (identities[i].Contract.Type is { } formal && ReferenceEquals(formal.Symbol, reference.Symbol) && this.ConformanceInstance(formal, self) is { } instance &&
-                this.ComparedType(instance, scope) is var bound && ReferenceEquals(this.types.Erase(bound), erased))
+            if (ReferenceEquals(identities[i].Contract.Type?.Symbol, reference.Symbol) && this.StatedReference(identities[i], self, view) is { } bound &&
+                ReferenceEquals(this.types.Erase(bound), erased))
             {
                 found.Add((identities[i], bound));
             }
@@ -140,6 +141,10 @@ public sealed partial class Binding
 
         return found.Count > 0 && found.TrueForAll(x => ReferenceEquals(x.Reference, found[0].Reference)) ? found[0] : null;
     }
+
+    // The Contract reference that `identity`, a conformance with a bound one, states at `self` (KnownConformance); null where the substitution is refused.
+    private BoundType? StatedReference(BoundConformance identity, BoundType self, in RetentionView view)
+        => this.ConformanceInstance(identity.Contract.Type!, self) is { } instance ? this.Seen(this.ComparedType(instance, this.ConstraintScope(self.Symbol!.Declaration)), view) : null;
 
     /// <summary>Substitutes Contract Self and normalizes completed associated identities without performing member selection.</summary>
     /// <remarks>A Type with neither an abstract part nor an Origin is its own image: a Contract's Self is a Parameter and normalization
@@ -446,9 +451,9 @@ public sealed partial class Binding
 
                 // SPEC 8.2.3, 8.3.3 Limits, 23.1.2 (the owner's O-690 (a) and O-691 (a), DECISIONS R7-M271, R7-M275): the one rest
                 // point, which decides once by the record's category. A projection left unresolved on a reached limit's record
-                // (ResourceFailed) is its rested form, which carries that record to every reader of the image; on a Language record it
+                // (LimitRecord) is its rested form, which carries that record to every reader of the image; on a Language record it
                 // stays the projection, with the record kept for the query's scope (contractRests).
-                if (rest is not null && this.ResourceFailed(rest))
+                if (rest is not null && this.LimitRecord(rest))
                 {
                     return (this.types.Rested(result, rest), completion);
                 }

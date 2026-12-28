@@ -38,20 +38,20 @@ public sealed partial class RetentionTest
     [InlineData(KeyedY + "func f<X, T>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, y: X.(K<T>).Y)\n    X is K<T>\n    ()\n", true)] // P-s-none-x-id0-canon
     [InlineData(KeyedY + "func f<X, T, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    U is T\n    ()\n", true)] // P-s-none-x-tu-swap
     [InlineData(KeyedY + "func f<X, T, M, N, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, m: M, n: N, u: U, y: X.(K<U>).Y)\n    N is U\n    M is N\n    T is M\n    X is K<U>\n    X is K<T>\n    ()\n", true)] // P-s-none-x-ch3-rev
-    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref/i32 during o, y: X.(K<ref/i32 during o>).Y)\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is ref/i32 during o\n    ()\n", true)] // P-s-none-x-assoc-canon
-    [InlineData(KeyedY + "func f<X, V, P>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref/i32 during o, pv: P, y: Option<X.(K<ref/i32 during o>).Y>)\n    X is K<V>\n    X is K<ref/i32 during o>\n    V is P\n    P is ref/i32 during o\n    ()\n", true)] // P-s-opt-arg-assoc-mid
-    [InlineData(KeyedY + MetaBox + "func f<X, V>(slot: ref/X.(K<V>).Y, w: ref/X, v: V, u: ref/i32 during o, y: (Bx<X.(K<ref/i32 during o>).Y>, i32)) -> X.(K<V>).Y\n    V is ref/i32 during o\n    X is K<ref/i32 during o>\n    X is K<V>\n    return $abort(\"x\")\n", true)] // P-r-tupbox-arg-assoc-rev
+    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref{origin o}/i32, y: X.(K<ref{o}/i32>).Y)\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    ()\n", true)] // P-s-none-x-assoc-canon
+    [InlineData(KeyedY + "func f<X, V, P>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref{origin o}/i32, pv: P, y: Option<X.(K<ref{o}/i32>).Y>)\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is P\n    P is ref{o}/i32\n    ()\n", true)] // P-s-opt-arg-assoc-mid
+    [InlineData(KeyedY + MetaBox + "func f<X, V>(slot: ref/X.(K<V>).Y, w: ref/X, v: V, u: ref{origin o}/i32, y: (Bx<X.(K<ref{o}/i32>).Y>, i32)) -> X.(K<V>).Y\n    V is ref{o}/i32\n    X is K<ref{o}/i32>\n    X is K<V>\n    return $abort(\"x\")\n", true)] // P-r-tupbox-arg-assoc-rev
     [InlineData(KeyedY + MetaSupply + "func f<X, T, U, Z>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, z: ref/Z, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    Z is R1<T>\n    Z is R1<U>\n    ()\n", true)] // P-s-none-x-join2-canon
     [InlineData(KeyedY + MetaSupply + MetaBox + "func f<X, T, U, Z, P>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, z: ref/Z, p: P, y: Bx<X.(K<U>).Y>)\n    X is K<T>\n    X is K<U>\n    Z is R2<T>\n    Z is R2<P>\n    P is U\n    ()\n", true)] // P-s-box-arg-join3-mid
     [InlineData(KeyedY + MetaSupply + "func f<X, T, U, Z>(slot: ref/X.(K<T>).Y, w: ref/X, t: T, u: U, z: ref/Z, y: Option<Array<X.(K<U>).Y>>) -> X.(K<T>).Y\n    Z is R1<U>\n    Z is R1<T>\n    X is K<U>\n    X is K<T>\n    return $abort(\"x\")\n", true)] // P-r-optarr-arg-join2-rev
     [InlineData(KeyedY + MetaSupply + "func f<X, T, Z, P>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, z: ref/Z, p: P, y: Array<X.(K<Z.(Q2).M.(Q1).N.(Q0).W>).Y>)\n    X is K<T>\n    X is K<Z.(Q2).M.(Q1).N.(Q0).W>\n    Z is R2<P>\n    P is T\n    ()\n", true)] // P-s-arr-arg-sup3-mid
     [InlineData(KeyedY + MetaSupply + "func f<X, T, U, Z>(slot: uniq/(X.(K<T>).Y, i32), w: ref/X, t: T, u: U, z: ref/Z, y: (X.(K<U>).Y, i32))\n    X is K<T>\n    X is K<U>\n    Z is R2<T>\n    Z is R2<U>\n    ()\n", true)] // P-s-tup-both-join3-canon
-    [InlineData(KeyedY + "func f<X>(slot: uniq/X.(K<ref/i32 during p>).Y, w: ref/X, u: ref/i32 during o, t: ref/i32 during p, rr: ref/i32 during r, y: X.(K<ref/i32 during o>).Y)\n    X is K<ref/i32 during p>\n    X is K<ref/i32 during o>\n    origin o outlives r\n    origin r outlives p\n    origin p outlives o\n    ()\n", true)] // P-s-none-x-oeq-mid
-    [InlineData(KeyedY + "func f<X>(slot: ref/X.(K<ref/i32 during p>).Y, w: ref/X, u: ref/i32 during o, t: ref/i32 during p, y: X.(K<ref/i32 during o>).Y) -> X.(K<ref/i32 during p>).Y\n    X is K<ref/i32 during p>\n    X is K<ref/i32 during o>\n    origin o outlives p\n    origin p outlives o\n    return $abort(\"x\")\n", true)] // P-r-none-x-oeq-canon
+    [InlineData(KeyedY + "func f<X>(slot: uniq/X.(K<ref{origin p}/i32>).Y, w: ref/X, u: ref{origin o}/i32, t: ref{p}/i32, rr: ref{origin r}/i32, y: X.(K<ref{o}/i32>).Y)\n    X is K<ref{p}/i32>\n    X is K<ref{o}/i32>\n    o outlives r\n    r outlives p\n    p outlives o\n    ()\n", true)] // P-s-none-x-oeq-mid
+    [InlineData(KeyedY + "func f<X>(slot: ref/X.(K<ref{origin p}/i32>).Y, w: ref/X, u: ref{origin o}/i32, t: ref{p}/i32, y: X.(K<ref{o}/i32>).Y) -> X.(K<ref{p}/i32>).Y\n    X is K<ref{p}/i32>\n    X is K<ref{o}/i32>\n    o outlives p\n    p outlives o\n    return $abort(\"x\")\n", true)] // P-r-none-x-oeq-canon
     [InlineData(KeyedY + "func f<X, T, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    ()\n", false)] // N-s-none-x-i2-canon
     [InlineData(KeyedY + MetaSupply + "func f<X, T, U, Z>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, z: ref/Z, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    Z is R1<T>\n    ()\n", false)] // N-s-none-x-join2-canon
     [InlineData(KeyedY + MetaSupply + "func f<X, T, Z, P>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, z: ref/Z, p: P, y: (X.(K<Z.(Q1).N.(Q0).W>).Y, i32))\n    X is K<T>\n    X is K<Z.(Q1).N.(Q0).W>\n    Z is Q1\n    ()\n", false)] // N-s-tup-arg-sup2-mid
-    [InlineData(KeyedY + "func f<X, V>(slot: ref/X.(K<V>).Y, w: ref/X, v: V, u: ref/i32 during o, y: X.(K<ref/i32 during o>).Y) -> X.(K<V>).Y\n    X is K<V>\n    X is K<ref/i32 during o>\n    return $abort(\"x\")\n", false)] // N-r-none-x-assoc-canon
+    [InlineData(KeyedY + "func f<X, V>(slot: ref/X.(K<V>).Y, w: ref/X, v: V, u: ref{origin o}/i32, y: X.(K<ref{o}/i32>).Y) -> X.(K<V>).Y\n    X is K<V>\n    X is K<ref{o}/i32>\n    return $abort(\"x\")\n", false)] // N-r-none-x-assoc-canon
     [InlineData(KeyedY + MetaSupply + MetaBox + "func f<X, T, U, Z>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, z: ref/Z, y: Bx<X.(K<U>).Y>)\n    Z is R2<T>\n    X is K<U>\n    X is K<T>\n    ()\n", false)] // N-s-box-arg-join3-rev
     [InlineData(KeyedY + "func f<X, T, P, M, N, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, p: P, m: M, n: N, u: U, y: Option<X.(K<U>).Y>)\n    X is K<T>\n    X is K<U>\n    ()\n", false)] // N-s-opt-arg-ch3-mid
     [InlineData(KeyedY + "func f<X, T, P, U>(slot: ref/X.(K<T>).Y, w: ref/X, t: T, p: P, u: U, y: Array<X.(K<U>).Y>) -> X.(K<T>).Y\n    X is K<T>\n    X is K<U>\n    return $abort(\"x\")\n", false)] // N-r-arr-arg-tu-mid
@@ -61,7 +61,7 @@ public sealed partial class RetentionTest
     // PLAN G1985 (DECISIONS R7-M306, F's ruling 10: a limit never decides retention): a call of FiniteSupply's "fan" f, then a write of
     // y, the storage's input. The supply is read whole at every size (PLAN G3285: the budget on its identities, past which the call was
     // Unsupported_Kd, is gone). Rule R (SPEC 15.6.4; DECISIONS Q34) reads no supply: at X = SK the slot's projection and y's are both
-    // `ref/i32 during a`, so h keeps y at every size.
+    // `ref{a}/i32`, so h keeps y at every size.
     [Theory]
     [InlineData(7, "ComparisonLoanConflict_Kd y = 3")]
     [InlineData(10, "ComparisonLoanConflict_Kd y = 3")]
@@ -69,10 +69,10 @@ public sealed partial class RetentionTest
     {
         static string Each(int count, Func<int, string> part) => string.Concat(Enumerable.Range(0, count).Select(part));
         var program = FiniteSupply("fan", n) +
-            "struct G0\n    Self is R0<ref/i32 during static>\n    associate Q0.W is ref/i32 during static\n    public init() => ()\n" +
-            Each(n, static i => $"struct G{i + 1}\n    Self is T{i + 1}<ref/i32 during static>\n    associate P{i + 1}.L is G{i}\n    associate P{i + 1}.R is G{i}\n    public init() => ()\n") +
-            "struct SK {a}\n    Self is K<ref/i32 during static>\n    associate K<ref/i32 during static>.Y is ref/i32 during a\n    let q: ref/i32 during a\n" +
-            "    public init(q: ref/i32 during a) => self.q = q\nfunc st() -> ref/i32 during static => $abort(\"x\")\nfunc inspect<E>(v: ref/E) => ()\n" +
+            "struct G0\n    Self is R0<ref{static}/i32>\n    associate Q0.W is ref{static}/i32\n    public init() => ()\n" +
+            Each(n, static i => $"struct G{i + 1}\n    Self is T{i + 1}<ref{{static}}/i32>\n    associate P{i + 1}.L is G{i}\n    associate P{i + 1}.R is G{i}\n    public init() => ()\n") +
+            "struct SK {origin a}\n    Self is K<ref{static}/i32>\n    associate K<ref{static}/i32>.Y is ref{a}/i32\n    let q: ref{a}/i32\n" +
+            "    public init(q: ref{a}/i32) => self.q = q\nfunc st() -> ref{static}/i32 => $abort(\"x\")\nfunc inspect<E>(v: ref/E) => ()\n" +
             $"func g()\n    var x = 1\n    var y = 2\n    let z = 4\n    let w = SK.init(z@ref)\n    let gz = G{n}.init()\n    var h = x@ref\n" +
             "    f(h@uniq, w@ref, st(), st(), gz@ref, gz@ref, y@ref)\n    y = 3\n    inspect(h@ref)\npublic func main() => ()\n";
         Assert.Equal(expected, MirBorrowsTest.Records(program));
@@ -86,8 +86,8 @@ public sealed partial class RetentionTest
     {
         var program = KeyedY + "contract E<B>\n    associate W\n    associate N\n    Self.(E<B>).W is B\n    Self.(E<B>).N is E<(B, i32)>\n" +
             "func f<X, T, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    X is E<T>\n    ()\n" +
-            "struct SK {a}\n    Self is K<ref/i32 during static>\n    associate K<ref/i32 during static>.Y is ref/i32 during a\n    let q: ref/i32 during a\n" +
-            "    public init(q: ref/i32 during a) => self.q = q\nfunc st() -> ref/i32 during static => $abort(\"x\")\nfunc inspect<E>(v: ref/E) => ()\n" +
+            "struct SK {origin a}\n    Self is K<ref{static}/i32>\n    associate K<ref{static}/i32>.Y is ref{a}/i32\n    let q: ref{a}/i32\n" +
+            "    public init(q: ref{a}/i32) => self.q = q\nfunc st() -> ref{static}/i32 => $abort(\"x\")\nfunc inspect<E>(v: ref/E) => ()\n" +
             "func g()\n    var x = 1\n    var y = 2\n    let z = 4\n    let w = SK.init(z@ref)\n    var h = x@ref\n    f(h@uniq, w@ref, st(), st(), y@ref)\n" +
             "    y = 3\n    inspect(h@ref)\npublic func main() => ()\n";
         Assert.Equal("CyclicBinding_Kd contract", MirBorrowsTest.Records(program)); // At `contract E<B>`'s keyword.

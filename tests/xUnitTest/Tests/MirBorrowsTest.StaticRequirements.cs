@@ -87,11 +87,11 @@ public sealed partial class MirBorrowsTest
             Self is View
             public var own: i32 = 0
             public init() => ()
-            public func view(self: ref/Self) -> ref/i32 during static => $abort("no")
+            public func view(self: ref/Self) -> ref{static}/i32 => $abort("no")
         group Helpers
-            public func evaluate<T>(sample: ref/T during s, marker: ref/i32 during m = sample.view()) -> ref/i32 during m
+            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> ref{m}/i32
                 T is View
-                origin s outlives m
+                s outlives m
                 return marker
         public func main()
             var leaf = Leaf.init()
@@ -111,9 +111,9 @@ public sealed partial class MirBorrowsTest
             public init() => ()
             public func view(self: ref/Self) -> ref/i32 => self.own@ref
         group Helpers
-            public func evaluate<T>(sample: ref/T during s, marker: ref/i32 during m = sample.view()) -> ref/i32 during m
+            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> ref{m}/i32
                 T is View
-                origin s outlives m
+                s outlives m
                 return marker
         public func main()
             var leaf = Leaf.init()
@@ -131,9 +131,9 @@ public sealed partial class MirBorrowsTest
             public init() => ()
             public func view(self: ref/Self) -> ref/i32 => self.own@ref
         group Helpers
-            public func evaluate<T>(sample: ref/T during s, marker: ref/i32 during m = sample.view()) -> i32
+            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> i32
                 T is View
-                origin s outlives m
+                s outlives m
                 return marker@follow
         public func main()
             var leaf = Leaf.init()
@@ -154,9 +154,9 @@ public sealed partial class MirBorrowsTest
             public var own: i32 = 0
             public init() : base() => ()
         group Helpers
-            public func evaluate<T>(sample: ref/T during s, marker: ref/i32 during m = sample.peek()) -> ref/i32 during m
+            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.peek()) -> ref{m}/i32
                 T is Peek
-                origin s outlives m
+                s outlives m
                 return marker
         public func main()
             var leaf = Leaf.init()
@@ -177,9 +177,9 @@ public sealed partial class MirBorrowsTest
             public var own: i32 = 0
             public init() : base() => ()
         group Helpers
-            public func evaluate<T>(sample: ref/T during s, marker: ref/i32 during m = sample.peek()) -> ref/i32 during m
+            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.peek()) -> ref{m}/i32
                 T is Peek
-                origin s outlives m
+                s outlives m
                 return marker
         public func main()
             var leaf = Leaf.init()
@@ -336,9 +336,9 @@ public sealed partial class MirBorrowsTest
     public void AnInheritedWitnessReceiverBorrowsItsBase(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
 
-    // SPEC 15.6.4, 3.8 (T5): origin s outlives m, which the default needs to fit marker, lets evaluate's result during m hold a borrow
+    // SPEC 15.6.4, 3.8 (T5): `s outlives m`, which the default needs to fit marker, lets evaluate's result `{m}` hold a borrow
     // formed through sample, so the result retains sample and r carries leaf@ref's Loan whatever the default copy runs: a write of own
-    // conflicts with a during-static witness (T5-V2: I) and with a receiver-tied one (T5-I: I, the review's C5); an i32 result retains
+    // conflicts with a `{static}` witness (T5-V2: I) and with a receiver-tied one (T5-I: I, the review's C5); an i32 result retains
     // neither (T5-V3: V). No fail-before: dev answers the same, since F3 has no public observation through a default copy (t5-label.md).
     // Labelled from SPEC before any run.
     [Theory]

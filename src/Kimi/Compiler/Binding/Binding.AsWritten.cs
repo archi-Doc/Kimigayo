@@ -14,8 +14,8 @@ namespace Kimi.Compiler;
 // Inputs: a bound Type syntax node and its scope. Output: a Type, stored only for a signature's part, a requirement's, an
 // implementation's or a duplicate candidate's (writtenParts and
 // programParts, WrittenSignaturePart: per signature and position, filled on its first read, kept across unchanged passes and revoked by every edit
-// (Binding.Invalidate) and before the declarations run again, LearnBases), so a warm read walks and allocates nothing. Invariants: a node with no
-// projection or owner layer written below it is its bound Type; a composed Type keeps its bound Type's kind, symbol and Origins and takes the
+// (Binding.Invalidate)), so a warm read walks and allocates nothing. Invariants: a node with no projection or owner layer written below it is
+// its bound Type; a composed Type keeps its bound Type's kind, symbol and Origins and takes the
 // written parts in the binder's component order for the form: the Type list a form interns, a container reference's own arguments and
 // then its environment (ContainerPath and QualifierEnvironment, the binder's members: the lookup at the qualifier's declared Self, the
 // written qualifier's arguments substituted, StoredType), a Wrapping over a written projection the Constructed Wrapping TyCtxt interns.
@@ -29,8 +29,7 @@ public sealed partial class Binding
     // frozen layer's rule (DECISIONS BU-220, OriginAtomRows' form; CC-60): writtenParts holds the rows a module's own bind forms, the
     // library's included; from the freeze (PLAN G949 S1-1) a row a later step forms for a signature of the frozen library table (its
     // written node's SyntaxOwner) is a program fact, a row of programParts, found after writtenParts, so the frozen layer holds no row a
-    // later step made. Owner Binding.AsWritten; both emptied by Binding.Invalidate with the other facts kept across unchanged passes, and by
-    // LearnBases where the declarations run again: a part may hold a base that the next run reads otherwise.
+    // later step made. Owner Binding.AsWritten; both emptied by Binding.Invalidate with the other facts kept across unchanged passes.
     private readonly Dictionary<(BindingSymbol Signature, int Position), BoundType> writtenParts = [];
     private readonly Dictionary<(BindingSymbol Signature, int Position), BoundType> programParts = [];
 
@@ -136,13 +135,13 @@ public sealed partial class Binding
         {
             case MemberAccessKoto { Right: { } right } member when HirTables.TypeOf(right) is { Kind: BoundTypeKind.AssociatedProjection } projection:
                 return this.WrittenProjection(member, projection, scope);
-            case OriginApplicationKoto application when UnwrapTransparentType(application.Type) is { } target && HirTables.TypeOf(target) is { Kind: BoundTypeKind.AssociatedProjection } applied:
-                return target is MemberAccessKoto qualified ? this.WrittenProjection(qualified, applied, scope) : applied; // a bare target is bound as its identity
             case IdentifierNameKoto or TypeSemanticsKoto { Type: null } when HirTables.Symbol(syntax) is { Kind: BindingSymbolKind.AssociatedType } associated &&
                 this.EnclosingContractSelf(scope) is { Symbol.SelfOf: { } contract } self:
-                return this.ProjectionIdentity(self, associated, this.DeclaringReference(associated, contract.Type!, self)); // SPEC 8.6.1 (B3)
+                var identity = this.ProjectionIdentity(self, associated, this.DeclaringReference(associated, contract.Type!, self)); // SPEC 8.6.1 (B3)
+                return ListOf(syntax, out _) is not { Items: var entries } ? identity :
+                    this.WithOrigins(identity, null, Array.ConvertAll(entries, static x => (BoundOrigin)HirTables.Meaning(x.Value)!));
             case SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } operand] } when HirTables.TypeOf(operand) is not null:
-                return this.Through(bound, operand, scope);
+                return this.Written(operand, scope);
             case FunctionTypeKoto function when bound is { Kind: BoundTypeKind.Function, Components: [var inputs, _] }:
                 var input = function.Parameters is TupleTypeKoto list ? this.Composed(inputs, list.ElementNodes, scope, null)
                     : inputs.Components.Count == 1 ? this.Composed(inputs, [function.Parameters], scope, null) : inputs;
@@ -159,7 +158,7 @@ public sealed partial class Binding
             case GenericsKoto generic:
                 return this.Composed(bound, generic.TypeArguments, scope, this.WrittenEnvironment(generic, bound, scope));
             case ParenthesizedTypeKoto or TypeSemanticsKoto when TypeKoto.TransparentInner(syntax) is { } inner:
-                return this.Through(bound, inner, scope);
+                return this.Written(inner, scope); // it holds the wrapper's completed Type (CompleteOrigins)
             case TypeSemanticsKoto { Type: { } layer } when bound.Components.Count == 1:
                 return this.Composed(bound, [layer], scope, null);
             case MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName } when bound.Symbol?.Declaration is DeclarationContainerKoto:
@@ -203,14 +202,6 @@ public sealed partial class Binding
         }
 
         throw new InvalidOperationException($"`{reference}` declares no `{associated.Name}` (InternalInvariant; SPEC 8.5.3).");
-    }
-
-    // A wrapper's Type as written: its inner node's, with the wrapper's Origins.
-    private BoundType Through(BoundType bound, Koto inner, BindingScope scope)
-    {
-        var written = this.Written(inner, scope);
-        return ReferenceEquals(written, HirTables.TypeOf(inner)) ? bound
-            : written.Kind == bound.Kind && written.Components.Count == bound.Components.Count ? this.types.Rebuild(written, (BoundType[])written.Components, bound.Origin, (BoundOrigin[])bound.OriginArguments) : written;
     }
 
     // `bound` with its first components the written Types of `parts` (after `first`, a Function Type's inputs, when given) and the rest
@@ -264,7 +255,7 @@ public sealed partial class Binding
 
         var parent = declaration.Parent as DeclarationContainerKoto;
         return ReferenceEquals(container, parent) ? qualifier
-            : this.QualifierEnvironment(this.SelfType(HirTables.Symbol(container)!), bound.Symbol, container, parent, scope, syntax) is { } declared
+            : this.QualifierEnvironment(this.SelfType(HirTables.Symbol(container)!), bound.Symbol, container, parent, scope, syntax, out _) is { } declared
                 ? this.StoredType(declared, qualifier) : throw new InvalidOperationException($"`{qualifier}` selects no `{bound.Symbol.Name}` (InternalInvariant; SPEC 9.6).");
     }
 }

@@ -15,15 +15,15 @@ namespace Kimi.Compiler;
 // - Inputs: the struct's base clause read through BaseType, the base's paths in ImplTable. Outputs: the paths in ImplTable.
 // - Invariants: once clauses are bindable every by-type read demands the query first; a Done query has filled the table, and a read
 //   after an abandoned demand sees it without the struct's inherited paths, which no final reading has given yet. Before, a read sees
-//   what pass 0's sweep registered. A run whose base reads were not final is no standing run (LearnBases).
-//   The accessors' clausesBindable condition and the pass-0 sweep stay (DECISIONS R7-M640): before the clauses are bound a demand by Type
-//   would bind a projected clause too early.
+//   what pass 0's sweep registered. The accessors' clausesBindable condition and the pass-0 sweep stay (DECISIONS R7-M640): before the
+//   clauses are bound a demand by Type would bind a clause with a projection in an argument too early.
 // - Prohibitions: no record (ValidateBaseDeclaration and the verifications' callers own them); no read of a query state.
 public sealed partial class Binding
 {
-    // The witness sets a held eligibility evaluation fills (HeldInheritedVerdict; O-639 (e) A1e): rented per evaluation, kept by a Proven
-    // state until its request ends, emptied when returned.
-    private readonly Stack<WitnessStores> witnessStoresPool = new();
+    // The witness sets that the held evaluations fill (HeldInheritedVerdict; O-639 (e) A1e), one each, and how many the pass has used: all
+    // stand until its requests have ended, since a later component's heir reads a published eligibility's (ReleaseWitnessStores).
+    private readonly List<WitnessStores> witnessStores = new();
+    private int witnessStoresUsed;
 
     private int inheritedSteps;
     private int inheritedPremiseSteps;
@@ -383,17 +383,17 @@ public sealed partial class Binding
     // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M271): an inherited path's eligibility in a held view (JudgeHeldFact, inside
     // the request of its entry): VerifyInheritedConformance's verdict, keeping nothing on the path. The path's verification state is
     // IsVerified, Unsupported, RejectedSelfSignature, the Contract's AssociatedStorage entries and its witness set: the scalars and entries
-    // are restored, and the judge fills a pooled set in place of the path's, which the state keeps when it answers Proven (its reader:
-    // ProvenWitnesses) and the pool takes back otherwise. A path verified in the certain view (IsVerified) is Proven at every hold and is
+    // are restored, and the judge fills a set of its own in place of the path's, which the state keeps when it answers Proven (its reader:
+    // ProvenWitnesses). A path verified in the certain view (IsVerified) is Proven at every hold and is
     // not evaluated: its witnesses are the path's set.
-    private HeldFactAnswer HeldInheritedVerdict(BoundConformancePath path)
+    private HeldFactAnswer HeldInheritedVerdict(BoundConformancePath path, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof = null)
     {
         if (path.IsVerified)
         {
             return new(ConstraintProof.Proven, null);
         }
 
-        var (unsupported, rejected) = (path.Unsupported, path.RejectedSelfSignature);
+        var (unsupported, rejected, invalid, limit) = (path.Unsupported, path.RejectedSelfSignature, path.Invalid, path.RootPath.Limit);
         var identities = path.Contract.Contract!.AssociatedStorage;
         var stored = this.typeScratch.Rent(identities.Count);
         for (var i = 0; i < identities.Count; i++)
@@ -401,22 +401,23 @@ public sealed partial class Binding
             stored[i] = path.AssociatedStorage.GetValueOrDefault(identities[i]);
         }
 
-        var certain = path.ExchangeStores(this.witnessStoresPool.Count > 0 ? this.witnessStoresPool.Pop() : new());
+        if (this.witnessStoresUsed == this.witnessStores.Count)
+        {
+            this.witnessStores.Add(new());
+        }
+
+        var certain = path.ExchangeStores(this.witnessStores[this.witnessStoresUsed++]);
         var proof = ConstraintProof.Unknown;
         try
         {
-            proof = this.VerifyInheritedConformance(path);
+            proof = path.InheritedFrom is null ? this.CheckDeclaredConformance(path, inheritedProof) : this.VerifyInheritedConformance(path);
             return new(proof, proof == ConstraintProof.Proven ? path.Stores : null);
         }
         finally
         {
-            var filled = path.ExchangeStores(certain);
-            if (proof != ConstraintProof.Proven)
-            {
-                this.ReturnWitnessStores(filled); // no reader reads a non-Proven state's witnesses
-            }
-
-            (path.IsVerified, path.Unsupported, path.RejectedSelfSignature) = (false, unsupported, rejected);
+            path.ExchangeStores(certain);
+            (path.IsVerified, path.Unsupported, path.RejectedSelfSignature, path.Invalid) = (false, unsupported, rejected, invalid);
+            path.RootPath.Limit = limit;
             for (var i = 0; i < identities.Count; i++)
             {
                 if (stored[i] is { } type)
@@ -440,14 +441,46 @@ public sealed partial class Binding
     // (VerifyInheritedConformance) and the ancestor copy (CopyRequirementWitness).
     private WitnessStores? ProvenWitnesses(BoundConformancePath path)
         => path.IsVerified ? path.Stores
-            : this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { RequestIndex: >= 0 } entry &&
-                this.HeldAnswerAt(entry) is { Proof: ConstraintProof.Proven, Witnesses: { } held } ? held : null;
+            : !this.InferenceRequestOpen ? null
+            : this.HeldEntryOf(HeldFactKey.Eligibility(path)) is not { } entry ? this.requestVerdicts.GetValueOrDefault((path, this.inferenceOpen.Hold)).Witnesses
+            : entry.Published ? entry.Witnesses : this.HeldAnswerAt(entry)?.Witnesses;
 
-    // A held evaluation's witness set back to the pool, emptied (capacity kept across requests).
-    private void ReturnWitnessStores(WitnessStores stores)
+    // SPEC 8.5.5 Completion, 8.6.3, 8.3.3 Finality (PLAN G3554): the check of a conformance with no eligibility entry inside a request: a
+    // view under the open hold, as an eligibility's, kept with its witnesses for the request at that hold unless it rests on an obligation
+    // open around it, its own or that of the ancestors' answer it was given (`inheritedProof`), or the request passed its limit.
+    private ConstraintProof VerdictInRequest(BoundConformancePath path, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof)
     {
-        stores.Clear();
-        this.witnessStoresPool.Push(stores);
+        var hold = this.inferenceOpen.Hold;
+        if (this.requestVerdicts.TryGetValue((path, hold), out var answer))
+        {
+            return answer.Proof!.Value;
+        }
+
+        if (this.ProvenAtLarger(HeldFactKey.Eligibility(path), hold) is >= 0 and var larger)
+        {
+            this.requestVerdicts.Add((path, hold), answer = this.requestVerdicts[(path, larger)]);
+        }
+        else
+        {
+            var mark = this.BeginAnswer();
+            answer = this.HeldInheritedVerdict(path, inheritedProof);
+            if (!this.EndAnswer(mark, answer.Proof!.Value) && inheritedProof is not { Proof: not ConstraintProof.Proven } && !this.inferenceLimited)
+            {
+                this.requestVerdicts.Add((path, hold), answer);
+                this.KeepProven(HeldFactKey.Eligibility(path), hold, answer);
+            }
+        }
+
+        return answer.Proof!.Value;
+    }
+
+    // The witness sets of the pass's held evaluations, emptied when its requests have ended (capacity kept).
+    private void ReleaseWitnessStores()
+    {
+        while (this.witnessStoresUsed > 0)
+        {
+            this.witnessStores[--this.witnessStoresUsed].Clear();
+        }
     }
 
     // SPEC 8.8.2: each inherited path's conformance scope, the heir D and its premises P (Register copies the declared path's) at its

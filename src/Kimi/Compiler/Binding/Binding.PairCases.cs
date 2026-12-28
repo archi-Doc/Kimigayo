@@ -210,6 +210,7 @@ public sealed partial class Binding
             return null;
         }
 
+        type = this.types.Unrested(type); // A rested projection stores what its projection does: one atom.
         var root = type.AtomRoot;
         var binder = root is null ? type.Symbol?.Scope.Owner as ContractKoto : root.Symbol?.Declaration;
         if (binder is null or FunctionKoto or FunctionTypeKoto)
@@ -359,7 +360,7 @@ public sealed partial class Binding
 
     /// <summary>Forms the complete Type a Type takes in one Semantics case (SPEC 8.15): every pair layer of a binder in
     /// <paramref name="cases"/> becomes the Type of that binder's Semantics over its direct target with the layer's outer-Origin
-    /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (the
+    /// slot (<c>U</c> for owner, <c>s{o}/U</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (the
     /// outermost layer that a Struct's or Enum's pair slot holds stays, SlotCase), and a Type that mentions no such layer is returned as is.
     /// The target of an original <c>s/T</c>, which the declared Type does not show, is the case's own (<see cref="PairCase"/>).</summary>
     /// <param name="type">The declared Type.</param>
@@ -758,7 +759,7 @@ public sealed partial class Binding
         => LayerArgument(row, occurrence) is { Kind: BoundTypeKind.SemanticsApplication } argument
             ? this.TargetImage(argument, use, comparison, ref slots) : this.OwnedImage(longer, occurrence, use, comparison, ref slots);
 
-    // SPEC 8.1.1 (PLAN G2904): what the target X of a pair's own layer `t/X during r` stores where t's argument is `s/V`: owner/V splits as V does,
+    // SPEC 8.1.1 (PLAN G2904): what the target X of a pair's own layer `t{r}/X` stores where t's argument is `s/V`: owner/V splits as V does,
     // so X is V where s borrows and, by the same step, V's own target where s owns. So the own slot of a layer of V is stored in X where a selector
     // above it borrows, stated apart once for each, and what lies below a selector that always borrows, or below V's layers, always.
     private BoundOrigin? TargetImage(BoundType argument, Koto use, in CallableInstance comparison, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)

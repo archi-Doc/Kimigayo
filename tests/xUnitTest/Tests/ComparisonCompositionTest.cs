@@ -208,10 +208,10 @@ public class ComparisonCompositionTest
             Self is Equatable
             public init() => ()
             public func equals(self: ref/Self, other: ref/Self) -> bool => true
-        struct Held<T> {a}
+        struct Held<T> {origin a}
             Self is Equatable when T is Copy
-            public var value: ref/T during a
-            public init(value: ref/T during a) => self.value = value
+            public var value: ref{a}/T
+            public init(value: ref{a}/T) => self.value = value
             public func equals(self: ref/Self, other: ref/Self) -> bool => true
         struct Box<T>
             Self is Comparable when T is Comparable
@@ -355,15 +355,15 @@ public class ComparisonCompositionTest
     [InlineData("func f(u: uniq/i64)\n    let j = [u: 1]", "")]
     [InlineData("func f()\n    let d: Dictionary<uniq/i64, i32> = [:]", "")]
     [InlineData("func f(u: uniq/i64)\n    let j = [(u, 1): 2]", "")]
-    [InlineData("func f(u: uniq/(uniq/i64 during q))\n    let j = [u: 1]", "")]
-    [InlineData("func need<K>(k: K) -> i32\n    K is Equatable\n    return 1\nfunc f(u: uniq/i64 during p) -> i32 => need<uniq/i64 during p>(u)", "")]
-    [InlineData("func same<K>(a: ref/K, b: ref/K) -> bool\n    K is Equatable\n    return a == b\nfunc f(u: uniq/i64 during p, v: uniq/i64 during p) -> bool => same<uniq/i64 during p>(u@ref, v@ref)", "")]
-    [InlineData("func f(a: (uniq/i64 during p, i32), b: (uniq/i64 during p, i32)) -> bool => a < b", "")]
+    [InlineData("func f(u: uniq/uniq{origin q}/i64)\n    let j = [u: 1]", "")]
+    [InlineData("func need<K>(k: K) -> i32\n    K is Equatable\n    return 1\nfunc f(u: uniq{origin p}/i64) -> i32 => need<uniq{p}/i64>(u)", "")]
+    [InlineData("func same<K>(a: ref/K, b: ref/K) -> bool\n    K is Equatable\n    return a == b\nfunc f(u: uniq{origin p}/i64, v: uniq{p}/i64) -> bool => same<uniq{p}/i64>(u@ref, v@ref)", "")]
+    [InlineData("func f(a: (uniq{origin p}/i64, i32), b: (uniq{p}/i64, i32)) -> bool => a < b", "")]
     [InlineData("func f(u: uniq/i64)\n    let j = [u: u@follow@copy]", "ComparisonLoanConflict_Kd 2:17")]
-    [InlineData("func f(a: (uniq/bool during p, i32), b: (uniq/bool during p, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:79")]
+    [InlineData("func f(a: (uniq{origin p}/bool, i32), b: (uniq{p}/bool, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:74")]
     [InlineData("func f(a: (bool, i32), b: (bool, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:51")]
-    [InlineData("func f(o: objuniq/i64)\n    let j = [o: 1]", "UnprovenConstraint_Kd 2:13")]
-    [InlineData("struct S {a}\n    public let r: ref/i64 during a\n    public init(r: ref/i64 during a) => self.r = r\nfunc f(r: ref/i64)\n    let j = [S.init(r): 1]", "UnsatisfiedConstraint_Kd 5:13")]
+    [InlineData("func f(o: objuniq/i64)\n    let j = [o: 1]", "UnsatisfiedConstraint_Kd 2:13")]
+    [InlineData("struct S {origin a}\n    public let r: ref{a}/i64\n    public init(r: ref{a}/i64) => self.r = r\nfunc f(r: ref/i64)\n    let j = [S.init(r): 1]", "UnsatisfiedConstraint_Kd 5:13")]
     public void ASafeReferenceLayerForwardsItsReferentsComparison(string source, string records)
     {
         source += "\npublic func main() => ()\n";

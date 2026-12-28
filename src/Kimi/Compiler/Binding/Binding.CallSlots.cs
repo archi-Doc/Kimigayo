@@ -639,7 +639,7 @@ public sealed partial class Binding
 
     // SPEC 10.8, 8.1.2: the actual an occurrence of a pair's original binds its slot with: null when it disagrees with the binder's
     // other sources (IsSource), the candidate then inapplicable and an expected result filling nothing; an annotated occurrence's
-    // (`s/T during b`) with its outer Origin replaced by the solve's open region for the slot (keyed by the frame's node), since the
+    // (`s{b}/T`) with its outer Origin replaced by the solve's open region for the slot (keyed by the frame's node), since the
     // annotation binds only the occurrence's slot and other evidence fills the region, in either order. Any other slot pattern's
     // actual is itself.
     private BoundType? OccurrenceActual(BoundType pattern, BoundType actual, SlotFrame frame, int slot)

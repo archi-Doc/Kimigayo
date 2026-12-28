@@ -12,7 +12,7 @@ namespace XunitTest;
 public class InputDependentValueCallTest
 {
     private const string Box = "struct Box<T>\n    var item: T\n\n    public init(item: T)\n        self.item = item@move\n\n" +
-        "    public func get(self) -> ref/T during self => self.item@ref\n";
+        "    public func get(self) -> ref{self}/T => self.item@ref\n";
 
     private const string Pick = "func pick(a: ref/i32, b: ref/i32) -> ref/i32 => a\n";
 
@@ -60,7 +60,7 @@ public class InputDependentValueCallTest
     [InlineData("Item", None + "let e = none\nlet r = e()" + IsNone)]
     [InlineData("Erased", None + "let e: () -> Option<ref/i32> = none\nlet r = e()" + IsNone)]
     [InlineData("ErasedInput", None + "let e: (i32) -> Option<ref/i32> = noneOf\nlet r = e(1)" + IsNone)]
-    [InlineData("Callable", None + "func apply<F>(f: ref/F) -> Option<ref/i32 during static>\n    F is Callable<() -> Option<ref/i32>>\n    return f()\nlet r = apply(none)" + IsNone)]
+    [InlineData("Callable", None + "func apply<F>(f: ref/F) -> Option<ref{static}/i32>\n    F is Callable<() -> Option<ref/i32>>\n    return f()\nlet r = apply(none)" + IsNone)]
     public void StaticResultsNeedNoSubstitution(string name, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -68,7 +68,7 @@ public class InputDependentValueCallTest
         ScalarEmissionTest.EmitFixture("InputDependentCallStatic" + name, source, string.Empty);
     }
 
-    // SPEC 15.4.3 (2), 15.6, 3.6 (DECISIONS Q34, superseding R4-M154): the Callable row with its result's Origin omitted: the result is `during f`, so
+    // SPEC 15.4.3 (2), 15.6, 3.6 (DECISIONS Q34, superseding R4-M154): the Callable row with its result's Origin omitted: the result is `{f}`, so
     // `match r` meets the end of the temporary `none` that `f` borrows.
     [Fact]
     public void AnOmittedResultOriginIsTheBorrowedCallees()
@@ -97,24 +97,24 @@ public class InputDependentValueCallTest
         Assert.Equal(OriginKind.Projection, origin.Kind);
     }
 
-    private const string SwapClosure = "    var c = func [var start] (n: ref/i32 during x) -> ref/i32 during x\n        let old = start\n        start = n\n        return old\n";
+    private const string SwapClosure = "    var c = func [var start] (n: ref{x}/i32) -> ref{x}/i32\n        let old = start\n        start = n\n        return old\n";
 
-    // The capture's slot is written `during x`, so the Closure body holds by identity (PLAN G492-a (ii)); SwapOmitted leaves it to the
+    // The capture's slot is written `{x}`, so the Closure body holds by identity (PLAN G492-a (ii)); SwapOmitted leaves it to the
     // `let` local's own region, which the capture carries at its candidate x (R7-O2 A1).
-    private const string Swap = "func pass(x: ref/i32) -> ref/i32 during x\n    let start: ref/i32 during x = x\n" + SwapClosure;
+    private const string Swap = "func pass(x: ref/i32) -> ref{x}/i32\n    let start: ref{x}/i32 = x\n" + SwapClosure;
 
-    private const string SwapOmitted = "func pass(x: ref/i32) -> ref/i32 during x\n    let start: ref/i32 = x\n" + SwapClosure;
+    private const string SwapOmitted = "func pass(x: ref/i32) -> ref{x}/i32\n    let start: ref/i32 = x\n" + SwapClosure;
 
     // SPEC 8.10, 15.6.4: an input or result written over a fixed Origin of the calling body, here an input of the enclosing function,
     // is no per-call input of the callee: the argument is fitted to it as written and the result keeps it, whatever slot it occupies.
     [Theory]
-    [InlineData("TupleInput", "func use(x: ref/i32) -> i32\n    let c = func (pair: (ref/i32 during x, i32)) => pair.0@follow + pair.1\n    return c((x, 1))\nlet n: i32 = 2\nrequire use(n@ref) == 3 else => $abort(\"tuple\")")]
-    [InlineData("OptionInput", "func use(x: ref/i32) -> i32\n    let d = func (o: Option<ref/i32 during x>) -> i32\n        match o\n            .Some(let r) => return r@follow\n            .None => return 0\n    return d(.Some(x))\nlet n: i32 = 2\nrequire use(n@ref) == 2 else => $abort(\"option\")")]
-    [InlineData("Coincident", "func use(x: ref/i32) -> i32\n    let c = func (n: ref/i32 during x) => n@follow\n    return c(x)\nlet a: i32 = 3\nrequire use(a@ref) == 3 else => $abort(\"coincident\")")]
+    [InlineData("TupleInput", "func use(x: ref/i32) -> i32\n    let c = func (pair: (ref{x}/i32, i32)) => pair.0@follow + pair.1\n    return c((x, 1))\nlet n: i32 = 2\nrequire use(n@ref) == 3 else => $abort(\"tuple\")")]
+    [InlineData("OptionInput", "func use(x: ref/i32) -> i32\n    let d = func (o: Option<ref{x}/i32>) -> i32\n        match o\n            .Some(let r) => return r@follow\n            .None => return 0\n    return d(.Some(x))\nlet n: i32 = 2\nrequire use(n@ref) == 2 else => $abort(\"option\")")]
+    [InlineData("Coincident", "func use(x: ref/i32) -> i32\n    let c = func (n: ref{x}/i32) => n@follow\n    return c(x)\nlet a: i32 = 3\nrequire use(a@ref) == 3 else => $abort(\"coincident\")")]
     [InlineData("FixedResult", Swap + "    let r = c(x)\n    return c(r)\nlet a: i32 = 3\nrequire pass(a@ref)@follow == 3 else => $abort(\"fixed result\")")]
-    [InlineData("CopyCaptureResult", "func use(x: ref/i32) -> i32\n    let b = 5\n    let rb = b@ref\n    let f = func [rb] (n: ref/i32 during x) => rb\n    let r = f(x)\n    return r@follow + x@follow\nlet n: i32 = 2\nrequire use(n@ref) == 7 else => $abort(\"capture\")")]
-    [InlineData("FunctionValueHoldsNoLoan", "func bump(n: uniq/i32) -> uniq/i32 => n\nfunc apply(x: uniq/i32, f: (uniq/i32 during x) -> uniq/i32 during x) -> i32\n    let r = f(x)\n    r@follow = 4\n    return x@follow\nvar p: i32 = 1\nrequire apply(p@uniq, bump) == 4 else => $abort(\"apply\")")]
-    [InlineData("NestedFunction", "func use(x: ref/i32) -> i32\n    func helper(b: ref/i32 during x, h: (ref/i32 during x, i32)) -> ref/i32 during x => b\n    let r = helper(x, (x, 1))\n    return r@follow\nlet n: i32 = 2\nrequire use(n@ref) == 2 else => $abort(\"nested\")")]
+    [InlineData("CopyCaptureResult", "func use(x: ref/i32) -> i32\n    let b = 5\n    let rb = b@ref\n    let f = func [rb] (n: ref{x}/i32) => rb\n    let r = f(x)\n    return r@follow + x@follow\nlet n: i32 = 2\nrequire use(n@ref) == 7 else => $abort(\"capture\")")]
+    [InlineData("FunctionValueHoldsNoLoan", "func bump(n: uniq/i32) -> uniq/i32 => n\nfunc apply(x: uniq/i32, f: (uniq{x}/i32) -> uniq{x}/i32) -> i32\n    let r = f(x)\n    r@follow = 4\n    return x@follow\nvar p: i32 = 1\nrequire apply(p@uniq, bump) == 4 else => $abort(\"apply\")")]
+    [InlineData("NestedFunction", "func use(x: ref/i32) -> i32\n    func helper(b: ref{x}/i32, h: (ref{x}/i32, i32)) -> ref{x}/i32 => b\n    let r = helper(x, (x, 1))\n    return r@follow\nlet n: i32 = 2\nrequire use(n@ref) == 2 else => $abort(\"nested\")")]
     public void FixedInputsAreOrdinaryArguments(string name, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -124,7 +124,7 @@ public class InputDependentValueCallTest
 
     // A fixed input is fitted as written; a finite local cannot satisfy an enclosing fixed Origin. Each row: the records in result
     // order, by code and text. Where the callee keeps the argument, A5 also records the local's end at its declaration (the MIR's
-    // records, H5; counted by code, Q13). PLAN G492-a (ii): a capture written `during x` (Swap) or `during r` (hp1a) keeps the argument
+    // records, H5; counted by code, Q13). PLAN G492-a (ii): a capture written `{x}` (Swap) or `{r}` (hp1a) keeps the argument
     // in that region, so the block local's end is recorded. Unwritten (hp1 and SwapOmitted's two rows, the last three), the captured
     // `let` local's slot is its own region, which `[var start]` carries: in the Closure body a fixed Origin equal to its SPEC 15.3.6
     // candidate (15.6.5's Closure sentence; the owner's O-443 (a), superseding O-261 Q1 (a) in part; R7-O2 A1). SwapOmitted's start is
@@ -135,10 +135,10 @@ public class InputDependentValueCallTest
     // record (PLAN G2514: the blind label; two UnprovenOriginRelation_Kd in c before).
     [Theory]
     [InlineData(Swap + "    if x@follow > 0\n        let local: i32 = 5\n        c(local@ref)\n    return c(x)\n", "ComparisonLoanConflict_Kd let local: i32 = 5|UnsatisfiedOriginRelation_Kd local@ref")]
-    [InlineData("func use(y: i32, x: ref/i32) -> ref/i32 during x\n    let start: ref/i32 during x = x\n    var c = func [var start] (n: ref/i32 during x) -> ref/i32 during x\n        let old = start\n        start = n\n        return old\n    if x@follow > y\n        let local: i32 = 5\n        c(local@ref)\n    return c(x)\n", "ComparisonLoanConflict_Kd let local: i32 = 5|UnsatisfiedOriginRelation_Kd local@ref")]
-    [InlineData("func use(x: ref/i32) -> i32\n    let c = func (n: ref/i32 during x) => n@follow\n    let local: i32 = 5\n    return c(local@ref)\n", "UnsatisfiedOriginRelation_Kd local@ref")]
-    [InlineData("func use() -> i32\n    let x: i32 = 4\n    let r = x@ref\n    let start: ref/i32 during r = r\n    var c = func [var start] (n: ref/i32 during r) -> ref/i32 during r\n        let old = start\n        start = n\n        return old\n    if x > 0\n        let y: i32 = 5\n        c(y@ref)\n    let z = c(r)\n    return z@follow\n", "ComparisonLoanConflict_Kd let y: i32 = 5")]
-    [InlineData("func use() -> i32\n    let x: i32 = 4\n    let r = x@ref\n    let start = r\n    var c = func [var start] (n: ref/i32 during r) -> ref/i32 during r\n        let old = start\n        start = n\n        return old\n    if x > 0\n        let y: i32 = 5\n        c(y@ref)\n    let z = c(r)\n    return z@follow\n", "ComparisonLoanConflict_Kd let y: i32 = 5")] // hp1
+    [InlineData("func use(y: i32, x: ref/i32) -> ref{x}/i32\n    let start: ref{x}/i32 = x\n    var c = func [var start] (n: ref{x}/i32) -> ref{x}/i32\n        let old = start\n        start = n\n        return old\n    if x@follow > y\n        let local: i32 = 5\n        c(local@ref)\n    return c(x)\n", "ComparisonLoanConflict_Kd let local: i32 = 5|UnsatisfiedOriginRelation_Kd local@ref")]
+    [InlineData("func use(x: ref/i32) -> i32\n    let c = func (n: ref{x}/i32) => n@follow\n    let local: i32 = 5\n    return c(local@ref)\n", "UnsatisfiedOriginRelation_Kd local@ref")]
+    [InlineData("func use() -> i32\n    let x: i32 = 4\n    let r = x@ref\n    let start: ref{r}/i32 = r\n    var c = func [var start] (n: ref{r}/i32) -> ref{r}/i32\n        let old = start\n        start = n\n        return old\n    if x > 0\n        let y: i32 = 5\n        c(y@ref)\n    let z = c(r)\n    return z@follow\n", "ComparisonLoanConflict_Kd let y: i32 = 5")]
+    [InlineData("func use() -> i32\n    let x: i32 = 4\n    let r = x@ref\n    let start = r\n    var c = func [var start] (n: ref{r}/i32) -> ref{r}/i32\n        let old = start\n        start = n\n        return old\n    if x > 0\n        let y: i32 = 5\n        c(y@ref)\n    let z = c(r)\n    return z@follow\n", "ComparisonLoanConflict_Kd let y: i32 = 5")] // hp1
     [InlineData(SwapOmitted + "    if x@follow > 0\n        let local: i32 = 5\n        c(local@ref)\n    return c(x)\n", "ComparisonLoanConflict_Kd let local: i32 = 5|UnsatisfiedOriginRelation_Kd local@ref")]
     [InlineData(SwapOmitted + "    let r = c(x)\n    return c(r)\n", "")]
     public void AFixedInputIsNoPerCallInput(string body, string records)
@@ -152,10 +152,10 @@ public class InputDependentValueCallTest
     // the statement or initializer that accesses `z` (`conflict`, the MIR's span, H5). A store through a Closure's capture `holder@uniq`: the
     // capture's Loan stands in `c`'s own Origins and lives as long as `c` (SPEC 15.6, 15.6.5; DECISIONS Q34; PLAN G148 (2)).
     [Theory]
-    [InlineData("func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n    var holder: ref/i32 during x = x\n    var c = func [holder@uniq] (b: ref/i32 during x) -> i32\n        holder@follow = b\n        return 0\n    c(z@follow@ref)\n    return holder@follow\n", true)]
-    [InlineData("func use(x: ref/i32, z: uniq/i32) -> i32\n    origin z outlives x\n    let c = func (b: uniq/i32 during x) -> uniq/i32 during x => b\n    let r = c(z)\n    r@follow = 1\n    return z@follow\n", true)]
-    [InlineData("func use(x: ref/i32, z: uniq/i32) -> i32\n    origin z outlives x\n    func helper(b: uniq/i32 during x) -> uniq/i32 during x => b\n    let r = helper(z)\n    let view = z@follow@ref\n    r@follow = view@follow + 40\n    return view@follow\n", false, "z@follow@ref")]
-    [InlineData("func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n    func helper(h: uniq/(ref/i32 during x), b: ref/i32 during x) -> i32\n        h@follow = b\n        return 0\n    var holder: ref/i32 during x = x\n    helper(holder@uniq, z@follow@ref)\n    z@follow = 41\n    return holder@follow\n", false, "z@follow = 41")]
+    [InlineData("func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n    var holder: ref{x}/i32 = x\n    var c = func [holder@uniq] (b: ref{x}/i32) -> i32\n        holder@follow = b\n        return 0\n    c(z@follow@ref)\n    return holder@follow\n", true)]
+    [InlineData("func use(x: ref/i32, z: uniq/i32) -> i32\n    z outlives x\n    let c = func (b: uniq{x}/i32) -> uniq{x}/i32 => b\n    let r = c(z)\n    r@follow = 1\n    return z@follow\n", true)]
+    [InlineData("func use(x: ref/i32, z: uniq/i32) -> i32\n    z outlives x\n    func helper(b: uniq{x}/i32) -> uniq{x}/i32 => b\n    let r = helper(z)\n    let view = z@follow@ref\n    r@follow = view@follow + 40\n    return view@follow\n", false, "z@follow@ref")]
+    [InlineData("func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n    func helper(h: uniq/ref{x}/i32, b: ref{x}/i32) -> i32\n        h@follow = b\n        return 0\n    var holder: ref{x}/i32 = x\n    helper(holder@uniq, z@follow@ref)\n    z@follow = 41\n    return holder@follow\n", false, "z@follow = 41")]
     public void FixedInputsPreserveTheirActualLoans(string body, bool valid, string conflict = "")
     {
         var source = body + "\npublic func main() => ()";
@@ -177,7 +177,7 @@ public class InputDependentValueCallTest
     [Fact]
     public void AFixedResultKeepsItsLoans()
     {
-        var c = MinimalEmissionTest.Analyze("func apply(x: ref/i32, f: ref/((i32) -> ref/i32 during x)) -> ref/i32 during x\n    return f(1)\n");
+        var c = MinimalEmissionTest.Analyze("func apply(x: ref/i32, f: ref/((i32) -> ref{x}/i32)) -> ref{x}/i32\n    return f(1)\n");
         Assert.True(c.Binding.Result.IsComplete && c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
         c = MinimalEmissionTest.Analyze(Swap + "    return c(x)\nvar a: i32 = 3\nlet r = pass(a@ref)\na = 4\nrequire r@follow == 3 else => $abort(\"read\")");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));

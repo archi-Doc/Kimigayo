@@ -94,6 +94,9 @@ public sealed partial class Binding
 
     private readonly List<DeclarationScc> declarationSccs = new();
 
+    // The conformances of InferenceNode.Asked whose declarations name no hole.
+    private readonly List<BoundConformancePath> askedConformances = new();
+
     // BindingSources' paths and keys, each caller's range at the end (it takes the count before the call and removes the range after
     // reading it); capacity kept.
     private readonly List<(BoundConformancePath Path, BoundRequirement Key)> bindingSources = new();
@@ -332,6 +335,7 @@ public sealed partial class Binding
         (entry.Index, entry.Component, entry.RequestIndex, entry.Published, entry.Answer) = (-1, -1, -1, false, ConstraintProof.Unknown);
         entry.LimitUse = null;
         entry.Reads.Clear();
+        entry.Asked.Clear();
         entry.ValueBindings.Clear();
         this.heldEntryIndex[fact] = entry;
 
@@ -576,6 +580,7 @@ public sealed partial class Binding
         this.declarationSccRows.Clear();
         this.declarationSccs.Clear();
         this.closureNodeCount = 0;
+        this.askedConformances.Clear();
         this.heldBindingNodes.Clear();
         var (paths, holes) = (this.impls.InPass.Paths, agreements > 0);
         for (var p = 0; p < paths.Count; p++)
@@ -696,6 +701,15 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 8.5.5 Completion (PLAN G3554): the conformances that a condition of the pass may ask a run to prove, by the declaration's row.
+        for (var p = 0; p < paths.Count; p++)
+        {
+            if (paths[p].InheritedFrom is null && this.InferringDefinition(paths[p].Type) is null && this.declarationRows.TryGetValue(paths[p].Type, out var asked))
+            {
+                (this.declarationSccs[scc[asked]].Reader?.Asked ?? this.askedConformances).Add(paths[p]);
+            }
+        }
+
         // Reads (item 5; Reach r2.0): each reader its SCC's closure, one level; each hole its own SCC's reader, read by every run; each
         // eligibility entry and its hub each other; each range entry and held clause its table's readers.
         for (var s = 0; s < sccs; s++)
@@ -802,6 +816,7 @@ public sealed partial class Binding
         var node = this.closureNodes[this.closureNodeCount++];
         (node.Owner, node.Index, node.Component, node.RequestIndex) = (owner, -1, -1, -1);
         node.Reads.Clear();
+        node.Asked.Clear();
         return node;
     }
 
@@ -1337,7 +1352,7 @@ public sealed partial class Binding
         }
     }
 
-    // Per binding of a component, before its request (the owner's O-484 (1 a); C4 ruling 11; BindBeforeRequest has bound the requirement
+    // Per binding of a component, before its request (the owner's O-484 (1 a); C4 ruling 11; BindHeads has bound the requirement
     // headers): its sources, the function requirements of the definition's paths whose required Type names the binding (SPEC 8.5.5
     // Extraction: a source is a requirement's identified implementation; NamesBinding), and its direct reads, the component's bindings
     // its sources' candidates' written Types name (the candidates identification looks up, RequirementCandidates) and the premises its runs
@@ -1438,7 +1453,7 @@ public sealed partial class Binding
     // Whether `type` names the associated Type `associated` (SPEC 8.5.5 Extraction: a position of the binding in a source's required Type),
     // by identity, directly or through the definition's published equalities (C4 ruling 13 (1)): a projection on another associated Type of
     // the root path names what that Type's binding is specified as, its Candidates (PrepareAssociatedBindings, the one published equality:
-    // Iterator's `associate LendingIterator.LentItem(step) is Item` gives LendingIterator's `next` as Item's source). Each equality is read
+    // Iterator's `associate LendingIterator.LentItem{_} is Item` gives LendingIterator's `next` as Item's source). Each equality is read
     // once (inferenceEqualities, cleared by the caller), so a cycle of specifications ends.
     private bool NamesIdentity(BoundConformancePath root, BoundType type, BindingSymbol associated)
     {

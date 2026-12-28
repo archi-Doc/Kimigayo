@@ -103,21 +103,6 @@ public partial class KimiLibraryShapeTest
         Assert.DoesNotContain(dump, static x => x.StartsWith("Binding.programPart.", StringComparison.Ordinal) || x.StartsWith("Binding.nodes ", StringComparison.Ordinal));
     }
 
-    // PLAN G949 S1-r1b (v2's r1b clause; s1r1-design 1.3, M6; F's ruling 178 (2)): a pass that asks for a rerun starts a new run of
-    // every pass, the library pass's included, which runs as the run's second (StartRuns once per Bind). j4's cold Bind restarts (its
-    // program pass learns a base), and its library layer is the empty program's: the library pass's second
-    // run binds the library as its first one does. The numbers the dump prints by value that are counters, not facts, are excluded by
-    // name (RestartCounters, each with what it counts), since a second run of the library pass moves them: mutation counters (a List's,
-    // an environment's, a scope's link), requirement calls and the run's reset stamps.
-    [Fact]
-    public void TheLibraryLayerAfterARestartIsTheEmptyPrograms()
-    {
-        var c = CompilationTestHelper.Parse(BaseInputFormationBindingTest.J4);
-        Assert.True(c.Bind().IsComplete);
-        Assert.True(HirTables.In(c.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext());
-        SameLayer("j4 after its restart", LibraryLayer.Dump(Bound(string.Empty), RestartCounters), LibraryLayer.Dump(c, RestartCounters), c.Library.Layer.TypeCount);
-    }
-
     // G949 N5-5's n3 (C-380 F2): a library binder's atoms and a library source's open regions live in the library module's NodeColumns
     // (originAtoms, openOrigins): after a second Bind, and after an edit to the program's module and a Bind, every atom the library's
     // rows hold is the same object.
@@ -234,18 +219,6 @@ public partial class KimiLibraryShapeTest
         => Assert.Empty((System.Collections.ICollection)typeof(Binding).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Bound("example/Hello").Binding)!);
 
     private static IEnumerable<string> Names(IEnumerable<string> names) => names.Order(StringComparer.Ordinal);
-
-    // The raw counters the restart row excludes by name (TheLibraryLayerAfterARestartIsTheEmptyPrograms).
-    private static readonly HashSet<string> RestartCounters =
-    [
-        "List`1._version", // A List's mutation counter, in list-valued rows.
-        "ConstraintEnvironment.Version", // An environment's change counter, which the contract solver's view serial reads.
-        "BindingScope.LinkVersion", // A scope's link counter, read with it.
-        "SlotPropertyWork.Pass", // The requirement call that last visited a work.
-        "BoundConformance.Stamp", // A conformance identity's reset stamp, the run's counter.
-        "BoundConformancePath.Stamp", // A conformance path's reset stamp, the run's counter.
-        "InstanceStorage.Version", // The run whose substitution formed an instance (Binding.instances, a Type-keyed memo): from S1-1's freeze a restart reruns the program pass alone, so an instance the library pass formed keeps the first run's.
-    ];
 
     private static void SameLayerAsTheEmptyPrograms(string program)
     {
@@ -674,7 +647,7 @@ public partial class KimiLibraryShapeTest
         }
 
         // A library node family's row (FamilyRows' library module): an object field by field, a symbol's with its query states; a Type or
-        // a scalar by its printed form (G949 N5-2's InheritedOriginTypes and DeferredConstraints).
+        // a scalar by its printed form (G949 N5-2's DeferredConstraints).
         internal void FamilyRow(string family, object value)
             => this.rows.Add($"{family} {(value is BoundType || Scalar(value) ? this.Print(value, 0) : this.Fields(value, 0))}{(value is BindingSymbol s ? this.Queries(s) : string.Empty)}");
 

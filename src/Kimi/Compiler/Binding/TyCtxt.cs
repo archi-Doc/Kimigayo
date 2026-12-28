@@ -212,7 +212,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         => PlaceKey.Root(input) with { Signature = this.Signature(function, null, slot, out _) };
 
     // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148; PLAN G941): a Closure call's receiver key: the root key of its contract's call receiver input
-    // (input 0, HasReceiverInput) as Retains forms it, `R/Env during ρ` (Binding.ClosureReceiver over ClosureReceiverIn; Env by value under
+    // (input 0, HasReceiverInput) as Retains forms it, `R{ρ}/Env` (Binding.ClosureReceiver over ClosureReceiverIn; Env by value under
     // `owner/Self`), so that OwnLayers at the key past its borrow lists the environment bindings; a Callable-bounded value's, its own
     // (BoundedReceiver).
     // `callee` has that input (MirBorrows' Receiver); a callee without it is a broken contract (InternalInvariant_Kd).
@@ -437,7 +437,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         => this.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Raw, [referent], origin: rawOrigin);
 
     // SPEC 8.1.1, 8.1.2: the binding a pair slot holds for a Type argument, which the slot's original `s/T` denotes and from which `s/U`
-    // is formed: a raw layer states no Origin in a pair (`raw/T during o` fits by dropping it); any other argument is itself, its
+    // is formed: a raw layer states no Origin in a pair (`raw{o}/T` fits by dropping it); any other argument is itself, its
     // components' Origins kept.
     internal BoundType PairBinding(BoundType whole)
         => whole is { IsPointer: true, RawOrigin: not null } ? this.Pointer(whole.Components[0]) : whole;
@@ -499,8 +499,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // SPEC 8.2.3, 23.1.2 (the owner's O-690 (a); DECISIONS R7-M275): `type` as it is published, each rested projection in it replaced by
     // the projection it stands for (its one component, which is never a form), `type` itself where it holds none (ContainsRested, O(1)).
     // A rested projection lives only between ContractType's answer and that query's consumer: its four publishers read it through here
-    // (Binding's NormalizedProjection, the node publisher BindNode, ResolveAssociated's kept evidence and InstantiatedContract), and the HIR
-    // publisher's Broken check is the one validator that no published Type holds one.
+    // (Binding's NormalizedProjection, the node publisher BindNode, ResolveAssociated's kept evidence and InstantiatedContract), as the owned
+    // atom is (Binding.OwnedOrigin), and the HIR publisher's Broken check is the one validator that no published Type holds one.
     // Each Type holding a rested part is rebuilt once (unrested, counted by UnrestedWork), so a DAG is walked once per distinct part.
     internal BoundType Unrested(BoundType type)
     {

@@ -389,7 +389,7 @@ public sealed partial class Binding
         // SPEC 15.3.7, 15.6.4 step 3, 10.8 (O-854 (I)): a known call signature compared at a parameter or at a Callable bound (InferFrom,
         // InferCallableSignature) is instantiated with the call's evidence variables (OpenKnownOrigins); its own Types are well formed
         // (its definition premise, the use's obligation), so their premises bound those variables as a call's inputs' do (q <= p for
-        // `-> ref/(.. during p) during q`), each read as the declaration of the Item `callee` writes it, as at the Item's own call
+        // `-> ref{q}/(ref{p}/..)`), each read as the declaration of the Item `callee` writes it, as at the Item's own call
         // (WrittenItemPart). None where the instantiation changes nothing (Instantiates).
         internal void CollectSignaturePremises(BoundType callee, BoundType instantiated, SignatureEvidence? known)
         {
@@ -635,7 +635,9 @@ public sealed partial class Binding
         // deferred) adapts at the pattern as an argument part does (AdaptPart), and the adapted parts' common Type (SelectCommonType,
         // 14.9.2 step 2) is evidence once (InferFrom): a borrow's Origin is the region covering every part's Loan, and an Origin in which
         // the parts differ at a contravariant position is a variable of the call's solve (PlaceEvidence). Where they have no
-        // common Type, there is none, and the candidate is inapplicable (SPEC 10.5.1 ¶2). At a `ref` over an open slot, a reference part
+        // common Type, there is none, and the candidate is inapplicable (SPEC 10.5.1 ¶2): parts whose position has no Type (`meet` null) meet
+        // first as they stand, at U of a `ref/U` (TemporaryAt), since what each would be once it is borrowed or read there is no meet of
+        // theirs (a Place beside a reference to its Type has none). At a `ref` over an open slot, a reference part
         // whose position's Type `meet` (PositionType; null where it has none) is a read Type below its layers adapts at the reference to
         // that Type, as it does where the candidate fixes it (SPEC 10.2, one shared reference through layers; 10.2.2 item 1; PLAN G3387).
         // At a slot the candidate does not fix (NamesOpenSlot), which takes the position's Type whole, a literal beside them makes it the
@@ -649,6 +651,11 @@ public sealed partial class Binding
             {
                 this.Frame.MeetOpenLayer(); // The parts may have a common Type only at the formed layer.
                 return true;
+            }
+
+            if (meet is null && binding.TemporaryAt(pattern) is { } value && !this.InferAdaptedParts(value, null, start, end))
+            {
+                return false;
             }
 
             var adapted = binding.adaptedPartTypes;
@@ -755,7 +762,7 @@ public sealed partial class Binding
         // child place, which meets the typed parts' binding of its slots without adaptation (10.8), a fixed one fitted after the solve.
         // In the late pass each literal beside a Typed one's typed parts is fitted to the complete Type they bound, which its own Type
         // never shapes (10.5.1 ¶2), and its temporary there (the join's, PositionValue) bounds the call's per-call Origin as a lone
-        // literal's does (InferLiteral; SPEC 10.2 row 2, 3.6, 15.6.4: `fx([n, 1])` at `Array<ref/i32 during a>`; PLAN G2551o), and
+        // literal's does (InferLiteral; SPEC 10.2 row 2, 3.6, 15.6.4: `fx([n, 1])` at `Array<ref{a}/i32>`; PLAN G2551o), and
         // so each literal at its aggregate parts' places, walked as in the early pass (`fxx([m, [1]])`).
         // A Literal one by its first literal's default in the late pass, as a Call one whose literals took their defaults (they bind
         // first, DefaultParts); an Aggregate one by its child positions, and so a Call one with no typed part where no part failed, at
@@ -888,7 +895,7 @@ public sealed partial class Binding
             => this.Binding.DefaultOf(part) is not { } own ||
                 (this.AdaptPart(pattern, own, part) is { } adapted && this.InferFrom(pattern, adapted, new(part, false)));
 
-        // SPEC 10.2 row 2, 15.3.6: a temporary borrowed at `ref/U during a` (a Literal fitted at U, a Tuple or array literal or a mixed range)
+        // SPEC 10.2 row 2, 15.3.6: a temporary borrowed at `ref{a}/U` (a Literal fitted at U, a Tuple or array literal or a mixed range)
         // supplies its Place Origin as an input of `a`, at the root and at every nested position: matched (MatchInputOrigin) and a bound of
         // the call's Origin solve, as a typed input's Origin is (InferAdapted). Every `ref` layer a parameter writes has an Origin (SPEC 15.3
         // input completion), so a pattern that names none is a slot's (a bare slot or a pair original), whose solved Type gave U: there the

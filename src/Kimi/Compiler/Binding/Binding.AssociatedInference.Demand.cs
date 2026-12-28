@@ -63,6 +63,17 @@ public sealed partial class Binding
 
     private readonly HashSet<(AssociatedBinding Binding, int Hold)> problemStates = new();
 
+    // The holds at which the open request proved an entry's fact or a declared path's verdict, newest first (ProvenAtLarger).
+    private readonly List<(int Hold, int Next)> provenHolds = new();
+    private readonly Dictionary<HeldFactKey, int> provenNewest = new();
+
+    // The verdicts of the conformances checked in the open request, per hold (VerdictInRequest).
+    private readonly Dictionary<(BoundConformancePath Path, int Hold), HeldFactAnswer> requestVerdicts = new();
+
+    // The proofs of `Type is Contract` by declared conformances that the open request made (ProofInRequest), per state of the premises,
+    // hold and kind of read (FormationRead).
+    private readonly Dictionary<(BoundType Type, BindingSymbol Contract, BindingScope Scope, int Serial, int Hold, bool Formation), RequestProof> requestProofs = new();
+
     // The values that one walk over MissingReads has met, in its order (UndecidedRead; problemStates tells one met before).
     private readonly List<AssociatedBinding> missingWay = new();
 
@@ -148,7 +159,13 @@ public sealed partial class Binding
 
         this.DiscoverInferenceComponents();
         this.associatedInferenceReady = true;
+        foreach (var path in this.askedConformances)
+        {
+            this.BindRequirements(path); // their declarations name no hole: complete now
+        }
+
         this.InferComponents();
+        this.ReleaseWitnessStores();
 
         // A written binding that a run read was formed before the values of the run's component were published (a projection of one stood
         // unresolved in it), so every binding is formed again from its candidates, for the formation and the verification of projections.
@@ -254,10 +271,13 @@ public sealed partial class Binding
                 end++;
             }
 
+            this.BindHeads(start, end);
             if (!this.RunComponent(component, start, end))
             {
                 this.RunComponent(component, start, end); // its entries alone, its bindings now published (their answers at ∅ are Final)
             }
+
+            this.BindHeads(start, end); // a later component's runs read these with their values
 
             start = end;
         }
@@ -272,6 +292,8 @@ public sealed partial class Binding
         this.inferenceValues.Clear();
         this.inferenceReads.Clear();
         this.heldFacts.Clear();
+        this.provenHolds.Clear();
+        this.provenNewest.Clear();
         this.inferenceBindingIndex.Clear();
         this.inferenceBindings.Clear();
         this.inferenceHeld.Clear();
@@ -328,7 +350,6 @@ public sealed partial class Binding
             }
         }
 
-        this.BindBeforeRequest(start, end);
         this.DiscoverValues(component, start, end);
         this.inferenceRequest = component;
         for (var i = 0; i < this.InferenceEntryCount; i++)
@@ -377,7 +398,7 @@ public sealed partial class Binding
                 {
                     var entry = this.inferenceHeld[i];
                     var answer = this.heldFacts[(entry.RequestIndex, empty)];
-                    (entry.Answer, entry.Published, entry.LimitUse) = (answer.Proof!.Value, true, answer.Limit);
+                    (entry.Answer, entry.Published, entry.LimitUse, entry.Witnesses) = (answer.Proof!.Value, true, answer.Limit, answer.Witnesses);
                 }
             }
         }
@@ -406,13 +427,8 @@ public sealed partial class Binding
                 node.RequestIndex = -1;
             }
 
-            foreach (var answer in this.heldFacts.Values)
-            {
-                if (answer.Witnesses is { } witnesses)
-                {
-                    this.ReturnWitnessStores(witnesses); // a Proven eligibility state's set: no reader outlives the request
-                }
-            }
+            this.requestVerdicts.Clear();
+            this.requestProofs.Clear();
         }
 
         return entries || this.inferenceHeld.Count == 0;
@@ -506,7 +522,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.9.2 as revised, 8.3.3 Finality (R7-M105's held relation; O-639 (e) A1c §3.4; DECISIONS R7-M271): a held fact's answer under
-    // the open hold. An entry outside the open request, or read before the request's tables exist (BindBeforeRequest), is its published
+    // the open hold. An entry outside the open request, or read before the request's tables exist (BindHeads), is its published
     // answer, or `held` (Unknown) before its component's request of entries ended (the reader's table Provisional, W7). In the open
     // request every answer is Provisional (`held`): Unknown while the open hold holds the entry; else its state (entry, hold n
     // Reach(entry)), the one memo key, evaluated at its first need with the entry added to the open hold (JudgeHeldFact), so a read of
@@ -541,11 +557,55 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
+        if (this.ProvenAtLarger(entry.Fact, hold) is >= 0 and var larger)
+        {
+            this.heldFacts.Add((index, hold), this.heldFacts[(index, larger)]);
+            return ConstraintProof.Proven;
+        }
+
         this.heldFacts[(index, hold)] = default;
         var answer = this.JudgeHeldFact(entry, this.HoldAdd(hold, index));
         this.heldFacts[(index, hold)] = answer;
+        this.KeepProven(entry.Fact, hold, answer);
         this.InferenceStates++;
         return answer.Proof!.Value;
+    }
+
+    // SPEC 8.3.3 Finality: a hold of the open request at which `key` (an entry's fact or a declared path's verdict) is Proven, that contains `hold` and
+    // adds held entries only, or -1. What is proven with more facts held is proven with fewer (design-a1c's Lemma M), so no smaller hold
+    // evaluates it again; a held value is no fact (it makes a view pending), so two holds of different values share nothing.
+    private int ProvenAtLarger(HeldFactKey key, int hold)
+    {
+        for (var i = this.provenNewest.GetValueOrDefault(key, -1); i >= 0; i = this.provenHolds[i].Next)
+        {
+            var (at, larger) = (hold, this.provenHolds[i].Hold);
+            while (at != larger)
+            {
+                var (own, other) = (this.inferenceHolds[at], this.inferenceHolds[larger]);
+                if (other.Top < own.Top || (other.Top > own.Top && this.inferenceHoldEntry[other.Top] < this.inferenceBindings.Count))
+                {
+                    break; // a member that only `hold` has, or a value that only the other holds
+                }
+
+                (at, larger) = (other.Top == own.Top ? own.Parent : at, other.Parent);
+            }
+
+            if (at == larger)
+            {
+                return this.provenHolds[i].Hold;
+            }
+        }
+
+        return -1;
+    }
+
+    private void KeepProven(HeldFactKey key, int hold, HeldFactAnswer answer)
+    {
+        if (answer.Proof == ConstraintProof.Proven)
+        {
+            this.provenHolds.Add((hold, this.provenNewest.GetValueOrDefault(key, -1)));
+            this.provenNewest[key] = this.provenHolds.Count - 1;
+        }
     }
 
     // A held fact's judge, its kind's owner's (agreement: ContractAgreement's AssociatedTypeAgrees, with the record a limited answer rests
@@ -697,7 +757,7 @@ public sealed partial class Binding
     // node and entry), as CollectRun's frozen read sets it, and restored. The head's nodes are its premises' Types and its Types (a
     // per-path head has none); the evidence Types are formed in the head by ContractType first, so they need no seed. ContractType's
     // judgments in the head read its base reading, which no head read marks; SameEvidence reads the head's Limited reading where its
-    // table cut a class. The one comparison is HeadIdentityProven, with no domain test: an `origin` relation or a pair head the admitted
+    // table cut a class. The one comparison is HeadIdentityProven, with no domain test: an Origin clause or a pair head the admitted
     // set fixes joins two Types in a head with no identity premise; a re-entered build is InternalInvariant_Kd there (HeadClasses).
     private ConstraintProof SameEvidence(InferenceEntry entry, AssociatedInference run, BoundType a, BoundType b, out BoundType one)
     {
@@ -737,31 +797,54 @@ public sealed partial class Binding
     // as dev's batch binds them (each path's function requirements and IdentifyRequirement's candidates): a header naming no value of the
     // component completes, one naming one is bound partially and abandoned (BindFunctionHeader), its projections kept for the runs to
     // normalize under their holds. No run binds a header (BindHeader) or keeps a formed binding (ResolveAssociated); the header loop and
-    // the reset loop after the requests bind and form them finally.
-    private void BindBeforeRequest(int start, int end)
+    // the reset loop after the requests bind and form them finally. Bound again when the component is published: its open heads complete.
+    private void BindHeads(int start, int end)
     {
         for (var b = start; b < end; b++)
         {
-            if (this.inferenceComponents[b] is not AssociatedInference { Published: false } batch)
+            foreach (var path in this.inferenceComponents[b].Asked)
             {
-                continue; // a held entry, a stateless node, or a published batch (a request of entries alone)
+                this.BindRequirements(path);
+            }
+
+            if (this.inferenceComponents[b] is not AssociatedInference batch)
+            {
+                continue; // a held entry or a stateless node
             }
 
             foreach (var path in batch.Paths)
             {
-                if (path.InheritedFrom is not null)
-                {
-                    continue;
-                }
+                this.BindRequirements(path);
+            }
+        }
+    }
 
-                foreach (var identity in path.Contract.Contract!.RequirementStorage)
+    // The heads that the check of a declared conformance reads: its Contract's requirements, and the implementations that they name.
+    private void BindRequirements(BoundConformancePath path)
+    {
+        if (path.InheritedFrom is not null)
+        {
+            return;
+        }
+
+        foreach (var identity in path.Contract.Contract!.RequirementStorage)
+        {
+            if (!path.Contract.Contract!.Declares(identity))
+            {
+                continue;
+            }
+
+            this.BindHeader(identity.Symbol);
+            if (identity.Symbol.Declaration is FunctionKoto)
+            {
+                if (this.IdentifyRequirement(path, identity).Member is { } implementation)
                 {
-                    if (path.Contract.Contract!.Declares(identity) && identity.Symbol.Declaration is FunctionKoto)
-                    {
-                        this.BindHeader(identity.Symbol);
-                        this.IdentifyRequirement(path, identity);
-                    }
+                    this.BindHeader(implementation); // a kept identification bound no candidate
                 }
+            }
+            else if (this.ConformanceSelf(path) is var self && this.LookupMember(self, identity.Symbol.Name, path.Scope, LookupRole.Value, self).Member?.Property is { } property)
+            {
+                this.BindHeader(property.Symbol);
             }
         }
     }
@@ -954,7 +1037,7 @@ public sealed partial class Binding
                     {
                         usable.Add((source, this.ContractType(source.Type, this.RunHead(run, path))));
                     }
-                    else if (condition == ConstraintProof.Unknown && run.Owner < 0 && this.unreadyReads != unready)
+                    else if (run.Owner < 0 && this.unreadyReads != unready)
                     {
                         binding.Undecided.Add(source);
                     }
@@ -1076,10 +1159,10 @@ public sealed partial class Binding
             var mark = this.BeginAnswer();
             var unready = this.unreadyReads;
             var proof = source is null ? this.VerifyConformance(asked) : this.ProveConformanceConditions(source, this.SelfType(asked.Type), asked.Scope, QuerySite.Nested);
-            var waits = proof == ConstraintProof.Unknown && (this.dependence < own || this.sourceReader is not null);
+            var waits = proof == ConstraintProof.Unknown && (this.readsBodyBinding || this.dependence < own || this.sourceReader is not null);
             var undecided = source is not null && proof != ConstraintProof.Refuted &&
                 (proof == ConstraintProof.Proven || this.ScopeReads.Limit is not null ||
-                (proof == ConstraintProof.Unknown && (this.dependence != int.MaxValue || this.unreadyReads != unready)) ||
+                (proof == ConstraintProof.Unknown && (this.readsBodyBinding || this.dependence != int.MaxValue || this.unreadyReads != unready)) ||
                 ((this.ScopeReads.Error ?? this.failedCause) is { } failed && this.RestHolding(failed.Use, static (binding, node) => binding.Unjudged(node), path.Use) is not null));
             this.EndAnswer(mark, proof);
             this.EndProof(ConstraintProof.Refuted);
@@ -1210,20 +1293,15 @@ public sealed partial class Binding
     // record is decided here, as DecideAtLimit's for bindings: at the path's use of its least limited entry by the Type's full name (a
     // pair's later path, an eligibility's inherited path), kept on every limited entry (LimitUse), and written at that path's judgment
     // (an agreement's by VerifyConformanceAgreement, RecordAgreementLimit; an eligibility's by VerifyConformance, HoldsInferenceLimit; O-639
-    // (e) A1e), so it depends on nothing the check found. A Proven eligibility's witness set goes back to the pool here. Known exposure, as
-    // a Limit binding's: a certain reader of a limited entry blocks.
+    // (e) A1e), so it depends on nothing the check found. Known exposure, as a Limit binding's: a certain reader of a
+    // limited entry blocks.
     private void DecideHeldAtLimit(int all)
     {
         HeldEntry? least = null;
         foreach (var entry in this.inferenceHeld)
         {
             var (proof, witnesses, _) = this.JudgeHeldFact(entry, all);
-            if (witnesses is not null)
-            {
-                this.ReturnWitnessStores(witnesses); // a published entry keeps its answer only
-            }
-
-            (entry.Answer, entry.Published) = (proof == ConstraintProof.Proven ? ConstraintProof.Proven : ConstraintProof.Unknown, true);
+            (entry.Answer, entry.Published, entry.Witnesses) = (proof == ConstraintProof.Proven ? ConstraintProof.Proven : ConstraintProof.Unknown, true, witnesses);
             if (proof != ConstraintProof.Proven && (least is null || PrecedesByFullName(entry.Type.Declaration, least.Type.Declaration)))
             {
                 least = entry;
@@ -1431,6 +1509,10 @@ public sealed partial class Binding
         internal bool Published { get; set; }
 
         internal ConstraintProof Answer { get; set; }
+
+        // An eligibility's witness set, of a published answer that is Proven: a later component's heir reads it (ProvenWitnesses) until
+        // the pass's requests have ended (ReleaseWitnessStores).
+        internal WitnessStores? Witnesses { get; set; }
 
         // The record a published answer other than Proven rests on (SPEC 8.3.3 Limits, 23.1.2), its two writers: past InferenceStateLimit,
         // the use holding its component's one Resource record (DecideHeldAtLimit); an agreement whose key reading passed PremiseClosureLimit,

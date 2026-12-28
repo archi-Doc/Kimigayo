@@ -40,7 +40,7 @@ public sealed class MirInitTest
     private const string Callees = "func k(x: i32) -> i32 => x\nfunc g(n: i32, m: i32) -> i32 => n\n"; // Calls and their decided twins (ditto).
 
     // A non-Copy value with an Origin, and a Closure that captures it beside z, a reference (ditto: a capture the replaced syntax names).
-    private const string Captures = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+    private const string Captures = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
         "func k(hr: C, z: ref/i32) -> i32\n";
 
     private const string Capturing = "    let f = func [hr@move, z] () -> i32\n";
@@ -93,7 +93,7 @@ public sealed class MirInitTest
         "func takeA(a: Array<i32>) -> () => ()\nfunc takeT(t: (i32, i32)) -> () => ()\nfunc takeS(s: string) -> () => ()\n" +
         "func pass(a: Never) -> () => ()\nfunc pass2(a: Never, b: Array<i32>) -> () => ()\nfunc passM(a: Never, b: Never) -> () => ()\n" +
         "func h(a: Array<i32>, b: Never) -> i32 => 1\nfunc hs(a: string, b: Never) -> i32 => 1\n" +
-        "func keep(a: ref/i32, b: Never) -> ref/i32 during a => a\nstruct SN\n    public let v: Never\n    public let w: i32\n" +
+        "func keep(a: ref/i32, b: Never) -> ref{a}/i32 => a\nstruct SN\n    public let v: Never\n    public let w: i32\n" +
         "enum RN\n    Ok(i32)\n    Err(Never)\nstruct Box\n    public var value: string\n" +
         "    public init(value: string) => self.value = value@move\n    drop => ()\n";
 
@@ -152,11 +152,11 @@ public sealed class MirInitTest
     [Theory]
     [InlineData("", "")]
     [InlineData("        let u = s@move\n", "", "MovedPlace_Kd s 1")]
-    [InlineData("        let u = s@move\n", "    public init(p: ref/i32 during a) => self.p = p\n", "MovedPlace_Kd s 1")]
+    [InlineData("        let u = s@move\n", "    public init(p: ref{a}/i32) => self.p = p\n", "MovedPlace_Kd s 1")]
     public void AFieldInitializersMoveIsJudgedInItsBody(string second, string constructor, params string[] expected)
         => Assert.Equal(
             expected,
-            Problems("struct Holder {a}\n    public let p: ref/i32 during a\n    public var n: i32 = if true\n        let s: Array<i32> = []\n" +
+            Problems("struct Holder {origin a}\n    public let p: ref{a}/i32\n    public var n: i32 = if true\n        let s: Array<i32> = []\n" +
                 $"        let t = s@move\n{second}        yield 0\n    else => 0\n{constructor}public func main() => ()\n"));
 
     // SPEC 15.1.6, 14.8.3 (PLAN G220): an edge of a case test makes the Case paths it excludes vacuous, not moved, so a whole Move of the
@@ -198,13 +198,13 @@ public sealed class MirInitTest
 
     // SPEC 13.5.3, 15.1.1-15.1.3 (PLAN G228): `@move` marks a Copy-typed part Moved like any part: a read, a second Move or a whole use
     // after it is MovedPlace until the part is written again, also across a loop, and a Type with drop needs the part restored before
-    // the drop runs, a `during self` layer's Move restored by null included (SPEC 5.7, DECISIONS R4-M110); Copies of a part move nothing.
+    // the drop runs, a `{own}` layer's Move restored by null included (SPEC 5.7, DECISIONS R4-M110); Copies of a part move nothing.
     // Before H5 the old analysis accepted these forms; the rows pin the MIR's verdicts.
     [Fact]
     public void AMoveOfACopyTypedPartMarksItMoved()
     {
         const string Head = "func take(x: i32) => ()\nstruct D\n    public var n: i32 = 1\n    public init() => ()\n    drop => ()\n" +
-            "struct Block\n    internal var data: raw/u8 during self\n    public init() => self.data = null\n    drop => ()\n";
+            "struct Block\n    internal var data: raw{own}/u8\n    public init() => self.data = null\n    drop => ()\n";
         const string Tuple = "    var t: (i32, i32) = (1, 2)\n    take(t.0@move)\n";
         const string Loop = "func cycle(n: i32)\n    var t: (i32, i32) = (1, 2)\n    var i = 0\n    while i < n\n        take(t.0@move)\n";
         Assert.Equal(
@@ -273,7 +273,7 @@ public sealed class MirInitTest
     [Fact]
     public void AConstructOnlyTheChecksReachDeliversNothing()
     {
-        const string Unreached = "func keep(value: ref/i32) -> ref/i32 during value => value\n";
+        const string Unreached = "func keep(value: ref/i32) -> ref{value}/i32 => value\n";
         Assert.Empty(Problems(Unreached + "func f(n: i32, b: ref/i32) -> i32\n    return 2\n    let p = if n == 3 => keep(b) else => return 0\n" +
             "    let q = do => if n == 3 => keep(b) else => return 0\n    let r = do => (if n == 3 => keep(b) else => return 0, 1)\n" +
             "    let s = match \"s\"\n        let v => if n == 3 => keep(b) else => return 0\n    return 1\n"));
@@ -316,8 +316,8 @@ public sealed class MirInitTest
     [Fact]
     public void AMoveNeedsAMovePath()
     {
-        const string Lens = "struct Lens {source}\n    internal let to: uniq/string during source\n    internal let at: raw/string\n" +
-            "    internal init(to: uniq/string during source, at: raw/string)\n        self.at = at\n        self.to = to\n";
+        const string Lens = "struct Lens {origin source}\n    internal let to: uniq{source}/string\n    internal let at: raw/string\n" +
+            "    internal init(to: uniq{source}/string, at: raw/string)\n        self.at = at\n        self.to = to\n";
         Assert.Empty(Problems("func take(s: string) => ()\nfunc f()\n    var arr: [2 of string] = [\"a\", \"b\"]\n    take(arr[0]@move)\n" +
             "    arr[0] = \"c\"\n    let whole = arr@move\n"));
         Assert.Empty(Problems("func take(s: string) => ()\nfunc f(pointer: raw/string)\n    unsafe\n        let first = (*pointer)@move\n" +
@@ -1256,9 +1256,9 @@ public sealed class MirInitTest
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, T), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow = (x, x)\n    let w = v@follow", "")] // pl1v
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, (T, T)), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow.1 = (x, fail())\n    let w = v@follow", "UninitializedPlace_Kd v@follow 1 | UninitializedPlace_Kd v@follow.1 = (x, fail()) 2")] // plp
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, (T, T)), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow.1 = (x, fail())", "UninitializedPlace_Kd v@follow.1 = (x, fail()) 2")] // plpu
-    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/(t/(U, U) during a), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, fail())\n    let w = v@follow@follow", "UninitializedPlace_Kd v@follow@follow 1 | UninitializedPlace_Kd v@follow@follow = (x, fail()) 14")] // nC
-    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/(t/(U, U) during a), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, fail())", "UninitializedPlace_Kd v@follow@follow = (x, fail()) 14")] // nCu
-    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/(t/(U, U) during a), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, x)\n    let w = v@follow@follow", "")] // nCv
+    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/t{origin a}/(U, U), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, fail())\n    let w = v@follow@follow", "UninitializedPlace_Kd v@follow@follow 1 | UninitializedPlace_Kd v@follow@follow = (x, fail()) 14")] // nC
+    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/t{origin a}/(U, U), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, fail())", "UninitializedPlace_Kd v@follow@follow = (x, fail()) 14")] // nCu
+    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/t{origin a}/(U, U), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, x)\n    let w = v@follow@follow", "")] // nCv
     [InlineData("var s: Array<(i32, i32)> = [(y, y)]\n    s[0] = (y, if c => y else => fail())\n    takeAT(s@move)", "")] // rch
     [InlineData("var s: Array<Dictionary<i32, i32>> = [[1: y]]\n    s[0] = [1: if c => fail() else => y]\n    takeAD(s@move)", "")] // rchl
     [InlineData("var s: Array<(i32, i32)> = [(y, y)]\n    var k: i32 = 0\n    while k < 3\n        s[0] = (y, if k > 5 => fail() else => y)\n        k += 1\n    takeAT(s@move)", "")] // lp1
@@ -1542,13 +1542,13 @@ public sealed class MirInitTest
     // own binder's layer, Reborrows, and over a nested `t/U` acquires by that layer's cases, so the Place is usable again after the child's
     // last use (before (b2) each was a Move, a false MovedPlace_Kd at the second use).
     [Theory]
-    [InlineData("func exclusive<s/T>(value: s/(uniq/i32 during a)) -> ()\n    s is owner or uniq\n    let local = value\n    _ = local\n" +
+    [InlineData("func exclusive<s/T>(value: s/uniq{origin a}/i32) -> ()\n    s is owner or uniq\n    let local = value\n    _ = local\n" +
         "    let again = value\n    _ = again\nfunc nested<t/U, s/T>(value: s/t/U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n" +
         "    U is Copy\n    let local = value\n    _ = local\n    let again = value\n    _ = again\npublic func main() -> ()\n    var n: i32 = 1\n" +
         "    let r = n@uniq\n" +
         "    exclusive<owner/i32>(r@move)\n    var m: i32 = 2\n    nested<owner/i32, owner/i32>(m)\n")]
-    [InlineData("func own<s/T>(value: s/(s/(uniq/i32 during a) during b)) -> ()\n    s is owner or ref\n    let local = value@follow\n    _ = local\n" +
-        "    let again = value@follow\n    _ = again\nfunc exclusive<s/T>(value: s/(uniq/i32 during a)) -> ()\n    s is owner or ref\n    let local = value\n" +
+    [InlineData("func own<s/T>(value: s/s{origin b}/uniq{origin a}/i32) -> ()\n    s is owner or ref\n    let local = value@follow\n    _ = local\n" +
+        "    let again = value@follow\n    _ = again\nfunc exclusive<s/T>(value: s/uniq{origin a}/i32) -> ()\n    s is owner or ref\n    let local = value\n" +
         "    _ = local\n    let again = value\n    _ = again\npublic func main() -> ()\n    var n: i32 = 1\n    let r = n@uniq\n    own<owner/i32>(r@move)\n" +
         "    var m: i32 = 1\n    let q = m@uniq\n    exclusive<owner/i32>(q@move)\n")]
     public void AnOwnerCaseReborrowLeavesItsPlaceUsable(string source) => Assert.Empty(Problems(source));
@@ -1777,7 +1777,7 @@ public sealed class MirInitTest
     // fail-before: a false MovedPlace_Kd at the site); an undecided use of replaced syntax or an unresolved call's receiver stays at the
     // site (PLAN G121, G1172). A binding the replaced syntax names is used at its Place, a capture at its Field of the environment (SPEC
     // 7.7.2; 15.2.1: an Origin name denotes no storage), so a failed declaration in a Closure naming capture z, even only as an Origin,
-    // after a kept or earlier move of capture hr reports nothing beside Binding's records (mv-type-z, mv-clause-z, r2-earlier-z-i;
+    // after a kept or earlier move of capture hr reports nothing beside Binding's records (mv-type-z, r2-earlier-z-i;
     // fail-before: a false MovedPlace_Kd at the site, the environment read whole), while a use of hr itself stays reported (r2-tup-hr-i,
     // r2-clo-hr-i).
     // An unresolved call's receiver is such a use in a value position: z.nope() reports nothing beside Binding's record (e-recv-z-v;
@@ -1832,9 +1832,8 @@ public sealed class MirInitTest
     [InlineData("func f()\n    var a: [2 of i32] = [1, 2]\n    let t = a[0]@move\n    missing = a[0]\n", "MovedPlace_Kd a[0] 1")]
     [InlineData("func f() -> i32\n    var p = (1, 2)\n    let t = p.0@move\n    defer => return p.1\n    return 1\n", "")]
     [InlineData("func f() -> i32\n    var p = (1, 2)\n    let t = p.0@move\n    defer => return p.0\n    return 1\n", "MovedPlace_Kd p.0 1")]
-    [InlineData(Captures + Capturing + "        let b: (C, Option<ref/i32 during z>, Nope) = (hr@move, .None, 0)\n        return 0\n    return f@move()\n", "")] // mv-type-z
-    [InlineData(Captures + "    origin z outlives hr.s\n" + Capturing + "        let b: (C{x}, Nope) = (hr@move, 0)\n            origin z outlives x.s\n        return 0\n    return f@move()\n", "")] // mv-clause-z
-    [InlineData(Captures + Capturing + "        let a = hr@move\n        let b: (Option<ref/i32 during z>, Nope) = (.None, 0)\n        return 0\n    return f@move()\n", "")] // r2-earlier-z-i
+    [InlineData(Captures + Capturing + "        let b: (C, Option<ref{z}/i32>, Nope) = (hr@move, .None, 0)\n        return 0\n    return f@move()\n", "")] // mv-type-z
+    [InlineData(Captures + Capturing + "        let a = hr@move\n        let b: (Option<ref{z}/i32>, Nope) = (.None, 0)\n        return 0\n    return f@move()\n", "")] // r2-earlier-z-i
     [InlineData(Captures + Capturing + "        let a = hr@move\n        let b = (0, hr.nope)\n        return 0\n    return f@move()\n", "MovedPlace_Kd hr.nope 1")] // r2-tup-hr-i
     [InlineData(Captures + Capturing + "        let a = hr@move\n        let g = func [hr@move] () -> Nope => 0\n        return 0\n    return f@move()\n", "MovedPlace_Kd func [hr@move]() -> Nope => 0 1")] // r2-clo-hr-i
     [InlineData(Captures + Capturing + "        let a = hr@move\n        z.nope()\n        return 0\n    return f@move()\n", "")] // e-recv-z-v

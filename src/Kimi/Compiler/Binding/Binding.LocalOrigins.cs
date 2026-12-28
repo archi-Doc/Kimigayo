@@ -55,8 +55,8 @@ public sealed partial class Binding
         this.originStateVersion += this.regionVersion - version;
     }
 
-    // SPEC 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"): an Origin that a local's initializer
-    // omits, named after the declaration, is what the declaration resolved it to.
+    // SPEC 15.4.4 ("an Origin that it omits ... is a region of the local"): an Origin that a local's initializer omits, named after the
+    // declaration, is what the declaration resolved it to.
     private BoundOrigin InitializerSlot(BoundOrigin origin)
     {
         for (var node = origin is { Kind: OriginKind.Inference } && !IsLocalRegion(origin) ? origin.Binder : null; node is not null; node = node.Parent)
@@ -185,11 +185,11 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4: the region `slot` of `local`, with its row, that `variable`, an Origin its declaration leaves open, becomes: an
     // Origin its initializer infers, a slot its annotation omits or one an equality fixes (FixedRegion). The one formation of such a region,
-    // which publishes whether a binding set names it (LocalRegion.Named).
+    // which publishes whether a declared Name stands for it (LocalRegion.Named).
     private BoundOrigin DeclaredRegion(Koto local, int slot, RegionRow row, BoundOrigin variable)
     {
         var region = this.LocalRegionSlot(local, slot, row);
-        this.Region(region)!.Named = variable.Binder is TypeSemanticsKoto { BindingSetName: not null };
+        this.Region(region)!.Named = this.Declares(variable.Binder!);
         return region;
     }
 
@@ -202,11 +202,11 @@ public sealed partial class Binding
         return this.OriginAtom(local, OriginKind.Unbound, slot);
     }
 
-    // SPEC 15.3.6 ("the declaration ... that introduces it places it"), 15.4.4 ("set names in an initializer's written Type expressions belong to
-    // the local declaration"): the rows (originRows) of the Origins that `local`'s declaration places in the local's Type `type` and in the
-    // outermost Type expressions written in its initializer that the position rule binds at the local (DeclarationContext: a construction's or
-    // a Case's qualifier, a literal's written Type, a call's Type argument; none of a nested signature), each position in the cases that
-    // have it, each Type walked once. Returns the written ones with no bound Type, which place nothing, in one reused list.
+    // SPEC 15.3.6 ("the declaration ... that introduces it places it"), 15.4.4 ("an Origin that it omits ... is a region of the local"): the
+    // rows (originRows) of the Origins that `local`'s declaration places in the local's Type `type` and in the outermost Type expressions
+    // written in its initializer that the position rule binds at the local (DeclarationContext: a construction's or a Case's qualifier, a
+    // literal's written Type, a call's Type argument; none of a nested signature), each position in the cases that have it, each Type walked
+    // once. Returns the written ones with no bound Type, which place nothing, in one reused list.
     private List<Koto> PlaceInitializerOrigins(BoundType type, VariableKoto local, BindingScope scope)
     {
         _ = this.RowsOf(type, SlotScope.In(this.formingBody));
@@ -452,24 +452,30 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 15.4.4, 15.6.4: whether the value published for `region` names an Origin that an initializer still infers (InitializerForms).
+    // SPEC 15.3.6, 15.4.4, 15.6.4: whether the value published for `region` names an Origin that an initializer still infers.
     private bool ValueNamesOmitted(BoundOrigin region)
     {
         foreach (var entry in this.Region(region)!.Published)
         {
-            var (atoms, named) = (entry.Origin.Operands, this.InitializerForms(entry.Origin));
-            for (var i = 0; !named && i < atoms.Count; i++)
-            {
-                named = this.InitializerForms(atoms[i]);
-            }
-
-            if (named)
+            if (this.NamesOmitted(entry.Origin))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    // SPEC 15.3.6, 15.4.4: whether `origin` is, or has as a meet operand, an Origin that an initializer still infers (InitializerForms).
+    private bool NamesOmitted(BoundOrigin origin)
+    {
+        var named = this.InitializerForms(origin);
+        for (var i = 0; !named && i < origin.Operands.Count; i++)
+        {
+            named = this.InitializerForms(origin.Operands[i]);
+        }
+
+        return named;
     }
 
     /// <summary>The `initializerOrigins` family's one accessor (DECISIONS BU-220): a kept family, the Origins a local's initializer omits

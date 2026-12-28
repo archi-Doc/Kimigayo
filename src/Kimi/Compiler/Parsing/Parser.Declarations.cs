@@ -38,7 +38,7 @@ public static partial class Parser
 
         if (supportsOrigins)
         {
-            origins = ParseOriginParameters(ref reader);
+            origins = ParseOriginHeader(ref reader);
         }
 
         if (declarationKind is TokenKind.Struct or TokenKind.Contract && reader.TryConsume(TokenKind.Colon))
@@ -162,7 +162,7 @@ Exit:
         fieldKoto.SetAttributeChain(variableContext.AttributeKoto);
         reader.Document(fieldKoto, nameKoto.Span.End, variableContext.AttributeKoto);
 
-        ParseAttachedOriginBlock(ref reader, fieldKoto);
+        RejectAttachedBlock(ref reader);
         reader.ExpectLineEnd();
         return fieldKoto;
     }

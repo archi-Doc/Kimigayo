@@ -1750,6 +1750,11 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   「R9後でもいい？そしたら、draft/Proposalに計画書を書いて、今後の予定としてください。」. Binding publishes its Copy verdicts and the MIR validator,
   MirEffects, MirTypes.Destruction and code generation read them (units U0–U3b, after R9). No SPEC or IMPL mapping; nothing frozen; PLAN G406.
   Adoption implies no implementation support.
+- Revision (2026-12-28, the owner, verbatim 「推奨の通り（「項目ごとの判断」の通り）追記して、統合した計画書としてください。」): the plan is written again on dev
+  3cc74f1d33 and joined with the owner's paper "Published Copy Verdicts とコンパイラーの簡素化" of 2026-12-27. One rule for the prover and its readers (form, declaration, parts), whose leaves
+  the premises decide; rows for the leaves that the builder and the validator meet and for a composed Type that a premise names, the library's frozen with it; one named question left to the analyses, for the owner to decide; code generation's question deleted instead of published; the validator's independence stated; the walk over
+  specializations as a unit of its own (U4); not taken: facts for instantiated Types, an index for the duplicate check, published Owned, Sealed and Transferable. An
+  implementation plan (§5). It stays 一部取り込み (open), nothing frozen, not begun; no SPEC or IMPL mapping.
 
 ## 2026-11-04 — Abstract-part reach integrated (G264 (S) S0)
 
@@ -2370,3 +2375,58 @@ The owner's instruction (K's dialog, 2026-12-26, verbatim): 「独立レビュ�
 - `implementing/2026-11-29 Intrinsic Contract Parents.md`: new here; the owner kept r1 to r3 outside the repository. An independent reader accepted r3 on
   2026-12-26 with 53 exact changes, which are applied (its §0.4). Nothing of it is in SPEC yet. Its mapping is its own §4 (SPEC 4.6.1, 4.6.3, 8.4.3, 8.7.1, 8.7.3,
   8.12, 15.2.3, 22.1) and §5 (the other documents); the same reader read §4 as the independent review of the SPEC text.
+
+## 2026-12-27 — Intrinsic Contract Parents closed
+
+Carried out by the owner's orders of 2026-12-26 (DECISIONS Q45) in W-691 and W-692 (Q-1685 to Q-1688; DECISIONS R7-M736). A checker who worked on none of it
+checked the whole file on dev 483745068 (W-692): every row of its §8 and §10.1 has the plan's answer, every New text of §4 and §5 stands, and 91 programs of
+the checker's own show no wrong answer that comes from the plan (`artifacts/units/k-owner/w692/icp-check.md`).
+
+- `Changes/2026-11-29 Intrinsic Contract Parents.md`: 取り込み済み (closed 2026-12-27), moved from `implementing/` with a status line added. The whole file is now
+  frozen. Its mapping is its own §4 (SPEC 4.6.1, 4.6.3, 8.4.3, 8.7.1, 8.7.3, 8.12, 15.2.3, 22.1) and §5 (the other documents); it replaces "Nothing of it is in
+  SPEC yet" in the entry of 2026-12-26.
+  - Units: U0 and U1a (Q-1685, Q-1686), U1b-1 to U1b-3 (Q-1685, Q-1686, Q-1688), U2 (Q-1687): done. UF was done on dev before the plan began.
+  - §5.4: PLAN G1451, G1772 and G1773 closed with this entry; the checker found them untouched.
+  - **Left out, as decided** (decision 4, §10.2): the repair candidate "move to the parent list". It has no row of PLAN; DIAGNOSTIC_WORKFLOW may take it up.
+- Found beside the plan and left as a row of PLAN: G3685. Closure implies no support beyond STATUS.
+
+## 2026-12-28 — Origin Brace Notation closed
+
+Carried out by the owner's orders of 2026-12-26 (DECISIONS Q45) and landed whole in W-700 (Q-1700, DECISIONS R7-M754), with its last comments and tests in
+W-701 (Q-1708) and W-702 (Q-1711). A checker who worked on none of it checked all 320 items of the file on dev 2ea38d9d6: 288 are met, 27 depart from it by a
+decision that the check names, and 5 were left; about 230 programs of the checker's own show no wrong answer of the compiler
+(`artifacts/units/ob/d3/check.md`). The leak generator finds nothing on the landed compiler (`artifacts/units/ob/d3/sound`).
+
+- `Changes/2026-11-29 Origin Brace Notation.md`: 取り込み済み (closed 2026-12-28), moved from `implementing/` with a status line added. The whole file is now
+  frozen. Its mapping is its own §6 (SPEC 1.2, 3.3, 4 to 11, 13 to 15, 22, Appendices E and F) and §7 (the other documents); it replaces "Nothing of it is in SPEC
+  yet" in the entry of 2026-12-26.
+  - **Where SPEC departs from the file's text:** `artifacts/units/ob/departures.md`; the points of SPEC settled on the way: `artifacts/units/ob/spec-points.md`.
+  - **Rows 38a, 46 and 58 of its §11** end at the located limit: PLAN G3690 (the owner's O-1301), G2974 and G2976 (O-1106).
+  - **The five that were left:** the comments (W-702), eleven rows of PLAN (closed in W-702), the three numbers of OB-D2
+    (`artifacts/benchmarks/2026-12-28-origin-braces-sizes.md`), the two Benchmark series of OB-C5
+    (`artifacts/benchmarks/2026-12-28-origin-braces-series`), and the branches that wait in the old notation (`docs/implementing/README.md`).
+  - GUIDE and SPECJ keep the old notation until the owner orders their revision (AGENTS).
+- Found beside the plan and left as rows of PLAN: G3836, G3837, G3838 and G3840. Closure implies no support beyond STATUS.
+
+## 2026-12-28 — Three open proposals revised against dev, with implementation plans
+
+The owner's order of 2026-12-28 (K's dialog, about 16:35, translated): have the three proposals below reviewed independently and correct what the review finds; examine
+above all whether they agree with dev, source and SPEC, and correct them; change Japanese text to English; add an implementation plan where there is none. Text alone:
+none of them is built or integrated, no text is frozen, and no support is claimed. Each was read by a reviewer who wrote none of it. When they are built: DECISIONS Q57.
+All three stay 一部取り込み (open).
+
+- [Unlabeled Exit from Do B](../proposals/2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md) (intake: the entry of 2026-10-20): the rule is unchanged. English, checked against dev
+  95974d834, with units U1 to U3. It corrects that entry: the rename of `UnlabeledYieldTarget_Kd` needs no approval (DECISIONS R4-M176, BU-158); "after R9" is met, and the
+  start is the owner's order; the programs that change are named by what the `exit` moves (its §3.1): an `exit` in a used `do` can also be refused, for its path or for a changed
+  Type, or change its meaning without a record. Planned mapping: SPEC 14.2.2, 14.3, 14.5.2, 16.1.1; the example of 14.1 loses its label; the text of 14.1, 14.9, Chapter 15,
+  16.2 and Appendix F stay.
+- [Accessor Result Contracts and Implementation Plan](../proposals/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md) (registered with this entry; it had
+  none of its own): the owner's rule of 2026-10-20 (commit e307e9f924), a getter and a setter write no result. Checked against dev 95974d834: the Origin rules that SPEC states
+  by now are gone, the placement of clauses was one question to the owner (its §9; answered on the same day, DECISIONS Q59: a Property has no clause of its own), and the SPEC text, what falls, the units AR0 to AR5 and the migration are written anew; the
+  wrong number "PLAN G174" is gone. Planned mapping: its §2.1 and §2.2 → SPEC 3.4, 11.1, 11.3, 11.3.1, 11.4, 11.6, 11.9, 15.4.2, F.4.3, F.7 and the examples of 6.5.1, 7.7.2,
+  9.4.6, 11.2.2, 11.3.3, 13.7.1; its §9 → 11.6, 15.3.3, F.7.
+- [Introduction-Site Requirements and Implementation Plan](../proposals/2026-10-21%20Introduction-Site%20Requirements%20and%20Implementation%20Plan.md) (intake: the entry of
+  2026-10-21): checked against dev 5b22f1eccf. Units IR0 to IR12, with IRPa and IRPb before them for PLAN G3899, replace GR0 to GR6; a clause that a header cannot hold (effect
+  list, directive) stays in the region; `<length>` stays a slot; the repair kind is dropped; the owner's open decisions are three (its §9). Planned mapping (its §5.2): F.2.1,
+  F.3.2, F.4.3, F.5, 6.1.2, 7.5, 8.2.1, 8.4.1, 8.4.2, 8.5.2, 8.11.4, 9.4.4, 15.3.2, 15.3.4, 19.1, 19.4, 22.1, 22.3.6, Appendix E; 8.5.1 only with its decision 2.
+- Found beside the plans and left as rows of PLAN: G3894 to G3902 and a line in G3412.

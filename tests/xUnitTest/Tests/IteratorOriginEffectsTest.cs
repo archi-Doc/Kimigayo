@@ -9,13 +9,13 @@ namespace XunitTest;
 public class IteratorOriginEffectsTest
 {
     // The generic conformances of AnIteratorConformanceIsAnOrdinaryBody, which AbstractCallReachTest also instantiates (L1).
-    internal const string OrdinaryWrap = "struct Wrap<T> {a}\n    Self is Iterator\n    associate Iterator.Item is T\n    let counter: uniq/i32 during a\n    var pending: Option<T>\n    public func next(self: uniq/Self) -> Option<T>\n        self.counter@follow += 1\n        return Kimi.Intrinsics.exchange(self.pending@uniq, with: .None)";
+    internal const string OrdinaryWrap = "struct Wrap<T> {origin a}\n    Self is Iterator\n    associate Iterator.Item is T\n    let counter: uniq{a}/i32\n    var pending: Option<T>\n    public func next(self: uniq/Self) -> Option<T>\n        self.counter@follow += 1\n        return Kimi.Intrinsics.exchange(self.pending@uniq, with: .None)";
 
     internal const string OrdinaryHold = "struct Hold<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        let first = self.inner.next()\n        return self.inner.next()";
 
-    internal const string OrdinaryOuter = "struct Outer<I> {a}\n    Self is Iterator\n    associate Iterator.Item is ref/i32 during a\n    I is Iterator\n    let first: ref/i32 during a\n    var inner: I\n    public func next(self: uniq/Self) -> Option<ref/i32 during a>\n        _ = self.inner.next()\n        return .Some(self.first)";
+    internal const string OrdinaryOuter = "struct Outer<I> {origin a}\n    Self is Iterator\n    associate Iterator.Item is ref{a}/i32\n    I is Iterator\n    let first: ref{a}/i32\n    var inner: I\n    public func next(self: uniq/Self) -> Option<ref{a}/i32>\n        _ = self.inner.next()\n        return .Some(self.first)";
 
-    internal const string OrdinaryChain = "struct Chain<I> {source}\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var first: uniq/I during source\n    var second: uniq/I during source\n" +
+    internal const string OrdinaryChain = "struct Chain<I> {origin source}\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var first: uniq{source}/I\n    var second: uniq{source}/I\n" +
         "    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        match self.first.next()\n            .Some(let item) => return .Some(item@move)\n            .None => return self.second.next()";
 
     internal const string OrdinaryPeek = "struct Peek<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    var pending: Option<I.(Iterator).Item>\n" +
@@ -31,7 +31,7 @@ public class IteratorOriginEffectsTest
     // or step another iterator (each a violation of the removed preserves results bound before the adoption); 15.6.3's containment
     // still applies (OriginRelationDiagnosticTest).
     [Theory]
-    [InlineData("struct Cursor {a, b}\n    Self is Iterator\n    associate Iterator.Item is ref/i32 during a\n    let first: ref/i32 during a\n    let counter: uniq/i32 during a\n    public func next(self: uniq/Self) -> Option<ref/i32 during a>\n        self.counter@follow = 5\n        return .Some(self.first)")]
+    [InlineData("struct Cursor {origin a, origin b}\n    Self is Iterator\n    associate Iterator.Item is ref{a}/i32\n    let first: ref{a}/i32\n    let counter: uniq{a}/i32\n    public func next(self: uniq/Self) -> Option<ref{a}/i32>\n        self.counter@follow = 5\n        return .Some(self.first)")]
     [InlineData(OrdinaryWrap)]
     [InlineData(OrdinaryHold)]
     [InlineData(OrdinaryOuter)]
@@ -46,14 +46,14 @@ public class IteratorOriginEffectsTest
     [Fact]
     public void ExactExpectedExclusiveReferencesAreReborrowed()
     {
-        const string source = "struct Cursor {source}\n    Self is LendingIterator\n    associate LentItem(step) is ref/i32 during step\n    let value: uniq/i32 during source\n    public init(value: uniq/i32 during source) => self.value = value@move\n    public func next(self: uniq/Self during step) -> Option<ref/i32 during step>\n        do\n            let alias: uniq/i32 = self.value\n            alias@follow += 1\n        return .Some(self.value)\nvar value = 40\nvar cursor = Cursor.init(value@uniq)\nlet first = cursor.next()\nmatch first\n    .Some(let n) => require n == 41 else => $abort(\"first\")\n    .None => $abort(\"empty\")\nlet second = cursor.next()\nmatch second\n    .Some(let n) => require n == 42 else => $abort(\"second\")\n    .None => $abort(\"empty\")\nConsole.writeLine(\"exact reborrow\")";
+        const string source = "struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    let value: uniq{source}/i32\n    public init(value: uniq{source}/i32) => self.value = value@move\n    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32>\n        do\n            let alias: uniq/i32 = self.value\n            alias@follow += 1\n        return .Some(self.value)\nvar value = 40\nvar cursor = Cursor.init(value@uniq)\nlet first = cursor.next()\nmatch first\n    .Some(let n) => require n == 41 else => $abort(\"first\")\n    .None => $abort(\"empty\")\nlet second = cursor.next()\nmatch second\n    .Some(let n) => require n == 42 else => $abort(\"second\")\n    .None => $abort(\"empty\")\nConsole.writeLine(\"exact reborrow\")";
         ScalarEmissionTest.EmitFixture("AssociatedLendingExactReborrow", source, "exact reborrow\n");
     }
 
     [Fact]
     public void IntersectionItemsSurviveIndependentSourceUpdates()
     {
-        const string source = "struct Cursor {a, b, c}\n    Self is Iterator\n    associate Iterator.Item is ref/i32 during (a and b)\n    let first: ref/i32 during a\n    let second: ref/i32 during b\n    let other: uniq/i32 during c\n    var count: i32 = 0\n    public init(first: ref/i32 during a, second: ref/i32 during b, other: uniq/i32 during c)\n        self.first = first\n        self.second = second\n        self.other = other@move\n    public func next(self: uniq/Self) -> Option<ref/i32 during (a and b)>\n        self.other@follow += 1\n        self.count += 1\n        if self.count == 1 => return .Some(self.first)\n        return .Some(self.second)\nlet a = 41\nlet b = 42\nvar other = 0\nvar cursor = Cursor.init(a@ref, b@ref, other@uniq)\nlet first = cursor.next()\nlet second = cursor.next()\nmatch first\n    .Some(let n) => require n == 41 else => $abort(\"first\")\n    .None => $abort(\"empty\")\nmatch second\n    .Some(let n) => require n == 42 else => $abort(\"second\")\n    .None => $abort(\"empty\")\nrequire other == 2 else => $abort(\"other\")\nConsole.writeLine(\"intersection\")";
+        const string source = "struct Cursor {origin a, origin b, origin c}\n    Self is Iterator\n    associate Iterator.Item is ref{a and b}/i32\n    let first: ref{a}/i32\n    let second: ref{b}/i32\n    let other: uniq{c}/i32\n    var count: i32 = 0\n    public init(first: ref{a}/i32, second: ref{b}/i32, other: uniq{c}/i32)\n        self.first = first\n        self.second = second\n        self.other = other@move\n    public func next(self: uniq/Self) -> Option<ref{a and b}/i32>\n        self.other@follow += 1\n        self.count += 1\n        if self.count == 1 => return .Some(self.first)\n        return .Some(self.second)\nlet a = 41\nlet b = 42\nvar other = 0\nvar cursor = Cursor.init(a@ref, b@ref, other@uniq)\nlet first = cursor.next()\nlet second = cursor.next()\nmatch first\n    .Some(let n) => require n == 41 else => $abort(\"first\")\n    .None => $abort(\"empty\")\nmatch second\n    .Some(let n) => require n == 42 else => $abort(\"second\")\n    .None => $abort(\"empty\")\nrequire other == 2 else => $abort(\"other\")\nConsole.writeLine(\"intersection\")";
         ScalarEmissionTest.EmitFixture("AssociatedIteratorIntersection", source, "intersection\n");
     }
 
@@ -64,8 +64,8 @@ public class IteratorOriginEffectsTest
     public void WarmEffectBoundChecksDoNotAllocate()
     {
         const string Source = "group Helpers\n    public func bump<T>(value: uniq/i32, marker: ref/T) => value@follow += 1\n" +
-            "struct Cursor {a, b, c}\n    Self is Iterator\n    associate Iterator.Item is ref/i32 during (a and b)\n    let first: ref/i32 during a\n    let second: ref/i32 during b\n    let other: uniq/i32 during c\n    var count: i32 = 0\n" +
-            "    public func next(self: uniq/Self) -> Option<ref/i32 during (a and b)>\n        Helpers.bump(self.other, self.count@ref)\n        self.count += 1\n        if self.count == 1 => return .Some(self.first)\n        return .Some(self.second)\n" +
+            "struct Cursor {origin a, origin b, origin c}\n    Self is Iterator\n    associate Iterator.Item is ref{a and b}/i32\n    let first: ref{a}/i32\n    let second: ref{b}/i32\n    let other: uniq{c}/i32\n    var count: i32 = 0\n" +
+            "    public func next(self: uniq/Self) -> Option<ref{a and b}/i32>\n        Helpers.bump(self.other, self.count@ref)\n        self.count += 1\n        if self.count == 1 => return .Some(self.first)\n        return .Some(self.second)\n" +
             "struct Writer\n    Self is BufferWriter\n    var local: i32 = 1\n    public func reserve(self: uniq/Self, minimum: isize) -> Result<WriteWindow, BufferFull>\n        _ = \"value: \\(self.local)\"\n        return .Err(BufferFull.init())";
         var c = Bounded(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -103,7 +103,7 @@ public class IteratorOriginEffectsTest
 
     // SPEC 8.11.2, 16.3.3: an item discarded inside next, from the stored iterator or another one, runs an unknown destructor.
     [Theory]
-    [InlineData("struct Wrapper<I> {a}\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is uniq/i32 during a\n    var inner: I\n    var slot: Option<uniq/i32 during a>\n    public func next(self: uniq/Self) -> Option<uniq/i32 during a>\n        _ = self.inner.next()\n        return Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)")]
+    [InlineData("struct Wrapper<I> {origin a}\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is uniq{a}/i32\n    var inner: I\n    var slot: Option<uniq{a}/i32>\n    public func next(self: uniq/Self) -> Option<uniq{a}/i32>\n        _ = self.inner.next()\n        return Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)")]
     [InlineData("struct Wrapper<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    var other: I\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        _ = self.other.next()\n        return self.inner.next()")]
     public void ADiscardedItemRunsAnUnknownDestructor(string wrapper)
     {
@@ -550,8 +550,8 @@ public class IteratorOriginEffectsTest
         "        if self.left == 0 => return .None\n        self.left -= 1\n        return .Some(Res.init())\n" +
         "struct Take\n    Self is Feed\n    associate Feed.Item is Res\n    public func next(self: uniq/Self) -> Option<Res>\n        ";
 
-    private const string Lend = "struct Lend<I> {source}\n    I is Feed\n    Self is Iterator\n    associate Iterator.Item is I.(Feed).Item\n    Self is IntoIterable\n" +
-        "    associate IntoIterable.IteratorType is Self\n    var inner: uniq/I during source\n    public init(inner: uniq/I during source) => self.inner = inner@move\n" +
+    private const string Lend = "struct Lend<I> {origin source}\n    I is Feed\n    Self is Iterator\n    associate Iterator.Item is I.(Feed).Item\n    Self is IntoIterable\n" +
+        "    associate IntoIterable.IteratorType is Self\n    var inner: uniq{source}/I\n    public init(inner: uniq{source}/I) => self.inner = inner@move\n" +
         "    public func intoIterator(self: Self) -> Self => self@move\n    public func next(self: uniq/Self) -> Option<I.(Feed).Item>\n        return self.inner.next()\n" +
         "struct First<I>\n    I is Feed\n    Self is Feed\n    associate Feed.Item is I.(Feed).Item\n    var inner: I\n    public func next(self: uniq/Self) -> Option<I.(Feed).Item>\n        ";
 

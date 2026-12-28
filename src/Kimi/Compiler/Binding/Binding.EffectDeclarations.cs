@@ -434,7 +434,7 @@ public sealed partial class Binding
     }
 
     // SPEC F.6.2, 8.4.3, 9.7, 23.1.2 (R7-M150): an effect item's ContractSelector: one lookup in its own row (UseRow), the reference
-    // WrittenReference reads (a group holds a NamedReference, so `((A))` names no Contract) and the one former (arity, own and outer Type
+    // WrittenReference reads (a group holds a ContainerPath, so `((A))` names no Contract) and the one former (arity, own and outer Type
     // arguments). Its written Type arguments bind whatever the head. A head that names no Contract, and a reference the former refuses
     // itself (its record at the reference) or leaves resting on a failed qualifier, are the item's own faults; a reference that failed
     // only in its arguments leaves the item resting on the first failed one, with no fault and no reference. It reads no position, so a
@@ -452,8 +452,22 @@ public sealed partial class Binding
         }
 
         named = found;
+        if (WritesOrigins(selector))
+        {
+            this.BindUnappliedArguments(ContractApplication(UnwrapTransparentType(syntax)!), scope, this.TypeContext(selector, scope).Nested);
+            return new(EffectRejection.NotReference, Symbol: found);
+        }
+
         if (this.QualifierReference(syntax, found, scope) is not { } formed)
         {
+            // SPEC 23.1.2: a segment that failed at its braces has a record there: the list's own or an Origin's in it.
+            if (this.RestHolding(syntax, static (binding, part) => IsSegmentOrigin(part) ? binding.FailureReported(part) :
+                IsBracedSegment(part) && binding.RefusedOrigins((TypeSemanticsKoto)part)) is { } segment)
+            {
+                this.CompleteDependent(effect, segment);
+                return null;
+            }
+
             if (this.RecordedFailure(syntax) == BindingRequirement.None && ContractApplication(syntax) is { } written)
             {
                 for (var i = 0; i < written.TypeArguments.Count; i++)
@@ -471,6 +485,14 @@ public sealed partial class Binding
 
         reference = formed;
         return null;
+
+        // SPEC 15.3.1: whether a level of the selector, down to the Contract's name, writes Origins, which a Contract has no slot for.
+        static bool WritesOrigins(Koto? level) => level switch
+        {
+            TypeSemanticsKoto type => (type.HasOrigin && !IsRecovery(type, out _)) || WritesOrigins(type.Type),
+            ParenthesizedTypeKoto group => WritesOrigins(group.Type),
+            _ => false,
+        };
     }
 
     // SPEC 8.11.1: the selector names an ancestor of the Contract, and Name exactly one function requirement of that ancestor.
@@ -494,8 +516,15 @@ public sealed partial class Binding
         }
 
         var declaration = named.Declaration;
+        this.failedCause = null;
         if (this.NamedAncestor(shape, reference, scope, effect, out var matches) is not { } ancestor)
         {
+            if (this.TakeFailedCause().Use is { } part && matches == 0)
+            {
+                this.CompleteDependent(effect, part); // SPEC 23.1.2: whether it is an ancestor's reference reads a part that failed
+                return null;
+            }
+
             var kind = matches > 1 ? EffectRejection.AmbiguousAncestor : ReferenceEquals(declaration, shape.Symbol.Declaration) ? EffectRejection.OwnContract : EffectRejection.NotAncestor;
             // The Contract the cause names (none for OwnContract, whose cause is the selector itself).
             this.RejectEffectBound(effect, new(kind, Symbol: kind == EffectRejection.OwnContract ? null : matches > 1 ? named : shape.Symbol, Count: matches));

@@ -168,7 +168,7 @@ public sealed partial class MirBuildTest
             public var n: i32 = 0
             public init() => ()
             public func mutate(self: uniq/Self) => ()
-            public func pick(self: ref/Self) -> ref/i32 during self => self.n@ref
+            public func pick(self: ref/Self) -> ref{self}/i32 => self.n@ref
             public func put(self: uniq/Self, k: i32) => ()
         struct W<K>
             K is Equatable
@@ -186,7 +186,7 @@ public sealed partial class MirBuildTest
             public var item: T
             public init(item: T) => self.item = item@move
         func see(p: ref/i32) => ()
-        func hold(value: ref/i32) -> ref/i32 during value => value
+        func hold(value: ref/i32) -> ref{value}/i32 => value
         func keepS<s/T>(x: s/T) -> s/T => x@move
         func g() -> i32 => 0
         func take(x: string) -> i32 => 5

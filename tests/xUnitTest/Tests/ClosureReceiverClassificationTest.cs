@@ -350,14 +350,14 @@ public class ClosureReceiverClassificationTest
 
     // SPEC 3.5.1, 10.2.2, 7.7.3 (PLAN G232): a captured exclusive reference, `uniq/T` or `objuniq/T`, at a fixed expected Type that it fits is
     // Reborrowed exclusively, as at a bare acquisition position, so the call is Exclusive and a `let` Closure's call invalid; the
-    // Reborrow is contained in the call's receiver, which `during r` does not prove. Each row: the records.
+    // Reborrow is contained in the call's receiver, which `{r}` does not prove. Each row: the records.
     [Theory]
-    [InlineData("    var n: i32 = 1\n    let r = n@uniq\n", "uniq/i32")]
-    [InlineData("    var o = Kimi.Intrinsics.makeObj(P.init())\n    let r = o@objuniq\n", "objuniq/P")]
+    [InlineData("    var n: i32 = 1\n    let r = n@uniq\n", "uniq{r}/i32")]
+    [InlineData("    var o = Kimi.Intrinsics.makeObj(P.init())\n    let r = o@objuniq\n", "objuniq{r}/P")]
     public void AFittingFixedExpectedTypeReborrowsACapturedExclusiveReference(string head, string type)
     {
         var source = "struct P\n    public var x: i32 = 0\n    public init() => ()\npublic func main() -> ()\n" + head +
-            "    let f = func [r] () -> i32\n        let s: " + type + " during r = r\n        return 0\n    let v = f()\n";
+            "    let f = func [r] () -> i32\n        let s: " + type + " = r\n        return 0\n    let v = f()\n";
         Assert.Equal("UnprovenOriginRelation_Kd r; InvalidAssignment_Kd f", Records(source)); // At the initializer (R7-O1 H, D5).
     }
 

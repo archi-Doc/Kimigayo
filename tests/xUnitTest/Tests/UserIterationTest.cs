@@ -122,7 +122,7 @@ public partial class UserIterationTest
 
     [Fact]
     public void EntryConstraintPreservesOwnedAndBorrowedItems()
-        => AssertRefusedPendingG416(Drain + "struct Tracked\n    drop => Console.writeLine(\"item\")\nfunc count<B>(batch: B) -> isize\n    B is IntoIterable\n    var count: isize = 0\n    for _ in batch@move => count += 1\n    return count\nfunc inspect(n: ref/i32 during a)\n    require count(Batch<ref/i32 during a>.init(n)) == 1 else => $abort(\"borrow\")\nrequire count(Batch<Tracked>.init(Tracked.init())) == 1 else => $abort(\"owned\")\nvar n: i32 = 7\ninspect(n@ref)\nn = 8\nConsole.writeLine(\"ok\")");
+        => AssertRefusedPendingG416(Drain + "struct Tracked\n    drop => Console.writeLine(\"item\")\nfunc count<B>(batch: B) -> isize\n    B is IntoIterable\n    var count: isize = 0\n    for _ in batch@move => count += 1\n    return count\nfunc inspect(n: ref{origin a}/i32)\n    require count(Batch<ref{a}/i32>.init(n)) == 1 else => $abort(\"borrow\")\nrequire count(Batch<Tracked>.init(Tracked.init())) == 1 else => $abort(\"owned\")\nvar n: i32 = 7\ninspect(n@ref)\nn = 8\nConsole.writeLine(\"ok\")");
 
     [Fact]
     public void GenericLoopTransfersItsProjectedItemIntoTheResult()
@@ -133,7 +133,7 @@ public partial class UserIterationTest
 
     [Fact]
     public void ReturnedBorrowedItemOutlivesItsIterator()
-        => ScalarEmissionTest.EmitFixture("UserIterationBorrowedResult", Drain + "func first(n: ref/i32 during a) -> ref/i32 during a\n    for item in Batch<ref/i32 during a>.init(n) => return item\n    $abort(\"empty\")\nvar n: i32 = 7\nlet result = first(n@ref)\nrequire result == 7 else => $abort(\"borrow\")\nn = 8\nConsole.writeLine(\"ok\")", "ok\n");
+        => ScalarEmissionTest.EmitFixture("UserIterationBorrowedResult", Drain + "func first(n: ref{origin a}/i32) -> ref{a}/i32\n    for item in Batch<ref{a}/i32>.init(n) => return item\n    $abort(\"empty\")\nvar n: i32 = 7\nlet result = first(n@ref)\nrequire result == 7 else => $abort(\"borrow\")\nn = 8\nConsole.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void MissingEntryConstraintIsRejected()
@@ -172,15 +172,15 @@ public partial class UserIterationTest
 
     [Fact]
     public void GenericBorrowedItemKeepsItsExternalSource()
-        => ScalarEmissionTest.EmitFixture("UserIterationBorrowed", Drain + "func inspect(n: ref/i32 during a)\n    for item in Batch<ref/i32 during a>.init(n)\n        require item == 7 else => $abort(\"borrow\")\nvar n: i32 = 7\ninspect(n@ref)\nn = 8\nConsole.writeLine(\"ok\")", "ok\n");
+        => ScalarEmissionTest.EmitFixture("UserIterationBorrowed", Drain + "func inspect(n: ref{origin a}/i32)\n    for item in Batch<ref{a}/i32>.init(n)\n        require item == 7 else => $abort(\"borrow\")\nvar n: i32 = 7\ninspect(n@ref)\nn = 8\nConsole.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void SharedTupleItemBorrowsItsComponents()
-        => ScalarEmissionTest.EmitFixture("UserIterationSharedTuple", Drain + "func inspect(row: ref/(i32, bool) during a)\n    for (number, flag) in Batch<ref/(i32, bool) during a>.init(row)\n        require number == 7 and flag else => $abort(\"tuple\")\nlet row = (7, true)\ninspect(row@ref)\nConsole.writeLine(\"ok\")", "ok\n");
+        => ScalarEmissionTest.EmitFixture("UserIterationSharedTuple", Drain + "func inspect(row: ref{origin a}/(i32, bool))\n    for (number, flag) in Batch<ref{a}/(i32, bool)>.init(row)\n        require number == 7 and flag else => $abort(\"tuple\")\nlet row = (7, true)\ninspect(row@ref)\nConsole.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void ExclusiveTupleItemLendsSeparateComponents()
-        => ScalarEmissionTest.EmitFixture("UserIterationExclusiveTuple", Drain + "func update(row: uniq/(i32, i32) during a)\n    for (first, second) in Batch<uniq/(i32, i32) during a>.init(row@move)\n        first@follow += 1\n        second@follow += first\nvar row = (7, 2)\nupdate(row@uniq)\nrequire row.0 == 8 and row.1 == 10 else => $abort(\"tuple\")\nConsole.writeLine(\"ok\")", "ok\n");
+        => ScalarEmissionTest.EmitFixture("UserIterationExclusiveTuple", Drain + "func update(row: uniq{origin a}/(i32, i32))\n    for (first, second) in Batch<uniq{a}/(i32, i32)>.init(row@move)\n        first@follow += 1\n        second@follow += first\nvar row = (7, 2)\nupdate(row@uniq)\nrequire row.0 == 8 and row.1 == 10 else => $abort(\"tuple\")\nConsole.writeLine(\"ok\")", "ok\n");
 
     [Theory]
     [InlineData("ref", "ref")]
@@ -188,25 +188,25 @@ public partial class UserIterationTest
     [InlineData("uniq", "uniq")]
     public void TupleItemFollowsEverySafeReferenceLayer(string outer, string inner)
     {
-        var type = outer + "/(" + inner + "/(i32, i32) during a) during b";
+        var type = $"{outer}{{b}}/{inner}{{a}}/(i32, i32)";
         var update = outer == "uniq" ? "\n        first@follow += 1\n        second@follow += first" : string.Empty;
-        ScalarEmissionTest.EmitFixture("UserIterationLayers" + outer + inner, Drain + "func inspect(row: " + type + ")\n    for (first, second) in Batch<" + type + ">.init(row" + (outer == "uniq" ? "@move" : string.Empty) + ")\n        require first == 7 and second == 2 else => $abort(\"tuple\")" + update + "\nvar row = (7, 2)\nvar view = row@" + inner + "\ninspect(view@" + outer + ")\nrequire row.0 == " + (outer == "uniq" ? "8 and row.1 == 10" : "7 and row.1 == 2") + " else => $abort(\"result\")\nConsole.writeLine(\"ok\")", "ok\n");
+        ScalarEmissionTest.EmitFixture("UserIterationLayers" + outer + inner, Drain + "func inspect(row: " + type.Replace("{", "{origin ") + ")\n    for (first, second) in Batch<" + type + ">.init(row" + (outer == "uniq" ? "@move" : string.Empty) + ")\n        require first == 7 and second == 2 else => $abort(\"tuple\")" + update + "\nvar row = (7, 2)\nvar view = row@" + inner + "\ninspect(view@" + outer + ")\nrequire row.0 == " + (outer == "uniq" ? "8 and row.1 == 10" : "7 and row.1 == 2") + " else => $abort(\"result\")\nConsole.writeLine(\"ok\")", "ok\n");
     }
 
     [Fact]
     public void SharedLayerStillBoundsExclusiveTupleComponents()
     {
-        var c = MinimalEmissionTest.Analyze(Drain + "func inspect(row: ref/(uniq/(i32, i32) during a) during b)\n    for (first, second) in Batch<ref/(uniq/(i32, i32) during a) during b>.init(row)\n        first@follow = 9");
+        var c = MinimalEmissionTest.Analyze(Drain + "func inspect(row: ref{origin b}/uniq{origin a}/(i32, i32))\n    for (first, second) in Batch<ref{b}/uniq{a}/(i32, i32)>.init(row)\n        first@follow = 9");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.SharedPathAccess_Kd);
     }
 
     [Theory]
     [InlineData("a", false)]
-    [InlineData("(a and b)", true)]
-    public void TupleComponentRetainsEveryGrantingOrigin(string resultOrigin, bool valid)
+    [InlineData("a and b", true)]
+    public void TupleComponentRetainsEveryGrantingOrigin(string origin, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze(Drain + "func first(row: ref/(uniq/(i32, i32) during a) during b) -> ref/i32 during " + resultOrigin + "\n    for (value, _) in Batch<ref/(uniq/(i32, i32) during a) during b>.init(row) => return value\n    $abort(\"empty\")");
+        var c = MinimalEmissionTest.Analyze(Drain + "func first(row: ref{origin b}/uniq{origin a}/(i32, i32)) -> ref{" + origin + "}/i32\n    for (value, _) in Batch<ref{b}/uniq{a}/(i32, i32)>.init(row) => return value\n    $abort(\"empty\")");
         Assert.Equal(valid, c.Binding.Result.IsComplete && c.Analysis.IsVerified); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
         if (!valid)
         {
@@ -220,7 +220,7 @@ public partial class UserIterationTest
     [InlineData("first = 9", DiagnosticCode.SharedBindingAssignment_Kd)]
     public void SharedTupleComponentsKeepTheirCapabilities(string update, DiagnosticCode code)
     {
-        var c = MinimalEmissionTest.Analyze(Drain + "func inspect(row: ref/(i32, i32) during a)\n    for (first, second) in Batch<ref/(i32, i32) during a>.init(row)\n        " + update);
+        var c = MinimalEmissionTest.Analyze(Drain + "func inspect(row: ref{origin a}/(i32, i32))\n    for (first, second) in Batch<ref{a}/(i32, i32)>.init(row)\n        " + update);
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == code);
     }
@@ -307,7 +307,7 @@ public partial class UserIterationTest
     [Fact]
     public void ItemKeepsItsExternalOrigin()
     {
-        var c = MinimalEmissionTest.Analyze(Drain + "func inspect(n: ref/i32 during a)\n    for item in Batch<ref/i32 during a>.init(n)\n        let value: ref/i32 during a = item");
+        var c = MinimalEmissionTest.Analyze(Drain + "func inspect(n: ref{origin a}/i32)\n    for item in Batch<ref{a}/i32>.init(n)\n        let value: ref{a}/i32 = item");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 

@@ -283,7 +283,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     public void TheResultInTransitIsTheTempDeliveredIntoTheResult()
     {
         var c = Compile("""
-            func leave(x: ref/i32, c: bool) -> ref/i32 during x
+            func leave(x: ref/i32, c: bool) -> ref{x}/i32
                 if c
                     let local = 1
                     var r = local@ref
@@ -704,8 +704,8 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     public void ATakeByCaseBranchesWhereItsDecisionSplitsTheViews(string take, string function, int branches, string deciders)
     {
         const string Two = "struct Two<T>\n    Self is UniqIndexable<isize>\n    associate Element is T\n    var first: T\n" +
-            "    public init(first: T) => self.first = first@move\n    public func index(self, key: ref/isize) -> ref/T during self => self.first@ref\n" +
-            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq\n" +
+            "    public init(first: T) => self.first = first@move\n    public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T => self.first@uniq\n" +
             "func pick<X>(value: X) -> isize => 0\n";
         var source = take.Length == 0
             ? Two + "func g<s/T>(v: s/T, k: isize = pick(Two.init(5@s)[0])) -> isize\n    s is ref or uniq\n    return k\nvar n: i32 = 1\n_ = g(n@ref)\n"
@@ -738,7 +738,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
                     public func given(n: i32 = hits) -> i32 => n
             func named() -> i32 => Cache<i32>.S.hits + CS.hits + Cache<bool>.S.hits
             func copied() -> i32 => Cache<i32>.S.given() + Cache<bool>.S.given()
-            func origins(x: ref/i32 during a, y: ref/i32 during b) -> i32 => Cache<ref/i32 during a>.S.hits + Cache<ref/i32 during b>.S.hits
+            func origins(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32 => Cache<ref{a}/i32>.S.hits + Cache<ref{b}/i32>.S.hits
             """);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
@@ -768,9 +768,9 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
                 U is Copy
                 return Cache<U>.S.item
             func copied() -> Option<bool> => Cache<bool>.S.given()
-            func both(x: ref/i32 during a, y: ref/i32 during b) -> ()
-                let p = Cache<ref/i32 during a>.S.item
-                let q = Cache<ref/i32 during b>.S.item
+            func both(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ()
+                let p = Cache<ref{a}/i32>.S.item
+                let q = Cache<ref{b}/i32>.S.item
             """;
         var c = Compile(Source);
         var program = c.BuildMir();

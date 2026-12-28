@@ -12,16 +12,16 @@ public sealed partial class OriginRowsTest
 {
     // The destruction receiver's part and its helper borrow (G161's two forms, with C0c's ReceiverSlot).
     private const string Destructors = "struct Buffer\n    public var n: i32 = 0\n    public init() => ()\n" +
-        "struct Holder {a}\n    public var buffer: Buffer\n    public var view: ref/Buffer during a\n" +
-        "    public init(other: ref/Buffer during a)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
+        "struct Holder {origin a}\n    public var buffer: Buffer\n    public var view: ref{a}/Buffer\n" +
+        "    public init(other: ref{a}/Buffer)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
         "    drop\n        let old = Kimi.Intrinsics.exchange(self.view@uniq, with: self.buffer@ref)\n" +
-        "struct Holder2 {a}\n    public var buffer: Buffer\n    public var view: ref/Buffer during a\n" +
-        "    public init(other: ref/Buffer during a)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
+        "struct Holder2 {origin a}\n    public var buffer: Buffer\n    public var view: ref{a}/Buffer\n" +
+        "    public init(other: ref{a}/Buffer)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
         "    drop\n        let whole = self@ref\n        let k = Kimi.Intrinsics.exchange(self.view@uniq, with: whole.buffer@ref)\n";
 
     // A guard candidate's Borrow stored into a fixed Origin (2a0-D's rv/guard-annot).
-    private const string Guard = "func keep(slot: uniq/(ref/i32 during a), value: ref/i32 during a) -> bool\n    slot@follow = value\n    return true\n" +
-        "func g(anchor: ref/i32, x: Option<i32>) -> i32\n    var t: ref/i32 during anchor = anchor\n    match x\n" +
+    private const string Guard = "func keep(slot: uniq/ref{origin a}/i32, value: ref{a}/i32) -> bool\n    slot@follow = value\n    return true\n" +
+        "func g(anchor: ref/i32, x: Option<i32>) -> i32\n    var t: ref{anchor}/i32 = anchor\n    match x\n" +
         "        .Some(let v) if keep(t@uniq, v@ref) => return 1\n        _ => return 0\n";
 
     // A mutable local whose omitted Origin is a region, its initializer the fixed input's row (SPEC 15.4.4; the twin of TypeBindingTest's
@@ -29,8 +29,22 @@ public sealed partial class OriginRowsTest
     private const string LocalOmission = "func f(x: ref/i32)\n    var local: ref/i32 = x\n";
 
     // A callee's meet of its own Origins, judged with its Parameter atoms (2a0-D's rv/meet-trans-ok).
-    private const string MeetTrans = "func put(slot: uniq/(ref/i32 during (a and b)), v: ref/i32 during (a and b)) -> ()\n    slot@follow = v\n" +
+    private const string MeetTrans = "func put(slot: uniq/ref{a and b}/i32, v: ref{a and b}/i32, at: Option<(ref{origin a}/i32, ref{origin b}/i32)> = .None) -> ()\n    slot@follow = v\n" +
         "func mt(x: ref/i32, y: ref/i32) -> i32\n    var t = x\n    put(t@uniq, y)\n    return 0\n";
+
+    // The Origin `x` that D's conformance clause declares stands at the shorter end of `f`'s row at `local@ref`. FailedLine relates it to
+    // `zz`, an unknown Origin, so it stays Unbound (a Binding failure), a Dependent node (DECISIONS R4-M118).
+    private const string FailedLine = FailedHead + "x outlives zz" + FailedTail;
+
+    private const string FailedHead = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n" +
+        "    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\ncontract K<X>\nstruct D\n    Self is K<C{origin x}>\n    ";
+
+    private const string FailedTail = "\n    public func f(a: ref/i32, h: C{x}) -> i32\n        let local: i32 = 5\n        return h.call(local@ref)\n";
+
+    // A `let` local's own slot region.
+    private const string LetSlot = "struct Holder {origin a}\n    public let item: ref{a}/i32\n" +
+        "    public init(item: ref{a}/i32) => self.item = item\n    public func peek(self: ref/Self) -> i32 => self.item@follow\n" +
+        "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{origin y} = h\n    return k.peek()\n";
 
     // PLAN G216's h1 and h2: a Closure header omitting its parameter's inner Origin, not called and called; a Function Type annotation
     // omitting it, called; and a named function's Function Type parameter naming it, called with an argument whose own Type proves it.
@@ -42,10 +56,10 @@ public sealed partial class OriginRowsTest
     private const string FunctionTypeCalled = "func f() -> i32\n    let apply: (ref/(ref/i32)) -> i32 = func (value) => value@follow@follow\n" +
         "    let n = 7\n    let view = n@ref\n    return apply(view@ref)\n";
 
-    private const string FunctionTypeParameter = "func g(a: ref/i32, cb: (ref/(ref/i32 during a)) -> i32) -> i32 => cb(a@ref)\n";
+    private const string FunctionTypeParameter = "func g(a: ref/i32, cb: (ref/ref{a}/i32) -> i32) -> i32 => cb(a@ref)\n";
 
     // A Closure header's struct input, whose well-formedness each call discharges (CallBorrows).
-    private const string StructInput = "struct S {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n" +
+    private const string StructInput = "struct S {origin a}\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n" +
         "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/S) -> i32 => p.x@follow\n    let s = S.init(q)\n    return h(s@ref)\n";
 
     // Explicit in-group static Borrows, mutable and immutable, and the mutable one inside a Closure (2a0-D §3 rows 6 and 7).
@@ -68,10 +82,9 @@ public sealed partial class OriginRowsTest
     // 2a0-D §3 with DECISIONS R4-M101 E5: one class per precedence row and slot role, on rows the programs form. Row 4, an environment
     // binding's own atom, stays a Finite root under `owner/Self` (DECISIONS R4-M126 P5, superseding the interim Finite in every receiver
     // mode); under a borrowed receiver it resolves to ρ, so its relation is fixed-fixed and Binding's, no row (AClosuresValueAndAReceiverAre
-    // ClassedByTheirRole reads its class). A local whose failed clause names no bound Origin keeps its Type's Origins (SPEC 15.3.3: a
-    // local's clause assumes nothing, so its failure rests nothing; H11b-0 B1): RepeatedSet's longer end is the `let` local's own slot
-    // region, whose value its declaration fixes (SPEC 15.3.6; R7-O2 A4-L under the owner's O-544 (b)), and a reader in the body reads
-    // that value (R8-M56), so the end is Fixed; a `var` k's region publishes none and stays Inferred (PLAN G492-a (ii)).
+    // ClassedByTheirRole reads its class). The longer end at a `let` local's own Type is its slot region, whose value its declaration fixes
+    // (SPEC 15.3.6; R7-O2 A4-L under the owner's O-544 (b)), and a reader in the body reads that value (R8-M56), so the end is Fixed; a
+    // `var` k's region publishes none and stays Inferred (PLAN G492-a (ii)).
     [Theory]
     [InlineData(Destructors, "drop", "self.buffer@ref", "Finite", "Receiver")]
     [InlineData(Destructors, "drop", "whole.buffer@ref", "Finite", "Helper")]
@@ -80,7 +93,7 @@ public sealed partial class OriginRowsTest
     [InlineData(Pick + "func g(n: i32, r: i32 = pick(n@ref, 5@ref)) -> i32 => r\n", "g", "n@ref", "Finite", "Parameter")]
     [InlineData(Pick + "func g(n: i32, r: i32 = pick(n@ref, 5@ref)) -> i32 => r\n", "g", "5@ref", "Finite", "Place")]
     [InlineData("func total(values: Slice<i32>) -> i32\n    var sum = 0\n    for v in values\n        sum = sum + v@follow\n    return sum\n", "total", "$for.iterator", "Finite", "Place")]
-    [InlineData(MirOriginsTest.RepeatedSet, "run", "ref/Holder{x}", "Fixed", "None")]
+    [InlineData(LetSlot, "run", "ref/Holder{origin y}", "Fixed", "None")]
     [InlineData(LocalOmission, "f", "x", "Fixed", "None")]
     public void TheLongerEndOfARowTakesItsClass(string source, string body, string site, string kind, string role)
     {
@@ -90,15 +103,17 @@ public sealed partial class OriginRowsTest
 
     // Rows 1, 2' and 8 on the shorter ends: B's contract and static are Fixed, a meet with a Finite operand an Inferred node, a local's
     // inference Inferred, and a call's meet of its call regions Inferred (MeetTrans' `t@uniq`; classed by no row while they were the callee's
-    // Parameter atoms, U3-design.md's twelfth amendment); an end a Binding failure left Unbound, a slot a local's failed clause names
-    // (FailedClause), is Dependent (DECISIONS R4-M118). RepeatedSet's `k`, whose clause names no bound Origin, is no row (H11b-0 B1).
+    // Parameter atoms, U3-design.md's twelfth amendment); an end a Binding failure left Unbound, an Origin that a Type's failed line
+    // names (FailedLine), is Dependent (DECISIONS R4-M118); a failed line that names no bound Origin rests none (H11b-0 B1), so the same
+    // end is Fixed under it.
     [Theory]
     [InlineData(EnvStoreConsuming, "", "x@ref", "Fixed")]
     [InlineData(Pick + "func g(a: i32 = pick(3@ref, 4@ref)) -> i32 => a\n", "g", "3@ref", "Inferred")]
     [InlineData(MeetTrans, "mt", "x", "Inferred")]
     [InlineData(MeetTrans, "mt", "t@uniq", "Inferred")]
-    [InlineData("func needsStatic(x: ref/i32 during static) -> i32 => x@follow\nfunc caller() -> i32\n    let local = 3\n    return needsStatic(local@ref)\n", "caller", "local@ref", "Fixed")]
-    [InlineData(MirOriginsTest.FailedClause, "f", "local@ref", "Dependent")]
+    [InlineData("func needsStatic(x: ref{static}/i32) -> i32 => x@follow\nfunc caller() -> i32\n    let local = 3\n    return needsStatic(local@ref)\n", "caller", "local@ref", "Fixed")]
+    [InlineData(FailedLine, "f", "local@ref", "Dependent")]
+    [InlineData(FailedHead + "w outlives zz" + FailedTail, "f", "local@ref", "Fixed")]
     [InlineData(LocalOmission, "f", "x", "Inferred")]
     public void TheShorterEndOfARowTakesItsClass(string source, string body, string site, string kind)
     {
@@ -106,26 +121,17 @@ public sealed partial class OriginRowsTest
         Assert.Equal(kind, slice.Atoms[row.Shorter].Kind.ToString());
     }
 
-    // SPEC 15.3.3 (H11b-0 B1): a local's clause assumes nothing, so RepeatedSet's `k`, whose failed clause names no bound Origin, rests on
-    // nothing and `run` has no row at `k` (before B1 its slot was a Dependent end).
-    [Fact]
-    public void ALocalsFailedClauseNamingNoBoundOriginFormsNoRow()
-    {
-        var c = MirBuildTest.Compile(MirOriginsTest.RepeatedSet + Main);
-        Assert.False(Has(c, Bodies(c).First(static x => x.Key.Decl?.Name == "run").Key, "k"));
-    }
-
     // DECISIONS BU-102, R4-M118 (Z9 c2): in an incomplete compilation a meet with an operand no row classes (row 1, another declaration's
     // atom; row 9, another body's root) is the placeholder Dependent whatever its other operands and their order, here f's own Fixed atom
     // (`a`'s Input Origin), so only the unclassed operand makes it Dependent. No program forms such a meet: it is built in one compilation
-    // from FailedClause's failure and an operand no row classes that sorts before f's atom (`put`'s own Parameter atom, taken from its
+    // from FailedLine's failure and an operand no row classes that sorts before f's atom (`put`'s own Parameter atom, taken from its
     // declaration, since a caller's rows name call regions instead) or after it (an anchor formed in another body, `mt`), since a canonical
     // meet orders its operands by kind. The meet is formed through Meet, the one producer of a meet (PLAN G2066: one built outside it
     // bypasses OriginAtomIn's contract). The operands' own classes are ABrokenContractThrowsInACompleteCompilationOnly's.
     [Fact]
     public void AnAtomNoRowClassesIsDependentInAnIncompleteCompilation()
     {
-        var c = MirBuildTest.Compile(MirOriginsTest.FailedClause + MeetTrans + Main);
+        var c = MirBuildTest.Compile(FailedLine + MeetTrans + Main);
         Assert.False(c.Binding.Result.IsComplete);
         var f = Bodies(c).Single(static x => x.Key.Decl?.Name == "f").Key.Body;
         var site = c.SyntaxOf(c.Types.OriginRows(f).Rows.First(x => Site(c, x) == "local@ref").Site);
@@ -250,18 +256,18 @@ public sealed partial class OriginRowsTest
     // Origin ι is the body's variable, which the call's rows name where the body calls the value (k's argument fits into ι) and no row
     // names otherwise (g). The forms: G216's h1 and h2, a Closure body that needs the premise, a written enclosing Origin, a struct input,
     // a Function Type annotation called, a named function's Function Type parameter called (its row was a declaration's), and a Function
-    // Type inside a Closure's parameter. Two inputs related by a written Origin, `(p: ref/i32, r: ref/(ref/i32 during p))`, name the
+    // Type inside a Closure's parameter. Two inputs related by a written Origin, `(p: ref/i32, r: ref/ref{p}/i32)`, name the
     // signature's own per-call Origin in an input, which SPEC 15.3.4 and 8.10 forbid (PLAN G972, the owner's O-403 (b)): its record is
     // OriginRelationDiagnosticTest's g216 row.
     [Theory]
     [InlineData(HeaderOnly, "g", true, false)]
     [InlineData(HeaderCalled, "k", true, true)]
     [InlineData("func g() -> i32\n    let h = func [] (p: ref/(ref/i32)) -> ref/i32 => p@follow\n    return 0\n", "g", true, false)]
-    [InlineData("func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/(ref/i32 during q)) -> i32 => p@follow@follow\n    return h(q@ref)\n", "k", false, false)]
+    [InlineData("func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/ref{q}/i32) -> i32 => p@follow@follow\n    return h(q@ref)\n", "k", false, false)]
     [InlineData(StructInput, "k", false, false)]
     [InlineData(FunctionTypeCalled, "f", true, true)]
     [InlineData(FunctionTypeParameter, "g", false, false)]
-    [InlineData("func k(q: ref/i32) -> i32\n    let h = func [] (cb: (ref/(ref/i32 during q)) -> i32) -> i32 => 0\n    return 0\n", "k", false, false)]
+    [InlineData("func k(q: ref/i32) -> i32\n    let h = func [] (cb: (ref/ref{q}/i32) -> i32) -> i32 => 0\n    return 0\n", "k", false, false)]
     public void ANestedSignaturesInputWellFormednessIsNoRowOfItsEvaluatingBody(string source, string body, bool omitted, bool namedByCalls)
     {
         var c = MirBuildTest.Compile(source + Main);

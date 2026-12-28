@@ -2,7 +2,7 @@
 
 [Specification index](../SPEC.md)
 
-This chapter selects the declaration that a call, function reference or construction uses and infers its own Type, Semantics, length and Origin arguments. Container qualifiers are resolved first ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)); an omitted outer Container environment is never inferred, and a later failure never reopens qualifier lookup. Argument adaptation, expected-result compatibility and acquisition legality are separate judgments ([§3.8](03-types-and-values.md#38-type-relations-and-operations)). Associated-Type inference ([§8.5.5](08-generics-constraints-and-contracts.md#855-inference)) does not change the rules of this chapter.
+This chapter selects the declaration that a call, function reference or construction uses and infers its own Type, Semantics, length and Origin arguments. Container qualifiers are resolved first ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)); omitted outer Container Type arguments are never inferred, and a later failure never reopens qualifier lookup. Argument adaptation, expected-result compatibility and acquisition legality are separate judgments ([§3.8](03-types-and-values.md#38-type-relations-and-operations)). Associated-Type inference ([§8.5.5](08-generics-constraints-and-contracts.md#855-inference)) does not change the rules of this chapter.
 
 ## 10.1. Candidate applicability
 
@@ -34,32 +34,32 @@ func store(view: ref/i32)
 contract Eats<A>
     func eat(self: ref/Self, a: A) -> i32
 
-func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q
+func pick<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32
     s2 is owner or ref
-    U is Eats<ref/i32 during q>
+    U is Eats<ref{q}/i32>
     return $abort("no")
 
-func everyCase<s/T>(p: ref/i32 during static, x: s/T during o) -> i32
+func everyCase<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32
     s is owner or ref
-    T is Eats<ref/i32 during o>
-    let t = pick<s/T>(x@move, p)      // Error: where s is owner, q is static, and T is Eats<ref/i32 during static> is not proven.
-    let w: ref/i32 during o = t
+    T is Eats<ref{o}/i32>
+    let t = pick<s/T>(x@move, p)      // Error: where s is owner, q is static, and T is Eats<ref{static}/i32> is not proven.
+    let w: ref{o}/i32 = t
     return 0
 
-func pickNot<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q
+func pickNot<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32
     s2 is owner or ref
-    U is not Eats<ref/i32 during q>
+    U is not Eats<ref{q}/i32>
     return $abort("no")
 
-func pickNot<s2/U>(a: s2/U during q, b: ref/i32 during q, tag: i32 = 0) -> ref/i32 during q
+func pickNot<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, tag: i32 = 0) -> ref{q}/i32
     s2 is owner or ref
     return $abort("no")
 
-func conjunction<s/T>(p: ref/i32 during static, x: s/T during o) -> i32
+func conjunction<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32
     s is owner or ref
-    T is Eats<ref/i32 during o>
+    T is Eats<ref{o}/i32>
     let t = pickNot<s/T>(x@move, p)   // Valid: the first pickNot is Refuted where s is ref, so the conjunction is Refuted and the second is selected.
-    let w: ref/i32 during o = t
+    let w: ref{o}/i32 = t
     return 0
 ```
 
@@ -221,9 +221,9 @@ Pairwise comparison yields better, worse, equivalent or incomparable; only equiv
 Widths, Constraint strength, pattern generality and declaration order never rank candidates, and a later step never rescues an earlier incomparability. The two `inspect` keys below do not overlap ([§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape)).
 
 ```kimi
-func inspect(value: uniq/(uniq/Node during a)) -> () => ()
+func inspect(value: uniq/uniq{origin a}/Node) -> () => ()
 func inspect(value: ref/Node) -> () => ()
-func work(x: uniq/(uniq/Node during a))
+func work(x: uniq/uniq{origin a}/Node)
     inspect(x)          // The first: a same-Semantics Reborrow beats a cross-Semantics reference.
     inspect(x@follow)   // The second: only it adapts the selected uniq/Node Place.
 
@@ -247,12 +247,12 @@ measure(if ready => (1, 2) else => (3, identity(4))) // measure((i32, i32)): the
 
 ### 10.5.1. Argument kinds
 
-Each argument of a call is exactly one of the following kinds, except three forms that are not classified themselves. A Tuple, array, fill or Dictionary literal argument is not classified: each of its parts (an element, the fill value, a key or a value) is, one by one and recursively, as an argument at its position. Nor is a selection, `do` or `loop` argument: each of its result sources ([§14.9.1](14-control-flow.md#1491-result-sources)) other than those of Type Never is classified as the same expression would be as that argument, and the parts its sources hold at one position meet there as the parts of one literal argument at one position do; how such an argument ranks is stated in step 1 of [§10.4](#104-best-candidate). Nor is a range ([§4.6.2](04-arrays-indexing-and-slices.md#462-ranges)) with one literal-only boundary and one that is not: it is **split**, each boundary being classified as an argument at the `S` or `E` of the Type at the range's position. Where evidence and the expected result leave that Type, or that `S` or `E`, unbound and the other boundary has an established integer Type, the literal-only boundary takes its Type by rule 2 of [§4.6.2](04-arrays-indexing-and-slices.md#462-ranges), which is no literal default; the boundary's Type binds that `S` or `E`, or the range's Type the slot that takes the range, or a literal that holds it, whole, before candidates are compared ([§10.4](#104-best-candidate)). Where the other boundary gets its Type only after selection, the literal-only one takes its Type from it then, before any default. Where no call takes it, such a range counts as independently typable, with the Type that [§4.6.2](04-arrays-indexing-and-slices.md#462-ranges) gives it.
+Each argument of a call is exactly one of the following kinds, except three forms that are not classified themselves. A Tuple, array, fill or Dictionary literal argument is not classified: each of its parts (an element, the fill value, a key or a value) is, one by one and recursively, as an argument at its position. Nor is a selection, `do` or `loop` argument: each of its result sources ([§14.9.1](14-control-flow.md#1491-result-sources)) other than those of Type Never is classified as the same expression would be as that argument (where [§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type) step 3 makes the argument one value, its expected Type is the one that the step gives the sources), and the parts its sources hold at one position meet there as the parts of one literal argument at one position do; how such an argument ranks is stated in step 1 of [§10.4](#104-best-candidate). Nor is a range ([§4.6.2](04-arrays-indexing-and-slices.md#462-ranges)) with one literal-only boundary and one that is not: it is **split**, each boundary being classified as an argument at the `S` or `E` of the Type at the range's position. Where evidence and the expected result leave that Type, or that `S` or `E`, unbound and the other boundary has an established integer Type, the literal-only boundary takes its Type by rule 2 of [§4.6.2](04-arrays-indexing-and-slices.md#462-ranges), which is no literal default; the boundary's Type binds that `S` or `E`, or the range's Type the slot that takes the range, or a literal that holds it, whole, before candidates are compared ([§10.4](#104-best-candidate)). Where the other boundary gets its Type only after selection, the literal-only one takes its Type from it then, before any default. Where no call takes it, such a range counts as independently typable, with the Type that [§4.6.2](04-arrays-indexing-and-slices.md#462-ranges) gives it.
 
 - **Independently typable**: an argument whose complete Type is fixed with no expectation from the call and depends on no literal default (`count(5)` of result `usize` depends on none, whatever `T` is), such as a typed value or Place (with any explicit `@` operation) or a function reference that does not need `S` ([§10.5.3](#1053-function-references)). A nested call qualifies only when it has exactly one applicable candidate without an expected result. An anonymous function never qualifies. An independently typable argument is typed once for every candidate, and its Type is evidence for the outer candidate's slots.
 - **Checked against the expected Type**: every other argument, such as an untyped literal or a literal-only expression ([§12.3](12-expressions.md#123-literal-typing)), a nested call that is not independently typable, an anonymous function or a function reference that needs `S`. It is checked against the expected Type at its position ([§12.3.1](12-expressions.md#1231-expected-types-and-defaults)) under each remaining candidate, except that an anonymous function is checked against an expectation the remaining candidates share, or that of the selected candidate, as [§10.5.4](#1054-anonymous-functions) states. A candidate at whose expected Type such an argument does not check is inapplicable ([§10.1](#101-candidate-applicability)). A nested call that is ambiguous at that expected Type, or a function reference that is ambiguous at a closed `S` ([§10.5.3](#1053-function-references)), does not check there. Such an argument is ranked by the Expected-Type fitting row of [§10.2.2](#1022-inference-and-adaptation-classes), unless its fit is an erasure, which belongs to no class, and is never evidence for an outer slot, except that an anonymous function's written header arity and Types filter candidates and are evidence by call-signature matching ([§10.5.4](#1054-anonymous-functions), [§10.8](#108-generic-argument-inference)); its body and completed Closure never are. At a position whose expected Type contains a slot the candidate leaves unbound ([§10.8](#108-generic-argument-inference), Unbound slots), it is still no evidence while candidates are compared. After selection, the untyped literals and literal-only expressions ([§12.3](12-expressions.md#123-literal-typing)) at such positions first take their defaults ([§10.2.1](#1021-literals)), which bind the slots still unbound there; a literal without a default (`null`, an empty collection) binds nothing, and neither does an integer literal-only expression ([§12.3.3](12-expressions.md#1233-literal-only-expressions)) at a `Wrapping` Type, since no default is a wrapping Type ([§3.1.1](03-types-and-values.md#311-wrapping-integer-types)). Then each nested call of this kind (a construction, `Option.None` included, is a nested call; a leading-dot Case is not, [§6.5.2](06-declarations-and-containers.md#652-case-references); any other expression formed from operands or a receiver, such as `1 << n` or `Vec.init(1, 2).x`, that is neither independently typable nor literal-only counts as one, here and in [§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes)) at a position whose expected Type contains a slot the candidate still leaves unbound after those defaults takes its own Type, if it takes one, resolved with no expected result, its own literals defaulting, and that Type binds those slots. Every other argument of this kind at such positions, a nested call that takes no Type alone, a literal without a default, an integer literal-only expression ([§12.3.3](12-expressions.md#1233-literal-only-expressions)) at a `Wrapping` Type and an anonymous function included ([§10.5.4](#1054-anonymous-functions)), is checked against its expected Type, now fixed. A failure is an error and never reselects.
 
-A Tuple, array, fill or Dictionary literal argument is fitted per candidate ([§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes), [§12.4.1](12-expressions.md#1241-names-literals-and-grouping)): a part checked against the expected Type is checked against the Type at its position, and an independently typable part is evidence for the slots at its position. The parts at one position meet as the parts at one place do ([§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes)), and their meet, not each part's own Type, is the evidence there, a literal still being none of its own; if they do not meet, a candidate that does not fix the position's Type is inapplicable, as conflicting evidence makes it ([§10.8](#108-generic-argument-inference)). After selection, each part of a literal that no unbound slot takes whole is bound or checked as an argument at its position would be (the second bullet above). A slot that takes literals whole gathers them, from every argument and in any order, with its other bindings at the places of [§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes) before any of them is checked; it is bound from them only when every place that holds no Tuple, array, fill or Dictionary literal of the whole holds an independently typable part or a binding. So with `consume<T>(x: Array<T>)` and `n: ref/i32`, `consume([n, 1])` binds `T = i32`, as `let a = [n, 1]` and then `consume(a)` does; with `y: i32` and `identity<T>(value: T) -> T`, `identity([[2 of y], [y, y]])` binds `T = Array<[2 of i32]>`, the Type of `let b = [[2 of y], [y, y]]`; and `consume([n, "x"])` has no applicable candidate. Where the candidate fixes the position's Type, each element is still fitted to it (`f(x: Array<ref/i32 during a>)` takes `[n, 1]`). While a slot that takes a literal whole stays unbound ([§10.8](#108-generic-argument-inference), Unbound slots), step 1 of [§10.4](#104-best-candidate) does not compare its candidate with another at any position within the literal: the fits there that need the slot are judged after selection, as the fit of an argument checked against the expected Type at an unbound slot is ([§10.2.1](#1021-literals)), so the other positions and step 2 decide.
+A Tuple, array, fill or Dictionary literal argument is fitted per candidate ([§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes), [§12.4.1](12-expressions.md#1241-names-literals-and-grouping)): a part checked against the expected Type is checked against the Type at its position, and an independently typable part is evidence for the slots at its position. The parts at one position meet as the parts at one place do ([§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes)), and their meet, not each part's own Type, is the evidence there, a literal still being none of its own; if they do not meet, a candidate that does not fix the position's Type is inapplicable, as conflicting evidence makes it ([§10.8](#108-generic-argument-inference)). After selection, each part of a literal that no unbound slot takes whole is bound or checked as an argument at its position would be (the second bullet above). A slot that takes literals whole gathers them, from every argument and in any order, with its other bindings at the places of [§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes) before any of them is checked; it is bound from them only when every place that holds no Tuple, array, fill or Dictionary literal of the whole holds an independently typable part or a binding. So with `consume<T>(x: Array<T>)` and `n: ref/i32`, `consume([n, 1])` binds `T = i32`, as `let a = [n, 1]` and then `consume(a)` does; with `y: i32` and `identity<T>(value: T) -> T`, `identity([[2 of y], [y, y]])` binds `T = Array<[2 of i32]>`, the Type of `let b = [[2 of y], [y, y]]`; and `consume([n, "x"])` has no applicable candidate. Where the candidate fixes the position's Type, each element is still fitted to it (`f(x: Array<ref{origin a}/i32>)` takes `[n, 1]`). While a slot that takes a literal whole stays unbound ([§10.8](#108-generic-argument-inference), Unbound slots), step 1 of [§10.4](#104-best-candidate) does not compare its candidate with another at any position within the literal: the fits there that need the slot are judged after selection, as the fit of an argument checked against the expected Type at an unbound slot is ([§10.2.1](#1021-literals)), so the other positions and step 2 decide.
 
 A nested call checked against the expected Type is resolved at each remaining outer candidate's expected Type; an independently typable one is resolved once. Eliminated candidates are not revived. Checking a part at each remaining candidate searches no combination: each such part is checked once per distinct expected Type it receives, and no anonymous function's Body is checked again ([§10.5.4](#1054-anonymous-functions)).
 
@@ -419,7 +419,7 @@ func typeArgument(p: ref/i32, q: ref/i32) -> i32
     same(.Some(p), q)                 // Valid: T's Origin is bounded by both arguments, so it is the meet of p and q.
     return 0
 
-func both(x: Option<ref/i32 during c>, y: ref/i32 during c) => ()
+func both(x: Option<ref{origin c}/i32>, y: ref{c}/i32) => ()
 
 func writtenOrigin(p: ref/i32, q: ref/i32) -> i32
     both(.Some(p), q)                 // Valid: c too is bounded by both arguments.
@@ -432,22 +432,22 @@ struct Inv<T>                                                 // T is invariant.
     public init() => self.g = .None
 
 func inSlot<T>(f: (T) -> i32) -> Inv<T> => Inv<T>.init()
-func written<T>(f: (ref/T during q) -> i32) -> Inv<ref/T during q> => Inv<ref/T during q>.init()
-func take(w: ref/Inv<ref/(ref/i32 during c) during z>, y: uniq/(ref/i32 during z)) -> i32 => 0
+func written<T>(f: (ref{origin q}/T) -> i32) -> Inv<ref{q}/T> => Inv<ref{q}/T>.init()
+func take(w: ref/Inv<ref{origin z}/ref{origin c}/i32>, y: uniq/ref{z}/i32) -> i32 => 0
 
-func slotInResult(x: ref/i32 during b, y: uniq/(ref/i32 during e)) -> i32
-    origin b outlives e
-    let w = inSlot(func [] (p: ref/(ref/i32 during b)) -> i32 => 0)    // T's outer Origin has only the input position: the call leaves it open.
-    return take(w@ref, y)                                              // Valid: this use makes it e.
+func slotInResult(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32) -> i32
+    b outlives e
+    let w = inSlot(func [] (p: ref/ref{b}/i32) -> i32 => 0)    // T's outer Origin has only the input position: the call leaves it open.
+    return take(w@ref, y)                                      // Valid: this use makes it e.
 
-func originInResult(x: ref/i32 during b, y: uniq/(ref/i32 during e)) -> i32
-    origin b outlives e
-    let w = written(func [] (p: ref/(ref/i32 during b)) -> i32 => 0)   // q also has the written invariant position: the call fixes it at b.
-    return take(w@ref, y)                                              // Error: b and e are not proven equal.
+func originInResult(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32) -> i32
+    b outlives e
+    let w = written(func [] (p: ref/ref{b}/i32) -> i32 => 0)   // q also has the written invariant position: the call fixes it at b.
+    return take(w@ref, y)                                      // Error: b and e are not proven equal.
 ```
 
 ```kimi
-// Maker and Two are those of §8.6.1: the conformance of Two{t} to Maker publishes t.a outlives t.b.
+// Maker and Two are those of §8.6.1: the conformance of Two{a: x, b: y} to Maker publishes x outlives y.
 func one<T>(t: ref/T) -> i32
     T is Maker
     return 0
@@ -456,12 +456,8 @@ func two<T>(t: ref/T, u: ref/T) -> i32
     T is Maker
     return 0
 
-func checkedAfter(p: ref/i32, q: ref/i32, r: ref/i32, s: ref/Two{t}, z: ref/Two{v}) -> i32
-    origin t.a == p
-    origin t.b == q
-    origin v.a == p
-    origin v.b == r
-    origin p outlives r
+func checkedAfter(p: ref/i32, q: ref/i32, r: ref/i32, s: ref/Two{a: p, b: q}, z: ref/Two{a: p, b: r}) -> i32
+    p outlives r
     let i = two(s, z)    // Valid: T is Two over p and (q and r), and p outlives r.
     return one(s)        // Error: T is Two over p and q; q is not shortened to prove the condition.
 ```

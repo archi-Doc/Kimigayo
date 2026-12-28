@@ -47,7 +47,7 @@ public class IntrinsicCapabilityTest
     [InlineData("f64", true, true, true)]
     [InlineData("()", true, true, true)]
     [InlineData("string", false, true, true)]
-    [InlineData("ref/i32 during static", true, true, true)]
+    [InlineData("ref{static}/i32", true, true, true)]
     [InlineData("raw/i32", true, true, false)]
     [InlineData("(i32, string)", false, true, true)]
     [InlineData("(i32, bool)", true, true, true)]
@@ -61,14 +61,14 @@ public class IntrinsicCapabilityTest
     [InlineData("Option<Never>", true, true, true)]
     [InlineData("Array<Never>", false, true, true)]
     [InlineData("rc/S", false, true, false)]
-    [InlineData("ref/(rc/S) during static", true, true, false)]
+    [InlineData("ref{static}/(rc/S)", true, true, false)]
     [InlineData("arc/S", false, true, true)]
     [InlineData("obj/(raw/i32, i32)", false, true, false)]
     [InlineData("arc/Open", false, true, false)] // A base-object view (SPEC 15.2.4, 3.3.1).
-    [InlineData("objref/Open during static", true, true, false)]
+    [InlineData("objref{static}/Open", true, true, false)]
     [InlineData("Array<string>", false, true, true)]
     [InlineData("Dictionary<i32, rc/S>", false, true, false)]
-    [InlineData("Slice<i32> during static", true, true, true)]
+    [InlineData("Slice<i32>{static}", true, true, true)]
     [InlineData("Text.HeapBuffer", false, true, false)]
     public void ConcreteCapabilitiesFollowTheTypeRules(string type, bool copy, bool owned, bool transferable)
     {
@@ -89,7 +89,7 @@ public class IntrinsicCapabilityTest
     [InlineData("U", "U is Transferable", ConstraintProof.Proven)]
     [InlineData("U", "U is not Transferable", ConstraintProof.Refuted)]
     [InlineData("U", "U is Portable", ConstraintProof.Proven)]
-    [InlineData("ref/(ref/U during a) during b", "U is Transferable", ConstraintProof.Proven)]
+    [InlineData("ref{origin b}/ref{origin a}/U", "U is Transferable", ConstraintProof.Proven)]
     [InlineData("U.(Has).Out", "U is Has and Transferable", ConstraintProof.Unknown)]
     [InlineData("U.(Has).Out", "U is Has\n    U.(Has).Out is Transferable", ConstraintProof.Proven)]
     [InlineData("arc/U", "U is ObjectPayload and Transferable", ConstraintProof.Unknown)]
@@ -149,8 +149,8 @@ public class IntrinsicCapabilityTest
     [Theory]
     [InlineData("ref/i32", ConstraintProof.Proven)]
     [InlineData("uniq/i32", ConstraintProof.Refuted)]
-    [InlineData("ref/(uniq/i32 during a) during b", ConstraintProof.Proven)]
-    [InlineData("uniq/(ref/i32 during a) during b", ConstraintProof.Refuted)]
+    [InlineData("ref{origin b}/uniq{origin a}/i32", ConstraintProof.Proven)]
+    [InlineData("uniq{origin b}/ref{origin a}/i32", ConstraintProof.Refuted)]
     [InlineData("obj/S", ConstraintProof.Refuted)]
     [InlineData("rc/S", ConstraintProof.Refuted)]
     [InlineData("arc/S", ConstraintProof.Refuted)]
@@ -266,7 +266,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void UnknownOriginsDoNotProveNegatedOwned()
     {
-        var c = CompilationTestHelper.ParseSuccess("func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect(x: ref/i32 during a)\n    reject(x)");
+        var c = CompilationTestHelper.ParseSuccess("func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect(x: ref{origin a}/i32)\n    reject(x)");
         Assert.False(c.Bind().IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Node is InvocationKoto);
     }
@@ -283,7 +283,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void RecursiveOwnedPropagatesAReachableOrigin()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct Node {source}\n    let next: obj/Node{node}\n        origin node.source == source\n    let value: ref/i32 during source\nfunc inspect(x: Node) => ()");
+        var c = CompilationTestHelper.ParseSuccess("struct Node {origin source}\n    let next: obj/Node{source}\n    let value: ref{source}/i32\nfunc inspect(x: Node) => ()");
         c.Bind();
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Unknown, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));
@@ -293,8 +293,8 @@ public class IntrinsicCapabilityTest
     // obj/Chain<(T, T)> needs no instance of its storage and Chain<i32> is Owned; its arguments and Origins still decide.
     [Theory]
     [InlineData("i32", ConstraintProof.Proven)]
-    [InlineData("ref/i32 during a", ConstraintProof.Unknown)]
-    [InlineData("Text.FixedBuffer during a", ConstraintProof.Refuted)]
+    [InlineData("ref{origin a}/i32", ConstraintProof.Unknown)]
+    [InlineData("Text.FixedBuffer{origin a}", ConstraintProof.Refuted)]
     public void NonRegularRecursionIsOwnedPerDeclaration(string argument, ConstraintProof expected)
     {
         var c = CompilationTestHelper.ParseSuccess($"struct Chain<T>\n    let next: obj/Chain<(T, T)>\nfunc inspect(x: Chain<{argument}>) => ()");
@@ -349,19 +349,19 @@ public class IntrinsicCapabilityTest
     // `static`, itself, in a payload or a Field, behind a pointer or two layers of one declaration down, binds and has its certificate; the
     // same Type with a finite Origin is not Owned.
     [Theory]
-    [InlineData("ref/i32 during {o}")]
-    [InlineData("E<ref/i32 during {o}>")]
-    [InlineData("(Box<ref/i32 during {o}>, i32)")]
-    [InlineData("Box<Box<ref/i32 during {o}>>")]
-    [InlineData("PointerBox<ref/i32 during {o}>")]
-    [InlineData("View during {o}")]
+    [InlineData("ref{«o»}/i32")]
+    [InlineData("E<ref{«o»}/i32>")]
+    [InlineData("(Box<ref{«o»}/i32>, i32)")]
+    [InlineData("Box<Box<ref{«o»}/i32>>")]
+    [InlineData("PointerBox<ref{«o»}/i32>")]
+    [InlineData("View{«o»}")]
     public void AStaticStoresABorrowOfStaticAlone(string type)
     {
         foreach (var (origin, valid) in new[] { ("static", true), ("a", false) })
         {
-            var stored = type.Replace("{o}", origin, StringComparison.Ordinal);
-            var c = CompilationTestHelper.ParseSuccess("enum E<T>\n    Value(T)\nstruct Box<T>\n    let value: T\nstruct PointerBox<T>\n    let value: raw/T\nstruct View {source}\n    let value: ref/i32 during source\n" +
-                $"struct S {{a}}\n    public group G\n        public var kept: {stored} = make()\n        func make() -> {stored} => $abort(\"unused\")");
+            var stored = type.Replace("«o»", origin, StringComparison.Ordinal);
+            var c = CompilationTestHelper.ParseSuccess("enum E<T>\n    Value(T)\nstruct Box<T>\n    let value: T\nstruct PointerBox<T>\n    let value: raw/T\nstruct View {origin source}\n    let value: ref{source}/i32\n" +
+                $"struct S {{origin a}}\n    public group G\n        public var kept: {stored} = make()\n        func make() -> {stored} => $abort(\"unused\")");
             c.Bind();
             var kept = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Single(static x => x.SymbolOf()?.Name == "kept");
             Assert.Equal(valid ? [] : [(DiagnosticCode.UnprovenConstraint_Kd, kept)], c.Binding.Issues.Select(static x => (x.Code, x.Node)));
@@ -372,7 +372,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void AnOriginEqualToStaticIsOwned()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct View {source}\n    let value: ref/i32 during source\nfunc inspect(x: View)\n    origin x.source == static\n    ()\ngroup Globals\n    var value: View{v} = make()\n        origin v.source == static\n    func make() -> View during static => $abort(\"unused\")");
+        var c = CompilationTestHelper.ParseSuccess("struct View {origin source}\n    let value: ref{source}/i32\nfunc inspect(x: View)\n    x.source outlives static\n    static outlives x.source\n    ()\ngroup Globals\n    var value: View{static} = make()\n    func make() -> View{static} => $abort(\"unused\")");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));
@@ -491,7 +491,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void UnusedTypeArgumentsAndPointerPointeesRetainOwnedDependencies()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct Phantom<T>\nstruct Pointer<T>\n    let value: raw/T\nfunc inspect(x: Phantom<ref/i32 during a>, y: Pointer<ref/i32 during a>) => ()");
+        var c = CompilationTestHelper.ParseSuccess("struct Phantom<T>\nstruct Pointer<T>\n    let value: raw/T\nfunc inspect(x: Phantom<ref{origin a}/i32>, y: Pointer<ref{a}/i32>) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.All(f.Parameters, p => Assert.Equal(ConstraintProof.Unknown, c.Binding.ProveOwned(p.Type.TypeOf()!, f)));
@@ -500,7 +500,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void FunctionOwnedClosesOnlyItsOwnQuantifiedOrigins()
     {
-        var c = CompilationTestHelper.ParseSuccess("func inspect(callback: (ref/i32) -> ref/i32, fixed: (ref/i32 during a) -> (), seed: ref/i32 during a) => ()");
+        var c = CompilationTestHelper.ParseSuccess("func inspect(callback: (ref/i32) -> ref/i32, fixed: (ref{a}/i32) -> (), seed: ref{origin a}/i32) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         var signature = f.Parameters[0].Type.TypeOf()!;
@@ -513,7 +513,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void OwnedSubstitutesStoredGenericTypesAndNamedOrigins()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct View<T> {source}\n    let value: ref/T during source\nfunc inspect(x: View<i32>, y: View<i32>)\n    origin x.source == static\n    ()");
+        var c = CompilationTestHelper.ParseSuccess("struct View<T> {origin source}\n    let value: ref{source}/T\nfunc inspect(x: View<i32>, y: View<i32>)\n    x.source outlives static\n    static outlives x.source\n    ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));
@@ -523,7 +523,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void StaticOuterBorrowRequiresTheInnerDependencyToBeStatic()
     {
-        var c = CompilationTestHelper.ParseSuccess("func inspect(x: ref/(ref/i32 during a) during static) => ()");
+        var c = CompilationTestHelper.ParseSuccess("func inspect(x: ref{static}/ref{origin a}/i32) => ()");
         c.Bind();
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));

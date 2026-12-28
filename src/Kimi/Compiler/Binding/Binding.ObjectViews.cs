@@ -9,6 +9,8 @@ public sealed partial class Binding
 {
     private readonly List<VariableKoto> objectErasureAliases = new();
 
+    // One base-view operation's proof, or an immutable alias's: at a conversion or an alias it speaks of that node's own value, at a call of
+    // the call's receiver, never of its result.
     internal readonly record struct ObjectErasureEvidence(BoundType Source, BoundType Target, FunctionKoto? Entry);
 
     private readonly ObjectErasureRows objectErasures;
@@ -90,6 +92,8 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 6.4.5, 15.8.1: evidence is carried on by what hands the same object on, a conversion and an immutable alias, whose rows speak of
+    // their own value; any other operand, such as a call, whose result may be another object, ends the walk.
     private bool FindObjectErasure(Koto operand, BoundType source, out FunctionKoto? entry)
     {
         entry = null;
@@ -97,7 +101,7 @@ public sealed partial class Binding
         var view = this.ConstraintScope(operand);
         for (var depth = 0; HirTables.TypeOf(operand) is { IsObjectBorrow: true } && depth <= this.nodes.Count; depth++)
         {
-            if (this.TryGetObjectErasure(operand, out var inherited) && this.SameType(source, inherited.Target, view))
+            if (operand is ConversionKoto && this.TryGetObjectErasure(operand, out var inherited) && this.SameType(source, inherited.Target, view))
             {
                 entry = inherited.Entry;
                 return true;

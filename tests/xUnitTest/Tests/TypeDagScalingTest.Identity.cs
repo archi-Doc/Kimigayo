@@ -191,7 +191,7 @@ public partial class TypeDagScalingTest
     }
 
     // PLAN G2790 A (F3, the memo rule): a table whose judgments read a `let` value of a body still being bound is not kept, so it is
-    // rebuilt at each request while the body binds: n calls `keep<P.(K).X(r{i}.p)>(w{i}, d{i}.v)`, each reading its own `let` value, cost
+    // rebuilt at each request while the body binds: n calls `keep<P.(K).X{r{i}}>(w{i}, d{i}.v)`, each reading its own `let` value, cost
     // the reads times the view's premise nodes, as the provisional path above: linear in the uses, and in the premises their own clauses'
     // reads times their nodes.
     [Theory]
@@ -205,13 +205,13 @@ public partial class TypeDagScalingTest
         static int Work(int uses, int premises)
         {
             var parameters = string.Concat(Enumerable.Range(0, premises).Select(static i => $", U{i}"));
-            var source = "contract Has<E>\n    associate Z\ncontract K\n    associate X(step) is Has<ref/i32 during step>\n" +
-                "struct D {p}\n    Self is Copy\n    public let v: ref/i32 during p\n    public init(v: ref/i32 during p) => self.v = v\n" +
-                "func keep<T>(x: Option<ref/T during z>, n: ref/i32 during k) -> ref/i32 during z\n    T is Has<ref/i32 during k>\n    return n\n" +
+            var source = "contract Has<E>\n    associate Z\ncontract K\n    associate X{origin step} is Has<ref{step}/i32>\n" +
+                "struct D {origin p}\n    Self is Copy\n    public let v: ref{p}/i32\n    public init(v: ref{p}/i32) => self.v = v\n" +
+                "func keep<T>(x: Option<ref{origin z}/T>, n: ref{origin k}/i32) -> ref{z}/i32\n    T is Has<ref{k}/i32>\n    return n\n" +
                 $"func f<P{parameters}>(s0: ref/P) -> i32\n    P is K\n" +
                 string.Concat(Enumerable.Range(0, premises).Select(static i => $"    U{i} is i32\n")) + "    var a: Array<i32> = [1, 2, 3]\n" +
-                string.Concat(Enumerable.Range(0, uses).Select(static i => $"    let d{i}: D{{r{i}}} = D.init(a[0]@ref)\n    let w{i}: Option<ref/P.(K).X(r{i}.p)> = .None\n" +
-                    $"    let q{i} = keep<P.(K).X(r{i}.p)>(w{i}, d{i}.v)\n")) + "    return 0\n";
+                string.Concat(Enumerable.Range(0, uses).Select(static i => $"    let d{i}: D{{origin r{i}}} = D.init(a[0]@ref)\n    let w{i}: Option<ref/P.(K).X{{r{i}}}> = .None\n" +
+                    $"    let q{i} = keep<P.(K).X{{r{i}}}>(w{i}, d{i}.v)\n")) + "    return 0\n";
             var c = MinimalEmissionTest.Analyze(source + "public func main() -> ()\n    return\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.IdentityClassWork;
@@ -268,7 +268,7 @@ public partial class TypeDagScalingTest
     }
 
     // PLAN G1985 (DECISIONS R7-M306): retention asks each of f's n inputs against slot's Type in one view, whose n + 1 identities are a chain
-    // of nested Types over `ref/i32 during o`. The classes with the Origins set aside are built once for the view's table (OriginsAside), so
+    // of nested Types over `ref{o}/i32`. The classes with the Origins set aside are built once for the view's table (OriginsAside), so
     // the nodes added are linear in n (58 at 8, 106 at 16).
     [Fact]
     public void TheOriginsAsideClassesAreBuiltOncePerTable()
@@ -279,8 +279,8 @@ public partial class TypeDagScalingTest
         static int Work(int n)
         {
             static string Each(int n, Func<int, string> part) => string.Concat(Enumerable.Range(1, n).Select(part));
-            var c = MinimalEmissionTest.Analyze(RetentionTest.KeyedY + $"func f<X, V0{Each(n, static i => $", V{i}")}>(slot: uniq/X.(K<V{n}>).Y, u: ref/i32 during o" +
-                Each(n, static i => $", y{i}: X.(K<Option<V{i - 1}>>).Y") + ") -> ()\n    V0 is ref/i32 during o\n" + Each(n, static i => $"    V{i} is Option<V{i - 1}>\n    X is K<V{i}>\n") +
+            var c = MinimalEmissionTest.Analyze(RetentionTest.KeyedY + $"func f<X, V0{Each(n, static i => $", V{i}")}>(slot: uniq/X.(K<V{n}>).Y, u: ref{{origin o}}/i32" +
+                Each(n, static i => $", y{i}: X.(K<Option<V{i - 1}>>).Y") + ") -> ()\n    V0 is ref{o}/i32\n" + Each(n, static i => $"    V{i} is Option<V{i - 1}>\n    X is K<V{i}>\n") +
                 "    return\npublic func main() -> ()\n    return\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             var bound = c.Binding.IdentityClassWork;

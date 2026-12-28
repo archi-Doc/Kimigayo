@@ -54,7 +54,7 @@ public class ComponentSummaryTest
     private const string Prelude =
         "struct Item\n    let x: i32\nopen struct Base\n    let x: i32\nstruct Box<T>\n    let value: T\nstruct Holder\n    let item: rc/Item\n" +
         "struct Phantom<T>\nenum Msg\n    A(i32)\n    B(rc/Item)\nstruct Hook\n    let next: Option<obj/Hook>\n    let call: () -> ()\n" +
-        "struct Node<T> {a}\n    let value: ref/T during a\n    let next: Option<rc/Node<T>{n}>\n        origin n.a == a\n" +
+        "struct Node<T> {origin a}\n    let value: ref{a}/T\n    let next: Option<rc/Node<T>{a}>\n" +
         "struct Linked<T>\n    let value: T\n    let next: Option<rc/Linked<T>>\nstruct Nest<T>\n    let value: T\n    let more: Array<Nest<(T, T)>>\n" +
         "struct Nest15<T>\n    let value: T\n    let next: Option<rc/Nest15<(T, T)>>\nstruct Chain<T>\n    let next: Option<obj/Chain<(T, T)>>\n" +
         "struct NodeFix<T>\n    let next: Option<obj/NodeFix<(i32, i32)>>\n" +
@@ -131,8 +131,8 @@ public class ComponentSummaryTest
     [InlineData("c1", "i32", "", ConstraintProof.Proven, ConstraintProof.Proven)]
     [InlineData("c2", "string", "", ConstraintProof.Proven, ConstraintProof.Proven)]
     [InlineData("c3", "rc/Item", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
-    [InlineData("c5", "ref/i32 during static", "", ConstraintProof.Proven, ConstraintProof.Proven)]
-    [InlineData("c6", "ref/i32 during a", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
+    [InlineData("c5", "ref{static}/i32", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("c6", "ref{origin a}/i32", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
     [InlineData("c7", "arc/Holder", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("c12", "raw/i32", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("c18", "obj/Base", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
@@ -141,25 +141,25 @@ public class ComponentSummaryTest
     [InlineData("c24", "Dictionary<i32, rc/Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("c29", "[0 of rc/Item]", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("c30", "Phantom<rc/Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
-    [InlineData("c31", "Phantom<ref/i32 during a>", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
+    [InlineData("c31", "Phantom<ref{origin a}/i32>", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
     [InlineData("c33", "Msg", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("c34", "Hook", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
-    [InlineData("c39", "Text.FixedBuffer during a", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
-    [InlineData("c40", "Box<Text.FixedBuffer during a>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
-    [InlineData("c41", "Node<i32>", "origin x.a == static", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c39", "Text.FixedBuffer{origin a}", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("c40", "Box<Text.FixedBuffer{origin a}>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("c41", "Node<i32>", "x.a outlives static\n    static outlives x.a", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("c42", "Node<i32>", "", ConstraintProof.Unknown, ConstraintProof.Refuted)]
     [InlineData("r1", "Nest<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
-    [InlineData("r1b", "Nest<Text.FixedBuffer during a>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("r1b", "Nest<Text.FixedBuffer{origin a}>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
     [InlineData("r3", "Nest15<i32>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("r4", "Linked<i32>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("r5", "Chain<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
-    [InlineData("r5b", "Chain<ref/i32 during a>", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
+    [InlineData("r5b", "Chain<ref{origin a}/i32>", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
     [InlineData("r6", "Chain<rc/Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("r7", "NodeFix<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
     [InlineData("r8", "Box<Box<i32>>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
     [InlineData("r9", "Ping<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
-    [InlineData("r10", "Ping<Text.FixedBuffer during a>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
-    [InlineData("r11", "D1<Text.FixedBuffer during a>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("r10", "Ping<Text.FixedBuffer{origin a}>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("r11", "D1<Text.FixedBuffer{origin a}>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
     [InlineData("r12", "Grow<Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("p1", "PHold<U>", "U is Has and Owned", ConstraintProof.Unknown, ConstraintProof.Unknown)]
     [InlineData("p2", "PHold<U>", "U is OHas", ConstraintProof.Proven, ConstraintProof.Unknown)]
@@ -205,7 +205,7 @@ public class ComponentSummaryTest
             "struct GrowPair<s/T, U>\n    s is owner or arc\n    T is ObjectPayload\n    let item: s/T\n    let top: s/Opn<U>\n    let next: Option<arc/GrowPair<s/T, Opn<U>>>\n" +
             "struct Pick<s/T>\n    s is owner or arc or rc\n    T is ObjectPayload\n    Self is Has\n    associate Has.Out is s/Item\n    let p: i32\n" +
             "contract K\n    associate B is Has\nstruct PickQ<s/T>\n    s is owner or arc or rc\n    T is ObjectPayload\n    Self is K\n    associate K.B is Pick<s/T>\n    let p: i32\nstruct Reads<T>\n    T is K\n    let v: Option<T.(K).B.(Has).Out>\n" +
-            "struct Any<s/T> {a}\n    let b: s/Base during a\nstruct Fwd<T> {a}\n    let x: Any<T>{v}\n        origin v.a == a\n";
+            "struct Any<s/T> {origin a}\n    let b: s{a}/Base\nstruct Fwd<T> {origin a}\n    let x: Any<T>{a}\n";
         Assert.True(CompilationTestHelper.Transferable(Declarations, type) == expected, id);
     }
 
@@ -249,23 +249,23 @@ public class ComponentSummaryTest
     // Type under a binder's layer writes into no trial (u1, u2: the calls and the declarations in both orders): the limit has the stored
     // Type's one place whichever call walks the summary first.
     [Theory]
-    [InlineData("a1", "func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect<U>(x: (TreeNode<U>, Text.FixedBuffer during a))\n    U is OTree\n    reject(x@move)", "")]
+    [InlineData("a1", "func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect<U>(x: (TreeNode<U>, Text.FixedBuffer{origin a}))\n    U is OTree\n    reject(x@move)", "")]
     [InlineData("a2", "func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect<U>(x: TreeNode<U>)\n    U is OTree\n    reject(x@move)", Site)]
-    [InlineData("a3", Need + "func inspect<U>(x: (TreeNode<U>, Text.FixedBuffer during a))\n    U is OTree\n    need(x@move)", "NoApplicableOverload_Kd need(x@move)")]
-    [InlineData("b1", "func pick<T>(x: T, y: i32) -> i32\n    T is Owned\n    return 1\nfunc pick<T>(x: T, y: i64) -> i32\n    return 2\nfunc inspect<U>(x: (TreeNode<U>, Text.FixedBuffer during a)) -> i32\n    U is OTree\n    return pick(x@move, 1)", "")]
+    [InlineData("a3", Need + "func inspect<U>(x: (TreeNode<U>, Text.FixedBuffer{origin a}))\n    U is OTree\n    need(x@move)", "NoApplicableOverload_Kd need(x@move)")]
+    [InlineData("b1", "func pick<T>(x: T, y: i32) -> i32\n    T is Owned\n    return 1\nfunc pick<T>(x: T, y: i64) -> i32\n    return 2\nfunc inspect<U>(x: (TreeNode<U>, Text.FixedBuffer{origin a})) -> i32\n    U is OTree\n    return pick(x@move, 1)", "")]
     [InlineData("c1", "func need2<T>(x: T)\n    T is Owned and Copy\n    ()\nfunc inspect<U>(x: TreeNode<U>)\n    U is OTree\n    need2(x@move)", "NoApplicableOverload_Kd need2(x@move)")]
     [InlineData("c2", "func need3<T>(x: T)\n    T is Owned\n    T is Copy\n    ()\nfunc inspect<U>(x: TreeNode<U>)\n    U is OTree\n    need3(x@move)", "NoApplicableOverload_Kd need3(x@move)")]
     [InlineData("d1", "func needOr<T>(x: T)\n    T is Marker or Owned\n    ()\nfunc inspect<U>(x: TreeM<U>)\n    U is OTree\n    needOr(x@move)", "")]
     [InlineData("d2", "func needOr<T>(x: T)\n    T is Owned or Marker\n    ()\nfunc inspect<U>(x: TreeM<U>)\n    U is OTree\n    needOr(x@move)", "")]
     [InlineData("d4", "func needOr<T>(x: T)\n    T is Copy or Owned\n    ()\nfunc inspect<U>(x: TreeNode<U>)\n    U is OTree\n    needOr(x@move)", Site)]
-    [InlineData("k1", Need + "func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect<U>(x: TreeNode<U>, y: (TreeNode<U>, Text.FixedBuffer during a))\n    U is OTree\n    reject(y@move)\n    need(x@move)", Site)]
+    [InlineData("k1", Need + "func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect<U>(x: TreeNode<U>, y: (TreeNode<U>, Text.FixedBuffer{origin a}))\n    U is OTree\n    reject(y@move)\n    need(x@move)", Site)]
     [InlineData("f1", "func identity<T>(value: T) -> T => value@move\nfunc inspect<U>(x: TreeNode<U>)\n    U is OTree\n    let f: (TreeNode<U>) -> TreeNode<U> = identity\n    ()", "")]
     [InlineData("f2", "func inspect<U>(x: TreeNode<U>)\n    U is OTree\n    let f: () -> () = func [x@move] () => ()\n    ()", Site)]
     [InlineData("g1", "func inspect<U>(x: TreeNode<U>)\n    U is OTree\n    let y = x@move\n    ()", "")]
     [InlineData("ot", "func need<T>(x: T)\n    T is Owned and Transferable\n    ()\nfunc inspect<U>(x: TreeNode<U>)\n    U is OTree and Transferable\n    need(x@move)", Site)]
     [InlineData("two", Need + "func inspect<U>(a: TreeNode<U>)\n    U is OTree\n    need(a@move)\nfunc again<U>(a: TreeNode<U>)\n    U is Tree and Owned\n    need(a@move)", Site)]
-    [InlineData("u1", "func ask<T>() -> i32\n    T is Transferable\n    return 0\ncontract K\n    associate B\nstruct Q\n    Self is K\n    associate K.B is i32\nstruct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t/Item during static>>\nstruct H<X>\n    X is K\n    let p: Two<arc/Item, X.(K).B>\nfunc q0() -> i32 => ask<H<Q>>()\nfunc q1() -> i32 => ask<H<Q>>()\nfunc q2() -> i32 => ask<Option<H<Q>>>()", "Unsupported_Kd Two<arc/Item, X.(K).B>")]
-    [InlineData("u2", "func q2() -> i32 => ask<Option<H<Q>>>()\nfunc q1() -> i32 => ask<H<Q>>()\nfunc q0() -> i32 => ask<H<Q>>()\nstruct H<X>\n    X is K\n    let p: Two<arc/Item, X.(K).B>\nstruct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t/Item during static>>\nstruct Q\n    Self is K\n    associate K.B is i32\ncontract K\n    associate B\nfunc ask<T>() -> i32\n    T is Transferable\n    return 0", "Unsupported_Kd Two<arc/Item, X.(K).B>")]
+    [InlineData("u1", "func ask<T>() -> i32\n    T is Transferable\n    return 0\ncontract K\n    associate B\nstruct Q\n    Self is K\n    associate K.B is i32\nstruct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t{static}/Item>>\nstruct H<X>\n    X is K\n    let p: Two<arc/Item, X.(K).B>\nfunc q0() -> i32 => ask<H<Q>>()\nfunc q1() -> i32 => ask<H<Q>>()\nfunc q2() -> i32 => ask<Option<H<Q>>>()", "Unsupported_Kd Two<arc/Item, X.(K).B>")]
+    [InlineData("u2", "func q2() -> i32 => ask<Option<H<Q>>>()\nfunc q1() -> i32 => ask<H<Q>>()\nfunc q0() -> i32 => ask<H<Q>>()\nstruct H<X>\n    X is K\n    let p: Two<arc/Item, X.(K).B>\nstruct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t{static}/Item>>\nstruct Q\n    Self is K\n    associate K.B is i32\ncontract K\n    associate B\nfunc ask<T>() -> i32\n    T is Transferable\n    return 0", "Unsupported_Kd Two<arc/Item, X.(K).B>")]
     public void ALimitIsSettledWhereItsVerdictIsNoLongerCombined(string id, string source, string records)
     {
         var c = CompilationTestHelper.ParseSuccess(ContractChain.Expand(Prelude + source));

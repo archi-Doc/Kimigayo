@@ -280,7 +280,7 @@ public sealed partial class Binding
             return true;
         }
 
-        // SPEC 8.1.2: a pair occurrence with an outer-Origin slot of its own: an application `s/U`, or the original annotated `s/T during b`
+        // SPEC 8.1.2: a pair occurrence with an outer-Origin slot of its own: an application `s/U`, or the original annotated `s{b}/T`
         // (one Annotation rule for both); the original `s/T` is the pair's binding itself.
         private static bool OwnSlot(BoundType? pattern)
             => pattern is { Kind: BoundTypeKind.SemanticsApplication } or { Kind: BoundTypeKind.Parameter, Origin: not null, Symbol.Kind: BindingSymbolKind.SemanticsTarget };
@@ -379,7 +379,7 @@ public sealed partial class Binding
         // The clauses a part's Type adds (SPEC 15.3.3, 15.6.1; NextClause), less those the argument part's own well-formedness covers: beside
         // the same Origin arguments (SameOriginArguments; `covered`), its declared relations and its containers' clauses, and its rows that
         // read its Type arguments (ReadsTypeArguments; NextPart asks FormationOf) only beside the same Type, its Type arguments included
-        // (O-866 (A)): `Rf<ref/i32 during a>{z}` owes `a outlives z` beside `Rf<ref/i32 during static>{z}`. The conditions of the conformances that its
+        // (O-866 (A)): `Rf<ref{a}/i32>{z}` owes `a outlives z` beside `Rf<ref{static}/i32>{z}`. The conditions of the conformances that its
         // formation uses read its Type arguments too (Evidence). `stated`: its declaration states the rest (a projection's domain).
         private readonly ClauseCursor TypeClauses(BoundType? pattern, BoundType type, BoundType? argument, bool stated, out bool covered)
         {

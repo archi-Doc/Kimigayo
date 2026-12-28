@@ -10,7 +10,7 @@ public partial class PropertyBindingTest
     private const string E2 = "enum E2\n    A(((i32) -> i32, i32))\n    B\n";
     private const string Holder = "struct Holder\n    public let a: Array<(i32) -> i32>\n    public init(a: Array<(i32) -> i32>) => self.a = a@move\n";
     private const string P6 = "group Hs\n    public func both(a: uniq/i32, b: ref/i32) -> i32 => 0\nstruct P6\n    public let f: (uniq/i32) -> i32\n    public init(f: (uniq/i32) -> i32) => self.f = f@move\n";
-    private const string P7 = "struct P7\n    public let f: (ref/i32) -> ref/i32 during static\n    public init(f: (ref/i32) -> ref/i32 during static) => self.f = f@move\n";
+    private const string P7 = "struct P7\n    public let f: (ref/i32) -> ref{static}/i32\n    public init(f: (ref/i32) -> ref{static}/i32) => self.f = f@move\n";
     private const string ItemPair = "group G\n    public func eat<T>(y: T) => ()\nfunc two<T>(x: T, y: T) => ()\nfunc f(r: ref/i32) -> isize\n";
 
     // SPEC 15.3.5 (DECISIONS D-1507 New 1; B's rulings (z12), (z15) 5): a Function Item Type's instantiation Type arguments are
@@ -18,8 +18,8 @@ public partial class PropertyBindingTest
     // parameter's or result's variance: a generic call's one solution for two instantiations at different Origins needs them equal (r1);
     // equal ones fit (r2). r1 was accepted, the argument read covariant.
     [Theory]
-    [InlineData("r1", ItemPair + "    two(G.eat<ref/i32 during r>, G.eat<ref/i32 during static>)\n    return 4", "UnprovenOriginRelation_Kd: G.eat<ref/i32 during static>")]
-    [InlineData("r2", ItemPair + "    two(G.eat<ref/i32 during r>, G.eat<ref/i32 during r>)\n    return 4", null)]
+    [InlineData("r1", ItemPair + "    two(G.eat<ref{r}/i32>, G.eat<ref{static}/i32>)\n    return 4", "UnprovenOriginRelation_Kd: G.eat<ref{static}/i32>")]
+    [InlineData("r2", ItemPair + "    two(G.eat<ref{r}/i32>, G.eat<ref{r}/i32>)\n    return 4", null)]
     public void AStoredFunctionItemsInstantiationIsInvariant(string id, string declarations, string? record)
         => Assert.Equal([id, .. new[] { record }.OfType<string>()], [id, .. RawPointerSyntaxTest.Records(declarations)]);
 
@@ -45,7 +45,7 @@ public partial class PropertyBindingTest
     [InlineData("f15genTOwned", "struct Q<T>\n    public let f: (T) -> i32\n    public init(f: (T) -> i32) => self.f = f@move\nstruct S<T>\n    T is Owned\n    var v: T\n    public let q: Q<T> = Q<T>.init(func (x: T) -> i32 => 0)\n", null)]
     [InlineData("f16nest", "struct S\n    public let p: P = P.init(func (x: i32) -> i32 => (func () -> i32 => x)())\n", null)]
     [InlineData("f18refpar", "struct P3\n    public let f: (ref/u8) -> i32\n    public init(f: (ref/u8) -> i32) => self.f = f@move\nstruct S\n    public let p: P3 = P3.init(func (x: ref/u8) -> i32 => 0)\n", null)]
-    [InlineData("f19static", "struct P4\n    public let f: (ref/u8 during static) -> i32\n    public init(f: (ref/u8 during static) -> i32) => self.f = f@move\nstruct S\n    public let p: P4 = P4.init(func (x: ref/u8 during static) -> i32 => 0)\n", null)]
+    [InlineData("f19static", "struct P4\n    public let f: (ref{static}/u8) -> i32\n    public init(f: (ref{static}/u8) -> i32) => self.f = f@move\nstruct S\n    public let p: P4 = P4.init(func (x: ref{static}/u8) -> i32 => 0)\n", null)]
     [InlineData("f23use", "struct S<T>\n    var v: T\n    public let p: P = P.init(func (x: i32) -> i32 => x)\nfunc use(s: ref/S<i32>) -> i32 => s.p.f(1)\n", null)]
     [InlineData("f23useOwned", "struct S<T>\n    T is Owned\n    var v: T\n    public let p: P = P.init(func (x: i32) -> i32 => x)\nfunc use(s: ref/S<i32>) -> i32 => s.p.f(1)\n", null)]
     [InlineData("f9group", "group G\n    public let p: P = P.init(func (x: i32) -> i32 => x)\n", null)]

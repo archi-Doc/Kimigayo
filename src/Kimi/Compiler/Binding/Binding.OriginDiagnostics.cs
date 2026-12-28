@@ -3,8 +3,8 @@
 // Origin failure explanations (SPEC 5.7, 10.6, 15.3.2, 15.4.3, 23.1): the parts of an Origin failure's record beyond the
 // typed facts its check records.
 // - Responsibility: the records of a per-call slot (ReportPerCallSlot), a per-call Origin (ReportPerCallOrigin), an undeclared
-//   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan) and an absent
-//   slot (ReportAbsentSlot), each a ReportProblem row; the omitted-result Note
+//   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), an absent
+//   slot (ReportAbsentSlot) and a name barred to a named nested function (ReportBarredOrigin), each a ReportProblem row; the omitted-result Note
 //   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, SlotProjection, OriginIncludes), the atom that
 //   supplied a row's record's end (RowSupplier) and the Borrow that supplies an end (BorrowSource, LocalBorrow), which the records of
 //   Binding.Diagnostics.cs and A5's through the publication's Relation row show and relate.
@@ -107,8 +107,8 @@ public sealed partial class Binding
                 return new("expression", origin.Binder is DeclarationContainerKoto && !typeLevel ? "self." + origin.Name : origin.Name);
             case OriginKind.ConstraintSet when FixedByResult(origin):
                 return new("closure", origin.Name); // SPEC 15.8.2: as the call result atom, an Origin of a Closure's inferred result.
-            case OriginKind.ConstraintSet:
-                return new("expression", SetSlotName(origin)); // SPEC 15.3.4: the set's slot as written, `m.at`.
+            case OriginKind.ConstraintSet when origin.Binder is IdentifierNameKoto:
+                return new("expression", origin.Name); // SPEC 15.3.4: the name that a conformance clause declares.
             case OriginKind.Inference when origin.Occurrence is null && SubjectOf(origin) is { } subject:
                 // SPEC 15.1.6: a Subject Place's region (slot -1) by the Borrow of its Subject; a variable its held Subject forms (FormBindingTypes)
                 // as the Subject's omitted Origin.
@@ -124,7 +124,7 @@ public sealed partial class Binding
             case OriginKind.Input when origin.Binder is { } binder && origin.InputIndex >= 0 && origin.InputIndex < InputCount(binder):
                 return new("expression", InputName(binder, origin.InputIndex));
             case OriginKind.Holder:
-                return new("expression", "self"); // SPEC 5.7: `during self`.
+                return new("expression", "own"); // SPEC 5.7: the owning mark.
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
                 (origin.Slot == CallResultSlot || (origin.Slot == ClosureValueSlot && value is null)): // ρ, unless a Borrow supplies it.
                 return new("closure", origin.Slot == CallResultSlot ? CallResultName : "call receiver");
@@ -141,12 +141,6 @@ public sealed partial class Binding
                 throw new InvalidOperationException($"A record names an Origin of kind {origin.Kind} that no display row shows (InternalInvariant; PLAN G239).");
         }
     }
-
-    // SPEC 15.3.4: an unrelated Constraint set's atom by its set and slot names (`m.at`), or by the set occurrence's text while its Type
-    // has no schema.
-    private static string SetSlotName(BoundOrigin origin)
-        => origin.Binder is TypeSemanticsKoto { BindingSetName: { } set } binder && HirTables.TypeOf(binder) is { Symbol.Schema.Origins: { } slots } && (uint)origin.Slot < (uint)slots.Count
-            ? set + "." + slots[origin.Slot].Name : origin.Binder!.ToString();
 
     // Whether `atom` is `whole` or one of the operands of its meet, at any depth.
     private static bool OriginIncludes(BoundOrigin whole, BoundOrigin atom)
@@ -169,7 +163,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.2: a storage name that no declaration of any role matches is reported once, at the name. The Reason says that own
     // slots are declared only in the header; the header,
-    // or the Type name without one, is the related location. `during self` is explained by the storage rule of SPEC 11.6 instead.
+    // or the Type name without one, is the related location. `{self}` is explained by the storage rule of SPEC 11.6 instead.
     private static void ReportUndeclaredStorageOrigin(IdentifierNameKoto use, DeclarationContainerKoto type, DiagnosticCollection? store, in BindingProblem problem)
     {
         var (requirement, code, condition, name) = (problem.Requirement, problem.Code, problem.Condition, use.IdentifierName);
@@ -211,6 +205,20 @@ public sealed partial class Binding
             ? [declaration.OriginNames is OriginNameList { HeaderSpan.Length: > 0 } written ? ("header", declaration, written.HeaderSpan, "the Origin header") : ("type", declaration, TypeNameSpan(declaration), "the Type, which writes no Origin header")]
             : null;
         node.ReportIn(store, requirement, code, note: note, at: slot, evidence: [$"{symbol.Name} has no Origin slot {slot.IdentifierName}"], condition: problem.Condition, relatedSpans: related);
+    }
+
+    // SPEC 15.3.4: a name in a named nested function whose candidate is a local's or a Closure's (FindOriginCandidate's record: role 2 or 3), with
+    // the declaration it finds related, at its part where the record has a Span fact.
+    private void ReportBarredOrigin(Koto use, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact found)
+    {
+        var at = this.compilation.SyntaxOf(found.Site);
+        use.ReportIn(
+            store,
+            problem.Requirement,
+            problem.Code,
+            evidence: [$"a named nested function names no Origin of a {(found.Value == 2 ? "local" : "Closure")} around it"],
+            condition: problem.Condition,
+            relatedSpans: [("declaration", at, this.LocatedPart(index) ?? DuplicateSpan(at), null)]);
     }
 
     // The part of RowSupplier's `supplied` whose receiver resolution (ResolveReceiver, the step after SuppliedAtUse; DECISIONS R4-M133)

@@ -317,12 +317,18 @@ public sealed partial class Binding
             }
 
             BoundRequirement selected = new(associated, path.Contract); // `associated`'s own Contract is the path's (ConformancesTo)
-            var answer = this.ResolveAssociated(path, selected); // the binding's state: pending, held, failed (unchanged)
-            var formed = answer.Type is null ? null : this.FormedBinding(path, selected); // the binding as formed (FormedBinding; R7-M271)
+            var formed = this.FormedBinding(path, selected); // the binding as formed (FormedBinding; R7-M271)
+            var answer = default(ProjectionOutcome);
+            if (formed is null || !this.HasImage(path, selected))
+            {
+                answer = this.ResolveAssociated(path, selected); // the binding's state for this reader: pending, held, failed
+                formed = answer.Type is null ? null : formed;
+            }
+
             var instance = formed is not null ? this.StoredType(this.SubstituteStoredOrigins(formed, associated.Declaration, (BoundOrigin[])projection.OriginArguments), member) : null;
             if (instance is null)
             {
-                pending |= answer.Type is not null || answer.Pending; // a refused instance is pending, as ContractTypeCore's route
+                pending |= formed is not null || answer.Type is not null || answer.Pending; // a refused instance is pending, as ContractTypeCore's route
                 rests |= answer.Pending && this.InferenceRequestOpen; // RS's base: a value held pending in this view (8.5.5)
                 this.bindingScratch.Add(new(path, selected, null, null) { Failed = answer.Failed, Undecided = answer.Undecided }); // why it has no Type
                 continue;
@@ -337,6 +343,34 @@ public sealed partial class Binding
         this.pathReads.RemoveRange(kinds + first, end - first);
         paths.RemoveRange(first, end - first);
         return read with { Rests = rests, Pending = pending, Limited = limited, Error = error, Candidates = end > first };
+    }
+
+    // Whether the requirement's evidence in progress reads a Type for the binding, one that has a Type as formed, whatever it holds pending: a
+    // written binding's is its first candidate's form, an inferred one's the join of its sources' (InferredEvidence), and a source gives one
+    // where it stands at the value itself. False: only the image tells (each source gives the value below a written part of another shape, a
+    // held clause's grouping, an inherited path's sources). The selection asks this alone, since it reads no part of the image: formed there,
+    // the images of a chain of values would enter one another, as deep as the program is long (IMPL A.4).
+    private bool HasImage(BoundConformancePath path, BoundRequirement identity)
+    {
+        if (this.FormationRead)
+        {
+            return true;
+        }
+
+        if (path.InheritedFrom is not null || this.AssociatedBindingOf(path.RootPath, identity) is not { } binding)
+        {
+            return false;
+        }
+
+        foreach (var source in binding.EvidenceSources)
+        {
+            if (this.InferenceHoleOf(source.Path, source.Required) == source.Identity)
+            {
+                return true;
+            }
+        }
+
+        return binding.Candidates.Count != 0;
     }
 
     // An own selection outside any read (O-639 (e) A2): BindingGrounds' and TestRests' gate for their node (asker n), and ContractTypeCore's Member
@@ -500,7 +534,7 @@ public sealed partial class Binding
             unifies = this.UnifyTypes(new(asked, CollisionSide.None), new(stated, CollisionSide.None));
             if (exact && unifies && !this.collisionExact)
             {
-                this.collisionExact = read.Classes.Same(asked, stated, out var provisional);
+                this.collisionExact = read.Classes.Same(asked, stated, out var provisional, out _);
                 pending |= provisional; // The relation's declaration is not complete: the reader's table is Provisional (W7).
             }
         }
@@ -651,8 +685,9 @@ public sealed partial class Binding
     // - each Semantics atom: kept where the view admits only Semantics within the atom's set (AdmittedSemantics, fixed per scope, 8.3.4;
     //   a closed subject admits its own Semantics alone, as ProveProposition's closed arm reads it), Excluded where they share none, else
     //   Open;
-    // - each `origin` relation of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
-    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7).
+    // - each Origin clause of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
+    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7). None in the header of a
+    //   specialization or an override, whose Origins are the original's only later: CheckProjectionInputs judges them then (SPEC 8.13.2).
     private HeadMatchKind HeadConditions(BindingScope head, BoundType member, IdentityClasses classes, HeadMatchKind kind, ref bool pending)
     {
         var view = classes.Scope!;
@@ -679,7 +714,7 @@ public sealed partial class Binding
         }
 
         var declaration = member.Symbol!.Declaration;
-        if (!this.originDeclarations.TryGetValue(declaration, out var origins))
+        if (!this.originDeclarations.TryGetValue(declaration, out var origins) || (!this.formingBody.IsBody && view.Owner is FunctionKoto { InheritsContract: true }))
         {
             return kind;
         }
@@ -1092,7 +1127,7 @@ public sealed partial class Binding
     //   inherited path's substituted conditions on its own scope; a block's on the block scope) and the Type's Constraints with its
     //   enclosing declarations' (D: 8.2.3's nominal row); no other scope of the chain holds a Constraint. Never a derived supply
     //   (DerivedFacts), and never a Contract, capability or Callable atom, which are judgments.
-    // - Origin relations: D's `origin` relations are no fact; they reach the head through its Owner, where the classes decide the Origin
+    // - Origin relations: D's Origin clauses are no fact; they reach the head through its Owner, where the classes decide the Origin
     //   attribute (OriginsAgree at the table's Owner).
     // - Its Types are compared by HeadIdentityProven alone; its projection nodes ground through SelectedBindings, each path's bindings as
     //   stored (written).
@@ -1445,20 +1480,32 @@ public sealed partial class Binding
     // is a projection that has no Type for good: a rested one (its record a reached limit's) or, in a comparison's scope, one whose rest is a
     // Language record (ContractRestRead). That record joins the open proof's limit, so an answer the valid facts leave open rests on it
     // (8.3.2: an independent Refuted or Error still decides). Read per part: a side holding a rested
-    // projection below its root is related part by part. The held sink's one writer (heldPairs): a side with such a record is counted, so a
-    // comparison that read one is Unknown, never Proven (RestsOnHeld), and settles on the joined record; an Undecided side is not (as on
-    // dev, whose sink never counts an Undecided binding): the run that decides it (8.3.3 Finality) reads the comparison again.
+    // projection below its root is related part by part. The held sink's writer (heldPairs), with UnreadLoan for a layer: a side with such a record is counted, so a
+    // comparison that read one is Unknown, never Proven (RestsOnHeld), and settles on the joined record; an Undecided side is counted
+    // inside an inference request alone, whose evidence would otherwise determine the value it waits for (8.5.5 Completion; PLAN G3554):
+    // outside one the run that decides it (8.3.3 Finality) reads the comparison again.
     // Only a projection whose path was selected has such a record: the other dependents of a failed input are PLAN G1913's.
     private bool HeldSide(BoundType type, bool undecided, BindingScope? scope)
     {
         if (type.Kind is not (BoundTypeKind.RestedProjection or BoundTypeKind.AssociatedProjection) || this.ContractRestRead(scope, type, null) is not { } rest)
         {
+            this.heldPairs += undecided && this.InferenceRequestOpen ? 1 : 0;
             return undecided;
         }
 
         this.ScopeReads.Limit ??= rest;
         this.heldPairs++;
         return true;
+    }
+
+    // SPEC 8.6.3, 8.3.3 Limits, 15.6.1: whether a layer that states no Origin where the other side states one is unread, as in a contract
+    // comparison's scope: a header completes its Origins with its Types (BindType), so one that waits for a value, or holds one that failed,
+    // has formed none. The layer is counted in the held sink as a held side is, and its parts are related on, so one that fails on its own
+    // still refutes.
+    private bool UnreadLoan(in CallableInstance comparison)
+    {
+        this.heldPairs += comparison.Scope is null ? 0 : 1;
+        return comparison.Scope is not null;
     }
 
     // SPEC 8.5.5, 8.6.3 (R7-C2e2 e2-5b, design R3.3.5, CC-57 item 3; O-639 (e) A4-2): whether `type` is a projection whose binding depends
@@ -1499,10 +1546,11 @@ public sealed partial class Binding
         internal Koto? Rest { get; init; }
     }
 
-    // The record place a rejected binding's Failed outcome rests on (DECISIONS R7-M233): its record place (BindingSite) where that failed,
-    // else its path's use.
+    // The record place a rejected binding's Failed outcome rests on (DECISIONS R7-M233): the place of its limit's record where its value is
+    // at the limit (AtLimit), else its record place (BindingSite) where that failed, else its path's use.
     private Koto RejectedRest(BoundConformancePath path, BoundRequirement identity)
-        => this.BindingSite(path, identity) is { } site && HirTables.State(site) == BindingState.Invalid ? site : path.Use;
+        => path.InheritedFrom is null && this.AssociatedBindingOf(path.RootPath, identity) is { AtLimit: true, ProblemDetail: { } limit } ? limit
+            : this.BindingSite(path, identity) is { } site && HirTables.State(site) == BindingState.Invalid ? site : path.Use;
 
     // An own-selection read (ReadProjections): the read it was made under (Parent, its frame; -1 none); the walk whose own pass made it (Walk,
     // that walk's walkReads: one MatchHead's head terms and their recursion); the table, asker, projection and member it reads; readInstances'

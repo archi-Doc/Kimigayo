@@ -27,7 +27,8 @@ public sealed partial class Binding
     // PremisesProveStatic's published fact per signature (SourceRef.Written) and BindDeclarations run: the signature's entry with
     // `static` marks it formed, each other entry is a declaration Origin its premises prove `static`.
     private readonly HashSet<(SourceRef Signature, BoundOrigin Origin)> staticPremises = new();
-    private readonly List<(BoundType Written, BoundType Form)> statedForms = new(); // PublishStatedTypes' scratch.
+    private readonly List<(BoundType Written, BoundType Form)> statedForms = new(); // PublishStatedTypes' and RewriteDeclaredTypes' scratch.
+    private readonly List<BoundConstraint> rewrittenFacts = new(); // RewriteDeclaredTypes' scratch.
 
     // AddRegionPairs' per-case values of a region being interned (R-7), one range per interning, read by index and removed, as internings nest; reused.
     private readonly List<BoundOrigin> regionPairValues = new();
@@ -404,7 +405,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): whether the premises of the signature `use` is in prove the declaration Origin
-    // `origin` `static` in every Semantics case (`origin t outlives static`, and what their closure derives). A fact of those premises,
+    // `origin` `static` in every Semantics case (`t outlives static`, and what their closure derives). A fact of those premises,
     // published once per signature and BindDeclarations run where they are formed: one environment rented at the signature, the premises
     // a request there has (its frames outward, ExtractOriginPremises; the result premise never set aside), closed once from `static`, each
     // declaration Origin it reaches kept; where no premise of every case ends at `static` (OriginPremiseClosure.Bounded), none can be
@@ -418,7 +419,7 @@ public sealed partial class Binding
     {
         var signature = PremiseSignature(EvaluatedAt(use));
         var key = SourceRef.Written(signature);
-        if (key == default || ReferenceEquals(signature, this.closureHeader) || this.originDeclarations.GetValueOrDefault(signature!) is { Completed: false })
+        if (key == default || ReferenceEquals(signature, this.closureHeader) || this.originDeclarations.GetValueOrDefault(signature!) is { Completed: false, Filed: false })
         {
             return false;
         }
@@ -745,7 +746,7 @@ public sealed partial class Binding
         }
     }
 
-    // An Origin resolved at the environment's use: I5 resolves `==` substitutions before proof (CollectOriginResolvers' declarations). It
+    // An Origin resolved at the environment's use: I5 resolves the substitutions of equal Origins before proof (CollectOriginResolvers' declarations). It
     // is a premise endpoint's first step (PremiseNode) and the whole reading of a row's stored end, which the row's producer read
     // (AddBodyRelations).
     private BoundOrigin ResolvedAtUse(OriginPremiseEnvironment environment, BoundOrigin origin)
@@ -808,7 +809,7 @@ public sealed partial class Binding
     // Its identities are then those of the instantiated view (CalleeFormsOf: a Contract premise supplies more than its scopes list).
     // The two images of an identity are one Type there (SPEC 8.2.3; PLAN G2515), so read in the instantiated view (InView), as the
     // contract's own Types are, they have equal Origins at each same place (ConformanceArguments), which the meets of what each side stores
-    // do not say: `T is (X, ref/i32 during a)` at `(Y, ref/i32 during c)` makes a and c one. The meets stay: they name the atoms of the
+    // do not say: `T is (X, ref{a}/i32)` at `(Y, ref{c}/i32)` makes a and c one. The meets stay: they name the atoms of the
     // images as substituted, from which the law of an unresolved projection goes on (AddFormPremises). Equal Origins say what a position
     // may keep, never that its value is an argument's, so these equalities are of rule Associated and tie nothing (TieLeavesOut).
     private void AddConstraintPremises(OriginPremiseEnvironment environment, Koto? from, Subst? types, BindingScope? within = null)
@@ -846,9 +847,7 @@ public sealed partial class Binding
             this.IdentityPremises(environment, form, type, from, callee.Types);
             if (this.Instantiated(type, callee.Types) is { } image && this.Instantiated(form, callee.Types) is { } other)
             {
-                List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
-                ConformanceArguments(agreed, this.InView(image, view), this.InView(other, view));
-                foreach (var (a, b) in agreed)
+                foreach (var (a, b) in ConformanceArguments(this.InView(image, view), this.InView(other, view)))
                 {
                     this.AddPremise(environment, a, b, equality: true, OriginPremiseRule.Associated, RegionCases.Every);
                 }
@@ -977,19 +976,25 @@ public sealed partial class Binding
             return -1;
         }
 
-        if (this.OwnedOrigin(image) is { } owned)
+        return this.OwnedEnd(image, from, environment.Comparison) is { } owned ? this.PremiseNode(environment, owned) : -1;
+    }
+
+    // OwnedOrigins of `type` as one end (SPEC 15.2.3): an abstract Type's own atom, else what the Type stores met in every case (StoredMeet); null where it stores nothing.
+    private BoundOrigin? OwnedEnd(BoundType type, Koto use, in CallableInstance comparison)
+    {
+        if (this.OwnedOrigin(type) is { } owned)
         {
-            return this.PremiseNode(environment, owned);
+            return owned;
         }
 
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var meet = this.StoredMeet(image, from, environment.Comparison, ref slots);
+        var meet = this.StoredMeet(type, use, comparison, ref slots);
         for (var i = 0; i < (slots?.Count ?? 0); i++)
         {
             meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
         }
 
-        return meet is null ? -1 : this.PremiseNode(environment, meet);
+        return meet;
     }
 
     // A fact's Type as the call's substitution instantiates it (TyCtxt.Apply; null `types`: as written), null where it does not form.
@@ -1002,7 +1007,7 @@ public sealed partial class Binding
     // binders mix in the constraint scope of `from` (StoredMeet), so a layer, a Field and a function's own node need no rule of their own.
     // Where j has more patterns than PairBinder.CaseBound, one every-case edge meets every slot in, which only shortens the right end. Back:
     // each Origin `other` stores outlives `atom(side)`, a pair slot only in its binder's borrow cases. The edges are of rule Identity, which
-    // identity's own Origin judgment (a class's compared attributes, a path head's `origin` relation; OriginOutlivesAt) excludes, "never
+    // identity's own Origin judgment (a class's compared attributes, a path head's Origin clause; OriginOutlivesAt) excludes, "never
     // through that identity or what depends on it" (SPEC 8.2.3; the owner's O-792, O-793); every other judgment follows them.
     // Under a call's substitution (`types`) both sides are instantiated (OwnedAtomNode, Instantiated).
     private void IdentityPremises(OriginPremiseEnvironment environment, BoundType side, BoundType other, Koto from, Subst? types)
@@ -1014,8 +1019,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of
-    // what the projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And
+    // The law of a projection's atom, SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's
+    // atom outlives the meet of what the projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And
     // SPEC 8.2.3: two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a ==
     // b is proven (PLAN G2414); each is compared with the atoms the graph named before it. SPEC 15.6.4: a projection at some choice of a
     // callable (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads
@@ -1636,7 +1641,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.1, 15.8.2 (DECISIONS R4-M152, PLAN G270): R2 of a Closure's call receiver `R/Env during ρ`, input 0 of its contract
+    // SPEC 15.6.1, 15.8.2 (DECISIONS R4-M152, PLAN G270): R2 of a Closure's call receiver `R{ρ}/Env`, input 0 of its contract
     // (R4-M148): its body may assume the receiver's Type well formed. Each environment binding's Type is (AddTypePremises), and under a
     // borrowed receiver every Origin stored in one outlives ρ; under `owner/Self` the receiver is the environment by value, with no layer.
     // The bindings are the components EnvironmentType interns, read here because PublishClosure forms EnvironmentType from them only after
@@ -1699,7 +1704,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.3: a well-formed result Type's clauses (NextClause) are premises under `rule` (R3), its declaration's formation part only once
-    // published (rule W, AwaitsPublication); an input's are InputPremises' (R2).
+    // published (rule W, AwaitsPublication); an input's are InputPremises' (R2). It allocates nothing, so it does not read PublishedClauses.
     private void AddTypeClausePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
         var cursor = this.GivenClauses(type, environment.Use, environment.Comparison);
@@ -1713,9 +1718,24 @@ public sealed partial class Binding
     }
 
     // Rule W (O-774 (A); DECISIONS R7-M422): a declaration's formation part (its rows after its Relations) is a premise once published;
-    // whether the clause NextClause last gave at `cursor` is such a row (FormationOf) still unpublished. Its readers: AddTypeClausePremises
-    // and InputPremises. The clauses of a requirement's part (AddDeclaredPart) are owed by each call, whenever the comparison reads them.
+    // whether the clause NextClause last gave at `cursor` is such a row (FormationOf) still unpublished. Its readers: AddTypeClausePremises,
+    // PublishedClauses and InputPremises. The clauses of a requirement's part (AddDeclaredPart) are owed by each call, whenever the comparison reads them.
     private bool AwaitsPublication(in ClauseCursor cursor) => this.FormationOf(cursor) is { FormationPublished: false };
+
+    // The clauses of `type` that NextClause gives from `cursor` on, those that await a publication left out.
+    private List<OriginRelation> PublishedClauses(BoundType type, ClauseCursor cursor, Koto use, in CallableInstance comparison)
+    {
+        List<OriginRelation> clauses = [];
+        while (this.NextClause(type, ref cursor, use, comparison, out var clause))
+        {
+            if (!this.AwaitsPublication(cursor))
+            {
+                clauses.Add(clause);
+            }
+        }
+
+        return clauses;
+    }
 
     // SPEC 15.6.1, 15.3.3 (PLAN G962 C1): a named function's definition assumes its result Type well formed (R3): every Origin stored
     // below a well-formedness layer outlives that layer's Origin (AddResultPremises), and each of its Types' own clauses holds; each call

@@ -55,7 +55,7 @@ public sealed partial class Binding
     // SPEC 8.2.3, 8.3.2, 15.6.4 ("in one step or several"; PLAN G3285, G3397): the classes that the premises of `scope` give the Types
     // `stated` (each with its parts), Origins kept. Null where they are not decided, for a reader that then may not decide: a table that is not
     // final or is being built, or a supply past SupplyLimit. Its one reader is CalleeFormsOf.
-    // They are the view's own (ClassesOf), but where it states a fact of a family's pattern (`T.X(o).Item is U`), which holds at every
+    // They are the view's own (ClassesOf), but where it states a fact of a family's pattern (`T.X{o}.Item is U`), which holds at every
     // application (SPEC 8.5.3; PLAN G3417): the view's table reads a family's class at one member of it, so it misses what two others make one.
     // A table of its own then states each such fact at `static`, and wherever a Type of the table is a part of the fact that names a parameter
     // (IdentityClasses.Matches), until none is new; a parameter that the part does not name is `static` there, which stands for every Origin,

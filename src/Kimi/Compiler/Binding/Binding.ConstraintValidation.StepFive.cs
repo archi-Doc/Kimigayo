@@ -129,11 +129,13 @@ public sealed partial class Binding
         }
         else if (bindings.InfersOwner && bindings.DeclaringType is not null && slotOwner is StructKoto openOwner)
         {
-            // A constructor whose owner Type is not closed yet judges its owner's clauses over the slots inferred so far (10.8.1).
+            // A constructor whose owner Type is not closed yet judges its owner's clauses over the slots inferred so far (10.8.1), at the Origins of its
+            // occurrence, as the call reads them.
+            Span<BoundOrigin> single = [BoundOrigin.Static];
             proof = CombineProof(
                 proof,
                 this.CheckConstraints(
-                    CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots) { Selectors = bindings.Substitution.Selectors }, scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
+                    CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots, origins: OccurrenceOrigins(bindings.DeclaringType, single)) { Selectors = bindings.Substitution.Selectors }, scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
                 true);
         }
 

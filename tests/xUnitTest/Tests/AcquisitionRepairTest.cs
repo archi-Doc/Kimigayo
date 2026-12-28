@@ -111,10 +111,10 @@ public class AcquisitionRepairTest
 
     [Theory]
     [InlineData("func first(p: ref/i32) -> i32 => p@follow\n")]
-    [InlineData("func first(p: ref/Resource) -> ref/Resource during p => p@follow@ref\n")]
+    [InlineData("func first(p: ref/Resource) -> ref{p}/Resource => p@follow@ref\n")]
     [InlineData("func first(p: ref/(Resource, i32)) -> i32 => p.1\n")]
-    [InlineData("func first(p: ref/(Resource, i32)) -> ref/Resource during p => p.0@ref\n")]
-    [InlineData("func first<A, B>(p: ref/(A, B)) -> ref/A during p => p.0@ref\n")]
+    [InlineData("func first(p: ref/(Resource, i32)) -> ref{p}/Resource => p.0@ref\n")]
+    [InlineData("func first<A, B>(p: ref/(A, B)) -> ref{p}/A => p.0@ref\n")]
     public void ACopyReadOrABorrowOfAFieldIsAccepted(string program)
         => Assert.Empty(DiagnosticCorpus.Check(Resource + program + "public func main() => ()\n").Diagnostics);
 

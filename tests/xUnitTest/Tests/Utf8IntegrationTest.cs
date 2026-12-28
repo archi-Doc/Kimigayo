@@ -36,9 +36,8 @@ public class Utf8IntegrationTest
     public void GenericFixedFormattingForwardsTypeLengthAndSourceOrigin()
     {
         const string Source = """
-            func format<T, length N>(value: ref/T, bytes: uniq/[N of u8]) -> Result<Text.Utf8Slice{r}, BufferFull>
+            func format<T, length N>(value: ref/T, bytes: uniq/[N of u8]) -> Result<Text.Utf8Slice{bytes}, BufferFull>
                 T is Utf8Format
-                origin r.source == bytes
                 return Text.tryFormat(value, bytes)
             var bytes = [3 of 0@u8]
             match format(123, bytes@uniq)@move
@@ -53,7 +52,7 @@ public class Utf8IntegrationTest
     {
         var c = MinimalEmissionTest.Analyze("var bytes = [0 of 0@u8]\nvar buffer = Text.fixed(bytes@uniq)\nvar writer = Text.writer(buffer@uniq)\n_ = $tryWrite(writer@uniq, \"x\\((1, 2))\")");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Code == Kimi.DiagnosticCode.UnprovenConstraint_Kd);
+        Assert.Contains(c.Binding.Issues, x => x.Code == Kimi.DiagnosticCode.NoApplicableOverload_Kd); // SPEC 22.10.2: a Tuple does not conform to Utf8Format, so the row is refuted, as at a struct.
     }
 
     private static string Read(string path)

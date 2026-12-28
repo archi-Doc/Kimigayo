@@ -15,25 +15,25 @@ public class PatternTypeFormationBindingTest
 
     // APayloadsFormKeepsItsLoan's programs: a payload that a requirement returned, with a write to what it borrows and a read of it, and one
     // that the function stored.
-    private const string Returned = "func eat<T>(t: T) => ()\ncontract Src\n    associate Item\n    func at(self: ref/Self) -> Self.Item\ncontract Mk<T>\n    func mk(v: T) -> Self\nstruct Bo {a}\n    Self is Src\n    Self is Mk<ref/i32 during a>\n" +
-        "    associate Src.Item is ref/i32 during a\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func at(self: ref/Self) -> ref/i32 during a => self.v\n" +
-        "    public func mk(v: ref/i32 during a) -> Self => Self.init(v: v)\nenum Ep<T>\n    T is Src\n    Some(T.(Src).Item)\n    Nothing\nfunc use<V>(values: uniq/Array<i32> during b, x: ref/i32 during b)\n" +
-        "    V is Src\n    V.(Src).Item is ref/i32 during b\n    V is Mk<ref/i32 during b>\n    let v = V.mk(values@follow[0]@ref)\n    let p: Ep<V> = .Some(v.at())\n    var k = x\n    match p\n        .Some(let e) => k = e\n        .Nothing => ()\n    eat(v@move)\n";
+    private const string Returned = "func eat<T>(t: T) => ()\ncontract Src\n    associate Item\n    func at(self: ref/Self) -> Self.Item\ncontract Mk<T>\n    func mk(v: T) -> Self\nstruct Bo {origin a}\n    Self is Src\n    Self is Mk<ref{a}/i32>\n" +
+        "    associate Src.Item is ref{a}/i32\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n    public func at(self: ref/Self) -> ref{a}/i32 => self.v\n" +
+        "    public func mk(v: ref{a}/i32) -> Self => Self.init(v: v)\nenum Ep<T>\n    T is Src\n    Some(T.(Src).Item)\n    Nothing\nfunc use<V>(values: uniq{origin b}/Array<i32>, x: ref{b}/i32)\n" +
+        "    V is Src\n    V.(Src).Item is ref{b}/i32\n    V is Mk<ref{b}/i32>\n    let v = V.mk(values@follow[0]@ref)\n    let p: Ep<V> = .Some(v.at())\n    var k = x\n    match p\n        .Some(let e) => k = e\n        .Nothing => ()\n    eat(v@move)\n";
 
     private const string ReturnedWrite = "    values@follow = [77, 78]\n";
     private const string ReturnedRead = "    Console.writeLine(\"\\(k@follow)\")\n";
-    private const string ReturnedRun = "func run(values: uniq/Array<i32> during b, x: ref/i32 during b) => use<Bo during b>(values, x)\npublic func main()\n    let one: i32 = 1\n    var values: Array<i32> = [5, 6]\n    run(values@uniq, one@ref)\n";
-    private const string Stored = Payload + "func use<T>(b: uniq/i32 during c) -> i32\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during c\n    var s: i32 = 0\n    let e: En<T> = .A(b@follow@ref)\n    var k: ref/i32 during c = b@follow@ref\n" +
+    private const string ReturnedRun = "func run(values: uniq{origin b}/Array<i32>, x: ref{b}/i32) => use<Bo{b}>(values, x)\npublic func main()\n    let one: i32 = 1\n    var values: Array<i32> = [5, 6]\n    run(values@uniq, one@ref)\n";
+    private const string Stored = Payload + "func use<T>(b: uniq{origin c}/i32) -> i32\n    T is HasItem\n    T.(HasItem).Item is ref{c}/i32\n    var s: i32 = 0\n    let e: En<T> = .A(b@follow@ref)\n    var k: ref{c}/i32 = b@follow@ref\n" +
         "    match e\n        .A(let v) => k = v@follow\n        _ => ()\n";
 
     // A Case whose payloads are a borrow by an open Semantics, which a premise makes a borrow of a borrow, and a borrow of i32.
-    private const string Slot = "enum Slot<s2/U> {c}\n    s2 is owner or ref\n    Both(s2/U during c, ref/i32 during c)\nfunc f<s/T, V>(v: s/T during b, x: ref/i32 during a) -> i32\n    s is owner or ref\n";
+    private const string Slot = "enum Slot<s2/U> {origin c}\n    s2 is owner or ref\n    Both(s2{c}/U, ref{c}/i32)\nfunc f<s/T, V>(v: s{origin b}/T, x: ref{origin a}/i32) -> i32\n    s is owner or ref\n";
     private const string SlotMatch = "    match Slot<s/T>.Both(v@move, x)\n        .Both(let p, let r)\n            return r@follow\n";
 
     // PLAN G464 (SPEC 15.6.1, 15.3.4): a pattern's Type holding a Function Type is formed without the nested signature, whose input is
     // its premise, so the plan is Proven (dev: UnprovenConstraint_Kd at each pattern and Unsupported_Kd at each arm of the Pending plan).
     [Theory]
-    [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc host(s: ref/i32, o: Option<(Option<T during s>) -> i32>) -> i32\n    return match o\n        .Some(let f) => 0\n        .None => 1\n", "clean")] // c1p
+    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc host(s: ref/i32, o: Option<(Option<T{s}>) -> i32>) -> i32\n    return match o\n        .Some(let f) => 0\n        .None => 1\n", "clean")] // c1p
     public void ANestedSignatureInAPatternTypeIsNotFormedThere(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     // SPEC 8.2.3, 14.8 (PLAN G2644): a payload's pattern and the Place below it read the payload's Type in the form that the function's premises give it
@@ -42,13 +42,13 @@ public class PatternTypeFormationBindingTest
     [Theory]
     [InlineData("tuple-v", "(i32, bool)", ".A((let a, true)) => return a@follow", "_", "")]
     [InlineData("case-v", "Option<i32>", ".A(.Some(let w)) => return w@follow", "_", "")]
-    [InlineData("layer-v", "ref/(i32, bool) during q", ".A((let a, true)) => return a@follow", "_", "")]
-    [InlineData("follow-v", "ref/i32 during q", ".A(let v) => return v@follow@follow", "_", "")]
+    [InlineData("layer-v", "ref{q}/(i32, bool)", ".A((let a, true)) => return a@follow", "_", "")]
+    [InlineData("follow-v", "ref{q}/i32", ".A(let v) => return v@follow@follow", "_", "")]
     [InlineData("arity-i", "(i32, bool)", ".A((let a, _, _)) => return 1", "_", "InvalidPattern_Kd: .A((let a, _, _)) => return 1")]
     [InlineData("case-i", "Option<i32>", ".A(.Ok(let a)) => return 1", "_", "UnresolvedBinding_Kd: .A(.Ok(let a)) => return 1 | InvalidPattern_Kd: .A(.Ok(let a)) => return 1")]
     [InlineData("cover-i", "bool", ".A(true) => return 1", ".B", "NonExhaustiveMatch_Kd: match x")]
     public void APayloadIsMatchedInTheFormItsPremiseGives(string form, string item, string arm, string rest, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, Payload + "func use<T>(x: En<T>, o: ref/i32 during q) -> i32\n    T is HasItem\n    T.(HasItem).Item is " + item + "\n    match x\n        " + arm + "\n        " + rest + " => return 0\npublic func main() => ()\n", records);
+        => CompilationTestHelper.AssertRecordsAtLines(form, Payload + "func use<T>(x: En<T>, o: ref{origin q}/i32) -> i32\n    T is HasItem\n    T.(HasItem).Item is " + item + "\n    match x\n        " + arm + "\n        " + rest + " => return 0\npublic func main() => ()\n", records);
 
     // A payload's form, run.
     [Fact]
@@ -85,9 +85,9 @@ public class PatternTypeFormationBindingTest
     // SPEC 8.2.3, 8.14, 15.6 (PLAN G3375): a payload of an open Semantics is read in the form that a premise on its Type gives it, and a borrow stored beside
     // it keeps its Loan. Fail-before: InternalInvariant_Kd at each pattern.
     [Theory]
-    [InlineData("written-v", Slot + "    T is ref/i32 during a\n" + SlotMatch, "")]
-    [InlineData("open-v", Slot + "    T is ref/V during a\n" + SlotMatch, "")]
-    [InlineData("loan-i", Slot + "    T is ref/i32 during a\n    var n: i32 = 1\n    match Slot<s/T>.Both(v@move, n@ref)\n        .Both(let p, let r)\n            n = 5\n            return r@follow\n", "ComparisonLoanConflict_Kd: n = 5")]
+    [InlineData("written-v", Slot + "    T is ref{a}/i32\n" + SlotMatch, "")]
+    [InlineData("open-v", Slot + "    T is ref{a}/V\n" + SlotMatch, "")]
+    [InlineData("loan-i", Slot + "    T is ref{a}/i32\n    var n: i32 = 1\n    match Slot<s/T>.Both(v@move, n@ref)\n        .Both(let p, let r)\n            n = 5\n            return r@follow\n", "ComparisonLoanConflict_Kd: n = 5")]
     public void AnOpenSemanticsPayloadIsMatchedInTheFormItsPremiseGives(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
@@ -96,7 +96,7 @@ public class PatternTypeFormationBindingTest
     public void AnOpenSemanticsPayloadIsMatchedAtRunTime()
         => ScalarEmissionTest.EmitFixture(
             "PatternPayloadOpenSemantics",
-            Slot.Replace("<s/T, V>", "<s/T>", StringComparison.Ordinal) + "    T is ref/i32 during a\n" + SlotMatch + "public func main()\n    let n: i32 = 7\n    let m = n@ref\n    Console.writeLine(\"\\(f(m@ref, m))\")\n",
+            Slot.Replace("<s/T, V>", "<s/T>", StringComparison.Ordinal) + "    T is ref{a}/i32\n" + SlotMatch + "public func main()\n    let n: i32 = 7\n    let m = n@ref\n    Console.writeLine(\"\\(f(m@ref, m))\")\n",
             "7\n");
 
     [Theory]

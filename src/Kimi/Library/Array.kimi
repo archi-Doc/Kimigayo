@@ -5,20 +5,20 @@ public struct Array<T>
     Self is UniqIndexable<isize>
     associate Element is T
     Self is Iterable
-    associate Iterable.IteratorType(source) is ArrayIterator<T> during source
+    associate Iterable.IteratorType{origin source} is ArrayIterator<T>{source}
     Self is UniqIterable
-    associate UniqIterable.IteratorType(source) is ArrayUniqIterator<T> during source
+    associate UniqIterable.IteratorType{origin source} is ArrayUniqIterator<T>{source}
     Self is IntoIterable
     associate IntoIterable.IteratorType is ArrayOwningIterator<T>
 
     /// A shared reference to the first element, or `None` when the Array is empty.
-    public computed first: Option<ref/T during self>
-        get() -> Option<ref/T during self>
+    public computed first: Option<ref{self}/T>
+        get() -> Option<ref{self}/T>
             return self.tryGet(0)
 
     /// A shared reference to the last element, or `None` when the Array is empty.
-    public computed last: Option<ref/T during self>
-        get() -> Option<ref/T during self>
+    public computed last: Option<ref{self}/T>
+        get() -> Option<ref{self}/T>
             return self.tryGet(^1)
 
     /// Creates an empty Array whose capacity is at least `capacity`; a negative argument aborts and zero allocates nothing.
@@ -35,38 +35,38 @@ public struct Array<T>
 
     /// Lends the element at `key` for shared access; a key outside the elements Aborts at the caller's access.
     #CallerLocation
-    public func index(self: ref/Self, key: ref/isize) -> ref/T during self
+    public func index(self: ref/Self, key: ref/isize) -> ref{self}/T
         return self[key]@ref
 
     /// Lends the element at `key` for exclusive access; a key outside the elements Aborts at the caller's access.
     #CallerLocation
-    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self
+    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T
         return self[key]@uniq
 
     /// Borrows the complete contiguous storage without copying elements.
-    public func slice(self: ref/Self) -> Slice<T> during self
+    public func slice(self: ref/Self) -> Slice<T>{self}
         return self[..]
 
     #CallerLocation
-    public func slice<R>(self: ref/Self, range: R) -> Slice<T> during self
+    public func slice<R>(self: ref/Self, range: R) -> Slice<T>{self}
         R is PositionRange
         return self[range]
 
     /// Borrows the complete contiguous storage exclusively, including an empty array.
-    public func sliceUniq(self: uniq/Self) -> UniqSlice<T> during self
+    public func sliceUniq(self: uniq/Self) -> UniqSlice<T>{self}
         return UniqSlice<T>.init(Storage.borrowStorageUniq(self))
 
     #CallerLocation
-    public func sliceUniq<R>(self: uniq/Self, range: R) -> UniqSlice<T> during self
+    public func sliceUniq<R>(self: uniq/Self, range: R) -> UniqSlice<T>{self}
         R is PositionRange
         return Storage.sliceUniq(Storage.borrowStorageUniq(self), range)
 
     /// Starts a shared enumeration of the elements in index order.
-    public func iterate(self: ref/Self during source) -> ArrayIterator<T> during source
+    public func iterate(self: ref/Self) -> ArrayIterator<T>{self}
         return ArrayIterator<T>.init(Storage.borrowStorage(self))
 
     /// Starts an exclusive enumeration of the elements in index order; each element is lent exclusively once.
-    public func iterateUniq(self: uniq/Self during source) -> ArrayUniqIterator<T> during source
+    public func iterateUniq(self: uniq/Self) -> ArrayUniqIterator<T>{self}
         return ArrayUniqIterator<T>.init(Storage.borrowStorageUniq(self))
 
     /// Starts an owning enumeration: each element is transferred out once, and the unreturned elements are destroyed
@@ -112,7 +112,7 @@ public struct Array<T>
         self.swapAt(first: PositionSyntax.resolved(first, count), second: PositionSyntax.resolved(second, count))
 
     /// Returns a shared reference to the element `index` resolves to, or `None` when it resolves to no element.
-    public func tryGet<P>(self, index: P) -> Option<ref/T during self>
+    public func tryGet<P>(self, index: P) -> Option<ref{self}/T>
         P is Position
         match index.tryResolve(self.length)
             .Some(let position)
@@ -121,7 +121,7 @@ public struct Array<T>
             .None => return .None
 
     /// Returns the Slice `range` selects, or `None` when `range` does not resolve against the current length.
-    public func trySlice<R>(self, range: R) -> Option<Slice<T> during self>
+    public func trySlice<R>(self, range: R) -> Option<Slice<T>{self}>
         R is PositionRange
         match range.tryResolve(self.length)
             .Some(let resolved) => return .Some(self[resolved])
@@ -131,20 +131,20 @@ public struct Array<T>
     ///
     /// - abort: `index` does not resolve against the current length.
     #CallerLocation
-    public func splitAt<P>(self, index: P) -> (Slice<T> during self, Slice<T> during self)
+    public func splitAt<P>(self, index: P) -> (Slice<T>{self}, Slice<T>{self})
         P is Position
         let position = PositionSyntax.resolved(index, self.length)
         return (self[..position], self[position..])
 
     /// Splits the elements at the boundary `index` resolves to, returning `None` when it does not resolve.
-    public func trySplitAt<P>(self, index: P) -> Option<(Slice<T> during self, Slice<T> during self)>
+    public func trySplitAt<P>(self, index: P) -> Option<(Slice<T>{self}, Slice<T>{self})>
         P is Position
         match index.tryResolve(self.length)
             .Some(let position) => return .Some((self[..position], self[position..]))
             .None => return .None
 
     /// Returns an exclusive reference to the element `index` resolves to, or `None` when it resolves to no element.
-    public func tryGetUniq<P>(self: uniq/Self, index: P) -> Option<uniq/T during self>
+    public func tryGetUniq<P>(self: uniq/Self, index: P) -> Option<uniq{self}/T>
         P is Position
         match index.tryResolve(self.length)
             .Some(let position)
@@ -156,7 +156,7 @@ public struct Array<T>
     /// Returns two disjoint exclusive element references in argument order, or `None` for invalid/equal positions.
     public func tryGetPairUniq<P, Q>(
         self: uniq/Self ! first: P, second: Q
-    ) -> Option<(uniq/T during self, uniq/T during self)>
+    ) -> Option<(uniq{self}/T, uniq{self}/T)>
         P is Position
         Q is Position
         return Storage.tryGetPairUniq(Storage.borrowStorageUniq(self), first: first, second: second)
@@ -477,23 +477,23 @@ public struct Array<T>
 
 /// The standard shared Array iterator: each `next` lends the next untaken element for shared access (SPEC 22.2.2).
 #Lang("ArrayIterator")
-public struct ArrayIterator<T> {source}
+public struct ArrayIterator<T> {origin source}
     Self is Iterator
-    associate Iterator.Item is ref/T during source
-    var state: Storage.RefRemainder<T> during source
-    internal init(state: Storage.RefRemainder<T> during source) => self.state = state@move
-    public func next(self: uniq/Self) -> Option<ref/T during source>
+    associate Iterator.Item is ref{source}/T
+    var state: Storage.RefRemainder<T>{source}
+    internal init(state: Storage.RefRemainder<T>{source}) => self.state = state@move
+    public func next(self: uniq/Self) -> Option<ref{source}/T>
         return Storage.splitFirst(self.state@uniq)
 
 /// The standard exclusive Array iterator: each `next` splits the next untaken element off as a child Loan, so earlier
 /// items stay valid (SPEC 15.6.3, 22.2).
 #Lang("ArrayUniqIterator")
-public struct ArrayUniqIterator<T> {source}
+public struct ArrayUniqIterator<T> {origin source}
     Self is Iterator
-    associate Iterator.Item is uniq/T during source
-    var state: Storage.UniqRemainder<T> during source
-    internal init(state: Storage.UniqRemainder<T> during source) => self.state = state@move
-    public func next(self: uniq/Self) -> Option<uniq/T during source>
+    associate Iterator.Item is uniq{source}/T
+    var state: Storage.UniqRemainder<T>{source}
+    internal init(state: Storage.UniqRemainder<T>{source}) => self.state = state@move
+    public func next(self: uniq/Self) -> Option<uniq{source}/T>
         return Storage.splitFirst(self.state@uniq)
 
 /// The standard owning Array iterator: each `next` transfers the next unreturned element out (SPEC 22.2.2). It holds

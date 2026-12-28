@@ -16,22 +16,21 @@ struct Pair<T>
     public init(first: T, second: T)
         self.first = first@move
         self.second = second@move
-    public func index(self, key: ref/isize) -> ref/T during self
+    public func index(self, key: ref/isize) -> ref{self}/T
         if key == 0 => return self.first@ref
         return self.second@ref
-    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self
+    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T
         if key == 0 => return self.first@uniq
         return self.second@uniq
 
 // A generic Constraint borrows the element that indexing selects.
-func firstPlace<S>(items: ref/S) -> ref/S.Element during items
+func firstPlace<S>(items: ref/S) -> ref{items}/S.Element
     S is Indexable<isize>
     return items[0]@ref
 
 func show(text: ref/string) => Console.writeLine(text)
 
-func tail<T>(values: Slice<T>) -> Slice<T>{result}
-    origin result.source == values.source
+func tail<T>(values: Slice<T>) -> Slice<T>{values.source}
     return values[1..]
 
 public func main()

@@ -28,7 +28,7 @@ public sealed partial class MirBorrowsTest
     // Writer's drop. (WriterS, whose raw layers stated the slot its Loan keeps, went with raw C C1b-2b: SPEC 5.7, S1-h44.)
     // AnArgumentsStorageEndsWithItsBody's shapes: slot returns storage the body does not own (SPEC 15.6), into which a stored Loan escapes
     // the body; a struct's i32 Field v with its own slot, which a member body finds (SPEC 6.1.1); a Consuming Closure's captures.
-    private const string Slot = "func slot() -> uniq/(ref/i32 during s) during t => $abort(\"never\")\n";
+    private const string Slot = "func slot() -> uniq{origin t}/ref{origin s}/i32 => $abort(\"never\")\n";
     private const string Fielded = "    public let v: i32\n    public init(v: i32) => self.v = v\n    " + Slot;
     private const string Captured = "    var value: i32 = 1\n    let u = value@uniq\n    let n: i32 = 2\n";
 
@@ -90,10 +90,10 @@ public sealed partial class MirBorrowsTest
                 self.q = q
             drop
                 unsafe => *self.p = self.q
-        struct Setter {a}
-            public var target: uniq/(ref/i32 during a) during a
-            public var value: ref/i32 during a
-            public init(target: uniq/(ref/i32 during a) during a, value: ref/i32 during a)
+        struct Setter {origin a}
+            public var target: uniq{a}/ref{a}/i32
+            public var value: ref{a}/i32
+            public init(target: uniq{a}/ref{a}/i32, value: ref{a}/i32)
                 self.target = target
                 self.value = value
             drop
@@ -109,10 +109,10 @@ public sealed partial class MirBorrowsTest
             drop
                 unsafe => *self.p = self.q
 
-        struct RWD {a}
-            public var p: raw/(ref/i32 during a)
-            public var r: ref/i32 during a
-            public init(r: ref/i32 during a)
+        struct RWD {origin a}
+            public var p: raw/ref{a}/i32
+            public var r: ref{a}/i32
+            public init(r: ref{a}/i32)
                 self.p = null
                 self.r = r
             drop
@@ -934,8 +934,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("selfRef", "struct K\n" + Fielded + "    public func selfRef(self: ref/Self) -> i32\n        let c = slot()\n        c@follow = self.v@ref\n        return 0\n", "")]
     [InlineData("selfDrop", "struct E\n" + Fielded + "    func see(n: i32) => ()\n    drop\n        let r = self.v@ref\n        see(r@follow)\n", "")]
     [InlineData("envOwnV", "func envOwnV() -> i32\n" + Captured + "    let take = func [n, u@move] () -> i32\n        let w = u@move\n        let r = n@ref\n        return r@follow\n    return take@move()\n", "")]
-    [InlineData("f4p", Slot + "func f4p(q: ref/i32, x: i32) -> i32\n    let c: uniq/(ref/i32 during q) during q = slot()\n    c@follow = x@ref\n    return 0\n", "")]
-    [InlineData("retParam", "func retParam(x: i32) -> ref/i32 during static\n    return x@ref\n", "retParam: i32 <- x@ref")]
+    [InlineData("f4p", Slot + "func f4p(q: ref/i32, x: i32) -> i32\n    let c: uniq{q}/ref{q}/i32 = slot()\n    c@follow = x@ref\n    return 0\n", "")]
+    [InlineData("retParam", "func retParam(x: i32) -> ref{static}/i32\n    return x@ref\n", "retParam: i32 <- x@ref")]
     public void AnArgumentsStorageEndsWithItsBody(string form, string source, string expected)
         => Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Caused(source))}]");
 
@@ -983,7 +983,7 @@ public sealed partial class MirBorrowsTest
     public void ADropObservesOnlyWhatItsGroupDestroys(string form, string item, string made, string arms, string expected)
     {
         var c = MirBuildTest.Compile(
-            "struct S {a}\n    let r: uniq/i32 during a\n    public init(r: uniq/i32 during a) => self.r = r@move\n    drop\n        self.r@follow = 0\n" +
+            "struct S {origin a}\n    let r: uniq{a}/i32\n    public init(r: uniq{a}/i32) => self.r = r@move\n    drop\n        self.r@follow = 0\n" +
             $"func consume<T>(value: T) => ()\nfunc {form}(flag: bool) -> i32\n    var y = 1\n    let o: Option<{item}> = if flag\n" +
             $"        yield .Some({made})\n    else => .None\n    match o@move\n{arms}");
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), LoanCodes))}]");
@@ -997,24 +997,24 @@ public sealed partial class MirBorrowsTest
     // never destroyed: no record at `x = 2`. Their call's OwnershipDepthLimit_Kd, on dev too, rests on the holding guard's walk of the
     // array's element Type (MirTypes.HoldsLoans, a holding fact, not destruction): a known limit on these valid programs, an open issue.
     [Theory]
-    [InlineData("a5obs", "    public let gs: [0 of Guard during a]\n", "        self.gs = []\n", "    x = 2\n", "")]
-    [InlineData("atup", "    public let t: (i32, [0 of Guard during a])\n", "        self.t = (1, [])\n", "    x = 2\n", "")]
-    [InlineData("aopt", "    public let o: Option<[0 of Guard during a]>\n", "        self.o = .Some([])\n", "    x = 2\n", "")]
-    [InlineData("awrap", "    public let w: Wrap during a\n", "        self.w = Wrap.init()\n", "    x = 2\n", "")]
-    [InlineData("a5obs1", "    public let gs: [1 of Guard during a]\n", "        self.gs = [Guard.init(p: p)]\n", "    x = 2\n", "a5obs1: x = 2")]
-    [InlineData("atup1", "    public let t: (i32, [1 of Guard during a])\n", "        self.t = (1, [Guard.init(p: p)])\n", "    x = 2\n", "atup1: x = 2")]
-    [InlineData("aguard", "    public let gs: [0 of Guard during a]\n    public let g: Guard during a\n", "        self.gs = []\n        self.g = Guard.init(p: p)\n", "    x = 2\n", "aguard: x = 2")]
-    [InlineData("apdrop", "    public let gs: [0 of Guard during a]\n", "        self.gs = []\n    drop => ()\n", "    x = 2\n", "apdrop: x = 2")]
-    [InlineData("ause", "    public let gs: [0 of Guard during a]\n", "        self.gs = []\n", "    x = 2\n    inspect(pr@ref)\n", "ause: x = 2")]
+    [InlineData("a5obs", "    public let gs: [0 of Guard{a}]\n", "        self.gs = []\n", "    x = 2\n", "")]
+    [InlineData("atup", "    public let t: (i32, [0 of Guard{a}])\n", "        self.t = (1, [])\n", "    x = 2\n", "")]
+    [InlineData("aopt", "    public let o: Option<[0 of Guard{a}]>\n", "        self.o = .Some([])\n", "    x = 2\n", "")]
+    [InlineData("awrap", "    public let w: Wrap{a}\n", "        self.w = Wrap.init()\n", "    x = 2\n", "")]
+    [InlineData("a5obs1", "    public let gs: [1 of Guard{a}]\n", "        self.gs = [Guard.init(p: p)]\n", "    x = 2\n", "a5obs1: x = 2")]
+    [InlineData("atup1", "    public let t: (i32, [1 of Guard{a}])\n", "        self.t = (1, [Guard.init(p: p)])\n", "    x = 2\n", "atup1: x = 2")]
+    [InlineData("aguard", "    public let gs: [0 of Guard{a}]\n    public let g: Guard{a}\n", "        self.gs = []\n        self.g = Guard.init(p: p)\n", "    x = 2\n", "aguard: x = 2")]
+    [InlineData("apdrop", "    public let gs: [0 of Guard{a}]\n", "        self.gs = []\n    drop => ()\n", "    x = 2\n", "apdrop: x = 2")]
+    [InlineData("ause", "    public let gs: [0 of Guard{a}]\n", "        self.gs = []\n", "    x = 2\n    inspect(pr@ref)\n", "ause: x = 2")]
     [InlineData("agrow", "    public let kids: [0 of rc/G<(i32, i32)>]\n", "        self.kids = []\n", "    x = 2\n", "agrow: Pair.init(p: x@ref) OwnershipDepthLimit_Kd")]
     [InlineData("agrowq", "    public let kids: [0 of rc/G<(i32, i32)>]\n", "        self.kids = []\n", "", "agrowq: Pair.init(p: x@ref) OwnershipDepthLimit_Kd")]
     public void AFixedArrayWithoutAnElementObservesNothing(string form, string fields, string init, string rest, string expected)
     {
         var c = MirBuildTest.Compile(
             "func inspect<T>(value: ref/T) => ()\nstruct G<T>\n    public var kids: [0 of rc/G<(T, T)>]\n    public init() => self.kids = []\n" +
-            "struct Guard {a}\n    public let p: ref/i32 during a\n    public init(p: ref/i32 during a) => self.p = p\n    drop => Console.writeLine(\"g\")\n" +
-            "struct Wrap {a}\n    public let gs: [0 of Guard during a]\n    public init() => self.gs = []\n" +
-            $"struct Pair {{a}}\n    public let p: ref/i32 during a\n{fields}    public init(p: ref/i32 during a)\n        self.p = p\n{init}" +
+            "struct Guard {origin a}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    drop => Console.writeLine(\"g\")\n" +
+            "struct Wrap {origin a}\n    public let gs: [0 of Guard{a}]\n    public init() => self.gs = []\n" +
+            $"struct Pair {{origin a}}\n    public let p: ref{{a}}/i32\n{fields}    public init(p: ref{{a}}/i32)\n        self.p = p\n{init}" +
             $"func {form}()\n    var x: i32 = 1\n    let pr = Pair.init(p: x@ref)\n{rest}");
         Assert.Equal(
             $"{form}: [{expected}]",

@@ -10,13 +10,13 @@ namespace XunitTest;
 
 public class EnumBindingTest
 {
-    private const string Case = "enum E {a}\n    A(ref/i32 during a)\n    B\n";
-    private const string Both = "enum Both<s2/U> {r}\n    s2 is owner or ref\n    Pair(s2/U during r)\n    Nil\n";
-    private const string Signature = "func f<s/T>(wa: s/i32 during a, x: ref/i32 during c) -> i32\n";
+    private const string Case = "enum E {origin a}\n    A(ref{a}/i32)\n    B\n";
+    private const string Both = "enum Both<s2/U> {origin r}\n    s2 is owner or ref\n    Pair(s2{r}/U)\n    Nil\n";
+    private const string Signature = "func f<s/T>(wa: s{origin a}/i32, x: ref{origin c}/i32) -> i32\n";
     private const string OwnerNotRef = "s is owner or ref\n    s is not ref";
     private const string Need = "func need<A>(v: A) -> ()\n    A is Owned\n    return ()\n";
-    private const string Fit = "    let e: Option<ref/i32 during t.r> = .Some(x)\n";
-    private const string Read = "    let m: Option<ref/i32 during t.r> = .None\n    let e: Option<ref/i32 during c> = m\n";
+    private const string Fit = "    let e: Option<ref{t.r}/i32> = .Some(x)\n";
+    private const string Read = "    let m: Option<ref{t.r}/i32> = .None\n    let e: Option<ref{c}/i32> = m\n";
     private const string Main = "public func main() => ()\n";
 
     [Theory]
@@ -100,12 +100,12 @@ public class EnumBindingTest
     }
 
     [Theory]
-    [InlineData("enum V<T> {a}\n    Some(ref/T during a)\n    None\nfunc f<T>(x: ref/T) -> V<T>{result}\n    origin result.a == x\n    return V<T>.Some(x)")]
-    [InlineData("enum V<T> {a}\n    Some(ref/T during a)\n    None\nfunc f<T>(x: ref/T)\n    let v = V<T>.Some(x)")]
-    [InlineData("func f<T>(x: ref/T) -> Option<ref/T during x> => .Some(x)")]
-    [InlineData("func f<T>(x: uniq/T) -> Option<uniq/T during x> => .Some(x)")]
-    [InlineData("enum V<T> {a}\n    Some(ref/T during a)\nfunc f()\n    var n = 1\n    let v = V<i32>.Some(n)")]
-    [InlineData("enum V<T> {a}\n    Some(ref/T during a)\n    None\nfunc f<T>(x: ref/T) -> V<T>{result}\n    origin result.a == x\n    return .None")]
+    [InlineData("enum V<T> {origin a}\n    Some(ref{a}/T)\n    None\nfunc f<T>(x: ref/T) -> V<T>{x}\n    return V<T>.Some(x)")]
+    [InlineData("enum V<T> {origin a}\n    Some(ref{a}/T)\n    None\nfunc f<T>(x: ref/T)\n    let v = V<T>.Some(x)")]
+    [InlineData("func f<T>(x: ref/T) -> Option<ref{x}/T> => .Some(x)")]
+    [InlineData("func f<T>(x: uniq/T) -> Option<uniq{x}/T> => .Some(x)")]
+    [InlineData("enum V<T> {origin a}\n    Some(ref{a}/T)\nfunc f()\n    var n = 1\n    let v = V<i32>.Some(n)")]
+    [InlineData("enum V<T> {origin a}\n    Some(ref{a}/T)\n    None\nfunc f<T>(x: ref/T) -> V<T>{x}\n    return .None")]
     public void PreservesPayloadOriginContracts(string source)
     {
         var c = CompilationTestHelper.ParseSuccess(source);
@@ -116,7 +116,7 @@ public class EnumBindingTest
     }
 
     [Theory]
-    [InlineData("enum V<T> {a}\n    Some(ref/T during a)\nfunc f<T>(x: ref/T) -> V<T>{result}\n    origin result.a == static\n    return .Some(x)")]
+    [InlineData("enum V<T> {origin a}\n    Some(ref{a}/T)\nfunc f<T>(x: ref/T) -> V<T>{static}\n    return .Some(x)")]
     [InlineData("enum V\n    Some(ref/i32)")]
     [InlineData("enum E\n    A\n    A(i32)")]
     [InlineData("enum E\n    A\n    func A() => ()")]
@@ -141,13 +141,13 @@ public class EnumBindingTest
     // argument; a written Type argument and a generic body's. ConstructorTypeInferenceTest holds the Never payload, the `let` and the concrete
     // Pair (PLAN G463's rows).
     [Theory]
-    [InlineData("enum V<T> {a}\n    Some(ref/T during a)\n    None\nlet v = V<i32>.None")]
+    [InlineData("enum V<T> {origin a}\n    Some(ref{a}/T)\n    None\nlet v = V<i32>.None")]
     [InlineData(Case + "func f() -> i32\n    var e = E.B\n    return 0\n" + Main)]
     [InlineData(Case + "func f(b: bool) -> i32\n    if b\n        let e = E.B\n    return 0\n" + Main)]
     [InlineData(Case + "func f() -> i32\n    let k = func () -> i32\n        let e = E.B\n        return 0\n    return k()\n" + Main)]
     [InlineData(Case + "func f() -> i32\n    func g() -> i32\n        let e = E.B\n        return 0\n    return g()\n" + Main)]
-    [InlineData("enum E2<T> {a}\n    A(ref/T during a)\n    B\nfunc f() -> i32\n    let e = E2<i32>.B\n    return 0\n" + Main)]
-    [InlineData("enum G2<T> {a}\n    Some(ref/T during a)\n    None\nfunc g<T>() -> i32\n    let e = G2<T>.None\n    return 0\n" + Main)]
+    [InlineData("enum E2<T> {origin a}\n    A(ref{a}/T)\n    B\nfunc f() -> i32\n    let e = E2<i32>.B\n    return 0\n" + Main)]
+    [InlineData("enum G2<T> {origin a}\n    Some(ref{a}/T)\n    None\nfunc g<T>() -> i32\n    let e = G2<T>.None\n    return 0\n" + Main)]
     [InlineData(Case + "group G\n    public func h() -> i32\n        let e = E.B\n        return 0\n" + Main)]
     [InlineData(Case + "struct S\n    public let n: i32\n    public init()\n        let e = E.B\n        self.n = 1\n" + Main)]
     [InlineData(Case + "func f() -> i32\n    let n = label w: do\n        let e = E.B\n        exit to w 0\n    return n\n" + Main)]
@@ -176,16 +176,16 @@ public class EnumBindingTest
     [InlineData("s is owner", "let", "", 'L')]
     [InlineData("s is owner", "var", "", 'L')]
     [InlineData(OwnerNotRef, "var", "", 'F')]
-    [InlineData(OwnerNotRef, "let", "origin c outlives a", 'F')]
-    [InlineData(OwnerNotRef, "var", "origin c outlives a", 'F')]
-    [InlineData(OwnerNotRef, "let", "origin a outlives c", 'L')]
-    [InlineData(OwnerNotRef, "var", "origin a outlives c", 'L')]
+    [InlineData(OwnerNotRef, "let", "c outlives a", 'F')]
+    [InlineData(OwnerNotRef, "var", "c outlives a", 'F')]
+    [InlineData(OwnerNotRef, "let", "a outlives c", 'L')]
+    [InlineData(OwnerNotRef, "var", "a outlives c", 'L')]
     [InlineData("s is owner", "var", "", 'F')]
-    [InlineData("s is owner", "let", "origin c outlives a", 'F')]
-    [InlineData("s is owner", "var", "origin c outlives a", 'F')]
-    [InlineData("s is owner", "let", "origin a outlives c", 'L')]
-    [InlineData("s is owner", "var", "origin a outlives c", 'L')]
-    [InlineData("s is owner or ref", "let", "origin c outlives a", 'F')]
+    [InlineData("s is owner", "let", "c outlives a", 'F')]
+    [InlineData("s is owner", "var", "c outlives a", 'F')]
+    [InlineData("s is owner", "let", "a outlives c", 'L')]
+    [InlineData("s is owner", "var", "a outlives c", 'L')]
+    [InlineData("s is owner or ref", "let", "c outlives a", 'F')]
     public void AnUnsolvedCaseOriginIsALocalRegionInEachSemanticsCase(string constraints, string declaration, string clause, char tail)
     {
         var check = DiagnosticCorpus.Check(PerCase(constraints, clause, declaration, tail == 'F' ? Fit : Read));
@@ -198,33 +198,33 @@ public class EnumBindingTest
     // two per-case twins).
     [Theory]
     [InlineData(Case + Need + "func f() -> i32\n    let e = E.B\n    need(e@move)\n    return 0\n", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
-    [InlineData(Both + Need + Signature + "    " + OwnerNotRef + "\n    origin a outlives static\n    let t = Both<s/i32>.Pair(wa@move)\n    let m: Option<ref/i32 during t.r> = .None\n    need(m)\n    return 0\n", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
-    [InlineData(Both + Signature + "    s is owner\n    origin c outlives a\n    var t = Both<s/i32>.Pair(wa@move)\n    let h = func [t@move] (z: ref/i32 during c) -> ref/i32 during t.r => z\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData(Both + Need + Signature + "    " + OwnerNotRef + "\n    a outlives static\n    let t = Both<s/i32>.Pair(wa@move)\n    let m: Option<ref{t.r}/i32> = .None\n    need(m)\n    return 0\n", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData(Both + Signature + "    s is owner\n    c outlives a\n    var t = Both<s/i32>.Pair(wa@move)\n    let h = func [t@move] (z: ref{c}/i32) -> ref{t.r}/i32 => z\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     public void TheInvalidTwinsOfAnUnsolvedCaseOriginFailAtTheirReader(string body, string code)
         => Assert.Equal([code], DiagnosticCorpus.Check(body + Main).Diagnostics.Select(static x => x.Code));
 
     // SPEC 15.3.6 Equalities, 15.2.3 (O-1054 (L), O-1048 (D′)): as a callee's and a constructor's owner's, the enum's declared relations are
-    // its construction's solve's bounds with no evidence too, so `origin a outlives static` makes the payload-free Case's `a` `static`
+    // its construction's solve's bounds with no evidence too, so `a outlives static` makes the payload-free Case's `a` `static`
     // and Owned holds, directly and through a `let` (UnprovenConstraint_Kd at `need` on the first revision of commit L; MissingOriginBinding_Kd
     // before, both V). The relation stays an obligation: a payload from `c` does not outlive `static` (UnprovenOriginRelation_Kd, I).
     [Theory]
     [InlineData("func f() -> i32\n    need(K.B)\n    return 0\n", "")]
     [InlineData("func f() -> i32\n    let e = K.B\n    need(e@move)\n    return 0\n", "")]
-    [InlineData("func f(x: ref/i32 during c) -> i32\n    let e = K.A(x)\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData("func f(x: ref{origin c}/i32) -> i32\n    let e = K.A(x)\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     public void TheEnumsOwnClauseFixesACaseOriginNoEvidenceGives(string body, string code)
     {
-        const string Static = "enum K {a}\n    origin a outlives static\n    A(ref/i32 during a)\n    B\n";
+        const string Static = "enum K {origin a}\n    a outlives static\n    A(ref{a}/i32)\n    B\n";
         Assert.Equal(code.Length == 0 ? Array.Empty<string>() : new[] { code }, DiagnosticCorpus.Check(Static + Need + body + Main).Diagnostics.Select(static x => x.Code));
     }
 
     // SPEC 15.3.6, 6.5.2: a Case without payload is a construction as any other, its Origins solved at its own node. The solve took the call for that node,
     // which such a Case has none of (CheckFaulted_Kd). Each row has the same answer for `E.B` and for `E.C(1)`, whose payload names no Origin.
     [Theory]
-    [InlineData("func f(x: ref/i32) -> i32\n    let e = §\n    let m: Option<ref/i32 during e.a> = .Some(x)\n    return 0\n", "")]
-    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref/i32 during y\n    let e = §\n    let k = func [e] (z: ref/i32 during e.a) -> ref/i32 during e.b => z\n    return k(x)\n", "UnprovenOriginRelation_Kd 11:12")]
+    [InlineData("func f(x: ref/i32) -> i32\n    let e = §\n    let m: Option<ref{e.a}/i32> = .Some(x)\n    return 0\n", "")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{y}/i32\n    let e = §\n    let k = func [e] (z: ref{e.a}/i32) -> ref{e.b}/i32 => z\n    return k(x)\n", "UnprovenOriginRelation_Kd 11:12")]
     public void ACaseWithoutPayloadSolvesItsOriginsAsOneWithAPayload(string body, string record)
     {
-        const string Related = "enum E {a, b}\n    Self is Copy\n    origin a outlives b\n    A(ref/i32 during a)\n    D(ref/i32 during b)\n    B\n    C(i32)\n";
+        const string Related = "enum E {origin a, origin b}\n    Self is Copy\n    a outlives b\n    A(ref{a}/i32)\n    D(ref{b}/i32)\n    B\n    C(i32)\n";
         foreach (var construction in (string[])["E.B", "E.C(1)"])
         {
             var records = DiagnosticCorpus.LocatedRecords(Related + body.Replace("§", construction, StringComparison.Ordinal) + Main);
@@ -251,7 +251,7 @@ public class EnumBindingTest
     [InlineData("value: s/T", "s is owner or uniq\n    T is Copy", "s/T", "value", "")]
     [InlineData("value: s/T", "s is ref or uniq", "s/T", "value", "")]
     [InlineData("value: s/T", "s is owner or uniq", "s/T", "value", "TransferRequired_Kd value")]
-    [InlineData("x: ref/(s/T during a) during b", "s is ref or uniq", "s/T during a", "x@follow", "TransferRequired_Kd x@follow")]
+    [InlineData("x: ref{origin b}/s{origin a}/T", "s is ref or uniq", "s{a}/T", "x@follow", "TransferRequired_Kd x@follow")]
     public void APairPayloadIsAcquiredByCase(string parameters, string constraints, string payloadType, string payload, string errors)
     {
         var source = $"func f<s/T>({parameters}) -> ()\n    {constraints}\n    let o: Option<{payloadType}> = .Some({payload})\n    _ = o@move\n";
@@ -381,43 +381,43 @@ public class EnumBindingTest
     // payload fixes, before or after it, by its Type or by its literal's default, is read again, as a call's argument
     // (PairAnnotationBindingTest.ASourceIsReadAgainOnceItsLayerIsFormed).
     [Theory]
-    [InlineData("case-v", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/Option<X> during a, s/T, ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(o@move, k@move, r)\n    return 0\n", "clean")]
-    [InlineData("case-vs", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/T, s/Option<X> during a, ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(k@move, o@move, r)\n    return 0\n", "clean")]
-    [InlineData("case-i", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/Option<X> during a, s/T, ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: bool) -> i32\n    let k: i64 = 1\n    let e = E.P(o@move, k@move, r)\n    return 0\n", "1*TypeMismatch_Kd")]
-    [InlineData("case-is", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/T, s/Option<X> during a, ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: bool) -> i32\n    let k: i64 = 1\n    let e = E.P(k@move, o@move, r)\n    return 0\n", "1*TypeMismatch_Kd")]
-    [InlineData("case-ref-v", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/(ref/Option<X> during a) during a, s/T, ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: ref/Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(o, k@move, r)\n    return 0\n", "clean")]
-    [InlineData("case-ref-i", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/(ref/Option<X> during a) during a, s/T, ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: ref/bool) -> i32\n    let k: i64 = 1\n    let e = E.P(o, k@move, r)\n    return 0\n", "1*TypeMismatch_Kd")]
-    [InlineData("case-tuple-v", "enum E<s/T, X> {a}\n    s is owner or ref\n    P((s/Option<X> during a, s/T), ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P((o@move, k@move), r)\n    return 0\n", "clean")]
-    [InlineData("case-tuple-i", "enum E<s/T, X> {a}\n    s is owner or ref\n    P((s/Option<X> during a, s/T), ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: bool) -> i32\n    let k: i64 = 1\n    let e = E.P((o@move, k@move), r)\n    return 0\n", "1*TypeMismatch_Kd")]
+    [InlineData("case-v", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s{a}/Option<X>, s/T, ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(o@move, k@move, r)\n    return 0\n", "clean")]
+    [InlineData("case-vs", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s/T, s{a}/Option<X>, ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(k@move, o@move, r)\n    return 0\n", "clean")]
+    [InlineData("case-i", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s{a}/Option<X>, s/T, ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: bool) -> i32\n    let k: i64 = 1\n    let e = E.P(o@move, k@move, r)\n    return 0\n", "1*TypeMismatch_Kd")]
+    [InlineData("case-is", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s/T, s{a}/Option<X>, ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: bool) -> i32\n    let k: i64 = 1\n    let e = E.P(k@move, o@move, r)\n    return 0\n", "1*TypeMismatch_Kd")]
+    [InlineData("case-ref-v", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s{a}/ref{a}/Option<X>, s/T, ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: ref/Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(o, k@move, r)\n    return 0\n", "clean")]
+    [InlineData("case-ref-i", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s{a}/ref{a}/Option<X>, s/T, ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: ref/bool) -> i32\n    let k: i64 = 1\n    let e = E.P(o, k@move, r)\n    return 0\n", "1*TypeMismatch_Kd")]
+    [InlineData("case-tuple-v", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P((s{a}/Option<X>, s/T), ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P((o@move, k@move), r)\n    return 0\n", "clean")]
+    [InlineData("case-tuple-i", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P((s{a}/Option<X>, s/T), ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: bool) -> i32\n    let k: i64 = 1\n    let e = E.P((o@move, k@move), r)\n    return 0\n", "1*TypeMismatch_Kd")]
     [InlineData("case-head-v", "enum E<F, s/T, X>\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    P(F, s/T)\n    N\nfunc use() -> i32\n    let k: i64 = 1\n    let e = E.P(func (a: Option<i32>) -> i32 => 0, k@move)\n    return 0\n", "clean")]
     [InlineData("case-head-vs", "enum E<F, s/T, X>\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    P(s/T, F)\n    N\nfunc use() -> i32\n    let k: i64 = 1\n    let e = E.P(k@move, func (a: Option<i32>) -> i32 => 0)\n    return 0\n", "clean")]
     [InlineData("case-head-i", "enum E<F, s/T, X>\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    P(F, s/T)\n    N\nfunc use() -> i32\n    let k: i64 = 1\n    let e = E.P(func (a: bool) -> i32 => 0, k@move)\n    return 0\n", "1*TypeMismatch_Kd")]
-    [InlineData("case-join-v", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/Option<X> during a, s/T, ref/i32 during a)\n    N\nfunc use(r: ref/i32, c: bool, o: Option<i32>, q: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(if c => o@move else => q@move, k@move, r)\n    return 0\n", "clean")]
-    [InlineData("case-join-i", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/Option<X> during a, s/T, ref/i32 during a)\n    N\nfunc use(r: ref/i32, c: bool, o: bool, q: bool) -> i32\n    let k: i64 = 1\n    let e = E.P(if c => o else => q, k@move, r)\n    return 0\n", "1*TypeMismatch_Kd")]
-    [InlineData("chain-case-v", "enum E<s/S, t/T, u/U, X>{a}\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    P(s/Option<X> during a, t/Option<s/S during a> during a, u/Option<t/T during a> during a, u/U, ref/i32 during a)\n    N\nfunc use(r: ref/i32, a0: Option<i32>, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32\n    let e = E.P(a0@move, a1@move, a2@move, a3, r)\n    return 0\n", "clean")]
-    [InlineData("chain-case-vs", "enum E<s/S, t/T, u/U, X>{a}\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    P(u/U, u/Option<t/T during a> during a, t/Option<s/S during a> during a, s/Option<X> during a, ref/i32 during a)\n    N\nfunc use(r: ref/i32, a3: i8, a2: Option<i16>, a1: Option<i64>, a0: Option<i32>) -> i32\n    let e = E.P(a3, a2@move, a1@move, a0@move, r)\n    return 0\n", "clean")]
-    [InlineData("chain-case-i", "enum E<s/S, t/T, u/U, X>{a}\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    P(s/Option<X> during a, t/Option<s/S during a> during a, u/Option<t/T during a> during a, u/U, ref/i32 during a)\n    N\nfunc use(r: ref/i32, a0: bool, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32\n    let e = E.P(a0, a1@move, a2@move, a3, r)\n    return 0\n", "1*TypeMismatch_Kd")]
-    [InlineData("case-lit-v", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/Option<X> during a, s/T, ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(o@move, 5, r)\n    return 0\n", "clean")]
-    [InlineData("case-lit-vs", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/T, s/Option<X> during a, ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(5, o@move, r)\n    return 0\n", "clean")]
-    [InlineData("case-lit-i", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/Option<X> during a, s/T, ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: bool) -> i32\n    let k: i64 = 1\n    let e = E.P(o@move, 5, r)\n    return 0\n", "1*TypeMismatch_Kd")]
-    [InlineData("case-lit-is", "enum E<s/T, X> {a}\n    s is owner or ref\n    P(s/T, s/Option<X> during a, ref/i32 during a)\n    N\nfunc use(r: ref/i32, o: bool) -> i32\n    let k: i64 = 1\n    let e = E.P(5, o@move, r)\n    return 0\n", "1*TypeMismatch_Kd")]
-    [InlineData("case-ref-pair", "func stop() -> Never => $abort(\"stop\")\nfunc some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc wo<A>(v: A) -> Option<Wrapping<A>>\n    A is PrimitiveInteger\n    return stop()\nfunc same<A>(v: A) -> A => v@move\nfunc wrap<A>(v: A) -> Wrapping<A>\n    A is PrimitiveInteger\n    return stop()\nenum F<s/T, X> {c}\n    s is owner or ref\n    P(s/Option<X> during c, X, s/T during c)\nfunc use(k: i32, q: ref/i32, o: Option<i32>) -> i32\n    let e = F.P(o@move, 6, q)\n    return 0\n", "clean")]
-    [InlineData("case-ref-pair-s", "func stop() -> Never => $abort(\"stop\")\nfunc some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc wo<A>(v: A) -> Option<Wrapping<A>>\n    A is PrimitiveInteger\n    return stop()\nfunc same<A>(v: A) -> A => v@move\nfunc wrap<A>(v: A) -> Wrapping<A>\n    A is PrimitiveInteger\n    return stop()\nenum F<s/T, X> {c}\n    s is owner or ref\n    P(s/T during c, X, s/Option<X> during c)\nfunc use(k: i32, q: ref/i32, o: Option<i32>) -> i32\n    let e = F.P(q, 6, o@move)\n    return 0\n", "clean")]
+    [InlineData("case-join-v", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s{a}/Option<X>, s/T, ref{a}/i32)\n    N\nfunc use(r: ref/i32, c: bool, o: Option<i32>, q: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(if c => o@move else => q@move, k@move, r)\n    return 0\n", "clean")]
+    [InlineData("case-join-i", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s{a}/Option<X>, s/T, ref{a}/i32)\n    N\nfunc use(r: ref/i32, c: bool, o: bool, q: bool) -> i32\n    let k: i64 = 1\n    let e = E.P(if c => o else => q, k@move, r)\n    return 0\n", "1*TypeMismatch_Kd")]
+    [InlineData("chain-case-v", "enum E<s/S, t/T, u/U, X>{origin a}\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    P(s{a}/Option<X>, t{a}/Option<s{a}/S>, u{a}/Option<t{a}/T>, u/U, ref{a}/i32)\n    N\nfunc use(r: ref/i32, a0: Option<i32>, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32\n    let e = E.P(a0@move, a1@move, a2@move, a3, r)\n    return 0\n", "clean")]
+    [InlineData("chain-case-vs", "enum E<s/S, t/T, u/U, X>{origin a}\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    P(u/U, u{a}/Option<t{a}/T>, t{a}/Option<s{a}/S>, s{a}/Option<X>, ref{a}/i32)\n    N\nfunc use(r: ref/i32, a3: i8, a2: Option<i16>, a1: Option<i64>, a0: Option<i32>) -> i32\n    let e = E.P(a3, a2@move, a1@move, a0@move, r)\n    return 0\n", "clean")]
+    [InlineData("chain-case-i", "enum E<s/S, t/T, u/U, X>{origin a}\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    P(s{a}/Option<X>, t{a}/Option<s{a}/S>, u{a}/Option<t{a}/T>, u/U, ref{a}/i32)\n    N\nfunc use(r: ref/i32, a0: bool, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32\n    let e = E.P(a0, a1@move, a2@move, a3, r)\n    return 0\n", "1*TypeMismatch_Kd")]
+    [InlineData("case-lit-v", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s{a}/Option<X>, s/T, ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(o@move, 5, r)\n    return 0\n", "clean")]
+    [InlineData("case-lit-vs", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s/T, s{a}/Option<X>, ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: Option<i32>) -> i32\n    let k: i64 = 1\n    let e = E.P(5, o@move, r)\n    return 0\n", "clean")]
+    [InlineData("case-lit-i", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s{a}/Option<X>, s/T, ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: bool) -> i32\n    let k: i64 = 1\n    let e = E.P(o@move, 5, r)\n    return 0\n", "1*TypeMismatch_Kd")]
+    [InlineData("case-lit-is", "enum E<s/T, X> {origin a}\n    s is owner or ref\n    P(s/T, s{a}/Option<X>, ref{a}/i32)\n    N\nfunc use(r: ref/i32, o: bool) -> i32\n    let k: i64 = 1\n    let e = E.P(5, o@move, r)\n    return 0\n", "1*TypeMismatch_Kd")]
+    [InlineData("case-ref-pair", "func stop() -> Never => $abort(\"stop\")\nfunc some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc wo<A>(v: A) -> Option<Wrapping<A>>\n    A is PrimitiveInteger\n    return stop()\nfunc same<A>(v: A) -> A => v@move\nfunc wrap<A>(v: A) -> Wrapping<A>\n    A is PrimitiveInteger\n    return stop()\nenum F<s/T, X> {origin c}\n    s is owner or ref\n    P(s{c}/Option<X>, X, s{c}/T)\nfunc use(k: i32, q: ref/i32, o: Option<i32>) -> i32\n    let e = F.P(o@move, 6, q)\n    return 0\n", "clean")]
+    [InlineData("case-ref-pair-s", "func stop() -> Never => $abort(\"stop\")\nfunc some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc wo<A>(v: A) -> Option<Wrapping<A>>\n    A is PrimitiveInteger\n    return stop()\nfunc same<A>(v: A) -> A => v@move\nfunc wrap<A>(v: A) -> Wrapping<A>\n    A is PrimitiveInteger\n    return stop()\nenum F<s/T, X> {origin c}\n    s is owner or ref\n    P(s{c}/T, X, s{c}/Option<X>)\nfunc use(k: i32, q: ref/i32, o: Option<i32>) -> i32\n    let e = F.P(q, 6, o@move)\n    return 0\n", "clean")]
     public void APayloadIsReadAgainOnceItsLayerIsFormed(string form, string source, string records)
         => Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(source)));
 
     // SPEC 6.5.2 item 2, 10.8, 15.6.1 (owner O-27 (a)): an explicit Type argument that differs from the expected Type's only in its
     // Origins is kept, and the result's fit judges the Origin relation: under the clause, through `let`, nested and in a user enum.
     [Theory]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    origin a outlives c\n    return Option<ref/i32 during a>.Some(x)\n")]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    origin a outlives c\n    return Option<ref/i32 during a>.None\n")]
-    [InlineData("func f<s/T>(x: s/T during a, y: ref/i32 during c) -> Option<s/T during c>\n    s is ref\n    origin a outlives c\n    return Option<s/T during a>.Some(x)\n")]
-    [InlineData("func f<s/T>(x: s/T during a, y: ref/i32 during c) -> Option<s/T during c>\n    s is ref\n    origin a outlives c\n    return Option<s/T during a>.None\n")]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> ()\n    origin a outlives c\n    let o: Option<ref/i32 during c> = Option<ref/i32 during a>.Some(x)\n    _ = o\n")]
-    [InlineData("enum E<T>\n    A(T, i32)\n    N\nfunc f(x: ref/i32 during a, y: ref/i32 during c) -> E<ref/i32 during c>\n    origin a outlives c\n    return E<ref/i32 during a>.A(x, 1)\n")]
-    [InlineData("func f(x: ref/i32 during static, y: ref/i32 during c) -> Option<ref/i32 during c>\n    return Option<ref/i32 during static>.Some(x)\n")]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<Option<ref/i32 during c>>\n    origin a outlives c\n    return .Some(Option<ref/i32 during a>.Some(x))\n")]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<Option<ref/i32 during c>>\n    origin a outlives c\n    return Option<Option<ref/i32 during a>>.Some(.Some(x))\n")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<ref{a}/i32>.Some(x)\n")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<ref{a}/i32>.None\n")]
+    [InlineData("func f<s/T>(x: s{origin a}/T, y: ref{origin c}/i32) -> Option<s{c}/T>\n    s is ref\n    a outlives c\n    return Option<s{a}/T>.Some(x)\n")]
+    [InlineData("func f<s/T>(x: s{origin a}/T, y: ref{origin c}/i32) -> Option<s{c}/T>\n    s is ref\n    a outlives c\n    return Option<s{a}/T>.None\n")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> ()\n    a outlives c\n    let o: Option<ref{c}/i32> = Option<ref{a}/i32>.Some(x)\n    _ = o\n")]
+    [InlineData("enum E<T>\n    A(T, i32)\n    N\nfunc f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> E<ref{c}/i32>\n    a outlives c\n    return E<ref{a}/i32>.A(x, 1)\n")]
+    [InlineData("func f(x: ref{static}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    return Option<ref{static}/i32>.Some(x)\n")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<Option<ref{c}/i32>>\n    a outlives c\n    return .Some(Option<ref{a}/i32>.Some(x))\n")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<Option<ref{c}/i32>>\n    a outlives c\n    return Option<Option<ref{a}/i32>>.Some(.Some(x))\n")]
     public void AnExplicitCaseArgumentKeepsItsOriginsAgainstTheExpectedType(string source)
         => Assert.Empty(DiagnosticCorpus.Check(source + "public func main() -> () => ()\n").Diagnostics);
 
@@ -439,17 +439,17 @@ public class EnumBindingTest
     [InlineData("func identity<T>(value: T) -> T => value@move\nfunc f()\n    let x = Option.Some(identity)\n", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "identity")]
     [InlineData("func f()\n    let x = Option.Some(func (v) => v)\n", nameof(DiagnosticCode.UnresolvedBinding_Kd), "v")]
     [InlineData("func f()\n    let x = Option<bool>.Some(1)\n", nameof(DiagnosticCode.TypeMismatch_Kd), "1")]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    return Option<ref/i32 during a>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref/i32 during a>.Some(x)")]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    return Option<ref/i32 during a>.None\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref/i32 during a>.None")]
-    [InlineData("func f<s/T>(x: s/T during a, y: ref/i32 during c) -> Option<s/T during c>\n    s is ref\n    return Option<s/T during a>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<s/T during a>.Some(x)")]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    origin c outlives a\n    return Option<ref/i32 during a>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref/i32 during a>.Some(x)")]
-    [InlineData("func f(x: ref/i32 during a) -> Option<ref/i32 during static>\n    return Option<ref/i32 during a>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref/i32 during a>.Some(x)")]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    origin a outlives c\n    return Option<ref/i32 during a>.Some(y)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "y")]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    origin a outlives c\n    return Option<ref/i64 during a>.None\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<ref/i64 during a>.None")]
-    [InlineData("func f(x: uniq/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    origin a outlives c\n    return Option<uniq/i32 during a>.Some(x)\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<uniq/i32 during a>.Some(x)")]
-    [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    origin a outlives c\n    return Option<uniq/i32 during a>.None\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<uniq/i32 during a>.None")]
-    [InlineData("func f(x: uniq/(ref/i32 during a) during u, y: ref/i32 during c) -> Option<uniq/(ref/i32 during c) during u>\n    origin a outlives c\n    return Option<uniq/(ref/i32 during a) during u>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<uniq/(ref/i32 during a) during u>.Some(x)")]
-    [InlineData("struct Slot<T> {w}\n    public let value: uniq/T during w\n\nfunc f(x: Slot<ref/i32 during a> during u, y: ref/i32 during c) -> Option<Slot<ref/i32 during c> during u>\n    origin a outlives c\n    return Option<Slot<ref/i32 during a> during u>.Some(x@move)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<Slot<ref/i32 during a> during u>.Some(x@move)")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    return Option<ref{a}/i32>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref{a}/i32>.Some(x)")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    return Option<ref{a}/i32>.None\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref{a}/i32>.None")]
+    [InlineData("func f<s/T>(x: s{origin a}/T, y: ref{origin c}/i32) -> Option<s{c}/T>\n    s is ref\n    return Option<s{a}/T>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<s{a}/T>.Some(x)")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    c outlives a\n    return Option<ref{a}/i32>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref{a}/i32>.Some(x)")]
+    [InlineData("func f(x: ref{origin a}/i32) -> Option<ref{static}/i32>\n    return Option<ref{a}/i32>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref{a}/i32>.Some(x)")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<ref{a}/i32>.Some(y)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "y")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<ref{a}/i64>.None\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<ref{a}/i64>.None")]
+    [InlineData("func f(x: uniq{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<uniq{a}/i32>.Some(x)\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<uniq{a}/i32>.Some(x)")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<uniq{a}/i32>.None\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<uniq{a}/i32>.None")]
+    [InlineData("func f(x: uniq{origin u}/ref{origin a}/i32, y: ref{origin c}/i32) -> Option<uniq{u}/ref{c}/i32>\n    a outlives c\n    return Option<uniq{u}/ref{a}/i32>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<uniq{u}/ref{a}/i32>.Some(x)")]
+    [InlineData("struct Slot<T> {origin w}\n    public let value: uniq{w}/T\n\nfunc f(x: Slot<ref{origin a}/i32>{origin u}, y: ref{origin c}/i32) -> Option<Slot<ref{c}/i32>{u}>\n    a outlives c\n    return Option<Slot<ref{a}/i32>{u}>.Some(x@move)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<Slot<ref{a}/i32>{u}>.Some(x@move)")]
     [InlineData("enum W<T>\n    Make(T, T)\n    Empty\n\nfunc mk<U>(u: U) -> Option<U>\n    return Option.Some(u@move)\n\nfunc f<T>(w: W<T>) -> i32\n    return 0\n\nfunc g() -> i32\n    return f(W.Make(.Some(1), mk(true)))\n\n", nameof(DiagnosticCode.TypeMismatch_Kd), "1")]
     [InlineData("enum W<T>\n    Make(T, T)\n    Empty\n\nfunc mk<U>(u: U) -> Option<U>\n    return Option.Some(u@move)\n\nfunc f<T>(w: W<T>) -> i32\n    return 0\n\nfunc g() -> i32\n    return f(W.Make(.Some(nope), mk(2)))\n\n", nameof(DiagnosticCode.UnresolvedBinding_Kd), "nope")]
     public void ACaseConstructionReportsItsOwnFailure(string source, string code, string at)
@@ -473,11 +473,11 @@ public class EnumBindingTest
     // temporary or a local, that does not outlive the Case's Origin is UnsatisfiedOriginRelation_Kd at the payload, once; the failed relation
     // passes no Loan (15.6.5; DECISIONS Q34), so the borrowed Place's end has no record.
     [Theory]
-    [InlineData("    return Option<ref/i32 during a>.Some(1)\n", "1")]
-    [InlineData("    let n = 1\n    return Option<ref/i32 during a>.Some(n)\n", "n")]
+    [InlineData("    return Option<ref{a}/i32>.Some(1)\n", "1")]
+    [InlineData("    let n = 1\n    return Option<ref{a}/i32>.Some(n)\n", "n")]
     public void ABorrowedPayloadThatDoesNotOutliveItsCaseIsOneRecord(string body, string at)
     {
-        var source = "func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    origin a outlives c\n" + body + "public func main() -> () => ()\n";
+        var source = "func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n" + body + "public func main() -> () => ()\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), at), (error.Code, source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
     }
@@ -567,7 +567,7 @@ public class EnumBindingTest
         [Fact]
         public void WarmContextualConstructionPreservesBorrowOperations()
         {
-            var c = CompilationTestHelper.ParseSuccess("func take(x: Option<ref/i32 during static>) => ()\nfunc f(x: ref/i32 during static)\n    take(.Some(x))");
+            var c = CompilationTestHelper.ParseSuccess("func take(x: Option<ref{static}/i32>) => ()\nfunc f(x: ref{static}/i32)\n    take(.Some(x))");
             Assert.True(c.Bind().IsComplete, Describe(c));
             Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
         }

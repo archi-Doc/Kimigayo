@@ -44,7 +44,7 @@ public class BorrowedDictionaryIndexTest(ITestOutputHelper testOutput)
 
     [Theory]
     [InlineData("Read", "func read(values: ref/Dictionary<i32, i32>) -> i32 => values[1]\nlet values = [1: 42]\nrequire read(values) == 42 else => $abort(\"value\")")]
-    [InlineData("SharedValue", "func read(values: ref/Dictionary<i32, string>) -> ref/string during values => values[1]@ref\nlet values = [1: \"ok\"]\nConsole.writeLine(read(values))", "ok\n")]
+    [InlineData("SharedValue", "func read(values: ref/Dictionary<i32, string>) -> ref{values}/string => values[1]@ref\nlet values = [1: \"ok\"]\nConsole.writeLine(read(values))", "ok\n")]
     [InlineData("ExclusiveRead", "func read(values: uniq/Dictionary<i32, i32>) -> i32 => values[1]\nvar values = [1: 42]\nrequire read(values@uniq) == 42 else => $abort(\"value\")")]
     [InlineData("Replace", "func change(values: uniq/Dictionary<i32, i32>) => values[1] = 42\nvar values = [1: 2]\nchange(values@uniq)\nrequire values[1] == 42 else => $abort(\"value\")")]
     [InlineData("Compound", "func change(values: uniq/Dictionary<i32, i32>) => values[1] += 40\nvar values = [1: 2]\nchange(values@uniq)\nrequire values[1] == 42 else => $abort(\"value\")")]
@@ -53,10 +53,10 @@ public class BorrowedDictionaryIndexTest(ITestOutputHelper testOutput)
         => ScalarEmissionTest.EmitFixture("BorrowedDictionaryIndex" + name, source, stdout);
 
     [Theory]
-    [InlineData("TupleKey", "func read<K, V>(values: ref/Dictionary<K, V>, key: ref/K) -> ref/V during values\n    K is Equatable\n    return values[key]@ref\nlet values = [(1, 2): \"ok\"]\nConsole.writeLine(read(values, (1, 2)))", "ok\n")]
+    [InlineData("TupleKey", "func read<K, V>(values: ref/Dictionary<K, V>, key: ref/K) -> ref{values}/V\n    K is Equatable\n    return values[key]@ref\nlet values = [(1, 2): \"ok\"]\nConsole.writeLine(read(values, (1, 2)))", "ok\n")]
     [InlineData("GenericCopy", "func read<K, V>(values: ref/Dictionary<K, V>, key: ref/K) -> V\n    K is Equatable\n    V is Copy\n    return values[key]\nlet values = [1: (2, 3)]\nlet result = read(values, 1)\nrequire result.0 == 2 and result.1 == 3 else => $abort(\"value\")", "")]
     [InlineData("Unit", "func read(values: ref/Dictionary<i32, ()>) => values[1]\nlet values = [1: ()]\nread(values)", "")]
-    [InlineData("ExclusiveResult", "func get(values: uniq/Dictionary<i32, i32>) -> uniq/i32 during values => values[1]@uniq\nvar values = [1: 2]\nlet value = get(values@uniq)\nvalue@follow = 42\nrequire values[1] == 42 else => $abort(\"value\")", "")]
+    [InlineData("ExclusiveResult", "func get(values: uniq/Dictionary<i32, i32>) -> uniq{values}/i32 => values[1]@uniq\nvar values = [1: 2]\nlet value = get(values@uniq)\nvalue@follow = 42\nrequire values[1] == 42 else => $abort(\"value\")", "")]
     [InlineData("OwnedExclusive", "var values = [1: 2]\nlet value = values[1]@uniq\nvalue@follow = 42\nrequire values[1] == 42 else => $abort(\"value\")", "")]
     public void CompleteStoredTypesAndGenericWitnessesUseTheSharedPath(string name, string source, string stdout)
         => ScalarEmissionTest.EmitFixture("BorrowedDictionaryIndex" + name, source, stdout);

@@ -8,7 +8,7 @@
 // Callable signature it declares (CallPlan.DeclaredSignature, DECISIONS R4-M41), or a destroyed part whose `drop` is unknown; the calling
 // definition (null: top-level statements).
 // A Closure callee's contract has its call receiver at input 0 (HasReceiverInput; SPEC 15.8.2, 7.7.3, DECISIONS R4-M148, Z4-M):
-// `R/Env during ρ`, R the receiver Env's Type admits (ClosureReceiverIn), `Env` by value under `owner/Self`, its `let` bindings never
+// `R{ρ}/Env`, R the receiver Env's Type admits (ClosureReceiverIn), `Env` by value under `owner/Self`, its `let` bindings never
 // written (D1), its environment written only by an exclusive R; every Closure part of an input is read as its body sees it, its
 // definition's environment under its closure context (ClosureEnvironment), one that does not substitute a CallRetention.Limit. A
 // Callable-bounded value's erased contract has its call receiver at input 0 too (BoundedReceiver; SPEC 8.10, 15.6.4; PLAN G2296): `R/F`,
@@ -47,7 +47,7 @@
 // where its Type can hold, Origins fitted, a value of the input's Type, of a part it holds by value, or a borrow formed through it (a
 // borrowed input's parts are its layer; its referent's parts, and those reached through its exclusive layers before a shared one, are
 // reads or borrows formed through it; a raw input has none), an abstract part taking any value whose Origin reaches it, and raw storage
-// a value holds (`during self` content) any Type, so a borrow formed within it, punned or not, is formed
+// a value holds (`raw{own}` content) any Type, so a borrow formed within it, punned or not, is formed
 // through its holder (SPEC 5.7, 5.2; DECISIONS BU-91); any other
 // occurrence of the input it reaches is Content. Where the fit relates two Origins of the call's Type arguments,
 // Self or declaring Type that the premises do not prove, it is the call's solved Origins' to decide (Revision 2): the storage lists the
@@ -65,8 +65,8 @@
 // slots), and at `static` no argument carries a Loan of the calling body: no `uniq` has that Origin (SPEC 15.2.3).
 // An unproven absence of retention is a row. Raw layers (SPEC 5.7 Calls, 15.6.4; D6, D10, D15; DECISIONS BU-24, R4-M116): a raw layer
 // stating no Origin is no borrow (SPEC 15.6.4): in an input nothing past it gives a row, and in an output no storage past it is
-// retained; a result or storage holds a value through a raw layer only at an owning raw layer's pointee (`during self` content).
-// Nothing is written past a shared layer; a raw layer steps Own (`during self`) or Address, never Shared or Exclusive (raw-c C1b, C1c).
+// retained; a result or storage holds a value through a raw layer only at an owning raw layer's pointee (`raw{own}` content).
+// Nothing is written past a shared layer; a raw layer steps Own (`raw{own}`) or Address, never Shared or Exclusive (raw-c C1b, C1c).
 // A raw input's own value is a Value row only of an output that can hold it where the call may write it (a raw layer stating no Origin
 // the call writes, not lent; or an abstract part where a callable the call may run may retain it there, DECISIONS BU-66; each at or
 // below a position of the output's writable storage: a value stored there brings its
@@ -137,7 +137,7 @@ internal enum RetentionUntie : byte
 /// <summary>What a call may retain in one storage (DECISIONS R4-M154): per input its kinds (<see cref="Kinds"/>, by the input slots
 /// <see cref="TyCtxt.Signature"/> numbers, the receiver at its written slot, a Callable signature's input positions, or a destruction's
 /// input 0), whether it may receive a pointer tied to no input and with which authority (<see cref="Untie"/>, where it
-/// is not None: for the result only, a position stating a non-static Origin reached from no input, outside a `during self` storage,
+/// is not None: for the result only, a position stating a non-static Origin reached from no input, outside a `raw{own}` storage,
 /// design A3's Φ_E), and the conditions under which an input not
 /// Value in <see cref="Kinds"/> is Value (<see cref="Pairs"/>: conjunctions, each of an input and the pairs of two Origins of the call's
 /// Type arguments, Self or declaring Type whose relations `Longer outlives Shorter` the fit needs and the premises do not prove, one per

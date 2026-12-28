@@ -15,7 +15,7 @@ internal enum OriginPremiseRule : byte
     /// <summary>I3: a raw-borrow anchor in its own body outlives every target, an exclusive borrow's every one not at `static`
     /// (<see cref="OriginPremiseClosure.TopOutlives"/>); in another body an anchor is a fixed Origin with no premise (Node). No solver rule
     /// of SPEC 15.3.6 gives it: the anchor's Origin is an inferred region (15.6.5, 5.2.2), above the Origins of its body only as a relation
-    /// of that body, which a fit or a local's clause records as its row (DECISIONS R7-M312, R7-M318). So no proof rests on it: every
+    /// of that body, which a fit records as its row (DECISIONS R7-M312, R7-M318). So no proof rests on it: every
     /// request of a body excludes it (Binding.EntailsOrigin, Binding.OrderedInBody; PLAN G2377, G2477). A5's oracle and retention's closures
     /// read it.</summary>
     Anchor,
@@ -26,7 +26,7 @@ internal enum OriginPremiseRule : byte
     /// <summary>I4: a meet outlives a target when every operand does.</summary>
     MeetCompletion,
 
-    /// <summary>R1: a relation of an enclosing declaration's established contract (`==` adds both directions, I5).</summary>
+    /// <summary>R1: a relation of an enclosing declaration's established contract.</summary>
     Declaration,
 
     /// <summary>R2: input well-formedness: a Type's own relations and its stored Origins outliving an outer borrow.</summary>

@@ -36,6 +36,28 @@ public sealed partial class Binding
         return UnwrapTransparentType(head);
     }
 
+    // The Origins that a Type node writes itself, on a layer or a Type name.
+    private static ReadOnlySpan<OriginEntry> EntriesOf(Koto node) => node is TypeSemanticsKoto { OriginEntries.Items: var entries } ? entries : [];
+
+    // SPEC 8.5.4, 15.3.1: the list of Origins written for the Type name `name`, or null, and the node that writes it: the name itself or the
+    // nearest braces around it. The braces are those of a name or of a transparent wrapper, never those of a layer, `owner{a}/..` included, and what
+    // stands around a root form belongs to that form: any other parent ends the search.
+    private static OriginEntries? ListOf(Koto name, out Koto writer)
+    {
+        for (writer = name; ; writer = writer.Parent!)
+        {
+            if (writer is TypeSemanticsKoto { HasOrigin: true } written && (written.Type is null || written.IsTransparentWrapper))
+            {
+                return written.OriginEntries;
+            }
+
+            if (writer.Parent is not (ParenthesizedTypeKoto or TypeSemanticsKoto { IsTransparentWrapper: true }))
+            {
+                return null;
+            }
+        }
+    }
+
     // SPEC 8.5.3: whether a projection's outermost link is its family at the family's own Origin parameters, in order and at one depth of them
     // (FreshFamilies): what states it holds at every Origin.
     private static bool IsFamilyLink(BoundType type)
@@ -98,7 +120,7 @@ public sealed partial class Binding
         if (type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice or BoundTypeKind.AssociatedProjection ||
             (type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && type.Symbol?.Declaration is StructKoto or EnumKoto))
         {
-            // A forwarded family, `I.(C).Item(a)`, applies the specification's own parameters to another family; its
+            // A forwarded family, `I.(C).Item{a}`, applies the specification's own parameters to another family; its
             // formation conditions are that family's, checked at each application (SPEC 8.5).
             for (var i = 0; i < type.Components.Count; i++)
             {
@@ -208,7 +230,7 @@ public sealed partial class Binding
 
     // A constraint with Origins substituted in each of its Types, its Contract's arguments and each operand (SubstituteStoredOrigins). SPEC 8.5.3:
     // a fact of a family at an application (FactAt), a supplied clause at parameters of its own (FreshFamilies), and what a clause of a family
-    // says in the family's parameters, for those that the clause binds (`associate Fam.X(o) is S<Self.(Fam).Z(o)>`).
+    // says in the family's parameters, for those that the clause binds (`associate Fam.X{origin o} is S<Self.(Fam).Z{o}>`).
     private BoundConstraint ConstraintAt(BoundConstraint constraint, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default)
     {
         var subject = constraint.Subject is { } self ? this.SubstituteStoredOrigins(self, binder, arguments, images) : null;
@@ -233,114 +255,119 @@ public sealed partial class Binding
             }
 
             var scope = this.scopes[node];
-            if (!this.associatedOrigins.TryGetValue(node, out var parameters) || parameters.Length != application.ArgumentNodes.Count)
+            var entries = application.OriginEntries.Items;
+            if (!this.associatedOrigins.TryGetValue(node, out var parameters) || parameters.Length != entries.Length)
             {
-                this.associatedOrigins[node] = parameters = new BoundOrigin[application.ArgumentNodes.Count];
+                this.associatedOrigins[node] = parameters = new BoundOrigin[entries.Length];
             }
 
             for (var i = 0; i < parameters.Length; i++)
             {
-                var syntax = application.ArgumentNodes[i];
+                var syntax = entries[i].Value;
+                if (IsRecovery(syntax, out _))
+                {
+                    // The parser refused the entry (ParseAssociatedParameters): the parameter keeps the family's count, and its Name where
+                    // it writes one, and the binder rests on the record.
+                    this.Record(node, BindingRequirement.InvalidOrigin, [this.Cause(syntax)]);
+                }
+
                 if (syntax is not IdentifierNameKoto { IdentifierName: not ("_" or "static") } name)
                 {
-                    // The parser's recovery parameter keeps the family's count (ValidateAssociatedParameters); its unnamed atom keeps the
-                    // family's Origin arguments complete, no name resolves to it, and the binder rests on the rejected parameter.
+                    // No name resolves to the unnamed atom of a refused entry or of a specification's unused parameter `_`.
                     parameters[i] = this.OriginAtom(node, OriginKind.Parameter, i);
-                    this.Record(node, BindingRequirement.InvalidOrigin, this.FailedInput(syntax) is { } input ? [input] : []);
+                    if (syntax is not ErrorKoto)
+                    {
+                        Complete(syntax, BoundType.Unit);
+                        HirTables.WriteMeaning(syntax, parameters[i]);
+                    }
+
                     continue;
                 }
 
+                // SPEC 15.3.4: a name that repeats or hides one is an Error at the name. The parameter stands, so no use of it adds a record.
                 var origin = parameters[i] = this.OriginAtom(node, OriginKind.Parameter, i, name.IdentifierName);
-                for (var enclosing = scope.Parent; enclosing is not null; enclosing = enclosing.Parent)
+                var first = 0;
+                while (entries[first].Value is not IdentifierNameKoto { IdentifierName: var other } || other != name.IdentifierName)
                 {
-                    if (enclosing.Origins?.ContainsKey(name.IdentifierName) == true ||
-                        (enclosing.Values.TryGetValue(name.IdentifierName, out var value) && value.Kind is BindingSymbolKind.Parameter or BindingSymbolKind.Local or BindingSymbolKind.Capture) ||
-                        enclosing.OriginSets?.ContainsKey(name.IdentifierName) == true ||
-                        this.originDeclarations.GetValueOrDefault(enclosing.Owner)?.Set(name.IdentifierName) is not null)
-                    {
-                        this.RecordNumbered(node, BindingRequirement.Duplicate, []);
-                    }
+                    first++;
                 }
 
-                scope.Origins ??= new(StringComparer.Ordinal);
-                if (!scope.Origins.TryAdd(name.IdentifierName, origin))
-                {
-                    this.RecordNumbered(node, BindingRequirement.Duplicate, []);
-                }
-
+                var hidden = first == i ? this.HiddenBy(name.IdentifierName, node, scope) : (entries[first].Value, null, 1);
+                (scope.Origins ??= new(StringComparer.Ordinal)).TryAdd(name.IdentifierName, origin);
                 Complete(syntax, BoundType.Unit);
                 HirTables.WriteMeaning(syntax, origin);
+                if (hidden is { } known)
+                {
+                    this.RecordReusedName(name, known);
+                }
             }
         }
     }
 
-    // SPEC 23.1.2: an associated Type application binds every part, its target projection (in a frame of its own, so the target's
-    // failed parts are its prerequisites) and each Origin argument. It reports its own failure (no associated family, an arity
-    // mismatch) beside the arguments' records, and otherwise rests on its first failed part.
-    private BoundType? BindAssociatedApplication(OriginApplicationKoto application, BindingScope scope)
+    // SPEC 8.5.4: `projection`, which `name` names, with the Origins of the list written for it (ListOf) applied by position: the one owner of an
+    // application, whatever it stands in, so every reader above the name sees an ordinary complete Type. Each entry is bound, its failure its own
+    // (SPEC 23.1.2); a list that does not fit the family's parameters, as many entries and none by a slot's name, is one record at the node that
+    // writes it. The name rests on the first failure, or on the record of a refused list, a group's by the parser included; so does the writer, since
+    // the projection's own use is judged at the name later and may record there what the application's reader caused. A name without a list has no
+    // parameters (UnappliedFamily).
+    private BoundType? ApplyFamily(Koto name, BoundType projection, BindingScope scope)
     {
-        var target = UnwrapTransparentType(application.Type)!;
-        var frame = this.BeginSite(target);
-        Koto? recorded = null;
-        BoundType? projection;
-        try
+        if (ListOf(name, out var writer) is not { Items: var entries })
         {
-            projection = target is MemberAccessKoto member ? this.FormAssociatedProjection(member, scope, out recorded, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
-        }
-        finally
-        {
-            this.EndSite(frame);
+            return projection;
         }
 
-        var count = application.ArgumentNodes.Count;
-        var arguments = this.originScratch.Rent(count);
+        if (this.RefusedOrigins((TypeSemanticsKoto)writer))
+        {
+            this.AddPrerequisite(name, writer);
+            return null;
+        }
+
+        var arguments = this.originScratch.Rent(entries.Length);
         try
         {
-            Koto? failedArgument = null;
-            for (var i = 0; i < count; i++)
+            Koto? failed = null;
+            for (var i = 0; i < entries.Length; i++)
             {
-                if (this.BindOrigin(application.ArgumentNodes[i], scope) is { } origin)
+                if (this.WrittenOrigin(entries[i], scope) is { } origin)
                 {
                     arguments[i] = origin;
                 }
                 else
                 {
-                    failedArgument ??= application.ArgumentNodes[i];
+                    failed ??= entries[i].Value;
                 }
             }
 
-            if (projection is null && (this.FailedRead(recorded) ?? this.FailedRead(target) ?? this.UntypedPart(target)) is { } untyped)
+            if (this.AssociatedParameters(projection.Symbol!.Declaration).Length != entries.Length || Array.Exists(entries, static x => x.Slot is not null))
             {
-                return this.CompleteDependent(application, untyped);
+                this.Record(writer, BindingRequirement.InvalidOrigin, []);
+                failed = writer;
             }
 
-            if (projection?.Kind != BoundTypeKind.AssociatedProjection || projection.Symbol is not { } associated ||
-                this.AssociatedParameters(associated.Declaration).Length != count || count == 0)
+            if (failed is not null)
             {
-                return this.Record(application, BindingRequirement.InvalidAssociatedType, []);
+                this.AddPrerequisite(writer, failed);
+                this.AddPrerequisite(name, failed);
+                return null;
             }
 
-            if (failedArgument is not null)
-            {
-                return this.CompleteDependent(application, failedArgument);
-            }
-
-            projection = this.WithOrigins(projection, null, arguments.AsSpan(0, count));
-            this.associatedApplications.Add((application, projection, this.formingBody));
-            if (this.formingBody.IsBody)
-            {
-                this.FormAtSite(projection, target, static (binding, applied, site) => binding.FormApplicationRows(applied, site));
-            }
-
-            HirTables.WriteSymbol(target, associated);
-            HirTables.WriteSymbol(application, associated);
-            Complete(target, projection);
-            return this.bindingConstraintTypes ? projection : this.ContractType(projection, scope);
+            projection = this.WithOrigins(projection, null, arguments.AsSpan(0, entries.Length));
         }
         finally
         {
             this.originScratch.Return(arguments, clearArray: true);
         }
+
+        this.associatedApplications.Add((writer, projection, this.formingBody));
+
+        // A short name stands in a Contract, which has no body.
+        if (this.formingBody.IsBody && name is MemberAccessKoto member)
+        {
+            this.FormAtSite(projection, member.Right, static (binding, applied, site) => binding.FormApplicationRows(applied, site));
+        }
+
+        return projection;
     }
 
     // SPEC 8.5.4, 15.3.3, 15.6.1 (DECISIONS R7-M318, PLAN G2002): an associated Type application in a body is a written occurrence that
@@ -348,15 +375,10 @@ public sealed partial class Binding
     // (AppliedFormation) need of the body are rows at the application, a layer's by the layer's one formation (RetainLayerOutlives; one that
     // CompleteOrigins forms here too is the same obligation), and the proof at the pass's end leaves them (ValidateAssociatedApplications).
     // A signature's input, and a named function's result, is its premise and an obligation of each call, as a written Type there is.
-    // `target` is the application's projection, which holds `projection`, a transparent wrapper between the two or not (FormAtSite).
-    private void FormApplicationRows(BoundType projection, Koto target)
+    // `name` is the associated Type's own, on the right of its path, which holds `projection` as it is applied (FormAtSite).
+    private void FormApplicationRows(BoundType projection, Koto name)
     {
-        var application = target.Parent!;
-        while (application is not OriginApplicationKoto)
-        {
-            application = application.Parent!;
-        }
-
+        _ = ListOf(name.Parent!, out var application);
         var scope = this.ConstraintScope(application);
         var context = this.TypeContext(application, scope);
         if (context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
@@ -422,7 +444,7 @@ public sealed partial class Binding
 
         foreach (var (use, projection, body) in this.associatedApplications)
         {
-            var formed = this.CheckTypeOriginRelations(projection, use, body);
+            var formed = this.CheckTypeOriginRelations(projection, use, body, default);
             if (formed != OriginEntailment.Unproven && this.AppliedFormation(projection, this.ConstraintScope(use)) is { } formation)
             {
                 formed = Least(formed, this.CheckAssociatedFormation(formation, use, body));

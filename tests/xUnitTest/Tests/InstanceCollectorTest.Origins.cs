@@ -7,7 +7,7 @@ using Xunit;
 namespace XunitTest;
 
 // DECISIONS R7-M659 (PLAN G1418-O1; SPEC 8.13.3, 15.6.5, 21.3.1): what a body writes, a Type or a callee's substitution, is settled
-// (TyCtxt.Settled) before and after it is put in its instance, so a premise that names an Origin of its function (`during k`) selects its conformance in every body that holds that
+// (TyCtxt.Settled) before and after it is put in its instance, so a premise that names an Origin of its function (`{k}`) selects its conformance in every body that holds that
 // instance, whose key binds no Origin, and in every order of the requests that make it. Fail-before: on dev `named` and `stored` are
 // InternalInvariant_Kd, `call`, `both`, `both-late` and `local` refused; with an instance's Type erased after its substitution alone, every row but
 // `both-late`, `stored` and `item-i` is InternalInvariant_Kd.
@@ -16,16 +16,16 @@ public sealed partial class InstanceCollectorTest
 {
     private const string Select =
         "contract Sel<T>\n    associate Item\n    func get(self: ref/Self) -> i32\n    func item(self: ref/Self) -> Self.Item\n" +
-        "struct D\n    Self is Sel<ref/i32 during static>\n    associate Sel<ref/i32 during static>.Item is i32\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func get(self: ref/Self) -> i32 => self.n\n    public func item(self: ref/Self) -> i32 => self.n\n" +
-        "struct E {p}\n    Self is Sel<ref/i32 during p>\n    associate Sel<ref/i32 during p>.Item is ref/i32 during p\n    public let v: ref/i32 during p\n    public init(v: ref/i32 during p) => self.v = v\n    public func get(self: ref/Self) -> i32 => self.v@follow\n    public func item(self: ref/Self) -> ref/i32 during p => self.v\n" +
-        "func low<T>(t: ref/T, n: ref/i32 during k) -> i32\n    T is Sel<ref/i32 during k>\n    return t.get()\n";
+        "struct D\n    Self is Sel<ref{static}/i32>\n    associate Sel<ref{static}/i32>.Item is i32\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func get(self: ref/Self) -> i32 => self.n\n    public func item(self: ref/Self) -> i32 => self.n\n" +
+        "struct E {origin p}\n    Self is Sel<ref{p}/i32>\n    associate Sel<ref{p}/i32>.Item is ref{p}/i32\n    public let v: ref{p}/i32\n    public init(v: ref{p}/i32) => self.v = v\n    public func get(self: ref/Self) -> i32 => self.v@follow\n    public func item(self: ref/Self) -> ref{p}/i32 => self.v\n" +
+        "func low<T>(t: ref/T, n: ref{origin k}/i32) -> i32\n    T is Sel<ref{k}/i32>\n    return t.get()\n";
 
-    private const string SelectUse = "func use<T>(t: ref/T, n: ref/i32 during k) -> i32\n    T is Sel<ref/i32 during k>\n";
-    private const string SelectCalls = "func st(d: ref/D, x: ref/i32 during static) -> i32 => use<D>(d, x)\nfunc own(e: ref/(E during a), x: ref/i32 during a) -> i32 => use<E during a>(e, x)\nlet m: i32 = 5\nlet r = m@ref\nlet e = E.init(r)\n_ = own(e@ref, r)\n";
-    private const string SelectEqual = "func eq(d: ref/D, x: ref/i32 during a) -> i32\n    origin a outlives static\n    return use<D>(d, x)\n";
-    private const string SelectStatic = "func st(d: ref/D, x: ref/i32 during static) -> i32 => use<D>(d, x)\n";
-    private const string SelectRegion = "func reg<T>(o: uniq/(ref/i32 during b), w: Option<(ref/i32 during q) -> i32>, t: ref/T, n: ref/i32 during q) -> i32\n    T is Sel<ref/i32 during b>\n    origin b outlives q\n    return t.get()\n";
-    private const string SelectVisit = "func visit<T>(t: ref/T, n: ref/i32 during k, see: (ref/i32 during k) -> i32) -> i32\n    T is Sel<ref/i32 during k>\n    return t.get() + see(n)\n";
+    private const string SelectUse = "func use<T>(t: ref/T, n: ref{origin k}/i32) -> i32\n    T is Sel<ref{k}/i32>\n";
+    private const string SelectCalls = "func st(d: ref/D, x: ref{static}/i32) -> i32 => use<D>(d, x)\nfunc own(e: ref/E{origin a}, x: ref{a}/i32) -> i32 => use<E{a}>(e, x)\nlet m: i32 = 5\nlet r = m@ref\nlet e = E.init(r)\n_ = own(e@ref, r)\n";
+    private const string SelectEqual = "func eq(d: ref/D, x: ref{origin a}/i32) -> i32\n    a outlives static\n    return use<D>(d, x)\n";
+    private const string SelectStatic = "func st(d: ref/D, x: ref{static}/i32) -> i32 => use<D>(d, x)\n";
+    private const string SelectRegion = "func reg<T>(o: uniq/ref{origin b}/i32, w: Option<(ref{q}/i32) -> i32>, t: ref/T, n: ref{origin q}/i32) -> i32\n    T is Sel<ref{b}/i32>\n    b outlives q\n    return t.get()\n";
+    private const string SelectVisit = "func visit<T>(t: ref/T, n: ref{origin k}/i32, see: (ref{k}/i32) -> i32) -> i32\n    T is Sel<ref{k}/i32>\n    return t.get() + see(n)\n";
 
     [Theory]
     [InlineData("closure", Select + SelectUse + "    let c = func [t]() -> i32 => t.get()\n    return c()\n" + SelectCalls, "")]
@@ -33,17 +33,17 @@ public sealed partial class InstanceCollectorTest
     [InlineData("held", Select + SelectUse + "    let c = (func [t]() -> i32 => t.get(), 1)\n    return c.0()\n" + SelectCalls, "")]
     [InlineData("named", Select + SelectUse + "    func inner(t: ref/T) -> i32 => t.get()\n    return inner(t)\n" + SelectCalls, "")]
     [InlineData("callee", Select + SelectUse + "    let c = func [t, n]() -> i32 => low<T>(t, n)\n    return c()\n" + SelectCalls, "")]
-    [InlineData("projection", Select + SelectUse + "    let c = func [t]() -> i32\n        let i: Option<T.(Sel<ref/i32 during k>).Item> = .Some(t.item())\n        return 1\n    return c()\n" + SelectCalls, "")]
+    [InlineData("projection", Select + SelectUse + "    let c = func [t]() -> i32\n        let i: Option<T.(Sel<ref{k}/i32>).Item> = .Some(t.item())\n        return 1\n    return c()\n" + SelectCalls, "")]
     [InlineData("call", Select + SelectUse + "    return t.get()\n" + SelectEqual, "")]
     [InlineData("both", Select + SelectUse + "    return t.get()\n" + SelectEqual + SelectStatic, "")]
     [InlineData("both-late", Select + SelectUse + "    return t.get()\n" + SelectStatic + SelectEqual, "")]
-    [InlineData("local", Select + SelectUse + "    let i: Option<T.(Sel<ref/i32 during k>).Item> = .Some(t.item())\n    return 1\n" + SelectEqual, "")]
-    [InlineData("stored", Select + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: Option<D.(Sel<ref/i32 during a>).Item>\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a)\n        self.p = .None\n        self.v = v\nfunc hold(x: User during q) -> i32\n    origin q == static\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
-    [InlineData("region", Select + SelectRegion + "func at(o: uniq/(ref/i32 during b), e: ref/(E during b)) -> i32\n    let n = o@follow\n    return reg(o, .None, e, n)\n", "")]
-    [InlineData("region-i", Select + SelectRegion + "func at(o: uniq/(ref/i32 during b), e: ref/(E during c)) -> i32\n    let n = o@follow\n    return reg(o, .None, e, n)\n", "UnprovenConstraint_Kd: return reg(o, .None, e, n)")]
-    [InlineData("visit", Select + SelectVisit + "func at(e: ref/(E during b), n: ref/i32 during b) -> i32 => visit(e, n, (func (x) => x@follow))\n", "")]
-    [InlineData("visit-i", Select + SelectVisit + "func at(e: ref/(E during c), n: ref/i32 during b) -> i32 => visit(e, n, (func (x) => x@follow))\n", "UnprovenConstraint_Kd: *")]
-    [InlineData("item-i", Select + SelectUse + "    let c = func [t]() -> i32 => t.get()\n    return c()\nfunc half(d: ref/D, x: ref/i32 during a) -> i32 => use<D>(d, x)\n", "UnprovenConstraint_Kd: func half(d: ref/D, x: ref/i32 during a) -> i32 => use<D>(d, x)")]
+    [InlineData("local", Select + SelectUse + "    let i: Option<T.(Sel<ref{k}/i32>).Item> = .Some(t.item())\n    return 1\n" + SelectEqual, "")]
+    [InlineData("stored", Select + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: Option<D.(Sel<ref{a}/i32>).Item>\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32)\n        self.p = .None\n        self.v = v\nfunc hold(x: User{origin q}) -> i32\n    q outlives static\n    static outlives q\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
+    [InlineData("region", Select + SelectRegion + "func at(o: uniq/ref{origin b}/i32, e: ref/E{b}) -> i32\n    let n = o@follow\n    return reg(o, .None, e, n)\n", "")]
+    [InlineData("region-i", Select + SelectRegion + "func at(o: uniq/ref{origin b}/i32, e: ref/E{origin c}) -> i32\n    let n = o@follow\n    return reg(o, .None, e, n)\n", "UnprovenConstraint_Kd: return reg(o, .None, e, n)")]
+    [InlineData("visit", Select + SelectVisit + "func at(e: ref/E{origin b}, n: ref{b}/i32) -> i32 => visit(e, n, (func (x) => x@follow))\n", "")]
+    [InlineData("visit-i", Select + SelectVisit + "func at(e: ref/E{origin c}, n: ref{origin b}/i32) -> i32 => visit(e, n, (func (x) => x@follow))\n", "UnprovenConstraint_Kd: *")]
+    [InlineData("item-i", Select + SelectUse + "    let c = func [t]() -> i32 => t.get()\n    return c()\nfunc half(d: ref/D, x: ref{origin a}/i32) -> i32 => use<D>(d, x)\n", "UnprovenConstraint_Kd: func half(d: ref/D, x: ref{origin a}/i32) -> i32 => use<D>(d, x)")]
     public void AnInstanceSelectsWithNoOrigin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
@@ -51,14 +51,14 @@ public sealed partial class InstanceCollectorTest
         "contract Sel<T>\n    associate Item\n    func item(self: ref/Self) -> Self.Item\nfunc so<T>(t: ref/T) -> i32 => 1\nspecialize func so<Option<i64>>(t: ref/Option<i64>) -> i32 => 8\n";
 
     private const string ItemAt = Items +
-        "struct D\n    Self is Sel<ref/i32 during static>\n    associate Sel<ref/i32 during static>.Item is i64\n    public init() => ()\n    public func item(self: ref/Self) -> i64 => 70\n" +
+        "struct D\n    Self is Sel<ref{static}/i32>\n    associate Sel<ref{static}/i32>.Item is i64\n    public init() => ()\n    public func item(self: ref/Self) -> i64 => 70\n" +
         "struct Kp<T>\n    public let v: Option<T>\n    public init() => self.v = .None\nfunc sk<T>(t: ref/T) -> i32 => 1\nspecialize func sk<Kp<i64>>(t: ref/Kp<i64>) -> i32 => 8\n";
 
-    private const string ItemUse = "func f(d: ref/D, x: Option<ref/i32 during a>) -> i32\n    origin a outlives static\n";
-    private const string ItemName = "D.(Sel<ref/i32 during a>).Item";
+    private const string ItemUse = "func f(d: ref/D, x: Option<ref{origin a}/i32>) -> i32\n    a outlives static\n";
+    private const string ItemName = "D.(Sel<ref{a}/i32>).Item";
     private const string ItemStored =
-        "struct Ks<T> {k}\n    T is Sel<ref/i32 during k>\n    public let v: Option<T.(Sel<ref/i32 during k>).Item>\n    public let w: Option<ref/i32 during k>\n" +
-        "    public init(t: ref/T, w: Option<ref/i32 during k>)\n        self.v = .Some(t.item())\n        self.w = w\n";
+        "struct Ks<T> {origin k}\n    T is Sel<ref{k}/i32>\n    public let v: Option<T.(Sel<ref{k}/i32>).Item>\n    public let w: Option<ref{k}/i32>\n" +
+        "    public init(t: ref/T, w: Option<ref{k}/i32>)\n        self.v = .Some(t.item())\n        self.w = w\n";
 
     private const string ItemPer = Items +
         "struct D\n    Self is Sel<(ref/i32) -> i32>\n    associate Item is i64\n    public init() => ()\n    public func item(self: ref/Self) -> i64 => 70\n";
@@ -67,12 +67,12 @@ public sealed partial class InstanceCollectorTest
     private const string ItemHeads =
         "contract Sel<F>\n    associate Item\ncontract P1<F>: Sel<F>\n    associate Sel<F>.Item is i32\ncontract P2<F>: Sel<F>\n    associate Sel<F>.Item is i64\n" +
         "func so<T>(t: ref/T) -> i32 => 1\nspecialize func so<Option<i64>>(t: ref/Option<i64>) -> i32 => 8\n" +
-        "struct Dg<V>\n    Self is P1<(ref/i32) -> i32> when V is i32\n    Self is P2<(ref/i32 during static) -> i32> when V is i64\n    public let v: Option<V>\n    public init() => self.v = .None\n" +
+        "struct Dg<V>\n    Self is P1<(ref/i32) -> i32> when V is i32\n    Self is P2<(ref{static}/i32) -> i32> when V is i64\n    public let v: Option<V>\n    public init() => self.v = .None\n" +
         "func u1<T>(t: ref/T) -> i32\n    T is Sel<(ref/i32) -> i32>\n    let i: Option<T.(Sel<(ref/i32) -> i32>).Item> = .None\n    return so(i@ref)\n" +
-        "func u2<T>(t: ref/T) -> i32\n    T is Sel<(ref/i32 during static) -> i32>\n    let i: Option<T.(Sel<(ref/i32 during static) -> i32>).Item> = .None\n    return so(i@ref)\n";
+        "func u2<T>(t: ref/T) -> i32\n    T is Sel<(ref{static}/i32) -> i32>\n    let i: Option<T.(Sel<(ref{static}/i32) -> i32>).Item> = .None\n    return so(i@ref)\n";
 
     // SPEC 8.2.3, 8.13.3, 21.3.1 (DECISIONS R7-M659): an associated projection and the Type it names have one instance, so a body that names the
-    // Item by a reference its view relates to its subject's declared one in no Origin (`during a` for `static`, a quantified input) runs the
+    // Item by a reference its view relates to its subject's declared one in no Origin (`{a}` for `static`, a quantified input) runs the
     // specialization its Type selects: `so`, `sk`, `sn`, `st`, `m` and `ask` have no instance of their first declaration. Of two paths with one
     // erased reference the one that holds gives the Item. Fail-before: dev refuses them (UnprovenConstraint_Kd; `quantified` is
     // InternalInvariant_Kd; so is `quantified-stored`, whose path no selection took); with Types erased but not settled, an instance of the
@@ -82,7 +82,7 @@ public sealed partial class InstanceCollectorTest
     [InlineData("tuple", ItemAt + "func st<T>(t: ref/T) -> i32 => 1\nspecialize func st<(Option<i64>, i32)>(t: ref/(Option<i64>, i32)) -> i32 => 8\n" + ItemUse + "    let i: (Option<" + ItemName + ">, i32) = (.None, 1)\n    return st(i@ref)\n", "")]
     [InlineData("argument", ItemAt + ItemUse + "    let b = Kp<" + ItemName + ">.init()\n    return sk(b@ref)\n", "Fn init [Kp<i64>]")]
     [InlineData("item", ItemAt + ItemUse + "    let b = Kp<" + ItemName + ">.init()\n    let g = sk<Kp<" + ItemName + ">>\n    return g(b@ref)\n", "Fn init [Kp<i64>]")]
-    [InlineData("result", ItemAt + "func mk<T>(t: ref/T, n: Option<ref/i32 during k>) -> Option<T.(Sel<ref/i32 during k>).Item>\n    T is Sel<ref/i32 during k>\n    return .Some(t.item())\n" + ItemUse + "    let i = mk<D>(d, x)\n    return so(i@ref)\n", "Fn mk [D]")]
+    [InlineData("result", ItemAt + "func mk<T>(t: ref/T, n: Option<ref{origin k}/i32>) -> Option<T.(Sel<ref{k}/i32>).Item>\n    T is Sel<ref{k}/i32>\n    return .Some(t.item())\n" + ItemUse + "    let i = mk<D>(d, x)\n    return so(i@ref)\n", "Fn mk [D]")]
     [InlineData("input", ItemAt + ItemUse + "    let b = Kp<" + ItemName + ">.init()\n    let c = func (x: ref/Kp<" + ItemName + ">) -> i32 => sk(x)\n    return c(b@ref)\n", "Fn init [Kp<i64>]")]
     [InlineData("erased", ItemAt + ItemUse + "    let b = Kp<" + ItemName + ">.init()\n    let g: (ref/Kp<" + ItemName + ">) -> i32 = func (x: ref/Kp<" + ItemName + ">) -> i32 => sk(x)\n    return g(b@ref)\n", "Fn init [Kp<i64>]")]
     [InlineData("closure", ItemAt + ItemUse + "    let c = func []() -> i32\n        let i: Option<" + ItemName + "> = .None\n        return so(i@ref)\n    return c()\n", "")]
@@ -100,7 +100,7 @@ public sealed partial class InstanceCollectorTest
     public void AProjectionAndTheTypeItNamesAreOneInstance(string form, string source, string instances) => AssertInstances(form, source, instances);
 
     private const string PerCall = "(ref/i32) -> i32";
-    private const string AtStatic = "(ref/i32 during static) -> i32";
+    private const string AtStatic = "(ref{static}/i32) -> i32";
     private const string Holder = "contract Has<G>\nstruct E\n    Self is Has<" + PerCall + ">\n    public init() => ()\n";
     private const string Slots = "struct Vb<T, V>\n    public init() => ()\n    public virtual func h(self: objref/Self) -> i32\n        ";
     private const string Slot = "open " + Slots + "V is Has<T>\n        return 4\n";
@@ -160,7 +160,7 @@ public sealed partial class InstanceCollectorTest
     // backend's limit (Unsupported_Kd), `two` joined a path that holds with one that does not (Unsupported_Kd), and `grow` filled `Vb<W<V>>`
     // of `Vb<V>` without end (GenerationResourceLimit_Kd). dev accepts all three.
     [Theory]
-    [InlineData("not", "contract Has<G>\nstruct E\n    Self is Has<ref/i32 during static>\n    public init() => ()\nopen struct Vb<T, V>\n    T is PrimitiveInteger\n    public init() => ()\n    public virtual func h(self: objref/Self, x: T) -> T\n        V is not Has<ref/i32 during static>\n        return x / x\n    public virtual func i(self: objref/Self) -> i32 => 9\nfunc g() -> i32\n    let o = Vb<i128, E>.init()@obj\n    return o.i()\n")]
+    [InlineData("not", "contract Has<G>\nstruct E\n    Self is Has<ref{static}/i32>\n    public init() => ()\nopen struct Vb<T, V>\n    T is PrimitiveInteger\n    public init() => ()\n    public virtual func h(self: objref/Self, x: T) -> T\n        V is not Has<ref{static}/i32>\n        return x / x\n    public virtual func i(self: objref/Self) -> i32 => 9\nfunc g() -> i32\n    let o = Vb<i128, E>.init()@obj\n    return o.i()\n")]
     [InlineData("two", Holder + "struct F\n    Self is Has<" + AtStatic + ">\n    public init() => ()\nstruct N\n    public init() => ()\ncontract Mark\nstruct M\n    Self is Mark\n    public init() => ()\nstruct K<V>\n    Self is Mark when V is Has<" + AtStatic + ">\n    public init() => ()\ncontract P<U>\n    func f(self: ref/Self, u: ref/U) -> i32\ncontract A<U>: P<U>\ncontract B<U>: P<U>\nstruct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + "    public init() => ()\nfunc u<X, U>(x: ref/X, u: ref/U) -> i32\n    X is P<U>\n    return x.f(u)\nfunc g()\n    let d = D<K<E>, K<E>, M>.init()\n    let k = K<E>.init()\n    let a = u(d@ref, k@ref)\n    let c = D<N, K<F>, N>.init()\n    let h = K<F>.init()\n    let b = u(c@ref, h@ref)\n")]
     [InlineData("grow", Holder + "struct W<V>\n    Self is Has<" + AtStatic + "> when V is Has<" + AtStatic + ">\n    public init() => ()\nopen struct Vb<V>\n    public init() => ()\n    public virtual func h(self: objref/Self) -> i32\n        V is Has<" + AtStatic + ">\n        let o = Vb<W<V>>.init()@obj\n        return o.i()\n    public virtual func i(self: objref/Self) -> i32 => 9\nfunc g() -> i32\n    let o = Vb<E>.init()@obj\n    return o.i()\n")]
     public void AKeyOfOneTypeIsReadAsThatType(string form, string program)
@@ -174,7 +174,7 @@ public sealed partial class InstanceCollectorTest
 
     private const string SecondInstance =
         "contract Sel<F>\nstruct D\n    Self is Sel<" + PerCall + ">\n    public init() => ()\nopen struct Sv<T, E>\n    public let n: T\n    public let e: E\n    public init(n: T, e: E)\n        self.n = n@move\n        self.e = e@move\n" +
-        "    public virtual func f(self: objref/Self) -> i32\n        E is Sel<T>\n        return 5\nfunc pc(x: ref/i32) -> i32 => x@follow\nfunc ps(x: ref/i32 during static) -> i32 => 1\n" +
+        "    public virtual func f(self: objref/Self) -> i32\n        E is Sel<T>\n        return 5\nfunc pc(x: ref/i32) -> i32 => x@follow\nfunc ps(x: ref{static}/i32) -> i32 => 1\n" +
         "public func main()\n    let s: " + AtStatic + " = ps\n    let p: " + PerCall + " = pc\n    let a = Sv.init(s@move, D.init())@obj\n    let b = Sv.init(p@move, D.init())@obj\n    Console.writeLine(\"\\(b.f())\")\n";
 
     // SPEC 6.4.3 (DECISIONS R7-M659, PLAN G3368): an object has the slots of its own Type. `Sv<(ref/i32) -> i32, D>` has `f`, and the Type created before
@@ -183,7 +183,7 @@ public sealed partial class InstanceCollectorTest
     public void ASlotOfOneTypeIsThereForItsKey() => ScalarEmissionTest.EmitFixture("KeySlotSecondInstance", SecondInstance, "5\n");
 
     // SPEC 15.3.5 (PLAN G3447; the owner's O-1232 (A)): `V is Has<T>` of the virtual `h` fixes the quantification of T, so an object of
-    // `Vb<(ref/i32) -> i32, E>`, which has no `h`, is not viewed as `Vb<(ref/i32 during static) -> i32, E>`, which has one; an object made at that Type is.
+    // `Vb<(ref/i32) -> i32, E>`, which has no `h`, is not viewed as `Vb<(ref{static}/i32) -> i32, E>`, which has one; an object made at that Type is.
     [Theory]
     [InlineData("changed", SubtypeView + PerCall + SubtypeCall, "UnprovenOriginContract_Kd: Console.writeLine(\"\\(c(o@objref))\")")]
     [InlineData("own", SubtypeView + AtStatic + SubtypeCall, "")]
@@ -194,14 +194,14 @@ public sealed partial class InstanceCollectorTest
     // instance's key: at a virtual slot, at a requirement whose Contract argument is such a Type, and beside the Loan conflict of an INVALID
     // program. Fail-before, on 50ab36d3f: InternalInvariant_Kd at each.
     [Theory]
-    [InlineData("virtual-v", "contract HasItem\n    associate Item\nopen struct Sg<D>\n    D is HasItem\n    public init() => ()\n    public virtual func m(self: objref/Self, c: uniq/Array<i32> during w) -> D.(HasItem).Item\n        D.(HasItem).Item is ref/i32 during w\n        return c@follow[0]@ref\nstruct Hs {a}\n    Self is HasItem\n    associate HasItem.Item is ref/i32 during a\n    public init(z: ref/i32 during a) => ()\nfunc m1<E>(m: objref/Sg<E>, b: uniq/Array<i32> during c, d: ref/E) -> i32\n    E is HasItem\n    E.(HasItem).Item is ref/i32 during c\n    let r = m.m(b)\n    let u = r@follow\n    b@follow = [1, 2, 3, 4]\n    return u\nfunc m2(b: uniq/Array<i32> during c, y: ref/i32 during c) -> i32\n    let h: Hs during c = Hs.init(y)\n    let m = Sg<Hs during c>.init()@obj\n    return m1(m@objref, b, h@ref)\npublic func main()\n    let y: i32 = 5\n    var b: Array<i32> = [7, 8, 9]\n    let x = m2(b@uniq, y@ref)\n    Console.writeLine(\"read \\(x)\")\n", "")]
-    [InlineData("requirement-v", "contract HasItem\n    associate Item\ncontract Put<X, V>\n    func put(self: ref/Self, k: uniq/X, v: V)\nstruct Ky {c, d}\n    origin c outlives d\n    Self is Copy\n    Self is HasItem\n    associate HasItem.Item is uniq/(ref/i32 during c) during d\n    public init() => ()\nstruct Im {c, d}\n    origin c outlives d\n    Self is Put<uniq/(ref/i32 during c) during d, ref/i32 during c>\n    public init() => ()\n    public func put(self: ref/Self, k: uniq/(uniq/(ref/i32 during c) during d), v: ref/i32 during c) => k@follow@follow = v\nfunc eat<Q>(x: Q) => ()\nfunc use<M, E>(m: ref/M, e: ref/E, b: uniq/i32 during c, x: E.(HasItem).Item)\n    E is HasItem\n    E is Copy\n    M is Put<E.(HasItem).Item, ref/i32 during c>\n    var r = x@move\n    b@follow = 7\n    m.put(r@uniq, b@follow@ref)\n    eat(r@move)\nfunc run(m: ref/Im {t}, e: ref/Ky {u}, n: uniq/i32 during t.c, s: uniq/(ref/i32 during t.c) during t.d)\n    origin u.c == t.c\n    origin u.d == t.d\n    use(m, e, n, s)\npublic func main()\n    var n: i32 = 7\n    let z: i32 = 1\n    var s: ref/i32 = z@ref\n    let m = Im.init()\n    let e = Ky.init()\n    run(m@ref, e@ref, n@uniq, s@uniq)\n    Console.writeLine(\"read \\(s@follow)\")\n", "")]
-    [InlineData("virtual-i", "group G\n    public func leak<T>(x: T) -> ref/T during a\n        let p = Raw.allocate<T>(1)\n        unsafe\n            Raw.initialize(p, x@move)\n            return (*p)@ref\ncontract Fam\n    associate View(o)\nstruct M\n    Self is Fam\n    associate View(o) is ref/(i32, ref/i32 during o) during o\n    public init() => ()\nopen struct Sv<T, X>\n    T is Fam\n    X is Copy\n    public init() => ()\n    public virtual func f(self: objref/Self, k: uniq/(T.(Fam).View(a)) during s, v: ref/i32 during a, z: ref/i32 during e)\n        T.(Fam).View(a) is ref/(X, ref/i32 during a) during e\n        let x: X = k@follow@follow.0\n        k@follow = G.leak((x, v))\nfunc use<W, Y>(m: objref/Sv<W, Y>, b: uniq/i32 during c, y: ref/i32 during d, x: (W.(Fam).View(c))) -> i32\n    W is Fam\n    W.(Fam).View(c) is ref/(Y, ref/i32 during c) during d\n    Y is Copy\n    var r = x@move\n    m.f(r@uniq, b@follow@ref, y)\n    b@follow = 91\n    return r@follow.1@follow\nfunc go(m: objref/Sv<M, i32>, b: uniq/i32 during c, y: ref/i32 during c, x: ref/(i32, ref/i32 during c) during c) -> i32 => use<M, i32>(m, b, y, x)\npublic func main()\n    var b: i32 = 1\n    let o: i32 = 5\n    let t = (7, o@ref)\n    let m = Sv<M, i32>.init()@obj\n    let n = go(m@objref, b@uniq, o@ref, t@ref)\n    Console.writeLine(\"\\(n)\")\n", "ComparisonLoanConflict_Kd: b@follow = 91")]
+    [InlineData("virtual-v", "contract HasItem\n    associate Item\nopen struct Sg<D>\n    D is HasItem\n    public init() => ()\n    public virtual func m(self: objref/Self, c: uniq{origin w}/Array<i32>) -> D.(HasItem).Item\n        D.(HasItem).Item is ref{w}/i32\n        return c@follow[0]@ref\nstruct Hs {origin a}\n    Self is HasItem\n    associate HasItem.Item is ref{a}/i32\n    public init(z: ref{a}/i32) => ()\nfunc m1<E>(m: objref/Sg<E>, b: uniq{origin c}/Array<i32>, d: ref/E) -> i32\n    E is HasItem\n    E.(HasItem).Item is ref{c}/i32\n    let r = m.m(b)\n    let u = r@follow\n    b@follow = [1, 2, 3, 4]\n    return u\nfunc m2(b: uniq{origin c}/Array<i32>, y: ref{c}/i32) -> i32\n    let h: Hs{c} = Hs.init(y)\n    let m = Sg<Hs{c}>.init()@obj\n    return m1(m@objref, b, h@ref)\npublic func main()\n    let y: i32 = 5\n    var b: Array<i32> = [7, 8, 9]\n    let x = m2(b@uniq, y@ref)\n    Console.writeLine(\"read \\(x)\")\n", "")]
+    [InlineData("requirement-v", "contract HasItem\n    associate Item\ncontract Put<X, V>\n    func put(self: ref/Self, k: uniq/X, v: V)\nstruct Ky {origin c, origin d}\n    c outlives d\n    Self is Copy\n    Self is HasItem\n    associate HasItem.Item is uniq{d}/ref{c}/i32\n    public init() => ()\nstruct Im {origin c, origin d}\n    c outlives d\n    Self is Put<uniq{d}/ref{c}/i32, ref{c}/i32>\n    public init() => ()\n    public func put(self: ref/Self, k: uniq/uniq{d}/ref{c}/i32, v: ref{c}/i32) => k@follow@follow = v\nfunc eat<Q>(x: Q) => ()\nfunc use<M, E>(m: ref/M, e: ref/E, b: uniq{origin c}/i32, x: E.(HasItem).Item)\n    E is HasItem\n    E is Copy\n    M is Put<E.(HasItem).Item, ref{c}/i32>\n    var r = x@move\n    b@follow = 7\n    m.put(r@uniq, b@follow@ref)\n    eat(r@move)\nfunc run(m: ref/Im{c: origin tC, d: origin tD}, e: ref/Ky{c: tC, d: tD}, n: uniq{tC}/i32, s: uniq{tD}/ref{tC}/i32)\n    use(m, e, n, s)\npublic func main()\n    var n: i32 = 7\n    let z: i32 = 1\n    var s: ref/i32 = z@ref\n    let m = Im.init()\n    let e = Ky.init()\n    run(m@ref, e@ref, n@uniq, s@uniq)\n    Console.writeLine(\"read \\(s@follow)\")\n", "")]
+    [InlineData("virtual-i", "group G\n    public func leak<T>(x: T) -> ref{origin a}/T\n        let p = Raw.allocate<T>(1)\n        unsafe\n            Raw.initialize(p, x@move)\n            return (*p)@ref\ncontract Fam\n    associate View{origin o}\nstruct M\n    Self is Fam\n    associate View{origin o} is ref{o}/(i32, ref{o}/i32)\n    public init() => ()\nopen struct Sv<T, X>\n    T is Fam\n    X is Copy\n    public init() => ()\n    public virtual func f(self: objref/Self, k: uniq{origin s}/T.(Fam).View{a}, v: ref{origin a}/i32, z: ref{origin e}/i32)\n        T.(Fam).View{a} is ref{e}/(X, ref{a}/i32)\n        let x: X = k@follow@follow.0\n        k@follow = G.leak((x, v))\nfunc use<W, Y>(m: objref/Sv<W, Y>, b: uniq{origin c}/i32, y: ref{origin d}/i32, x: (W.(Fam).View{c})) -> i32\n    W is Fam\n    W.(Fam).View{c} is ref{d}/(Y, ref{c}/i32)\n    Y is Copy\n    var r = x@move\n    m.f(r@uniq, b@follow@ref, y)\n    b@follow = 91\n    return r@follow.1@follow\nfunc go(m: objref/Sv<M, i32>, b: uniq{origin c}/i32, y: ref{c}/i32, x: ref{c}/(i32, ref{c}/i32)) -> i32 => use<M, i32>(m, b, y, x)\npublic func main()\n    var b: i32 = 1\n    let o: i32 = 5\n    let t = (7, o@ref)\n    let m = Sv<M, i32>.init()@obj\n    let n = go(m@objref, b@uniq, o@ref, t@ref)\n    Console.writeLine(\"\\(n)\")\n", "ComparisonLoanConflict_Kd: b@follow = 91")]
     public void AConditionOnAnAssociatedTypeIsReadAtTheKey(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     private const string PerCallUnit = "(ref/i32) -> ()";
-    private const string AtStaticUnit = "(ref/i32 during static) -> ()";
+    private const string AtStaticUnit = "(ref{static}/i32) -> ()";
     private const string Widgets = "open struct Widget\n    public init() => ()\nstruct Tag<T> : Widget\n    public init() : base() => ()\nfunc ask(w: objref/Widget) -> bool => w is Tag<" + PerCallUnit + ">\n";
 
     private const string Tags = Widgets +
@@ -214,14 +214,14 @@ public sealed partial class InstanceCollectorTest
         "    let f = maker<" + PerCallUnit + ">()\n    let g = maker<" + AtStaticUnit + ">()\n    say(\"closure\", f(), g())\n" +
         "    let a = Kit<" + PerCallUnit + ">.init()\n    let b = Kit<" + AtStaticUnit + ">.init()\n    say(\"witness\", through(a@ref), through(b@ref))\n" +
         "    say(\"item\", kid<D<" + PerCallUnit + ", " + AtStaticUnit + ">, " + PerCallUnit + ">(), kid<D<" + PerCallUnit + ", " + AtStaticUnit + ">, " + AtStaticUnit + ">())\n" +
-        "    let x = make<(ref/i32, ref/i32) -> ref/i32>()\n    let y = make<(ref/i32, ref/i32 during static) -> ref/i32>()\n    Console.writeLine(\"meet \\(both(x@objref)) \\(both(y@objref))\")\n";
+        "    let x = make<(ref/i32, ref/i32) -> ref/i32>()\n    let y = make<(ref/i32, ref{static}/i32) -> ref/i32>()\n    Console.writeLine(\"meet \\(both(x@objref)) \\(both(y@objref))\")\n";
 
     private const string SettledPaths = Paths + "struct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + PathUse + Joined + "    let b = u(d@ref, s@ref)\n    Console.writeLine(\"\\(a) \\(b)\")\npublic func main() => g()\n";
 
     private const string Buttons =
         "open struct Widget\n    public init() => ()\nstruct Button<F> : Widget\n    public var onClick: F\n    public init(onClick: F) : base() => self.onClick = onClick@move\n" +
         "func fromWidget(w: objref/Widget) -> bool => w is Button<" + PerCallUnit + ">\nfunc fromButton(w: objref/Button<" + AtStaticUnit + ">) -> bool => w is Button<" + PerCallUnit + ">\npublic func main()\n" +
-        "    let s: " + AtStaticUnit + " = func [] (x: ref/i32 during static) -> () => ()\n    let q: " + PerCallUnit + " = func [] (x: ref/i32) -> () => ()\n    let a = Button.init(s@move)@obj\n    let b = Button.init(q@move)@obj\n" +
+        "    let s: " + AtStaticUnit + " = func [] (x: ref{static}/i32) -> () => ()\n    let q: " + PerCallUnit + " = func [] (x: ref/i32) -> () => ()\n    let a = Button.init(s@move)@obj\n    let b = Button.init(q@move)@obj\n" +
         "    Console.writeLine(\"\\(fromWidget(a@objref/Widget)) \\(fromButton(a@objref))\")\n    Console.writeLine(\"\\(fromWidget(b@objref/Widget)) \\(fromButton(b@objref))\")\n";
 
     private const string SlotView = Widgets +

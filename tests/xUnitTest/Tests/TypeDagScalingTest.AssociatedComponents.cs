@@ -40,6 +40,11 @@ public partial class TypeDagScalingTest
     // O-639 (e) A4-2 (U-SPEC r2.1's heir model; DECISIONS R7-M275; OE-376 item 3): a design consequence: the route reads the gate's
     // eligibility (SPEC 8.2.3 (4)) under the binding's hold (R7-M271 HeldFact), one more held state per heir whose eligibility it reads:
     // the cyclic chain is N(N + 1)/2 + 1 + N (the limit still first reached at 362 heirs), d2's row 9, C2's and C3's rows 3 each.
+    // PLAN G3554: d2 with N heirs below Da is (N * N + 11N + 12) / 2 states, 12 at N = 1 for 9 before: the judge of an heir's `is G<E>` now proves
+    // G's premise `E is Kind` by E's check, which reads Da.(C).X and so asks Da's and Db's `is C`, whose parent is G again. Five states are new, `Da is C`
+    // under {Da G, Db G}, `Db is C` under {Da G, Da C, Db G}, `Da is G` under {Da C}, `Db is G` under {Da G, Da C} and {Da C, Db C}, and two are not
+    // evaluated, `Db is G` and `Db is C` under nothing: a state Proven at a hold answers every smaller hold of the same values (Lemma M), so from 5
+    // heirs on there are fewer than the (N + 2)^2 of before (111 for 144 at 10, 621 for 1,024 at 30). The cyclic chain's states are Unknown: PLAN G1908.
     // O-639 (e) AD (design §7, OE-27 item 5): an identity-premise chain (inf-id's head on every definition; valid by SPEC 8.5.5 (10c),
     // 8.2.3, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each, whose two evidence Types are
     // one only in the definition's head: the row asserts the states, linear in N, and no record (no head image is pending, OE-254 item 2).
@@ -68,7 +73,9 @@ public partial class TypeDagScalingTest
     [InlineData("cyclic heir chain", 361, 65703)]
     [InlineData("hole chain over one heir", 30, 32)]
     [InlineData("hole chain over one heir", 60, 62)]
-    [InlineData("heir through a parent's argument", 1, 9)]
+    [InlineData("heir through a parent's argument", 1, 12)]
+    [InlineData("heir through a parent's argument", 10, 111)]
+    [InlineData("heir through a parent's argument", 30, 621)]
     [InlineData("heir through a formation Type", 1, 3)]
     [InlineData("heir in a group in a struct", 1, 3)]
     [InlineData("identity-premise chain", 30, 31)]
@@ -84,6 +91,23 @@ public partial class TypeDagScalingTest
             Assert.Equal((shape, size, states, 0), (shape, size, c.Binding.InferenceStates, CompilationTestHelper.PublishedErrors(c).Length));
             Assert.True(c.Generate(TextWriter.Null), $"{shape} {size}: {MinimalEmissionTest.Describe(c)}");
         }
+    }
+
+    // PLAN G3554 (review 2, point 3): a request proves each `T is C` once for a hold and a state of the premises, so a condition that asks one
+    // conformance at 2^n occurrences takes 3n + 3 proofs over Terms and n + 3 over Contracts (42,987 at 10 each without the store, and no end at 20).
+    // Terms stops at 14: the checks outside a request ask the condition at every occurrence, as they did before.
+    [Theory]
+    [InlineData("shared condition, Terms", 10, 33)]
+    [InlineData("shared condition, Terms", 14, 45)]
+    [InlineData("shared condition, Contracts", 10, 13)]
+    [InlineData("shared condition, Contracts", 20, 23)]
+    public async Task ARequestProvesEachConformanceOnce(string shape, int size, int proofs)
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => MinimalEmissionTest.Analyze(Shape(shape, size)), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        var c = await run;
+        Assert.Equal((shape, size, proofs, 0), (shape, size, c.Binding.RequestProofWork, CompilationTestHelper.PublishedErrors(c).Length));
     }
 
     [Fact]
@@ -109,12 +133,12 @@ public partial class TypeDagScalingTest
     // of the contract's values or the sources is declared first; no other definition reports a Language record for a Resource failure.
     // Each entry names a record's code and the definition whose `Self is RC` holds it; the headers' records over a failed conformance stay
     // open (dependent). C4 ruling 19 D1 (the delta read's lim-dup, lim-layout and lim-dup-r1, labelled before any run by SPEC 8.3.3 Limits,
-    // 23.1.1-23.1.2): std9-ok whose least definition's declaration fails (R0's header `{h, h}`: DuplicateBinding_Kd; R0 holding
-    // `var next: Option<R0>`: InvalidInlineLayout_Kd) still holds the component's one AnalysisLimit_Kd, written on every path of R0's
-    // conformance check, its early exit included, and no other definition reports a Language record for its Resource failure; the twin
+    // 23.1.1-23.1.2): std9-ok whose least definition's declaration fails (R0's header `{origin h, origin h}`: DuplicateBinding_Kd; R0
+    // holding `var next: Option<R0>`: InvalidInlineLayout_Kd) still holds the component's one AnalysisLimit_Kd, written on every path of
+    // R0's conformance check, its early exit included, and no other definition reports a Language record for its Resource failure; the twin
     // fails R1's header instead. C4 ruling 20: the header's own record is independent of the limit (its check reads the header or the
-    // layout, not the inference), so the rows read the header codes too: DuplicateBinding_Kd and InvalidInlineLayout_Kd
-    // at the declaration (an entry's third part names its site, else the definition's `Self is RC`). C-545 B2 (F's twins rv1-f and
+    // layout, not the inference), so the rows read the header codes too: DuplicateBinding_Kd and InvalidInlineLayout_Kd at the declaration
+    // (an entry's third part names its site, else the definition's `Self is RC`). C-545 B2 (F's twins rv1-f and
     // rv1-s, labelled before any run by SPEC 8.3.3 Limits, 23.1.1-23.1.2): std9-ok whose contract and definitions gain
     // `g(self: ref/Self, x: ref/Box)`, Box resting on a syntax recovery (lim-box) or well formed (lim-box-s), still holds the one
     // AnalysisLimit_Kd at R0, which depends on nothing the check found, and no AssociatedTypeInferenceFailed_Kd; records of a check
@@ -127,9 +151,9 @@ public partial class TypeDagScalingTest
     [InlineData("conf9-reversed", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R5")]
     [InlineData("nest9", "AnalysisLimit_Kd@struct GA")]
     [InlineData("nest9-reversed", "AnalysisLimit_Kd@struct GA")]
-    [InlineData("lim-dup", "AnalysisLimit_Kd@struct R0 {h, h} | DuplicateBinding_Kd@struct R0 {h, h}@struct")]
+    [InlineData("lim-dup", "AnalysisLimit_Kd@struct R0 {origin h, origin h} | DuplicateBinding_Kd@struct R0 {origin h, origin h}@struct")]
     [InlineData("lim-layout", "AnalysisLimit_Kd@struct R0 | InvalidInlineLayout_Kd@struct R0@struct")]
-    [InlineData("lim-dup-r1", "AnalysisLimit_Kd@struct R0 | DuplicateBinding_Kd@struct R1 {h, h}@struct")]
+    [InlineData("lim-dup-r1", "AnalysisLimit_Kd@struct R0 | DuplicateBinding_Kd@struct R1 {origin h, origin h}@struct")]
     [InlineData("lim-box", "AnalysisLimit_Kd@struct R0")]
     [InlineData("lim-box-s", "AnalysisLimit_Kd@struct R0")]
     public void TheLimitRecordIsTheComponentsOneAndAStandingErrorStays(string form, string records)
@@ -140,9 +164,9 @@ public partial class TypeDagScalingTest
             "std9-z1" => Verification.AssociatedInferenceWorkloads.RingWithZ(true, "i64"),
             "std9-z2" => Verification.AssociatedInferenceWorkloads.RingWithZ(false, "i64"),
             "std9-ok" => ok,
-            "lim-dup" => ok.Replace("struct R0\n", "struct R0 {h, h}\n", StringComparison.Ordinal),
+            "lim-dup" => ok.Replace("struct R0\n", "struct R0 {origin h, origin h}\n", StringComparison.Ordinal),
             "lim-layout" => ok.Replace("struct R0\n", "struct R0\n    var next: Option<R0>\n", StringComparison.Ordinal),
-            "lim-dup-r1" => ok.Replace("struct R1\n", "struct R1 {h, h}\n", StringComparison.Ordinal),
+            "lim-dup-r1" => ok.Replace("struct R1\n", "struct R1 {origin h, origin h}\n", StringComparison.Ordinal),
             "lim-box" or "lim-box-s" => $"open struct L0<X>\n    public var n: i32 = 0\nopen struct Box : L0<i32{(form == "lim-box" ? string.Empty : ">")}\n" +
                 ok.Replace("    func f(self: ref/Self) -> Self.Z\n", "    func f(self: ref/Self) -> Self.Z\n    func g(self: ref/Self, x: ref/Box) -> i32\n", StringComparison.Ordinal)
                     .Replace("    public func f(self: ref/Self) -> i32 => 0\n", "    public func f(self: ref/Self) -> i32 => 0\n    public func g(self: ref/Self, x: ref/Box) -> i32 => 0\n", StringComparison.Ordinal),
@@ -199,14 +223,14 @@ public partial class TypeDagScalingTest
     // once: 28 nested `(T, T)` over a family's projection, which stays one (open) or which the Contract fixes (fixed). Formed as a tree it is
     // 2^28 parts (72 s at 26), so the check has a deadline and fails, never hangs.
     [Theory]
-    [InlineData("P.(K).X(a)")]
-    [InlineData("P.(KV).View(a)")]
+    [InlineData("P.(K).X{a}")]
+    [InlineData("P.(KV).View{a}")]
     public async Task AStoredProjectionInASharedTypeIsFormedOncePerPart(string leaf)
     {
         var type = string.Concat(Enumerable.Repeat("W<", 28)) + leaf + string.Concat(Enumerable.Repeat(">.(KD).D", 28));
-        var source = "contract K\n    associate X(step)\ncontract KV\n    associate View(a) is ref/i32 during a\ncontract KD\n    associate D\n" +
+        var source = "contract K\n    associate X{origin step}\ncontract KV\n    associate View{origin a} is ref{a}/i32\ncontract KD\n    associate D\n" +
             "struct W<T>\n    Self is KD\n    associate D is (T, T)\n    public let t: Option<T>\n" +
-            $"struct H<P> {{a}}\n    P is K\n    P is KV\n    public let v: ref/i32 during a\n    public let x: Option<{type}>\npublic func main() => ()\n";
+            $"struct H<P> {{origin a}}\n    P is K\n    P is KV\n    public let v: ref{{a}}/i32\n    public let x: Option<{type}>\npublic func main() => ()\n";
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => DiagnosticCorpus.Check(source), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
@@ -236,9 +260,11 @@ public partial class TypeDagScalingTest
         "heir chain" => Verification.AssociatedInferenceWorkloads.HeirChain(size, false),
         "cyclic heir chain" => Verification.AssociatedInferenceWorkloads.HeirChain(size, true),
         "hole chain over one heir" => Verification.AssociatedInferenceWorkloads.HoleChainOverOneHeir(size),
-        "heir through a parent's argument" => Verification.AssociatedInferenceWorkloads.HeirThroughParentArgument(),
+        "heir through a parent's argument" => Verification.AssociatedInferenceWorkloads.HeirThroughParentArgument(size),
         "heir through a formation Type" => Verification.AssociatedInferenceWorkloads.HeirThroughFormationType(),
         "heir in a group in a struct" => Verification.AssociatedInferenceWorkloads.HeirInGroupInStruct(),
+        "shared condition, Terms" => Verification.AssociatedInferenceWorkloads.SharedConditionTerms(size),
+        "shared condition, Contracts" => Verification.AssociatedInferenceWorkloads.SharedConditionContracts(size),
         "identity-premise chain" => Verification.AssociatedInferenceWorkloads.IdentityPremiseChain(size),
         _ => Verification.AssociatedInferenceWorkloads.TwoValueChainBackEdge(size),
     };

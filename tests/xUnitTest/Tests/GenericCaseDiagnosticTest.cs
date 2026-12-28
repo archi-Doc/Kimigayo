@@ -33,9 +33,9 @@ public sealed class GenericCaseDiagnosticTest
     private const string Retained = "later use of the value retaining the conflicting loan";
 
     // A direct generic call's callees (ADirectCallPassesNoLoanWithoutARelationInAnyCase): `q: t/U` writable where t is uniq; `e` by value or borrowed.
-    private const string Put = "func put<t/U>(e: (U, ref/i32 during w), q: t/U)\n    t is owner or uniq\n    U is Copy\n    return\n";
+    private const string Put = "func put<t/U>(e: (U, ref{origin w}/i32), q: t/U)\n    t is owner or uniq\n    U is Copy\n    return\n";
 
-    private const string PutBorrowed = "func put<t/U>(e: ref/(U, ref/i32 during w), q: t/U)\n    t is owner or uniq\n    U is Copy\n    return\n";
+    private const string PutBorrowed = "func put<t/U>(e: ref/(U, ref{origin w}/i32), q: t/U)\n    t is owner or uniq\n    U is Copy\n    return\n";
 
     // A direct call and a destruction whose substitution binds a pair slot (ACallInTheCaseKeepsItsInstanceFormed).
     private const string Peek = "func peek<t/U>(value: t/U, seen: U = value@follow) -> U\n    t is owner or uniq\n    U is Copy\n    return seen\n";
@@ -301,28 +301,28 @@ public sealed class GenericCaseDiagnosticTest
     // result may carry a Loan, each call retention computed in the view its key holds. Every program is valid in each case; its permitted
     // outcomes are acceptance or the OwnershipDepthLimit_Kd record at the call (Resource), and the row asserts this compiler's. T1, a
     // recursive generic call, and T2, the same callee called from another binder's body: the limit, since f's declared `d` is a Kept
-    // subject read in `[]` (the union), which can carry under uniq. T3, a BU-60 Closure's call: the limit, since its `Holder<s/i64 during p>`
+    // subject read in `[]` (the union), which can carry under uniq. T3, a BU-60 Closure's call: the limit, since its `Holder<s{p}/i64>`
     // part stays formed in every case (its `held` is [s]), so the Closure contract's depth walk reads it 34 entries down (PLAN G1514's open
     // issue of the formed instance's component readers). T4, a generic struct's method: accepted, its declaring Type's
-    // part read in Instantiated's cases. caller<s/T>, a Closure capturing `h@ref` of a `Holder<s/i64 during p>` whose signature names no
+    // part read in Instantiated's cases. caller<s/T>, a Closure capturing `h@ref` of a `Holder<s{p}/i64>` whose signature names no
     // pair binder: accepted, the environment read in each case (PLAN G1514: a nested Type's key holds the whole view).
     [Theory]
-    [InlineData("func f<s/T>(w: s/T, d: " + Nest + "s/i64 during p" + Close + ", r: ref/i32 during q) -> ref/i32 during q\n    s is owner or uniq\n    T is Copy\n    return f(w, d@move, r)\n", "f(w, d@move, r)")]
+    [InlineData("func f<s/T>(w: s/T, d: " + Nest + "s{origin p}/i64" + Close + ", r: ref{origin q}/i32) -> ref{q}/i32\n    s is owner or uniq\n    T is Copy\n    return f(w, d@move, r)\n", "f(w, d@move, r)")]
     [InlineData(
-        "func f<s/T>(w: s/T, d: " + Nest + "s/i64 during p" + Close + ", r: ref/i32 during q) -> ref/i32 during q\n    s is owner or uniq\n    T is Copy\n    return r\n" +
-        "func g<u/U>(w: u/U, d: " + Nest + "u/i64 during p" + Close + ", r: ref/i32 during q) -> ref/i32 during q\n    u is owner or uniq\n    U is Copy\n    return f(w, d@move, r)\n",
+        "func f<s/T>(w: s/T, d: " + Nest + "s{origin p}/i64" + Close + ", r: ref{origin q}/i32) -> ref{q}/i32\n    s is owner or uniq\n    T is Copy\n    return r\n" +
+        "func g<u/U>(w: u/U, d: " + Nest + "u{origin p}/i64" + Close + ", r: ref{origin q}/i32) -> ref{q}/i32\n    u is owner or uniq\n    U is Copy\n    return f(w, d@move, r)\n",
         "f(w, d@move, r)")]
     [InlineData(
-        "func caller<s/T>(w: s/T, d: " + Nest + "Holder<s/i64 during p>" + Close + ", x: ref/i32) -> i32\n    s is owner or uniq\n    T is Copy\n" +
-        "    let c = func (e: " + Nest + "Holder<s/i64 during p>" + Close + ", q: ref/i32) -> ref/i32 during q => q\n    return c(d@move, x)@follow\n",
+        "func caller<s/T>(w: s/T, d: " + Nest + "Holder<s{origin p}/i64>" + Close + ", x: ref/i32) -> i32\n    s is owner or uniq\n    T is Copy\n" +
+        "    let c = func (e: " + Nest + "Holder<s{p}/i64>" + Close + ", q: ref/i32) -> ref{q}/i32 => q\n    return c(d@move, x)@follow\n",
         "c(d@move, x)")]
     [InlineData(
-        "struct W<X>\n    public var x: X\n    public init(x: X) => self.x = x@move\n    public func pick(self: Self, r: ref/i32 during q) -> ref/i32 during q => r\n" +
-        "func caller<s/T>(w: s/T, v: W<" + Nest + "s/i64 during p" + Close + ">, r: ref/i32 during q) -> ref/i32 during q\n    s is owner or uniq\n    T is Copy\n    return v@move.pick(r)\n",
+        "struct W<X>\n    public var x: X\n    public init(x: X) => self.x = x@move\n    public func pick(self: Self, r: ref{origin q}/i32) -> ref{q}/i32 => r\n" +
+        "func caller<s/T>(w: s/T, v: W<" + Nest + "s{origin p}/i64" + Close + ">, r: ref{origin q}/i32) -> ref{q}/i32\n    s is owner or uniq\n    T is Copy\n    return v@move.pick(r)\n",
         null)]
     [InlineData(
-        "func caller<s/T>(w: s/T, h: Holder<s/i64 during p>, x: ref/i32) -> i32\n    s is owner or uniq\n    T is Copy\n" +
-        "    let c = func [h@ref] (q: ref/i32) -> ref/i32 during q => q\n    return c(x)@follow\n",
+        "func caller<s/T>(w: s/T, h: Holder<s{origin p}/i64>, x: ref/i32) -> i32\n    s is owner or uniq\n    T is Copy\n" +
+        "    let c = func [h@ref] (q: ref/i32) -> ref{q}/i32 => q\n    return c(x)@follow\n",
         null)]
     public void ADeepContractInputIsReadInTheCallsCase(string program, string? limited)
     {

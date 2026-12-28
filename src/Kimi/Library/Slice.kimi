@@ -1,26 +1,26 @@
 #Lang("Slice")
-public struct Slice<T> {source}
+public struct Slice<T> {origin source}
     Self is Indexable<isize>
     associate Element is T
     Self is Iterable
-    associate Iterable.IteratorType(handle) is SliceIterator<T> during source
+    associate Iterable.IteratorType{_} is SliceIterator<T>{source}
     Self is UniqIterable
-    associate UniqIterable.IteratorType(handle) is SliceIterator<T> during source
+    associate UniqIterable.IteratorType{_} is SliceIterator<T>{source}
     Self is IntoIterable
-    associate IntoIterable.IteratorType is SliceIterator<T> during source
+    associate IntoIterable.IteratorType is SliceIterator<T>{source}
 
     /// Lends the element at `key`, retaining `source` and not the borrow of the handle; a key outside the elements Aborts at the
     /// caller's access.
     #CallerLocation
-    public func index(self: ref/Self, key: ref/isize) -> ref/T during source
+    public func index(self: ref/Self, key: ref/isize) -> ref{source}/T
         return self[key]@ref
 
     /// Returns this shared handle, preserving its original source.
-    public func slice(self: Self) -> Slice<T> during source
+    public func slice(self: Self) -> Slice<T>{source}
         return self
 
     #CallerLocation
-    public func slice<R>(self: Self, range: R) -> Slice<T> during source
+    public func slice<R>(self: Self, range: R) -> Slice<T>{source}
         R is PositionRange
         return self[range]
 
@@ -34,16 +34,16 @@ public struct Slice<T> {source}
 
     /// Starts an enumeration of the elements in index order. The iterator copies the handle, so its items keep
     /// `source` and not the borrow of the handle (SPEC 14.6.2).
-    public func iterate(self: ref/Self during handle) -> SliceIterator<T> during source
+    public func iterate(self: ref/Self) -> SliceIterator<T>{source}
         return SliceIterator<T>.init(self@follow)
 
     /// Starts the same shared enumeration: exclusive access to a Slice lends only its handle, and the elements stay
     /// shared (SPEC 4.8.3).
-    public func iterateUniq(self: uniq/Self during handle) -> SliceIterator<T> during source
+    public func iterateUniq(self: uniq/Self) -> SliceIterator<T>{source}
         return SliceIterator<T>.init(self@follow)
 
     /// Starts the same shared enumeration from a Slice value.
-    public func intoIterator(self: Self) -> SliceIterator<T> during source
+    public func intoIterator(self: Self) -> SliceIterator<T>{source}
         return SliceIterator<T>.init(self)
 
     /// Returns a shared reference to the element `index` resolves to, or `None` when it resolves to no element.
@@ -51,7 +51,7 @@ public struct Slice<T> {source}
     /// The result retains `source` and is a reference whatever T's Copy capability (SPEC 4.8.2). A position that
     /// resolves to the length is a boundary, not an element, and yields `None`. Only this operation's own bounds
     /// failure becomes `None`.
-    public func tryGet<P>(self: Self, index: P) -> Option<ref/T during source>
+    public func tryGet<P>(self: Self, index: P) -> Option<ref{source}/T>
         P is Position
         match index.tryResolve(self.length)
             .Some(let position)
@@ -60,7 +60,7 @@ public struct Slice<T> {source}
             .None => return .None
 
     /// Returns the sub-Slice `range` selects, or `None` when `range` does not resolve against this Slice's length.
-    public func trySlice<R>(self: Self, range: R) -> Option<Slice<T> during source>
+    public func trySlice<R>(self: Self, range: R) -> Option<Slice<T>{source}>
         R is PositionRange
         match range.tryResolve(self.length)
             .Some(let resolved) => return .Some(self[resolved])
@@ -72,13 +72,13 @@ public struct Slice<T> {source}
     ///
     /// - abort: `index` does not resolve within `[0, self.length]`.
     #CallerLocation
-    public func splitAt<P>(self: Self, index: P) -> (Slice<T> during source, Slice<T> during source)
+    public func splitAt<P>(self: Self, index: P) -> (Slice<T>{source}, Slice<T>{source})
         P is Position
         let position = PositionSyntax.resolved(index, self.length)
         return (self[..position], self[position..])
 
     /// Splits this Slice at the boundary `index` resolves to, returning `None` when it does not resolve.
-    public func trySplitAt<P>(self: Self, index: P) -> Option<(Slice<T> during source, Slice<T> during source)>
+    public func trySplitAt<P>(self: Self, index: P) -> Option<(Slice<T>{source}, Slice<T>{source})>
         P is Position
         match index.tryResolve(self.length)
             .Some(let position) => return .Some((self[..position], self[position..]))
@@ -98,14 +98,14 @@ public struct Slice<T> {source}
             if self[index]@ref/T == value => return .Some(index)
         return .None
 
-public struct SliceIterator<T> {source}
+public struct SliceIterator<T> {origin source}
     Self is Iterator
-    associate Iterator.Item is ref/T during source
-    let values: Slice<T> during source
+    associate Iterator.Item is ref{source}/T
+    let values: Slice<T>{source}
     var position: isize = 0
-    public init(values: Slice<T> during source)
+    public init(values: Slice<T>{source})
         self.values = values
-    public func next(self: uniq/Self) -> Option<ref/T during source>
+    public func next(self: uniq/Self) -> Option<ref{source}/T>
         require self.position < self.values.length else => return .None
         let index = self.position
         // `position < values.length` bounds the step.

@@ -20,7 +20,7 @@ public partial class KimiLibraryShapeTest
     // F2 (the note's readers 13 and 14; review-r2note C1): no projection node of the library's Type syntax is pending, read on the
     // projection itself (the node's Right, written before NormalizedProjection gives the outer node its normalized Type) through the
     // readers' own predicate (PendingAssociatedType). An `associate` clause's name is not Type syntax (the note §4) and is left out: the
-    // clause's head, its Left or the head inside its Origin application or transparent Type wrappers, which the associate binder completes
+    // clause's head, its Left or the head inside its Origin braces or transparent Type wrappers, which the associate binder completes
     // with the projection (BindAssociatedName); every other node under the Left stays checked.
     [Fact]
     public void NoLibraryTypeProjectionIsPending()

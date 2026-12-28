@@ -97,9 +97,9 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // where the clause or the conformance gives its record; what the declaration owes for it is read from that form, so no reader adds a record
     // (a `when` block's specification too) or, without a site of its own, an InternalInvariant_Kd (M's r2-height; G2863 r3 before the site).
     [Theory]
-    [InlineData("contract Keep<X>\n    func size(self: ref/Self) -> i32\n", "func f<T, K>(k: ref/K, p: ref/i32 during e) -> i32\n    K is Keep<ref/({0}) during e>\n    return 0\n", "K is Keep<", 3)]
-    [InlineData("contract Gv\n    associate Got\n", "struct G<T> {c}\n    Self is Gv\n    associate Got is ref/({0}) during c\n    public init() => ()\n", "Self is Gv", 2)]
-    [InlineData("contract Mark\ncontract Gv\n    associate Got\n", "struct G<T> {c}\n    Self is Gv when T is Mark\n        associate Got is ref/({0}) during c\n    public init() => ()\n", "Self is Gv", 2)]
+    [InlineData("contract Keep<X>\n    func size(self: ref/Self) -> i32\n", "func f<T, K>(k: ref/K, p: ref{origin e}/i32) -> i32\n    K is Keep<ref{e}/({0})>\n    return 0\n", "K is Keep<", 3)]
+    [InlineData("contract Gv\n    associate Got\n", "struct G<T> {origin c}\n    Self is Gv\n    associate Got is ref{c}/({0})\n    public init() => ()\n", "Self is Gv", 2)]
+    [InlineData("contract Mark\ncontract Gv\n    associate Got\n", "struct G<T> {origin c}\n    Self is Gv when T is Mark\n        associate Got is ref{c}/({0})\n    public init() => ()\n", "Self is Gv", 2)]
     public void AStatedTypePastTheLimitIsRecordedWhereItIsFormed(string contracts, string form, string at, int count)
     {
         Assert.Empty(this.Compile(Doubling(11) + contracts + form.Replace("{0}", "D11<T>.Item", StringComparison.Ordinal) + Main).Records);
@@ -450,9 +450,9 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         Assert.EndsWith(", i32), i32), found bool", mismatch.Label, StringComparison.Ordinal);
 
         // The valid twin, and the Origin relation that fails at the outer layer of the same Type (its facts name both Types).
-        var (c, d) = ($"ref/({chain}) during c", $"ref/({chain}) during d");
-        Assert.Empty(this.Compile(Doubling(12) + $"func f(x: {c}, y: {d}) -> {c}\n    return x@move\n" + Main).Records);
-        var relation = Assert.Single(this.Compile(Doubling(12) + $"func f(x: {c}, y: {d}) -> {d}\n    return x@move\n" + Main).Records);
+        var layer = $"/({chain})";
+        Assert.Empty(this.Compile(Doubling(12) + $"func f(x: ref{{origin c}}{layer}, y: ref{{origin d}}{layer}) -> ref{{c}}{layer}\n    return x@move\n" + Main).Records);
+        var relation = Assert.Single(this.Compile(Doubling(12) + $"func f(x: ref{{origin c}}{layer}, y: ref{{origin d}}{layer}) -> ref{{d}}{layer}\n    return x@move\n" + Main).Records);
         Assert.Equal(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), relation.Code);
     }
 
@@ -472,6 +472,19 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         Assert.Equal(nameof(DiagnosticCode.TypeMismatch_Kd), mismatch.Code);
         Assert.StartsWith("expected i32, found closure (ref/closure (ref/closure (", mismatch.Label, StringComparison.Ordinal);
         Assert.EndsWith(" -> i32) -> i32) -> i32", mismatch.Label, StringComparison.Ordinal);
+    }
+
+    // SPEC 8.3.2, 8.2.3, 8.3.3 Limits, 23.1.2 (PLAN G3546): D's value is its V2's first argument, so its evidence never reads P's paths: P's
+    // height record, on a path that D's formation does not select, takes no place of D's own, the clause on that value left unproven.
+    [Fact]
+    public void AnotherConformancesHeightRecordLeavesAnUnprovenClausesOwn()
+    {
+        var program = Doubling(12) + "contract Flag\ncontract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\ncontract C3: C\n    associate Y\n    func c(self: ref/Self) -> Self.X\n" +
+            "contract CD: C\n    Self.(C).X is Flag\n    func b(self: ref/Self) -> Self.X\nstruct V2<A, B>\n    Self is C2\n    public func b(self: ref/Self) -> A => $abort(\"b\")\n" +
+            "struct D<T>\n    Self is CD\n    public func b(self: ref/Self) -> V2<T, P<i32>.(C).X>.(C).X => $abort(\"b\")\n" +
+            "struct P<T>\n    Self is C2 when T is i32\n        public func b(self: ref/Self) -> i32 => 0\n    Self is C3 when T is string\n        associate C3.Y is Option<D12<D12<i32>.Item>.Item>\n" +
+            "        public func c(self: ref/Self) -> string => $abort(\"c\")\n()";
+        CompilationTestHelper.AssertRecordsAtLines("tall-gu", program, "TypeHeightLimit_Kd: Self is C3 when T is string | UnprovenConstraint_Kd: Self is CD");
     }
 
     // D0's Item is (T, i32); each D_i's is D_{i-1}<D_{i-1}<T>.Item>.Item, so D_n<i32>.Item has height 2^n.

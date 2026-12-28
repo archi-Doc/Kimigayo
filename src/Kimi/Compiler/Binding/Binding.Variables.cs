@@ -13,10 +13,10 @@ public sealed partial class Binding
     private BoundType? BindVariable(VariableKoto variable, BindingScope scope)
     {
         // A variable is checked in its own frame, also when a use binds it first (BindReference), and a local in its declaring body
-        // (FormingBodyOf; PLAN G1369), also when a use, a capture or a nested header binds it first. A Closure body's local reads its
-        // literal's environment (BodyEnvironment, which forms it when the local comes first; PLAN G230-H (i)). Where it is not ready,
-        // the demand cannot form the declaration before its evaluating construct binds (F's G230H-6, Q-B's class): it rests with no
-        // record and no read, the local stays unbound, and its statement binds it.
+        // (FormingBodyOf; PLAN G1369), also when a use, a capture, a length in a named function's header or an Origin's name in a local that such a
+        // length demands binds it first. A Closure body's local reads its literal's environment (BodyEnvironment, which forms it when the
+        // local comes first; PLAN G230-H (i)). Where it is not ready, the demand cannot form the declaration before its evaluating construct
+        // binds (F's G230H-6, Q-B's class): it rests with no record and no read, the local stays unbound, and its statement binds it.
         var frame = this.BeginSite(variable);
         var body = this.FormingBodyOf(variable);
         var environment = this.BodyEnvironment(body, out _);
@@ -109,8 +109,7 @@ public sealed partial class Binding
             this.CheckCaseBound(variable);
         }
 
-        // The rows the declaration forms from here on, before any part of it is bound: an array hole's elements' (InferArrayAnnotation) and its
-        // initializer's written set Types' (BindOriginSetTypes; SPEC 15.4.4) among them. Its initializer's close (ResolveInitializerOrigins) and
+        // The rows the declaration forms from here on, before any part of it is bound: an array hole's elements' (InferArrayAnnotation) among them. Its initializer's close (ResolveInitializerOrigins) and
         // its block (RecordReplacedRows) read them.
         var begin = this.obligations.Count;
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is { } annotation && variable.InitializerKoto is { } arrayInitializer and not NoInitKoto)
@@ -122,9 +121,13 @@ public sealed partial class Binding
         var declared = symbol.Property is not null ? symbol.Type : variable.TypeKoto is { } type ? this.WrittenLocalType(type, scope) : null;
         if (originDeclaration is not null)
         {
-            this.BindOriginSetTypes(originDeclaration, scope);
+            if (declared is null && variable.TypeKoto is { } failed)
+            {
+                RestPendingOn(originDeclaration, failed);
+            }
+
             this.CompleteOriginDeclaration(originDeclaration);
-            declared = (variable.TypeKoto is { } written ? this.WrittenLocalType(written, scope) : null) ?? declared; // Its regions are its clauses'.
+            declared = (variable.TypeKoto is { } written ? this.WrittenLocalType(written, scope) : null) ?? declared; // Its regions are its completion's.
         }
 
         if (declared is not null)
@@ -147,6 +150,7 @@ public sealed partial class Binding
         {
             inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
             this.AbandonQuery(symbol, DeclQueryKind.Variable); // The initializer is bound: in a valid program nothing past it re-enters the binding (the Variable row).
+            var judged = (inferred, declared); // The Types that an erasure of the initializer was judged for (HandErasure).
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {
                 // SPEC 15.4.4: finish all initializer acquisition bounds before checking the local's fixed Type.
@@ -163,6 +167,7 @@ public sealed partial class Binding
             if (symbol.Kind == BindingSymbolKind.Local)
             {
                 this.HandOmittedBounds(variable); // SPEC 15.4.4: both of its declarations are resolved.
+                this.HandErasure(judged, (inferred, declared));
             }
 
             // The misfit fails the node that delivers the value: a Property's initializer, as a body's delivering node does (a return

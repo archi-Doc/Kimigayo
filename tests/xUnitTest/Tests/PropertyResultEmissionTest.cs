@@ -81,7 +81,7 @@ public class PropertyResultEmissionTest
 
     [Fact]
     public void GetterBorrowCanBeReturnedUnderTheReceiverContract()
-        => ScalarEmissionTest.EmitFixture("PropertyResultForward", OwnershipPropertyEmissionTest.Resource + Holder + "func view(h: ref/Holder during source) -> ref/Resource during source => h.view\nlet h = Holder.init(Resource.init(1))\nrequire view(h@ref).id == 1 else => $abort(\"forward\")", "1\n");
+        => ScalarEmissionTest.EmitFixture("PropertyResultForward", OwnershipPropertyEmissionTest.Resource + Holder + "func view(h: ref{origin source}/Holder) -> ref{source}/Resource => h.view\nlet h = Holder.init(Resource.init(1))\nrequire view(h@ref).id == 1 else => $abort(\"forward\")", "1\n");
 
     [Fact]
     public void GenericGetterInstantiatesItsResultAndBody()
@@ -89,22 +89,22 @@ public class PropertyResultEmissionTest
 
     [Theory]
     [InlineData("get() -> ref/Resource => self.item@ref")]
-    [InlineData("get(self: ref/Self during source) -> ref/Resource during source => self.item@ref")]
+    [InlineData("get(self: ref{origin source}/Self) -> ref{source}/Resource => self.item@ref")]
     public void GetterOriginSpellingsHaveTheSameLifetime(string getter)
-        => ScalarEmissionTest.EmitFixture("PropertyResultOrigin" + (getter.Contains("during", StringComparison.Ordinal) ? "Explicit" : "Implicit"), OwnershipPropertyEmissionTest.Resource + Holder.Replace("get() -> ref/Resource => self.item@ref", getter, StringComparison.Ordinal) + "let h = Holder.init(Resource.init(1))\nlet view = h.view\nrequire view.id == 1 else => $abort(\"origin\")", "1\n");
+        => ScalarEmissionTest.EmitFixture("PropertyResultOrigin" + (getter.Contains("self:", StringComparison.Ordinal) ? "Explicit" : "Implicit"), OwnershipPropertyEmissionTest.Resource + Holder.Replace("get() -> ref/Resource => self.item@ref", getter, StringComparison.Ordinal) + "let h = Holder.init(Resource.init(1))\nlet view = h.view\nrequire view.id == 1 else => $abort(\"origin\")", "1\n");
 
     [Fact]
     public void GetterKeepsStoredExternalOrigins()
-        => ScalarEmissionTest.EmitFixture("PropertyResultExternal", "struct View {a}\n    let item: ref/i32 during a\n    public computed value: ref/i32 during a\n        get() -> ref/i32 during a => self.item\n    public init(item: ref/i32 during a) => self.item = item\nlet n: i32 = 7\nlet v = View.init(n@ref)\nlet r = v.value\nrequire r == 7 else => $abort(\"external\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("PropertyResultExternal", "struct View {origin a}\n    let item: ref{a}/i32\n    public computed value: ref{a}/i32\n        get() -> ref{a}/i32 => self.item\n    public init(item: ref{a}/i32) => self.item = item\nlet n: i32 = 7\nlet v = View.init(n@ref)\nlet r = v.value\nrequire r == 7 else => $abort(\"external\")", string.Empty);
 
     [Fact]
     public void ExternalGetterResultDoesNotBorrowItsReceiverStorage()
-        => ScalarEmissionTest.EmitFixture("PropertyResultExternalSurvives", "struct View {a}\n    let item: ref/i32 during a\n    public computed value: ref/i32 during a\n        get() -> ref/i32 during a => self.item\n    public init(item: ref/i32 during a) => self.item = item\nlet n: i32 = 7\nlet r = label result: do\n    let v = View.init(n@ref)\n    exit to result v.value\nrequire r == 7 else => $abort(\"external lifetime\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("PropertyResultExternalSurvives", "struct View {origin a}\n    let item: ref{a}/i32\n    public computed value: ref{a}/i32\n        get() -> ref{a}/i32 => self.item\n    public init(item: ref{a}/i32) => self.item = item\nlet n: i32 = 7\nlet r = label result: do\n    let v = View.init(n@ref)\n    exit to result v.value\nrequire r == 7 else => $abort(\"external lifetime\")", string.Empty);
 
     [Fact]
     public void FixedGetterReceiverOriginMustBeSatisfied()
     {
-        const string source = "struct S\n    public computed value: i32\n        get(self: ref/Self during static) -> i32 => 1\nlet s = S.init()\n_ = s.value";
+        const string source = "struct S\n    public computed value: i32\n        get(self: ref{static}/Self) -> i32 => 1\nlet s = S.init()\n_ = s.value";
         var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal("UnsatisfiedOriginRelation_Kd", record.Code);
     }

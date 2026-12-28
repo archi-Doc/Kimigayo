@@ -60,9 +60,11 @@ public sealed partial class Binding
         Body,
     }
 
-    // SPEC 9.7, 8.11.1: whether a node of an effect item's syntax is a Type argument of a written argument list, which is indexed and
-    // judged as a Type (read by the indexer and EffectSyntaxCompleter).
-    private static bool IsSelectorArgument(Koto node) => node.Parent is GenericsKoto generic && !ReferenceEquals(node, generic.Identifier);
+    // SPEC 9.7, 8.11.1, 15.3.1: whether a node of an effect item's syntax is a Type argument of a written argument list or an Origin that a segment
+    // writes, which is indexed and judged as at any other Type (read by the indexer and EffectSyntaxCompleter).
+    private static bool IsSelectorArgument(Koto node) => (node.Parent is GenericsKoto generic && !ReferenceEquals(node, generic.Identifier)) || IsSegmentOrigin(node);
+
+    private static bool IsSegmentOrigin(Koto node) => node.Parent is TypeSemanticsKoto segment && IsBracedSegment(segment) && !ReferenceEquals(node, segment.Type);
 
     // The walk's one reset step: a node's row is reset before the first write to it in the pass. An entry resets its node and the
     // node's leading attribute chain, which its row may write (an excluded test's markers, a nested function's marker); an attribute
@@ -263,13 +265,19 @@ public sealed partial class Binding
         }
 
         // An effect item's syntax (SPEC 8.11.1) is reset and not indexed, except that a Type argument of a written argument list is a
-        // Type position whatever its head (SPEC 9.7, 23.1.2) and is indexed.
+        // Type position whatever its head (SPEC 9.7, 23.1.2) and is indexed, and so is a segment that writes Origins, with its list
+        // (PrepareOriginDeclarations).
         if (context == IndexEntryKind.Selector)
         {
             if (IsSelectorArgument(node))
             {
                 this.IndexNode(node, scope, IndexEntryKind.Index);
                 return;
+            }
+
+            if (IsBracedSegment(node))
+            {
+                this.nodes.Add(node);
             }
 
             stack.PushChildren(node, scope, IndexEntryKind.ResetOnly, IndexEntryKind.Selector);

@@ -25,7 +25,7 @@ public class ImplicitReceiverTest
     [InlineData("let c = Counter.init()\nc.bump()")]
     [InlineData("func plot(c: Counter) => c.bump()")]
     [InlineData("func plotRef(c: ref/Counter) => c.bump()")]
-    [InlineData("func f(c: ref/Counter, p: raw/(ref/Counter during c, i32))\n    unsafe => (*p).0.bump()")] // A shared layer inside a raw Place (SPEC 15.6.2).
+    [InlineData("func f(c: ref/Counter, p: raw/(ref{c}/Counter, i32))\n    unsafe => (*p).0.bump()")] // A shared layer inside a raw Place (SPEC 15.6.2).
     public void AnUnwritableLendingPointCannotSupplyAnExclusiveReceiver(string body)
     {
         var c = MinimalEmissionTest.Analyze(Counter + body);

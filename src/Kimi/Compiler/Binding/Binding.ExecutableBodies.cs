@@ -6,15 +6,15 @@
 //   Property's initializer, ValidateOriginRelations, and a local's declaration: BindVariable and BindType, PLAN G1369), each through
 //   EnterBody, with the one value of each body (FunctionBody, a default template's, AccessorBody, InitializerBody).
 // - Outputs: BindingObligation.Body (AddObligation), BoundOrigin.Body (OriginAtom, OpenOrigin; defined for non-declaration binders),
-//   OriginDeclaration.Body (BeginOriginDeclaration), BindingSymbol.DeclaringBody (the index walk's: a Closure's, a named function's
+//   BindingSymbol.DeclaringBody (the index walk's: a Closure's, a named function's
 //   and a local's, IndexNode and DeclareFunction), the frame of a FormedTypes row (FormationFrame, which each producer writes from the
 //   frame it forms the node in, FormedTypeRows), and the decision-time rule's scope (BindNode's end asks FailedWrittenType for a use
 //   bound in a body only, E3e).
 // - The rule for a local (SPEC 15.3.4, 15.3.6; DECISIONS R8-M56): its declaration, its Type's Origin declaration and its initializer are
-//   formed in its declaring body whoever demands them (FormingBodyOf: a use, a capture or a nested header binding them first), so every
-//   atom, row and region they form is that body's. DeclaringBody is total for a local: the index walk enters every body Binding forms
-//   locals in with the value Binding enters it with (a function's or a module's top-level statements', a default template, an accessor
-//   body, a Property's initializer), and a local with none is an InternalInvariant.
+//   formed in its declaring body whoever demands them (FormingBodyOf: a use, a capture, a length in a named function's header or an Origin's name in a local that
+//   such a length demands, binding them first), so every atom, row and region they form is that body's. DeclaringBody is total for a
+//   local: the index walk enters every body Binding forms locals in with the value Binding enters it with (a function's or a module's
+//   top-level statements', a default template, an accessor body, a Property's initializer), and a local with none is an InternalInvariant.
 // - Invariants: every entry restores the context it found; a declaration's own syntax (a signature, a declared Property Type, a
 //   declaration clause) is bound with no body; a Closure's header and captures belong to its evaluating body. ExecutableBody.Declarations,
 //   the declaration judge's frame (DECISIONS BU-89), is entered only by JudgeDeclarationRows and ValidateOriginRelations' root walk (the

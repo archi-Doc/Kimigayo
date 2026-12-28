@@ -27,9 +27,9 @@ public class SpecReviewTest
     }
 
     [Theory]
-    [InlineData("func make(a: ref/A, b: ref/B)\n    -> Pair<A, B>{\n        result,}\n    origin result.left == a\n    origin result.right == b\n    return a")]
-    [InlineData("func make(a: ref/A, b: ref/B)\n    -> Pair<A, B>{\n        result\n    }\n    origin result.left == a\n    return a")]
-    [InlineData("func make(a: ref/A)\n    -> View<A>{\n        result}\n    origin result.source == a\n    return .Some(a)\nlet next = 1")]
+    [InlineData("func make(a: ref/A, b: ref/B)\n    -> Pair<A, B>{\n        result,}\n    result.left outlives a\n    a outlives result.left\n    result.right outlives b\n    b outlives result.right\n    return a")]
+    [InlineData("func make(a: ref/A, b: ref/B)\n    -> Pair<A, B>{\n        result\n    }\n    result.left outlives a\n    a outlives result.left\n    return a")]
+    [InlineData("func make(a: ref/A)\n    -> View<A>{\n        result}\n    result.source outlives a\n    a outlives result.source\n    return .Some(a)\nlet next = 1")]
     [InlineData("func f()\n    -> i32\n    return 1\nlet next = 2")]
     public void ArrowHeaderContinuationNestsDelimitersFromItsOwnLine(string source)
     {
@@ -45,35 +45,35 @@ public class SpecReviewTest
         => Assert.NotEmpty(TestDiagnostics.Of(Parse("func f()\n    -> i32\n    => 1")));
 
     [Theory]
-    [InlineData("func store<T>(value: ref/T during b, other: ref/T during a)\n    origin b outlives a\n    ()")]
-    [InlineData("struct Holder<T> {stored, other}\n    origin other outlives static\n    let value: ref/T during stored")]
+    [InlineData("func store<T>(value: ref{origin b}/T, other: ref{origin a}/T)\n    b outlives a\n    ()")]
+    [InlineData("struct Holder<T> {origin stored, origin other}\n    other outlives static\n    let value: ref{stored}/T")]
     public void OriginBoundsParseAndRoundTrip(string source)
     {
         var parsed = ParseSuccess(source);
         var text = ParseTestHelper.Unparse(parsed);
-        Assert.Contains(source.Contains("func", StringComparison.Ordinal) ? "origin b outlives a" : "origin other outlives static", text);
+        Assert.Contains(source.Contains("func", StringComparison.Ordinal) ? "b outlives a" : "other outlives static", text);
         Assert.Equal(text, ParseTestHelper.Unparse(ParseSuccess(text)));
     }
 
     [Theory]
-    [InlineData("func bad<T> {a}:(value: ref/T during a) => ()")]
-    [InlineData("func bad<T> {a}: 1(value: ref/T during a) => ()")]
+    [InlineData("func bad<T> {a}:(value: ref{a}/T) => ()")]
+    [InlineData("func bad<T> {a}: 1(value: ref{a}/T) => ()")]
     public void MissingOriginBoundTargetsAreSyntaxErrors(string source)
         => Assert.NotEmpty(TestDiagnostics.Of(Parse(source)));
 
     [Fact]
     public void ContainerFragmentsShareRelationsAndRepeatClosedHeaders()
     {
-        var parsed = ParseSuccess("struct S<T> {a, b}\n    origin b outlives a\n    func f() => ()\nstruct S<T> {a}\n    func g() => ()");
+        var parsed = ParseSuccess("struct S<T> {origin a, origin b}\n    b outlives a\n    func f() => ()\nstruct S<T> {origin a}\n    func g() => ()");
         Assert.True(Assert.Single(parsed.RootKoto.NestedContainers).HasIncompatibleBindingHeader);
-        parsed = ParseSuccess("struct S<T> {a, b}\n    origin b outlives a\n    func f() => ()\nstruct S<T> {a, b}\n    func g() => ()");
+        parsed = ParseSuccess("struct S<T> {origin a, origin b}\n    b outlives a\n    func f() => ()\nstruct S<T> {origin a, origin b}\n    func g() => ()");
         Assert.False(Assert.Single(parsed.RootKoto.NestedContainers).HasIncompatibleBindingHeader);
     }
 
     [Theory]
-    [InlineData("func f<T>(x: ref/T during a, y: ref/T during b)\n    origin b outlives a\n    ()", true)]
-    [InlineData("func f<T>(x: ref/T during a)\n    origin a outlives static\n    ()", true)]
-    [InlineData("func f<T>(x: ref/T during a, y: ref/T during b)\n    origin b outlives missing\n    ()", false)]
+    [InlineData("func f<T>(x: ref{origin a}/T, y: ref{origin b}/T)\n    b outlives a\n    ()", true)]
+    [InlineData("func f<T>(x: ref{origin a}/T)\n    a outlives static\n    ()", true)]
+    [InlineData("func f<T>(x: ref{origin a}/T, y: ref{origin b}/T)\n    b outlives missing\n    ()", false)]
     public void OriginRelationsResolveOnlyExistingBinders(string source, bool valid)
     {
         var c = Compilation.CreateForTest();
@@ -85,7 +85,7 @@ public class SpecReviewTest
     public void UnboundedOriginsStillBindCompletely()
     {
         var c = Compilation.CreateForTest();
-        c.Kotonoha.AddSource(new SourceDocument("origins.kimi", "func f<T>(x: ref/T during a, y: ref/T during b) => ()"));
+        c.Kotonoha.AddSource(new SourceDocument("origins.kimi", "func f<T>(x: ref{origin a}/T, y: ref{origin b}/T) => ()"));
         Assert.True(c.Bind().IsComplete, string.Join(", ", c.Binding.Issues.Select(x => x.Code)));
     }
 }

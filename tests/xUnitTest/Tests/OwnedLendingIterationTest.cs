@@ -8,7 +8,7 @@ namespace XunitTest;
 public class OwnedLendingIterationTest
 {
     private const string Source =
-        "struct Cursor\n    Self is LendingIterator\n    associate LentItem(step) is ref/i32 during step\n    var count: i32 = 0\n    public func next(self: uniq/Self during step) -> Option<ref/i32 during step>\n        if self.count == 3 => return .None\n        self.count += 1\n        return .Some(self.count@ref)\nstruct Values\n    Self is IntoIterable\n    associate IntoIterable.IteratorType is Cursor\n    public func intoIterator(self: Self) -> Cursor => Cursor.init()\n";
+        "struct Cursor\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    var count: i32 = 0\n    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32>\n        if self.count == 3 => return .None\n        self.count += 1\n        return .Some(self.count@ref)\nstruct Values\n    Self is IntoIterable\n    associate IntoIterable.IteratorType is Cursor\n    public func intoIterator(self: Self) -> Cursor => Cursor.init()\n";
 
     [Theory]
     [InlineData(false)]
@@ -48,7 +48,7 @@ public class OwnedLendingIterationTest
     [Fact]
     public void AnOwnedLentItemCannotEscapeTheIterator()
     {
-        var c = MinimalEmissionTest.Analyze(Source + "func escape() -> ref/i32 during static\n    for item in Values.init()\n        return item\n    $abort(\"empty\")");
+        var c = MinimalEmissionTest.Analyze(Source + "func escape() -> ref{static}/i32\n    for item in Values.init()\n        return item\n    $abort(\"empty\")");
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified);
     }
 }

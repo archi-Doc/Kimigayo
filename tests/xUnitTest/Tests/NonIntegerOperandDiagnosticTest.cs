@@ -459,7 +459,7 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
         "2 * p",
         null)]
     [InlineData(
-        "func f(p: ref/(ref/raw/i32 during static)) => 2 / p\npublic func main() => ()",
+        "func f(p: ref/ref{static}/raw/i32) => 2 / p\npublic func main() => ()",
         "OperatorNotDefined_Kd",
         "ref/ref/raw/i32",
         "/",

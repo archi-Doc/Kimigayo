@@ -6,7 +6,7 @@ namespace XunitTest;
 
 public class AssociatedSelfFormationTest
 {
-    private const string Lending = "contract Lending\n    associate Item(step) for uniq/Self during step\n    func next(self: uniq/Self during step) -> Self.Item(step)\nstruct Counter\n    Self is Lending\n    var value: i32 = 0\n    public init() => ()\n    associate Lending.Item(a) is ref/i32 during a\n    public func next(self: uniq/Self during step) -> ref/i32 during step\n        self.value += 1\n        return self.value@ref\nfunc advance<T>(iterator: uniq/T during step) -> T.(Lending).Item(step)\n    T is Lending\n    return iterator.next()\n";
+    private const string Lending = "contract Lending\n    associate Item{origin step} for uniq{step}/Self\n    func next(self: uniq{origin step}/Self) -> Self.Item{step}\nstruct Counter\n    Self is Lending\n    var value: i32 = 0\n    public init() => ()\n    associate Lending.Item{origin a} is ref{a}/i32\n    public func next(self: uniq{origin step}/Self) -> ref{step}/i32\n        self.value += 1\n        return self.value@ref\nfunc advance<T>(iterator: uniq{origin step}/T) -> T.(Lending).Item{step}\n    T is Lending\n    return iterator.next()\n";
 
     [Theory]
     [InlineData(false)]
@@ -19,18 +19,18 @@ public class AssociatedSelfFormationTest
     }
 
     [Theory]
-    [InlineData("ref/T during a", true)]
+    [InlineData("ref{a}/T", true)]
     [InlineData("T", false)]
     public void GenericSelfNeedsFormationEvidence(string input, bool valid)
     {
-        var source = "contract C\n    associate Item(a) for ref/Self during a\nfunc f<T>(value: " + input + ", other: ref/i32 during a) -> T.(C).Item(a)\n    T is C\n    $abort(\"unused\")";
+        var source = "contract C\n    associate Item{origin a} for ref{a}/Self\nfunc f<T>(value: " + input + ", other: ref{origin a}/i32) -> T.(C).Item{a}\n    T is C\n    $abort(\"unused\")";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(valid == c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
     [Theory]
-    [InlineData("contract C\n    associate Item(a) is i32 for ref/i32 during a")]
-    [InlineData("contract C\n    associate Item for ref/i32 during static")]
+    [InlineData("contract C\n    associate Item{origin a} is i32 for ref{a}/i32")]
+    [InlineData("contract C\n    associate Item for ref{static}/i32")]
     public void FormationTypeNeedsAnUnfixedFamily(string source)
         => Assert.False(MinimalEmissionTest.Analyze(source).Binding.Result.IsComplete);
 
@@ -38,5 +38,5 @@ public class AssociatedSelfFormationTest
     // the formation check's record is its own, one InvalidAssociatedType_Kd at the requirement.
     [Fact]
     public void AFixedRequirementsFormationTypeIsItsOwnRecord()
-        => Assert.Equal("1*InvalidAssociatedType_Kd", DiagnosticCorpus.RecordProfile("contract C\n    associate Item(a) is i32 for ref/i32 during a\n"));
+        => Assert.Equal("1*InvalidAssociatedType_Kd", DiagnosticCorpus.RecordProfile("contract C\n    associate Item{origin a} is i32 for ref{a}/i32\n"));
 }

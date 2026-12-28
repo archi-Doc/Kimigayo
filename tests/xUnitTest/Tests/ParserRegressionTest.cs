@@ -305,8 +305,8 @@ public class ParserRegressionTest
 
     [Theory]
     [InlineData("Dog{owner}", "owner")]
-    [InlineData("ref/Dog during source", "source")]
-    [InlineData("ref/SomeType<List<T>, U> during collection", "collection")]
+    [InlineData("ref{origin source}/Dog", "source")]
+    [InlineData("ref{origin collection}/SomeType<List<T>, U>", "collection")]
     [InlineData("SomeType<T>{collection}", "collection")]
     public void ParsesAndWritesTypeOrigin(string typeText, string expectedOrigin)
     {
@@ -379,7 +379,7 @@ public class ParserRegressionTest
     public void ParsesOriginDeclarationForSemanticsGenericArgument()
     {
         var source = """
-            public open struct TestStruct<s/C> {a, b}
+            public open struct TestStruct<s/C> {origin a, origin b}
             """;
 
         var (root, diagnostics) = Parse(source);
@@ -399,7 +399,7 @@ public class ParserRegressionTest
         {
             root.UnparseAll(ref builder);
             var text = builder.ToString();
-            Assert.Contains("public open struct TestStruct<s/C> {a, b}", text);
+            Assert.Contains("public open struct TestStruct<s/C> {origin a, origin b}", text);
         }
         finally
         {
@@ -411,11 +411,11 @@ public class ParserRegressionTest
     public void DiagnosesAndIgnoresTypeConstraintsFromLaterStructDefinitions()
     {
         var source = """
-            struct A<s/T> {first, shared}
+            struct A<s/T> {origin first, origin shared}
                 T is FirstConstraint
                 var first: i32
 
-            struct A<s/T> {ignored, later}
+            struct A<s/T> {origin ignored, origin later}
                 T is IgnoredConstraint
                 semantics is DefinitelyInvalid
                 var second: i32
@@ -441,7 +441,7 @@ public class ParserRegressionTest
         {
             root.UnparseAll(ref builder);
             var text = builder.ToString();
-            Assert.Contains("struct A<s/T> {first, shared}", text);
+            Assert.Contains("struct A<s/T> {origin first, origin shared}", text);
             Assert.Contains("T is FirstConstraint", text);
             Assert.DoesNotContain("ignored", text);
             Assert.DoesNotContain("IgnoredConstraint", text);
@@ -457,7 +457,7 @@ public class ParserRegressionTest
     public void RebuildsKotoSyntaxFromSerializedSources()
     {
         var source = """
-            public open struct TestStruct<s/C> {a, b}
+            public open struct TestStruct<s/C> {origin a, origin b}
                 C is Comparable
 
                 #Example
@@ -984,7 +984,7 @@ public class ParserRegressionTest
     [Theory]
     [InlineData("func f(value: i32)\n    value is Dog\n    ()", 0)]
     [InlineData("func f<T, U>(value: U)\n    Box<U>.(C).X is Copy\n    T is Copy\n    ()", 0)]
-    [InlineData("func f<T>(value: T)\n    (T, T).(C).X is Copy\n    S.(C).X(a) is Copy\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<T>(value: T)\n    (T, T).(C).X is Copy\n    S.(C).X{a} is Copy\n    T is Copy\n    ()", 0)]
     [InlineData("func f<T, U>(value: U)\n    Box<U> is Copy\n    T is Copy\n    ()", 1)]
     [InlineData("func f<T>(value: T)\n    g(value) is Dog\n    T is Copy\n    ()", 1)]
     [InlineData("func f<T>(h: H)\n    make().inner is Dog\n    ()", 0)]
@@ -995,14 +995,17 @@ public class ParserRegressionTest
     [InlineData("func f<T>(h: H)\n    (h).inner is Dog\n    T is Copy\n    ()", 1)]
     [InlineData("func f<T>(h: H)\n    h.peek(1).inner is Dog\n    ()", 0)]
     [InlineData("func f<T>(h: H)\n    h.peek(1) is Dog\n    T is Copy\n    ()", 1)]
-    [InlineData("func f<T>(h: H)\n    h.peek(k) is Dog\n    T is Copy\n    ()", 0)]
-    [InlineData("func f<T>(h: H)\n    [2 of T].(C).X is Copy\n    T.(C).LentItem(static) is Copy\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<T>(h: H)\n    h.peek{k} is Dog\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<T>(h: H)\n    h.peek(k) is Dog\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<T>(h: H)\n    [2 of T].(C).X is Copy\n    T.(C).LentItem{static} is Copy\n    T is Copy\n    ()", 0)]
     [InlineData("func f<T>(h: H)\n    h.peek((n + 1)) is Dog\n    ()", 0)]
     [InlineData("func f<T>(h: H)\n    h.pair(n, (n * 2)) is Dog\n    T is Copy\n    ()", 1)]
-    [InlineData("func f<T>(h: H)\n    h.peek((n)) is Dog\n    h.pair(n, m) is Dog\n    T is Copy\n    ()", 0)]
-    [InlineData("func f<T>(h: H)\n    h.flag((a and b)) is Dog\n    ().(C).X is Copy\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<T>(h: H)\n    h.peek{n} is Dog\n    h.pair{n, m} is Dog\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<T>(h: H)\n    h.peek((n)) is Dog\n    h.pair(n, m) is Dog\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<T>(h: H)\n    h.flag{a and b} is Dog\n    ().(C).X is Copy\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<T>(h: H)\n    h.flag((a and b)) is Dog\n    ().(C).X is Copy\n    T is Copy\n    ()", 1)]
     [InlineData("func f<T>(h: H)\n    h.peek(a).inner is Dog\n    T is Copy\n    ()", 1)]
-    [InlineData("func f<T>(h: H)\n    T.(C).LentItem(a) is Copy\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<T>(h: H)\n    T.(C).LentItem{a} is Copy\n    T is Copy\n    ()", 0)]
     [InlineData("func f<T>(h: H)\n    (T, T).(C).X is Copy\n    (h).(C).X is Copy\n    T is Copy\n    ()", 1)]
     [InlineData("struct W<E>\n    var item: i32 = 0\n    public func m(self)\n        Holder.make().inner is Dog\n        E is Copy\n        ()\n", 1)]
     [InlineData("struct W<E>\n    var item: i32\n    public init(item: i32)\n        Holder.make().inner is Dog\n        E is Copy\n        self.item = item\n", 1)]
@@ -1025,7 +1028,7 @@ public class ParserRegressionTest
     // SPEC 8.5: a Contract-qualified projection names its Contract in parentheses, also in Constraint subjects and
     // requirement Types.
     [Theory]
-    [InlineData("struct W<I>\n    I is LendingIterator\n    associate LendingIterator.LentItem(step) is I.(LendingIterator).LentItem(step)\n")]
+    [InlineData("struct W<I>\n    I is LendingIterator\n    associate LendingIterator.LentItem{origin step} is I.(LendingIterator).LentItem{step}\n")]
     [InlineData("func f<T>(x: T)\n    T.(Iterator).Item is Copy\n    ()\n")]
     public void QualifiedProjectionsParseInConstraints(string source)
     {
@@ -1039,7 +1042,7 @@ public class ParserRegressionTest
     [Theory]
     [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate (C).Item is i32\n", "(C).Item")]
     [InlineData("contract C<T>\n    associate Item\nstruct S\n    Self is C<i32>\n    associate (C<i32>).Item is i32\n", "(C<i32>).Item")]
-    [InlineData("contract L\n    associate View(a)\nstruct S\n    Self is L\n    associate (L).View(a) is ref/i32 during a\n", "(L).View(a)")]
+    [InlineData("contract L\n    associate View{origin a}\nstruct S\n    Self is L\n    associate (L).View{origin a} is ref{a}/i32\n", "(L).View{origin a}")]
     [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate ::C.Item is i32\n", "::C.Item")]
     [InlineData("contract C<T>\n    associate Item\nstruct S\n    Self is C<i32>\n    associate ::C<i32>.Item is i32\n", "::C<i32>.Item")]
     [InlineData("struct S\n    contract Inner\n        associate Item\n    Self is Inner\n    associate Self.Inner.Item is i32\n", "Self.Inner.Item")]
@@ -1067,12 +1070,12 @@ public class ParserRegressionTest
     [InlineData("contract C\n    associate Item\ncontract D: C\n    associate (C).Item<i32> is i32\n", "(C).Item<i32>")]
     [InlineData("contract C\n    associate Item\ncontract D: C\n    associate ::C is C\n", "::C")]
     [InlineData("contract C\n    associate Item\ncontract D: C\n    associate ref/C.Item is i32\n", "ref/C.Item")]
-    [InlineData("contract L\n    associate View(a)\ncontract D: L\n    associate Self(a) is ref/i32 during a\n", "Self(a)")]
-    [InlineData("contract L\n    associate View(a)\ncontract D: L\n    associate i32(a) is ref/i32 during a\n", "i32(a)")]
-    [InlineData("contract L\n    associate View(a)\ncontract D: L\n    associate ::View(a) is ref/i32 during a\n", "::View(a)")]
-    [InlineData("contract L\n    associate View(a)\ncontract D: L\n    associate View<i32>(a) is ref/i32 during a\n", "View<i32>(a)")]
+    [InlineData("contract L\n    associate View{origin a}\ncontract D: L\n    associate Self{origin a} is ref{a}/i32\n", "Self{origin a}")]
+    [InlineData("contract L\n    associate View{origin a}\ncontract D: L\n    associate i32{origin a} is ref{a}/i32\n", "i32{origin a}")]
+    [InlineData("contract L\n    associate View{origin a}\ncontract D: L\n    associate ::View{origin a} is ref{a}/i32\n", "::View{origin a}")]
+    [InlineData("contract L\n    associate View{origin a}\ncontract D: L\n    associate View<i32>{origin a} is ref{a}/i32\n", "View<i32>{origin a}")]
     [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate (C) is i32\n", "(C)")]
-    [InlineData("contract L\n    associate View(a)\nstruct S\n    Self is L\n    associate Self(a) is ref/i32 during a\n", "Self(a)")]
+    [InlineData("contract L\n    associate View{origin a}\nstruct S\n    Self is L\n    associate Self{origin a} is ref{a}/i32\n", "Self{origin a}")]
     [InlineData("struct W<T>\n    let v: i32 = 0\nenum E\n    A\n    associate W<i32> is W<i32>\n", "W<i32>")]
     [InlineData("enum E\n    A\n    associate i32 is i32\n", "i32")]
     [InlineData("contract C\n    associate Item\nstruct S\n    let v: i32 = 0\nstruct W<T>\n    Self is C when T is Copy\n        associate ::S is S\n", "::S")]
@@ -1116,7 +1119,7 @@ public class ParserRegressionTest
                 var source = new System.Text.StringBuilder("func f<T>(h: H)\n");
                 for (var i = 0; i < counts[index]; i++)
                 {
-                    source.Append("    T.(C).X").Append(i).Append("(a) is Copy\n");
+                    source.Append("    T.(C).X").Append(i).Append("{a} is Copy\n");
                 }
 
                 for (var i = 0; i < counts[index]; i++)

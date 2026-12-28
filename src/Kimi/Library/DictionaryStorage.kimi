@@ -7,7 +7,7 @@ group DictionaryStorage
     internal struct Handle
         // The slot storage the Dictionary owns (SPEC 5.7). A pointer read from this Field past a shared layer has no
         // write authority (SPEC 5.2.1).
-        public var buffer: raw/u8 during self
+        public var buffer: raw{own}/u8
         public var used: isize
         public var capacity: isize
         public var length: isize
@@ -75,7 +75,7 @@ group DictionaryStorage
 
     /// Reads a Dictionary's `capacity` (SPEC 4.9.5).
     #Lang("DictionaryStorageCapacity")
-    internal func capacity<K, V>(value: ref/Dictionary<K, V> during a) -> isize
+    internal func capacity<K, V>(value: ref/Dictionary<K, V>) -> isize
         K is Equatable
         unsafe => return (*(value@follow@raw@raw/Handle)).capacity
 

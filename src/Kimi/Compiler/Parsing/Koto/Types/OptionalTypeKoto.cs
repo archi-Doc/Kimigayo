@@ -38,23 +38,11 @@ public sealed class OptionalTypeKoto : TypeKoto
             body = optional.Type;
         }
 
-        var annotated = body as TypeSemanticsKoto;
-        if (annotated is { IsTransparentWrapper: false, Type: not null, HasOrigin: true } or { IsSlotBinding: true })
-        {
-            annotated.WriteTypeTo(ref builder, writeBorrowOrigin: false);
-        }
-        else
-        {
-            annotated = null;
-            body.WriteTo(ref builder);
-        }
-
+        body.WriteTo(ref builder);
         for (var i = 0; i < count; i++)
         {
             builder.Append('?');
         }
-
-        annotated?.WriteOriginTo(ref builder);
     }
 
     protected override void ForEachChildSlot(ref ChildSlots slots)

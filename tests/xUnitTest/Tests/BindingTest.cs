@@ -178,7 +178,7 @@ public class BindingTest
         Assert.True(compilation.Bind().IsComplete, Describe(compilation));
         compilation.Kotonoha.CreateCodeContext().Parse(Assert.Single(compilation.Kotonoha.RootKoto.NestedContainers), "var c: i32 = b\nvar d: [Values.d of i32] = [0]");
         Assert.False(compilation.Bind().IsComplete);
-        Assert.Equal([DiagnosticCode.CyclicBinding_Kd, DiagnosticCode.InvalidTypeFormation_Kd], compilation.Binding.Issues.Select(static x => x.Code));
+        Assert.Equal([DiagnosticCode.CyclicBinding_Kd], compilation.Binding.Issues.Select(static x => x.Code)); // The length rests on its name (SPEC 23.1.2).
         var c = KotoTree.Walk(compilation.Kotonoha.RootKoto).OfType<PropertyKoto>().Single(static x => x.NameKoto.IdentifierName == "c");
         Assert.Equal("i32", c.TypeOf()!.Name);
     }
@@ -398,13 +398,13 @@ public class BindingTest
     [InlineData("func use() -> i32\n    let n = 7\n    let h = pick\n    return h(n@ref{0})\n", null)]
     [InlineData("func use() -> i32\n    let n = 7\n    let h: (ref/i32{1}) -> i32 = pick\n    return h(n@ref{0})\n", null)]
     [InlineData("func apply(h: (ref/i32{1}) -> i32) -> i32 => h(7{0})\nfunc use() -> i32 => apply(pick)\n", null)]
-    [InlineData("func use() -> i32\n    let h: (ref/i32{1}) -> ref/i32 during static = view\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
+    [InlineData("func use() -> i32\n    let h: (ref/i32{1}) -> ref{{static}}/i32 = view\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
     public void ScratchReturnsInNestedOrder(string body, string? code)
     {
         var inputs = string.Concat(Enumerable.Range(1, 16).Select(static i => $", a{i}: i32"));
         var calls = string.Format(body, string.Concat(Enumerable.Repeat(", 0", 16)), string.Concat(Enumerable.Repeat(", i32", 16)));
-        var source = $"func pick(a0: ref/i32 during source{inputs}) -> i32 => a0@follow\n" +
-            $"func view(a0: ref/i32 during source{inputs}) -> ref/i32 during source => a0\n" + calls + "public func main() => ()\n";
+        var source = $"func pick(a0: ref{{origin source}}/i32{inputs}) -> i32 => a0@follow\n" +
+            $"func view(a0: ref{{origin source}}/i32{inputs}) -> ref{{source}}/i32 => a0\n" + calls + "public func main() => ()\n";
         string[] expected = code is null ? [] : [code];
         Assert.Equal(expected, DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
     }

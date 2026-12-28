@@ -87,13 +87,14 @@ public static partial class Parser
 
     /// <summary>Parses an associated Type's specification after its <c>associate</c>: <c>AssociatedTypeName OriginParameters? is requirement</c>.</summary>
     /// <param name="reader">The token reader positioned at the Name.</param>
+    /// <param name="container">The Container whose body holds the item.</param>
     /// <returns>The parsed specification, retained as a recovery when any required part is invalid.</returns>
-    internal static IsKoto ParseAssociatedConstraint(ref TokenReader reader)
+    internal static IsKoto ParseAssociatedConstraint(ref TokenReader reader, DeclarationContainerKoto container)
     {
         var lastError = reader.Diagnostic.LastError;
         // AssociatedTypeName := Name | ContractSelector "." Name (F.6.2), read so that its selector is one node: a dotted path that "is"
         // follows by the subject reader (G489's copy), else the one ContractSelector reader (ParseContractSelectorPath, shared with an
-        // EffectSpecification), with the Origin parameters after a group's ". Name"; the selector is judged once complete.
+        // EffectSpecification), with the Origin parameters after it; the selector is judged once complete.
         Koto name;
         if (HasSimpleConstraintSubject(ref reader))
         {
@@ -102,9 +103,12 @@ public static partial class Parser
         else
         {
             name = ParseContractSelectorPath(ref reader);
-            if (reader.CurrentTokenKind == TokenKind.OpenParenthesis && name is MemberAccessKoto)
+            if (reader.CurrentTokenKind == TokenKind.OpenBrace)
             {
-                name = ParseOriginApplication(ref reader, name);
+                // A refused list fails its parameters, not the item, which still names its associated Type.
+                var failed = ReportedSince(ref reader, lastError, out _);
+                name = ParseAssociatedParameters(ref reader, name, DeclaresAssociatedType(container, name) ? InDeclaration : InSpecification);
+                lastError = failed ? lastError : reader.Diagnostic.LastError;
             }
         }
 
@@ -170,14 +174,16 @@ public static partial class Parser
 
     // SPEC F.6's ConstraintSubject, over what HasSimpleConstraintSubject leaves to the Type path: a Type with no Type arguments (a primitive
     // Type, or a Name no `is` follows) or an AssociatedTypeReference, rooted or not, whose qualifier may be a constructed Type, ending in a
-    // Name with its Origins.
+    // Name with its Origins, which stand above a root name.
     private static bool IsConstraintSubject(Koto type)
     {
         var rooted = false;
+        var braces = false;
         while (true)
         {
-            if (type is TypeSemanticsKoto { IsTransparentWrapper: true, HasOrigin: false, Type: { } inner })
+            if (type is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner } layer)
             {
+                braces |= layer.HasOrigin;
                 type = inner;
             }
             else if (type is SyntaxFormKoto { Akind: KotoKind.RootName } root)
@@ -191,8 +197,8 @@ public static partial class Parser
             }
         }
 
-        return type is TypeSemanticsKoto { Type: null, HasOrigin: false } name ? !rooted || name.IsNamedType :
-            (type is OriginApplicationKoto application ? application.Type : type) is MemberAccessKoto { Right: TypeSemanticsKoto { Type: null } };
+        return type is TypeSemanticsKoto { Type: null, HasOrigin: false } name ? !braces && (!rooted || name.IsNamedType) :
+            type is MemberAccessKoto { Right: TypeSemanticsKoto { Type: null } };
     }
 
     // The keys are compared as values; comparing with the nullable key would box it for every Constraint after an Error.
@@ -211,10 +217,7 @@ public static partial class Parser
             reader.Expect(SyntaxForm.IsKeyword);
         }
 
-        var previousRequirement = reader.ConstraintRequirement;
-        reader.ConstraintRequirement = true;
         var condition = ParseOr(ref reader);
-        reader.ConstraintRequirement = previousRequirement;
         var constraint = new IsKoto(ref reader, SourceSpan.FromBounds(subject.Span.Start, Math.Max(isRange.End, condition.Span.End)), subject, condition);
         if (ReportedSince(ref reader, lastError, out var cause))
         {
@@ -296,16 +299,16 @@ public static partial class Parser
             }
 
             // SPEC F.6.2 RequirementAtom: the head word (a Name, a Semantics word, a SemanticsCategory, Callable: Binding classifies it,
-            // with the subject reader's dotted path, such as I.(LendingIterator).LentItem, SPEC 8.5), then F.5's NamedType suffixes through
-            // their one owner (ParseTypeSuffixes: Type arguments, PathSuffixes, the OriginApplication that ends it), then AnnotatedType's tail.
+            // with the subject reader's dotted path, such as I.(LendingIterator).LentItem, SPEC 8.5), then F.5's suffixes through their
+            // one owner (ParseTypeSuffixes: Type arguments, PathSuffixes), then AnnotatedType's tail.
             var name = ParseTypeSuffixes(ref reader, ParseConstraintSubject(ref reader), disambiguateGenerics: false);
             name = ParseTypeOrigin(ref reader, name);
-            if (name is not TypeSemanticsKoto && (reader.CurrentTokenKind == TokenKind.Question || reader.IsCurrentIdentifier("during") || reader.IsCurrentIdentifier("from")))
+            if (name is not TypeSemanticsKoto && reader.CurrentTokenKind == TokenKind.Question)
             {
                 name = new TypeSemanticsKoto(ref reader, name.Span, name);
             }
 
-            return ParseOptionalSuffix(ref reader, name, parseBorrowOrigin: true);
+            return ParseOptionalSuffix(ref reader, name);
         }
     }
 
@@ -409,55 +412,26 @@ public static partial class Parser
         }
     }
 
-    // SPEC 7.5, F.6.2: the ConstraintSubject an expression operand reads as, or null where it reads only as an expression. The operand is
-    // the expression parser's parse of the prefix both readings share: a TypeQualifier (Names, Self and root Names, `. Name` and
-    // `.(C).Name` suffixes, Type arguments, a PathQualifier head) ending in `. Name`, with one final call whose arguments are all OriginAtoms,
-    // which becomes the OriginApplication. A call, an index or a group anywhere else, `Box<U>` or `f(x)` alone are expressions.
-    private static Koto? AsConstraintSubject(ref TokenReader reader, Koto operand)
+    // SPEC 7.5, F.6.2: whether an expression operand also reads as an AssociatedTypeReference, the one ConstraintSubject that the expression
+    // parser reads: a TypeQualifier (Names, Self and root Names, `. Name` and `.(C).Name` suffixes, Type arguments, a PathQualifier head)
+    // ending in `. Name`; its braces follow it. A call, an index or a group anywhere, `Box<U>` or `f(x)` alone are expressions.
+    private static bool IsAssociatedTypeReference(Koto operand)
     {
-        if (operand is InvocationKoto { Method: MemberAccessKoto method } call && IsAssociatedTypeReference(method))
-        {
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
-            {
-                if (call.GetArgumentLabel(i) is not null || !IsOriginAtom(call.ArgumentNodes[i]))
-                {
-                    return null;
-                }
-            }
-
-            return call.ArgumentNodes.Count == 0 ? null : new OriginApplicationKoto(ref reader, call.Span, method, [.. call.ArgumentNodes]);
-        }
-
-        return operand is MemberAccessKoto reference && IsAssociatedTypeReference(reference) ? operand : null;
-
-        // AssociatedTypeReference := TypeQualifier "." Name | TypeQualifier "." "(" ContractReference ")" "." Name.
-        static bool IsAssociatedTypeReference(MemberAccessKoto reference)
-            => reference.Right is IdentifierNameKoto && IsTypeQualifier(reference.Left);
+        return operand is MemberAccessKoto { Right: IdentifierNameKoto } reference && IsTypeQualifier(reference.Left);
 
         // TypeQualifier := ContainerPath | PathQualifier (F.5), as the expression parser builds it.
         static bool IsTypeQualifier(Koto node) => node switch
         {
             IdentifierNameKoto or TypeSemanticsKoto { Type: null } or SyntaxFormKoto { Akind: KotoKind.RootName } => true,
 
-            // PathQualifier heads (F.5): Unit, a Tuple, a FixedArray `[N of T]`, and a BoundContainerQualifier the expression parser reads
-            // as a Type. `(FunctionType)` has no expression node: its group fails as an expression and stays one (a named limit).
-            UnitLiteralKoto or TupleLiteralKoto or ArrayLiteralKoto { FillLength: not null } or ParenthesizedTypeKoto or TupleTypeKoto => true,
+            // PathQualifier heads (F.5): Unit, a Tuple and a FixedArray `[N of T]`. `(FunctionType)` has no expression node: its group fails
+            // as an expression and stays one (a named limit).
+            UnitLiteralKoto or TupleLiteralKoto or ArrayLiteralKoto { FillLength: not null } or TupleTypeKoto => true,
+            TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } segment } => IsTypeQualifier(segment), // A segment with its braces.
             GenericsKoto { Identifier: var head } => IsTypeQualifier(head),
             MemberAccessKoto { Right: IdentifierNameKoto or ParenthesizedTypeKoto } member => IsTypeQualifier(member.Left),
             _ => false,
         };
-
-        // OriginAtom := Name ("." Name)? | "static" | "(" OriginExpression ")"; OriginExpression := OriginAtom ("and" OriginAtom)*.
-        static bool IsOriginAtom(Koto node) => node switch
-        {
-            IdentifierNameKoto => true,
-            MemberAccessKoto { Left: IdentifierNameKoto, Right: IdentifierNameKoto } => true,
-            ParenthesizedKoto group => IsOriginExpression(group.Operand),
-            _ => false,
-        };
-
-        static bool IsOriginExpression(Koto node)
-            => node is BinaryKoto { Akind: KotoKind.And } both ? IsOriginExpression(both.Left) && IsOriginExpression(both.Right) : IsOriginAtom(node);
     }
 
     // The tokens that start a Type (F.5); a TypeQualifier, a ContractSelector and an AssociatedTypeName start with the same tokens.

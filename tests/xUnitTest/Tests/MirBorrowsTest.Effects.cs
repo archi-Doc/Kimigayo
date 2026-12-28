@@ -22,17 +22,17 @@ public sealed partial class MirBorrowsTest
             public func add(self: uniq/Self, k: i32) => self.n = self.n + k
             public func bump(self: uniq/Self) => _ = State.counter.n
             public func reset(self: uniq/Self) => State.counter = Counter.init()
-            public func view(self: ref/Self) -> ref/i32 during self => self.n@ref
-            public func viewU(self: uniq/Self) -> uniq/i32 during self => self.n@uniq
-            public func guard(self: ref/Self) -> Guard during self => Guard.init(r: self.n@ref)
-            public func peek(self: ref/Self) -> Peek during self => Peek.init(r: self.n@ref)
-        struct Guard {a}
-            public var r: ref/i32 during a
-            public init(r: ref/i32 during a) => self.r = r
+            public func view(self: ref/Self) -> ref{self}/i32 => self.n@ref
+            public func viewU(self: uniq/Self) -> uniq{self}/i32 => self.n@uniq
+            public func guard(self: ref/Self) -> Guard{self} => Guard.init(r: self.n@ref)
+            public func peek(self: ref/Self) -> Peek{self} => Peek.init(r: self.n@ref)
+        struct Guard {origin a}
+            public var r: ref{a}/i32
+            public init(r: ref{a}/i32) => self.r = r
             drop => State.counter = Counter.init()
-        struct Peek {a}
-            public var r: ref/i32 during a
-            public init(r: ref/i32 during a) => self.r = r
+        struct Peek {origin a}
+            public var r: ref{a}/i32
+            public init(r: ref{a}/i32) => self.r = r
             drop => _ = State.counter.n
         struct Watch
             public var n: i32 = 0
@@ -177,7 +177,7 @@ public sealed partial class MirBorrowsTest
                         let c = counter.view()
                         g()
                         inspect(c)
-                    public func same(x: ref/i32 during a, y: ref/i32 during a = x) -> ref/i32 during a => y
+                    public func same(x: ref{origin a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y
                     public func copied(g: () -> ())
                         let r = same(counter.view())
                         g()
@@ -507,14 +507,14 @@ public sealed partial class MirBorrowsTest
         var c = MirBuildTest.Compile(Prelude + EffectTypes + """
                 public var olog: Option<i32> = .Some(0)
                 public func writeOlog() => olog = .Some(7)
-                public func e(p: uniq/(Option<ref/i32 during q>)) -> i32
+                public func e(p: uniq/(Option<ref{origin q}/i32>)) -> i32
                     match State.olog
                         .Some(let v)
                             p@follow = .Some(v)
                             State.writeOlog()
                             return 0
                         .None => return 0
-                public func eEnded(p: uniq/(Option<ref/i32 during q>)) -> i32
+                public func eEnded(p: uniq/(Option<ref{origin q}/i32>)) -> i32
                     match State.olog
                         .Some(let v) => p@follow = .Some(v)
                         .None => ()
@@ -959,8 +959,8 @@ public sealed partial class MirBorrowsTest
                         var y = 1
                         refs.append(y@ref)
                         y = 2
-                    public func put(a: uniq/Array<ref/i32 during p>, v: ref/i32 during p) => ()
-                    public func put2(a: uniq/Array<ref/i32 during p>, b: uniq/(ref/i32 during p), v: ref/i32 during p) => ()
+                    public func put(a: uniq/Array<ref{origin p}/i32>, v: ref{p}/i32) => ()
+                    public func put2(a: uniq/Array<ref{origin p}/i32>, b: uniq/ref{p}/i32, v: ref{p}/i32) => ()
                     public func putStatic()
                         var y = 1
                         State.put(refs@uniq, y@ref)
@@ -1056,12 +1056,12 @@ public sealed partial class MirBorrowsTest
                 public var n: i32 = 0
                 public init() => ()
                 public func add(self: uniq/Self, k: i32) => self.n = self.n + k
-                public func view(self: ref/Self) -> ref/i32 during self => self.n@ref
-                public func grab(self: uniq/Self) -> uniq/i32 during self => self.n@uniq
+                public func view(self: ref/Self) -> ref{self}/i32 => self.n@ref
+                public func grab(self: uniq/Self) -> uniq{self}/i32 => self.n@uniq
             open struct Base
                 public var m: i32 = 0
                 protected init() => ()
-                public func look(self: ref/Self) -> ref/i32 during self => self.m@ref
+                public func look(self: ref/Self) -> ref{self}/i32 => self.m@ref
             struct Leaf : Base
                 public init() : base()
                     ()
@@ -1084,7 +1084,7 @@ public sealed partial class MirBorrowsTest
                 public func inspect<T>(value: ref/T) => ()
                 public func touch(value: uniq/i32) => ()
                 public func takes(value: ref/i32) => ()
-                public func keep(value: ref/i32 during a) -> ref/i32 during a => value
+                public func keep(value: ref{origin a}/i32) -> ref{a}/i32 => value
                 public func parenthesized()
                     let c = (counter).view()
                     inspect(c)
