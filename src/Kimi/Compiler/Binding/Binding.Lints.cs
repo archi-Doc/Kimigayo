@@ -160,8 +160,8 @@ public sealed partial class Binding
         _ => false,
     };
 
-    // What the parser supplied for a missing or a broken body or item, the empty block of an indented body or the Error of an item (other
-    // Errors stand for operands): its syntax Error; otherwise null.
+    // What the parser supplied and recorded as a recovery, the empty block of a missing indented body or the Error of an item, of a missing
+    // body or a broken clause: its syntax Error; otherwise null, as at an operand's Error or an item's without a recorded recovery.
     private static DiagnosticKey? SuppliedCause(Koto node)
         => node is CodeBlockKoto || (node is ErrorKoto && IsBodyItem(node)) ? node.CodeContext.RecoveryCause(node) : null;
 
