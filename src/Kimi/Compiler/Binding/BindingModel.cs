@@ -1412,12 +1412,13 @@ internal sealed class BindingScope(Koto owner)
     // A member access's left reading's layer (R7-N1 c-b, Binding.EvaluateProjection; SPEC 8.3.2): its Parent this use scope, it holds
     // what the Contracts of the left's proved projections supply (AddContractPremises), which the former adds to this scope only once
     // the reading is decided; kept with this scope and reset with it each pass, so a warm pass forms none.
-    internal BindingScope EvaluatedPremises => this.evaluatedPremises ??= new(this.Owner) { Parent = this, Function = this.Function };
+    internal BindingScope EvaluatedPremises => this.evaluatedPremises ??= this.Layer(readsNoOrigin: false);
 
     // SPEC 10.1 "Selection reads no Origin": this scope as a selection reads it. It has this scope's premises and none of its own; the
     // owners of a question about an Origin answer it once here (ReadsNoOrigin). A scope of its own, so every kept answer is kept apart;
-    // kept with this scope and reset with it. The view of a view is itself.
-    internal BindingScope SelectionView => this.ReadsNoOrigin ? this : this.selectionView ??= new(this.Owner) { Parent = this, Function = this.Function, ReadsNoOrigin = true };
+    // kept with this scope and reset with it; a library scope's is formed by the library's pass (Binding's SettleViewSerials). The view of a view
+    // is itself.
+    internal BindingScope SelectionView => this.ReadsNoOrigin ? this : this.selectionView ??= this.Layer(readsNoOrigin: true);
 
     // Whether this scope is a SelectionView: two Types that differ only in Origins that no signature in them quantifies are one Type here,
     // and an Origin is `static` only where a declaration requires it.
@@ -1498,6 +1499,14 @@ internal sealed class BindingScope(Koto owner)
         this.HeadFilled = false;
         this.HeldClauseCount = 0;
     }
+
+    // A scope over this one that is kept with it. After the freeze none is formed over a scope of the library, which every compilation of the
+    // process reads (PLAN G3970): one kept at its node, since a scope that a program keeps may have a library node as its Owner too (Binding's
+    // WitnessScope and LendScope).
+    private BindingScope Layer(bool readsNoOrigin)
+        => this.Owner.SyntaxOwner is { Frozen: true } library && ReferenceEquals(HirTables.In(library).Families.Scopes.Get(this.Owner.SyntaxId), this)
+            ? throw new InvalidOperationException($"A scope over the frozen library's at {this.Owner} was formed (InternalInvariant; PLAN G3970).")
+            : new(this.Owner) { Parent = this, Function = this.Function, ReadsNoOrigin = readsNoOrigin };
 
     private void Link<T>(ref T field, T value)
         where T : class?
