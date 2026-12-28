@@ -14,7 +14,7 @@ Updated: 2026-12-28 (W-708). None of the three plans is complete.
 
 **Left**
 
-- **PLAN G3285, Q-1666:** its second commit, together with the third and the fourth. It is built; its review asks for two repairs. It lands after Q-1589.
+- **PLAN G3285, Q-1666:** its second commit, together with the third and the fourth. It is built. Its third review refused it on 2026-12-28 for one cause: a premise read through a projection is filed under one of its two names, so VALID programs that dev accepts were refused. The owner lets the repair go on (O-1319, 2026-12-28, verbatim 「O-1319 進めて」); then the same reader, the join with dev, the whole suite.
 - **The end:** the last check of every item, and the last measurement.
 
 **Done**
@@ -29,7 +29,7 @@ Updated: 2026-12-28 (W-708). None of the three plans is complete.
 
 **Left**
 
-- **Q-1694c**, not designed yet: surplus records in a circle that is still undecided (PLAN G3725), and a surplus `CyclicBinding_Kd` where a requirement's argument is decided by its own conformance (PLAN G3719).
+- **Q-1694c**, being built: surplus records in a circle that is still undecided (PLAN G3725), a surplus `CyclicBinding_Kd` where a requirement's argument is decided by its own conformance (PLAN G3719), and, as a commit of its own, the chain of item 4.4 (PLAN G3780).
 
 **Done**
 
