@@ -60,7 +60,7 @@ public class ArchitectureRulesTest
         "Binding.ConstraintValidation.cs=2;" +
         "Binding.Constraints.Requirements.cs=1;" +
         "Binding.ContractSolver.cs=2;" +
-        "Binding.Contracts.cs=3;" +
+        "Binding.Contracts.cs=2;" +
         "Binding.EffectDeclarations.cs=1;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
@@ -90,7 +90,7 @@ public class ArchitectureRulesTest
         "Binding.Constraints.cs=9;" +
         "Binding.ContractAgreement.cs=1;" +
         "Binding.ContractMatching.cs=3;" +
-        "Binding.Contracts.cs=5;" +
+        "Binding.Contracts.cs=4;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
         "Binding.InlineLayouts.cs=1;" +
@@ -987,7 +987,7 @@ public class ArchitectureRulesTest
     //   OpenConditions; PLAN G2658): the use owes what the path leaves; whether a call's contract, which names its Origins by number, knows the path of its Constraint
     //   (GivenEvidence): the call has owed it; which alternatives of an `or` are proven (ConformanceConditions' AlternativeRows; PLAN G3160): the use owes what they need; which regions of a call its receiver's proof names unproven
     //   (ConformanceConditions' UnprovenRegions; SPEC 15.6.4 step 1): the call proves each proposition again at Final (RequireCallVerdicts). Constraints' ninth (Q-1638): in a selection's view, whether a contradiction is one Type's own, asked in the view's own
-    //   scope, as Contracts' fifth does for a use (ProveUse). Dispatch proves nothing again (RequirementWitness' WitnessPath).
+    //   scope. Dispatch proves nothing again (RequirementWitness' WitnessPath).
     [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveUse|ProveConstraint|ProveProposition)\(", ConformanceProofSites)]
     // PLAN G2646 (SPEC 8.6.1, 9.7.1; Binding.BoundContractReference): a question about a conformance names a reference. The compiler's own questions
     // by declaration, with any arguments: a key that the index selects by afterwards (4.7.1), an operator's operand (13.3.4), a projection's
