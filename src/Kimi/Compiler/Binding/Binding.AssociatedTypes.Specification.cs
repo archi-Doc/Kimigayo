@@ -370,13 +370,29 @@ public sealed partial class Binding
 
         foreach (var source in binding.EvidenceSources)
         {
-            if (this.InferenceHoleOf(source.Path, source.Required) == source.Identity)
+            if (this.GivesType(source))
             {
                 return true;
             }
         }
 
         return binding.Candidates.Count != 0;
+    }
+
+    // Whether this source gives a Type at the value: ReadHoles over the source as written, since what InferredEvidence reads is the formed
+    // image. Its pairs are its own: the head that follows them is the source's.
+    private bool GivesType(in AssociatedEvidence source)
+    {
+        var reader = new WrittenReader(this);
+        var pairs = this.evidencePairs.Begin(this.storageVersion);
+        try
+        {
+            return this.ReadHoles(ref reader, source.Path, source.Identity, source.Required, source.Written, pairs);
+        }
+        finally
+        {
+            this.evidencePairs.End(pairs);
+        }
     }
 
     // An own selection outside any read (O-639 (e) A2): BindingGrounds' and TestRests' gate for their node (asker n), and ContractTypeCore's Member
@@ -1621,5 +1637,33 @@ public sealed partial class Binding
 
         // The path's binding answer is undecided (R7-C2e2 e2-5b, CC-63).
         internal bool Undecided { get; init; }
+    }
+
+    // GivesType's reader: the source as written, whose first part at a hole answers. A projection in the way is replaced by its binding as
+    // formed, one step at a time: each step is the image's own (ContractTypeCore's route, in the same head and evidence), so the image has a
+    // part wherever this answers so. One without such a binding is left to the image, and so is every one in an open request, whose states
+    // are counted (HeldValue). The steps end: a binding that is its own value stops them, and a longer circle of specifications is refused
+    // and gives no Type.
+    private readonly struct WrittenReader(Binding binding) : IHoleReader
+    {
+        public bool Enters(BoundConformancePath path, BoundType required) => required.HasAbstractPart; // A hole is a projection.
+
+        public BoundType? Follow(BoundConformancePath path, BoundRequirement identity, BoundType part)
+        {
+            while (part.Kind == BoundTypeKind.AssociatedProjection)
+            {
+                if (binding.InferenceRequestOpen || binding.ProjectionSpecification(part, binding.HeadScope(path, identity), QuerySite.Nested) is not { Type: { } step, Pending: false } outcome ||
+                    (outcome.Subject is { } subject ? binding.StoredType(step, subject) : step) is not { } next || ReferenceEquals(next, part))
+                {
+                    return null;
+                }
+
+                part = next;
+            }
+
+            return part;
+        }
+
+        public bool Take(BoundType part) => true;
     }
 }

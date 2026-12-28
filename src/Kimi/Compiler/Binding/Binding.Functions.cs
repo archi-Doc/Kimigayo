@@ -165,7 +165,13 @@ public sealed partial class Binding
             if (parameter.DefaultValue is { } value)
             {
                 var saved = this.EnterBody(new(symbol, i));
-                this.RequireType(value, scope, this.ParameterOf(new FnSig(function), i));
+                var expected = this.ParameterOf(new FnSig(function), i);
+                if (this.BindExpected(value, scope, expected, parameter.Type) is { } actual && expected is not null &&
+                    !this.FitsValueAt(actual, expected, value, out var failure))
+                {
+                    this.FailMismatch(value, value, actual, expected, failure);
+                }
+
                 this.LeaveBody(saved);
             }
         }

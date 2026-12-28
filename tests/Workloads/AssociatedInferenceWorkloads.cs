@@ -91,6 +91,14 @@ internal static class AssociatedInferenceWorkloads
             string.Concat(Enumerable.Range(0, 3).Select(i => $"struct C{n + i}\n    Self is CB\n    public func a(self: ref/Self) -> G<C{n + ((i + 1) % 3)}.(CC).X>.(CC).X => $abort(\"a\")\n" +
                 "    public func b(self: ref/Self) -> i32 => 0\n")) + "()";
 
+    // The same chain (PLAN G3780; every X is i32) where the requirement asks `Option<X>` and each link writes N's specified Y: the hole
+    // stands below that binding, never below the projection as written. Y reads the next value itself, or its argument is that value.
+    internal static string SpecifiedValueChain(int n)
+        => SpecifiedLinks(n, "    T is CC\n    Self is Q\n    associate Q.Y is Option<T.(CC).X>\n", static i => $"N<C{i}>");
+
+    internal static string SpecifiedValueChainInArguments(int n)
+        => SpecifiedLinks(n, "    T is Copy\n    Self is Q\n    associate Q.Y is Option<T>\n", static i => $"N<C{i}.(CC).X>");
+
     // O-639 (e) AD-D (PLAN G1795): a chain of n definitions, each naming the next one's binding in an identity premise of its Constraints,
     // so each definition's runs read the next one's binding. Valid in prc-min-v's form (SPEC 8.5.5, 8.2.3: every X is i32, a's result):
     // each definition also states `A.(Source).Element is i32`, the premise that forms the next one in its context; without it the chain is
@@ -396,6 +404,12 @@ internal static class AssociatedInferenceWorkloads
     private static string PremiseLinks(int n, Func<int, string> link)
         => "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct G<T>\n    T is Copy\n    Self is CC\n    public func a(self: ref/Self) -> T => $abort(\"a\")\n" +
             string.Concat(Enumerable.Range(0, n).Select(i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> {link(i + 1)}.(CC).X => $abort(\"a\")\n"));
+
+    // n links of a chain of values, each its next one's `link` (SpecifiedValueChain), below the Contracts CC and Q and N with `members`.
+    private static string SpecifiedLinks(int n, string members, Func<int, string> link)
+        => "contract CC\n    associate X\n    func a(self: ref/Self) -> Option<Self.X>\ncontract Q\n    associate Y\nstruct N<T>\n" + members +
+            string.Concat(Enumerable.Range(0, n).Select(i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> {link(i + 1)}.(Q).Y => $abort(\"a\")\n")) +
+            $"struct C{n}\n    Self is CC\n    public func a(self: ref/Self) -> Option<i32> => $abort(\"a\")\n()";
 
     private static string SharedCondition(string head, string condition)
         => "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\ncontract C3: C\n    func c(self: ref/Self) -> Self.X\n" + head +

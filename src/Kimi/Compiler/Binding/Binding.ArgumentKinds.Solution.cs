@@ -373,10 +373,11 @@ public sealed partial class Binding
             var start = binding.positionParts.Count;
             for (var i = 0; i < this.Mapping.Length; i++)
             {
-                if (PartAt(this.Call, i).Node is { } argument)
+                // A parameter without a Type is no evidence, as in every trial (ParameterOf): its place is not asked.
+                if (PartAt(this.Call, i).Node is { } argument && binding.ParameterOf(this.Signature, this.Mapping[i]) is { } pattern)
                 {
                     binding.AddResultPart(argument);
-                    this.AskAlone(start, binding.ParameterOf(this.Signature, this.Mapping[i])!);
+                    this.AskAlone(start, pattern);
                     binding.ClosePosition(start);
                 }
             }

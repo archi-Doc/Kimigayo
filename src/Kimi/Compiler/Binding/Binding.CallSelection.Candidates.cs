@@ -196,24 +196,38 @@ public sealed partial class Binding
     private bool TypedPartFails(ref SlotSolution solution, BoundType type, in ArgumentPart part)
         => this.LeafDisagrees(ref solution, type, part) || !this.FitsOpenLayer(ref solution, type, part);
 
-    // SPEC 8.3.2 Conjunction, 8.3.3 Limits, 23.1.2 (OE-419): a typed part at a parameter that holds a pending projection, which the
-    // passes leave without a walk (ParameterOf: a wildcard), is walked once where the body reads the frame's formation of that
-    // parameter with a rested part (BodyForm, C2's one re-forming), as the part adapts to it (AdaptsAtLayer's form): a part that misfits
-    // on its own (FitProof Refuted) fails case-independently, so the candidate is not applicable; a held one stays a wildcard, which the
-    // selected call rests on (CompleteSelected). The formation writes no unformed mark.
-    private bool RestedPartFails(ref SlotSolution solution, BoundType parameter, in ArgumentPart part)
+    // SPEC 8.3.3 Limits, 8.2.3, 23.1.2: the reached limit's record on which parameter `index` of the candidate rests as its call forms it, or
+    // null: `formed`, the frame's Type (FrameType) read in the body's view (BodyForm: C2's one re-forming), or while a slot it names is
+    // unbound, where `formed` is null, the parameter in the callee's own view. The one owner of the question: the trial's walk of a part
+    // (RestedPartFails), a part left without an operation (RestedPart) and a used default (SelectedDefaults) ask it, and none reads a
+    // declared Type in the caller's view, where the callee's slots and Self form no rest. A parameter without a pending projection, which
+    // the passes read (ParameterOf), forms nothing here. The formation writes no unformed mark.
+    private Koto? RestedParameter(in SlotSolution solution, int index, out BoundType? formed)
     {
-        if (!this.formingBody.IsBody || BoundTypeOf(part) is not { } actual || !this.HoldsPendingProjection(parameter))
+        formed = null;
+        if (!this.formingBody.IsBody || solution.Signature.Parameter(index) is not { } parameter || !this.HoldsPendingProjection(parameter))
         {
-            return false;
+            return null;
         }
 
         var mark = this.unformedWrites;
-        var formed = solution.FrameType(parameter) is { } frameType ? this.BodyForm(frameType, this.ConstraintScope(part.Location)) : null;
+        formed = solution.FrameType(parameter) is { } type ? this.BodyForm(type, this.ConstraintScope(solution.Call)) : null;
+        var limit = RestOf(formed ?? this.BodyForm(parameter, this.ConstraintScope(solution.Function)));
         this.unformedWrites = mark;
-        return formed is { ContainsRested: true } &&
+        return limit;
+    }
+
+    // SPEC 8.3.2 Conjunction, 8.3.3 Limits, 23.1.2 (OE-419): a typed part at a parameter that rests on a limit (RestedParameter), which the
+    // passes leave without a walk (a wildcard), is walked once, as FitTyped fits it: by its erasure (SPEC 10.2, 7.7.4: a Function Item or a
+    // Closure at a Function Type, whose signature is walked), else as it adapts to it (AdaptsAtLayer's form). A part that misfits on its own
+    // at each (FitProof Refuted) fails case-independently, so the candidate is not applicable; a held one stays a wildcard, on which the
+    // call rests (RestedPart).
+    private bool RestedPartFails(ref SlotSolution solution, int index, in ArgumentPart part)
+    {
+        return BoundTypeOf(part) is { } actual && this.RestedParameter(in solution, index, out var type) is not null && type is { } formed &&
+            FitProof(this.ErasureSignatureFits(actual, formed, part.Location, solution.View, out var erasure), erasure) == ConstraintProof.Refuted &&
             this.AdaptInput(part, FixedPattern.Open(formed), actual, solution.View, null, solution.DeclaringType, out var adapted, out _, out _, deferAcquisition: true) &&
-            !this.FitsStructuralPartAt(adapted, formed, part.Location, solution.View, out var failure, out _) && FitProof(false, failure) == ConstraintProof.Refuted;
+            FitProof(this.FitsStructuralPartAt(adapted, formed, part.Location, solution.View, out var failure, out _), failure) == ConstraintProof.Refuted;
     }
 
     // SPEC 7.7.4, 10.5 (C-359 C1): whether a Function Item part whose own signature forms no Type (DECISIONS BU-240) fits no case of its
@@ -720,7 +734,7 @@ public sealed partial class Binding
                 }
 
                 // OE-419: a part at a parameter the passes left unwalked fails where it misfits on its own beside a rested part.
-                if (mapping[i] >= 0 && solution.Signature.Parameter(mapping[i]) is { } parameter && this.RestedPartFails(ref solution, parameter, PartAt(call, i)))
+                if (mapping[i] >= 0 && this.RestedPartFails(ref solution, mapping[i], PartAt(call, i)))
                 {
                     return CandidateApplicability.Inapplicable;
                 }

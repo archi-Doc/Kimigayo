@@ -29,10 +29,10 @@ public sealed partial class Binding
 
     private readonly List<ProblemFact> inferenceFacts = []; // An inference hole's facts, kept across passes (InferenceFacts).
 
-    // InferredEvidence's tables (DECISIONS BU-19), one query per answer. The (requirement part, formed part) pairs it read: its contract
-    // (InferredEvidence's, each pair read once per answer), which an answer formed inside another (a ContractType of a source) keeps in its
-    // own frame (DECISIONS BU-285).
-    private readonly TypeMemo<(BoundType Required, BoundType Formed), byte> evidencePairs = new();
+    // ReadHoles' table (DECISIONS BU-19), one query per answer. The (requirement part, source's part) pairs it read: its contract (each
+    // pair read once per answer), which an answer formed inside another (a ContractType of a source) keeps in its own frame (DECISIONS
+    // BU-285).
+    private readonly TypeMemo<(BoundType Required, BoundType Part), byte> evidencePairs = new();
 
     // JoinEvidence's joins: an answer is a function of the pair and of the binding's part (`normal`), fixed in an InferredEvidence query,
     // so a kept join is the one recomputing it would give, and an answer formed inside another has its own frame.
@@ -50,7 +50,7 @@ public sealed partial class Binding
     private bool inferredBindingsStored;
 
     // The scaling rows' measure: the steps 8.5.5's walks of an inferred binding took past their memos in this compilation: the
-    // extraction's positions (ExtractAssociatedEvidence), an evidence's pairs (InferredEvidence) and its joins (JoinEvidence).
+    // extraction's positions (ExtractAssociatedEvidence), a source's pairs (ReadHoles) and an evidence's joins (JoinEvidence).
     internal int InferredEvidenceWork { get; private set; }
 
     // A projection whose conformance is a premise's is symbolic, a complete public Type: a parameter's, and one on a struct or enum
@@ -162,6 +162,8 @@ public sealed partial class Binding
     {
         this.associatedInferenceReady = false;
         this.inferredBindingsStored = false;
+        this.undecidedValues.Clear();
+        this.undecidedSettled = false;
         this.completeTypeIdentities.Clear();
         this.inferenceInvalidation.Clear();
         foreach (var source in this.inferenceSources)
@@ -312,7 +314,7 @@ public sealed partial class Binding
 
     // SPEC 8.5.5 (10b) (O-639 (e) AD): an evidence part in its path's head-scope identity: a projection part is its class's constructed
     // form there (ClassForm), the part itself where the head gives none. Both extraction walks read it (ExtractAssociatedEvidence in the
-    // run's head, InferredEvidence's Read in the source's), so an inferred binding's image follows the walk that found it, and SameEvidence
+    // run's head, InferredEvidence's reader in the source's), so an inferred binding's image follows the walk that found it, and SameEvidence
     // reads it for the stored representative.
     private BoundType HeadForm(BindingScope head, BoundType part)
         => part.Kind == BoundTypeKind.AssociatedProjection ? this.ClassForm(part, head, out _) : part;
@@ -325,57 +327,55 @@ public sealed partial class Binding
     // part first (JoinEvidence), so neither the order of sources nor of positions matters; none from every position: pending.
     private BoundType? InferredEvidence(AssociatedBinding binding, AssociatedInference batch, out bool pending)
     {
-        var normal = binding.Inferred!;
-        BoundType? image = null;
         var pairs = this.evidencePairs.Begin(this.storageVersion);
-        var joins = this.evidenceJoins.Begin(this.storageVersion);
+        var reader = new ImageReader(this, batch, binding.Inferred!, this.evidenceJoins.Begin(this.storageVersion));
         try
         {
             foreach (var source in binding.EvidenceSources)
             {
-                Read(source.Path, source.Identity, source.Required, this.ContractType(source.Written, this.HeadScope(source.Path, source.Identity)));
+                this.ReadHoles(ref reader, source.Path, source.Identity, source.Required, this.ContractType(source.Written, this.HeadScope(source.Path, source.Identity)), pairs);
             }
         }
         finally
         {
-            this.evidenceJoins.End(joins);
+            this.evidenceJoins.End(reader.Joins);
             this.evidencePairs.End(pairs);
         }
 
-        pending = image is null;
-        return image;
+        pending = reader.Image is null;
+        return reader.Image;
+    }
 
-        void Read(BoundConformancePath path, BoundRequirement identity, BoundType required, BoundType formed)
+    // SPEC 8.5.5: the one walk of a requirement's part and a source's part together down to the positions of `identity`'s hole, each pair
+    // read once in the answer `pairs` (evidencePairs), so a doubling Type is read as the graph it is (IMPL A.4). The reader replaces a
+    // projection in the way and takes the part at a hole; true where it needs no further one.
+    private bool ReadHoles<TReader>(ref TReader reader, BoundConformancePath path, BoundRequirement identity, BoundType required, BoundType part, uint pairs)
+        where TReader : struct, IHoleReader
+    {
+        if (!reader.Enters(path, required) || this.evidencePairs.TryGet((required, part), pairs, out _))
         {
-            if (this.evidencePairs.TryGet((required, formed), pairs, out _))
-            {
-                return;
-            }
+            return false;
+        }
 
-            this.evidencePairs.Set((required, formed), pairs, 0);
-            this.InferredEvidenceWork++;
-            if (this.InferenceHoleOf(path, required) is { } hole)
+        this.evidencePairs.Set((required, part), pairs, 0);
+        this.InferredEvidenceWork++;
+        if (this.InferenceHoleOf(path, required) is { } hole)
+        {
+            return hole == identity && reader.Take(part);
+        }
+
+        if (reader.Follow(path, identity, part) is { } followed && ExtractionFollows(required, followed))
+        {
+            for (var i = 0; i < required.Components.Count; i++)
             {
-                if (hole == identity)
+                if (this.ReadHoles(ref reader, path, identity, required.Components[i], followed.Components[i], pairs))
                 {
-                    image = image is null ? formed : this.JoinEvidence(image, formed, normal, joins);
-                }
-
-                return;
-            }
-
-            formed = this.HeadForm(this.HeadScope(path, identity), formed);
-            if (ExtractionFollows(required, formed))
-            {
-                for (var i = 0; i < required.Components.Count; i++)
-                {
-                    if (this.ContainsInferenceHole(batch, path, required.Components[i]))
-                    {
-                        Read(path, identity, required.Components[i], formed.Components[i]);
-                    }
+                    return true;
                 }
             }
         }
+
+        return false;
     }
 
     // SPEC 8.5.5: two positions' images of one inferred binding (`normal`, the binding) together, once per pair in an answer (`query`):
@@ -1167,6 +1167,36 @@ public sealed partial class Binding
             {
                 this.RunPool.RemoveRange(InferenceRunsKept, this.RunPool.Count - InferenceRunsKept);
             }
+        }
+    }
+
+    // How ReadHoles reads a source: whether it enters a requirement's part, which holds no hole otherwise; what stands for a projection in
+    // the way, or none where nothing is known below it; and the part at a hole, true where the reader needs no further one.
+    private interface IHoleReader
+    {
+        bool Enters(BoundConformancePath path, BoundType required);
+
+        BoundType? Follow(BoundConformancePath path, BoundRequirement identity, BoundType part);
+
+        bool Take(BoundType part);
+    }
+
+    // InferredEvidence's reader: the source as formed, each part in its head's form, and the parts at the holes joined into the image.
+    private struct ImageReader(Binding binding, AssociatedInference batch, BoundType normal, uint joins) : IHoleReader
+    {
+        internal BoundType? Image { get; private set; }
+
+        internal readonly uint Joins => joins;
+
+        public readonly bool Enters(BoundConformancePath path, BoundType required) => binding.ContainsInferenceHole(batch, path, required);
+
+        public readonly BoundType? Follow(BoundConformancePath path, BoundRequirement identity, BoundType part)
+            => binding.HeadForm(binding.HeadScope(path, identity), part);
+
+        public bool Take(BoundType part)
+        {
+            this.Image = this.Image is { } image ? binding.JoinEvidence(image, part, normal, joins) : part;
+            return false;
         }
     }
 }

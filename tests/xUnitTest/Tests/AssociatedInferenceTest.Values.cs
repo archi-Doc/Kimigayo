@@ -278,6 +278,15 @@ public partial class AssociatedInferenceTest
 
     private const string LimitTail = "    Self is C2 when T is Copy\n        public func b(self: ref/Self) -> VALUE => $abort(\"x\")\nstruct B\n    Self is Copy\n";
 
+    // D's X is i32 by b, whose condition is B's conformance to K, and K's requirement names X (PLAN G3725).
+    private const string CircleHead = LimitHead + "    Self is C2 when T is K\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\n";
+
+    private const string CircleInput = CircleHead + "struct B\n    Self is K\n    public func k(self: ref/Self, v: " + LimitX + ") -> i32 => $abort(\"x\")\ncontract K\n    func k(self: ref/Self, v: " + LimitX + ") -> i32\n";
+
+    private const string CircleResult = CircleHead + "struct B\n    Self is K\n    public func k(self: ref/Self) -> " + LimitX + " => $abort(\"x\")\ncontract K\n    func k(self: ref/Self) -> " + LimitX + "\n";
+
+    private const string CircleMain = "public func main() => ()\n";
+
     // m-nope-own's parts (PLAN G3496): A's `associate IO.I is Nope` binds nothing, and D reads it beside a Constraint that C does not state.
     private const string NopeHead = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b<U>(self: ref/Self, u: ref/U) -> i32\ncontract IO\n    associate O is C\n    associate I\n    func i(self: ref/Self) -> Self.I\n";
 
@@ -467,6 +476,34 @@ public partial class AssociatedInferenceTest
     [InlineData("G3554", "field-failed", "contract KP\n    property p: i32 has get\nstruct V\n    Self is KP\n    public let p: Nope\npublic func main() => ()\n", "UnresolvedBinding_Kd: public let p: Nope")]
     [InlineData("G3554", "field-failed-set", "contract KP\n    property p: i32 has get, set\nstruct V\n    Self is KP\n    public let p: Nope\npublic func main() => ()\n", "IncompatibleContractImplementation_Kd: Self is KP | UnresolvedBinding_Kd: public let p: Nope")]
     [InlineData("G3554", "field-failed-v", "contract KP\n    property p: i32 has get\nstruct V\n    Self is KP\n    public let p: i32\npublic func main() => ()\n", "")]
+
+    // PLAN G3719 (SPEC 23.1.2): the check of an input in a premise binds the header that names it again, so a projection joins the list
+    // that the check walks. Inner is no K for any A, whose `k` gives A where V is i32, so D's X has no evidence.
+    [InlineData("G3719", "nested-premise", UnjudgedHead + "contract K\n    associate V\n    func k(self: ref/Self) -> Self.V\ncontract Q\n    associate W\n    func w(self: ref/Self) -> Self.W\nstruct D<T>\n    T is Outer<E.(Q).W>.Inner\n    Self is C\n    Self is C2 when T is K\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct Outer<A>\n    public struct Inner\n        Self is K\n        associate K.V is i32\n        public func k(self: ref/Self) -> A => $abort(\"x\")\nstruct E\n    Self is Q\n    public func w(self: ref/Self) -> D<Outer<E.(Q).W>.Inner>.(C).X => $abort(\"x\")\npublic func main() => ()\n", "AssociatedTypeInferenceFailed_Kd: Self is C | IncompatibleContractImplementation_Kd: Self is C2 when T is K | IncompatibleContractImplementation_Kd: Self is K | UnprovenConstraint_Kd: Self is Q")]
+
+    // PLAN G3725 (SPEC 8.5.5, 8.3.3 Finality, 23.1.2): B's conformance to K and D's X hang on each other. X is settled before a body, a base's
+    // instance or a constructor's selection reads it, so its readers add no record, with B before D too; what is wrong whatever X is
+    // keeps its own: a part of another shape leaves X without evidence (circle-shape), a shorter loan does not (circle-loan). A default
+    // value whose parameter's Type reads X rests on the limit, and so does a call that uses it (circle-default-*).
+    [InlineData("G3725", "circle-body", CircleInput + "func r(v: " + LimitX + ") -> i32 => v\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-method", CircleInput + "struct V\n    public func m(self: ref/Self, v: " + LimitX + ") -> i32 => v\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-accessor", CircleInput + "struct V\n    public computed p: " + LimitX + "\n        get() -> i32 => 0\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-argument", CircleInput + "func g(v: i32) -> i32 => v\nfunc r(v: " + LimitX + ") -> i32 => g(v)\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-reader-i", CircleInput + "func r(v: " + LimitX + ") -> i32\n    let z: i32 = true\n    return v\n" + CircleMain, "TypeMismatch_Kd: let z: i32 = true | Unsupported_Kd: Self is C")]
+    [InlineData("G3554", "required-result", CircleResult + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-heir", CircleResult + "open struct Bs<T>\n    public let t: T\n    public func g(self: ref/Self) -> i32 => 0\nstruct V: Bs<" + LimitX + ">\n    public let u: i32\nfunc r(v: ref/V) -> i32 => v.g()\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-property", CircleHead + "struct B\n    Self is K\n    public let f: i32\n    public computed p: ref/i32\n        get() -> ref/i32 => self.f@ref\n        set(value: i32) -> () => ()\ncontract K\n    property p: ref/E<B0>.(Q).W\n        get() -> ref/E<B0>.(Q).W\ncontract Q\n    associate W\ncontract Q2: Q\n    func w(self: ref/Self) -> Self.W\nstruct B0\n    Self is Copy\nstruct E<T>\n    T is B0\n    Self is Q\n    Self is Q2 when T is Copy\n        public func w(self: ref/Self) -> i32 => $abort(\"x\")\nfunc r(v: " + LimitX + ") -> i32 => v\n" + CircleMain, "Unsupported_Kd: Self is C | Unsupported_Kd: Self is Q")]
+    [InlineData("G3725", "circle-loan", CircleHead + "struct B\n    Self is K\n    public func p(self: ref/Self) -> ref/" + LimitX + " => $abort(\"x\")\ncontract K\n    func p(self: ref/Self) -> ref{static}/" + LimitX + "\n" + CircleMain, "IncompatibleContractImplementation_Kd: Self is K | IncompatibleContractImplementation_Kd: Self is C2 when T is K | Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-shape", CircleHead + "struct B\n    Self is K\n    public func p(self: ref/Self) -> uniq/" + LimitX + " => $abort(\"x\")\ncontract K\n    func p(self: ref/Self) -> ref/" + LimitX + "\n" + CircleMain, "IncompatibleContractImplementation_Kd: Self is K | AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is C2 when T is K")]
+    [InlineData("G3725", "circle-inherited", CircleHead + "contract K\n    associate V\n    func k(self: ref/Self) -> Self.V\nopen struct Bs<A>\n    public func k(self: ref/Self) -> A => $abort(\"x\")\nstruct B: Bs<" + LimitX + ">\n    Self is K\n    associate K.V is i32\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-default", CircleInput + "func h(v: " + LimitX + " = 0) -> i32 => 0\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-default-call", CircleInput + "func h(v: " + LimitX + " = 0) -> i32 => 0\nfunc r() -> i32 => h()\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-default-case", CircleInput + "func h(v: Option<" + LimitX + "> = .None) -> i32 => 0\nfunc r() -> i32 => h()\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-default-method", CircleInput + "struct V\n    public func m(self: ref/Self, v: " + LimitX + " = 0) -> i32 => 0\nfunc r(v: ref/V) -> i32 => v.m()\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-default-constructor", CircleInput + "struct V\n    public init(v: " + LimitX + " = 0) => ()\nfunc r() -> V => V.init()\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-default-virtual", CircleInput + "open struct V\n    public virtual func m(self: objref/Self, v: " + LimitX + " = 0) -> i32 => 0\nstruct H: V\n    override func m(self: objref/Self, v: i32) -> i32 => 1\n" + CircleMain, "Unsupported_Kd: Self is C")]
+    [InlineData("G3725", "circle-default-i", CircleInput + "func h(v: " + LimitX + " = nope) -> i32 => 0\nfunc r() -> i32 => h()\n" + CircleMain, "UnresolvedBinding_Kd: func h(v: " + LimitX + " = nope) -> i32 => 0 | Unsupported_Kd: Self is C")]
+    [InlineData("guard", "circle-specified-i", CircleHead + "contract K\n    associate V is C2\nstruct B\n    Self is K\n    associate K.V is D<B>\n" + CircleMain, "Unsupported_Kd: Self is C | UnprovenConstraint_Kd: Self is K")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [{unit}]", program, records);
 
@@ -478,6 +515,7 @@ public partial class AssociatedInferenceTest
     [Theory]
     [InlineData("parameter", "i32", "func r(v: " + LimitX + ") -> i32 => v\n", "Unsupported_Kd: Self is C", "")]
     [InlineData("parameter-i", "i32", "func r(v: " + LimitX + ") -> i32\n    let z: i32 = true\n    return v\n", "TypeMismatch_Kd: let z: i32 = true | Unsupported_Kd: Self is C", "TypeMismatch_Kd: let z: i32 = true")]
+    [InlineData("default", "i32", "func h(v: " + LimitX + " = 0) -> i32 => 0\nfunc r() -> i32 => h()\n", "Unsupported_Kd: Self is C", "")]
     [InlineData("result", "i32", "func r() -> " + LimitX + " => 1\n", "Unsupported_Kd: Self is C", "")]
     [InlineData("option", "i32", "func r(v: Option<" + LimitX + ">) -> Option<i32> => v\n", "Unsupported_Kd: Self is C", "")]
     [InlineData("call", "i32", "func need<T>(v: ref/T) -> i32\n    T is i32\n    return 0\nfunc r(v: ref/" + LimitX + ") -> i32 => need<" + LimitX + ">(v)\n", "Unsupported_Kd: Self is C", "")]
@@ -505,10 +543,56 @@ public partial class AssociatedInferenceTest
     [InlineData("base", "i32", "open struct Bs<T>\n    T is Copy\n    public let t: T\nstruct V: Bs<" + LimitX + ">\n    public let u: i32\nfunc r(v: ref/V) -> i32 => v.t\n", "Unsupported_Kd: Self is C", "")]
     [InlineData("base-i", "i32", "open struct Bs<T>\n    public let t: T\nstruct V: Bs<" + LimitX + ">\n    public let u: i32\nfunc r(v: ref/V) -> i32 => v.nope\n", "UnresolvedBinding_Kd: func r(v: ref/V) -> i32 => v.nope | Unsupported_Kd: Self is C", "UnresolvedBinding_Kd: func r(v: ref/V) -> i32 => v.nope")]
     [InlineData("base-option", "i32", "open struct Bs<T>\n    public let t: T\nstruct V: Bs<Option<" + LimitX + ">>\n    public let u: i32\nfunc r(v: ref/V) -> i32 => v.u\n", "Unsupported_Kd: Self is C", "")]
+    [InlineData("base-function", "i32", "open struct Bs<T>\n    public let t: T\n    public func g(self: ref/Self) -> i32 => 0\nstruct V: Bs<" + LimitX + ">\n    public let u: i32\nfunc r(v: ref/V) -> i32 => v.g()\n", "Unsupported_Kd: Self is C", "")]
     public void AReaderOfAValueAtTheLimitAddsNoRecord(string form, string value, string program, string records, string written)
     {
         CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [limit]", LimitHead + LimitTail.Replace("VALUE", value) + program + "public func main() => ()\n", records);
         CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [written]", LimitHead + $"    associate C.X is {value}\n" + LimitTail.Replace("VALUE", value) + program + "public func main() => ()\n", written);
+    }
+
+    // SPEC 8.3.3 Limits, 23.1.2, DECISIONS Q13 (PLAN G3725): a call at a parameter whose value rests on the limit has the records it has with
+    // the value written, i32, and the limit's, at a circle through Contracts and at a condition's; where the value binds nothing, that is all there is.
+    [Theory]
+    // A Function Item or a Closure at a Function Type is walked by its signature (SPEC 10.2, 7.7.4), and one that misfits on its own still refuses the candidate.
+    [InlineData("item", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32 => h(g2)\n", "")]
+    [InlineData("closure", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32\n    let c = func (w: i32) => 0\n    return h(c)\n", "")]
+    [InlineData("item-arity", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32 => h(g3)\n", "NoApplicableOverload_Kd: func r() -> i32 => h(g3)")]
+    [InlineData("item-result", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32 => h(g4)\n", "NoApplicableOverload_Kd: func r() -> i32 => h(g4)")]
+    [InlineData("closure-arity", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32\n    let c = func (v: i32, w: i32) => 0\n    return h(c)\n", "NoApplicableOverload_Kd: return h(c)")]
+    [InlineData("item-method", "struct O\n    public let u: i32 = 0\n    public func h(self: ref/Self, v: (VALUE) -> i32) -> i32 => 0\nfunc r(o: ref/O) -> i32 => o.h(g2)\n", "")]
+    [InlineData("item-constructor", "struct O\n    public init(v: (VALUE) -> i32) => ()\nfunc r() -> O => O.init(g2)\n", "")]
+    [InlineData("item-named", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32 => h(v: g2)\n", "")]
+    // An ambiguous call rests where fewer than two of its candidates stand without the limit (SPEC 10.4); two that do stay ambiguous.
+    [InlineData("overload-ref", "func h(v: ref/VALUE) -> i32 => 0\nfunc h(v: ref/string) -> i32 => 0\nfunc r(a: ref/string) -> i32 => h(a)\n", "")]
+    [InlineData("overload-option", "func h(v: Option<VALUE>) -> i32 => 0\nfunc h(v: Option<string>) -> i32 => 0\nfunc r(a: Option<string>) -> i32 => h(a@move)\n", "")]
+    [InlineData("overload-two", "func h(v: ref/VALUE) -> i32 => 0\nfunc h(v: ref/string, a: i32 = 0) -> i32 => 0\nfunc h(v: ref/string, b: bool = false) -> i32 => 0\nfunc r(a: ref/string) -> i32 => h(a)\n", "AmbiguousBinding_Kd: func r(a: ref/string) -> i32 => h(a)")]
+    // The parameter is read as the call forms it (RestedParameter), in a given part and in a used default: it names the callee's T, inferred or the receiver's, or Self.
+    [InlineData("given-inferred", "func h<T>(t: ref/T, v: D<T>.(C).X) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p, 0)\n", "")]
+    [InlineData("default-inferred", "func h<T>(t: ref/T, v: D<T>.(C).X = 0) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p)\n", "")]
+    [InlineData("option-inferred", "func h<T>(t: ref/T, v: Option<D<T>.(C).X>) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p, .None)\n", "")]
+    [InlineData("item-inferred", "func h<T>(t: ref/T, v: (D<T>.(C).X) -> i32) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p, g2)\n", "")]
+    [InlineData("item-inferred-arity", "func h<T>(t: ref/T, v: (D<T>.(C).X) -> i32) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p, g3)\n", "NoApplicableOverload_Kd: func r(p: ref/B) -> i32 => h(p, g3)")]
+    [InlineData("default-receiver", "struct P<T>\n    T is B\n    public let u: i32 = 0\n    public func h(self: ref/Self, v: D<T>.(C).X = 0) -> i32 => 0\nfunc r(p: ref/P<B>) -> i32 => p.h()\n", "")]
+    [InlineData("default-abstract", "struct P<T>\n    T is B\n    public let u: i32 = 0\n    public func h(self: ref/Self, v: D<T>.(C).X = 0) -> i32 => 0\nfunc r<U>(p: ref/P<U>) -> i32\n    U is B\n    return p.h()\n", "")]
+    [InlineData("default-length", "func h<length N, T>(t: ref/T, n: ref/[N of i32], v: [N of D<T>.(C).X] = [N of 0]) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B, n: ref/[2 of i32]) -> i32 => h(p, n)\n", "")]
+    // A winner that rests is not solved further: no slot takes a default and no part that waits is completed (each a CheckFaulted_Kd before).
+    [InlineData("slot-literal", "func h<T>(t: T, v: D<B>.(C).X) -> i32 => 0\nfunc r() -> i32 => h(0, 0)\n", "")]
+    [InlineData("slot-inside", "func h<T>(v: (D<B>.(C).X, T)) -> i32 => 0\nfunc r() -> i32 => h((0, 0))\n", "")]
+    [InlineData("slot-result", "func h<T>(f: (D<B>.(C).X) -> T) -> i32 => 0\nfunc r() -> i32 => h(g2)\n", "")]
+    [InlineData("slot-length", "func h<length N>(v: [N of D<B>.(C).X]) -> i32 => 0\nfunc r(a: [2 of i32]) -> i32 => h(a)\n", "")]
+    [InlineData("slot-nested", "func k<U>(u: U) -> i32 => 0\nfunc h<T>(t: T, v: D<B>.(C).X) -> i32 => 0\nfunc r() -> i32 => k(h(0, 0))\n", "")]
+    [InlineData("slot-own", "func h<T>(v: (T, D<T>.(C).X)) -> i32\n    T is B\n    return 0\nfunc r(b: B) -> i32 => h((b@move, 0))\n", "")]
+    [InlineData("slot-callable", "func h<F>(v: (D<B>.(C).X) -> i32, f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc h<F>(v: (D<B>.(C).X) -> i32, f: F, a: i32 = 0) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc r() -> i32 => h(func (w: i32) => 0, func (w: i32) => 0)\n", "")]
+    [InlineData("slot-misfit", "func h<T>(t: T, v: D<B>.(C).X) -> Option<T> => .None\nfunc r() -> i32 => h(0, 0)\n", "NoApplicableOverload_Kd: func r() -> i32 => h(0, 0)")]
+    public void ACallAtAParameterAtTheLimitAddsNoRecord(string form, string program, string records)
+    {
+        const string Items = "func g2(v: i32) -> i32 => 0\nfunc g3(v: i32, w: i32) -> i32 => 0\nfunc g4(v: i32) -> string => $abort(\"x\")\n";
+        var call = Items + program + "public func main() => ()\n";
+        var limited = records.Length == 0 ? "Unsupported_Kd: Self is C" : records + " | Unsupported_Kd: Self is C";
+        CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [circle]", CircleInput + call.Replace("VALUE", LimitX), limited);
+        CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [limit]", LimitHead + LimitTail.Replace("VALUE", "i32") + call.Replace("VALUE", LimitX), limited);
+        CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [written]", LimitHead + "    associate C.X is i32\n" + LimitTail.Replace("VALUE", "i32") + call.Replace("VALUE", LimitX), records);
+        CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [failed]", LimitHead + "    associate C.X is Nope\n" + LimitTail.Replace("VALUE", "i32") + call.Replace("VALUE", LimitX), "UnresolvedBinding_Kd: associate C.X is Nope");
     }
 
     // m-nope-own in two documents (SPEC 8.3.3 Finality): the document read first decides nothing.
@@ -529,9 +613,6 @@ public partial class AssociatedInferenceTest
     [Theory]
     [InlineData("AD", "ad-lim", AdLimHead + AdLimQi + AdLimT2 + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two | AnalysisLimit_Kd: struct T2<G> | AnalysisLimit_Kd: public func y(self: ref/Self) -> Qi<G>.(Two).Z => $abort(\"unused\")")]
     [InlineData("AD", "ad-lim-ord", AdLimHead + AdLimT2 + AdLimQi + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two | AnalysisLimit_Kd: struct T2<G> | AnalysisLimit_Kd: public func y(self: ref/Self) -> Qi<G>.(Two).Z => $abort(\"unused\")")]
-    // PLAN G3554: a value compared with itself (required-result), D at the limit alone. With B before D the check of B's conformance is the
-    // circle's first and still adds its two records.
-    [InlineData("G3554", "required-result", UnjudgedHead + "contract K\n    func k(self: ref/Self) -> D<B>.(C).X\nstruct D<T>\n    T is B\n    Self is C\n    Self is C2 when T is K\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct B\n    Self is K\n    public func k(self: ref/Self) -> D<B>.(C).X => $abort(\"x\")\npublic func main() => ()\n", "Unsupported_Kd: Self is C")]
     public void AValueFollowsItsEvidenceInTheOrdersWritten(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
 

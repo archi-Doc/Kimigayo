@@ -419,14 +419,19 @@ public sealed partial class Binding
     // the conversion records it), a Function Item's alike. Its Origin and Loan contract and its Owned environment are the conversion's
     // alone (ErasesToFunction, ErasureFits), judged after selection at the argument, where a failure never selects another candidate. An Item whose signature formed a Type no
     // binding represents rests on its split as ItemSignatureFits does (DECISIONS BU-240, temporary, PLAN G886).
-    private bool ErasureSignatureFits(BoundType actual, BoundType expected, Koto use, BindingScope scope)
+    private bool ErasureSignatureFits(BoundType actual, BoundType expected, Koto use, BindingScope scope) => this.ErasureSignatureFits(actual, expected, use, scope, out _);
+
+    // The same fit with its signature's failure, which FitProof reads: none where only a rested part held it, Shape where no walk decided: the
+    // receiver and a result that depends on it, which no value of a rested part changes, are asked before the walk.
+    private bool ErasureSignatureFits(BoundType actual, BoundType expected, Koto use, BindingScope scope, out ComparisonFailure failure)
     {
+        failure = ComparisonFailure.Shape;
         if (expected.Kind != BoundTypeKind.Function || actual.Kind != BoundTypeKind.FunctionItem)
         {
             return expected.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Closure && SharedReceiver(actual) &&
                 this.ClosureSignature(actual) is { } closureSignature &&
-                this.FitsStructuralPartAt(closureSignature, this.CompatibleSignature(closureSignature, expected), use, scope) &&
-                this.ReceiverIndependence(actual) != ConstraintProof.Refuted;
+                this.ReceiverIndependence(actual) != ConstraintProof.Refuted &&
+                this.FitsStructuralPartAt(closureSignature, this.CompatibleSignature(closureSignature, expected), use, scope, out failure, out _);
         }
 
         var mark = this.unformedWrites;
@@ -434,7 +439,7 @@ public sealed partial class Binding
         if (this.FunctionItemSignature(actual) is { } itemSignature)
         {
             this.EnterSplitPart(); // The signature's inputs and result are parts of their own, each forming its own Type again.
-            return this.FitsStructuralPartAt(itemSignature, this.CompatibleSignature(itemSignature, expected), use, scope);
+            return this.FitsStructuralPartAt(itemSignature, this.CompatibleSignature(itemSignature, expected), use, scope, out failure, out _);
         }
 
         return this.UnformedSince(mark) && this.RestsOnSplitCases(
