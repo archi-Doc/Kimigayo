@@ -9,12 +9,22 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly ScratchBuffers<BoundDefaultArgument> defaultArgumentScratch = new();
+    private readonly List<CallPlan> owedSelections = []; // The pass's plans that hold a selection alone (CallPlan.FormsNoResult), marked until the next pass (ResetSyntheticCalls).
 
     // The plan of a named callee's call (CallPlan.Set below) of the current pass (IsCurrent); null before selection and for a value call.
     internal CallPlan? CallOf(InvocationKoto call) => this.IsCurrent(call) && HirTables.CallStorage(call) is { Kind: not CalleeKind.Value } plan ? plan : null;
 
+    // SPEC 10.1, 23.1.2: what the pass selected for a named callee's call: its plan, or, where a part failed after the selection, so that the call
+    // forms no result, the selection alone (OweClauses). Final asks the call's clauses of it; every other reader asks for the plan.
+    private CallPlan? SelectionOf(InvocationKoto call) => HirTables.CallStorage(call) is { FormsNoResult: true } selection ? selection : this.CallOf(call);
+
     private BoundType? BindCall(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
+        if (HirTables.CallStorage(call) is { } earlier)
+        {
+            earlier.FormsNoResult = false; // Bound again (a Case's payload, SPEC 10.5.1): what this selection finds, also none, decides what the call owes.
+        }
+
         var enclosingAcquisition = this.acquisitionFailure;
         try
         {
@@ -414,8 +424,20 @@ public sealed partial class Binding
         var call = evaluation.Call;
         var symbol = evaluation.Evaluated[winner].Symbol!;
         var selected = (FunctionKoto)symbol.Declaration;
+        if (LeaveView(ref evaluation.Evaluated[winner], ref evaluation.Frames[winner], evaluation.Scope))
+        {
+            var again = this.TrialSolution(evaluation, winner);
+            if (!this.CheckDefaulted(ref evaluation, winner, again, evaluation.OperationsOf(winner)))
+            {
+                return false;
+            }
+
+            _ = this.WriteDeclaringType(ref evaluation.Evaluated[winner], selected, again.DeclaringType, evaluation.Frames[winner], evaluation.OperationsOf(winner));
+        }
+
         var selectedType = evaluation.Evaluated[winner].DeclaringType;
-        if (!this.SolveSelected(ref evaluation, winner, selectedType))
+        var limited = this.RestedPart(in evaluation, winner); // SPEC 8.3.3, 23.1.2: asked first; a candidate that rests is not solved further.
+        if (limited is null && !this.SolveSelected(ref evaluation, winner, selectedType))
         {
             return false; // SPEC 10.5.1, 10.2.1: the nested call waits, or the call rests on its record (SolveSelected).
         }
@@ -423,7 +445,7 @@ public sealed partial class Binding
         // SPEC 10.8.1, 10.5.4: a waiting part of an inferred construction is completed at the Type that the slots solved so far bound
         // (ConstructorType), so the selected candidate's checks, which form its parameter Types, run once more there. A slot that only a waiting
         // part gives is solved by the re-trial below, and its bounds join where the construction's own Type is formed (PublishSelected).
-        if (evaluation.Evaluated[winner].State == CandidateApplicability.Waiting && selected.IsConstructor && selectedType is { OriginArguments.Count: > 0 } &&
+        if (limited is null && evaluation.Evaluated[winner].State == CandidateApplicability.Waiting && selected.IsConstructor && selectedType is { OriginArguments.Count: > 0 } &&
             this.InfersConstruction(call))
         {
             selectedType = this.ConstructorType(evaluation, winner, selected, evaluation.Frames[winner].Types);
@@ -441,20 +463,11 @@ public sealed partial class Binding
             return false;
         }
 
-        // SPEC 8.3.3 Limits, 23.1.2 (RestValue): a part the selection left without an operation (Unknown, UnformedPart) at a parameter
-        // whose body form rests on a reached limit failed its fit only over that rested side: it rests on the limit's record, and the
-        // call, which reads it, rests on it.
-        var operations = evaluation.OperationsOf(winner);
-        var parameters = evaluation.MappingOf(winner);
-        for (var i = 0; i < PartCount(call); i++)
+        if (limited is { } rested)
         {
-            if (operations[i].Source is null && parameters[i] >= 0 && PartAt(call, i).Node is { } part &&
-                evaluation.Evaluated[winner].Signature.Parameter(parameters[i]) is { } parameter && this.RestedFit(call, parameter, default) is { } rest)
-            {
-                this.RestValue(part, rest);
-                this.CompleteDependent(call, part);
-                return false;
-            }
+            this.RestValue(rested.Part, rested.Limit);
+            this.CompleteDependent(call, rested.Part);
+            return false;
         }
 
         if (evaluation.Evaluated[winner].State != CandidateApplicability.Waiting)
@@ -469,7 +482,8 @@ public sealed partial class Binding
         {
             // SPEC 10.8: a completed waiting part fills no outer slot, so the solution is selection's; no judgment reads a failed part's
             // Type, since a part without an AdaptedType is not fitted (JudgeCallFit) and a failed one rests (PartFailed).
-            this.JudgeSelected(call, evaluation, winner, selectedType, waitingOperations, out defaults);
+            this.JudgeSelected(call, evaluation, winner, selectedType, waitingOperations, out defaults, out _);
+            this.OweClauses(evaluation, winner, selectedType);
             this.CompleteUntyped(call);
             return false;
         }
@@ -601,15 +615,17 @@ public sealed partial class Binding
         }
 
         var completed = this.CompleteArguments(call, evaluation.Scope, selectedOperations);
-        var formed = this.JudgeSelected(call, evaluation, winner, selectedType, selectedOperations, out defaults);
+        var formed = this.JudgeSelected(call, evaluation, winner, selectedType, selectedOperations, out defaults, out var limit);
         if (!completed)
         {
+            this.OweClauses(evaluation, winner, selectedType);
             return this.CompleteUntyped(call);
         }
 
         if (!formed)
         {
-            return this.RecordFirst(call, BindingRequirement.MissingType, pending: true); // Beside its clause records.
+            // Beside its clause records. SPEC 8.3.3 Limits: as over a given part (RestedPart), the call rests on a used default's limit.
+            return limit is not null ? this.CompleteDependent(call, limit) : this.RecordFirst(call, BindingRequirement.MissingType, pending: true);
         }
 
         // SPEC 8.6.1, 15.6.4 step 3, 15.3.7 (PLAN G2788): the call's one substitution, the one its proof read (SlotSolution.Pairs: Types,
@@ -628,11 +644,19 @@ public sealed partial class Binding
 
         var result = instance.HasAbstractPart ? this.CallableContractType(instance, evaluation.Scope) : instance;
         this.RequireResultPremises(selected, instance, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
+        var rests = evaluation.RestsOf(winner);
+        if (rests is (var provider, var reference))
+        {
+            this.BoundOwnSlots(provider, reference, evaluation.Scope, call);
+        }
+
+        var occurrence = selected.IsConstructor ? null : evaluation.Self ?? selectedType;
+        this.BoundOccurrence(occurrence, evaluation.Scope, call);
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
+        this.OweOccurrence(occurrence, call);
         this.OweMemberEvidence(symbol, solution.Pairs, selectedType, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
-        this.OweRefutations(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), winner, evaluation.Operations, evaluation.OperationStride);
-        if (evaluation.RestsOf(winner) is (var self, var contract))
+        if (rests is (var self, var contract))
         {
             this.OweEvidence(self, contract, evaluation.Scope, call);
         }
@@ -695,14 +719,73 @@ public sealed partial class Binding
         return Complete(call, result);
     }
 
+    // SPEC 8.3.3 Limits, 23.1.2 (RestValue): the first part by which `candidate` stands only over a reached limit, with the limit's record:
+    // a part the selection left without an operation (Unknown, UnformedPart) at a parameter that rests on the limit (RestedParameter) fits
+    // only over that rested side. The part rests on the record, and a call that reads the candidate rests on the part. Null where none does.
+    private (Koto Part, Koto Limit)? RestedPart(in CallEvaluation evaluation, int candidate)
+    {
+        var row = evaluation.Evaluated[candidate];
+        var operations = evaluation.OperationsOf(candidate);
+        var mapping = evaluation.MappingOf(candidate);
+        for (var i = 0; i < PartCount(evaluation.Call); i++)
+        {
+            if (operations[i].Source is null && mapping[i] >= 0 && PartAt(evaluation.Call, i).Node is { } part &&
+                this.RestedParameter(this.Solution(evaluation, candidate, (FunctionKoto)row.Symbol!.Declaration, row.DeclaringType), mapping[i], out _) is { } rest)
+            {
+                return (part, rest);
+            }
+        }
+
+        return null;
+    }
+
+    // SPEC 10.1, 23.1.2: a call whose part failed after the selection forms no result, but it owes its clauses as any selected call does: its
+    // selection is kept for Final (SelectionOf). A slot that only the failed part would fill has no value there (CheckCallObligation).
+    private void OweClauses(in CallEvaluation evaluation, int winner, BoundType? declaringType)
+    {
+        ref var row = ref evaluation.Evaluated[winner];
+        var selected = (FunctionKoto)row.Symbol!.Declaration;
+        var (frame, own) = (evaluation.Frames[winner], selected.GenericArguments.Count);
+        var origins = evaluation.OriginsOf(winner);
+        var selection = HirTables.CallStorage(evaluation.Call);
+        if (selection is null)
+        {
+            HirTables.WriteCallStorage(evaluation.Call, selection = new());
+        }
+
+        selection.Set(this, row.Symbol, BoundType.Never, evaluation.Target.Receiver, evaluation.MappingOf(winner), frame.Types[..own], evaluation.Self, declaringType, origins[..Math.Min(origins.Length, selected.Origins.Count)], operations: evaluation.OperationsOf(winner)[..PartCount(evaluation.Call)], lengthArguments: frame.Lengths[..own]);
+        selection.PremiseReadsMark = row.PremiseReadsMark;
+        selection.FormsNoResult = true;
+        this.owedSelections.Add(selection);
+    }
+
     // SPEC 10.4, 23.1.2: the Ambiguous outcome of a call's selection. At a classified position a nested call waits (DeferNestedCall);
-    // otherwise the kept candidates explain the failed selection, a failed argument part included (rule W, DECISIONS BU-79).
+    // otherwise the kept candidates explain the failed selection, a failed argument part included (rule W, DECISIONS BU-79). Where fewer
+    // than two of them stand without a limit, the limit made the selection ambiguous, and the call rests on it (RestedPart).
     private BoundType? CompleteAmbiguous(in CallEvaluation evaluation)
     {
         var call = evaluation.Call;
         if (this.DeferNestedCall(call, evaluation.Expected))
         {
             return this.CompleteUntyped(call);
+        }
+
+        (Koto Part, Koto Limit)? limit = null;
+        var standing = 0;
+        for (var i = 0; i < evaluation.Count; i++)
+        {
+            if (evaluation.Evaluated[i].State is CandidateApplicability.Applicable or CandidateApplicability.Waiting)
+            {
+                var rested = this.RestedPart(in evaluation, i);
+                limit ??= rested;
+                standing += rested is null ? 1 : 0;
+            }
+        }
+
+        if (limit is { } reached && standing < 2)
+        {
+            this.RestValue(reached.Part, reached.Limit);
+            return this.CompleteDependent(call, reached.Part);
         }
 
         return this.FailAmbiguous(in evaluation, AppliedCandidates(in evaluation));
@@ -796,23 +879,25 @@ public sealed partial class Binding
 
     // SPEC 15.6.1, 15.6.4 step 3, 23.1.2 (DECISIONS BU-51, BU-96): the selected candidate's Origin relations, never part of its
     // applicability, judged at their sources over the solution its selection fixed, a default's at the call; `defaults` is rented for the
-    // caller to return, and false when one has no Type. The written inputs are judged also then, and the clauses and the other inputs also
-    // when a part failed after selection: the call then forms no result and rests on that part.
-    private bool JudgeSelected(InvocationKoto call, in CallEvaluation evaluation, int winner, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> operations, out BoundDefaultArgument[]? defaults)
+    // caller to return, and false when one has no Type (`limit`: SelectedDefaults). The written inputs are judged also then, and the clauses
+    // and the other inputs also when a part failed after selection: the call then forms no result and rests on that part.
+    private bool JudgeSelected(
+        InvocationKoto call, in CallEvaluation evaluation, int winner, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> operations, out BoundDefaultArgument[]? defaults, out Koto? limit)
     {
         var count = evaluation.Evaluated[winner].DefaultsUsed;
         var receiver = operations[^1];
         var solution = this.Solution(evaluation, winner, (FunctionKoto)evaluation.Evaluated[winner].Symbol!.Declaration, declaringType);
-        var formed = this.SelectedDefaults(solution, receiver.Source is null ? -1 : receiver.ParameterIndex, count, out defaults);
+        var formed = this.SelectedDefaults(solution, receiver.Source is null ? -1 : receiver.ParameterIndex, count, out defaults, out limit);
         this.JudgeSelectedCall(call, solution, operations, defaults.AsSpan(0, formed ? count : 0));
         return formed;
     }
 
     // SPEC 7.2.3, 10.1 step 2: the `count` defaults the selected candidate uses (DefaultSlots), each with its instantiated parameter Type;
-    // `defaults` is rented for the caller to return. False when one has no Type.
-    private bool SelectedDefaults(in SlotSolution solution, int receiverSlot, int count, out BoundDefaultArgument[]? defaults)
+    // `defaults` is rented for the caller to return. False when one has no Type, `limit` then the limit's record on which its parameter rests
+    // (RestedParameter), or none.
+    private bool SelectedDefaults(in SlotSolution solution, int receiverSlot, int count, out BoundDefaultArgument[]? defaults, out Koto? limit)
     {
-        defaults = null;
+        (defaults, limit) = (null, null);
         if (count == 0)
         {
             return true;
@@ -833,6 +918,7 @@ public sealed partial class Binding
                     if (parameter.DefaultValue is not { } expression || this.ParameterOf(solution.Signature, i) is not { } pattern ||
                         solution.Type(pattern) is not { } parameterType)
                     {
+                        limit = this.RestedParameter(in solution, i, out _);
                         return false;
                     }
 

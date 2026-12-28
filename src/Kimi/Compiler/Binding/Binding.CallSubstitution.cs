@@ -70,6 +70,11 @@ public sealed partial class Binding
         Koto? call = null)
         => new(binder, types, lengths, origins) { Images = new(inputs, null, null, call: call), Declaring = declaring };
 
+    // A function reference's substitution (SPEC 10.5, 15.3.7): its slots and its declaring occurrence; its call Origins stay open until a fit or a
+    // call of the value solves them.
+    private static CallSubstitution ReferenceSubstitution(FunctionKoto function, BoundType? declaring, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
+        => SubstitutionOf(function, declaring, types, lengths) with { OpensCallOrigins = true };
+
     // A selected call's substitution, from its plan's columns (a requirement call's conforming Type its Self).
     private static CallSubstitution SubstitutionOf(FunctionKoto function, CallPlan call)
         => SubstitutionOf(function, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins) with { Self = call.ConformingType };
@@ -101,6 +106,9 @@ public sealed partial class Binding
             Chain = this.types.Chain(subst.Target),
         };
     }
+
+    // SPEC 10.5, 15.3.7: the same for the reference that formed the Function Item bound by `item` (the static one above).
+    private CallSubstitution ReferenceSubstitution(Subst item) => this.SubstitutionOf(item) with { OpensCallOrigins = true };
 
     // SPEC 7.3, 10.5: the binding of the Function Item that `callee`, a callable value's Type, designates (TyCtxt.SubstOfItem); none for any other callable.
     private CallSubstitution ItemSubstitution(BoundType? callee)
@@ -194,6 +202,19 @@ public sealed partial class Binding
         // SPEC 8.1.1, 10.8 (PLAN G2793): a candidate trial's selector evidence per frame slot (SlotFrame.Selectors), a pair binder a source
         // fixed while its slot is unbound; empty in every other substitution. Read by SubstituteConstraint alone (Selector).
         internal ReadOnlySpan<BoundType?> Selectors { get; init; }
+
+        // SPEC 10.5, 15.3.7: whether the binder's call Origins are open, as in a function reference (ReferenceSubstitution), whose value takes them at each fit
+        // and each call: a clause that names one (NamesCallOrigin) says nothing yet but where its structure refutes it.
+        internal bool OpensCallOrigins { get; init; }
+
+        // SPEC 8.1.1, 10.8: the Types a candidate trial's evidence gave the bare targets of pairs still unbound, per frame slot
+        // (SlotFrame.Targets); empty in every other substitution (SlotSolution.FrameType sets it, SubstituteTypeCore reads it).
+        internal ReadOnlySpan<BoundType?> Targets { get; init; }
+
+        // The Type kept at the bare target `target` of a pair no evidence has bound; null for any other Type and where none is kept.
+        internal BoundType? Target(BoundType target)
+            => target is { Kind: BoundTypeKind.TargetProjection, Symbol: { } symbol } && FrameSlot(this.SlotOwner, symbol.Root) is >= 0 and var slot &&
+                slot < this.Targets.Length ? this.Targets[slot] : null;
 
         // Whether the slot owner's column binds the slot.
         internal bool OwnsSlot(int slot) => (uint)slot < (uint)this.Types.Length;

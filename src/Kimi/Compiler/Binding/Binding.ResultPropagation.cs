@@ -545,18 +545,23 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M221): at a join that decides as a root, each waiting part its formation gathered from
-    // `start` takes its own Type (OwnType: a nested call resolved alone, no expected result, its own literals defaulting; an anonymous
+    // `start` without a Type takes its own (OwnType: a nested call resolved alone, no expected result, its own literals defaulting; an anonymous
     // function bound with no expected Type; its join no longer collects, so it is at no classified position). `result`: the `objref/U` at
     // which the join is one value of its sources' common Type (TargetAt), null for any other root. A nested join reached
     // meanwhile closes its own range above. Returns whether one was gathered.
     private bool TakeOwnTypes(int start, BoundType? result)
     {
+        var taken = false;
         for (var i = start; i < this.ownTypeParts.Count; i++)
         {
-            _ = this.OwnType(this.ownTypeParts[i], this.ConstraintScope(this.ownTypeParts[i]), result);
+            if (this.ownTypeParts[i] is (var part, null, _))
+            {
+                taken = true;
+                _ = this.OwnType(part, this.ConstraintScope(part), result);
+            }
         }
 
-        return this.ownTypeParts.Count > start;
+        return taken;
     }
 
     // SPEC 23.1.2 (rule W; R7-M221; F's ruling 197): where a waited source's core failed, bound apart from the forms that deliver it
@@ -928,7 +933,7 @@ public sealed partial class Binding
             return this.ErasePart(part, actual, type);
         }
 
-        var delivered = this.ExpectedAdaptation(part, actual, type); // The selected destination writes its own row.
+        var delivered = this.ExpectedAdaptation(part, actual, type, this.ConstraintScope(part)); // The selected destination writes its own row.
         if (delivered is null || this.FitsValueAt(delivered, type, ResultSourceForm(part), out var failure))
         {
             return delivered is not null;
@@ -1034,8 +1039,9 @@ public sealed partial class Binding
         // AdmitsAt's formula, its terms in the other order so that the delivered Type is reused: AdaptedAt's null is no operation only where
         // the structural part misfits; where it fits, a formed Reborrow may deliver its input (its Origin unchanged: Shortened, a
         // Temporary's), so the part takes the target.
-        var adapted = this.AdaptedAt(actual, target, node);
-        if (adapted is null && !this.FitsStructuralPartAt(actual, target, node))
+        var scope = this.ConstraintScope(node);
+        var adapted = this.AdaptedAt(actual, target, node, scope);
+        if (adapted is null && !this.FitsStructuralPartAt(actual, target, node, scope))
         {
             return actual; // No implicit operation.
         }
@@ -1154,7 +1160,7 @@ public sealed partial class Binding
         for (var i = 0; i < context.Sources.Count; i++)
         {
             if (!ReferenceEquals(context.Sources[i], BoundType.Never) &&
-                (this.LateType(context.SourceNodes[i]!, target) is not { } source || !this.FitsStructuralPartAt(source, target, node)))
+                (this.LateType(context.SourceNodes[i]!, target) is not { } source || !this.FitsStructuralPartAt(source, target, node, this.ConstraintScope(node))))
             {
                 return null;
             }

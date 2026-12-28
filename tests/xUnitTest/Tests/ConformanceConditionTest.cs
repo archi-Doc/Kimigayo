@@ -508,7 +508,9 @@ public class ConformanceConditionTest
 
     // SPEC 8.9.2, 15.6.1, 15.6.5 (PLAN G2658; `rp-inst/{am,an,lr,rv1}/*`): what a use owes by a path that the Final check alone proves is an ordinary relation of its body. p's
     // region is `static` and q's is a, so CA alone holds and leaves `a outlives b` of S{a: a, b: b}. w's candidate is `static`: w may still end at xa, but not where xa outlives it and it
-    // outlives xb, nor where a proof took the candidate or a nested body reads it.
+    // outlives xb, nor where a proof took the candidate or a nested body reads it. `one`: `T is not Owned` at a region reads no Origin (10.1; the owner's O-1242 (A)), so neither
+    // function is best and nothing took the candidate; `only`, whose Constraint is proven after the selection, takes it. A second `need` with a default more (10.4) changes nothing:
+    // the first is selected in the view, where `E is PA` is open, and owes what it owes alone.
     [Theory]
     [InlineData("to a region", "    var w = hs\n" + ToW + "    return n1\n", "")]
     [InlineData("from a region", "    var w = hs\n" + FromW + "    return n2\n", "")]
@@ -519,7 +521,9 @@ public class ConformanceConditionTest
     [InlineData("the same, an assignment between", "    var w = hs\n    var u = w\n    var v = hs\n    let t = own(v)\n" + ToW + "    let z2 = D.init(p, q, S.init(u, v))\n    let n2 = need(z2@ref)\n    return n1 + n2\n", "UnprovenOriginRelation_Kd need(z2@ref)")]
     [InlineData("the same, an assignment last", "    var w = hs\n    var u = hs\n    var v = u\n    let t = own(v)\n" + ToW + "    let z2 = D.init(p, q, S.init(w, u))\n    let n2 = need(z2@ref)\n    return n1 + n2\n", "UnprovenOriginRelation_Kd need(z2@ref)")]
     [InlineData("the same, no proof", "    var w = hs\n    var u = w\n    var v = hs\n" + ToW + "    let z2 = D.init(p, q, S.init(u, v))\n    let n2 = need(z2@ref)\n    return n1 + n2\n", "")]
-    [InlineData("to a region that a reference's Constraint took", "    var v = hs\n    var w = hs\n    let g: (Inv<ref{v}/i32>, Inv<ref{w}/i32>) -> i32 = one\n" + ToW + "    return n1\n", "UnprovenOriginRelation_Kd need(z1@ref)")]
+    [InlineData("to a region that a reference's Constraint took", "    var w = hs\n    let g: (Inv<ref{w}/i32>) -> i32 = only\n" + ToW + "    return n1\n", "UnprovenOriginRelation_Kd need(z1@ref)")]
+    [InlineData("to a region that a reference's Constraint took with another's", "    var v = hs\n    var w = hs\n    let g: (Inv<ref{v}/i32>, Inv<ref{w}/i32>) -> i32 = both\n" + ToW + "    return n1\n", "UnprovenOriginRelation_Kd both; UnprovenOriginRelation_Kd need(z1@ref)")]
+    [InlineData("to a region of a reference that no lifetime selects", "    var v = hs\n    var w = hs\n    let g: (Inv<ref{v}/i32>, Inv<ref{w}/i32>) -> i32 = one\n" + ToW + "    return n1\n", "AmbiguousBinding_Kd one")]
     [InlineData("a nested body, to static", "    var w = hs\n    let f = func [p, q, xa, w] () -> i32\n        let z = D.init(p, q, S.init(xa, w))\n        return need(z@ref)\n    return f()\n", "UnprovenOriginRelation_Kd need(z@ref)")]
     [InlineData("a nested body, to a", "    var w = xa\n    let f = func [p, q, xa, w] () -> i32\n        let z = D.init(p, q, S.init(xa, w))\n        return need(z@ref)\n    return f()\n", "")]
     [InlineData("a formation", "    let z = D.init(p, q, S.init(xa, xb))\n    let h = Held.init(z@move)\n    return 0\n", "UnprovenOriginRelation_Kd Held.init(z@move)")]
@@ -541,9 +545,10 @@ public class ConformanceConditionTest
             var source = "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n" + Fields + $"contract PA\ncontract CA: PA\ncontract CB: PA\nstruct D<T, U, Y>\n{paths}" +
                 "    public let t: Option<T>\n    public let u: Option<U>\n    public let y: Y\n    public init(t: Option<T>, u: Option<U>, y: Y)\n        self.t = t@move\n        self.u = u@move\n        self.y = y@move\nfunc need<E>(d: ref/E) -> i32\n    E is PA\n    return 0\n" +
                 "func own<T>(x: T) -> i32\n    T is Owned\n    return 0\nstruct Held<E>\n    E is PA\n    public let e: E\n    public init(e: E) => self.e = e@move\n" +
-                "struct Inv<T>\n    public let f: Option<(T) -> T>\nfunc one<T>(a: Inv<T>, b: Inv<T>) -> i32\n    T is not Owned\n    return 1\nfunc one<A, B>(a: Inv<ref{origin x}/A>, b: Inv<ref{origin y}/B>) -> i32 => 2\n" +
+                "struct Inv<T>\n    public let f: Option<(T) -> T>\nfunc one<T>(a: Inv<T>, b: Inv<T>) -> i32\n    T is not Owned\n    return 1\nfunc one<A, B>(a: Inv<ref{origin x}/A>, b: Inv<ref{origin y}/B>) -> i32 => 2\nfunc only<T>(a: Inv<T>) -> i32\n    T is Owned\n    return 1\nfunc both<T>(a: Inv<T>, b: Inv<T>) -> i32\n    T is Owned\n    return 1\n" +
                 $"func go(xa: ref{{origin a}}/i32, xb: ref{{origin b}}/i32, hs: ref{{static}}/i32) -> i32\n{Open}    let o2: Option<ref{{a}}/i32> = .Some(xa)\n    var q = o2\n{body}";
             OriginRelationDiagnosticTest.AssertRecords($"{form}: {paths}", source, records, null);
+            OriginRelationDiagnosticTest.AssertRecords($"{form}, two candidates: {paths}", source + "func need<E>(d: ref/E, tag: i32 = 0) -> i32 => 2\n", records, null);
         }
     }
 
@@ -566,6 +571,8 @@ public class ConformanceConditionTest
         }
     }
 
+    // The loop's entry call keeps z's Origins (Binding.NamesOccurrence, SPEC 15.6.4 step 1): intoIterator states no relation itself, and `a outlives b` comes with its result's Type alone. So the
+    // late path's evidence is owed at them, at the loop.
     [Theory]
     [InlineData("", "UnprovenOriginRelation_Kd for e in z@move")]
     [InlineData("    q outlives b\n", "")]

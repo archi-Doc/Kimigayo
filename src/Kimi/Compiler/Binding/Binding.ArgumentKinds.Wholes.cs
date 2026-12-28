@@ -22,7 +22,7 @@ namespace Kimi.Compiler;
 //   safe reference layers over one read Type with or without a literal beside them (SelectCommonType; the owner's O-352 (a)); a part's Type, or the slot's binding, at a place stands at each place below it (4.3.1 Places, ruling 27), and the Types at
 //   a place agree in structure and Semantics (10.8): never adapted, since conversions never choose a solution. Aggregates agree in
 //   skeleton (a Tuple's arity, a Dictionary, an array literal's length where a fill or an exact fixed array fixes `[N of _]`); an open
-//   array kind is Array<E>. A place with no Type is a hole: its literals and waiting parts take their own Types in the late pass, an
+//   array kind is Array<E>. A place with no Type, or before the late pass with own Types alone (TypedAlone), is a hole: its literals and waiting parts take their own Types in the late pass, an
 //   anonymous function or an empty literal's element never (10.8, 10.2.1); a whole holding a part of Type Never gives nothing (10.8).
 //   The slot is bound only where no place is a hole (10.5.1 "only when every part is evidence").
 // - Prohibitions: no fit, completion, materialization or record here (a standing Type is met without adaptation, SPEC 4.3.1; no whole
@@ -174,6 +174,24 @@ public sealed partial class Binding
         return this.RangeTypeOf(range, start, last);
     }
 
+    // SPEC 4.3.1 Places, 10.5.1: opens the one place of the literals recorded from `mark` on that the next slot takes whole, from every
+    // argument together, and gives the slot; null when none is left.
+    private BoundType? OpenWhole(int mark)
+    {
+        BoundType? slot = null;
+        for (var i = mark; i < this.wholes.Count; i++)
+        {
+            if (this.wholes[i] is ({ } taker, var part) && (slot is null || ReferenceEquals(taker, slot)))
+            {
+                slot = taker;
+                this.positionParts.Add(part);
+                this.wholes[i] = default;
+            }
+        }
+
+        return slot;
+    }
+
     private ref partial struct SlotSolution
     {
         // SPEC 10.5.1, 10.8 Solving: at the end of a pass, each slot's wholes that the solve recorded (WholesFrom) and the slot's binding from
@@ -192,7 +210,10 @@ public sealed partial class Binding
                 }
 
                 var (place, first) = (binding.positionParts.Count, wholes[i].Part);
-                var standing = this.FrameType(slot);
+
+                // SPEC 10.5.1 bullet 2, 10.2.2 item 1: a slot that the own Types' steps bind takes the whole's Type as one of their bindings,
+                // which must agree (Infer); none of the others stands at its places.
+                var standing = late && this.Left.Contains(OwnSlot(slot, this.SlotOwner)) ? null : this.FrameType(slot);
                 for (var j = i; j < wholes.Count; j++)
                 {
                     if (ReferenceEquals(wholes[j].Slot, slot))

@@ -7,9 +7,10 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // SPEC 14.9.2 step 3: the Types that places of a waiting call's arguments take alone, each with its place's pattern, asked before they
-    // are matched (SlotSolution.AloneType); each reader removes its own range, since asking a part may ask its own arguments.
-    private readonly List<(BoundType Pattern, BoundType Alone)> aloneTypes = new();
+    // SPEC 14.9.2 step 3: the Types that places of a waiting call's arguments take alone, each with its place's pattern and whether literals
+    // alone give it (OwnTypeSteps' first step), asked before they are matched (SlotSolution.AloneType); each reader removes its own range,
+    // since asking a part may ask its own arguments.
+    private readonly List<(BoundType Pattern, BoundType Alone, bool Literal, bool Open)> aloneTypes = new();
 
     // The solution of the call's `candidate`-th candidate from its evaluation: its frame, mapping, Origin strides and root rows, and the
     // call's scope, Self, explicit Type arguments and the candidate's requirement reference. Its Origin views cover the candidate's
@@ -32,6 +33,7 @@ public sealed partial class Binding
             ExplicitTypes = evaluation.ExplicitTypes.AsSpan(0, evaluation.ExplicitCount),
             ExplicitLengths = evaluation.ExplicitLengths.AsSpan(0, evaluation.ExplicitCount),
             Scope = evaluation.Scope,
+            View = evaluation.Evaluated[candidate].Scope!,
             Self = evaluation.Self,
             DeclaringType = declaringType,
             FixedConstruction = evaluation.Construction is not null,
@@ -63,6 +65,7 @@ public sealed partial class Binding
             DeclaringType = this.ConstructionOccurrence(enumCase.Owner, origins),
             Signature = new(enumCase),
             Scope = scope,
+            View = scope,
             Frame = frame,
             Origins = origins,
             Inputs = [],
@@ -146,7 +149,8 @@ public sealed partial class Binding
         internal ReadOnlySpan<BoundType?> ExplicitTypes;
         internal ReadOnlySpan<BoundLength?> ExplicitLengths;
         internal FixedSlots Fixed;
-        internal BindingScope Scope;
+        internal BindingScope Scope; // The scope of its use, which what it binds is bound in.
+        internal BindingScope View; // The scope it is judged in: a candidate's row's (EvaluatedCandidate.Scope), else `Scope`; none where nothing is judged (a value call's, a getter's).
         internal BoundType? Self;
         internal BoundType? DeclaringType;
         internal SlotFrame Frame;
@@ -214,6 +218,7 @@ public sealed partial class Binding
         // trial's operations and row, which take the facts of a misfit. A construction has no expected result here, no operations and no row.
         internal int WholesFrom;
         internal int OwnTypesFrom;
+        internal bool Gathered; // Whether own Types were gathered since their stage last began (InferGathered).
         internal bool Late;
         internal BoundType? ResultPattern;
         internal BoundType? Expected;
@@ -297,9 +302,17 @@ public sealed partial class Binding
 
         // SPEC 10.8, 9.7.1, 8.6.4 (selfcall F1, PLAN G2798): a pattern under the frame's Type and length slots alone, a method's container
         // slots read from the declaring occurrence its frame is seeded from (CallSubstitution.Slot) and a requirement's Self from its
-        // column, then normalized in the caller's terms (CallType's order, selfcall SF-18); null where a slot it names is unbound.
+        // column, then normalized in the caller's terms (CallType's order, selfcall SF-18); null where a slot it names is unbound, but for
+        // the bare target of a pair, which evidence of its own fixes (SlotFrame.Targets).
         internal readonly BoundType? FrameType(BoundType pattern)
-            => this.Binding.DeclaredImage(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self }, this.Scope);
+            => this.Binding.DeclaredImage(
+                pattern,
+                SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self, Targets = this.Frame.IsSet ? this.Frame.Targets : default },
+                this.View);
+
+        // SPEC 10.8: whether nothing stands yet at a slot, or at a pair's bare target, that the pattern names: the one question of every
+        // stage that binds only what the stages before it left unbound.
+        internal readonly bool IsOpen(BoundType pattern) => this.FrameType(pattern) is null;
 
         // The pattern with the solution substituted, or null while it holds an unbound slot.
         internal readonly BoundType? Type(BoundType pattern)
@@ -348,30 +361,54 @@ public sealed partial class Binding
         }
 
         // SPEC 14.9.2 step 3, 10.2.1: the Type the waiting call has when it is resolved with no expected result, where the Types its
-        // arguments' literals and waiting calls take alone (AskAlone) bind its result's slots; null where one stays open or does not
-        // agree. A structure: an Origin it names is the callee's, which only the call's own solve gives. A query: the frame is left as
-        // it was. Every place is asked before the snapshot opens (InferCtxt: a frame is seeded and returned only with no snapshot open):
-        // a part's answer may be a selection of its own, which rents frames.
+        // arguments' literals and waiting calls take alone (AskAlone) bind its result's slots, the literals' defaults first (OwnTypeSteps);
+        // null where one stays open or two of one step do not agree, as when the call binds them (InferGathered). A structure: an Origin it names is the callee's, which only the call's own solve gives. A query: the frame is left as
+        // it was. An argument's place holds the parts that its sources deliver there (AddResultPart), as an operand's does (Binding.AloneType);
+        // a prepared one has its Type. Every place is asked before the snapshot opens (InferCtxt: a frame is seeded and returned only with no
+        // snapshot open): a part's answer may be a selection of its own, which rents frames.
         internal readonly BoundType? AloneType()
         {
             var binding = this.Binding;
-            var asked = binding.aloneTypes.Count;
+            var (asked, wholes, rows) = (binding.aloneTypes.Count, binding.wholes.Count, binding.aloneTypes);
+            var start = binding.positionParts.Count;
             for (var i = 0; i < this.Mapping.Length; i++)
             {
-                var start = binding.OpenPosition(PartAt(this.Call, i));
-                this.AskAlone(start, binding.ParameterOf(this.Signature, this.Mapping[i])!, asked);
-                binding.ClosePosition(start);
+                // A parameter without a Type is no evidence, as in every trial (ParameterOf): its place is not asked.
+                if (PartAt(this.Call, i).Node is { } argument && binding.ParameterOf(this.Signature, this.Mapping[i]) is { } pattern)
+                {
+                    binding.AddResultPart(argument);
+                    this.AskAlone(start, pattern);
+                    binding.ClosePosition(start);
+                }
             }
 
+            for (; binding.OpenWhole(wholes) is { } slot; binding.ClosePosition(start))
+            {
+                this.AskPlace(start, slot);
+            }
+
+            binding.wholes.RemoveRange(wholes, binding.wholes.Count - wholes);
             var trial = binding.infer.Snapshot();
             try
             {
-                for (var i = asked; i < binding.aloneTypes.Count; i++)
+                for (var literal = true; ; literal = false)
                 {
-                    var (pattern, alone) = binding.aloneTypes[i];
-                    if (this.FrameType(pattern) is null && !binding.Infer(pattern, alone, this.Solve, this.Frame, lengths: true))
+                    for (var i = asked; i < rows.Count; i++)
                     {
-                        return null;
+                        rows[i] = rows[i] with { Open = rows[i].Literal == literal && this.IsOpen(rows[i].Pattern) };
+                    }
+
+                    for (var i = asked; i < rows.Count; i++)
+                    {
+                        if (rows[i].Open && !binding.Infer(rows[i].Pattern, rows[i].Alone, this.Solve, this.Frame, inferOrigins: true, lengths: true, relateLater: true))
+                        {
+                            return null;
+                        }
+                    }
+
+                    if (!literal)
+                    {
+                        break;
                     }
                 }
 
@@ -639,9 +676,12 @@ public sealed partial class Binding
                 function, HirTables.Symbol(function)!, this.Substitution(arguments), this.DeclaringType, closedOwner, unbound, constructor)
             {
                 Call = kept is null ? null : this.Call,
-                Opened = kept,
+                Opened = this.View.ReadsNoOrigin ? null : kept,
             };
-            var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
+            var asking = binding.openingCall;
+            binding.openingCall = this.View.ReadsNoOrigin || constructor ? asking : this.Call; // The selected row asks once more what its opened receiver was asked.
+            var proof = binding.StepFiveConjunction(bindings, this.View, incomplete, this.SlotOwner);
+            binding.openingCall = asking;
 
             // The trial's alone until PLAN G375.
             proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), true);
@@ -708,7 +748,7 @@ public sealed partial class Binding
         private readonly BoundType? Form(BoundType pattern, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
         {
             var (binding, width) = (this.Binding, this.Origins.Length);
-            var type = binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, this.Origins, this.Inputs, this.DeclaringType, lengths, this.Call);
+            var type = binding.CallType(pattern, this.Binder, types, this.View, this.Self, this.Origins, this.Inputs, this.DeclaringType, lengths, this.Call);
             if (type is not { NamesAssociatedProjection: true } || this.Kept is not [{ Opened.Count: not 0 } solved])
             {
                 return type;
@@ -722,7 +762,7 @@ public sealed partial class Binding
                     columns[i] = (i < width ? this.Origins[i] : this.Inputs[i - width]) is { } origin ? binding.MeetImage(origin, ref image, out _) : null!;
                 }
 
-                return binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths, this.Call);
+                return binding.CallType(pattern, this.Binder, types, this.View, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths, this.Call);
             }
             finally
             {
@@ -730,39 +770,63 @@ public sealed partial class Binding
             }
         }
 
-        // Asks the parts at the open position from `start` on for the Type they take alone (PlaceAlone; aloneTypes) where no evidence fixed
-        // `pattern`, at the position or, where they are literals of the pattern's shape, at their places. A pattern that a place before it
-        // answered (from `asked` on) is fixed by that answer, so it is not asked again. No frame is written.
-        private readonly void AskAlone(int start, BoundType pattern, int asked)
+        // Asks the parts at the open position from `start` on for the Type they take alone (AskPlace) where no evidence fixed `pattern`, at
+        // the position or, where they are literals of the pattern's shape, at their places; those that a slot takes whole are recorded, one
+        // place from every argument (OpenWhole). No frame is written.
+        private readonly void AskAlone(int start, BoundType pattern)
         {
             var binding = this.Binding;
             var end = binding.positionParts.Count;
             var target = binding.LiteralInputType(pattern);
-            if (this.FrameType(target) is not null)
+            var shaped = binding.PartsShape(start, end) is not null;
+            if (start == end || !this.IsOpen(target) || (shaped && target.Kind == BoundTypeKind.TargetProjection))
             {
-                return;
+                return; // SPEC 10.8: a place whose sources are all Never supplies nothing; nor does a Tuple or array literal at a pair's bare target (InferComposite).
             }
 
-            for (var i = asked; i < binding.aloneTypes.Count; i++)
+            var whole = target.Kind == BoundTypeKind.Parameter;
+            var places = whole ? 0 : binding.EvidencePlaces(start, end);
+            for (var i = 0; i < places; i++)
             {
-                if (binding.SameStructuralPart(binding.aloneTypes[i].Pattern, target))
+                this.AskAlone(end, binding.AddEvidencePlace(start, end, i, target) ?? target);
+                binding.ClosePosition(end);
+            }
+
+            if (whole && shaped)
+            {
+                for (var i = start; i < end; i++)
                 {
-                    return;
+                    binding.wholes.Add((target, binding.positionParts[i].Node!));
+                }
+            }
+            else if (places == 0)
+            {
+                this.AskPlace(start, pattern);
+            }
+        }
+
+        // Asks the one place from `start` on (FormAlone; aloneTypes): the Type that its literals give at the pattern a literal meets, one
+        // that its calls give at the pattern itself, an owner value borrowed at `ref/U` (as AdaptPart adapts it when it binds).
+        private readonly void AskPlace(int start, BoundType pattern)
+        {
+            var binding = this.Binding;
+            var own = binding.ownTypeParts.Count;
+            if (binding.FormAlone(start, this.Scope, this.Call) is { } alone)
+            {
+                var literal = true;
+                for (var i = own; i < binding.ownTypeParts.Count; i++)
+                {
+                    literal &= IsUnfittedLiteral(binding.ownTypeParts[i].Part);
+                }
+
+                pattern = literal ? binding.LiteralInputType(pattern) : alone.SafeReferent is null ? binding.ExpectedTypeOf(pattern) : pattern;
+                if (!IntegerAtWrapping(pattern, alone))
+                {
+                    binding.aloneTypes.Add((pattern, alone, literal, false));
                 }
             }
 
-            var places = target.Kind == BoundTypeKind.Parameter ? 0 : binding.ChildPositions(start, end);
-            if (places == 0 && binding.PlaceAlone(start, this.Scope, this.Call) is { } alone && !IntegerAtWrapping(target, alone))
-            {
-                binding.aloneTypes.Add((target, alone));
-            }
-
-            for (var i = 0; i < places; i++)
-            {
-                var child = binding.positionParts.Count;
-                this.AskAlone(child, binding.AddChildPosition(start, end, i, target) ?? target, asked);
-                binding.ClosePosition(child);
-            }
+            binding.CloseOwnTypes(own);
         }
 
         // Whether the callable value converts to the common Function Type (SPEC 7.7.4): a function group by its own selection there.
@@ -771,10 +835,10 @@ public sealed partial class Binding
             var binding = this.Binding;
             if (HirTables.TypeOf(node) is not { } actual)
             {
-                return binding.SelectReferenceAt(node, HirTables.Symbol(node)!, type, this.Scope);
+                return binding.SelectReferenceAt(node, HirTables.Symbol(node)!, type, this.View);
             }
 
-            return binding.ErasureSignatureFits(actual, type, node) ? CallSelection.Selected : CallSelection.NoneApplicable;
+            return binding.ErasureSignatureFits(actual, type, node, this.View) ? CallSelection.Selected : CallSelection.NoneApplicable;
         }
 
         // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a

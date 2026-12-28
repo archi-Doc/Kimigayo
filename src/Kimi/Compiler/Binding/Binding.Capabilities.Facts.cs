@@ -16,8 +16,7 @@ namespace Kimi.Compiler;
 //   Origin slot of the proof scope in progress, ProofReads.Origin of the channel-owned stack through ScopeReads,
 //   Binding.ConstraintValidation.Proofs).
 // - Outputs: a work's Result, which the fixpoint compares, its Cause, settled after the verdicts as a function of them, and its payload,
-//   which the fixpoint never compares: the erasure's Owned owner reads it, for a call's applicability (SPEC 10.1 step 5,
-//   ErasedArgumentsEnvironment) and for the conversion's record (OwnedMember). A part is kept only when it is not Proven, so premises
+//   which the fixpoint never compares: the erasure's Owned owner reads it for the conversion's record (OwnedMember). A part is kept only when it is not Proven, so premises
 //   that prove a part leave none.
 // - Determinism: a dependent is queued again whenever a part's Result changes, so the final evaluation sees each part's final
 //   verdict; a part's Origin can still change without a re-queue, and a Result only rises in the information order (every work starts
@@ -96,8 +95,15 @@ public sealed partial class Binding
     // asker that hands over what is asked again at Final (QuerySite.Owing); any other has the Unknown. A function's scope judges in its body
     // (JudgedAt): its literal stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made
     // in the scope's body. A question about the literal's own value is asked in the scope around it (EvaluatedAt).
+    // SPEC 10.1: in a selection's view no Origin is known to be `static`, a written `static` neither; what a signature closes is none
+    // (BoundOrigin.Closed), and what a declaration requires is answered where its arguments are read (SummaryCapability).
     private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope, BorrowPattern slot)
     {
+        if (scope.ReadsNoOrigin)
+        {
+            return ReferenceEquals(origin, BoundOrigin.Closed) ? ConstraintProof.Proven : ConstraintProof.Unknown;
+        }
+
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         var resolved = origin is null ? null : this.ResolveReceiver(this.CompletedOrigin(origin));

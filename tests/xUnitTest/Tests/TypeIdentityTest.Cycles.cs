@@ -703,6 +703,8 @@ public partial class TypeIdentityTest
     // on its members' chains with its own S3 (FileClosure), so spm's member reads that closure and no request re-roots it (0, 0).
     // PLAN G2978 (SPEC 8.3.3): Q, which required itself, is a finite chain, so the terms above, a recursive Q's, are history. A row counts
     // what the program adds to its Contracts alone: 0, 2 and 2, measured alike with this text on the compiler before G2978 and after it.
+    // `need(x)` in f's body stands alone, so it is asked at the Origins of its use (SPEC 10.1), not in the selection's view, whose closures are its own;
+    // a second call in the body adds none (mate-v2).
     [Theory]
     [MemberData(nameof(ReRootRows))]
     public void AnExtendingRequestReRootsToItsClassesLeastKey(string row, string source, int restarts, string codes)
@@ -717,6 +719,7 @@ public partial class TypeIdentityTest
     public static TheoryData<string, string, int, string> ReRootRows => new()
     {
         { "mate-v", Mate("T.(Q).B.(Q).A"), 0, string.Empty }, // G2978: f reads filed classes alone
+        { "mate-v2", Mate("T.(Q).B.(Q).A").Replace("    need(x)\n", "    need(x)\n    need(x)\n", StringComparison.Ordinal), 0, string.Empty }, // Q-1638: a second call in the body, no re-root more
         { "mate-i", Mate("T.(Q).B.(Q).B.(Q).A"), 2, "UnprovenConstraint_Kd" }, // G2978
         { "mate-sel", MateSelector, 2, "InvalidEffectBound_Kd" }, // G2978
         { "spm-a", Spm(0, string.Empty, "    need(x)\n"), 0, string.Empty }, // R7-C3 (C-c): keyed by its class from the start; e2-7 (G1406-20, G1406-53 S3; Q13 named class 1 acceptance move): valid by SPEC 8.2.3 and accepted, as RoundBoundProgramRows' spm-a; its one re-root was `T.Next^68.Up`'s to `T.Up`, which dev's limit stopped before (0) and k32fix's shared closure leaves none (0)

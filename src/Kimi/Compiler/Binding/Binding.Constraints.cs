@@ -302,9 +302,9 @@ public sealed partial class Binding
             var signature = this.ClosureSignature(subject) ?? this.FunctionItemSignature(subject) ?? (subject.Kind == BoundTypeKind.Function ? subject : null);
             if (signature is null)
             {
-                if (!this.DependentType(subject))
+                if (!this.DependentType(this.types.Erase(subject)))
                 {
-                    return ConstraintProof.Refuted;
+                    return ConstraintProof.Refuted; // No function, whatever its Origins are.
                 }
 
                 // G1406-65 12a (i) (SPEC 8.3.3): the judge's own Unknown reads the subject's reading, the one MemberOf formed above (a memo
@@ -322,6 +322,21 @@ public sealed partial class Binding
             if (proposition.RequiredType is null)
             {
                 return ConstraintProof.Unknown; // SPEC 10.8: S holds an unbound slot; its closed parts are the candidate's (ClosedPartsRefuted).
+            }
+
+            // SPEC 10.1 "Selection reads no Origin": in a selection's view the contract's Origin part holds; the selected call proves it.
+            if (scope.ReadsNoOrigin && this.FitsStructuralPartAt(signature, this.CompatibleSignature(signature, proposition.RequiredType), JudgedAt(scope), scope))
+            {
+                return ConstraintProof.Proven;
+            }
+
+            // SPEC 15.6.4 step 1: so does it over the regions that the asking call opened for its receiver (openingCall), for that question alone.
+            if (this.openingCall is { } opening && this.OverDeclaringSlots(subject, proposition.RequiredType, opening) &&
+                this.FitsStructuralPartAt(signature, this.CompatibleSignature(signature, proposition.RequiredType), JudgedAt(scope), scope))
+            {
+                this.readsUnboundedRegion = true;
+                this.ReadBodyBinding();
+                return ConstraintProof.Proven;
             }
 
             // SPEC 15.6.1, 8.3: once the structural part of the whole-contract comparison holds, its Origin part is Proven or Unknown,
@@ -352,6 +367,11 @@ public sealed partial class Binding
             finally
             {
                 this.formingBody = saved;
+            }
+
+            if (this.LeftToBody(proposition, scope))
+            {
+                return ConstraintProof.Proven;
             }
 
             if (!TyCtxt.StorageMatches(proposition.RequiredType, signature))
@@ -997,6 +1017,12 @@ public sealed partial class Binding
 
         if (positive && negative)
         {
+            if (scope.ReadsNoOrigin)
+            {
+                // SPEC 10.1: Types that differ in an Origin contradict nothing; one Type's premises do in the view's own scope too (Parent).
+                return this.ProveProposition(proposition, scope.Parent!) == ConstraintProof.Error ? ConstraintProof.Error : ConstraintProof.Unknown;
+            }
+
             // SPEC 8.2.3, 8.3.2, 23.1.2: contradictory evidence is a failure of its own: valid facts give both answers, so it rests on no
             // failed declaration that this proof read beside them, whatever the order of the premises.
             this.ScopeReads.Error = null;

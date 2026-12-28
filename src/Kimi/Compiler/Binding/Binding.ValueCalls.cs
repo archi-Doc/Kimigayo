@@ -547,11 +547,15 @@ public sealed partial class Binding
             // R7-M354 (SPEC 15.6.4 step 3, 10.5.3): its result premises are read under the Function Item's binding of the callee's slots, as
             // a named call's are under its own; a Closure or a Function Type value binds none.
             var pairs = this.ItemSubstitution(HirTables.TypeOf(call.Method!));
-            if (ownBinder is not null && this.HasUnsubstitutedInput(signature, ownBinder))
+            // An Origin that only its Constraints name has its value there too (SPEC 15.3.7): a region of the call.
+            if (ownBinder is not null && (originCount != 0 || this.HasUnsubstitutedInput(signature, ownBinder)))
             {
                 this.SolveValueCallOrigins(
                     ownBinder, parameters, instantiated.AsSpan(0, count), origins, argumentOrigins, call, solution, scope, signature.Components[1], expected, pairs);
             }
+
+            var instantiation = ownBinder is not FunctionKoto solvedBinder ? default
+                : SubstitutionOf(OriginBinder(solvedBinder), pairs.Declaring, pairs.Types, pairs.Lengths, origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount), call);
 
             // SPEC 10.5.1, 10.5.4, 15.6.4 step 2 (PLAN G494): each waiting part is completed at its instantiated parameter, after the solve,
             // as a named call completes its waiting parts and erasures after selection (CompleteAtSelectedParameters, CompleteArguments); every taken
@@ -564,6 +568,7 @@ public sealed partial class Binding
                 }
 
                 var parameter = ownBinder is null ? declared :
+                    this.ItemPartImage(ownBinder, pairs, instantiation, i, scope) ??
                     this.SubstituteStoredOrigins(declared, ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, null, call: call));
                 if (operations[i].AdaptedType is null)
                 {
@@ -626,7 +631,7 @@ public sealed partial class Binding
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, written ?? parameter, pairs, parameter, adapted, this.OwnContribution(at), ownBinder as FunctionKoto, solved);
+                    this.RequireInputPremises(at, written ?? parameter, pairs, parameter, adapted, this.OwnContribution(at), ownBinder as FunctionKoto, solved, call: null);
                 }
 
                 if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
@@ -637,7 +642,8 @@ public sealed partial class Binding
 
             if (ownBinder is FunctionKoto definition)
             {
-                this.FormCallClauses(call, definition, new(definition), operations.AsSpan(0, count + 1), SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins, argumentOrigins, call), solved);
+                this.RequireCallOriginWhereTypes(call, definition, instantiation, scope, solved);
+                this.FormCallClauses(call, definition, new(definition), operations.AsSpan(0, count + 1), instantiation, solved);
             }
 
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.
@@ -651,6 +657,11 @@ public sealed partial class Binding
             if (result is null)
             {
                 return null;
+            }
+
+            if (this.ItemPartImage(ownBinder, pairs, instantiation, count, scope) is { } itemResult)
+            {
+                (result, itemInstance) = (itemResult, null);
             }
 
             // SPEC 15.3.7, 15.6.4 step 3: the callee's result premises under the Item's binding, as a named call's (RequireResultPremises'
@@ -678,6 +689,7 @@ public sealed partial class Binding
 
             plan.SetValue(call.Method!, signature, operations.AsSpan(0, count), declaredSignature, receiverOperation, receiver);
             plan.SetCaseReceiver(decider, sharedReceiver);
+            plan.SetCallOrigins(origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount));
             return Complete(call, result);
         }
         finally
@@ -767,7 +779,7 @@ public sealed partial class Binding
         actual = this.ArgumentType(source, actual);
         this.acquisitionFailure = null;
         if (!this.AdaptInput(source, FixedPattern.Open(parameter), actual, scope, null, null, out var adapted, out var quality, out var kind, deferAcquisition: true) ||
-            (this.acquisitionFailure is not null && !this.FitsStructuralPartAt(adapted, parameter, source)))
+            (this.acquisitionFailure is not null && !this.FitsStructuralPartAt(adapted, parameter, source, scope)))
         {
             this.Record(call, BindingRequirement.NoApplicableCandidate, []); // One record, however many parts misfit.
             formed = false;

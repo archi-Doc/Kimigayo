@@ -14,9 +14,10 @@ namespace Kimi.Compiler;
 // images operand by operand as any result's; Final proves the atom, which reads as `static` at the intakes every Origin passes
 // (CompletedOrigin: DeclaredAtUse and SuppliedAtUse, RegionValue, the C1-F4 view's InternAtom, the Hover printer), so the slot reads as
 // its default, or refutes it, and the atom stays Unbound resting on the failed slot (UnboundCause's path b) while the meet's other
-// operands are judged (rule W). Before Final, DeferredIn and DeferredAtomIn are the one reading of "names an uncompleted deferred atom"
+// operands are judged (rule W). A header's, bound before a capability answers, is judged where they first answer (JudgeHeaderDefaults), before
+// a check compares the header: its row has no atom, so the slot reads as its default. Before Final, DeferredIn and DeferredAtomIn are the one reading of "names an uncompleted deferred atom"
 // (a comparison's row, LeavesBodyRows; an erasure's deferral).
-// Must not: publish an Origin without the pending atom for a deferred slot before Final, or complete a refuted atom.
+// Must not: publish an Origin without the pending atom for a slot that a body deferred before Final, or complete a refuted atom.
 public sealed partial class Binding
 {
     private readonly DeferredDefaultRows deferredDefaults;
@@ -587,7 +588,13 @@ public sealed partial class Binding
                 HirTables.WriteSymbol(nameNode, parameter);
             }
 
-            carrier = this.BoundInputType(current.Owner, target.Input) ?? (InputType(current.Owner, target.Input) is { } syntax ? this.BindType(syntax, current) : null);
+            var (syntax, waiting) = (InputType(current.Owner, target.Input), this.withheldTypes);
+            carrier = this.BoundInputType(current.Owner, target.Input) ?? (syntax is null ? null : this.BindType(syntax, current));
+            if (Withheld(syntax, carrier) && !this.AwaitsValue(carrier!))
+            {
+                this.withheldTypes = waiting; // The input's value has failed, so the node that names it does not wait (BindType).
+            }
+
             return true;
         }
 
@@ -742,8 +749,72 @@ public sealed partial class Binding
         bool Sees(Koto local) => !ReferenceEquals(local, owner) ? local.Span.End <= use.Span.Start : local is not VariableKoto { InitializerKoto: { } initializer } || !IsWithin(use, initializer);
     }
 
+    // What the inputs of a signature lend to a layer or slot that its result omits (InputLoan): Origin, null for none; Every, whether an input lends in
+    // every case. Not known yet: Waits, for an input's Type that holds a value not inferred yet (SPEC 8.5.5); Unsettled, for a pair layer's cases.
+    private readonly record struct Loan(BoundOrigin? Origin, bool Every, bool Waits = false, bool Unsettled = false);
+
+    // SPEC 15.4.3: a borrowed receiver's outer Origin alone, whatever the other inputs borrow (rule 1), else the direct borrowed inputs' (rule 2), each input
+    // read as formed so far. A withheld one whose outer layer is known and no borrow lends nothing, whatever the value is; any other is waited for. A
+    // slot (`slot`) that no input lends to in every case needs each input Owned (rule 4), which only its whole Type says. A failed input lends nothing, one
+    // whose value failed (AwaitsValue) included (SPEC 23.1.2). The Type of one that an anonymous function omits is its expected signature's and on no syntax
+    // (BoundInputType).
+    private Loan InputLoan(TypeBindingContext context, Koto use, bool slot, BindingSymbol? borrowCondition)
+    {
+        var owner = context.Owner;
+        if (HirTables.Symbol(owner) is { ReceiverIndex: >= 0 and var receiver } && this.BoundInputType(owner, receiver) is { Origin: { } lent } self && IsBorrow(self.Semantics))
+        {
+            return new(lent, true);
+        }
+
+        BoundOrigin? meet = null;
+        var (every, waits, open, unsettled) = (false, false, false, false);
+        for (var i = 0; i < InputCount(owner); i++)
+        {
+            var syntax = InputType(owner, i);
+            if ((this.BoundInputType(owner, i) ?? (owner is FunctionKoto function ? this.ParameterSymbol(function, i).Type : context.Inputs?.Components[i])) is not { } type)
+            {
+                continue;
+            }
+
+            if (Withheld(syntax, type) && syntax is not SyntaxFormKoto { Akind: KotoKind.InferredType })
+            {
+                var awaited = this.AwaitsValue(type);
+                open |= awaited;
+                waits |= awaited && (type.Kind == BoundTypeKind.AssociatedProjection || IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _));
+            }
+            else if (this.DirectBorrowSlot(type, use, out var cases) is { } input)
+            {
+                meet = meet is null ? input : this.Meet(meet, input);
+                every |= cases == SlotPresence.Every || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
+            }
+            else
+            {
+                unsettled |= cases == SlotPresence.Unsettled;
+            }
+        }
+
+        return new(meet, every, waits || (open && slot && !every), unsettled);
+    }
+
+    // SPEC 15.4.3 rule 2, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the cases it is stored in, by
+    // PairCases.PairSlotCases (a borrow's in every case; a pair layer's, the original's o included, in its binder's borrow cases, which
+    // needs no number), or null for any other input, a layer stored in no case and one whose cases are Unsettled.
+    private BoundOrigin? DirectBorrowSlot(BoundType type, Koto use, out SlotPresence cases)
+    {
+        var at = new UseScope(use);
+        cases = IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? this.PairSlotCases(type, ref at, default) : SlotPresence.Never;
+        return cases is SlotPresence.Every or SlotPresence.Some ? this.OuterOrigin(type) : null;
+    }
+
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
     {
+        var loan = context.Position == TypePosition.Result ? this.InputLoan(context, use, aggregateSlot >= 0, borrowCondition) : default;
+        if (loan.Waits)
+        {
+            this.withheldTypes++; // The node waits with the input (BindType).
+            return null; // Before a pending slot is filed: the declaration may close while its result waits (BindFunctionHeader).
+        }
+
         if (this.PendingOrigin(use, scope, context, exclusive, aggregateSlot, borrowCondition) is { } pending)
         {
             return pending;
@@ -821,46 +892,23 @@ public sealed partial class Binding
                 this.deferredDefaults[use] = null; // This resolution is the slot's last so far (ProveDefaultOwned).
             }
 
-            // SPEC 15.4.3 rule 1: a borrowed receiver's outer Origin alone, for every layer and slot, whatever the other inputs borrow (an
-            // accessor's result has no other input: rule 2 gives the same).
-            if (HirTables.Symbol(context.Owner) is { ReceiverIndex: >= 0 and var receiver } && this.BoundInputType(context.Owner, receiver) is { Origin: { } lent } self && IsBorrow(self.Semantics))
+            if (loan.Unsettled)
             {
-                return lent;
+                // DECISIONS R7-M372, R7-M640 (kept): an input whose cases clause binding has not settled (PairSlotCases) leaves
+                // the default unknown: a located limit, as a specialization argument's below.
+                this.Record(use, BindingRequirement.Unsupported, []);
+                return null;
             }
 
-            BoundOrigin? meet = null;
-            var guaranteedBorrow = false;
-            var inputCount = InputCount(context.Owner);
-            for (var i = 0; i < inputCount; i++)
+            if (loan.Origin is { } meet)
             {
-                if (this.BoundInputType(context.Owner, i) is not { } type)
-                {
-                    continue;
-                }
-
-                if (DirectBorrowSlot(type, out var cases) is { } input)
-                {
-                    meet = meet is null ? input : this.Meet(meet, input);
-                    guaranteedBorrow |= cases == SlotPresence.Every || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
-                }
-                else if (cases == SlotPresence.Unsettled)
-                {
-                    // DECISIONS R7-M372, R7-M640 (kept): an input whose cases clause binding has not settled (PairSlotCases) leaves
-                    // the default unknown: a located limit, as a specialization argument's below.
-                    this.Record(use, BindingRequirement.Unsupported, []);
-                    return null;
-                }
-            }
-
-            if (meet is not null)
-            {
-                if (!guaranteedBorrow && exclusive)
+                if (!loan.Every && exclusive)
                 {
                     this.Record(use, BindingRequirement.MissingOrigin, []);
                     return null;
                 }
 
-                return !guaranteedBorrow && aggregateSlot >= 0 && OwnedWithoutConditionalBorrows() is not ConstraintProof.Proven and var unowned
+                return !loan.Every && aggregateSlot >= 0 && OwnedWithoutConditionalBorrows() is not ConstraintProof.Proven and var unowned
                     ? this.MissingOrigin(use, unowned) : Provisional(meet);
             }
 
@@ -917,17 +965,7 @@ public sealed partial class Binding
 
         // SPEC 15.4.4 (R7-O2 O2-F): the slot's provisional Origin over its default `basis` (static, or the borrowed inputs' meet): with a
         // deferred row, the meet with its pending atom, which Final reads as `static` once proven (CompletedOrigin).
-        BoundOrigin Provisional(BoundOrigin basis) => this.deferredDefaults[use] is { } row ? this.Meet(basis, row.Atom) : basis;
-
-        // SPEC 15.4.3 rule 2, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the cases it is stored in, by
-        // PairCases.PairSlotCases (a borrow's in every case; a pair layer's, the original's o included, in its binder's borrow cases, which
-        // needs no number), or null for any other input, a layer stored in no case and one whose cases are Unsettled.
-        BoundOrigin? DirectBorrowSlot(BoundType type, out SlotPresence cases)
-        {
-            var at = new UseScope(use);
-            cases = IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? this.PairSlotCases(type, ref at, default) : SlotPresence.Never;
-            return cases is SlotPresence.Every or SlotPresence.Some ? this.OuterOrigin(type) : null;
-        }
+        BoundOrigin Provisional(BoundOrigin basis) => this.deferredDefaults[use] is { Atom: { } atom } ? this.Meet(basis, atom) : basis;
 
         // SPEC 15.4.3 rule 4: every input Owned, rule 2's pair operands at their target (their borrow cases are rule 2's) and every other
         // input whole, whose pair cases SymbolicCapability judges one by one.
@@ -938,7 +976,7 @@ public sealed partial class Binding
             for (var i = 0; i < count; i++)
             {
                 var input = this.BoundInputType(context.Owner, i);
-                if (input is not null && TryPairLayer(input, out _, out var target) && DirectBorrowSlot(input, out _) is not null)
+                if (input is not null && TryPairLayer(input, out _, out var target) && this.DirectBorrowSlot(input, use, out _) is not null)
                 {
                     input = target;
                 }
@@ -953,9 +991,11 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.4.3 rule 4, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. A Proven or Unknown whose
-    // reading met ValueIn's deferral fact (a local region of a body being bound, or a deferred slot's atom not yet completed) while a body
-    // is bound is no verdict: the slot's provisional Origin takes its own pending atom (Provisional), the input joins the slot's row and the slot's obligation (one per slot and body, Discharge ResultDefault) has JudgeObligations judge
+    // SPEC 15.4.3 rule 4, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. An Unknown that rests on a capability
+    // asked before any answers (unreadyReads; PLAN G1994) is no verdict: the row has no atom, and JudgeHeaderDefaults judges it. A Proven
+    // or Unknown whose reading met ValueIn's deferral fact (a local region of a body being bound, or a deferred slot's atom not yet
+    // completed) while a body is bound is no verdict: the slot's provisional Origin takes its own pending atom (Provisional), the input
+    // joins the slot's row and the slot's obligation (one per slot and body, Discharge ResultDefault) has JudgeObligations judge
     // the row at Final, in a candidate trial as at a commitment. Each resolution of the slot clears the row where it starts, so the
     // row is the slot's last resolution's: a commitment after trials replaces theirs, and a literal a trial reads and nothing commits keeps
     // the trial's. This rests on one order, which call selection keeps: within a pass no resolution of a slot follows its literal's
@@ -963,20 +1003,34 @@ public sealed partial class Binding
     // parameters share may be appended twice; its one verdict is judged twice at most.
     private ConstraintProof ProveDefaultOwned(BoundType input, Koto use, int slot)
     {
-        var held = this.readsUnboundedRegion;
+        var (held, unready) = (this.readsUnboundedRegion, this.unreadyReads);
         this.readsUnboundedRegion = false;
         var proof = this.ProveOwned(input, use);
-        var deferred = proof is ConstraintProof.Unknown or ConstraintProof.Proven && this.readsUnboundedRegion && this.formingBody.IsBody;
+        var early = proof == ConstraintProof.Unknown && !this.capabilitiesReady && this.unreadyReads != unready;
+        var deferred = early || (proof is ConstraintProof.Unknown or ConstraintProof.Proven && this.readsUnboundedRegion && this.formingBody.IsBody);
         this.readsUnboundedRegion = held;
         if (!deferred)
         {
             return proof;
         }
 
-        var row = this.deferredDefaults[use] ??= new(this.OriginAtom(use, OriginKind.Unbound, slot));
+        var row = this.deferredDefaults[use] ??= new(early ? null : this.OriginAtom(use, OriginKind.Unbound, slot));
         row.Inputs.Add(input);
         this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Discharge: OriginDischarge.ResultDefault));
         return ConstraintProof.Proven;
+    }
+
+    // SPEC 15.4.3 rule 4, 8.3.3 (PLAN G1994): the headers' deferred defaults, judged as soon as the capabilities answer: the headers alone are bound, and no
+    // check has compared one. A refuted one records its missing Origin at the slot, as the header does, so no verdict rests on the default that it had.
+    private void JudgeHeaderDefaults()
+    {
+        for (var i = 0; i < this.obligations.Count; i++)
+        {
+            if (this.obligations[i] is { Kind: BindingObligationKind.Owned, Discharge: OriginDischarge.ResultDefault } obligation)
+            {
+                this.JudgeDeferredDefault(obligation);
+            }
+        }
     }
 
     // SPEC 15.4.4, 8.3.3, 23.1.2 (R7-O2 O2-F): at Final, a slot whose last default resolution deferred (its row) completes as a
@@ -987,7 +1041,7 @@ public sealed partial class Binding
     private void JudgeDeferredDefault(in BindingObligation obligation)
     {
         var slot = obligation.Use;
-        if (this.RecordedFailure(slot) != BindingRequirement.None || this.deferredDefaults[slot] is not { } row)
+        if (this.RecordedFailure(slot) != BindingRequirement.None || this.deferredDefaults[slot] is not { Proven: false } row)
         {
             return;
         }
@@ -1003,7 +1057,7 @@ public sealed partial class Binding
         }
 
         row.Proven = true;
-        this.completedDefaults++; // the region table's key moves: its rows store completed Origins (TableHolds)
+        this.completedDefaults += row.Atom is null ? 0 : 1; // the region table's key moves: its rows store completed Origins (TableHolds)
     }
 
     // The first deferred slot's atom that Final has not completed in `type`'s Origins (the result's, its arguments', its components'), or
@@ -1094,11 +1148,11 @@ public sealed partial class Binding
     }
 
     /// <summary>A result slot's last default resolution when it deferred (R7-O2 O2-F): the slot's own pending atom, which its provisional
-    /// Origin (the default's meet with it) names until Final; the inputs whose Owned it deferred; and whether Final proved them (then
+    /// Origin (the default's meet with it) names until Final, none for a header's (JudgeHeaderDefaults); the inputs whose Owned it deferred; and whether Final proved them (then
     /// CompletedOrigin reads the atom as `static`, so the provisional Origin as the default).</summary>
-    internal sealed class DeferredDefault(BoundOrigin atom)
+    internal sealed class DeferredDefault(BoundOrigin? atom)
     {
-        internal BoundOrigin Atom => atom;
+        internal BoundOrigin? Atom => atom;
 
         internal List<BoundType> Inputs { get; } = new(1);
 

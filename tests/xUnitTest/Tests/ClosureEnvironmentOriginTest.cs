@@ -534,7 +534,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData(CapturedParameter, Unproven, "p)")]
     [InlineData("func g(p: ref/i32) -> isize\n    var arr: Array<ref{p}/i32> = []\n    var f = func [var arr@move] (x: ref/i32) -> isize\n        arr.append(x)\n        return arr.length\n    return f(p)\npublic func main() => ()\n", Unproven, "x)")]
     [InlineData("func g(p: ref/i32, q: ref/i32) -> isize\n    var arr: Array<ref{q}/i32> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\npublic func main() => ()\n", Unproven, "p)")]
-    [InlineData(Holder + CallHolder + "func g(p: ref/i32) -> i32\n    var h: H{origin x} = H.init(p)\n    let f = func [var h@move] (y: ref/i32) -> ref{x}/i32 => h.call(y)\n    return f(p)@follow\npublic func main() => ()\n", Unproven, "y)")]
+    [InlineData(Holder + CallHolder + "func g(p: ref/i32) -> i32\n    var h: H{origin x} = H.init(p)\n    let f = func [var h@move] (y: ref/i32) -> ref{x}/i32 => h.call(y)\n    return f(p)@follow\npublic func main() => ()\n", Unproven, "h.call(y)")]
     [InlineData(CopiedOption, Unproven, "p)")]
     [InlineData(EntryBorrow, Unproven, "outer)")]
     [InlineData(CapturedBorrow, Unproven, "r)")]

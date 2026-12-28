@@ -113,6 +113,45 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     public void ABorrowedReceiverAloneGivesAnOmittedResultOrigin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
+    // SPEC 15.4.3 rule 4, 15.2.3 (PLAN G1994): a slot that a result omits, and no input lends to, is `static` where every input is Owned, whatever header
+    // states it and whichever declaration is bound first: a member's, a group's, a requirement's, its implementation's, a stored Function Type's. Where
+    // an input is not Owned the slot has no Origin, which is the only record (-i): one that stores a borrow, by its own Type or by its argument.
+    [Theory]
+    [InlineData("option", "Option<i32>")]
+    [InlineData("array", "Array<Plain>")]
+    [InlineData("fixed", "[2 of Plain]")]
+    [InlineData("tuple", "(Plain, i32)")]
+    [InlineData("struct", "Holder<Option<Plain>>")]
+    [InlineData("function", "Option<(ref/i32) -> i32>")]
+    [InlineData("option-i", "Option<ref{origin p}/i32>")]
+    [InlineData("array-i", "Array<View{origin p}>")]
+    [InlineData("struct-i", "Holder<Option<View{origin p}>>")]
+    public void AnOmittedSlotBesideOwnedInputsIsStaticInEveryHeader(string form, string input)
+    {
+        const string Types = View + "struct Plain\n    public let n: i32\nstruct Holder<T>\n    public let t: T\n";
+        Check("member", "struct M\n    public init() => ()\n    public func make(v: INPUT) -> View => $abort(\"x\")\nfunc use(v: INPUT) -> View{static} => M.make(v@move)\n", "public func make(v: INPUT) -> View => $abort(\"x\")");
+        Check("group", "group G\n    func make(v: INPUT) -> View => $abort(\"x\")\n", "func make(v: INPUT) -> View => $abort(\"x\")");
+        Check("requirement", "contract K\n    func make(v: INPUT) -> View\nstruct M\n    Self is K\n    public func make(v: INPUT) -> View{static} => $abort(\"x\")\n", "func make(v: INPUT) -> View");
+        Check("implementation", "contract K\n    func make(v: INPUT) -> View{static}\nstruct M\n    Self is K\n    public func make(v: INPUT) -> View => $abort(\"x\")\n", "public func make(v: INPUT) -> View => $abort(\"x\")");
+        Check("evidence", "contract K\n    associate X\n    func make(v: INPUT) -> Self.X\nstruct M\n    Self is K\n    public func make(v: INPUT) -> View => $abort(\"x\")\nfunc use(v: M.(K).X) -> View{static} => v@move\n", "public func make(v: INPUT) -> View => $abort(\"x\")");
+        var kept = input.Replace("{origin p}", "{p}", StringComparison.Ordinal);
+        Check("stored", $"struct M {{origin p}}\n    public let make: ({kept}) -> View\n", $"public let make: ({kept}) -> View");
+
+        void Check(string place, string program, string header)
+            => CompilationTestHelper.AssertRecordsInEveryOrder(
+                $"{form} [{place}]",
+                (Types + program + "public func main() => ()\n").Replace("INPUT", input),
+                form.EndsWith("-i", StringComparison.Ordinal) ? "MissingOriginBinding_Kd: " + header.Replace("INPUT", input) : string.Empty);
+    }
+
+    // SPEC 15.4.3 rule 4, 8.1.1, 15.6.1: an input of a Type parameter's is Owned by the header's own premise alone, and the body is judged against the default.
+    [Theory]
+    [InlineData("premise", "struct M\n    public func make<T>(v: Option<T>) -> View\n        T is Owned\n        return $abort(\"x\")\n", "")]
+    [InlineData("premise-i", "struct M\n    public func make<T>(v: Option<T>) -> View\n        return $abort(\"x\")\n", "MissingOriginBinding_Kd: public func make<T>(v: Option<T>) -> View")]
+    [InlineData("body-i", "struct M\n    public func make(v: Option<i32>) -> View\n        let n = 1\n        return View.init(n@ref)\n", "UnsatisfiedOriginRelation_Kd: return View.init(n@ref)")]
+    public void AnOmittedSlotBesideATypeParameterAsksItsPremiseInEveryOrder(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(form, View + program + "public func main() => ()\n", records);
+
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData("ref", true)]
