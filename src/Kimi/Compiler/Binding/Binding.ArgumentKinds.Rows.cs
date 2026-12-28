@@ -24,10 +24,11 @@ namespace Kimi.Compiler;
 //   row holds only structure (Argument, Parent relative to its slice, Index under its parent, Part), Pattern and Contribution, and a
 //   reading derives Types: a solve instantiates Pattern under its own solution, the judgment top-down from the operation's Type by Index. Rows are in pre-order with a
 //   row's children right after it (IsLeaf), grouped by argument; a slice is written once, by its candidate's first solve, and a re-run
-//   or the judgment composes nothing; a part's failure is read at the reading (rule W, SPEC 23.1.2). A position whose pattern is not
-//   shaped like its Type, a slot's (R1), has no child rows, since its solution's parts are its contributor's (the premise visits stop
-//   there likewise where no evidence is supplied). A candidate's composition may stop early on a trial whose literal shape does not
-//   fit, which the fit rejects; the selected call's reading fails Internal where a child's Type is not derivable. Root rows have the
+//   or the judgment composes nothing; a part's failure is read at the reading (rule W, SPEC 23.1.2). The composition reads
+//   patterns alone, so it is the same whatever its slots hold: a join's sources stand at the join's own pattern, a slot's included,
+//   while a literal at a pattern without its shape, a slot's (R1), has no child rows, since its solution's parts are its contributor's
+//   (the premise visits stop there likewise where no evidence is supplied). The selected call's reading fails Internal where a child's
+//   Type is not derivable. Root rows have the
 //   stride and lifetime of the call's candidate evaluation (a construction's, a fixed construction's re-check's and a property update's
 //   rows their own), and rowScratch buffers are returned cleared; an evaluation's child rows are removed from childRows when it ends.
 // - Prohibitions: no fit or evidence here, and no solve beyond handing each leaf's premise to it (CollectInputPremises,
@@ -141,9 +142,9 @@ public sealed partial class Binding
             solution.ChildSlice[1] = 0;
         }
 
-        if (solution.Rows[argument] is { Pattern: { } pattern, Type: { } type } root)
+        if (solution.Rows[argument] is { Pattern: { } pattern } root)
         {
-            _ = this.ComposePositionRows(solution.ChildSlice[0], argument, -1, root.Part, pattern, type); // A trial's mismatch: the fit's.
+            this.ComposePositionRows(solution.ChildSlice[0], argument, -1, root.Part, pattern);
         }
 
         solution.ChildSlice[1] = this.childRows.Count - solution.ChildSlice[0];
@@ -458,52 +459,41 @@ public sealed partial class Binding
         }
     }
 
-    // The rows of the child positions of `part`, whose position's pattern is `pattern` and Type `type`, appended to childRows (Parent
-    // `parent`, relative to the slice at `sliceStart`); none at a pattern not shaped like the Type, a slot's (R1). False when a child
-    // position's Type is not derivable: a trial whose literal shape does not fit its parameter Type, which the fit rejects.
-    private bool ComposePositionRows(int sliceStart, int argument, int parent, in ArgumentPart part, BoundType pattern, BoundType type)
+    // The rows of the child positions of `part`, whose position's pattern is `pattern`, appended to childRows (Parent `parent`, relative to
+    // the slice at `sliceStart`), each at its own sub-pattern (ExpectedChild): a join's sources at the join's, a slot's included, a
+    // literal's parts where the pattern writes the literal's shape; none elsewhere (R1).
+    private void ComposePositionRows(int sliceStart, int argument, int parent, in ArgumentPart part, BoundType pattern)
     {
-        if (pattern.Kind != type.Kind)
-        {
-            return true;
-        }
-
         var start = this.OpenPosition(part);
         var core = Core(part);
         var count = this.ChildPositions(start, start + 1);
         for (var i = 0; i < count; i++)
         {
             var child = this.positionParts.Count;
-            var element = this.AddChildPosition(start, start + 1, i, type);
-            var elementPattern = ExpectedChild(core.Node!, i, pattern);
-            if (element is not null && child == this.positionParts.Count && LiteralPartCount(core.Node!) > 0)
+            if (this.AddChildPosition(start, start + 1, i, pattern) is { } element)
             {
-                // A part of Type Never is no part of its place (AddResultPart), but the call proves its position (OwnContribution, DECISIONS
-                // R7-M599).
-                this.childRows.Add(new(argument, parent, i, LiteralPart(core.Node!, i, out _), elementPattern, null, Contribution.Signature));
-            }
-
-            for (int j = child, end = this.positionParts.Count; element is not null && j < end; j++)
-            {
-                var node = this.positionParts[j].Node!;
-                if (!this.PartFailed(KotoHelper.UnwrapParentheses(node)))
+                if (child == this.positionParts.Count && LiteralPartCount(core.Node!) > 0)
                 {
-                    this.childRows.Add(new(argument, parent, i, node, elementPattern, null, this.OwnContribution(node)));
-                    element = this.ComposePositionRows(sliceStart, argument, this.childRows.Count - 1 - sliceStart, node, elementPattern!, element) ? element : null;
+                    // A part of Type Never is no part of its place (AddResultPart), but the call proves its position (OwnContribution, DECISIONS
+                    // R7-M599).
+                    this.childRows.Add(new(argument, parent, i, LiteralPart(core.Node!, i, out _), element, null, Contribution.Signature));
                 }
-            }
 
-            if (element is null)
-            {
-                this.ClosePosition(start);
-                return false;
+                for (int j = child, end = this.positionParts.Count; j < end; j++)
+                {
+                    var node = this.positionParts[j].Node!;
+                    if (!this.PartFailed(KotoHelper.UnwrapParentheses(node)))
+                    {
+                        this.childRows.Add(new(argument, parent, i, node, element, null, this.OwnContribution(node)));
+                        this.ComposePositionRows(sliceStart, argument, this.childRows.Count - 1 - sliceStart, node, element);
+                    }
+                }
             }
 
             this.ClosePosition(child);
         }
 
         this.ClosePosition(start);
-        return true;
     }
 
     // A leaf position's well-formedness at its parameter Type (SPEC 15.6.4 step 3), by its part's own Type (OwnContribution): a typed
