@@ -108,7 +108,7 @@ public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)
     [InlineData("func f(items: uniq/Array<raw/i32>) -> ()\n    for item in items\n        item += 1\n", "ExclusiveBindingAssignment_Kd", "OperatorNotDefined_Kd")]
     [InlineData("func f(items: uniq/Array<raw/i32>, n: isize) -> ()\n    for item in items\n        item += n\n", "ExclusiveBindingAssignment_Kd", "OperatorNotDefined_Kd")]
     [InlineData("func f(items: uniq/Array<i32>, s: bool) -> ()\n    for item in items\n        item <<= s\n", "ExclusiveBindingAssignment_Kd", "InvalidShiftCount_Kd")]
-    [InlineData("func f(u: ref/i32 during a, v: ref/i32 during b) -> ()\n    u = v\n", "InvalidAssignment_Kd", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(u: ref{origin a}/i32, v: ref{origin b}/i32) -> ()\n    u = v\n", "InvalidAssignment_Kd", "UnprovenOriginRelation_Kd")]
     public void AFailedDestinationKeepsItsRoute(string source, params string[] codes)
     {
         var c = MinimalEmissionTest.Check(source + "public func main() => ()");
@@ -135,7 +135,7 @@ public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)
     [InlineData("func f(u: i32, n: i32) -> ()\n    u += n\n", "InvalidAssignment_Kd")]
     [InlineData("func f(items: uniq/Array<i32>, n: i32) -> ()\n    for item in items\n        item += n\n", "ExclusiveBindingAssignment_Kd")]
     [InlineData("struct S\n    public var v: i32 = 0\nfunc f(s: ref/S) -> ()\n    s.v += 1\n", "SharedPathAccess_Kd")]
-    [InlineData("func f(u: ref/i32 during a, v: ref/i32 during a) -> ()\n    u = v\n", "InvalidAssignment_Kd")]
+    [InlineData("func f(u: ref{origin a}/i32, v: ref{a}/i32) -> ()\n    u = v\n", "InvalidAssignment_Kd")]
     [InlineData("func get() -> bool => true\nfunc f() -> ()\n    get() += true\n", "InvalidAssignment_Kd")]
     public void AHoldingRouteAddsNothing(string source, string destination)
     {
@@ -191,8 +191,8 @@ public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)
     [Theory]
     [InlineData("ref/string", "provider + text", "ref/string")]
     [InlineData("ref/string", "text + provider", "ref/string")]
-    [InlineData("s/string during a", "provider + text", "s/string")]
-    [InlineData("s/string during a", "text + provider", "s/string")]
+    [InlineData("s{origin a}/string", "provider + text", "s/string")]
+    [InlineData("s{origin a}/string", "text + provider", "s/string")]
     public void AProviderCannotEraseTheOriginalStringOperand(string type, string expression, string shown)
     {
         var source = $$"""

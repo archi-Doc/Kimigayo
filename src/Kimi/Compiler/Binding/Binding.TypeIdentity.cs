@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 //   nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
 //   under decomposition and congruence (a node keyed by its head, compared attributes and components' class ids); a class's state One,
 //   Unsupported, Unproven, Structure, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
-//   rule (Origins: OriginDeclaration's `==`, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
+//   rule (Origins: OriginDeclaration's substitutions, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
 //   Function Types: quantified Origins paired by position within the pair; pair heads: the admitted set, SPEC 8.3.4, an application
 //   admitting exactly `owner` being its target from its addition); cycles: the class graph's strongly connected components, its
 //   edges a constructor's components and a projection's Contract arguments (SPEC 8.3.3's expansion), Cyclic only through a
@@ -993,9 +993,15 @@ public sealed partial class Binding
     private bool ClassesProven(BoundType a, BoundType b, BindingScope scope, IdentityClasses classes, out IdentityClasses? read)
     {
         read = null;
-        if (classes.Same(a, b))
+        if (classes.Same(a, b, leaves: false, out _, out var rests))
         {
             return true;
+        }
+
+        if (rests is not null)
+        {
+            this.ScopeReads.Limit ??= this.ConstraintScope(rests).FailedCause(rests); // SPEC 23.1.2: one Type but for an Origin that failed
+            return false;
         }
 
         this.ReadIdentityPremiseError(scope, a, b);
@@ -1007,7 +1013,7 @@ public sealed partial class Binding
     // scope (HeadScope, JointHeadScope), the Types as stored (written): one complete Type, or one class of the head scope's classes, whose
     // nodes are its premises' Types and its Types (r1.5: ConstraintEnvironment.HeadTypes; a joint head's are the pair's bindings and its
     // connective atoms' Types), and whose grounds are its identity premises, the bindings SelectedBindings gives its projection nodes and,
-    // through its Owner, D's `origin` relations. No premise gate: a head's Types are not normalized, so a selected binding or an Origin
+    // through its Owner, D's Origin clauses. No premise gate: a head's Types are not normalized, so a selected binding or an Origin
     // relation joins two Types in a head with no identity premise; the table is read only where the two are not one complete Type. `read`
     // is the answer's reading for the limit: AssociatedTypesAgree's record writer passes it to ReadIdentityLimit; SameEvidence answers
     // Unknown over a Limited one, which DecideAtLimit decides as the component's InferenceStates record (PLAN G1887). Readers:
@@ -1441,7 +1447,7 @@ public sealed partial class Binding
     // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: the outlives judgment both ways (OriginOutlivesRead), so agreement is
     // defined by the one-way rule, never a second copy of it, over ends read once at the table's scope (SPEC 15.6.5; DECISIONS R8-M56; PLAN
     // G2790 A): at the body that holds it (ScopeBody) each end is the Origin at that use (OriginAtUse), a `let` region of the body its
-    // published value (its candidate, the Origin its declaration or an attached equality fixes, a call-fixed region read in turn), after the
+    // published value (its candidate, the Origin its declaration fixes, a call-fixed region read in turn), after the
     // receiver resolution; in a declaration's frame the declarations alone (DeclaredAtUse). A `var` region, a region with no value and a
     // region a nested body only names stay as they are. A read that took a value (OriginAtUse differs from SlotAtUse, the region kept)
     // leaves the table and the walk not Complete, as an availability read that is not final in the publication does (the class header's
@@ -1484,13 +1490,13 @@ public sealed partial class Binding
         return read;
     }
 
-    // The path head's `origin` relation (AssociatedTypes.Specification's HeadConditions; O-639 (e) A2): one way of the judgment in a
+    // The path head's Origin clause (AssociatedTypes.Specification's HeadConditions; O-639 (e) A2): one way of the judgment in a
     // declaration's frame, its ends read through the declarations at `owner` (DeclaredAtUse: chains, meets and projections resolved).
     private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
         => longer is null || shorter is null || ReferenceEquals(longer, shorter) ? ReferenceEquals(longer, shorter)
             : this.OriginOutlivesRead(this.DeclaredAtUse(longer, owner), this.DeclaredAtUse(shorter, owner), owner, ref provisional);
 
-    // One way of OriginsAgree over ends already read (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): the
+    // One way of OriginsAgree over ends already read (O-639 (e) A2; an Origin clause `longer outlives shorter` is this half alone): the
     // outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's premises) at `owner`. It records no relation (SPEC
     // 8.2.3: decomposition creates none), and no proof rests on a raw anchor's top reading (EntailsOrigin) or on what a body states of the
     // anchor (OrderedInBody), which no solver rule of 15.3.6 gives (15.6.5; 15.2.3's example; the owner's O-851 (B)): two distinct raw
@@ -1527,7 +1533,7 @@ public sealed partial class Binding
     {
         for (Koto? current = node; current is not null; current = current.Parent)
         {
-            if (this.originDeclarations.TryGetValue(current, out var declaration) && !declaration.Completed)
+            if (this.originDeclarations.TryGetValue(current, out var declaration) && declaration is { Completed: false, Filed: false })
             {
                 return true;
             }

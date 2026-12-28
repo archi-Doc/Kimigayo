@@ -192,7 +192,7 @@ public partial class TypeIdentityTest
     [Fact]
     public void AnErasureReadsTheCapabilityWorkItsJudgeJudged()
     {
-        var c = MinimalEmissionTest.Analyze("func pick<s/T>(x: s/T, g: (T) -> ())\n    s is ref or uniq\n    ()\nfunc f<U, W>(x: ref/U during a)\n    U is W\n" +
+        var c = MinimalEmissionTest.Analyze("func pick<s/T>(x: s/T, g: (T) -> ())\n    s is ref or uniq\n    ()\nfunc f<U, W>(x: ref{origin a}/U)\n    U is W\n" +
             "    pick(x, func (v: U) => ())\npublic func main() => ()\n");
         Assert.DoesNotContain(CompilationTestHelper.PublishedErrors(c), static x => x.Code == "InternalInvariant_Kd");
     }
@@ -391,7 +391,7 @@ public partial class TypeIdentityTest
 
     // The akp-nofk and ak-keep rows' program up to fkBad's body: a `uniq/T.(Mk).Next` of Mk's class (G1406-75).
     private const string Fk = "public func main() => ()\ncontract Inner\n" + Mk + Pq + "func consume<X>(x: X)\n    return\nfunc needIn<X>(x: ref/X)\n    X is Inner\n    return\n" +
-        "func fk<T>(dst: uniq/T.(Mk).Next, src: ref/T) -> uniq/T.(Mk).Next during dst\n    T is Mk\n    return dst@move\nfunc fkBad<T>(x: T.(Mk).Next, s: ref/T) -> ()\n    T is Mk\n    var t = x@move\n";
+        "func fk<T>(dst: uniq/T.(Mk).Next, src: ref/T) -> uniq{dst}/T.(Mk).Next\n    T is Mk\n    return dst@move\nfunc fkBad<T>(x: T.(Mk).Next, s: ref/T) -> ()\n    T is Mk\n    var t = x@move\n";
 
     private const string PqNeeds =
         "func needIO<X>(x: ref/X)\n    X is Inner or Other\n    return\nfunc needOI<X>(x: ref/X)\n    X is Other or Inner\n" +
@@ -655,19 +655,19 @@ public partial class TypeIdentityTest
     // A class whose Member writes a projection of a constructed Type (`Op<U>.(K).A` beside a borrow): the projection is its binding there too
     // (SPEC 8.2.3 Projections), so the class has one form, which a use at another Origin meets (before: InternalInvariant_Kd at a call,
     // TypeMismatch_Kd at a relation). A projection that no path selects stays unresolved, with its premise's record.
-    [InlineData("selected.levels", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U) -> ref/U during v\n    T is Lv<U, Lv<U, i32>.(K).A>.(K).A\n    let p = x(u)\n    return p.1(v).0\npublic func main() => ()\n", "")]
-    [InlineData("selected.levels-i", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U) -> ref/U during u\n    T is Lv<U, Lv<U, i32>.(K).A>.(K).A\n    let p = x(u)\n    return p.1(v).0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: return p.1(v).0")]
-    [InlineData("selected.three", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U, w: ref/U) -> ref/U during w\n    T is Lv<U, Lv<U, Lv<U, i32>.(K).A>.(K).A>.(K).A\n    let p = x(u)\n    let q = p.1(v)\n    return q.1(w).0\npublic func main() => ()\n", "")]
-    [InlineData("selected.nominal", "struct Two<X, Y>\n    public let a: X\n    public let b: Y\n    public init(a: X, b: Y)\n        self.a = a@move\n        self.b = b@move\ncontract K\n    associate A\nstruct Ln<E, G>\n    Self is K\n    associate K.A is (ref/E) -> Two<ref/E, G>\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U) -> ref/U during v\n    T is Ln<U, Ln<U, i32>.(K).A>.(K).A\n    let p = x(u)\n    let h = p.b@ref\n    let q = h(v)\n    return q.a\npublic func main() => ()\n", "")]
+    [InlineData("selected.levels", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U) -> ref{v}/U\n    T is Lv<U, Lv<U, i32>.(K).A>.(K).A\n    let p = x(u)\n    return p.1(v).0\npublic func main() => ()\n", "")]
+    [InlineData("selected.levels-i", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U) -> ref{u}/U\n    T is Lv<U, Lv<U, i32>.(K).A>.(K).A\n    let p = x(u)\n    return p.1(v).0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: return p.1(v).0")]
+    [InlineData("selected.three", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U, w: ref/U) -> ref{w}/U\n    T is Lv<U, Lv<U, Lv<U, i32>.(K).A>.(K).A>.(K).A\n    let p = x(u)\n    let q = p.1(v)\n    return q.1(w).0\npublic func main() => ()\n", "")]
+    [InlineData("selected.nominal", "struct Two<X, Y>\n    public let a: X\n    public let b: Y\n    public init(a: X, b: Y)\n        self.a = a@move\n        self.b = b@move\ncontract K\n    associate A\nstruct Ln<E, G>\n    Self is K\n    associate K.A is (ref/E) -> Two<ref/E, G>\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U) -> ref{v}/U\n    T is Ln<U, Ln<U, i32>.(K).A>.(K).A\n    let p = x(u)\n    let h = p.b@ref\n    let q = h(v)\n    return q.a\npublic func main() => ()\n", "")]
     [InlineData("selected.written", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nstruct Op<E>\n    Self is K\n    associate K.A is Option<E>\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U) -> Option<U>\n    T is (ref/U) -> (ref/U, Op<U>.(K).A)\n    let p = x(u)\n    return p.1@move\npublic func main() => ()\n", "")]
     [InlineData("selected.unselected-i", "contract K\n    associate A\ncontract Mark\nstruct Cn<E>\n    Self is K when E is Mark\n        associate K.A is Option<E>\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U) -> Option<U>\n    T is (ref/U) -> (ref/U, Cn<U>.(K).A)\n    let p = x(u)\n    return p.1@move\npublic func main() => ()\n", "UnprovenConstraint_Kd: T is (ref/U) -> (ref/U, Cn<U>.(K).A)")]
     [InlineData("selected.abstract", "contract K\n    associate A\nstruct Id<E>\n    Self is K\n    associate K.A is E\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, w: U) -> U\n    T is (ref/U) -> (ref/U, Id<U>.(K).A)\n    let p = x(u)\n    return p.1@move\npublic func main() => ()\n", "")]
     [InlineData("selected.abstract-i", "contract K\n    associate A\nstruct Id<E>\n    Self is K\n    associate K.A is E\n    public init() => ()\nfunc f<T, U, V>(x: ref/T, u: ref/U) -> V\n    T is (ref/U) -> (ref/U, Id<U>.(K).A)\n    let p = x(u)\n    return p.1@move\npublic func main() => ()\n", "TypeMismatch_Kd: return p.1@move")]
     [InlineData("selected.related", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: T) -> ()\n    T is Lv<U, Lv<U, i32>.(K).A>.(K).A\n    let g: (ref/U) -> (ref/U, (ref/U) -> (ref/U, i32)) = x@move\n    ()\npublic func main() => ()\n", "")]
     [InlineData("selected.related-i", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: T) -> ()\n    T is Lv<U, Lv<U, i32>.(K).A>.(K).A\n    let g: (ref/U) -> (ref/U, (ref/U) -> (ref/U, i64)) = x@move\n    ()\npublic func main() => ()\n", "TypeMismatch_Kd: let g: (ref/U) -> (ref/U, (ref/U) -> (ref/U, i64)) = x@move")]
-    [InlineData("selected.fixed", "contract K\n    associate A\nstruct Pr<E, G>\n    Self is K\n    associate K.A is (E, G)\n    public init() => ()\nfunc f<T, U>(u: ref/U during b, w: (U, i32), z: ref/U during a) -> T\n    T is Pr<ref/U during a, Pr<U, i32>.(K).A>.(K).A\n    origin b outlives a\n    let t = (u, w@move)\n    return t@move\npublic func main() => ()\n", "")]
-    [InlineData("selected.fixed-i", "contract K\n    associate A\nstruct Pr<E, G>\n    Self is K\n    associate K.A is (E, G)\n    public init() => ()\nfunc f<T, U>(u: ref/U during b, w: (U, i32), z: ref/U during a) -> T\n    T is Pr<ref/U during a, Pr<U, i32>.(K).A>.(K).A\n    let t = (u, w@move)\n    return t@move\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: return t@move")]
-    [InlineData("selected.family", "contract K\n    associate A\nstruct Op<E>\n    Self is K\n    associate K.A is Option<E>\n    public init() => ()\ncontract L\n    associate Lent(a)\ncontract Lb<U>: L\n    U is Owned\n    associate L.Lent(a) is (ref/U during a, Op<U>.(K).A)\nfunc f<T, U>(u: ref/U, w: Option<U>) -> T.(L).Lent(u)\n    T is Lb<U>\n    U is Owned\n    return (u, w@move)\npublic func main() => ()\n", "")]
+    [InlineData("selected.fixed", "contract K\n    associate A\nstruct Pr<E, G>\n    Self is K\n    associate K.A is (E, G)\n    public init() => ()\nfunc f<T, U>(u: ref{origin b}/U, w: (U, i32), z: ref{origin a}/U) -> T\n    T is Pr<ref{a}/U, Pr<U, i32>.(K).A>.(K).A\n    b outlives a\n    let t = (u, w@move)\n    return t@move\npublic func main() => ()\n", "")]
+    [InlineData("selected.fixed-i", "contract K\n    associate A\nstruct Pr<E, G>\n    Self is K\n    associate K.A is (E, G)\n    public init() => ()\nfunc f<T, U>(u: ref{origin b}/U, w: (U, i32), z: ref{origin a}/U) -> T\n    T is Pr<ref{a}/U, Pr<U, i32>.(K).A>.(K).A\n    let t = (u, w@move)\n    return t@move\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: return t@move")]
+    [InlineData("selected.family", "contract K\n    associate A\nstruct Op<E>\n    Self is K\n    associate K.A is Option<E>\n    public init() => ()\ncontract L\n    associate Lent{origin a}\ncontract Lb<U>: L\n    U is Owned\n    associate L.Lent{origin a} is (ref{a}/U, Op<U>.(K).A)\nfunc f<T, U>(u: ref/U, w: Option<U>) -> T.(L).Lent{u}\n    T is Lb<U>\n    U is Owned\n    return (u, w@move)\npublic func main() => ()\n", "")]
     public void ATriage8UseReadsItsClassesForm(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [c2-4b]", program, records);
 
@@ -703,8 +703,6 @@ public partial class TypeIdentityTest
     // on its members' chains with its own S3 (FileClosure), so spm's member reads that closure and no request re-roots it (0, 0).
     // PLAN G2978 (SPEC 8.3.3): Q, which required itself, is a finite chain, so the terms above, a recursive Q's, are history. A row counts
     // what the program adds to its Contracts alone: 0, 2 and 2, measured alike with this text on the compiler before G2978 and after it.
-    // Q-1638 (SPEC 10.1; the owner's O-1228 (A)): the selection of `need(x)` in f's body asks in its view (Binding.SelectionView), whose closures are its
-    // own: in mate-sel it re-roots once (2 + 1 = 3), in the others not at all, and a second call in the body adds none (mate-v2).
     [Theory]
     [MemberData(nameof(ReRootRows))]
     public void AnExtendingRequestReRootsToItsClassesLeastKey(string row, string source, int restarts, string codes)
@@ -719,9 +717,8 @@ public partial class TypeIdentityTest
     public static TheoryData<string, string, int, string> ReRootRows => new()
     {
         { "mate-v", Mate("T.(Q).B.(Q).A"), 0, string.Empty }, // G2978: f reads filed classes alone
-        { "mate-v2", Mate("T.(Q).B.(Q).A").Replace("    need(x)\n", "    need(x)\n    need(x)\n", StringComparison.Ordinal), 0, string.Empty }, // Q-1638: a second call in the body, no re-root more
         { "mate-i", Mate("T.(Q).B.(Q).B.(Q).A"), 2, "UnprovenConstraint_Kd" }, // G2978
-        { "mate-sel", MateSelector, 3, "InvalidEffectBound_Kd" }, // G2978; Q-1638: the view's 1
+        { "mate-sel", MateSelector, 2, "InvalidEffectBound_Kd" }, // G2978
         { "spm-a", Spm(0, string.Empty, "    need(x)\n"), 0, string.Empty }, // R7-C3 (C-c): keyed by its class from the start; e2-7 (G1406-20, G1406-53 S3; Q13 named class 1 acceptance move): valid by SPEC 8.2.3 and accepted, as RoundBoundProgramRows' spm-a; its one re-root was `T.Next^68.Up`'s to `T.Up`, which dev's limit stopped before (0) and k32fix's shared closure leaves none (0)
         { "spm-b", Spm(2, string.Empty, "    need(x)\n"), 0, string.Empty }, // e2-7 (G1406-20; Q13 named class 1 acceptance move): valid by SPEC 8.2.3 and accepted, as RoundBoundProgramRows' spm-b; 2 re-roots before k32fix, derived above (G1406-55 S3 (a)), 0 since
     };

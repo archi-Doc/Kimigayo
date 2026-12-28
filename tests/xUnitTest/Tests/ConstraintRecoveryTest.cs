@@ -66,6 +66,24 @@ public class ConstraintRecoveryTest(ITestOutputHelper output)
         Assert.Empty(TestDiagnostics.Of(c));
     }
 
+    // SPEC F.6.2: the braces of an AssociatedTypeReference stand above its root name too; no other subject takes any.
+    [Theory]
+    [InlineData("::Q.Item{static}", true)]
+    [InlineData("::Q.(L).Item{static}", true)]
+    [InlineData("::B<i32>.Item{static}", true)]
+    [InlineData("Q.Item{static}", true)]
+    [InlineData("::Q{static}", false)]
+    [InlineData("::B<i32>{static}", false)]
+    [InlineData("::Q.Item{static}?", false)]
+    [InlineData("Q{static}", false)]
+    public void ARootedProjectionWithBracesIsASubject(string subject, bool admitted)
+    {
+        foreach (var region in new[] { "struct S<T>\n    {} is Copy", "struct S<T>\n    Self is C when T is Copy, {} is Copy", "contract C\n    func f<T>(t: T)\n        {} is Copy" })
+        {
+            Assert.Equal(admitted ? [] : ["ExpectedSyntax_Kd"], TestDiagnostics.Of(Parse(region.Replace("{}", subject, StringComparison.Ordinal))).Select(static x => x.Code));
+        }
+    }
+
     [Fact]
     public void MissingIsIsLocatedConsistentlyInCliAndLsp()
     {

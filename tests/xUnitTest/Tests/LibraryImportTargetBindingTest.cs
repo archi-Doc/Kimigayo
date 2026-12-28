@@ -200,13 +200,13 @@ public class LibraryImportTargetBindingTest
     [InlineData("(value: Wrapping<u8>)", "()", DiagnosticCode.Unsupported_Kd, "Wrapping<u8>")]
     [InlineData("()", "Wrapping<i64>", DiagnosticCode.Unsupported_Kd, "Wrapping<i64>")]
     [InlineData("(value: ref/Wrapping<i32>)", "Wrapping<i64>", DiagnosticCode.Unsupported_Kd, "ref/Wrapping<i32>")]
-    [InlineData("(value: Slice<u8>{view})", "()", DiagnosticCode.Unsupported_Kd, "Slice<u8>{view}")]
-    [InlineData("(value: UniqSlice<u8>{view})", "()", DiagnosticCode.Unsupported_Kd, "UniqSlice<u8>{view}")]
+    [InlineData("(value: Slice<u8>)", "()", DiagnosticCode.Unsupported_Kd, "Slice<u8>")]
+    [InlineData("(value: UniqSlice<u8>)", "()", DiagnosticCode.Unsupported_Kd, "UniqSlice<u8>")]
     [InlineData("(value: uniq/(i32, i32))", "()", DiagnosticCode.Unsupported_Kd, "uniq/(i32, i32)")]
     [InlineData("(value: ref/bool)", "()", DiagnosticCode.Unsupported_Kd, "ref/bool")]
     [InlineData("(a: i32, b: bool, c: char)", "bool", DiagnosticCode.Unsupported_Kd, "bool")]
-    [InlineData("(value: Option<ref/i32 during a>)", "()", DiagnosticCode.Unsupported_Kd, "Option<ref/i32 during a>")]
-    [InlineData("(value: Option<ref/string during a>)", "()", DiagnosticCode.Unsupported_Kd, "Option<ref/string during a>")]
+    [InlineData("(value: Option<ref{origin a}/i32>)", "()", DiagnosticCode.Unsupported_Kd, "Option<ref{origin a}/i32>")]
+    [InlineData("(value: Option<ref{origin a}/string>)", "()", DiagnosticCode.Unsupported_Kd, "Option<ref{origin a}/string>")]
     public void ImportSignaturesFollowTheInitialWindowsCAbi(string parameters, string result, DiagnosticCode? code, string? at)
     {
         var c = AnalyzeImport("group Native\n    " + Import + "\n    public unsafe func imported" + parameters + " -> " + result, "codec");
@@ -292,9 +292,9 @@ public class LibraryImportTargetBindingTest
     [InlineData("#Layout(\"C\")\nopen struct S\n    public var a: i32", "(value: ref/S)", DiagnosticCode.Unsupported_Kd, "ref/S")]
     [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32\n    public var none: [0 of i32]", "(value: uniq/S)", DiagnosticCode.Unsupported_Kd, "uniq/S")]
     [InlineData("enum E\n    First\n    Second", "(value: E)", DiagnosticCode.Unsupported_Kd, "E")]
-    [InlineData("struct S\n    public var a: i32", "(value: objref/S during a)", DiagnosticCode.Unsupported_Kd, "objref/S during a")]
-    [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32", "(value: objuniq/S during a)", DiagnosticCode.Unsupported_Kd, "objuniq/S during a")]
-    [InlineData("struct S\n    public var a: i32", "(value: ref/(objref/S during a))", DiagnosticCode.Unsupported_Kd, "ref/(objref/S during a)")]
+    [InlineData("struct S\n    public var a: i32", "(value: objref{origin a}/S)", DiagnosticCode.Unsupported_Kd, "objref{origin a}/S")]
+    [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32", "(value: objuniq{origin a}/S)", DiagnosticCode.Unsupported_Kd, "objuniq{origin a}/S")]
+    [InlineData("struct S\n    public var a: i32", "(value: ref/objref{origin a}/S)", DiagnosticCode.Unsupported_Kd, "ref/objref{origin a}/S")]
     [InlineData("struct S\n    public var a: i32", "(value: obj/S)", DiagnosticCode.InvalidImportSignature_Kd, null)]
     [InlineData("struct S\n    public var a: i32", "(value: ref/rc/S)", DiagnosticCode.InvalidImportSignature_Kd, null)]
     [InlineData("struct S\n    public var a: i32", "(value: arc/S)", DiagnosticCode.InvalidImportSignature_Kd, null)]
@@ -341,7 +341,7 @@ public class LibraryImportTargetBindingTest
     [InlineData(0, DiagnosticCode.Unsupported_Kd)]
     public void CLayoutFieldStepsStopAtTheLimit(int structs, DiagnosticCode? code)
     {
-        var declarations = structs == 0 ? "#Layout(\"C\")\nstruct S0\n    public var v: i32\n    public var next: ref/S0 during static\n"
+        var declarations = structs == 0 ? "#Layout(\"C\")\nstruct S0\n    public var v: i32\n    public var next: ref{static}/S0\n"
             : "#Layout(\"C\")\nstruct S1\n    public var v: i32\n" +
                 string.Concat(Enumerable.Range(2, structs - 1).Select(static k => $"#Layout(\"C\")\nstruct S{k}\n    public var f: S{k - 1}\n"));
         var c = AnalyzeImport(declarations + "group Native\n    " + Import + $"\n    public unsafe func imported(value: ref/S{structs}) -> i32", "codec");

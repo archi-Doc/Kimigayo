@@ -32,18 +32,18 @@ public class ErasureAfterSelectionTest
     // A struct whose Field n holds an i64 34 entries down, past StorageBound: a Closure taking it has a Deep call contract.
     private const string DeepDS = "struct DS\n    public var p: raw/i32\n    public var n: (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, i64)))))))))))))))))))))))))))))))))\n";
 
-    // SPEC 7.7.4, 10.1, 10.2, 15.6.5 (the owner's O-404, O-1242 (A)): a stored Closure with an Exclusive receiver has no erasure row, so its lone candidate is not
-    // applicable: one record at the call. One holding a borrow of a body local fails by an Origin alone, which drops no candidate: the conversion's record at its argument.
+    // SPEC 7.7.4, 10.1, 10.2, 15.6.5 (G379 (a) Revision 3; the owner's O-404): a stored Closure holding a borrow of a body local (not
+    // Owned) or with an Exclusive receiver has no erasure row, so its lone candidate is not applicable: one record at the call.
     [Theory]
-    [InlineData("    let y: i32 = 2\n    let f = func [y@ref] (n: i32) => n + y@follow\n    let r = call(f, 1)\n", "UnsatisfiedConstraint_Kd", "f")]
-    [InlineData("    let y: i32 = 2\n    let f = func [y@ref] (n: i32) => n + y@follow\n    let r = run(f, 2)\n", "UnsatisfiedConstraint_Kd", "f")]
-    [InlineData("    var total = 0\n    var f = func [var total] (n: i32) -> i32\n        total = total + n\n        return total\n    let r = call(f, 1)\n", "NoApplicableOverload_Kd", "call(f, 1)")]
-    [InlineData("    var total = 0\n    var f = func [var total] (n: i32) -> i32\n        total = total + n\n        return total\n    let r = run(f, 2)\n", "NoApplicableOverload_Kd", "run(f, 2)")]
-    public void AStoredClosureFailingAnErasureConditionIsOneRecord(string body, string code, string at)
+    [InlineData("    let y: i32 = 2\n    let f = func [y@ref] (n: i32) => n + y@follow\n    let r = call(f, 1)\n", "call(f, 1)")]
+    [InlineData("    let y: i32 = 2\n    let f = func [y@ref] (n: i32) => n + y@follow\n    let r = run(f, 2)\n", "run(f, 2)")]
+    [InlineData("    var total = 0\n    var f = func [var total] (n: i32) -> i32\n        total = total + n\n        return total\n    let r = call(f, 1)\n", "call(f, 1)")]
+    [InlineData("    var total = 0\n    var f = func [var total] (n: i32) -> i32\n        total = total + n\n        return total\n    let r = run(f, 2)\n", "run(f, 2)")]
+    public void AStoredClosureFailingAnErasureConditionLeavesNoApplicableCandidate(string body, string call)
     {
         var source = Call + "public func main() -> ()\n" + body;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((code, at), (error.Code, Text(source, error.Span)));
+        Assert.Equal((nameof(DiagnosticCode.NoApplicableOverload_Kd), call), (error.Code, Text(source, error.Span)));
     }
 
     // SPEC 15.2.3: a capture of a generic Type that is not proven Owned is Unknown, so the record is UnprovenConstraint_Kd at the argument.
@@ -55,25 +55,27 @@ public class ErasureAfterSelectionTest
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "f@move"), (error.Code, Text(source, error.Span)));
     }
 
-    // SPEC 7.7.4, 10.1 step 5, 10.2 (the owner's O-404, O-1242 (A)): an erasure's structural condition takes part in applicability, so a Closure with an Exclusive receiver
-    // makes the erasure candidate inapplicable and the F candidate is selected. `Owned` asks Origins alone, which no selection reads: a Closure holding a borrow of a
-    // body local (not Owned, SPEC 15.6.5) leaves both candidates, neither better.
+    // SPEC 7.7.4, 10.1 step 5, 10.2 (G379 (a) Revision 3; the owner's O-404): an erasure applies exactly when its conditions hold, so a
+    // Closure holding a borrow of a body local (not Owned, SPEC 15.6.5) or with an Exclusive receiver makes the erasure candidate
+    // inapplicable and the F candidate is selected. This replaces A7 (an erasure condition never made it inapplicable), whose one basis,
+    // SPEC 10.7's sentence that a receiver or Owned failure cannot reopen selection, the 2026-10-15 rewrite removed.
     [Theory]
-    [InlineData("F is Callable<(i32) -> i32>\n    return action(x)", "    let y: i32 = 2\n    let f = func [y@ref] (n: i32) => n + y@follow\n", "AmbiguousBinding_Kd")]
-    [InlineData("F is Callable<owner, (i32) -> i32>\n    return action@move(x)", "    var total = 0\n    var f = func [var total] (n: i32) -> i32\n        total = total + n\n        return total\n", "")]
-    public void AFailingErasureConditionMakesTheErasureCandidateInapplicable(string clause, string body, string records)
+    [InlineData("F is Callable<(i32) -> i32>\n    return action(x)", "    let y: i32 = 2\n    let f = func [y@ref] (n: i32) => n + y@follow\n")]
+    [InlineData("F is Callable<owner, (i32) -> i32>\n    return action@move(x)", "    var total = 0\n    var f = func [var total] (n: i32) -> i32\n        total = total + n\n        return total\n")]
+    public void AFailingErasureConditionMakesTheErasureCandidateInapplicable(string clause, string body)
     {
         var source = "func call(action: (i32) -> i32, x: i32) -> i32 => action(x)\nfunc call<F>(action: F, x: i32) -> i32\n    " + clause + "\npublic func main() -> ()\n" + body + "    let r = call(f@move, 1)\n";
-        Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code)));
+        Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
-    // SPEC 10.1, 23.1.2 (the owner's O-1242 (A)): erasure arguments that are not Owned leave the lone candidate selected, each conversion's own failure at its argument.
+    // SPEC 10.1, 23.1.2: erasure arguments that are not Owned leave the lone candidate inapplicable, one failure: NoApplicableOverload_Kd
+    // at the call, as two arguments of a mismatched structure are.
     [Fact]
-    public void FailingErasureArgumentsOfALoneCandidateAreOneRecordEach()
+    public void FailingErasureArgumentsOfALoneCandidateAreOneRecordAtTheCall()
     {
         var source = "func call3(a: (i32) -> i32, b: (i32) -> i32, c: (i32) -> i32) -> i32 => a(1) + b(2) + c(3)\npublic func main() -> ()\n    let y: i32 = 2\n    let f = func [y@ref] (n: i32) => n + y@follow\n    let h = func [y] (n: i32) => n + y\n    let g = func [y@ref] (n: i32) => n * y@follow\n    let r = call3(f, h, g)\n";
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
-        Assert.Equal([(nameof(DiagnosticCode.UnsatisfiedConstraint_Kd), "f"), (nameof(DiagnosticCode.UnsatisfiedConstraint_Kd), "g")], errors.Select(x => (x.Code, Text(source, x.Span))));
+        Assert.Equal([(nameof(DiagnosticCode.NoApplicableOverload_Kd), "call3(f, h, g)")], errors.Select(x => (x.Code, Text(source, x.Span))));
     }
 
     // SPEC 7.7.4: a stored closure with a Shared receiver and an Owned environment converts at both parameters, and the calls run.
@@ -145,7 +147,7 @@ public class ErasureAfterSelectionTest
     // (NoApplicableOverload_Kd, at the call), an environment that is not Owned (UnprovenConstraint_Kd, at the grouping's operand, the
     // value the erasure converts; DECISIONS BU-107).
     [Theory]
-    [InlineData("g386", "func k(q: ref/i32, r: ref/i32, g: (Option<ref/(ref/i32 during q) during r>) -> i32) -> i32\n    return 0\nfunc run(a: ref/i32, b: ref/i32) -> i32\n    return k(a, b, (func [] (o) => 0))\n", "")]
+    [InlineData("g386", "func k(q: ref/i32, r: ref/i32, g: (Option<ref{r}/ref{q}/i32>) -> i32) -> i32\n    return 0\nfunc run(a: ref/i32, b: ref/i32) -> i32\n    return k(a, b, (func [] (o) => 0))\n", "")]
     [InlineData("w6", "func k(g: (i32) -> i32) -> i32\n    return g(1)\nfunc run() -> i32\n    return k((func [] (o) => o))\n", "")]
     [InlineData("i386a", FnK + "func run() -> i32\n    return k((func [] (o: bool) => 0))\n", "NoApplicableOverload_Kd k((func [] (o: bool) => 0))")]
     [InlineData("a7", FnK + "func run() -> i32\n    return k(((func [] (o: bool) => 0)))\n", "NoApplicableOverload_Kd k(((func [] (o: bool) => 0)))")]

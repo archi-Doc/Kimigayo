@@ -61,16 +61,16 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(false, "origin z == x", false)]
-    [InlineData(true, "origin z == x", true)]
-    [InlineData(false, "origin z outlives x\n    origin x outlives z", true)]
-    [InlineData(true, "origin z outlives x\n    origin x outlives z", false)]
-    [InlineData(false, "origin z outlives x", false)]
-    [InlineData(true, "origin z outlives x", true)]
+    [InlineData(false, "z outlives x\n    x outlives z", false)]
+    [InlineData(true, "z outlives x\n    x outlives z", true)]
+    [InlineData(false, "z outlives x\n    x outlives z", true)]
+    [InlineData(true, "z outlives x\n    x outlives z", false)]
+    [InlineData(false, "z outlives x", false)]
+    [InlineData(true, "z outlives x", true)]
     public void EquivalentFitsKeepTheSameLoans(bool named, string relation, bool live)
     {
-        var direct = FixedCall(named, live).Replace("origin z outlives x", relation, StringComparison.Ordinal);
-        foreach (var source in new[] { direct, direct.Replace("let r = pass(z)", "let adapted: uniq/i32 during x = z\n    let r = pass(adapted)", StringComparison.Ordinal) })
+        var direct = FixedCall(named, live).Replace("z outlives x", relation, StringComparison.Ordinal);
+        foreach (var source in new[] { direct, direct.Replace("let r = pass(z)", "let adapted: uniq{x}/i32 = z\n    let r = pass(adapted)", StringComparison.Ordinal) })
         {
             var c = MinimalEmissionTest.Analyze(source);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -84,7 +84,7 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     public void OpaqueFunctionResultsKeepTheActualLoan(bool live)
     {
         var source = "func pass(b: uniq/i32) -> uniq/i32 => b\n" +
-            "func use(z: uniq/i32, x: ref/i32, f: (uniq/i32 during x) -> uniq/i32 during x) -> i32\n    origin z outlives x\n    let r = f(z)\n" +
+            "func use(z: uniq/i32, x: ref/i32, f: (uniq{x}/i32) -> uniq{x}/i32) -> i32\n    z outlives x\n    let r = f(z)\n" +
             (live ? "    z@follow = 42\n    return r@follow\n" : "    r@follow = 42\n    return z@follow\n");
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -102,9 +102,9 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [InlineData("let seen = holder@follow\n    z@follow = 42\n    return seen", true)]
     public void StoredLoansFollowReplacementAndCopies(string tail, bool valid)
     {
-        var source = "func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n" +
-            "    func store(h: uniq/(ref/i32 during x), b: ref/i32 during x) -> ()\n        h@follow = b\n" +
-            "    var holder: ref/i32 during x = x\n    store(holder@uniq, z@follow@ref)\n    " + tail;
+        var source = "func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n" +
+            "    func store(h: uniq/ref{x}/i32, b: ref{x}/i32) -> ()\n        h@follow = b\n" +
+            "    var holder: ref{x}/i32 = x\n    store(holder@uniq, z@follow@ref)\n    " + tail;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified == valid, MinimalEmissionTest.Describe(c));
@@ -115,8 +115,8 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [InlineData(true)]
     public void AStoredClosureValueReachesLaterResults(bool conflict)
     {
-        var source = "func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n" +
-            "    var state: ref/i32 during x = x\n    var exchange = func [var state] (value: ref/i32 during x) -> ref/i32 during x\n" +
+        var source = "func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n" +
+            "    var state: ref{x}/i32 = x\n    var exchange = func [var state] (value: ref{x}/i32) -> ref{x}/i32\n" +
             "        let old = state\n        state = value\n        return old\n" +
             "    _ = exchange(z@follow@ref)\n    let result = exchange(x)\n" +
             (conflict ? "    z@follow = 42\n    return result@follow\n" : "    return result@follow\n");
@@ -137,8 +137,8 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [InlineData(true)]
     public void CompleteTypePositionsKeepIndependentSources(bool conflict)
     {
-        var source = "func use(z: uniq/i32, w: uniq/i32, x: ref/i32, y: ref/i32) -> i32\n    origin z outlives x\n    origin w outlives y\n" +
-            "    func first(pair: (ref/i32 during x, ref/i32 during y)) -> ref/i32 during x => pair.0\n" +
+        var source = "func use(z: uniq/i32, w: uniq/i32, x: ref/i32, y: ref/i32) -> i32\n    z outlives x\n    w outlives y\n" +
+            "    func first(pair: (ref{x}/i32, ref{y}/i32)) -> ref{x}/i32 => pair.0\n" +
             "    let r = first((z@follow@ref, w@follow@ref))\n    " + (conflict ? "z" : "w") + "@follow = 42\n    return r@follow\n";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -153,10 +153,10 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [InlineData("let earlier = holder\n    store(holder@uniq, z@follow@ref)\n    z@follow = 42\n    return earlier@follow", true)]
     public void RetentionFollowsExecutedStoresAndSnapshots(string tail, bool valid)
     {
-        var source = "func use(z: uniq/i32, x: ref/i32, flag: bool) -> i32\n    origin z outlives x\n" +
-            "    func store(h: uniq/(ref/i32 during x), b: ref/i32 during x) -> ()\n        h@follow = b\n" +
-            "    func load(h: uniq/(ref/i32 during x)) -> ref/i32 during x => h@follow\n" +
-            "    var holder: ref/i32 during x = x\n    " + tail;
+        var source = "func use(z: uniq/i32, x: ref/i32, flag: bool) -> i32\n    z outlives x\n" +
+            "    func store(h: uniq/ref{x}/i32, b: ref{x}/i32) -> ()\n        h@follow = b\n" +
+            "    func load(h: uniq/ref{x}/i32) -> ref{x}/i32 => h@follow\n" +
+            "    var holder: ref{x}/i32 = x\n    " + tail;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified == valid, MinimalEmissionTest.Describe(c));
@@ -167,7 +167,7 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [InlineData(true)]
     public void ASharedResultDoesNotDowngradeAnExclusiveAcquisition(bool named)
     {
-        var source = FixedCall(named, true).Replace("-> uniq/i32 during x => b", "-> ref/i32 during x => b@follow@ref", StringComparison.Ordinal)
+        var source = FixedCall(named, true).Replace("-> uniq{x}/i32 => b", "-> ref{x}/i32 => b@follow@ref", StringComparison.Ordinal)
             .Replace("z@follow = 42", "let snapshot = z@follow", StringComparison.Ordinal);
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -178,11 +178,11 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [InlineData("uniq", "let other = r\n    let seen = r@follow + other@follow\n    z@follow = 42\n    return seen", true)]
     [InlineData("ref", "let seen = z@follow\n    return r@follow + seen", true)]
     [InlineData("uniq", "defer => _ = r@follow\n    z@follow = 42\n    return 0", false)]
-    [InlineData("uniq", "func read(b: ref/i32 during x) -> ref/i32 during x => b\n    let child = read(r)\n    return r@follow + child@follow", true)]
+    [InlineData("uniq", "func read(b: ref{x}/i32) -> ref{x}/i32 => b\n    let child = read(r)\n    return r@follow + child@follow", true)]
     public void RetainedAcquisitionsPermitOnlyCompatibleUses(string mode, string tail, bool valid)
     {
-        var source = "func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n" +
-            "    func pass(b: " + mode + "/i32 during x) -> ref/i32 during x => b@follow@ref\n" +
+        var source = "func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n" +
+            "    func pass(b: " + mode + "{x}/i32) -> ref{x}/i32 => b@follow@ref\n" +
             "    let r = pass(" + (mode == "ref" ? "z@follow@ref" : "z") + ")\n    " + tail;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -192,7 +192,7 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [Fact]
     public void ASecondCallStillSuspendsTheReturnedParent()
     {
-        var source = FixedCall(true, false).Replace("    r@follow = 42\n    return z@follow", "    func read(b: uniq/i32 during x) -> ref/i32 during x => b@follow@ref\n    let child = read(r)\n    let seen = r@follow\n    return child@follow + seen", StringComparison.Ordinal);
+        var source = FixedCall(true, false).Replace("    r@follow = 42\n    return z@follow", "    func read(b: uniq{x}/i32) -> ref{x}/i32 => b@follow@ref\n    let child = read(r)\n    let seen = r@follow\n    return child@follow + seen", StringComparison.Ordinal);
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, x => x.Code.IsLoanConflict() && c.SyntaxOf(x.Subject).ToString() == "r@follow"); // the MIR's record (H5)
@@ -207,8 +207,8 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     {
         var source = FixedCall(true, live);
         source = generic
-            ? source.Replace("pass(b: uniq/i32 during x) -> uniq/i32 during x", "pass<T>(b: uniq/T during x) -> uniq/T during x", StringComparison.Ordinal)
-            : source.Replace("b: uniq/i32 during x)", "b: uniq/i32 during x, unused: i32 = 1)", StringComparison.Ordinal);
+            ? source.Replace("pass(b: uniq{x}/i32) -> uniq{x}/i32", "pass<T>(b: uniq{x}/T) -> uniq{x}/T", StringComparison.Ordinal)
+            : source.Replace("b: uniq{x}/i32)", "b: uniq{x}/i32, unused: i32 = 1)", StringComparison.Ordinal);
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified == !live, MinimalEmissionTest.Describe(c));
@@ -229,12 +229,12 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [InlineData("Struct", 1)]
     public void PartialReplacementPreservesTheOtherParts(string form, int replaced)
     {
-        var prefix = form == "Struct" ? "struct Pair {source}\n    public var first: ref/i32 during source\n    public var second: ref/i32 during source\n    public init(value: ref/i32 during source)\n        self.first = value\n        self.second = value\n" : string.Empty;
-        var declaration = form == "Tuple" ? "var holder = (x, x)" : form == "Array" ? "var holder: [2 of ref/i32 during x] = [x, x]" : "var holder = Pair.init(x)";
+        var prefix = form == "Struct" ? "struct Pair {origin source}\n    public var first: ref{source}/i32\n    public var second: ref{source}/i32\n    public init(value: ref{source}/i32)\n        self.first = value\n        self.second = value\n" : string.Empty;
+        var declaration = form == "Tuple" ? "var holder = (x, x)" : form == "Array" ? "var holder: [2 of ref{x}/i32] = [x, x]" : "var holder = Pair.init(x)";
         var first = form == "Tuple" ? "holder.0" : form == "Array" ? "holder[0]" : "holder.first";
         var target = replaced == 0 ? first : form == "Tuple" ? "holder.1" : form == "Array" ? "holder[1]" : "holder.second";
-        var source = prefix + "func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n" +
-            "    func store(h: uniq/(ref/i32 during x), b: ref/i32 during x) -> ()\n        h@follow = b\n" +
+        var source = prefix + "func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n" +
+            "    func store(h: uniq/ref{x}/i32, b: ref{x}/i32) -> ()\n        h@follow = b\n" +
             "    " + declaration + "\n    store(" + first + "@uniq, z@follow@ref)\n    " + target +
             " = x\n    z@follow = 42\n    return " + first + "@follow\n";
         var c = MinimalEmissionTest.Analyze(source);
@@ -247,9 +247,9 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [InlineData(true)]
     public void DestructionIsAUseOfTheRetainedValue(bool conflict)
     {
-        var source = "struct View {source}\n    public let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\n    drop => _ = self.value@follow\n" +
-            "func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n" +
-            "    func pass(b: ref/i32 during x) -> ref/i32 during x => b\n    do\n        let view = View.init(pass(z@follow@ref))\n" +
+        var source = "struct View {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n    drop => _ = self.value@follow\n" +
+            "func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n" +
+            "    func pass(b: ref{x}/i32) -> ref{x}/i32 => b\n    do\n        let view = View.init(pass(z@follow@ref))\n" +
             (conflict ? "        z@follow = 42\n" : string.Empty) + "    z@follow = 42\n    return z@follow\n";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -266,8 +266,8 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [InlineData(true)]
     public void OneOriginDoesNotMergeMultipleActualLoans(bool first)
     {
-        var source = "func use(z: uniq/i32, w: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n    origin w outlives x\n" +
-            "    func choose(a: ref/i32 during x, b: ref/i32 during x) -> ref/i32 during x => a\n" +
+        var source = "func use(z: uniq/i32, w: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n    w outlives x\n" +
+            "    func choose(a: ref{x}/i32, b: ref{x}/i32) -> ref{x}/i32 => a\n" +
             "    let r = choose(z@follow@ref, w@follow@ref)\n    " + (first ? "z" : "w") + "@follow = 42\n    return r@follow\n";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -277,7 +277,7 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [Fact]
     public void EditingAFixedCallRevokesItsRetainedArgument()
     {
-        var source = "func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n    let pass = func (b: ref/i32 during x) -> ref/i32 during x => b\n" +
+        var source = "func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n    let pass = func (b: ref{x}/i32) -> ref{x}/i32 => b\n" +
             "    let r = pass(z@follow@ref)\n    z@follow = 42\n    return r@follow\npublic func main() => ()";
         var c = MinimalEmissionTest.Analyze(source);
         var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Single(static x => x.Method is IdentifierNameKoto { IdentifierName: "pass" });
@@ -342,8 +342,8 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     [InlineData("uniq")]
     public void AnAnnotationDoesNotBorrowTheIndependentInput(string mode)
     {
-        var source = "func use(z: uniq/i32, x: uniq/i32) -> i32\n    origin z outlives x\n    let y: " + mode +
-            "/i32 during x = " + (mode == "ref" ? "z@follow@ref" : "z") +
+        var source = "func use(z: uniq/i32, x: uniq/i32) -> i32\n    z outlives x\n    let y: " + mode +
+            "{x}/i32 = " + (mode == "ref" ? "z@follow@ref" : "z") +
             "\n    x@follow = 9\n    return y@follow\nvar z: i32 = 41\nvar x: i32 = 7\n" +
             "require use(z@uniq, x@uniq) == 41 else => $abort(\"source\")\nrequire x == 9 else => $abort(\"independent\")";
         ScalarEmissionTest.EmitFixture("FixedOriginRetentionIndependent" + mode, source, string.Empty);
@@ -434,16 +434,16 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     }
 
     private static string FixedCall(bool named, bool live)
-        => "func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n" +
-            (named ? "    func pass(b: uniq/i32 during x) -> uniq/i32 during x => b\n"
-                : "    let pass = func (b: uniq/i32 during x) -> uniq/i32 during x => b\n") +
+        => "func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n" +
+            (named ? "    func pass(b: uniq{x}/i32) -> uniq{x}/i32 => b\n"
+                : "    let pass = func (b: uniq{x}/i32) -> uniq{x}/i32 => b\n") +
             "    let r = pass(z)\n" + (live ? "    z@follow = 42\n    return r@follow\n"
                 : "    r@follow = 42\n    return z@follow\n");
 
     private static string FixedCallStore(string form, bool conflict)
-        => "func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n    var holder: ref/i32 during x = x\n" +
-            (form == "named" ? "    func store(h: uniq/(ref/i32 during x), b: ref/i32 during x) -> i32\n        h@follow = b\n        return 0\n    store(holder@uniq, z@follow@ref)\n"
-                : "    var store = func [holder@uniq] (b: ref/i32 during x) -> i32\n        holder@follow = b\n        return 0\n    store" + (form == "consuming" ? "@move" : string.Empty) + "(z@follow@ref)\n") +
+        => "func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n    var holder: ref{x}/i32 = x\n" +
+            (form == "named" ? "    func store(h: uniq/ref{x}/i32, b: ref{x}/i32) -> i32\n        h@follow = b\n        return 0\n    store(holder@uniq, z@follow@ref)\n"
+                : "    var store = func [holder@uniq] (b: ref{x}/i32) -> i32\n        holder@follow = b\n        return 0\n    store" + (form == "consuming" ? "@move" : string.Empty) + "(z@follow@ref)\n") +
             (conflict ? "    z@follow = 42\n" : string.Empty) + "    return holder@follow\n";
 
     // A conflict-free store program with the run its fixture checks.
@@ -451,7 +451,7 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
         => FixedCallStore(form, false) + "\nvar z: i32 = 41\nlet x: i32 = 7\nrequire use(z@uniq, x@ref) == 41 else => $abort(\"store\")";
 
     private static string LocalChild(bool annotation, bool live, string mode)
-        => "func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n    let y" +
-            (annotation ? ": " + mode + "/i32 during x" : string.Empty) + " = " + (mode == "ref" ? "z@follow@ref" : "z") + "\n" +
+        => "func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n    let y" +
+            (annotation ? ": " + mode + "{x}/i32" : string.Empty) + " = " + (mode == "ref" ? "z@follow@ref" : "z") + "\n" +
             (live ? "    z@follow = 41\n    return y@follow" : "    require y@follow == 41 else => $abort(\"child\")\n    z@follow = 41\n    return z@follow");
 }

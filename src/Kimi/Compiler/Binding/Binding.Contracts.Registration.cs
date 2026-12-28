@@ -211,8 +211,8 @@ public sealed partial class Binding
         this.earlyProjections.RemoveRange(0, noted);
     }
 
-    // SPEC 8.7.3: derived structs inherit the opt-out. Every base is final here in the run that stands (LearnBases), so every
-    // later object formation sees the effective state.
+    // SPEC 8.7.3: derived structs inherit the opt-out, by the declarations their base clauses name (DirectBase), so every later object
+    // formation sees the effective state.
     private void PublishInheritedOptOuts()
     {
         for (var n = 0; n < this.nodes.Count; n++)

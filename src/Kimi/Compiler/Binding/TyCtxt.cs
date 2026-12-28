@@ -208,7 +208,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         => PlaceKey.Root(input) with { Signature = this.Signature(function, null, slot, out _) };
 
     // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148; PLAN G941): a Closure call's receiver key: the root key of its contract's call receiver input
-    // (input 0, HasReceiverInput) as Retains forms it, `R/Env during ρ` (Binding.ClosureReceiver over ClosureReceiverIn; Env by value under
+    // (input 0, HasReceiverInput) as Retains forms it, `R{ρ}/Env` (Binding.ClosureReceiver over ClosureReceiverIn; Env by value under
     // `owner/Self`), so that OwnLayers at the key past its borrow lists the environment bindings; a Callable-bounded value's, its own
     // (BoundedReceiver).
     // `callee` has that input (MirBorrows' Receiver); a callee without it is a broken contract (InternalInvariant_Kd).
@@ -433,7 +433,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         => this.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Raw, [referent], origin: rawOrigin);
 
     // SPEC 8.1.1, 8.1.2: the binding a pair slot holds for a Type argument, which the slot's original `s/T` denotes and from which `s/U`
-    // is formed: a raw layer states no Origin in a pair (`raw/T during o` fits by dropping it); any other argument is itself, its
+    // is formed: a raw layer states no Origin in a pair (`raw{o}/T` fits by dropping it); any other argument is itself, its
     // components' Origins kept.
     internal BoundType PairBinding(BoundType whole)
         => whole is { IsPointer: true, RawOrigin: not null } ? this.Pointer(whole.Components[0]) : whole;

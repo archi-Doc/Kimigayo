@@ -23,7 +23,7 @@ func applyAll<F>(orders: Slice<Order>, action: uniq/F) -> i32
         last = action(order)
     return last
 
-func firstLarge(orders: Slice<Order>, minimum: i32) -> Option<ref/Order during orders.source>
+func firstLarge(orders: Slice<Order>, minimum: i32) -> Option<ref{orders.source}/Order>
     for order in orders
         if order.amount >= minimum => return .Some(order)
     return .None

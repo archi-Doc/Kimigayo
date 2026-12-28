@@ -9,7 +9,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public sealed class HoverProjectionTest
+public sealed partial class HoverProjectionTest
 {
     [Fact]
     public void DeclarationsAndResolvedUsesShareDetachedContractsAndComments()
@@ -41,7 +41,7 @@ public sealed class HoverProjectionTest
         var snapshot = Project(text);
         Assert.Equal(ConstraintProof.Unknown, At(snapshot, text.IndexOf("T>", StringComparison.Ordinal)).Copy);
         Assert.Equal(ConstraintProof.Proven, At(snapshot, text.IndexOf("ref/", StringComparison.Ordinal)).Copy);
-        Assert.StartsWith("ref/T during ", At(snapshot, text.IndexOf("ref/", StringComparison.Ordinal)).CopyType);
+        Assert.StartsWith("ref{x}/T", At(snapshot, text.IndexOf("ref/", StringComparison.Ordinal)).CopyType);
         Assert.Equal(ConstraintProof.Proven, At(snapshot, text.IndexOf("x: T", StringComparison.Ordinal) + 3).Copy);
         Assert.Equal(ConstraintProof.Refuted, At(snapshot, text.IndexOf("uniq/", StringComparison.Ordinal)).Copy);
         Assert.Equal(ConstraintProof.Proven, At(snapshot, text.IndexOf("i32", StringComparison.Ordinal)).Copy);

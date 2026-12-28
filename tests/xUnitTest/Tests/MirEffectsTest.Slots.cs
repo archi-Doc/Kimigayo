@@ -29,7 +29,7 @@ public sealed partial class MirEffectsTest
     private const string AskLocated = "Unsupported_Kd Self is Quiet 18446744073709551615";
 
     // The Transferable proof of Fwd's part ends at its limit: a binder's layer under an unknown outer Semantics.
-    private const string Forwarded = "open struct Base\n    public init() => ()\nstruct Any<s/T>\n    let b: Option<s/Base during static> = .None\n    public init() => ()\n" +
+    private const string Forwarded = "open struct Base\n    public init() => ()\nstruct Any<s/T>\n    let b: Option<s{static}/Base> = .None\n    public init() => ()\n" +
         "struct Fwd<T>\n    public var value: i32 = 7\n    let x: Any<T> = Any<T>.init()\n    public init() => ()\n";
 
     // SPEC 8.11.2, 15.6.4: at i32 the initializer destroys nothing, at Loud the key's destructor prints; also below a static of no

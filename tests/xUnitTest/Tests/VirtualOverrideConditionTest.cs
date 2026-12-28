@@ -14,7 +14,7 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
 {
     private const string Helper = "group Operations\n    public func duplicate<V>(value: ref/V) -> V\n        V is Copy\n        return value@follow\n";
     private const string First = "contract First\n    associate Element\nopen struct Base<T>\n    public virtual func read(self: objref/Self, value: i32) -> T.(First).Element\n        T is First\n        $abort(\"unused\")\n";
-    private const string Choose = "open struct Base<T>\n    public virtual func choose(self: objref/Self, value: ref/i32 during source) -> ref/i32 during source\n        T is Copy\n        return value\n";
+    private const string Choose = "open struct Base<T>\n    public virtual func choose(self: objref/Self, value: ref{origin source}/i32) -> ref{source}/i32\n        T is Copy\n        return value\n";
     private const string Read = "open struct Base<T>\n    public virtual func read(self: objref/Self, value: i32) -> i32\n        T is Copy\n        return value\n";
 
     [Theory]
@@ -124,18 +124,18 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
     // SPEC 6.4.1's table, 6.4.2 (3), 23.1.2 (R7-E5 c2-decl, rule W; twins `artifacts\units\r7-e5\c2decl-probes`, labelled from SPEC first):
     // the result comparison and the Origin completion record beside the override's other failures and over no failed premise of the
     // override. Counted by code, since one line holds the override's records: a renamed name beside a changed result (x2n) or beside
-    // renamed Origin binders (s3o) is two records; the result mismatch is never followed by an "Origin binders" record (x2t, s4o beside
+    // Origin names that nothing binds (s3o) keeps its record; the result mismatch is never followed by an "Origin binders" record (x2t, s4o beside
     // its unproven containing condition), nor by an Origin record when the result is another Type (x2o: its Origins pair with nothing);
     // over a refuted premise the kept limit (s3r, s1x) records only the premise's declaration error.
     [Theory]
-    [InlineData("s3o", Choose + "struct Derived : Base<i32>\n    override func choose(self: objref/Self, renamed: ref/i32 during other) -> ref/i32 during other => renamed", "2*OverrideContractMismatch_Kd")]
-    [InlineData("s3v", Choose + "struct Derived : Base<i32>\n    override func choose(self: objref/Self, value: ref/i32 during source) -> ref/i32 during source => value", "clean")]
-    [InlineData("s3r", Choose + "struct Derived : Base<string>\n    override func choose(self: objref/Self, value: ref/i32 during other) -> ref/i32 during other => value", "1*InvalidConstraint_Kd")]
+    [InlineData("s3o", Choose + "struct Derived : Base<i32>\n    override func choose(self: objref/Self, renamed: ref{other}/i32) -> ref{other}/i32 => renamed", "2*MissingOriginBinding_Kd 1*OverrideContractMismatch_Kd")] // SPEC 15.3.4, 8.13.2: a restating header names no binder of its own, so nothing binds `other`.
+    [InlineData("s3v", Choose + "struct Derived : Base<i32>\n    override func choose(self: objref/Self, value: ref{source}/i32) -> ref{source}/i32 => value", "clean")]
+    [InlineData("s3r", Choose + "struct Derived : Base<string>\n    override func choose(self: objref/Self, value: ref{other}/i32) -> ref{other}/i32 => value", "1*InvalidConstraint_Kd")]
     [InlineData("x2t", Read + "struct Derived : Base<i32>\n    override func read(self: objref/Self, value: i32) -> i64 => 2", "1*OverrideContractMismatch_Kd")]
     [InlineData("x2n", Read + "struct Derived : Base<i32>\n    override func read(self: objref/Self, renamed: i32) -> i64 => 2", "2*OverrideContractMismatch_Kd")]
     [InlineData("s1x", Read + "struct Derived : Base<string>\n    override func read(self: objref/Self, value: i32) -> i64 => 2", "1*InvalidConstraint_Kd")]
     [InlineData("s4o", "contract Marker\nopen struct Base<T>\n    public virtual func read(self: objref/Self, value: i32) -> i32 => value\nstruct Derived<U> : Base<U>\n    Self is Marker when U is Copy\n        override func read(self: objref/Self, value: i32) -> i64 => 2", "1*OverrideContractMismatch_Kd 1*UnprovenOverrideCondition_Kd")]
-    [InlineData("x2o", "struct Duo<A, B>\n    public let first: A\n    public let second: B\nstruct Flip<B, A>\n    public let second: B\n    public let first: A\nopen struct Base<T>\n    public virtual func pick(self: objref/Self, a: ref/i32 during x, b: ref/i32 during y) -> Duo<ref/i32 during x, ref/i32 during y>\n        T is Copy\n        $abort(\"unused\")\nstruct Derived : Base<i32>\n    override func pick(self: objref/Self, a: ref/i32 during x, b: ref/i32 during y) -> Flip<ref/i32 during y, ref/i32 during x> => $abort(\"unused\")", "1*OverrideContractMismatch_Kd")]
+    [InlineData("x2o", "struct Duo<A, B>\n    public let first: A\n    public let second: B\nstruct Flip<B, A>\n    public let second: B\n    public let first: A\nopen struct Base<T>\n    public virtual func pick(self: objref/Self, a: ref{origin x}/i32, b: ref{origin y}/i32) -> Duo<ref{x}/i32, ref{y}/i32>\n        T is Copy\n        $abort(\"unused\")\nstruct Derived : Base<i32>\n    override func pick(self: objref/Self, a: ref{x}/i32, b: ref{y}/i32) -> Flip<ref{y}/i32, ref{x}/i32> => $abort(\"unused\")", "1*OverrideContractMismatch_Kd")]
     public void AnOverridesSignatureRecordsBesideItsOtherFailures(string form, string program, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {DiagnosticCorpus.RecordProfile(program + "\npublic func main() => ()\n")}");
 

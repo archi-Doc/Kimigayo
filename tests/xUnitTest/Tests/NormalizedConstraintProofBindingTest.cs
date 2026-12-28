@@ -340,13 +340,12 @@ public class NormalizedConstraintProofBindingTest
     [InlineData("[2 of Source.(Origin).Item]", "[3 of i32]", ConstraintProof.Refuted)]
     [InlineData("[2 of Source.(Origin).Item]", "[2 of string]", ConstraintProof.Refuted)]
     [InlineData("[2 of Source.(Origin).Item]", "[2 of i32]", ConstraintProof.Proven)]
-    [InlineData("ref/Source.(Origin).Item during static", "i32", ConstraintProof.Refuted)]
+    [InlineData("ref{static}/Source.(Origin).Item", "i32", ConstraintProof.Refuted)]
     public void NormalizationDoesNotAddLogicalRulesOrEraseTypeStructure(string evidence, string requirement, ConstraintProof expected)
         => this.EquivalentRequirementSpellingsUseTheSameEvidence(evidence, requirement, expected);
 
     // SPEC 8.2.3 (Refuted), 8.3.2: a difference known at a corresponding position refutes the identity whatever the unbound inputs are, so
-    // its negation holds; inputs that may still make the two one Type leave it unproven, and identical Types refute the negation. While a
-    // candidate is not selected, two Types that differ only in Origins are identical (SPEC 10.1, O-1228 (A)): the first row with `during x`.
+    // its negation holds; inputs that may still make the two one Type leave it unproven, and identical Types refute the negation.
     [Theory]
     [InlineData("T is [2 of Source.(Origin).Item]", "[3 of i32]", "clean")]
     [InlineData("T is Option<Source.(Origin).Item>", "Option<string>", "clean")]
@@ -360,8 +359,8 @@ public class NormalizedConstraintProofBindingTest
     [InlineData("T is (U, i32)", "(i32, string)", "clean")]
     [InlineData("T is (U, i32)", "(string, i32)", "1*UnprovenConstraint_Kd")]
     [InlineData("T is (U) -> i32", "(i32, i32) -> i32", "clean")]
-    [InlineData("T is ref/i32 during x", "ref/string during static", "clean")]
-    [InlineData("T is ref/i32 during x", "ref/i32 during static", "1*NoApplicableOverload_Kd")]
+    [InlineData("T is ref{x}/i32", "ref{static}/string", "clean")]
+    [InlineData("T is ref{x}/i32", "ref{static}/i32", "1*UnprovenConstraint_Kd")]
     [InlineData("T is U", "i32", "1*UnprovenConstraint_Kd")]
     public void AKnownDifferenceRefutesAnIdentityWithUnboundInputs(string premises, string other, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Head + "func need<X>()\n    X is not " + other + "\n    ()\nfunc f<T, U>(x: ref/i32)\n    " + premises + "\n    need<T>()\n"));
@@ -387,9 +386,9 @@ public class NormalizedConstraintProofBindingTest
     [InlineData("func f(g: ref/((Slot.(K).A) -> i32, i32)) => need(g.0@ref)", "1*UnprovenConstraint_Kd")]
     [InlineData("func make(x: ref/i32) -> ((Slot.(K).A) -> i32) => any\nfunc f(x: ref/i32)\n    let g = make(x)\n    need(g@ref)", "1*UnprovenConstraint_Kd")]
     [InlineData("func f()\n    let g: (Slot.(K).A) -> i32 = any\n    need(g@ref)", "1*UnprovenConstraint_Kd")]
-    [InlineData("func f(g: ref/((ref/i32 during static) -> i32)) => need(g)", "1*UnprovenConstraint_Kd")]
+    [InlineData("func f(g: ref/((ref{static}/i32) -> i32)) => need(g)", "1*UnprovenConstraint_Kd")]
     public void ADifferenceInOriginsAloneIsLeftUnproven(string use, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract K\n    associate A\nstruct Slot {a}\n    Self is K\n    associate K.A is ref/i32 during a\n" +
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract K\n    associate A\nstruct Slot {origin a}\n    Self is K\n    associate K.A is ref{a}/i32\n" +
             "func any(x: ref/i32) -> i32 => 0\nfunc need<X>(v: ref/X)\n    X is not (ref/i32) -> i32\n    ()\n" + use + "\n"));
 
     // SPEC 23.1.2: `a` and `b` name no T, and two Types whose only inputs are Origins differ whatever these are, so the premises' own error
@@ -397,7 +396,7 @@ public class NormalizedConstraintProofBindingTest
     [Fact]
     public void AFailedPremiseHidesNoDifferenceOfTwoTypesWithoutItsInput()
         => Assert.Equal("1*InvalidConstraint_Kd 1*NoApplicableOverload_Kd", DiagnosticCorpus.RecordProfile("func same<X, Y>(a: ref/X, b: ref/Y)\n    X is Y\n    ()\n" +
-            "func f<T>(p: ref/i32 during x, a: ref/(ref/i32 during x), b: ref/(ref/string during x))\n    T is ref/i32 during x\n    T is ref/bool during x\n    same(a, b)\n"));
+            "func f<T>(p: ref{origin x}/i32, a: ref/ref{x}/i32, b: ref/ref{x}/string)\n    T is ref{x}/i32\n    T is ref{x}/bool\n    same(a, b)\n"));
 
     // SPEC 10.1 (step 5): a candidate whose Constraint is refuted is not applicable, where an unproven one still takes part.
     [Theory]

@@ -12,11 +12,11 @@ func pick(values: Array<i32>) -> i32
     let key = ^2
     return values[key] + values[^1]
 
-func middle(values: ref/[5 of i32]) -> Slice<i32> during values => values[1..^1]
+func middle(values: ref/[5 of i32]) -> Slice<i32>{values} => values[1..^1]
 
-func head(values: ref/Array<i32>) -> Slice<i32> during values => values[..=2]
+func head(values: ref/Array<i32>) -> Slice<i32>{values} => values[..=2]
 
-func reslice(view: Slice<i32>) -> Slice<i32> during view.source => view[1..]
+func reslice(view: Slice<i32>) -> Slice<i32>{view.source} => view[1..]
 
 func make(first: i32) -> Array<i32> => [first, 2]
 

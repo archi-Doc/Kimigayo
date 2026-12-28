@@ -323,12 +323,18 @@ public sealed partial class Binding
             }
 
             BoundRequirement selected = new(associated, path.Contract); // `associated`'s own Contract is the path's (ConformancesTo)
-            var answer = this.ResolveAssociated(path, selected); // the binding's state: pending, held, failed (unchanged)
-            var formed = answer.Type is null ? null : this.FormedBinding(path, selected); // the binding as formed (FormedBinding; R7-M271)
+            var formed = this.FormedBinding(path, selected); // the binding as formed (FormedBinding; R7-M271)
+            var answer = default(ProjectionOutcome);
+            if (formed is null || !this.HasImage(path, selected))
+            {
+                answer = this.ResolveAssociated(path, selected); // the binding's state for this reader: pending, held, failed
+                formed = answer.Type is null ? null : formed;
+            }
+
             var instance = formed is not null ? this.StoredType(this.SubstituteStoredOrigins(formed, associated.Declaration, (BoundOrigin[])projection.OriginArguments), member) : null;
             if (instance is null)
             {
-                pending |= answer.Type is not null || answer.Pending; // a refused instance is pending, as ContractTypeCore's route
+                pending |= formed is not null || answer.Type is not null || answer.Pending; // a refused instance is pending, as ContractTypeCore's route
                 rests |= answer.Pending && this.InferenceRequestOpen; // RS's base: a value held pending in this view (8.5.5)
                 this.bindingScratch.Add(new(path, selected, null, null) { Failed = answer.Failed, Undecided = answer.Undecided }); // why it has no Type
                 continue;
@@ -343,6 +349,34 @@ public sealed partial class Binding
         this.pathReads.RemoveRange(kinds + first, end - first);
         paths.RemoveRange(first, end - first);
         return read with { Rests = rests, Pending = pending, Limited = limited, Error = error, Candidates = end > first };
+    }
+
+    // Whether the requirement's evidence in progress reads a Type for the binding, one that has a Type as formed, whatever it holds pending: a
+    // written binding's is its first candidate's form, an inferred one's the join of its sources' (InferredEvidence), and a source gives one
+    // where it stands at the value itself. False: only the image tells (each source gives the value below a written part of another shape, a
+    // held clause's grouping, an inherited path's sources). The selection asks this alone, since it reads no part of the image: formed there,
+    // the images of a chain of values would enter one another, as deep as the program is long (IMPL A.4).
+    private bool HasImage(BoundConformancePath path, BoundRequirement identity)
+    {
+        if (this.FormationRead)
+        {
+            return true;
+        }
+
+        if (path.InheritedFrom is not null || this.AssociatedBindingOf(path.RootPath, identity) is not { } binding)
+        {
+            return false;
+        }
+
+        foreach (var source in binding.EvidenceSources)
+        {
+            if (this.InferenceHoleOf(source.Path, source.Required) == source.Identity)
+            {
+                return true;
+            }
+        }
+
+        return binding.Candidates.Count != 0;
     }
 
     // An own selection outside any read (O-639 (e) A2): BindingGrounds' and TestRests' gate for their node (asker n), and ContractTypeCore's Member
@@ -516,7 +550,7 @@ public sealed partial class Binding
                 this.collisionExact = read.Classes.Same(asked, stated);
                 if (!this.collisionExact)
                 {
-                    this.collisionExact = left = read.Classes.Same(asked, stated, leaves: true, out var provisional);
+                    this.collisionExact = left = read.Classes.Same(asked, stated, leaves: true, out var provisional, out _);
                     pending |= provisional; // The relation's declaration is not complete: the reader's table is Provisional (W7).
                 }
             }
@@ -668,10 +702,11 @@ public sealed partial class Binding
     // - each Semantics atom: kept where the view admits only Semantics within the atom's set (AdmittedSemantics, fixed per scope, 8.3.4;
     //   a closed subject admits its own Semantics alone, as ProveProposition's closed arm reads it), Excluded where they share none, else
     //   Open;
-    // - each `origin` relation of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
-    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7); each holds in a
-    //   selection's view (SPEC 10.1). One that names a region or an anchor of a body is the row that each site that forms the member owes there
-    //   (RequireClause): A5 judges it, and no reader outside that body can, so it is kept.
+    // - each Origin clause of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
+    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7). None in the header of a
+    //   specialization or an override, whose Origins are the original's only later: CheckProjectionInputs judges them then (SPEC 8.13.2). Each
+    //   holds in a selection's view (SPEC 10.1). One that names a region or an anchor of a body is the row that each site that forms the member
+    //   owes there (RequireClause): A5 judges it, and no reader outside that body can, so it is kept.
     private HeadMatchKind HeadConditions(BindingScope head, BoundType member, IdentityClasses classes, HeadMatchKind kind, ref bool pending)
     {
         var view = classes.Scope!;
@@ -698,7 +733,7 @@ public sealed partial class Binding
         }
 
         var declaration = member.Symbol!.Declaration;
-        if (view.ReadsNoOrigin || !this.originDeclarations.TryGetValue(declaration, out var origins))
+        if (view.ReadsNoOrigin || !this.originDeclarations.TryGetValue(declaration, out var origins) || (!this.formingBody.IsBody && view.Owner is FunctionKoto { InheritsContract: true }))
         {
             return kind;
         }
@@ -1116,7 +1151,7 @@ public sealed partial class Binding
     //   inherited path's substituted conditions on its own scope; a block's on the block scope) and the Type's Constraints with its
     //   enclosing declarations' (D: 8.2.3's nominal row); no other scope of the chain holds a Constraint. Never a derived supply
     //   (DerivedFacts), and never a Contract, capability or Callable atom, which are judgments.
-    // - Origin relations: D's `origin` relations are no fact; they reach the head through its Owner, where the classes decide the Origin
+    // - Origin relations: D's Origin clauses are no fact; they reach the head through its Owner, where the classes decide the Origin
     //   attribute (OriginsAgree at the table's Owner).
     // - Its Types are compared by HeadIdentityProven alone; its projection nodes ground through SelectedBindings, each path's bindings as
     //   stored (written).

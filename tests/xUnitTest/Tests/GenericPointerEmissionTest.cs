@@ -73,11 +73,11 @@ public class GenericPointerEmissionTest
     }
 
     [Theory]
-    [InlineData("ref/i32 during static")]
-    [InlineData("(ref/i32 during static, i32)")]
+    [InlineData("ref{static}/i32")]
+    [InlineData("(ref{static}/i32, i32)")]
     public void DependentInstantiationsPreserveTheCompletePointee(string type)
     {
-        var c = MinimalEmissionTest.Analyze($"func take<E>(pointer: raw/E) -> E\n    unsafe => return (*pointer)@move\nfunc read(pointer: raw/({type})) => take(pointer)\npublic func main() => ()");
+        var c = MinimalEmissionTest.Analyze($"func take<E>(pointer: raw/E) -> E\n    unsafe => return (*pointer)@move\nfunc read(pointer: raw/{type}) => take(pointer)\npublic func main() => ()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         CompilationTestHelper.WriteIr(c);

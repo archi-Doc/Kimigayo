@@ -42,13 +42,13 @@ public partial class ClosureResultOriginTest
 
     private const string Captured = "let n = 7\nlet values: [1 of ref/i32] = [n@ref]\nlet f = func [values] () => values[0]\n";
 
-    // A `D {a, b}` whose second stored view needs the first's Origin to outlive its own, its clause over the two.
-    private const string Related = "struct D {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n" +
-        "    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\n";
+    // A `D {origin a, origin b}` whose second stored view needs the first's Origin to outlive its own, its clause over the two.
+    private const string Related = "struct D {origin a, origin b}\n    Self is Copy\n    a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n" +
+        "    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\n";
 
-    private const string RelatedUse = "func f(a: ref/i32, x: ref/i32, p: raw/i32) -> ref/i32 during x\n";
+    private const string RelatedUse = "func f(a: ref/i32, x: ref/i32, p: raw/i32) -> ref{x}/i32\n";
 
-    private const string RelatedOutlives = RelatedUse + "    origin a outlives x\n";
+    private const string RelatedOutlives = RelatedUse + "    a outlives x\n";
 
     private const string RawRelated = "    let mk = func [x, p] ()\n        unsafe => return D.init(p: .Some((*p)@ref), q: .Some(x))\n";
 
@@ -59,20 +59,20 @@ public partial class ClosureResultOriginTest
     private const string RawOption = "    let mk = func [x, p] ()\n        unsafe => return Option.Some(D.init(p: .Some((*p)@ref), q: .Some(x)))\n" +
         "    match mk()\n        .Some(let t)\n        " + Launder + "            return k(a)\n        .None => return x\n" + MainUnit;
 
-    private const string RawLayer = "struct E {a}\n    Self is Copy\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n" +
-        "func lay<T>(v: T, x: ref/i32) -> Option<ref/T during x> => .None\n";
+    private const string RawLayer = "struct E {origin a}\n    Self is Copy\n    public let p: Option<ref{a}/i32>\n    public init(p: Option<ref{a}/i32>) => self.p = p\n" +
+        "func lay<T>(v: T, x: ref/i32) -> Option<ref{x}/T> => .None\n";
 
     private const string RawLayerUse = "    let mk = func [x, p] ()\n        unsafe => return lay(E.init(.Some((*p)@ref)), x)\n    match mk()\n        .Some(let e)\n" +
-        "            let k = func [e] (z: ref/i32 during e.a) -> ref/i32 during x => z\n            return k(a)\n        .None => return x\n" + MainUnit;
+        "            let k = func [e] (z: ref{e.a}/i32) -> ref{x}/i32 => z\n            return k(a)\n        .None => return x\n" + MainUnit;
 
     private const string RawMaking = "    let mm = func [x, p] ()\n        return func [x, p] ()\n            unsafe => return D.init(p: .Some((*p)@ref), q: .Some(x))\n    let mk = mm()\n    let t = mk()\n" +
         Launder + "    return k(a)\n" + MainUnit;
 
-    private const string RawNested = "    let go = func [x, p, a] () -> ref/i32 during x\n        let mk = func [x, p] ()\n            unsafe => return D.init(p: .Some((*p)@ref), q: .Some(x))\n" +
+    private const string RawNested = "    let go = func [x, p, a] () -> ref{x}/i32\n        let mk = func [x, p] ()\n            unsafe => return D.init(p: .Some((*p)@ref), q: .Some(x))\n" +
         "        let t = mk()\n    " + Launder + "        return k(a)\n    return go()\n" + MainUnit;
 
     // A Closure that takes a view at D's first Origin and gives it back at the second, valid by `t`'s own Type.
-    private const string Launder = "    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z\n";
+    private const string Launder = "    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z\n";
 
     private const string LaunderA = "    let t = mk()\n" + Launder + "    return k(a)\n" + MainUnit;
 
@@ -80,7 +80,7 @@ public partial class ClosureResultOriginTest
 
     private const string SafeRelated = "    let mk = func [x] () => D.init(p: .Some(x), q: .Some(x))\n";
 
-    private const string TakesRelated = "func go(t: D{w}, z: ref/i32 during w.a) -> ref/i32 during w.b => z\n";
+    private const string TakesRelated = "func go(t: D{a: origin wA, b: origin wB}, z: ref{wA}/i32) -> ref{wB}/i32 => z\n";
 
     private const string UnprovenMaker = "UnprovenOriginRelation_Kd: let t = mk()";
 
@@ -140,7 +140,7 @@ public partial class ClosureResultOriginTest
     [InlineData("let n = 7\nlet outer = func [n] () => func [n@ref] () => n\nlet inner = outer()")]
     [InlineData("func apply(f: () -> i32) -> i32 => f()\nlet n: i32 = 4\nlet get = func [n] () => n@ref\nlet r = apply(func [get] () => get()@follow)")]
     [InlineData("var x: i32 = 1\nlet u = x@uniq\nvar outer = func [u] () -> i32\n    let i = func [u] () => u@move\n    let p = i@move()\n    p@follow = 2\n    return 0\n_ = outer()")]
-    [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(t: ref/i32, p: ref/i32) -> i32\n    let k = func [p] ()\n        var a: ref/i32 = p\n        var h: Option<C{x}> = .None\n        let z: ref/i32 during x.s = p\n        a = z\n        return a\n    return 0\nlet n = 7\nlet r = f(n@ref, n@ref)\nlet c = C.init(func (v: ref/i32) -> i32 => 5)")] // l6-resolve: V (SPEC 15.3.6, 15.6.5, 15.8.2): a = (p and x.s), x.s an inferred region, and k's result is outlived by its sources
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f(t: ref/i32, p: ref/i32) -> i32\n    let k = func [p] ()\n        var a: ref/i32 = p\n        var h: Option<C{origin x}> = .None\n        let z: ref{x}/i32 = p\n        a = z\n        return a\n    return 0\nlet n = 7\nlet r = f(n@ref, n@ref)\nlet c = C.init(func (v: ref/i32) -> i32 => 5)")] // l6-resolve: V (SPEC 15.3.6, 15.6.5, 15.8.2): a = (p and x), x an inferred region, and k's result is outlived by its sources
     public void AResultOverTheEnvironmentIsAccepted(string source)
     {
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
@@ -153,10 +153,10 @@ public partial class ClosureResultOriginTest
     // Borrow the body forms gives no bound (15.8.2) and stands only where raw Borrows alone lead there, as the call's own region, and a
     // later bound on the anchor takes no part in its candidate (15.6.5). Each is accepted.
     [Theory]
-    [InlineData("e3-meetcall-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc choose<T>(x: ref/T, y: ref/T) -> ref/T => x\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc f(w: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during w\n    origin y outlives w\n    let c = func ()\n        var h: Option<C{x}> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n        let k3: Option<ref/(ref/i32 during y) during x.s> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref/(ref/i32 during x.s) during u> = .None\n            return choose(u, y)\n    let r: ref/i32 during w = c()\n    return r\nfunc outer(y: ref/i32) -> i32\n    let short: i32 = 7\n    let d = f(short@ref, y, short@raw)\n    return d@follow\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1) \\(x1)\")\n")]
-    [InlineData("e3-meetcall-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc choose<T>(x: ref/T, y: ref/T) -> ref/T => x\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc f(w: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    origin y outlives w\n    let c = func ()\n        var h: Option<C{x}> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n        let k3: Option<ref/(ref/i32 during y) during x.s> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref/(ref/i32 during x.s) during u> = .None\n            return choose(u, y)\n    let r: ref/i32 during y = c()\n    return r\nfunc outer(y: ref/i32) -> ref/i32 during y\n    let short: i32 = 7\n    return f(short@ref, y, short@raw)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n")]
-    [InlineData("e4-meetlet-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc f(w: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during w\n    origin y outlives w\n    let c = func ()\n        var h: Option<C{x}> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n        let k3: Option<ref/(ref/i32 during y) during x.s> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref/(ref/i32 during x.s) during u> = .None\n            let m: ref/i32 during (u and y) = u\n            return m\n    let r: ref/i32 during w = c()\n    return r\nfunc outer(y: ref/i32) -> i32\n    let short: i32 = 7\n    let d = f(short@ref, y, short@raw)\n    return d@follow\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1) \\(x1)\")\n")]
-    [InlineData("e4-meetlet-i", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc f(w: ref/i32, y: ref/i32, p: raw/i32) -> ref/i32 during y\n    origin y outlives w\n    let c = func ()\n        var h: Option<C{x}> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n        let k3: Option<ref/(ref/i32 during y) during x.s> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref/(ref/i32 during x.s) during u> = .None\n            let m: ref/i32 during (u and y) = u\n            return m\n    let r: ref/i32 during y = c()\n    return r\nfunc outer(y: ref/i32) -> ref/i32 during y\n    let short: i32 = 7\n    return f(short@ref, y, short@raw)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n")]
+    [InlineData("e3-meetcall-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc choose<T>(x: ref/T, y: ref/T) -> ref/T => x\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc f(w: ref/i32, y: ref/i32, p: raw/i32) -> ref{w}/i32\n    y outlives w\n    let c = func ()\n        var h: Option<C{origin x}> = .None\n        let k2: Option<ref{w}/ref{x}/i32> = .None\n        let k3: Option<ref{x}/ref{y}/i32> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref{u}/ref{x}/i32> = .None\n            return choose(u, y)\n    let r: ref{w}/i32 = c()\n    return r\nfunc outer(y: ref/i32) -> i32\n    let short: i32 = 7\n    let d = f(short@ref, y, short@raw)\n    return d@follow\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1) \\(x1)\")\n")]
+    [InlineData("e3-meetcall-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc choose<T>(x: ref/T, y: ref/T) -> ref/T => x\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc f(w: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    y outlives w\n    let c = func ()\n        var h: Option<C{origin x}> = .None\n        let k2: Option<ref{w}/ref{x}/i32> = .None\n        let k3: Option<ref{x}/ref{y}/i32> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref{u}/ref{x}/i32> = .None\n            return choose(u, y)\n    let r: ref{y}/i32 = c()\n    return r\nfunc outer(y: ref/i32) -> ref{y}/i32\n    let short: i32 = 7\n    return f(short@ref, y, short@raw)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n")]
+    [InlineData("e4-meetlet-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc f(w: ref/i32, y: ref/i32, p: raw/i32) -> ref{w}/i32\n    y outlives w\n    let c = func ()\n        var h: Option<C{origin x}> = .None\n        let k2: Option<ref{w}/ref{x}/i32> = .None\n        let k3: Option<ref{x}/ref{y}/i32> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref{u}/ref{x}/i32> = .None\n            let m: ref{u and y}/i32 = u\n            return m\n    let r: ref{w}/i32 = c()\n    return r\nfunc outer(y: ref/i32) -> i32\n    let short: i32 = 7\n    let d = f(short@ref, y, short@raw)\n    return d@follow\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1) \\(x1)\")\n")]
+    [InlineData("e4-meetlet-i", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc f(w: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    y outlives w\n    let c = func ()\n        var h: Option<C{origin x}> = .None\n        let k2: Option<ref{w}/ref{x}/i32> = .None\n        let k3: Option<ref{x}/ref{y}/i32> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref{u}/ref{x}/i32> = .None\n            let m: ref{u and y}/i32 = u\n            return m\n    let r: ref{y}/i32 = c()\n    return r\nfunc outer(y: ref/i32) -> ref{y}/i32\n    let short: i32 = 7\n    return f(short@ref, y, short@raw)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n")]
     public void AResultMeetWithARawAnchorPublishesTheAnchorAsItself(string name, string source)
         => Assert.Equal($"{name}: ", $"{name}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(source))}");
 
@@ -261,8 +261,8 @@ public partial class ClosureResultOriginTest
     // (rwcr-i), and the raw Borrow returned under a written result is fitted to it, in a function (rw3) and in a Closure (rw3c).
     [Theory]
     [InlineData("rwcr-i", "func f(p: raw/i64, c: bool) -> i64\n    let g = func [p, c] ()\n        let local: i64 = 1\n        if c\n            unsafe => return (*p)@ref\n        return local@ref\n    let r = g()\n    return 0\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return local@ref")]
-    [InlineData("rw3", "func f(p: raw/i64, x: ref/i64) -> ref/i64 during x\n    unsafe\n        return (*p)@ref\nConsole.writeLine(\"ok\")\n", "")]
-    [InlineData("rw3c", "func f(p: raw/i64) -> i64\n    let g = func [p] (x: ref/i64) -> ref/i64 during x\n        unsafe\n            return (*p)@ref\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rw3", "func f(p: raw/i64, x: ref/i64) -> ref{x}/i64\n    unsafe\n        return (*p)@ref\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rw3c", "func f(p: raw/i64) -> i64\n    let g = func [p] (x: ref/i64) -> ref{x}/i64\n        unsafe\n            return (*p)@ref\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
     public void ARawBorrowIsJudgedInTheBodyThatFormsIt(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
@@ -287,9 +287,8 @@ public partial class ClosureResultOriginTest
     // the literal's record alone). The region has no source: through a `let` holder or as a direct argument, `apply`'s erasure is Unknown,
     // the candidate applicable and the Constraint failure recorded at the argument (d_raw_let, d_direct, d_raw_direct; R1-a); with two
     // candidates no one is strictly best (x_pair_let: AmbiguousBinding_Kd; dev accepted it, the maker's atom refuting the erasure). A `var`
-    // holder is the same (d_var, d_raw_var): selection reads no Origin (SPEC 10.1, the owner's O-1228 (A)), so the later assignments that can
-    // still refute the region decide no candidate, and the selected one owes the Owned environment (SPEC 7.7.4), recorded at the argument with
-    // the capture and its Origins; before, PLAN G1030's located limit there. The same in a nested Closure that calls
+    // holder's region may still be refuted by a later assignment, so applicability waits for the body: PLAN G1030's located limit at the
+    // argument (d_var, d_raw_var; dev's NoApplicableOverload_Kd at the call, the owner's O-523 (a)). The same in a nested Closure that calls
     // the maker through a captured reference (b_nested_call, b_raw_nested_call: the Constraint failure at the argument, not dev's
     // NoApplicableOverload_Kd at the call); the raw family's value used by a generic borrow in a nested Closure or after a move to another
     // `let` is accepted (b_raw_nested_gen, b_raw_move: valid, dev's located limit at the use; R7-M66 Open r01's class).
@@ -301,8 +300,8 @@ public partial class ClosureResultOriginTest
     [InlineData("d_direct", Apply + Use + FailMaker + "    let r = apply(outer(3))\n" + MainUnit, Unsatisfied + " " + FailLiteral + "; UnprovenConstraint_Kd outer(3)")]
     [InlineData("d_raw_direct", Apply + RawUse + RawMaker + "    let r = apply(outer(p))\n" + MainUnit, "UnprovenConstraint_Kd outer(p)")]
     [InlineData("x_pair_let", "func run(f: () -> i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n" + RawUse + RawMaker + "    let a = outer(p)\n    let n = run(a)\n" + MainUnit, "AmbiguousBinding_Kd run(a)")]
-    [InlineData("d_var", Apply + Use + FailMaker + "    var a = outer(3)\n    let r = apply(a)\n" + MainUnit, Unsatisfied + " " + FailLiteral + "; UnprovenConstraint_Kd a")]
-    [InlineData("d_raw_var", Apply + RawUse + RawMaker + "    var a = outer(p)\n    let r = apply(a)\n" + MainUnit, "UnprovenConstraint_Kd a")]
+    [InlineData("d_var", Apply + Use + FailMaker + "    var a = outer(3)\n    let r = apply(a)\n" + MainUnit, Unsatisfied + " " + FailLiteral + "; Unsupported_Kd a")]
+    [InlineData("d_raw_var", Apply + RawUse + RawMaker + "    var a = outer(p)\n    let r = apply(a)\n" + MainUnit, "Unsupported_Kd a")]
     [InlineData("b_nested_call", Apply + Use + FailMaker + "    let g = func [outer@ref] () -> i32 => apply(outer(3))\n    let n = g()\n" + MainUnit, Unsatisfied + " " + FailLiteral + "; UnprovenConstraint_Kd outer(3)")]
     [InlineData("b_raw_nested_call", Apply + RawUse + RawMaker + "    let g = func [outer@ref, p] () -> i32 => apply(outer(p))\n    let n = g()\n" + MainUnit, "UnprovenConstraint_Kd outer(p)")]
     [InlineData("b_raw_nested_gen", Generic + RawUse + RawMaker + "    let g = func [outer@ref, p] () -> i32\n        let a = outer(p)\n        return applyG(a@ref)\n    let n = g()\n" + MainUnit, "")]
@@ -323,16 +322,16 @@ public partial class ClosureResultOriginTest
     [Theory]
     [InlineData("wr6-i", Related + RelatedUse + RawRelated + LaunderA, UnprovenMaker)]
     [InlineData("wr6-v", Related + RelatedOutlives + RawRelated + LaunderA, "")]
-    [InlineData("wr7-i", Related + "func f(x: ref/i32, p: raw/i32) -> ref/i32 during x\n    let own: i32 = 7\n" + RawRelated + "    let t = mk()\n" + Launder + "    return k(own@ref)\n" + MainUnit, "UnsatisfiedOriginRelation_Kd: let t = mk()")]
-    [InlineData("wr7-v", Related + "func f(x: ref/i32, p: raw/i32) -> ref/i32 during x\n    let own: i32 = 7\n" + RawRelated + "    let t = mk()\n" + Launder + "    return k(x)\n" + MainUnit, "")]
+    [InlineData("wr7-i", Related + "func f(x: ref/i32, p: raw/i32) -> ref{x}/i32\n    let own: i32 = 7\n" + RawRelated + "    let t = mk()\n" + Launder + "    return k(own@ref)\n" + MainUnit, "UnsatisfiedOriginRelation_Kd: let t = mk()")]
+    [InlineData("wr7-v", Related + "func f(x: ref/i32, p: raw/i32) -> ref{x}/i32\n    let own: i32 = 7\n" + RawRelated + "    let t = mk()\n" + Launder + "    return k(x)\n" + MainUnit, "")]
     [InlineData("tup8-i", Related + RelatedUse + RawTuple, "UnprovenOriginRelation_Kd: let t = mk().0")]
     [InlineData("tup8-v", Related + RelatedOutlives + RawTuple, "")]
     [InlineData("opt8-i", Related + RelatedUse + RawOption, UnprovenMatch)]
     [InlineData("opt8-v", Related + RelatedOutlives + RawOption, "")]
     [InlineData("lay9-i", RawLayer + RelatedUse + RawLayerUse, UnprovenMatch)]
     [InlineData("lay9-v", RawLayer + RelatedOutlives + RawLayerUse, "")]
-    [InlineData("lay9-one-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {a}\n    Self is Copy\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\nfunc lay<T>(v: T, x: ref/i32) -> Option<ref/T during x> => .None\nfunc f(a: ref/i32, x: ref/i32, p: raw/i32) -> ref/i32 during x\n    origin a outlives x\n    let mk = func [x, p] ()\n        var h: Option<C{hx}> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref/(ref/i32 during hx.s) during u> = .None\n            return lay(E.init(.Some(u)), x)\n    match mk()\n        .Some(let e)\n            let k = func [e] (z: ref/i32 during e.a) -> ref/i32 during x => z\n            return k(a)\n        .None => return x\n\npublic func main() => ()\n", "")]
-    [InlineData("lay9-cyc-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {a}\n    Self is Copy\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\nfunc lay<T>(v: T, x: ref/i32) -> Option<ref/T during x> => .None\nfunc f(a: ref/i32, x: ref/i32, p: raw/i32) -> ref/i32 during x\n    origin a outlives x\n    let mk = func [x, p] ()\n        var h: Option<C{hx}> = .None\n        var g: Option<C{gz}> = .None\n        unsafe\n            let u = (*p)@ref\n            let c1: Option<ref/(ref/i32 during hx.s) during gz.s> = .None\n            let c2: Option<ref/(ref/i32 during gz.s) during hx.s> = .None\n            let b0: Option<ref/(ref/i32 during hx.s) during u> = .None\n            return lay(E.init(.Some(u)), x)\n    match mk()\n        .Some(let e)\n            let k = func [e] (z: ref/i32 during e.a) -> ref/i32 during x => z\n            return k(a)\n        .None => return x\n\npublic func main() => ()\n", "")]
+    [InlineData("lay9-one-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct E {origin a}\n    Self is Copy\n    public let p: Option<ref{a}/i32>\n    public init(p: Option<ref{a}/i32>) => self.p = p\nfunc lay<T>(v: T, x: ref/i32) -> Option<ref{x}/T> => .None\nfunc f(a: ref/i32, x: ref/i32, p: raw/i32) -> ref{x}/i32\n    a outlives x\n    let mk = func [x, p] ()\n        var h: Option<C{origin hx}> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref{u}/ref{hx}/i32> = .None\n            return lay(E.init(.Some(u)), x)\n    match mk()\n        .Some(let e)\n            let k = func [e] (z: ref{e.a}/i32) -> ref{x}/i32 => z\n            return k(a)\n        .None => return x\n\npublic func main() => ()\n", "")]
+    [InlineData("lay9-cyc-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct E {origin a}\n    Self is Copy\n    public let p: Option<ref{a}/i32>\n    public init(p: Option<ref{a}/i32>) => self.p = p\nfunc lay<T>(v: T, x: ref/i32) -> Option<ref{x}/T> => .None\nfunc f(a: ref/i32, x: ref/i32, p: raw/i32) -> ref{x}/i32\n    a outlives x\n    let mk = func [x, p] ()\n        var h: Option<C{origin hx}> = .None\n        var g: Option<C{origin gz}> = .None\n        unsafe\n            let u = (*p)@ref\n            let c1: Option<ref{gz}/ref{hx}/i32> = .None\n            let c2: Option<ref{hx}/ref{gz}/i32> = .None\n            let b0: Option<ref{u}/ref{hx}/i32> = .None\n            return lay(E.init(.Some(u)), x)\n    match mk()\n        .Some(let e)\n            let k = func [e] (z: ref{e.a}/i32) -> ref{x}/i32 => z\n            return k(a)\n        .None => return x\n\npublic func main() => ()\n", "")]
     [InlineData("mak9-i", Related + RelatedUse + RawMaking, UnprovenMaker)]
     [InlineData("mak9-v", Related + RelatedOutlives + RawMaking, "")]
     [InlineData("cb9-i", Related + RelatedUse + RawNested, UnprovenMaker)]
@@ -342,17 +341,17 @@ public partial class ClosureResultOriginTest
     [InlineData("rcl-i", Related + RelatedUse + SafeRelated + HeldInVar, "UnprovenOriginRelation_Kd: return k(a)")]
     [InlineData("rcl-v", Related + RelatedOutlives + SafeRelated + HeldInVar, "")]
     [InlineData("ok9-v", Related + "func f(x: ref/i32, p: raw/i32) -> i32\n" + RawRelated + "    let t = mk()\n    let u = t\n    match u.q\n        .Some(let q) => return q@follow\n        .None => return 0\n" + MainUnit, "")]
-    [InlineData("ok9b-v", Related + "func f(x: ref/i32, p: raw/i32) -> D{r}\n    origin r.b == x\n" + RawRelated + "    return mk()\n" + MainUnit, "")]
+    [InlineData("ok9b-v", Related + "func f(x: ref/i32, p: raw/i32) -> D{b: x}\n" + RawRelated + "    return mk()\n" + MainUnit, "")]
     [InlineData("dir8-v", Related + RelatedOutlives + RawRelated + "    let t = mk()\n    return x\n" + MainUnit, "")]
-    [InlineData("rr8-v", Related + RelatedOutlives + RawBoth + "    let u: ref/i32 during t.b = x\n    return x\n" + MainUnit, "")]
-    [InlineData("rrk-v", Related + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> i32\n" + RawBoth + "    let k = func [t] (z: ref/i32 during t.b) -> i32 => z@follow\n    return k(y)\n" + MainUnit, "")]
+    [InlineData("rr8-v", Related + RelatedOutlives + RawBoth + "    let u: ref{t.b}/i32 = x\n    return x\n" + MainUnit, "")]
+    [InlineData("rrk-v", Related + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> i32\n" + RawBoth + "    let k = func [t] (z: ref{t.b}/i32) -> i32 => z@follow\n    return k(y)\n" + MainUnit, "")]
     [InlineData("rrk-i", Related + RelatedUse + RawBoth + Launder + "    return k(a)\n" + MainUnit, "UnprovenOriginRelation_Kd: return k(a)")]
     [InlineData("gr6-i", Related + TakesRelated + RelatedUse + RawRelated + "    return go(mk(), a)\n" + MainUnit, "UnprovenOriginRelation_Kd: return go(mk(), a)")]
     [InlineData("gr6-v", Related + TakesRelated + RelatedOutlives + RawRelated + "    return go(mk(), a)\n" + MainUnit, "")]
-    [InlineData("ir6-i", Related + RelatedUse + RawRelated + "    return (func [] (t: D{w}, z: ref/i32 during w.a) -> ref/i32 during w.b => z)(mk(), a)\n" + MainUnit, "UnprovenOriginRelation_Kd: *")]
-    [InlineData("ir6-v", Related + RelatedOutlives + RawRelated + "    return (func [] (t: D{w}, z: ref/i32 during w.a) -> ref/i32 during w.b => z)(mk(), a)\n" + MainUnit, "")]
-    [InlineData("sh13-v", "func f(x: ref/i32, p: raw/(ref/i32 during x)) -> i32\n    let mk = func [p] ()\n        unsafe => return (*p)@ref\n    let t = mk()\n    let u = t@follow\n    return u@follow\n" + MainUnit, "")]
-    [InlineData("sho13-v", "func f(x: ref/i32, y: ref/i32, p: raw/(ref/i32 during x)) -> ref/(ref/i32 during x) during y\n    let mk = func [p] ()\n        unsafe => return (*p)@ref\n    return mk()\n" + MainUnit, "")]
+    [InlineData("ir6-i", Related + RelatedUse + RawRelated + "    let h: Option<D{a: origin wa, b: origin wb}> = .None\n    return (func [] (t: D{a: wa, b: wb}, z: ref{wa}/i32) -> ref{wb}/i32 => z)(mk(), a)\n" + MainUnit, "UnprovenOriginRelation_Kd: *")]
+    [InlineData("ir6-v", Related + RelatedOutlives + RawRelated + "    let h: Option<D{a: origin wa, b: origin wb}> = .None\n    return (func [] (t: D{a: wa, b: wb}, z: ref{wa}/i32) -> ref{wb}/i32 => z)(mk(), a)\n" + MainUnit, "")]
+    [InlineData("sh13-v", "func f(x: ref/i32, p: raw/ref{x}/i32) -> i32\n    let mk = func [p] ()\n        unsafe => return (*p)@ref\n    let t = mk()\n    let u = t@follow\n    return u@follow\n" + MainUnit, "")]
+    [InlineData("sho13-v", "func f(x: ref/i32, y: ref/i32, p: raw/ref{x}/i32) -> ref{y}/ref{x}/i32\n    let mk = func [p] ()\n        unsafe => return (*p)@ref\n    return mk()\n" + MainUnit, "")]
     public void AClosureCallProvesWhatItsResultNeedsOfTheCallsRegion(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
@@ -417,7 +416,7 @@ public partial class ClosureResultOriginTest
     [Fact]
     public void AReturnedViewCannotOutliveItsExternalOwner()
     {
-        var c = MinimalEmissionTest.Analyze("func bad() -> ref/i32 during static\n    let n = 7\n    let values: [1 of ref/i32] = [n@ref]\n    let f = func [values] () => values[0]\n    return f()\nbad()");
+        var c = MinimalEmissionTest.Analyze("func bad() -> ref{static}/i32\n    let n = 7\n    let values: [1 of ref/i32] = [n@ref]\n    let f = func [values] () => values[0]\n    return f()\nbad()");
         // Binding judges no body relation, so it is complete (R7-O1 H, F-H1-5); A5's record rejects the program and nothing is generated.
         Assert.True(c.Binding.Result.IsComplete);
         Assert.Contains(c.Problems, static x => x.Code == DiagnosticCode.UnsatisfiedOriginRelation_Kd);

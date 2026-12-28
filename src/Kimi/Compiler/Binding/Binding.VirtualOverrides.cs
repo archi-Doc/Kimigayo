@@ -27,6 +27,11 @@ public sealed partial class Binding
     // rebind of a rejected program reuses it.
     private readonly List<ProblemFact> overrideFacts = [];
 
+    // SPEC 6.4.2: whether two functions may be compared input by input at all.
+    private static bool SameInputShape(FunctionKoto original, FunctionKoto implementation)
+        => new FnSig(original) is var overridden && new FnSig(implementation) is var declared &&
+            overridden.InputCount == declared.InputCount && overridden.ReceiverIndex == declared.ReceiverIndex;
+
     // The virtual and override functions among members in member order, a conditional-conformance Block's in its place, added to `into`.
     private static void AddSlotMembers(IReadOnlyList<Koto> members, List<FunctionKoto> into)
     {
@@ -68,10 +73,20 @@ public sealed partial class Binding
             return scope;
         }
 
+        // The premises are read of each original's closed header, whose lines may make two of them one (SPEC 6.4.2 step 2, 15.2.2). An original
+        // whose header is running (it demands this one) or stays pending (an associated Type of it is not known yet) gives them as bound so far.
+        for (var candidate = selection.Member; candidate is not null; candidate = candidate.Next)
+        {
+            if (Original(candidate) is not null)
+            {
+                this.BindHeader(candidate);
+            }
+        }
+
         var header = scope.HeaderPremises ??= new(function) { Parent = scope, Function = function };
         (header.Constraints ??= new()).Reset(); // Bound again when a pending associated Type reopens the header.
 
-        // Lookup and base binding are complete before these buffers are used. Collecting the
+        // Lookup, base binding and the originals' headers are complete before these buffers are used. Collecting the
         // finite declared facts performs substitution only: no header/body recursion.
         var first = true;
         var common = this.virtualHeaderCommon;
@@ -80,7 +95,7 @@ public sealed partial class Binding
         {
             for (var candidate = selection.Member; candidate is not null; candidate = candidate.Next)
             {
-                if (candidate.Declaration is not FunctionKoto { IsVirtual: true } original || !this.Accessible(candidate, scope, receiverType: self))
+                if (Original(candidate) is not { } original)
                 {
                     continue;
                 }
@@ -137,6 +152,9 @@ public sealed partial class Binding
         }
 
         return header;
+
+        FunctionKoto? Original(BindingSymbol candidate)
+            => candidate.Declaration is FunctionKoto { IsVirtual: true } original && this.Accessible(candidate, scope, receiverType: self) ? original : null;
 
         void Collect(BindingScope source)
         {
@@ -250,16 +268,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            Koto? failedInput = this.FailedSignaturePart(function);
-            for (var p = 0; failedInput is null && p < function.Parameters.Count; p++)
-            {
-                if (function.Parameters[p].Type is { } input && HirTables.State(input) != BindingState.Resolved)
-                {
-                    failedInput = input;
-                }
-            }
-
-            if (failedInput is not null)
+            if (this.FailedInputType(function) is { } failedInput)
             {
                 this.CloseQuerySite(site);
                 this.CompleteDependent(function, failedInput);
@@ -296,12 +305,22 @@ public sealed partial class Binding
 
                     count++;
                 }
+                else if (SameInputShape(original, function))
+                {
+                    failedOriginal ??= this.FailedInputType(original);
+                }
             }
 
             this.CloseQuerySite(site);
             if (pending)
             {
                 this.RecordPending(function, BindingRequirement.Unsupported, this.FailedInput(failedOriginal) is { } input ? [input] : this.EndingInputs(selection));
+                continue;
+            }
+
+            if (count == 0 && failedOriginal is not null)
+            {
+                this.CompleteDependent(function, failedOriginal); // SPEC 23.1.2: the comparison read an input of the original's that failed.
                 continue;
             }
 
@@ -435,16 +454,23 @@ public sealed partial class Binding
             // (s1, x2), until PLAN G1141 (a); beside the override's own result mismatch its other comparisons (binders, inputs,
             // clauses) stay unrecorded, as on dev, until it pairs Origins only within equal layers. Any other failure of the override is no
             // input of it (s3o).
-            if (resultHeld && !this.HoldsFailedPremise(function) && !this.CompleteImplementationOrigins(function, slot.Original, [], [], out var incompatible, slot.DeclaringType, self))
+            if (!resultHeld || this.HoldsFailedPremise(function))
             {
-                if (incompatible is { } contract)
-                {
-                    this.RecordOrigin(function, new(null, contract)); // A located Origin difference: its own requirement.
-                }
-                else
-                {
-                    this.RecordOverride(function, BindingRequirement.OverrideContractMismatch, this.OverrideFacts(function, OverrideFailureCause.OriginBinders, slot.Original));
-                }
+                continue;
+            }
+
+            var restated = this.CompleteImplementationOrigins(function, slot.Original, [], [], out var incompatible, out var failed, slot.DeclaringType, self);
+            if (incompatible is { } contract)
+            {
+                this.RecordOrigin(function, new(null, contract)); // A located Origin difference: its own requirement.
+            }
+            else if (!restated)
+            {
+                this.RecordOverride(function, BindingRequirement.OverrideContractMismatch, this.OverrideFacts(function, OverrideFailureCause.OriginBinders, slot.Original));
+            }
+            else if (failed is not null)
+            {
+                this.CompleteDependent(function, failed); // SPEC 23.1.2: what bound restates the contract, and a part failed at a name.
             }
         }
 
@@ -593,16 +619,28 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 23.1.2: the first input of a function that failed or has a failed part, on which a comparison of the inputs rests; it reads no Origin.
+    private Koto? FailedInputType(FunctionKoto function)
+    {
+        var failed = this.FailedSignaturePart(function, static (_, node) => IsInvalid(node) && EntryKindOf(node) is null);
+        for (var p = 0; failed is null && p < function.Parameters.Count; p++)
+        {
+            failed = HirTables.State(function.Parameters[p].Type) != BindingState.Resolved ? function.Parameters[p].Type : null;
+        }
+
+        return failed;
+    }
+
     // Selection deliberately ignores results, external labels, Origins, conditions and body facts.
     private bool VirtualInputsMatch(FunctionKoto original, FunctionKoto implementation, BoundType declaring)
     {
-        var overridden = new FnSig(original);
-        var declared = new FnSig(implementation);
-        if (overridden.InputCount != declared.InputCount || overridden.ReceiverIndex != declared.ReceiverIndex)
+        if (!SameInputShape(original, implementation))
         {
             return false;
         }
 
+        var overridden = new FnSig(original);
+        var declared = new FnSig(implementation);
         for (var i = 0; i < overridden.InputCount; i++)
         {
             var required = overridden.Input(i);

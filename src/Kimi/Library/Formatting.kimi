@@ -15,7 +15,7 @@ public contract Utf8Format
     func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
 
 #Lang("WriteWindow")
-public struct WriteWindow {source}
+public struct WriteWindow {origin source}
     Self is not ObjectPayload
     let state: raw/u8
     let start: isize
@@ -23,7 +23,7 @@ public struct WriteWindow {source}
         private set
     public var remaining: isize
         private set
-    let loan: Loan<uniq/u8 during source>
+    let loan: Loan<uniq{source}/u8>
 
     /// A window of `remaining` bytes after the `start` committed bytes of the buffer at `state`.
     ///
@@ -34,7 +34,7 @@ public struct WriteWindow {source}
         self.start = start
         self.written = 0
         self.remaining = remaining
-        self.loan = Loan<uniq/u8 during source>.init()
+        self.loan = Loan<uniq{source}/u8>.init()
 
     /// Writes `byte` after the written bytes; `BufferFull`, changing nothing, when no capacity remains (SPEC 22.9.4).
     public func push(self: uniq/Self, byte: u8) -> Result<(), BufferFull>
@@ -57,8 +57,7 @@ public struct WriteWindow {source}
     ///
     /// - abort: `maximum` is below `written`.
     #CallerLocation
-    public func limit(self: owner/Self, maximum: isize) -> Self{r}
-        origin r.source == self.source
+    public func limit(self: owner/Self, maximum: isize) -> Self{self.source}
         if maximum < self.written => Storage.argumentOutOfRange()
         var window = self@move
         // `0 <= written <= maximum` bounds the difference.
@@ -103,7 +102,7 @@ internal enum WriterDestination
     Erased
 
 #Lang("Utf8Writer")
-public struct Utf8Writer {target}
+public struct Utf8Writer {origin target}
     Self is not ObjectPayload
     // `destination` and `dispatch` are the adapter's first two words, which the kept runtime's `__kimi_erased_reserve`
     // reads (`RuntimeLayoutsAreFixed` pins them).
@@ -122,7 +121,7 @@ public struct Utf8Writer {target}
     // A deferred string literal's bytes, which are static storage (SPEC 3.1.2).
     var pending: raw/u8
     var pendingLength: isize
-    let loan: Loan<uniq/u8 during target>
+    let loan: Loan<uniq{target}/u8>
 
     /// An adapter over the Writer at `destination`, without a failure, a hint or a deferred literal.
     ///
@@ -137,7 +136,7 @@ public struct Utf8Writer {target}
         self.hint = 0
         self.pending = null
         self.pendingLength = 0
-        self.loan = Loan<uniq/u8 during target>.init()
+        self.loan = Loan<uniq{target}/u8>.init()
 
     /// The recorded failure (`status`) without formatting; otherwise `value`'s `format` once, the first failure it
     /// returns or a nested write recorded being recorded and returned (SPEC 22.10.1).
@@ -215,7 +214,7 @@ public struct Utf8Writer {target}
     ///   window's Origin is the destination's, not this borrow's.
     #Lang("WriterReserve")
     #CallerLocation
-    internal func reserve(self: uniq/Self, amount: isize) -> Result<WriteWindow during target, BufferFull>
+    internal func reserve(self: uniq/Self, amount: isize) -> Result<WriteWindow{target}, BufferFull>
         try self.status()
         let largest: isize = 9223372036854775807
         // The adapter keeps `0 <= pendingLength`, which bounds the difference; the guard `amount <= available`
@@ -226,7 +225,7 @@ public struct Utf8Writer {target}
         match self.kind
             .Fixed
                 unsafe
-                    let fixed = self.destination@raw/(Text.FixedBuffer during target)
+                    let fixed = self.destination@raw/Text.FixedBuffer{target}
                     return self.settled(((*fixed)@uniq).reserve(minimum))
             .Heap
                 unsafe
@@ -245,8 +244,8 @@ public struct Utf8Writer {target}
                 return self.settled(reserved@move)
 
     // Every kind's shared tail (SPEC 22.10.1): a failure recorded; else the deferred literal written first.
-    func settled(self: uniq/Self, reserved: Result<WriteWindow during target, BufferFull>)
-        -> Result<WriteWindow during target, BufferFull>
+    func settled(self: uniq/Self, reserved: Result<WriteWindow{target}, BufferFull>)
+        -> Result<WriteWindow{target}, BufferFull>
         match reserved@move
             .Ok(let window)
                 var settled = window@move
@@ -266,7 +265,7 @@ public group Text
         public init() => ()
 
     #Lang("FixedBuffer")
-    public struct FixedBuffer {source}
+    public struct FixedBuffer {origin source}
         Self is BufferWriter
         Self is not ObjectPayload
         let data: raw/u8
@@ -274,7 +273,7 @@ public group Text
         public var length: isize
             private set
         var validated: isize
-        let loan: Loan<uniq/u8 during source>
+        let loan: Loan<uniq{source}/u8>
 
         /// An empty buffer of capacity `capacity` over the bytes at `data`.
         ///
@@ -285,7 +284,7 @@ public group Text
             self.capacity = capacity
             self.length = 0
             self.validated = 0
-            self.loan = Loan<uniq/u8 during source>.init()
+            self.loan = Loan<uniq{source}/u8>.init()
 
         /// The committed bytes.
         public func bytes(self: ref/Self) -> Slice<u8>
@@ -323,7 +322,7 @@ public group Text
 
         /// Validates the unvalidated suffix and views the committed bytes under the array's exclusive Loan
         /// (SPEC 22.9.3).
-        public func intoText(self: owner/Self) -> Result<Text.Utf8Slice during self.source, Text.InvalidUtf8>
+        public func intoText(self: owner/Self) -> Result<Text.Utf8Slice{self.source}, Text.InvalidUtf8>
             unsafe
                 if not Text.validSuffix(self.data, self.validated, self.length) => return .Err(Text.InvalidUtf8.init())
                 return .Ok(Text.Utf8Slice.init(Raw.slice(self.data, self.length)))
@@ -331,7 +330,7 @@ public group Text
     #Lang("HeapBuffer")
     public struct HeapBuffer
         Self is BufferWriter
-        var data: raw/u8 during self
+        var data: raw{own}/u8
         public var capacity: isize
             private set
         public var length: isize
@@ -430,15 +429,15 @@ public group Text
             unsafe => return .Ok((*(text@raw@raw/string))@move)
 
     #Lang("Utf8Slice")
-    public struct Utf8Slice {source}
+    public struct Utf8Slice {origin source}
         Self is Copy
-        let value: Slice<u8> during source
+        let value: Slice<u8>{source}
 
         /// Views `value`, bytes the caller guarantees are valid UTF-8 (SPEC 22.9.3); nothing checks them.
-        internal init(value: Slice<u8> during source) => self.value = value
+        internal init(value: Slice<u8>{source}) => self.value = value
         public computed length: isize
             get() -> isize => self.value.length
-        public func bytes(self: Self) -> Slice<u8> during self.source
+        public func bytes(self: Self) -> Slice<u8>{self.source}
             return self.value
 
     /// A buffer over the initialized array: length zero, capacity `N` (SPEC 22.9.2).
@@ -495,7 +494,7 @@ public group Text
     #CallerLocation
     public func tryFormat<T, length N>(
         value: ref/T, destination: uniq/[N of u8]
-    ) -> Result<Utf8Slice during destination, BufferFull>
+    ) -> Result<Utf8Slice{destination}, BufferFull>
         T is Utf8Format
         var buffer = Text.fixed(destination)
         var writer = Text.writer(buffer@uniq)
@@ -506,7 +505,7 @@ public group Text
             .Err(_) => $abort("Formatted bytes are not valid UTF-8")
 
     /// Validates `bytes` once and views them (SPEC 22.9.2, 22.9.3).
-    public func validateUtf8(bytes: Slice<u8>) -> Result<Utf8Slice during bytes.source, InvalidUtf8>
+    public func validateUtf8(bytes: Slice<u8>) -> Result<Utf8Slice{bytes.source}, InvalidUtf8>
         let repr = bytes@raw@raw/Storage.SliceRepr<u8>
         unsafe
             if not Text.validUtf8((*repr).data, bytes.length) => return .Err(Text.InvalidUtf8.init())

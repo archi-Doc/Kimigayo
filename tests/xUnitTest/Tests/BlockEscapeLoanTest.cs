@@ -72,7 +72,7 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
 
     private const string Element = "public func main() -> ()\n    let r = label b: do\n        let n: Array<i32> = [5, 6]\n        exit to b n[0]@ref\n    Console.writeLine(\"\\(r@follow)\")\n";
 
-    private const string Constructor = "struct Holder {a}\n    public let item: ref/i32 during a\n\n    public init(item: ref/i32 during a) => self.item = item\n\n" +
+    private const string Constructor = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n" +
         "public func main() -> ()\n    let h = label b: do\n        let n = 5\n        exit to b Holder.init(n@ref)\n    Console.writeLine(\"\\(h.item@follow)\")\n";
 
     private const string Tuple = "public func main() -> ()\n    let r = label b: do\n        let n = 5\n        exit to b (n@ref, n@ref)\n    Console.writeLine(\"\\(r.0@follow)\")\n";
@@ -93,9 +93,9 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
 
     // SPEC 3.6, 3.4.2: `@ref` or `@uniq` on a returned reference borrows the temporary slot holding it (`ref/(ref/T)`), which ends
     // at the full-expression boundary; a Reborrow of the referent (`@follow@ref`) does not depend on that slot.
-    private const string FirstText = "func first(values: ref/Array<string>) -> ref/string during values => values[0]@ref\n";
+    private const string FirstText = "func first(values: ref/Array<string>) -> ref{values}/string => values[0]@ref\n";
 
-    private const string SlotInt = "func slot(values: uniq/Array<i32>) -> uniq/i32 during values => values[0]@uniq\n";
+    private const string SlotInt = "func slot(values: uniq/Array<i32>) -> uniq{values}/i32 => values[0]@uniq\n";
 
     // SPEC 3.6, 8.15.1: a temporary of any Type ends at its full expression: an abstract one in every instance of its generic body, and a
     // Function value with the environment it owns.
@@ -129,7 +129,7 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
 
     // Escapes whose Borrow is found through a local's definition, a tuple payload and a constructor's argument, and one in a generic
     // body with requirement results.
-    private const string FollowedWorkload = "struct Holder {a}\n    public let item: ref/i32 during a\n\n    public init(item: ref/i32 during a) => self.item = item\n" +
+    private const string FollowedWorkload = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n" +
         "func show<C>(values: ref/C, c: bool) -> ()\n    C is Iterable\n    var count: i32 = 0\n    for a in values\n        count += 1\n    let z = 1\n" +
         "    let r = label block: do\n        let n = 5\n        if c\n            exit to block z@ref\n        exit to block n@ref\n    Console.writeLine(\"\\(r@follow) \\(count)\")\n" +
         "let r = label b: do\n    let n = 5\n    let q = n@ref\n    exit to b q\nlet t = label b: do\n    let m = 5\n    exit to b (m@ref, 1)\n" +

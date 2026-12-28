@@ -12,12 +12,12 @@ public sealed partial class MirBorrowsTest
 {
     // The delivery shapes: a guard with a `drop`, and the calls the constructors make.
     private const string DeliveryShapes = """
-        struct Watch {w}
-            public let r: ref/Cel during w
-            public init(r: ref/Cel during w) => self.r = r
+        struct Watch {origin w}
+            public let r: ref{w}/Cel
+            public init(r: ref{w}/Cel) => self.r = r
             drop => ()
         group Del
-            public func keepCel(slot: uniq/(ref/Cel during a), v: ref/Cel during a) => slot@follow = v
+            public func keepCel(slot: uniq/ref{origin a}/Cel, v: ref{a}/Cel) => slot@follow = v
             public func seeCel(c: ref/Cel) => ()
 
         """;
@@ -30,7 +30,7 @@ public sealed partial class MirBorrowsTest
             public init()
                 self.task = Task.init(1)
                 self.more = .Some(Task.init(2))
-        func look(value: ref/Task) -> ref/Task during value => value
+        func look(value: ref/Task) -> ref{value}/Task => value
 
         """;
 
@@ -48,92 +48,92 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(
             [
                 "init: self.u = oStored", "init: self.u = oTwo", "init: self.u = oDeferred", "init: self.u = oDeferredU",
-                "init: public init(oEarly: uniq/Cel during a, r: ref/Cel during a, flag: bool)", "init: self.u = oVia", "init: self.u = oOpt",
-                "init: self.u = oOver", "init: self.u = oOut", "init: public init(oOutE: uniq/Cel during a, out: uniq/(ref/Cel during a), flag: bool)",
+                "init: public init(oEarly: uniq{a}/Cel, r: ref{a}/Cel, flag: bool)", "init: self.u = oVia", "init: self.u = oOpt",
+                "init: self.u = oOver", "init: self.u = oOut", "init: public init(oOutE: uniq{a}/Cel, out: uniq/ref{a}/Cel, flag: bool)",
                 "init: self.u = oOutD", "init: self.cel = Cel.init()",
             ],
             AnchorProblems(DeliveryShapes + """
-                struct Stored {a}
-                    public var u: uniq/Cel during a
-                    public var view: ref/Cel during a
-                    public init(oStored: uniq/Cel during a)
+                struct Stored {origin a}
+                    public var u: uniq{a}/Cel
+                    public var view: ref{a}/Cel
+                    public init(oStored: uniq{a}/Cel)
                         self.u = oStored
                         self.view = self.u@follow@ref
-                struct TwoUniq {a}
-                    public var u: uniq/Cel during a
-                    public var w: uniq/Cel during a
-                    public init(oTwo: uniq/Cel during a, y: uniq/Cel during a)
+                struct TwoUniq {origin a}
+                    public var u: uniq{a}/Cel
+                    public var w: uniq{a}/Cel
+                    public init(oTwo: uniq{a}/Cel, y: uniq{a}/Cel)
                         self.u = oTwo
                         self.w = y
                         self.w = self.u@follow@uniq
-                struct Deferred {a}
-                    public var u: uniq/Cel during a
-                    public var view: ref/Cel during a
-                    public init(oDeferred: uniq/Cel during a, r: ref/Cel during a)
+                struct Deferred {origin a}
+                    public var u: uniq{a}/Cel
+                    public var view: ref{a}/Cel
+                    public init(oDeferred: uniq{a}/Cel, r: ref{a}/Cel)
                         self.u = oDeferred
                         self.view = r
                         defer => self.view = self.u@follow@ref
-                struct DeferredUniq {a}
-                    public var u: uniq/Cel during a
-                    public var w: uniq/Cel during a
-                    public init(oDeferredU: uniq/Cel during a, y: uniq/Cel during a)
+                struct DeferredUniq {origin a}
+                    public var u: uniq{a}/Cel
+                    public var w: uniq{a}/Cel
+                    public init(oDeferredU: uniq{a}/Cel, y: uniq{a}/Cel)
                         self.u = oDeferredU
                         self.w = y
                         defer => self.w = self.u@follow@uniq
-                struct Early {a}
-                    public var u: uniq/Cel during a
-                    public var view: ref/Cel during a
-                    public init(oEarly: uniq/Cel during a, r: ref/Cel during a, flag: bool)
+                struct Early {origin a}
+                    public var u: uniq{a}/Cel
+                    public var view: ref{a}/Cel
+                    public init(oEarly: uniq{a}/Cel, r: ref{a}/Cel, flag: bool)
                         self.u = oEarly
                         self.view = r
                         if flag
                             self.view = self.u@follow@ref
                             return
                         self.view = r
-                struct ViaLocal {a}
-                    public var u: uniq/Cel during a
-                    public var view: ref/Cel during a
-                    public init(oVia: uniq/Cel during a, r: ref/Cel during a)
+                struct ViaLocal {origin a}
+                    public var u: uniq{a}/Cel
+                    public var view: ref{a}/Cel
+                    public init(oVia: uniq{a}/Cel, r: ref{a}/Cel)
                         self.u = oVia
                         self.view = r
                         let k = self.u@follow@ref
                         self.view = k
-                struct Optional {a}
-                    public var u: uniq/Cel during a
-                    public var view: Option<ref/Cel during a>
-                    public init(oOpt: uniq/Cel during a)
+                struct Optional {origin a}
+                    public var u: uniq{a}/Cel
+                    public var view: Option<ref{a}/Cel>
+                    public init(oOpt: uniq{a}/Cel)
                         self.u = oOpt
                         self.view = .None
                         if self.u.n > 0
                             self.view = .Some(self.u@follow@ref)
-                struct Overwritten {a}
-                    public var u: uniq/Cel during a
-                    public var view: ref/Cel during a
-                    public init(oOver: uniq/Cel during a, r: ref/Cel during a)
+                struct Overwritten {origin a}
+                    public var u: uniq{a}/Cel
+                    public var view: ref{a}/Cel
+                    public init(oOver: uniq{a}/Cel, r: ref{a}/Cel)
                         self.u = oOver
                         self.view = self.u@follow@ref
                         self.view = r
-                struct OutParam {a}
-                    public var u: uniq/Cel during a
-                    public init(oOut: uniq/Cel during a, out: uniq/(ref/Cel during a))
+                struct OutParam {origin a}
+                    public var u: uniq{a}/Cel
+                    public init(oOut: uniq{a}/Cel, out: uniq/ref{a}/Cel)
                         self.u = oOut
                         out@follow = self.u@follow@ref
-                struct OutEarly {a}
-                    public var u: uniq/Cel during a
-                    public init(oOutE: uniq/Cel during a, out: uniq/(ref/Cel during a), flag: bool)
+                struct OutEarly {origin a}
+                    public var u: uniq{a}/Cel
+                    public init(oOutE: uniq{a}/Cel, out: uniq/ref{a}/Cel, flag: bool)
                         self.u = oOutE
                         if flag
                             out@follow = self.u@follow@ref
                             return
                         let z: i32 = 1
-                struct OutDeferred {a}
-                    public var u: uniq/Cel during a
-                    public init(oOutD: uniq/Cel during a, out: uniq/(ref/Cel during a))
+                struct OutDeferred {origin a}
+                    public var u: uniq{a}/Cel
+                    public init(oOutD: uniq{a}/Cel, out: uniq/ref{a}/Cel)
                         self.u = oOutD
                         defer => out@follow = self.u@follow@ref
-                struct OutCall {a}
+                struct OutCall {origin a}
                     public var cel: Cel
-                    public init(out: uniq/(ref/Cel during a))
+                    public init(out: uniq/ref{a}/Cel)
                         self.cel = Cel.init()
                         Del.keepCel(out, self.cel@ref)
                 struct Guarded
@@ -147,25 +147,25 @@ public sealed partial class MirBorrowsTest
                         self.cel = Cel.init()
                         let r = self.cel@ref
                         defer => Del.seeCel(r)
-                struct Replaced {a}
-                    public var u: uniq/Cel during a
-                    public var view: ref/Cel during a
-                    public init(oRep: uniq/Cel during a, second: uniq/Cel during a)
+                struct Replaced {origin a}
+                    public var u: uniq{a}/Cel
+                    public var view: ref{a}/Cel
+                    public init(oRep: uniq{a}/Cel, second: uniq{a}/Cel)
                         self.u = oRep
                         self.view = self.u@follow@ref
                         self.u = second
-                struct LocalUse {a}
-                    public var u: uniq/Cel during a
-                    public var view: ref/Cel during a
-                    public init(oLocal: uniq/Cel during a, r: ref/Cel during a)
+                struct LocalUse {origin a}
+                    public var u: uniq{a}/Cel
+                    public var view: ref{a}/Cel
+                    public init(oLocal: uniq{a}/Cel, r: ref{a}/Cel)
                         self.u = oLocal
                         self.view = r
                         let k = self.u@follow@ref
                         let m = k.n
-                struct ParamStored {a}
-                    public var u: uniq/Cel during a
-                    public var view: ref/Cel during a
-                    public init(oParam: uniq/Cel during a, r: uniq/Cel during a)
+                struct ParamStored {origin a}
+                    public var u: uniq{a}/Cel
+                    public var view: ref{a}/Cel
+                    public init(oParam: uniq{a}/Cel, r: uniq{a}/Cel)
                         self.u = oParam
                         self.view = r@follow@ref
                 struct LocalRead
@@ -174,10 +174,10 @@ public sealed partial class MirBorrowsTest
                         self.cel = Cel.init()
                         let r = self.cel@ref
                         _ = r
-                struct Dropped {a}
-                    public var u: uniq/Cel during a
-                    public var view: ref/Cel during a
-                    public init(oDrop: uniq/Cel during a, r: ref/Cel during a)
+                struct Dropped {origin a}
+                    public var u: uniq{a}/Cel
+                    public var view: ref{a}/Cel
+                    public init(oDrop: uniq{a}/Cel, r: ref{a}/Cel)
                         self.u = oDrop
                         self.view = r
                     drop
@@ -309,7 +309,7 @@ public sealed partial class MirBorrowsTest
             func tried() -> Option<i32>
                 let p = try some(1 + 1)
                 return .None
-            func some(value: ref/i32) -> Option<ref/i32 during value> => .Some(value)
+            func some(value: ref/i32) -> Option<ref{value}/i32> => .Some(value)
 
             """));
 
@@ -321,15 +321,15 @@ public sealed partial class MirBorrowsTest
     public void TheDeliveryRecordCarriesItsAnchor()
     {
         var c = MirBuildTest.Compile(Prelude + RawShapes + OwnStepShapes + AnchorShapes + DeliveryShapes + """
-            struct Stored {a}
-                public var u: uniq/Cel during a
-                public var view: ref/Cel during a
-                public init(o: uniq/Cel during a)
+            struct Stored {origin a}
+                public var u: uniq{a}/Cel
+                public var view: ref{a}/Cel
+                public init(o: uniq{a}/Cel)
                     self.u = o
                     self.view = self.u@follow@ref
-            struct OutCall {a}
+            struct OutCall {origin a}
                 public var cel: Cel
-                public init(out: uniq/(ref/Cel during a))
+                public init(out: uniq/ref{a}/Cel)
                     self.cel = Cel.init()
                     Del.keepCel(out, self.cel@ref)
 
@@ -347,10 +347,10 @@ public sealed partial class MirBorrowsTest
             ],
             found);
         var assigned = MirBuildTest.Compile(Prelude + RawShapes + OwnStepShapes + AnchorShapes + DeliveryShapes + """
-            struct Assigned {a}
+            struct Assigned {origin a}
                 public var cel: Cel
-                public var view: ref/Cel during a
-                public init(r: ref/Cel during a)
+                public var view: ref{a}/Cel
+                public init(r: ref{a}/Cel)
                     self.cel = Cel.init()
                     self.view = r
                     self.view = self.cel@ref
@@ -375,10 +375,10 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(
             ["moved: h", "consumed: h", "returned: h", "tupleMoved: t", "tupleReturned: t", "aggregated: x"],
             AnchorProblems(DeliveryShapes + """
-                struct SelfPin {a}
-                    public var u: uniq/Cel during a
-                    public var view: ref/Cel during a
-                    public init(o: uniq/Cel during a, r: ref/Cel during a)
+                struct SelfPin {origin a}
+                    public var u: uniq{a}/Cel
+                    public var view: ref{a}/Cel
+                    public init(o: uniq{a}/Cel, r: ref{a}/Cel)
                         self.u = o
                         self.view = r
                 func take(h: SelfPin) => ()
@@ -391,7 +391,7 @@ public sealed partial class MirBorrowsTest
                     var h = SelfPin.init(b, r: c)
                     h.view = h.u@follow@ref
                     take(h@move)
-                func returned(b: uniq/Cel during a, c: ref/Cel during a) -> SelfPin during a
+                func returned(b: uniq{origin a}/Cel, c: ref{a}/Cel) -> SelfPin{a}
                     var h = SelfPin.init(b, r: c)
                     h.view = h.u@follow@ref
                     return h@move
@@ -400,11 +400,11 @@ public sealed partial class MirBorrowsTest
                     t.1 = t.0@follow@ref
                     let m = t@move
                     let k = m.1.n
-                func tupleReturned(b: uniq/Cel during a, c: ref/Cel during a) -> (uniq/Cel during a, ref/Cel during a)
-                    var t: (uniq/Cel during a, ref/Cel during a) = (b, c)
+                func tupleReturned(b: uniq{origin a}/Cel, c: ref{a}/Cel) -> (uniq{a}/Cel, ref{a}/Cel)
+                    var t: (uniq{a}/Cel, ref{a}/Cel) = (b, c)
                     t.1 = t.0@follow@ref
                     return t@move
-                func aggregated(b: uniq/Cel during a) -> (ref/Cel during a, uniq/Cel during a)
+                func aggregated(b: uniq{origin a}/Cel) -> (ref{a}/Cel, uniq{a}/Cel)
                     var x = b
                     return (x@follow@ref, x)
                 func scoped(b: uniq/Cel, c: ref/Cel)

@@ -13,11 +13,11 @@ namespace XunitTest;
 /// the first line of its subject and its views.</summary>
 public sealed partial class MirEffectsTest(ITestOutputHelper output)
 {
-    // An immutable static, the source's last Property, whose Type stores a layer `s/Box<t/Item during static>` of a Type whose own argument
+    // An immutable static, the source's last Property, whose Type stores a layer `s/Box<t{static}/Item>` of a Type whose own argument
     // `X.(K).B` leaves t to no one: its Transferable proof meets that located limit (DECISIONS R7-M642, BU-22), at a valid declaration.
     internal const string Undecided = "struct Item\n    public var value: i32 = 7\n    public init() => ()\nstruct Box<T>\n    let value: T\n" +
         "    public init(value: T) => self.value = value@move\ncontract K\n    associate B\nstruct Q\n    Self is K\n    associate K.B is i32\n" +
-        "struct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t/Item during static>>\n" +
+        "struct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t{static}/Item>>\n" +
         "    public init() => self.z = .None\nstruct Hold<X>\n    X is K\n    public var value: i32 = 7\n    let p: Two<arc/Item, X.(K).B>\n" +
         "    public init() => self.p = Two<arc/Item, X.(K).B>.init()\ngroup G\n    public let item: Hold<Q> = Hold<Q>.init()\n";
 
@@ -55,7 +55,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
 
     // Statics whose Type stores a binder's layer under an unknown outer Semantics (Fwd's Any<T>), where the Transferable proof meets a located
     // limit (DECISIONS R7-M642); the second's raw argument refutes it before that.
-    private const string Limited = "open struct Base\n    public init() => ()\nstruct Any<s/T>\n    let below: Option<s/Base during static> = .None\n" +
+    private const string Limited = "open struct Base\n    public init() => ()\nstruct Any<s/T>\n    let below: Option<s{static}/Base> = .None\n" +
         "    public init() => ()\nstruct Fwd<T>\n    public var value: i32 = 7\n    let any: Any<T> = Any<T>.init()\n    public init() => ()\n" +
         "group Limited\n    public let plain: Fwd<i32> = Fwd<i32>.init()\n    public let wild: Fwd<raw/i32> = Fwd<raw/i32>.init()\n";
 
@@ -378,8 +378,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [Theory]
     [InlineData(Box, "b: uniq/Box<Loud>", "b.clear<bool>()", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
     [InlineData(Box, "b: uniq/Box<i32>", "b.clear<i32>()", "")]
-    [InlineData(Holder, "x: uniq/Loud, h: ref/Holder<uniq/Loud during x>", "h.put<bool>(x)", "")]
-    [InlineData(Holder, "x: uniq/Loud, h: ref/Holder<uniq/Loud during x>", "h.put<i32>(x)", "")]
+    [InlineData(Holder, "x: uniq/Loud, h: ref/Holder<uniq{x}/Loud>", "h.put<bool>(x)", "")]
+    [InlineData(Holder, "x: uniq/Loud, h: ref/Holder<uniq{x}/Loud>", "h.put<i32>(x)", "")]
     [InlineData(Holder, "h: ref/Holder<Loud>, x: Loud", "h.put<bool>(x@move)", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
     [InlineData(Nested, "b: uniq/Outer<Loud>.Inner<i32>", "b.clear<bool>()", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
     [InlineData(Nested, "b: uniq/Outer<i32>.Inner<Quiet>", "b.clear<i32>()", "")]

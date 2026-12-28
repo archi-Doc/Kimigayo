@@ -151,17 +151,17 @@ public sealed partial class Binding
         return [.. causes];
     }
 
-    // A single-item body: the item of a body introduced by =>, a require failure body or a match arm's body.
+    // An item of a block, a require failure body or a match arm's body.
     private static bool IsBodyItem(Koto node) => node.Parent switch
     {
-        CodeBlockKoto block => block.IsExpressionBody,
+        CodeBlockKoto => true,
         RequireKoto require => require.ElseBody == node,
         MatchKoto match => KotoHelper.IsSelectionBody(match, node),
         _ => false,
     };
 
-    // A body the parser supplied for a missing one, the empty block of an indented body or the Error of a single-item body (other
-    // Errors stand for operands): its syntax Error; otherwise null.
+    // What the parser supplied and recorded as a recovery, the empty block of a missing indented body or the Error of an item, of a missing
+    // body or a broken clause: its syntax Error; otherwise null, as at an operand's Error or an item's without a recorded recovery.
     private static DiagnosticKey? SuppliedCause(Koto node)
         => node is CodeBlockKoto || (node is ErrorKoto && IsBodyItem(node)) ? node.CodeContext.RecoveryCause(node) : null;
 

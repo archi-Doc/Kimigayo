@@ -288,9 +288,8 @@ public partial class KimiLibraryShapeTest
         var (target, row) = c.Library.Layer.Part.Regions.First(static x => x.Value.Parents.Count != 0);
         var source = c.Library.Layer.Part.Regions.Keys.First(x => !ReferenceEquals(x, target) && !row.Parents.Exists(p => ReferenceEquals(p.Origin, x)));
         var record = typeof(Binding).GetMethod("RecordRegionBound", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var body = new ExecutableBody(null, 0); // The program's top-level statements: only an executable body bounds a region (PLAN G2309).
-        _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Cases.Fixed, body, row.Parents[0].Own]);
-        Refused(() => record.Invoke(c.Binding, [source, target, node, default(BorrowPattern), body, false]));
+        _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Cases.Fixed, default(ExecutableBody), row.Parents[0].Own]);
+        Refused(() => record.Invoke(c.Binding, [source, target, node, default(BorrowPattern), default(ExecutableBody), false]));
         Assert.DoesNotContain(row.Parents, p => ReferenceEquals(p.Origin, source));
 
         // A new solution: RecordOpening on a library row and one of its parents, so its bound is an identical re-record and only the
@@ -304,17 +303,14 @@ public partial class KimiLibraryShapeTest
         var solved = new Binding.LocalRegion { Version = Binding.FrozenRegion };
         regions.Add(solution, solved);
         var opening = typeof(Binding).GetMethod("RecordOpening", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var enter = typeof(Binding).GetMethod("EnterBody", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var outside = enter.Invoke(c.Binding, [body]); // A call opens in the body that it stands in.
         Refused(() => opening.Invoke(c.Binding, [region, bound, node]));
-        _ = enter.Invoke(c.Binding, [outside]);
         Assert.Null(solved.Solved);
         Assert.True(regions.Remove(solution));
 
         // A row of frozen library atoms only: a bound on a library atom that has no row makes none, in either part.
         var atom = LibraryLayer.Families().Where(static x => x.Name == "OriginAtoms")
             .SelectMany(x => LibraryLayer.RowObjects(x.GetValue(HirTables.In(table).Families)!, c.Binding)).OfType<BoundOrigin>().First(x => x.Binder is not null && !regions.ContainsKey(x));
-        Refused(() => record.Invoke(c.Binding, [source, atom, node, default(BorrowPattern), body, false]));
+        Refused(() => record.Invoke(c.Binding, [source, atom, node, default(BorrowPattern), default(ExecutableBody), false]));
         var program = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.False(regions.ContainsKey(atom) || program.Regions.ContainsKey(atom));
 
@@ -508,12 +504,11 @@ public partial class KimiLibraryShapeTest
 
     // R7-N5 B2a-2 (B's rulings 1 and 6 on C-403, the Front's R1 and R4; DECISIONS BU-220 as amended): a working-state family has no
     // library base. The library pass writes its rows in the freeze compilation's Binding (whose pool keeps the result contexts it
-    // rented; with either Release row skipped, NoLaterStepWritesTheLibraryLayer and TheLibraryLayerAfterARestartIsTheEmptyPrograms
-    // find the library pass's 125 receiver operations and 204 result contexts) and the freeze releases the library's ResultContexts,
+    // rented; with either Release row skipped, NoLaterStepWritesTheLibraryLayer finds the library pass's 125 receiver operations and 204 result contexts) and the freeze releases the library's ResultContexts,
     // ReceiverOperations, RequirementGroups (B3-2: its 30 groups at library member accesses), ResolvedSlices (B2b-2: its range-value
     // slices), ResolvingTypes (B1b-1: BindType's guard, whose pages hold no row) and SynthesizedCalls (B1b-1: its synthesized calls)
     // columns: stamp 0, no row and no arena. Counters are per Binding (R8-M53): a reading compilation's first run has the
-    // library pass's counter value, 1 (FreezeLibrary refuses a rerun), so a column the freeze left at that stamp would answer the
+    // library pass's counter value, 1, so a column the freeze left at that stamp would answer the
     // library pass's rows (and the freeze Binding's pooled contexts) there; released, no library node's row answers, a library slice's
     // included, while the program's own `if` keeps its row.
     // R7-N5 B1b-2's MemberSelections, InferredConstructionTargets and QualificationStops (the library pass's member accesses' sides
@@ -703,16 +698,16 @@ public partial class KimiLibraryShapeTest
     }
 
     // e5 (s11-design annex m6, K; s10): a program reaching a library slot reads the frozen layer. SPEC 22.2.1's example, valid by it and
-    // by SPEC 15.3.5 (a Type's UniqIterable entry returns Kimi.Iteration.BorrowingIterator<Self> during its source, whose `source` slot
+    // by SPEC 15.3.5 (a Type's UniqIterable entry returns Kimi.Iteration.BorrowingIterator<Self>{source}, whose `source` slot
     // is the library's): its records and MIR are the same after the first and a second Bind and Analyze.
     [Fact]
     public void AProgramOverTheFrozenLayerKeepsItsMirAndRecords()
     {
         var c = CompilationTestHelper.Parse("struct Countdown\n    Self is Iterator\n    Self is IntoIterable\n    Self is UniqIterable\n    associate Iterator.Item is i32\n" +
-            "    associate IntoIterable.IteratorType is Self\n    associate UniqIterable.IteratorType(a) is Kimi.Iteration.BorrowingIterator<Self> during a\n    var remaining: i32 = 3\n    public init() => ()\n" +
+            "    associate IntoIterable.IteratorType is Self\n    associate UniqIterable.IteratorType{origin a} is Kimi.Iteration.BorrowingIterator<Self>{a}\n    var remaining: i32 = 3\n    public init() => ()\n" +
             "    public func next(self: uniq/Self) -> Option<i32>\n        if self.remaining == 0 => return .None\n        self.remaining -= 1\n        return .Some(self.remaining)\n" +
             "    public func intoIterator(self: Self) -> Self\n        return self@move\n" +
-            "    public func iterateUniq(self: uniq/Self during source) -> Kimi.Iteration.BorrowingIterator<Self> during source\n        return Kimi.Iteration.borrowing(self)\n" +
+            "    public func iterateUniq(self: uniq{origin source}/Self) -> Kimi.Iteration.BorrowingIterator<Self>{source}\n        return Kimi.Iteration.borrowing(self)\n" +
             "var total: i32 = 0\nvar countdown = Countdown.init()\nfor number in countdown@uniq\n    total += number\n    exit\nfor number in countdown@move\n    total += number\n" +
             "require total == 3 else => $abort(\"total\")\nConsole.writeLine(\"countdown\")");
         (string Mir, string[] Records)? first = null;
@@ -732,15 +727,15 @@ public partial class KimiLibraryShapeTest
     // e6 (s11-design R and 6.3; contract C): from the freeze the layer's regions hold their sources for every pass (FrozenRegion), while a
     // program region row is the program pass's: one created by a Bind, and one the next Bind's run resets, reads its sources for the run
     // (its Version the run's region version after the read, never FrozenRegion), and a read of a library region writes nothing. SPEC
-    // 15.3.6, 15.4.4: a mutable local's region is bounded by the values fitted to it, so the result is valid during (a and b) and its
-    // twin during a is UnprovenOriginRelation_Kd, its record kept by the second Bind.
+    // 15.3.6, 15.4.4: a mutable local's region is bounded by the values fitted to it, so the result is valid as `{a and b}` and its
+    // twin as `{a}` is UnprovenOriginRelation_Kd, its record kept by the second Bind.
     [Theory]
-    [InlineData("(a and b)", null)]
+    [InlineData("a and b", null)]
     [InlineData("a", "UnprovenOriginRelation_Kd")]
     public void AProgramRegionIsRecomputedAfterTheFreeze(string result, string? code)
     {
-        var c = CompilationTestHelper.Parse("func f(c: bool, a: ref/i32, b: ref/i32) -> ref/i32 during " + result +
-            "\n    var p = a\n    let pair: (ref/i32 during p, ref/i32) = if c => (p, p) else => (p, b)\n    return pair.1\npublic func main() => ()\n");
+        var c = CompilationTestHelper.Parse("func f(c: bool, a: ref/i32, b: ref/i32) -> ref{" + result +
+            "}/i32\n    var p = a\n    let pair: (ref{p}/i32, ref/i32) = if c => (p, p) else => (p, b)\n    return pair.1\npublic func main() => ()\n");
         var layer = c.Library.Layer.Part.Regions;
         var own = (Dictionary<BoundOrigin, Binding.LocalRegion>)typeof(Binding).GetField("localRegions", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         for (var check = 0; check < 2; check++)

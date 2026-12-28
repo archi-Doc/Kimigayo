@@ -17,9 +17,10 @@ namespace Kimi.Compiler;
 // find (Region) and written through one create (WrittenRegion); whether a bound is recorded on it is one read (HasRecordedBound).
 // A local input (BoundOrigin.IsLocalInput: SPEC 15.3.4's body inference variable in a local's initialized Type or an anonymous function's
 // parameter) is a region variable as a slot is (RegionVariable; PLAN G1756 B): its row is its variance in its declaration's Type, written
-// where the Type is bound (LocalInputRows), it records lower bounds, its body is the one that formed it (RegionBody; a literal's parameter's
-// is the literal's evaluating body), and it takes RegionValue's `var` path; its Type occurrence stays its proof site (VarCandidate
-// and EveryCase read the premises and pair binders visible there, its declaring body's).
+// where the Type is bound (LocalInputRows; one that a Name declares has a row where the Type kept no position of it too), it records lower
+// bounds, its body is the one that formed it (RegionBody; a literal's parameter's is the literal's evaluating body), and it takes
+// RegionValue's `var` path; its Type occurrence stays its proof site (VarCandidate and EveryCase read the premises and pair binders visible
+// there, its declaring body's).
 // The rows are a pass part's (PassPart.Regions; DECISIONS BU-220's D-9 line): the find reads the library layer's part first, then the
 // running pass's, and a new row goes into the running pass's. The Types that carry the regions are Binding.LocalRegions.Types.cs's.
 // Output (PLAN G492-a (ii); R7-O2 A1, A4-L): a `let` local's region has a value, the Origin its declaration fixes for the slot
@@ -86,8 +87,8 @@ namespace Kimi.Compiler;
 // ValueIn reads RegionValue's result, completed in RegionValue's returns
 // (ResolveReceiver(CompletedOrigin(x))), and a deferred result slot's atom (R7-O2 O2-F) that Final has not proven as a reading with no
 // answer yet (the deferral fact). A `let` region that merges a stored part met on several of the local's paths is marked so
-// (LocalRegion.Merged, LocalBorrowType), read by a name outside its body alone, which reads its path region where the name has a root
-// (PathRegion, PLAN G922 U2), else is the located limit (U1). A call's region that a published value names,
+// (LocalRegion.Merged, LocalBorrowType), read by a name in a Closure outside its body alone, the located
+// limit (UnmergedSelection). A call's region that a published value names,
 // itself or a meet's operand, is marked fixed by that declaration (LocalRegion.FixedBy, Declaration; SPEC 15.3.6, 15.4.4), read by
 // OriginClasses' FormingCallRegion, once no body is being bound; a call's open region (IsOpenStandIn) with an upper bound recorded at its
 // call in every case, or valued there by its evidence (Valued), is fixed at its call once the call's last relation is formed
@@ -97,8 +98,8 @@ namespace Kimi.Compiler;
 // oracle). Where its value is known, by the call's evidence or at its end, the call publishes it, an entry for each case that it
 // differs by, as a `let` region's is (PublishCallValue; PLAN G2334, G3167), an equality, so that every reader at a use takes it
 // there, before the body is bound.
-// FixDeclaredRegions (R7-O2 A4-L) reads a local's declaration once its last bound is recorded (its fit, its Type's well-formedness, its
-// clauses, which it records itself as region bounds) and publishes each of a `let` local's regions with no value with its own
+// FixDeclaredRegions (R7-O2 A4-L) reads a local's declaration once its last bound is recorded (its fit, its Type's well-formedness, the
+// equalities of its open slots, which it records itself as region bounds) and publishes each of a `let` local's regions with no value with its own
 // candidate, or leaves it without one; a sibling region that reads back to it stays that variable (FixWaiting; the owner's O-544 (b)).
 // It adds no obligation row. Where a reading set's values need an answer not yet formed, an own `var` region read by its lower bounds or a
 // `Pending` region (Unanswered), the set's regions are fixed by their declaration's bounds with no value yet (RegionFixing.Pending: no later
@@ -1078,7 +1079,7 @@ public sealed partial class Binding
     }
 
     // Whether `origin` is a region slot of a region owner's Type (LocalRegionSlot), not a call's open region. The owner role (a local's own
-    // slots: FixDeclaredRegions, MarkMerged, MergedElsewhere, OriginClauses' LocalSlot) reads it; the candidate role reads RegionVariable.
+    // slots: FixDeclaredRegions, MarkMerged, MergedElsewhere) reads it; the candidate role reads RegionVariable.
     private static bool SlotRegion(BoundOrigin origin)
         => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder, Slot: < 0 } && IsRegionOwner(binder);
 
@@ -1183,11 +1184,12 @@ public sealed partial class Binding
     private static bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
         => RegionVariable(origin) && VarRegion(origin) && WrittenRow(origin, region) && region.Published.IsEmpty;
 
-    // Whether a region variable has a row: a local input's is written where its declaration binds its Type (LocalInputRows), so a missing or
-    // Unused one is no position there (the Type failed, or normalised the part away; PLAN G1964): no candidate, never read as a covariant row
+    // Whether a region variable has a row: a local input's is written where its declaration binds its Type (LocalInputRows). One that a Name
+    // stands for (LocalRegion.Named) has it at no position too, as a `var` local's region (SPEC 15.4.4); any other that is missing or Unused is
+    // no position there (the Type failed, or normalised the part away; PLAN G1964): no candidate, never read as a covariant row
     // (ReadsLowerBounds). Read before its declaration bound its occurrence (Unvisited), it is a broken contract (InternalInvariant).
     private static bool WrittenRow(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
-        => !origin.IsLocalInput || (region is not null && region.Row != default) ? region is not null
+        => !origin.IsLocalInput || (region is not null && (region.Named || region.Row != default)) ? region is not null
             : HirTables.State(origin.Binder!) == BindingState.Unvisited
             ? throw new InvalidOperationException("A local input's row was read before its declaration bound its Type (InternalInvariant; PLAN G1756 B).")
             : false;
@@ -5319,12 +5321,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.4, 15.3.6 (R7-O2 A4-L): `local`'s declaration fixes its regions once its last bound is recorded (BindVariableCore: after
-    // its fit and its Type's well-formedness, in its declaring body). (a) Where it has an Origin declaration (originDeclarations), each of its
-    // clauses is recorded as a region bound, `let` or `var` alike, but an equality with an end that is not an open slot of the local (OpenSlot:
-    // no slot, or a region the declaration has fixed already, a slot FixedRegion fixed, whose value carries the equality): an equality of two
-    // open slots, which SubstituteOriginEqualities substitutes neither, is both relations, so the two are one variable (15.3.6; DECISIONS
-    // R7-M303). Recorded: the clause's row (LocalClauseRow) stamped as AddObligation stamps it, with no obligation (FormLocalClause forms the
-    // row after the body). (b) A `let` local's regions that have no value, of either declaration, each once: the slots its written Type
+    // its fit and its Type's well-formedness, in its declaring body). (a) An equality of two of its open slots that the
+    // clauses of its declared Types make (OriginDeclaration.Equal), of which SubstituteOriginEqualities substitutes neither, is recorded as a
+    // region bound, `let` or `var` alike: both relations, so the two are one variable (15.3.6; DECISIONS R7-M303). It is stamped as
+    // AddObligation stamps a row, with no obligation: the clauses are the Type's occurrence's (AddTypeClauseObligations). (b) A `let`
+    // local's regions that have no value, of either declaration, each once: the slots its written Type
     // omits (InferLocalOrigins), and the Origins its initializer infers (initializerOrigins, ResolveInitializerOrigins), are published in one
     // close with their candidates (VarCandidate), complete at the declaration (15.4.4), or fixed with none (FixedWithNoCandidate; DECISIONS
     // R4-M112, R7-M305); a failed declaration's are fixed by the same close, which gives them no value (PublishRegionValue), so their readers
@@ -5340,17 +5341,9 @@ public sealed partial class Binding
         var declaration = this.originDeclarations.GetValueOrDefault(local);
         if (declaration is not null)
         {
-            foreach (var relation in declaration.Relations)
-            {
-                if (!relation.Equality || (OpenSlot(relation.Longer) && OpenSlot(relation.Shorter)))
-                {
-                    this.RecordLocalRegionBound(this.Stamped(this.LocalClauseRow(declaration, relation)));
-                }
-            }
-
             foreach (var (longer, shorter) in declaration.Equal)
             {
-                this.RecordLocalRegionBound(this.Stamped(this.LocalClauseRow(declaration, new(longer, shorter, true, local))));
+                this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, local, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: true)));
             }
         }
 
@@ -5386,9 +5379,6 @@ public sealed partial class Binding
         {
             this.ClosePending(start);
         }
-
-        bool OpenSlot(BoundOrigin end)
-            => this.ResolveOrigin(end, declaration!) is var slot && SlotRegion(slot) && ReferenceEquals(slot.Binder, local) && this.Region(slot) is not { FixedBy: RegionFixing.Declaration };
     }
 
     // The close of the `let` declarations pendingCloses holds from `start` on (SPEC 15.3.6, 15.4.4; O-758 (B): one candidate rule, two
@@ -5948,7 +5938,6 @@ public sealed partial class Binding
         this.suppliedBodies.Clear();
         this.carriers.Clear();
         this.carrierChain.Clear();
-        this.pathSlots?.Clear();
         (this.reachOpen, this.casesOpen) = (0, 0);
         this.taken.Clear();
         this.regionWork.Clear();
@@ -6174,9 +6163,21 @@ public sealed partial class Binding
     // names an omitted slot again, also at a pair layer's outer slot and in another parameter, SPEC 15.3.4) at the Type's own position in
     // its declaration (a local's Type covariant, an anonymous function's parameter contravariant). A Type that names another declaration's
     // local input gives it bounds, no position (15.4.4: later uses constrain it without reopening inference). Each distinct part once
-    // (DECISIONS BU-19).
+    // (DECISIONS BU-19). One that a Name of `declaration` declares has its row, marked so (LocalRegion.Named), whether or not `type` still has
+    // a position for it (a projection's Item drops its Self): what follows names it.
     private void LocalInputRows(BoundType type, Koto declaration)
     {
+        if (this.originDeclarations.GetValueOrDefault(declaration) is { HasSets: true } names)
+        {
+            foreach (var (_, name) in names.DeclaredNames)
+            {
+                if (HirTables.Meaning(name) is BoundOrigin { IsLocalInput: true, Binder: { } occurrence } input && ReferenceEquals(OriginOwner(occurrence), declaration))
+                {
+                    this.WrittenRegion(input).Named = true;
+                }
+            }
+        }
+
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
@@ -7054,13 +7055,12 @@ public sealed partial class Binding
         internal bool FixedByEquality => this.Equality && !this.published.Lower;
 
         // A `let` local's region that merges a stored part met on several of its paths (DECISIONS R8-M56; LocalBorrowType's MarkMerged), read
-        // by a name outside its body alone (UnmergedSelection: its path region, PLAN G922 U2, or the owner's O-534 (a) interim limit). Written
-        // with the value (PublishRegionValue resets it).
+        // by a name outside its body alone (UnmergedSelection: the owner's O-534 (a) interim limit). Written with the value (PublishRegionValue resets it).
         internal bool Merged { get; set; }
 
-        // SPEC 15.3.1, 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"): whether a binding set
-        // of the local's declaration names the region, a slot of the set's Type (`y.s` after `D{y}`). Written where the declaration forms the
-        // region of an Origin it leaves open (DeclaredRegion), reset with the values; read by MarkMerged.
+        // SPEC 15.3.4, 15.4.4: whether a Name that the local's annotation declares stands for the region. Written where the declaration forms the
+        // region of an Origin it leaves open (DeclaredRegion) or a local input's row (LocalInputRows), reset with the values; read by MarkMerged
+        // and WrittenRow.
         internal bool Named { get; set; }
 
         // SPEC 15.3.6, 15.4.4 (DECISIONS R8-M56, R7-M225, R7-M256 as amended, R7-M305): whether a `let` region's declaration has fixed it

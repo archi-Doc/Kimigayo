@@ -172,7 +172,7 @@ public partial class TypeDagScalingTest
     }
 
     // PLAN G2790 A (F3, the memo rule): a table whose judgments read a `let` value of a body still being bound is not kept, so it is
-    // rebuilt at each request while the body binds: n calls `keep<P.(K).X(r{i}.p)>(w{i}, d{i}.v)`, each reading its own `let` value, cost
+    // rebuilt at each request while the body binds: n calls `keep<P.(K).X{r{i}}>(w{i}, d{i}.v)`, each reading its own `let` value, cost
     // the reads times the view's premise nodes, as the provisional path above: linear in the uses, and in the premises their own clauses'
     // reads times their nodes.
     [Theory]
@@ -186,13 +186,13 @@ public partial class TypeDagScalingTest
         static int Work(int uses, int premises)
         {
             var parameters = string.Concat(Enumerable.Range(0, premises).Select(static i => $", U{i}"));
-            var source = "contract Has<E>\n    associate Z\ncontract K\n    associate X(step) is Has<ref/i32 during step>\n" +
-                "struct D {p}\n    Self is Copy\n    public let v: ref/i32 during p\n    public init(v: ref/i32 during p) => self.v = v\n" +
-                "func keep<T>(x: Option<ref/T during z>, n: ref/i32 during k) -> ref/i32 during z\n    T is Has<ref/i32 during k>\n    return n\n" +
+            var source = "contract Has<E>\n    associate Z\ncontract K\n    associate X{origin step} is Has<ref{step}/i32>\n" +
+                "struct D {origin p}\n    Self is Copy\n    public let v: ref{p}/i32\n    public init(v: ref{p}/i32) => self.v = v\n" +
+                "func keep<T>(x: Option<ref{origin z}/T>, n: ref{origin k}/i32) -> ref{z}/i32\n    T is Has<ref{k}/i32>\n    return n\n" +
                 $"func f<P{parameters}>(s0: ref/P) -> i32\n    P is K\n" +
                 string.Concat(Enumerable.Range(0, premises).Select(static i => $"    U{i} is i32\n")) + "    var a: Array<i32> = [1, 2, 3]\n" +
-                string.Concat(Enumerable.Range(0, uses).Select(static i => $"    let d{i}: D{{r{i}}} = D.init(a[0]@ref)\n    let w{i}: Option<ref/P.(K).X(r{i}.p)> = .None\n" +
-                    $"    let q{i} = keep<P.(K).X(r{i}.p)>(w{i}, d{i}.v)\n")) + "    return 0\n";
+                string.Concat(Enumerable.Range(0, uses).Select(static i => $"    let d{i}: D{{origin r{i}}} = D.init(a[0]@ref)\n    let w{i}: Option<ref/P.(K).X{{r{i}}}> = .None\n" +
+                    $"    let q{i} = keep<P.(K).X{{r{i}}}>(w{i}, d{i}.v)\n")) + "    return 0\n";
             var c = MinimalEmissionTest.Analyze(source + "public func main() -> ()\n    return\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.IdentityClassWork;
@@ -249,7 +249,7 @@ public partial class TypeDagScalingTest
     }
 
     // PLAN G1985 (DECISIONS R7-M306): retention asks each of f's n inputs against slot's Type in one view, whose n + 1 identities are a chain
-    // of nested Types over `ref/i32 during o`. The classes with the Origins set aside are built once for the view's table (OriginsAside), so
+    // of nested Types over `ref{o}/i32`. The classes with the Origins set aside are built once for the view's table (OriginsAside), so
     // the nodes added are linear in n (58 at 8, 106 at 16).
     [Fact]
     public void TheOriginsAsideClassesAreBuiltOncePerTable()
@@ -260,8 +260,8 @@ public partial class TypeDagScalingTest
         static int Work(int n)
         {
             static string Each(int n, Func<int, string> part) => string.Concat(Enumerable.Range(1, n).Select(part));
-            var c = MinimalEmissionTest.Analyze(RetentionTest.KeyedY + $"func f<X, V0{Each(n, static i => $", V{i}")}>(slot: uniq/X.(K<V{n}>).Y, u: ref/i32 during o" +
-                Each(n, static i => $", y{i}: X.(K<Option<V{i - 1}>>).Y") + ") -> ()\n    V0 is ref/i32 during o\n" + Each(n, static i => $"    V{i} is Option<V{i - 1}>\n    X is K<V{i}>\n") +
+            var c = MinimalEmissionTest.Analyze(RetentionTest.KeyedY + $"func f<X, V0{Each(n, static i => $", V{i}")}>(slot: uniq/X.(K<V{n}>).Y, u: ref{{origin o}}/i32" +
+                Each(n, static i => $", y{i}: X.(K<Option<V{i - 1}>>).Y") + ") -> ()\n    V0 is ref{o}/i32\n" + Each(n, static i => $"    V{i} is Option<V{i - 1}>\n    X is K<V{i}>\n") +
                 "    return\npublic func main() -> ()\n    return\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             var bound = c.Binding.IdentityClassWork;
@@ -343,16 +343,16 @@ public partial class TypeDagScalingTest
                 "premises" => "contract Pr<V>: H\n    Self.(H).I is Fa<V>\n",
                 "links" => Each(static i => $"contract C{i}<V>: H\n    Self.(H).I is C{i + 1}<V>\n") + $"contract C{n}<V>: Fa<V>\n",
                 "plain" => $"contract Fam\n{Each(static i => $"    associate X{i}\n")}contract Fk<V>: Fam\n    associate M is Fa<V>\n",
-                _ => $"contract Fam\n    associate X(o)\ncontract Fk<V>: Fam\n    associate {(grown == "free" ? "M" : "Fam.X(o)")} is Fa<V>\n",
+                _ => $"contract Fam\n    associate X{{origin o}}\ncontract Fk<V>: Fam\n    associate {(grown == "free" ? "M" : "Fam.X{_}")} is Fa<V>\n",
             };
             var (parameters, premises) = grown == "premises" ? (Each(static i => $", T{i}"), (Func<string, string>)(key => Each(i => $"    T{i} is Pr<{key}>\n")))
                 : (", T", grown == "links" ? Links : Applied);
-            string Inputs(string origin) => family ? Each(i => $", q{i}: ref/i32 during {origin}{i}, s{i}: ref/T.(Fam).X({origin}{i})")
-                : grown == "plain" ? Each(i => $", q{i}: ref/i32 during {origin}{i}, s{i}: ref/T.(Fam).X{i}") : string.Empty;
+            string Inputs(string origin) => family ? Each(i => $", q{i}: ref{{origin {origin}{i}}}/i32, s{i}: ref/T.(Fam).X{{{origin}{i}}}")
+                : grown == "plain" ? Each(i => $", q{i}: ref{{origin {origin}{i}}}/i32, s{i}: ref/T.(Fam).X{i}") : string.Empty;
             var c = MinimalEmissionTest.Analyze("contract H\n    associate N\n    associate I\ncontract Fa<V>: H\n    Self.(H).N is V\n" + contracts +
                 $"func h<A, B{parameters}>(k: uniq/A, v: B{Inputs("z")}) -> ()\n{premises("A")}    ()\n" +
-                $"func g<{parameters[2..]}>(w: ref/i32 during c{Inputs("e")}) -> ()\n{premises("ref/i32 during c")}    var k = w\n" +
-                $"    {call}ref/i32 during c, ref/i32 during c{parameters}>(k@uniq, w{(family || grown == "plain" ? Each(static i => $", q{i}, s{i}") : string.Empty)})\n    ()\n" +
+                $"func g<{parameters[2..]}>(w: ref{{origin c}}/i32{Inputs("e")}) -> ()\n{premises("ref{c}/i32")}    var k = w\n" +
+                $"    {call}ref{{c}}/i32, ref{{c}}/i32{parameters}>(k@uniq, w{(family || grown == "plain" ? Each(static i => $", q{i}, s{i}") : string.Empty)})\n    ()\n" +
                 "public func main() -> ()\n    return\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.IdentityClassWork;
@@ -462,8 +462,7 @@ public partial class TypeDagScalingTest
     // one closure serves each Dec component of T(G) (R7-C2c3 k32fix: row (5) at its root walks the component's projection members),
     // so two closures (f's for `T`, `T.(Pq).Next`, `T.(Pq).Next.(Pq).Next` and `T.(Pq).Up`; Pq's for `Self`, `Self.(Pq).Up`,
     // `Self.(Pq).Next.(Pq).Up` and their chains) spend the budget at every k, whoever asks, and each prefix of the premise past
-    // `T.(Pq).Next.(Pq).Next` takes one round: 2 rounds more per k. Each round is made twice: the
-    // call's selection asks in a view that reads no Origin (SPEC 10.1; the owner's O-1228 (A)), a scope of its own with its own closures. A found row stands (8.3.3), so
+    // `T.(Pq).Next.(Pq).Next` takes one round: 2 rounds more per k. A found row stands (8.3.3), so
     // the request is proven through k = limit + 2 (spm-a's program; G1406-19, G1406-20). With Inner at the odd depth
     // 2 (limit + 2) - 1 (invalid: the equation's stride is 2, 8.2.3) or nowhere (invalid) it is refused at the limit: the limit's one
     // Resource record at the use, naming the limit, and no Proof or Language record. Its rounds are the closures that spend the budget
@@ -474,11 +473,11 @@ public partial class TypeDagScalingTest
     {
         const int Limit = Kimi.Compiler.Binding.PremiseClosureLimit;
         var (p4, p8, p16, edge, past) = (Proven(4), Proven(8), Proven(16), Proven(Limit + 1), Proven(Limit + 2));
-        Assert.True(p8.Rounds - p4.Rounds == 16 && p16.Rounds - p8.Rounds == 32, $"rounds {p4.Rounds}, {p8.Rounds}, {p16.Rounds}; {edge.Rounds}, {past.Rounds} past the limit");
+        Assert.True(p8.Rounds - p4.Rounds == 8 && p16.Rounds - p8.Rounds == 16, $"rounds {p4.Rounds}, {p8.Rounds}, {p16.Rounds}; {edge.Rounds}, {past.Rounds} past the limit");
         Assert.True(p8.Work <= 16 * p4.Work && p16.Work <= 16 * p8.Work, $"mate work {p4.Work}, {p8.Work}, {p16.Work} at 4, 8, 16; {edge.Work} at the edge");
         const int Odd = (2 * (Limit + 2)) - 1;
-        Refused(Source(Odd), 2 * ((2 * Limit) + (Odd - 2)));
-        Refused(Source(0), 2 * Limit);
+        Refused(Source(Odd), (2 * Limit) + (Odd - 2));
+        Refused(Source(0), Limit);
 
         static (long Rounds, long Work) Proven(int k)
         {
@@ -703,11 +702,11 @@ public partial class TypeDagScalingTest
     // AnalysisLimit_Kd); the rounds are exact (IdentityRounds): 4 and 8 since the k32fix closes each Dec component once (FileClosure;
     // (B+U) without it measured 12 and 15). K5' measured 3 and 5 without the binding fills' scope writes; K5' left the landing (F's
     // C2C3-42; c3-3 deletes fills 1, 2 and 8 with its read). PLAN G2978 (SPEC 8.3.3): a Window that requires itself is an error, so Window is
-    // a finite chain and the numbers above are history: probe added 1 and 3 rounds to its Contracts', measured alike with this text on the
-    // compiler before G2978 and after it, and adds one more since the call's selection asks in a view of its own (SPEC 10.1, O-1228 (A)).
+    // a finite chain and the numbers above are history: probe adds 1 and 3 rounds to its Contracts', measured alike with this text on the
+    // compiler before G2978 and after it.
     [Theory]
-    [InlineData("win-v", "nextHead", ".(Window).Next", 2, "")]
-    [InlineData("win-i", "next2Head", ".(Window).Next.(Window).Next", 4, "NoApplicableOverload_Kd")]
+    [InlineData("win-v", "nextHead", ".(Window).Next", 1, "")]
+    [InlineData("win-i", "next2Head", ".(Window).Next.(Window).Next", 3, "NoApplicableOverload_Kd")]
     public void TheWindowClosesWithinTheRoundBound(string row, string member, string next, int rounds, string codes)
     {
         var source = ContractChain.Expand("contract Window[9]\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n" +

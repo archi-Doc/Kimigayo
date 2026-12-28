@@ -100,9 +100,9 @@ public class UseLookupTest
     [InlineData(NearerContract + "    func f(v: ref/X) -> i32 => 0", "UnresolvedBinding_Kd X")]
     [InlineData("alias A\nalias B\ngroup A\n    public contract X\n        func m(self: ref/Self) -> i32\ngroup B\n    public struct X\n        public let n: i32 = 1\nfunc f(v: ref/X) -> i32 => v.n", "")]
     [InlineData("public open " + CoreX + NearerContract + "    struct Y : X\n        let k: i32 = 0", "")]
-    [InlineData(CoreX + NearerContract + "    contract L\n        associate Item(step) is Copy for X", "")]
-    [InlineData(CoreX + NearerContract + "    contract L\n        associate Item(step) for X", "")]
-    [InlineData(NearerContract + "    contract L\n        associate Item(step) is Copy for X", "UnresolvedBinding_Kd X")]
+    [InlineData(CoreX + NearerContract + "    contract L\n        associate Item{origin step} is Copy for X", "")]
+    [InlineData(CoreX + NearerContract + "    contract L\n        associate Item{origin step} for X", "")]
+    [InlineData(NearerContract + "    contract L\n        associate Item{origin step} is Copy for X", "UnresolvedBinding_Kd X")]
     [InlineData("struct s\n    public let n: i32 = 1\nfunc g<s/T>(x: s/T, y: ref/s) -> i32 => y.n", "")]
     [InlineData("func g<s/T>(x: s/T, y: ref/s) -> i32 => 0", "UnresolvedBinding_Kd s")]
     // Qualifier (9.2, 9.5): a pair binder is not eligible, so an outer group is the receiver (n01); the binder alone is unresolved (b01).

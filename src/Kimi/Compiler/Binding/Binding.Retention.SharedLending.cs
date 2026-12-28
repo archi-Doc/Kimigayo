@@ -41,7 +41,7 @@ public sealed partial class Binding
         => this.SharedLending(callee, inputs, result, view, null, null);
 
     // SPEC 15.5's fact of a Closure literal's own contract over its Value signature (TyCtxt.SharedLending): input 0 its call receiver, the
-    // literal's Closure Type `env` by value where R is Owner, else `R/Env during ρ` (ClosureReceiver), then its parameters; its enclosing
+    // literal's Closure Type `env` by value where R is Owner, else `R{ρ}/Env` (ClosureReceiver), then its parameters; its enclosing
     // declarations read under `held` (TyCtxt.HeldType). A receiver that is not by value is fixed data of the computation (LendingPremises.
     // Receiver; input 0 holds Env): the census walks it by RootWalk's receiver rule (ReceiverWalk), which reads no ρ, and it is formed where
     // the premises enter (LendingPremisesOf), so ρ is no row of the module's atom column before a judgment needs it (G622, R7-M19: a
@@ -194,7 +194,7 @@ public sealed partial class Binding
     {
         if (premises.Receiver is { } receiver)
         {
-            // The Closure's call receiver is formed here, once (`R/Env during ρ`), as input 0 and as its declared Type: the literal is read
+            // The Closure's call receiver is formed here, once (`R{ρ}/Env`), as input 0 and as its declared Type: the literal is read
             // in its own frame, where the environment is its definition's (DeclareSignature).
             var formed = this.ClosureReceiver(premises.Callee!, receiver, this.retentionArguments[0]);
             (this.retentionArguments[0], this.retentionDeclared[0]) = (formed, formed);

@@ -20,8 +20,8 @@ public sealed class MirPublicationTest
 
     // PropertyBindingTest's x1: a stored Field whose inferred header failed (an unresolved initializer), so a use of it rests on the
     // header's record (DECISIONS BU-105).
-    private const string ClosureView = "struct View {source}\n    public let data: ref/i32 during source\n" +
-        "    public let cb: Missing = missingName\n    public init(data: ref/i32 during source) => self.data = data\n\n" +
+    private const string ClosureView = "struct View {origin source}\n    public let data: ref{source}/i32\n" +
+        "    public let cb: Missing = missingName\n    public init(data: ref{source}/i32) => self.data = data\n\n" +
         "func f(r: ref/i32) -> i32\n    let view = View.init(r)\n";
 
     private static readonly DiagnosticRequirement Moved = DiagnosticRequirement.Ownership(OwnershipRequirement.PossiblyMovedUse);
@@ -243,7 +243,7 @@ public sealed class MirPublicationTest
     [Fact]
     public void ARelationFactIsTheOriginRelationsEvidence()
     {
-        const string Source = "func bad(x: ref/i32) -> ref/i32 during x\n    let local: i32 = 1\n    return local@ref\npublic func main() => ()\n";
+        const string Source = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    return local@ref\npublic func main() => ()\n";
         var c = MirBuildTest.Compile(Source);
         var program = c.BuildMir();
         var refuted = Index(program, DiagnosticCode.UnsatisfiedOriginRelation_Kd);
@@ -372,7 +372,7 @@ public sealed class MirPublicationTest
     [Fact]
     public void ADerivedProblemIsAMirRowAndPublishesOnlyItsCause()
     {
-        var c = MirBuildTest.Compile("func bad(x: ref/i32) -> ref/i32 during x\n    let local: i32 = 1\n    var r = local@ref\n    return r\n");
+        var c = MirBuildTest.Compile("func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    var r = local@ref\n    return r\n");
         var mir = MirTargetSide.MirSide(c).Where(static x => x.Requirement is null).Select(static x => x.Code).ToArray();
         Assert.Contains(DiagnosticCode.UnsatisfiedOriginRelation_Kd, mir);
         Assert.Contains(DiagnosticCode.ComparisonLoanConflict_Kd, mir);

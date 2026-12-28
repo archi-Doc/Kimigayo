@@ -50,7 +50,7 @@ public sealed partial class Binding
     // SPEC 8.6.1, 8.3.3 (PLAN G2242, G2426): what a body owed before its pass published the columns, each an atom (Constraint), a Type that it
     // formed (Formed) or a Closure whose header it bound (neither: StateEvidence), with its use and body: the constant initializer of a
     // static that a header's length names binds with that header (MayBeConstant), and a qualifier written in it forms a Type
-    // (S<ref/i32 during static>.D.m), which the publication's own inputs may demand (a witness's header that PrepareAssociatedInference or
+    // (S<ref{static}/i32>.D.m), which the publication's own inputs may demand (a witness's header that PrepareAssociatedInference or
     // VerifyConformances reads), so no place of the publication precedes every such body. Owed at the publication, in its own body, as every
     // other.
     private readonly List<(BoundConstraint? Constraint, BoundType? Formed, EvidenceUse At, ExecutableBody Body)> earlyEvidence = new();
@@ -1018,7 +1018,7 @@ public sealed partial class Binding
     private List<OriginRelation> SignatureEvidence(Koto signature)
     {
         this.AddSignatureParts(signature);
-        foreach (var projection in this.writtenProjections.Where(x => ReferenceEquals(x.Signature, signature)).ToList())
+        foreach (var projection in this.writtenProjections.Where(x => ReferenceEquals(x.Signature, signature) && StatesPremise(x)).ToList())
         {
             this.AddProjectionParts(projection, null, signature, signature);
         }
@@ -1573,7 +1573,7 @@ public sealed partial class Binding
     {
         if (constraint is not null)
         {
-            this.OweEvidence(constraint, at.Scope, at.Use);
+            this.OweEvidence(constraint, at.Scope, at.Use, at.Comparison);
         }
         else if (formed is not null)
         {
@@ -1596,20 +1596,20 @@ public sealed partial class Binding
         this.earlyEvidence.Add((constraint, formed, at, this.formingBody));
     }
 
-    private void OweEvidence(BoundConstraint constraint, BindingScope scope, Koto use)
+    private void OweEvidence(BoundConstraint constraint, BindingScope scope, Koto use, in CallableInstance comparison = default)
     {
         if (this.publishesConditions != true)
         {
             if (this.publishesConditions is null)
             {
-                this.HoldEvidence(constraint, null, new(scope, use));
+                this.HoldEvidence(constraint, null, new(scope, use, comparison));
             }
 
             this.OweCallable(constraint, new(scope, OutsideInputs(use))); // It rests on no column, and the publication may follow the reading of its regions.
             return;
         }
 
-        this.FormEvidence(this.OwingRows(null, constraint, new(scope, OutsideInputs(use), Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody)), use, stated: false);
+        this.FormEvidence(this.OwingRows(null, constraint, new(scope, OutsideInputs(use), comparison, Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody)), use, stated: false);
     }
 
     // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose paths leave different ones by what is open is kept for
@@ -2306,7 +2306,7 @@ public sealed partial class Binding
         }
     }
 
-    // An abstract Type, `X.Item(o)`, with what stood at its places before PlacesApart, each part made once.
+    // An abstract Type, `X.Item{o}`, with what stood at its places before PlacesApart, each part made once.
     private struct PlacesAgain(Binding binding, PlacesApart apart) : IPartRewrite
     {
         private readonly Dictionary<BoundType, BoundType> made = [];

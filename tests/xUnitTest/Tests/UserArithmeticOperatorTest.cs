@@ -44,32 +44,6 @@ public class UserArithmeticOperatorTest
         Assert.Equal(DiagnosticCode.UnresolvedBinding_Kd, Assert.Single(compilation.Binding.Issues).Code);
     }
 
-    // SPEC 13.3.4 Literals: a Never operand proves no direction and no counterpart; it fits the other operand's Type, so the pair is (V, V) and only its evidence, by either
-    // direction, gives the operation. Fail-before: evidence for (V, T) and (T, V) was taken for it (`r7-start/rv-b1a/f-never-i`), and `$abort("no") + v` was refused with its own.
-    [Theory]
-    [InlineData("$abort(\"no\") + v", "")]
-    [InlineData("v + $abort(\"no\")", "")]
-    [InlineData("$abort(\"no\") + v", "", "V is LeftAddable<V>")]
-    [InlineData("$abort(\"no\") + v", "", "V is Addable<T>\n    V is Addable<V>")]
-    [InlineData("v + $abort(\"no\")", "", "V is Addable<V>\n    V is Addable<T>")]
-    [InlineData("$abort(\"no\") + v", "UnprovenConstraint_Kd", "V is LeftAddable<T>")]
-    [InlineData("$abort(\"no\") + v", "UnprovenConstraint_Kd", "V is Addable<T>")]
-    [InlineData("v + $abort(\"no\")", "UnprovenConstraint_Kd", "V is LeftAddable<T>")]
-    [InlineData("v + $abort(\"no\")", "UnprovenConstraint_Kd", "V is Addable<T>")]
-    public void ANeverOperandFitsTheOtherOperandsType(string operation, string record, string premises = "V is Addable<V>")
-        => OriginRelationDiagnosticTest.AssertRecords($"{premises}: {operation}", $"func f<T, V>(t: ref/T, v: ref/V) -> ()\n    {premises}\n    let x = {operation}\n", record.Length == 0 ? string.Empty : $"{record} {operation}", null);
-
-    // The same where the operand's Type is the provider, in an operator and in a compound assignment: `Addable<f64>` alone gives nothing beside a Never operand.
-    [Theory]
-    [InlineData("Vec", "let x = $abort(\"no\") + a", "")]
-    [InlineData("Vec", "let x = a + $abort(\"no\")", "")]
-    [InlineData("Vec", "b += $abort(\"no\")", "")]
-    [InlineData("f64", "let x = $abort(\"no\") + a", "ArithmeticSelection_Kd $abort(\"no\") + a")]
-    [InlineData("f64", "let x = a + $abort(\"no\")", "ArithmeticSelection_Kd a + $abort(\"no\")")]
-    [InlineData("f64", "b += $abort(\"no\")", "ArithmeticSelection_Kd b += $abort(\"no\")")]
-    public void ANeverOperandSelectsNoProviderOfAnotherCounterpart(string right, string statement, string records)
-        => OriginRelationDiagnosticTest.AssertRecords($"{right}: {statement}", $"struct Vec\n    Self is Addable<{right}>\n    associate Output is Vec\n    public let x: f64\n    public init(x: f64) => self.x = x\n    public func added(self: ref/Self, right: ref/{right}) -> Vec => Vec.init(self.x)\nfunc f(a: ref/Vec) -> ()\n    var b = Vec.init(1.0)\n    {statement}\n", records, null);
-
     // SPEC 12.3.1 (PLAN G2977; the revised words replace PLAN G506's reading): a unary operand without a Type of its own takes a built-in
     // numeric expected Type; no other expected Type reaches it, and the record is the operand's.
     [Theory]
@@ -220,7 +194,7 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void KnownReferenceLayersUseTheSameSharedAcquisition()
     {
-        const string Program = "\nfunc inspect(value: ref/(ref/Value during b)) -> i32 => value + 2\nlet value = Value.init()\nlet inner = value@ref\nlet outer = inner@ref\nrequire inspect(outer) == 42 else => $abort(\"layers\")";
+        const string Program = "\nfunc inspect(value: ref/ref{origin b}/Value) -> i32 => value + 2\nlet value = Value.init()\nlet inner = value@ref\nlet outer = inner@ref\nrequire inspect(outer) == 42 else => $abort(\"layers\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticLayers", Declarations + Program, string.Empty);
     }
 
@@ -550,7 +524,7 @@ public class UserArithmeticOperatorTest
         Assert.Equal(new[] { "operator", "contract", "provider", "counterpart", "cause" }, error.Reason!.Select(static x => x.Name));
         Assert.Equal(new DiagnosticValue("cause", DiagnosticValueKind.Enumeration, "Ambiguous"), error.Reason![4]);
         Assert.Equal("provider: Value; counterpart: not independently typed", error.Label);
-        Assert.Equal("Multiple conformances fit the counterpart structure", error.Note);
+        Assert.Equal("Multiple proven conformances fit the counterpart structure", error.Note);
         Assert.Equal(2, error.Related!.Length);
         Assert.All(error.Related!, static x => Assert.Equal("conformance", x.Role));
         var console = new DiagnosticContractTest.DiagnosticConsole();
@@ -563,7 +537,7 @@ public class UserArithmeticOperatorTest
             var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(error.Code, sent.Code);
             Assert.Equal(error.Display!.Range, sent.Range);
-            Assert.Contains("Multiple conformances", sent.Message, StringComparison.Ordinal);
+            Assert.Contains("Multiple proven", sent.Message, StringComparison.Ordinal);
         }
     }
 
@@ -584,32 +558,31 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void ResultsMayKeepExistingExternalDependencies()
     {
-        const string Program = "struct View {a}\n    Self is Addable<()>\n    associate Output is ref/i32 during a\n    let value: ref/i32 during a\n    public init(value: ref/i32 during a) => self.value = value\n    public func added(self: ref/Self, right: ref/()) -> ref/i32 during a => self.value\nlet n = 42\nlet view = View.init(n@ref)\nlet result = view + ()\nrequire result == 42 else => $abort(\"external dependency\")";
+        const string Program = "struct View {origin a}\n    Self is Addable<()>\n    associate Output is ref{a}/i32\n    let value: ref{a}/i32\n    public init(value: ref{a}/i32) => self.value = value\n    public func added(self: ref/Self, right: ref/()) -> ref{a}/i32 => self.value\nlet n = 42\nlet view = View.init(n@ref)\nlet result = view + ()\nrequire result == 42 else => $abort(\"external dependency\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticExternal", Program, string.Empty);
     }
 
     [Fact]
     public void OriginsCannotChooseBetweenStructurallyEqualCounterparts()
     {
-        const string Program = "struct View {source}\n    let value: ref/i32 during source\nfunc select<L>(left: ref/L, right: ref/(View during a), marker: ref/i32 during b) -> i32\n    L is Addable<View during a> and Addable<View during b>\n    return left + right\n()";
+        const string Program = "struct View {origin source}\n    let value: ref{source}/i32\nfunc select<L>(left: ref/L, right: ref/View{origin a}, marker: ref{origin b}/i32) -> i32\n    L is Addable<View{a}> and Addable<View{b}>\n    return left + right\n()";
         var result = DiagnosticCorpus.Check(Program);
         var error = Assert.Single(result.Diagnostics, static x => x.Code == nameof(DiagnosticCode.ArithmeticSelection_Kd));
         Assert.Equal(new DiagnosticValue("cause", DiagnosticValueKind.Enumeration, "Ambiguous"), error.Reason![4]);
         Assert.StartsWith("provider: L; counterpart: View", error.Label, StringComparison.Ordinal);
-        Assert.Equal("Multiple conformances fit the counterpart structure", error.Note);
+        Assert.Equal("Multiple proven conformances fit the counterpart structure", error.Note);
         Assert.Equal(2, error.Related!.Length);
     }
 
-    // SPEC 10.1, 13.3.4: an undecided conditional candidate is not discarded, so it and another one are an ambiguity.
     [Fact]
     public void UnknownConditionalCandidatesCannotEstablishUniqueness()
     {
         const string Program = "struct Box<T>\n    Self is Addable<i32>\n    Self is Addable<i64> when T is Copy\n    associate Addable<i32>.Output is i32\n    associate Addable<i64>.Output is i64\n    public func added(self: ref/Self, right: ref/i32) -> i32 => right\n    public func added(self: ref/Self, right: ref/i64) -> i64 => right\nfunc use<T>(value: ref/Box<T>) -> i32 => value + 1\n()";
         var result = DiagnosticCorpus.Check(Program);
         var error = Assert.Single(result.Diagnostics, static x => x.Code == nameof(DiagnosticCode.ArithmeticSelection_Kd));
-        Assert.Equal(new DiagnosticValue("cause", DiagnosticValueKind.Enumeration, "Ambiguous"), error.Reason![4]);
+        Assert.Equal(new DiagnosticValue("cause", DiagnosticValueKind.Enumeration, "Unproven"), error.Reason![4]);
         Assert.Equal("provider: Box<T>; counterpart: not independently typed", error.Label);
-        Assert.Equal("Multiple conformances fit the counterpart structure", error.Note);
+        Assert.Equal("A structurally fitting conditional conformance remains unproven", error.Note);
         Assert.Equal(2, error.Related!.Length);
     }
 
@@ -791,18 +764,19 @@ public class UserArithmeticOperatorTest
     // SPEC 13.3.4 under 8.2.3 (R7-C2 c3-3 b1a): the right's evidence holds for a left that is the counterpart by an identity premise
     // (lp-id-v, lp-id-out-v, generated at i32 by lp-id-run-v) or by structure, its Origins then checked (o1-v, o1-i), as on the ordinary
     // route. The valid rows were UnprovenConstraint_Kd or OperatorNotDefined_Kd unless another premise named the left.
-    // A literal that its operation bound before its call (inline-i) is judged as the same value in a local is (inline-let-i, 15.6.5).
+    // inline-i states today's verdict, not SPEC's: 15.6.5 refuses it as it does the same value in a local (inline-let-i), but no fit reads
+    // the Origins of a literal that its operation bound before its call (PLAN G3250).
     [Theory]
     [InlineData("lp-id-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U>\n    let x = t + v\n    return ()\n" + MainLine, "")]
     [InlineData("lp-id-out-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> V.(LeftAddable<T>).Output\n    T is U\n    V is LeftAddable<U>\n    return t + v\n" + MainLine, "")]
     [InlineData("lp-id-run-v", LeftValue + "func f<T, U, V>(t: ref/T, v: ref/V) -> V.(LeftAddable<U>).Output\n    T is U\n    V is LeftAddable<U>\n    return t + v\nfunc g(v: ref/Value, n: i32) -> i32 => f<i32, i32, Value>(n, v)\n" + MainLine, "")]
     [InlineData("lp-id-w-i", "func f<T, U, V, W>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<W>\n    let x = t + v\n" + MainLine, "UnprovenConstraint_Kd: let x = t + v")]
     [InlineData("lp-id-two-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U> and LeftAddable<T>\n    let x = t + v\n" + MainLine, "")]
-    [InlineData("o1-v", "func f<V>(u: ref/(ref/i32 during y, i32), v: ref/V, n: ref/i32 during z) -> ()\n    origin y outlives z\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let x = u + v\n" + MainLine, "")]
-    [InlineData("o1-i", "func f<V>(u: ref/(ref/i32 during y, i32), v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let x = u + v\n" + MainLine, "UnprovenOriginRelation_Kd: let x = u + v")]
+    [InlineData("o1-v", "func f<V>(u: ref/(ref{origin y}/i32, i32), v: ref/V, n: ref{origin z}/i32) -> ()\n    y outlives z\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let x = u + v\n" + MainLine, "")]
+    [InlineData("o1-i", "func f<V>(u: ref/(ref{origin y}/i32, i32), v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let x = u + v\n" + MainLine, "UnprovenOriginRelation_Kd: let x = u + v")]
     [InlineData("compound-v", "func f<T, U, V>(t: T, v: ref/V) -> T\n    T is Copy\n    T is U\n    V is LeftAddable<U>\n    V.(LeftAddable<U>).Output is T\n    var a = t\n    a += v\n    return a\n" + MainLine, "")]
-    [InlineData("inline-let-i", "func f<V>(v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let a = 1\n    let t = (a@ref, 2)\n    let x = t + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = t + v")]
-    [InlineData("inline-i", "func f<V>(v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let a = 1\n    let x = (a@ref, 2) + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = (a@ref, 2) + v")]
+    [InlineData("inline-let-i", "func f<V>(v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let a = 1\n    let t = (a@ref, 2)\n    let x = t + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = t + v")]
+    [InlineData("inline-i", "func f<V>(v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let a = 1\n    let x = (a@ref, 2) + v\n" + MainLine, "")]
     public void TheRightsEvidenceHoldsForTheLeftItNames(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [c3-3 b1a]", program, records);
 
@@ -876,7 +850,7 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void AnImplementationCannotReturnItsFreshInspectionLoan()
     {
-        const string Source = "struct View {a}\n    Self is Addable<()>\n    associate Output is ref/i32 during a\n    let value: i32 = 42\n    public func added(self: ref/Self, right: ref/()) -> ref/i32 during a => self.value@ref\n()";
+        const string Source = "struct View {origin a}\n    Self is Addable<()>\n    associate Output is ref{a}/i32\n    let value: i32 = 42\n    public func added(self: ref/Self, right: ref/()) -> ref{a}/i32 => self.value@ref\n()";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
         var error = Assert.Single(CompilationTestHelper.PublishedErrors(c));

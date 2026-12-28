@@ -104,13 +104,16 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2 (DIAGNOSTICS 4.3): the parser's record that a node's own check of `requirement` rests on. A recovery's syntax Error
-    // (IsRecovery) rests every check of the guessed node. A verdict on complete syntax rests only the requirement that reads it: a
-    // virtual or override function's admission (SPEC 6.4.1, FunctionKoto.VirtualAdmission), which slot eligibility reads. The one
+    // (IsRecovery) rests every check of the guessed node, but not what a written Type's Name denotes, which reads the Name alone. A verdict on
+    // complete syntax rests only the requirement that reads it: a
+    // virtual or override function's admission (SPEC 6.4.1, FunctionKoto.VirtualAdmission), which slot eligibility reads; a header with a
+    // refused entry (SPEC 15.3.2, OriginNameList.Cause), whose slots the Origins written after the Type's name fill. The one
     // query of that rule: ValidateVirtualDeclarations fails the slot by it, IsDerived derives the failure and DerivedKeys names
     // the record.
     internal static bool RestsOnSyntaxRecord(Koto node, BindingRequirement requirement, out DiagnosticKey record)
     {
-        if (IsRecovery(node, out record) && requirement != BindingRequirement.Duplicate)
+        if (IsRecovery(node, out record) && requirement != BindingRequirement.Duplicate &&
+            !(node is TypeSemanticsKoto { Type: null } && requirement is BindingRequirement.MissingType or BindingRequirement.Ambiguous or BindingRequirement.InvalidTypeFormation))
         {
             return true; // A Duplicate check compares only what declarations declare (their names, signatures, targets), never the form's syntax.
         }
@@ -118,6 +121,13 @@ public sealed partial class Binding
         if (requirement == BindingRequirement.VirtualDeclaration && node is FunctionKoto { VirtualAdmission: { } admission })
         {
             record = admission;
+            return true;
+        }
+
+        if (requirement == BindingRequirement.InvalidOrigin && node is TypeSemanticsKoto { HasOrigin: true } name &&
+            OwnOrigins(name) is OriginNameList { Cause: { } header })
+        {
+            record = header;
             return true;
         }
 

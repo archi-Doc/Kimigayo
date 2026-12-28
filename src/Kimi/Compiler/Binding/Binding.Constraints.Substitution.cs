@@ -7,6 +7,21 @@ namespace Kimi.Compiler;
 // SPEC 8.3, 10.5.5, 10.8: a declaration's Constraint clauses under a substitution of its slots, and their judgment.
 public sealed partial class Binding
 {
+    // A Constraint as RewriteOrigins gives its Types.
+    internal BoundConstraint RewriteConstraint(BoundConstraint constraint, OriginDeclaration declaration) => constraint.Kind switch
+    {
+        ConstraintKind.Not => this.NegateConstraint(this.RewriteConstraint(constraint.Left!, declaration)),
+        ConstraintKind.And or ConstraintKind.Or => this.InternConstraint(new(constraint.Kind, left: this.RewriteConstraint(constraint.Left!, declaration), right: this.RewriteConstraint(constraint.Right!, declaration))),
+        ConstraintKind.Error => constraint,
+        _ when constraint.Subject is null => constraint,
+        _ => this.InternConstraint(new(
+            constraint.Kind,
+            this.RewriteOrigins(constraint.Subject!, declaration),
+            constraint.RequiredType is { } required ? this.RewriteOrigins(required, declaration) : null,
+            constraint.Contract?.Type is { CarriesAnyOrigin: true } reference ? this.BoundContractReference(this.RewriteOrigins(reference, declaration)) : constraint.Contract,
+            constraint.Mask)),
+    };
+
     // SPEC 6.2.2, 15.3.1, 9.7.2 (PLAN G425): a declaration's clause at an occurrence of its Type, under the occurrence's Type and Origin
     // arguments in one pass, as StoredType substitutes a Field's Type.
     private BoundConstraint StoredConstraint(BoundConstraint constraint, BoundType owner)
@@ -90,8 +105,8 @@ public sealed partial class Binding
             }
 
             // Associated identities also need normalization for calls without a receiver.
-            var substituted = bound is null ? null : this.ContractConstraint(this.SubstituteConstraint(bound, substitution, incomplete), scope, null);
-            var judged = this.JudgeClause(constraint, bound, substituted, scope, skipUnresolved);
+            var asked = bound is null ? null : this.ContractConstraint(this.SubstituteConstraint(bound, substitution, incomplete), scope, null);
+            var judged = this.JudgeClause(constraint, bound, asked, scope, skipUnresolved);
             best = FirstAtVerdict(best, judged with { Order = i });
             result = CombineProof(result, judged.Outcome, true);
         }
@@ -137,8 +152,8 @@ public sealed partial class Binding
     // What a clause list says of a clause that is not bound. A condition of a conditional declaration is not bound yet, since that
     // declaration's failure is read before its list (ReadFailedDeclaration): Unknown. A clause of any other declaration is Error: it
     // failed, or is in binding (a cycle keeps its path, DECISIONS R7-M456). It has no cause but where its function's pass has not begun
-    // (UnreachedClause; PLAN G2497's residue, review-f R1): a located limit decided at this read, so every reader rests on the clause,
-    // whose one Unsupported_Kd Binding.Check's Final prologue publishes once a failing check rested on it (ComponentSite).
+    // (UnreachedClause; PLAN G2497's residue): a located limit decided at this read, so every reader rests on the clause, whose one
+    // Unsupported_Kd Binding.Check's Final prologue publishes once a failing check rested on it (ComponentSite).
     private ConstraintProof UnboundClause(IsKoto clause)
     {
         if (clause.Parent is SyntaxFormKoto)

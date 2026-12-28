@@ -95,7 +95,7 @@ public class FrontEndSyntaxTest
 
     [Theory]
     [InlineData("let a: [4 of i32] = [1, 2, 3, 4]")]
-    [InlineData("let a: [(N * 2 + 1) of ref/T during source] = values")]
+    [InlineData("let a: [(N * 2 + 1) of ref{source}/T] = values")]
     [InlineData("let a: [Sizes.width of [2 of _]] = values")]
     [InlineData("let a: [::width of i32] = values")]
     [InlineData("func f<length N, T>(a: [N of T]) -> [N of T] => a")]
@@ -128,7 +128,7 @@ public class FrontEndSyntaxTest
     [InlineData("func f()\n    require valid else => return\n    work()")]
     [InlineData("func f()\n    require valid\n    else\n        return\n    work()")]
     [InlineData("enum Option<T>\n    None\n    Some(T)")]
-    [InlineData("enum E {a}\n    A\n    B(ref/T during a)\n    func f() => ()")]
+    [InlineData("enum E {origin a}\n    A\n    B(ref{a}/T)\n    func f() => ()")]
     [InlineData("let a = match value\n    .Some(let x) if x > 0 => x\n    .None => 0\n    _ => -1")]
     [InlineData("let a = match value\n    Option<i32>.Some(var x) => x\n    (let a, (var b, _)) => b\n    (1,) => 1\n    () => 0")]
     [InlineData("open struct Base\nstruct Derived : Base\n    init(value: i32) : base(value)\n        return\n    drop\n        return")]
@@ -159,9 +159,9 @@ public class FrontEndSyntaxTest
     }
 
     // SPEC F.6.1 BaseClause := ":" InheritanceReference and F.6.2 ContractParentList := ":" InheritanceReference
-    // ("," InheritanceReference)*, with InheritanceReference := NamedReference | ContainerPath BorrowOrigin and F.5 NamedReference :=
-    // ContainerPath OriginBindingSet?: a base or a Contract parent written as any other Type is one grammar record over it, the same in
-    // selected and excluded syntax (SPEC 19.4), and nothing of it is left to the header.
+    // ("," InheritanceReference)*, with InheritanceReference := ContainerPath, whose segments take F.5's OriginBraces: a base or a Contract
+    // parent written as any other Type is one grammar record over it, the same in selected and excluded syntax (SPEC 19.4), and nothing of
+    // it is left to the header.
     [Theory]
     [InlineData("ref/N")]
     [InlineData("ref/::N")]
@@ -173,7 +173,6 @@ public class FrontEndSyntaxTest
     [InlineData("()")]
     [InlineData("[2 of N]")]
     [InlineData("(N) -> i32")]
-    [InlineData("N(a)")]
     public void ABaseOrParentOutsideAnInheritanceReferenceIsOneRecordInEverySelection(string reference)
     {
         foreach (var format in (string[])["struct D : R\n    var d: i32 = 0\n", "contract D : R\n    associate A\n", "contract D : M, R\n    associate A\n"])
@@ -191,8 +190,8 @@ public class FrontEndSyntaxTest
         }
     }
 
-    // The valid twins: a path, a root name, Type arguments, a binding set or a BorrowOrigin, and a PathQualifier with its PathSuffixes
-    // (what the reference names, and the slot count a BorrowOrigin binds, are Binding's).
+    // The valid twins: a path, a root name, Type arguments, Origin braces, and a PathQualifier with its PathSuffixes (what the reference
+    // names, and the slot count the braces bind, are Binding's).
     [Theory]
     [InlineData("N")]
     [InlineData("::N")]
@@ -200,10 +199,10 @@ public class FrontEndSyntaxTest
     [InlineData("N<i32>")]
     [InlineData("N{k}")]
     [InlineData("::Api.N<i32>{k}")]
-    [InlineData("N during a")]
-    [InlineData("::Api.N<i32> during a")]
-    [InlineData("(S{k}).Item")]
-    [InlineData("(S during a).(C).Item")]
+    [InlineData("N{a}")]
+    [InlineData("::Api.N<i32>{a}")]
+    [InlineData("S{k}.Item")]
+    [InlineData("S{a}.(C).Item")]
     [InlineData("(i32, u8).(C).Item")]
     [InlineData("[2 of u8].Element")]
     [InlineData("N.(C).Item")]
@@ -219,26 +218,26 @@ public class FrontEndSyntaxTest
     }
 
     // SPEC 23.1.2: a written Type outside its position's grammar (a base or parent that is no InheritanceReference, F.6.1; a group or a
-    // fixed array after "::", F.5; an adaptation target's bound Container qualifier or borrow-layer Origin, 13.5.1; the Type after a
+    // fixed array after "::", F.5; an adaptation target's borrow-layer Origin, 13.5.1; the Type after a
     // move/copy prefix or a legacy borrow prefix) stays bound beside its syntax record, so a failure inside it that its repair leaves
-    // keeps its own record: the unresolved Name, the repeated set name.
+    // keeps its own record: the unresolved Name, the unbound Origin.
     [Theory]
     [InlineData("struct D : (Missing)", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("struct D : ref/Missing", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("struct D : Missing?", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("struct D : GB<Missing>?", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("struct D : (B0, Missing)", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")]
-    [InlineData("struct D {b}: (Base{b})", "1*DuplicateBinding_Kd 1*ExpectedSyntax_Kd")]
+    [InlineData("struct D {origin b}: (Base{c})", "1*ExpectedSyntax_Kd 1*MissingOriginBinding_Kd")]
     [InlineData("func f(v: ::(Missing)) => ()", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("func f(v: ::[2 of Missing]) => ()", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("struct D : ::(Missing)", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")] // The base's own rule reads the recovered Type: no record.
-    [InlineData("func f(x: i32) -> i32 => x@((Missing{k}).Item)", "1*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")]
-    [InlineData("func f(x: i32, z: i32)\n    let y = x@(ref/Missing during z)", "1*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")]
-    [InlineData("func f(x: i32, z: i32)\n    let y = x@(uniq/Missing during z)", "1*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")]
-    [InlineData("func f(x: i32, z: i32)\n    let y = x@(ref/((Missing{k}).Item) during z)", "2*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")] // Each form of the chain.
+    [InlineData("func f(x: i32) -> i32 => x@(Missing{static}.Item)", "1*UnresolvedBinding_Kd")]
+    [InlineData("func f(x: i32, z: ref/i32)\n    let y = x@ref{z}/Missing", "1*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("func f(x: i32, z: ref/i32)\n    let y = x@uniq{z}/Missing", "1*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("func f(x: i32, z: ref/i32)\n    let y = x@ref{z}/(Missing{static}.Item)", "1*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("func f(v: move/Missing) => ()", "1*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")] // SPEC 13.5.1: move and copy are operations.
     [InlineData("func f(x: i32)\n    let y = x@copy/Missing", "1*MisplacedSyntax_Kd 1*UnresolvedBinding_Kd")]
-    [InlineData("func f(a: i32, v: ref{a}/Missing) => ()", "1*LegacyBorrowOrigin_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("func f(a: i32, v: ref{a}/Missing) => ()", "1*InvalidOriginBinding_Kd 1*UnresolvedBinding_Kd")] // SPEC 23.1.2: `a` has no Origin, whatever the layer covers.
     [InlineData("func f(v: Missing.1) => ()", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")] // F.5: the path before a failed member stays bound.
     [InlineData("func f(v: ref/Missing.1) => ()", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("func f(v: Missing<i32>.1) => ()", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")]
@@ -248,7 +247,7 @@ public class FrontEndSyntaxTest
     [InlineData("contract Y\nfunc f(v: Missing.(Y).1) => ()", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")] // F.5: the Name after ".(C)." failed.
     [InlineData("contract Y\nfunc f(v: Missing.(Y)) => ()", "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd")] // A lone ".(C)".
     public void AFailureInsideAWrittenTypeOutsideItsGrammarKeepsItsRecord(string declaration, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("open struct B0\nopen struct GB<T>\nopen struct Base {a}\n    public let value: ref/i32 during a\n    public init(value: ref/i32 during a) => self.value = value\n" + declaration + "\n"));
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("open struct B0\nopen struct GB<T>\nopen struct Base {origin a}\n    public let value: ref{a}/i32\n    public init(value: ref{a}/i32) => self.value = value\n" + declaration + "\n"));
 
     [Theory]
     [InlineData("let require = 1")]
@@ -376,9 +375,9 @@ public class FrontEndSyntaxTest
             """
             contract Indexable<Key>
                 associate Element
-                func index(self, key: ref/Key) -> ref/Element during self
+                func index(self, key: ref/Key) -> ref{self}/Element
             contract UniqIndexable<Key>: Indexable<Key>
-                func indexUniq(self: uniq/Self, key: ref/Key) -> uniq/Element during self
+                func indexUniq(self: uniq/Self, key: ref/Key) -> uniq{self}/Element
             func place(place: i32) -> place => place
             """);
         var contracts = KotoTree.Walk(tree.RootKoto).OfType<ContractKoto>().ToArray();
@@ -393,7 +392,7 @@ public class FrontEndSyntaxTest
     }
 
     // SPEC F.6.2 ConditionalConformance := "Self" "is" ContractReference "when" ConformanceConditions, with ContractReference :=
-    // ContainerReference := NamedReference (F.5: ContainerPath OriginBindingSet?) and ConformanceCondition := ConstraintSubject "is"
+    // ContainerReference := ContainerPath (F.5, with its OriginBraces) and ConformanceCondition := ConstraintSubject "is"
     // ConformanceRequirement (atoms joined by "and"; no "not", no "or", also 8.8.1): a head or condition outside it is one grammar
     // record at the part, the same in selected and excluded syntax (SPEC 19.4); the "when" decides the production (PLAN G873).
     [Theory]
@@ -401,14 +400,13 @@ public class FrontEndSyntaxTest
     [InlineData("Self is ((X)) when U is Copy", "((X))", "contract reference")]
     [InlineData("Self is ref/X when U is Copy", "ref/X", "contract reference")]
     [InlineData("Self is X? when U is Copy", "X?", "contract reference")]
-    [InlineData("Self is X during a when U is Copy", "X during a", "contract reference")]
+    [InlineData("Self is ref{a}/X when U is Copy", "ref{a}/X", "contract reference")]
     [InlineData("Self is not X when U is Copy", "not X", "contract reference")]
     [InlineData("Self is X and Y when U is Copy", "X and Y", "contract reference")]
     [InlineData("Self is X or Y when U is Copy", "X or Y", "contract reference")]
     [InlineData("Self is (X, Y) when U is Copy", "(X, Y)", "contract reference")]
     [InlineData("Self is () when U is Copy", "()", "contract reference")]
     [InlineData("Self is [2 of X] when U is Copy", "[2 of X]", "contract reference")]
-    [InlineData("Self is X(a) when U is Copy", "X(a)", "contract reference")]
     [InlineData("Self is (X) -> i32 when U is Copy", "(X) -> i32", "contract reference")]
     [InlineData("U is X when U is Copy", "U", "conditional conformance's subject")]
     [InlineData("Self is X when U is not Copy", "not Copy", "conformance requirement")]
@@ -444,7 +442,7 @@ public class FrontEndSyntaxTest
         }
     }
 
-    // The valid twins: a ContractReference (a path, a root name, a binding set, a primitive or Self TypeName; F.3.2's Semantics,
+    // The valid twins: a ContractReference (a path, a root name, Origin braces, a primitive or Self TypeName; F.3.2's Semantics,
     // SemanticsCategory and Callable words are Names there, no requirement), conditions joined by "and", a list, a block; and every
     // plain ConstraintClause, whose RequirementAtom is Binding's to judge.
     [Theory]
@@ -463,7 +461,7 @@ public class FrontEndSyntaxTest
     [InlineData("Self is (X)")]
     [InlineData("Self is ref/X")]
     [InlineData("Self is X?")]
-    [InlineData("Self is X during a")]
+    [InlineData("Self is X{a}")]
     [InlineData("Self is not X")]
     [InlineData("Self is X or Y")]
     public void AConditionalConformanceInsideItsGrammarHasNoRecordInEverySelection(string item)
@@ -472,17 +470,16 @@ public class FrontEndSyntaxTest
         ParseSuccess("contract X\ncontract Y\nstruct T<U>\n    #if false\n        " + item.Replace("\n    ", "\n        ", StringComparison.Ordinal) + "\n    var value: U\n");
     }
 
-    // SPEC F.6.2 ContractReference := NamedReference in every position that writes one: F.5's PathSuffix "." "(" ContractReference ")"
-    // "." Name in a Type, a ConstraintSubject and a requirement, F.9.1's PostfixSuffix and BoundContainerExpression, and a
+    // SPEC F.6.2 ContractReference := ContainerPath in every position that writes one: F.5's PathSuffix "." "(" ContractReference ")"
+    // "." Name in a Type, a ConstraintSubject and a requirement, F.9.1's PostfixSuffix, with OriginBraces too, and a
     // ContractSelector's group (an AssociatedTypeName, an EffectSpecification): one reader, one record over the reference.
     [Theory]
     [InlineData("ref/Y")]
     [InlineData("(Y)")]
     [InlineData("Y?")]
-    [InlineData("Y during a")]
+    [InlineData("ref{a}/Y")]
     [InlineData("[2 of Y]")]
     [InlineData("(Y) -> i32")]
-    [InlineData("Y(a)")]
     public void AContractReferenceOutsideItsGrammarIsOneRecordInEveryPosition(string reference)
     {
         foreach (var format in ContractReferencePositions())
@@ -520,7 +517,7 @@ public class FrontEndSyntaxTest
     [Theory]
     [InlineData("struct S\n    associate (Y).K.Item is i32", ".Item", "ExpectedSyntax_Kd")]
     [InlineData("struct S\n    associate [2 of u8].Item is i32", "[2 of u8]", "ExpectedSyntax_Kd")]
-    [InlineData("struct S\n    associate (Y during a).Item is i32", "Y during a", "ExpectedSyntax_Kd")]
+    [InlineData("struct S\n    associate (ref{a}/Y).Item is i32", "ref{a}/Y", "ExpectedSyntax_Kd")]
     [InlineData("struct S\n    associate (Y, K).Item is i32", "(Y, K)", "ExpectedSyntax_Kd")]
     [InlineData("struct S\n    associate ().Item is i32", "()", "ExpectedSyntax_Kd")]
     [InlineData("struct S\n    associate ((Y) -> i32).Item is i32", "(Y) -> i32", "ExpectedSyntax_Kd")]
@@ -529,7 +526,7 @@ public class FrontEndSyntaxTest
     [InlineData("contract E\n    func h(self: ref/Self)\n    effect (Y, K).h confined", "(Y, K)", "ExpectedSyntax_Kd")]
     [InlineData("contract E\n    func h(self: ref/Self)\n    effect ().h confined", "()", "ExpectedSyntax_Kd")]
     [InlineData("contract E\n    func h(self: ref/Self)\n    effect [2 of u8].h confined", "[2 of u8]", "ExpectedSyntax_Kd")]
-    [InlineData("contract E\n    func h(self: ref/Self)\n    effect (Y during a).h confined", "Y during a", "ExpectedSyntax_Kd")]
+    [InlineData("contract E\n    func h(self: ref/Self)\n    effect (ref{a}/Y).h confined", "ref{a}/Y", "ExpectedSyntax_Kd")]
     public void AContractSelectorOutsideItsGrammarIsOneRecordInEverySelection(string declaration, string at, string code)
     {
         foreach (var excluded in (bool[])[false, true])
@@ -544,12 +541,11 @@ public class FrontEndSyntaxTest
     // The valid twins: "(" ContractReference ")" "." Name, a path from a Name, a root name or Type arguments, and a ContainerPath headed
     // by a PathQualifier with its PathSuffix, at both heads (an EffectSpecification's selector is no longer read by a Name loop of its own).
     [Theory]
-    [InlineData("struct S\n    associate (Y{a}).Item is i32")]
+    [InlineData("struct S\n    associate Y{a}.Item is i32")]
     [InlineData("struct S\n    associate (Y).Item is i32")]
     [InlineData("struct S\n    associate Y.Item is i32")]
     [InlineData("struct S\n    associate (i32, u8).Y.Item is i32")]
-    [InlineData("struct S\n    associate (Y{a}).K.Item is i32")]
-    [InlineData("struct S\n    associate (Y during a).K.Item is i32")]
+    [InlineData("struct S\n    associate Y{a}.K.Item is i32")]
     [InlineData("struct S\n    associate ((i32) -> i32).K.Item is i32")]
     [InlineData("struct S\n    associate [2 of u8].K.Item is i32")]
     [InlineData("struct S\n    associate (i32, u8).(K).Item.Y.Item is i32")]
@@ -567,30 +563,12 @@ public class FrontEndSyntaxTest
         ParseSuccess("#if false\n    " + declaration.Replace("\n", "\n    ", StringComparison.Ordinal) + "\n");
     }
 
-    // SPEC F.5 NamedType := NamedReference OriginApplication? (F.8: "never a call, Tuple or grouping"): the OriginApplication ends the
-    // NamedType, so a PathSuffix, Type arguments or a second application after it is the enclosing construct's syntax error, in every
-    // Type position, a selector head and a requirement (whose suffixes F.5's one loop reads), the same in selected and excluded syntax.
-    // The counts: one record at the token after the application, except the named second records on these rejected programs (rule W,
-    // counted): a Type argument's list closes at "." and the parameter list's own check meets the written ">" (G848); a result Type's
-    // header skips the body (the missing-body record, D1's line); a base clause's record over Y(a) and the header's at ".Item". The
-    // associate head is one failure (SPEC 23.1.2): its "is" is missing at ".", and the rest of the line is that specification's text,
-    // which no other check reads as written.
+    // SPEC F.5 TypeSegment := TypeName TypeArguments? OriginBraces?: braces end their segment, so Type arguments or a call after them are the enclosing
+    // construct's syntax error, in a parameter's Type and a requirement, and a selector's call stays one, the same in selected and excluded syntax.
     [Theory]
-    [InlineData("func f(v: Y(a).Item) -> i32 => 0", ".Item", 1)]
-    [InlineData("func f() -> i32\n    let x: Y(a).Item = 0\n    return 0", ".Item", 1)]
-    [InlineData("func f(v: Option<Y(a).Item>) -> i32 => 0", ".Item", 2)]
-    [InlineData("func f() -> Y(a).Item => g()", ".Item", 2)]
-    [InlineData("func f<T>(v: T.Item(a).Z) -> i32 => 0", ".Z", 1)]
-    [InlineData("func f(v: Y(a).(K).Item) -> i32 => 0", ".(K)", 1)]
-    [InlineData("func f(v: Y(a)<i32>) -> i32 => 0", "<i32>", 1)]
-    [InlineData("func f(v: Missing(a).Item) -> i32 => 0", ".Item", 1)]
-    [InlineData("struct A\n    associate Y(a).Item is i32", ".Item", 1)]
-    [InlineData("func f<T>(v: T) -> i32\n    T is Y(a).Item\n    return 0", ".Item", 1)]
-    [InlineData("func f<T>(v: T) -> i32\n    T is K.Item(a).Z\n    return 0", ".Z", 1)]
-    [InlineData("func f<T>(v: T) -> i32\n    T is Y(a)(b)\n    return 0", "(b)", 1)]
-    [InlineData("func f<T>(v: T) -> i32\n    T is Y(a)<i32>\n    return 0", "<i32>", 1)]
-    [InlineData("struct T<V>\n    Self is Y(a).Item when V is Copy", ".Item", 1)]
-    [InlineData("open struct D: Y(a).Item", ".Item", 2)]
+    [InlineData("func f(v: Y{a}<i32>) -> i32 => 0", "<i32>", 1)]
+    [InlineData("func f<T>(v: T) -> i32\n    T is Y{a}(b)\n    return 0", "(b)", 1)]
+    [InlineData("func f<T>(v: T) -> i32\n    T is Y{a}<i32>\n    return 0", "<i32>", 1)]
     [InlineData("contract E\n    func h(self: ref/Self)\n    effect K(a).h confined", "K(a)", 1)]
     public void AnOriginApplicationEndsANamedTypeInEverySelection(string declaration, string at, int count)
     {
@@ -607,18 +585,30 @@ public class FrontEndSyntaxTest
     // The valid twins: an application closing an associated-Type name (in a Type, a subject, a requirement, a declaration), the Type
     // continuing around it (an argument, '?', a Semantics prefix), and the requirement atoms F.5's loop now reads after the head word.
     [Theory]
-    [InlineData("func f<T>(v: T.Item(a)) -> i32 => 0")]
-    [InlineData("func f<T>(v: Option<T.Item(a)>) -> i32 => 0")]
-    [InlineData("func f<T>(v: T.Item(a)?) -> i32 => 0")]
-    [InlineData("func f<T>(v: ref/T.Item(a)) -> i32 => 0")]
-    [InlineData("func f(v: Y(a)) -> i32 => 0")]
+    [InlineData("func f<T>(v: T.Item{a}) -> i32 => 0")]
+    [InlineData("func f<T>(v: Option<T.Item{a}>) -> i32 => 0")]
+    [InlineData("func f<T>(v: T.Item{a}?) -> i32 => 0")]
+    [InlineData("func f<T>(v: ref/T.Item{a}) -> i32 => 0")]
+    [InlineData("func f(v: Y{a}.Item) -> i32 => 0")]
+    [InlineData("func f() -> i32\n    let x: Y{a}.Item = 0\n    return 0")]
+    [InlineData("func f(v: Option<Y{a}.Item>) -> i32 => 0")]
+    [InlineData("func f() -> Y{a}.Item => g()")]
+    [InlineData("func f<T>(v: T.Item{a}.Z) -> i32 => 0")]
+    [InlineData("func f(v: Y{a}.(K).Item) -> i32 => 0")]
+    [InlineData("func f(v: Missing{a}.Item) -> i32 => 0")]
+    [InlineData("struct A\n    associate Y{a}.Item is i32")]
+    [InlineData("func f<T>(v: T) -> i32\n    T is Y{a}.Item\n    return 0")]
+    [InlineData("func f<T>(v: T) -> i32\n    T is K.Item{a}.Z\n    return 0")]
+    [InlineData("struct T<V>\n    Self is Y{a}.Item when V is Copy")]
+    [InlineData("open struct D: Y{a}.Item")]
+    [InlineData("func f(v: Y{a}) -> i32 => 0")]
     [InlineData("func f(v: S{a}) -> i32 => 0")]
-    [InlineData("contract D\n    associate Item(a) is K")]
-    [InlineData("func f<U>(v: U) -> i32\n    U.Item(a) is K\n    return 0")]
-    [InlineData("func f<T, U>(v: T) -> i32\n    T is U.Item(a)\n    return 0")]
-    [InlineData("func f<T, U>(v: T) -> i32\n    T is U.(K).Item(a)\n    return 0")]
-    [InlineData("func f<T, U>(v: T) -> i32\n    T is U.Item(a)?\n    return 0")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is Y(a)\n    return 0")]
+    [InlineData("contract D\n    associate Item{origin a} is K")]
+    [InlineData("func f<U>(v: U) -> i32\n    U.Item{a} is K\n    return 0")]
+    [InlineData("func f<T, U>(v: T) -> i32\n    T is U.Item{a}\n    return 0")]
+    [InlineData("func f<T, U>(v: T) -> i32\n    T is U.(K).Item{a}\n    return 0")]
+    [InlineData("func f<T, U>(v: T) -> i32\n    T is U.Item{a}?\n    return 0")]
+    [InlineData("func f<T>(v: T) -> i32\n    T is Y{a}\n    return 0")]
     [InlineData("func f<T>(v: T) -> i32\n    T is Array<i32>\n    return 0")]
     [InlineData("func f<T>(v: T) -> i32\n    T is Option<i32>?\n    return 0")]
     [InlineData("func f<T>(v: T) -> i32\n    T is G<i32>.Item\n    return 0")]
@@ -635,7 +625,7 @@ public class FrontEndSyntaxTest
 
     // SPEC F.5 PathSuffix := "." TypeSegment | "." "(" ContractReference ")" "." Name (F.9.1's PostfixSuffix the same): a grouped Contract
     // after "." is one suffix with its ". Name", in every reader of it (a Type, a subject, a requirement, a selector head, a runtime type
-    // test's target, an expression's PostfixSuffix and BoundContainerExpression): a lone grouped Contract is one record at the group; a
+    // test's target, an expression's PostfixSuffix, with OriginBraces too): a lone grouped Contract is one record at the group; a
     // selector split before the PathSuffix's own Name is none.
     [Theory]
     [InlineData("func f(v: K.(Y)) -> i32 => 0", "(Y)", "grouped Contract followed by its member Name")]
@@ -644,7 +634,7 @@ public class FrontEndSyntaxTest
     [InlineData("func f(x: i32) -> bool => x is K.(Y)", "(Y)", "grouped Contract followed by its member Name")]
     [InlineData("contract E\n    func h(self: ref/Self)\n    effect X.(Y) confined", "(Y)", "grouped Contract followed by its member Name")]
     [InlineData("func f(v: Api.N) -> i32\n    let r = v.(Y)\n    return 0", "(Y)", "grouped Contract followed by its member Name")]
-    [InlineData("func f(z: i32) -> i32\n    let r = (Api.N{z}).(Y)\n    return 0", "(Y)", "grouped Contract followed by its member Name")]
+    [InlineData("func f(z: i32) -> i32\n    let r = Api.N{z}.(Y)\n    return 0", "(Y)", "grouped Contract followed by its member Name")]
     [InlineData("struct A\n    associate X.(Y).Item is i32", "X.(Y)", "contract reference")]
     [InlineData("contract E\n    func h(self: ref/Self)\n    effect X.(Y).h confined", "X.(Y)", "contract reference")]
     public void AGroupedContractWithoutItsMemberNameIsOneRecordInEverySelection(string declaration, string at, string phrase)
@@ -666,7 +656,7 @@ public class FrontEndSyntaxTest
     [InlineData("struct A\n    associate X.(Y).Item.Z is i32")]
     [InlineData("contract E\n    func h(self: ref/Self)\n    effect K.(Y).Item.h confined")]
     [InlineData("func f(v: Api.N) -> i32\n    let r = v.(Y).m\n    return 0")]
-    [InlineData("func f(z: i32) -> i32\n    let r = (Api.N{z}).(Y).m\n    return 0")]
+    [InlineData("func f(z: i32) -> i32\n    let r = Api.N{z}.(Y).m\n    return 0")]
     public void AGroupedContractWithItsMemberNameHasNoRecordInEverySelection(string declaration)
     {
         ParseSuccess(declaration + "\n");
@@ -680,7 +670,7 @@ public class FrontEndSyntaxTest
         "func f<U>(u: U) -> i32\n    U.(R).Item is K\n    return 0",
         "func f<U>(u: U) -> i32\n    U is Api.N.(R).Item\n    return 0",
         "func f(v: Api.N) -> i32\n    let r = v.(R).m\n    return 0",
-        "func f(z: i32) -> i32\n    let r = (Api.N{z}).(R).m\n    return 0",
+        "func f(z: i32) -> i32\n    let r = Api.N{z}.(R).m\n    return 0",
         "struct S\n    associate (R).Item is i32",
         "contract E\n    func h(self: ref/Self)\n    effect (R).h confined",
     ];

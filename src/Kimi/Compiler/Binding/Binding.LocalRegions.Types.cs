@@ -9,8 +9,8 @@ namespace Kimi.Compiler;
 // `var`, a var Pattern binding's and a var for slot's alike (LocalBorrowType), a reassignable one's Closure environment as the definition states it
 // under the opened Origin arguments that the signature reads (LocalOpening.Stated), a result's own body's regions resolved to their values at
 // their positions in the result (ResolveLocalResultOrigins: LocalRegions' PositionOf and PositionValue, a call's open region through
-// SourcesValue), and the queries on the regions of a Type's parts (HasLocalRegion, which also counts a pending atom,
-// HasRegionBounds, CarrierOf).
+// SourcesValue), the queries on the regions of a Type's parts (HasLocalRegion, which also counts a pending atom,
+// HasRegionBounds, CarrierOf), and the regions that an opening merges (MarkMerged) with the limit of a name that selects one (UnmergedSelection).
 public sealed partial class Binding
 {
     // What a part-by-part rewrite of a Type (RebuildEachPart) makes of each Origin position, `place` its number among the Type's parts (PartsOf;
@@ -173,7 +173,7 @@ public sealed partial class Binding
         var parts = this.PartsOf(type);
         for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (HasLocalRegion(parts.Origins[i]))
+            if (parts.Origins[i] is { } argument && HasLocalRegion(argument))
             {
                 return true;
             }
@@ -365,8 +365,8 @@ public sealed partial class Binding
 
     // DECISIONS R8-M56 (PLAN G922 U1, the owner's O-534 (a) interim): the regions of `owner`'s opened part that its opening met again on
     // another path merge those paths, each marked Merged for the name limit (UnmergedSelection); each distinct part is walked once per
-    // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`. A region that a binding set of the
-    // declaration names (LocalRegion.Named) is one variable at each place of the Type, in the annotated spelling too, so it merges no paths.
+    // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`. A region that a declared Name
+    // stands for (LocalRegion.Named) is one variable at each place of the Type, in the annotated spelling too, so it merges no paths.
     private void MarkMerged(BoundType part, Koto owner, uint query)
     {
         if (!part.RelatesOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
@@ -398,6 +398,32 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 14.8.3, 15.4.4 (DECISIONS BU-273, the owner's O-534 (a) interim), the limit of a written Origin name: the selection `origin` (SelectedOrigin's
+    // result, a plain name's and a projection's alike), or null with the located Unsupported_Kd at the name where it is or meets a region that a `let`
+    // local's opening merged (MarkMerged), outside that local's body and through a binding that the name's Closure does not carry (CarriesBinding). The
+    // name's body (ReadingBody) is found only at a merged region, and is a Closure's: a named nested function names no local around it and nothing of a
+    // Closure around it (SPEC 15.3.4, OriginTargetOf).
+    private BoundOrigin? UnmergedSelection(BoundOrigin origin, Koto use, BindingSymbol? symbol)
+    {
+        Koto? body = null;
+        var merged = MergedElsewhere(origin);
+        for (var i = 0; !merged && i < origin.Operands.Count; i++)
+        {
+            merged = MergedElsewhere(origin.Operands[i]);
+        }
+
+        if (!merged || CarriesBinding(body, symbol))
+        {
+            return origin;
+        }
+
+        this.RecordLocated(use, use.Span);
+        return null;
+
+        bool MergedElsewhere(BoundOrigin region)
+            => SlotRegion(region) && this.Region(region) is { Merged: true } row && !ReferenceEquals(row.Body, body ??= ReadingBody(use));
+    }
+
     private BoundType RegionValuesPart(BoundType type, Koto use, uint query)
     {
         if (this.rewrittenParts.TryGet(type, query, out var read))
@@ -420,7 +446,7 @@ public sealed partial class Binding
 
                 for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = this.AsksPlace(parts.Origins[i]) ? parts.Origins[i] : this.RegionValueAtUse(parts.Origins[i], use, RegionCases.Every);
+                    arguments[i] = parts.Origins[i] is { } argument && !this.AsksPlace(argument) ? this.RegionValueAtUse(argument, use, RegionCases.Every) : parts.Origins[i];
                 }
 
                 var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, RegionCases.Every) : null;

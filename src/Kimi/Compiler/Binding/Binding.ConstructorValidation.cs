@@ -250,7 +250,7 @@ public sealed partial class Binding
             }
 
             var pattern = this.ParameterOf(solution.Signature, solution.Mapping[a])!;
-            var contextPattern = this.WasWaitingCallable(PartAt(call, a)) ? this.ExpectedCallSignature(function, pattern) : pattern;
+            var contextPattern = this.WasWaitingCallable(PartAt(call, a)) ? solution.ExpectedSignature(pattern) : pattern;
             var context = contextPattern is null ? null : solution.Type(contextPattern);
             var used = evaluation.WaitingContexts[a];
             if (!ReferenceEquals(context, used) && (context is null || used is null || !this.SameStructuralPart(context, used, call, solution.View, out _)))

@@ -89,6 +89,13 @@ public static partial class Parser
                 continue;
             }
 
+            if (tokenKind == TokenKind.OpenBrace && !reader.IsParsingCompileTimeCondition && KindAfterOrigins(ref reader, 0) == TokenKind.Dot)
+            {
+                // SPEC F.9.1 PostfixSuffix := OriginBraces "." ..: any other "{" is no part of an expression, a block's from another language included.
+                left = ParseTypeOrigin(ref reader, left);
+                continue;
+            }
+
             if (tokenKind == TokenKind.Sharp)
             {
                 // An expression takes no attribute (SPEC 6.7); the misplaced one is discarded and the expression continues after it.
@@ -230,15 +237,8 @@ public static partial class Parser
             }
 
             // SPEC F.9.4: a target read here is a ClosedTarget exactly when a DelimitedTarget's closer ends it; every
-            // OpenTarget ends at a Name, a '>', a binding set's '}' or a '?'. An Error judges nothing.
+            // OpenTarget ends at a Name, a '>', the '}' of Origin braces or a '?'. An Error judges nothing.
             open = typeKoto is not ErrorKoto && reader.PeekKind(-1) is not (TokenKind.CloseParenthesis or TokenKind.CloseBracket);
-        }
-
-        if (reader.IsCurrentIdentifier("during"))
-        {
-            reader.Unexpected(SyntaxForm.AdaptationDuring);
-            reader.Advance();
-            _ = ParseOriginAtom(ref reader);
         }
 
         Koto conversion = new ConversionKoto(
@@ -282,12 +282,12 @@ public static partial class Parser
             return false; // follow is consumed as a postfix operation before this point (SPEC 13.1).
         }
 
-        // A slash starts a full Semantics form, an Origin brace keeps the Type parser's diagnostics,
-        // and adjacent generic arguments are not a shorthand. '?' cannot make an operation into a Type.
-        return reader.PeekKind(1) switch
+        // A slash, after Origin braces too, starts a full Semantics form, and adjacent generic arguments are not a shorthand. Neither '?'
+        // nor braces make an operation into a Type; a "{" ends it, as it ends any expression (SPEC F.9.4).
+        return KindAfterOrigins(ref reader, 1) switch
         {
-            TokenKind.Slash or TokenKind.OpenBrace => false,
-            TokenKind.LessThan => reader.PeekToken(1).Span.Start != token.Span.End,
+            TokenKind.Slash => false,
+            TokenKind.LessThan when reader.PeekKind(1) == TokenKind.LessThan => reader.PeekToken(1).Span.Start != token.Span.End,
             _ => true,
         };
     }
@@ -475,7 +475,7 @@ Nest:
 
     /// <summary>
     /// Parses the conversion operation target <c>wrap&lt;U&gt;</c> or <c>bits&lt;U&gt;</c> (SPEC F.9.4, 13.5.4): the keyword and its Type
-    /// arguments as written, where the target ends, so a PathSuffix, a binding set or a <c>?</c> after it is never read as the target's. Their
+    /// arguments as written, where the target ends, so a PathSuffix, Origin braces or a <c>?</c> after it are never read as the target's. Their
     /// number is 13.5.4's Language rule, which Binding judges (R9-M39).
     /// </summary>
     private static Koto ParseConversionOperationTarget(ref TokenReader reader)
@@ -521,7 +521,7 @@ Nest:
                     var operatorRange = reader.CurrentTokenRange;
                     reader.Advance();
 
-                    // SPEC F.9.1: PostfixSuffix "." "(" ContractReference ")" "." Name (also a BoundContainerExpression's), the grouped
+                    // SPEC F.9.1: PostfixSuffix "." "(" ContractReference ")" "." Name, the grouped
                     // Contract's one reader and F.5's one ".(C).Name" rule: a grouped Contract carries its ". Name".
                     var accessor = reader.CurrentTokenKind == TokenKind.OpenParenthesis
                         ? ParseContractGroup(ref reader)

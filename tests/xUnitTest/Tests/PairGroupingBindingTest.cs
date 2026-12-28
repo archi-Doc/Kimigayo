@@ -28,7 +28,7 @@ public class PairGroupingBindingTest
     [Theory]
     [InlineData("(s/(T))")]
     [InlineData("owner/(s/((T)))")]
-    [InlineData("ref/(s/(T)) during static")]
+    [InlineData("ref{static}/(s/(T))")]
     [InlineData("raw/(s/((T)))")]
     [InlineData("[2 of s/(T)]")]
     [InlineData("(s/(T), s/((T)))")]
@@ -76,16 +76,17 @@ public class PairGroupingBindingTest
     }
 
     [Theory]
-    // A Type suffix names one binding set and Origin mappings were removed (SPEC 15.3), so two annotations are also syntax errors.
-    [InlineData("s/(T{static})", true)]
-    [InlineData("s/((T{missing}))", false)]
-    [InlineData("s/(T{wrong => static})", true)]
-    public void GroupingNeverErasesTargetOriginAnnotations(string type, bool syntaxError)
+    // SPEC 15.3.1, 23.1.2: a Type parameter has no Origin slot, so its braces name none, an unbound Name is a problem of its own, and `=>` is no entry.
+    [InlineData("s/(T{static})", "InvalidOriginBinding_Kd")]
+    [InlineData("s/((T{missing}))", "InvalidOriginBinding_Kd MissingOriginBinding_Kd")]
+    [InlineData("s/(T{static => static})", "ExpectedSyntax_Kd")]
+    public void GroupingNeverErasesTargetOriginAnnotations(string type, string codes)
     {
+        var syntaxError = codes == "ExpectedSyntax_Kd";
         var c = Parse($"func f<s/T>(value: {type}) => ()", syntaxError);
         Assert.False(c.Bind().IsComplete);
         c.Binding.ReportDiagnostics();
-        Assert.Equal(syntaxError ? "OriginBindingSetName_Kd" : "InvalidOriginBinding_Kd", Assert.Single(TestDiagnostics.Of(c)).Code);
+        Assert.Equal(codes, string.Join(' ', TestDiagnostics.Of(c).Select(static x => x.Code)));
         if (syntaxError)
         {
             Assert.Null(Function(c, "f").Parameters[0].Type.TypeOf());

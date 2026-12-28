@@ -99,7 +99,7 @@ across fragments for style: logical order controls initializer effects and rever
 ([SPEC §6.2.1](spec/06-declarations-and-containers.md#621-logical-declaration-order),
 [§16.3.2](spec/16-scope-exit-and-destruction.md#1632-component-destruction)).
 
-`[Kimi]` In a function requirement's Constraint region, write Constraint Clauses, then `origin` relations, then
+`[Kimi]` In a function requirement's Constraint region, write Constraint Clauses, then Origin clauses, then
 `effect` clauses. In a Contract body, place `effect Ancestor.name ...` specifications after the `associate`
 specifications they rely on ([SPEC §8.11](spec/08-generics-constraints-and-contracts.md#811-effect-bounds)).
 
@@ -241,7 +241,7 @@ short; save independent observations such as `length` before mutation when that 
 
 | Intent | Result |
 | --- | --- |
-| Index an existing element | `ref/T during self` or `uniq/T during self`, following Indexable |
+| Index an existing element | `ref{self}/T` or `uniq{self}/T`, following Indexable |
 | Find an element that may be absent | `Option<ref/T>` or `Option<uniq/T>` |
 | Copy a snapshot | `T`; state Copy constraints or explicit copying costs |
 | Remove or otherwise transfer an element | `T` or `Option<T>`, with the transfer documented |
@@ -251,9 +251,15 @@ A function lends an existing element through the reference it returns; only `rec
 `index` or `indexUniq`, and a caller of any other function follows it with `@follow`
 ([SPEC §4.7.1](spec/04-arrays-indexing-and-slices.md#471-index-expression-resolution), [§7.1](spec/07-functions-and-callable-values.md#71-declarations-bodies-and-results)).
 
-`[Kimi]` State result Origins where permitted, including borrows inside aggregates: `during self` for an
-owning collection, `during self.source` for a Slice. Use the actual source; a newly returned value or a
+`[Kimi]` State result Origins where permitted, including borrows inside aggregates: `{self}` for an
+owning collection, `{self.source}` for a Slice. Use the actual source; a newly returned value or a
 copied snapshot may still retain dependencies.
+
+`[Kimi]` Name an Origin by the value it comes from (`{self}`, `{x}`, `{x.source}`); declare one with `origin` only when
+no value supplies it.
+
+Write a struct or enum header with a space, `struct View<T> {origin source}`, and write braces directly after the layer
+or Type name they bind to, `ref{a}/T`, `Slice<T>{s}`.
 
 ### 4.3. Callbacks
 

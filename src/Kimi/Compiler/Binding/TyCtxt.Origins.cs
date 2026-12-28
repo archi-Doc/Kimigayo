@@ -149,6 +149,9 @@ internal sealed partial class TyCtxt
     // SPEC 14.9.2: whether an atom is a place's region whose end valued it by a lower bound (Binding.AsksPlace).
     internal bool AsksPlace(BoundOrigin origin) => binding.AsksPlace(origin);
 
+    // SPEC 15.3.3: whether an atom is a quantified Origin of another declaration that a call took as a bound (Binding.BoundByQuantified).
+    internal bool BoundByQuantified(BoundOrigin origin, ExecutableBody body) => binding.BoundByQuantified(origin, body);
+
     // SPEC 15.3.6, 15.6.5: the body's fixed-fixed oracle, extracted at its root (a layer's at its struct); disposed after use.
     internal Binding.UniversalRelations UniversalRelations(ExecutableBody body) => binding.UniversalRelationsOf(body);
 }

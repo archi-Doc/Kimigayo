@@ -547,7 +547,7 @@ public sealed partial class Binding
             case NoInitKoto directive:
                 return this.BindNoInit(directive, scope, expected);
             case AliasKoto alias:
-                this.AliasTarget(alias);
+                this.AliasType(alias);
                 return null;
             case DiscardKoto discard:
                 this.BindNode(discard.Operand, scope);

@@ -82,7 +82,7 @@ public sealed partial class Binding
             }
 
             evaluation.ExplicitLengths[i] = isLength ? this.BindLength(syntax, scope) : null;
-            if (evaluation.ExplicitLengths[i] is null && this.RecordedFailure(syntax) == BindingRequirement.None)
+            if (!isLength)
             {
                 this.BindType(syntax, scope);
             }
@@ -578,8 +578,11 @@ public sealed partial class Binding
             {
                 return this.CompleteUntyped(call);
             }
+        }
 
-            Complete(((MemberAccessKoto)call.Method!).Left, selectedType);
+        if (selected.IsConstructor && selectedType is not null && call.Method is MemberAccessKoto { Left: { } name })
+        {
+            this.CompleteConstructionName(name, selectedType);
         }
 
         if (symbol.Type is not { } returnType)

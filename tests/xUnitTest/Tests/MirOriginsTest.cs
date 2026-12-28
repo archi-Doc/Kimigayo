@@ -15,31 +15,31 @@ namespace XunitTest;
 /// target, only passing on what reaches it (R4-M118).</summary>
 public sealed partial class MirOriginsTest
 {
-    // A local whose clause names `zz`, an unknown Origin: its pending slot `x.s` stays Unbound (a Binding failure), a Dependent node
-    // (DECISIONS R4-M118), and the chain local -> x.s -> a passes through it; Binding records only the failed clause, and ValidClause, which
-    // names `a` instead, reports the escape at `local@ref`.
-    internal const string FailedClause = ClauseHead + "zz" + ClauseTail;
+    // The relations of a local's Type.
+    private const string OverType = LocalOriginClauseTest.OverType;
+    private const string EqlType = LocalOriginClauseTest.EqlType;
 
-    // A repeated binding set: `{x}` is already bound by the parameter's Type, so the clause names no bound Origin and rests nothing
-    // (SPEC 15.3.3, H11b-0 B1); the repeated set rests its uses on the duplicate.
-    internal const string RepeatedSet = "struct Holder {a}\n    public let item: ref/i32 during a\n" +
-        "    public init(item: ref/i32 during a) => self.item = item\n    public func peek(self: ref/Self) -> i32 => self.item@follow\n" +
-        "func run(h: ref/Holder{x}) -> i32\n    let k: ref/Holder{x} = h\n        origin x.a == zz\n    return k.peek()\n";
+    // The Type D declares the Origin `x` in its conformance clause and relates it to `zz`, an unknown Origin: `x` stays Unbound (a Binding
+    // failure), a Dependent node of D's bodies (DECISIONS R4-M118). A method of D follows.
+    private const string FailedIn = "contract K<X>\nstruct D\n    Self is K<ref{origin x}/i32>\n    x outlives zz\n";
+
+    // The chain local -> x -> a passes through the Dependent node; ValidSlot, whose slot is an inferred region instead, reports the escape
+    // at `local@ref`.
+    private const string FailedClause = SlotType + FailedIn + "    public func f(a: ref/i32, g: (ref{a}/i32) -> i32) -> i32\n" +
+        "        let h0 = C.init(g@move)\n        let h: C{x} = h0@move\n        let local: i32 = 5\n        return h.call(local@ref)\n";
 
     private const string Main = "public func main() => ()\n";
 
-    private const string ClauseHead = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n" +
-        "    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
-        "func f(a: ref/i32, g: (ref/i32 during a) -> i32) -> i32\n    let h0 = C.init(g@move)\n    let h: C{x} = h0@move\n        origin x.s outlives ";
+    private const string SlotType = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n" +
+        "    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n";
 
-    private const string ClauseTail = "\n    let local: i32 = 5\n    return h.call(local@ref)\n";
-
-    private const string ValidClause = ClauseHead + "a" + ClauseTail;
+    private const string ValidSlot = SlotType + "func f(a: ref/i32, g: (ref{a}/i32) -> i32) -> i32\n    let h0 = C.init(g@move)\n" +
+        "    let h: C{origin x} = h0@move\n    let local: i32 = 5\n    return h.call(local@ref)\n";
 
     // A Closure header with an omitted inner Origin (PLAN G216's form), called in its evaluating body.
     private const string ClosureHeader = "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/(ref/i32)) -> i32 => p@follow@follow\n    let x = 5\n";
 
-    // PLAN G216 (b)'s r1 and r2: a Closure's and a local Function Type's result `ref/(ref/i32 during q)` lies during the per-call Origin of
+    // PLAN G216 (b)'s r1 and r2: a Closure's and a local Function Type's result `ref/ref{q}/i32` lies at the per-call Origin of
     // the input the row writes next, well formed only where that input's well-formedness gives `q` outliving its per-call Origin
     // (SPEC 15.3.4).
     private const string NestedResult = "func k(q: ref/i32) -> i32\n    let n = 1\n    let h = func [q] (p: ";
@@ -48,123 +48,122 @@ public sealed partial class MirOriginsTest
 
     // PLAN G216 (b)'s p4 (p3's Closure twin): a value call whose argument's inner Origin `b` must outlive the input's `a`, after a head
     // with or without the clause ordering them.
-    private const string ValueCall = "    let h = func [] (p: ref/(ref/i32 during a)) -> i32 => p@follow@follow\n    return h(s)\n";
+    private const string ValueCall = "    let h = func [] (p: ref/ref{a}/i32) -> i32 => p@follow@follow\n    return h(s)\n";
 
     // A holder of one shared reference and a callee whose result meets its two arguments' Origins (the 2a-1c design review's m7).
-    private const string Held = "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n" +
-        "func pick(x: ref/i32 during s, y: ref/i32 during s) -> ref/i32 during s => x\n";
+    private const string Held = "struct C {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n" +
+        "func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> ref{s}/i32 => x\n";
 
-    // Beside Held, a function returning `during a` with a local `l` to borrow; Escape, a local's Borrow held in a C and returned (the 2a-1c
-    // final review's T1); Unordered, a parameter's Origin held and returned `during b`; Pair, a holder of two Origins (BU's review probes).
-    private const string HeldLocal = Held + "func f(a: ref/i32) -> ref/i32 during a\n    let l = 5\n";
+    // Beside Held, a function returning `{a}` with a local `l` to borrow; Escape, a local's Borrow held in a C and returned (the 2a-1c
+    // final review's T1); FailedEscape, HeldLocal as a method of FailedIn's D; Pair, a holder of two Origins (BU's review probes).
+    private const string HeldLocal = Held + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n";
 
     private const string Escape = HeldLocal + "    let h0 = C.init(l@ref)\n";
 
-    private const string Unordered = Held + "func g(a: ref/i32, b: ref/i32) -> ref/i32 during b\n    let h0 = C.init(a)\n";
+    private const string FailedEscape = Held + FailedIn + "    public func f(a: ref/i32) -> ref{a}/i32\n        let l = 5\n";
 
-    private const string Pair = "struct P {s, t}\n    public let r: ref/i32 during s\n    public let q: ref/i32 during t\n" +
-        "    public init(r: ref/i32 during s, q: ref/i32 during t)\n        self.r = r\n        self.q = q\n" +
-        "func f(a: ref/i32) -> ref/i32 during a\n    let l = 5\n";
+    private const string Pair = "struct P {origin s, origin t}\n    public let r: ref{s}/i32\n    public let q: ref{t}/i32\n" +
+        "    public init(r: ref{s}/i32, q: ref{t}/i32)\n        self.r = r\n        self.q = q\n";
 
     // The destruction receiver's part and its helper borrow (G161's two forms).
     private const string Destructors = "struct Buffer\n    public var n: i32 = 0\n    public init() => ()\n" +
-        "struct Holder {a}\n    public var buffer: Buffer\n    public var view: ref/Buffer during a\n" +
-        "    public init(other: ref/Buffer during a)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
+        "struct Holder {origin a}\n    public var buffer: Buffer\n    public var view: ref{a}/Buffer\n" +
+        "    public init(other: ref{a}/Buffer)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
         "    drop\n        let old = Kimi.Intrinsics.exchange(self.view@uniq, with: self.buffer@ref)\n" +
-        "struct Holder2 {a}\n    public var buffer: Buffer\n    public var view: ref/Buffer during a\n" +
-        "    public init(other: ref/Buffer during a)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
+        "struct Holder2 {origin a}\n    public var buffer: Buffer\n    public var view: ref{a}/Buffer\n" +
+        "    public init(other: ref{a}/Buffer)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
         "    drop\n        let whole = self@ref\n        let k = Kimi.Intrinsics.exchange(self.view@uniq, with: whole.buffer@ref)\n";
 
     // Their valid counterpart (d-g161-ok): the receiver's view exchanged with itself, a value of its own Origin.
     private const string ValidDestructor = "struct Buffer\n    public var n: i32 = 0\n    public init() => ()\n" +
-        "struct Holder {a}\n    public var buffer: Buffer\n    public var view: ref/Buffer during a\n" +
-        "    public init(other: ref/Buffer during a)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
+        "struct Holder {origin a}\n    public var buffer: Buffer\n    public var view: ref{a}/Buffer\n" +
+        "    public init(other: ref{a}/Buffer)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
         "    drop\n        let old = Kimi.Intrinsics.exchange(self.view@uniq, with: self.view)\n";
 
     // A local region holding a parameter's Origin, beside a local to borrow (MeetNode's programs).
-    private const string MeetHead = "func f(x: ref/i32, y: ref/i32) -> ref/i32 during x\n    var p = x\n    var q = y\n    let local = 1\n";
+    private const string MeetHead = "func f(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    var p = x\n    var q = y\n    let local = 1\n";
 
     // j-region: a local's Borrow assigned into a local region the result names.
-    private const string Region = "func bad(input: ref/i32) -> ref/i32 during input\n    var view = input\n    let local = 5\n" +
+    private const string Region = "func bad(input: ref/i32) -> ref{input}/i32\n    var view = input\n    let local = 5\n" +
         "    view = local@ref\n    return view\n";
 
     // A Reborrow through a local's exclusive layers, returned: its chain passes the containment edges of both layers.
-    private const string Layers = "func f(p: ref/i32) -> ref/i32 during p\n    var local: i32 = 1\n    var r = local@uniq\n    let rr = r@uniq\n" +
+    private const string Layers = "func f(p: ref/i32) -> ref{p}/i32\n    var local: i32 = 1\n    var r = local@uniq\n    let rr = r@uniq\n" +
         "    return rr@follow@follow@ref\n";
 
     // A guard candidate's Borrow stored into a fixed Origin (2a0-D's rv/guard-annot).
-    private const string Guard = "func keep(slot: uniq/(ref/i32 during a), value: ref/i32 during a) -> bool\n    slot@follow = value\n    return true\n" +
-        "func g(anchor: ref/i32, x: Option<i32>) -> i32\n    var t: ref/i32 during anchor = anchor\n    match x\n" +
+    private const string Guard = "func keep(slot: uniq/ref{origin a}/i32, value: ref{a}/i32) -> bool\n    slot@follow = value\n    return true\n" +
+        "func g(anchor: ref/i32, x: Option<i32>) -> i32\n    var t: ref{anchor}/i32 = anchor\n    match x\n" +
         "        .Some(let v) if keep(t@uniq, v@ref) => return 1\n        _ => return 0\n";
 
     // A Closure storing a Borrow of an environment binding through a captured exclusive reference (2a0-D's rv/env-store): under its
     // borrowed receiver the binding's atom (row 4) resolves to the call receiver Origin ρ (row 5; DECISIONS R4-M126 P5).
-    private const string EnvStore = "func store(target: uniq/(ref/i32 during t), value: ref/i32 during t) -> ()\n    target@follow = value\n" +
-        "func g(x: i32, target: uniq/(ref/i32 during t)) -> ()\n    var f = func [x, target] () => store(target, value: x@ref)\n    f()\n";
+    private const string EnvStore = "func store(target: uniq/ref{origin t}/i32, value: ref{t}/i32) -> ()\n    target@follow = value\n" +
+        "func g(x: i32, target: uniq/ref{origin t}/i32) -> ()\n    var f = func [x, target] () => store(target, value: x@ref)\n    f()\n";
 
-    // A Property's storage passed to a `during static` parameter: an accessor's Borrow of static storage (2a0-D §3 rows 7 and 7').
-    private const string Storage = "group Util\n    public func keepStatic(r: ref/i32 during static) -> i32 => r@follow\ngroup Api\n";
+    // A Property's storage passed to a `{static}` parameter: an accessor's Borrow of static storage (2a0-D §3 rows 7 and 7').
+    private const string Storage = "group Util\n    public func keepStatic(r: ref{static}/i32) -> i32 => r@follow\ngroup Api\n";
 
     // A callee's meet of its own Origins (2a0-D's rv/meet-trans, I-1): the call's Origins are call regions of mt's body (SPEC 15.6.4
     // step 1; U3-design.md's twelfth amendment), so t's inferred region is bounded by x alone and the program is valid.
-    private const string MeetTrans = "func put(slot: uniq/(ref/i32 during (a and b)), v: ref/i32 during (a and b)) -> ()\n    slot@follow = v\n" +
+    private const string MeetTrans = "func put(slot: uniq/ref{a and b}/i32, v: ref{a and b}/i32, at: Option<(ref{origin a}/i32, ref{origin b}/i32)> = .None) -> ()\n    slot@follow = v\n" +
         "func mt(x: ref/i32, y: ref/i32) -> i32\n    var t = x\n    put(t@uniq, y)\n    return 0\n";
 
     // MeetTrans' call in a constructor and in its struct's Field initializer, one call's regions in each part of the constructor's slice
     // (DECISIONS BU-102; be85b19e2 threw at `t@uniq` when they were the callee's Parameter atoms, dev added an InternalInvariant_Kd).
-    private const string MeetTransBothParts = "group Util\n    public func put(slot: uniq/(ref/i32 during (a and b)), v: ref/i32 during (a and b)) -> ()\n" +
+    private const string MeetTransBothParts = "group Util\n    public func put(slot: uniq/ref{a and b}/i32, v: ref{a and b}/i32, at: Option<(ref{origin a}/i32, ref{origin b}/i32)> = .None) -> ()\n" +
         "        slot@follow = v\nstruct S\n    public var n: i32 = if true\n        let x = 1\n        let y = 5\n        var t = x@ref\n" +
         "        Util.put(t@uniq, v: y@ref)\n        yield 0\n    else => 0\n    public init()\n        let x = 1\n        let y = 5\n" +
         "        var t = x@ref\n        Util.put(t@uniq, v: y@ref)\n";
 
     // Field initializers forming layer rows (PLAN G215's probes): a local's Borrow annotated into the layer's Origin `a` (Refuted), the
     // same through an exclusive layer (a Reborrow), and a written Type well formed only when `b outlives a` (Unknown without the clause).
-    private const string LocalInit = "    public var n: i32 = if true\n        let x = 1\n        let t: ref/i32 during a = x@ref\n" +
+    private const string LocalInit = "    public var n: i32 = if true\n        let x = 1\n        let t: ref{a}/i32 = x@ref\n" +
         "        yield 0\n    else => 0\n";
 
     private const string ReborrowInit = "    public var n: i32 = if true\n        var x = 1\n        var r = x@uniq\n" +
-        "        let t: ref/i32 during a = r@follow@ref\n        yield 0\n    else => 0\n";
+        "        let t: ref{a}/i32 = r@follow@ref\n        yield 0\n    else => 0\n";
 
-    private const string PairInit = "    public let p: ref/i32 during a\n    public var n: i32 = if true\n" +
-        "        let t: Option<ref/(ref/i32 during b) during a> = Option.None\n        yield 0\n    else => 0\n";
+    private const string PairInit = "    public let p: ref{a}/i32\n    public var n: i32 = if true\n" +
+        "        let t: Option<ref{a}/ref{b}/i32> = Option.None\n        yield 0\n    else => 0\n";
 
-    private const string HolderP = "struct Holder {a}\n    public let p: ref/i32 during a\n";
+    private const string HolderP = "struct Holder {origin a}\n    public let p: ref{a}/i32\n";
 
     // A comparison's region row in a Field initializer (DECISIONS G492-a (iii); its judged twins are MirBorrowsTest's vfic, vficn).
-    private const string ComparisonUtil = "group Util\n    public func idf(w: ref/i64 during a) -> ref/i64 during a => w\n";
+    private const string ComparisonUtil = "group Util\n    public func idf(w: ref{origin a}/i64) -> ref{a}/i64 => w\n";
 
-    private const string ComparisonInit = "struct Holder {a}\n    public let p: ref/i64 during a\n    public var n: i32 = if true\n" +
+    private const string ComparisonInit = "struct Holder {origin a}\n    public let p: ref{a}/i64\n    public var n: i32 = if true\n" +
         "        let v: i64 = 1\n        var x = v@ref\n        var y = x\n";
 
-    private const string InitP = "    public init(p: ref/i32 during a) => self.p = p\n";
+    private const string InitP = "    public init(p: ref{a}/i32) => self.p = p\n";
 
     // A base whose two constructors have every parameter defaulted, so a derived struct's omitted base clause selects none.
     private const string NoBase = "open struct Base\n    protected init(a: i32 = 1) => ()\n    protected init(b: string = \"x\") => ()\n" +
-        "struct Leaf {a}: Base\n";
+        "struct Leaf {origin a}: Base\n";
 
     // SPEC 15.6.5: a finite Origin never outlives a fixed one, so each chain from a finite source into a fixed Origin is a problem at its
     // last edge's site (DECISIONS R4-M113's Site rule: a row's Site, or the Ref's statement for a containment edge), whether or not that
     // site is reachable (j-unreach), through a local region (j-region, m-scope), a nested function's own body (n-inner), a guard candidate
     // and the subject it binds (rv/guard-annot), the destruction receiver's part and its helper borrow (G161), shared and exclusive layers
     // a Ref is reached through (SPEC 15.6.3's containment), an object's own step, a mutable static's storage (row 7), and FailedClause's
-    // body with its clause valid (AChainThroughADependentNodeIsJudgedBetweenItsEnds' counterpart), and a Field initializer's layer rows in a
+    // body with a slot of its own (AChainThroughADependentNodeIsJudgedBetweenItsEnds' counterpart), and a Field initializer's layer rows in a
     // declared or synthesized constructor's slice, and in a constructorless layer's body (PLAN G215; DECISIONS R7-M115): an omitted base
     // clause that selects no constructor (NoBase) and a Field without an initializer (Holder), the latter also through an exclusive layer.
     [Theory]
-    [InlineData("func bad(x: ref/i32) -> ref/i32 during x\n    let local: i32 = 1\n    return local@ref\n", "local@ref")]
+    [InlineData("func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    return local@ref\n", "local@ref")]
     [InlineData(Region, "view")]
-    [InlineData("func u(x: ref/i32, c: bool) -> ref/i32 during x\n    if c\n        return x\n    else\n        return x\n    let t = 1\n    return t@ref\n", "t@ref")]
-    [InlineData("func f(x: ref/i32, c: bool) -> ref/i32 during x\n    var r = x\n    if c\n        let local = 1\n        r = local@ref\n    return r\n", "r")]
-    [InlineData("func use(bound: ref/i32) -> i32\n    func inner() -> ref/i32 during bound\n        let t = 1\n        return t@ref\n    return 0\n", "t@ref")]
+    [InlineData("func u(x: ref/i32, c: bool) -> ref{x}/i32\n    if c\n        return x\n    else\n        return x\n    let t = 1\n    return t@ref\n", "t@ref")]
+    [InlineData("func f(x: ref/i32, c: bool) -> ref{x}/i32\n    var r = x\n    if c\n        let local = 1\n        r = local@ref\n    return r\n", "r")]
+    [InlineData("func use(bound: ref/i32) -> i32\n    func inner() -> ref{bound}/i32\n        let t = 1\n        return t@ref\n    return 0\n", "t@ref")]
     [InlineData(Guard, "v@ref", "v@ref")]
     [InlineData(Destructors, "self.buffer@ref", "whole.buffer@ref")]
-    [InlineData("func f(p: ref/i32) -> ref/i32 during p\n    let local: i32 = 1\n    let r = local@ref\n    let rr = r@ref\n    return rr@follow@follow@ref\n", "rr@follow@follow@ref")]
+    [InlineData("func f(p: ref/i32) -> ref{p}/i32\n    let local: i32 = 1\n    let r = local@ref\n    let rr = r@ref\n    return rr@follow@follow@ref\n", "rr@follow@follow@ref")]
     [InlineData(Layers, "rr@follow@follow@ref", "rr@follow@follow@ref")]
-    [InlineData("struct Cell\n    public var value: i32\n    public init(value: i32) => self.value = value\nfunc own(input: ref/i32) -> ref/i32 during input\n    let h: obj/Cell = Cell.init(value: 5)@obj\n    return h.value@ref\n", "h.value@ref")]
+    [InlineData("struct Cell\n    public var value: i32\n    public init(value: i32) => self.value = value\nfunc own(input: ref/i32) -> ref{input}/i32\n    let h: obj/Cell = Cell.init(value: 5)@obj\n    return h.value@ref\n", "h.value@ref")]
     [InlineData(Storage + "    public var item: i32 = 0\n        get() -> i32 => Util.keepStatic(storage@ref)\n        set(value: i32) -> () => storage = value\n", "storage@ref")]
-    [InlineData(ValidClause, "local@ref")]
+    [InlineData(ValidSlot, "local@ref")]
     [InlineData(HolderP + LocalInit + InitP, "x@ref")]
-    [InlineData("struct Leaf {a}\n" + LocalInit, "x@ref")]
+    [InlineData("struct Leaf {origin a}\n" + LocalInit, "x@ref")]
     [InlineData(HolderP + ReborrowInit + InitP, "r@follow@ref")]
     [InlineData(NoBase + LocalInit, "x@ref")]
     [InlineData(HolderP + LocalInit, "x@ref")]
@@ -180,7 +179,7 @@ public sealed partial class MirOriginsTest
     [InlineData(LocalInit, "x@ref")]
     public void AStructWhoseConstructorHasNoBodyJudgesItsInitializersInItsLayerBody(string initializer, params string[] sites)
     {
-        var c = CompilationTestHelper.Parse(HolderP + initializer + "    public init(p: ref/i32 during a)\n" + Main, "Hello.kimi");
+        var c = CompilationTestHelper.Parse(HolderP + initializer + "    public init(p: ref{a}/i32)\n" + Main, "Hello.kimi");
         Assert.Equal(nameof(DiagnosticCode.MissingSyntax_Kd), Assert.Single(TestDiagnostics.Of(c), static x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error).Code);
         c.Bind();
         c.Binding.CheckStartup(OutputKind.Application);
@@ -190,24 +189,24 @@ public sealed partial class MirOriginsTest
     }
 
     // SPEC 15.6.5 and MeetNode's rule (2a0-D D15): a non-fixed meet at a row's longer end is a node of its own beside an edge per operand,
-    // so what reaches the meet itself is judged at the shorter end: a local's Borrow annotated `during (p and x)` and returned `during x`,
-    // and the meet of two local regions read into a `during x` local (where the operand y is also Unknown); the valid counterpart names x.
+    // so what reaches the meet itself is judged at the shorter end: a local's Borrow annotated `{p and x}` and returned `{x}`,
+    // and the meet of two local regions read into a `{x}` local (where the operand y is also Unknown); the valid counterpart names x.
     // The meet is also at the initializer's shorter end: the meet law's derived edge from the finite initializer into the meet's bound is
     // Refuted at that in-edge's site too (SPEC 15.3.6; one record per edge into a Fixed node and failing source, as at the use). A local
     // annotation's fit is recorded at its initializer (R7-O1 H's D5), and the meet stays one row for MeetNode (R7-O1 H's F-H-13). The
     // meet law's read meet of (p and q), their candidates (x and y), is Refuted at the initializer as well (PLAN G1975, Q13).
     [Theory]
     [InlineData(
-        MeetHead + "    let m: ref/i32 during (p and x) = local@ref\n    return m\n",
+        MeetHead + "    let m: ref{p and x}/i32 = local@ref\n    return m\n",
         "UnsatisfiedOriginRelation_Kd local@ref",
         "UnsatisfiedOriginRelation_Kd m")]
     [InlineData(
-        MeetHead + "    let m: ref/i32 during (p and q) = local@ref\n    let n: ref/i32 during x = m\n    return n\n",
+        MeetHead + "    let m: ref{p and q}/i32 = local@ref\n    let n: ref{x}/i32 = m\n    return n\n",
         "UnsatisfiedOriginRelation_Kd local@ref",
         "UnsatisfiedOriginRelation_Kd local@ref",
         "UnsatisfiedOriginRelation_Kd m",
         "UnprovenOriginRelation_Kd m")]
-    [InlineData(MeetHead + "    let m: ref/i32 during (p and x) = x\n    return m\n")]
+    [InlineData(MeetHead + "    let m: ref{p and x}/i32 = x\n    return m\n")]
     public void AMeetAtTheLongerEndIsAlsoItsOwnNode(string source, params string[] expected)
         => Assert.Equal(expected, Origins(MirBuildTest.Compile(source + Main)));
 
@@ -216,7 +215,7 @@ public sealed partial class MirOriginsTest
     [Fact]
     public void TwoFiniteSourcesIntoOneFixedOriginAreTwoProblems()
     {
-        var c = MirBuildTest.Compile("func two(x: ref/i32, c: bool) -> ref/i32 during x\n    let l1 = 1\n    let l2 = 2\n    var r = x\n" +
+        var c = MirBuildTest.Compile("func two(x: ref/i32, c: bool) -> ref{x}/i32\n    let l1 = 1\n    let l2 = 2\n    var r = x\n" +
             "    if c => r = l1@ref else => r = l2@ref\n    return r\n" + Main);
         var found = Found(c.BuildMir()).ToArray();
         Assert.Equal(2, found.Length);
@@ -229,7 +228,7 @@ public sealed partial class MirOriginsTest
     // the record at the value (R7-O1 H: Binding judges no body relation; it was an Opaque, its twin's row); j-region; and a chain through two exclusive
     // layers' containment edges, one problem per source, each anchored at its own Borrow.
     [Theory]
-    [InlineData("func bad(x: ref/i32) -> ref/i32 during x\n    let local: i32 = 1\n    return local@ref\n", "local@ref: Relation local@ref 0, Anchor local@ref -1")]
+    [InlineData("func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    return local@ref\n", "local@ref: Relation local@ref 0, Anchor local@ref -1")]
     [InlineData(Region, "view: Relation view 2, Anchor local@ref -1")]
     [InlineData(
         Layers,
@@ -245,25 +244,25 @@ public sealed partial class MirOriginsTest
     // SPEC 4.8.1), anchored at the Borrow itself (R7-O1 H: Binding judges no body relation, so the return's Borrow is built; C6).
     [Theory]
     [InlineData(
-        "func id(r: ref/i32) -> ref/i32 during r => r\nfunc f(x: ref/i32) -> ref/i32 during x\n    var view = x\n    let local = 1\n" +
+        "func id(r: ref/i32) -> ref{r}/i32 => r\nfunc f(x: ref/i32) -> ref{x}/i32\n    var view = x\n    let local = 1\n" +
         "    view = id(local)\n    return view\n",
         "UnsatisfiedOriginRelation_Kd view <- local")]
     [InlineData(
-        "func f(x: uniq/i32) -> uniq/i32 during x\n    var local: i32 = 1\n    var r = local@uniq\n    return r\n",
+        "func f(x: uniq/i32) -> uniq{x}/i32\n    var local: i32 = 1\n    var r = local@uniq\n    return r\n",
         "UnsatisfiedOriginRelation_Kd r <- local@uniq")]
     [InlineData(Guard, "UnsatisfiedOriginRelation_Kd v@ref <- let v", "UnsatisfiedOriginRelation_Kd v@ref <- x")]
     [InlineData(
-        "func f(x: ref/i32) -> ref/i32 during x\n    let values = [1, 2, 3]\n    let s = values[0..2]\n    var view = x\n    view = s[0]@ref\n" +
+        "func f(x: ref/i32) -> ref{x}/i32\n    let values = [1, 2, 3]\n    let s = values[0..2]\n    var view = x\n    view = s[0]@ref\n" +
         "    return view\n",
         "UnsatisfiedOriginRelation_Kd view <- s[0]@ref")]
     [InlineData(
-        "func leak3(values: Slice<i32> during s) -> ref/(Slice<i32> during s) during s\n    return values@ref\n",
+        "func leak3(values: Slice<i32>{origin s}) -> ref{s}/Slice<i32>{s}\n    return values@ref\n",
         "UnsatisfiedOriginRelation_Kd values@ref <- values@ref")]
     [InlineData(
-        "func leak4(values: Slice<i32> during s) -> ref/(Slice<i32> during s) during s\n    let local = values\n    return local@ref\n",
+        "func leak4(values: Slice<i32>{origin s}) -> ref{s}/Slice<i32>{s}\n    let local = values\n    return local@ref\n",
         "UnsatisfiedOriginRelation_Kd local@ref <- local@ref")]
     [InlineData(
-        "func leak4(values: Slice<i32> during s) -> uniq/(Slice<i32> during s) during s\n    var local = values\n    return local@uniq\n",
+        "func leak4(values: Slice<i32>{origin s}) -> uniq{s}/Slice<i32>{s}\n    var local = values\n    return local@uniq\n",
         "UnsatisfiedOriginRelation_Kd local@uniq <- local@uniq")]
     public void EachBuilderRefFormsTheNodeItsRowsName(string source, params string[] expected)
     {
@@ -301,18 +300,18 @@ public sealed partial class MirOriginsTest
     [InlineData(R7Inv, "UnprovenOriginRelation_Kd y")]
     // wf_ret: SPEC 15.4.4, the declaration fixes z's slot at its candidate `c and a`, which nothing proves outlives d at the later use:
     // one record at `return z`, and none for the Type's well-formedness, which bounds the slot (R7-O2 A4-L, the Middle's Q-A).
-    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref/(ref/i32 during b) during c) -> ref/(ref/i32 during a) during d\n    origin b outlives a\n    let z: ref/(ref/i32 during a) = y\n    return z\n", "UnprovenOriginRelation_Kd z")]
+    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref{c}/ref{b}/i32) -> ref{d}/ref{a}/i32\n    b outlives a\n    let z: ref/ref{a}/i32 = y\n    return z\n", "UnprovenOriginRelation_Kd z")]
     // wf_prem_bad: SPEC 15.6.1, the well-formedness row bounds z's region and is no premise, so returning its inner reference at c needs
     // `a outlives c`, which nothing proves: one record at the return.
-    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, y: ref/(ref/i32 during b) during c) -> ref/i32 during c\n    origin b outlives a\n    let z: ref/(ref/i32 during a) = y\n    return z@follow\n", "UnprovenOriginRelation_Kd z@follow")]
+    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, y: ref{c}/ref{b}/i32) -> ref{c}/i32\n    b outlives a\n    let z: ref/ref{a}/i32 = y\n    return z@follow\n", "UnprovenOriginRelation_Kd z@follow")]
     // wf_use_ok: I, SPEC 15.3.6's solver rule ("`(a and b) outlives c` exactly when `a outlives c` and `b outlives c`"; R7-O2 A4-L,
     // m-ruling-a4l-p2r 2): w's fit needs z's candidate `a and c` to outlive a, so `c outlives a`, which no premise gives (`b outlives a`
     // is written, y's Type gives `b outlives c`): one record at w's initializer `z`. z's well-formedness record `a outlives c`, which
     // rested on the missing bound, goes, as wf_ret's.
-    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, y: ref/(ref/i32 during b) during c) -> ()\n    origin b outlives a\n    let z: ref/(ref/i32 during a) = y\n    let w: ref/(ref/i32 during a) during a = z\n", "UnprovenOriginRelation_Kd z")]
+    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, y: ref{c}/ref{b}/i32) -> ()\n    b outlives a\n    let z: ref/ref{a}/i32 = y\n    let w: ref{a}/ref{a}/i32 = z\n", "UnprovenOriginRelation_Kd z")]
     [InlineData(Layers, "UnsatisfiedOriginRelation_Kd rr@follow@follow@ref; UnsatisfiedOriginRelation_Kd rr@follow@follow@ref")]
-    [InlineData("func f(p: uniq/(uniq/i32 during a)) -> ()\n    var local: i32 = 1\n    var r = local@uniq\n    p@follow = r\n", "UnsatisfiedOriginRelation_Kd r")]
-    [InlineData("func f(y: ref/i32) -> ref/i32 during y\n    let l = 1\n    var a: ref/i32 = y\n    a = l@ref\n    let b: ref/i32 = a\n    return b\n", "UnsatisfiedOriginRelation_Kd b")]
+    [InlineData("func f(p: uniq/uniq{origin a}/i32) -> ()\n    var local: i32 = 1\n    var r = local@uniq\n    p@follow = r\n", "UnsatisfiedOriginRelation_Kd r")]
+    [InlineData("func f(y: ref/i32) -> ref{y}/i32\n    let l = 1\n    var a: ref/i32 = y\n    a = l@ref\n    let b: ref/i32 = a\n    return b\n", "UnsatisfiedOriginRelation_Kd b")]
     public void AnAuditRowsChainHasItsOriginProblems(string source, string origins)
         => Assert.Equal(origins, string.Join("; ", Origins(MirBuildTest.Compile(source + Main)).Order(StringComparer.Ordinal)));
 
@@ -321,7 +320,7 @@ public sealed partial class MirOriginsTest
     [Fact]
     public void AnAuditRowsChainIsA5sOneRecord()
     {
-        var c = MirBuildTest.Compile("func f(y: ref/i32) -> Option<ref/i32 during y>\n    let l = 1\n    let a: Option<ref/i32> = .Some(l@ref)\n" +
+        var c = MirBuildTest.Compile("func f(y: ref/i32) -> Option<ref{y}/i32>\n    let l = 1\n    let a: Option<ref/i32> = .Some(l@ref)\n" +
             "    let b: Option<ref/i32> = a\n    return b\n" + Main);
         var codes = new[] { DiagnosticCode.UnsatisfiedOriginRelation_Kd, DiagnosticCode.UnprovenOriginRelation_Kd };
         Assert.DoesNotContain(c.Binding.Issues, x => codes.Contains(x.Code));
@@ -331,7 +330,7 @@ public sealed partial class MirOriginsTest
     // SPEC 15.6.5 and 15.6.3: valid counterparts form no Refuted chain: a parameter's Borrow passed on, a Field's Borrow read through its
     // binder, a Reborrow through shared and exclusive layers whose Origins the result names, a Slice element's Borrow (E6), a raw Deref,
     // which stops containment (a-wf), a local region holding only a local's Borrow, an immutable static's storage passed to a
-    // `during static` parameter (row 7', Inferred; SPEC 11.8),
+    // `{static}` parameter (row 7', Inferred; SPEC 11.8),
     // the destruction receiver's view exchanged with itself (d-g161-ok), and a Closure header's omitted inner Origin, whose
     // well-formedness is its signature's premise, proven at the call, so no row of the evaluating body (PLAN G216, DECISIONS R4-M137); a
     // Field initializer's written Type under the Type's clause in its constructor's slice and in a constructorless layer's body, whose
@@ -340,24 +339,24 @@ public sealed partial class MirOriginsTest
     // whose writer operand is Never, a transfer or `$abort`: it supplies no value, so its writer names no Origin of Utf8Writer's own
     // declaration (SPEC 14.10.3, 15.3.4; PLAN G410); and MeetTrans in a function and in both parts of a constructor's slice, whose call
     // regions satisfy every row (U3-design.md's twelfth amendment: valid, the located limit before); and a Closure's and a local Function
-    // Type's result `ref/(ref/i32 during q)` during the per-call Origin of an input naming `q` (PLAN G216 (b)'s r1 and r2, SPEC 15.3.4): the
+    // Type's result `ref/ref{q}/i32` at the per-call Origin of an input naming `q` (PLAN G216 (b)'s r1 and r2, SPEC 15.3.4): the
     // nested signature's declaration row, judged by Binding from its inputs (R7-O3 U-O3; the located limit before, at an end no row classed).
     [Theory]
-    [InlineData(NestedResult + "ref/(ref/i32 during q)) -> Option<ref/(ref/i32 during q)> => Option.Some(p)\n    let o = h(q@ref)\n    return 0\n")]
-    [InlineData(NestedFunctionType + "ref/(ref/i32 during q)) -> Option<ref/(ref/i32 during q)> = func (p) => Option.Some(p)\n    let o = h(q@ref)\n    return 0\n")]
+    [InlineData(NestedResult + "ref/ref{q}/i32) -> Option<ref/ref{q}/i32> => Option.Some(p)\n    let o = h(q@ref)\n    return 0\n")]
+    [InlineData(NestedFunctionType + "ref/ref{q}/i32) -> Option<ref/ref{q}/i32> = func (p) => Option.Some(p)\n    let o = h(q@ref)\n    return 0\n")]
     [InlineData(MeetTrans)]
     [InlineData(MeetTransBothParts)]
-    [InlineData("func pass(x: ref/i32) -> ref/i32 during x\n    let y = x\n    return y\n")]
-    [InlineData("struct P {a}\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\nfunc get(p: ref/P) -> ref/i32 during p.a\n    return p.r\n")]
-    [InlineData("func shallow(x: ref/(ref/i32 during a)) -> ref/i32 during a\n    return x@follow\n")]
-    [InlineData("func f(p: uniq/(uniq/i32 during a) during b) -> ref/i32 during b\n    return p@follow@follow@ref\n")]
-    [InlineData("func first(values: Slice<i32> during s) -> ref/i32 during s\n    return values[0]@ref\n")]
-    [InlineData("func viaAnchor(p: raw/(ref/i32 during a), anchor: ref/i32 during r) -> ref/(ref/i32 during a) during r\n    unsafe => return (*p)@ref\n")]
+    [InlineData("func pass(x: ref/i32) -> ref{x}/i32\n    let y = x\n    return y\n")]
+    [InlineData("struct P {origin a}\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\nfunc get(p: ref/P) -> ref{p.a}/i32\n    return p.r\n")]
+    [InlineData("func shallow(x: ref/ref{origin a}/i32) -> ref{a}/i32\n    return x@follow\n")]
+    [InlineData("func f(p: uniq{origin b}/uniq{origin a}/i32) -> ref{b}/i32\n    return p@follow@follow@ref\n")]
+    [InlineData("func first(values: Slice<i32>{origin s}) -> ref{s}/i32\n    return values[0]@ref\n")]
+    [InlineData("func viaAnchor(p: raw/ref{origin a}/i32, anchor: ref{origin r}/i32) -> ref{r}/ref{a}/i32\n    unsafe => return (*p)@ref\n")]
     [InlineData("func ok() -> i32\n    let a = 1\n    var r = a@ref\n    return r@follow\n")]
     [InlineData(Storage + "    public let item: i32 = 0\n        get() -> i32 => Util.keepStatic(storage@ref)\n")]
     [InlineData(ValidDestructor)]
     [InlineData(ClosureHeader + "    return h(x@ref@ref)\n")]
-    [InlineData("struct Pair {a, b}\n    origin b outlives a\n" + PairInit + InitP)]
+    [InlineData("struct Pair {origin a, origin b}\n    b outlives a\n" + PairInit + InitP)]
     [InlineData(HolderP + "    public var n: i32 = if true\n        let x = 1\n        let t: ref/i32 = x@ref\n        yield t@follow\n    else => 0\n")]
     // a3_var: SPEC 15.3.6, a `var` local's region publishes no value; its reads take its candidate (R7-O2 A4-L).
     [InlineData(HolderP + "    public var n: i32 = if true\n        let x = 1\n        var t: ref/i32 = x@ref\n        yield t@follow\n    else => 0\n")]
@@ -367,15 +366,15 @@ public sealed partial class MirOriginsTest
     // `c outlives a` proves (wf_use_ok_v: V by SPEC 15.3.6's solver rule, m-ruling-a4l-p2r 2; AnAuditRowsChainHasItsOriginProblems has
     // wf_use_ok, its twin without the premise) and a Closure that carries it under `c outlives d` (wf_clo_ok). wfcov, wf_ret_ok,
     // wf_nest_ok and wf_clo_ok were rejected (UsOR "a outlives c" at the let).
-    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, y: ref/(ref/i32 during b) during c) -> ()\n    origin b outlives a\n    let z: ref/(ref/i32 during a) = y\n")]
-    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, y: ref/(ref/i32 during b) during c) -> ()\n    origin b outlives a\n    origin c outlives a\n    let z: ref/(ref/i32 during a) = y\n    let w: ref/(ref/i32 during a) during a = z\n")]
-    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref/(ref/i32 during b) during c) -> ref/(ref/i32 during a) during d\n    origin b outlives a\n    origin c outlives d\n    let z: ref/(ref/i32 during a) = y\n    let g = func [z] () -> ref/(ref/i32 during a) during d => z\n    return g()\n")]
-    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref/(ref/i32 during b) during c) -> ref/(ref/i32 during a) during d\n    origin b outlives a\n    origin c outlives d\n    let z: ref/(ref/i32 during a) = y\n    return z\n")]
-    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref/(ref/i32 during b) during c) -> ()\n    origin b outlives a\n    let z: ref/(ref/i32 during a) = y\n    func lift(v: ref/i32 during z) -> ref/i32 during z => v\n")]
+    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, y: ref{c}/ref{b}/i32) -> ()\n    b outlives a\n    let z: ref/ref{a}/i32 = y\n")]
+    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, y: ref{c}/ref{b}/i32) -> ()\n    b outlives a\n    c outlives a\n    let z: ref/ref{a}/i32 = y\n    let w: ref{a}/ref{a}/i32 = z\n")]
+    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref{c}/ref{b}/i32) -> ref{d}/ref{a}/i32\n    b outlives a\n    c outlives d\n    let z: ref/ref{a}/i32 = y\n    let g = func [z] () -> ref{d}/ref{a}/i32 => z\n    return g()\n")]
+    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref{c}/ref{b}/i32) -> ref{d}/ref{a}/i32\n    b outlives a\n    c outlives d\n    let z: ref/ref{a}/i32 = y\n    return z\n")]
+    [InlineData("func f(a: ref/i32, b: ref/i32, c: ref/i32, d: ref/i32, y: ref{c}/ref{b}/i32) -> ()\n    b outlives a\n    let z: ref/ref{a}/i32 = y\n    let lift = func [] (v: ref{z}/i32) -> ref{z}/i32 => v\n")]
     [InlineData(HolderP + "    public var n: i32 = if true\n        var x = 1\n        var r = x@uniq\n        let t: ref/i32 = r@follow@ref\n        yield 0\n    else => 0\n")]
-    [InlineData("struct Pair {a, b}\n    origin b outlives a\n" + PairInit)]
-    [InlineData("group Util\n    public func pick(x: ref/i32 during s, y: ref/i32 during s) -> i32 => x@follow\n" + NoBase + "    public var n: i32 = Util.pick(3@ref, 4@ref)\n")]
-    [InlineData("func call(a: ref/i32, s: ref/(ref/i32 during b)) -> i32\n    origin b outlives a\n" + ValueCall)]
+    [InlineData("struct Pair {origin a, origin b}\n    b outlives a\n" + PairInit)]
+    [InlineData("group Util\n    public func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> i32 => x@follow\n" + NoBase + "    public var n: i32 = Util.pick(3@ref, 4@ref)\n")]
+    [InlineData("func call(a: ref/i32, s: ref/ref{origin b}/i32) -> i32\n    b outlives a\n" + ValueCall)]
     [InlineData("func run() -> i32\n    _ = $tryWrite(do => return 7, \"\\(42)\")\n    return 0\n")]
     [InlineData("func run() -> i32\n    _ = $tryWrite($abort(\"w\"), \"x\")\n    return 0\n")]
     public void AValidChainHasNoOriginProblem(string source)
@@ -388,9 +387,9 @@ public sealed partial class MirOriginsTest
     // DECISIONS R4-M101 (b), by construction: a default's rows are its template's, judged once in its DefaultTemplate body, and a caller's
     // Ref inside the inline copy adds no containment, so no caller body reads a template's atom, which no row of it classes (R4-M69, R4-M97).
     [Theory]
-    [InlineData("func pick(x: ref/i32 during s, y: ref/i32 during s) -> i32 => x@follow\nfunc h(a: i32 = pick(3@ref, 4@ref)) -> i32 => a\nfunc caller() -> i32 => h()\n")]
-    [InlineData("func pick(x: ref/i32 during s, y: ref/i32 during s) -> i32 => x@follow\nfunc d(n: i32, k: i32 = pick(n@ref, n@ref)) -> i32 => k\nfunc caller() -> i32 => d(3)\n")]
-    [InlineData("func pick(x: ref/i32 during s, y: ref/i32 during s) -> i32 => x@follow\nfunc h(n: i32, f: () -> i32 = func [] () => pick(7@ref, 8@ref)) -> i32 => f()\nfunc caller() -> i32 => h(1)\n")]
+    [InlineData("func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> i32 => x@follow\nfunc h(a: i32 = pick(3@ref, 4@ref)) -> i32 => a\nfunc caller() -> i32 => h()\n")]
+    [InlineData("func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> i32 => x@follow\nfunc d(n: i32, k: i32 = pick(n@ref, n@ref)) -> i32 => k\nfunc caller() -> i32 => d(3)\n")]
+    [InlineData("func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> i32 => x@follow\nfunc h(n: i32, f: () -> i32 = func [] () => pick(7@ref, 8@ref)) -> i32 => f()\nfunc caller() -> i32 => h(1)\n")]
     public void AnInlineDefaultCopyFormsNoNodeInItsCaller(string source)
     {
         var c = MirBuildTest.Compile(source + Main);
@@ -400,14 +399,12 @@ public sealed partial class MirOriginsTest
 
     // SPEC 23.1.2 (DECISIONS R4-M118): an end a Binding failure left Unbound is a Dependent node, never a source or a judged target, so a
     // chain that starts or ends at it needs the unresolved Origin and records nothing, Binding's failure explaining the rejection: a
-    // `var`'s binding set with no initializer and a containment edge into a Dependent layer. RepeatedSet stays as the control: since H11b-0 B1 its local's failed clause rests
-    // nothing (SPEC 15.3.3), so it has no Dependent end, and its chain still records nothing.
+    // `var`'s `{origin p}` with no initializer and a containment edge into a Dependent layer.
     [Theory]
-    [InlineData(RepeatedSet)]
-    [InlineData("struct V<T> {source}\n    public let value: ref/T during source\n" +
-        "func f(x: ref/i32)\n    var pending: V<i32>{p}\n        origin p.source outlives x\n")]
-    [InlineData(Held + "func f(a: ref/i32) -> i32\n    let h0 = C.init(a)\n    let h: C{x} = h0@move\n        origin x.s outlives zz\n" +
-        "    let q = h.r@follow@ref\n    return q@follow\n")]
+    [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\n" +
+        "func f(x: ref/i32)\n    var pending: V<i32>{origin p}\n    let b0: Option<ref{x}/ref{p}/i32> = .None\n")]
+    [InlineData(Held + FailedIn + "    public func f(a: ref/i32) -> i32\n        let h0 = C.init(a)\n        let h: C{x} = h0@move\n" +
+        "        let q = h.r@follow@ref\n        return q@follow\n")]
     public void AChainThatStartsOrEndsAtADependentNodeRecordsNothing(string source)
     {
         var c = MirBuildTest.Compile(source + Main);
@@ -416,47 +413,52 @@ public sealed partial class MirOriginsTest
     }
 
     // SPEC 23.1.2 and 15.6.5 (DECISIONS R4-M118): a chain through a Dependent node holds whatever the unresolved Origin is, so it is judged
-    // between its ends at its last edge, the returned value (R7-O1 H: the row is formed at the value): T1's local Borrow returned `during
-    // a` (also with the clause omitted, and with a plain local), a fixed source the premises do not order, FailedClause's escape (one
-    // record at `h0@move`: the failed `let h`'s fit is recorded at its initializer since R7-O1 H's D5, the same relation as the row its
+    // between its ends at its last edge, the returned value (R7-O1 H: the row is formed at the value): T1's local Borrow returned `{a}`
+    // (also through a slot of its own, and with a plain local), a fixed source the premises do not order, FailedClause's escape (one
+    // record at `h0@move`: the fit of `let h` is recorded at its initializer since R7-O1 H's D5, the same relation as the row its
     // value fit leaves there, PLAN G739), and BU's forms
-    // through a slot no failed clause names (one local's, a Tuple's second set, an assignment's). Such a slot completes (DECISIONS BU-68): the records
+    // through a slot of its own beside `x` (one local's, a Tuple's second set, an assignment's). Such a slot completes (DECISIONS BU-68): the records
     // stay, the assignment's at `p.q`. A meet whose operand `b` rests on no failed input is a conjunct of its own (SPEC 15.3, 23.1.2;
     // R4-M118 as amended by R7-O1 H's F-H1-4): `b outlives a` is Unproven at the returned `m` (it was AChainThatStartsOrEnds...'s row).
     [Theory]
-    [InlineData(Escape + "    let h: C{x} = h0@move\n        origin x.s outlives zz\n    return h.r\n", "Unsatisfied", "h.r")]
-    [InlineData(Escape + "    let h: C{x} = h0@move\n    return h.r\n", "Unsatisfied", "h.r")]
+    [InlineData(FailedEscape + "        let h0 = C.init(l@ref)\n        let h: C{x} = h0@move\n        return h.r\n", "Unsatisfied", "h.r")]
+    [InlineData(Escape + "    let h: C{origin x} = h0@move\n    return h.r\n", "Unsatisfied", "h.r")]
     [InlineData(Escape + "    let h = h0@move\n    return h.r\n", "Unsatisfied", "h.r")]
-    [InlineData(Unordered + "    let h: C{x} = h0@move\n        origin x.s outlives zz\n    return h.r\n", "Unproven", "h.r")]
-    [InlineData(FailedClause, "Unsatisfied", "h0@move")]
-    [InlineData(Pair + "    let p: P{x} = P.init(a, l@ref)\n        origin x.s outlives zz\n    return p.q\n", "Unsatisfied", "p.q")]
     [InlineData(
-        HeldLocal + "    let h: (C{x}, C{y}) = (C.init(a), C.init(l@ref))\n        origin x.s == zz\n    return h.1.r\n",
+        Held + FailedIn + "    public func g(a: ref/i32, b: ref/i32) -> ref{b}/i32\n        let h0 = C.init(a)\n        let h: C{x} = h0@move\n" +
+        "        return h.r\n",
+        "Unproven",
+        "h.r")]
+    [InlineData(FailedClause, "Unsatisfied", "h0@move")]
+    [InlineData(Pair + FailedEscape + "        let p: P{s: x, t: origin xT} = P.init(a, l@ref)\n        return p.q\n", "Unsatisfied", "p.q")]
+    [InlineData(
+        FailedEscape + "        let h: (C{x}, C{origin y}) = (C.init(a), C.init(l@ref))\n        return h.1.r\n",
         "Unsatisfied",
         "h.1.r")]
     [InlineData(
-        Pair + "    var p: P{x} = P.init(a, a)\n        origin x.s outlives zz\n    p = P.init(a, l@ref)\n    return p.q\n",
+        Pair + FailedEscape + "        var p: P{s: x, t: origin xT} = P.init(a, a)\n        p = P.init(a, l@ref)\n        return p.q\n",
         "Unsatisfied",
         "p.q")]
     [InlineData(
-        Held + "func g(a: ref/i32, b: ref/i32) -> ref/i32 during a\n    let h0 = C.init(b)\n    let h: C{x} = h0@move\n" +
-        "        origin x.s outlives zz\n    let m: ref/i32 during (x.s and b) = b\n    return m\n",
+        Held + FailedIn + "    public func g(a: ref/i32, b: ref/i32) -> ref{a}/i32\n        let h0 = C.init(b)\n        let h: C{x} = h0@move\n" +
+        "        let m: ref{x and b}/i32 = b\n        return m\n",
         "Unproven",
         "m")]
     public void AChainThroughADependentNodeIsJudgedBetweenItsEnds(string source, string verdict, params string[] sites)
         => Assert.Equal([.. sites.Select(x => $"{verdict}OriginRelation_Kd {x}")], Origins(MirBuildTest.Compile(source + Main)));
 
     // SPEC 23.1.2 and MeetNode's rule (2a0-D D15): at the longer end each operand of a meet must outlive the shorter end, so a classed
-    // operand's edge beside a Dependent one is an independent judgment: a local's Borrow returned `during a` through `pick`'s meet with the
-    // failed local's Field, directly (m7) or through an inferred local (m8), is the Refuted chain it is with the clause valid.
+    // operand's edge beside a Dependent one is an independent judgment: a local's Borrow returned `{a}` through `pick`'s meet with the
+    // failed local's Field, directly (m7) or through an inferred local (m8), is the Refuted chain it is with a slot of the Origin `a`.
     [Theory]
-    [InlineData("zz", "    return q\n", "q")]
-    [InlineData("a", "    return q\n", "q")]
-    [InlineData("zz", "    let w = q\n    return w\n", "w")]
-    public void AnOperandEdgeBesideADependentOperandIsJudged(string clause, string tail, string site)
+    [InlineData(FailedIn, "x", "        return q\n", "q")]
+    [InlineData("struct D\n", "a", "        return q\n", "q")]
+    [InlineData(FailedIn, "x", "        let w = q\n        return w\n", "w")]
+    public void AnOperandEdgeBesideADependentOperandIsJudged(string type, string slot, string tail, string site)
     {
-        var c = MirBuildTest.Compile(Held + "func f(a: ref/i32) -> ref/i32 during a\n    let h0 = C.init(a)\n    let h: C{x} = h0@move\n" +
-            "        origin x.s outlives " + clause + "\n    let l = 5\n    let q = pick(h.r, l@ref)\n" + tail + Main);
+        var c = MirBuildTest.Compile(Held + type + "    func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> ref{s}/i32 => x\n" +
+            "    public func f(a: ref/i32) -> ref{a}/i32\n        let h0 = C.init(a)\n" +
+            "        let h: C{" + slot + "} = h0@move\n        let l = 5\n        let q = pick(h.r, l@ref)\n" + tail + Main);
         Assert.Equal([$"{nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)} {site}"], Origins(c));
     }
 
@@ -466,8 +468,8 @@ public sealed partial class MirOriginsTest
     public void AMutableStaticsBorrowStaysInItsBody()
     {
         var c = MirBuildTest.Compile("group State\n    public var count: i32 = 0\n    public let limit: i32 = 10\n    func reads() -> i32\n" +
-            "        let c = count@ref\n        let l = limit@ref\n        return c@follow + l@follow\n    func lent() -> ref/i32 during static => limit@ref\n" +
-            "    func escapes() -> ref/i32 during static => count@ref\n" + Main);
+            "        let c = count@ref\n        let l = limit@ref\n        return c@follow + l@follow\n    func lent() -> ref{static}/i32 => limit@ref\n" +
+            "    func escapes() -> ref{static}/i32 => count@ref\n" + Main);
         Assert.Empty(c.Binding.Issues);
         Assert.Equal([$"{nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)} count@ref"], Origins(c));
     }
@@ -479,7 +481,7 @@ public sealed partial class MirOriginsTest
     [Fact]
     public void AnOutlivesWalkStopsAtAFixedNode()
     {
-        const string Source = "func f(p: uniq/(ref/i32 during c) during u, z: ref/(ref/i32 during c) during b) -> i32\n    let local = 1\n" +
+        const string Source = "func f(p: uniq{origin u}/ref{origin c}/i32, z: ref{origin b}/ref{c}/i32) -> i32\n    let local = 1\n" +
             "    p@follow = local@ref\n    return 0\n";
         var (origins, body, _) = Judged(Source, "f");
         var z = body.Locals.ToArray().Single(static x => x.Name == "z");
@@ -493,7 +495,7 @@ public sealed partial class MirOriginsTest
     [Fact]
     public void AnOutlivesQueryOfAnUnclassifiedViewIsABrokenContract()
     {
-        var (origins, body, _) = Judged("func f(x: ref/i32 during a, y: ref/i32 during b) -> i32 => 0\n", "f");
+        var (origins, body, _) = Judged("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32 => 0\n", "f");
         var (x, y) = (body.Locals.ToArray().Single(static l => l.Name == "x"), body.Locals.ToArray().Single(static l => l.Name == "y"));
         var thrown = Assert.Throws<InvalidOperationException>(() => origins.Outlives(body, MirCases.Count(body), x.Type!.Origin!, y.Type!.Origin!, body.Subject(x.Source)));
         Assert.Contains("(InternalInvariant)", thrown.Message, StringComparison.Ordinal);
@@ -507,8 +509,8 @@ public sealed partial class MirOriginsTest
     [Fact]
     public void AnInferredOriginIsFixedOnACycleThroughOneFixedNode()
     {
-        const string Source = "func f(p: uniq/(ref/i32 during a) during u, o: uniq/(ref/i32 during b) during v, q: ref/i32 during a, " +
-            "y: ref/i32 during b) -> i32\n    var s = q\n    o@follow = s\n    var t = y\n    p@follow = t\n    var w = q\n    let lb = 1\n" +
+        const string Source = "func f(p: uniq{origin u}/ref{origin a}/i32, o: uniq{origin v}/ref{origin b}/i32, q: ref{a}/i32, " +
+            "y: ref{b}/i32) -> i32\n    var s = q\n    o@follow = s\n    var t = y\n    p@follow = t\n    var w = q\n    let lb = 1\n" +
             "    var r = p@move\n    r@follow = o@follow\n    r@follow = lb@ref\n    return w@follow\n";
         var (origins, body, c) = Judged(Source, "f");
         var (rows, views, locals) = (c.Types.OriginRows(body.Key.Body), MirCases.Every(body), body.Locals.ToArray());
@@ -534,7 +536,7 @@ public sealed partial class MirOriginsTest
         var sizes = new[] { 16, 32, 64 };
         for (var i = 0; i < sizes.Length; i++)
         {
-            var text = new StringBuilder("func f(x: ref/i32, c: i32) -> ref/i32 during x\n    var r = x\n");
+            var text = new StringBuilder("func f(x: ref/i32, c: i32) -> ref{x}/i32\n    var r = x\n");
             for (var n = 0; n < sizes[i]; n++)
             {
                 text.Append($"    let l{n}: i32 = {n}\n    if c == {n} => r = l{n}@ref\n");
@@ -604,12 +606,12 @@ public sealed partial class MirOriginsTest
     [Fact]
     public void AWarmJudgmentAllocatesNothing()
     {
-        var c = MirBuildTest.Compile("func region(input: ref/i32) -> ref/i32 during input\n    var view = input\n    let local = 5\n" +
-            "    view = local@ref\n    return view\nfunc two(x: ref/i32, c: bool) -> ref/i32 during x\n    let l1 = 1\n    let l2 = 2\n" +
-            "    var r = x\n    if c => r = l1@ref else => r = l2@ref\n    return r\nfunc layers(p: ref/i32) -> ref/i32 during p\n" +
+        var c = MirBuildTest.Compile("func region(input: ref/i32) -> ref{input}/i32\n    var view = input\n    let local = 5\n" +
+            "    view = local@ref\n    return view\nfunc two(x: ref/i32, c: bool) -> ref{x}/i32\n    let l1 = 1\n    let l2 = 2\n" +
+            "    var r = x\n    if c => r = l1@ref else => r = l2@ref\n    return r\nfunc layers(p: ref/i32) -> ref{p}/i32\n" +
             "    var local: i32 = 1\n    var r = local@uniq\n    let rr = r@uniq\n    return rr@follow@follow@ref\n" + R7Inv + Phantom +
-            "func pair<s/T>(x: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    let k: Option<s/(ref/i32 during x) during y> = .None\n    return 0\n" +
-            "func chain(x: ref/i32, y: ref/i32) -> ref/i32 during y\n    var r = x\n    r = y\n    return r\n" + LayerCount + FailedClause +
+            "func pair<s/T>(x: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    let k: Option<s{y}/ref{x}/i32> = .None\n    return 0\n" +
+            "func chain(x: ref/i32, y: ref/i32) -> ref{y}/i32\n    var r = x\n    r = y\n    return r\n" + LayerCount + FailedClause +
             NoBase + LocalInit + Main);
         var program = c.BuildMir();
         var origins = new MirOrigins(c.Types, new MirCases(c.Types));
@@ -637,8 +639,8 @@ public sealed partial class MirOriginsTest
     public void ANestedBodysRecordComesAfterThatOfTheBodyAroundIt()
         => Assert.Equal(
             ["UnprovenOriginRelation_Kd a", "UnprovenOriginRelation_Kd x"],
-            Origins(MirBuildTest.Compile("func f(a: ref/i32, b: ref/i32) -> i32\n    let r: ref/i32 during b = a\n" +
-                "    let g = func [] (x: ref/i32 during a) -> ref/i32 during b => x\n    return 0\n" + Main)));
+            Origins(MirBuildTest.Compile("func f(a: ref/i32, b: ref/i32) -> i32\n    let r: ref{b}/i32 = a\n" +
+                "    let g = func [] (x: ref{a}/i32) -> ref{b}/i32 => x\n    return 0\n" + Main)));
 
     // The Origin stratum's problems of a program's own bodies, as code and subject.
     private static List<string> Origins(Compilation c)

@@ -1148,11 +1148,11 @@ public class ForeignEmissionTest
     }
 
     [Theory]
-    [InlineData("ref/i32 during static")]
-    [InlineData("(ref/i32 during static, i32)")]
+    [InlineData("ref{static}/i32")]
+    [InlineData("(ref{static}/i32, i32)")]
     public void DependentPointerReadsPreserveTheirCompleteType(string type)
     {
-        var c = MinimalEmissionTest.Analyze($"func read(p: raw/({type}))\n    unsafe\n        let value = *p\npublic func main() => ()");
+        var c = MinimalEmissionTest.Analyze($"func read(p: raw/{type})\n    unsafe\n        let value = *p\npublic func main() => ()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         CompilationTestHelper.WriteIr(c);

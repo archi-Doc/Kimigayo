@@ -757,7 +757,7 @@ public sealed partial class Binding
     // node and entry), as CollectRun's frozen read sets it, and restored. The head's nodes are its premises' Types and its Types (a
     // per-path head has none); the evidence Types are formed in the head by ContractType first, so they need no seed. ContractType's
     // judgments in the head read its base reading, which no head read marks; SameEvidence reads the head's Limited reading where its
-    // table cut a class. The one comparison is HeadIdentityProven, with no domain test: an `origin` relation or a pair head the admitted
+    // table cut a class. The one comparison is HeadIdentityProven, with no domain test: an Origin clause or a pair head the admitted
     // set fixes joins two Types in a head with no identity premise; a re-entered build is InternalInvariant_Kd there (HeadClasses).
     private ConstraintProof SameEvidence(InferenceEntry entry, AssociatedInference run, BoundType a, BoundType b, out BoundType one)
     {

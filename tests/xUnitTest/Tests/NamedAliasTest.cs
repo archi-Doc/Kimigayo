@@ -61,6 +61,81 @@ public class NamedAliasTest
         Assert.True(TestDiagnostics.Of(c, "Aliases.kimi").Any(x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error) || !result.IsComplete, source);
     }
 
+    // SPEC 18.2.1 (the owner's O-1292): each component of a target after the first is a direct member of the one before it, in the target's
+    // Type arguments too. An inherited member, an associated Type (by its Contract, by its Name or as a family's application) and a Name
+    // that only another alias opens are errors there: one record, at the first such component (a projection by its Contract with its
+    // Name), and a use of what the alias opens rests on it. `declared` is the path that names the declaration itself. An opening and a
+    // named alias read one rule; a configured one is ModuleBindingTest's.
+    [Theory]
+    [InlineData("D.G", "UnresolvedBinding_Kd D.G", "Base.G")]
+    [InlineData("::D.G", "UnresolvedBinding_Kd D.G", "::Base.G")]
+    [InlineData("D.Mid.G", "UnresolvedBinding_Kd D.Mid", "Base.Mid.G")]
+    [InlineData("Heir.In.G", "UnresolvedBinding_Kd Heir.In", "Box<i32>.In.G")]
+    [InlineData("Box<D.N>.G", "UnresolvedBinding_Kd D.N", "Box<Base.N>.G")]
+    [InlineData("Box<(i32, [2 of ref{static}/D.N])>.G", "UnresolvedBinding_Kd D.N", "Box<(i32, [2 of ref{static}/Base.N])>.G")]
+    [InlineData("S.(C).Item.G", "UnresolvedBinding_Kd S.(C).Item", "Base.G")]
+    [InlineData("S.Item.G", "UnresolvedBinding_Kd S.Item", "Base.G")]
+    [InlineData("Box<S.(C).Item>.G", "UnresolvedBinding_Kd S.(C).Item", "Box<Base>.G")]
+    [InlineData("Box<S.Item>.G", "UnresolvedBinding_Kd S.Item", "Box<Base>.G")]
+    [InlineData("Box<Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<Kimi.ArrayIterator<i32>{static}>.G")]
+    [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}) -> i32>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<(Kimi.ArrayIterator<i32>{static}) -> i32>.G")]
+    [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}, i32)>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<(Kimi.ArrayIterator<i32>{static}, i32)>.G")]
+    [InlineData("Shown.G", "UnresolvedBinding_Kd Shown", "Names.Shown.G")]
+    [InlineData("Box<Shown>.G", "UnresolvedBinding_Kd Shown", "Box<Names.Shown>.G")]
+    public void ATargetNamesDirectMembersAlone(string target, string record, string declared)
+    {
+        const string declarations = "contract C\n    associate Item\nopen struct Base\n    public group G\n        public func one() -> i32 => 1\n    public group Mid\n        public group G\n            public func one() -> i32 => 2\n    public struct N\n" +
+            "struct D: Base\nstruct S\n    Self is C\n    associate C.Item is Base\nopen struct Box<T>\n    public group G\n        public func one() -> i32 => 3\n    public open struct In\n        public group G\n            public func one() -> i32 => 4\nstruct Heir: Box<i32>\n" +
+            "group Names\n    public struct Shown\n        public group G\n            public func one() -> i32 => 5\n";
+        Assert.Equal([record], Records(target, "one()"));
+        Assert.Equal([record], Records("X => " + target, "0"));
+        Assert.Empty(Records(declared, "one()"));
+        Assert.Empty(Records("X => " + declared, "X.one()"));
+
+        static string[] Records(string alias, string use)
+        {
+            var c = Parse("alias Names\nalias " + alias + "\n" + declarations + "public func main() -> ()\n    let x = " + use + "\n");
+            var complete = c.Bind().IsComplete;
+            string[] found = [.. c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")];
+            Assert.Equal(found.Length == 0, complete);
+            return found;
+        }
+    }
+
+    // SPEC 18.2.1, 18.2.2 (O-1292): a Constraint is checked after the target is found and decides no lookup. `S is Base0`, which Box<S>
+    // needs, comes from S's own clause, whose Contract the alias opens; the same program with the path written out is its twin.
+    [Theory]
+    [InlineData("alias Box<S>.G\n", "C", "where()")]
+    [InlineData("", "Box<S>.G.C", "Box<S>.G.where()")]
+    public void ATargetsConstraintIsCheckedAfterItsLookup(string alias, string contract, string use)
+    {
+        var c = Parse(alias + "contract Base0\nstruct Box<T>\n    T is Base0\n    public group G\n        public func where() -> string => \"G\"\n        public contract C: Base0\nstruct S\n    Self is " + contract + "\n    public init() => ()\npublic func main() -> ()\n    Console.writeLine(" + use + ")\n");
+        Assert.True(c.Bind().IsComplete, Describe(c));
+    }
+
+    // SPEC 23.1.2: a projection that a target may not name (O-1292) hides no other failure written in it.
+    [Fact]
+    public void ARefusedProjectionKeepsTheFailureWrittenInIt()
+    {
+        var c = Parse("alias Box<Box<Nope>.(C).Item>.G\ncontract C\n    associate Item\nstruct Box<T>\n    Self is C\n    associate C.Item is T\n    public group G\n");
+        Assert.False(c.Bind().IsComplete);
+        Assert.Equal(["UnresolvedBinding_Kd Box<Nope>.(C).Item", "UnresolvedBinding_Kd Nope"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal));
+    }
+
+    // SPEC 18.2.1's example (O-1292), its aliases in both orders: Button inherits the Sizes that Control declares, and Board.rim, which a
+    // length of the last target names, is a member that this same alias opens: the length has no value, and `width` closes the circle.
+    // Board.side is read where it is declared.
+    [Theory]
+    [InlineData("alias Control.Sizes\nalias Button.Sizes\nalias Grid<[Board.side of u8]>.Tools\nalias Grid<[Board.rim of u8]>.Cells\n")]
+    [InlineData("alias Grid<[Board.rim of u8]>.Cells\nalias Grid<[Board.side of u8]>.Tools\nalias Button.Sizes\nalias Control.Sizes\n")]
+    public void TheTargetsOfTheSpecificationsExampleAreJudgedInEveryOrder(string aliases)
+    {
+        var c = Parse(aliases + "\npublic open struct Control\n    public group Sizes\n\npublic struct Button : Control\n\ngroup Board\n    public let side: isize = 8\n    public let rim: isize = width\n\n" +
+            "struct Grid<T>\n    public group Tools\n    public group Cells\n        public let width: isize = 8\n");
+        Assert.False(c.Bind().IsComplete);
+        Assert.Equal(["CyclicBinding_Kd width", "InvalidTypeFormation_Kd Board.rim", "UnresolvedBinding_Kd Button.Sizes"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal));
+    }
+
     [Theory]
     [InlineData(new string[0], false)]
     [InlineData(new[] { "Kimi" }, false)]

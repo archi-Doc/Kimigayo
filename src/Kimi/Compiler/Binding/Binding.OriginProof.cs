@@ -245,7 +245,7 @@ public sealed partial class Binding
             (OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 || this.ReadsTypeArguments(type));
 
     // Whether `type`'s clauses (NextClause) read its Type arguments: its declaration publishes a formation, which its Type arguments alone
-    // may instantiate (O-757 (A): `Z<ref/i32 during o>`). Its declared relations and its containers' clauses read its Origin arguments alone.
+    // may instantiate (O-757 (A): `Z<ref{o}/i32>`). Its declared relations and its containers' clauses read its Origin arguments alone.
     private bool ReadsTypeArguments(BoundType type)
         => type.Symbol?.Declaration is { } declaration && this.originDeclarations.TryGetValue(declaration, out var stated) && stated.FormationRows.Length != 0;
 
@@ -263,7 +263,10 @@ public sealed partial class Binding
     // fixed with no premise (15.6.5). Two qualifiers: one that the body carries stays open, since 15.6.5 makes it "a fixed Origin equal to its
     // candidate" and the comparison does not read that candidate (MayCarryRegion; PLAN G2397's second form is to read it); and a longer end
     // that no relation of the body names, operand by operand (ClassedIn), is decided, since 15.6.1 says of the required signature's per-call
-    // Origin: "it follows from premises alone". Every other direction is decided here: its failure keeps its record.
+    // Origin: "it follows from premises alone". Nor does the comparison decide a direction that fails only at an Origin that stands for one not
+    // inferred: at the shorter end the literal's own result Origin (FixedByResult), which is only too long, and at the longer end a conformance
+    // clause's that the call took as a bound (BoundByQuantified), which is only too short. Every other direction is decided here: its failure
+    // keeps its record.
     private bool ComparedAtRegion(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         var bound = this.LiftedShorter(shorter, use, comparison, condition);
@@ -273,12 +276,14 @@ public sealed partial class Binding
             return valued;
         }
 
-        if (bound is null || !(valued || this.NamesCallRegion(bound, use) || HasLocalRegionIn(this.OriginAtUse(bound, use, new(condition)), this.formingBody) || this.Anchored(bound)))
+        if (shorter.Kind != OriginKind.Static && HasTop(shorter))
         {
-            return false;
+            return true;
         }
 
-        var carried = this.MayCarryRegion(this.OriginAtUse(bound, use, new(condition)), this.formingBody);
+        var region = bound is not null && (valued || this.NamesCallRegion(bound, use) || HasLocalRegionIn(this.OriginAtUse(bound, use, new(condition)), this.formingBody) || this.Anchored(bound));
+        var carried = region && this.MayCarryRegion(this.OriginAtUse(bound!, use, new(condition)), this.formingBody);
+        var quantified = false;
         var conjuncts = longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1;
         for (var i = 0; i < conjuncts; i++)
         {
@@ -288,14 +293,25 @@ public sealed partial class Binding
                 continue;
             }
 
-            var judgment = this.JudgeCompared(operand, bound, use, comparison, condition);
+            if (this.BoundByQuantified(operand, this.formingBody))
+            {
+                quantified = true;
+                continue;
+            }
+
+            if (!region)
+            {
+                return false;
+            }
+
+            var judgment = this.JudgeCompared(operand, bound!, use, comparison, condition);
             if (!this.ClassedIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
             {
                 return false;
             }
         }
 
-        return true;
+        return region || quantified;
     }
 
     // ComparedRegionLimit's one question to the relation judge (OJ4), of a whole direction or of a conjunct: what the body that forms the
@@ -498,7 +514,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080): a meet read at `use` is normalized under the premises of the declaration being checked: an
-    // operand they prove equal to `static` (`origin t outlives static`; their published fact, PremisesProveStatic) outlives every other
+    // operand they prove equal to `static` (`t outlives static`; their published fact, PremisesProveStatic) outlives every other
     // operand, so it leaves while another remains, as a written `static` leaves in Meet, which forms one Origin for every declaration and
     // reads no premise. So `x outlives (u and t)` records x as u's source, which every reader of u then reads. `origin` is a meet
     // (SuppliedAtUse's one call).
@@ -575,8 +591,8 @@ public sealed partial class Binding
         return longer.Operands.Count != 0;
     }
 
-    // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms, CheckTypeOriginRelations and
-    // AssociatedOriginsOutlive); every other reader needs the proof alone.
+    // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms and
+    // AnswerFormation); every other reader needs the proof alone.
     private OriginEntailment AnswerOriginOutlives(
         BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, RegionCases cases, OriginPremiseRules excluded)
     {
@@ -715,7 +731,7 @@ public sealed partial class Binding
 
         // SPEC 15.3.6, 8.15.2 (OpenUnsolvedOrigins' contract; FormBodyRelation's rule (3); PLAN G1544 2a): a recording fit's body chain
         // bounds the region graph whether or not the premises prove it, since a variable's candidate is formed from its bounds as
-        // recorded. The bound takes the row's writer with no obligation, as a local's clause does (FixDeclaredRegions). Where the fit
+        // recorded. The bound takes the row's writer with no obligation, as an equality of a local's open slots does (FixDeclaredRegions). Where the fit
         // forms a row (a local region takes part, FitsValueAt's RegionalAt; PLAN G1526 P2a), the row writes the same entry and this
         // write is MergeEntry's no-op. A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none;
         // LeavesBodyRows above, DECISIONS R4-M222, R7-M516): one LeavesBodyRows declined (exempt, no body relation, refused by O-400 (b)'s
@@ -1042,7 +1058,7 @@ public sealed partial class Binding
     // forms no row (false), never `static outlives o`, so no reader (a call's solve, its rows, FixCallRegions through them) takes it as a
     // limit or a candidate; its slots still follow. A non-empty image's row is the instantiated well-formedness of 15.6.4 step 3: an upper
     // bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed value. A written `static` makes the image non-empty (as for
-    // `ref/i32 during static`): its row holds by itself, and gives the region its candidate. Its readers: NextClause and RelationImages.
+    // `ref{static}/i32`): its row holds by itself, and gives the region its candidate. Its readers: NextClause and RelationImages.
     private bool RelationAt(in CallSubstitution occurrence, in OriginRelation relation, int slot, Koto use, in CallableInstance comparison, out OriginRelation image, out int next)
     {
         image = default;
@@ -1078,20 +1094,28 @@ public sealed partial class Binding
     // anchor of it), is not this proof's: premises never decide it, also where they prove an end alone (an anchor is above every Origin of
     // its body, and x -> anchor -> t still needs x outlives t), and it never decides applicability. It is the row of the site that forms
     // the Type there (RequireClause; DECISIONS R7-M318, PLAN G2002).
-    private OriginEntailment CheckTypeOriginRelations(BoundType type, Koto at, ExecutableBody body)
+    private OriginEntailment CheckTypeOriginRelations(BoundType type, Koto at, ExecutableBody body, in CallableInstance comparison)
     {
         var (cursor, least) = (ClausesOf(type), OriginEntailment.Proven);
-        while (least != OriginEntailment.Unproven && this.NextClause(type, ref cursor, at, default, out var clause))
+        while (least != OriginEntailment.Unproven && this.NextClause(type, ref cursor, at, comparison, out var clause))
         {
             var (a, b) = (clause.Longer, clause.Shorter);
             if (!ConstrainsRegions(a, b, body))
             {
-                least = Least(least, this.AnswerOriginOutlives(a, b, at, body, default, new(RequiredCondition(clause.Cases.Fixed)), default));
-                least = clause.Equality ? Least(least, this.AnswerOriginOutlives(b, a, at, body, default, new(RequiredCondition(clause.Cases.Fixed)), default)) : least;
+                least = Least(least, this.AnswerFormation(a, b, at, body, comparison, RequiredCondition(clause.Cases.Fixed)));
+                least = clause.Equality ? Least(least, this.AnswerFormation(b, a, at, body, comparison, RequiredCondition(clause.Cases.Fixed))) : least;
             }
         }
 
         return least;
+    }
+
+    // The answer to one relation that a Type's formation owes at `at`. One that fails by an end that rests holds here (SPEC 23.1.2, rule W;
+    // HoldsResting): its record stands where the end rests, and the formation's other relations are judged.
+    private OriginEntailment AnswerFormation(BoundOrigin longer, BoundOrigin shorter, Koto at, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
+    {
+        var answer = this.AnswerOriginOutlives(longer, shorter, at, body, comparison, new(condition), default);
+        return answer == OriginEntailment.Unproven && this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, at, body, comparison)) ? OriginEntailment.Proven : answer;
     }
 
     // SPEC 15.3.3, 15.6.1: a Type's own clauses are premises of its definition and obligations of each use, so a local annotation

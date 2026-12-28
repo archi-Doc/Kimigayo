@@ -28,7 +28,7 @@ public sealed class ChildMoveActivationTest
     [InlineData("ImmutablePlacement", Child + "let pair = (c@move, 1)\n_ = pair.0@follow\n" + Done)]
     [InlineData("ChainedMove", Take + Child + "let d = c@move\ntake(d@move)\n" + Done)]
     [InlineData("Parameter", Take + "func g(p: uniq/i32, x: i32) -> ()\n    let c = p\n    take(c@move)\n    p@follow = x\nvar n: i32 = 1\ng(n@uniq, 2)\nrequire n == 2 else => $abort(\"parameter\")")]
-    [InlineData("GenericOrigin", Keep + "func g<T>(p: uniq/T during a, x: T) -> ()\n    T is Copy\n    let c = p\n    let k = keep(c@move)\n    _ = k@follow\n    p@follow = x\nvar n: i32 = 1\ng(n@uniq, 2)\nrequire n == 2 else => $abort(\"origin\")")]
+    [InlineData("GenericOrigin", Keep + "func g<T>(p: uniq{origin a}/T, x: T) -> ()\n    T is Copy\n    let c = p\n    let k = keep(c@move)\n    _ = k@follow\n    p@follow = x\nvar n: i32 = 1\ng(n@uniq, 2)\nrequire n == 2 else => $abort(\"origin\")")]
     [InlineData("Generic", Keep + "func g<T>(p: uniq/T, x: T) -> ()\n    T is Copy\n    let c = p\n    let k = keep(c@move)\n    _ = k@follow\n    p@follow = x\nvar n: i32 = 1\ng(n@uniq, 2)\nrequire n == 2 else => $abort(\"generic\")")]
     public void AParentIsUsableAfterItsMovedChildsLastUse(string name, string source)
         => ScalarEmissionTest.EmitFixture("ChildMove" + name, source, string.Empty);

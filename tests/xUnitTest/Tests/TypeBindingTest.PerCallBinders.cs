@@ -7,7 +7,7 @@ namespace XunitTest;
 // PLAN G904 (SPEC 8.10, 10.7, 15.3.4): a Function Type quantifies only the omitted Origin of its own direct inputs, under the syntax
 // that declares it (BoundType.Binder). When a named function's `b` is solved to a required signature's per-call Origin, or to a
 // written Type argument's, a nested Function Type that names `b` holds a fixed Origin, even where it sits at its own slot index:
-// `(ref/i32 during b) -> i32` (FX(b)) is not `(ref/i32) -> i32` (PC). The rows are the unit's coverage table by id (slot indexes,
+// `(ref{b}/i32) -> i32` (FX(b)) is not `(ref/i32) -> i32` (PC). The rows are the unit's coverage table by id (slot indexes,
 // layers, entries, generic forms, Closures; the o rows are the Owned judgment of a Function Type, SPEC 15.2.3, whose call signature is
 // its own at every instance). Each invalid row has one record at the converted function or the call. The rows under an invariant
 // layer (`uniq/`, `raw/`) also need PLAN G900's two-way comparison and join this table when both rules are on one base. The rows
@@ -26,10 +26,10 @@ public partial class TypeBindingTest
         {
             "s0v",
             """
-            func h(b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (ref/i32 during c, uniq/((ref/i32 during c) -> i32)) -> i32 = h
+                let k: (ref{c}/i32, uniq/((ref{c}/i32) -> i32)) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -50,7 +50,7 @@ public partial class TypeBindingTest
         {
             "s1i",
             """
-            func h(x: i32, b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (i32, ref/i32, uniq/((ref/i32) -> i32)) -> i32 = h
@@ -62,10 +62,10 @@ public partial class TypeBindingTest
         {
             "s1v",
             """
-            func h(x: i32, b: ref/i32, u: uniq/((i32, ref/i32 during b) -> i32)) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: uniq/((i32, ref{b}/i32) -> i32)) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (i32, ref/i32 during c, uniq/((i32, ref/i32 during c) -> i32)) -> i32 = h
+                let k: (i32, ref{c}/i32, uniq/((i32, ref{c}/i32) -> i32)) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -74,7 +74,7 @@ public partial class TypeBindingTest
         {
             "s3j",
             """
-            func h(a: ref/i32, b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(a: ref/i32, b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, ref/i32, uniq/((ref/i32) -> i32)) -> i32 = h
@@ -86,7 +86,7 @@ public partial class TypeBindingTest
         {
             "s5i",
             """
-            func h(b: ref/i32, u: uniq/((uniq/((ref/i32 during b) -> i32)) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((uniq/((ref{b}/i32) -> i32)) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, uniq/((uniq/((ref/i32) -> i32)) -> i32)) -> i32 = h
@@ -98,7 +98,7 @@ public partial class TypeBindingTest
         {
             "l0v",
             """
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, (ref/i32) -> i32) -> i32 = h
@@ -110,7 +110,7 @@ public partial class TypeBindingTest
         {
             "l1v",
             """
-            func h(b: ref/i32, u: ref/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: ref/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, ref/((ref/i32) -> i32)) -> i32 = h
@@ -122,7 +122,7 @@ public partial class TypeBindingTest
         {
             "l3i",
             """
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> (ref/i32 during b) -> i32 => u@move
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> (ref{b}/i32) -> i32 => u@move
 
             func f() -> i32
                 let k: (ref/i32, (ref/i32) -> i32) -> (ref/i32) -> i32 = h
@@ -146,9 +146,9 @@ public partial class TypeBindingTest
         {
             "a0v",
             """
-            func h(b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
-            func take(c: ref/i32, k: (ref/i32 during c, uniq/((ref/i32 during c) -> i32)) -> i32) -> i32 => 0
+            func take(c: ref/i32, k: (ref{c}/i32, uniq/((ref{c}/i32) -> i32)) -> i32) -> i32 => 0
 
             func f(c: ref/i32) -> i32 => take(c, h)
             """,
@@ -158,10 +158,10 @@ public partial class TypeBindingTest
         {
             "g1v",
             """
-            func h<T>(b: ref/T, u: uniq/((ref/T during b) -> i32)) -> i32 => 0
+            func h<T>(b: ref/T, u: uniq/((ref{b}/T) -> i32)) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (ref/i32 during c, uniq/((ref/i32 during c) -> i32)) -> i32 = h
+                let k: (ref{c}/i32, uniq/((ref{c}/i32) -> i32)) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -182,7 +182,7 @@ public partial class TypeBindingTest
         {
             "n3i",
             """
-            func h(b: ref/i32, u: ((((ref/i32 during b) -> i32) -> i32) -> i32) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: ((((ref{b}/i32) -> i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, ((((ref/i32) -> i32) -> i32) -> i32) -> i32) -> i32 = h
@@ -194,7 +194,7 @@ public partial class TypeBindingTest
         {
             "n4i",
             """
-            func h(b: ref/i32, u: (((ref/i32 during b) -> i32) -> i32) -> i32) -> (((ref/i32 during b) -> i32) -> i32) -> i32 => u@move
+            func h(b: ref/i32, u: (((ref{b}/i32) -> i32) -> i32) -> i32) -> (((ref{b}/i32) -> i32) -> i32) -> i32 => u@move
 
             func f() -> i32
                 let k: (ref/i32, (((ref/i32) -> i32) -> i32) -> i32) -> (((ref/i32) -> i32) -> i32) -> i32 = h
@@ -206,7 +206,7 @@ public partial class TypeBindingTest
         {
             "n0i",
             """
-            func h(b: ref/i32, u: (((ref/i32 during b) -> i32) -> i32) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: (((ref{b}/i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, (((ref/i32) -> i32) -> i32) -> i32) -> i32 = h
@@ -218,10 +218,10 @@ public partial class TypeBindingTest
         {
             "n0v",
             """
-            func h(b: ref/i32, u: (((ref/i32 during b) -> i32) -> i32) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: (((ref{b}/i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (ref/i32 during c, (((ref/i32 during c) -> i32) -> i32) -> i32) -> i32 = h
+                let k: (ref{c}/i32, (((ref{c}/i32) -> i32) -> i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -242,7 +242,7 @@ public partial class TypeBindingTest
         {
             "n2i",
             """
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> ((ref/i32 during b) -> i32, i32) => (u@move, 0)
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> ((ref{b}/i32) -> i32, i32) => (u@move, 0)
 
             func f() -> i32
                 let k: (ref/i32, (ref/i32) -> i32) -> ((ref/i32) -> i32, i32) = h
@@ -254,9 +254,9 @@ public partial class TypeBindingTest
         {
             "d0v",
             """
-            func h(b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
-            func f(a: ref/i32, w: uniq/((ref/i32 during a) -> i32)) -> i32 => h(a, w)
+            func f(a: ref/i32, w: uniq/((ref{a}/i32) -> i32)) -> i32 => h(a, w)
             """,
             string.Empty
         },
@@ -264,7 +264,7 @@ public partial class TypeBindingTest
         {
             "s0i",
             """
-            func h(b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, uniq/((ref/i32) -> i32)) -> i32 = h
@@ -276,7 +276,7 @@ public partial class TypeBindingTest
         {
             "s1j",
             """
-            func h(x: i32, b: ref/i32, u: uniq/((i32, ref/i32 during b) -> i32)) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: uniq/((i32, ref{b}/i32) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (i32, ref/i32, uniq/((i32, ref/i32) -> i32)) -> i32 = h
@@ -288,7 +288,7 @@ public partial class TypeBindingTest
         {
             "s2i",
             """
-            func h(b: ref/i32, u: uniq/((ref/i32 during b, i32) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((ref{b}/i32, i32) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, uniq/((ref/i32, i32) -> i32)) -> i32 = h
@@ -300,7 +300,7 @@ public partial class TypeBindingTest
         {
             "s3i",
             """
-            func h(a: ref/i32, b: ref/i32, u: uniq/((ref/i32 during a) -> i32)) -> i32 => 0
+            func h(a: ref/i32, b: ref/i32, u: uniq/((ref{a}/i32) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, ref/i32, uniq/((ref/i32) -> i32)) -> i32 = h
@@ -308,12 +308,12 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // s4i (invalid, SPEC 10.7, 15.3.5, 8.10; with PLAN G900): an Origin restriction on the implementation (origin a outlives b), nested fixed at a.
+        // s4i (invalid, SPEC 10.7, 15.3.5, 8.10; with PLAN G900): an Origin restriction on the implementation (a outlives b), nested fixed at a.
         {
             "s4i",
             """
-            func h(a: ref/i32, b: ref/i32, u: uniq/((ref/i32 during a) -> i32)) -> i32
-                origin a outlives b
+            func h(a: ref/i32, b: ref/i32, u: uniq/((ref{a}/i32) -> i32)) -> i32
+                a outlives b
                 return 0
 
             func f() -> i32
@@ -326,7 +326,7 @@ public partial class TypeBindingTest
         {
             "l2i",
             """
-            func h(b: ref/i32, u: raw/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: raw/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, raw/((ref/i32) -> i32)) -> i32 = h
@@ -338,7 +338,7 @@ public partial class TypeBindingTest
         {
             "l4i",
             """
-            func h(b: ref/i32, u: uniq/((ref/i32 during b) -> i32, i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((ref{b}/i32) -> i32, i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, uniq/((ref/i32) -> i32, i32)) -> i32 = h
@@ -350,7 +350,7 @@ public partial class TypeBindingTest
         {
             "a0i",
             """
-            func h(b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func take(k: (ref/i32, uniq/((ref/i32) -> i32)) -> i32) -> i32 => 0
 
@@ -362,7 +362,7 @@ public partial class TypeBindingTest
         {
             "a1i",
             """
-            func h(b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f() -> (ref/i32, uniq/((ref/i32) -> i32)) -> i32 => h
             """,
@@ -372,7 +372,7 @@ public partial class TypeBindingTest
         {
             "g0i",
             """
-            func h(b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f<T>(t: T) -> i32
                 let k: (ref/i32, uniq/((ref/i32) -> i32)) -> i32 = h
@@ -384,7 +384,7 @@ public partial class TypeBindingTest
         {
             "g1i",
             """
-            func h<T>(b: ref/T, u: uniq/((ref/T during b) -> i32)) -> i32 => 0
+            func h<T>(b: ref/T, u: uniq/((ref{b}/T) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, uniq/((ref/i32) -> i32)) -> i32 = h
@@ -398,17 +398,17 @@ public partial class TypeBindingTest
             """
             func g<T>(k: (ref/i32, uniq/T) -> i32) -> i32 => 0
 
-            func h(b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f() -> i32 => g<(ref/i32) -> i32>(h)
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // m0i (invalid, SPEC 10.7, 15.3.5, 8.10; with PLAN G900): a nested Type with its own per-call input and a fixed `during b` input, required uniq/PC2, b at the outer slot 1 (the fixed input at its own index 1).
+        // m0i (invalid, SPEC 10.7, 15.3.5, 8.10; with PLAN G900): a nested Type with its own per-call input and a fixed `{b}` input, required uniq/PC2, b at the outer slot 1 (the fixed input at its own index 1).
         {
             "m0i",
             """
-            func h(x: ref/i32, b: ref/i32, u: uniq/((ref/i32, ref/i32 during b) -> i32)) -> i32 => 0
+            func h(x: ref/i32, b: ref/i32, u: uniq/((ref/i32, ref{b}/i32) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, ref/i32, uniq/((ref/i32, ref/i32) -> i32)) -> i32 = h
@@ -458,7 +458,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // c2c (valid, SPEC 7.7.4; the owner's O-1202 (A), O-1238 (A)): c2v at S<ref/i32 during c>: the captured Function value holds nothing at the fixed c.
+        // c2c (valid, SPEC 7.7.4; the owner's O-1202 (A), O-1238 (A)): c2v at S<ref{c}/i32>: the captured Function value holds nothing at the fixed c.
         {
             "c2c",
             """
@@ -468,7 +468,7 @@ public partial class TypeBindingTest
                 public init(call: (ref/i32, T) -> i32)
                     self.call = call@move
 
-            func f(c: ref/i32, s: S<ref/i32 during c>) -> () -> i32
+            func f(c: ref/i32, s: S<ref{c}/i32>) -> () -> i32
                 let call = s.call@move
                 return func [call@move] () -> i32 => 7
             """,
@@ -548,11 +548,11 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // t01i (invalid, SPEC 10.7, 3.8, 15.3.4): the result (ref/i32 during b, ref/i32) -> i32 against (ref/i32, ref/i32) -> i32, b at slot 0 (the record names the result's 1st parameter, the fixed input).
+        // t01i (invalid, SPEC 10.7, 3.8, 15.3.4): the result (ref{b}/i32, ref/i32) -> i32 against (ref/i32, ref/i32) -> i32, b at slot 0 (the record names the result's 1st parameter, the fixed input).
         {
             "t01i",
             """
-            func h(b: ref/i32, u: (ref/i32 during b, ref/i32) -> i32) -> (ref/i32 during b, ref/i32) -> i32 => u@move
+            func h(b: ref/i32, u: (ref{b}/i32, ref/i32) -> i32) -> (ref{b}/i32, ref/i32) -> i32 => u@move
 
             func f() -> i32
                 let k: (ref/i32, (ref/i32, ref/i32) -> i32) -> (ref/i32, ref/i32) -> i32 = h
@@ -560,11 +560,11 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // t05i (invalid, SPEC 10.7, 3.8): the input ((ref/i32 during b, ref/i32) -> i32) -> i32 against ((ref/i32, ref/i32) -> i32) -> i32, b at slot 0 (the record names the fixed input).
+        // t05i (invalid, SPEC 10.7, 3.8): the input ((ref{b}/i32, ref/i32) -> i32) -> i32 against ((ref/i32, ref/i32) -> i32) -> i32, b at slot 0 (the record names the fixed input).
         {
             "t05i",
             """
-            func h(b: ref/i32, u: ((ref/i32 during b, ref/i32) -> i32) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: ((ref{b}/i32, ref/i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, ((ref/i32, ref/i32) -> i32) -> i32) -> i32 = h
@@ -576,7 +576,7 @@ public partial class TypeBindingTest
         {
             "t06i",
             """
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> Option<(ref/i32 during b) -> i32> => .Some(u@move)
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> Option<(ref{b}/i32) -> i32> => .Some(u@move)
 
             func f() -> i32
                 let k: (ref/i32, (ref/i32) -> i32) -> Option<(ref/i32) -> i32> = h
@@ -590,7 +590,7 @@ public partial class TypeBindingTest
             """
             func g<T>(k: (ref/i32, T) -> T) -> i32 => 0
 
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> (ref/i32 during b) -> i32 => u@move
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> (ref{b}/i32) -> i32 => u@move
 
             func f() -> i32 => g<(ref/i32) -> i32>(h)
             """,
@@ -606,7 +606,7 @@ public partial class TypeBindingTest
                 public init(k: (ref/i32, T) -> T)
                     self.k = k@move
 
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> (ref/i32 during b) -> i32 => u@move
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> (ref{b}/i32) -> i32 => u@move
 
             func f() -> i32
                 let box = Box<(ref/i32) -> i32>.init(h)
@@ -620,7 +620,7 @@ public partial class TypeBindingTest
             """
             func g<T>(k: (ref/i32, T) -> T, t: T) -> i32 => 0
 
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> (ref/i32 during b) -> i32 => u@move
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> (ref{b}/i32) -> i32 => u@move
 
             func f(w: (ref/i32) -> i32) -> i32 => g(h, w@move)
             """,
@@ -634,7 +634,7 @@ public partial class TypeBindingTest
                 F is Callable<(ref/i32, (ref/i32) -> i32) -> (ref/i32) -> i32>
                 return 0
 
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> (ref/i32 during b) -> i32 => u@move
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> (ref{b}/i32) -> i32 => u@move
 
             func f() -> i32
                 let item = h
@@ -646,7 +646,7 @@ public partial class TypeBindingTest
         {
             "a2i",
             """
-            func h(x: i32, b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func take(k: (i32, ref/i32, uniq/((ref/i32) -> i32)) -> i32) -> i32 => 0
 
@@ -654,13 +654,13 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // x0i (invalid, SPEC 10.7, 8.10, 3.8): generic O, T written as (ref/i32, i32) -> i32; the implementation returns (ref/i32 during b, i32) -> i32.
+        // x0i (invalid, SPEC 10.7, 8.10, 3.8): generic O, T written as (ref/i32, i32) -> i32; the implementation returns (ref{b}/i32, i32) -> i32.
         {
             "x0i",
             """
             func g<T>(k: (ref/i32, T) -> T) -> i32 => 0
 
-            func h(b: ref/i32, u: (ref/i32 during b, i32) -> i32) -> (ref/i32 during b, i32) -> i32 => u@move
+            func h(b: ref/i32, u: (ref{b}/i32, i32) -> i32) -> (ref{b}/i32, i32) -> i32 => u@move
 
             func f() -> i32 => g<(ref/i32, i32) -> i32>(h)
             """,
@@ -678,11 +678,11 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // m1i (invalid, SPEC 10.7, 8.10): a nested Type with its own per-call input and a fixed `during b` input as the result, required PC2, b at the outer slot 1.
+        // m1i (invalid, SPEC 10.7, 8.10): a nested Type with its own per-call input and a fixed `{b}` input as the result, required PC2, b at the outer slot 1.
         {
             "m1i",
             """
-            func h(x: ref/i32, b: ref/i32, u: (ref/i32, ref/i32 during b) -> i32) -> (ref/i32, ref/i32 during b) -> i32 => u@move
+            func h(x: ref/i32, b: ref/i32, u: (ref/i32, ref{b}/i32) -> i32) -> (ref/i32, ref{b}/i32) -> i32 => u@move
 
             func f() -> i32
                 let k: (ref/i32, ref/i32, (ref/i32, ref/i32) -> i32) -> (ref/i32, ref/i32) -> i32 = h
@@ -690,14 +690,14 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // m4v (valid, SPEC 10.7, 8.10): nested (i32, ref/i32 during b) -> i32 (no own per-call input), b at the outer slot 1 = its index, b fixed at c.
+        // m4v (valid, SPEC 10.7, 8.10): nested (i32, ref{b}/i32) -> i32 (no own per-call input), b at the outer slot 1 = its index, b fixed at c.
         {
             "m4v",
             """
-            func h(x: ref/i32, b: ref/i32, u: (i32, ref/i32 during b) -> i32) -> i32 => 0
+            func h(x: ref/i32, b: ref/i32, u: (i32, ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (ref/i32, ref/i32 during c, (i32, ref/i32 during c) -> i32) -> i32 = h
+                let k: (ref/i32, ref{c}/i32, (i32, ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -738,7 +738,7 @@ public partial class TypeBindingTest
             """
             func g<T>(k: (ref/i32, T) -> i32) -> i32 => 0
 
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f() -> i32 => g<(ref/i32) -> i32>(h)
             """,
@@ -750,7 +750,7 @@ public partial class TypeBindingTest
             """
             func g<T>(k: (ref/i32, ref/T) -> i32) -> i32 => 0
 
-            func h(b: ref/i32, u: ref/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: ref/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f() -> i32 => g<(ref/i32) -> i32>(h)
             """,
@@ -760,10 +760,10 @@ public partial class TypeBindingTest
         {
             "b2v",
             """
-            func h(b: ref/i32, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f(x: i32, c: ref/i32) -> i32
-                let k: (ref/i32 during c, uniq/((ref/i32 during c) -> i32)) -> i32 = h
+                let k: (ref{c}/i32, uniq/((ref{c}/i32) -> i32)) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -772,7 +772,7 @@ public partial class TypeBindingTest
         {
             "b3i",
             """
-            func h(x: i32, b: ref/i32, u: (ref/i32 during b) -> i32) -> (ref/i32 during b) -> i32 => u@move
+            func h(x: i32, b: ref/i32, u: (ref{b}/i32) -> i32) -> (ref{b}/i32) -> i32 => u@move
 
             func f() -> i32
                 let k: (i32, ref/i32, (ref/i32) -> i32) -> (ref/i32) -> i32 = h
@@ -800,7 +800,7 @@ public partial class TypeBindingTest
                 T is Owned
                 return 1
 
-            func f(c: ref/i32, k: (ref/i32 during c) -> i32) -> i32 => need(k@move)
+            func f(c: ref/i32, k: (ref{c}/i32) -> i32) -> i32 => need(k@move)
             """,
             "UnprovenConstraint_Kd need(k@move)"
         },
@@ -819,7 +819,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // o1i (invalid, SPEC 15.2.3, 15.3.4, 3.8): Owned: the same field at T := ref/i32 during c, a fixed Origin beside its own per-call input.
+        // o1i (invalid, SPEC 15.2.3, 15.3.4, 3.8): Owned: the same field at T := ref{c}/i32, a fixed Origin beside its own per-call input.
         {
             "o1i",
             """
@@ -830,7 +830,7 @@ public partial class TypeBindingTest
             struct S<T>
                 public let call: (ref/i32, T) -> i32
 
-            func f(c: ref/i32, s: S<ref/i32 during c>) -> i32 => need(s.call@move)
+            func f(c: ref/i32, s: S<ref{c}/i32>) -> i32 => need(s.call@move)
             """,
             "UnprovenConstraint_Kd need(s.call@move)"
         },
@@ -860,7 +860,7 @@ public partial class TypeBindingTest
                 T is Owned
                 return 1
 
-            func f(k: (ref/i32, ref/i32 during static) -> i32) -> i32 => need((k@move, 1))
+            func f(k: (ref/i32, ref{static}/i32) -> i32) -> i32 => need((k@move, 1))
             """,
             string.Empty
         },
@@ -868,7 +868,7 @@ public partial class TypeBindingTest
         {
             "n3j",
             """
-            func h(x: i32, b: ref/i32, u: ((((ref/i32 during b) -> i32) -> i32) -> i32) -> i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: ((((ref{b}/i32) -> i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (i32, ref/i32, ((((ref/i32) -> i32) -> i32) -> i32) -> i32) -> i32 = h
@@ -880,7 +880,7 @@ public partial class TypeBindingTest
         {
             "n0j",
             """
-            func h(x: i32, b: ref/i32, u: (((ref/i32 during b) -> i32) -> i32) -> i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: (((ref{b}/i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (i32, ref/i32, (((ref/i32) -> i32) -> i32) -> i32) -> i32 = h
@@ -888,11 +888,11 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // t02i (invalid, SPEC 10.7, 3.8; PLAN G913): the input (ref/i32, ref/i32 during b) -> i32 holds against (ref/i32, ref/i32) -> i32, the same result does not, b at slot 0 (the record names the result's 2nd parameter).
+        // t02i (invalid, SPEC 10.7, 3.8; PLAN G913): the input (ref/i32, ref{b}/i32) -> i32 holds against (ref/i32, ref/i32) -> i32, the same result does not, b at slot 0 (the record names the result's 2nd parameter).
         {
             "t02i",
             """
-            func h(b: ref/i32, u: (ref/i32, ref/i32 during b) -> i32) -> (ref/i32, ref/i32 during b) -> i32 => u@move
+            func h(b: ref/i32, u: (ref/i32, ref{b}/i32) -> i32) -> (ref/i32, ref{b}/i32) -> i32 => u@move
 
             func f() -> i32
                 let k: (ref/i32, (ref/i32, ref/i32) -> i32) -> (ref/i32, ref/i32) -> i32 = h
@@ -900,11 +900,11 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // t03i (invalid, SPEC 10.7, 3.8; PLAN G913): t02i with (ref/i32 during b, ref/i32) -> i32 and b at slot 1 (the record names the result's 1st parameter).
+        // t03i (invalid, SPEC 10.7, 3.8; PLAN G913): t02i with (ref{b}/i32, ref/i32) -> i32 and b at slot 1 (the record names the result's 1st parameter).
         {
             "t03i",
             """
-            func h(x: ref/i32, b: ref/i32, u: (ref/i32 during b, ref/i32) -> i32) -> (ref/i32 during b, ref/i32) -> i32 => u@move
+            func h(x: ref/i32, b: ref/i32, u: (ref{b}/i32, ref/i32) -> i32) -> (ref{b}/i32, ref/i32) -> i32 => u@move
 
             func f() -> i32
                 let k: (ref/i32, ref/i32, (ref/i32, ref/i32) -> i32) -> (ref/i32, ref/i32) -> i32 = h
@@ -912,40 +912,40 @@ public partial class TypeBindingTest
             """,
             "UnprovenOriginContract_Kd h"
         },
-        // t12v (valid, SPEC 10.7, 3.8, 15.2.3; PLAN G913): the required ((ref/i32 during static, ref/i32) -> i32) -> i32 against ((ref/i32 during b, ref/i32) -> i32) -> i32, b at slot 0: `static` outlives b's Origin.
+        // t12v (valid, SPEC 10.7, 3.8, 15.2.3; PLAN G913): the required ((ref{static}/i32, ref/i32) -> i32) -> i32 against ((ref{b}/i32, ref/i32) -> i32) -> i32, b at slot 0: `static` outlives b's Origin.
         {
             "t12v",
             """
-            func h(b: ref/i32, u: ((ref/i32 during b, ref/i32) -> i32) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: ((ref{b}/i32, ref/i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
-                let k: (ref/i32, ((ref/i32 during static, ref/i32) -> i32) -> i32) -> i32 = h
+                let k: (ref/i32, ((ref{static}/i32, ref/i32) -> i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
         },
-        // ob2v (valid, SPEC 10.7, 3.8, 15.3.7; the owner's O-348 (a)): b between d and c (`d outlives b`, `b outlives c`) under `origin d outlives c`: a choice exists, so the conversion holds.
+        // ob2v (valid, SPEC 10.7, 3.8, 15.3.7; the owner's O-348 (a)): b between d and c (`d outlives b`, `b outlives c`) under `d outlives c`: a choice exists, so the conversion holds.
         {
             "ob2v",
             """
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                origin d outlives c
-                let k: (ref/i32 during d, (ref/i32 during c) -> i32) -> i32 = h
+                d outlives c
+                let k: (ref{d}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
         },
-        // ob1v (valid, SPEC 10.7, 3.8, 15.3.7): ob2v with the result `ref/i32 during b` at `ref/i32 during c`.
+        // ob1v (valid, SPEC 10.7, 3.8, 15.3.7): ob2v with the result `ref{b}/i32` at `ref{c}/i32`.
         {
             "ob1v",
             """
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> ref/i32 during b => b
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> ref{b}/i32 => b
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                origin d outlives c
-                let k: (ref/i32 during d, (ref/i32 during c) -> i32) -> ref/i32 during c = h
+                d outlives c
+                let k: (ref{d}/i32, (ref{c}/i32) -> i32) -> ref{c}/i32 = h
                 return 0
             """,
             string.Empty
@@ -954,10 +954,10 @@ public partial class TypeBindingTest
         {
             "ob2r",
             """
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
-            func f(c: ref/i32, d: ref/i32) -> (ref/i32 during d, (ref/i32 during c) -> i32) -> i32
-                origin d outlives c
+            func f(c: ref/i32, d: ref/i32) -> (ref{d}/i32, (ref{c}/i32) -> i32) -> i32
+                d outlives c
                 return h
             """,
             string.Empty
@@ -966,11 +966,11 @@ public partial class TypeBindingTest
         {
             "ob4v",
             """
-            func h(b: ref/i32, u: (((ref/i32 during b) -> i32) -> i32) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: (((ref{b}/i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                origin d outlives c
-                let k: (ref/i32 during d, (((ref/i32 during c) -> i32) -> i32) -> i32) -> i32 = h
+                d outlives c
+                let k: (ref{d}/i32, (((ref{c}/i32) -> i32) -> i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -979,11 +979,11 @@ public partial class TypeBindingTest
         {
             "ob2h",
             """
-            func h(x: i32, b: ref/i32, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(d: ref/i32, c: ref/i32) -> i32
-                origin d outlives c
-                let k: (i32, ref/i32 during d, (ref/i32 during c) -> i32) -> i32 = h
+                d outlives c
+                let k: (i32, ref{d}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -992,14 +992,14 @@ public partial class TypeBindingTest
         {
             "ob2a",
             """
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
-            func take(c: ref/i32, d: ref/i32, k: (ref/i32 during d, (ref/i32 during c) -> i32) -> i32) -> i32
-                origin d outlives c
+            func take(c: ref/i32, d: ref/i32, k: (ref{d}/i32, (ref{c}/i32) -> i32) -> i32) -> i32
+                d outlives c
                 return 0
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                origin d outlives c
+                d outlives c
                 return take(c, d, h)
             """,
             string.Empty
@@ -1008,22 +1008,22 @@ public partial class TypeBindingTest
         {
             "ob2c",
             """
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
-            func f(c: ref/i32, d: ref/i32, g: (ref/i32 during c) -> i32) -> i32
-                origin d outlives c
+            func f(c: ref/i32, d: ref/i32, g: (ref{c}/i32) -> i32) -> i32
+                d outlives c
                 return h(d, g@move)
             """,
             string.Empty
         },
-        // ob2i (invalid, SPEC 10.7, 3.8): ob2v without `origin d outlives c` (the record: the 2nd parameter requires d outlives c).
+        // ob2i (invalid, SPEC 10.7, 3.8): ob2v without `d outlives c` (the record: the 2nd parameter requires d outlives c).
         {
             "ob2i",
             """
-            func h(b: ref/i32, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                let k: (ref/i32 during d, (ref/i32 during c) -> i32) -> i32 = h
+                let k: (ref{d}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             "UnprovenOriginContract_Kd h"
@@ -1032,22 +1032,22 @@ public partial class TypeBindingTest
         {
             "t11x",
             """
-            func h(b: ref/i32, u: i32) -> (ref/i32 during b) -> i32 => $abort("no")
+            func h(b: ref/i32, u: i32) -> (ref{b}/i32) -> i32 => $abort("no")
 
             func f() -> i32
-                let k: (ref/i32, i32) -> (ref/i32 during static) -> i32 = h
+                let k: (ref/i32, i32) -> (ref{static}/i32) -> i32 = h
                 return 0
             """,
             string.Empty
         },
-        // t11v (valid, SPEC 10.7, 3.8, 15.2.3): t02i's shape with (ref/i32 during b, ref/i32) -> i32 and the required result (ref/i32 during static, ref/i32) -> i32.
+        // t11v (valid, SPEC 10.7, 3.8, 15.2.3): t02i's shape with (ref{b}/i32, ref/i32) -> i32 and the required result (ref{static}/i32, ref/i32) -> i32.
         {
             "t11v",
             """
-            func h(b: ref/i32, u: (ref/i32 during b, ref/i32) -> i32) -> (ref/i32 during b, ref/i32) -> i32 => u@move
+            func h(b: ref/i32, u: (ref{b}/i32, ref/i32) -> i32) -> (ref{b}/i32, ref/i32) -> i32 => u@move
 
             func f() -> i32
-                let k: (ref/i32, (ref/i32, ref/i32) -> i32) -> (ref/i32 during static, ref/i32) -> i32 = h
+                let k: (ref/i32, (ref/i32, ref/i32) -> i32) -> (ref{static}/i32, ref/i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1056,12 +1056,12 @@ public partial class TypeBindingTest
         {
             "rv1v",
             """
-            func h(b: ref/i32, x: ref/i32 during b, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, x: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives e
-                origin e outlives c
-                let k: (ref/i32 during d, ref/i32 during e, (ref/i32 during c) -> i32) -> i32 = h
+                d outlives e
+                e outlives c
+                let k: (ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1070,12 +1070,12 @@ public partial class TypeBindingTest
         {
             "rv2v",
             """
-            func h(b: ref/i32, x: ref/i32 during b, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, x: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives e
-                origin e outlives c
-                let k: (ref/i32 during e, ref/i32 during d, (ref/i32 during c) -> i32) -> i32 = h
+                d outlives e
+                e outlives c
+                let k: (ref{e}/i32, ref{d}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1084,25 +1084,25 @@ public partial class TypeBindingTest
         {
             "rv3v",
             """
-            func h(b: ref/i32, x: ref/i32 during b, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, x: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
-                let k: (ref/i32 during d, ref/i32 during e, (ref/i32 during c) -> i32) -> i32 = h
+                d outlives c
+                e outlives c
+                let k: (ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
         },
-        // rv5i (invalid, SPEC 10.7, 3.8, 15.3.6): rv3v without `origin e outlives c`: no Origin under d and e and over c (the record: the 3rd parameter's bound).
+        // rv5i (invalid, SPEC 10.7, 3.8, 15.3.6): rv3v without `e outlives c`: no Origin under d and e and over c (the record: the 3rd parameter's bound).
         {
             "rv5i",
             """
-            func h(b: ref/i32, x: ref/i32 during b, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, x: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
-                let k: (ref/i32 during d, ref/i32 during e, (ref/i32 during c) -> i32) -> i32 = h
+                d outlives c
+                let k: (ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             "UnprovenOriginContract_Kd h"
@@ -1111,16 +1111,16 @@ public partial class TypeBindingTest
         {
             "rv10v",
             """
-            func h(b: ref/i32, x: ref/i32 during b, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, x: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
-            func take<T>(c: ref/i32, d: ref/i32, e: ref/i32, k: (ref/i32 during d, ref/i32 during e, (ref/i32 during c) -> i32) -> T) -> i32
-                origin d outlives e
-                origin e outlives c
+            func take<T>(c: ref/i32, d: ref/i32, e: ref/i32, k: (ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> T) -> i32
+                d outlives e
+                e outlives c
                 return 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives e
-                origin e outlives c
+                d outlives e
+                e outlives c
                 return take(c, d, e, h)
             """,
             string.Empty
@@ -1129,11 +1129,11 @@ public partial class TypeBindingTest
         {
             "rv18v",
             """
-            func h(u: (ref/i32 during b) -> i32) -> ref/i32 during b => $abort("no")
+            func h(u: (ref{b}/i32) -> i32) -> ref{origin b}/i32 => $abort("no")
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                origin d outlives c
-                let k: ((ref/i32 during c) -> i32) -> ref/i32 during d = h
+                d outlives c
+                let k: ((ref{c}/i32) -> i32) -> ref{d}/i32 = h
                 return 0
             """,
             string.Empty
@@ -1142,10 +1142,10 @@ public partial class TypeBindingTest
         {
             "rv18u",
             """
-            func h(u: (ref/i32 during b) -> i32) -> ref/i32 during b => $abort("no")
+            func h(u: (ref{b}/i32) -> i32) -> ref{origin b}/i32 => $abort("no")
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                let k: ((ref/i32 during c) -> i32) -> ref/i32 during d = h
+                let k: ((ref{c}/i32) -> i32) -> ref{d}/i32 = h
                 return 0
             """,
             "UnprovenOriginContract_Kd h"
@@ -1154,10 +1154,10 @@ public partial class TypeBindingTest
         {
             "rv14u",
             """
-            func h(x: i32) -> (ref/i32 during b, ref/i32 during b) => $abort("no")
+            func h(x: i32) -> (ref{origin b}/i32, ref{b}/i32) => $abort("no")
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                let k: (i32) -> (ref/i32 during c, ref/i32 during d) = h
+                let k: (i32) -> (ref{c}/i32, ref{d}/i32) = h
                 return 0
             """,
             "UnprovenOriginContract_Kd h"
@@ -1166,10 +1166,10 @@ public partial class TypeBindingTest
         {
             "rv17v",
             """
-            func h(x: i32) -> (ref/i32 during b, ref/i32 during b) => $abort("no")
+            func h(x: i32) -> (ref{origin b}/i32, ref{b}/i32) => $abort("no")
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                let r: (ref/i32 during c, ref/i32 during d) = h(1)
+                let r: (ref{c}/i32, ref{d}/i32) = h(1)
                 return 0
             """,
             string.Empty
@@ -1178,13 +1178,13 @@ public partial class TypeBindingTest
         {
             "mo3a",
             """
-            func h(b: ref/i32, x: ref/i32 during b, y: ref/i32 during b, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, x: ref{b}/i32, y: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32, g: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
-                origin g outlives c
-                let k: (ref/i32 during d, ref/i32 during e, ref/i32 during g, (ref/i32 during c) -> i32) -> i32 = h
+                d outlives c
+                e outlives c
+                g outlives c
+                let k: (ref{d}/i32, ref{e}/i32, ref{g}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1193,13 +1193,13 @@ public partial class TypeBindingTest
         {
             "mo3b",
             """
-            func h(b: ref/i32, x: ref/i32 during b, y: ref/i32 during b, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, x: ref{b}/i32, y: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32, g: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
-                origin g outlives c
-                let k: (ref/i32 during g, ref/i32 during d, ref/i32 during e, (ref/i32 during c) -> i32) -> i32 = h
+                d outlives c
+                e outlives c
+                g outlives c
+                let k: (ref{g}/i32, ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1208,27 +1208,27 @@ public partial class TypeBindingTest
         {
             "mo3c",
             """
-            func h(u: (ref/i32 during b) -> i32, b: ref/i32, x: ref/i32 during b, y: ref/i32 during b) -> i32 => 0
+            func h(u: (ref{b}/i32) -> i32, b: ref/i32, x: ref{b}/i32, y: ref{b}/i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32, g: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
-                origin g outlives c
-                let k: ((ref/i32 during c) -> i32, ref/i32 during d, ref/i32 during e, ref/i32 during g) -> i32 = h
+                d outlives c
+                e outlives c
+                g outlives c
+                let k: ((ref{c}/i32) -> i32, ref{d}/i32, ref{e}/i32, ref{g}/i32) -> i32 = h
                 return 0
             """,
             string.Empty
         },
-        // mo3i (invalid, SPEC 15.3.7): mo3a without `origin g outlives c` (the record: the 4th parameter requires (d and e and g) outlives c).
+        // mo3i (invalid, SPEC 15.3.7): mo3a without `g outlives c` (the record: the 4th parameter requires (d and e and g) outlives c).
         {
             "mo3i",
             """
-            func h(b: ref/i32, x: ref/i32 during b, y: ref/i32 during b, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, x: ref{b}/i32, y: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32, g: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
-                let k: (ref/i32 during d, ref/i32 during e, ref/i32 during g, (ref/i32 during c) -> i32) -> i32 = h
+                d outlives c
+                e outlives c
+                let k: (ref{d}/i32, ref{e}/i32, ref{g}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             "UnprovenOriginContract_Kd h"
@@ -1237,12 +1237,12 @@ public partial class TypeBindingTest
         {
             "mo2s",
             """
-            func h(x: ref/i32 during b, b: ref/i32, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(x: ref{b}/i32, b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
-                let k: (ref/i32 during d, ref/i32 during e, (ref/i32 during c) -> i32) -> i32 = h
+                d outlives c
+                e outlives c
+                let k: (ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1251,12 +1251,12 @@ public partial class TypeBindingTest
         {
             "meq1",
             """
-            func h(b: ref/i32, x: ref/i32 during b, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, x: ref{b}/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
-                let k: (ref/i32 during d, ref/i32 during e, uniq/((ref/i32 during c) -> i32)) -> i32 = h
+                d outlives c
+                e outlives c
+                let k: (ref{d}/i32, ref{e}/i32, uniq/((ref{c}/i32) -> i32)) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1265,25 +1265,25 @@ public partial class TypeBindingTest
         {
             "meq2",
             """
-            func h(u: uniq/((ref/i32 during b) -> i32), b: ref/i32, x: ref/i32 during b) -> i32 => 0
+            func h(u: uniq/((ref{b}/i32) -> i32), b: ref/i32, x: ref{b}/i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
-                let k: (uniq/((ref/i32 during c) -> i32), ref/i32 during d, ref/i32 during e) -> i32 = h
+                d outlives c
+                e outlives c
+                let k: (uniq/((ref{c}/i32) -> i32), ref{d}/i32, ref{e}/i32) -> i32 = h
                 return 0
             """,
             string.Empty
         },
-        // meqi (invalid, SPEC 15.3.7): meq1 without `origin e outlives c` (the record: the 2nd parameter requires e outlives c).
+        // meqi (invalid, SPEC 15.3.7): meq1 without `e outlives c` (the record: the 2nd parameter requires e outlives c).
         {
             "meqi",
             """
-            func h(b: ref/i32, x: ref/i32 during b, u: uniq/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(b: ref/i32, x: ref{b}/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
-                let k: (ref/i32 during d, ref/i32 during e, uniq/((ref/i32 during c) -> i32)) -> i32 = h
+                d outlives c
+                let k: (ref{d}/i32, ref{e}/i32, uniq/((ref{c}/i32) -> i32)) -> i32 = h
                 return 0
             """,
             "UnprovenOriginContract_Kd h"
@@ -1292,11 +1292,11 @@ public partial class TypeBindingTest
         {
             "rv19v",
             """
-            func h(e: ref/i32, x: ref/i32 during (b and e), u: (ref/i32 during b) -> i32, w: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(e: ref/i32, x: ref{b and e}/i32, u: (ref{origin b}/i32) -> i32, w: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, g: ref/i32) -> i32
-                origin d outlives c
-                let k: (ref/i32 during g, ref/i32 during g, (ref/i32 during c) -> i32, (ref/i32 during d) -> i32) -> i32 = h
+                d outlives c
+                let k: (ref{g}/i32, ref{g}/i32, (ref{c}/i32) -> i32, (ref{d}/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1305,10 +1305,10 @@ public partial class TypeBindingTest
         {
             "rv19u",
             """
-            func h(e: ref/i32, x: ref/i32 during (b and e), u: (ref/i32 during b) -> i32, w: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(e: ref/i32, x: ref{b and e}/i32, u: (ref{origin b}/i32) -> i32, w: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, g: ref/i32) -> i32
-                let k: (ref/i32 during g, ref/i32 during g, (ref/i32 during c) -> i32, (ref/i32 during d) -> i32) -> i32 = h
+                let k: (ref{g}/i32, ref{g}/i32, (ref{c}/i32) -> i32, (ref{d}/i32) -> i32) -> i32 = h
                 return 0
             """,
             "UnprovenOriginContract_Kd h"
@@ -1317,7 +1317,7 @@ public partial class TypeBindingTest
         {
             "n4j",
             """
-            func h(x: i32, b: ref/i32, u: (((ref/i32 during b) -> i32) -> i32) -> i32) -> (((ref/i32 during b) -> i32) -> i32) -> i32 => u@move
+            func h(x: i32, b: ref/i32, u: (((ref{b}/i32) -> i32) -> i32) -> i32) -> (((ref{b}/i32) -> i32) -> i32) -> i32 => u@move
 
             func f() -> i32
                 let k: (i32, ref/i32, (((ref/i32) -> i32) -> i32) -> i32) -> (((ref/i32) -> i32) -> i32) -> i32 = h
@@ -1329,7 +1329,7 @@ public partial class TypeBindingTest
         {
             "b0v",
             """
-            func h(x: i32, b: ref/i32, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (i32, ref/i32, (ref/i32) -> i32) -> i32 = h
@@ -1341,7 +1341,7 @@ public partial class TypeBindingTest
         {
             "b1v",
             """
-            func h(x: i32, b: ref/i32, u: ref/((ref/i32 during b) -> i32)) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: ref/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f() -> i32
                 let k: (i32, ref/i32, ref/((ref/i32) -> i32)) -> i32 = h
@@ -1349,14 +1349,14 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // m0v (valid, SPEC 10.7, 15.3.5, 8.10; PLAN G913): a nested Function Type with its own per-call input AND a fixed during b input, uniq/, b fixed at c.
+        // m0v (valid, SPEC 10.7, 15.3.5, 8.10; PLAN G913): a nested Function Type with its own per-call input AND a fixed `{b}` input, uniq/, b fixed at c.
         {
             "m0v",
             """
-            func h(x: ref/i32, b: ref/i32, u: uniq/((ref/i32, ref/i32 during b) -> i32)) -> i32 => 0
+            func h(x: ref/i32, b: ref/i32, u: uniq/((ref/i32, ref{b}/i32) -> i32)) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (ref/i32, ref/i32 during c, uniq/((ref/i32, ref/i32 during c) -> i32)) -> i32 = h
+                let k: (ref/i32, ref{c}/i32, uniq/((ref/i32, ref{c}/i32) -> i32)) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1365,34 +1365,34 @@ public partial class TypeBindingTest
         {
             "m1v",
             """
-            func h(x: ref/i32, b: ref/i32, u: (ref/i32, ref/i32 during b) -> i32) -> (ref/i32, ref/i32 during b) -> i32 => u@move
+            func h(x: ref/i32, b: ref/i32, u: (ref/i32, ref{b}/i32) -> i32) -> (ref/i32, ref{b}/i32) -> i32 => u@move
 
             func f(c: ref/i32) -> i32
-                let k: (ref/i32, ref/i32 during c, (ref/i32, ref/i32 during c) -> i32) -> (ref/i32, ref/i32 during c) -> i32 = h
+                let k: (ref/i32, ref{c}/i32, (ref/i32, ref{c}/i32) -> i32) -> (ref/i32, ref{c}/i32) -> i32 = h
                 return 0
             """,
             string.Empty
         },
-        // m2v (valid, SPEC 10.7, 8.10; PLAN G913): MX-like nested Type, own input at 0, fixed during b at 1, b at the outer slot 0 (index mismatch), b fixed at c, no invariant layer.
+        // m2v (valid, SPEC 10.7, 8.10; PLAN G913): MX-like nested Type, own input at 0, fixed `{b}` at 1, b at the outer slot 0 (index mismatch), b fixed at c, no invariant layer.
         {
             "m2v",
             """
-            func h(b: ref/i32, x: ref/i32, u: (ref/i32, ref/i32 during b) -> i32) -> i32 => 0
+            func h(b: ref/i32, x: ref/i32, u: (ref/i32, ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (ref/i32 during c, ref/i32, (ref/i32, ref/i32 during c) -> i32) -> i32 = h
+                let k: (ref{c}/i32, ref/i32, (ref/i32, ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
         },
-        // m3v (valid, SPEC 10.7, 8.10; PLAN G913): nested (ref/i32 during b, ref/i32) -> i32 (fixed at 0, own at 1), b at the outer slot 1, b fixed at c.
+        // m3v (valid, SPEC 10.7, 8.10; PLAN G913): nested (ref{b}/i32, ref/i32) -> i32 (fixed at 0, own at 1), b at the outer slot 1, b fixed at c.
         {
             "m3v",
             """
-            func h(x: ref/i32, b: ref/i32, u: (ref/i32 during b, ref/i32) -> i32) -> i32 => 0
+            func h(x: ref/i32, b: ref/i32, u: (ref{b}/i32, ref/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (ref/i32, ref/i32 during c, (ref/i32 during c, ref/i32) -> i32) -> i32 = h
+                let k: (ref/i32, ref{c}/i32, (ref{c}/i32, ref/i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1401,10 +1401,10 @@ public partial class TypeBindingTest
         {
             "s5v",
             """
-            func h(b: ref/i32, u: uniq/((uniq/((ref/i32 during b) -> i32)) -> i32)) -> i32 => 0
+            func h(b: ref/i32, u: uniq/((uniq/((ref{b}/i32) -> i32)) -> i32)) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (ref/i32 during c, uniq/((uniq/((ref/i32 during c) -> i32)) -> i32)) -> i32 = h
+                let k: (ref{c}/i32, uniq/((uniq/((ref{c}/i32) -> i32)) -> i32)) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1413,7 +1413,7 @@ public partial class TypeBindingTest
         {
             "q1i0",
             """
-            func h(b: ref/i32, u: ((ref/i32 during b) -> i32) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: ((ref{b}/i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, ((ref/i32) -> i32) -> i32) -> i32 = h
@@ -1425,7 +1425,7 @@ public partial class TypeBindingTest
         {
             "q1i1",
             """
-            func h(x: i32, b: ref/i32, u: ((ref/i32 during b) -> i32) -> i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: ((ref{b}/i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (i32, ref/i32, ((ref/i32) -> i32) -> i32) -> i32 = h
@@ -1437,10 +1437,10 @@ public partial class TypeBindingTest
         {
             "q1v1",
             """
-            func h(x: i32, b: ref/i32, u: ((ref/i32 during b) -> i32) -> i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: ((ref{b}/i32) -> i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (i32, ref/i32 during c, ((ref/i32 during c) -> i32) -> i32) -> i32 = h
+                let k: (i32, ref{c}/i32, ((ref{c}/i32) -> i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1449,10 +1449,10 @@ public partial class TypeBindingTest
         {
             "q3v1",
             """
-            func h(x: i32, b: ref/i32, u: ((((ref/i32 during b) -> i32) -> i32) -> i32) -> i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: ((((ref{b}/i32) -> i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (i32, ref/i32 during c, ((((ref/i32 during c) -> i32) -> i32) -> i32) -> i32) -> i32 = h
+                let k: (i32, ref{c}/i32, ((((ref{c}/i32) -> i32) -> i32) -> i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1461,10 +1461,10 @@ public partial class TypeBindingTest
         {
             "q4v1",
             """
-            func h(x: i32, b: ref/i32, u: (((ref/i32 during b) -> i32) -> i32) -> i32) -> (((ref/i32 during b) -> i32) -> i32) -> i32 => u@move
+            func h(x: i32, b: ref/i32, u: (((ref{b}/i32) -> i32) -> i32) -> i32) -> (((ref{b}/i32) -> i32) -> i32) -> i32 => u@move
 
             func f(c: ref/i32) -> i32
-                let k: (i32, ref/i32 during c, (((ref/i32 during c) -> i32) -> i32) -> i32) -> (((ref/i32 during c) -> i32) -> i32) -> i32 = h
+                let k: (i32, ref{c}/i32, (((ref{c}/i32) -> i32) -> i32) -> i32) -> (((ref{c}/i32) -> i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1476,7 +1476,7 @@ public partial class TypeBindingTest
             func h(b: ref/i32, u: (ref/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (ref/i32 during c, (ref/i32 during c) -> i32) -> i32 = h
+                let k: (ref{c}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             "UnprovenOriginContract_Kd h"
@@ -1488,7 +1488,7 @@ public partial class TypeBindingTest
             func h(b: ref/i32, u: (ref/i32) -> i32) -> i32 => 0
 
             func f(x: i32, c: ref/i32) -> i32
-                let k: (ref/i32 during c, (ref/i32 during c) -> i32) -> i32 = h
+                let k: (ref{c}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
             "UnprovenOriginContract_Kd h"
@@ -1500,7 +1500,7 @@ public partial class TypeBindingTest
             func h(b: ref/i32, u: ((ref/i32) -> i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32) -> i32
-                let k: (ref/i32 during c, ((ref/i32 during c) -> i32) -> i32) -> i32 = h
+                let k: (ref{c}/i32, ((ref{c}/i32) -> i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1512,7 +1512,7 @@ public partial class TypeBindingTest
             func h(b: ref/i32, u: ((ref/i32) -> i32) -> i32) -> i32 => 0
 
             func f(x: i32, c: ref/i32) -> i32
-                let k: (ref/i32 during c, ((ref/i32 during c) -> i32) -> i32) -> i32 = h
+                let k: (ref{c}/i32, ((ref{c}/i32) -> i32) -> i32) -> i32 = h
                 return 0
             """,
             string.Empty
@@ -1521,7 +1521,7 @@ public partial class TypeBindingTest
         {
             "q7i",
             """
-            func h(x: i32, b: ref/i32, u: ((((ref/i32 during b) -> i32) -> i32) -> i32) -> i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: ((((ref{b}/i32) -> i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, k: ((((ref/i32) -> i32) -> i32) -> i32) -> i32) -> i32 => h(1, c, k@move)
             """,
@@ -1531,7 +1531,7 @@ public partial class TypeBindingTest
         {
             "q7v",
             """
-            func h(x: i32, b: ref/i32, u: (((ref/i32 during b) -> i32) -> i32) -> i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: (((ref{b}/i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, k: (((ref/i32) -> i32) -> i32) -> i32) -> i32 => h(1, c, k@move)
             """,
@@ -1543,17 +1543,17 @@ public partial class TypeBindingTest
             """
             func g<T>(k: (i32, ref/i32, T) -> i32) -> i32 => 0
 
-            func h(x: i32, b: ref/i32, u: (ref/i32 during b) -> i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f() -> i32 => g<(ref/i32) -> i32>(h)
             """,
             string.Empty
         },
-        // ra2v (valid, SPEC 10.7, 3.8, 8.10; PLAN G913): a mixed nested Type MX(b) = (ref/i32, ref/i32 during b) -> i32 at d = 2, b at slot 0: its own per-call input beside the solved Origin.
+        // ra2v (valid, SPEC 10.7, 3.8, 8.10; PLAN G913): a mixed nested Type MX(b) = (ref/i32, ref{b}/i32) -> i32 at d = 2, b at slot 0: its own per-call input beside the solved Origin.
         {
             "ra2v",
             """
-            func h(b: ref/i32, u: (((ref/i32, ref/i32 during b) -> i32) -> i32) -> i32) -> i32 => 0
+            func h(b: ref/i32, u: (((ref/i32, ref{b}/i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (ref/i32, (((ref/i32, ref/i32) -> i32) -> i32) -> i32) -> i32 = h
@@ -1561,11 +1561,11 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // rm0w (valid, SPEC 15.4, 10.7, 3.8; PLAN G913): a result meet holding a nested own per-call Origin and the solved one: u: (ref/i32, ref/i32 during b) -> ref/i32, b at slot 1.
+        // rm0w (valid, SPEC 15.4, 10.7, 3.8; PLAN G913): a result meet holding a nested own per-call Origin and the solved one: u: (ref/i32, ref{b}/i32) -> ref/i32, b at slot 1.
         {
             "rm0w",
             """
-            func h(x: i32, b: ref/i32, u: (ref/i32, ref/i32 during b) -> ref/i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: (ref/i32, ref{b}/i32) -> ref/i32) -> i32 => 0
 
             func f() -> i32
                 let k: (i32, ref/i32, (ref/i32, ref/i32) -> ref/i32) -> i32 = h
@@ -1577,7 +1577,7 @@ public partial class TypeBindingTest
         {
             "rg1j",
             """
-            func h<T>(x: T, b: ref/i32, u: ((ref/i32 during b) -> i32) -> i32) -> i32 => 0
+            func h<T>(x: T, b: ref/i32, u: ((ref{b}/i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (i32, ref/i32, ((ref/i32) -> i32) -> i32) -> i32 = h
@@ -1589,7 +1589,7 @@ public partial class TypeBindingTest
         {
             "rg2w",
             """
-            func h<T>(x: T, b: ref/i32, u: (((ref/i32 during b) -> i32) -> i32) -> i32) -> i32 => 0
+            func h<T>(x: T, b: ref/i32, u: (((ref{b}/i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (i32, ref/i32, (((ref/i32) -> i32) -> i32) -> i32) -> i32 = h
@@ -1601,7 +1601,7 @@ public partial class TypeBindingTest
         {
             "rg3j",
             """
-            func h<T>(x: i32, b: ref/T, u: ((((ref/T during b) -> i32) -> i32) -> i32) -> i32) -> i32 => 0
+            func h<T>(x: i32, b: ref/T, u: ((((ref{b}/T) -> i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f() -> i32
                 let k: (i32, ref/i32, ((((ref/i32) -> i32) -> i32) -> i32) -> i32) -> i32 = h
@@ -1613,10 +1613,10 @@ public partial class TypeBindingTest
         {
             "ru4v",
             """
-            func h(u: (((ref/i32 during o) -> i32) -> i32) -> i32) -> ref/i32 during o => $abort("no")
+            func h(u: (((ref{o}/i32) -> i32) -> i32) -> i32) -> ref{origin o}/i32 => $abort("no")
 
             func f(c: ref/i32) -> i32
-                let k: ((((ref/i32) -> i32) -> i32) -> i32) -> ref/i32 during c = h
+                let k: ((((ref/i32) -> i32) -> i32) -> i32) -> ref{c}/i32 = h
                 return 0
             """,
             string.Empty
@@ -1627,7 +1627,7 @@ public partial class TypeBindingTest
             """
             func mk<U>(x: U) -> ((ref/U) -> ref/i32) => mk(x@move)
 
-            func f(b: ref/i32, g: (ref/i32) -> ref/i32 during b)
+            func f(b: ref/i32, g: (ref/i32) -> ref{b}/i32)
                 let h = mk((mk(0), b))
                 let t = (g@move, b)
                 let r = h(t@ref)
@@ -1670,7 +1670,7 @@ public partial class TypeBindingTest
 
             func take<V>(x: V) -> ((V) -> i32) => take(x@move)
 
-            func f(b: ref/i32, g: (ref/i32) -> (i32, ref/i32 during b)) -> i32
+            func f(b: ref/i32, g: (ref/i32) -> (i32, ref{b}/i32)) -> i32
                 let h = mk(0, take(mk(0, 0)))
                 let s = h(b)
                 return s.0(g@move)
@@ -1700,10 +1700,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
 
-            func g(x: ref/i32, z: (ref/i32 during m, i32)) -> Option<ref/i32 during m> => .None
+            func g(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{m}/i32> => .None
 
             func f(b: ref/i32)
-                let h: W<((W<i32, (ref/i32 during b, i32)>.(Fn).T0) -> i32, (ref/i32 during b, i32)), i32>.(Fn).T0 = func [] (p, i)
+                let h: W<((W<i32, (ref{b}/i32, i32)>.(Fn).T0) -> i32, (ref{b}/i32, i32)), i32>.(Fn).T0 = func [] (p, i)
                     let r = p.0(g)
                     return .None
             """,
@@ -1720,10 +1720,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
 
-            func g(x: ref/i32, z: (ref/i32 during m, i32)) -> Option<ref/i32 during x> => .None
+            func g(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{x}/i32> => .None
 
             func f(b: ref/i32)
-                let h: W<((W<i32, (ref/i32 during b, i32)>.(Fn).T0) -> i32, (ref/i32 during b, i32)), i32>.(Fn).T0 = func [] (p, i)
+                let h: W<((W<i32, (ref{b}/i32, i32)>.(Fn).T0) -> i32, (ref{b}/i32, i32)), i32>.(Fn).T0 = func [] (p, i)
                     let r = p.0(g)
                     return .None
             """,
@@ -1802,7 +1802,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (s/i32, ref/i32) -> R
 
-            func f(x: ref/i32, h: W<i32, W<ref/i32 during x, i32>.(Fn).T0>.(Fn).T0) -> i32
+            func f(x: ref/i32, h: W<i32, W<ref{x}/i32, i32>.(Fn).T0>.(Fn).T0) -> i32
                 let n = h(0, x)
                 return n(x, x)
             """,
@@ -1816,7 +1816,7 @@ public partial class TypeBindingTest
 
             func take<V>(x: V) -> ((V) -> i32) => take(x@move)
 
-            func f(b: ref/i32, g: (ref/(((ref/i32) -> ref/i32 during b) -> i32, ref/i32 during b)) -> ref/i32)
+            func f(b: ref/i32, g: (ref/(((ref/i32) -> ref{b}/i32) -> i32, ref{b}/i32)) -> ref/i32)
                 var h = mk((take(mk(0)), b))
                 h = g@move
             """,
@@ -1830,7 +1830,7 @@ public partial class TypeBindingTest
 
             func take<V>(x: V) -> ((V) -> i32) => take(x@move)
 
-            func f(b: ref/i32, g: (ref/(((ref/i32) -> ref/i32) -> i32, ref/i32 during b)) -> ref/i32)
+            func f(b: ref/i32, g: (ref/(((ref/i32) -> ref/i32) -> i32, ref{b}/i32)) -> ref/i32)
                 var h = mk((take(mk(0)), b))
                 h = g@move
             """,
@@ -1847,10 +1847,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func g(p: ref/(W<i32>.(Fn).T0, ref/i32 during b)) -> ref/i32 during p => $abort("no")
+            func g(p: ref/(W<i32>.(Fn).T0, ref{origin b}/i32)) -> ref{p}/i32 => $abort("no")
 
             func f(b: ref/i32)
-                let h: W<((ref/i32) -> ref/i32 during b, ref/i32 during b)>.(Fn).T0 = g
+                let h: W<((ref/i32) -> ref{b}/i32, ref{b}/i32)>.(Fn).T0 = g
             """,
             "UnprovenOriginContract_Kd g"
         },
@@ -1865,10 +1865,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func g(p: ref/(W<i32>.(Fn).T0, ref/i32 during b)) -> ref/i32 during p => $abort("no")
+            func g(p: ref/(W<i32>.(Fn).T0, ref{origin b}/i32)) -> ref{p}/i32 => $abort("no")
 
             func f(b: ref/i32)
-                let h: W<((ref/i32) -> ref/i32, ref/i32 during b)>.(Fn).T0 = g
+                let h: W<((ref/i32) -> ref/i32, ref{b}/i32)>.(Fn).T0 = g
             """,
             string.Empty
         },
@@ -1883,10 +1883,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> (R, ref/i32)
 
-            func g(x: ref/(ref/i32 during b)) -> ((ref/i32) -> (i32, ref/i32 during x), ref/i32 during x) => $abort("no")
+            func g(x: ref/ref{origin b}/i32) -> ((ref/i32) -> (i32, ref{x}/i32), ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
-                let h: W<ref/i32 during b, W<i32, i32>.(Fn).T0>.(Fn).T0 = g
+                let h: W<ref{b}/i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = g
             """,
             "UnprovenOriginContract_Kd g"
         },
@@ -1901,10 +1901,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> (R, ref/i32)
 
-            func g(x: ref/(ref/i32 during b)) -> ((ref/i32) -> (i32, ref/i32), ref/i32 during x) => $abort("no")
+            func g(x: ref/ref{origin b}/i32) -> ((ref/i32) -> (i32, ref/i32), ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
-                let h: W<ref/i32 during b, W<i32, i32>.(Fn).T0>.(Fn).T0 = g
+                let h: W<ref{b}/i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = g
             """,
             string.Empty
         },
@@ -1919,10 +1919,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> (R, ref/i32)
 
-            func g(x: ref/(ref/i32 during b)) -> (W<i32, ref/i32 during x>.(Fn).T0, ref/i32 during x) => $abort("no")
+            func g(x: ref/ref{origin b}/i32) -> (W<i32, ref{x}/i32>.(Fn).T0, ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
-                let h: W<ref/i32 during b, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = g
+                let h: W<ref{b}/i32, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = g
             """,
             "UnprovenOriginContract_Kd g"
         },
@@ -1937,10 +1937,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> (R, ref/i32)
 
-            func g(x: ref/(ref/i32 during b)) -> ((ref/i32) -> (ref/i32, ref/i32), ref/i32 during x) => $abort("no")
+            func g(x: ref/ref{origin b}/i32) -> ((ref/i32) -> (ref/i32, ref/i32), ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
-                let h: W<ref/i32 during b, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = g
+                let h: W<ref{b}/i32, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = g
             """,
             string.Empty
         },
@@ -1956,13 +1956,13 @@ public partial class TypeBindingTest
                 associate Fn.T0 is (ref/U) -> ref/i32
 
             contract Maker
-                func make(self: ref/Self, b: ref/i32, h: W<(W<i32>.(Fn).T0, ref/i32 during b)>.(Fn).T0) -> i32
-                    origin b outlives self
+                func make(self: ref/Self, b: ref/i32, h: W<(W<i32>.(Fn).T0, ref{b}/i32)>.(Fn).T0) -> i32
+                    b outlives self
 
             struct S
                 Self is Maker
                 public init() => ()
-                public func make(self: ref/Self, b: ref/i32, h: W<((ref/i32) -> ref/i32 during b, ref/i32 during b)>.(Fn).T0) -> i32 => 0
+                public func make(self: ref/Self, b: ref/i32, h: W<((ref/i32) -> ref{b}/i32, ref{b}/i32)>.(Fn).T0) -> i32 => 0
             """,
             "IncompatibleContractImplementation_Kd Self is Maker"
         },
@@ -1978,13 +1978,13 @@ public partial class TypeBindingTest
                 associate Fn.T0 is (ref/U) -> ref/i32
 
             contract Maker
-                func make(self: ref/Self, b: ref/i32, h: W<(W<i32>.(Fn).T0, ref/i32 during b)>.(Fn).T0) -> i32
-                    origin b outlives self
+                func make(self: ref/Self, b: ref/i32, h: W<(W<i32>.(Fn).T0, ref{b}/i32)>.(Fn).T0) -> i32
+                    b outlives self
 
             struct S
                 Self is Maker
                 public init() => ()
-                public func make(self: ref/Self, b: ref/i32, h: W<((ref/i32) -> ref/i32, ref/i32 during b)>.(Fn).T0) -> i32 => 0
+                public func make(self: ref/Self, b: ref/i32, h: W<((ref/i32) -> ref/i32, ref{b}/i32)>.(Fn).T0) -> i32 => 0
             """,
             string.Empty
         },
@@ -1999,8 +1999,8 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func f(b: ref/i32, g: W<(W<((ref/i32) -> ref/i32 during b, ref/i32 during b)>.(Fn).T0, ref/i32 during b)>.(Fn).T0)
-                let h: W<(W<(W<i32>.(Fn).T0, ref/i32 during b)>.(Fn).T0, ref/i32 during b)>.(Fn).T0 = g@move
+            func f(b: ref/i32, g: W<(W<((ref/i32) -> ref{b}/i32, ref{b}/i32)>.(Fn).T0, ref{b}/i32)>.(Fn).T0)
+                let h: W<(W<(W<i32>.(Fn).T0, ref{b}/i32)>.(Fn).T0, ref{b}/i32)>.(Fn).T0 = g@move
             """,
             "UnprovenOriginContract_Kd g@move"
         },
@@ -2015,8 +2015,8 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func f(b: ref/i32, g: W<(W<((ref/i32) -> ref/i32, ref/i32 during b)>.(Fn).T0, ref/i32 during b)>.(Fn).T0)
-                let h: W<(W<(W<i32>.(Fn).T0, ref/i32 during b)>.(Fn).T0, ref/i32 during b)>.(Fn).T0 = g@move
+            func f(b: ref/i32, g: W<(W<((ref/i32) -> ref/i32, ref{b}/i32)>.(Fn).T0, ref{b}/i32)>.(Fn).T0)
+                let h: W<(W<(W<i32>.(Fn).T0, ref{b}/i32)>.(Fn).T0, ref{b}/i32)>.(Fn).T0 = g@move
             """,
             string.Empty
         },
@@ -2032,8 +2032,8 @@ public partial class TypeBindingTest
                 associate Fn.T0 is (ref/U) -> ref/i32
 
             func f(b: ref/i32)
-                let r = func [] (p: ref/(W<i32>.(Fn).T0, ref/i32 during b)) -> ref/i32 during p => p.1
-                let h: W<((ref/i32) -> ref/i32 during b, ref/i32 during b)>.(Fn).T0 = r
+                let r = func [] (p: ref/(W<i32>.(Fn).T0, ref{b}/i32)) -> ref{p}/i32 => p.1
+                let h: W<((ref/i32) -> ref{b}/i32, ref{b}/i32)>.(Fn).T0 = r
             """,
             "UnprovenOriginContract_Kd r"
         },
@@ -2049,8 +2049,8 @@ public partial class TypeBindingTest
                 associate Fn.T0 is (ref/U) -> ref/i32
 
             func f(b: ref/i32)
-                let r = func [] (p: ref/(W<i32>.(Fn).T0, ref/i32 during b)) -> ref/i32 during p => p.1
-                let h: W<((ref/i32) -> ref/i32, ref/i32 during b)>.(Fn).T0 = r
+                let r = func [] (p: ref/(W<i32>.(Fn).T0, ref{b}/i32)) -> ref{p}/i32 => p.1
+                let h: W<((ref/i32) -> ref/i32, ref{b}/i32)>.(Fn).T0 = r
             """,
             string.Empty
         },
@@ -2066,8 +2066,8 @@ public partial class TypeBindingTest
                 associate Fn.T0 is (ref/U) -> (R, ref/i32)
 
             func f(b: ref/i32)
-                let r = func [] (p: ref/(ref/i32 during b)) -> (W<i32, ref/i32 during p>.(Fn).T0, ref/i32 during p) => $abort("no")
-                let h: W<ref/i32 during b, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = r
+                let r = func [] (p: ref/ref{b}/i32) -> (W<i32, ref{p}/i32>.(Fn).T0, ref{p}/i32) => $abort("no")
+                let h: W<ref{b}/i32, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = r
             """,
             "UnprovenOriginContract_Kd r"
         },
@@ -2083,8 +2083,8 @@ public partial class TypeBindingTest
                 associate Fn.T0 is (ref/U) -> (R, ref/i32)
 
             func f(b: ref/i32)
-                let r = func [] (p: ref/(ref/i32 during b)) -> ((ref/i32) -> (ref/i32, ref/i32), ref/i32 during p) => $abort("no")
-                let h: W<ref/i32 during b, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = r
+                let r = func [] (p: ref/ref{b}/i32) -> ((ref/i32) -> (ref/i32, ref/i32), ref{p}/i32) => $abort("no")
+                let h: W<ref{b}/i32, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = r
             """,
             string.Empty
         },
@@ -2099,10 +2099,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func g<U>(p: ref/(W<i32>.(Fn).T0, ref/i32 during b, U)) -> ref/i32 during p => $abort("no")
+            func g<U>(p: ref/(W<i32>.(Fn).T0, ref{origin b}/i32, U)) -> ref{p}/i32 => $abort("no")
 
             func f(b: ref/i32)
-                let h: W<((ref/i32) -> ref/i32 during b, ref/i32 during b, i32)>.(Fn).T0 = g
+                let h: W<((ref/i32) -> ref{b}/i32, ref{b}/i32, i32)>.(Fn).T0 = g
             """,
             "UnprovenOriginContract_Kd g"
         },
@@ -2117,10 +2117,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func g<U>(p: ref/(W<i32>.(Fn).T0, ref/i32 during b, U)) -> ref/i32 during p => $abort("no")
+            func g<U>(p: ref/(W<i32>.(Fn).T0, ref{origin b}/i32, U)) -> ref{p}/i32 => $abort("no")
 
             func f(b: ref/i32)
-                let h: W<((ref/i32) -> ref/i32, ref/i32 during b, i32)>.(Fn).T0 = g
+                let h: W<((ref/i32) -> ref/i32, ref{b}/i32, i32)>.(Fn).T0 = g
             """,
             string.Empty
         },
@@ -2135,10 +2135,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> (R, ref/i32)
 
-            func g(x: ref/(ref/i32 during b), u: W<i32, i32, ref/i32 during x>.(Fn).T0) -> (i32, ref/i32 during x) => $abort("no")
+            func g(x: ref/ref{origin b}/i32, u: W<i32, i32, ref{x}/i32>.(Fn).T0) -> (i32, ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
-                let h: W<ref/i32 during b, (ref/i32, i32) -> (ref/i32 during b, ref/i32 during b), i32>.(Fn).T0 = g
+                let h: W<ref{b}/i32, (ref/i32, i32) -> (ref{b}/i32, ref{b}/i32), i32>.(Fn).T0 = g
             """,
             "UnprovenOriginContract_Kd g"
         },
@@ -2153,10 +2153,10 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> (R, ref/i32)
 
-            func g(x: ref/(ref/i32 during b), u: W<i32, i32, ref/i32 during x>.(Fn).T0) -> (i32, ref/i32 during x) => $abort("no")
+            func g(x: ref/ref{origin b}/i32, u: W<i32, i32, ref{x}/i32>.(Fn).T0) -> (i32, ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
-                let h: W<ref/i32 during b, (ref/i32, i32) -> (ref/i32 during b, ref/i32), i32>.(Fn).T0 = g
+                let h: W<ref{b}/i32, (ref/i32, i32) -> (ref{b}/i32, ref/i32), i32>.(Fn).T0 = g
             """,
             string.Empty
         },
@@ -2189,9 +2189,9 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (s/i32, V) -> i32
 
-            func f<s/T>(t: s/T, b: ref/i32, g: W<s/T, ref/i32 during b>.(Fn).T0)
+            func f<s/T>(t: s/T, b: ref/i32, g: W<s/T, ref{b}/i32>.(Fn).T0)
                 s is owner or ref
-                let h: W<s/T, ref/i32 during static>.(Fn).T0 = g@move
+                let h: W<s/T, ref{static}/i32>.(Fn).T0 = g@move
             """,
             string.Empty
         },
@@ -2206,9 +2206,9 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (s/i32, V) -> Option<s/i32>
 
-            func f<s/T>(t: s/T, b: ref/i32, g: W<s/T, (ref/i32 during b, i32)>.(Fn).T0)
+            func f<s/T>(t: s/T, b: ref/i32, g: W<s/T, (ref{b}/i32, i32)>.(Fn).T0)
                 s is owner or ref
-                let h: W<s/T, (ref/i32 during static, i32)>.(Fn).T0 = g@move
+                let h: W<s/T, (ref{static}/i32, i32)>.(Fn).T0 = g@move
             """,
             string.Empty
         },
@@ -2216,9 +2216,9 @@ public partial class TypeBindingTest
         {
             "pair-d-v",
             """
-            func f<s/T>(t: s/T, b: ref/i32, g: (s/i32, ref/i32 during b) -> i32)
+            func f<s/T>(t: s/T, b: ref/i32, g: (s/i32, ref{b}/i32) -> i32)
                 s is owner or ref
-                let h: (s/i32, ref/i32 during static) -> i32 = g@move
+                let h: (s/i32, ref{static}/i32) -> i32 = g@move
             """,
             string.Empty
         },
@@ -2226,9 +2226,9 @@ public partial class TypeBindingTest
         {
             "pair-i",
             """
-            func f<s/T>(t: s/T, b: ref/i32, g: (s/i32, ref/i32 during static) -> i32)
+            func f<s/T>(t: s/T, b: ref/i32, g: (s/i32, ref{static}/i32) -> i32)
                 s is owner or ref
-                let h: (s/i32, ref/i32 during b) -> i32 = g@move
+                let h: (s/i32, ref{b}/i32) -> i32 = g@move
             """,
             "UnprovenOriginContract_Kd g@move"
         },
@@ -2238,7 +2238,7 @@ public partial class TypeBindingTest
             """
             func f<s/T>(t: s/T, b: ref/i32, g: (s/i32) -> Option<s/i32>)
                 s is owner or ref
-                let h: (s/i32 during b) -> Option<s/i32 during b> = g@move
+                let h: (s{b}/i32) -> Option<s{b}/i32> = g@move
             """,
             string.Empty
         },
@@ -2248,7 +2248,7 @@ public partial class TypeBindingTest
             """
             func f<s/T>(t: s/T, b: ref/i32, g: (s/i32) -> Option<s/i32>)
                 s is owner or ref
-                let h: (s/i32 during b) -> Option<s/i32 during static> = g@move
+                let h: (s{b}/i32) -> Option<s{static}/i32> = g@move
             """,
             "UnprovenOriginContract_Kd g@move"
         },
@@ -2258,7 +2258,7 @@ public partial class TypeBindingTest
             """
             func f<s/T>(t: s/T, b: ref/i32, g: (s/i32) -> i32)
                 s is owner or ref
-                let h: (s/i32 during b) -> i32 = g@move
+                let h: (s{b}/i32) -> i32 = g@move
             """,
             string.Empty
         },
@@ -2266,7 +2266,7 @@ public partial class TypeBindingTest
         {
             "bare-i",
             """
-            func f<s/T>(t: s/T, b: ref/i32, g: (s/i32 during b) -> i32)
+            func f<s/T>(t: s/T, b: ref/i32, g: (s{b}/i32) -> i32)
                 s is owner or ref
                 let h: (s/i32) -> i32 = g@move
             """,
@@ -2276,14 +2276,14 @@ public partial class TypeBindingTest
         {
             "tw-v",
             """
-            func k<s/T>(p: ref/i32 during static, x: s/i32 during o, w: (s/i32) -> i32) -> i32
+            func k<s/T>(p: ref{static}/i32, x: s{origin o}/i32, w: (s/i32) -> i32) -> i32
                 s is owner or ref
                 var r = p
-                let c = func [] (y: s/i32 during r) -> i32 => 0
+                let c = func [] (y: s{r}/i32) -> i32 => 0
                 r = p
                 let e = c(x@move)
-                let b: (s/i32 during r) -> i32 = w@move
-                let d: (s/i32 during o) -> i32 = b@move
+                let b: (s{r}/i32) -> i32 = w@move
+                let d: (s{o}/i32) -> i32 = b@move
                 return 0
             """,
             string.Empty
@@ -2292,10 +2292,10 @@ public partial class TypeBindingTest
         {
             "tw-i",
             """
-            func k<s/T>(p: ref/i32 during q, x: s/i32 during o, w: (s/i32) -> i32) -> i32
+            func k<s/T>(p: ref{origin q}/i32, x: s{origin o}/i32, w: (s/i32) -> i32) -> i32
                 s is owner or ref
-                let b: (s/i32 during q) -> i32 = w@move
-                let d: (s/i32 during o) -> i32 = b@move
+                let b: (s{q}/i32) -> i32 = w@move
+                let d: (s{o}/i32) -> i32 = b@move
                 return 0
             """,
             "UnprovenOriginContract_Kd b@move"
@@ -2311,7 +2311,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
 
-            func f(x: ref/i32 during a, g: (ref/i32, i32) -> Option<ref/i32 during a>) -> Option<ref/i32 during a> => .None
+            func f(x: ref{origin a}/i32, g: (ref/i32, i32) -> Option<ref{a}/i32>) -> Option<ref{a}/i32> => .None
 
             func k()
                 let h: W<i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = f
@@ -2329,7 +2329,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
 
-            func f(x: ref/i32 during a, g: (ref/i32, i32) -> Option<ref/i32>) -> Option<ref/i32 during a> => .None
+            func f(x: ref{origin a}/i32, g: (ref/i32, i32) -> Option<ref/i32>) -> Option<ref{a}/i32> => .None
 
             func k()
                 let h: W<i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = f
@@ -2366,7 +2366,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
 
-            func hold<U>(x: ref/i32, y: U) -> Option<ref/i32 during x> => .Some(x)
+            func hold<U>(x: ref/i32, y: U) -> Option<ref{x}/i32> => .Some(x)
 
             func k()
                 let h: W<i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = hold
@@ -2384,7 +2384,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func f(p: ref/((ref/i32) -> ref/i32 during a) during a) -> ref/i32 during a => $abort("no")
+            func f(p: ref{origin a}/((ref/i32) -> ref{a}/i32)) -> ref{a}/i32 => $abort("no")
 
             func k()
                 let h: W<W<i32>.(Fn).T0>.(Fn).T0 = f

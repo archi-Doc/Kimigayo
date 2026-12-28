@@ -12,8 +12,8 @@ public class GenericAdaptationOriginTest
     [InlineData("arc")]
     public void CreationPreservesTheCompletePayloadAndItsLoan(string mode)
     {
-        var source = "struct View{source}\n    public let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\n" +
-            "func box<s/T>(value: View) -> s/View{result}\n    s is object\n    origin result.source == value.source\n    return value@move@s\n" +
+        var source = "struct View{origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n" +
+            "func box<s/T>(value: View) -> s/View{value.source}\n    s is object\n    return value@move@s\n" +
             $"var number = 7\nlet handle = box<{mode}/i32>(View.init(number@ref))\n" +
             "require handle.value@follow == 7 else => $abort(\"loan\")";
         NativeAllocationAudit.WriteFixture("GenericAdaptationLoan" + mode, source, 1, 1, 24);

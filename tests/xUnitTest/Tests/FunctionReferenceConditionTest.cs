@@ -71,18 +71,18 @@ public class FunctionReferenceConditionTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("func keep<T>(value: T) -> T\n    T is Owned\n    return value@move\nfunc host(p: ref/i32)\n    let h: (ref/i32 during p) -> ref/i32 during p = keep\n()", "T is Owned", "UnprovenConstraint_Kd")]
+    [InlineData("func keep<T>(value: T) -> T\n    T is Owned\n    return value@move\nlet h: (ref/i32) -> ref/i32 = keep", "T is Owned", "UnprovenConstraint_Kd")]
     [InlineData("func pair<T>(value: T) -> (T, T)\n    T is Copy\n    return (value, value)\nlet f: (string) -> (string, string) = pair", "T is Copy", "UnsatisfiedConstraint_Kd")]
-    // Owned needs a static Origin proof (at a per-call Origin T has no Type to ask it of: GenericFunctionReferenceTest, keep-owned-i and first-owned-i).
-    [InlineData("func firstOf<T>(a: T, b: ref/i32) -> T\n    T is Owned\n    return a@move\nfunc host(p: ref/i32)\n    let f: (ref/i32 during p, ref/i32) -> ref/i32 during p = firstOf\n()", "T is Owned", "UnprovenConstraint_Kd")]
+    // Owned needs a static Origin proof; an unproven condition also precedes the met binding's Origin conflict.
+    [InlineData("func firstOf<T>(a: T, b: ref/i32) -> T\n    T is Owned\n    return a@move\nlet f: (ref/i32, ref/i32) -> ref/i32 = firstOf", "T is Owned", "UnprovenConstraint_Kd")]
     // A composite clause names the subject its operands share.
     [InlineData("func need<T>(value: T)\n    T is not Copy\n    ()\nlet f: (i32) -> () = need", "T is not Copy", "UnsatisfiedConstraint_Kd")]
     [InlineData("func need<T>(value: T)\n    T is string or bool\n    ()\nlet f = need<i32>", "T is string or bool", "UnsatisfiedConstraint_Kd")]
     [InlineData("func need<T>(value: ref/T)\n    T is Copy or Owned\n    ()\nfunc outer<T>(value: ref/T)\n    _ = need<T>\n()", "T is Copy or Owned", "UnprovenConstraint_Kd")]
     // A reference judged once its body is bound names its clause as one judged at once does, in one record (PLAN G2331): `t` had a value at
     // the reference; `b` had none, and of the two clauses the one that stays unproven is told.
-    [InlineData("func need<T>(value: T)\n    T is Owned\n    ()\nfunc id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f(p: ref/i32 during static, n: ref/i32)\n    var b = p\n    let t = id2(.Some(b))\n    let r = need<ref/i32 during t>\n    b = n\n()", "T is Owned", "UnprovenConstraint_Kd")]
-    [InlineData("func need<T, U>(value: T, other: U)\n    T is Owned\n    U is Copy\n    ()\nfunc f<V>(p: ref/i32 during static, w: V)\n    var b = p\n    let r = need<ref/i32 during b, V>\n    b = p\n()", "U is Copy", "UnprovenConstraint_Kd")]
+    [InlineData("func need<T>(value: T)\n    T is Owned\n    ()\nfunc id2(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc f(p: ref{static}/i32, n: ref/i32)\n    var b = p\n    let t = id2(.Some(b))\n    let r = need<ref{t}/i32>\n    b = n\n()", "T is Owned", "UnprovenConstraint_Kd")]
+    [InlineData("func need<T, U>(value: T, other: U)\n    T is Owned\n    U is Copy\n    ()\nfunc f<V>(p: ref{static}/i32, w: V)\n    var b = p\n    let r = need<ref{b}/i32, V>\n    b = p\n()", "U is Copy", "UnprovenConstraint_Kd")]
     public void FailedGenericConditionsKeepTheirConcreteObligation(string source, string clause, string code)
     {
         var c = MinimalEmissionTest.Analyze(source);

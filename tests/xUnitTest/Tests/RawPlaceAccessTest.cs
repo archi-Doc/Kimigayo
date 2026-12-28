@@ -14,33 +14,34 @@ namespace XunitTest;
 public class RawPlaceAccessTest
 {
     // SPEC 5.7's Lens, whose slot keeps a shared Loan, its exclusive twin ULens (each `at` states no Origin, S1-h44), a struct pointee
-    // and a `during self` holder.
+    // and a `{own}` holder.
     internal const string Lenses = "struct P\n    public var f: i32\n    public init() => self.f = 0\n" +
-        "struct Lens<T> {source}\n    internal let loan: Loan<ref/T during source>\n    internal let at: raw/T\n" +
-        "    internal init(target: ref/T during source, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
-        "struct ULens<T> {source}\n    internal let loan: Loan<uniq/T during source>\n    internal let at: raw/T\n" +
-        "    internal init(target: uniq/T during source, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
-        "struct B\n    internal var data: raw/i32 during self\n    public init() => self.data = null\n";
+        "struct Lens<T> {origin source}\n    internal let loan: Loan<ref{source}/T>\n    internal let at: raw/T\n" +
+        "    internal init(target: ref{source}/T, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
+        "struct ULens<T> {origin source}\n    internal let loan: Loan<uniq{source}/T>\n    internal let at: raw/T\n" +
+        "    internal init(target: uniq{source}/T, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
+        "struct B\n    internal var data: raw{own}/i32\n    public init() => self.data = null\n";
 
     private const string Resource = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => Console.writeLine(\"drop\")\n";
-    private const string View = "struct View {source}\n    public let item: ref/Resource during source\n    public init(item: ref/Resource during source) => self.item = item\n";
+    private const string View = "struct View {origin source}\n    public let item: ref{source}/Resource\n    public init(item: ref{source}/Resource) => self.item = item\n";
 
     // A function whose result keeps its argument at `static` (a Closure over it), an Owned test and the identity (G1968).
-    private const string Wrap = "func wrap(x: ref/i32 during static) -> (() -> i32) => func [x] () -> i32 => x@follow\n";
+    private const string Wrap = "func wrap(x: ref{static}/i32) -> (() -> i32) => func [x] () -> i32 => x@follow\n";
     private const string Hold = "func hold<T>(x: T)\n    T is Owned\n    return\n";
 
     // A struct holding a shared and one holding an exclusive reference to a Tuple.
-    private const string Part = "struct X {s}\n    public let r: ref/(i32, i32) during s\n    public init(r: ref/(i32, i32) during s) => self.r = r\n" +
-        "struct W {s}\n    public var w: uniq/(i32, i32) during s\n    public init(w: uniq/(i32, i32) during s) => self.w = w@move\n";
+    private const string Part = "struct X {origin s}\n    public let r: ref{s}/(i32, i32)\n    public init(r: ref{s}/(i32, i32)) => self.r = r\n" +
+        "struct W {origin s}\n    public var w: uniq{s}/(i32, i32)\n    public init(w: uniq{s}/(i32, i32)) => self.w = w@move\n";
 
     // A struct storing a value and a reference to an array side by side in one Tuple.
-    private const string Beside = "struct T2 {s}\n    public let t: (i32, ref/[2 of i32] during s)\n    public init(t: (i32, ref/[2 of i32] during s)) => self.t = t\n";
+    private const string Beside = "struct T2 {origin s}\n    public let t: (i32, ref{s}/[2 of i32])\n    public init(t: (i32, ref{s}/[2 of i32])) => self.t = t\n";
 
     private const string Read = "func read(x: ref/i32) -> i32 => x@follow\n";
-    private const string Cell = "struct Cell {o}\n    public var v: Option<uniq/i32 during o>\n    public init() => self.v = .None\n";
+    private const string Cell = "struct Cell {origin o}\n    public var v: Option<uniq{o}/i32>\n    public init() => self.v = .None\n";
+    private const string Run = "func run(f: () -> i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n";
     private const string Two = "struct Box<E>\n    public var item: E\n    public init(item: E) => self.item = item@move\nfunc f<s/T, t/V>(x: t/V, p: raw/i32) ";
     private const string Look = "func look<T, U>(o: uniq/Array<T>, x: U) => ()\n";
-    private const string Node = "struct N\n    public var v: i32 = 1\n    public func m(self: uniq/Self) -> ref/i32 during self => self.v@ref\n    public func r(self: ref/Self) -> ref/i32 during self => self.v@ref\n";
+    private const string Node = "struct N\n    public var v: i32 = 1\n    public func m(self: uniq/Self) -> ref{self}/i32 => self.v@ref\n    public func r(self: ref/Self) -> ref{self}/i32 => self.v@ref\n";
 
     // A destroyed Res prints whether it was destroyed in place, its address equal to its `home`.
     private const string Res = "struct Res\n    public var home: usize = 0\n    drop\n" +
@@ -298,24 +299,24 @@ public class RawPlaceAccessTest
     // Origin is fitted to the expected Type, result or storage destination, and other Places are not compared with it. An implicit
     // borrow at a fixed `ref/U` (SPEC 10.2) is the same borrow (PLAN G688).
     [Theory]
-    [InlineData("func get(pointer: raw/Resource, owner: ref/Resource) -> ref/Resource during owner\n    unsafe => return *pointer\n")]
-    [InlineData("func get(p: raw/Array<Resource>, owner: ref/Resource) -> ref/Resource during owner\n    unsafe => return (*p)[0]\n")]
-    [InlineData("struct Pair\n    public var r: Resource\nfunc get(p: raw/Pair, owner: ref/Resource) -> ref/Resource during owner\n    unsafe => return (*p).r\n")]
-    [InlineData("func get(p: raw/Resource) -> ref/Resource during static\n    unsafe => return p[0]\n")]
-    [InlineData("func pick(anchor: ref/Resource during a) -> ref/Resource during a\n    let p = anchor@follow@raw\n    unsafe => return *p\n")]
-    [InlineData("func first(a: ref/Array<Resource>) -> ref/Resource during a => a[0]\nfunc get(p: raw/Array<Resource>, owner: ref/Resource) -> ref/Resource during owner\n    unsafe => return first(*p)\n")]
-    [InlineData("func get(p: raw/[2 of Resource], owner: ref/Resource) -> ref/Resource during owner\n    unsafe => return (*p)[^1]\n")]
-    [InlineData("func get(p: raw/[2 of Resource], owner: ref/Resource) -> ref/Resource during owner\n    unsafe => return (*p)[^1]@ref\n")]
-    [InlineData("func get(pointer: raw/Resource, owner: ref/Resource) -> ref/Resource during owner\n    unsafe => return (*pointer)@ref\n")]
-    [InlineData("func get(pointer: raw/Resource, owner: uniq/Resource) -> uniq/i32 during owner\n    unsafe => return pointer[1].value@uniq\n")]
+    [InlineData("func get(pointer: raw/Resource, owner: ref/Resource) -> ref{owner}/Resource\n    unsafe => return *pointer\n")]
+    [InlineData("func get(p: raw/Array<Resource>, owner: ref/Resource) -> ref{owner}/Resource\n    unsafe => return (*p)[0]\n")]
+    [InlineData("struct Pair\n    public var r: Resource\nfunc get(p: raw/Pair, owner: ref/Resource) -> ref{owner}/Resource\n    unsafe => return (*p).r\n")]
+    [InlineData("func get(p: raw/Resource) -> ref{static}/Resource\n    unsafe => return p[0]\n")]
+    [InlineData("func pick(anchor: ref{origin a}/Resource) -> ref{a}/Resource\n    let p = anchor@follow@raw\n    unsafe => return *p\n")]
+    [InlineData("func first(a: ref/Array<Resource>) -> ref{a}/Resource => a[0]\nfunc get(p: raw/Array<Resource>, owner: ref/Resource) -> ref{owner}/Resource\n    unsafe => return first(*p)\n")]
+    [InlineData("func get(p: raw/[2 of Resource], owner: ref/Resource) -> ref{owner}/Resource\n    unsafe => return (*p)[^1]\n")]
+    [InlineData("func get(p: raw/[2 of Resource], owner: ref/Resource) -> ref{owner}/Resource\n    unsafe => return (*p)[^1]@ref\n")]
+    [InlineData("func get(pointer: raw/Resource, owner: ref/Resource) -> ref{owner}/Resource\n    unsafe => return (*pointer)@ref\n")]
+    [InlineData("func get(pointer: raw/Resource, owner: uniq/Resource) -> uniq{owner}/i32\n    unsafe => return pointer[1].value@uniq\n")]
     [InlineData("func get(pointer: raw/Resource) -> ref/Resource\n    unsafe => return pointer[0]@ref/Resource\n")]
-    [InlineData("struct View {source}\n    public let item: ref/Resource during source\n    public init(item: ref/Resource during source) => self.item = item\nfunc view(pointer: raw/Resource, owner: ref/Resource) -> View during owner\n    unsafe => return View.init((*pointer)@ref)\n")]
+    [InlineData("struct View {origin source}\n    public let item: ref{source}/Resource\n    public init(item: ref{source}/Resource) => self.item = item\nfunc view(pointer: raw/Resource, owner: ref/Resource) -> View{owner}\n    unsafe => return View.init((*pointer)@ref)\n")]
     // An Array element of a raw Place is borrowed through its receiver, the raw Place (SPEC 4.7.1): the anchor, which offers no Take
     // (PLAN G672), is fitted to a result's Origin, `static`, or the pointer's stated Origin.
-    [InlineData("func get(p: raw/Array<Resource>, owner: ref/Resource) -> ref/Resource during owner\n    unsafe => return (*p)[0]@ref\n")]
-    [InlineData("func get(p: raw/Array<Resource>, owner: uniq/Resource) -> uniq/Resource during owner\n    unsafe => return (*p)[0]@uniq\n")]
-    [InlineData("func get(p: raw/Array<Resource>) -> ref/Resource during static\n    unsafe => return p[0][0]@ref\n")]
-    [InlineData("func pick(anchor: ref/Array<Resource> during a) -> ref/Resource during a\n    let p = anchor@follow@raw\n    unsafe => return (*p)[0]@ref\n")]
+    [InlineData("func get(p: raw/Array<Resource>, owner: ref/Resource) -> ref{owner}/Resource\n    unsafe => return (*p)[0]@ref\n")]
+    [InlineData("func get(p: raw/Array<Resource>, owner: uniq/Resource) -> uniq{owner}/Resource\n    unsafe => return (*p)[0]@uniq\n")]
+    [InlineData("func get(p: raw/Array<Resource>) -> ref{static}/Resource\n    unsafe => return p[0][0]@ref\n")]
+    [InlineData("func pick(anchor: ref{origin a}/Array<Resource>) -> ref{a}/Resource\n    let p = anchor@follow@raw\n    unsafe => return (*p)[0]@ref\n")]
     public void ARawPlaceBorrowFitsItsDestination(string function)
     {
         var c = MinimalEmissionTest.Analyze(Resource + function + "public func main() => ()\n");
@@ -331,8 +332,8 @@ public class RawPlaceAccessTest
     public static TheoryData<string, string> ExclusiveRawBorrowsAtStatic => new()
     {
         { Wrap + "func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let c = wrap(e@follow@ref)\n        e@follow = 5\n        return c()", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
-        { Wrap + "func g(p: raw/i32, t: bool, s: ref/i32 during static) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => e@follow@ref else => s\n        return wrap(v)()", "UnsatisfiedOriginRelation_Kd: v" },
-        { Wrap + "func g(p: raw/i32, t: bool, s: ref/i32 during static) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return wrap(v)()", "UnsatisfiedOriginRelation_Kd: v" },
+        { Wrap + "func g(p: raw/i32, t: bool, s: ref{static}/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => e@follow@ref else => s\n        return wrap(v)()", "UnsatisfiedOriginRelation_Kd: v" },
+        { Wrap + "func g(p: raw/i32, t: bool, s: ref{static}/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return wrap(v)()", "UnsatisfiedOriginRelation_Kd: v" },
         { Wrap + "func g(p: raw/i32) -> i32\n    let f = func [p] () -> i32\n        unsafe\n            let e = (*p)@uniq\n            return wrap(e@follow@ref)()\n    return f()", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
         { Hold + "func g(p: raw/i32)\n    unsafe => hold((*p)@uniq)", "UnprovenConstraint_Kd: hold((*p)@uniq)" },
         { Hold + "func id<T>(x: T) -> T => x@move\nfunc g(p: raw/i32)\n    unsafe => hold(id((*p)@uniq))", "UnprovenConstraint_Kd: hold(id((*p)@uniq))" },
@@ -340,37 +341,37 @@ public class RawPlaceAccessTest
         { Wrap + Node + "func g(p: raw/(obj/N)) -> i32\n    unsafe => return wrap((*p).m())()", "UnsatisfiedOriginRelation_Kd: (*p).m()" },
         { Wrap + "func g(p: raw/[2 of i32]) -> i32\n    unsafe\n        let e = (*p)[^1]@uniq\n        return wrap(e@follow@ref)()", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
         { Wrap + "func g(p: raw/Dictionary<i32, i32>) -> i32\n    unsafe\n        let e = (*p)[1]@uniq\n        return wrap(e@follow@ref)()", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
-        { "struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\nfunc g<s/T>(b: ref/Box<s/T during a> during static, p: raw/i32, k: (uniq/i32 during a) -> ())\n    s is owner or ref\n    unsafe => k((*p)@uniq)", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
-        { "func g(p: raw/i32, x: ref/i32 during b) -> uniq/i32 during b\n    origin b == static\n    unsafe => return (*p)@uniq", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
-        { Node + "func g(p: raw/(obj/N), w: ref/i32 during a) -> objuniq/N during a\n    origin a == static\n    unsafe => return (*p)@objuniq", "UnsatisfiedOriginRelation_Kd: (*p)@objuniq" },
+        { "struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\nfunc g<s/T>(b: ref{static}/Box<s{origin a}/T>, p: raw/i32, k: (uniq{a}/i32) -> ())\n    s is owner or ref\n    unsafe => k((*p)@uniq)", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
+        { "func g(p: raw/i32, x: ref{origin b}/i32) -> uniq{b}/i32\n    b outlives static\n    static outlives b\n    unsafe => return (*p)@uniq", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
+        { Node + "func g(p: raw/(obj/N), w: ref{origin a}/i32) -> objuniq{a}/N\n    a outlives static\n    static outlives a\n    unsafe => return (*p)@objuniq", "UnsatisfiedOriginRelation_Kd: (*p)@objuniq" },
         { Wrap + "func g<s/T>(x: s/T, p: raw/i32) -> (() -> i32)\n    s is ref or uniq\n    unsafe\n        let e = (*p)@s\n        return wrap(e@follow@ref)", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
         { Wrap + "func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = e@follow@ref\n        return wrap(v)() + wrap(v)()", "UnsatisfiedOriginRelation_Kd: v | UnsatisfiedOriginRelation_Kd: v" },
         // A callback's relation is judged as the same chain in the body: a finite Origin that has to outlive a fixed one outside its bound is Refuted,
         // not unproven (SPEC 15.6.5, 15.6.1 "Errors"), and each call has its own record (SPEC 23.1.2).
-        { Wrap + "func via(x: uniq/i32 during a, mk: (ref/i32 during a) -> (() -> i32)) -> i32 => mk(x@follow@ref)()\nfunc g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        return via(e, wrap)", "UnsatisfiedOriginRelation_Kd: wrap" },
-        { Wrap + "func via(x: uniq/i32 during a, mk: (ref/i32 during a) -> (() -> i32)) -> i32 => mk(x@follow@ref)()\nfunc g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let c = wrap(e@follow@ref)\n        return via(e, wrap)", "UnsatisfiedOriginRelation_Kd: e@follow@ref | UnsatisfiedOriginRelation_Kd: wrap" },
+        { Wrap + "func via(x: uniq{origin a}/i32, mk: (ref{a}/i32) -> (() -> i32)) -> i32 => mk(x@follow@ref)()\nfunc g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        return via(e, wrap)", "UnsatisfiedOriginRelation_Kd: wrap" },
+        { Wrap + "func via(x: uniq{origin a}/i32, mk: (ref{a}/i32) -> (() -> i32)) -> i32 => mk(x@follow@ref)()\nfunc g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let c = wrap(e@follow@ref)\n        return via(e, wrap)", "UnsatisfiedOriginRelation_Kd: e@follow@ref | UnsatisfiedOriginRelation_Kd: wrap" },
 
         // An omitted result over a pair input is the pair's own Origin, `static` in the case where `s` is owner (SPEC 15.4.3).
         { "func at<s/T>(x: s/T, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
         { "func at<s/T, U>(x: s/U, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
-        { "func at<s/T>(x: s/(ref/i32 during b), y: ref/T, p: raw/i32) -> ref/i32 during b\n    s is owner or ref\n    origin b == static\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
+        { "func at<s/T>(x: s/ref{origin b}/i32, y: ref/T, p: raw/i32) -> ref{b}/i32\n    s is owner or ref\n    b outlives static\n    static outlives b\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
 
         // Two binders, `static` where one is a borrow and the other is none: the omitted Origin is `static` where `t` is owner, and `n` outlives it
-        // where `s` is a borrow (the well-formed `ref/Box<s/T during n>`): at a return, a call's argument and a Closure's return.
-        { Two + "-> (ref/i32 during n, Option<ref/Box<s/T during n>>)\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return (e@follow@ref, .None)", "UnsatisfiedOriginRelation_Kd: (e@follow@ref, .None)" },
-        { Two.Replace("p: raw/i32", "p: raw/i32, k: (ref/i32 during n) -> ()", StringComparison.Ordinal) + "-> ref/Box<s/T during n>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        k(e@follow@ref)\n    $abort(\"no\")", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
-        { Two + "-> ref/Box<s/T during n>\n    s is owner or ref\n    t is owner or ref\n    let g = func [p] () -> ref/i32 during n\n        unsafe\n            let e = (*p)@uniq\n            return e@follow@ref\n    _ = g()\n    $abort(\"no\")", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
+        // where `s` is a borrow (the well-formed `ref/Box<s{n}/T>`): at a return, a call's argument and a Closure's return.
+        { Two + "-> (ref{origin n}/i32, Option<ref/Box<s{n}/T>>)\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return (e@follow@ref, .None)", "UnsatisfiedOriginRelation_Kd: (e@follow@ref, .None)" },
+        { Two.Replace("p: raw/i32", "p: raw/i32, k: (ref{n}/i32) -> ()", StringComparison.Ordinal) + "-> ref/Box<s{origin n}/T>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        k(e@follow@ref)\n    $abort(\"no\")", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
+        { Two + "-> ref/Box<s{origin n}/T>\n    s is owner or ref\n    t is owner or ref\n    let g = func [p] () -> ref{n}/i32\n        unsafe\n            let e = (*p)@uniq\n            return e@follow@ref\n    _ = g()\n    $abort(\"no\")", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
 
         // A layer completed to `static`, a pair layer there and a slot there are valid Types, which no value fills (SPEC 15.2.3); last, an omitted
         // result whose pair input gives `static` in its owner case alone.
-        { "func f(x: ref/i32 during static, p: raw/i32) -> uniq/i32\n    unsafe => return (*p)@uniq", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
-        { Cell + "func d(c: uniq/(Cell during static), p: raw/i32)\n    unsafe => c@follow.v = .Some((*p)@uniq)", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
-        { "func f<s/T>(x: s/T, p: raw/i32) -> s/i32 during static\n    s is ref or uniq\n    unsafe => return (*p)@s", "UnsatisfiedOriginRelation_Kd: (*p)@s" },
+        { "func f(x: ref{static}/i32, p: raw/i32) -> uniq/i32\n    unsafe => return (*p)@uniq", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
+        { Cell + "func d(c: uniq/Cell{static}, p: raw/i32)\n    unsafe => c@follow.v = .Some((*p)@uniq)", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
+        { "func f<s/T>(x: s/T, p: raw/i32) -> s{static}/i32\n    s is ref or uniq\n    unsafe => return (*p)@s", "UnsatisfiedOriginRelation_Kd: (*p)@s" },
         { Cell + "func d() -> Cell\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", "UnsatisfiedOriginRelation_Kd: c@move" },
         { Cell + "func at<s/T>(x: s/T) -> Cell\n    s is owner or ref\n    T is Owned\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", "UnsatisfiedOriginRelation_Kd: c@move" },
 
         // In a Closure that carries it, its Origin is an inferred region with no candidate (SPEC 15.6.5): no premise relates it.
-        { "func f(p: raw/i32, owner: uniq/i32)\n    unsafe\n        let e = (*p)@uniq\n        let g = func [e@move] () -> uniq/i32 during owner => e@move", "UnprovenOriginRelation_Kd: e@move" },
+        { "func f(p: raw/i32, owner: uniq/i32)\n    unsafe\n        let e = (*p)@uniq\n        let g = func [e@move] () -> uniq{owner}/i32 => e@move", "UnprovenOriginRelation_Kd: e@move" },
     };
 
     [Theory]
@@ -383,44 +384,34 @@ public class RawPlaceAccessTest
     // shared borrow, also read at `static`, and with an exclusive one where the binder admits borrows alone; a pair layer's borrow at a named
     // Origin; the Origin a pair layer stores, which outlives the layer's where the binder is a borrow while that one is `static` where it is
     // none, under one binder and two, also where the second admits borrows alone or stands beside a borrowed input of every case, whose Origin
-    // the omitted result then has (SPEC 15.4.3 rule 2); a call beside an Array of references, `static` or during a named Origin, whose signature
-    // relates the two inputs in nothing and so passes no Loan (SPEC 15.6.4; DECISIONS Q34).
+    // the omitted result then has (SPEC 15.4.3 rule 2); a call beside an Array of references, `static` or at a named Origin, whose signature
+    // relates the two inputs in nothing and so passes no Loan (SPEC 15.6.4; DECISIONS Q34). A value holding
+    // the borrow is not `Owned`, so an overload that erases it is inapplicable and the other is taken, as for a local's borrow (SPEC 15.6.1's
+    // Constraints over Origins take part in applicability, 7.7.4, 10.1).
     [Theory]
-    [InlineData(Wrap + "func g(p: raw/i32, t: bool, s: ref/i32 during static) -> i32\n    unsafe\n        let v = if t => (*p)@ref else => s\n        return wrap(v)()")]
-    [InlineData(Hold + "func g(p: raw/i32)\n    unsafe\n        let v: ref/i32 during static = (*p)@ref\n        hold(v)")]
+    [InlineData(Wrap + "func g(p: raw/i32, t: bool, s: ref{static}/i32) -> i32\n    unsafe\n        let v = if t => (*p)@ref else => s\n        return wrap(v)()")]
+    [InlineData(Hold + "func g(p: raw/i32)\n    unsafe\n        let v: ref{static}/i32 = (*p)@ref\n        hold(v)")]
     [InlineData(Wrap + Node + "func g(p: raw/N) -> i32\n    unsafe => return wrap((*p).r())()")]
     [InlineData(Wrap + "func g(p: raw/Dictionary<i32, i32>) -> i32\n    unsafe => return wrap((*p)[1]@ref)()")]
-    [InlineData(Node + "func g(p: raw/(obj/N), w: ref/i32 during a) -> objref/N during a\n    origin a == static\n    unsafe => return (*p)@objref")]
+    [InlineData(Node + "func g(p: raw/(obj/N), w: ref{origin a}/i32) -> objref{a}/N\n    a outlives static\n    static outlives a\n    unsafe => return (*p)@objref")]
     [InlineData(Wrap + "func g<s/T>(x: s/T, p: raw/i32) -> (() -> i32)\n    s is ref\n    unsafe\n        let e = (*p)@s\n        return wrap(e@follow@ref)")]
-    [InlineData(Hold + Node + "func g(p: raw/N)\n    unsafe\n        _ = (*p).m()\n        let v: ref/N during static = (*p)@ref\n        hold(v)")]
-    [InlineData(Read + "func g(p: raw/i32, t: bool, s: ref/i32 during static) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return read(v)")]
-    [InlineData(Read + "func g(p: raw/i32, t: bool, s: ref/i32 during b) -> i32\n    origin b == static\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return read(v)")]
-    [InlineData("func at<s/T>(x: s/T, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe => return (*p)@ref\nfunc g(p: raw/i32) -> ref/i32 during static => at(5, p)")]
+    [InlineData(Hold + Node + "func g(p: raw/N)\n    unsafe\n        _ = (*p).m()\n        let v: ref{static}/N = (*p)@ref\n        hold(v)")]
+    [InlineData(Read + "func g(p: raw/i32, t: bool, s: ref{static}/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return read(v)")]
+    [InlineData(Read + "func g(p: raw/i32, t: bool, s: ref{origin b}/i32) -> i32\n    b outlives static\n    static outlives b\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return read(v)")]
+    [InlineData("func at<s/T>(x: s/T, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe => return (*p)@ref\nfunc g(p: raw/i32) -> ref{static}/i32 => at(5, p)")]
     [InlineData("func at<s/T>(x: s/T, p: raw/i32) -> ref/i32\n    s is ref or uniq\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
     [InlineData("func at<s/T, U>(x: s/U, p: raw/i32) -> ref/i32\n    s is ref or uniq\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
-    [InlineData("func f<s/T>(x: s/T during a, p: raw/i32) -> s/i32 during a\n    s is ref or uniq\n    unsafe => return (*p)@s")]
-    [InlineData("func at<s/T>(x: s/(ref/i32 during b), y: ref/T, p: raw/i32) -> ref/i32 during b\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
-    [InlineData("func at<s/T, t/U>(x: s/(ref/i32 during b), z: t/(ref/i32 during b), y: ref/T, w: ref/U, p: raw/i32) -> ref/i32 during b\n    s is owner or ref\n    t is owner or uniq\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
-    [InlineData(Two + "-> (ref/i32 during n, Option<ref/Box<s/T during n>>)\n    s is owner or ref\n    t is ref or uniq\n    unsafe\n        let e = (*p)@uniq\n        return (e@follow@ref, .None)")]
-    [InlineData(Two + "-> ref/Box<s/T during n>\n    s is owner or ref\n    t is owner or ref\n    $abort(\"no\")\nfunc h<s/T, t/V>(x: t/V, p: raw/i32, o: uniq/(ref/i32 during n)) -> ref/Box<s/T during n>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        o@follow = e@follow@ref\n    $abort(\"no\")")]
-    [InlineData(Look + "func g(p: raw/i32, a: uniq/Array<ref/i32 during static>) -> usize\n    unsafe\n        let e = (*p)@uniq\n        look(a, e@follow@ref)\n        e@follow = 5\n        return a@follow.length@usize")]
-    [InlineData(Look + "func g(p: raw/i32, a: uniq/Array<ref/i32 during b>) -> usize\n    unsafe\n        let e = (*p)@uniq\n        look(a, e@follow@ref)\n        e@follow = 5\n        return a@follow.length@usize")]
+    [InlineData("func f<s/T>(x: s{origin a}/T, p: raw/i32) -> s{a}/i32\n    s is ref or uniq\n    unsafe => return (*p)@s")]
+    [InlineData("func at<s/T>(x: s/ref{origin b}/i32, y: ref/T, p: raw/i32) -> ref{b}/i32\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
+    [InlineData("func at<s/T, t/U>(x: s/ref{origin b}/i32, z: t/ref{b}/i32, y: ref/T, w: ref/U, p: raw/i32) -> ref{b}/i32\n    s is owner or ref\n    t is owner or uniq\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
+    [InlineData(Run + "func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = e@follow@ref\n        let c = func [v] () -> i32 => v@follow\n        return run(c)")]
+    [InlineData(Run + "func g(p: raw/i32, t: bool, x: ref/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => x else => e@follow@ref\n        let c = func [v] () -> i32 => v@follow\n        return run(c)")]
+    [InlineData(Two + "-> (ref{origin n}/i32, Option<ref/Box<s{n}/T>>)\n    s is owner or ref\n    t is ref or uniq\n    unsafe\n        let e = (*p)@uniq\n        return (e@follow@ref, .None)")]
+    [InlineData(Two + "-> ref/Box<s{origin n}/T>\n    s is owner or ref\n    t is owner or ref\n    $abort(\"no\")\nfunc h<s/T, t/V>(x: t/V, p: raw/i32, o: uniq/ref{origin n}/i32) -> ref/Box<s{n}/T>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        o@follow = e@follow@ref\n    $abort(\"no\")")]
+    [InlineData(Look + "func g(p: raw/i32, a: uniq/Array<ref{static}/i32>) -> usize\n    unsafe\n        let e = (*p)@uniq\n        look(a, e@follow@ref)\n        e@follow = 5\n        return a@follow.length@usize")]
+    [InlineData(Look + "func g(p: raw/i32, a: uniq/Array<ref{origin b}/i32>) -> usize\n    unsafe\n        let e = (*p)@uniq\n        look(a, e@follow@ref)\n        e@follow = 5\n        return a@follow.length@usize")]
     public void ASharedRawBorrowOrAReadJoinFitsStatic(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(declarations));
-
-    // SPEC 7.7.4, 10.1, 15.6.1 (the owner's O-1242 (A)): a value holding the borrow is not `Owned`, which no selection reads, so an overload that erases it stands beside a
-    // generic one, as for a local's borrow. The generic one alone takes it, and the erasing one alone leaves the conversion's record at the argument.
-    [Theory]
-    [InlineData("func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = e@follow@ref\n        let c = func [v] () -> i32 => v@follow\n        return run(c)")]
-    [InlineData("func g(p: raw/i32, t: bool, x: ref/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => x else => e@follow@ref\n        let c = func [v] () -> i32 => v@follow\n        return run(c)")]
-    public void AValueHoldingARawBorrowIsErasedNowhere(string declarations)
-    {
-        const string Erasing = "func run(f: () -> i32) -> i32 => 0\n";
-        const string Generic = "func run<F>(f: F) -> i32 => 1\n";
-        Assert.Equal(["AmbiguousBinding_Kd: run(c)"], RawPointerSyntaxTest.Records(Erasing + Generic + declarations));
-        Assert.Empty(RawPointerSyntaxTest.Records(Generic + declarations));
-        Assert.Equal(["UnsatisfiedConstraint_Kd: c"], RawPointerSyntaxTest.Records(Erasing + declarations));
-    }
 
     // SPEC 15.6.3, 15.6.5 (PLAN G672): a borrow of a part past a Slice or a reference stored in raw storage, however its step is
     // written, is a borrow reached through that one, contained in its Origin, and no raw Place's: `static` where that is (Owned, and what is
@@ -430,26 +421,26 @@ public class RawPlaceAccessTest
     // (`(*p).t.0`) is the raw Place's part, a fresh anchor: the rule reads the stored Type. A part of owned storage below a pair layer that
     // admits `owner` is the raw Place's in that case, so never Owned (last; the member spelling is PLAN G672's).
     [Theory]
-    [InlineData(Hold + Part + "func f(p: raw/(X during static))\n    unsafe\n        let b = (*p).r.0@ref\n        hold(b)", "")]
-    [InlineData(Hold + "func f(p: raw/(Slice<i32> during static))\n    unsafe\n        let b = (*p)[0]@ref\n        hold(b)", "")]
-    [InlineData(Part + "func f(p: raw/(X during static)) -> () -> i32\n    unsafe\n        let b = (*p).r.0@ref\n        let c = func [b] () -> i32 => b@follow\n        let h: () -> i32 = c@move\n        return h@move", "")]
-    [InlineData(Hold + Part + "func f(x: ref/i32, p: raw/(X during static))\n    origin x outlives static\n    unsafe\n        let b = (*p).r.0@ref\n        let m: ref/i32 during b = x\n        hold(m)", "")]
-    [InlineData(Hold + Part + "func f(x: ref/i32, p: raw/(X during static))\n    unsafe\n        let b = (*p).r.0@ref\n        let m: ref/i32 during b = x\n        hold(m)", "UnprovenOriginRelation_Kd: x")]
-    [InlineData(Hold + "func f(x: ref/i32, p: raw/(Slice<i32> during static))\n    unsafe\n        let b = (*p)[0]@ref\n        let m: ref/i32 during b = x\n        hold(m)", "UnprovenOriginRelation_Kd: x")]
-    [InlineData(Hold + Part + "func f(p: raw/(X during q), z: ref/i32 during q)\n    unsafe\n        let b = (*p).r.0@ref\n        hold(b)", "UnprovenConstraint_Kd: hold(b)")]
-    [InlineData(Part + "func f(u1: ref/i32, y: ref/i32, p: raw/(X during y)) -> i32\n    unsafe\n        let u = (*p).r.0@ref\n        let r: ref/i32 during u = u1\n        return r@follow", "UnprovenOriginRelation_Kd: u1")]
-    [InlineData(Part + "func f(p: raw/(W during y), y: ref/i32) -> uniq/i32 during y\n    unsafe => return (*p).w.0@uniq", "")]
-    [InlineData(Part + "func f(p: raw/(W during y), y: ref/i32, z: ref/i32) -> uniq/i32 during z\n    unsafe => return (*p).w.0@uniq", "UnprovenOriginRelation_Kd: (*p).w.0@uniq")]
-    [InlineData(Hold + "func f<s/T>(p: raw/(s/[4 of i32] during static), q: s/T, x: ref/i32, y: ref/i32)\n    s is ref or uniq\n    unsafe\n        let u = (*p)[0]@ref\n        hold(u)", "")]
-    [InlineData("func f<s/T>(p: raw/(s/[4 of i32] during static), q: s/T, x: ref/i32, y: ref/i32)\n    s is ref or uniq\n    unsafe\n        let u = (*p)[0]@ref\n        let m: ref/i32 during u = x", "UnprovenOriginRelation_Kd: x")]
-    [InlineData(Hold + "func f<s/T>(p: raw/(s/(ref/[4 of i32] during static) during y), q: s/T, x: ref/i32, y: ref/i32)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        hold(u)", "")]
-    [InlineData("func f<s/T>(p: raw/(s/(ref/[4 of i32] during static) during y), q: s/T, x: ref/i32, y: ref/i32)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        let m: ref/i32 during u = x", "UnprovenOriginRelation_Kd: x")]
-    [InlineData(Hold + "func f<s/T>(p: raw/(s/(Slice<i32> during static) during y), q: s/T, x: ref/i32, y: ref/i32)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        hold(u)", "")]
-    [InlineData("func f<s/T>(p: raw/(s/(Slice<i32> during static) during y), q: s/T, x: ref/i32, y: ref/i32)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        let m: ref/i32 during u = x", "UnprovenOriginRelation_Kd: x")]
-    [InlineData("struct N {s}\n    public let r: ref/((i32, i32), i32) during s\n    public init(r: ref/((i32, i32), i32) during s) => self.r = r\nfunc f(p: raw/(N during y), x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).r.0.1@ref\n        let m: ref/i32 during u = x", "UnprovenOriginRelation_Kd: x")]
-    [InlineData(Beside + "func f(p: raw/(T2 during y), x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).t.1[0]@ref\n        let m: ref/i32 during u = x", "UnprovenOriginRelation_Kd: x")]
-    [InlineData(Beside + "func f(p: raw/(T2 during y), x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).t.0@ref\n        let m: ref/i32 during u = x", "")]
-    [InlineData(Hold + "func f<s/T>(p: raw/(s/[4 of i32] during static), q: s/T)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        hold(u)", "UnprovenConstraint_Kd: hold(u)")]
+    [InlineData(Hold + Part + "func f(p: raw/X{static})\n    unsafe\n        let b = (*p).r.0@ref\n        hold(b)", "")]
+    [InlineData(Hold + "func f(p: raw/Slice<i32>{static})\n    unsafe\n        let b = (*p)[0]@ref\n        hold(b)", "")]
+    [InlineData(Part + "func f(p: raw/X{static}) -> () -> i32\n    unsafe\n        let b = (*p).r.0@ref\n        let c = func [b] () -> i32 => b@follow\n        let h: () -> i32 = c@move\n        return h@move", "")]
+    [InlineData(Hold + Part + "func f(x: ref/i32, p: raw/X{static})\n    x outlives static\n    unsafe\n        let b = (*p).r.0@ref\n        let m: ref{b}/i32 = x\n        hold(m)", "")]
+    [InlineData(Hold + Part + "func f(x: ref/i32, p: raw/X{static})\n    unsafe\n        let b = (*p).r.0@ref\n        let m: ref{b}/i32 = x\n        hold(m)", "UnprovenOriginRelation_Kd: x")]
+    [InlineData(Hold + "func f(x: ref/i32, p: raw/Slice<i32>{static})\n    unsafe\n        let b = (*p)[0]@ref\n        let m: ref{b}/i32 = x\n        hold(m)", "UnprovenOriginRelation_Kd: x")]
+    [InlineData(Hold + Part + "func f(p: raw/X{origin q}, z: ref{q}/i32)\n    unsafe\n        let b = (*p).r.0@ref\n        hold(b)", "UnprovenConstraint_Kd: hold(b)")]
+    [InlineData(Part + "func f(u1: ref/i32, y: ref/i32, p: raw/X{y}) -> i32\n    unsafe\n        let u = (*p).r.0@ref\n        let r: ref{u}/i32 = u1\n        return r@follow", "UnprovenOriginRelation_Kd: u1")]
+    [InlineData(Part + "func f(p: raw/W{y}, y: ref/i32) -> uniq{y}/i32\n    unsafe => return (*p).w.0@uniq", "")]
+    [InlineData(Part + "func f(p: raw/W{y}, y: ref/i32, z: ref/i32) -> uniq{z}/i32\n    unsafe => return (*p).w.0@uniq", "UnprovenOriginRelation_Kd: (*p).w.0@uniq")]
+    [InlineData(Hold + "func f<s/T>(p: raw/s{static}/[4 of i32], q: s/T, x: ref/i32, y: ref/i32)\n    s is ref or uniq\n    unsafe\n        let u = (*p)[0]@ref\n        hold(u)", "")]
+    [InlineData("func f<s/T>(p: raw/s{static}/[4 of i32], q: s/T, x: ref/i32, y: ref/i32)\n    s is ref or uniq\n    unsafe\n        let u = (*p)[0]@ref\n        let m: ref{u}/i32 = x", "UnprovenOriginRelation_Kd: x")]
+    [InlineData(Hold + "func f<s/T>(p: raw/s{y}/ref{static}/[4 of i32], q: s/T, x: ref/i32, y: ref/i32)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        hold(u)", "")]
+    [InlineData("func f<s/T>(p: raw/s{y}/ref{static}/[4 of i32], q: s/T, x: ref/i32, y: ref/i32)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        let m: ref{u}/i32 = x", "UnprovenOriginRelation_Kd: x")]
+    [InlineData(Hold + "func f<s/T>(p: raw/s{y}/Slice<i32>{static}, q: s/T, x: ref/i32, y: ref/i32)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        hold(u)", "")]
+    [InlineData("func f<s/T>(p: raw/s{y}/Slice<i32>{static}, q: s/T, x: ref/i32, y: ref/i32)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        let m: ref{u}/i32 = x", "UnprovenOriginRelation_Kd: x")]
+    [InlineData("struct N {origin s}\n    public let r: ref{s}/((i32, i32), i32)\n    public init(r: ref{s}/((i32, i32), i32)) => self.r = r\nfunc f(p: raw/N{y}, x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).r.0.1@ref\n        let m: ref{u}/i32 = x", "UnprovenOriginRelation_Kd: x")]
+    [InlineData(Beside + "func f(p: raw/T2{y}, x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).t.1[0]@ref\n        let m: ref{u}/i32 = x", "UnprovenOriginRelation_Kd: x")]
+    [InlineData(Beside + "func f(p: raw/T2{y}, x: ref/i32, y: ref/i32)\n    unsafe\n        let u = (*p).t.0@ref\n        let m: ref{u}/i32 = x", "")]
+    [InlineData(Hold + "func f<s/T>(p: raw/s{static}/[4 of i32], q: s/T)\n    s is owner or ref\n    unsafe\n        let u = (*p)[0]@ref\n        hold(u)", "UnprovenConstraint_Kd: hold(u)")]
     public void ABorrowPastAStoredBorrowIsWithinIt(string declarations, string records)
         => Assert.Equal(records, string.Join(" | ", RawPointerSyntaxTest.Records(declarations)));
 
@@ -457,7 +448,7 @@ public class RawPlaceAccessTest
     // and generic functions; its emission secures the return like any other borrow's.
     [Fact]
     public void AReturnedRawPlaceBorrowTakesTheResultOrigin()
-        => ScalarEmissionTest.EmitFixture("RawPlaceBorrowResult", "func get(p: raw/i32, owner: ref/i32) -> ref/i32 during owner\n    unsafe => return (*p)@ref\nfunc generic<T>(p: raw/T, owner: ref/T) -> ref/T during owner\n    unsafe => return (*p)@ref\nfunc implicit(p: raw/i32, owner: ref/i32) -> ref/i32 during owner\n    unsafe => return *p\nfunc implicitGeneric<T>(p: raw/T, owner: ref/T) -> ref/T during owner\n    unsafe => return *p\nvar number: i32 = 5\nlet r = get(number@raw, number@ref)\nlet g = generic(number@raw, number@ref)\nlet i = implicit(number@raw, number@ref)\nlet j = implicitGeneric(number@raw, number@ref)\nrequire r == 5 and g == 5 and i == 5 and j == 5 else => $abort(\"value\")\nConsole.writeLine(\"returned\")", "returned\n");
+        => ScalarEmissionTest.EmitFixture("RawPlaceBorrowResult", "func get(p: raw/i32, owner: ref/i32) -> ref{owner}/i32\n    unsafe => return (*p)@ref\nfunc generic<T>(p: raw/T, owner: ref/T) -> ref{owner}/T\n    unsafe => return (*p)@ref\nfunc implicit(p: raw/i32, owner: ref/i32) -> ref{owner}/i32\n    unsafe => return *p\nfunc implicitGeneric<T>(p: raw/T, owner: ref/T) -> ref{owner}/T\n    unsafe => return *p\nvar number: i32 = 5\nlet r = get(number@raw, number@ref)\nlet g = generic(number@raw, number@ref)\nlet i = implicit(number@raw, number@ref)\nlet j = implicitGeneric(number@raw, number@ref)\nrequire r == 5 and g == 5 and i == 5 and j == 5 else => $abort(\"value\")\nConsole.writeLine(\"returned\")", "returned\n");
 
     // SPEC 5.2.2, 15.6.7: an exclusive borrow of a raw Place, its Field or element, passed at an exclusive argument or as an
     // exclusive receiver is reserved and Reborrowed for the call like any other exclusive argument; the callee's writes reach
@@ -545,7 +536,7 @@ public class RawPlaceAccessTest
     [InlineData("func f(lens: uniq/Lens<i32>)\n    unsafe => *lens.at += 1")]
     [InlineData("func f(lens: uniq/Lens<P>)\n    unsafe => (*lens.at).f = 1")]
     [InlineData("func f(lens: uniq/Lens<P>)\n    unsafe => _ = (*lens.at)@move")]
-    [InlineData("func f(lens: uniq/Lens<P>) -> uniq/P during lens\n    unsafe => return (*lens.at)@uniq")]
+    [InlineData("func f(lens: uniq/Lens<P>) -> uniq{lens}/P\n    unsafe => return (*lens.at)@uniq")]
     [InlineData("func f(lens: uniq/Lens<obj/P>)\n    unsafe => _ = (*lens.at)@objuniq")]
     [InlineData("func dataOf(b: ref/Lens<i32>) -> raw/i32 => b.at\nfunc f(y: uniq/Lens<i32>)\n    unsafe => *dataOf(y) = 1")]
     [InlineData("func choose(c: bool, a: ref/B, b: ref/B) -> ref/B => if c => a else => b\nfunc f(c: bool, x: ref/B, y: ref/B)\n    unsafe => *choose(c, x, y).data = 1")]
@@ -554,7 +545,7 @@ public class RawPlaceAccessTest
     [InlineData("func choose(c: bool, a: ref/i32, b: ref/i32) -> ref/i32 => if c => a else => b\nfunc f(c: bool, x: ref/i32, y: ref/i32)\n    unsafe => *(choose(c, x, y)@follow@raw) = 1")]
     [InlineData("func f<s/T>(x: s/i32)\n    s is ref or uniq\n    let p = x@follow@raw\n    unsafe => *p = 1")]
     [InlineData("func f(lens: ref/Lens<i32>) -> i32\n    unsafe => return *lens.at")]
-    [InlineData("func f(lens: uniq/Lens<P>) -> ref/P during lens\n    unsafe => return (*lens.at)@ref")]
+    [InlineData("func f(lens: uniq/Lens<P>) -> ref{lens}/P\n    unsafe => return (*lens.at)@ref")]
 
     [InlineData("func f(y: uniq/B)\n    unsafe => *y.data = 1")]
     [InlineData("func choose(c: bool, a: uniq/B, b: uniq/B) -> uniq/B => if c => a else => b\nfunc f(c: bool, x: uniq/B, y: uniq/B)\n    unsafe => *choose(c, x, y).data = 1")]
@@ -573,10 +564,10 @@ public class RawPlaceAccessTest
     public void ASafeSharedLayerInsideAPointeeStillDenies()
         => Assert.Equal(
             ["SharedPathAccess_Kd: (*p).r@follow"],
-            RawPointerSyntaxTest.Records("struct Q {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n" +
-                "func f(a: ref/i32, p: raw/(Q during a))\n    unsafe => (*p).r@follow = 1"));
+            RawPointerSyntaxTest.Records("struct Q {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n" +
+                "func f(a: ref/i32, p: raw/Q{a})\n    unsafe => (*p).r@follow = 1"));
 
-    // SPEC 5.7 (Reading a Field), 5.4 (`P@raw`), 13.5.5: a `during self` read or a typed path through a pair follow admitting a non-borrow
+    // SPEC 5.7 (Reading a Field), 5.4 (`P@raw`), 13.5.5: a `{own}` read or a typed path through a pair follow admitting a non-borrow
     // case gives a raw value that states no Origin, as through a borrow (NoRawOriginDeniesAnAccess, APairFollowWriteAdmittingOnlyBorrowsIsAccepted).
     [Theory]
     [InlineData("func f<s/T>(x: s/B) -> raw/i32\n    s is value or ref\n    return x.data")]
@@ -584,7 +575,7 @@ public class RawPlaceAccessTest
     public void APairFollowReadStatesNoOrigin(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(Lenses + declarations));
 
-    // A `during self` Field written through a pair follow admitting only borrows. The old analysis read no Field through a pair layer
+    // A `{own}` Field written through a pair follow admitting only borrows. The old analysis read no Field through a pair layer
     // (its located Unsupported_Kd at `data`); that went with the MIR deciding acceptance (R6-check H5; H3b T15, 1a, the owner
     // 2026-11-03): check accepts the program with no record, and a Library build whose main reaches every function generates f's
     // instance for each case.
@@ -593,7 +584,7 @@ public class RawPlaceAccessTest
     {
         const string Declarations = Lenses + "func f<s/T>(x: s/B)\n    s is ref or uniq\n    unsafe => *x.data = 1";
         Assert.Empty(RawPointerSyntaxTest.Records(Declarations));
-        const string Main = "\nfunc g(y: uniq/B) => f<uniq/i32 during y>(y)\nfunc h(y: ref/B) => f<ref/i32 during y>(y)\npublic func main() -> ()\n" +
+        const string Main = "\nfunc g(y: uniq/B) => f<uniq{y}/i32>(y)\nfunc h(y: ref/B) => f<ref{y}/i32>(y)\npublic func main() -> ()\n" +
             "    var b = B.init()\n    g(b@uniq)\n    h(b@ref)\n" +
             "    var n: i32 = 1\n    let lens = Lens<i32>.init(n@ref, null)\n    let ulens = ULens<i32>.init(n@uniq, null)\n";
         Assert.Equal(2, MinimalEmissionTest.GeneratedBodies(Declarations + Main, OutputKind.Library, accepted: true).Count(static x => x == "f"));

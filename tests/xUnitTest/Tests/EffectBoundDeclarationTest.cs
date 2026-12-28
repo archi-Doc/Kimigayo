@@ -51,8 +51,8 @@ public class EffectBoundDeclarationTest
         // The Iterator pattern: an inherited lending requirement whose item the child fixes as step-independent.
         const string Declarations = "contract StableSource: Source\n    effect Source.take confined\n" +
             "contract View\n    func read(self: ref/Self) -> ref/i32\n        effect confined\n" +
-            "contract Lending\n    associate LentItem(step) for uniq/Self during step\n    func next(self: uniq/Self during step) -> Option<Self.LentItem(step)>\n" +
-            "contract Stepping: Lending\n    associate Item\n    associate Lending.LentItem(step) is Item\n    effect Lending.next confined\n" +
+            "contract Lending\n    associate LentItem{origin step} for uniq{step}/Self\n    func next(self: uniq{origin step}/Self) -> Option<Self.LentItem{step}>\n" +
+            "contract Stepping: Lending\n    associate Item\n    associate Lending.LentItem{_} is Item\n    effect Lending.next confined\n" +
             "contract Indexed<K>\n    func at(self: ref/Self, key: K) -> i32\ncontract StrictIndexed: Indexed<i32>\n    effect (Indexed<i32>).at confined\n" +
             "contract Settled: StableSource\n    effect Source.take confined\n" +
             "contract Grouped: Source\n    effect (Source).take confined\ncontract Rooted: Source\n    effect (::Source).take confined\n";
@@ -168,7 +168,7 @@ public class EffectBoundDeclarationTest
         Assert.Equal(records, errors.Select(static x => $"{x.Code} {x.Text}").Order(StringComparer.Ordinal).ToArray());
     }
 
-    // SPEC F.6.2 (PB3, F's ruling 16): a ContractSelector's group holds a ContractReference, a NamedReference, so a group or a Semantics
+    // SPEC F.6.2 (PB3, F's ruling 16): a ContractSelector's group holds a ContractReference, a ContainerPath, so a group or a Semantics
     // prefix inside it is Parsing's record at the reference (ContractReference), in a Contract and in a misplaced item alike; no reader of
     // the selector judges it again (Binding's "names no Contract" on base), and a misplaced item keeps its own misplacement record.
     [Theory]

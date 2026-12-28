@@ -35,10 +35,10 @@ public class AbstractCallReachTest
         "require value(zipped.0) == 21 and value(zipped.1) == 1 else => $abort(\"zip\")\nConsole.writeLine(\"reach by paths\")\n";
 
     // An Opener's items keep a Loan of the values it starts from; Concrete is its conformance over ArrayUniqIterator.
-    private const string Opener = "contract Opener\n    associate Iter(o) is Iterator for uniq/Array<i32> during o\n" +
-        "    func start(values: uniq/Array<i32> during o) -> Self.Iter(o)\nstruct Concrete\n    Self is Opener\n" +
-        "    associate Opener.Iter(o) is ArrayUniqIterator<i32> during o\n" +
-        "    public func start(values: uniq/Array<i32> during o) -> ArrayUniqIterator<i32> during o => values.iterateUniq()\n" +
+    private const string Opener = "contract Opener\n    associate Iter{origin o} is Iterator for uniq{o}/Array<i32>\n" +
+        "    func start(values: uniq{origin o}/Array<i32>) -> Self.Iter{o}\nstruct Concrete\n    Self is Opener\n" +
+        "    associate Opener.Iter{origin o} is ArrayUniqIterator<i32>{o}\n" +
+        "    public func start(values: uniq{origin o}/Array<i32>) -> ArrayUniqIterator<i32>{o} => values.iterateUniq()\n" +
         "func inspect<T>(value: ref/T) => ()\n";
 
     // The generic programs of the rows below, after Source.
@@ -68,7 +68,7 @@ public class AbstractCallReachTest
 
     private const string Swapped = "struct Swapped<J>\n    J is Iterator\n    Self is Source\n    associate Source.Item is J.Item\n    var inner: J\n    var spare: J\n    public func take(self: uniq/Self) -> Option<J.Item>\n        Kimi.Intrinsics.swap(self.inner@uniq, self.spare@uniq)\n        return self.inner.next()\n";
 
-    private const string Lending = "struct Lending<J> {a}\n    J is LendingIterator\n    Self is Source\n    associate Source.Item is ref/i32 during a\n    var inner: J\n    let value: ref/i32 during a\n    public func take(self: uniq/Self) -> Option<ref/i32 during a>\n        _ = self.inner.next()\n        return .Some(self.value)\n";
+    private const string Lending = "struct Lending<J> {origin a}\n    J is LendingIterator\n    Self is Source\n    associate Source.Item is ref{a}/i32\n    var inner: J\n    let value: ref{a}/i32\n    public func take(self: uniq/Self) -> Option<ref{a}/i32>\n        _ = self.inner.next()\n        return .Some(self.value)\n";
 
     private const string Topped = "contract Refill\n    associate Item\n    func take(self: uniq/Self, spare: Option<Self.Item>) -> Option<Self.Item>\n" +
         "struct Topped<J>\n    J is Iterator\n    Self is Refill\n    associate Refill.Item is J.Item\n    var inner: J\n    public func take(self: uniq/Self, spare: Option<J.Item>) -> Option<J.Item>\n" +
@@ -97,24 +97,24 @@ public class AbstractCallReachTest
 
     // Instances whose implementations use most of their contracts: a Source whose items keep a uniq Loan of its source, a LendingIterator
     // whose item keeps the step Loan, and a View that lends its own Field.
-    private const string Cells = "struct Cells {src}\n    Self is Source\n    associate Source.Item is uniq/i32 during src\n" +
-        "    var rest: ArrayUniqIterator<i32> during src\n    public func take(self: uniq/Self) -> Option<uniq/i32 during src> => self.rest.next()\n";
+    private const string Cells = "struct Cells {origin src}\n    Self is Source\n    associate Source.Item is uniq{src}/i32\n" +
+        "    var rest: ArrayUniqIterator<i32>{src}\n    public func take(self: uniq/Self) -> Option<uniq{src}/i32> => self.rest.next()\n";
 
-    private const string Cursor = "struct Cursor {source}\n    Self is LendingIterator\n    associate LentItem(step) is ref/i32 during step\n" +
-        "    let value: uniq/i32 during source\n    public func next(self: uniq/Self during step) -> Option<ref/i32 during step>\n" +
+    private const string Cursor = "struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n" +
+        "    let value: uniq{source}/i32\n    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32>\n" +
         "        return .Some(self.value)\n";
 
     private const string Cell = "struct Cell\n    Self is View\n    var value: i32 = 1\n    public func read(self: ref/Self) -> ref/i32 => self.value@ref\n";
 
-    // A conformance to RequirementIdentityTest's Q<i32>, one take per key Type, and one to Q<uniq/i32 during src> whose results keep a
+    // A conformance to RequirementIdentityTest's Q<i32>, one take per key Type, and one to Q<uniq{src}/i32> whose results keep a
     // uniq Loan of its source.
     private const string Keyed = "struct Keyed\n    Self is Q<i32>\n    public func take(self: uniq/Self, key: i32) -> i32 => key\n" +
         "    public func take(self: uniq/Self, key: i64) -> i32 => 2\n";
 
-    private const string KeyedCells = "struct KeyedCells {src}\n    Self is Q<uniq/i32 during src>\n    var rest: ArrayUniqIterator<i32> during src\n" +
-        "    public func take(self: uniq/Self, key: i32) -> uniq/i32 during src\n        match self.rest.next()\n" +
+    private const string KeyedCells = "struct KeyedCells {origin src}\n    Self is Q<uniq{src}/i32>\n    var rest: ArrayUniqIterator<i32>{src}\n" +
+        "    public func take(self: uniq/Self, key: i32) -> uniq{src}/i32\n        match self.rest.next()\n" +
         "            .Some(let item) => return item@move\n            .None => $abort(\"empty\")\n" +
-        "    public func take(self: uniq/Self, key: i64) -> uniq/i32 during src\n        match self.rest.next()\n" +
+        "    public func take(self: uniq/Self, key: i64) -> uniq{src}/i32\n        match self.rest.next()\n" +
         "            .Some(let item) => return item@move\n            .None => $abort(\"empty\")\n";
 
     // L1's generic cases: the section 7 generic programs and section 6's again, U1's guard rows with gx9, and the 2f-S1 and spec-readings
@@ -134,7 +134,7 @@ public class AbstractCallReachTest
         ("takeFirst", "S", DiagnosticCorpus.SpecExample("15.6.3", "func takeFirst<S>").Replace("S is Take", "S is Source", StringComparison.Ordinal),
             "Merge Cells"),
         ("either", "S", Instantiate(RequirementIdentityTest.EitherRequirement("i64"), "R", "i32", string.Empty), "Keyed"),
-        ("eitherLent", "S", Instantiate(RequirementIdentityTest.EitherRequirement("i64"), "R", "uniq/i32 during q", string.Empty), "KeyedCells"),
+        ("eitherLent", "S", Instantiate(RequirementIdentityTest.EitherRequirement("i64"), "R", "uniq{q}/i32", string.Empty), "KeyedCells"),
         ("nextPair", "I", NextPair, "Counter UniqItems"),
         ("zip", "I", Zip, "Counter UniqItems"),
         ("again", "I", Again, "Counter UniqItems"),
@@ -169,17 +169,17 @@ public class AbstractCallReachTest
     private static readonly Dictionary<string, (string Type, string Item, string Declarations)> Instances = new()
     {
         ["Counter"] = ("Counter", "i32", Counter),
-        ["UniqItems"] = ("(ArrayUniqIterator<i32> during q)", "uniq/i32 during q", string.Empty),
+        ["UniqItems"] = ("ArrayUniqIterator<i32>{q}", "uniq{q}/i32", string.Empty),
         ["Merge"] = ("Merge<Counter>", "i32", Counter + Merge),
-        ["Cells"] = ("(Cells during q)", "uniq/i32 during q", Cells),
-        ["Cursor"] = ("(Cursor during q)", string.Empty, Cursor),
+        ["Cells"] = ("Cells{q}", "uniq{q}/i32", Cells),
+        ["Cursor"] = ("Cursor{q}", string.Empty, Cursor),
         ["Concrete"] = ("Concrete", string.Empty, string.Empty),
         ["Cell"] = ("Cell", string.Empty, Cell),
         ["Array"] = ("Array<i32>", string.Empty, string.Empty),
         ["i32"] = ("i32", string.Empty, string.Empty),
-        ["Shared"] = ("ref/i32 during q", string.Empty, string.Empty),
+        ["Shared"] = ("ref{q}/i32", string.Empty, string.Empty),
         ["Keyed"] = ("Keyed", string.Empty, RequirementIdentityTest.KeyedTake + Keyed),
-        ["KeyedCells"] = ("(KeyedCells during q)", string.Empty, RequirementIdentityTest.KeyedTake + KeyedCells),
+        ["KeyedCells"] = ("KeyedCells{q}", string.Empty, RequirementIdentityTest.KeyedTake + KeyedCells),
     };
 
     /// <summary>Gets L1's pairs: each generic case with each of its instances.</summary>
@@ -324,7 +324,7 @@ public class AbstractCallReachTest
 
     // An instance of a generic program, every line kept: the parameter's constraint lines become blank, the declarations it parameterizes
     // lose it, its projections P.Item and P.(C).Item become the Type's Item, and P becomes the Type. The Type's Origin q becomes the first
-    // own Origin of a struct that loses P, or such a struct declares q; a function's q is implicit.
+    // own Origin of a struct that loses P, or such a struct declares q; a function declares q where its signature first names it.
     private static string Instantiate(string text, string parameter, string type, string item)
     {
         var p = Regex.Escape(parameter);
@@ -335,7 +335,7 @@ public class AbstractCallReachTest
 
         var origin = Regex.IsMatch(type, @"\bq\b") ? "q" : string.Empty;
         text = Regex.Replace(text, $@"(?m)^ +{p} is .*$", string.Empty);
-        text = Regex.Replace(text, @"(?m)^( *(?:public )?(func|struct) \w+)<([^>\n]*)>(?: \{([^}\n]*)\})?", m =>
+        text = Regex.Replace(text, @"(?m)^( *(?:public )?(func|struct) \w+)<([^>\n]*)>(?: \{origin ([^}\n]*)\})?", m =>
         {
             var parameters = m.Groups[3].Value.Split(',', StringSplitOptions.TrimEntries);
             if (!parameters.Contains(parameter))
@@ -345,10 +345,11 @@ public class AbstractCallReachTest
 
             var kept = string.Join(", ", parameters.Where(x => x != parameter));
             var origins = string.Join(", ", new[] { m.Groups[4].Value, m.Groups[2].Value == "struct" ? origin : string.Empty }.Where(static x => x.Length > 0));
-            return m.Groups[1].Value + (kept.Length > 0 ? $"<{kept}>" : string.Empty) + (origins.Length > 0 ? $" {{{origins}}}" : string.Empty);
+            return m.Groups[1].Value + (kept.Length > 0 ? $"<{kept}>" : string.Empty) + (origins.Length > 0 ? $" {{origin {origins}}}" : string.Empty);
         });
         text = Regex.Replace(text, $@"\b{p}\.(?:\(\w+\)\.)?Item\b", item);
-        return Regex.Replace(text, $@"\b{p}\b", type);
+        text = Regex.Replace(text, $@"\b{p}\b", type);
+        return Regex.Replace(text, @"(?m)^func .*$", static m => new Regex(@"\{q\}").Replace(m.Value.Replace("{origin q}", "{q}", StringComparison.Ordinal), "{origin q}", 1));
     }
 
     // A program's Error records in its source as their declaration's line, their line and their code at the line's text: the MIR's

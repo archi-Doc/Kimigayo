@@ -16,15 +16,15 @@ public sealed partial class TyCtxtTest
         "enum Cell\n    Some(i32, raw/u8)\n    None\n" +
         "struct Empty<T>\n" +
         "struct Generic<T>\n    internal let item: T\n" +
-        "struct SelfOnly<T>\n    internal let data: raw/i64 during self\n    internal let item: T\n" +
-        "struct SelfOrigin {s}\n    internal let data: raw/i64 during self\n    internal let loan: Loan<uniq/i32 during s>\n" +
-        "struct RefSlot {s}\n    internal let loan: Loan<ref/i32 during s>\n    internal let at: raw/i32\n" +
-        "struct UniqSlot {s}\n    internal let loan: Loan<uniq/i64 during s>\n    internal let at: raw/i64\n" +
+        "struct SelfOnly<T>\n    internal let data: raw{own}/i64\n    internal let item: T\n" +
+        "struct SelfOrigin {origin s}\n    internal let data: raw{own}/i64\n    internal let loan: Loan<uniq{s}/i32>\n" +
+        "struct RefSlot {origin s}\n    internal let loan: Loan<ref{s}/i32>\n    internal let at: raw/i32\n" +
+        "struct UniqSlot {origin s}\n    internal let loan: Loan<uniq{s}/i64>\n    internal let at: raw/i64\n" +
         "func probe<T, P>(i: i32, unit: (), tuple: (i32, bool), two: [2 of i32], one: [1 of i32], zero: [0 of i32], plain: Plain, cell: Cell, empty: Empty<bool>,\n" +
         "    generic: Generic<bool>, ref: ref/Plain, uniq: uniq/Plain, slice: Slice<i32>, uniqSlice: UniqSlice<i32>, obj: obj/Plain, rc: rc/Plain,\n" +
         "    arc: arc/Plain, array: Array<i32>, dictionary: Dictionary<i32, i32>, text: string, bare: raw/u8,\n" +
         "    parameter: T, projection: P.(Iterator).Item, function: (i32) -> i32, heap: Text.HeapBuffer, start: Start, selfOnly: SelfOnly<bool>, x: uniq/i32,\n" +
-        "    selfOrigin: SelfOrigin during x, refSlot: RefSlot during x, uniqSlot: UniqSlot during x) -> ()\n    P is Iterator\n    return ()\n" +
+        "    selfOrigin: SelfOrigin{x}, refSlot: RefSlot{x}, uniqSlot: UniqSlot{x}) -> ()\n    P is Iterator\n    return ()\n" +
         "func pairs<a/A, b/B, c/C>(all: a/A, some: b/B, rawOnly: c/C) -> ()\n    b is owner or uniq\n    c is raw\n    return ()\n" +
         "public func main() => ()\n";
 
@@ -122,9 +122,9 @@ public sealed partial class TyCtxtTest
         (BoundType Instance, int Part, int[] Positions)[] rows =
             [(p[3], 0, []), (p[4], 0, [0]), (p[5], 0, []), (p[5], 0, [0]), (p[5], 1, []), (p[5], 1, [1]), (p[11], 0, []), (p[12], 0, [])];
         Assert.Equal(
-            ["raw/u8 during Holder", "raw/u8 during Holder", "(raw/u8, isize)", "raw/u8 during Holder", "[2 of raw/u8]", "raw/u8 during Holder", "(T, i32)", "[2 of T]"],
+            ["raw{Holder}/u8", "raw{Holder}/u8", "(raw/u8, isize)", "raw{Holder}/u8", "[2 of raw/u8]", "raw{Holder}/u8", "(T, i32)", "[2 of T]"],
             rows.Select(x => Shown(HeldWritten(types, x.Instance, x.Part, x.Positions))));
-        var c = MirBuildTest.Compile(TypeDagScalingTest.ProjectionChain("(ref/i32 during static, i32)", 8));
+        var c = MirBuildTest.Compile(TypeDagScalingTest.ProjectionChain("(ref{static}/i32, i32)", 8));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var holder = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "pv").Parameters[1].Type.TypeOf()!;
         var kept = c.Types.StoredParts(holder, out _)[1]!;

@@ -23,16 +23,16 @@ public sealed partial class HirFormsTest
                 associate Element is T
                 var first: T
                 public init(first: T) => self.first = first@move
-                public func index(self, key: ref/isize) -> ref/T during self => self.first@ref
-                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq
+                public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref
+                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T => self.first@uniq
             struct Two<T>
                 Self is UniqIndexable<isize>
                 associate Element is T
                 var first: T
                 public var uniqCalls: i32 = 0
                 public init(first: T) => self.first = first@move
-                public func index(self, key: ref/isize) -> ref/T during self => self.first@ref
-                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self
+                public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref
+                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T
                     self.uniqCalls += 1
                     return self.first@uniq
             struct Holder<T>
@@ -267,10 +267,10 @@ public sealed partial class HirFormsTest
     [InlineData(8, false)]
     public void AUnitOperandBelowPairLayersIsNotRead(int layers, bool read)
     {
-        var type = "ref/() during o0";
+        var type = "ref{origin o0}/()";
         for (var k = 1; k <= layers; k++)
         {
-            type = $"s/({type}) during o{k}";
+            type = "s{origin o" + k + "}/" + type;
         }
 
         var c = MinimalEmissionTest.Analyze($"func f<s/T>(value: {type}) -> bool\n    s is ref or uniq\n    return value == ()\n");
@@ -321,8 +321,8 @@ public sealed partial class HirFormsTest
     [InlineData("func k(n: ref/i32) -> i32\n    let s: i32 = (n)\n    return s\n", "None/ReferentRead")]
     [InlineData("func neg(b: ref/bool) -> bool => not (b)\n", "None/ReferentRead")]
     [InlineData("func f(r: ref/i32) -> i32 => (r) + 1\n", "None/ReferentRead")]
-    [InlineData("func e(s: ref/(ref/string during a), t: string) -> bool => (s) == t\n", "None/ReferenceRead")]
-    [InlineData(ParenthesizedPoint + "func m(r: ref/(ref/Point during a)) -> i32 => (r).x\n", "None/ReferenceRead")]
+    [InlineData("func e(s: ref/ref{origin a}/string, t: string) -> bool => (s) == t\n", "None/ReferenceRead")]
+    [InlineData(ParenthesizedPoint + "func m(r: ref/ref{origin a}/Point) -> i32 => (r).x\n", "None/ReferenceRead")]
     public void AGroupReadsTheAdaptationRecordedForItsOperand(string source, string adjust)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -356,7 +356,7 @@ public sealed partial class HirFormsTest
     public void AGroupedReadGeneratesTheRecordedRead()
     {
         const string Source = ParenthesizedPoint + "func f(r: ref/i32) -> i32 => (r) + 1\nfunc neg(b: ref/bool) -> bool => not (b)\n" +
-            "func e(s: ref/(ref/string during a), t: string) -> bool => (s) == t\nfunc m(r: ref/(ref/Point during a)) -> i32 => (r).x\n" +
+            "func e(s: ref/ref{origin a}/string, t: string) -> bool => (s) == t\nfunc m(r: ref/ref{origin a}/Point) -> i32 => (r).x\n" +
             "let n: i32 = 4\nlet yes = true\nlet a = \"x\"\nlet ra = a@ref\nlet p = Point.init(7)\nlet rp = p@ref\n" +
             "require f(n@ref) == 5 and not neg(yes@ref) and e(ra@ref, \"x\") and m(rp@ref) == 7 else => $abort(\"groups\")\n";
         ScalarEmissionTest.EmitFixture("ParenthesizedRecordedReads", Source, string.Empty);
@@ -379,8 +379,8 @@ public sealed partial class HirFormsTest
     // acquires by its own cases; a target without a plan is SPEC 3.5's error there (TransferJudgmentTest, R6-check H1).
     [Theory]
     [InlineData("s/T", "value: s/T", "s is owner or uniq\n    T is Copy", "value", nameof(HirAcquire.ByCase))]
-    [InlineData("s/T", "value: s/(uniq/i32 during a)", "s is owner or uniq", "value", nameof(HirAcquire.ByCase))]
-    [InlineData("s/T", "value: s/(s/(uniq/i32 during a) during b)", "s is owner or ref", "value@follow", nameof(HirAcquire.ByCase))]
+    [InlineData("s/T", "value: s/uniq{origin a}/i32", "s is owner or uniq", "value", nameof(HirAcquire.ByCase))]
+    [InlineData("s/T", "value: s/s{origin b}/uniq{origin a}/i32", "s is owner or ref", "value@follow", nameof(HirAcquire.ByCase))]
     [InlineData("t/U, s/T", "value: s/t/U", "s is owner or uniq\n    t is owner or uniq\n    U is Copy", "value", nameof(HirAcquire.ByCase))]
     public void APairLayersOwnerCaseAcquiresItsTargetByItsPlan(string generics, string parameters, string constraints, string place, string acquire)
     {
@@ -452,9 +452,9 @@ public sealed partial class HirFormsTest
         const string Source = "struct Point\n    public var x: i32\n    public init(x: i32) => self.x = x\n" +
             "struct Pair<T>\n    Self is UniqIndexable<isize>\n    associate Element is T\n    var first: T\n    var second: T\n" +
             "    public init(first: T, second: T)\n        self.first = first@move\n        self.second = second@move\n" +
-            "    public func index(self, key: ref/isize) -> ref/T during self => self.first@ref\n" +
-            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq\n" +
-            "func through(p: ref/(ref/Point during a)) -> i32 => p.x\nfunc pick(value: Option<Point>) -> i32\n    match value\n        .Some(let inner) => return inner.x\n        .None => return 0\n" +
+            "    public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T => self.first@uniq\n" +
+            "func through(p: ref/ref{origin a}/Point) -> i32 => p.x\nfunc pick(value: Option<Point>) -> i32\n    match value\n        .Some(let inner) => return inner.x\n        .None => return 0\n" +
             "var pts = Pair<Point>.init(Point.init(1), Point.init(2))\npts[0].x = 5\nlet fixed: [3 of i32] = [1, 2, 3]\nlet i: isize = 2\nlet p = Point.init(3)\nlet r = p@ref\n" +
             "require through(r@ref) == 3 and pick(.Some(Point.init(4))) == 4 and pts[1].x == 5 and fixed[1] + (fixed)[i] == 5 else => $abort(\"place\")\n";
         var c = MinimalEmissionTest.Analyze(Source);
@@ -519,8 +519,8 @@ public sealed partial class HirFormsTest
     {
         const string Source = "struct Pair<T>\n    Self is UniqIndexable<isize>\n    associate Element is T\n    var first: T\n    var second: T\n" +
             "    public init(first: T, second: T)\n        self.first = first@move\n        self.second = second@move\n" +
-            "    public func index(self, key: ref/isize) -> ref/T during self => self.first@ref\n" +
-            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq\n" + CopyPropertyEmissionTest.Meter +
+            "    public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T => self.first@uniq\n" + CopyPropertyEmissionTest.Meter +
             "var m = Meter.init()\nm.level += 1\nm.doubled -= 2\nvar pts = Pair<i32>.init(1, 2)\npts[0] += 5\nvar values: [2 of i32] = [1, 2]\nvar view = values.sliceUniq()\n" +
             "view[0] = 7\nlet range = (0..2).resolve(2)\nlet tail = ^1\nvar total: isize = 0\nfor i in values.indices\n    total += i\n" +
             "Console.writeLine(\"n=\\(total)\")\nlet text = \"\\(pts[1])\"\n" +
@@ -610,24 +610,24 @@ public sealed partial class HirFormsTest
                 public init(first: T, second: T)
                     self.first = first@move
                     self.second = second@move
-                public func index(self, key: ref/isize) -> ref/T during self => self.first@ref
-                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq
+                public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref
+                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T => self.first@uniq
             func change(value: uniq/i32) => value@follow = 99
-            func write(value: uniq/i32 during a)
-                var entries: Dictionary<i32, uniq/i32 during a> = [1: value@move]
+            func write(value: uniq{origin a}/i32)
+                var entries: Dictionary<i32, uniq{a}/i32> = [1: value@move]
                 entries[1]@follow = 99
                 entries[1]@follow += 1
                 let child = entries[1]@follow@uniq
                 child@follow = 3
-            func reborrow(value: uniq/i32 during a)
-                var entries: Dictionary<i32, uniq/i32 during a> = [1: value@move]
+            func reborrow(value: uniq{origin a}/i32)
+                var entries: Dictionary<i32, uniq{a}/i32> = [1: value@move]
                 change(entries[1])
                 let c = entries[1]
                 c@follow = 4
                 match entries[1]
                     let r => r@follow = 5
-            func receivers(value: uniq/Meter during a)
-                var entries: Dictionary<i32, uniq/Meter during a> = [1: value@move]
+            func receivers(value: uniq{origin a}/Meter)
+                var entries: Dictionary<i32, uniq{a}/Meter> = [1: value@move]
                 entries[1].bump()
                 var pts = Pair<Point>.init(Point.init(), Point.init())
                 pts[0].mutate()
@@ -641,17 +641,17 @@ public sealed partial class HirFormsTest
                 var outer = Pair<Array<Point>>.init([Point.init()], [Point.init()])
                 let i: isize = 0
                 outer[0][i].mutate()
-            func handles(value: objuniq/Meter during a)
+            func handles(value: objuniq{origin a}/Meter)
                 var objs = Pair<obj/Meter>.init(Meter.init()@obj, Meter.init()@obj)
                 objs[0].bump()
-                var entries: Dictionary<i32, objuniq/Meter during a> = [1: value@move]
+                var entries: Dictionary<i32, objuniq{a}/Meter> = [1: value@move]
                 entries[1].bump()
                 var rcs = Pair<rc/Meter>.init(Meter.init()@rc, Meter.init()@rc)
                 require rcs[0].level() == 2 else => $abort("rc")
                 var ds = Pair<Derived>.init(Derived.init(), Derived.init())
                 require ds[1].peek() == 0 else => $abort("base")
-            func reads(value: uniq/i32 during a)
-                var entries: Dictionary<i32, uniq/i32 during a> = [1: value@move]
+            func reads(value: uniq{origin a}/i32)
+                var entries: Dictionary<i32, uniq{a}/i32> = [1: value@move]
                 let r: i32 = entries[1]@follow
                 let s = entries[1]@follow@ref
                 let slot = entries[1]@uniq
@@ -666,12 +666,12 @@ public sealed partial class HirFormsTest
                 let q = two[0]@raw
                 let fixed = Pair<i32>.init(1, 2)
                 let r = fixed[0]@raw
-            struct Shelf {a}
-                public var d: Dictionary<i32, uniq/i32 during a>
-            struct Link {a}
-                public var link: uniq/i32 during a
-            func discards(value: uniq/i32 during a, d: uniq/Dictionary<i32, uniq/i32 during a>, e: uniq/(Dictionary<i32, uniq/i32 during b>) during s, c: bool)
-                var entries: Dictionary<i32, uniq/i32 during a> = [1: value@move]
+            struct Shelf {origin a}
+                public var d: Dictionary<i32, uniq{a}/i32>
+            struct Link {origin a}
+                public var link: uniq{a}/i32
+            func discards(value: uniq{origin a}/i32, d: uniq/Dictionary<i32, uniq{a}/i32>, e: uniq{origin s}/(Dictionary<i32, uniq{origin b}/i32>), c: bool)
+                var entries: Dictionary<i32, uniq{a}/i32> = [1: value@move]
                 entries[1]
                 (entries[1])
                 d[1]
@@ -685,12 +685,12 @@ public sealed partial class HirFormsTest
                     true => d[1]
                     false => ()
                 ((d[1]))
-            func parts(shelf: uniq/(Shelf during a) during s, links: uniq/Dictionary<i32, Link during a>, pair: uniq/(Pair<uniq/i32 during a>) during s)
+            func parts(shelf: uniq{origin s}/Shelf{origin a}, links: uniq/Dictionary<i32, Link{a}>, pair: uniq{s}/(Pair<uniq{a}/i32>))
                 shelf.d[1]
                 links[1].link
                 pair[0]
                 (pair[0])
-            func cases<s/T>(d: uniq/Dictionary<i32, s/T during a>)
+            func cases<s/T>(d: uniq/Dictionary<i32, s{origin a}/T>)
                 s is uniq
                 d[1]
             func copies(d: uniq/Dictionary<i32, i32>, ints: uniq/Pair<i32>)
@@ -761,13 +761,13 @@ public sealed partial class HirFormsTest
                 associate Element is T
                 var first: T
                 public init(first: T) => self.first = first@move
-                public func index(self, key: ref/isize) -> ref/T during self => self.first@ref
-                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq
+                public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref
+                public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T => self.first@uniq
             func payloads() -> i32
                 var handle = Meter.init()@obj
                 handle.bump()
                 return handle.look()
-            func layers(shared: ref/(ref/Meter during a) during b, exclusive: uniq/(uniq/Meter during a) during b) -> i32
+            func layers(shared: ref{origin b}/ref{origin a}/Meter, exclusive: uniq{b}/uniq{a}/Meter) -> i32
                 exclusive.bump()
                 exclusive.n = shared.look()
                 let r: ref/Meter = shared
@@ -775,10 +775,10 @@ public sealed partial class HirFormsTest
             func bases(d: uniq/Derived) -> i32
                 d.item = 2
                 return d.peek() + d.item
-            func stored(pairs: uniq/(One<Derived>) during s) -> i32
+            func stored(pairs: uniq{origin s}/(One<Derived>)) -> i32
                 pairs[0].item = 3
                 return pairs[1].item
-            func updates(exclusive: uniq/(uniq/Meter during a) during b)
+            func updates(exclusive: uniq{origin b}/uniq{origin a}/Meter)
                 exclusive.doubled += 1
             func change(value: uniq/Meter) => value.bump()
             func reborrows(value: uniq/Meter) => change(value)
@@ -835,34 +835,34 @@ public sealed partial class HirFormsTest
                 public var name: string = ""
                 public init() => ()
                 public func bump(self: uniq/Self) => self.inner.x += 1
-            func parts(value: uniq/Point during a) -> i32
-                var entries: Dictionary<i32, uniq/Point during a> = [1: value@move]
+            func parts(value: uniq{origin a}/Point) -> i32
+                var entries: Dictionary<i32, uniq{a}/Point> = [1: value@move]
                 entries[1].inner.mutate()
                 entries[1].bump()
                 match entries[1].opt
                     .Some(let s) => return 0
                     .None => return entries[1].inner.look()
-            func layers(value: uniq/(uniq/Point during a) during b)
-                var entries: Dictionary<i32, uniq/(uniq/Point during a) during b> = [1: value@move]
+            func layers(value: uniq{origin b}/uniq{origin a}/Point)
+                var entries: Dictionary<i32, uniq{b}/uniq{a}/Point> = [1: value@move]
                 entries[1].inner.mutate()
-            func tuples(value: uniq/(Inner, i32) during a)
-                var entries: Dictionary<i32, uniq/(Inner, i32) during a> = [1: value@move]
+            func tuples(value: uniq{origin a}/(Inner, i32))
+                var entries: Dictionary<i32, uniq{a}/(Inner, i32)> = [1: value@move]
                 entries[1].0.mutate()
             func local(p: uniq/Point) => p.inner.mutate()
-            func compared(value: uniq/Point during a) -> bool
-                var entries: Dictionary<i32, uniq/Point during a> = [1: value@move]
+            func compared(value: uniq{origin a}/Point) -> bool
+                var entries: Dictionary<i32, uniq{a}/Point> = [1: value@move]
                 return entries[1].name == "a" and entries[1].inner.name == "b"
-            func pairs(value: uniq/(string, i32) during a) -> bool
-                var entries: Dictionary<i32, uniq/(string, i32) during a> = [1: value@move]
+            func pairs(value: uniq{origin a}/(string, i32)) -> bool
+                var entries: Dictionary<i32, uniq{a}/(string, i32)> = [1: value@move]
                 return entries[1].0 == "a"
-            func shared(value: ref/Point during a) -> bool
-                var entries: Dictionary<i32, ref/Point during a> = [1: value]
+            func shared(value: ref{origin a}/Point) -> bool
+                var entries: Dictionary<i32, ref{a}/Point> = [1: value]
                 return entries[1].name == "a"
-            func layered(value: uniq/(uniq/string during a) during b) -> bool
-                var rows: Array<uniq/(uniq/string during a) during b> = [value@move]
+            func layered(value: uniq{origin b}/uniq{origin a}/string) -> bool
+                var rows: Array<uniq{b}/uniq{a}/string> = [value@move]
                 return rows[0] == "b"
-            func keyed(value: uniq/(uniq/string during a) during b) -> bool
-                var named: Dictionary<i32, uniq/(uniq/string during a) during b> = [1: value@move]
+            func keyed(value: uniq{origin b}/uniq{origin a}/string) -> bool
+                var named: Dictionary<i32, uniq{b}/uniq{a}/string> = [1: value@move]
                 return named[1] == "b"
 
             """;
@@ -983,11 +983,11 @@ public sealed partial class HirFormsTest
     [Fact]
     public void ABareAcquisitionReborrowsOnlyThroughAnExclusivePath()
     {
-        const string Source = "struct Holder {source}\n    public var link: uniq/i32 during source\nstruct Box<s/T>\n    public var v: s/T\n" +
-            "func f(r: ref/(uniq/i32 during a) during b, u: uniq/(uniq/i32 during c) during d, s: Slice<uniq/i32 during e> during g, h: ref/(Holder during k) during m, n: uniq/i32, o: uniq/i32)\n" +
+        const string Source = "struct Holder {origin source}\n    public var link: uniq{source}/i32\nstruct Box<s/T>\n    public var v: s/T\n" +
+            "func f(r: ref{origin b}/uniq{origin a}/i32, u: uniq{origin d}/uniq{origin c}/i32, s: Slice<uniq{origin e}/i32>{origin g}, h: ref{origin m}/Holder{origin k}, n: uniq/i32, o: uniq/i32)\n" +
             "    let shared = r@follow\n    _ = r@follow\n    r@follow\n    let element = s[0]\n    let field = h.link\n    let exclusive = u@follow\n" +
             "    let values: Array<uniq/i32> = [n@move]\n    let denied = values[0]\n    var owned: Array<uniq/i32> = [o@move]\n    let granted = owned[0]\n" +
-            "func p<s/T, t/U>(x: ref/(s/T during a) during b, w: t/(s/T during c) during d, z: s/(s/T during e) during g, bx: s/Box<s/T>, q: uniq/(s/T during h) during k)\n" +
+            "func p<s/T, t/U>(x: ref{origin b}/s{origin a}/T, w: t{origin d}/s{origin c}/T, z: s{origin g}/s{origin e}/T, bx: s/Box<s/T>, q: uniq{origin k}/s{origin h}/T)\n" +
             "    s is ref or uniq\n    t is ref or uniq\n    let pair = x@follow\n    let other = w@follow\n    let own = z@follow\n    let part = bx.v\n    let through = q@follow\n" +
             "public func main() => ()\n";
         var c = MinimalEmissionTest.Analyze(Source);
@@ -1012,7 +1012,7 @@ public sealed partial class HirFormsTest
     [Theory]
     [InlineData("func f(count: i32, r: uniq/i32, items: [2 of i32])\n    count\n    r\n    (r)\n    ((count))\n    items[1]\n")]
     [InlineData("func f<s/T>(value: s/T, c: bool)\n    s is owner or uniq\n    T is Copy\n    value\n    if c\n        value\n    match c\n        true => value\n        false => ()\n")]
-    [InlineData("struct P\n    public var x: i32 = 0\n    public init() => ()\nfunc f(p: ref/P, q: uniq/(uniq/i32 during a) during b, d: ref/Dictionary<i32, i32>)\n    p.x\n    q@follow\n    d[1]\n")]
+    [InlineData("struct P\n    public var x: i32 = 0\n    public init() => ()\nfunc f(p: ref/P, q: uniq{origin b}/uniq{origin a}/i32, d: ref/Dictionary<i32, i32>)\n    p.x\n    q@follow\n    d[1]\n")]
     [InlineData("func f(value: uniq/i32)\n    var h = func [value] () -> ()\n        value\n        (value)\n    h()\n")]
     public void EveryDiscardedPlaceHasItsAcquisition(string source)
     {
@@ -1035,8 +1035,8 @@ public sealed partial class HirFormsTest
     [Fact]
     public void ADiscardedPlaceHoldsTheTypeItsAcquisitionSupplies()
     {
-        const string Source = "struct Holder2 {a}\n    public var link: uniq/i32 during a\nfunc id(x: i32) -> i32 => x\n" +
-            "func f(h: uniq/(Holder2 during a) during s, n: i32) -> ()\n    _ = h.link\n    h.link\n    (h.link)\n    _ = (h.link)\n    n\n    _ = n\n" +
+        const string Source = "struct Holder2 {origin a}\n    public var link: uniq{a}/i32\nfunc id(x: i32) -> i32 => x\n" +
+            "func f(h: uniq{origin s}/Holder2{origin a}, n: i32) -> ()\n    _ = h.link\n    h.link\n    (h.link)\n    _ = (h.link)\n    n\n    _ = n\n" +
             "    id(n)\npublic func main() => ()\n";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -1045,7 +1045,7 @@ public sealed partial class HirFormsTest
         var rows = Reachable(c.Kotonoha)
             .Where(x => IsWithin(x, f) && x is not (FunctionKoto or DiscardKoto) && x.Parent is CodeBlockKoto or ParenthesizedKoto or DiscardKoto)
             .Select(x => $"{Source.Substring(x.Span.Start, x.Span.Length)} {(HirTables.PlanOf(x).DiscardedType is { } type ? c.Binding.HoverTypeName(type) : "-")}");
-        const string Name = "uniq/i32 during (s and a)";
+        const string Name = "uniq{s and a}/i32";
         Assert.Equal(
             [$"h.link {Name}", $"h.link {Name}", $"(h.link) {Name}", "h.link -", $"(h.link) {Name}", "h.link -", "n i32", "n i32", "id(n) -"],
             rows);
@@ -1086,27 +1086,27 @@ public sealed partial class HirFormsTest
     public void AnOverwrittenTakeClaimsNothing()
     {
         const string Source = OverwrittenTakes + """
-            func stored(v: uniq/One<(uniq/(ref/Array<i32> during a) during b, i32)>) -> i32
+            func stored(v: uniq/One<(uniq{origin b}/ref{origin a}/Array<i32>, i32)>) -> i32
                 var total: i32 = 0
                 for x in v[0].0
                     total += x
                 return total
-            func pair<s/T>(v: uniq/One<(s/Array<i32> during a, i32)>, marker: s/T) -> i32
+            func pair<s/T>(v: uniq/One<(s{origin a}/Array<i32>, i32)>, marker: s/T) -> i32
                 s is ref or uniq
                 var total: i32 = 0
                 for x in v[0].0
                     total += x
                 return total
-            func counted(v: uniq/Two<(uniq/(ref/Array<i32> during a) during b, i32)>) -> i32
+            func counted(v: uniq/Two<(uniq{origin b}/ref{origin a}/Array<i32>, i32)>) -> i32
                 var total: i32 = 0
                 for x in v[0].0
                     total += x
                 return total
-            func element(v: uniq/One<uniq/Vec2 during a>) -> i32
+            func element(v: uniq/One<uniq{origin a}/Vec2>) -> i32
                 var total = Vec2.init()
                 total += v[0]
                 return total.x
-            func part(v: uniq/One<Holder<uniq/Vec2 during a>>) -> i32
+            func part(v: uniq/One<Holder<uniq{origin a}/Vec2>>) -> i32
                 var total = Vec2.init()
                 total += v[0].items
                 return total.x
@@ -1124,16 +1124,16 @@ public sealed partial class HirFormsTest
     // needed the environment exclusively (the fifth; base gave InternalInvariant_Kd); and its invalid twins stay rejected: a read below a
     // live exclusive Reborrow, a write through a shared Subject's item, and an Exclusive call on a `let` Closure (the last).
     [Theory]
-    [InlineData(true, "func f(v: uniq/One<(uniq/(ref/Array<i32> during a) during b, i32)>) -> i32\n    let view = v@ref\n    var total: i32 = 0\n    for x in v[0].0\n        total += x\n    return total + view[0].1\n")]
-    [InlineData(true, "func f<s/T>(v: uniq/One<(s/Array<i32> during a, i32)>, marker: s/T) -> i32\n    s is ref or uniq\n    let view = v@ref\n    var total: i32 = 0\n    for x in v[0].0\n        total += x\n    return total + view[0].1\n")]
-    [InlineData(true, "func f(v: uniq/One<uniq/Vec2 during a>) -> i32\n    let view = v@ref\n    var total = Vec2.init()\n    total += v[0]\n    return total.x + view[0].x\n")]
-    [InlineData(true, "func f(v: uniq/One<Holder<uniq/Vec2 during a>>) -> i32\n    let view = v@ref\n    var total = Vec2.init()\n    total += v[0].items\n    return total.x + view[0].items.x\n")]
-    [InlineData(true, "func f(v: uniq/One<(uniq/(ref/Array<i32> during a) during b, i32)>) -> i32\n    let g = func [v] () -> i32\n        var total: i32 = 0\n        for x in v[0].0\n            total += x\n        return total\n    return g()\n")]
-    [InlineData(false, "func hit(v: uniq/One<(uniq/(ref/Array<i32> during a) during b, i32)>) -> () => ()\nfunc f(v: uniq/One<(uniq/(ref/Array<i32> during a) during b, i32)>) -> i32\n    let e = v@follow@uniq\n    var total: i32 = 0\n    for x in v[0].0\n        total += x\n    hit(e)\n    return total\n")]
-    [InlineData(false, "func hit(v: uniq/One<uniq/Vec2 during a>) -> () => ()\nfunc f(v: uniq/One<uniq/Vec2 during a>) -> i32\n    let e = v@follow@uniq\n    var total = Vec2.init()\n    total += v[0]\n    hit(e)\n    return total.x\n")]
-    [InlineData(false, "func f(v: uniq/One<(uniq/(ref/Array<i32> during a) during b, i32)>)\n    for x in v[0].0\n        x@follow = 1\n")]
-    [InlineData(false, "func f<s/T>(v: uniq/One<(s/Array<i32> during a, i32)>, marker: s/T)\n    s is ref or uniq\n    for x in v[0].0\n        x@follow = 1\n")]
-    [InlineData(false, "func f(v: uniq/One<(uniq/(ref/Array<i32> during a) during b, i32)>) -> i32\n    let g = func [v] () -> i32\n        var total: i32 = 0\n        for x in v[0].0\n            total += x\n        v[0].1 = 2\n        return total\n    return g()\n")]
+    [InlineData(true, "func f(v: uniq/One<(uniq{origin b}/ref{origin a}/Array<i32>, i32)>) -> i32\n    let view = v@ref\n    var total: i32 = 0\n    for x in v[0].0\n        total += x\n    return total + view[0].1\n")]
+    [InlineData(true, "func f<s/T>(v: uniq/One<(s{origin a}/Array<i32>, i32)>, marker: s/T) -> i32\n    s is ref or uniq\n    let view = v@ref\n    var total: i32 = 0\n    for x in v[0].0\n        total += x\n    return total + view[0].1\n")]
+    [InlineData(true, "func f(v: uniq/One<uniq{origin a}/Vec2>) -> i32\n    let view = v@ref\n    var total = Vec2.init()\n    total += v[0]\n    return total.x + view[0].x\n")]
+    [InlineData(true, "func f(v: uniq/One<Holder<uniq{origin a}/Vec2>>) -> i32\n    let view = v@ref\n    var total = Vec2.init()\n    total += v[0].items\n    return total.x + view[0].items.x\n")]
+    [InlineData(true, "func f(v: uniq/One<(uniq{origin b}/ref{origin a}/Array<i32>, i32)>) -> i32\n    let g = func [v] () -> i32\n        var total: i32 = 0\n        for x in v[0].0\n            total += x\n        return total\n    return g()\n")]
+    [InlineData(false, "func hit(v: uniq/One<(uniq{origin b}/ref{origin a}/Array<i32>, i32)>) -> () => ()\nfunc f(v: uniq/One<(uniq{origin b}/ref{origin a}/Array<i32>, i32)>) -> i32\n    let e = v@follow@uniq\n    var total: i32 = 0\n    for x in v[0].0\n        total += x\n    hit(e)\n    return total\n")]
+    [InlineData(false, "func hit(v: uniq/One<uniq{origin a}/Vec2>) -> () => ()\nfunc f(v: uniq/One<uniq{origin a}/Vec2>) -> i32\n    let e = v@follow@uniq\n    var total = Vec2.init()\n    total += v[0]\n    hit(e)\n    return total.x\n")]
+    [InlineData(false, "func f(v: uniq/One<(uniq{origin b}/ref{origin a}/Array<i32>, i32)>)\n    for x in v[0].0\n        x@follow = 1\n")]
+    [InlineData(false, "func f<s/T>(v: uniq/One<(s{origin a}/Array<i32>, i32)>, marker: s/T)\n    s is ref or uniq\n    for x in v[0].0\n        x@follow = 1\n")]
+    [InlineData(false, "func f(v: uniq/One<(uniq{origin b}/ref{origin a}/Array<i32>, i32)>) -> i32\n    let g = func [v] () -> i32\n        var total: i32 = 0\n        for x in v[0].0\n            total += x\n        v[0].1 = 2\n        return total\n    return g()\n")]
     public void AnOverwrittenTakeLeavesAReadAccepted(bool accepted, string program)
     {
         var c = MinimalEmissionTest.Analyze(OverwrittenTakes + program + "()\n");
@@ -1180,7 +1180,7 @@ public sealed partial class HirFormsTest
     [InlineData("func f<s/T>(v: uniq/Two<Holder<Two<s/T>>>)\n    s is ref or uniq\n    let x = v[0].items[0]\n    _ = x\n", "v[0].items[0] indexUniq index s/T | v[0] indexUniq index s/T", null)]
     [InlineData("func pick<T>(x: T) -> isize => 0\nfunc f<s/T>(v: uniq/Two<s/T>, a: uniq/Two<i32>)\n    s is ref or uniq\n    a[pick(v[0])] += 1\n", "a[pick(v[0])] indexUniq - - | v[0] indexUniq index s/T", null)]
     [InlineData("func f<s/T>(v: uniq/Two<s/T>)\n    s is ref\n    let x = v[0]\n    _ = x\n", "v[0] index - -", null)]
-    [InlineData("struct Peek<T>\n    Self is Indexable<isize>\n    associate Element is T\n    var first: T\n    public init(first: T) => self.first = first@move\n    public func index(self, key: ref/isize) -> ref/T during self => self.first@ref\nfunc f<s/T>(v: uniq/Peek<Holder<s/T>>)\n    s is ref or uniq\n    let y = v[0].items\n    _ = y\n", "v[0] index - -", nameof(DiagnosticCode.TransferRequired_Kd))]
+    [InlineData("struct Peek<T>\n    Self is Indexable<isize>\n    associate Element is T\n    var first: T\n    public init(first: T) => self.first = first@move\n    public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref\nfunc f<s/T>(v: uniq/Peek<Holder<s/T>>)\n    s is ref or uniq\n    let y = v[0].items\n    _ = y\n", "v[0] index - -", nameof(DiagnosticCode.TransferRequired_Kd))]
     public void ATakeByCaseSelectsByItsCases(string program, string expected, string? code)
     {
         var source = OverwrittenTakes + program + "()\n";

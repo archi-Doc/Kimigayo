@@ -14,21 +14,21 @@ public sealed partial class MirBorrowsTest
         struct Cel
             public var n: i32 = 0
             public init() => ()
-        struct Pin {a}
+        struct Pin {origin a}
             public var p: raw/Cel
-            public var view: ref/Cel during a
-            public init(p: raw/Cel, r: ref/Cel during a)
+            public var view: ref{a}/Cel
+            public init(p: raw/Cel, r: ref{a}/Cel)
                 self.p = p
                 self.view = r
         struct Pinned
             public var p: raw/Cel
             public init(p: raw/Cel) => self.p = p
             drop => ()
-        struct OwnCel {a}
+        struct OwnCel {origin a}
             public var cel: Cel
             public var p: raw/Cel
-            public var view: ref/Cel during a
-            public init(r: ref/Cel during a)
+            public var view: ref{a}/Cel
+            public init(r: ref{a}/Cel)
                 self.cel = Cel.init()
                 self.p = null
                 self.view = r
@@ -38,23 +38,23 @@ public sealed partial class MirBorrowsTest
             public init(o: obj/Cel)
                 self.o = o@move
                 self.p = null
-        struct PinView {a}
+        struct PinView {origin a}
             public var p: raw/Cel
-            public var view: ref/Cel during a
-            public init(p: raw/Cel, r: ref/Cel during a)
+            public var view: ref{a}/Cel
+            public init(p: raw/Cel, r: ref{a}/Cel)
                 self.p = p
                 self.view = r
                 unsafe => self.view = (*self.p)@ref
-        struct PinUniq {a}
+        struct PinUniq {origin a}
             public var p: raw/Cel
-            public var w: uniq/Cel during a
-            public init(p: raw/Cel, w: uniq/Cel during a)
+            public var w: uniq{a}/Cel
+            public init(p: raw/Cel, w: uniq{a}/Cel)
                 self.p = p
                 self.w = w
                 unsafe => self.w = (*self.p)@uniq
-        struct Lent {a}
-            public var r: uniq/Cel during a
-            public init(r: uniq/Cel during a) => self.r = r
+        struct Lent {origin a}
+            public var r: uniq{a}/Cel
+            public init(r: uniq{a}/Cel) => self.r = r
         func seeCel(c: ref/Cel) => ()
         func setCel(c: uniq/Cel) => ()
         func setI(r: uniq/i32) => ()
@@ -133,7 +133,7 @@ public sealed partial class MirBorrowsTest
     // by a raw pointer carries only its new Loan: `p = s@raw` carries no Loan and reaches no holder (SPEC 5, S1-h18; S2-h5), and the anchor
     // recovers no owner or Loan (5.2.2), so parentThroughRaw's `x.n = 3` is valid from raw C A3a (its record until then rested on s's
     // address and the Reborrow's parent position past `(*p)`). Where a raw Place's storage is reached through an own step, the Move of its
-    // owner is no Loan conflict (anchoredStore's `during self` storage, anchoredPayload's object payload; SPEC 5.2.1: a pointer formed
+    // owner is no Loan conflict (anchoredStore's `{own}` storage, anchoredPayload's object payload; SPEC 5.2.1: a pointer formed
     // through an own step has no Loan, raw-c A1).
     [Fact]
     public void PlacesDerivedFromTheAnchorAndSafeBorrowsStillConflict()

@@ -118,29 +118,29 @@ public class ConcreteClosureTest
     // v, vf (R7-M561): a projection at a per-call Origin is judged as the one at `static` that a premise names, one at a fixed Origin is not. vn
     // (SPEC 15.2.3, Unresolved projections; DECISIONS R7-M595): in a call signature it is Owned by its subject too, with no premise that names it.
     [Theory]
-    [InlineData("j", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref/i32 during r) => ()\n    return need(inner)", "UnprovenConstraint_Kd: need(inner)")]
-    [InlineData("a", "func host() -> ()\n    let outer = func (r: ref/i32) -> i32\n        let inner = func (y: ref/i32 during r) => ()\n        return need(inner)\n    return", "UnprovenConstraint_Kd: need(inner)")]
+    [InlineData("j", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref{r}/i32) => ()\n    return need(inner)", "UnprovenConstraint_Kd: need(inner)")]
+    [InlineData("a", "func host() -> ()\n    let outer = func (r: ref/i32) -> i32\n        let inner = func (y: ref{r}/i32) => ()\n        return need(inner)\n    return", "UnprovenConstraint_Kd: need(inner)")]
     [InlineData("b", "func host() -> ()\n    let outer = func (r: ref/i32) -> i32\n        let inner = func (y: ref/i32) => ()\n        return need(inner)\n    return", null)]
-    [InlineData("k", "func f(r: ref/i32 during static) -> i32\n    let inner = func (y: ref/i32 during r) => ()\n    return need(inner)", null)]
-    [InlineData("e", "func h(p: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func (y: ref/i32 during x) -> i32 => 0\n    let c = outer(p)\n    return need(c@move)", "UnprovenConstraint_Kd: need(c@move)")]
+    [InlineData("k", "func f(r: ref{static}/i32) -> i32\n    let inner = func (y: ref{r}/i32) => ()\n    return need(inner)", null)]
+    [InlineData("e", "func h(p: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func (y: ref{x}/i32) -> i32 => 0\n    let c = outer(p)\n    return need(c@move)", "UnprovenConstraint_Kd: need(c@move)")]
     [InlineData("h", "func h(p: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func (y: ref/i32) -> i32 => 0\n    let c = outer(p)\n    return need(c@move)", null)]
     [InlineData("g", "func h(p: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [x] () -> i32 => 0\n    let c = outer(p)\n    return need(c@move)", "UnprovenConstraint_Kd: need(c@move)")]
-    [InlineData("i", "func h(p: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [x] (y: ref/i32 during x) -> i32 => 0\n    let c = outer(p)\n    return need(c@move)", "UnprovenConstraint_Kd: need(c@move)")]
-    [InlineData("p3b", "struct View {source}\n    let data: ref/i32 during source\n\nfunc g(v: ref/View) -> i32\n    let inner = func (y: ref/i32 during v.source) => ()\n    return need(inner)", "UnprovenConstraint_Kd: need(inner)")]
-    [InlineData("p4", "func f(r: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func (y: ref/i32 during r) -> i32 => 0\n    let c = outer(r)\n    return need(c@move)", "UnprovenConstraint_Kd: need(c@move)")]
-    [InlineData("p5", "func pass<T>(value: T) -> T\n    return value@move\n\nfunc f(r: ref/i32) -> i32\n    let inner = func (y: ref/i32 during r) => ()\n    return need(pass(inner))", "UnprovenConstraint_Kd: need(pass(inner))")]
-    [InlineData("p6", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref/i32 during r) => ()\n    return need(Option.Some(inner))", "UnprovenConstraint_Kd: need(Option.Some(inner))")]
-    [InlineData("p7", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref/i32 during r) -> ref/i32 during r => y\n    return need(inner)", "UnprovenConstraint_Kd: need(inner)")]
-    [InlineData("p8", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref/i32 during r) => ()\n    inner(r)\n    return 1", null)]
+    [InlineData("i", "func h(p: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [x] (y: ref{x}/i32) -> i32 => 0\n    let c = outer(p)\n    return need(c@move)", "UnprovenConstraint_Kd: need(c@move)")]
+    [InlineData("p3b", "struct View {origin source}\n    let data: ref{source}/i32\n\nfunc g(v: ref/View) -> i32\n    let inner = func (y: ref{v.source}/i32) => ()\n    return need(inner)", "UnprovenConstraint_Kd: need(inner)")]
+    [InlineData("p4", "func f(r: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func (y: ref{r}/i32) -> i32 => 0\n    let c = outer(r)\n    return need(c@move)", "UnprovenConstraint_Kd: need(c@move)")]
+    [InlineData("p5", "func pass<T>(value: T) -> T\n    return value@move\n\nfunc f(r: ref/i32) -> i32\n    let inner = func (y: ref{r}/i32) => ()\n    return need(pass(inner))", "UnprovenConstraint_Kd: need(pass(inner))")]
+    [InlineData("p6", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref{r}/i32) => ()\n    return need(Option.Some(inner))", "UnprovenConstraint_Kd: need(Option.Some(inner))")]
+    [InlineData("p7", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref{r}/i32) -> ref{r}/i32 => y\n    return need(inner)", "UnprovenConstraint_Kd: need(inner)")]
+    [InlineData("p8", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref{r}/i32) => ()\n    inner(r)\n    return 1", null)]
     [InlineData("p10", "func g<T>(v: T) -> i32\n    let c = func (x: T) => ()\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
     [InlineData("p10b", "func g<T>(v: T) -> i32\n    T is Owned\n    let c = func (x: T) => ()\n    return need(c)", null)]
     [InlineData("q1", "func f() -> i32\n    let c = func (y: ref/(ref/i32)) => ()\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
-    [InlineData("q1s", "func f() -> i32\n    let c = func (y: ref/(ref/i32 during static)) => ()\n    return need(c)", null)]
-    [InlineData("q2", "struct S {s}\n    public let data: ref/i32 during s\n\nfunc f() -> i32\n    let c = func (v: ref/S) => ()\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
-    [InlineData("q2s", "struct S {s}\n    public let data: ref/i32 during s\n\nfunc f() -> i32\n    let c = func (v: ref/(S during static)) => ()\n    return need(c)", null)]
-    [InlineData("v", "contract K\n    associate View(a)\n    func view(self: ref/Self) -> Self.(K).View(self)\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    T.(K).View(static) is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
-    [InlineData("vf", "contract K\n    associate View(a)\n    func view(self: ref/Self) -> Self.(K).View(self)\n\nfunc g<T>(x: ref/T during a) -> i32\n    T is K\n    T is Owned\n    T.(K).View(static) is Owned\n    let c = func () -> Option<T.(K).View(a)> => .None\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
-    [InlineData("vn", "contract K\n    associate View(a)\n    func view(self: ref/Self) -> Self.(K).View(self)\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
+    [InlineData("q1s", "func f() -> i32\n    let c = func (y: ref/ref{static}/i32) => ()\n    return need(c)", null)]
+    [InlineData("q2", "struct S {origin s}\n    public let data: ref{s}/i32\n\nfunc f() -> i32\n    let c = func (v: ref/S) => ()\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
+    [InlineData("q2s", "struct S {origin s}\n    public let data: ref{s}/i32\n\nfunc f() -> i32\n    let c = func (v: ref/S{static}) => ()\n    return need(c)", null)]
+    [InlineData("v", "contract K\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.(K).View{self}\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    T.(K).View{static} is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
+    [InlineData("vf", "contract K\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.(K).View{self}\n\nfunc g<T>(x: ref{origin a}/T) -> i32\n    T is K\n    T is Owned\n    T.(K).View{static} is Owned\n    let c = func () -> Option<T.(K).View{a}> => .None\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
+    [InlineData("vn", "contract K\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.(K).View{self}\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
     public void AClosureIsOwnedWhenItsFixedSignatureOriginsAreStatic(string id, string declarations, string? record)
         => Assert.Equal(record is null ? [id] : [id, record], [id, .. RawPointerSyntaxTest.Records(NeedOwned + declarations)]);
 
@@ -151,15 +151,15 @@ public class ConcreteClosureTest
     public void ClosureSignaturesRebindWithoutAllocating()
     {
         var c = MinimalEmissionTest.Analyze(NeedOwned + """
-            struct View {source}
-                public let data: ref/i32 during source
-                public init(data: ref/i32 during source) => self.data = data
+            struct View {origin source}
+                public let data: ref{source}/i32
+                public init(data: ref{source}/i32) => self.data = data
 
             func f(r: ref/i32) -> i32
                 let view = View.init(r)
-                let inner = func (y: ref/i32 during r) => ()
-                let g: (ref/i32 during r) -> () = inner
-                let outer = func (x: ref/i32) => func (y: ref/i32 during x) -> i32 => 0
+                let inner = func (y: ref{r}/i32) => ()
+                let g: (ref{r}/i32) -> () = inner
+                let outer = func (x: ref/i32) => func (y: ref{x}/i32) -> i32 => 0
                 let c = outer(r)
                 let k = need(view.data@follow)
                 return need(inner) + need(c@move)

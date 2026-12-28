@@ -952,7 +952,7 @@ public sealed partial class Binding
                 : type is null ? ConstraintProof.Unknown : this.ProveConstraint(type, work.Intrinsic, work.Scope, QuerySite.Nested);
             if (work.Intrinsic.Intrinsic == IntrinsicKind.Copy && type is not null && this.HoldsHolder(type))
             {
-                proof = ConstraintProof.Refuted; // SPEC 5.7: a `during self` layer makes its Type non-Copy.
+                proof = ConstraintProof.Refuted; // SPEC 5.7: a `raw{own}` layer makes its Type non-Copy.
             }
 
             result = CombineProof(result, proof, true);

@@ -125,15 +125,15 @@ public class CopyOperationTest
         Assert.Equal("after", Assert.IsType<FieldKoto>(tree.GeneratedFunction!.Body!.Items.Last()).NameKoto.IdentifierName);
     }
 
-    // SPEC 5.7: a `during self` layer makes its Type non-Copy, while the pointer it holds is Copy; the same Field without `during self`
+    // SPEC 5.7: a `raw{own}` layer makes its Type non-Copy, while the pointer it holds is Copy; the same Field without `{own}`
     // keeps the Type Copy.
     [Theory]
-    [InlineData(" during self", "UnsatisfiedConstraint_Kd: Self is Copy|NonCopyOperand_Kd: c@copy")]
+    [InlineData("{own}", "UnsatisfiedConstraint_Kd: Self is Copy|NonCopyOperand_Kd: c@copy")]
     [InlineData("", null)]
     public void ASelfLayerMakesItsTypeNonCopy(string annotation, string? records)
         => Assert.Equal(
             records is null ? [] : records.Split('|'),
-            RawPointerSyntaxTest.Records("struct C\n    Self is Copy\n    let p: raw/i32" + annotation + "\n    public init() => self.p = null\nfunc f(c: C) -> C => c@copy"));
+            RawPointerSyntaxTest.Records("struct C\n    Self is Copy\n    let p: raw" + annotation + "/i32\n    public init() => self.p = null\nfunc f(c: C) -> C => c@copy"));
 
     // PLAN G1141: a copy whose Copy proof rests on a failed premise derives from the premise's declaration (SPEC 13.5.3, 8.2.3, 23.1.2); a
     // copy beside a failed premise is valid where a valid premise proves it (8.3.2); a Non-Copy operand the premise does not name keeps the

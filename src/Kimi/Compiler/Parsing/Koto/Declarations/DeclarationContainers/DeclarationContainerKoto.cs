@@ -17,8 +17,10 @@ namespace Kimi.Compiler.Parsing;
 /// Member collections are allocated on first use because most containers only hold a few
 /// of the possible member kinds.
 /// </remarks>
-public abstract class DeclarationContainerKoto : DeclarationKoto
+public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseOwner
 {
+    List<OriginRelationKoto>? IOriginClauseOwner.OriginClauses { get; set; }
+
     protected enum DeclarationOrder : byte
     {
         None,
@@ -253,6 +255,11 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             }
 
             this.HasIncompatibleBindingHeader |= !same;
+            if (this.OriginList is OriginNameList { Cause: not null } && origins is OriginNameList { Cause: null })
+            {
+                this.OriginList = origins; // SPEC 6.1.2, 23.1.2: the first header without a refused entry states the slots; the others agree with it.
+            }
+
             return false;
         }
 
@@ -1041,31 +1048,31 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             Parser.ReportPendingAttributes(ref reader);
         }
 
-        // SPEC 8.11.1: an effect specification is a Contract item; elsewhere it declares no bound, judged from the list's container.
-        // Like the Constraints and relations below, it takes no attributes (SPEC 6.7).
-        if (Parser.IsEffectStart(ref reader, specification: true))
-        {
-            Parser.ReportPendingAttributes(ref reader);
-            Parser.RejectAccessWord(ref reader);
-            this.AddLast(Parser.ParseEffectItem(ref reader, list));
-            return;
-        }
-
         // Count and uniqueness rules are judged after selection, so excluded syntax skips them (SPEC 19.4).
         var acceptsTypeConstraints = state.AcceptsTypeConstraints || reader.InExcludedSyntax;
         if (Parser.IsOriginRelationStart(ref reader))
         {
             Parser.ReportPendingAttributes(ref reader);
             Parser.RejectAccessWord(ref reader);
-            var keyword = reader.CurrentTokenRange;
+            var start = reader.CurrentTokenRange;
             var relation = Parser.ParseOriginRelation(ref reader);
             if (!acceptsTypeConstraints)
             {
                 relation.AddDiagnostic(DiagnosticCode.DuplicateTypeConstraintDefinition_Kd);
             }
 
-            CheckDeclarationOrder(ref reader, ref state.DeclarationOrder, DeclarationOrder.TypeConstraint, keyword);
+            CheckDeclarationOrder(ref reader, ref state.DeclarationOrder, DeclarationOrder.TypeConstraint, start);
             OriginClauses.Add(this, relation);
+            return;
+        }
+
+        // SPEC 8.11.1: an effect specification is a Contract item; elsewhere it declares no bound, judged from the list's container.
+        // Like the relations above and the Constraints below, it takes no attributes (SPEC 6.7).
+        if (Parser.IsEffectStart(ref reader, specification: true))
+        {
+            Parser.ReportPendingAttributes(ref reader);
+            Parser.RejectAccessWord(ref reader);
+            this.AddLast(Parser.ParseEffectItem(ref reader, list));
             return;
         }
 
@@ -1159,6 +1166,12 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
         items.AddRange(temporary.TypeConstraints);
         items.AddRange(temporary.Members);
         items.AddRange(temporary.NestedDeclarationContainers);
+        var relations = OriginClauses.Get(temporary);
+        for (var i = 0; i < relations.Count; i++)
+        {
+            relations[i].Unexpected(SyntaxForm.OriginClause); // SPEC F.6: a conditional conformance admits no OriginRelation.
+        }
+
         var block = new CodeBlockKoto(ref reader, SourceSpan.FromBounds(start, Math.Max(start, reader.PreviousSyntaxEnd)), items)
         {
             DeclarationContext = this.TokenKind,

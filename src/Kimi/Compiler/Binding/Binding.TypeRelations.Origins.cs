@@ -96,7 +96,7 @@ public sealed partial class Binding
 
     // SPEC 8.1.2, 15.6.1: the outer Origins of a fit's two Types of one shape, and the two ends of its relation (`longer` outlives
     // `shorter`; none unless Relation). Two written Origins relate. Two pair layers of one binder relate their slots, the implicit `o` of
-    // an original `s/T` included, so the original `W` fits `s/T during a` when `o` outlives `a`. A pair layer that stores no slot although
+    // an original `s/T` included, so the original `W` fits `s{a}/T` when `o` outlives `a`. A pair layer that stores no slot although
     // a borrow case is admitted is unformed: its formation failure is recorded where it is declared, so the fit derives from that failure
     // instead of adding a mismatch. Any other difference in presence is structural, or unread in a contract comparison (UnreadLoan). SPEC 5.7: a raw layer states no Origin and the owning
     // mark is its position's, so two raw layers relate none (their `Origin` is null).

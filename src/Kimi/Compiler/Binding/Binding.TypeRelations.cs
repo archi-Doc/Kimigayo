@@ -193,10 +193,10 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => binding.AtomImage(atom, this.substitution) ?? atom;
     }
 
-    // Without images no atom has a SlotImage, so the common substitution of Type slots alone reads the pair arm only, through the one
-    // pass's column (PairOuterImage; R7-M153).
+    // Without images no atom but a failed one has a SlotImage (PerCallImages.Call), so the common substitution of Type slots alone reads the
+    // pair arm only, through the one pass's column (PairOuterImage; R7-M153).
     private BoundOrigin? AtomImage(BoundOrigin origin, in CallSubstitution substitution)
-        => (substitution.Origins.IsEmpty && substitution.Images.IsEmpty ? null : this.SlotImage(origin, substitution.Binder, substitution.Origins, substitution.Images, default)) ??
+        => (substitution.Origins.IsEmpty && substitution.Images.IsEmpty && origin.Kind != OriginKind.Unbound ? null : this.SlotImage(origin, substitution.Binder, substitution.Origins, substitution.Images, default)) ??
             this.PairOuterImage(origin, substitution) ??
             (substitution.Declaring is null ? null : this.DeclaringImage(origin, substitution.Declaring));
 

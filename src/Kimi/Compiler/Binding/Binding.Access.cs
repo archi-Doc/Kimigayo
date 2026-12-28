@@ -52,11 +52,6 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (!HasApiSignature(function))
-            {
-                return null;
-            }
-
             if (ReferenceEquals(node, function.ReturnType))
             {
                 return function;
@@ -253,6 +248,26 @@ public sealed partial class Binding
         this.RecordNumbered(subject, BindingRequirement.Access, part is null ? facts[..1] : facts);
     }
 
+    // SPEC 6.2.2, 9.4: a base is found whatever the access of its path's later names, which is asked once the clause's parts are bound (BindType):
+    // the first component that the clause may not use has the record, and every later one and the clause rest on it. Null for any other Type.
+    private Koto? BarredBase(Koto clause, BindingScope scope)
+    {
+        if (clause.Parent is not StructKoto structure || !ReferenceEquals(structure.BaseClause, clause) || UseNode(clause) is not { } site ||
+            this.PublishedPath(site, HirTables.LookupOf(site)).Symbol is not { } found || this.Accessible(found, scope))
+        {
+            return null;
+        }
+
+        while (ContainerPath(site) is MemberAccessKoto { Left: { } left } && EnclosingAccessDeclaration(found) is { } outer && !this.Accessible(outer, scope))
+        {
+            (site, found) = (left, outer);
+        }
+
+        site = ContainerPath(site);
+        this.RecordAccess(site, found, null);
+        return site;
+    }
+
     // SPEC 9.4.1-9.4.4, 23.1.2 (rule W): the owner of a clause, base clause or enum case whose access failed (`part`, its RecordAccess
     // first) fails only because of it: its own Access record names that part as its cause, so it derives, and what reads the owner finds
     // it failed. A Cause and no part of the owner (RestOnPart), which every other failure of the owner would read as its input too (a
@@ -286,7 +301,7 @@ public sealed partial class Binding
     {
         for (var i = from; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var node = use.Use;
             while (node is not (IsKoto or FunctionKoto or DeclarationContainerKoto) && node.Parent is { } parent)
             {
@@ -403,7 +418,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var node = use.Use;
             while (node.Parent is { } parent && parent is not DeclarationContainerKoto && node is not (FunctionKoto or PropertyKoto))
             {
@@ -435,7 +450,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var node = use.Use;
             while (node.Parent is { } parent && parent is not DeclarationContainerKoto && node is not (FunctionKoto or PropertyKoto))
             {
@@ -513,8 +528,8 @@ public sealed partial class Binding
         // retained projection use still owns the qualifier and requirement domains.
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
-            if (FunctionSignatureOwner(use.Use) is not { } function || HirTables.Symbol(function) is not { } symbol)
+            var use = this.ProjectionUse(i);
+            if (FunctionSignatureOwner(use.Use) is not { } function || !HasApiSignature(function) || HirTables.Symbol(function) is not { } symbol)
             {
                 continue;
             }
@@ -525,7 +540,14 @@ public sealed partial class Binding
                 this.RecordAccess(function, inaccessible, use.Use);
             }
 
-            this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
+            // What its subject needs: a header that restates its original's contract is proven beside that contract alone (CheckProjectionInputs). A header
+            // that found no original has no contract to be proven beside, so it is proven here, as is any other signature: here first, or a failed part of
+            // the subject would take the record of the subject's other needs (RecordDeclarationInput). Temporary: this proof goes when
+            // RecordDeclarationInput files those needs beside the part's.
+            if (!function.InheritsContract || this.AwaitingHeader(this.ConstraintScope(use.Use)) is not null)
+            {
+                this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
+            }
         }
 
         this.ValidateEnumProjections(mode);
@@ -570,7 +592,9 @@ public sealed partial class Binding
         return false;
     }
 
-    private bool Accessible(BindingSymbol symbol, BindingScope use, ModifierKind? operationAccess = null, BoundType? receiverType = null, bool declarationOnly = false)
+    // `underived` (SPEC 6.2.2, a base clause's first name): without what a derivation gives, so Protected reads as Private and ProtectedOrInternal
+    // as Internal, and no base is read.
+    private bool Accessible(BindingSymbol symbol, BindingScope use, ModifierKind? operationAccess = null, BoundType? receiverType = null, bool declarationOnly = false, bool underived = false)
     {
         if (symbol.LibraryDeclaration == KimiDeclarationId.TestTempDirectory && (!this.compilation.IsTestBuild || !TestDefinition.IsTestOnly(use.Owner)))
         {
@@ -597,7 +621,8 @@ public sealed partial class Binding
             }
 
             // SPEC 9.4.1: the use is a point of Body(its Container).
-            if (!this.UnionIncluded(ModifierKind.Private, use, union, level) ||
+            var asked = !underived ? union : union switch { ModifierKind.Protected => ModifierKind.Private, ModifierKind.ProtectedOrInternal => ModifierKind.Internal, _ => union };
+            if (!this.UnionIncluded(ModifierKind.Private, use, asked, level) ||
                 !(declarationOnly || this.ReceiverRuleHolds(use, symbol, level, union, receiverType)))
             {
                 return false;

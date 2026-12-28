@@ -269,6 +269,7 @@ public sealed partial class Binding
             }
 
             BindingSymbol? original = null;
+            Koto? failedOriginal = null; // A failed input of a candidate that does not match for that reason.
             var matches = 0;
             var candidates = 0; // SPEC 8.13.1: same Name, kind and generic slots; input structure is matched below.
             var restated = new FnSig(function);
@@ -310,16 +311,22 @@ public sealed partial class Binding
                     original = candidate;
                     matches++;
                 }
+                else
+                {
+                    failedOriginal ??= this.FailedInputType(ordinary);
+                }
             }
 
             this.CloseQuerySite(site);
             if (matches != 1)
             {
-                // SPEC 23.1.2: an input-structure mismatch over a restated input that failed to bind rests on the input's record.
+                // SPEC 23.1.2: an input-structure mismatch over an input that failed to bind, the restated one or the original's, rests on the input's record.
                 for (var p = 0; failed is null && matches == 0 && candidates != 0 && p < function.Parameters.Count; p++)
                 {
                     failed = FailedPart(function.Parameters[p].Type);
                 }
+
+                failed ??= matches == 0 ? failedOriginal : null;
 
                 // SPEC 8.13.1: no target, an input-structure mismatch and multiple targets are distinct diagnostics.
                 if (!RestsOn(function, failed))
@@ -340,27 +347,12 @@ public sealed partial class Binding
                 continue;
             }
 
-            // SPEC 8.13.2: the original's generic Constraints are inherited; the closed arguments must satisfy them.
-            var constraints = this.CheckConstraints(definition.TypeConstraints, new CallSubstitution(definition, arguments, lengths), scope, function);
-            if (constraints == ConstraintProof.Unknown && NamesHeaderOrigin(arguments, function))
+            var valid = this.CompleteImplementationOrigins(function, definition, arguments, lengths, out var originMismatch, out failed);
+            if ((failed is null || !IsSpecializationArgument(function, failed)) && !this.SatisfiesInheritedConstraints(function, definition, arguments, lengths))
             {
-                // SPEC 8.13.2 (PLAN G863): the original admits only the bindings its Constraints allow, so an undecided Constraint over
-                // the header's universal Origins is a premise of the body, which nothing states yet: a located limit. The gate reads
-                // the arguments, not the proof: an Unknown proof publishes no fact naming the Origin it rests on (only a Callable
-                // comparison's CallableUnknown), so an Unknown of another cause at such an argument is the limit too (still rejected,
-                // without its Proof evidence) until the proof names its cause or the Constraint becomes a premise (G863's remainder).
-                _ = this.TakeUnknownFact();
-                this.Record(function, BindingRequirement.Unsupported, []);
-                continue;
+                continue; // SPEC 23.1.2: a Type argument that failed leaves the Constraints unread.
             }
 
-            if (constraints != ConstraintProof.Proven)
-            {
-                _ = constraints == ConstraintProof.Unknown ? this.FailUnprovenConstraint(function, this.TakeUnknownFact(), BindingState.Unresolved) : this.RecordConstraint(function, constraints, [], BindingState.Invalid);
-                continue;
-            }
-
-            var valid = this.CompleteImplementationOrigins(function, definition, arguments, lengths, out var originMismatch);
             for (var p = 0; p < function.Parameters.Count; p++)
             {
                 valid &= function.Parameters[p].ExternalName == definition.Parameters[p].ExternalName;
@@ -392,6 +384,11 @@ public sealed partial class Binding
                 }
 
                 continue;
+            }
+
+            if (RestsOn(function, failed))
+            {
+                continue; // SPEC 23.1.2: what bound restates the contract, and a part failed at a name or with the original's result.
             }
 
             var siblings = SpecializationListRows.Slot(original!) ??= [];
@@ -465,31 +462,6 @@ public sealed partial class Binding
             return true;
         }
 
-        // Whether an argument's Origins (its Origin summary's nodes) name one of the header's: a universal input or a parameter's Origin.
-        // Raw layers' nodes stay out, though a Constraint may be undecided over one (`T is Owned` reads a raw layer's Origin, SPEC
-        // 15.2.3): the limit stands for a header that may be valid, and a raw node of a header's argument is never the call's (SPEC
-        // 15.4.2 completes no raw Origin), so that header is invalid whichever record is selected and keeps the Constraint's.
-        bool NamesHeaderOrigin(BoundType?[] arguments, FunctionKoto function)
-        {
-            foreach (var argument in arguments)
-            {
-                if (argument is null)
-                {
-                    continue;
-                }
-
-                foreach (var origin in this.SummaryOf(argument).Nodes)
-                {
-                    if (ReferenceEquals(origin.Declaration, function))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
-
         // SPEC 8.13.2: whether every Origin node of a Type argument is the call's: the header's universal input Origin at the
         // argument, one bound inside it (a Function Type's per-call input) or their meet (whose operands are nodes too). Any other
         // (static, a parameter's, a binder's; written in the header or stated by what the argument names) restricts the original.
@@ -529,6 +501,54 @@ public sealed partial class Binding
                 if (function.Parameters[i].AttributeChain is not null)
                 {
                     return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // SPEC 8.13.2: the original's generic Constraints are inherited; the closed arguments must satisfy them, as CompleteImplementationOrigins bound
+    // them. Records the failure at the header.
+    private bool SatisfiesInheritedConstraints(FunctionKoto function, FunctionKoto definition, BoundType?[] arguments, BoundLength?[] lengths)
+    {
+        var constraints = this.CheckConstraints(definition.TypeConstraints, new CallSubstitution(definition, arguments, lengths), this.scopes[function], function);
+        if (constraints == ConstraintProof.Unknown && NamesHeaderOrigin(arguments, function))
+        {
+            // SPEC 8.13.2 (PLAN G863): the original admits only the bindings its Constraints allow, so an undecided Constraint over
+            // the header's universal Origins is a premise of the body, which nothing states yet: a located limit. The gate reads
+            // the arguments, not the proof: an Unknown proof publishes no fact naming the Origin it rests on (only a Callable
+            // comparison's CallableUnknown), so an Unknown of another cause at such an argument is the limit too (still rejected,
+            // without its Proof evidence) until the proof names its cause or the Constraint becomes a premise (G863's remainder).
+            _ = this.TakeUnknownFact();
+            this.Record(function, BindingRequirement.Unsupported, []);
+        }
+        else if (constraints != ConstraintProof.Proven)
+        {
+            _ = constraints == ConstraintProof.Unknown ? this.FailUnprovenConstraint(function, this.TakeUnknownFact(), BindingState.Unresolved) : this.RecordConstraint(function, constraints, [], BindingState.Invalid);
+        }
+
+        return constraints == ConstraintProof.Proven;
+
+        // Whether an argument's Origins (its Origin summary's nodes) name one of the header's: a universal input or a parameter's Origin.
+        // Raw layers' nodes stay out, though a Constraint may be undecided over one (`T is Owned` reads a raw layer's Origin, SPEC
+        // 15.2.3): the limit stands for a header that may be valid, and a raw node of a header's argument is never the call's (SPEC
+        // 15.4.2 completes no raw Origin), so that header is invalid whichever record is selected and keeps the Constraint's.
+        bool NamesHeaderOrigin(BoundType?[] arguments, FunctionKoto function)
+        {
+            foreach (var argument in arguments)
+            {
+                if (argument is null)
+                {
+                    continue;
+                }
+
+                foreach (var origin in this.SummaryOf(argument).Nodes)
+                {
+                    if (ReferenceEquals(origin.Declaration, function))
+                    {
+                        return true;
+                    }
                 }
             }
 

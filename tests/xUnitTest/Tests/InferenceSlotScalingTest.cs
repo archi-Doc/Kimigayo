@@ -131,7 +131,7 @@ public class InferenceSlotScalingTest
 
             var source =
                 "struct Box\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\nfunc stop() -> Never => $abort(\"stop\")\n" +
-                $"func putN<s0/W0>(m0: s0/W0, n: {type}, k: s0/Box during c) -> i32\n    return 0\n" +
+                $"func putN<s0/W0>(m0: s0/W0, n: {type}, k: s0{{origin c}}/Box) -> i32\n    return 0\n" +
                 "func call<t0/U0>(k0: t0/U0, u0: U0) -> i32\n    t0 is owner or ref\n    U0 is Owned\n" +
                 $"    let f = putN<U0>\n    return f(u0@move, {argument}, stop())\n";
             Assert.Equal($"{depth}*TypeMismatch_Kd 1*Unsupported_Kd", DiagnosticCorpus.RecordProfile(source));
@@ -141,8 +141,8 @@ public class InferenceSlotScalingTest
     }
 
     // DECISIONS BU-240 (G812 ruling 139): a named call's selection on the split is judged in each combination of split cases, each run one
-    // query over the group (SelectionOnSplit): with n split parameters (`b: s0/Box during c`) and a candidate `k: Tag` beside one at
-    // `k: s0/Box during c`, the canonical run selects and the search ends there, so the split runs grow linearly in n (n = 10, 20, 40),
+    // query over the group (SelectionOnSplit): with n split parameters (`b: s0{c}/Box`) and a candidate `k: Tag` beside one at
+    // `k: s0{c}/Box`, the canonical run selects and the search ends there, so the split runs grow linearly in n (n = 10, 20, 40),
     // and the Closure is completed at the selected candidate's `(s0/Box) -> i32` with its body's record; with the second candidate at
     // `n: (s0/Box) -> i64` the call is ambiguous wherever a candidate applies and keeps its AmbiguousBinding_Kd (e5ed671be:
     // Unsupported_Kd alone in both). The selected call rests on the unformed split, its Unsupported_Kd (as above).
@@ -157,11 +157,11 @@ public class InferenceSlotScalingTest
         long Runs(int count)
         {
             var all = Enumerable.Range(0, count).ToArray();
-            var parameters = string.Join(", ", all.Select(i => $"b{i}: s0/Box during c"));
-            var second = ambiguous ? "n: (s0/Box) -> i64, k: s0/Box during c" : "n: (s0/Box) -> i32, k: Tag";
+            var parameters = string.Join(", ", all.Select(i => $"b{i}: s0{{{(i == 0 ? "origin " : string.Empty)}c}}/Box"));
+            var second = ambiguous ? "n: (s0/Box) -> i64, k: s0{c}/Box" : "n: (s0/Box) -> i32, k: Tag";
             var source = "struct Box\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\n" +
                 "struct Tag\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\nfunc stop() -> Never => $abort(\"stop\")\n" +
-                $"func put<s0/W0>(m0: s0/W0, {parameters}, n: (s0/Box) -> i32, k: s0/Box during c) -> i32\n    return 0\n" +
+                $"func put<s0/W0>(m0: s0/W0, {parameters}, n: (s0/Box) -> i32, k: s0{{c}}/Box) -> i32\n    return 0\n" +
                 $"func put<s0/W0>(m0: s0/W0, {parameters}, {second}) -> i32\n    return 0\n" +
                 "func call<t0/U0>(k0: t0/U0, u0: U0) -> i32\n    t0 is owner or ref\n    U0 is Owned\n    let g = Tag.init(2)\n" +
                 string.Concat(all.Select(i => $"    let b{i} = Box.init({i})\n")) +
@@ -189,7 +189,7 @@ public class InferenceSlotScalingTest
                 call = $"h(w{i}@move, 6, {call})";
             }
 
-            var source = "func h<s/W>(m: s/W, n: s/(ref/i64 during b), j: i32) -> i32\n    s is owner\n    return 0\n" +
+            var source = "func h<s/W>(m: s/W, n: s/ref{origin b}/i64, j: i32) -> i32\n    s is owner\n    return 0\n" +
                 "func h<X>(m: X, n: i32, j: i32) -> i32\n    return 1\n" +
                 $"func call<t/U>(m: t/U, {string.Join(", ", Enumerable.Range(0, count).Select(i => $"w{i}: U"))}) -> i32\n    t is owner or ref\n    return {call}\n";
             Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
@@ -198,7 +198,7 @@ public class InferenceSlotScalingTest
     }
 
     // SPEC 10.8 (G812 ruling 147): the arguments and the wholes that slots take settle each other (SettleSources): a Tuple literal at
-    // `y: s/T` fixes `s` through its whole's meet, and the n arguments at `x: s/(ref/X during b)`, open until then, are read once more
+    // `y: s/T` fixes `s` through its whole's meet, and the n arguments at `x: s/ref{b}/X`, open until then, are read once more
     // whatever n is, so the settle's walks (TermWalkWork: each Type HasOpenApplication and FormedApplication enter) grow linearly in n
     // (n = 30, 60, 120) and the call binds.
     [Fact]
@@ -392,7 +392,7 @@ public class InferenceSlotScalingTest
             }
 
             var c = CompilationTestHelper.BindSuccess("func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc pick2<T>(x: T, y: T) -> T => $abort(\"no\")\n" +
-                $"func u(p: ref/i32 during a, q: ref/i32 during b) -> i32\n    let d = {chain}\n    let x = (d, p)\n    let y = (d, q)\n    let r = {call}\n    return 0\n");
+                $"func u(p: ref{{origin a}}/i32, q: ref{{origin b}}/i32) -> i32\n    let d = {chain}\n    let x = (d, p)\n    let y = (d, q)\n    let r = {call}\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
         }
     }
@@ -402,9 +402,9 @@ public class InferenceSlotScalingTest
     // which it takes at a contravariant position alone, do not grow with n, and the walks over them grow linearly. The argument's fit over the
     // literal's DAG part stays PLAN G1152's, so its relation walks are not counted here.
     [Theory]
-    [InlineData("covariant", "    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n")]
-    [InlineData("contravariant", "    public let f: Option<(ref/i32 during s) -> i32>\n    public init(f: Option<(ref/i32 during s) -> i32>) => self.f = f@move\n")]
-    [InlineData("invariant", "    public let v: ref/i32 during s\n    public let f: Option<(ref/i32 during s) -> i32>\n    public init(v: ref/i32 during s, f: Option<(ref/i32 during s) -> i32>)\n        self.v = v\n        self.f = f@move\n")]
+    [InlineData("covariant", "    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n")]
+    [InlineData("contravariant", "    public let f: Option<(ref{s}/i32) -> i32>\n    public init(f: Option<(ref{s}/i32) -> i32>) => self.f = f@move\n")]
+    [InlineData("invariant", "    public let v: ref{s}/i32\n    public let f: Option<(ref{s}/i32) -> i32>\n    public init(v: ref{s}/i32, f: Option<(ref{s}/i32) -> i32>)\n        self.v = v\n        self.f = f@move\n")]
     public void APlacesDagPartsHaveOnePositionPerDistinctPair(string position, string members)
     {
         var (w4, v4) = Work(4);
@@ -416,16 +416,15 @@ public class InferenceSlotScalingTest
         (int Walks, int Variables) Work(int depth)
         {
             string Doubled(string leaf) => string.Concat(Enumerable.Repeat("dup(", depth)) + leaf + "@move" + new string(')', depth);
-            var c = CompilationTestHelper.BindSuccess($"struct E {{s}}\n{members}func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc whole<T>(t: T) -> T => t@move\n" +
-                "func f(a: E{p}, b: E{q}, x: ref/i32) -> i32\n    origin x outlives p.s\n    origin x outlives q.s\n    origin p.s == q.s\n" +
+            var c = CompilationTestHelper.BindSuccess($"struct E {{origin s}}\n{members}func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc whole<T>(t: T) -> T => t@move\n" +
+                "func f(a: E{origin p}, b: E{p}, x: ref/i32) -> i32\n    x outlives p\n    x outlives p\n" +
                 $"    let t = {Doubled("a")}\n    let u = {Doubled("b")}\n    let r = whole([t@move, u@move])\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork);
         }
     }
 
     // PLAN G2000 (SPEC 10.8, 15.3.6): n covariant bindings `(p and r and q_i)` that hold one region r another call opened give one slot
-    // variable, whatever n is, and the slot's walks and the relations' steps grow linearly in n, as over the fixed `(p and q_i)`. The selected
-    // candidate is judged twice, in the selection, which reads no Origin, and at the Origins of its use (SPEC 10.1, the owner's O-1228 (A)): one in each.
+    // variable, whatever n is, and the slot's walks and the relations' steps grow linearly in n, as over the fixed `(p and q_i)`.
     [Fact]
     public void ASlotsBindingsOverAnotherCallsRegionTakeOneVariable()
     {
@@ -434,7 +433,7 @@ public class InferenceSlotScalingTest
             var (w8, v8, r8) = Work(8, t);
             var (w16, v16, r16) = Work(16, t);
             var (w32, v32, r32) = Work(32, t);
-            Assert.Equal((2, 2, 2), (v8, v16, v32));
+            Assert.Equal((1, 1, 1), (v8, v16, v32));
             Assert.True(w8 > 0 && w32 - w16 == 2 * (w16 - w8), $"{t}: walks {w8} {w16} {w32}");
             Assert.True(r8 > 0 && r32 - r16 == 2 * (r16 - r8), $"{t}: relation {r8} {r16} {r32}");
         }
@@ -442,7 +441,7 @@ public class InferenceSlotScalingTest
         static (int Walks, int Variables, long Relation) Work(int n, string t)
         {
             string List(Func<int, string> item) => string.Join(", ", Enumerable.Range(0, n).Select(item));
-            var c = CompilationTestHelper.BindSuccess("func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
+            var c = CompilationTestHelper.BindSuccess("func j1(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
                 $"func pick<T>({List(static i => $"x{i}: T")}) -> T => $abort(\"no\")\n" +
                 $"func f(p: ref/i32, {List(static i => $"q{i}: ref/i32")}) -> i32\n    let t = {t}\n    let k = pick({List(static i => $"both(t, q{i})")})\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
@@ -450,17 +449,16 @@ public class InferenceSlotScalingTest
     }
 
     // SPEC 4.3.1 Places, 10.8 (PLAN G1421): the n parts of a place in an argument that differ in an Origin at a contravariant position meet
-    // at one variable of the call, as n arguments of one slot do, and the slot's walks and the relations' steps grow linearly in n. Arguments meet in each
-    // of the selected candidate's two judgments (SPEC 10.1, the owner's O-1228 (A): in the selection and at the Origins of its use); a place's parts take one as before.
+    // at one variable of the call, as n arguments of one slot do, and the slot's walks and the relations' steps grow linearly in n.
     [Theory]
-    [InlineData("place", 1)]
-    [InlineData("arguments", 2)]
-    public void APlacesContravariantPartsTakeOneVariableOfTheirCall(string form, int variables)
+    [InlineData("place")]
+    [InlineData("arguments")]
+    public void APlacesContravariantPartsTakeOneVariableOfTheirCall(string form)
     {
         var (w8, v8, r8) = Work(8, form);
         var (w16, v16, r16) = Work(16, form);
         var (w32, v32, r32) = Work(32, form);
-        Assert.Equal((variables, variables, variables), (v8, v16, v32));
+        Assert.Equal((1, 1, 1), (v8, v16, v32));
         Assert.True(w8 > 0 && w32 - w16 == 2 * (w16 - w8), $"{form}: walks {w8} {w16} {w32}");
         Assert.True(r8 > 0 && r32 - r16 == 2 * (r16 - r8), $"{form}: relation {r8} {r16} {r32}");
 
@@ -468,9 +466,9 @@ public class InferenceSlotScalingTest
         {
             string List(Func<int, string> item, string by = ", ") => string.Join(by, Enumerable.Range(0, n).Select(item));
             var parts = List(static i => $"a{i}@move");
-            var c = CompilationTestHelper.BindSuccess("struct E {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+            var c = CompilationTestHelper.BindSuccess("struct E {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
                 $"func whole<T>(t: T) -> T => t@move\nfunc many<T>({List(static i => $"t{i}: T")}) -> T => t0@move\n" +
-                $"func f({List(static i => $"a{i}: E{{p{i}}}")}, x: ref/i32) -> i32\n{List(static i => $"    origin x outlives p{i}.s\n", string.Empty)}" +
+                $"func f({List(static i => $"a{i}: E{{origin p{i}}}")}, x: ref/i32) -> i32\n{List(static i => $"    x outlives p{i}\n", string.Empty)}" +
                 $"    let r = {(form == "place" ? $"whole([{parts}])" : $"many({parts})")}\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
         }
@@ -588,21 +586,13 @@ public class InferenceSlotScalingTest
     }
 
     // G379 (a)'s C3 (SPEC 10.5.1, 10.1 step 5): a chain of nested Tuple literals with an erasure at its innermost element, which step 5 reads
-    // among the element positions (tl). The Closure holds a borrow; that its environment is not Owned leaves the first run Unknown and chooses
-    // nothing (the owner's O-1228 (A)), so at depth 10, 20 and 40 the two runs tie, as with a Closure that holds none, and the one call's
+    // among the element positions (tl): at depth 10, 20 and 40 the first run is inapplicable there and run<T> is selected, and the one call's
     // selection work does not grow with the depth (each element position is fitted and read once per candidate). From depth 80 the Type's
     // nesting passes the implementation's bounds (OwnershipDepthLimit_Kd, GenerationResourceLimit_Kd, SPEC 23.1.1), as with run<T> alone.
     [Fact]
     public void AnElementsErasureInANestedLiteralChainTakesSelectionWorkIndependentOfItsDepth()
     {
-        long[] work = [.. new[] { 10, 20, 40 }.Select(static depth =>
-        {
-            var c = CompilationTestHelper.Parse(NestedArgument("tl", depth));
-            c.Binding.MeasureCallInference = true;
-            c.Bind();
-            Assert.Equal(BindingRequirement.Ambiguous, Assert.Single(c.Binding.Issues).Failure);
-            return Work(c);
-        })];
+        long[] work = [.. new[] { 10, 20, 40 }.Select(depth => Work(Bound(NestedArgument("tl", depth))))];
         Assert.True(work.Distinct().Count() == 1, $"work {string.Join(", ", work)}");
     }
 
@@ -649,9 +639,9 @@ public class InferenceSlotScalingTest
     {
         var all = Enumerable.Range(0, count).ToArray();
         return "func stop() -> Never => $abort(\"stop\")\n" +
-            $"func w<s/T, {string.Join(", ", all.Select(i => $"X{i}"))}>({string.Join(", ", all.Select(i => $"x{i}: s/(ref/X{i} during b) during a"))}, y: s/T) -> i32\n" +
+            $"func w<s/T, {string.Join(", ", all.Select(i => $"X{i}"))}>({string.Join(", ", all.Select(i => $"x{i}: {(i == 0 ? "s{origin a}/ref{origin b}" : "s{a}/ref{b}")}/X{i}"))}, y: s/T) -> i32\n" +
             "    s is owner or ref\n    return stop()\n" +
-            "func use(p: ref/i32, rr: ref/(ref/i32 during p)) -> i32\n" +
+            "func use(p: ref/i32, rr: ref/ref{p}/i32) -> i32\n" +
             $"    let q = w({string.Join(", ", all.Select(_ => "rr"))}, (1, 2))\n    return 0\n";
     }
 
@@ -664,17 +654,17 @@ public class InferenceSlotScalingTest
         string List(IEnumerable<string> parts) => string.Join(", ", parts);
         var (slots, parameters, arguments, result, expected, pairs) = form switch
         {
-            "inner" => (List(["s0/T0", .. all.Select(k => $"X{k}")]), List([.. all.Select(k => $"a{k}: (s0/Option<X{k}> during c, i32)"), "z: s0/T0"]), List([.. all.Select(_ => "q"), "7@i64"]), "i32", "i32", 1),
+            "inner" => (List(["s0/T0", .. all.Select(k => $"X{k}")]), List([.. all.Select(k => $"a{k}: (s0{{{(k == 0 ? "origin " : string.Empty)}c}}/Option<X{k}>, i32)"), "z: s0/T0"]), List([.. all.Select(_ => "q"), "7@i64"]), "i32", "i32", 1),
             "result" => (
                 List([.. all.Append(count).Select(k => $"s{k}/T{k}"), .. all.Select(k => $"q{k}/V{k}")]),
-                List([.. all.Select(k => $"a{k}: q{k}/Option<s{k}/T{k} during c>"), $"z: s{count}/T{count}"]),
+                List([.. all.Select(k => $"a{k}: q{k}/Option<s{k}{{{(k == 0 ? "origin " : string.Empty)}c}}/T{k}>"), $"z: s{count}/T{count}"]),
                 List([.. all.Select(_ => "o"), "7@i64"]),
                 $"({List(all.Select(k => $"s{k + 1}/Option<q{k}/V{k}>"))})",
                 $"({List(all.Select(_ => "Option<i64>"))})",
                 count + 1),
             _ => (
                 List(all.Append(count).Select(k => $"s{k}/T{k}")),
-                List(Ordered([.. all.Select(k => $"a{k}: s{k + 1}/Option<s{k}/T{k} during c>"), $"z: s{count}/T{count}"])),
+                List(Ordered([.. all.Select(k => $"a{k}: s{k + 1}/Option<s{k}{{{(k == 0 ? "origin " : string.Empty)}c}}/T{k}>"), $"z: s{count}/T{count}"])),
                 List(Ordered([.. all.Select(_ => "o"), "7@i64"])),
                 "i32",
                 "i32",
@@ -712,7 +702,7 @@ public class InferenceSlotScalingTest
     private static string NestedArgument(string form, int depth)
     {
         var argument = form == "tl" ? "c@move" : "1";
-        var element = "(ref/i32 during q) -> i32"; // tl: the first run's Type at the literal's position.
+        var element = "(ref{q}/i32) -> i32"; // tl: the first run's Type at the literal's position.
         for (var i = 0; i < depth; i++)
         {
             argument = form switch
@@ -722,12 +712,12 @@ public class InferenceSlotScalingTest
                 "tl" => $"({argument}, q)",
                 _ => $"identity(if c => {argument} else => 2)",
             };
-            element = $"({element}, ref/i32 during q)";
+            element = $"({element}, ref{{q}}/i32)";
         }
 
         return form == "tl"
             ? $"func run(q: ref/i32, t: {element}) -> i32 => 0\nfunc run<T>(q: ref/i32, t: T) -> i32 => 1\nfunc k(p: ref/i32, q: ref/i32) -> i32\n" +
-                $"    var a: i32 = 1\n    let r = a@ref\n    let c = func [r] (x: ref/i32 during q) -> i32 => 0\n    return run(q, {argument})\n()"
+                $"    var a: i32 = 1\n    let r = a@ref\n    let c = func [r] (x: ref{{q}}/i32) -> i32 => 0\n    return run(q, {argument})\n()"
             : "func identity<T>(v: T) -> T => v@move\nfunc take(value: i64) -> i32 => 0\nfunc pick(v: i32) -> i32 => v\nfunc pick(v: i64) -> i64 => v\n" +
                 $"func k(c: bool) -> i32\n    return take({argument})\n()";
     }

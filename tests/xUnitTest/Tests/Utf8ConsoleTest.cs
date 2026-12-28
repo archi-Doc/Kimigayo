@@ -10,11 +10,11 @@ namespace XunitTest;
 public class Utf8ConsoleTest
 {
     [Theory]
-    [InlineData("ref/string", "", KimiDeclarationId.WriteLine)]
-    [InlineData("Text.Utf8Slice{r}", "\n    origin r.source == static", KimiDeclarationId.WriteLineUtf8)]
-    public void ExpectedFunctionTypeSelectsTheConsoleOverload(string parameter, string origins, KimiDeclarationId selected)
+    [InlineData("ref/string", KimiDeclarationId.WriteLine)]
+    [InlineData("Text.Utf8Slice{static}", KimiDeclarationId.WriteLineUtf8)]
+    public void ExpectedFunctionTypeSelectsTheConsoleOverload(string parameter, KimiDeclarationId selected)
     {
-        var c = MinimalEmissionTest.Analyze("alias Output => Kimi.Console\nlet print: (" + parameter + ") -> () = Output.writeLine" + origins);
+        var c = MinimalEmissionTest.Analyze("alias Output => Kimi.Console\nlet print: (" + parameter + ") -> () = Output.writeLine");
         for (var pass = 0; pass < 2; pass++)
         {
             Assert.True(c.Bind().IsComplete, string.Join("\n", c.Binding.Issues));

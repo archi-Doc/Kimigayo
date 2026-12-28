@@ -31,23 +31,23 @@ public sealed partial class MirBorrowsTest
             ],
             Problems("""
                 func consume(d: Data) => ()
-                func pass(v: uniq/i32) -> uniq/i32 during v => v
-                func steal(slot: uniq/(uniq/i32 during a), value: uniq/i32 during a) -> uniq/i32 during a => Kimi.Intrinsics.exchange(slot, with: value)
+                func pass(v: uniq/i32) -> uniq{v}/i32 => v
+                func steal(slot: uniq/uniq{origin a}/i32, value: uniq{a}/i32) -> uniq{a}/i32 => Kimi.Intrinsics.exchange(slot, with: value)
                 func take(v: uniq/i32) => ()
-                struct LR {a}
+                struct LR {origin a}
                     Self is Copy
-                    public var left: ref/i32 during a
-                    public var right: ref/i32 during a
-                    public init(left: ref/i32 during a, right: ref/i32 during a)
+                    public var left: ref{a}/i32
+                    public var right: ref{a}/i32
+                    public init(left: ref{a}/i32, right: ref{a}/i32)
                         self.left = left
                         self.right = right
-                struct BoxU {a}
-                    public var item: uniq/i32 during a
-                    public init(item: uniq/i32 during a) => self.item = item
-                struct HL {a}
-                    public var link: uniq/i32 during a
+                struct BoxU {origin a}
+                    public var item: uniq{a}/i32
+                    public init(item: uniq{a}/i32) => self.item = item
+                struct HL {origin a}
+                    public var link: uniq{a}/i32
                     public var n: i32 = 0
-                    public init(link: uniq/i32 during a) => self.link = link
+                    public init(link: uniq{a}/i32) => self.link = link
                 func c1()
                     var a = 1
                     var b = 2
@@ -138,7 +138,7 @@ public sealed partial class MirBorrowsTest
                     q.left = c@ref
                     a = 3
                     inspect(p)
-                func c8a(root: uniq/Tree) -> uniq/Tree during root
+                func c8a(root: uniq/Tree) -> uniq{root}/Tree
                     var cursor = root
                     while cursor.children.length > 0
                         let next = cursor.children[0]@uniq
@@ -385,17 +385,17 @@ public sealed partial class MirBorrowsTest
             ],
             Problems("""
                 func consume(d: Data) => ()
-                func retain(t: uniq/i32) -> uniq/i32 during t => t
-                func retainN(t: uniq/i32, n: i32) -> uniq/i32 during t => t
-                struct P2 {a}
-                    public var left: ref/i32 during a
-                    public var right: ref/i32 during a
-                    public init(left: ref/i32 during a, right: ref/i32 during a)
+                func retain(t: uniq/i32) -> uniq{t}/i32 => t
+                func retainN(t: uniq/i32, n: i32) -> uniq{t}/i32 => t
+                struct P2 {origin a}
+                    public var left: ref{a}/i32
+                    public var right: ref{a}/i32
+                    public init(left: ref{a}/i32, right: ref{a}/i32)
                         self.left = left
                         self.right = right
-                struct BoxU {a}
-                    public var item: uniq/i32 during a
-                    public init(item: uniq/i32 during a) => self.item = item
+                struct BoxU {origin a}
+                    public var item: uniq{a}/i32
+                    public init(item: uniq{a}/i32) => self.item = item
                 func c16a()
                     var x = 1
                     var r = x@uniq
@@ -575,41 +575,41 @@ public sealed partial class MirBorrowsTest
                 "c90: slot@follow = 5", "c91: t = TTD.init(r: slot2@uniq, c: t.r@follow@follow@uniq)", "c94: slot@follow@uniq"
             ],
             Problems("""
-                func stashU(v: uniq/(uniq/i32 during a)) => ()
-                struct UV {a}
-                    public var p: uniq/i32 during a
-                    public init(p: uniq/i32 during a) => self.p = p
-                    public func view(self: ref/Self) -> ref/Self during self => self
-                struct AB {a}
-                    public var pa: uniq/i32 during a
-                    public var pb: uniq/i32 during a
-                    public init(pa: uniq/i32 during a, pb: uniq/i32 during a)
+                func stashU(v: uniq/uniq{origin a}/i32) => ()
+                struct UV {origin a}
+                    public var p: uniq{a}/i32
+                    public init(p: uniq{a}/i32) => self.p = p
+                    public func view(self: ref/Self) -> ref{self}/Self => self
+                struct AB {origin a}
+                    public var pa: uniq{a}/i32
+                    public var pb: uniq{a}/i32
+                    public init(pa: uniq{a}/i32, pb: uniq{a}/i32)
                         self.pa = pa
                         self.pb = pb
-                struct PA {a}
-                    public var pa: uniq/(uniq/i32 during a) during a
-                    public var pb: uniq/(uniq/i32 during a) during a
-                    public init(pa: uniq/(uniq/i32 during a) during a, pb: uniq/(uniq/i32 during a) during a)
+                struct PA {origin a}
+                    public var pa: uniq{a}/uniq{a}/i32
+                    public var pb: uniq{a}/uniq{a}/i32
+                    public init(pa: uniq{a}/uniq{a}/i32, pb: uniq{a}/uniq{a}/i32)
                         self.pa = pa
                         self.pb = pb
-                struct HR {a}
-                    public var r: uniq/(uniq/i32 during a) during a
-                    public init(r: uniq/(uniq/i32 during a) during a) => self.r = r
-                struct HRD {a}
-                    public var r: uniq/(uniq/i32 during a) during a
-                    public init(r: uniq/(uniq/i32 during a) during a) => self.r = r
+                struct HR {origin a}
+                    public var r: uniq{a}/uniq{a}/i32
+                    public init(r: uniq{a}/uniq{a}/i32) => self.r = r
+                struct HRD {origin a}
+                    public var r: uniq{a}/uniq{a}/i32
+                    public init(r: uniq{a}/uniq{a}/i32) => self.r = r
                     drop
                         self.r@follow@follow = 0
-                struct TT {a}
-                    public var r: uniq/(uniq/i32 during a) during a
-                    public var c: uniq/i32 during a
-                    public init(r: uniq/(uniq/i32 during a) during a, c: uniq/i32 during a)
+                struct TT {origin a}
+                    public var r: uniq{a}/uniq{a}/i32
+                    public var c: uniq{a}/i32
+                    public init(r: uniq{a}/uniq{a}/i32, c: uniq{a}/i32)
                         self.r = r
                         self.c = c
-                struct TTD {a}
-                    public var r: uniq/(uniq/i32 during a) during a
-                    public var c: uniq/i32 during a
-                    public init(r: uniq/(uniq/i32 during a) during a, c: uniq/i32 during a)
+                struct TTD {origin a}
+                    public var r: uniq{a}/uniq{a}/i32
+                    public var c: uniq{a}/i32
+                    public init(r: uniq{a}/uniq{a}/i32, c: uniq{a}/i32)
                         self.r = r
                         self.c = c
                     drop
@@ -617,18 +617,18 @@ public sealed partial class MirBorrowsTest
                 struct KI
                     public var v: i32 = 0
                     public init() => ()
-                    public func keepWith(self: uniq/Self, f: i32) -> uniq/KI during self => self
-                func c23b(q: uniq/(uniq/i32 during a), s2: uniq/(uniq/i32 during a))
+                    public func keepWith(self: uniq/Self, f: i32) -> uniq{self}/KI => self
+                func c23b(q: uniq/uniq{origin a}/i32, s2: uniq/uniq{a}/i32)
                     var q2 = q
                     let c = q2@follow@follow@uniq
                     q2 = s2
                     q@follow@follow = 5
                     inspect(c)
-                func c34b(i: isize, s1: uniq/i32 during a, s2: uniq/i32 during a, s3: uniq/i32 during a)
-                    var t1: uniq/i32 during a = s1
-                    var t2: uniq/i32 during a = s2
-                    var t3: uniq/i32 during a = s3
-                    var arr: [2 of uniq/(uniq/i32 during a)] = [t1@uniq, t2@uniq]
+                func c34b(i: isize, s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                    var t1: uniq{a}/i32 = s1
+                    var t2: uniq{a}/i32 = s2
+                    var t3: uniq{a}/i32 = s3
+                    var arr: [2 of uniq/uniq{a}/i32] = [t1@uniq, t2@uniq]
                     let c = arr[i]@follow@follow@uniq
                     arr[0] = t3@uniq
                     arr[i]@follow@follow = 7
@@ -842,79 +842,79 @@ public sealed partial class MirBorrowsTest
                     Kimi.Intrinsics.replace(rr@follow@uniq, with: z@uniq)
                     rr@follow@follow = 7
                     c@follow = 1
-                func c67(s1: uniq/i32 during a, s2: uniq/i32 during a, s3: uniq/i32 during a)
-                    var t1: uniq/i32 during a = s1
-                    var t2: uniq/i32 during a = s2
-                    var t3: uniq/i32 during a = s3
-                    var arr: [2 of uniq/(uniq/i32 during a)] = [t1@uniq, t2@uniq]
+                func c67(s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                    var t1: uniq{a}/i32 = s1
+                    var t2: uniq{a}/i32 = s2
+                    var t3: uniq{a}/i32 = s3
+                    var arr: [2 of uniq/uniq{a}/i32] = [t1@uniq, t2@uniq]
                     let c = arr[0]@follow@follow@uniq
                     arr[0] = t3@uniq
                     arr[0]@follow@follow = 7
                     c@follow = 1
-                func c68(s1: uniq/i32 during a, s2: uniq/i32 during a, s3: uniq/i32 during a)
-                    var t1: uniq/i32 during a = s1
-                    var t2: uniq/i32 during a = s2
-                    var t3: uniq/i32 during a = s3
-                    var arr: [2 of uniq/(uniq/i32 during a)] = [t1@uniq, t2@uniq]
+                func c68(s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                    var t1: uniq{a}/i32 = s1
+                    var t2: uniq{a}/i32 = s2
+                    var t3: uniq{a}/i32 = s3
+                    var arr: [2 of uniq/uniq{a}/i32] = [t1@uniq, t2@uniq]
                     let c = arr[0]@follow@follow@uniq
                     arr[1] = t3@uniq
                     arr[0]@follow@follow = 7
                     c@follow = 1
-                func c69(j: isize, s1: uniq/i32 during a, s2: uniq/i32 during a, s3: uniq/i32 during a)
-                    var t1: uniq/i32 during a = s1
-                    var t2: uniq/i32 during a = s2
-                    var t3: uniq/i32 during a = s3
-                    var arr: [2 of uniq/(uniq/i32 during a)] = [t1@uniq, t2@uniq]
+                func c69(j: isize, s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                    var t1: uniq{a}/i32 = s1
+                    var t2: uniq{a}/i32 = s2
+                    var t3: uniq{a}/i32 = s3
+                    var arr: [2 of uniq/uniq{a}/i32] = [t1@uniq, t2@uniq]
                     let c = arr[0]@follow@follow@uniq
                     arr[j] = t3@uniq
                     arr[0]@follow@follow = 7
                     c@follow = 1
-                func c70(i: isize, j: isize, s1: uniq/i32 during a, s2: uniq/i32 during a, s3: uniq/i32 during a)
-                    var t1: uniq/i32 during a = s1
-                    var t2: uniq/i32 during a = s2
-                    var t3: uniq/i32 during a = s3
-                    var arr: [2 of uniq/(uniq/i32 during a)] = [t1@uniq, t2@uniq]
+                func c70(i: isize, j: isize, s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                    var t1: uniq{a}/i32 = s1
+                    var t2: uniq{a}/i32 = s2
+                    var t3: uniq{a}/i32 = s3
+                    var arr: [2 of uniq/uniq{a}/i32] = [t1@uniq, t2@uniq]
                     let c = arr[i]@follow@follow@uniq
                     arr[j] = t3@uniq
                     arr[i]@follow@follow = 7
                     c@follow = 1
-                func c71(i: isize, s1: uniq/i32 during a, s2: uniq/i32 during a, s3: uniq/i32 during a, s4: uniq/i32 during a, s5: uniq/i32 during a, s6: uniq/i32 during a)
-                    var t1: uniq/i32 during a = s1
-                    var t2: uniq/i32 during a = s2
-                    var t3: uniq/i32 during a = s3
-                    var t4: uniq/i32 during a = s4
-                    var t5: uniq/i32 during a = s5
-                    var t6: uniq/i32 during a = s6
-                    var m: [2 of [2 of uniq/(uniq/i32 during a)]] = [[t1@uniq, t2@uniq], [t3@uniq, t4@uniq]]
+                func c71(i: isize, s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32, s4: uniq{a}/i32, s5: uniq{a}/i32, s6: uniq{a}/i32)
+                    var t1: uniq{a}/i32 = s1
+                    var t2: uniq{a}/i32 = s2
+                    var t3: uniq{a}/i32 = s3
+                    var t4: uniq{a}/i32 = s4
+                    var t5: uniq{a}/i32 = s5
+                    var t6: uniq{a}/i32 = s6
+                    var m: [2 of [2 of uniq/uniq{a}/i32]] = [[t1@uniq, t2@uniq], [t3@uniq, t4@uniq]]
                     let c = m[0][i]@follow@follow@uniq
                     m[0] = [t5@uniq, t6@uniq]
                     m[0][i]@follow@follow = 7
                     c@follow = 1
-                func c72(i: isize, s1: uniq/i32 during a, s2: uniq/i32 during a, s3: uniq/i32 during a, s4: uniq/i32 during a, s5: uniq/i32 during a, s6: uniq/i32 during a)
-                    var t1: uniq/i32 during a = s1
-                    var t2: uniq/i32 during a = s2
-                    var t3: uniq/i32 during a = s3
-                    var t4: uniq/i32 during a = s4
-                    var t5: uniq/i32 during a = s5
-                    var t6: uniq/i32 during a = s6
-                    var m: [2 of [2 of uniq/(uniq/i32 during a)]] = [[t1@uniq, t2@uniq], [t3@uniq, t4@uniq]]
+                func c72(i: isize, s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32, s4: uniq{a}/i32, s5: uniq{a}/i32, s6: uniq{a}/i32)
+                    var t1: uniq{a}/i32 = s1
+                    var t2: uniq{a}/i32 = s2
+                    var t3: uniq{a}/i32 = s3
+                    var t4: uniq{a}/i32 = s4
+                    var t5: uniq{a}/i32 = s5
+                    var t6: uniq{a}/i32 = s6
+                    var m: [2 of [2 of uniq/uniq{a}/i32]] = [[t1@uniq, t2@uniq], [t3@uniq, t4@uniq]]
                     let c = m[i][0]@follow@follow@uniq
                     m[0] = [t5@uniq, t6@uniq]
                     m[i][0]@follow@follow = 7
                     c@follow = 1
-                func c73(s1: uniq/i32 during a, s2: uniq/i32 during a, s3: uniq/i32 during a)
-                    var t1: uniq/i32 during a = s1
-                    var t2: uniq/i32 during a = s2
-                    var t3: uniq/i32 during a = s3
+                func c73(s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                    var t1: uniq{a}/i32 = s1
+                    var t2: uniq{a}/i32 = s2
+                    var t3: uniq{a}/i32 = s3
                     var p = PA.init(pa: t1@uniq, pb: t2@uniq)
                     let c = p.pa@follow@follow@uniq
                     p.pa = t3@uniq
                     p.pa@follow@follow = 7
                     c@follow = 1
-                func c74(s1: uniq/i32 during a, s2: uniq/i32 during a, s3: uniq/i32 during a)
-                    var t1: uniq/i32 during a = s1
-                    var t2: uniq/i32 during a = s2
-                    var t3: uniq/i32 during a = s3
+                func c74(s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                    var t1: uniq{a}/i32 = s1
+                    var t2: uniq{a}/i32 = s2
+                    var t3: uniq{a}/i32 = s3
                     var p = PA.init(pa: t1@uniq, pb: t2@uniq)
                     let c = p.pa@follow@follow@uniq
                     p.pb = t3@uniq
@@ -981,7 +981,7 @@ public sealed partial class MirBorrowsTest
                     let c = h@follow.r@follow@follow@ref
                     h = Kimi.Intrinsics.makeRc(HRD.init(r: slot2@uniq))
                     inspect(c)
-                func c81(q: uniq/(uniq/i32 during a), out: uniq/(uniq/i32 during a), s2: uniq/(uniq/i32 during a))
+                func c81(q: uniq/uniq{origin a}/i32, out: uniq/uniq{a}/i32, s2: uniq/uniq{a}/i32)
                     var q2 = q
                     let c = q2@follow@follow@uniq
                     out@follow = c@move
@@ -1101,29 +1101,27 @@ public sealed partial class MirBorrowsTest
                 func gS(a: uniq/S, b: ref/i32) => ()
                 func reset(v: uniq/[2 of i32]) -> isize => 0
                 func peek2(v: ref/[2 of i32]) -> isize => 0
-                struct HO {a}
-                    public var inner: uniq/Inner during a
+                struct HO {origin a}
+                    public var inner: uniq{a}/Inner
                     public var other: i32 = 0
-                    public init(inner: uniq/Inner during a) => self.inner = inner
+                    public init(inner: uniq{a}/Inner) => self.inner = inner
                 struct NN
                     public var value: i32 = 0
                     public init() => ()
-                    public func next(self: uniq/Self) -> uniq/NN during self => self
-                struct HV {a}
-                    public var view: objref/Data during a
-                    public init(view: objref/Data during a) => self.view = view
-                struct Hb {a}
+                    public func next(self: uniq/Self) -> uniq{self}/NN => self
+                struct HV {origin a}
+                    public var view: objref{a}/Data
+                    public init(view: objref{a}/Data) => self.view = view
+                struct Hb {origin a}
                     public var a: i32 = 0
-                    public var b: uniq/S{c} during a
-                        origin c.a == a
-                    public init(b: uniq/S{c} during a)
-                        origin c.a == a
+                    public var b: uniq{a}/S{a}
+                    public init(b: uniq{a}/S{a})
                         self.b = b
-                struct HA {a}
+                struct HA {origin a}
                     public var a: i32 = 0
-                    public var saved: ref/Data during a
-                    public init(saved: ref/Data during a) => self.saved = saved
-                func stashT<T>(into: uniq/(uniq/T during a), item: uniq/T during a) => into@follow = item
+                    public var saved: ref{a}/Data
+                    public init(saved: ref{a}/Data) => self.saved = saved
+                func stashT<T>(into: uniq/uniq{origin a}/T, item: uniq{a}/T) => into@follow = item
                 func c38j(a: uniq/H, b: uniq/H) -> i32
                     var cur = a
                     let pc = cur@uniq
@@ -1132,7 +1130,7 @@ public sealed partial class MirBorrowsTest
                         exit to w 0
                     )
                     return first
-                func c38k(s1: uniq/Inner during a, s2: uniq/Inner during a) -> i32
+                func c38k(s1: uniq{origin a}/Inner, s2: uniq{a}/Inner) -> i32
                     var hh = H.init(inner: s1)
                     var rr = hh@uniq
                     let first = rr.inner.takeWith(label w: do
@@ -1190,14 +1188,14 @@ public sealed partial class MirBorrowsTest
                     var node = head
                     node = node.next()
                     node.value = 1
-                func c40g(i: isize, j: isize, s1: uniq/Inner during a, s2: uniq/Inner during a, s3: uniq/Inner during a) -> i32
-                    var refs: [2 of uniq/Inner during a] = [s1, s2]
+                func c40g(i: isize, j: isize, s1: uniq{origin a}/Inner, s2: uniq{a}/Inner, s3: uniq{a}/Inner) -> i32
+                    var refs: [2 of uniq{a}/Inner] = [s1, s2]
                     return refs[i]@follow.takeWith(label w: do
                         refs[j] = s3
                         exit to w 0
                     )
-                func c40h(s1: uniq/Inner during a, s2: uniq/Inner during a, s3: uniq/Inner during a) -> i32
-                    var refs: [2 of uniq/Inner during a] = [s1, s2]
+                func c40h(s1: uniq{origin a}/Inner, s2: uniq{a}/Inner, s3: uniq{a}/Inner) -> i32
+                    var refs: [2 of uniq{a}/Inner] = [s1, s2]
                     return refs[0]@follow.takeWith(label w: do
                         refs[1] = s3
                         exit to w 0

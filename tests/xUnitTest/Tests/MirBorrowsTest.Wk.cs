@@ -28,22 +28,22 @@ public sealed partial class MirBorrowsTest
         func consume<X>(x: X) => ()
         func put<U>(slot: uniq/U, y: U) -> () => slot@follow = y@move
         func keep<F>(f: F) -> F => f@move
-        func putIn<U>(slot: uniq/(uniq/U during c), y: U) -> () => slot@follow@follow = y@move
+        func putIn<U>(slot: uniq/uniq{origin c}/U, y: U) -> () => slot@follow@follow = y@move
         func putPair<U>(slot: uniq/(U, i32), y: U) -> () => slot@follow = (y@move, 0)
         func putOpt<U>(slot: uniq/Option<U>, y: U) -> () => slot@follow = .Some(y@move)
         func putArr<U>(slot: uniq/[1 of U], y: U) -> () => slot@follow = [y@move]
-        struct Node {a}
+        struct Node {origin a}
             public var value: i32 = 0
-            public var next: Option<uniq/(Node during a) during a> = .None
+            public var next: Option<uniq{a}/Node{a}> = .None
             public init() => ()
-        struct Leaf {a}
+        struct Leaf {origin a}
             public var value: i32 = 0
-            public var peer: Option<ref/i32 during a> = .None
+            public var peer: Option<ref{a}/i32> = .None
             public init() => ()
-        struct R {a}
+        struct R {origin a}
             Self is Copy
             public var value: i32 = 0
-            public var peer: Option<ref/(R during a) during a> = .None
+            public var peer: Option<ref{a}/R{a}> = .None
             public init() => ()
         struct Cell2c3<T>
             public var item: T
@@ -51,38 +51,38 @@ public sealed partial class MirBorrowsTest
 
         """;
 
-    // Template C's heads (problem r2 §2): value and other `uniq/X during o`, X = `ref/i32 during a` or `Leaf during o`; other one layer
+    // Template C's heads (problem r2 §2): value and other `uniq{o}/X`, X = `ref{a}/i32` or `Leaf{o}`; other one layer
     // deeper (D3, D6).
-    private const string ConcreteHead = "(value: uniq/(ref/i32 during a) during o, other: uniq/(ref/i32 during a) during o, x: ref/i32 during a)\n";
-    private const string ConcreteTwoHead = "(value: uniq/(ref/i32 during a) during o, other: uniq/(uniq/(ref/i32 during a) during o) during p, x: ref/i32 during a)\n";
-    private const string OptionHead = "(value: uniq/(ref/i32 during a) during o, other: uniq/(Option<uniq/(ref/i32 during a) during o>) during p, x: ref/i32 during a)\n";
-    private const string NodeHead = "(value: uniq/(Node during o) during o, other: uniq/(Node during o) during o)\n";
-    private const string LeafHead = "(value: uniq/(Leaf during o) during o, other: uniq/(Leaf during o) during o)\n";
-    private const string RHead = "(value: uniq/(R during o) during o, other: uniq/(R during o) during o)\n";
-    private const string IntHead = "(value: uniq/i32 during o, other: uniq/(Leaf during o) during o)\n";
+    private const string ConcreteHead = "(value: uniq{origin o}/ref{origin a}/i32, other: uniq{o}/ref{a}/i32, x: ref{a}/i32)\n";
+    private const string ConcreteTwoHead = "(value: uniq{origin o}/ref{origin a}/i32, other: uniq{origin p}/uniq{o}/ref{a}/i32, x: ref{a}/i32)\n";
+    private const string OptionHead = "(value: uniq{origin o}/ref{origin a}/i32, other: uniq{origin p}/(Option<uniq{o}/ref{a}/i32>), x: ref{a}/i32)\n";
+    private const string NodeHead = "(value: uniq{origin o}/Node{o}, other: uniq{o}/Node{o})\n";
+    private const string LeafHead = "(value: uniq{origin o}/Leaf{o}, other: uniq{o}/Leaf{o})\n";
+    private const string RHead = "(value: uniq{origin o}/R{o}, other: uniq{o}/R{o})\n";
+    private const string IntHead = "(value: uniq{origin o}/i32, other: uniq{o}/Leaf{o})\n";
 
     // The callee-side declarations of the builder rows (problem-final; study-beta's forms and the test author's).
     private const string WkMkE = "contract MkE<E>\n    func mk(r: E) -> Self\n";
-    private const string WkHoldU = "struct HoldU {a}\n    Self is MkE<uniq/i32 during a>\n    public var held: uniq/i32 during a\n" +
-        "    public init(held: uniq/i32 during a) => self.held = held\n    public func mk(r: uniq/i32 during a) -> Self => HoldU.init(held: r@move)\n";
+    private const string WkHoldU = "struct HoldU {origin a}\n    Self is MkE<uniq{a}/i32>\n    public var held: uniq{a}/i32\n" +
+        "    public init(held: uniq{a}/i32) => self.held = held\n    public func mk(r: uniq{a}/i32) -> Self => HoldU.init(held: r@move)\n";
 
-    private const string WkAbsorb = "contract Absorb<E>\n    func absorb(self: uniq/Self, r: E) -> ()\nstruct HoldA {a}\n    Self is Absorb<uniq/i32 during a>\n" +
-        "    public var held: Option<uniq/i32 during a> = .None\n    public func absorb(self: uniq/Self, r: uniq/i32 during a) -> () => self.held = .Some(r@move)\n";
+    private const string WkAbsorb = "contract Absorb<E>\n    func absorb(self: uniq/Self, r: E) -> ()\nstruct HoldA {origin a}\n    Self is Absorb<uniq{a}/i32>\n" +
+        "    public var held: Option<uniq{a}/i32> = .None\n    public func absorb(self: uniq/Self, r: uniq{a}/i32) -> () => self.held = .Some(r@move)\n";
 
     private const string WkMaker = "struct Maker<E, T>\n    public var make: (E) -> T\n    public init(make: (E) -> T) => self.make = make@move\n";
-    private const string WkLf = "struct Lf {a}\n    public var value: i32 = 0\n    public var peer: Option<ref/i32 during a>\n" +
-        "    public init(p: ref/i32 during a) => self.peer = .Some(p)\n";
+    private const string WkLf = "struct Lf {origin a}\n    public var value: i32 = 0\n    public var peer: Option<ref{a}/i32>\n" +
+        "    public init(p: ref{a}/i32) => self.peer = .Some(p)\n";
 
-    private const string WkBox2 = "struct Box2 {a}\n    public var inner: uniq/i32 during a\n    public init(inner: uniq/i32 during a) => self.inner = inner\n" +
-        "func store1(y: uniq/(Box2 during a) during p, w: uniq/(uniq/i32 during p) during q) -> ()\n    w@follow = y@follow.inner@follow@uniq\n";
+    private const string WkBox2 = "struct Box2 {origin a}\n    public var inner: uniq{a}/i32\n    public init(inner: uniq{a}/i32) => self.inner = inner\n" +
+        "func store1(y: uniq{origin p}/Box2{origin a}, w: uniq{origin q}/uniq{p}/i32) -> ()\n    w@follow = y@follow.inner@follow@uniq\n";
 
-    private const string WkVirtual = "struct HoldV {a}\n    public var held: uniq/i32 during a\n    public init(held: uniq/i32 during a) => self.held = held\n" +
+    private const string WkVirtual = "struct HoldV {origin a}\n    public var held: uniq{a}/i32\n    public init(held: uniq{a}/i32) => self.held = held\n" +
         "open struct BaseB<T, E>\n    public init() => ()\n    public virtual func mk(self: objref/Self, r: E) -> Option<T> => .None\n" +
-        "struct DerB {a} : BaseB<HoldV during a, uniq/i32 during a>\n    public init() => ()\n" +
-        "    override func mk(self: objref/Self, r: uniq/i32 during a) -> Option<HoldV during a> => .Some(HoldV.init(held: r@move))\n";
+        "struct DerB {origin a} : BaseB<HoldV{a}, uniq{a}/i32>\n    public init() => ()\n" +
+        "    override func mk(self: objref/Self, r: uniq{a}/i32) -> Option<HoldV{a}> => .Some(HoldV.init(held: r@move))\n";
 
     // The two-layer rows' head (BU's B1): two exclusive layers over one referent Type, `w0` refers to storage the second's Origin lets hold.
-    private const string WkTwoLayersHead = "(a1: uniq/(Box2 during a) during o, a2: uniq/(Box2 during a) during p, w0: uniq/(uniq/i32 during p) during q) -> ()\n";
+    private const string WkTwoLayersHead = "(a1: uniq{origin o}/Box2{origin a}, a2: uniq{origin p}/Box2{a}, w0: uniq{origin q}/uniq{p}/i32) -> ()\n";
 
     // The view rows' Dictionary (r2.2).
     private const string WkDict = "var d: Dictionary<i32, i32> = [1: 2]\n";
@@ -95,12 +95,12 @@ public sealed partial class MirBorrowsTest
     private const string WkTwoTypesPast = "var kk: u8 = 1\nlet r = kk@uniq\nvar spare: raw/u8 = r@follow@raw\nvar o: raw/u8 = null\n" +
         "var h: (raw/u8, usize, raw/(raw/u8)) = (null, 0, o@raw)\nvar x: (raw/(raw/u8), raw/(raw/(raw/u8))) = (h.0@raw, h.2@raw)\nputPast(x@raw, spare)";
 
-    private const string WkWrap = "struct Wrap {a}\n    public var r: uniq/i32 during a\n    public init(r: uniq/i32 during a) => self.r = r\n";
+    private const string WkWrap = "struct Wrap {origin a}\n    public var r: uniq{a}/i32\n    public init(r: uniq{a}/i32) => self.r = r\n";
 
     // The bodies and head the rows share: a store of the child into the local `slot`, the moves and reborrow of `*v` a builder row passes,
     // and D1's and D2's parameters.
     private const string WkPut = "var slot = other@move\nlet child = v\nput(slot@uniq, child@move)";
-    private const string WkMoved = "var v = value@move\nvar slot = other@move\nlet child: uniq/i32 during o = v\n";
+    private const string WkMoved = "var v = value@move\nvar slot = other@move\nlet child: uniq{o}/i32 = v\n";
     private const string WkEHead = "value: s/T, other: uniq/(s/T), x: T";
 
     // The G297 rows' bodies (DECISIONS BU-66): a raw handle on the local `b`; a requirement's `T` made from a raw pointer to `w`, which
@@ -112,19 +112,19 @@ public sealed partial class MirBorrowsTest
     // and the one its result reads (pickAny's h).
     private const string PairNoise = "    let local = 1\n    var r = x\n    r = local@ref\n    inspect(r)\n";
     private const string PairPut = "func putAny<U, V>(t: uniq/U, v: V) => ()\nfunc inspect<T>(value: ref/T) => ()\n" +
-        "func f(x: ref/i32, p: uniq/i32 during c, z: ref/(ref/i32 during c) during b, t: uniq/(ref/i32 during b) during w) -> i32\n" +
+        "func f(x: ref/i32, p: uniq{origin c}/i32, z: ref{origin b}/ref{c}/i32, t: uniq{origin w}/ref{b}/i32) -> i32\n" +
         PairNoise + "    putAny(t, p@follow@ref)\n";
 
     private const string PairPutSame = "func putAny<U>(t: uniq/U, v: U) => ()\nfunc inspect<T>(value: ref/T) => ()\n" +
-        "func f(x: ref/i32, p: uniq/i32 during c, z: ref/(ref/i32 during c) during b, t: uniq/(ref/i32 during b) during w) -> i32\n" +
+        "func f(x: ref/i32, p: uniq{origin c}/i32, z: ref{origin b}/ref{c}/i32, t: uniq{origin w}/ref{b}/i32) -> i32\n" +
         PairNoise + "    putAny(t, p@follow@ref)\n";
 
     private const string PairPickSame = "func pickAny<U>(u: U, v: U) -> U\n    return u@move\nfunc inspect<T>(value: ref/T) => ()\n" +
-        "func f(x: ref/i32, p: uniq/i32 during c, z: ref/(ref/i32 during c) during b, t: ref/i32 during b) -> ref/i32 during b\n" +
+        "func f(x: ref/i32, p: uniq{origin c}/i32, z: ref{origin b}/ref{c}/i32, t: ref{b}/i32) -> ref{b}/i32\n" +
         PairNoise + "    let h = pickAny(t, p@follow@ref)\n";
 
     private const string PairPick = "func pickAny<U, V>(u: U, v: V) -> U\n    return u@move\nfunc inspect<T>(value: ref/T) => ()\n" +
-        "func f(x: ref/i32, p: uniq/i32 during c, z: ref/(ref/i32 during c) during b, t: ref/i32 during b) -> ref/i32 during b\n" +
+        "func f(x: ref/i32, p: uniq{origin c}/i32, z: ref{origin b}/ref{c}/i32, t: ref{b}/i32) -> ref{b}/i32\n" +
         PairNoise + "    let h = pickAny(t, p@follow@ref)\n";
 
     // Each row's program, without WkHelpers.
@@ -161,7 +161,7 @@ public sealed partial class MirBorrowsTest
             WkForm("dictGetBad", "()\n", "var d: Dictionary<i32, i32> = [1: 2]\nlet k = 1\nlet r = d.tryGet(k@ref)\nd.clear()\nlook(r@ref)"),
         ["D4"] = WkForm("optEBad", OptionHead, "var v = value@move\nlet child = v\nputOpt(other, child@move)\nv@follow = x") +
             WkForm("optEFirst", OptionHead, "var v = value@move\nv@follow = x\nlet child = v\nputOpt(other, child@move)"),
-        ["byValuePart"] = WkForm("first", "(x: (ref/i32 during a, i32)) -> ref/i32 during a\n", "return x.0") +
+        ["byValuePart"] = WkForm("first", "(x: (ref{origin a}/i32, i32)) -> ref{a}/i32\n", "return x.0") +
             WkForm("byValuePartBad", "()\n", "var n = 1\nlet r = first((n@ref, 2))\nn = 5\nlook(r@ref)"),
         ["E1"] = WkTwins("concretePutOk", "concretePutBad", ConcreteHead, "var v = value@move\n" + WkPut, "_ = slot@follow", "v@follow = x"),
         ["E3"] = WkForm("recurNodeBad", NodeHead, "var v = value@move\n" + WkPut + "\n_ = slot.value\nv.value = 5") +
@@ -169,11 +169,11 @@ public sealed partial class MirBorrowsTest
 
         // M4 (abstract premises without a callable).
         ["F1"] = WkTwins("uniqCopyOk", "uniqCopyBad", "<s/T>(value: s/T, other: s/T, x: T) -> ()\n    s is uniq\n    T is Copy\n", "var v = value@move\n" + WkPut, "look(slot@ref)", "v@follow = x"),
-        ["abstractRef"] = "contract N\n    func n(self: ref/Self) -> ref/i32 during self\n" +
-            WkForm("sneakRH", "<T>(w: uniq/(ref/i32 during o), y: ref/T during o) -> ()\n", "return") +
-            WkForm("rhUse", "<T>(t: T, z: ref/i32 during o) -> ()\n", "var w = z\nlet b = t@ref\nsneakRH(w@uniq, b)\nconsume(t@move)\n_ = w@follow") +
-            WkForm("sneakRN", "<T>(w: uniq/(ref/i32 during o), y: ref/T during o) -> ()\n    T is N\n", "w@follow = y.n()") +
-            WkForm("rnUse", "<T>(t: T, z: ref/i32 during o) -> ()\n    T is N\n", "var w = z\nlet b = t@ref\nsneakRN(w@uniq, b)\nconsume(t@move)\n_ = w@follow"),
+        ["abstractRef"] = "contract N\n    func n(self: ref/Self) -> ref{self}/i32\n" +
+            WkForm("sneakRH", "<T>(w: uniq/ref{origin o}/i32, y: ref{o}/T) -> ()\n", "return") +
+            WkForm("rhUse", "<T>(t: T, z: ref{origin o}/i32) -> ()\n", "var w = z\nlet b = t@ref\nsneakRH(w@uniq, b)\nconsume(t@move)\n_ = w@follow") +
+            WkForm("sneakRN", "<T>(w: uniq/ref{origin o}/i32, y: ref{o}/T) -> ()\n    T is N\n", "w@follow = y.n()") +
+            WkForm("rnUse", "<T>(t: T, z: ref{origin o}/i32) -> ()\n    T is N\n", "var w = z\nlet b = t@ref\nsneakRN(w@uniq, b)\nconsume(t@move)\n_ = w@follow"),
         ["F2"] = WkTwins("uniqAnyBad", "uniqAnyLate", "<s/T>(value: s/T, other: s/T, x: T) -> ()\n    s is uniq\n", "var v = value@move\n" + WkPut, "look(slot@ref)", "v@follow = x@move"),
         ["rawArg"] = "unsafe func putRaw<V>(handle: raw/i32, value: V) => ()\nunsafe func putSlot(handle: raw/i32, slot: uniq/(raw/i32)) => ()\n" +
             WkForm("dictPairOk", WkRawPair("x: s/T, y: s/T", "owner or uniq"), "let d: Dictionary<i32, s/T> = [1: x]\nlet k = d.length") +
@@ -190,10 +190,10 @@ public sealed partial class MirBorrowsTest
 
         // M3 with R1 (a Loan on a part: the storage the call writes is the Place the Loan names, its holder the Place's root).
         ["partLoan"] = WkLf +
-            WkForm("sneak4", "<T>(slot: uniq/((uniq/(Option<ref/i32 during q>) during q, Option<T>)), y: uniq/(Lf during q) during q) -> ()\n", "slot@follow.0@follow = .Some(y.value@ref)") +
+            WkForm("sneak4", "<T>(slot: uniq/((uniq{origin q}/(Option<ref{q}/i32>), Option<T>)), y: uniq{q}/Lf{q}) -> ()\n", "slot@follow.0@follow = .Some(y.value@ref)") +
             WkForm(
                 "sneak5",
-                "<T>(slot: uniq/((uniq/(Option<ref/i32 during q>) during q, uniq/(Option<ref/i32 during r>) during r, Option<T>)), y: uniq/(Lf during q) during q) -> ()\n",
+                "<T>(slot: uniq/((uniq{origin q}/(Option<ref{q}/i32>), uniq{origin r}/(Option<ref{r}/i32>), Option<T>)), y: uniq{q}/Lf{q}) -> ()\n",
                 "slot@follow.0@follow = .Some(y.value@ref)") +
             WkTwins("pa3Ok", "pa3Bad", "<T>() -> ()\n    T is Copy\n", WkPartLoan("(Option<ref/i32>.Some(z@ref), 1)", "(inner.0@uniq, Option<T>.None)", "sneak4"), "look(inner@ref)", "leaf.value = 5") +
             WkTwins("pa3ConcreteOk", "pa3ConcreteBad", "() -> ()\n", WkPartLoan("(Option<ref/i32>.Some(z@ref), 1)", "(inner.0@uniq, Option<i32>.None)", "sneak4"), "look(inner@ref)", "leaf.value = 5") +
@@ -210,13 +210,13 @@ public sealed partial class MirBorrowsTest
         ["E2a"] = WkTwins(
             "recurLeafDistinctOk",
             "recurLeafDistinctBad",
-            "(value: uniq/(Leaf during a) during o, other: uniq/(Leaf during a) during o)\n",
+            "(value: uniq{origin o}/Leaf{origin a}, other: uniq{o}/Leaf{a})\n",
             "var v = value@move\n" + WkPut,
             "_ = slot.value",
             "v.value = 5"),
         ["twoLayers"] = WkBox2 +
-            WkForm("sneakOP", "(x: (uniq/(Box2 during a) during o, uniq/(Box2 during a) during p), w: uniq/(uniq/i32 during p) during q) -> ()\n", "var t = x@move\nstore1(t.1@move, w)") +
-            WkForm("sneakPO", "(x: (uniq/(Box2 during a) during p, uniq/(Box2 during a) during o), w: uniq/(uniq/i32 during p) during q) -> ()\n", "var t = x@move\nstore1(t.0@move, w)") +
+            WkForm("sneakOP", "(x: (uniq{origin o}/Box2{origin a}, uniq{origin p}/Box2{a}), w: uniq{origin q}/uniq{p}/i32) -> ()\n", "var t = x@move\nstore1(t.1@move, w)") +
+            WkForm("sneakPO", "(x: (uniq{origin p}/Box2{origin a}, uniq{origin o}/Box2{a}), w: uniq{origin q}/uniq{p}/i32) -> ()\n", "var t = x@move\nstore1(t.0@move, w)") +
             WkForm("opBad", WkTwoLayersHead, "sneakOP((a1@follow@uniq, a2@follow@uniq), w0@follow@uniq)\na2@follow.inner@follow = 5") +
             WkForm("opFirst", WkTwoLayersHead, "a2@follow.inner@follow = 5\nsneakOP((a1@follow@uniq, a2@follow@uniq), w0@follow@uniq)") +
             WkForm("poBad", WkTwoLayersHead, "sneakPO((a2@follow@uniq, a1@follow@uniq), w0@follow@uniq)\na2@follow.inner@follow = 5") +
@@ -230,9 +230,9 @@ public sealed partial class MirBorrowsTest
             WkForm("utf8MoveOk", "() -> ()\n", "let text = \"ab\"\nlet view = Text.utf8(text)\nlook(view@ref)\nconsume(text@move)"),
         ["putR"] = WkForm("putRUse", RHead, "var v = value@move\n" + WkPut + "\n_ = slot.value\nv.value = 5") +
             WkForm("putRFirst", RHead, "var v = value@move\nv.value = 5\n" + WkPut + "\n_ = slot.value"),
-        ["use"] = WkForm("tie0c1", "(a: ref/i32 during q, c: ref/i32 during o, b: Option<uniq/(ref/i32 during q) during o>) -> ()\n", "return") +
-            WkForm("tie0c2", "(a: ref/i32 during q, b: Option<uniq/(ref/i32 during q) during q>) -> ()\n", "return") +
-            WkForm("tie0c3", "(a: ref/i32 during q, b: Option<uniq/(i32, ref/i32 during q) during q>) -> ()\n", "return") +
+        ["use"] = WkForm("tie0c1", "(a: ref{origin q}/i32, c: ref{origin o}/i32, b: Option<uniq{o}/ref{q}/i32>) -> ()\n", "return") +
+            WkForm("tie0c2", "(a: ref{origin q}/i32, b: Option<uniq{q}/ref{q}/i32>) -> ()\n", "return") +
+            WkForm("tie0c3", "(a: ref{origin q}/i32, b: Option<uniq{q}/(i32, ref{q}/i32)>) -> ()\n", "return") +
             WkForm("use1", "()\n", "let y = 5\nlet z = 6\nvar x = y@ref\ntie0c1(z@ref, z@ref, .Some(x@uniq))\nlet w = x@follow") +
             WkForm("use2", "()\n", "let y = 5\nlet z = 6\nvar x = y@ref\ntie0c2(z@ref, .Some(x@uniq))\nlet w = x@follow") +
             WkForm("use3Bad", "()\n", "let y = 5\nlet z = 6\nvar x = (1, y@ref)\ntie0c3(z@ref, .Some(x@uniq))\nlet w = x.1"),
@@ -241,11 +241,11 @@ public sealed partial class MirBorrowsTest
         ["D6/G4"] = WkForm(
             "closureEBad",
             ConcreteTwoHead,
-            "var v = value@move\nvar set = func [other@move] (y: uniq/(ref/i32 during a) during o) -> ()\n    other@follow = y@move\nlet child = v\nset(child@move)\nv@follow = x") +
+            "var v = value@move\nvar set = func [other@move] (y: uniq{o}/ref{a}/i32) -> ()\n    other@follow = y@move\nlet child = v\nset(child@move)\nv@follow = x") +
             WkForm(
             "closureEOk",
             ConcreteHead,
-            "var v = value@move\nvar set = func [other@move] (y: uniq/(ref/i32 during a) during o) -> ()\n    other@follow = y@follow\nlet child = v\nset(child@move)\nv@follow = x"),
+            "var v = value@move\nvar set = func [other@move] (y: uniq{o}/ref{a}/i32) -> ()\n    other@follow = y@follow\nlet child = v\nset(child@move)\nv@follow = x"),
         ["G1"] = WkForm(
             "a3ClosureBad",
             WkPair(),
@@ -265,85 +265,85 @@ public sealed partial class MirBorrowsTest
         ["G3"] = WkForm(
             "closureVarOk",
             ConcreteHead,
-            "var v = value@move\nvar set = func [var other] (y: uniq/(ref/i32 during a) during o) -> ()\n    other = y@move\nlet child = v\nset(child@move)\nv@follow = x") +
+            "var v = value@move\nvar set = func [var other] (y: uniq{o}/ref{a}/i32) -> ()\n    other = y@move\nlet child = v\nset(child@move)\nv@follow = x") +
             WkForm(
             "closureVarBad",
             ConcreteHead,
-            "var v = value@move\nvar set = func [var other] (y: uniq/(ref/i32 during a) during o) -> ()\n    other = y@move\nlet child = v\nset(child@move)\nv@follow = x\nlook(set@ref)"),
+            "var v = value@move\nvar set = func [var other] (y: uniq{o}/ref{a}/i32) -> ()\n    other = y@move\nlet child = v\nset(child@move)\nv@follow = x\nlook(set@ref)"),
 
         // H (a borrow stored through the argument).
-        ["H1"] = WkForm("sneakInt", "(slot: uniq/(uniq/(Leaf during o) during o), y: uniq/i32 during o)\n", "slot@follow@follow.peer = .Some(y@follow@ref)") +
+        ["H1"] = WkForm("sneakInt", "(slot: uniq/uniq{origin o}/Leaf{o}, y: uniq{o}/i32)\n", "slot@follow@follow.peer = .Some(y@follow@ref)") +
             WkForm("sneakIntUse", IntHead, "var v = value@move\nvar slot = other@move\nlet child = v\nsneakInt(slot@uniq, child@move)\n_ = slot.value\nv@follow = 5") +
             WkForm("sneakIntFirst", IntHead, "var v = value@move\nvar slot = other@move\nv@follow = 5\nlet child = v\nsneakInt(slot@uniq, child@move)\n_ = slot.value"),
-        ["H2"] = WkForm("sneakLeaf", "(slot: uniq/(uniq/(Leaf during o) during o), y: uniq/(Leaf during o) during o)\n", "slot@follow@follow.peer = .Some(y.value@ref)") +
+        ["H2"] = WkForm("sneakLeaf", "(slot: uniq/uniq{origin o}/Leaf{o}, y: uniq{o}/Leaf{o})\n", "slot@follow@follow.peer = .Some(y.value@ref)") +
             WkForm("sneakLeafUse", LeafHead, "var v = value@move\nvar slot = other@move\nlet child = v\nsneakLeaf(slot@uniq, child@move)\n_ = slot.value\nv.value = 5") +
             WkForm("sneakLeafFirst", LeafHead, "var v = value@move\nvar slot = other@move\nv.value = 5\nlet child = v\nsneakLeaf(slot@uniq, child@move)\n_ = slot.value"),
         ["H3"] = WkForm(
             "closureSneakUse",
             LeafHead,
-            "var v = value@move\nvar set = func [other@move] (y: uniq/(Leaf during o) during o) -> ()\n    other.peer = .Some(y.value@ref)\nlet child = v\nset(child@move)\nv.value = 5") +
+            "var v = value@move\nvar set = func [other@move] (y: uniq{o}/Leaf{o}) -> ()\n    other.peer = .Some(y.value@ref)\nlet child = v\nset(child@move)\nv.value = 5") +
             WkForm(
             "closureSneakFirst",
             LeafHead,
-            "var v = value@move\nvar set = func [other@move] (y: uniq/(Leaf during o) during o) -> ()\n    other.peer = .Some(y.value@ref)\nv.value = 5\nlet child = v\nset(child@move)"),
+            "var v = value@move\nvar set = func [other@move] (y: uniq{o}/Leaf{o}) -> ()\n    other.peer = .Some(y.value@ref)\nv.value = 5\nlet child = v\nset(child@move)"),
         ["H4"] = WkForm("directLeaf", LeafHead, "var v = value@move\nvar slot = other@move\nlet child = v\nslot@follow.peer = .Some(child.value@ref)\n_ = slot.value\nv.value = 5") +
             WkForm("directLeafContent", LeafHead, "var v = value@move\nvar slot = other@move\nlet child = v\nslot@follow.peer = child.peer\n_ = slot.value\nv.value = 5"),
 
         // The callables the instantiated contract hands the callee's body (M4, (β′)'s list; PLAN G279).
         ["reqArg"] = WkMkE + WkHoldU + WkForm("sneakG", "<T, E>(slot: uniq/T, y: E) -> ()\n    T is MkE<E>\n", "slot@follow = T.mk(y@move)") +
-            WkBuilders("betaG", "<T>(value: uniq/i32 during o, other: T) -> ()\n    T is MkE<uniq/i32 during o>\n", "sneakG<T, uniq/i32 during o>(slot@uniq, child@move)"),
+            WkBuilders("betaG", "<T>(value: uniq{origin o}/i32, other: T) -> ()\n    T is MkE<uniq{o}/i32>\n", "sneakG<T, uniq{o}/i32>(slot@uniq, child@move)"),
         ["resultG"] = WkMkE + WkEnded(
             "resultGOk",
             "resultGBad",
-            "<T>(value: uniq/i32 during o) -> ()\n    T is MkE<uniq/i32 during o>\n",
-            "var v = value@move\nlet child: uniq/i32 during o = v\nlet t = T.mk(child@move)",
+            "<T>(value: uniq{origin o}/i32) -> ()\n    T is MkE<uniq{o}/i32>\n",
+            "var v = value@move\nlet child: uniq{o}/i32 = v\nlet t = T.mk(child@move)",
             "t"),
         ["reqStatic"] = "contract MkS<E>\n    func build(r: E) -> Self\n" + WkForm("sneakS", "<T, E>(slot: uniq/T, y: E) -> ()\n    T is MkS<E>\n", "slot@follow = T.build(y@move)") +
-            WkBuilders("reqStatic", "<T>(value: uniq/i32 during o, other: T) -> ()\n    T is MkS<uniq/i32 during o>\n", "sneakS<T, uniq/i32 during o>(slot@uniq, child@move)"),
+            WkBuilders("reqStatic", "<T>(value: uniq{origin o}/i32, other: T) -> ()\n    T is MkS<uniq{o}/i32>\n", "sneakS<T, uniq{o}/i32>(slot@uniq, child@move)"),
         ["reqContains"] = "contract MkO<E>\n    func mkOpt(r: E) -> Option<Self>\n" +
             WkForm("sneakO", "<T, E>(slot: uniq/Option<T>, y: E) -> ()\n    T is MkO<E>\n", "slot@follow = T.mkOpt(y@move)") +
-            WkBuilders("reqContains", "<T>(value: uniq/i32 during o, other: Option<T>) -> ()\n    T is MkO<uniq/i32 during o>\n", "sneakO<T, uniq/i32 during o>(slot@uniq, child@move)"),
+            WkBuilders("reqContains", "<T>(value: uniq{origin o}/i32, other: Option<T>) -> ()\n    T is MkO<uniq{o}/i32>\n", "sneakO<T, uniq{o}/i32>(slot@uniq, child@move)"),
         ["reqOther"] = "contract Builder<E, T>\n    func run(self: ref/Self, r: E) -> T\n" +
             WkForm("sneakR", "<T, E, F>(slot: uniq/T, y: E, f: ref/F) -> ()\n    F is Builder<E, T>\n", "slot@follow = f.run(y@move)") +
             WkBuilders(
                 "reqOther",
-                "<T, F>(value: uniq/i32 during o, other: T, f: ref/F) -> ()\n    F is Builder<uniq/i32 during o, T>\n",
-                "sneakR<T, uniq/i32 during o, F>(slot@uniq, child@move, f)"),
+                "<T, F>(value: uniq{origin o}/i32, other: T, f: ref/F) -> ()\n    F is Builder<uniq{o}/i32, T>\n",
+                "sneakR<T, uniq{o}/i32, F>(slot@uniq, child@move, f)"),
         ["reqAssoc"] = "contract Holds<E>\n    associate Box\n    func wrap(r: E) -> Self.Box\n" +
             WkForm("sneakB", "<T, E>(slot: uniq/T.Box, y: E) -> ()\n    T is Holds<E>\n", "slot@follow = T.wrap(y@move)") +
-            WkBuilders("reqAssoc", "<T>(value: uniq/i32 during o, other: T.Box) -> ()\n    T is Holds<uniq/i32 during o>\n", "sneakB<T, uniq/i32 during o>(slot@uniq, child@move)"),
+            WkBuilders("reqAssoc", "<T>(value: uniq{origin o}/i32, other: T.Box) -> ()\n    T is Holds<uniq{o}/i32>\n", "sneakB<T, uniq{o}/i32>(slot@uniq, child@move)"),
         ["fnValue"] = WkForm("sneakF", "<T, E>(slot: uniq/T, y: E, make: (E) -> T) -> ()\n", "slot@follow = make(y@move)") +
-            WkBuilders("betaF", "<T>(value: uniq/i32 during o, other: T, make: (uniq/i32 during o) -> T) -> ()\n", "sneakF(slot@uniq, child@move, make@move)"),
+            WkBuilders("betaF", "<T>(value: uniq{origin o}/i32, other: T, make: (uniq{o}/i32) -> T) -> ()\n", "sneakF(slot@uniq, child@move, make@move)"),
         ["resultF"] = WkEnded(
             "resultFOk",
             "resultFBad",
-            "<T>(value: uniq/i32 during o, make: (uniq/i32 during o) -> T) -> ()\n",
-            "var v = value@move\nlet child: uniq/i32 during o = v\nlet t = make(child@move)",
+            "<T>(value: uniq{origin o}/i32, make: (uniq{o}/i32) -> T) -> ()\n",
+            "var v = value@move\nlet child: uniq{o}/i32 = v\nlet t = make(child@move)",
             "t"),
         ["fnInTuple"] = WkForm("sneakT", "<T, E>(slot: uniq/T, y: E, pair: ((E) -> T, i32)) -> ()\n", "slot@follow = pair.0(y@move)") +
-            WkBuilders("fnInTuple", "<T>(value: uniq/i32 during o, other: T, pair: ((uniq/i32 during o) -> T, i32)) -> ()\n", "sneakT(slot@uniq, child@move, pair@move)"),
+            WkBuilders("fnInTuple", "<T>(value: uniq{origin o}/i32, other: T, pair: ((uniq{o}/i32) -> T, i32)) -> ()\n", "sneakT(slot@uniq, child@move, pair@move)"),
         ["fnInOption"] = WkForm("sneakP", "<T, E>(slot: uniq/T, y: E, maybe: Option<(E) -> T>) -> ()\n", "match maybe\n    .Some(let make) => slot@follow = make(y@move)\n    .None => ()") +
-            WkBuilders("fnInOption", "<T>(value: uniq/i32 during o, other: T, maybe: Option<(uniq/i32 during o) -> T>) -> ()\n", "sneakP(slot@uniq, child@move, maybe@move)"),
+            WkBuilders("fnInOption", "<T>(value: uniq{origin o}/i32, other: T, maybe: Option<(uniq{o}/i32) -> T>) -> ()\n", "sneakP(slot@uniq, child@move, maybe@move)"),
         ["fnInStruct"] = WkMaker + WkForm("sneakM", "<T, E>(slot: uniq/T, y: E, m: Maker<E, T>) -> ()\n", "slot@follow = m.make(y@move)") +
-            WkBuilders("fnInStruct", "<T>(value: uniq/i32 during o, other: T, m: Maker<uniq/i32 during o, T>) -> ()\n", "sneakM(slot@uniq, child@move, m@move)"),
-        ["reqBounded"] = "contract Mk\n    func mk(r: ref/i32) -> Self\n" + WkForm("sneakK", "<T>(slot: uniq/T, y: ref/i32 during o) -> ()\n    T is Mk\n", "slot@follow = T.mk(y)") +
-            WkBuilders("reqBounded", "<T>(value: uniq/i32 during o, other: T) -> ()\n    T is Mk\n", "sneakK<T>(slot@uniq, child@follow@ref)"),
+            WkBuilders("fnInStruct", "<T>(value: uniq{origin o}/i32, other: T, m: Maker<uniq{o}/i32, T>) -> ()\n", "sneakM(slot@uniq, child@move, m@move)"),
+        ["reqBounded"] = "contract Mk\n    func mk(r: ref/i32) -> Self\n" + WkForm("sneakK", "<T>(slot: uniq/T, y: ref{origin o}/i32) -> ()\n    T is Mk\n", "slot@follow = T.mk(y)") +
+            WkBuilders("reqBounded", "<T>(value: uniq{origin o}/i32, other: T) -> ()\n    T is Mk\n", "sneakK<T>(slot@uniq, child@follow@ref)"),
         ["writerReq"] = WkAbsorb + WkForm("sneakA", "<T, E>(slot: uniq/T, y: E) -> ()\n    T is Absorb<E>\n", "slot.absorb(y@move)") +
-            WkBuilders("writerReq", "<T>(value: uniq/i32 during o, other: T) -> ()\n    T is Absorb<uniq/i32 during o>\n", "sneakA<T, uniq/i32 during o>(slot@uniq, child@move)") +
-            WkForm("writerReqDirectBad", "<T>(value: uniq/i32 during o, other: T) -> ()\n    T is Absorb<uniq/i32 during o>\n", WkMoved + "slot.absorb(child@move)\nv@follow = 5\nlook(slot@ref)"),
+            WkBuilders("writerReq", "<T>(value: uniq{origin o}/i32, other: T) -> ()\n    T is Absorb<uniq{o}/i32>\n", "sneakA<T, uniq{o}/i32>(slot@uniq, child@move)") +
+            WkForm("writerReqDirectBad", "<T>(value: uniq{origin o}/i32, other: T) -> ()\n    T is Absorb<uniq{o}/i32>\n", WkMoved + "slot.absorb(child@move)\nv@follow = 5\nlook(slot@ref)"),
         ["virtual"] = WkVirtual +
             WkEnded(
                 "virtOk",
                 "virtBad",
-                "<T>(value: uniq/i32 during o, b: objref/BaseB<T, uniq/i32 during o>) -> ()\n",
-                "var v = value@move\nlet child: uniq/i32 during o = v\nlet t = b.mk(child@move)",
+                "<T>(value: uniq{origin o}/i32, b: objref/BaseB<T, uniq{o}/i32>) -> ()\n",
+                "var v = value@move\nlet child: uniq{o}/i32 = v\nlet t = b.mk(child@move)",
                 "t") +
             WkForm(
                 "virtConcreteBad",
-                "(value: uniq/i32 during o, b: objref/BaseB<HoldV during o, uniq/i32 during o>) -> ()\n",
-                "var v = value@move\nlet child: uniq/i32 during o = v\nlet t = b.mk(child@move)\nv@follow = 5\nlook(t@ref)"),
-        ["erasedOrigins"] = "open struct BaseG<T>\n    public init() => ()\n    public virtual func pick(self: objref/Self, x: ref/i32, y: ref/i32) -> ref/i32 during x => x\n" +
-            "contract Pk\n    func pick(self: ref/Self, x: ref/i32, y: ref/i32) -> ref/i32 during x\n" +
+                "(value: uniq{origin o}/i32, b: objref/BaseB<HoldV{o}, uniq{o}/i32>) -> ()\n",
+                "var v = value@move\nlet child: uniq{o}/i32 = v\nlet t = b.mk(child@move)\nv@follow = 5\nlook(t@ref)"),
+        ["erasedOrigins"] = "open struct BaseG<T>\n    public init() => ()\n    public virtual func pick(self: objref/Self, x: ref/i32, y: ref/i32) -> ref{x}/i32 => x\n" +
+            "contract Pk\n    func pick(self: ref/Self, x: ref/i32, y: ref/i32) -> ref{x}/i32\n" +
             WkForm("virtPickOk", "<T>(b: objref/BaseG<T>) -> ()\n", WkPick("b") + "n = 5\nlook(r@ref)") +
             WkForm("virtPickBad", "<T>(b: objref/BaseG<T>) -> ()\n", WkPick("b") + "m = 5\nlook(r@ref)") +
             WkForm("virtPickConcreteOk", "(b: objref/BaseG<i32>) -> ()\n", WkPick("b") + "n = 5\nlook(r@ref)") +
@@ -355,13 +355,13 @@ public sealed partial class MirBorrowsTest
             WkForm("setGetConcreteOk", "(s: uniq/Sp) -> i32\n", "s.item = 9\nreturn s.item") +
             WkForm("setHeldBad", "<T>(s: uniq/T) -> i32\n    T is Ct<i32>\n", "let r = s@follow@ref\ns.item = 9\nlook(r)\nreturn 0"),
         ["writerFn"] = WkForm("sneakW", "<T, E>(slot: uniq/T, y: E, set: (uniq/T, E) -> ()) -> ()\n", "set(slot, y@move)") +
-            WkBuilders("writerFn", "<T>(value: uniq/i32 during o, other: T, set: (uniq/T, uniq/i32 during o) -> ()) -> ()\n", "sneakW(slot@uniq, child@move, set@move)") +
-            WkForm("writerFnDirectBad", "<T>(value: uniq/i32 during o, other: T, set: (uniq/T, uniq/i32 during o) -> ()) -> ()\n", WkMoved + "set(slot@uniq, child@move)\nv@follow = 5\nlook(slot@ref)"),
+            WkBuilders("writerFn", "<T>(value: uniq{origin o}/i32, other: T, set: (uniq/T, uniq{o}/i32) -> ()) -> ()\n", "sneakW(slot@uniq, child@move, set@move)") +
+            WkForm("writerFnDirectBad", "<T>(value: uniq{origin o}/i32, other: T, set: (uniq/T, uniq{o}/i32) -> ()) -> ()\n", WkMoved + "set(slot@uniq, child@move)\nv@follow = 5\nlook(slot@ref)"),
         ["callableBound"] = WkWrap + WkForm("sneakC", "<T, E, F>(slot: uniq/T, y: E, make: ref/F) -> ()\n    F is Callable<(E) -> T>\n", "slot@follow = make(y@move)") +
             WkEnded(
                 "callableOk",
                 "callableBad",
-                "<T, F>(value: uniq/i32 during o, other: T, make: ref/F) -> ()\n    F is Callable<(Wrap{w}) -> T>\n    origin w.a == o\n",
+                "<T, F>(value: uniq{origin o}/i32, other: T, make: ref/F) -> ()\n    F is Callable<(Wrap{o}) -> T>\n",
                 WkMoved + "let wr = Wrap.init(r: child@move)\nsneakC(slot@uniq, wr@move, make)",
                 "slot"),
         ["rawReq"] = "contract MakeW\n    func make(p: raw/(raw/u8), q: raw/u8) -> Self\ncontract MakeP\n    func make(p: raw/(raw/i32)) -> Self\n" +
@@ -445,12 +445,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("C5", "arrElemPutBad: v@follow = x 2")] // Fails on dev by design: arrElemPutOk `v@follow = x` 2.
     [InlineData("C6", "arrAppendBad: v@follow = x 2")]
     [InlineData("byValuePart", "byValuePartBad: n = 5 1")] // R4's review B3: a by-value argument's part (SPEC 15.6.4 as revised).
-    // Fails on fd4f56ae3: dictIndexBad and dictGetBad valid (a Dictionary's values were no part held by value, so `ref/V during self`
+    // Fails on fd4f56ae3: dictIndexBad and dictGetBad valid (a Dictionary's values were no part held by value, so `ref{self}/V`
     // kept only Content).
     [InlineData("C7", "dictGetBad: d.clear() CallActivationConflict_Kd 1|dictIndexBad: d.clear() CallActivationConflict_Kd 1")]
     // r2.2 (design-r2 §9b): a raw layer stating the argument's Origin, as a position, reads as the argument's borrow (DictionaryRefRemainder's
-    // `raw/u8 during source`: `ref/Dictionary<K, V>`, which holds the argument's own value), and a string holds its `u8` bytes, so
-    // Utf8Slice's `Slice<u8> during source` is a borrow of a part reached through `text`. Fails on 295224f0e (since 0fd5e2f37): every Bad
+    // `raw/u8` stated `source`: `ref/Dictionary<K, V>`, which holds the argument's own value), and a string holds its `u8` bytes, so
+    // Utf8Slice's `Slice<u8>{source}` is a borrow of a part reached through `text`. Fails on 295224f0e (since 0fd5e2f37): every Bad
     // form valid (the results kept only Content).
     [InlineData("viewHolds", "iterClearBad: d.clear() CallActivationConflict_Kd 1|iterUniqLengthBad: d.length 1|utf8MoveBad: text 1")]
     [InlineData("D4", "optEBad: v@follow = x 1")]
@@ -495,14 +495,14 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(expected, string.Join(" | ", Caused(form + tail)));
 
     // (iii), R5: a borrow formed through the argument (of its referent or of a part reached through its exclusive layers, before a shared
-    // dereference) counts as its own value where it fits, Origins fitted: `Leaf during o`'s peer (E2) and `R during o`'s (putR) hold one,
-    // `Leaf during a`'s cannot (E2a: nothing proves `o` outlives `a`). `.Some(x@uniq)` puts the Loan on x into x's own Origin (use1 to
+    // dereference) counts as its own value where it fits, Origins fitted: `Leaf{o}`'s peer (E2) and `R{o}`'s (putR) hold one,
+    // `Leaf{a}`'s cannot (E2a: nothing proves `o` outlives `a`). `.Some(x@uniq)` puts the Loan on x into x's own Origin (use1 to
     // use3Bad); reading x is its last use, and nothing that it makes is used after, so nothing conflicts (15.6, rule R).
     [Theory]
     [InlineData("E2", "recurLeafBad: v.value = 5 1")] // recurLeafOk: slot is not used after `_ = slot.value` (E3).
     [InlineData("E2a", "recurLeafDistinctBad: v.value = 5 1")] // Fails on dev by design: recurLeafDistinctOk `v.value = 5` 1.
     [InlineData("putR", "")] // V as E3.
-    // Fails on fd4f56ae3: opBad valid (the second exclusive layer over `Box2 during a` formed no source; poBad, the Tuple swapped, erred).
+    // Fails on fd4f56ae3: opBad valid (the second exclusive layer over `Box2{a}` formed no source; poBad, the Tuple swapped, erred).
     [InlineData("twoLayers", "opBad: a2@follow.inner@follow = 5 1|poBad: a2@follow.inner@follow = 5 1")]
     [InlineData("use", "")]
     public void TheBorrowsFormedThroughTheArgumentCountAsItsOwnValue(string row, string expected)
@@ -542,7 +542,7 @@ public sealed partial class MirBorrowsTest
     // where SPEC 15.6.4 applied to the callable's own signature retains it there, by its result or by its writes: Contract requirements
     // building Self from a Contract Type argument (reqArg, resultG, reqStatic), a Type containing Self (reqContains), another Type
     // parameter's requirement returning T (reqOther), an associated Type (reqAssoc), Function values as inputs and in a Tuple, an Option and
-    // a nominal Field (fnValue, resultF, fnInTuple, fnInOption, fnInStruct), a Callable bound over an aggregate fixed by `origin w.a == o`
+    // a nominal Field (fnValue, resultF, fnInTuple, fnInOption, fnInStruct), a Callable bound over an aggregate fixed by `Wrap{o}`
     // (callableBound), and writers through a requirement or a Function value (writerReq, writerFn, each with the body's own call beside
     // it). A requirement whose borrow input's Origin is universal can hold nothing of it (reqBounded, SPEC 15.3.7). Each Ok twin ends the
     // abstract local's life before the write (WkEnded).
@@ -643,7 +643,7 @@ public sealed partial class MirBorrowsTest
     private static string WkTwins(string ok, string bad, string head, string body, string use, string write)
         => WkForm(ok, head, $"{body}\n{use}\n{write}") + WkForm(bad, head, $"{body}\n{write}\n{use}");
 
-    // A builder row's twins: `v` and `slot` moved from the parameters and `child`, an exclusive reborrow of `*v` during o, passed to the call.
+    // A builder row's twins: `v` and `slot` moved from the parameters and `child`, an exclusive reborrow of `*v` as `{o}`, passed to the call.
     private static string WkBuilders(string name, string head, string call) => WkEnded($"{name}Ok", $"{name}Bad", head, WkMoved + call, "slot");
 
     // The twins over a local of an abstract, non-Copy Type: the Ok form uses the local, ends its life (`consume`) and then writes, since

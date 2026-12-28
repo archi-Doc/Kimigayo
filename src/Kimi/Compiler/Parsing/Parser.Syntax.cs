@@ -14,9 +14,9 @@ public static partial class Parser
 {
     private static bool IsParenthesizedTypeRequirement(ref TokenReader reader)
     {
-        // A Unit Type and a BoundContainerQualifier, as in (S{k}).Item or (S during y).Item (SPEC F.5), are Types; a comma at this level
-        // identifies a Tuple, and an arrow after the closing parenthesis a Function Parameter List. Nested Types own their commas.
-        if (reader.PeekKind() == TokenKind.CloseParenthesis || IsBoundContainerQualifier(ref reader, out _))
+        // "()" is the Unit Type; a comma at this level identifies a Tuple, and an arrow after the closing parenthesis a Function Parameter
+        // List. Nested Types own their commas.
+        if (reader.PeekKind() == TokenKind.CloseParenthesis)
         {
             return true;
         }
@@ -94,7 +94,7 @@ public static partial class Parser
 
         while (reader.TryConsume(TokenKind.Dot))
         {
-            // SPEC 8.5: a Contract-qualified projection such as I.(LendingIterator).LentItem(step) names its Contract in parentheses.
+            // SPEC 8.5: a Contract-qualified projection such as I.(LendingIterator).LentItem{step} names its Contract in parentheses.
             var member = reader.CurrentTokenKind == TokenKind.OpenParenthesis
                 ? ParseContractGroup(ref reader)
                 : ParseName(ref reader);
@@ -352,6 +352,10 @@ public static partial class Parser
         else
         {
             cause = reader.Expect(SyntaxForm.OfKeyword);
+            if (reader.CurrentTokenKind is TokenKind.OpenBrace or TokenKind.LessThan)
+            {
+                RecoverItem(ref reader, length, cause); // A ConstantName takes neither (F.5), so the name read so far is no length.
+            }
         }
 
         if (reader.AllowArrayElementInference && reader.CurrentTokenKind == TokenKind.Underscore)
@@ -365,7 +369,7 @@ public static partial class Parser
             var allowInference = reader.AllowArrayElementInference;
             reader.AllowArrayElementInference = allowInference && reader.CurrentTokenKind == TokenKind.OpenBracket;
             reader.Depth++; // The element lies one level below its array (DECISIONS BU-112).
-            element = reader.PastLimit ? reader.SkipPastLimit() : ParseType(ref reader, TypeContext.Element);
+            element = reader.PastLimit ? reader.SkipPastLimit() : ParseType(ref reader, TypeContext.Type);
             reader.Depth--;
             reader.AllowArrayElementInference = allowInference;
         }
@@ -386,13 +390,9 @@ public static partial class Parser
     }
 
     // ArrayLength := "_" | IntegerLiteral | ConstantName | "(" LengthExpression ")" (F.5). "_" is read before the length, and an Error is a
-    // length that failed where it was read.
+    // length that failed where it was read. Binding judges the path of a name (Binding.Lengths, IsConstantName).
     private static bool IsArrayLength(Koto length)
-        => length is NumberLiteralKoto { IsInteger: true } or ParenthesizedKoto or ErrorKoto || IsConstantName(length);
-
-    // ConstantName := "::"? Name ("." Name)* (F.5).
-    private static bool IsConstantName(Koto length)
-        => length is IdentifierNameKoto or MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName };
+        => length is NumberLiteralKoto { IsInteger: true } or ParenthesizedKoto or ErrorKoto or IdentifierNameKoto or MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName };
 
     // LengthExpression's operators with their binding powers (F.5 LengthExpression, LengthProduct); 0 for any other token.
     private static int LengthOperatorPower(TokenKind kind)
@@ -630,6 +630,12 @@ public static partial class Parser
                     reference = new MemberAccessKoto(ref reader, SourceSpan.FromBounds(reference.Span.Start, member.Span.End), reference, member);
                     qualified = true;
                 }
+                else if (reader.CurrentTokenKind == TokenKind.OpenBrace && KindAfterOrigins(ref reader, 0) is TokenKind.Dot or TokenKind.OpenParenthesis)
+                {
+                    // PlainContainerPath takes no Origin braces (F.5): the list is one record, and the path goes on.
+                    cause ??= reader.Expect(SyntaxForm.CasePattern);
+                    _ = ParseOriginBraces(ref reader, out _);
+                }
                 else
                 {
                     break;
@@ -638,7 +644,7 @@ public static partial class Parser
 
             if (!qualified)
             {
-                cause = reader.Expect(SyntaxForm.CasePattern, token); // A bare Name names no case.
+                cause ??= reader.Expect(SyntaxForm.CasePattern, token); // A bare Name names no case.
             }
         }
 
@@ -704,7 +710,7 @@ public static partial class Parser
         var tuple = new SyntaxFormKoto(ref reader, SourceSpan.FromBounds(name.Span.Start, end), KotoKind.EnumCase, payload ? "(" : string.Empty, fields.ToArray(), suffix: payload ? ")" : string.Empty);
         var declaration = new SyntaxFormKoto(ref reader, tuple.Span, KotoKind.EnumCase, string.Empty, [name, tuple], separator: string.Empty);
         reader.Document(declaration, tuple.Span.End);
-        ParseAttachedOriginBlock(ref reader, declaration);
+        RejectAttachedBlock(ref reader);
         return declaration;
     }
 

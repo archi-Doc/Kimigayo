@@ -5,7 +5,7 @@ using Xunit;
 namespace XunitTest;
 
 /// <summary>SPEC 8.1.1, 8.5.4: a family may borrow the target `T` of a pair `s/T` stored in `Self`; the formation condition
-/// `for ref/Self during a` proves the stored pair's dependencies, and so the target's, outlive `a`.</summary>
+/// `for ref{a}/Self` proves the stored pair's dependencies, and so the target's, outlive `a`.</summary>
 public class AssociatedPairFormationTest
 {
     private const string HasOut = "contract Has\n    associate Out\n";
@@ -15,17 +15,17 @@ public class AssociatedPairFormationTest
     private const string PairSource = "contract Src\n    associate Item\nstruct S\n    Self is Src\n    associate Src.Item is i32\nstruct W<s/T>\n    T is Src\n    let b: T.Item\n";
 
     private const string Holder =
-        "struct Holder<s/T>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is ref/T during a\n    var item: s/T\n" +
-        "    public init(item: s/T) => self.item = item@move\n    public func peek(self: ref/Self during a) -> ref/T during a\n        return self.item@follow@ref\n";
+        "struct Holder<s/T>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item{origin a} is ref{a}/T\n    var item: s/T\n" +
+        "    public init(item: s/T) => self.item = item@move\n    public func peek(self: ref{origin a}/Self) -> ref{a}/T\n        return self.item@follow@ref\n";
 
-    private const string Formed = "contract Peek\n    associate Item(a) for ref/Self during a\n    func peek(self: ref/Self during a) -> Self.Item(a)\n";
+    private const string Formed = "contract Peek\n    associate Item{origin a} for ref{a}/Self\n    func peek(self: ref{origin a}/Self) -> Self.Item{a}\n";
 
     private const string Uses =
-        "func peekOf<C>(c: ref/C during b) -> C.(Peek).Item(b)\n    C is Peek\n    return c.peek()\n" +
+        "func peekOf<C>(c: ref{origin b}/C) -> C.(Peek).Item{b}\n    C is Peek\n    return c.peek()\n" +
         "let h = Holder<i32>.init(7)\nrequire h.peek() == 7 and peekOf(h@ref) == 7 else => $abort(\"peek\")\nConsole.writeLine(\"ok\")";
 
     private const string BorrowUses =
-        "func peekOf<C>(c: ref/C during b) -> C.(Peek).Item(b)\n    C is Peek\n    return c.peek()\n" +
+        "func peekOf<C>(c: ref{origin b}/C) -> C.(Peek).Item{b}\n    C is Peek\n    return c.peek()\n" +
         "let n: i32 = 7\nvar m: i32 = 8\nlet h = Holder<ref/i32>.init(n@ref)\nlet u = Holder<uniq/i32>.init(m@uniq)\n" +
         "require h.peek() == 7 and peekOf(h@ref) == 7 and u.peek() == 8 and peekOf(u@ref) == 8 else => $abort(\"peek\")\nConsole.writeLine(\"ok\")";
 
@@ -42,28 +42,28 @@ public class AssociatedPairFormationTest
     [Fact]
     public void PairTargetFamilyNeedsItsFormationCondition()
     {
-        var c = MinimalEmissionTest.Analyze("contract Peek\n    associate Item(a)\n    func peek(self: ref/Self during a) -> Self.Item(a)\n" + Holder + "()");
+        var c = MinimalEmissionTest.Analyze("contract Peek\n    associate Item{origin a}\n    func peek(self: ref{origin a}/Self) -> Self.Item{a}\n" + Holder + "()");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == Kimi.DiagnosticCode.InvalidOriginBinding_Kd);
     }
 
-    // SPEC 8.1.2, 8.5: a family over a pair layer, annotated or applied, is a conditional borrow of its target: `s/U during a` and
-    // `s/T during a` return the stored application and the stored `W` in owner and ref instances alike (A.15). Each header slot is
+    // SPEC 8.1.2, 8.5: a family over a pair layer, annotated or applied, is a conditional borrow of its target: `s{a}/U` and
+    // `s{a}/T` return the stored application and the stored `W` in owner and ref instances alike (A.15). Each header slot is
     // anchored by a Field in every instance, and the ref instance is inferred, since a written Type argument cannot bind its own
     // omitted Origin yet (PLAN G10).
     [Fact]
     public void PairLayerFamiliesExecute()
     {
-        const string Source = Formed + "contract Pick\n    associate Item(a) for ref/Self during a\n    func pick(self: ref/Self during a) -> Self.Item(a)\n" +
-            "struct Pair<s/T, U> {x}\n    s is owner or ref\n    T is Copy\n    U is Copy\n" +
-            "    Self is Peek\n    associate Peek.Item(a) is s/U during a\n    Self is Pick\n    associate Pick.Item(a) is s/T during a\n" +
-            "    public let anchor: ref/i32 during x\n    public let first: s/T during x\n    public let other: s/U during x\n" +
-            "    public init(anchor: ref/i32 during x, first: s/T during x, other: s/U during x)\n" +
+        const string Source = Formed + "contract Pick\n    associate Item{origin a} for ref{a}/Self\n    func pick(self: ref{origin a}/Self) -> Self.Item{a}\n" +
+            "struct Pair<s/T, U> {origin x}\n    s is owner or ref\n    T is Copy\n    U is Copy\n" +
+            "    Self is Peek\n    associate Peek.Item{origin a} is s{a}/U\n    Self is Pick\n    associate Pick.Item{origin a} is s{a}/T\n" +
+            "    public let anchor: ref{x}/i32\n    public let first: s{x}/T\n    public let other: s{x}/U\n" +
+            "    public init(anchor: ref{x}/i32, first: s{x}/T, other: s{x}/U)\n" +
             "        self.anchor = anchor\n        self.first = first@move\n        self.other = other@move\n" +
-            "    public func peek(self: ref/Self during a) -> s/U during a\n        return self.other\n" +
-            "    public func pick(self: ref/Self during a) -> s/T during a\n        return self.first\n" +
-            "func peekOf<C>(c: ref/C during b) -> C.(Peek).Item(b)\n    C is Peek\n    return c.peek()\n" +
-            "func pickOf<C>(c: ref/C during b) -> C.(Pick).Item(b)\n    C is Pick\n    return c.pick()\n" +
+            "    public func peek(self: ref{origin a}/Self) -> s{a}/U\n        return self.other\n" +
+            "    public func pick(self: ref{origin a}/Self) -> s{a}/T\n        return self.first\n" +
+            "func peekOf<C>(c: ref{origin b}/C) -> C.(Peek).Item{b}\n    C is Peek\n    return c.peek()\n" +
+            "func pickOf<C>(c: ref{origin b}/C) -> C.(Pick).Item{b}\n    C is Pick\n    return c.pick()\n" +
             "let k: i32 = 9\nlet y: i64 = 7\nlet h = Pair.init(k@ref, k@ref, y@ref)\nlet g = Pair<i32, i64>.init(k@ref, 5, 6)\n" +
             "Console.writeLine(\"\\(peekOf(h@ref)) \\(peekOf(g@ref)) \\(pickOf(h@ref)) \\(pickOf(g@ref))\")";
         ScalarEmissionTest.EmitFixture("AssociatedPairLayers", Source, "7 6 9 5\n");
@@ -73,24 +73,24 @@ public class AssociatedPairFormationTest
     // formation condition and a slot that the target's Origins do not provably outlive, `static` included, are each one record, as for
     // the concrete twin; a binder admitting an object Semantics stays Unsupported, beside its own unproven Object Target.
     [Theory]
-    [InlineData(Formed + "struct H<s/T>\n    s is owner or ref\n    T is Copy\n    Self is Peek\n    associate Peek.Item(a) is s/T during a\n    var item: s/T\n    public init(item: s/T) => self.item = item@move\n    public func peek(self: ref/Self during a) -> s/T during a\n        return self.item\n", new string[0])]
-    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is Option<s/U during a>\n    var item: s/T\n    var other: U\n", new string[0])]
-    [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item(a) is s/U during a\n", new string[0])]
-    [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item(a) for s/U during a\n", new string[0])]
+    [InlineData(Formed + "struct H<s/T>\n    s is owner or ref\n    T is Copy\n    Self is Peek\n    associate Peek.Item{origin a} is s{a}/T\n    var item: s/T\n    public init(item: s/T) => self.item = item@move\n    public func peek(self: ref{origin a}/Self) -> s{a}/T\n        return self.item\n", new string[0])]
+    [InlineData("contract Peek\n    associate Item{origin a} for ref{a}/Self\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item{origin a} is Option<s{a}/U>\n    var item: s/T\n    var other: U\n", new string[0])]
+    [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item{origin a} is s{a}/U\n", new string[0])]
+    [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item{origin a} for s{a}/U\n", new string[0])]
     // M's o757 ruling 33 Q2 (R4, superseding 32.1): one failure, `U outlives a` unproven, recorded twice, the specification's step
     // (InvalidOriginBinding_Kd) and its owned-atom row (UnprovenOriginRelation_Kd, the Proof record at the specification's Type), as dev
     // records the concrete form; the copy leaves for the whole family in its own unit (PLAN G2192).
-    [InlineData("contract Peek\n    associate Item(a)\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is s/U during a\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd", "UnprovenOriginRelation_Kd" })]
-    [InlineData("contract Peek\n    associate Item(a)\nstruct H<s/T>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is s/T during a\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd", "UnprovenOriginRelation_Kd" })]
+    [InlineData("contract Peek\n    associate Item{origin a}\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item{origin a} is s{a}/U\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd", "UnprovenOriginRelation_Kd" })]
+    [InlineData("contract Peek\n    associate Item{origin a}\nstruct H<s/T>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item{origin a} is s{a}/T\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd", "UnprovenOriginRelation_Kd" })]
     // M's o757 ruling 31 (reading F; owner question O-782), O-774 (A), as O-820 (B') places it; SPEC 8.6.1, 8.5.4: the uniq case's
     // `U outlives static` names no Origin parameter of the family, so it is the conformance's condition, never H's formation: owed at each
     // use of the conformance and assumed by the specification's proof of 8.5.4's conditions. Valid.
-    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or uniq\n    Self is Peek\n    associate Peek.Item(a) is s/U during static\n    var item: s/T\n", new string[0])]
-    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or uniq\n    U is Owned\n    Self is Peek\n    associate Peek.Item(a) is s/U during static\n    var item: s/T\n", new string[0])]
+    [InlineData("contract Peek\n    associate Item{origin a} for ref{a}/Self\nstruct H<s/T, U>\n    s is owner or uniq\n    Self is Peek\n    associate Peek.Item{_} is s{static}/U\n    var item: s/T\n", new string[0])]
+    [InlineData("contract Peek\n    associate Item{origin a} for ref{a}/Self\nstruct H<s/T, U>\n    s is owner or uniq\n    U is Owned\n    Self is Peek\n    associate Peek.Item{_} is s{static}/U\n    var item: s/T\n", new string[0])]
     // M's o757 ruling 31, O-774 (A); SPEC 15.3.2 / 15.3.3: the Field `other` publishes `U outlives b` as H's formation, a premise in H's
     // own frame, the specification's included; the domain gives the conditions naming `a`. Valid.
-    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U> {b}\n    s is owner or ref\n    Self is Peek\n    associate Peek.Item(a) is s/(ref/U during b) during a\n    var item: s/T\n    var other: ref/U during b\n", new string[0])]
-    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or obj\n    Self is Peek\n    associate Peek.Item(a) is s/U during a\n    var item: s/T\n", new[] { "UnprovenConstraint_Kd", "Unsupported_Kd" })]
+    [InlineData("contract Peek\n    associate Item{origin a} for ref{a}/Self\nstruct H<s/T, U> {origin b}\n    s is owner or ref\n    Self is Peek\n    associate Peek.Item{origin a} is s{a}/ref{b}/U\n    var item: s/T\n    var other: ref{b}/U\n", new string[0])]
+    [InlineData("contract Peek\n    associate Item{origin a} for ref{a}/Self\nstruct H<s/T, U>\n    s is owner or obj\n    Self is Peek\n    associate Peek.Item{origin a} is s{a}/U\n    var item: s/T\n", new[] { "UnprovenConstraint_Kd", "Unsupported_Kd" })]
     public void PairLayerFamiliesAreFormedLikeBorrows(string source, string[] codes)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -106,7 +106,7 @@ public class AssociatedPairFormationTest
     [InlineData("guard", "g202o", HasOut + "struct EQ<s/T>\n    s is owner\n    T is Has\n    let v: T.(Has).Out\n", "")]
     [InlineData("C6", "g202-subject", HasOut + "struct EC<s/T>\n    T is Has\n    T.(Has).Out is Copy\n    let v: i32\n", "")]
     [InlineData("C6", "g202-param", HasOut + "func f<s/T>(x: s/T, y: T.(Has).Out)\n    T is Has\n    ()\n", "")]
-    [InlineData("C6", "g202-origin", HasOut + "struct EQo<s/T> {a}\n    T is Has\n    let v: ref/T.(Has).Out during a\n", "")]
+    [InlineData("C6", "g202-origin", HasOut + "struct EQo<s/T> {origin a}\n    T is Has\n    let v: ref{a}/T.(Has).Out\n", "")]
     [InlineData("C6", "g327-rc", PairSource + "struct D\n    let w: W<rc/S>\n", "")]
     [InlineData("C6", "g327-own", PairSource + "struct D\n    let w: W<S>\n", "")]
 
