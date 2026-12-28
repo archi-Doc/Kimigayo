@@ -1267,7 +1267,7 @@ public partial class CallableOriginForwardingTest
     // in a Callable proof, is judged at its use with the use's premises, as a Function value's is (nest2_c): a member Origin that a
     // clause relates (one1, `b outlives a`), a member and the Closure's own well-formedness each related by one of two clauses (two2), an
     // invariant member equal through two clauses (uniq2), the Closure converted at an argument after selection (arg2) and a Function
-    // Type proven Callable at a Type argument (cal2) are valid. Equality by one clause (eq2) holds without premises. two2_n and uniq2_n are
+    // Type proven Callable at a Type argument (cal2) are valid. two2_n and uniq2_n are
     // valid too (the owner's O-802 (A), SPEC 15.3.7): the Closure's per-call input is bounded by its input's well-formedness, which the
     // comparison's solve reads (RR-1 c2 commit 3), and so is cal2_n's Function Type in its Callable proof, a nested comparison, which
     // solves as a root does (RR-1 c2 commit 3b). The holder's T has an omitted outer Origin t whose only relation is its own layer's, so t has no
@@ -1287,7 +1287,6 @@ public partial class CallableOriginForwardingTest
     [InlineData("two2", InnerHead + BothWays + InnerLet, "")]
     [InlineData("two2_n", InnerHead + BOutlivesA + InnerLet, "")]
     [InlineData("two2_none", InnerHead + InnerLet, "UnprovenOriginContract_Kd " + InnerClosure)]
-    [InlineData("eq2", InnerHead + "    origin a outlives b\n    origin b outlives a\n" + InnerLet, "")]
     [InlineData("uniq2", UniqHead + BothWays + UniqLet, "")]
     [InlineData("uniq2_n", UniqHead + BOutlivesA + UniqLet, "")]
     [InlineData("arg2", ValueRun + InnerHead + BothWays + "    return run(" + InnerClosure + ", w)\n", "")]

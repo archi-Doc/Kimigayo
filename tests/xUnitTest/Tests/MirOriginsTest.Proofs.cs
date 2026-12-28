@@ -52,7 +52,7 @@ public sealed partial class MirOriginsTest
     // reverse at a contravariant one (B, E: a value call, a solved Type parameter, a `return` fit and under a Type argument; C's slot is
     // named only by a stored Function Type Field's parameter, hence contravariant, SPEC 15.3.5 and the owner's O-536 (a)) and `==` at an
     // invariant one (C, F: a `uniq` target, one record failing both ways, else its failing direction). A substituted clause stands at the
-    // first input naming its longer Origin (G); G3 is 15.6.1's "several fixed Origins" sentence, reached through a declared `==`. A pair
+    // first input naming its longer Origin (G); G3 is 15.6.1's "several fixed Origins" sentence, reached through two clauses that make two Origins equal. A pair
     // layer's target is invariant where `uniq` is admitted (H3: the only A5 row for a generic pair layer's invariant target, the verdict's
     // layer since R7-M66), and a case's well-formedness premise serves the case that requires it (H4, SPEC 15.6.5). Each I row is one
     // record per failing position and nothing else (SPEC 23.1.2), but where a check over a marked variable repeats the failed equality

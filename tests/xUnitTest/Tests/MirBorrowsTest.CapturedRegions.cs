@@ -895,7 +895,7 @@ public sealed partial class MirBorrowsTest
         => MirTargetSide.Check(source, (DiagnosticCode.UnprovenOriginRelation_Kd, MirTargetSide.At(type, null)));
 
     // SPEC 15.6.5's Closure sentence, 15.3.6 (R7-O2 A1; was G572's recorded limit, BU-127): a region at the shorter end of a direction of a
-    // relation the body checks (of `==` or `outlives`) reads as its value where the body carries it. R's one bound p makes R outlive p and
+    // relation the body checks (an equality or one `outlives`) reads as its value where the body carries it. R's one bound p makes R outlive p and
     // p outlive R: a stated local through `uniq` (i1), a call's equal Origins in either order (e1, also q5; i3), two Types that relate
     // R and p one way each (c5i, also a4v), s and R (v3), R and `(r and p)` (l2v), one by which `(r and p)` outlives R (l4v), and the Closure writing p into its
     // `[var r]` (z3v). Each was rejected with UnprovenOriginRelation_Kd before.
@@ -911,7 +911,7 @@ public sealed partial class MirBorrowsTest
     public void ARegionAtTheShorterEndReadsAsItsValue(string source)
         => MirTargetSide.Check(source);
 
-    // SPEC 15.6.5 ("`a == b` is edges both ways"; DECISIONS: G572 U1): with the region second of `==`, the backward direction has it at the
+    // SPEC 15.6.5 (an equality is edges both ways; DECISIONS: G572 U1): with the region second in it, the backward direction has it at the
     // longer end, so it is a row too and Binding's judge never takes it as holding. An explicit Type argument naming R at `uniq`,
     // the record at the argument: a `static` holder and R's bound p (q14), a holder at a meet and a local Borrow (w6); R's bounds `static` and p
     // (v1i), `static` and a local Borrow (v2i).

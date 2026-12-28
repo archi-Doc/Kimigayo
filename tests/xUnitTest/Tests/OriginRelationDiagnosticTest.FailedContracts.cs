@@ -154,7 +154,7 @@ public partial class OriginRelationDiagnosticTest
             null,
             []
         },
-        // g-guessed-method
+        // g-broken-method
         {
             "struct D {origin a}\n    origin a outlives static and\n    public let r: ref{a}/i32\n" +
             "    public init(r: ref{a}/i32) => self.r = r\n" +
@@ -261,7 +261,7 @@ public partial class OriginRelationDiagnosticTest
             "        self.ra = ra\n        self.rb = rb\n" +
             "    public func m(self: ref/Self, other: ref/D{a: origin y}) -> ref{y}/i32 => other.rb\n",
             [],
-            "struct D {origin a, origin b}\n    origin b outlives a\n    origin a outlives a\n    origin a outlives a\n    public let ra: ref{a}/i32\n" +
+            "struct D {origin a, origin b}\n    origin b outlives a\n    origin a outlives a\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
             "    public func m(self: ref/Self, other: ref/D{a: origin y}) -> ref{y}/i32 => other.rb\n",
@@ -290,7 +290,7 @@ public partial class OriginRelationDiagnosticTest
             null,
             []
         },
-        // g-guessed-fn
+        // g-broken-fn
         {
             "struct C {origin s}\n    public let r: ref{s}/i32\n" +
             "    public init(r: ref{s}/i32) => self.r = r\n" +
@@ -299,7 +299,7 @@ public partial class OriginRelationDiagnosticTest
             null,
             []
         },
-        // g-guessed-method-dep
+        // g-broken-method-dep
         {
             "struct D {origin a, origin b}\n    origin b outlives a and\n    public let r: ref{a}/i32\n" +
             "    public init(r: ref{a}/i32) => self.r = r\n" +
@@ -376,7 +376,7 @@ public partial class OriginRelationDiagnosticTest
             [Unproven + "x"]
         },
 
-        // The record's Condition decides: `d >= e` holds only in the borrow cases (y's pair layer), where the repair `e == a` proves the
+        // The record's Condition decides: `d >= e` holds only in the borrow cases (y's pair layer), where the repair, both lines between e and a, proves the
         // record, so it is derived; in every case it would not be.
         { PairCondition + "    origin e outlives zz\n    return x\n", ["UnprovenOriginRelation_Kd x"], PairCondition + "    origin e outlives a\n    origin a outlives e\n    return x\n", [] },
     };

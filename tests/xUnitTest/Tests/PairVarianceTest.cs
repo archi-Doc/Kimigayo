@@ -205,7 +205,7 @@ public sealed class PairVarianceTest
 
     private const string Short = "(ref/i32) -> ref{w}/i32";
 
-    // The same beside a free Origin, W's, in an open struct that has an `==`.
+    // The same beside a free Origin, W's, in an open struct that is Equatable.
     private const string VJoined = VHas + "struct W {origin s}\n    public let p: Option<ref{s}/i32>\nstruct Pr<A, B>\n    public let a: A\n    public let b: B\n" +
         "open struct Base<T, V>\n    Self is Equatable\n    public let g: Option<T>\n    public init() => self.g = .None\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    public func size(self: objref/Self) -> i32 => 5\n" + VKeepV + "        V is Has<T>\n        return 0\n";
 

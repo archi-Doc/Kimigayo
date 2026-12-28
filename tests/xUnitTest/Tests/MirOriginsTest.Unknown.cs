@@ -276,7 +276,7 @@ public sealed partial class MirOriginsTest
     public void AChainBetweenFixedOriginsThePremisesDoNotDeriveIsUnknown(string source, params string[] expected)
         => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
 
-    // SPEC 15.6.5's valid counterparts: the clause proves both directions of the `==` (r7-inv-eq), the result names the meet of the
+    // SPEC 15.6.5's valid counterparts: two clauses prove both directions of the `==` (r7-inv-eq), the result names the meet of the
     // region's sources, a meet's operands outlive the target, a Reborrow's containment in the layers its name meets (c-cut, SPEC 15.6.3's
     // cut), a pair layer's well-formedness under its premise, the constructor's own body judged under its clause, and a nested result's
     // relation among enclosing Origins under the containing declaration's clause (PLAN G216 (b)'s r3 and r6), and an

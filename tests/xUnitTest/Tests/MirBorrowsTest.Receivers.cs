@@ -8,7 +8,7 @@ namespace XunitTest;
 /// captured (SPEC 15.6.4, 15.8.2, 15.6.1; PLAN G2022, G2021; DECISIONS R7-M324).</summary>
 public sealed partial class MirBorrowsTest
 {
-    // Holders of two related Origins (`==`, outlives, converse) and one without a clause, whose methods return at the receiver's Origin.
+    // Holders of two related Origins (equal, outlives, converse) and one without a clause, whose methods return at the receiver's Origin.
     private const string Receivers = """
         struct Same {origin a, origin b}
             Self is Copy

@@ -1579,7 +1579,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // (m's invariant fit), so w stores the caller's c below the callee's c: `c outlives d` at `null`, one record. The premise is stated in
     // the callee pattern's own terms (none inside V's solution) and checked in the use's, so the caller's c and the callee's c, one
     // object, never meet in one comparison: k states nothing, k states c and d outlive b, s := a local's uniq borrow, a method of
-    // `P<s/T>` calling itself on self. Each program's `%` is the place of its twin's clause `c == d`, indented as `indent` (accepted).
+    // `P<s/T>` calling itself on self. Each program's `%` is the place of its twin's two clauses, which make c and d equal, indented as `indent` (accepted).
     [Theory]
     [InlineData("func k<s/T, V>(t: s/T, " + CrossedInputs + "    s is ref or uniq\n%    if n > 0\n        return k(t@move, pc, null, y, md@move, m@move, pd, pc, n - 1)\n    return 0\n", "    ")]
     [InlineData(

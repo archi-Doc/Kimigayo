@@ -2213,8 +2213,8 @@ public sealed partial class RetentionTest
     // another spelling (`X.(J).W`), under a pair layer and through a supplied Constraint; y's part, its content, the result, and a handed
     // callable's result and write. Fail-before: none kept y. The last row is the kept cost: with nothing relating o and p the two Types
     // are apart by their Origins alone, which both spellings count as one ("decided per argument, never per Origin").
-    // PLAN G1985's groups (DECISIONS R7-M306; artifacts/units/g1985/attack.md), one row each past the first above: 2, the Origins one by
-    // `outlives` both ways (l1p); 3, an identity supplied two steps down beside them (r1i); 4, the same with no Origin anywhere (x1i);
+    // PLAN G1985's groups (DECISIONS R7-M306; artifacts/units/g1985/attack.md), one row each past the first above: 2 is the
+    // row above whose two lines make o and p equal; 3, an identity supplied two steps down beside them (r1i); 4, the same with no Origin anywhere (x1i);
     // 5, a constructed form two steps down that holds slot's Type (p5i, commit B). Fail-before on dev d18f230c8: none kept y.
     // A handed Function value's own entry (2) is of a common Function Type, Owned (design-t 14.1 F2), so neither spelling keeps it.
     [Theory]

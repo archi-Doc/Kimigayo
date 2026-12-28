@@ -63,7 +63,7 @@ public partial class LocalOriginClauseTest
         { "c6n", "func f(p: ref/i64) -> ref{p}/i64\n    var r: ref{zz}/i64 = p\n    return r\n", "MissingOriginBinding_Kd@2:16" },
         // invalid: an earlier sibling's obligation bounds the region a later sibling reads; `q outlives p` is not proven.
         { "e4a", "func f(p: ref/i64, q: ref/i64) -> (ref{p}/i64, ref{p}/i64)\n    var t = (p, p)\n    t = (q, t.0)\n    return t\n", "UnprovenOriginRelation_Kd@4:12 requires q outlives p, which is not proven" },
-        // valid: the clause `a == c` holds for `x`'s Origin `p`.
+        // valid: both clauses between `a` and `c` hold for `x`'s Origin `p`.
         { "veqi", "func eqi(w: uniq/ref{origin a}/i64, v: uniq/ref{origin c}/i64) -> i32\n    origin a outlives c\n    origin c outlives a\n    return 0\nfunc outer(p: ref/i64) -> i32\n    let x = p\n    let f: (uniq/ref{x}/i64, uniq/ref{p}/i64) -> i32 = eqi\n    return 0\n", string.Empty },
         // invalid: `q == p` is not proven. PLAN G913's Revision 2 names the first failing bound, `p outlives q` (the owner's O-348 (a));
         // with PLAN G492-a (iii)'s comparison the record is the equality, `p == q` on (iii) alone, and in the joint landing with (ii),
