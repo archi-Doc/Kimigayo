@@ -250,7 +250,13 @@ public sealed partial class Binding
             }
 
             var annotated = syntax as TypeSemanticsKoto;
+            var (structure, waiting) = (type, this.withheldTypes);
             type = this.CompleteOrigins(type, annotated, syntax, scope, context);
+            if (type is null && this.withheldTypes != waiting)
+            {
+                return structure; // An Origin that it omits (InputLoan) or names (NamedInput) is a withheld input's: so is this node.
+            }
+
             if (OverHeight(type))
             {
                 RestPendingOn(originDeclaration, syntax);

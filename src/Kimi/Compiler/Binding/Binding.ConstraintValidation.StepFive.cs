@@ -44,14 +44,15 @@ public sealed partial class Binding
         ConstraintProof proof;
         if (target.Declaration is FunctionKoto function)
         {
-            // The declared signature stays the trial's part until PLAN G375: read here it would fault on library declarations.
+            // The declared signature stays the trial's part until PLAN G375: read here it would fault on library declarations. A call that forms no
+            // result (OweClauses) can leave a slot without a value: it is unbound, as in the trial, so a clause that reads it is not judged.
             var bindings = new CandidateBindings(
                 function,
                 target,
                 SubstitutionOf(function, call),
                 call.DeclaringType,
                 call.DeclaringType,
-                default,
+                call.FormsNoResult ? this.AllSlots(call.TypeArguments.Length) : default,
                 infersOwner: false)
             {
                 Call = node,
@@ -277,7 +278,8 @@ public sealed partial class Binding
     }
 
     // G944 (R7-M256): whether `region` is a region of the call that its solve gave a value by case: at the trial, one that EntryIn reads (J2's evidence candidate stays
-    // spelled `(E and region)`; one that is owed stays the region); after selection, one that its call has fixed (FixedAtCall).
+    // spelled `(E and region)`; one that is owed stays the region); after selection, one that its call has fixed (FixedAtCall) at values that differ by case: one with
+    // one value in every case stays the region, which each judge reads as that value and a Callable clause leaves to the body (LeftToBody).
     private bool IsCaseRegion(BoundOrigin region, in CandidateBindings bindings)
     {
         if (!IsCallRegion(region) || !ReferenceEquals(region.Binder, bindings.Call))
@@ -285,7 +287,7 @@ public sealed partial class Binding
             return false;
         }
 
-        return bindings.Opened is { } opened ? opened.EntryIn(region, null) is not null : this.FixedAtCall(region);
+        return bindings.Opened is { } opened ? opened.EntryIn(region, null) is not null : this.FixedAtCall(region) && CasedValue(this.Region(region));
     }
 
     // G944: `origin` in the case whose borrows are `borrows`, each region NamesCaseRegion finds at its value there (CaseValue).

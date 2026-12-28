@@ -184,6 +184,11 @@ public sealed class CallPlan
     // (SPEC 8.3.4: pt8p's UnprovenConstraint_Kd).
     internal bool PremiseReadsMark { get; set; }
 
+    // SPEC 10.1, 23.1.2: a part of the call failed after the selection (Binding.OweClauses), so the plan holds the selection alone: its result
+    // stands for none (Never), and a slot that only the failed part would fill has no value. The call is not Resolved, so no reader of a call's
+    // plan (Binding.CallOf, Of) meets it; Final asks its clauses (Binding.SelectionOf). It holds until the call is bound again (Binding.BindCall).
+    internal bool FormsNoResult { get; set; }
+
     // The Contract reference whose requirement the call selected: a bound reference (Indexable<Name>) when the Contract
     // takes Type arguments, else the Contract itself. Every instance dispatches through the conformance to that reference
     // (SPEC 8.6.1). Null for calls of other functions.
@@ -365,6 +370,7 @@ public sealed class CallPlan
         this.SetCaseReceiver(null, default);
         this.TupleOperator = false;
         this.PremiseReadsMark = false;
+        this.FormsNoResult = false;
         this.RequirementContract = null;
         this.VirtualSlotType = null;
         this.VirtualBaseLookupType = null;
@@ -390,6 +396,7 @@ public sealed class CallPlan
         this.ConformingType = conformingType;
         this.TupleOperator = false;
         this.PremiseReadsMark = false;
+        this.FormsNoResult = false;
         this.RequirementContract = null;
         this.DeclaringType = declaringType;
         this.BasePath = basePath;
@@ -402,28 +409,7 @@ public sealed class CallPlan
         }
 
         defaults.CopyTo(this.defaultArguments);
-        if (this.origins.Length < origins.Length)
-        {
-            this.origins = new BoundOrigin[origins.Length];
-        }
-        else if (this.originCount > origins.Length)
-        {
-            Array.Clear(this.origins, origins.Length, this.originCount - origins.Length);
-        }
-
-        if (this.inputOrigins.Length < inputOrigins.Length)
-        {
-            this.inputOrigins = new BoundOrigin[inputOrigins.Length];
-        }
-        else if (this.inputOriginCount > inputOrigins.Length)
-        {
-            Array.Clear(this.inputOrigins, inputOrigins.Length, this.inputOriginCount - inputOrigins.Length);
-        }
-
-        this.originCount = origins.Length;
-        this.inputOriginCount = inputOrigins.Length;
-        origins.CopyTo(this.origins);
-        inputOrigins.CopyTo(this.inputOrigins);
+        this.SetCallOrigins(origins, inputOrigins);
         if (this.mapping.Length != mapping.Length)
         {
             this.mapping = new int[mapping.Length];
@@ -460,6 +446,33 @@ public sealed class CallPlan
         this.ReceiverKind = receiverKind;
         this.SetCaseReceiver(null, default);
         this.SetOperations(arguments);
+    }
+
+    // The call's solution of its callee's call Origins (SPEC 15.6.4), a value call's of a Function Item too: its clauses that name one read it at Final.
+    internal void SetCallOrigins(ReadOnlySpan<BoundOrigin> origins, ReadOnlySpan<BoundOrigin> inputOrigins)
+    {
+        if (this.origins.Length < origins.Length)
+        {
+            this.origins = new BoundOrigin[origins.Length];
+        }
+        else if (this.originCount > origins.Length)
+        {
+            Array.Clear(this.origins, origins.Length, this.originCount - origins.Length);
+        }
+
+        if (this.inputOrigins.Length < inputOrigins.Length)
+        {
+            this.inputOrigins = new BoundOrigin[inputOrigins.Length];
+        }
+        else if (this.inputOriginCount > inputOrigins.Length)
+        {
+            Array.Clear(this.inputOrigins, inputOrigins.Length, this.inputOriginCount - inputOrigins.Length);
+        }
+
+        this.originCount = origins.Length;
+        this.inputOriginCount = inputOrigins.Length;
+        origins.CopyTo(this.origins);
+        inputOrigins.CopyTo(this.inputOrigins);
     }
 
     // A value call's by-case receiver (CaseDecider, SharedReceiver), written together by BindValueCall after SetValue, which resets them as

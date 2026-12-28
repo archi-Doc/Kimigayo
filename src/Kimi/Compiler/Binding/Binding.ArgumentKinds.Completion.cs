@@ -89,7 +89,20 @@ public sealed partial class Binding
         for (var i = 0; i < PartCount(call); i++)
         {
             var argument = PartAt(call, i);
-            if (this.PropagateBound(argument, operations[i].ParameterType) is null)
+            if (this.PropagateBound(argument, operations[i].ParameterType) is { } own)
+            {
+                if (operations[i].ValueAtParameter && !ReferenceEquals(own, BoundType.Never))
+                {
+                    // SPEC 15.6.1: bound before its call, at no parameter, it is judged by its own Type as every bound value is (JudgeCallFit).
+                    operations[i] = operations[i] with { AdaptedType = operations[i].Kind == ArgumentOperationKind.Borrow ? this.TemporaryBorrow(argument.Node!, own) : own };
+                }
+                else if (operations[i] is { Adaptation: ArgumentAdaptation.Erasure, SourceType: not { Kind: BoundTypeKind.Function }, ParameterType: { Kind: BoundTypeKind.Function } erased })
+                {
+                    completed &= this.EraseArgument(argument.Node!, erased);
+                    operations[i] = operations[i] with { SourceType = erased };
+                }
+            }
+            else
             {
                 this.RequireType(argument.Node!, scope, operations[i].SourceType ?? operations[i].ParameterType);
                 if (HirTables.State(argument.Node!) != BindingState.Resolved)
@@ -99,11 +112,6 @@ public sealed partial class Binding
                 }
 
                 operations[i] = operations[i] with { SourceType = this.ArgumentTypeAt(argument) };
-            }
-            else if (operations[i] is { Adaptation: ArgumentAdaptation.Erasure, SourceType: not { Kind: BoundTypeKind.Function }, ParameterType: { Kind: BoundTypeKind.Function } erased })
-            {
-                completed &= this.EraseArgument(argument.Node!, erased);
-                operations[i] = operations[i] with { SourceType = erased };
             }
         }
 

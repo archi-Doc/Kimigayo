@@ -39,8 +39,9 @@ public sealed partial class Binding
         // A compound assignment's left is its destination (CompleteRoutedUpdate), which waits for no Type.
         var left = compound ? this.BindNode(binary.Left, scope) : this.BindOperand(binary, binary.Left, scope);
         right = this.BindOperand(binary, binary.Right, scope);
-        var leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
-        var rightCore = right is null ? null : this.OperandTerminal(binary.Right, right);
+        var leftCore = Terminal(binary.Left, left, null);
+        var rightCore = Terminal(binary.Right, right, leftCore);
+        leftCore ??= Terminal(binary.Left, left, rightCore);
         // SPEC 13.3.4 row 1, before any premise: both operands numeric (built-in numeric terminal Types, or numeric literal-only operands,
         // SPEC 12.3.3), whatever arithmetic premise is stated or supplied.
         if (this.NumericOperand(left is null ? binary.Left : null, leftCore, scope, binary) &&
@@ -57,14 +58,14 @@ public sealed partial class Binding
         if (evidence == 0 && left is null && this.TakesProvider(binary.Left, scope))
         {
             left = this.BindAlone(binary, binary.Left, scope);
-            leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
+            leftCore = Terminal(binary.Left, left, rightCore);
         }
 
         if (evidence != 1 && right is null && !IsUnfittedLiteral(binary.Right) &&
             (evidence > 1 || (leftCore is not null && UserArithmeticProvider(leftCore)) || this.TakesProvider(binary.Right, scope)))
         {
             right = this.BindAlone(binary, binary.Right, scope);
-            rightCore = right is null ? null : this.OperandTerminal(binary.Right, right);
+            rightCore = Terminal(binary.Right, right, leftCore);
             evidence = evidence == 0 || right is null ? evidence : this.ApplicablePremises(leftCore!, binary.Right, rightCore, ArithmeticContract(operation), scope, binary);
         }
 
@@ -72,8 +73,10 @@ public sealed partial class Binding
             (UserArithmeticProvider(rightCore) || this.ApplicablePremises(rightCore, binary.Left, null, ArithmeticContract(operation, true), scope, binary) > 0))
         {
             left = this.BindAlone(binary, binary.Left, scope);
-            leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
         }
+
+        leftCore ??= Terminal(binary.Left, left, rightCore);
+        rightCore ??= Terminal(binary.Right, right, leftCore);
 
         // SPEC 13.3.4: a user provider fixes its route; otherwise only directly applicable evidence for the pair does.
         var ordinary = evidence > 0 || (leftCore is not null && UserArithmeticProvider(leftCore));
@@ -126,7 +129,7 @@ public sealed partial class Binding
         }
 
         var requirement = selected.Contract!.MembersByName[ArithmeticContractSyntax.Method(id)][0];
-        plan.Call = this.BindSelectedRequirement(binary, plan.Call, [binary.Left, binary.Right], self, requirement.Contract, requirement.Symbol, null, scope);
+        plan.Call = this.BindSelectedRequirement(binary, plan.Call, [binary.Left, binary.Right], self, requirement.Contract, this.WrittenConformance(self, selected), requirement.Symbol, null, scope);
         plan.Active = this.CallOf(plan.Call) is not null;
         // A compound assignment's route gives its result; BindBinary completes the assignment at its destination (CompleteRoutedUpdate).
         result = plan.Active ? HirTables.TypeOf(plan.Call) : null;
@@ -136,6 +139,11 @@ public sealed partial class Binding
         }
 
         return true;
+
+        // An operand's terminal Type. SPEC 13.3.4 Literals: a Never operand proves no direction or counterpart; it fits the Type of the `other` operand, so it counts with that one's as soon
+        // as it is known. By its own (it fits every Type, NeverFits) evidence for another pair, `V is LeftAddable<T>`, would select the route.
+        BoundType? Terminal(Koto operand, BoundType? type, BoundType? other)
+            => type is null ? null : NeverFits(type) ? other : this.OperandTerminal(operand, type);
     }
 
     // SPEC 13.3.4 row 1's test of one operand, read before any premise by every arithmetic arm: a numeric literal-only operand waiting for
@@ -173,13 +181,13 @@ public sealed partial class Binding
     // `self` and `expected` are both built-in numeric, a pair the built-in route takes even with a premise stated (a waiting operand's
     // only settled case; another counterpart beside it fixes this route: O-654 (a)). The route (ApplicablePremises) and selection share it.
     private bool FitsArithmeticCounterpart(BoundType self, BoundType expected, Koto other, BoundType? counterpart, BindingScope scope, QuerySite site)
-        => (IsUnfittedLiteral(other) ? this.FitsInputLiteral(other, expected, scope)
-            : counterpart is null ? this.FitsWaiting(other, expected) : this.FitsStructuralPart(counterpart, expected)) &&
+        => (IsUnfittedLiteral(other) ? this.FitsInputLiteral(other, expected, scope.SelectionView)
+            : counterpart is null ? this.FitsWaiting(other, expected, scope.SelectionView) : this.FitsStructuralPartAt(counterpart, expected, other, scope.SelectionView)) &&
             !(this.BuiltinNumeric(self, scope, site) && this.BuiltinNumeric(expected, scope, site));
 
     // SPEC 13.3.4: whether an operand without a Type can be `expected`. A nested call and a function are guided by it (Literals), whatever
     // they then give; the parts of any other waiting operand, a selection's sources among them, fit there as an argument's do (FitsPosition).
-    private bool FitsWaiting(Koto operand, BoundType expected)
+    private bool FitsWaiting(Koto operand, BoundType expected, BindingScope scope)
     {
         if (!this.Deferred(operand) || this.KindOf(operand) is PartKind.Call or PartKind.Function or PartKind.Reference)
         {
@@ -187,7 +195,7 @@ public sealed partial class Binding
         }
 
         var query = this.BeginSelectionQuery();
-        var fits = this.FitsOperand(operand, expected);
+        var fits = this.FitsOperand(operand, expected, scope);
         this.EndSelectionQuery(query);
         return fits;
     }
@@ -239,10 +247,28 @@ public sealed partial class Binding
         }
 
         var requirement = selected.Contract!.MembersByName["negated"][0];
-        plan.Call = this.BindSelectedRequirement(unary, plan.Call, [unary.Operand], self, requirement.Contract, requirement.Symbol, null, scope);
+        plan.Call = this.BindSelectedRequirement(unary, plan.Call, [unary.Operand], self, requirement.Contract, null, requirement.Symbol, null, scope);
         plan.Active = this.CallOf(plan.Call) is not null;
         result = plan.Active ? Complete(unary, HirTables.TypeOf(plan.Call)!) : this.CompleteUntyped(unary, plan.Call);
         return true;
+    }
+
+    // SPEC 8.6: the conformance that the declaration of `self` writes and to which `selected` is bound (SelectArithmetic); null where only a
+    // premise states it, whose reference names Origins that no call replaces.
+    private BoundConformance? WrittenConformance(BoundType self, BindingSymbol selected)
+    {
+        if (self is { RelatesOrigin: true, Symbol: { } owner } && this.ConformancesOf(owner) is { } identities)
+        {
+            for (var i = 0; i < identities.Count; i++)
+            {
+                if (ReferenceEquals(this.ReferenceAt(identities[i].Contract, self, self), selected))
+                {
+                    return identities[i];
+                }
+            }
+        }
+
+        return null;
     }
 
     private BindingSymbol? SelectArithmetic(Koto use, BoundArithmetic plan, BoundType self, Koto? other, BoundType? counterpart, KimiDeclarationId id, BindingScope scope)
@@ -280,7 +306,6 @@ public sealed partial class Binding
 
         BindingSymbol? selected = null;
         var count = 0;
-        var pending = false;
         for (var i = 0; i < plan.Candidates.Count; i++)
         {
             var candidate = plan.Candidates[i];
@@ -289,24 +314,23 @@ public sealed partial class Binding
                 continue;
             }
 
-            var proof = this.ProveConformance(self, candidate, scope, QuerySite.Owing(use, use));
+            var proof = this.ProveConformance(self, candidate, scope.SelectionView, use); // SPEC 10.1 "Selection reads no Origin"; the call of the requirement leaves the view.
             if (proof == ConstraintProof.Error)
             {
                 this.RequireConstraint(use, proof, this.capabilityMode);
                 return null;
             }
 
-            pending |= proof == ConstraintProof.Unknown;
-            if (proof == ConstraintProof.Proven)
+            if (proof != ConstraintProof.Refuted)
             {
-                selected = candidate;
+                selected = candidate; // SPEC 10.1: an Unknown condition applies and is the selected call's obligation (CallPlan.Rests).
                 count++;
             }
         }
 
-        if (pending || count != 1)
+        if (count != 1)
         {
-            this.RecordArithmeticSelection(use, self, counterpart, id, pending ? ArithmeticSelectionCause.Unproven : count == 0 ? ArithmeticSelectionCause.NoFit : ArithmeticSelectionCause.Ambiguous, plan);
+            this.RecordArithmeticSelection(use, self, counterpart, id, count == 0 ? ArithmeticSelectionCause.NoFit : ArithmeticSelectionCause.Ambiguous, plan);
             return null;
         }
 

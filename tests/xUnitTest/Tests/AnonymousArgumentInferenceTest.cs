@@ -14,6 +14,8 @@ public class AnonymousArgumentInferenceTest(ITestOutputHelper output)
 {
     private const string Consume = "func consume<T, F>(action: F) -> T\n    F is Callable<owner, () -> T>\n    return action@move()\n";
 
+    private const string Apply = "func apply<F, U>(f: F, v: ref/i32) -> U\n    F is Callable<(ref{v}/i32) -> U>\n    return f(v)\n";
+
     [Theory]
     [InlineData("Shared", "func [] () -> i32 => 42", "require result == 42 else => $abort(\"value\")", "")]
     [InlineData("Owned", "func [value@move] () -> string => value@move", "Console.writeLine(result)", "owned\n")]
@@ -193,6 +195,16 @@ public class AnonymousArgumentInferenceTest(ITestOutputHelper output)
     [InlineData("hl-none-vs", "func stop() -> Never => $abort(\"stop\")\nfunc put<F, s/T, X>(b: s/T, p: (F, s{origin e}/Option<i32>)) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    return 0\nfunc use(k: i64) -> i32\n    return put(k@move, (func (a: Option<i32>) -> i32 => 0, .None))\n", "clean")]
     public void AHeaderIsReadAgainOnceItsLayerIsFormed(string form, string source, string records)
         => Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(source)));
+
+    // SPEC 7.7.1, 10.5, 15.4.3: a written result that omits its Origin takes the one that the omitted parameter's expected input gives (rule 2), `static`
+    // where that input is no borrow (rule 3), while the call reads the header for its own result Type, which the closure alone gives.
+    [Theory]
+    [InlineData("function", Apply + "func t(n: ref/i32) -> ref/i32 => apply(func (x) -> ref/i32 => x, n)\npublic func main() => ()\n", "")]
+    [InlineData("function-i", Apply + "func t(n: ref/i32) -> ref{static}/i32 => apply(func (x) -> ref/i32 => x, n)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: func t(n: ref/i32) -> ref{static}/i32 => apply(func (x) -> ref/i32 => x, n)")]
+    [InlineData("method", "struct Bx {origin a}\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n    public func map<F, U>(self: ref/Self, f: F) -> U\n        F is Callable<(ref{a}/i32) -> U>\n        return f(self.v)\nfunc t(b: ref/Bx) -> ref{b.a}/i32 => b.map(func (x) -> ref/i32 => x)\npublic func main() => ()\n", "")]
+    [InlineData("owned", "func apply<F, U>(f: F) -> U\n    F is Callable<(i32) -> U>\n    return f(1)\nfunc t() -> ref{static}/i32 => apply(func (x) -> ref/i32 => $abort(\"x\"))\npublic func main() => ()\n", "")]
+    public void AClosuresOmittedResultOriginIsTheOneItsExpectedInputGives(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(form, program, records);
 
     [Trait("Purpose", "Allocation")]
     [Fact]
