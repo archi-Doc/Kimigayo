@@ -6,7 +6,7 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // Origin records (SPEC 15.6.1: every failed chain; SPEC 23.1.2: independent problems). A body's relations are rows A5 judges
-// (FormBodyRelation, DECISIONS R7-M66: calls, fits, local clauses and relations naming a pending atom); Binding judges in the
+// (FormBodyRelation, DECISIONS R7-M66: calls, fits and relations naming a pending atom); Binding judges in the
 // declaration frame (JudgeDeclarationPosition, Binding.OriginClauses.cs).
 // - Responsibility: every Origin relation or Origin contract record, a node's first included, as a problem of its node with one
 //   OriginRecord fact, numbered from 0 under its own requirement (DECISIONS R7-M95 E4d), that fails its node (RecordOrigin, its first

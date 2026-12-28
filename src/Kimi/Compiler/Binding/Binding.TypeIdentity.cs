@@ -1441,7 +1441,7 @@ public sealed partial class Binding
     // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: the outlives judgment both ways (OriginOutlivesRead), so agreement is
     // defined by the one-way rule, never a second copy of it, over ends read once at the table's scope (SPEC 15.6.5; DECISIONS R8-M56; PLAN
     // G2790 A): at the body that holds it (ScopeBody) each end is the Origin at that use (OriginAtUse), a `let` region of the body its
-    // published value (its candidate, the Origin its declaration or an attached equality fixes, a call-fixed region read in turn), after the
+    // published value (its candidate, the Origin its declaration fixes, a call-fixed region read in turn), after the
     // receiver resolution; in a declaration's frame the declarations alone (DeclaredAtUse). A `var` region, a region with no value and a
     // region a nested body only names stay as they are. A read that took a value (OriginAtUse differs from SlotAtUse, the region kept)
     // leaves the table and the walk not Complete, as an availability read that is not final in the publication does (the class header's

@@ -70,8 +70,8 @@ public sealed partial class Binding
         {
             if (IsOriginOwner(current))
             {
-                // SPEC 15.3.3, 15.3.4: a Case's payload list is an inner form of the same kind; the Case, which the clauses attach to,
-                // owns the sets of all its payloads.
+                // SPEC 15.3.4: a Case's payload list is an inner form of the same kind; the Case owns the names that its payloads declare, each
+                // refused.
                 return current is { Akind: KotoKind.EnumCase, Parent: { Akind: KotoKind.EnumCase } outer } ? outer : current;
             }
         }
@@ -79,37 +79,36 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.2.1, 8.5.4, 15.3.4: the clause that `node` stands in and that owns the Origins declared there: a Constraint of a function, a struct or an
-    // enum, of a `when` list with its conformance's Contract reference, or of a Contract; or an associated Type's declaration or specification, its
-    // formation Type included. Null elsewhere: an `is` test in an expression.
-    private static Koto? ClauseOf(Koto node)
-    {
-        var owner = OriginOwner(node); // The clause lies between the node and its Origin owner, or is the owner (an associated Type's, a Contract-wide one).
-        for (var parent = node.Parent; parent is not null; parent = parent.Parent)
-        {
-            if (parent is IsKoto clause)
-            {
-                return clause.IsAssociatedConstraint || clause.Parent is DeclarationContainerKoto or { Akind: KotoKind.ConditionalConformance } ||
-                    (clause.Parent is FunctionKoto function && function.TypeConstraints.Contains(clause)) ? clause : null;
-            }
+    // SPEC 8.6.1, 8.8.1, 15.3.4: whether `node` stands in a conformance clause, `Self is C` of a struct or an enum, with `when` conditions or without: the one
+    // clause whose Contract reference declares Origins, its Type's or its block's.
+    private static bool InConformanceClause(Koto node)
+        => ConstraintAt(node) is { } clause && (DeclaresConformance(clause) ||
+            (IsSelfConstraint(clause) && clause.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto }));
 
-            if (ReferenceEquals(parent, owner))
-            {
-                return parent.Akind == KotoKind.AssociatedType ? parent : null;
-            }
+    // SPEC 15.3.2, 15.3.4: whether the Type at `node` names public Origins alone, so no other that a conformance clause declares: in storage, the base Type
+    // included, and in every other Constraint of a struct or an enum. An associated Type's specification is none: it names what is visible.
+    private static bool NamesPublicOrigins(Koto node)
+        => StorageType(node) is not null || (ConstraintAt(node) is { Parent: StructKoto or EnumKoto } clause && !clause.IsAssociatedConstraint && !IsSelfConstraint(clause));
+
+    private static IsKoto? ConstraintAt(Koto node)
+    {
+        var parent = node.Parent;
+        while (parent is not (null or IsKoto) && !IsOriginOwner(parent))
+        {
+            parent = parent.Parent;
         }
 
-        return null;
+        return parent as IsKoto;
     }
 
-    // SPEC 15.3.3, 15.3.4: the declarations that own declared Origins and clauses, one row per kind; OriginOwner returns the nearest. An alias
-    // declares none: a refused name in its target is known in it alone.
+    // SPEC 15.3.3, 15.3.4: the declarations that an Origin declared in them belongs to, one row per kind; OriginOwner returns the nearest. A
+    // stored Property, a Case and a local own no clause. An alias declares none: a refused name in its target is known in it alone.
     private static bool IsOriginOwner(Koto node) => node switch
     {
         FunctionKoto or PropertyAccessorKoto or AliasKoto or VariableKoto => true,
         DeclarationContainerKoto or IsKoto { IsAssociatedConstraint: true } => true,
 
-        // SPEC 15.3.4: a name declared in a Constraint is its declaration's; a conditional conformance owns its `when` list's and its
+        // SPEC 15.3.4: a name declared in a conformance clause is its declaration's; a conditional conformance owns its `when` list's and its
         // implementation block's, and a Contract-wide clause its own (a Contract has no Origins).
         IsKoto { Parent: ContractKoto } or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto } => true,
         _ => node.Akind is KotoKind.EnumCase or KotoKind.AssociatedType,
@@ -194,12 +193,12 @@ public sealed partial class Binding
         => written.SemanticsKind != SemanticsKind.Raw && OriginOwner(written) is { } owner &&
             owner is PropertyAccessorKoto or FunctionKoto { IsAnonymous: false, InheritsContract: false } && InSignature(written, owner) ? owner : null;
 
-    // SPEC 15.3.4: whether a written Type stands where no Origin is declared: outside a named callable's signature (DeclaringSignature), a clause
-    // (ClauseOf) and a local's annotation, thus in storage, a base clause, a Property's Type, an alias, an expression, an anonymous function and the
-    // header of a specialization or an override (SPEC 8.13.2). Each Name that it declares is its own Error.
+    // SPEC 15.3.4: whether a written Type stands where no Origin is declared: outside a named callable's signature (DeclaringSignature), a conformance
+    // clause (InConformanceClause) and a local's annotation, thus in a Constraint, an associated Type's right-hand side or formation Type, storage, a base
+    // clause, a Property's Type, an alias, an expression, an anonymous function and the header of a specialization or an override (SPEC 8.13.2). Each Name
+    // that it declares is its own Error.
     private static bool DeclaresNone(TypeSemanticsKoto written)
-        => (DeclaringSignature(written) is null && ClauseOf(written) is null && AnnotatedLocal(written) is null) ||
-            (OriginOwner(written) is FunctionKoto { InheritsContract: true } header && InInheritedContract(written, header));
+        => DeclaringSignature(written) is null && !InConformanceClause(written) && AnnotatedLocal(written) is null;
 
     // SPEC 15.3.1: whether a raw layer's list declares an Origin, which a raw layer does not take: one Error at the Type
     // (PrepareOriginDeclarations), and no Type is formed with it.
@@ -669,16 +668,6 @@ public sealed partial class Binding
                 this.Record(annotation, BindingRequirement.InvalidOrigin, []);
             }
 
-            // SPEC 15.3.4: a name of a function's Constraint is the signature's where its own input or result names it. The pass visits a function's
-            // Constraints before its signature.
-            if (declarer is FunctionKoto && this.originDeclarations.GetValueOrDefault(declarer) is { HasSets: true } constrained && InSignature(annotation, declarer))
-            {
-                foreach (var entry in entries.Items)
-                {
-                    Adopt(entry.Value, constrained);
-                }
-            }
-
             foreach (var entry in entries.Items)
             {
                 if (entry is not { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto name } || declarer is null)
@@ -705,24 +694,6 @@ public sealed partial class Binding
                 }
             }
         }
-
-        void Adopt(Koto expression, OriginDeclaration constrained)
-        {
-            var read = OriginParts(expression, out var first, out var second, out var target);
-            if (read is not null && target is null && constrained.DeclaredAt(read) is { } name && this.RefusalOf(name) is null)
-            {
-                constrained.Forming.Declared.Remove(read);
-                this.Introduce(name, constrained.Owner);
-            }
-            else if (read is null && first is not null)
-            {
-                Adopt(first, constrained);
-                if (second is not null)
-                {
-                    Adopt(second, constrained);
-                }
-            }
-        }
     }
 
     // The names that a signature introduces, in order, kept with it across passes.
@@ -737,7 +708,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.4: the signature declares the Origin that `name` names (`origin a`), once: a second declaration is its own Error, and references bind
-    // to the first in the text (a function's Constraints are visited before its parameters).
+    // to the first in the text, which the pass visits first.
     private void Introduce(IdentifierNameKoto name, Koto signature)
     {
         var names = this.IntroducedNames(signature);
@@ -747,14 +718,11 @@ public sealed partial class Binding
         }
         else
         {
-            var known = (IdentifierNameKoto)names.Places[at].Name!;
-            var (first, second) = known.Span.Start <= name.Span.Start ? (known, name) : (name, known);
-            names.Places[at] = (first.Span, first);
-            this.RecordReusedName(second, (first, null, 1));
+            this.RecordReusedName(name, ((IdentifierNameKoto)names.Places[at].Name!, null, 1));
         }
     }
 
-    // SPEC 15.3.4: a Constraint of `owner`, or the annotation of the local `owner`, declares the Origin that `name` names, once in the declaration.
+    // SPEC 15.3.4: a conformance clause of `owner`, or the annotation of the local `owner`, declares the Origin that `name` names, once in the declaration.
     // DeclaredOrigin gives it.
     private void Declare(IdentifierNameKoto name, Koto owner)
     {
@@ -764,9 +732,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.1, 15.3.4, 15.4.4: the Origin of a good Name that a Constraint or a local's annotation declares, for its own place and every use, asked once
+    // SPEC 8.6.1, 15.3.4, 15.4.4: the Origin of a good Name that a conformance clause or a local's annotation declares, for its own place and every use, asked once
     // its declaration forms or has formed (FormDeclarationOf, a local's by its Type's demand): a pending one while its clauses may fix it, which the
-    // completion rewrites, then what they fixed, else what OmittedOrigin gives at the Name's place: quantified in a Constraint, inferred in a local, whose
+    // completion rewrites, then what they fixed, else what OmittedOrigin gives at the Name's place: fixed in a conformance clause, inferred in a local, whose
     // other omitted Origins it joins. It belongs to the declaration, whatever body names it.
     private BoundOrigin? DeclaredOrigin(IdentifierNameKoto name, BindingScope scope)
     {
@@ -813,22 +781,14 @@ public sealed partial class Binding
         return context;
     }
 
-    // SPEC 15.3.4: the declaration whose Constraint declares a name forms before the name is read, since its clauses fix the name in any order: a
-    // function with its header, any other owner alone; nothing where it forms now or has formed. It is never the use's prerequisite (SPEC 23.1.2), so
-    // the use's site is suspended.
+    // SPEC 15.3.4: the declaration whose conformance clause declares a name forms before the name is read, since its clauses fix the name in any order;
+    // nothing where it forms now or has formed. It is never the use's prerequisite (SPEC 23.1.2), so the use's site is suspended.
     private void FormDeclarationOf(Koto owner, BindingScope scope)
     {
         var outer = this.SuspendSite();
         try
         {
-            if (owner is FunctionKoto)
-            {
-                this.BindHeader(HirTables.Symbol(owner)!);
-            }
-            else
-            {
-                this.FormOriginDeclaration(owner, scope);
-            }
+            this.FormOriginDeclaration(owner, scope);
         }
         finally
         {
@@ -837,7 +797,7 @@ public sealed partial class Binding
 
         if (this.originDeclarations.GetValueOrDefault(owner) is not { Forming.State: not 0 })
         {
-            throw new InvalidOperationException($"The declaration of an Origin that a Constraint of {owner.Akind} declares did not form before the name's use (InternalInvariant; SPEC 15.3.4).");
+            throw new InvalidOperationException($"The declaration of an Origin that a conformance clause of {owner.Akind} declares did not form before the name's use (InternalInvariant; SPEC 15.3.4).");
         }
     }
 
@@ -981,7 +941,7 @@ public sealed partial class Binding
             return null;
         }
 
-        (declaration.Forming.Scope, declaration.Forming.Body, declaration.Forming.State) = (scope, this.formingBody, 1);
+        (declaration.Forming.Scope, declaration.Forming.State) = (scope, 1);
         this.originStateVersion++;
         foreach (var (text, name) in declaration.Forming.Declared)
         {
@@ -1185,14 +1145,13 @@ public sealed partial class Binding
 
     // Equalities are substitutions before result defaulting. Outside a local declaration, revisit equations after each substitution so
     // chains are independent of clause order: an equality of an unfixed slot (Flexibility above 0) with an Origin that is no unfixed slot
-    // substitutes it. A local's slots are its regions (DECISIONS R8-M56) and its clause a check that assumes nothing (SPEC 15.3.3): each
-    // equality that follows from its relations and the clauses of the declared Types in its written Type, taken together (SPEC
+    // substitutes it. A local has no clause (SPEC 15.3.3) and its slots are its regions (DECISIONS R8-M56): each
+    // equality that follows from the clauses of the declared Types in its written Type, taken together (SPEC
     // 15.3.6 "Equalities of a local declaration or call"; the owner's O-1042 (A); CloseEqualities), fixes each unfixed slot (an Unbound
     // Origin) of a set with an Origin that is no unfixed slot to the set's value: the slot's region, numbered first (FixedRegions), whose
     // value is that Origin as the body reads it (FixedRegion; SPEC 15.3.6 "Unless fixed by equality", 15.4.4), so its own body reads the
     // value and a nested signature or body the region, fixed there with no premise (SPEC 15.3.4, 15.6.1, 15.6.5); two unfixed slots of a set
-    // with no such Origin are one variable (Equal); a slot no equality fixes completes as its own region. The clause is judged against the
-    // initializer (ValidateOriginRelations).
+    // with no such Origin are one variable (Equal); a slot no equality fixes completes as its own region.
     private void SubstituteOriginEqualities(OriginDeclaration declaration)
     {
         var forming = declaration.Forming;
@@ -1233,20 +1192,12 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.6 (the owner's O-835 (A), O-1042 (A)): a local's relations and the clauses of the declared Types in its written Type
+        // SPEC 15.3.6 (the owner's O-835 (A), O-1042 (A)): the clauses of the declared Types in a local's written Type
         // (AddPublished: NextClause, a formation's rows of every Semantics case), taken together: each
-        // equality that follows from them fixes its slots (CloseEqualities, which also decides where a published condition is proven at its
-        // use: ProvenAtUse), and each slot they put above `static` is `static`, as a written
-        // equality does, from `static` and each end equal to it by no clause (StaticEnd). An equality may follow through an Origin
-        // omitted in a nested result, but none fixes it (PendingOriginSlot.Inferred). They stay obligations (ValidateOriginRelations,
-        // AddTypeClauseObligations).
+        // equality that follows from them fixes its slots (CloseEqualities), and each slot they put above `static` is `static`,
+        // from `static` and each end equal to it by no clause (StaticEnd). An equality may follow through an Origin
+        // omitted in a nested result, but none fixes it (PendingOriginSlot.Inferred). They stay obligations (AddTypeClauseObligations).
         var start = this.staticClauses.Count;
-        for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
-        {
-            AddClause(declaration.Relations[i]);
-        }
-
-        var written = this.staticClauses.Count;
         if (declaration.IsLocal && slots.Count != 0 && ((VariableKoto)declaration.Owner).TypeKoto is { } annotation && AnnotationType(annotation) is { } type)
         {
             var query = this.visitedParts.Begin(this.storageVersion);
@@ -1260,20 +1211,12 @@ public sealed partial class Binding
             }
         }
 
-        var fixes = declaration.IsLocal ? this.CloseEqualities(this.staticClauses, start, written, declaration) : default;
+        var fixes = declaration.IsLocal ? this.CloseEqualities(this.staticClauses, start, declaration) : default;
         for (var i = 0; i < fixes.Length; i++)
         {
             if (fixes[i] is var at and >= 0 && this.equalityEnds[i] is { Kind: OriginKind.Unbound } slot && !ContainsOrigin(this.equalityEnds[at], slot) && Inferred(slot))
             {
                 Substitute(slot, this.equalityEnds[at]);
-            }
-        }
-
-        for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
-        {
-            if (declaration.Relations[i] is var relation && declaration.ProvenAtUse(relation.Syntax) is not null)
-            {
-                forming.Relations[i] = relation with { Longer = this.OneOrigin(relation.Longer), Shorter = this.OneOrigin(relation.Shorter) };
             }
         }
 
@@ -1288,7 +1231,7 @@ public sealed partial class Binding
             }
         }
 
-        // Whether an equality of a local's clauses fixes `slot`, an open end of them: every one but a pending slot that is not Inferred.
+        // Whether an equality that a local's Types publish fixes `slot`, an open end of their clauses: every one but a pending slot that is not Inferred.
         bool Inferred(BoundOrigin slot)
         {
             foreach (var pending in slots)
@@ -1308,14 +1251,6 @@ public sealed partial class Binding
             forming.Replacements[slot] = declaration.IsLocal ? this.FixedRegion(declaration.Owner, slot, value, -1 - regions++) : value;
             this.originStateVersion++;
             changed = true;
-        }
-
-        void AddClause(OriginRelation relation)
-        {
-            var (longer, shorter) = (this.ResolveOrigin(relation.Longer, declaration), this.ResolveOrigin(relation.Shorter, declaration));
-            AddStaticClause(this.staticClauses, longer, shorter, relation.Equality, relation.Syntax);
-            StaticEnd(longer);
-            StaticEnd(shorter);
         }
 
         // SPEC 15.2.3, 15.3.6: an end, or each operand of a meet, outlives the value its own body fixed for its region, read in each case
@@ -1358,7 +1293,10 @@ public sealed partial class Binding
             {
                 if (clause.Cases.Fixed.IsNone && OriginVisible(clause.Longer, declaration.Owner) && OriginVisible(clause.Shorter, declaration.Owner))
                 {
-                    AddClause(clause);
+                    var (longer, shorter) = (this.ResolveOrigin(clause.Longer, declaration), this.ResolveOrigin(clause.Shorter, declaration));
+                    AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
+                    StaticEnd(longer);
+                    StaticEnd(shorter);
                 }
             }
 
@@ -1397,7 +1335,7 @@ public sealed partial class Binding
     // initializer's written Type) is invariant, as SPEC 15.3.5 compares an unused position (ComposeVariance, ClosureArgumentOccurrence);
     // publishing `value` as the region's value (DECISIONS R8-M56 as amended, C-548, C-554). The region is `value`, so the published value,
     // `value` as the body reads it, is an equality, unless `value` holds a region of the body published as an inclusion (ReadsLetValue),
-    // which the region then is: an inclusion (`origin k.at == r` with `let r = p` publishes p as an inclusion, as r's region does; with a
+    // which the region then is: an inclusion (`P{a: r, b: origin k}` whose P states `a == b`, with `let r = p`, publishes p as an inclusion, as r's region does; with a
     // region published as an equality the equality composes). Where the published value is a `var` region of the body, the slot is one
     // variable with it (SPEC 15.3.6, the owner's O-725 (a); M's ruling 21 (1)) and its positions join that region's row, as two clauses join them.
     private BoundOrigin FixedRegion(Koto local, BoundOrigin pending, BoundOrigin value, int slot)

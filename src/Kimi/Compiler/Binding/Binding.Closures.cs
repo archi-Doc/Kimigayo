@@ -350,7 +350,7 @@ public sealed partial class Binding
 
     private BoundType? BindConcreteClosure(FunctionKoto function, BindingScope scope, BoundType? expected, OpenParts open)
     {
-        expected = expected is null ? null : this.ClosureExpectation(function, this.OwnChoices(function, expected, ref open));
+        expected = expected is null ? null : this.ClosureExpectation(function, expected);
         if (this.FormClosure(function, expected, open) == DeclState.NotStarted)
         {
             return null; // A pending entry source it rests on (SPEC 23.1.2).
@@ -713,14 +713,7 @@ public sealed partial class Binding
             var saved = this.EnterBody(new(symbol)); // The body and its result are the Closure's own.
             try
             {
-                if (open.Asked is not null)
-                {
-                    // Every returned value fits the expected Type at the body's regions, and is a source of the result that they publish.
-                    var sources = this.BeginResult(function, scope, symbol.Type);
-                    this.BindBodyIn(function, body, scope);
-                    this.CollectResults(function, sources);
-                }
-                else if (this.BindBodyIn(function, body, scope) is { } context)
+                if (this.BindBodyIn(function, body, scope) is { } context)
                 {
                     symbol.Type = this.FinishResult(function, context);
                     this.CheckFailureReturns(function, context);
@@ -771,14 +764,13 @@ public sealed partial class Binding
         }
 
         // SPEC 15.8.2 (DECISIONS R4-M126 P8, R4-M152): an inferred result is published once the receiver is classified.
-        var publishes = symbol.Type is not null && function.ReturnType is null && (expected is null || open.Result || open.Asked is not null);
+        var publishes = symbol.Type is not null && function.ReturnType is null && (expected is null || open.Result);
         function.SetOrigins(null); // The literal writes none; PublishedResult states the one its result's calls solve.
         var closureBody = new ExecutableBody(symbol);
         var inferredResult = symbol.Type;
         if (publishes)
         {
-            var published = this.PublishedResult(function, closureBody, inferredResult!);
-            symbol.Type = open.Asked is { } asked ? this.StatedResult(function, asked, published) : published;
+            symbol.Type = this.PublishedResult(function, closureBody, inferredResult!);
         }
 
         // SPEC 23.1.2 (PLAN G1110, DECISIONS R5-M63 (1) as amended): a parameter or result slot that failed (the failed-slot fact) leaves the
@@ -854,9 +846,6 @@ public sealed partial class Binding
     // split (O-332 (a)); a written one is not compared, its fit having been judged in each case.
     private readonly record struct OpenParts(bool Result, ulong Inputs)
     {
-        // The expected result that guides the body by its Type alone, its Origins being regions of the body (OwnChoices): what is asked at each.
-        internal BoundType? Asked { get; init; }
-
         internal bool Input(int i) => i < 64 && (this.Inputs & (1UL << i)) != 0;
 
         // DECISIONS BU-240: `open` with the parts of `expected` that hold a mark: an input or the result, or every part where the whole is

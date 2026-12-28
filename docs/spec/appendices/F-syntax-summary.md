@@ -265,7 +265,7 @@ A leading `.` at a match-arm position starts a Case Pattern, and at the first it
 
 ```kimi
 let view = makeView()
-    .trimmed()          // Chain continuation, not an Origin clause
+    .trimmed()          // Chain continuation
 
 struct Counter
     var count: i32 = 0
@@ -365,7 +365,7 @@ EnumItem             := EnumCase | AttributedFunctionDefinition | Specialization
                       | AttributePrefix? ComputedDeclaration
                       | ConstraintClause | OriginRelation | AssociatedTypeSpecification
                       | ConditionalConformance | Directive<EnumItem>
-EnumCase             := Name ("(" TrailingList<Type> ")")? OriginClauses?
+EnumCase             := Name ("(" TrailingList<Type> ")")?
 ```
 
 - At the source root, `let` and `var` items are LocalBindings; which items each Container admits, nesting, and omitted or empty Container bodies are defined in [§6.1.1](../06-declarations-and-containers.md#611-source-root-and-nested-containers). An enum body remains nonempty after selection.
@@ -483,7 +483,7 @@ Parameter            := Attribute* ParameterCore
 ParameterCore        := ParameterName ":" Type ("=" Initializer)? | ReceiverShorthand
 ParameterName        := Name ("=>" Name)?
 ReceiverShorthand    := "self"
-LocalBinding         := ("let" | "var") Name (":" Type)? ("=" Initializer)? OriginClauses?
+LocalBinding         := ("let" | "var") Name (":" Type)? ("=" Initializer)?
 Initializer          := "noinit" | Expression
 ```
 
@@ -509,7 +509,7 @@ func f(x: i32 = noinit) => x       // Error: noinit is only for a local var
 
 ```ebnf
 StoredPropertyDeclaration := Access? ("let" | "var") Name ":" Type ("=" Initializer)?
-                             IndentedList<OriginRelation | StoredAccessor>?
+                             IndentedList<StoredAccessor>?
 ComputedDeclaration  := Access? "computed" Name ":" Type
                         IndentedList<OriginRelation | CustomAccessor>
 StoredAccessor       := Access? ("get" | "set") | CustomAccessor

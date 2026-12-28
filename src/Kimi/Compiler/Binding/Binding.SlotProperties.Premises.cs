@@ -128,7 +128,7 @@ public sealed partial class Binding
         // condition relate what it names as well), so one that names an Origin which a call chooses fixes all that it names. Of any other, what a
         // view proves holds with `static` for each free Origin too, as in an object seen through a base view (Owned at its upcast, SPEC 15.8.1),
         // but not with another quantification: its Type slots keep that alone. So does the conditional Block's condition (SPEC 6.4.3), which has no
-        // Origin of a call: a set of its own holds for every choice, whatever a clause of the member says (SPEC 15.3.4). The struct's own
+        // Origin of a call: one that its conformance declares is kept, whatever a clause of the member says. The struct's own
         // Constraints are proven where each instance is formed.
         var kept = new KeptQuantifications(schema);
         if (scope.Constraints is { } constraints)
@@ -351,8 +351,8 @@ public sealed partial class Binding
         }
     }
 
-    // Whether an Origin named is one that a call of `original` chooses (NamesPerCall), or one of the original's Constraints that a clause relates to
-    // one or to another of them. One that no clause relates quantifies every choice (SPEC 15.3.4), so no call chooses it.
+    // Whether an Origin named is one that a call of `original` chooses (NamesPerCall), or one that a conformance clause declares and a clause relates
+    // to one or to another of them. One that no clause relates is not counted, though a call chooses it as well (SPEC 15.3.4).
     private struct CallNames(FunctionKoto original, OriginDeclaration? declaration) : IPremiseJoin
     {
         internal bool Found;

@@ -22,8 +22,10 @@ public enum PropertyDeclarationKind : byte
 }
 
 /// <summary>Represents a source-level Property declaration.</summary>
-public sealed class PropertyKoto : VariableKoto
+public sealed class PropertyKoto : VariableKoto, IOriginClauseOwner
 {
+    List<OriginRelationKoto>? IOriginClauseOwner.OriginClauses { get; set; }
+
     /// <inheritdoc/>
     public override KotoKind Akind => KotoKind.Property;
 
@@ -137,6 +139,7 @@ public sealed class PropertyKoto : VariableKoto
     private void WritePropertyTo(ref IndentedStringBuilder builder, bool headerOnly)
     {
         this.WriteDeclarationTo(ref builder, headerOnly);
+        OriginClauses.Write(this, ref builder);
 
         if (this.accessors is not { Count: > 0 } accessors)
         {

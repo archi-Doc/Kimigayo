@@ -88,13 +88,6 @@ public sealed partial class Binding
             order = CompareOrigins(a.Operands[i], b.Operands[i]);
         }
 
-        for (var i = 0; order == 0 && a.Every is { } every && b.Every is { } other && i < Math.Min(every.Relations.Length, other.Relations.Length); i++)
-        {
-            order = CompareOrigins(every.Relations[i].Longer, other.Relations[i].Longer) is var longer and not 0 ? longer : CompareOrigins(every.Relations[i].Shorter, other.Relations[i].Shorter);
-        }
-
-        order = order != 0 ? order : (a.Every?.Relations.Length ?? -1).CompareTo(b.Every?.Relations.Length ?? -1);
-
         // The binder last (ruling G922-19): an atom naming a Borrow and its root's own atom share kind, owner and slot.
         return order != 0 || a.Binder is not { } x || b.Binder is not { } y ? order : CompareNodes(x, y);
     }

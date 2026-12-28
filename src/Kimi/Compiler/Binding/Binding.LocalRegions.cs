@@ -98,8 +98,8 @@ namespace Kimi.Compiler;
 // oracle). Where its value is known, by the call's evidence or at its end, the call publishes it, an entry for each case that it
 // differs by, as a `let` region's is (PublishCallValue; PLAN G2334, G3167), an equality, so that every reader at a use takes it
 // there, before the body is bound.
-// FixDeclaredRegions (R7-O2 A4-L) reads a local's declaration once its last bound is recorded (its fit, its Type's well-formedness, its
-// clauses, which it records itself as region bounds) and publishes each of a `let` local's regions with no value with its own
+// FixDeclaredRegions (R7-O2 A4-L) reads a local's declaration once its last bound is recorded (its fit, its Type's well-formedness, the
+// equalities of its open slots, which it records itself as region bounds) and publishes each of a `let` local's regions with no value with its own
 // candidate, or leaves it without one; a sibling region that reads back to it stays that variable (FixWaiting; the owner's O-544 (b)).
 // It adds no obligation row. Where a reading set's values need an answer not yet formed, an own `var` region read by its lower bounds or a
 // `Pending` region (Unanswered), the set's regions are fixed by their declaration's bounds with no value yet (RegionFixing.Pending: no later
@@ -1075,7 +1075,7 @@ public sealed partial class Binding
     }
 
     // Whether `origin` is a region slot of a region owner's Type (LocalRegionSlot), not a call's open region. The owner role (a local's own
-    // slots: FixDeclaredRegions, MarkMerged, MergedElsewhere, OriginClauses' LocalSlot) reads it; the candidate role reads RegionVariable.
+    // slots: FixDeclaredRegions, MarkMerged, MergedElsewhere) reads it; the candidate role reads RegionVariable.
     private static bool SlotRegion(BoundOrigin origin)
         => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder, Slot: < 0 } && IsRegionOwner(binder);
 
@@ -5417,12 +5417,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.4, 15.3.6 (R7-O2 A4-L): `local`'s declaration fixes its regions once its last bound is recorded (BindVariableCore: after
-    // its fit and its Type's well-formedness, in its declaring body). (a) Where it has an Origin declaration (originDeclarations), each of its
-    // clauses is recorded as a region bound, `let` or `var` alike, but an equality with an end that is not an open slot of the local (OpenSlot:
-    // no slot, or a region the declaration has fixed already, a slot FixedRegion fixed, whose value carries the equality): an equality of two
-    // open slots, which SubstituteOriginEqualities substitutes neither, is both relations, so the two are one variable (15.3.6; DECISIONS
-    // R7-M303). Recorded: the clause's row (LocalClauseRow) stamped as AddObligation stamps it, with no obligation (FormLocalClause forms the
-    // row after the body). (b) A `let` local's regions that have no value, of either declaration, each once: the slots its written Type
+    // its fit and its Type's well-formedness, in its declaring body). (a) An equality of two of its open slots that the
+    // clauses of its declared Types make (OriginDeclaration.Equal), of which SubstituteOriginEqualities substitutes neither, is recorded as a
+    // region bound, `let` or `var` alike: both relations, so the two are one variable (15.3.6; DECISIONS R7-M303). It is stamped as
+    // AddObligation stamps a row, with no obligation: the clauses are the Type's occurrence's (AddTypeClauseObligations). (b) A `let`
+    // local's regions that have no value, of either declaration, each once: the slots its written Type
     // omits (InferLocalOrigins), and the Origins its initializer infers (initializerOrigins, ResolveInitializerOrigins), are published in one
     // close with their candidates (VarCandidate), complete at the declaration (15.4.4), or fixed with none (FixedWithNoCandidate; DECISIONS
     // R4-M112, R7-M305); a failed declaration's are fixed by the same close, which gives them no value (PublishRegionValue), so their readers
@@ -5438,17 +5437,9 @@ public sealed partial class Binding
         var declaration = this.originDeclarations.GetValueOrDefault(local);
         if (declaration is not null)
         {
-            foreach (var relation in declaration.Relations)
-            {
-                if (!relation.Equality || (OpenSlot(relation.Longer) && OpenSlot(relation.Shorter)))
-                {
-                    this.RecordLocalRegionBound(this.Stamped(this.LocalClauseRow(declaration, relation)));
-                }
-            }
-
             foreach (var (longer, shorter) in declaration.Equal)
             {
-                this.RecordLocalRegionBound(this.Stamped(this.LocalClauseRow(declaration, new(longer, shorter, true, local))));
+                this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, local, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: true)));
             }
         }
 
@@ -5484,9 +5475,6 @@ public sealed partial class Binding
         {
             this.ClosePending(start);
         }
-
-        bool OpenSlot(BoundOrigin end)
-            => this.ResolveOrigin(end, declaration!) is var slot && SlotRegion(slot) && ReferenceEquals(slot.Binder, local) && this.Region(slot) is not { FixedBy: RegionFixing.Declaration };
     }
 
     // The close of the `let` declarations pendingCloses holds from `start` on (SPEC 15.3.6, 15.4.4; O-758 (B): one candidate rule, two

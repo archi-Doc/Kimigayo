@@ -591,13 +591,7 @@ public sealed partial class Binding
         {
             var condition = (IsKoto)premises.Operands[i];
             var written = HirTables.Constraint(condition);
-            BoundConstraint? asked = null;
-            if (written is not null && (asked = this.AskedConstraint(condition, written, OccurrenceOf(type, single), scope)) is null)
-            {
-                continue;
-            }
-
-            var judged = this.JudgeClause(condition, written, asked, scope);
+            var judged = this.JudgeClause(condition, written, written is null ? null : this.ContractConstraint(this.SubstituteConstraint(written, OccurrenceOf(type, single)), scope, null), scope);
             conditions = FirstAtVerdict(conditions, judged with { Order = i });
             result = CombineProof(result, judged.Outcome, true);
         }

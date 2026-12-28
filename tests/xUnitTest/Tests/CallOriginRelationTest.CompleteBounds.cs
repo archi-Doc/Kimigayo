@@ -41,11 +41,12 @@ public partial class CallOriginRelationTest
 
     private const string GivesLater = "    let u: Option<ref{r.s}/i32> = .Some(wy)\n    return 0\n";
 
-    private const string OneByClauses = "struct E {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
+    private const string OneByClauses = LocalOriginClauseTest.EqlType + "struct E {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
         "func both<s2/U>(p: Option<E{origin h}>, q: Option<ref{origin b1}/i32>, w: s2{origin a0}/U) -> ref{b1}/i32\n    s2 is owner or ref\n    origin b1 outlives h\n    origin h outlives a0\n    origin a0 outlives h\n" +
         "    return $abort(\"no\")\nfunc f<s/T>(x: ref/i32, z: ref/i32, v: s{origin a}/i32) -> i32\n    s is owner or ref\n";
 
-    private const string NamesAcross = "    let hy: Option<E{origin y}> = .None\n        origin y == (a and b)\n    let hw: Option<E{origin w}> = .None\n        origin w == (a and b)\n    let t = both<s/i32>(hy@move, Option.Some(both<r/i32>(hw@move, Option<ref{y}/i32>.None, u@move)), v@move)\n";
+    private const string NamesAcross = "    let hy: (Option<E{origin y}>, Option<Eql{a: y, b: a and b}>) = (.None, .None)\n    let hw: (Option<E{origin w}>, Option<Eql{a: w, b: a and b}>) = (.None, .None)\n" +
+        "    let t = both<s/i32>(hy.0@move, Option.Some(both<r/i32>(hw.0@move, Option<ref{y}/i32>.None, u@move)), v@move)\n";
 
     private const string UnderTwoBinders = "func up<s2/U>(p: Option<E{origin h}>, q: Option<ref{origin b1}/i32>, w: s2{origin a0}/U) -> ref{b1}/i32\n    s2 is owner or ref\n    origin h outlives b1\n    origin b1 outlives a0\n" +
         "    origin a0 outlives b1\n    return $abort(\"no\")\n" +
@@ -54,11 +55,11 @@ public partial class CallOriginRelationTest
 
     private const string ThreeCalls = "let t = up<s/i32>(hy@move, Option.Some(both<r/i32>(hw@move, Option.Some(up<s/i32>(hm@move, Option<ref{w}/i32>.None, v2@move)), u@move)), v@move)";
 
-    private const string NamesInThree = "    let hy: Option<E{origin y}> = .None\n    let hw: Option<E{origin w}> = .None\n    let hm: Option<E{origin m}> = .None\n    " + ThreeCalls + "\n        origin w outlives y\n        origin m == w\n";
+    private const string NamesInThree = "    let hy: Option<E{origin y}> = .None\n    let hw: Option<E{origin w}> = .None\n    let hm: Option<E{w}> = .None\n    let b0: Option<ref{y}/ref{w}/i32> = .None\n    " + ThreeCalls + "\n";
 
     private const string WithinOmitted = "    let t = eq<s/i32>(Option<E>.None, Option.Some(eq<r/i32>(Option<E>.None, Option<ref/i32>.None, u@move)), v@move)\n";
 
-    private const string InInitializer = "    let hy: Option<E{origin y}> = .None\n        origin y == a\n    let t = both<s/i32>(hy@move, Option<ref{y}/i32>.None, v@move)\n";
+    private const string InInitializer = "    let hy: (Option<E{origin y}>, Option<Eql{a: y, b: a}>) = (.None, .None)\n    let t = both<s/i32>(hy.0@move, Option<ref{y}/i32>.None, v@move)\n";
 
     private const string InInitializerOmitted = "    let t = both<s/i32>(Option<E>.None, Option<ref/i32>.None, v@move)\n";
 
@@ -548,7 +549,7 @@ public partial class CallOriginRelationTest
     [InlineData("clauses", WaitsClauses, WaitsCapture, "return d()")]
     [InlineData("type", WaitsType, WaitsCapture, "return d()")]
     [InlineData("layer", WaitsLayer, WaitsCapture, "return d()")]
-    [InlineData("struct", WaitsClauses, "    let g: D{origin o} = D.init(wy)\n        origin o == h\n    let d = func [g@move] () -> ref{q}/i32 => g.v\n    return .Some(d())\n", "return .Some(d())")]
+    [InlineData("struct", WaitsClauses, "    let g: D{h} = D.init(wy)\n    let d = func [g@move] () -> ref{q}/i32 => g.v\n    return .Some(d())\n", "return .Some(d())")]
     [InlineData("var", WaitsClauses, "    var g: Option<ref{h}/i32> = .None\n    g = .Some(wy)\n    let d = func [g] () -> Option<ref{q}/i32> => g\n    return d()\n", "return d()")]
     [InlineData("nested", WaitsClauses, "    let g: Option<ref{h}/i32> = .Some(wy)\n    let d = func [g] () -> Option<ref{q}/i32>\n        let i = func [g] () -> Option<ref{q}/i32> => g\n        return i()\n    return d()\n", "return d()")]
     [InlineData("raw", WaitsRaw, "        let g: Option<ref{h}/i32> = .Some(wy)\n        let d = func [g] () -> Option<ref{u}/i32> => g\n        return d()\n", "return d()")]
@@ -737,7 +738,7 @@ public partial class CallOriginRelationTest
 
     // SPEC 8.15.2 ("Cases are never merged"), 15.3.6, 15.6.4 step 3: y, both's h and b1 are one by both's clauses; where s is a borrow that is a, where it is an owner it has no candidate. So y
     // reads the call's region in the one case and the call's region names y in the other: neither value is read in a case where the other's names it back, nor names its own region.
-    // read-i and unread-v omit the Origins, which are the local's regions then (15.4.4), one by both's clauses; read-v and later-i name y, which hy fixes before the call.
+    // read-i and unread-v omit the Origins, which are the local's regions then (15.4.4), one by both's clauses; read-v and later-i name y, which hy's own Type fixes before the call.
     // Labels, blind: .87, .95, .93, .88 (b1225eg); that of before-i is the author's.
     [Theory]
     [InlineData("read-v", InInitializer + "    let k = func [t] () -> ref{y}/i32 => t\n", "")]

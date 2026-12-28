@@ -667,9 +667,6 @@ public sealed class PairVarianceTest
     [InlineData("Self", VNamed + VKeepX + "        T is V\n        T.(V).View{e} is Self\n        return 0\n", VBoth, VOriginW, VBoth)]
     [InlineData("Block", VNamed + "    Self is Mk when T is V\n    " + VKeepX + "            T.(V).View{e} is M1\n            return 0\n", VBoth, VTypeW, VOriginW)]
     [InlineData("set", VNamed + VKeepX + "        T is W{e}\n        return 0\n", VBothSet, VSetW, VBothSet)]
-    [InlineData("set, longer", VNamed + VKeepX + "        origin e outlives k\n        T is W{origin k}\n        return 0\n", VBothSet, VSetW, VBothSet)]
-    [InlineData("set, a Block's", VNamed + "    Self is Mk when T is W{origin k}\n    " + VKeepX + "            origin k == e\n            return 0\n", VBothSet, null, VSetW)]
-    [InlineData("set, its own", VNamed + VKeepX + "        T is W{origin k}\n        return 0\n", VBothSet, null, VSetW)]
     [InlineData("enclosing Type", "contract C<A, B>\nstruct Outer<T>\n    public open struct Base<U>\n        public let q: Option<T>\n        public init() => self.q = .None\n    " + VKeepX + "            U is C<ref{e}/i32, T>\n            return 0\n", "objref/Outer<ref{static}/i32>.Base<i32>", "objref/Outer<ref{w}/i32>.Base<i32>", "objref/Outer<ref{static}/i32>.Base<i32>")]
     [InlineData("enclosing Origin", "contract C<A, B>\nstruct Outer {origin b}\n    public open struct Base<T>\n        public let q: Option<ref{b}/i32>\n        public init() => self.q = .None\n    " + VKeepX + "            T is C<ref{e}/i32, ref{b}/i32>\n            return 0\n", "objref/Outer{static}.Base<i32>", "objref/Outer{w}.Base<i32>", "objref/Outer{static}.Base<i32>")]
     public void AVirtualsConstraintFixesWhatItNames(string row, string declarations, string given, string? refused, string kept)

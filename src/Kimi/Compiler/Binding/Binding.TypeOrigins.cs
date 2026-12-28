@@ -126,10 +126,6 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.1, 15.4.2: whether the braces of the written Type `use` leave `slot` unwritten, a slot that the name's own header declares: the own slots
-    // stand first, and an inherited one belongs to the segment that declares it.
-    private static bool LeavesOwnSlot(Koto use, int slot) => slot >= 0 && BracedName(use) is { } name && slot < OwnOrigins(name).Count;
-
     // Whether a written Origin atom is the spelling `static`, parentheses aside (SPEC 15.2.3), never a name whose Origin is `static`.
     private static bool SpellsStatic(TypeSemanticsKoto annotation)
         => annotation.OriginExpression is { } expression && KotoHelper.UnwrapParentheses(expression) is IdentifierNameKoto { IdentifierName: "static" };
@@ -1089,9 +1085,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            // SPEC 15.3.2, 15.3.4: storage holds only public Origins; a written one there that a Constraint declares and no relation fixed is hidden,
-            // judged once every declaration completed.
-            if (node is TypeSemanticsKoto { OriginEntries: { } entries } && StorageType(node) is not null)
+            // SPEC 15.3.2, 15.3.4: a written Origin that a conformance clause declares and no relation fixed is hidden where only public ones stand, judged
+            // once every declaration completed.
+            if (node is TypeSemanticsKoto { OriginEntries: { } entries } && NamesPublicOrigins(node))
             {
                 foreach (var entry in entries.Items)
                 {

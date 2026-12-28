@@ -17,8 +17,10 @@ namespace Kimi.Compiler.Parsing;
 /// Member collections are allocated on first use because most containers only hold a few
 /// of the possible member kinds.
 /// </remarks>
-public abstract class DeclarationContainerKoto : DeclarationKoto
+public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseOwner
 {
+    List<OriginRelationKoto>? IOriginClauseOwner.OriginClauses { get; set; }
+
     protected enum DeclarationOrder : byte
     {
         None,

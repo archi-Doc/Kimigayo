@@ -139,15 +139,15 @@ public partial class AssociatedOriginBindingTest
     public void AGroupsBracesAreOneRecord(string type)
         => Assert.Equal("OriginBracesTarget_Kd", Codes(Families + $"func f<T>(x: ref{{origin a}}/i32, y: ref{{origin b}}/i32, v: {type}) -> i32\n    T is L\n    T is Source\n    return 0\n"));
 
-    // SPEC 23.1.2: at an application, a relation that fails at an Origin which the family leaves open rests on the limit's record at that Origin, and
+    // SPEC 23.1.2: at an application, a relation that fails at an Origin whose declaration was refused rests on that record, and
     // every other relation of the family's Type is judged and keeps its own.
     [Theory]
-    [InlineData("(ref{s}/ref{origin k}/i32, ref{s}/ref{t}/i32)", "a, b", "Unsupported_Kd k | InvalidOriginBinding_Kd T.(L).X{a, b}")]
-    [InlineData("(ref{s}/ref{origin k}/i32, i32)", "a, b", "Unsupported_Kd k")]
+    [InlineData("(ref{s}/ref{origin k}/i32, ref{s}/ref{t}/i32)", "a, b", "InvalidOriginBinding_Kd k | InvalidOriginBinding_Kd T.(L).X{a, b}")]
+    [InlineData("(ref{s}/ref{origin k}/i32, i32)", "a, b", "InvalidOriginBinding_Kd k")]
     [InlineData("(ref{s}/ref{t}/i32, i32)", "a, b", "InvalidOriginBinding_Kd T.(L).X{a, b}")]
-    [InlineData("ref{s}/ref{origin k}/ref{t}/i32", "a, b", "Unsupported_Kd k | InvalidOriginBinding_Kd T.(L).X{a, b}")]
-    [InlineData("ref{s}/ref{origin k}/ref{t}/i32", "a, a", "Unsupported_Kd k")]
-    public void ARelationAtAnOpenOriginRestsAlone(string type, string applied, string records)
+    [InlineData("ref{s}/ref{origin k}/ref{t}/i32", "a, b", "InvalidOriginBinding_Kd k | InvalidOriginBinding_Kd T.(L).X{a, b}")]
+    [InlineData("ref{s}/ref{origin k}/ref{t}/i32", "a, a", "InvalidOriginBinding_Kd k")]
+    public void ARelationAtARefusedOriginRestsAlone(string type, string applied, string records)
         => Assert.Equal(records, Unplaced("contract L\n    associate X{origin s, origin t} is " + type +
             $"\nfunc f<T>(x: ref{{origin a}}/i32, y: ref{{origin b}}/i32, v: T.(L).X{{{applied}}}) -> i32\n    T is L\n    return 0\n"));
 
@@ -166,8 +166,8 @@ public partial class AssociatedOriginBindingTest
     [InlineData("func h(x: $, y: ref{origin a}/i32, z: ref{origin b}/i32) -> i32\n    origin a outlives b\n    return 0\n")]
     [InlineData("func h(x: V, y: ref{origin a}/i32, z: ref{origin b}/i32) -> $\n    origin a outlives b\n    return x\n")]
     [InlineData("struct S\n    public func h(self: ref/Self, x: $, y: ref{origin a}/i32, z: ref{origin b}/i32) -> i32\n        origin a outlives b\n        return 0\n")]
-    [InlineData("func h(v: V, y: ref/i32) -> i32\n    let k: ($, ref{origin a}/i32) = (v, y)\n        origin y outlives a\n    return 0\n")]
-    [InlineData("enum E {origin a, origin b}\n    origin a outlives b\n    One($, ref{a}/i32, ref{b}/i32)\n        origin a outlives b\n    None\n")]
+    [InlineData("func h(v: V, y: ref/i32) -> i32\n    let k: ($, ref{origin a}/i32) = (v, y)\n    return 0\n")]
+    [InlineData("enum E {origin a, origin b}\n    origin a outlives b\n    One($, ref{a}/i32, ref{b}/i32)\n    None\n")]
     [InlineData("func g<T>(t: T, x: V) -> i32 => 0\nspecialize func g<i32>(t: i32, x: $) -> i32 => 0\n")]
     [InlineData("open struct Base\n    public init() => ()\n    public virtual func f(self: objref/Self, x: V) -> i32 => 0\nstruct D : Base\n    public init() : base() => ()\n    override func f(self: objref/Self, x: $) -> i32 => 0\n")]
     public void AProjectionIsJudgedWithTheOriginsOfItsCompletedDeclaration(string program)

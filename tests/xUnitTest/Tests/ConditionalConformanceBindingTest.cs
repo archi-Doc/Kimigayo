@@ -1901,6 +1901,18 @@ public class ConditionalConformanceBindingTest
         }
     }
 
+    // SPEC 8.8.2, 15.3.4: the condition of a conformance that declares an Origin is asked at that Origin: the conformance's own Block proves it from the same premise,
+    // at no other Origin, and each call of its members asks the premise again.
+    [Theory]
+    [InlineData("            U is K<Cur{p}>\n            return Fs.at(o, y)", "")]
+    [InlineData("            U is K<Cur{p}>\n            return Fs.at(o, z)", "UnprovenConstraint_Kd 15:20")]
+    [InlineData("            U is K<Cur{z}>\n            return Fs.at(o, y)", "UnprovenConstraint_Kd 15:20")]
+    [InlineData("            U is K<Cur{p}>\n            return o.use(y)", "")]
+    [InlineData("            U is K<Cur{p}>\n            return o.use(z)", "UnprovenOriginRelation_Kd 15:26")]
+    [InlineData("            return o.use(y)", "UnprovenConstraint_Kd 14:20")]
+    public void AConditionIsAskedAtTheConformancesOrigin(string body, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("contract K<X>\nstruct Cur {origin at}\n    public let item: ref{at}/i32\nstruct Fs\n    public func at<X>(x: ref/X, y: ref/i32) -> i32\n        X is K<Cur{y}>\n        return 0\nstruct Q<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    Self is K<Cur{origin p}> when T is K<Cur{p}>\n        public func use(self: ref/Self, y: ref{p}/i32) -> i32 => Fs.at(self.t@ref, y)\n        public func m<U>(self: ref/Self, o: ref/Q<U>, y: ref{p}/i32, z: ref/i32) -> i32\n" + body + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
+
     // The parent Contract's member in its block under `T is Copy`, the child's under `child`; `own` the Type's own lines.
     private static string ParentBlockMember(string own, string child)
         => "contract Named\n    func name(self: ref/Self) -> i32\ncontract Tagged: Named\n    func tag(self: ref/Self) -> i32\nstruct Box<T>\n" + own +
