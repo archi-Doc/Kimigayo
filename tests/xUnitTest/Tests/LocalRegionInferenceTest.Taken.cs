@@ -227,13 +227,13 @@ public partial class LocalRegionInferenceTest
     [InlineData("loop", "let e0: Option<ref{b}/ref{c}/i32> = .None\n    let e4: Option<ref{h}/ref{c}/i32> = .None\n    let w = func [e4] (z: ref{b}/i32) -> ref{h}/i32 => z", "var r = o\n    var t = o\n    var i = 0\n    while i < 3\n        let get = func [t] () -> ref{o}/i32 => t\n        r = get()\n        t = w(b)\n        i += 1\n    return r", "let w = func [e4] (z: ref{b}/i32) -> ref{h}/i32 => z")]
     [InlineData("own-region", "let e0: Option<ref{b}/ref{c}/i32> = .None\n    let e4: Option<ref{h}/ref{c}/i32> = .None\n    let w = func [e4] (z: ref{c}/i32) -> ref{h}/i32 => z@follow@ref\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref{o}/i32 => r\n    return get()", "var r = pk(o, .Some(q))")]
     [InlineData("empty-result", "let e0: Option<ref{b}/ref{c}/i32> = .None\n    let e4: Option<ref{h}/ref{c}/i32> = .None\n    let w = func [e4] () -> Option<ref{h}/ref{b}/i32> => .None\n    let e9 = w()\n    let w2 = func [e9] (z: ref{b}/i32) -> ref{h}/i32 => z\n    let q = w2(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref{o}/i32 => r\n    return get()", "var r = pk(o, .Some(q))")]
-    [InlineData("stated-equal", "var c2: Option<C{origin d}> = .None\n        origin d == b\n    let e9: Option<ref{h}/ref{d}/i32> = .None\n    let w = func [e9] (z: ref{b}/i32) -> ref{h}/i32 => z\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref{o}/i32 => r\n    return get()", "var r = pk(o, .Some(q))")]
+    [InlineData("stated-equal", "var c2: (Option<C{origin d}>, Option<Eql{a: d, b: b}>) = (.None, .None)\n    let e9: Option<ref{h}/ref{d}/i32> = .None\n    let w = func [e9] (z: ref{b}/i32) -> ref{h}/i32 => z\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref{o}/i32 => r\n    return get()", "var r = pk(o, .Some(q))")]
     public void WhatARegionReadFromBelowLeadsToIsOutlivedByItsValue(string form, string evidence, string body, string line)
     {
         CompilationTestHelper.AssertRecordsAtLines(form, Program(string.Empty), $"UnprovenOriginRelation_Kd: {line}");
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), string.Empty);
 
-        string Program(string premise) => FromBelow($"func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", $"    {evidence}\n    {body}\n");
+        string Program(string premise) => FromBelow($"{EqlType}func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", $"    {evidence}\n    {body}\n");
     }
 
     // The callable's own input names the region: its call asks it of b, and e7's Type of h, whose end is o. Label: blind INVALID .94, set 1225-m-uh.
@@ -291,7 +291,7 @@ public partial class LocalRegionInferenceTest
     [Fact]
     public void AMeetWithAnOperandThatReachesNoEndIsNoLowerBound()
     {
-        var body = "    let f = func [o, b, p] ()\n        var hh: Option<C{origin h}> = .None\n        let tt: Option<C{origin t}> = .None\n            origin t outlives h\n        var cc: Option<C{origin c}> = .None\n" +
+        var body = "    let f = func [o, b, p] ()\n        var hh: Option<C{origin h}> = .None\n        let tt: (Option<C{origin t}>, Option<ref{h}/ref{t}/i32>) = (.None, .None)\n        var cc: Option<C{origin c}> = .None\n" +
             "        let e0: Option<ref{b}/ref{c}/i32> = .None\n        let e4: Option<ref{t}/ref{c}/i32> = .None\n        let w = func [e4] (z: ref{b}/i32) -> ref{t}/i32 => z\n        let r = w(b)\n" +
             "        let r2: ref{h and o}/i32 = r\n        return func [r2] (s: uniq/ref{h and o}/i32, u: uniq/ref{h and p}/i32) => s@follow = r2\n" +
             "    let g = f@move()\n    var x: ref/i32 = o\n    var y: ref/i32 = p\n    g(x@uniq, y@uniq)\n    return x\n";

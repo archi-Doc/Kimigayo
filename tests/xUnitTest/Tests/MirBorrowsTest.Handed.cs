@@ -402,14 +402,13 @@ public sealed partial class MirBorrowsTest
             "func go(m: ref{origin v}/i32, n: uniq{v}/Array<i32>) -> i32\n    var x: ref{v}/i32 = m\n    offer<Same<ref{v}/i32>, ref{v}/i32, ref{v}/i32>(x@uniq, n@follow[0]@ref)\n" +
             "    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
 
-    // SPEC 15.6.4, "the subject and the arguments of a Contract reference" (PLAN G3471; `g3471/p/fa-{fn,cont,when,swap,tpar}-*`): S states P at a Type of Origin b and at one that a
+    // SPEC 15.6.4, "the subject and the arguments of a Contract reference" (PLAN G3471; `g3471/p/fa-{fn,cont,swap,tpar}-*`): S states P at a Type of Origin b and at one that a
     // outlives, by W, so what the call gives at Y may stand in X, whichever Constraint asks for it; where W is i32 no condition relates the two.
     [Theory]
     [InlineData("S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>", "Option<ref{b}/ref{a}/i32>", "S{a: origin a, b: origin b}", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
     [InlineData("S {origin a, origin b}\n    Self is Q<ref{a}/i32, ref{b}/i32>", "Option<ref{b}/ref{a}/i32>", "S{a: origin a, b: origin b}", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is Q<Y, X>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
     [InlineData("S<T> {origin o}\n    Self is P<ref{o}/i32, T>", "Option<ref{o}/T>", "S<ref{origin a}/i32>{origin b}", "func run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return", "run(s@ref, x@uniq, n@follow[0]@ref)")]
     [InlineData("S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>", "Option<ref{b}/ref{a}/i32>", "S{a: origin a, b: origin b}", "struct G<E, X, Y>\n    E is P<X, Y>\n    public init() => ()\n    public func run(self: ref/Self, e: ref/E, x: uniq/X, y: Y) -> () => ()", "let g: G<S{a: a, b: b}, ref{b}/i32, ref{a}/i32> = G.init()\n    g.run(s@ref, x@uniq, n@follow[0]@ref)")]
-    [InlineData("S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>", "Option<ref{b}/ref{a}/i32>", "S{a: origin a, b: origin b}", "contract K\nstruct D<E, X, Y>\n    Self is K when E is P<X, Y>\n    public var e: E\n    public var x: X\n    public var y: Y\n    public init(e: E, x: X, y: Y)\n        self.e = e@move\n        self.x = x@move\n        self.y = y@move\nfunc run<F>(d: uniq/F) -> ()\n    F is K\n    return", "var d: D<S{a: origin uA, b: origin uB}, ref{b}/i32, ref{a}/i32> = D.init(s@move, m, n@follow[0]@ref)\n        origin uA == a\n        origin uB == b\n    run(d@uniq)\n    x = d.x")]
     public void AConstraintOfACalleeRelatesTheArgumentsOfItsReference(string subject, string related, string given, string callee, string call)
     {
         string At(string bound) => Records(
@@ -419,6 +418,17 @@ public sealed partial class MirBorrowsTest
         Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", At(related));
         Assert.Equal(string.Empty, At("i32"));
     }
+
+    // The same where the Constraint is the condition of a conformance that the callee asks for (`g3471/p/fa-when-i`); with W i32 the same record is false (PLAN G3842).
+    [Fact]
+    public void AConditionOfAConformanceRelatesTheArgumentsOfItsReference()
+        => Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", Records(
+            "contract P<X, Y>\n    associate W\nstruct S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>\n    associate W is Option<ref{b}/ref{a}/i32>\n    public init() => ()\n" +
+            "contract K\nstruct D<E, X, Y>\n    Self is K when E is P<X, Y>\n    public var e: E\n    public var x: X\n    public var y: Y\n" +
+            "    public init(e: E, x: X, y: Y)\n        self.e = e@move\n        self.x = x@move\n        self.y = y@move\nfunc run<F>(d: uniq/F) -> ()\n    F is K\n    return\n" +
+            "func go(s: S{a: origin a, b: origin b}, m: ref{b}/i32, n: uniq{a}/Array<i32>) -> i32\n    origin a outlives b\n    var x: ref{b}/i32 = m\n" +
+            "    var d: D<S{a: a, b: b}, ref{b}/i32, ref{a}/i32> = D.init(s@move, m, n@follow[0]@ref)\n    run(d@uniq)\n    x = d.x\n    let r = x\n    n@follow = [1, 2]\n" +
+            "    return r@follow\npublic func main() => ()\n"));
 
     // As above, the owner's O-1214 (A) (`g3471/rv/p/{col-i,col-rev-v,mg-gen-*}`): the condition relates places of the conformance as it is declared. Where the call makes a and b one
     // Origin, X is still related to Y and Y not to X; where it makes K and V one Type, a condition on V relates nothing at K; where it makes c one with both, Y at c reaches no slot
