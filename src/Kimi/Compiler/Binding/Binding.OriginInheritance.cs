@@ -335,6 +335,18 @@ public sealed partial class Binding
                 }
             }
 
+            // Every preliminary Type, the result's too, goes before any part, a Type argument included, is bound again, and every part is bound before one is
+            // compared, so an Origin that a part names through an input or through the result, a later one included, is that part's inherited one.
+            for (var i = 0; i < definition.Parameters.Count; i++)
+            {
+                Reset(function.Parameters[i].Type);
+            }
+
+            if (function.ReturnType is { } returnSyntax)
+            {
+                Reset(returnSyntax);
+            }
+
             // The names in the Type arguments are looked up again as well; an override has none. An argument is bound for its slots, as the parts below: each
             // call gives those that its Type shows (SPEC 15.4.2), which the first binding has completed.
             forming.State = 1;
@@ -405,18 +417,6 @@ public sealed partial class Binding
             finally
             {
                 this.typeScratch.Return(subjects, clearArray: true);
-            }
-
-            // Every preliminary Type, the result's too, goes before an input is bound again, and every part is bound before one is compared, so an Origin
-            // that a header names through another input or through the result, a later one included, is that part's inherited one.
-            for (var i = 0; i < definition.Parameters.Count; i++)
-            {
-                Reset(function.Parameters[i].Type);
-            }
-
-            if (function.ReturnType is { } returnSyntax)
-            {
-                Reset(returnSyntax);
             }
 
             forming.State = 1; // An omitted slot is pending, as in a declaration with clauses.
