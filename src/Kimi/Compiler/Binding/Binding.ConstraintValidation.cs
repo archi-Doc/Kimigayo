@@ -317,10 +317,12 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3 ("reported once, at the declaration where the premises causing it first meet"): whether all that `scope` holds is what one
-    // Contract supplies of one Type that is abstract as the scope reads it (`S<U>.(Q).Z` can be a constructed one): it writes that one premise, no scope around it has any, and the Contract stands as declared
-    // (its published source state, which holds a closed clause's failure before its record), so no argument makes two of its Types one. Its
-    // premises met in the Contract, whose step judges them, and nothing first meets here. Not where the
-    // Contract or `scope`'s own declaration holds an error, on which what reads the premise rests.
+    // Contract supplies of one abstract Type: it writes that one premise, no scope around it has any, and the Contract, which takes no argument
+    // (so none makes two of its Types one), stands as declared (its published source state, which holds a closed clause's failure before its
+    // record). Its premises met in the Contract, whose step judges them, and nothing first meets here. The view is not read for the answer:
+    // a scope that is spared its judgment forms no classes. A projection is abstract as its root is, for a constructed Type under it can give it a
+    // constructed one (`S<U>.(Q).Z`), and nothing that such a Contract supplies names the premise's own subject. Not where the Contract or
+    // `scope`'s own declaration holds an error, on which what reads the premise rests.
     private bool MetAtItsContract(BindingScope scope, ConstraintEnvironment environment)
     {
         if (environment.DirectFacts.Count != 1 || HirTables.State(scope.Owner) == BindingState.Invalid || (scope.Owner is ContractKoto && HirTables.Symbol(scope.Owner)!.Contract!.Ancestors.Count != 0))
@@ -339,7 +341,13 @@ public sealed partial class Binding
         var met = false;
         foreach (var fact in environment.DirectFacts)
         {
-            met = fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { SourceState: ConstraintProof.Proven } contract } && this.ContractType(subject, scope).IsAbstractType &&
+            var root = fact.Subject;
+            while (root is { Kind: BoundTypeKind.AssociatedProjection })
+            {
+                root = root.Components[0];
+            }
+
+            met = fact is { Kind: ConstraintKind.Contract, Contract: { SourceState: ConstraintProof.Proven } contract } && root is { IsAbstractType: true } &&
                 ReferenceEquals(contract, HirTables.Symbol(contract.Declaration)) && HirTables.State(contract.Declaration) != BindingState.Invalid &&
                 this.scopes.TryGetValue(contract.Declaration, out var source) && source.Constraints is { FailedPremise: null } && !this.identityRecorded.ContainsKey(source);
         }
