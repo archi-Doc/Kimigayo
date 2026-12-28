@@ -1,5 +1,6 @@
 # Expected Types and Argument Temporaries (O-331)
 
+Status: 取り込み済み (closed 2026-12-29; dispositions in `docs/archive/INTEGRATED.md`). The lines below are the status of 2026-11-15:
 Status: 一部取り込み (open): the owner's direction for argument typing and argument temporaries; no section is integrated into SPEC or
 IMPL yet, no text is frozen; the design, the label census and the implementation are the Front's; adoption establishes no support.
 Request: 2026-11-15. On O-331 (PLAN G910's Dictionary-literal join, against DECISIONS BU-43 C1) the owner asked, verbatim
