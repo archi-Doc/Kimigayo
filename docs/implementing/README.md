@@ -25,18 +25,17 @@ Updated: 2026-12-28 (W-708). None of the three plans is complete.
 
 ## 2. G172 Associated Value Inference
 
-85 of the 86 items are met. Item 4.4, that a chain does not grow the stack, is met except for a chain whose every link gives its value only below a projection of another shape (PLAN G3780).
+All 86 items are met; the last, that a chain does not grow the stack (4.4), by Q-1694c.
 
 **Left**
 
-- **Q-1694c**, being built: surplus records in a circle that is still undecided (PLAN G3725), a surplus `CyclicBinding_Kd` where a requirement's argument is decided by its own conformance (PLAN G3719), and, as a commit of its own, the chain of item 4.4 (PLAN G3780).
-- **Q-1717**, begun on 2026-12-28 by the owner's order (DECISIONS Q61): a comparison with itself needs no value, so 138 VALID programs that end in a limit today are accepted (PLAN G3554 (b) and (d)). It follows Q-1694c's commits.
+- **Q-1717**, begun on 2026-12-28 by the owner's order (DECISIONS Q61): a comparison with itself needs no value, so 138 VALID programs that end in a limit today are accepted (PLAN G3554 (b) and (d)). It stands on Q-1694c.
 
 **Done**
 
 - Q-1611 (W-682), Q-1655 (W-681, W-684), Q-1662 (W-687) and Q-1668 (W-688).
 - Q-1670 (W-690, W-693, DECISIONS R7-M725, R7-M739); its remaining limits are PLAN G3554.
-- Q-1694a (W-697) and Q-1694b (W-699, DECISIONS R7-M752).
+- Q-1694a (W-697), Q-1694b (W-699, DECISIONS R7-M752) and Q-1694c (W-710, DECISIONS R7-M769, R7-M770).
 
 ## 3. Expected Types and Argument Temporaries
 

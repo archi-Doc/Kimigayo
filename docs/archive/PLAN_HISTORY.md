@@ -1500,3 +1500,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G834 (1)** (Front; class 3) by Q-1589 (W-710, DECISIONS R7-M767): a method's own Origin slot is a fresh region of the call; `sf-m-v` is accepted, `sf-m-i` refused.
   - **G1826**, **G1845** (Front; class 3; one text twice): `pn(if c => (pt, 1) else => ((u@ref, y), 2))` is accepted on W-708 and W-709 (the last check of the plan Expected Types, 12-29, `artifacts/units/k-owner/w709/et-last/p3/s12-v` to `s14-v`).
   - **G3918** (Back; class 3) is one defect with G3925 and stands there.
+  - **G3719** (Middle; class 2 and class 3) by Q-1694c (W-710, DECISIONS R7-M769): a value that the inference leaves undecided is settled once, at its own conformance, before anything reads it, so no order of the declarations gives a false record or an internal error.
+  - **G3780** (Middle; class 2) by Q-1694c (W-710, DECISIONS R7-M770): whether a source gives a value is asked of what it writes, so a long chain through projections of another shape no longer grows the stack; item 4.4 of the plan G172 is met.
