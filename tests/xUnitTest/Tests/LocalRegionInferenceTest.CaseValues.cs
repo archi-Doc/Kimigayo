@@ -23,7 +23,7 @@ public partial class LocalRegionInferenceTest
 
     private const string Bare = "    let v0: Option<D{origin x0}> = .None\n    let j1: Option<(«s{h}/i32») -> i32> = .None\n    let y1: (Option<D{origin y}>, Option<(«s{y}/i32») -> i32>) = (v0, j1@move)\n    let cc: Option<ref{x0}/i32> = .None\n";
 
-    private const string OverAVar = "    var b: Option<D{origin r}> = .None\n        origin g outlives r\n    let cw: Option<«s{f}/i32»> = .None\n    let y1: (Option<C{origin k}>, Option<«s{k}/i32»>) = (.None, cw@move)\n        origin k outlives r\n    let v: Option<D{origin w}> = .None\n        origin k outlives w\n        origin q outlives w\n    let d = func [v] (z: ref{f}/i32) -> ref{w}/i32 => z\n    return 0\n";
+    private const string OverAVar = "    var b: Option<D{origin r}> = .None\n    let b0: Option<ref{r}/ref{g}/i32> = .None\n    let cr: Option<C{r}> = .None\n    let cw: Option<«s{f}/i32»> = .None\n    let y1: (Option<C{origin k}>, Option<«s{k}/i32»>) = (cr@move, cw@move)\n    let kq: Option<D{k and q}> = .None\n    let v: Option<D{origin w}> = kq\n    let d = func [v] (z: ref{f}/i32) -> ref{w}/i32 => z\n    return 0\n";
 
     private const string ReadAtQ = "    let e1: Option<ref{q}/ref{y}/i32> = .None\n    return 0\n";
 
@@ -73,7 +73,7 @@ public partial class LocalRegionInferenceTest
     public void ABoundHandedToAValueOfOtherCasesIsReadByTheBodysRelations(string form, string premise, string records)
     {
         var program = Callback + "func use(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: ref{origin c}/i32, r0: ref/i32, rp: raw/i32, fc: C, fs: (s{static}/i32) -> i32) -> i32\n    s is owner or ref\n    origin fc.s == c\n" + premise +
-            "    unsafe\n        let u = (*rp)@uniq\n        let cb: C{origin w} = C.init(use)\n            origin w == u\n        let w0: (C{origin y}, (s{y}/i32) -> i32) = (cb@move, fs@move)\n" +
+            "    unsafe\n        let u = (*rp)@uniq\n        let cb: C{u} = C.init(use)\n        let w0: (C{origin y}, (s{y}/i32) -> i32) = (cb@move, fs@move)\n" +
             "        var k0: Option<C{origin v}> = .Some(fc@move)\n        let e: Option<ref{u and r0}/ref{v}/i32> = .None\n" +
             "        let d = func [k0@move] (w: ref{c}/i32) -> ref{v}/i32 => w\n    return 0\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);

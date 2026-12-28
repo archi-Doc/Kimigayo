@@ -437,7 +437,7 @@ internal static class Singles
                 +    origin q outlives y
                      let f1 = func [q, y] ()
                          var g: Option<D{origin k}> = .Some(D.init(q))
-                             origin k outlives q
+                         let b0: Option<ref{q}/ref{k}/i32> = .None
                          func inner(w: Option<ref{k}/i32>) -> i32 => 0
                          let zz = func [] (w: ref{k}/i32) -> ref{k}/i32 => w
                          let p3: (ref{k}/i32) -> ref{y}/i32 = zz@move
@@ -518,7 +518,7 @@ internal static class Singles
                 +    origin q outlives y
                      let f1 = func [q, y] ()
                          var g: Option<D{origin k}> = .Some(D.init(q))
-                             origin k outlives q
+                         let b0: Option<ref{q}/ref{k}/i32> = .None
                          func inner(w: Option<ref{k}/i32>) -> i32 => 0
                          let h: Option<D{origin u}> = g@move
                          let p3: (ref{u}/i32) -> ref{y}/i32 = func [] (w: ref{u}/i32) -> ref{u}/i32 => w
@@ -575,7 +575,8 @@ internal static class Singles
                      let f1 = func [hz@move, y] ()
                          var zk: C{origin z} = hz@move
                          var zv: C{origin u} = zk@move
-                             origin u == z
+                         let b0: Option<ref{z}/ref{u}/i32> = .None
+                         let b1: Option<ref{u}/ref{z}/i32> = .None
                          let p3: (ref{u}/i32) -> ref{y}/i32 = func [] (w: ref{u}/i32) -> ref{u}/i32 => w
                          return func [p3@move] (w: ref{u}/i32) -> ref{y}/i32 => p3(w)
                      let c = f1@move()
@@ -603,7 +604,8 @@ internal static class Singles
                      let f1 = func [hz@move, y] ()
                          var zk: C{origin z} = hz@move
                          let zv: C{origin u} = zk@move
-                             origin u == z
+                         let b0: Option<ref{z}/ref{u}/i32> = .None
+                         let b1: Option<ref{u}/ref{z}/i32> = .None
                          let p3: (ref{u}/i32) -> ref{y}/i32 = func [] (w: ref{u}/i32) -> ref{u}/i32 => w
                          return func [p3@move] (w: ref{u}/i32) -> ref{y}/i32 => p3(w)
                      let c = f1@move()

@@ -522,17 +522,16 @@ public partial class ResultPremiseTest
         }
     }
 
-    // SPEC 15.3.7 (PLAN G1084's input half): a reference's comparison that fails an input's clause, here `sM outlives sN` read as
-    // `hM outlives hN` with h's Origins only equal to t's, is the comparison's record, as the result's is; never an internal error.
+    // SPEC 15.3.7 (PLAN G1084's input half): a reference's comparison that fails an input's clause, here `sM outlives sN` read
+    // with t's Origins for h's, is the comparison's record, as the result's is; never an internal error.
     [Fact]
     public void AnInputClausesFailureIsTheComparisonsRecord()
     {
         const string Source = "struct Two {origin m, origin n}\n    origin m outlives n\n    public let x: ref{m}/i32\n    public let y: ref{n}/i32\n" +
             "func pickt(r: Two{m: origin sM, n: origin sN}, v: ref{sM}/i32) -> ref{sN}/i32\n    return v\n" +
-            "func k(t: Two, o: ref{origin b}/i32) -> i32\n    let f: (Two{m: origin hM, n: origin hN}, ref{b}/i32) -> ref{t.n}/i32 = pickt\n        origin hM == t.m\n" +
-            "        origin hN == t.n\n    return 0\n" + Main;
+            "func k(t: Two, o: ref{origin b}/i32) -> i32\n    let f: (Two{m: t.m, n: t.n}, ref{b}/i32) -> ref{t.n}/i32 = pickt\n    return 0\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), "pickt"), (error.Code, Text(Source, error.Span))); // At the reference (8:63).
+        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), "pickt"), (error.Code, Text(Source, error.Span))); // At the reference (8:64).
     }
 
     // SPEC 15.3.6, 15.6.1: a meet at the longer end of a fit is decomposed; the record names its failing operand, and either a premise
