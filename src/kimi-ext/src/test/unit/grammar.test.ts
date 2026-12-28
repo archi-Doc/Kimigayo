@@ -209,7 +209,7 @@ test('colors contextual keywords only in their contexts', () => {
   expectScope('    origin b outlives a.source', 'origin', 'keyword.other.origin');
   expectScope('    origin b outlives a.source', 'outlives', 'keyword.other.origin');
   expectScope('    origin b outlives static', 'static', 'keyword.other.origin.static');
-  expectScope('    origin(b) == a', 'origin', 'keyword.other.origin');
+  expectScope('    origin(b) outlives a', 'origin', 'keyword.other.origin');
   expectScope('    origin (a and b) outlives c', 'origin', 'keyword.other.origin');
   expectScope('    origin(b)', 'origin', 'entity.name.function.call');
   expectScope('    specialize func tryResolve<isize>(self: isize) -> bool', 'specialize', 'storage.modifier.specialize');

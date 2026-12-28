@@ -38,6 +38,7 @@ public sealed partial class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a > b\n    ()", "> b", "OriginRelationOperator_Kd")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a = b\n    ()", "= b", "OriginRelationOperator_Kd")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a != b\n    ()", "!= b", "OriginRelationOperator_Kd")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a == b\n    ()", "== b", "OriginRelationOperator_Kd")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a < b\n    ()", "< b", "OriginRelationOperator_Kd")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a <= b\n    ()", "<= b", "OriginRelationOperator_Kd")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a >= b\n    ()", ">= b", "OriginRelationOperator_Kd")]

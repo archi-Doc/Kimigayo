@@ -3910,8 +3910,7 @@ public sealed partial class RetentionTest
             ref reader,
             default,
             new CodeBlockKoto(replacement.CodeContext),
-            new CodeBlockKoto(replacement.CodeContext),
-            equality: true);
+            new CodeBlockKoto(replacement.CodeContext));
         ParseTestHelper.Detach(replacement, placeholder);
         Assert.True(KotoHelper.Replace(relation.Parent!, relation, replacement));
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));

@@ -62,8 +62,7 @@ public partial class SourceDocumentAndDiagnosticTest
             ref reader,
             moved.Span,
             new IdentifierNameKoto(moved, "a"),
-            new IdentifierNameKoto(moved, "b"),
-            false);
+            new IdentifierNameKoto(moved, "b"));
         ParseTestHelper.Detach(moved, placeholder);
         Assert.True(KotoHelper.Replace(to, old, moved));
         Assert.NotNull(moved.CodeContext.RecoveryCause(moved));

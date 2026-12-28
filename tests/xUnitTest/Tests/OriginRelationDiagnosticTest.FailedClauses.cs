@@ -85,7 +85,7 @@ public partial class OriginRelationDiagnosticTest
             "    public init(item: V{r}) => self.item = item@move\n" +
             "    public func peek(self: ref/Self) -> ref{a}/i32 => self.item.value\n" +
             "func useS(r: ref/i32) -> ref{r}/i32\n    let s = S.init(V.init(r))\n    return s.peek()\n",
-            "origin r = a", "origin r == a"
+            "origin r = a", "origin r outlives a\n    origin a outlives r"
         },
 
         // The same at a Case payload's slot: a construction and a match.
@@ -93,7 +93,7 @@ public partial class OriginRelationDiagnosticTest
             "contract K<X>\n" + SlotV + "enum Box {origin s}\n    Self is K<V{origin r}>\n    origin r = s\n    Value(V{r})\n    Empty\n" +
             "func unbox(x: ref/i32) -> ref{x}/i32\n    let b: Box = .Value(V.init(x))\n    match b\n" +
             "        .Value(let w) => return w.value\n        .Empty => return x\n",
-            "origin r = s", "origin r == s"
+            "origin r = s", "origin r outlives s\n    origin s outlives r"
         },
 
         // A virtual method's result slot: the override's body, whose contract is the original's.

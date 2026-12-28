@@ -188,7 +188,7 @@
           "name": "keyword.other.origin.kimi"
         },
         {
-          "match": "^\\s*(origin)(?=\\s+[\\p{L}\\p{Nl}_]|\\s*\\([^()]*\\)\\s*(?:==|outlives\\b))",
+          "match": "^\\s*(origin)(?=\\s+[\\p{L}\\p{Nl}_]|\\s*\\([^()]*\\)\\s*outlives\\b)",
           "captures": { "1": { "name": "keyword.other.origin.kimi" } }
         },
         {

@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 //   nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
 //   under decomposition and congruence (a node keyed by its head, compared attributes and components' class ids); a class's state One,
 //   Unsupported, Unproven, Structure, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
-//   rule (Origins: OriginDeclaration's `==`, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
+//   rule (Origins: OriginDeclaration's substitutions, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
 //   Function Types: quantified Origins paired by position within the pair; pair heads: the admitted set, SPEC 8.3.4, an application
 //   admitting exactly `owner` being its target from its addition); cycles: the class graph's strongly connected components, its
 //   edges a constructor's components and a projection's Contract arguments (SPEC 8.3.3's expansion), Cyclic only through a
@@ -1522,7 +1522,7 @@ public sealed partial class Binding
     {
         for (Koto? current = node; current is not null; current = current.Parent)
         {
-            if (this.originDeclarations.TryGetValue(current, out var declaration) && !declaration.Completed)
+            if (this.originDeclarations.TryGetValue(current, out var declaration) && declaration is { Completed: false, Filed: false })
             {
                 return true;
             }

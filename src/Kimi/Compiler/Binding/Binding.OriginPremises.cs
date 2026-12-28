@@ -27,7 +27,8 @@ public sealed partial class Binding
     // PremisesProveStatic's published fact per signature (SourceRef.Written) and BindDeclarations run: the signature's entry with
     // `static` marks it formed, each other entry is a declaration Origin its premises prove `static`.
     private readonly HashSet<(SourceRef Signature, BoundOrigin Origin)> staticPremises = new();
-    private readonly List<(BoundType Written, BoundType Form)> statedForms = new(); // PublishStatedTypes' scratch.
+    private readonly List<(BoundType Written, BoundType Form)> statedForms = new(); // PublishStatedTypes' and RewriteDeclaredTypes' scratch.
+    private readonly List<BoundConstraint> rewrittenFacts = new(); // RewriteDeclaredTypes' scratch.
 
     // AddRegionPairs' per-case values of a region being interned (R-7), one range per interning, read by index and removed, as internings nest; reused.
     private readonly List<BoundOrigin> regionPairValues = new();
@@ -418,7 +419,7 @@ public sealed partial class Binding
     {
         var signature = PremiseSignature(EvaluatedAt(use));
         var key = SourceRef.Written(signature);
-        if (key == default || ReferenceEquals(signature, this.closureHeader) || this.originDeclarations.GetValueOrDefault(signature!) is { Completed: false })
+        if (key == default || ReferenceEquals(signature, this.closureHeader) || this.originDeclarations.GetValueOrDefault(signature!) is { Completed: false, Filed: false })
         {
             return false;
         }
@@ -745,7 +746,7 @@ public sealed partial class Binding
         }
     }
 
-    // An Origin resolved at the environment's use: I5 resolves `==` substitutions before proof (CollectOriginResolvers' declarations). It
+    // An Origin resolved at the environment's use: I5 resolves the substitutions of equal Origins before proof (CollectOriginResolvers' declarations). It
     // is a premise endpoint's first step (PremiseNode) and the whole reading of a row's stored end, which the row's producer read
     // (AddBodyRelations).
     private BoundOrigin ResolvedAtUse(OriginPremiseEnvironment environment, BoundOrigin origin)

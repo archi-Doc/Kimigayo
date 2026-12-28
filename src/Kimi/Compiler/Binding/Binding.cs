@@ -113,7 +113,6 @@ public sealed partial class Binding
         this.qualificationStops = new(this);
         this.formationCauses = new(this);
         this.judgedOccurrences = new(this);
-        this.knownBases = new(this);
         this.resolvedSlices = new(this);
         this.matchPlans = new(this);
         this.indexedPatterns = new(this);
@@ -202,7 +201,6 @@ public sealed partial class Binding
             if (this.Run(mode))
             {
                 this.Result = this.ComposeResult();
-                this.knownMode = mode; // knownBases, if any, are this completed Bind's (StartRuns).
             }
 
             // A refused library pass (Run false; PLAN G949 Stage 2 U2a, C2) leaves no Result, as a pass that does not finish.
@@ -246,7 +244,6 @@ public sealed partial class Binding
         // with the atoms their plans hold at library binders (programAtoms, G949 ruling 205 N4), the signature parts as written
         // (writtenParts, and programParts at frozen library signatures) and the Type context's view memos.
         this.edit++;
-        this.knownBases.Empty();
         this.localRegions.Clear();
         this.memberPaths.Clear();
         this.writtenParts.Clear();
@@ -273,8 +270,8 @@ public sealed partial class Binding
     private static bool InRanks(BindingSymbol? symbol, int lowest, int highest)
         => (symbol is null ? DeclarationRank : HeaderRank(symbol)) is var rank && rank >= lowest && rank <= highest;
 
-    // Declarations, Constraints, Contracts, headers, storage and signatures, before any body is bound. False: run them again (LearnBases).
-    private bool BindDeclarations(BindingMode mode)
+    // Declarations, Constraints, Contracts, headers, storage and signatures, before any body is bound.
+    private void BindDeclarations(BindingMode mode)
     {
         // Source guards are all indexed now; a removed guard may have become an arm body.
         // Try arms are indexed later, so retain their Pattern scopes until binding finishes.
@@ -289,6 +286,7 @@ public sealed partial class Binding
         this.clausesBindable = true;
         this.VerifyEarlyObjectForms();
         this.RegisterInheritedConformances();
+        this.FormAliases(); // SPEC 18.2.1: a target's length may read a constant through a base whose argument is a projection, which the registration answers.
         this.PrepareInheritedScopes(); // SPEC 8.8.2, PLAN G651 a2 (form M): the heir scopes at the end of the registrations.
         this.BindTypeOriginContracts();
         this.PrepareAssociatedInference();
@@ -300,10 +298,6 @@ public sealed partial class Binding
         this.ValidateVirtualDeclarations();
         this.ValidateLayoutFragments();
         this.ValidateBaseDeclarations();
-        if (this.LearnBases())
-        {
-            return false;
-        }
 
         // SPEC 15.3.2, 15.3.3 (O-757 (A); PLAN G2426): every Type's formation exists before any body binds, by this order, so a stored
         // Property's accessors bind after it (with the bodies, BindStoredParts), and so do a body's functions' Constraints and headers
@@ -339,7 +333,6 @@ public sealed partial class Binding
         this.FormLibrarySignatures();
         this.BindDocumentLocalDeclarations(mode);
         this.EndConformanceConditions();
-        return true;
     }
 
     // SPEC 9.3, 8.13.2 (PLAN G2426, G2437, G2588): the functions declared in a body, after every step of the Container declarations. The root
@@ -380,7 +373,7 @@ public sealed partial class Binding
     // and their ranks are the Index's, so no later step adds one.
     private void BindDeclarationHeaders()
     {
-        this.laterHeaders.Clear(); // A run that LearnBases or a throw ended left its own.
+        this.laterHeaders.Clear(); // A run that a throw ended left its own.
         for (var i = 0; i < this.nodes.Count; i++)
         {
             if (HirTables.Symbol(this.nodes[i]) is not { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol || !ReferenceEquals(symbol.Declaration, this.nodes[i]))

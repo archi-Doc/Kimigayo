@@ -61,41 +61,37 @@ public static partial class Parser
     {
         var start = reader.Read().Span.Start;
         var left = ParseOriginExpression(ref reader);
-        var equality = reader.TryConsume(TokenKind.EqualsEquals);
         DiagnosticKey? cause = null;
-        if (!equality)
+        if (reader.IsCurrentIdentifier("outlives"))
         {
-            if (reader.IsCurrentIdentifier("outlives"))
+            reader.Advance();
+        }
+        else if (reader.CurrentTokenKind is TokenKind.Separator or TokenKind.StartBlock or TokenKind.EndBlock || !reader.CanRead)
+        {
+            // The line ends after the left operand: the operator is missing at its insertion point, and the right operand,
+            // missing at the same point, rests on it (DIAGNOSTICS.md §4.4).
+            var at = new SourceSpan(reader.PreviousSyntaxEnd, 0);
+            reader.Diagnostic.Add(at, DiagnosticCode.OriginRelationOperator_Kd);
+            var missing = new ErrorKoto(ref reader, at) { Cause = reader.Diagnostic.LastError };
+            var incomplete = new OriginRelationKoto(ref reader, SourceSpan.FromBounds(start, left.Span.End), left, missing);
+            RecoverItem(ref reader, incomplete, missing.Cause);
+            reader.ExpectLineEnd();
+            return incomplete;
+        }
+        else
+        {
+            reader.AddDiagnostic(DiagnosticCode.OriginRelationOperator_Kd);
+            cause = reader.Diagnostic.LastError;
+            // Another relation operator, a comparison operator or `=`, is the cause; preserve the right operand for recovery.
+            // A missing operator before an Origin atom does not consume that atom.
+            if (IsComparisonOperator(reader.CurrentTokenKind) || reader.CurrentTokenKind == TokenKind.Equals)
             {
                 reader.Advance();
-            }
-            else if (reader.CurrentTokenKind is TokenKind.Separator or TokenKind.StartBlock or TokenKind.EndBlock || !reader.CanRead)
-            {
-                // The line ends after the left operand: the operator is missing at its insertion point, and the right operand,
-                // missing at the same point, rests on it (DIAGNOSTICS.md §4.4).
-                var at = new SourceSpan(reader.PreviousSyntaxEnd, 0);
-                reader.Diagnostic.Add(at, DiagnosticCode.OriginRelationOperator_Kd);
-                var missing = new ErrorKoto(ref reader, at) { Cause = reader.Diagnostic.LastError };
-                var incomplete = new OriginRelationKoto(ref reader, SourceSpan.FromBounds(start, left.Span.End), left, missing, false);
-                RecoverItem(ref reader, incomplete, missing.Cause);
-                reader.ExpectLineEnd();
-                return incomplete;
-            }
-            else
-            {
-                reader.AddDiagnostic(DiagnosticCode.OriginRelationOperator_Kd);
-                cause = reader.Diagnostic.LastError;
-                // A misspelled relation operator, a comparison operator or `=`, is the cause; preserve the right operand for recovery.
-                // A missing operator before an Origin atom does not consume that atom.
-                if (IsComparisonOperator(reader.CurrentTokenKind) || reader.CurrentTokenKind == TokenKind.Equals)
-                {
-                    reader.Advance();
-                }
             }
         }
 
         var right = ParseOriginExpression(ref reader);
-        var relation = new OriginRelationKoto(ref reader, SourceSpan.FromBounds(start, Math.Max(left.Span.End, right.Span.End)), left, right, equality);
+        var relation = new OriginRelationKoto(ref reader, SourceSpan.FromBounds(start, Math.Max(left.Span.End, right.Span.End)), left, right);
         RecoverItem(ref reader, relation, cause);
         reader.ExpectLineEnd();
         return relation;

@@ -587,7 +587,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G2483, G2514 (SPEC 15.3.6: "an equality that follows from ... the Origin conditions that the declared Types ... publish ..., taken together";
     // 15.2.2; the owner's O-1042 (A)): a `let` and a `var` of a Type of n slots, each published to outlive the next (chain), in `ring` the last the first,
-    // which makes the n one, in `eq` each equal to the next with the `var`'s last fixed to p by a Type of its annotation, and in `meet` the ring fixed so to
+    // which makes the n one, in `eq` each outlived by the next too, so equal to it, with the `var`'s last fixed to p by a Type of its annotation, and in `meet` the ring fixed so to
     // (p and q) (the meet's laws), the fixed slot read in a nested signature: the clauses are read once for the Type, not once per slot,
     // and closed in one pass (CloseEqualities; a second round for the meet), so the arcs read and the steps are linear in n. Each size is valid; the time
     // is printed.
@@ -600,7 +600,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         int[] sizes = [25, 50, 100, 200];
         var rows = sizes.Select(n => Measured(LocalOriginClauseTest.EqlType + $"struct L {{{string.Join(", ", Enumerable.Range(0, n).Select(static k => $"origin a{k}"))}}}\n" +
-            string.Concat(Enumerable.Range(1, n - 1).Select(i => $"    origin a{i - 1} {(form == "eq" ? "==" : "outlives")} a{i}\n")) +
+            string.Concat(Enumerable.Range(1, n - 1).Select(i => $"    origin a{i - 1} outlives a{i}\n" + (form == "eq" ? $"    origin a{i} outlives a{i - 1}\n" : string.Empty))) +
             (form is "ring" or "meet" ? $"    origin a{n - 1} outlives a0\n" : string.Empty) +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"    public let p{i}: Option<ref{{a{i}}}/i32>\n")) +
             $"func f(p: ref/i32, q: ref/i32) -> i32\n    let k: Option<L{{{Slots("y", n)}}}> = .None\n    var j: {Slot(form, n)}" +
@@ -3801,6 +3801,29 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                 var c = compilations[i] = CompilationTestHelper.Parse(one
                     ? $"func f<T{Lines(static x => $", T{x}")}>(y: ref{{origin k}}/i32) -> i32\n    T is ref{{k}}/i32\n{Lines(static x => $"    T{x} is ref{{k}}/i32\n")}{Lines(static x => $"    let z{x}: ref{{k}}/i32 = y\n")}    return 0\n"
                     : $"func f<T{Lines(static x => $", T{x}")}>(y: i32{Lines(static x => $", y{x}: ref{{origin k{x}}}/i32")}) -> i32\n{Lines(static x => $"    T{x} is ref{{k{x}}}/i32\n")}{Lines(static x => $"    let z{x}: ref{{k{x}}}/i32 = y{x}\n")}    return 0\n");
+                return () => c.Bind();
+            });
+            Assert.All(compilations, static c => Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c)));
+            Assert.True(MirBorrowsTest.Grows(bytes, 2.5), string.Join(", ", bytes));
+            Assert.Equal(0, AllocationMeasurement.Measure(() => compilations[0].Binding.Bind(BindingMode.Final)));
+        }
+
+        // SPEC 15.2.2, 15.3.4 (DECISIONS Q49 (b)): a function with n Constraints that name an Origin which its lines make another (two Origins, or a cycle of n
+        // that names each once): the one step that gives the declaration's Types and Constraints the value (RewriteDeclaredTypes). A first Bind's allocation
+        // grows linearly in n, and a warm rebind allocates nothing.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void TheConstraintsOfEqualOriginsGrowLinearly(bool cycle)
+        {
+            int[] sizes = [50, 100, 200];
+            var compilations = new Compilation[sizes.Length];
+            var bytes = AllocationMeasurement.MeasureSeries(sizes.Length, i =>
+            {
+                string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, sizes[i]).Select(text));
+                var c = compilations[i] = CompilationTestHelper.Parse(cycle
+                    ? $"func f<T{Each(static x => $", T{x}")}>(t: T{Each(static x => $", y{x}: ref{{origin a{x}}}/i32")}) -> i32\n{Each(x => $"    T{x} is ref{{a{x}}}/i32\n    origin a{x} outlives a{(x + 1) % sizes[i]}\n")}    return 0\n"
+                    : $"func f<T{Each(static x => $", T{x}")}>(t: T, y: ref{{origin a}}/i32, z: ref{{origin b}}/i32) -> i32\n    origin a outlives b\n    origin b outlives a\n{Each(static x => $"    T{x} is ref{{b}}/i32\n")}    return 0\n");
                 return () => c.Bind();
             });
             Assert.All(compilations, static c => Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c)));
