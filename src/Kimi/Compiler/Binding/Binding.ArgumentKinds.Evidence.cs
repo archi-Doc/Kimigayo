@@ -325,7 +325,7 @@ public sealed partial class Binding
         {
             var binding = this.Binding;
             if (this.CallableSlot(pattern) is not { } slot || binding.ArgumentTypeAt(source) is not { } actual || CallableCore(actual) is not { IsAbstractType: false } ||
-                this.CallSignature(slot) is not { } required || this.FrameType(required) is not null ||
+                this.CallSignature(slot) is not { } required || !this.IsOpen(required) ||
                 !binding.TryCallable(actual, this.Scope, out var signature, out _) || !this.ClosedPartsRefuted(required, null, signature))
             {
                 return false;
@@ -460,7 +460,9 @@ public sealed partial class Binding
                         ? binding.FitsLiteralPart(literal, complete, this.Scope) : binding.Infer(ShapeTarget(target, shape), shape, this.Solve, this.Frame);
                 }
 
-                return !this.DefaultBindsAt(memberPattern, out _, out _) || binding.Infer(ShapeTarget(binding.LiteralInputType(formed), shape), shape, this.Solve, this.Frame);
+                return this.DefaultBindsAt(memberPattern, out var layer, out var fixedTarget)
+                    ? binding.Infer(ShapeTarget(binding.LiteralInputType(formed), shape), shape, this.Solve, this.Frame)
+                    : layer!.Kind == BoundTypeKind.SemanticsApplication || binding.FitsLiteralPart(literal, binding.LiteralInputType(fixedTarget!), this.Scope);
             }
             finally
             {
@@ -505,7 +507,7 @@ public sealed partial class Binding
             var (binding, rows, inferred) = (this.Binding, this.Binding.ownTypes, true);
             for (var p = this.OwnTypesFrom; this.Gathered && p < rows.Count; p++)
             {
-                rows[p] = rows[p] with { Open = this.FrameType(rows[p].Pattern) is null };
+                rows[p] = rows[p] with { Open = this.IsOpen(rows[p].Pattern) };
             }
 
             this.Gathered = false;
@@ -559,7 +561,7 @@ public sealed partial class Binding
             }
 
             _ = binding.PositionKind(start, end, out var type, ref typed, out _);
-            return (!open || this.InferAdaptedParts(pattern, type, start, end)) && (this.FrameType(pattern) is null || this.InferBeside(pattern, start, end));
+            return (!open || this.InferAdaptedParts(pattern, type, start, end)) && (this.IsOpen(pattern) || this.InferBeside(pattern, start, end));
         }
 
         // Gathers the own Types of the position [start, end) (ownTypes).
@@ -613,7 +615,7 @@ public sealed partial class Binding
                     // SPEC 14.9.2 step 3: a part that awaits its position is evidence as a Literal's default is, only for slots no other
                     // evidence binds, in the late pass.
                     return binding.AwaitsPosition(core)
-                        ? !late || this.FrameType(pattern) is not null ||
+                        ? !late || !this.IsOpen(pattern) ||
                             this.InferAdapted(pattern, actual, part)
                         : late || this.InferAdapted(pattern, actual, part);
             }
@@ -842,7 +844,7 @@ public sealed partial class Binding
                     }
 
                     return binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late);
-                case PartKind.Typed when type is not null && this.FrameType(pattern) is not null:
+                case PartKind.Typed when type is not null && !this.IsOpen(pattern):
                     return this.InferBeside(pattern, start, end);
                 case PartKind.Call when binding.FirstLiteral(start, end) is { } literal && binding.DefaultOf(literal) is not null:
                     return this.InferMixedRanges(pattern, start, end, late) && this.InferLiteral(pattern, literal, late);
@@ -886,9 +888,11 @@ public sealed partial class Binding
         // is no evidence, and its default binds only slots no evidence binds: along the outer layers, a pair layer whose target holds no
         // slot left unbound (a closed leaf, or a Type slot another input bound) gives it no Type to bind, whatever fixes the binder and
         // whenever, so the Literal fits that target once the binder is fixed (SPEC 12.3), in any argument order and beside an expected
-        // result; `layer` is that layer and `target` its fixed target. The original, and a layer over a slot still open, are where the
-        // default binds (the binder owner when nothing else fixes it). Read by the shape check before selection (FitsLiteralShape) and by
-        // the late pass (InferLiteral).
+        // result; `layer` is that layer and `target` its fixed target. The pair's original whose target evidence fixed (SlotFrame.Targets)
+        // is such a layer ("Where the target of the original .. is already fixed, a literal there fits that target"), and so is the bare
+        // target, `layer` itself then. The original of an open target, and a layer over a slot still open, are where the default binds
+        // (the binder owner when nothing else fixes it). Read by the shape check before selection (FitsLiteralShape) and by the late
+        // pass (InferLiteral).
         private readonly bool DefaultBindsAt(BoundType pattern, out BoundType? layer, out BoundType? target)
         {
             while (pattern is { Kind: BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication, Components: [var inner] })
@@ -903,8 +907,9 @@ public sealed partial class Binding
                 pattern = inner;
             }
 
-            (layer, target) = (null, null);
-            return true;
+            target = this.FrameType(pattern is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget, Type: { } bare } } ? bare : pattern);
+            layer = target is null ? null : pattern;
+            return target is null;
         }
 
         // SPEC 10.2.1: a Literal is evidence only through its default, applied to the selected candidate, for slots no other evidence binds;
@@ -929,7 +934,17 @@ public sealed partial class Binding
                 return (binding.DefaultOf(literal) is { } own && IntegerAtWrapping(binding.LiteralInputType(pattern), own)) || this.InferOwnType(pattern, literal);
             }
 
-            if (layer is { Symbol: { } selector } && IsExactSource(layer, this.SlotOwner, this.Frame) &&
+            if (layer is { Kind: BoundTypeKind.Parameter })
+            {
+                // SPEC 10.8: a literal at the original whose target is fixed fits that target and binds the binder to owner: the pair is the target.
+                if (!binding.Infer(layer, target!, this.Solve, this.Frame, lengths: true, relateLater: true))
+                {
+                    return false;
+                }
+
+                fixedType = this.FrameType(pattern);
+            }
+            else if (layer is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector } && IsExactSource(layer, this.SlotOwner, this.Frame) &&
                 FrameSlot(this.SlotOwner, selector.Root) is >= 0 and var slot && Selector(this.Frame, slot) is null)
             {
                 _ = binding.IsSource(this.Frame, slot, target!, layer.Components[0]); // No source to compare with: it fixes the binder.
@@ -1135,7 +1150,7 @@ public sealed partial class Binding
         // SPEC 4.6.2: in the late pass, a literal-only boundary whose S or E no other evidence fixed takes the other boundary's integer
         // Type (rule 2), or its default once DefaultArguments applied it to the selected candidate.
         private readonly bool InferLiteralBoundary(BoundType pattern, Koto boundary, BoundType? other, bool late)
-            => !late || this.FrameType(pattern) is not null ||
+            => !late || !this.IsOpen(pattern) ||
                 (this.Binding.DefaultOf(boundary) ?? this.Binding.RangeTyping(boundary, other)) is not { } type ||
                 this.Binding.Infer(pattern, type, this.Solve, this.Frame, lengths: true);
 

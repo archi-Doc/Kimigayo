@@ -285,10 +285,11 @@ public class ArchitectureRulesTest
         "Binding.BoundContracts.cs:BoundContractReference=1 declared",
         "Binding.BoundContracts.cs:SubstituteRequirementContract=1 unchanged",
         "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: the trial's `ref/U` read, moved
+        "Binding.CallSlots.cs:AgreeAtTarget=1 sufficient",
         "Binding.CallSlots.cs:FittedPattern=1 unchanged",
         "Binding.CallSlots.cs:FormedApplication=1 unchanged",
         "Binding.CallSlots.cs:Infer=3 formed",
-        "Binding.CallSlots.cs:Infer=2 sufficient",
+        "Binding.CallSlots.cs:Infer=1 sufficient",
         "Binding.CallSlots.cs:Infer=1 unchanged",
         "Binding.CallSlots.cs:IsFormedLayer=1 finding", // PLAN G898 (D-next): a layer of a pair admitting only owner is its target by the pair row, read as written
         "Binding.CallSlots.cs:IsSource=1 finding", // PLAN G898 (D-next): two formed layers whose pairs admit one Semantics have one head, compared as written

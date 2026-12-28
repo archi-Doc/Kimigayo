@@ -195,6 +195,15 @@ public sealed partial class Binding
         // fixed while its slot is unbound; empty in every other substitution. Read by SubstituteConstraint alone (Selector).
         internal ReadOnlySpan<BoundType?> Selectors { get; init; }
 
+        // SPEC 8.1.1, 10.8: the Types a candidate trial's evidence gave the bare targets of pairs still unbound, per frame slot
+        // (SlotFrame.Targets); empty in every other substitution (SlotSolution.FrameType sets it, SubstituteTypeCore reads it).
+        internal ReadOnlySpan<BoundType?> Targets { get; init; }
+
+        // The Type kept at the bare target `target` of a pair no evidence has bound; null for any other Type and where none is kept.
+        internal BoundType? Target(BoundType target)
+            => target is { Kind: BoundTypeKind.TargetProjection, Symbol: { } symbol } && FrameSlot(this.SlotOwner, symbol.Root) is >= 0 and var slot &&
+                slot < this.Targets.Length ? this.Targets[slot] : null;
+
         // Whether the slot owner's column binds the slot.
         internal bool OwnsSlot(int slot) => (uint)slot < (uint)this.Types.Length;
 

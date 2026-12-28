@@ -277,13 +277,10 @@ public sealed partial class Binding
 
         if (bound && type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
-            if (whole is null)
-            {
-                return null;
-            }
-
-            // SPEC 8.1.2: an original `s/T` denotes the pair's binding (TyCtxt.PairBinding), its projection `T` the direct target.
-            var projected = type.Kind == BoundTypeKind.TargetProjection ? this.DirectTarget(whole)
+            // SPEC 8.1.2: an original `s/T` denotes the pair's binding (TyCtxt.PairBinding), its projection `T` the direct target, which
+            // evidence can fix while the pair is unbound (CallSubstitution.Target).
+            var projected = whole is null ? substitution.Target(type)
+                : type.Kind == BoundTypeKind.TargetProjection ? this.DirectTarget(whole)
                 : type.Symbol is { Kind: BindingSymbolKind.SemanticsTarget } ? this.types.PairBinding(whole) : whole;
             return projected is not null && type.Origin is { } replacement ? this.AnnotatedOriginal(projected, this.SubstituteSlotOrigin(replacement, substitution)) : projected;
         }

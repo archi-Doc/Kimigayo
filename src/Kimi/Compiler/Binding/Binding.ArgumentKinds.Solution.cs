@@ -299,9 +299,17 @@ public sealed partial class Binding
 
         // SPEC 10.8, 9.7.1, 8.6.4 (selfcall F1, PLAN G2798): a pattern under the frame's Type and length slots alone, a method's container
         // slots read from the declaring occurrence its frame is seeded from (CallSubstitution.Slot) and a requirement's Self from its
-        // column, then normalized in the caller's terms (CallType's order, selfcall SF-18); null where a slot it names is unbound.
+        // column, then normalized in the caller's terms (CallType's order, selfcall SF-18); null where a slot it names is unbound, but for
+        // the bare target of a pair, which evidence of its own fixes (SlotFrame.Targets).
         internal readonly BoundType? FrameType(BoundType pattern)
-            => this.Binding.DeclaredImage(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self }, this.Scope);
+            => this.Binding.DeclaredImage(
+                pattern,
+                SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self, Targets = this.Frame.IsSet ? this.Frame.Targets : default },
+                this.Scope);
+
+        // SPEC 10.8: whether nothing stands yet at a slot, or at a pair's bare target, that the pattern names: the one question of every
+        // stage that binds only what the stages before it left unbound.
+        internal readonly bool IsOpen(BoundType pattern) => this.FrameType(pattern) is null;
 
         // The pattern with the solution substituted, or null while it holds an unbound slot.
         internal readonly BoundType? Type(BoundType pattern)
@@ -383,7 +391,7 @@ public sealed partial class Binding
                 {
                     for (var i = asked; i < rows.Count; i++)
                     {
-                        rows[i] = rows[i] with { Open = rows[i].Literal == literal && this.FrameType(rows[i].Pattern) is null };
+                        rows[i] = rows[i] with { Open = rows[i].Literal == literal && this.IsOpen(rows[i].Pattern) };
                     }
 
                     for (var i = asked; i < rows.Count; i++)
@@ -763,9 +771,10 @@ public sealed partial class Binding
             var binding = this.Binding;
             var end = binding.positionParts.Count;
             var target = binding.LiteralInputType(pattern);
-            if (start == end || this.FrameType(target) is not null)
+            var shaped = binding.PartsShape(start, end) is not null;
+            if (start == end || !this.IsOpen(target) || (shaped && target.Kind == BoundTypeKind.TargetProjection))
             {
-                return; // SPEC 10.8: a place whose sources are all Never supplies nothing.
+                return; // SPEC 10.8: a place whose sources are all Never supplies nothing; nor does a Tuple or array literal at a pair's bare target (InferComposite).
             }
 
             var whole = target.Kind == BoundTypeKind.Parameter;
@@ -776,7 +785,7 @@ public sealed partial class Binding
                 binding.ClosePosition(end);
             }
 
-            if (whole && binding.PartsShape(start, end) is not null)
+            if (whole && shaped)
             {
                 for (var i = start; i < end; i++)
                 {

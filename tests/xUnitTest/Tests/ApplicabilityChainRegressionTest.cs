@@ -404,6 +404,48 @@ public partial class ApplicabilityChainRegressionTest
         }
     }
 
+    // SPEC 8.1.1, 10.8, 10.2.2 item 1: the evidence at a pair's bare target and the target of the pair's own binding agree whatever the order
+    // of the declaration (each order of the three parameters, the first argument always the original's): typed arguments, then literals,
+    // then the calls' own Types, which meet at an open target alone. A literal at the original fits a target that is fixed already.
+    [Theory]
+    [InlineData("own-typed", "same(5)", "k", "lent(5)", true)]
+    [InlineData("own-literal", "same(5)", "5", "lent(5)", true)]
+    [InlineData("literal-target", "5", "l", "6", true)]
+    [InlineData("borrow", "r", "k", "5", true)]
+    [InlineData("borrow-own", "lent(5)", "k", "same(5)", true)]
+    [InlineData("typed-borrow", "k", "k", "r", false)]
+    [InlineData("typed-reference", "r", "r", "r", false)]
+    [InlineData("literal-borrow", "5", "r", "r", false)]
+    [InlineData("literal-misfit", "1.5", "k", "k", false)]
+    [InlineData("own-borrow", "same(5)", "lent(5)", "lent(5)", false)]
+    [InlineData("wrapped-literal", "wrap(5)", "5", "5", false)]
+    [InlineData("borrow-wrapped-literal", "lent(wrap(5))", "5", "lent(wrap(5))", false)]
+    public void TheEvidenceAtAPairsTargetAgreesInEveryOrder(string form, string original, string second, string third, bool valid)
+    {
+        string[] parameters = ["a: s/T", "b: T", "c: T"];
+        string[] parts = [original, second, third];
+        var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, l: i64, r: ref/i32,");
+        foreach (var (a, b, c) in new[] { (0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0) })
+        {
+            var statement = $"let z = split({parts[a]}, {parts[b]}, {parts[c]})";
+            var declaration = $"func split<s/T>({parameters[a]}, {parameters[b]}, {parameters[c]}) -> i32\n    s is owner or ref\n    return 1\n";
+            CompilationTestHelper.AssertRecordsAtLines(form, declaration + typed + $"    {statement}\n    return 0\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: {statement}");
+        }
+    }
+
+    // The Type that such a call takes alone, which its neighbour `make()` needs, is told by the same evidence: a literal, a call, and an
+    // array literal, which is evidence at the original and is checked at the bare target.
+    [Theory]
+    [InlineData("literal", "same(5)", "6")]
+    [InlineData("calls", "same(5)", "same(6)")]
+    [InlineData("lists", "[same(5)]", "[5]")]
+    public void ACallOverAPairTellsItsTypeAloneInEveryOrder(string form, string original, string target)
+    {
+        const string Declarations = "func split<s/T>(a: s/T, b: T) -> T\n    s is owner or ref\n    $abort(\"split\")\n" +
+            "func turned<s/T>(b: T, a: s/T) -> T\n    s is owner or ref\n    $abort(\"turned\")\nfunc make<T>() -> T => $abort(\"make\")\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Declarations + OnePlace + $"    let y = [split({original}, {target}), make()]\n    let z = [turned({target}, {original}), make()]\n    return 0\n()", string.Empty);
+    }
+
     // SPEC 10.5.1 (PLAN G924, rulings 113 B1 and 115 B2): the valid twins of NestedInferenceHasOneBoundary's B1 and B2 rows generate: a
     // nested call or Case checked at the Type the defaults or an own Type fixed is completed there; completion skips only a part that failed.
     [Fact]
