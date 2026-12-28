@@ -794,18 +794,8 @@ public sealed partial class Binding
                 return arguments[slot] is not { } establishedArray || this.FitsStructuralPart(establishedArray, actual);
             }
 
-            // SPEC 10.2.2: a parameter constrained to Position, PositionRange or PrimitiveInteger binds the referent; the
-            // argument is then value-read.
-            if (!structural && actual.SafeReferent is not null &&
-                ComparisonReferent(actual) is var referent && !ReferenceEquals(referent, actual) && this.InfersReadReferent(pattern, binder.Declaration, frame.Node))
+            if (SlotEvidence(actual) is not { } given)
             {
-                actual = referent;
-            }
-
-            if (OverEnvironment(actual))
-            {
-                // SPEC 8.10, 7.7.4: a result over the closure's hidden environment receiver satisfies no Callable signature and no
-                // erasure, so that part is no evidence for the slot; the Callable proof or the conversion judges it against the rest.
                 if (frame.EnvironmentJudgment(slot) is null)
                 {
                     frame.SetEnvironmentJudgment(slot, new(PendingJudgmentKind.EnvironmentResult, evidence!.Value.Source, pattern.Symbol));
@@ -814,9 +804,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            // SPEC 10.8, 15.3.4 (PLAN G2342): a call's evidence opens the per-call Origins it would lend a slot (OpenKnownOrigins). S's at a
-            // function reference, at any level, are the reference's own rule's (PerCallReferenceSlot, DECISIONS R7-M387; DIAGNOSTICS).
-            actual = reference ? actual : this.OpenKnownOrigins(actual, evidence?.Binder, evidence?.Source, frame.Node);
+            actual = given;
             if (arguments[slot] is { } previous)
             {
                 // R7-C2c2 c2-4b (design R4.12c, J4): a slot's bindings agree (SPEC 10.8 Solving: an explicit Type argument is kept; the
@@ -1004,6 +992,22 @@ public sealed partial class Binding
         }
 
         return matches;
+
+        // What a part's Type gives as evidence. SPEC 10.2.2: a parameter of a read Type (Position, PositionRange, PrimitiveInteger) binds the
+        // terminal referent; the argument is then value-read. SPEC 8.10, 7.7.4: a result over the closure's hidden environment receiver
+        // satisfies no Callable signature and no erasure, so it is none (null); the Callable proof or the conversion judges it against the
+        // rest. SPEC 10.8, 15.3.4 (PLAN G2342): the per-call Origins that it would lend a slot are opened (OpenKnownOrigins); S's at a
+        // function reference, at any level, are the reference's own rule's (PerCallReferenceSlot, DECISIONS R7-M387; DIAGNOSTICS).
+        BoundType? SlotEvidence(BoundType part)
+        {
+            if (!structural && part.SafeReferent is not null &&
+                ComparisonReferent(part) is var referent && !ReferenceEquals(referent, part) && this.InfersReadReferent(pattern, binder.Declaration, frame.Node))
+            {
+                part = referent;
+            }
+
+            return OverEnvironment(part) ? null : reference ? part : this.OpenKnownOrigins(part, evidence?.Binder, evidence?.Source, frame.Node);
+        }
 
         // Whether a known signature's part stands over its closure's hidden environment receiver, which gives no slot evidence.
         bool OverEnvironment(BoundType part)
