@@ -80,9 +80,8 @@ public partial class ResultPremiseTest
 
     // A nested result relating Origins its inputs do not relate is the declaration's record where it is written, whether or not the
     // body calls it (z1 beside `return q`, r3, r3_call, v2, v3; DECISIONS R4-M162); t7 is ResultPremiseTest's Type-clause half. An
-    // enclosing body's Origin the declaration names is a fixed Origin of it (SPEC 15.3.4; DECISIONS BU-89): r3loc and rootloc (a
-    // document-local) are Binding's record, and a relation of it with another enclosing Origin needs the declaration's clause
-    // (encloc; dev accepted it, and gave rootloc UnsatisfiedOriginRelation_Kd). The owner's O-835 (A) (SPEC
+    // enclosing function's Origin the declaration names is a fixed Origin of it (SPEC 15.3.4; DECISIONS BU-89): r3loc is Binding's
+    // record, and a relation of it with another enclosing Origin needs the declaration's clause (encloc; dev accepted it). The owner's O-835 (A) (SPEC
     // 15.3.6): T's clause makes t7n's call region `static`, so its one failure, `q outlives static`, is the argument's record alone; the
     // call's UnprovenConstraint_Kd restated it (-1, DECISIONS Q13; the argument's fit relates the clause, CallFitRow).
     [Theory]
