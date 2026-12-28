@@ -285,6 +285,7 @@ public sealed partial class Binding
         this.clausesBindable = true;
         this.VerifyEarlyObjectForms();
         this.RegisterInheritedConformances();
+        this.FormAliases(); // SPEC 18.2.1: a target's length may read a constant through a base whose argument is a projection, which the registration answers.
         this.PrepareInheritedScopes(); // SPEC 8.8.2, PLAN G651 a2 (form M): the heir scopes at the end of the registrations.
         this.BindTypeOriginContracts();
         this.PrepareAssociatedInference();

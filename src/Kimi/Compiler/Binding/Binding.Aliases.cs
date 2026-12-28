@@ -84,21 +84,25 @@ public sealed partial class Binding
             }
         }
 
-        foreach (var alias in this.aliases)
-        {
-            if (this.AliasType(alias) is { } type && alias.Name is { } name && alias.CodeContext.SourceDocument is { } document &&
-                this.namedAliases[(document, name)].Declaration is { } first && !ReferenceEquals(this.AliasType(first), type))
-            {
-                this.FailDuplicate(first, alias, true);
-            }
-        }
-
         // Reloaded documents must not retain obsolete alias syntax indefinitely.
         foreach (var entry in this.aliasesByDocument)
         {
             if (entry.Value.Count == 0)
             {
                 this.aliasesByDocument.Remove(entry.Key);
+            }
+        }
+    }
+
+    // Every target that no use has formed; a second target of one name is a duplicate where it names another Type.
+    private void FormAliases()
+    {
+        foreach (var alias in this.aliases)
+        {
+            if (this.AliasType(alias) is { } type && alias.Name is { } name && alias.CodeContext.SourceDocument is { } document &&
+                this.namedAliases[(document, name)].Declaration is { } first && !ReferenceEquals(this.AliasType(first), type))
+            {
+                this.FailDuplicate(first, alias, true);
             }
         }
     }
@@ -226,7 +230,7 @@ public sealed partial class Binding
             }
 
             HirTables.WriteSymbol(alias, symbol);
-            this.PublishType(alias, reference); // Before the gate (PrepareAliases): never held back.
+            this.PublishType(alias, reference); // Before the gate (FormAliases): never held back.
             this.CompleteOriginDeclaration(originDeclaration);
             reference = HirTables.TypeOf(alias)!;
             if (reference.OriginArguments.Count != (symbol.Schema?.Origins.Count ?? 0) || reference.OriginArguments.Contains(null!))
