@@ -264,7 +264,7 @@ public sealed partial class Binding
         this.unformedWrites = unformedMark; // An Item that no case of its split fits fails by itself (ItemSignatureFits).
         OwnedFact owned = default;
         var independence = ConstraintProof.Proven;
-        var shape = signature is null || !TyCtxt.StorageMatches(expected, signature); // A fit may adapt past a storage difference.
+        var shape = signature is null || (!TyCtxt.StorageMatches(expected, signature) && failure.Kind != ComparisonFailureKind.Constraint); // A fit may adapt past a storage difference; a clause is owed once the members fit (Owe).
         var proof = signature is null ? ConstraintProof.Refuted : contract.Proof;
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
@@ -387,7 +387,7 @@ public sealed partial class Binding
     private BoundType? ConvertFunctionValue(Koto node, BoundType actual, BoundType expected)
     {
         if (this.RecordedFailure(node) == BindingRequirement.OriginContract || this.RestsOnErasure(node, actual, expected) ||
-            (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned }))
+            (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned or ErasurePart.Condition }))
         {
             return null;
         }
@@ -552,7 +552,7 @@ public sealed partial class Binding
                 for (var i = 0; i <= count; i++)
                 {
                     this.EnterSplitPart();
-                    if (Read(Declared(i)) is not { } written || Substitute(written) is not { } image)
+                    if (Image(Declared(i), pairs) is not { } image)
                     {
                         return OwedContract.Rests;
                     }
@@ -569,7 +569,7 @@ public sealed partial class Binding
 
                 this.EnterJointSplitPart();
                 var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(images.AsSpan(0, count)), result]);
-                var owed = this.CompareContracts(new(signature, function, null, pairs, origins, inputs), comparison, use, OriginPart.Contract, heldMark);
+                var owed = this.CompareContracts(new(signature, function, pairs.Declaring, function.IsRequirement ? pairs with { Self = item!.Components[0] } : pairs, origins, inputs), comparison, use, OriginPart.Contract, heldMark);
                 if (owed.Proof != ConstraintProof.Proven)
                 {
                     BlameMisfit(owed.Failure);
@@ -628,6 +628,19 @@ public sealed partial class Binding
             BoundType? Bound(BoundType type)
                 => item is null ? this.ReferencePart(type, function, container, frame, use)
                     : this.ItemType(type, item, function) is { } bound ? this.ContractType(bound, this.ConstraintScope(use)) : null;
+
+            // SPEC 15.3.7, 8.1.2 (PLAN G457 (R2)): the declared part under the solution, its slots and call Origins in one pass, so an Origin that a Type argument
+            // or a premise of the use names is never read as the definition's; a Closure's, and a requirement Item's (ItemType), from what the solve read.
+            BoundType? Image(BoundType? declared, in CallSubstitution pairs)
+            {
+                if (Read(declared) is not { } read || Substitute(read) is not { } image)
+                {
+                    return null; // Also where an atom has none: a pair layer's Origin is one in its borrow cases alone, so its slot is read first.
+                }
+
+                return closure is not null || function.IsRequirement ? image
+                    : this.DeclaredImage(declared!, SubstitutionOf(function, pairs.Declaring, pairs.Types, pairs.Lengths, origins.AsSpan(0, function.Origins.Count), inputs.AsSpan(0, inputCount)) with { Chain = pairs.Chain }, this.ConstraintScope(use));
+            }
 
             // The solution's images; null where an atom of the function has none (LacksImage).
             BoundType? Substitute(BoundType type)

@@ -74,6 +74,9 @@ public sealed partial class Binding
         // The well-formedness of a Type that an implementation's where clause names.
         WhereType,
 
+        // A Constraint of the definition that names one of its call Origins, for the comparison's solution (Constraint holds it): the Constraint's own record.
+        Constraint,
+
         // A member's Origin position whose relation only an inferred or body-local region decides (the judge proves it through the
         // region's sources, or finds it Unrepresentable; SPEC 15.6.5): the located limit until region-inference edges exist, recorded as
         // the plain position's search records it (design-r2 Amendment 1, A1); in a whole-contract comparison (OriginPart.Contract) only
@@ -101,6 +104,9 @@ public sealed partial class Binding
 
         // For Clause, the clause's syntax.
         internal Koto? Clause { get; init; }
+
+        // For Constraint, the clause with its verdict.
+        internal System.Runtime.CompilerServices.StrongBox<ReferenceConstraintFailure>? Constraint { get; init; }
 
         // SPEC 8.3.2 Conjunction, 23.1.2 (OE-418, OE-419): the failing pair, as walked, whose own comparison failed (a part's own shape,
         // its outer Origin, a Function part's arity); none for a description (Shape) or a position. A record's dependence is read at it

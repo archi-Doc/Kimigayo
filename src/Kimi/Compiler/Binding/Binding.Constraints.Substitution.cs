@@ -106,7 +106,8 @@ public sealed partial class Binding
 
             // Associated identities also need normalization for calls without a receiver.
             var asked = bound is null ? null : this.ContractConstraint(this.SubstituteConstraint(bound, substitution, incomplete), scope, null);
-            var judged = this.JudgeClause(constraint, bound, asked, scope, skipUnresolved);
+            var waits = asked is not null && ((skipUnresolved && asked.HasUnresolved && !bound!.HasUnresolved) || (substitution.OpensCallOrigins && this.NamesCallOrigin(bound, binder)));
+            var judged = this.JudgeClause(constraint, bound, asked, scope, waits);
             best = FirstAtVerdict(best, judged with { Order = i });
             result = CombineProof(result, judged.Outcome, true);
         }
@@ -116,11 +117,56 @@ public sealed partial class Binding
         return verdict;
     }
 
+    // SPEC 15.3.7, 15.6.4 step 3: the Constraints of `function` that name one of its call Origins, under the solution that `substitution` holds, as the premises
+    // of `scope` prove them: conditions of the contract, asked by each fit of a function value (Owe) and each call of one (Binding.Check). The first that is
+    // not proven; none where each is. The judgment that asks keeps its own facts.
+    private ReferenceConstraintFailure? ProveCallOriginClauses(FunctionKoto function, in CallSubstitution substitution, BindingScope scope, Koto use)
+    {
+        var clauses = function.TypeConstraints;
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            if (HirTables.Constraint((IsKoto)clauses[i]) is not { } written || !this.NamesCallOrigin(written, function))
+            {
+                continue;
+            }
+
+            if (this.NamesCallOrigin(written, function, substitution))
+            {
+                // SPEC 15.3.6: one that nothing bounds has no value, so the clause is Unknown; the atom left in it is no premise's Origin.
+                return new((IsKoto)clauses[i], this.SubstituteConstraint(written, substitution), ConstraintProof.Unknown);
+            }
+
+            var facts = this.JudgingFacts;
+            var nested = this.proofNesting != 0;
+            this.ScopeReads.Clause = null;
+            this.failedClause = null;
+            var proof = this.CheckConstraints(clauses, substitution, scope, nested ? QuerySite.Nested : use, only: i);
+            var fact = nested ? this.ScopeReads.Clause : this.failedClause;
+            this.JudgingFacts = facts;
+            if (proof != ConstraintProof.Proven)
+            {
+                return ClauseFailure(fact, null) ?? new((IsKoto)clauses[i], this.SubstituteConstraint(written, substitution), proof);
+            }
+        }
+
+        return null;
+    }
+
+    // SPEC 15.3.7: whether a clause that `binder` declares, or a Type that one names (WhereType), names one of its call Origins, a parameter or an input, at
+    // its own level; under `given`, one that it gives no image.
+    private bool NamesCallOrigin(BoundConstraint? clause, Koto binder, in CallSubstitution given = default)
+        => clause is not null && (this.NamesCallOrigin(clause.Subject, binder, given) || this.NamesCallOrigin(clause.RequiredType, binder, given) || this.NamesCallOrigin(clause.Contract?.Type, binder, given) ||
+            this.NamesCallOrigin(clause.Left, binder, given) || this.NamesCallOrigin(clause.Right, binder, given));
+
+    private bool NamesCallOrigin(BoundType? type, Koto binder, in CallSubstitution given = default)
+        => type is not null && this.LacksImage(type, binder, given.Origins, given.Images, given.Types);
+
     // SPEC 8.3.2: the one step of a clause list (CheckConstraints; a conditional declaration's conditions, ProveConditionalPremises): what the
     // clause says in `scope`, as the fact the list keeps where it is not Proven (FirstAtVerdict). `written` is its bound Constraint, none
     // for a clause that is not bound, and `substituted` the same under the list's own substitution. The step joins into the list's scope the
-    // clause's limit or cause and the list's U fact, and hands on no R fact. `skipUnresolved`: CheckConstraints'.
-    private ClauseFact JudgeClause(IsKoto clause, BoundConstraint? written, BoundConstraint? substituted, BindingScope scope, bool skipUnresolved = false)
+    // clause's limit or cause and the list's U fact, and hands on no R fact. `waits`: a clause over what is not solved yet, an unbound slot (SPEC 10.8) or an
+    // open call Origin (15.3.7: owed by each fit and each call, ProveCallOriginClauses), is not judged unless it is refuted.
+    private ClauseFact JudgeClause(IsKoto clause, BoundConstraint? written, BoundConstraint? substituted, BindingScope scope, bool waits = false)
     {
         if (written is null || substituted is null)
         {
@@ -138,7 +184,7 @@ public sealed partial class Binding
         this.readsUnboundedRegion |= unbounded;
         var conformance = this.ScopeReads.Conformance;
         this.ScopeReads.Conformance = null;
-        if (skipUnresolved && proof == ConstraintProof.Unknown && substituted.HasUnresolved && !written.HasUnresolved)
+        if (waits && proof == ConstraintProof.Unknown)
         {
             this.ScopeReads.Unknown = unknown; // A clause that is not judged contributes no U fact.
             return new(clause, substituted, ConstraintProof.Proven, Limit: false);

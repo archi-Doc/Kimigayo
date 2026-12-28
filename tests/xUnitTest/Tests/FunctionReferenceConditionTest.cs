@@ -94,6 +94,54 @@ public class FunctionReferenceConditionTest(ITestOutputHelper output)
         Assert.DoesNotContain("per-call", error.Note, StringComparison.Ordinal);
     }
 
+    // SPEC 15.3.7, 15.6.4 step 3, 10.5.3 (PLAN G3740, G457 (R2)): a Constraint that names an Origin which its function's signature quantifies, or a Type
+    // that one names, is proven for the Origin that a use chooses: at a signature by the comparison, without one by each call of the value, as a direct
+    // call proves it. In the function's own body the Constraint is a premise for that body's Origin alone.
+    [Theory]
+    // Erased at a common Function Type.
+    [InlineData("", "    let v: (ref/A, ref{k}/i32, ref/i32) -> A.(Get).Item = mk<A>\n    return y\n", "")]
+    [InlineData("", "    let v: (ref/A, ref/i32, ref/i32) -> A.(Get).Item = mk<A>\n    return y\n", "UnprovenConstraint_Kd@mk<A>")]
+    // A named value: one record.
+    [InlineData("", "    let f = mk<A>\n    let v: (ref/A, ref/i32, ref/i32) -> A.(Get).Item = f\n    return y\n", "UnprovenConstraint_Kd@f")]
+    [InlineData("", "    let f = mk<A>\n    let v: (ref/A, ref{k}/i32, ref/i32) -> A.(Get).Item = f\n    return y\n", "")]
+    // An untyped value asks at its call.
+    [InlineData("", "    let g = mk<A>\n    let r = g(x, y, z)\n    return y\n", "")]
+    // One record, as the direct call's.
+    [InlineData("", "    let g = mk<A>\n    return g(x, z, z)\n", "UnprovenConstraint_Kd@g(x, z, z)")]
+    [InlineData("", "    return mk<A>(x, z, z)\n", "UnprovenConstraint_Kd@mk<A>(x, z, z)")]
+    // At a Callable Constraint.
+    [InlineData("func give<F, X>(f: F, x: ref/X, y: ref{origin j}/i32) -> i32\n    X is Get\n    F is Callable<(ref/X, ref{j}/i32, ref/i32) -> X.(Get).Item>\n    return 0\n", "    let n = give(mk<A>, x, y)\n    return y\n", "")]
+    [InlineData("func give<F, X>(f: F, x: ref/X, y: ref/i32) -> i32\n    X is Get\n    F is Callable<(ref/X, ref/i32, ref/i32) -> X.(Get).Item>\n    return 0\n", "    let n = give(mk<A>, x, y)\n    return y\n", "UnprovenConstraint_Kd@give(mk<A>, x, y)")]
+    // From outside the declaration.
+    [InlineData("func at(p: ref{static}/i32)\n    let v: (ref/S, ref{static}/i32, ref/i32) -> ref{static}/i32 = mk<S>\n    ()\n", "    return y\n", "")]
+    [InlineData("func at(p: ref{static}/i32)\n    let v: (ref/S, ref/i32, ref/i32) -> ref{static}/i32 = mk<S>\n    ()\n", "    return y\n", "UnprovenConstraint_Kd@mk<S>")]
+    // A requirement's own Constraint.
+    [InlineData("contract Rq<X>\n    func m(self: ref/Self, y: ref/i32) -> i32\n        X is Conv<ref{y}/i32>\nfunc go<T, X>(t: ref/T, w: ref/X, p: ref{origin e}/i32) -> i32\n    T is Rq<X>\n    X is Conv<ref{e}/i32>\n    let v: (ref/T, ref{e}/i32) -> i32 = T.m\n    return 0\n", "    return y\n", "")]
+    [InlineData("contract Rq<X>\n    func m(self: ref/Self, y: ref/i32) -> i32\n        X is Conv<ref{y}/i32>\nfunc go<T, X>(t: ref/T, w: ref/X, p: ref{origin e}/i32) -> i32\n    T is Rq<X>\n    X is Conv<ref{e}/i32>\n    let v: (ref/T, ref/i32) -> i32 = T.m\n    return 0\n", "    return y\n", "UnprovenConstraint_Kd@T.m")]
+    [InlineData("contract Rq<X>\n    func m(self: ref/Self, y: ref/i32) -> i32\n        X is Conv<ref{y}/i32>\nfunc go<T, X>(t: ref/T, w: ref/X, p: ref{origin e}/i32, q: ref/i32) -> i32\n    T is Rq<X>\n    X is Conv<ref{e}/i32>\n    let g = T.m\n    return g(t, p)\n", "    return y\n", "")]
+    [InlineData("contract Rq<X>\n    func m(self: ref/Self, y: ref/i32) -> i32\n        X is Conv<ref{y}/i32>\nfunc go<T, X>(t: ref/T, w: ref/X, p: ref{origin e}/i32, q: ref/i32) -> i32\n    T is Rq<X>\n    X is Conv<ref{e}/i32>\n    let g = T.m\n    return g(t, q)\n", "    return y\n", "UnprovenConstraint_Kd@g(t, q)")]
+    // A Type that the clause names.
+    [InlineData("struct Two {origin a, origin b}\n    a outlives b\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\ncontract F2\n    associate V{origin p, origin q}\n        p outlives q\nstruct Fa\n    Self is F2\n    associate V{origin p, origin q} is Two{a: p, b: q}\n    public init() => ()\nfunc wt<K>(h: ref/K, x: ref/i32, y: ref/i32) -> ref{y}/i32\n    K is F2\n    K.(F2).V{x, y} is Two{a: x, b: y}\n    return x\nfunc at<K>(h: ref/K, p: ref{origin e}/i32, q: ref{origin f}/i32) -> i32\n    e outlives f\n    let v: (ref/Fa, ref{e}/i32, ref{f}/i32) -> ref{f}/i32 = wt<Fa>\n    return 0\n", "    return y\n", "")]
+    [InlineData("struct Two {origin a, origin b}\n    a outlives b\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\ncontract F2\n    associate V{origin p, origin q}\n        p outlives q\nstruct Fa\n    Self is F2\n    associate V{origin p, origin q} is Two{a: p, b: q}\n    public init() => ()\nfunc wt<K>(h: ref/K, x: ref/i32, y: ref/i32) -> ref{y}/i32\n    K is F2\n    K.(F2).V{x, y} is Two{a: x, b: y}\n    return x\nfunc at<K>(h: ref/K, p: ref{origin e}/i32, q: ref{origin f}/i32) -> i32\n    let v: (ref/Fa, ref{e}/i32, ref{f}/i32) -> ref{f}/i32 = wt<Fa>\n    return 0\n", "    return y\n", "UnprovenOriginContract_Kd@wt<Fa>")]
+    [InlineData("struct Two {origin a, origin b}\n    a outlives b\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\ncontract F2\n    associate V{origin p, origin q}\n        p outlives q\nstruct Fa\n    Self is F2\n    associate V{origin p, origin q} is Two{a: p, b: q}\n    public init() => ()\nfunc wt<K>(h: ref/K, x: ref/i32, y: ref/i32) -> ref{y}/i32\n    K is F2\n    K.(F2).V{x, y} is Two{a: x, b: y}\n    return x\nfunc at<K>(h: ref/K, p: ref{origin e}/i32, q: ref{origin f}/i32) -> i32\n    let g = wt<Fa>\n    let r = g(Fa.init()@ref, p, q)\n    return 0\n", "    return y\n", "UnprovenOriginRelation_Kd@g(Fa.init()@ref, p, q)")]
+    // A pair's Origin.
+    [InlineData("func pk<s/U>(a: s{origin q}/U, u: ref/U, b: ref{q}/i32) -> i32\n    s is owner or ref\n    U is Conv<ref{q}/i32>\n    let v: (s{q}/U, ref/U, ref{q}/i32) -> i32 = pk<s/U>\n    return 0\n", "    return y\n", "")]
+    [InlineData("func pk<s/U>(a: s{origin q}/U, u: ref/U, b: ref{q}/i32) -> i32\n    s is owner or ref\n    U is Conv<ref{q}/i32>\n    let v: (s{q}/U, ref/U, ref/i32) -> i32 = pk<s/U>\n    return 0\n", "    return y\n", "UnprovenConstraint_Kd@pk<s/U>")]
+    // None at `owner`: the clause is Unknown (SPEC 15.3.6).
+    [InlineData("func po<s/U, W>(a: s{origin q}/U, w: ref/W) -> i32\n    s is owner or ref\n    W is Conv<ref{q}/i32>\n    let v: (i32, ref/W) -> i32 = po<owner/i32, W>\n    return 0\n", "    return y\n", "UnprovenConstraint_Kd@po<owner/i32, W>")]
+    // A refuted clause leaves the selection at the reference.
+    [InlineData("func h<T>(t: T, y: ref{origin j}/i32) -> i32\n    T is ref{j}/i32\n    return 1\nfunc h<A, B>(a: A, y: ref/B) -> i32 => 2\nfunc at()\n    let v: (i32, ref/i32) -> i32 = h\n    ()\n", "    return y\n", "")]
+    public void AConditionOverACallOriginIsProvenWhereItIsChosen(string declarations, string body, string records)
+        => ResultPremiseTest.AssertRecords(
+            "contract Get\n    associate Item\nstruct S\n    Self is Get\n    associate Item is ref{static}/i32\n    public init() => ()\ncontract Conv<X>\n    func conv(self: ref/Self, x: X) -> i32\n" +
+            declarations + "func mk<A>(x: ref/A, y: ref{origin k}/i32, z: ref/i32) -> A.(Get).Item\n    A is Get\n    A.(Get).Item is ref{k}/i32\n" + body + "public func main() => ()\n",
+            records);
+
+    // The VALID twin of the leak (PLAN G3740), at the body's own Origin.
+    [Fact]
+    public void AFunctionTakesItselfAsAValueAtItsOwnOrigin()
+        => ScalarEmissionTest.EmitFixture("FunctionReferenceConditionOrigin", "contract Get\n    associate Item\nstruct S\n    Self is Get\n    associate Item is ref{static}/i32\n    public init() => ()\ngroup Fixed\n    public let nine: i32 = 9\nfunc mk<A>(x: ref/A, y: ref{origin k}/i32, d: i32) -> A.(Get).Item\n    A is Get\n    A.(Get).Item is ref{k}/i32\n    if d == 0 => return y\n    let v: (ref/A, ref{k}/i32, i32) -> A.(Get).Item = mk<A>\n    let g = mk<A>\n    return if d == 1 => v(x, y, 0) else => g(x, y, 0)\nlet s = S.init()\nrequire mk(s@ref, Fixed.nine@ref, 1)@follow + mk(s@ref, Fixed.nine@ref, 2)@follow == 18 else => $abort(\"value\")", string.Empty);
+
     // SPEC 23.1.2 (rule W), 7.7.4, 10.7: a callee whose own declared signature failed where it is written (8.3: `Box<string>`, with
     // `T is i32` refuted) is a failed input of a reference that needs a Function Type: the reference rests on that record and adds none,
     // never an internal error (triage row 9: InternalInvariant_Kd at an annotated `let`), whatever the states of its written Types when

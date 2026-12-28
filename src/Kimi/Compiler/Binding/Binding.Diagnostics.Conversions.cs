@@ -102,6 +102,10 @@ public sealed partial class Binding
         {
             _ = this.RecordErasure(node, BindingRequirement.OriginContract, [this.OriginFact(node, new(null, this.ContractFact(node, failure, node)))]);
         }
+        else if (failure is { Kind: ComparisonFailureKind.Constraint, Constraint: { } clause })
+        {
+            _ = this.FailClauseRecord(node, clause.Value, BindingState.Invalid);
+        }
         else if (failure.Kind == ComparisonFailureKind.Limit)
         {
             _ = this.RecordErasure(node, BindingRequirement.Unsupported, []);
