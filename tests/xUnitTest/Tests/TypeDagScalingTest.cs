@@ -529,6 +529,47 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 8.6.2 (PLAN G602): a chain of bases declared from the far end, whose top names the conformance that its last base declares, takes
+    // clause readings of the InheritedConformances query linear in its length, with no stack failure.
+    [Fact]
+    public void InheritedConformanceReadsAreLinearInTheChain()
+    {
+        var work = new[] { 64, 128, 256 }.Select(static levels => Work(levels)).ToArray();
+        Assert.True(work[0] > 0 && work[2] - work[1] <= (2 * (work[1] - work[0])) + 64, string.Join(' ', work));
+
+        static int Work(int levels)
+        {
+            var chain = string.Concat(Enumerable.Range(1, levels).Reverse().Select(static i => $"open struct L{i}: L{i - 1}\n    public init(): base() => ()\n"));
+            var c = CompilationTestHelper.ParseSuccess($"contract HasBase\n    associate Parent\nopen struct Root\n    public func r(self) -> i32 => 1\nfunc f(d: ref/L{levels}.(HasBase).Parent) -> i32 => d.r()\n{chain}open struct L0\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init() => ()\n");
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.InheritedConformanceWork;
+        }
+    }
+
+    // SPEC 9.5.1, 18.2.1: a chain of opening aliases, each length read through a base that the next alias opens, forms each target once,
+    // nested to the chain's length with no stack failure: the member walks and the walks over the base layers are linear in it.
+    [Fact]
+    public void AnAliasChainFormsEachTargetOnce()
+    {
+        var work = new[] { 32, 64, 128 }.Select(static length => Work(length)).ToArray();
+        int[] members = [.. work.Select(static x => x.Members)];
+        int[] layers = [.. work.Select(static x => x.Layers)];
+        Assert.True(members[0] > 0 && layers[0] > 0 && Linear(members) && Linear(layers), string.Join(' ', work));
+
+        static bool Linear(int[] w) => w[2] - w[1] <= (2 * (w[1] - w[0])) + 64;
+
+        static (int Members, int Layers, int Names) Work(int length)
+        {
+            var aliases = string.Concat(Enumerable.Range(0, length).Select(static i => $"alias Family{i}<[Limits.n{i} of i32]>.H\n"));
+            var lengths = string.Concat(Enumerable.Range(0, length - 1).Select(static i => $"    public let n{i}: isize = D{i}.G{i + 1}.k\n"));
+            var structs = string.Concat(Enumerable.Range(0, length - 1).Select(static i => $"struct D{i}: B{i + 1}\n"));
+            var families = string.Concat(Enumerable.Range(0, length).Select(static i => $"struct Family{i}<T>\n    public group H\n        public open struct B{i}\n            public group G{i}\n                public let k: isize = 3\n"));
+            var c = CompilationTestHelper.ParseSuccess($"{aliases}group Limits\n{lengths}    public let n{length - 1}: isize = 3\n{structs}{families}");
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return (c.Binding.MemberWalkWork, c.Binding.BaseLayerWork, c.Binding.NameWalkWork);
+        }
+    }
+
     // SPEC 8.8.2 (PLAN G665): an inherited path's scope and conditions read its declared path's premises at the declared Self composed at
     // registration, so on a deep-heir chain of a conditional conformance with a use at every level the premise steps are linear in its depth.
     [Fact]

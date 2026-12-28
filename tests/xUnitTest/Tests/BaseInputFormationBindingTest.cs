@@ -96,7 +96,8 @@ public class BaseInputFormationBindingTest
 
     // SPEC 6.2.2, 9.5: a base is a directly declared Type that the names of the clause's path, each with its arity, alone find: no inherited
     // member; the first name without a derivation, so a protected or private declaration behind an alias is skipped; a later name whatever
-    // its access, whose failure is one record at the barred component. An argument is no part of the path: it takes a projection.
+    // its access, whose failure is one record at the barred component. An argument is no part of the path: it takes a projection. A member read
+    // behind a clause that gave no Type rests on that clause.
     [Theory]
     [InlineData("arity", "open struct Pair<A>\n    public open struct One\nopen struct Pair<A, B>\n    public open struct Two\nstruct D: Pair<i32>.One\nstruct E: Pair<i32, i32>.Two\n", "")]
     [InlineData("arity-i", "open struct Pair<A, B>\nstruct D: Pair<i32>\n", "InvalidTypeFormation_Kd: struct D: Pair<i32>")]
@@ -112,22 +113,22 @@ public class BaseInputFormationBindingTest
     [InlineData("private-skipped", "alias Q\nalias P\ngroup Q\n    open struct N\ngroup P\n    public open struct N\nstruct D : N\n", "")]
     [InlineData("argument-opened", "alias P\nopen struct Q\n    public struct N\ngroup P\n    public struct N\nopen struct Shell<T>\nstruct O : Q\n    struct D : Shell<N>\n", "")]
     [InlineData("cycle-in-argument-i", "contract C\n    associate Item\nopen struct Shell<T>\nopen struct A : Shell<B.(C).Item>\n    Self is C\n    associate Item is i32\nopen struct B : A\n", "CyclicBinding_Kd: open struct A : Shell<B.(C).Item>")]
-    [InlineData("unknown-i", "contract K<T>\nstruct D: Nope\n    Self is K<D.N>\n", "UnresolvedBinding_Kd: struct D: Nope")]
+    [InlineData("unknown-i", "contract K<T>\nstruct D: Nope\n    Self is K<D.N>\n", "UnresolvedBinding_Kd: struct D: Nope | UnresolvedBinding_Kd: Self is K<D.N>")]
+    [InlineData("nested-of-heir", "open struct Node\nopen struct Tree\n    public open struct Node\nstruct MyTree : Tree\n    public struct MyNode : Node\n", "")]
+    [InlineData("short-projection-i", "contract Shape\n    associate Outline\nopen struct Frame\nstruct Square\n    Self is Shape\n    associate Outline is Frame\nstruct Drawn : Square.Outline\n", "InvalidTypeFormation_Kd: struct Drawn : Square.Outline")]
+    [InlineData("read-behind-unknown-i", "open struct B: Nope\nopen struct C: B\nstruct D: C\ngroup Use\n    public let m: isize = D.G.k\n", "UnresolvedBinding_Kd: open struct B: Nope")]
+    [InlineData("read-behind-arity-i", "open struct Pair<A, B>\n    public group G\n        public let k: isize = 3\nstruct D: Pair<i32>\ngroup Use\n    public let m: isize = D.G.k\n", "InvalidTypeFormation_Kd: struct D: Pair<i32>")]
+    [InlineData("read-behind-argument-i", "open struct A<T>\n    public group G\n        public let k: isize = 1\nopen struct B: A<Missing>\nstruct D: B\ngroup Use\n    public let m: isize = D.G.k\n", "UnresolvedBinding_Kd: open struct B: A<Missing>")]
     public void ABaseIsFoundByTheNamesOfItsClause(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(form, program + "public func main() => ()\n", records);
 
-    // SPEC 9.5: a clause bound inside another struct's clause: a Name in U's, W, stops at the W that D inherits from Q, whose clause
-    // reads D.U.X; without that member it is the outer W. The declarations in the reverse order have the same records.
+    // SPEC 9.5: a clause bound inside another struct's clause: a Name in U's, W, is found without any base layer, so it is the outer W
+    // whether or not D inherits a W from Q, whose clause reads D.U.X.
     [Theory]
     [InlineData(ThroughW + "open struct Q<T>\n    public struct W2\n    public init() => ()\nstruct D: Q<D.U.X>\n" + ThroughU)]
-    [InlineData(ThroughW + "open struct Q<T>\n    public struct W\n    public init() => ()\nstruct D: Q<D.U.X>\n" + ThroughU, "QualificationRequired_Kd")]
-    public void AClauseBoundInsideAnotherReadsItsBase(string source, params string[] codes)
-    {
-        Assert.Equal(codes, Codes(source));
-        Assert.Equal(codes, Codes(string.Join('\n', Regex.Split(source.TrimEnd('\n'), "\n(?! )").Reverse())));
-
-        static IEnumerable<string> Codes(string source) => DiagnosticCorpus.LocatedRecords(source + "\npublic func main() => ()\n").Select(static x => x.Split(' ')[0]).Order();
-    }
+    [InlineData(ThroughW + "open struct Q<T>\n    public struct W\n    public init() => ()\nstruct D: Q<D.U.X>\n" + ThroughU)]
+    public void AClauseBoundInsideAnotherIgnoresTheBases(string source)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(nameof(this.AClauseBoundInsideAnotherIgnoresTheBases), source + "\npublic func main() => ()\n", string.Empty);
 
     // SPEC 9.5, 9.6, 18.2.1 (the owner's O-1292; O-1171 (A) before): an alias's target is found by directly declared names alone, so a member
     // that a struct inherits is missing there, whatever opens the struct's base: an alias of the document, of another one or a default, or a
@@ -156,19 +157,49 @@ public class BaseInputFormationBindingTest
         Assert.Equal(records, Bound(Declared(source), Declared(other), Declared(defaultAliases)));
 
         string Declared(string text) => paths.Aggregate(text, static (x, path) => x.Replace(path[0], path[1], StringComparison.Ordinal));
+    }
 
-        static string[] Bound(string source, string other, string defaultAliases)
-        {
-            var c = Compilation.CreateForTest();
-            c.Project.ProjectFile.Alias = defaultAliases.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            Assert.True(c.Prepare(TargetProfile.Windows.Target));
-            c.Kotonoha.AddSource(new SourceDocument("Main.kimi", source));
-            c.Kotonoha.AddSource(new SourceDocument("Other.kimi", other));
-            var complete = c.Bind().IsComplete;
-            string[] found = [.. c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)];
-            Assert.Equal(found.Length == 0, complete);
-            return found;
-        }
+    // SPEC 9.5.1, 18.2.1: an alias's target is formed once, on demand or after the conformances are registered: its length may read a constant
+    // through a base, whose argument may be a projection. A use that needs a target while it is formed closes a circle, which has its record
+    // at that use; the length without a value has its own.
+    [Theory]
+    [InlineData("own-member", "alias Family<[Limits.n of i32]>.H\ngroup Limits\n    public let n: isize = Outer.K.k\nstruct Outer: B\n    public group K\n        public let k: isize = 3\nstruct Family<T>\n    public group H\n        public open struct B\n            public let K: isize = 4\n", "")]
+    [InlineData("projection-in-argument", "alias Family<[Limits.n of i32]>.H\ncontract C\n    associate Y\nopen struct Bz\nstruct O2\n    Self is C\n    associate Y is Bz\nopen struct Shell<T>\n    public group G\n        public let k: isize = 3\nstruct Outer: Shell<O2.(C).Y>\ngroup Limits\n    public let n: isize = Outer.G.k\nstruct Family<T>\n    public group H\n        public struct S\nstruct U\n    let s: S\n", "")]
+    [InlineData("short-projection-in-argument", "alias Family<[Limits.n of i32]>.H\ncontract C\n    associate Y\nopen struct Bz\nstruct O2\n    Self is C\n    associate Y is Bz\nopen struct Shell<T>\n    public group G\n        public let k: isize = 3\nstruct Outer: Shell<O2.Y>\ngroup Limits\n    public let n: isize = Outer.G.k\nstruct Family<T>\n    public group H\n        public struct S\nstruct U\n    let s: S\n", "")]
+    [InlineData("two-open-i", "alias Family<[Limits.n of i32]>.H\nalias Family<[3 of i32]>.H\ngroup Limits\n    public let n: isize = D.G.k\nstruct D: B\nstruct Family<T>\n    public group H\n        public let k: isize = 3\n        public open struct B\n            public group G\n                public let k: isize = 3\n", "CyclicBinding_Kd: struct D: B | InvalidTypeFormation_Kd: alias Family<[Limits.n of i32]>.H")]
+    [InlineData("named-open-i", "alias H => Family<[3 of i32]>.H\nalias Family<[Limits.n of i32]>\ngroup Limits\n    public let n: isize = D.G.k\nstruct D: H.B\nstruct Family<T>\n    public group H\n        public let k: isize = 3\n        public open struct B\n            public group G\n                public let k: isize = 3\n", "CyclicBinding_Kd: struct D: H.B | InvalidTypeFormation_Kd: alias Family<[Limits.n of i32]>")]
+    [InlineData("two-named-i", "alias X => Family<[Limits.n of i32]>.H\nalias X => Family<[3 of i32]>.H\ngroup Limits\n    public let n: isize = D.G.k\nstruct D: X.B\nstruct Family<T>\n    public group H\n        public let k: isize = 3\n        public open struct B\n            public group G\n                public let k: isize = 3\n", "CyclicBinding_Kd: struct D: X.B | DuplicateBinding_Kd: alias X => Family<[3 of i32]>.H | InvalidTypeFormation_Kd: alias X => Family<[Limits.n of i32]>.H")]
+    [InlineData("length-i", "alias Family<[Limits.n of i32]>.H\ngroup Limits\n    public let n: isize = E.G.m\nopen struct Base<T>\n    public group G\n        public let m: isize = 3\nstruct E: Base<[k of i32]>\nstruct Family<T>\n    public group H\n        public let k: isize = 3\n        public open struct B\n            public group G\n                public let k: isize = 3\n", "CyclicBinding_Kd: struct E: Base<[k of i32]> | InvalidTypeFormation_Kd: alias Family<[Limits.n of i32]>.H")]
+    [InlineData("argument-two-i", "alias Family<[3 of i32]>.H\nalias Family<[Limits.n of i32]>.H\ngroup Limits\n    public let n: isize = E.G.m\nopen struct Base<T>\n    public group G\n        public let m: isize = 3\nstruct E: Base<B>\nstruct Family<T>\n    public group H\n        public let k: isize = 3\n        public open struct B\n            public group G\n                public let k: isize = 3\n", "CyclicBinding_Kd: struct E: Base<B> | InvalidTypeFormation_Kd: alias Family<[Limits.n of i32]>.H")]
+    [InlineData("two-projections-i", "alias Family<[R.T.N.n of i32]>.H\ncontract C\n    associate Y\nstruct S\n    Self is C\n    associate Y is B\nstruct S2\n    Self is C\n    associate Y is B2\nstruct D: S2.(C).Y\nopen struct Q: R\n    protected group Kn\n        public let n: isize = D.G.k\nopen struct R\n    private group Kn\n        public let n: isize = 3\n    internal struct T: S.(C).Y\n        internal group N\n            public let n: isize = Q.Kn.n\nstruct Family<X>\n    public group H\n        public open struct B: Q\n        public open struct B2\n            public group G\n                public let k: isize = 3\n", "InvalidTypeFormation_Kd: internal struct T: S.(C).Y | InvalidTypeFormation_Kd: struct D: S2.(C).Y")]
+    [InlineData("one-projection-i", "alias Family<[R.T.N.n of i32]>.H\ncontract C\n    associate Y\nstruct S2\n    Self is C\n    associate Y is B2\nstruct D: S2.(C).Y\nopen struct Q: R\n    protected group Kn\n        public let n: isize = D.G.k\nopen struct R\n    private group Kn\n        public let n: isize = 3\n    internal struct T: B\n        internal group N\n            public let n: isize = Q.Kn.n\nstruct Family<X>\n    public group H\n        public open struct B: Q\n        public open struct B2\n            public group G\n                public let k: isize = 3\n", "InvalidTypeFormation_Kd: alias Family<[R.T.N.n of i32]>.H | InvalidTypeFormation_Kd: struct D: S2.(C).Y")]
+    public void AnAliasIsFormedOnceItsLengthCanBeRead(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(form, program + "public func main() => ()\n", records);
+
+    // SPEC 6.2.2, 23.1: a base named indirectly relates the declaration that it means and says how to name it.
+    [Theory]
+    [InlineData("contract Shape\n    associate Outline\nopen struct Frame\nstruct Square\n    Self is Shape\n    associate Outline is Frame\nstruct Drawn : Square.(Shape).Outline\n", "'Outline' is an associated Type; a base clause names its struct directly, never through a projection", "    associate Outline")]
+    [InlineData("open struct Frame\n    public open struct Part\nopen struct Window : Frame\nstruct Lost : Window.Part\n", "'Part' is inherited here; a base clause names the struct where it is declared: Frame.Part", "    public open struct Part")]
+    public void ABaseNamedIndirectlySaysHowToNameIt(string program, string note, string declaration)
+    {
+        var record = Assert.Single(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(program + "public func main() => ()\n")));
+        Assert.Equal(nameof(DiagnosticCode.InvalidTypeFormation_Kd), record.Code);
+        Assert.Equal(note, record.Note);
+        var start = Assert.Single(record.Related!).Span!.Value.Start;
+        Assert.InRange(start, program.IndexOf(declaration, StringComparison.Ordinal), program.IndexOf(declaration, StringComparison.Ordinal) + declaration.Length);
+    }
+
+    // SPEC 9.5, 18.2.3: a configured default alias takes part in a base clause and in an alias's length as a source alias does: it gives the
+    // Name that a protected declaration of an opened struct leaves free, and a circle through the Name it gives has its records. The
+    // declarations in the reverse order have the same.
+    [Theory]
+    [InlineData("alias Q\n", "public open struct Q\n    protected open struct Node\ngroup Defaults\n    public open struct Node\nstruct D : Node\n")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n", "group Limits\n    public let n: isize = q\ngroup Defaults\n    public let q: isize = 3\nstruct Family<T>\n    public group H\n        public let k: isize = 3\n")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n", "group Limits\n    public let n: isize = k\ngroup Defaults\n    public let k: isize = 3\nstruct Family<T>\n    public group H\n        public let k: isize = 3\n", "CyclicBinding_Kd k", "InvalidTypeFormation_Kd Limits.n")]
+    public void ADefaultAliasOpensItsNames(string alias, string declarations, params string[] records)
+    {
+        Assert.Equal(records, Bound(alias + declarations, string.Empty, "Defaults"));
+        Assert.Equal(records, Bound(alias + string.Join('\n', Regex.Split(declarations.TrimEnd('\n'), "\n(?! )").Reverse()), string.Empty, "Defaults"));
     }
 
     // SPEC 9.4.2, 9.6: T derives from Q, so Q's own protected N is reached, not R's private one: in T's own Constraint (rx1) and in a
@@ -208,6 +239,20 @@ public class BaseInputFormationBindingTest
     private const string One = "public func main() -> ()\n    let x = one()\n";
 
     private const string Prefix = "open struct Base\ncontract Origin\n    associate Item\nstruct Source<T>\n    T is i32\n    Self is Origin\n    associate Origin.Item is Base\n";
+
+    // The records of two sources of a module with configured default aliases, each as its code and node, sorted.
+    private static string[] Bound(string source, string other, string defaultAliases)
+    {
+        var c = Compilation.CreateForTest();
+        c.Project.ProjectFile.Alias = defaultAliases.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.True(c.Prepare(TargetProfile.Windows.Target));
+        c.Kotonoha.AddSource(new SourceDocument("Main.kimi", source));
+        c.Kotonoha.AddSource(new SourceDocument("Other.kimi", other));
+        var complete = c.Bind().IsComplete;
+        string[] found = [.. c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)];
+        Assert.Equal(found.Length == 0, complete);
+        return found;
+    }
 
     private static StructKoto Type(Compilation c)
         => Assert.IsType<StructKoto>(c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S"));
