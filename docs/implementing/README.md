@@ -42,13 +42,13 @@ Updated: 2026-12-28 (W-708). None of the three plans is complete.
 
 **Left**
 
-- **Q-1695 (PLAN G3702):** at an `objref/U` argument, a branch without a source of known Type, and a call whose Type only the branches decide. It is built, but the whole test run showed that it refuses a valid program. The cause is known, and its repair is next. The plan closes after it.
+- Rule 4: the check of the items of Q-1695 by somebody who did not work on the plan.
 
 **Done**
 
 - Principles A and B and the SPEC text (DECISIONS BU-224, BU-244, BU-252 to BU-254).
 - Q-1602, Q-1603 and Q-1604 (W-687); ranges such as `w..10` through a branch (O-1256 (A), W-689); Q-1673 (W-690, DECISIONS R7-M733 to R7-M735); Q-1684 (W-693, DECISIONS R7-M737); Q-1693 (W-695, DECISIONS R7-M746).
-- The check of every item; what it found last is Q-1695.
+- The check of every item; what it found last was Q-1695 (W-709, DECISIONS R7-M748). Its limits are PLAN G3925 to G3929.
 
 ## Rules
 
