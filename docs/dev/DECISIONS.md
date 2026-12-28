@@ -965,6 +965,8 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - (c) a nested function's body that names an outer local's Origin, as its signature may not (Q49 (d)); instead: leave the entry out.
   - Any other VALID form that is accepted today and would fall goes to the owner by name first.
 - **Q51 A relation of Origins is written `a outlives b`; the word `origin` only declares** (2026-12-28, the owner in K's dialog, 09:20, O-1309, verbatim: 「O-1309 / それで進めてください」; unit Q-1713). Today the same word begins a declaration (`{origin a}`) and a relation (`origin a outlives b`), and the owner found the two hard to tell apart (09:10). The relation takes the form of a Constraint: subject, word, object; its meaning, places and order do not change. The rule that takes `origin(b) == a` in a leading region away from a call of a function named `origin` (F.3.2) goes with the word. It is built after Q-1701 to Q-1706 have landed, which remove many of these lines, and before the parked branches are converted from the old notation. Until it lands, SPEC and the compiler keep `origin a outlives b`. Rejected: another word at the declaration (`{let a}` reads as a variable, R7-M754); `where a outlives b` (a Constraint has no such word).
+  Amended (the owner in K's dialog, 2026-12-28, about 14:29, verbatim: 「Q-1713 のコンパイラ部分だけ、Back で先に作り始めてください」): the compiler part of Q-1713 is built ahead, by the Back, on a
+  local branch; its landing and the rewriting of the tests keep their place after the other units.
 - **Q52 One more VALID form may fall with the simplification; a specialization's header includes its Type arguments** (2026-12-28, the owner in K's dialog, 12:03; verbatim 「O-1311 / OK」 and
   「O-1310 / 進めてください」). Extends Q48 to Q50.
   - (a) O-1311, Q-1701: a conformance clause's Origin that `origin n outlives static` then fixes (PLAN G3841); instead: `static` in its place.
@@ -976,6 +978,14 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   `P@exchange(v)`, `a@swap(b@uniq)`, `h@clone`, `h@downgrade`, `w@upgrade`; the factories go for `@obj`, `@rc`, `@arc`, and `replace` for `=` (O-978 (A)). Cyclic construction calls the user's
   function, so it becomes `Weak<s/T>.cyclic(build)` (agreed 12:23). The build begins after the simplification and the three plans; design and work plan: `docs/proposals/2026-12-28 At Operations and
   Implementation Plan.md`. Until it lands, SPEC and the compiler keep the functions.
+- **Q54 Q-1704 lands with a smaller depth for one chain** (2026-12-28, the owner in K's dialog, 13:05, O-1313, verbatim: 「O-1313 進めてください」). Where each struct's base reads a length whose constant is read
+  through the next struct's base, dev checks about 6,600 steps and the unit about 5,000 before the compiler's stack overflows; programs between the two fall for now. The limit of both compilers is one row,
+  PLAN G3863, repaired later. Rejected: a repair in the unit (50 to 70 lines, a second walk over the same names, in a unit that simplifies).
+- **Q55 Q-1703 goes on after its third refusal, with one repair** (2026-12-28, the owner in K's dialog, about 14:12, O-1314, verbatim: 「Q-1703 進めてください」). The unit rewrites names when a function's header
+  closes, and one place closes the header of a nested function in its middle, so a VALID program that dev accepts was refused (`artifacts/units/simp/q1703/rv/p4/bi-two-i32-v`). The repair: a header closes at
+  one place, its end; whoever needs its row before gets an open one, and every other caller asserts that it has closed. Before a reader looks again, the marker for replaced names still held runs over all
+  programs of the four reviews and is empty. A fourth refusal holds the unit until all others have landed, and the rule itself goes back to the owner. Rejected: nested clauses bind after the headers around them
+  (it moves the binding order of every program with nested functions).
 
 ## Code rules (2026-10-12)
 
@@ -3935,7 +3945,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     or `r` read the local's annotation, whose omitted Origins are atoms formed outside every body (E5's broken-contract class) that
     nothing links to the local's region: the store was accepted on both pipelines. A root function naming a document-local is the same
     form. An unannotated local has no Type yet there; the header fails, and `BindFunction` binds it again in the body, which has typed
-    the local (d6u, `LocalRegionCompletionTest`'s NestedNamedFinite). The interim leaves that class: every probe of it is sound, but
+    the local (d6u, `LocalRegionCompletionTest`'s NestedNamedFinite, since R7-M758 the Closure NestedClosureFinite). The interim leaves that class: every probe of it is sound, but
     its invalid twins get misplaced records (`CallActivationConflict_Kd` in `put`, `ComparisonLoanConflict_Kd` at a block's local), a
     valid `pick(r)` of `func pick(v: ref/i32 during r) -> ref/i32 during r` is `NoApplicableOverload_Kd`, and the MIR build (shadow)
     reports d6u's local region in `put`'s declaration row as `InternalInvariant_Kd` (E2's broken contract; the ledger's (b) rows
@@ -3958,7 +3968,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     well-formedness premise. Then this rule, its rows and `b-g230-e2` go: d6 is Unproven at its input, d6v and d6r are accepted.
   - Rejected: (A) now (the design's prototype: the chain alone changes nothing; the link alone judges w's region as `put`'s; both make
     every form Unproven at the parameter); testing the resolved atom alone (where `BindFunction` binds the header again the name finds
-    the local's region); every local's name (moves NestedNamedFinite, a valid native fixture, and d6u); testing every Origin of the
+    the local's region); every local's name (moves NestedNamedFinite, a valid native fixture, now NestedClosureFinite, and d6u); testing every Origin of the
     local's Type before the name selects one (invalid names became `Unsupported_Kd`).
   - Extended by R8-M56 (PLAN G492-a (ii), the owner's O-394 (a), 2026-11-19): the interim also covers a written Origin naming an
     enclosing `let` local's written Type, as a `var` local's, until PLAN G230 (A).
@@ -12140,6 +12150,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Rejected: a FunctionKoto member (a semantic fact on syntax); a second chain beside `EvaluatingBody`; a body derived from syntax parents
     at use; `BindingScope.Function` at DeclareFunction (gives f, not (f, i), in a default value).
   - Open: PLAN G230's N1, N2, acc_lift and the module-level form; G1369 (t4_clause).
+  - Superseded in part by R7-M758: a named nested function's signature names no Origin of a body local, so the title's second half, "The name link" and "A call in the declaring body" have no case for it. `DeclaringBody` as the one recorded fact stands, and so does the result fit at the value.
 - **BU-259 A default names only the preceding parameters by its position: `Binding.Functions` owns SPEC 7.2.3's parameter positions
   for every name lookup (PLAN G1362)** (Front, 2026-11-24; Binding; Q-760, D-1259; Major, an acceptance mover, class 1; the
   owner's D-1236 (A), verbatim 「D-1236 a」, and D-1247 (a), verbatim 「a」; F's G1362 rulings 1-8; design `front\notes\restart13\g1362\design.md`,
@@ -12499,7 +12510,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     r (rv8_var_bound) move from `Unsupported_Kd` to `UnprovenOriginRelation_Kd` at the same place (`Unsupported_Kd` -2,
     `UnprovenOriginRelation_Kd` +2); a Reborrow through such an input passed to another function is valid (root and accessor forms
     accepted). Rows: `ClosureEnvironmentOriginTest.ANestedSignatureNamingABodyLocalNamesItsRegion` (rf_d6, rf_nest, acc_inv,
-    T1_rf_reborrow, T1x, T2b_acc_reborrow, T2_acc_reborrow, rv2_relay_inv, rv8_var_bound). A5 oracle: 1,764/1,764 rows, 0 record
+    T1_rf_reborrow, T1x, T2b_acc_reborrow, T2_acc_reborrow, rv2_relay_inv, rv8_var_bound; since R7-M758 Closures, without rf_nest and rv2_relay_inv). A5 oracle: 1,764/1,764 rows, 0 record
     differences on the stack's head (5791a84df0, `a5-oracle-unit.sh b-g230h c56616439`).
   - Rejected: a reader exception for a module or accessor body (a second copy of the chain rule); keeping the gate with a whitelist of
     A5's Unclassed arms (the Middle's c2 interim).
@@ -12568,6 +12579,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     name of a local's region by position (G1369's (iv); `during w` of a non-borrow cannot be judged at the header, D-990's rejected
     (c)); fixes of the early read inside G1369 (G1369-18's (A), (B)).
   - **Amended by R7-M456:** the demand of a body local stands; what a header demands binds outside the state of clause binding, at `OriginCandidate` and `BindHeader`.
+  - Superseded in part by R7-M758: no header, clause or Constraint of a named function names a body local, so none demands one but by a length (SPEC 9.6). "`BindFunction`'s second binding stays as a temporary structure" and Exposure (cyc_init, G230H-7) no longer hold. A name of a local from a later local or a Closure still reads the declared Type.
 - **BU-265 A Closure literal's environment is formed once in the pass, by its binding or by a demand from its body that comes
   first (PLAN G230-H (i))** (Front, 2026-11-26; Binding; Q-806, D-1310; Major, with BU-264; F's ruling G230H-5) SPEC 7.7.1, 7.7.2,
   15.3.4, 23.1.2. Extends BU-258's rule (a named function's declaring body is the index walk's) to Closure literals.
@@ -12649,6 +12661,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       hdr_dup_par would be accepted; a cross-scope duplicate rule (a second copy of 9.3's), a per-form declaration clause, or the
       parameters declared in the body scope (restructures every `scopes[literal]` reader for no SPEC difference) (G230H-13 (a), (b),
       (d)).
+  - Superseded in part by R7-M758: the environment is not demanded "by a header bound in its body", and "The header's reach" no longer holds for a named function's header, which names nothing of the literal. The query, its one criterion for not ready, its invariant and `VisibleAt`'s row stand, and so does an entry that a Closure's header or a local's annotation in the body names.
 - **BU-266 An open literal or join argument is fitted and ranked at its open Type; a projection over an atom is an atom (PLAN G814)**
   (Front, 2026-11-26; Binding; Major, an acceptance mover both ways (Q17 class 1 and class 3); design `artifacts\units\g814\design.md`
   with its review ACCEPT WITH CONDITIONS C1-C3 and F's rulings G814-1 to G814-4 (`artifacts\units\g814\ruling.md`); R7-I2's E1 step
@@ -13156,7 +13169,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     program at a merged part. That reason no longer holds: the merge accepts invalid programs at the name (G922's class 1), and the
     owner chose the gate as the interim. The gate reads only a merged region outside its body through a binding no Closure carries;
     every other name keeps R8-M56's reading.
-  - **Removal.** G922 U2 (R7-M215: Place, Copy and binding Subjects, read at their path regions) and U3 (Tuple literal Subjects, carried path regions; call Subjects and `for` slots with PLAN G922's O-2 row) move their forms from the limit, O-540's forms among them, form by form; the last removes `Merged`, `MarkMerged`, `UnmergedSelection` and `CarriesBinding`.
+  - **Removal.** G922 U2 (R7-M215) served named functions alone and left with R7-M763. A later unit that reads a merged region at its path in a Closure's header (U2's forms, Tuple literal Subjects, carried path regions; call Subjects and `for` slots with PLAN G922's O-2 row) moves the forms from the limit, O-540's forms among them, form by form; the last removes `Merged`, `MarkMerged`, `UnmergedSelection` and `CarriesBinding`.
   - **Moves.** Class 1 (invalid, accepted before): pbm, pbmn, pbmn2, pbmu, pbmg2, pbmc1 (b is not carried), rvb and rvn take the
     limit at their names, and so do rvcn and rvcnc (a named function's or a nested Closure's header inside a Closure body names that
     Closure's captures, which carry only its own uses: SPEC 15.6.5's "any other nested body"), and cbu (an omitted-list Closure's body
@@ -22503,74 +22516,8 @@ Closure row of `MirCases.Branch`).
     given by position, `$tryWrite`'s writes and status at 0 (MIR forms the writer's Reborrow), so no node-keyed prepared operand remains.
 - **R7-M214** (six pipeline-bound operands kept argument nodes until R9; the owner's O-630 (A)): removed by R9-M37 (R9 G1733
   (S)-op-2b, fbf536aad); full text at e8c9cc4fc.
-- **R7-M215 A merged `let` region is read at its slot path where a written name outside its body selects it (PLAN G922 U2)**
-  (2026-12-03; Front, Binding; Major, an acceptance mover; design `artifacts\units\g922\design-u2.md` r2, its independent review
-  `review-u2.md` and recheck `recheck-u2r2.md`, its implementation review `review-impl-u2.md`, and F's rulings G922-47 to G922-53
-  (G922-52 and G922-53 on nclv); the owner's
-  O-534 (path regions); the A5 corpus oracle (`artifacts\verify\f-g922u2-oracle`, 1,764 programs, 0 record differences); the
-  Middle's RP17 consent and A5 consent on pbmplq and pbmtmq with their twins pbmpl and pbmtm, `artifacts\units\g922\m-consent-u2.md`
-  phases 1 and 2, 2026-12-03) SPEC 14.8.3, 15.1.6,
-  15.3.4, 15.4.4, 15.6.5. Amends BU-273 in part: BU-273's limit stays for every other form until U3; answers R8-M56's rejected
-  option D.
-  - **Representation.**
-    - The path region is `LocalRegionSlot(owner, slot, R's row)`, published once per pass with R's value (`ValuedRegion`, in the
-      owner's declaring body, `FormingBodyOf`, so its atom is that body's as R's is), never R's Compared bounds (safe by O-400 (b):
-      the bounds only add premises, and the nested body that reads the path region gets none).
-    - Its key is (owner, slot path), with steps `c<i>` (a Tuple component, a layer's referent `c0`, Type argument i), `o` (the
-      part's own Origin) and `a<j>` (Origin argument j). One dictionary keyed by (the owner's symbol, parent slot, step)
-      (`Binding.pathSlots`), built at the first path read and cleared in place per pass (`ResetLocalRegions`), gives each node its
-      slot; a re-opening keeps an owner's paths, so a re-binding gets the same atom.
-    - **Slots (G922-50 R1).** A node's slot is `int.MinValue + count` (count: the dictionary's entries at minting), a floor no
-      opening reaches: every opening slot counts down from -1 (`slot--` in `LocalBorrowType`, `ResolveInitializerOrigins`,
-      `InferLocalOrigins`; `-1 - regions++` in `FixedRegion`; -1 in `SubjectRegion` and `BindingTypeOf`), and a Dictionary holds at
-      most 2,146,435,069 entries, so no path slot is the root's parent sentinel -1 and none meets an opening slot. No int is kept
-      beside the merged row.
-    - It is read only where the selection has a root: each step kind that the plan (`BoundMatch` positions: a Tuple element, a Case
-      payload whose declared Type is the enum's Type parameter, `ImplicitFollows` over safe layers), the Subject acquisition (a Copy
-      or Move of a bare Place; in place, the Owner, Obj, Rc and Arc arm's own Borrow above the Place, the Reborrow and Copied arms at
-      the Place), `SelectedOrigin` (a plain name's `o`; a projection's peeled layers then `a<j>`, a Slice's `o`) and `NextPathStep`
-      (a Member of a Tuple element or of a Field whose declared Type is its receiver's Type parameter, a Follow over a safe layer, the
-      owner or a Pattern binding at the Root) publish either composes or gives no root, with no Closure body between the use's body
-      and the region's body. A named step that misses R is `InternalInvariant`. Every no-root form keeps BU-273's located
-      `Unsupported_Kd`: a Tuple literal or call Subject, a `for` decomposition, a `try` plan, a pair-layer Subject, a meet selected
-      as a whole, a Closure between.
-  - **Owner:** `Binding.LocalRegions.Paths.cs` (`UnmergedSelection`, `PathRegion`).
-  - **Reason.**
-    - The opening's merge is a fact of the local's own body: every reader there reads the one value (R8-M56). Outside it, a nested
-      signature's name is a fixed Origin with no premise (15.6.5), and each binding names the part at its position (14.8.3), so
-      only the path tells t.0 from t.1.
-    - R8-M56's option D was rejected because "a second region ... every consumer must choose between". That reason no longer
-      holds: the path region exists only where a name outside the body selects the merged region, and it carries the same value,
-      so no consumer chooses.
-  - **Rejected.**
-    - Opening a `let` per path as `var` is opened: it expands a DAG's paths (O-R2).
-    - A path computed in `BindingTypeOf` for every binding: it costs every binding and steers the function.
-    - A new OriginKind: every Origin consumer would gain a case.
-    - Path slots from the opening's next slot plus the count: opening slots count down, so such a slot can be R itself or the
-      root's sentinel, and two paths would share an atom (G922-50 R1).
-    - Keeping BU-273's limit: it is a support reduction.
-  - **Cost.** O(path length + Pattern depth) per name that selects a merged region outside its body, and one retained dictionary
-    entry per distinct step; nothing else allocates (the key is a value tuple, the walk recurses with no buffer). A warm pass
-    allocates nothing (`TypeDagScalingTest.AWarmPassOverMergedLeafPathsAllocatesNothing`; `AWarmPassOverAUsedLetDagAllocatesNothing`
-    unchanged). The n = 40 chain's two names walk 39 steps each, never the DAG's paths
-    (`AMergedLeafNamedInANestedSignatureReadsItsPathRegion`).
-  - **Moves** (against dev ea7d5f577; `OriginPremiseCatalogTest.MergedRegionRows`; in-program positions; UPR =
-    `UnprovenOriginRelation_Kd`).
-    - Class 4 (a rejected program's records; the U1 limit leaves): pbm, pbmn, pbmn2, rvn, rvr, call, ota, mvx and pbmtm UPR@5:68;
-      pbmu UPR@6:68; rvb UPR@6:43; acc UPR@9:76; mth UPR@8:72; callb `UnresolvedBinding_Kd`@5:13 (PLAN G230-H (rest)'s own record
-      at the call, back once inner's header binds) and UPR@6:68; pbmlf, pbmlfv and pbmrb UPR@10:82; pbmpl, pbmru and pbmpbr
-      UPR@9:82; pbmfw UPR@6:68; pbmbx UPR@8:68.
-    - Counted (DECISIONS Q13: a record added on a program dev already rejects): nclv (valid; dev rejects it only through PLAN
-      G230-H (rest)'s `InvalidOriginBinding_Kd`@6:24 and @6:35, which it keeps) loses U1's two limits and gains A5's UPR@7:24.
-      Its failed clause holds no Origin and proves nothing, so the relation between its two path regions is a fixed-fixed relation
-      only that clause's repair could prove: R7-M66's F-H1-6, BU-159's counted dependent. It stays beside the clause's records until
-      G230-H (rest) lands (§6).
-    - Class 3 (valid, U1's reductions removed, now accepted): pbmq, pbmm, pbmp, pbmfp, `one`, pbmpb, pbmplq, pbmtmq, otaq and pbmbq.
-    - Adversarial I twins, rejected: pbmb UPR@7:76, pbmd UPR@5:68, pbmdag UPR@11:68, pbmmr UPR@5:76, pbmpr UPR@9:82, pbmfr UPR@5:87.
-    - Unchanged: pbmlo (own layer regions); pbmfor and pbmps (no root); every U3 row and pbmg2.
-  - **Removal.** U3 covers Tuple literal Subjects, carried path regions and rvh; call Subjects and `for` slots leave the limit with
-    PLAN G922's O-2 row (SPEC 10.8). The last of them removes `Merged`, `MarkMerged`, `UnmergedSelection` and `CarriesBinding`, and
-    BU-273 becomes a superseded line.
+- **R7-M215 A merged `let` region is read at its slot path where a written name outside its body selects it (PLAN G922 U2)**: superseded by R7-M763
+  (since R7-M758 no named function's signature names such a region); full text at 1f61477ec3.
 - **R7-M216 A deferred binding is a formation's: `ProjectionOutcome.Deferred`, met over ContractType's answer; the proof intake reads
   a deferred part as itself**: superseded by R7-M275 (its `ProjectionOutcome.Deferred` is deleted with the old route; ComponentSummaries' header now says
   "R7-M216 superseded by A4"); full text in commit 16c7f9126.
@@ -36043,6 +35990,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     false dependency on every overload, 54 lost); nesting levels (a function declared inside the demanded initializer is lost); the owed
     row recorded and judged later (R7-M432 rejected the replay); a located `Unsupported_Kd` (it refuses valid programs).
   - Amended by R7-M546: a header demanded early waits for its own function's expansion (`SupplyOwnPremises`), not for its rank's.
+  - Superseded in part by R7-M758: a root function's header and Constraints name no top-level local, so the reason in "Rule" and "`BindVariable` leaves the step" have no case. "Within a step (PLAN G2497)" no longer holds: a rank's Constraints bind in one pass; a read of one before that pass is the located limit still, and only a body that a length demands makes such a read. Of that paragraph stand `OriginParts` as the one decomposition and `OriginTargetOf` as the one lookup, now with one reader. "Stays open: G2497's residue" is that read alone. The order of the ranks, the state of the step (`ClausesOpen`) and "A function's own premises come first" stand.
 - **R7-M458 An implementation has one Origin of its own for each Origin of its original's contract, and its header is compared with that contract (InheritOrigins)** (Front, 2026-12-19; Q-1367, D-2003, W-606; PLAN G2589; class 1, native; Major;
   SPEC 8.13.2, 6.4.1, 6.4.2 (3), 15.3.4, 15.3.7).
   - **Rule.** The map from the original's Origins to an override's or a specialization's is one to one by construction: an input's omitted Origin is that input's own; an aggregate slot takes the header's slot at its place where that
@@ -36574,20 +36522,7 @@ edges; the call-region reading (FixedAtCall) stays.
   - Rejected: (a) the MIR rule named in R5-M79's "Not sites" (a consumer deciding by syntax kept by name); (c) a new `HirOp` member
     (`HirOp` at its limit 40; same meaning as Body); deciding in `OpOf` before the members are published (it would re-run each
     member's Op and the publisher's position rule for a constructor's body).
-- **R7-M365 G2165 position condition (temporary structure).** A written Origin whose nearest Origin owner is a named function
-  (`OriginOwner` is a non-anonymous FunctionKoto, the test BindType's Signature demand makes at Types.cs:180) keeps its own record instead
-  of resting on its value's failed Type source (FailedTypeSource). Reason: BindFunction binds a named header again at its statement
-  (Functions.cs:144), where an input the first binding's demand began (a cycle through the header included) reads as final, and no
-  published fact tells that failure from an independent one. The test also keeps the body's positions outside any local, accessor or
-  literal (a Type argument in a `return`), which the second binding never reaches. Removal condition: a named header binds once (G230-H
-  (rest)); the input's state at the demand (`resolvingTypes` or the Variable query's Running state) then decides those Origins and the condition goes
-  (PLAN G2183). Rejected: FailureReported alone (cyc_init's owner-decided record at 3:33 moves to `let r` 2:5; cyc_two and selfpar lose
-  theirs); a walk to the use's own declaration (a second copy of the derivation rule).
-  - **Amended (PLAN G2190):** the Origin consults the Type source it rests on (`Consulted`) at both FailedTypeSource callers
-    (BindOriginName's resting branch and the projection path), so the running frame rests on it whatever the name's lookup read; PLAN
-    G2190 (a Capture symbol's lookup read nothing, so the Type an Origin is written in kept no cause and an anonymous literal's slot was
-    neither typed nor failed: InternalInvariant_Kd). Closed by `claude/f-g2190`@499cfac01.
-  - **Amended by R7-M456:** the exception no longer concerns a Constraint, which binds once; a cycle through a Constraint rests on the local.
+- **R7-M365 G2165 position condition (temporary structure)** (2026-12-14): superseded by R7-M758 (a named header binds once, its removal condition; the amendment for PLAN G2190 stands there); full text at 1f61477ec3.
 - **R7-M366 A5's classes are split by the borrows on the binders the body's values depend on, and each class reads its valued
   regions over its own case set (B, F)** (Back and Middle, 2026-12-1x; RS-6b c2 (c2-0, c2a and its fourth and fifth commits), one
   landing and one Q row, Q-1257, D-1908; Major, an acceptance mover; ef5b77341 and f59c48323 (c2-0), 4a7145abc (c2a with rv4's R1
@@ -37205,7 +37140,7 @@ edges; the call-region reading (FixedAtCall) stays.
   - **Price (the owner's O-1026 (A)).** 13 generated valid programs that dev accepts take the limit (named in PLAN G2760), each family with
     a way out that dev, c1b-1 and this unit accept and that prints its value at O0 and O2 (`rs-7/c1b2/p5/wo-*-split-v`, `wo-*-nameu-v`).
     Valid programs that dev refuses with `UnprovenOriginRelation_Kd` take the limit instead (`rs-7/c1b2/review/p/g-um-up-arg-x-ca-v`,
-    `g-um-up+dn-arg-x-pdadca-v`; `rs-7/c1b2/review-m/p/f2-clo0-v`, a Closure capturing nothing; `f3-fn-v`, a named nested function).
+    `g-um-up+dn-arg-x-pdadca-v`; `rs-7/c1b2/review-m/p/f2-clo0-v`, a Closure capturing nothing; `f3-fn-v`, a named nested function, whose test row is a Closure since R7-M758).
   - **Moves (Q13).** The unit's 5,218 programs against the form without (A) (`rs-7/c1b2/cells/a.tsv`): 230 programs (18 valid, 212
     invalid), each an `UnprovenOriginRelation_Kd` at a chain's site that becomes `Unsupported_Kd` there (198) or an `Unsupported_Kd` added
     beside an `UnprovenOriginRelation_Kd` at the same use by a class split (32 invalid); none other. `rs-7/c1b2/review-m/p/r1-ref-i`: its
@@ -37701,7 +37636,7 @@ edges; the call-region reading (FixedAtCall) stays.
         CarriedIn walk, ValueIn).
       - A visited set for cycles: an allocation per read, for a case the publication order forbids.
   - **Test rows relabelled in D's landing** (blind labels, `artifacts/units/g2514/d41/blind2/outcome.md`; fully blind, labels stamped 16:48:47 and 21:57:03 before any output; D = f75ec1b94; dev refuses each of the 14 with one UnprovenOriginRelation_Kd).
-    - **14 rows to V** (rows named `-i` in d41/p; the test row is expected valid, accepted by D and the probe): `ClosureEnvironmentOriginTest.ANestedSignatureNamingABodyLocalNamesItsRegion` (12 rows): `dt_lift4` (c04, 0.65), `a_nf_lift_nest2` (c11), `nest2_lift` (c16), `clo_lift` (c07), `ann_lift` (c12), `t4_clause` (c19), `t4_clo_sig` (c10), `t4_two` (c18), `rv_chain_x` (c05), `rv_root_clo` (c06), `t4_root` (c14), and `t4_clause_var` (c01: split 0.55, V by O-1042 (A)); `FunctionItemTest`: `d990inv` (c09); `CallOriginRelationTest`: `nc-i` (c15, 0.65).
+    - **14 rows to V** (rows named `-i` in d41/p; the test row is expected valid, accepted by D and the probe): `ClosureEnvironmentOriginTest.ANestedSignatureNamingABodyLocalNamesItsRegion` (12 rows): `dt_lift4` (c04, 0.65), `a_nf_lift_nest2` (c11), `nest2_lift` (c16), `clo_lift` (c07), `ann_lift` (c12), `t4_clause` (c19), `t4_clo_sig` (c10), `t4_two` (c18), `rv_chain_x` (c05), `rv_root_clo` (c06), `t4_root` (c14), and `t4_clause_var` (c01: split 0.55, V by O-1042 (A)); since R7-M758 the rows are Closures, without `nest2_lift`, `t4_clause` and `t4_clause_var`; `FunctionItemTest`: `d990inv` (c09); `CallOriginRelationTest`: `nc-i` (c15, 0.65).
     - **5 rows' records** (verdict INVALID unchanged; the record set follows the label and D): `CallOriginRelationTest` AWaited `q-id-ret-i` (c02): one UnprovenOriginRelation_Kd 5:12 (dev 3); `CallOriginRelationTest` AWaited `t-jn2-i` (c08): one UnprovenOriginRelation_Kd 7:16 (dev 3); `CallOriginRelationTest` AWaited `y-ab1-ret-i` (c17): one UnprovenOriginRelation_Kd 3:12 (dev 3); `InputDependentValueCallTest` `hp1-i` (c13): ComparisonLoanConflict_Kd 10:9 alone (dev adds UOR 7:17, 8:16); `CallOriginRelationTest` AWaited `t-dd-i` (c03): D's two UnprovenOriginRelation_Kd 4:41, as dev gives (dev 5 records); verdict agrees with the label; the duplicate is PLAN G2801 (dev 5).
     - Also (design-r5.md, a test input, no label change): `SyntaxIdTest` DeferredDefaults, the 41st row, takes `var r = p` in place of `let r = p` (assertions unchanged; `r5/p/dd-var` accepted on base, D and the probe; SyntaxIdTest 84/84), because under D a `let r = p` region is its value in the Closure header (SPEC 15.6.5), so that default has an answer and is not deferred; a `var` local's has none while the body is bound.
   - **Price, round 5 and O-1042 (A).** D's gains now include round 5's 21 rows (the round 5 Moves bullet) and the class 3 that O-1042 (A) names (the O-1042 (A) Moves bullet). Round 5 checks: classes on the probe, five brief classes 2,106 tests with 20 failed = the 19 blind rows + DeferredDefaults, then SyntaxId 84/84 after the row; D's seven classes + RegionTableTest + AllocationTests 7,573, 0 failed; strict build clean; `after-r5.sh` on attack, m7, g2188: 0 differ, CLEAN. Net size of round 5: src/Kimi +4 lines (2 code lines changed, 4 comment lines added), tests +1 line.
@@ -37867,6 +37802,7 @@ edges; the call-region reading (FixedAtCall) stays.
     bodies (DECISIONS R7-M432, R7-M456, R7-M525).
   - Amended by R7-M546: `StateDomains` leaves the list of the steps over the document-local ranks.
   - Superseded by R7-M641 in its Residue (InferredRank), as a whole.
+  - Superseded in part by R7-M758: G2497's halves are gone, and so is reason (a) in "Supersedes R7-M456's rejection". "Staged" still waits, for G2497's rest (PLAN G3869 (3)).
 - **R4-M133 gains (under its "Resolution (P5)" bullet):** "Amended by R7-M500: `EqualRaw` reads `ResolveReceiver` over `CompletedOrigin`, as every judging reader does; its Anchor substitution is the identity case of the step."
 - **R4-M222 gains:** "Amended by R7-M516 (PLAN G2819, G2827): a conjunct over a body region that the requirement's own premises do not prove is the body's row whether or not the premises at the use, J1 for a region at the shorter end among them, prove it."
 - **R7-M170 gains:** "Amended by R7-M516: a comparison's conjunct that the premises at the use prove is its body's row through the sink (LeavesBodyRows), unless the requirement's own premises prove it."
@@ -41040,6 +40976,7 @@ current plan's prefix (R7-M* during R7).
     where it gives nothing, the use still owes the whole list, whose own clause waits for the local. `na-only-v`: g's result is `i32`, and the call owes
     `w outlives s`. A local whose own written clause fixes the slot (`wf-set-v`) would need its declaration completed without its initializer, a second path
     through `BindVariableCore`. The list is `artifacts/units/g2869/limit.txt`: 19 hand-written valid programs, none in the library. **The owner took the limit: O-1088 (A)** (2026-12-22): it closes the leaks now; the way out is to write the local's Origin in its annotation. Against a price list of 18,718 programs the unit loses none and gains 18, each VALID by a blind label.
+  - Superseded in part by R7-M758: "A header without all its Types is not stated" (`HeaderTyped`), `EntersBody` in "A written local's Type answers a name of it" and the case of "No partial list" in which an input or the result has no Type no longer hold. The rest of the former (`WrittenLocal`, `WrittenLocalType`) and "Left: the located limit" stand, for a local that a length demands. "A Container's header binds once, for good" now holds for every header.
 - **R7-M586 (PLAN G2981; the owner's O-1106 (11) of 12-22; SPEC 8.2.2, F.6.2 `IsRequirement := "not" RequirementUnary |
   PositiveRequirement`): `is not` takes one requirement.** A requirement is parsed by one precedence everywhere (`not` before `and` before
   `or`; the second reading of a leading `not`, `ParseCondition`, is gone), and `Parser.RecoverUngroupedNegation` judges each finished
@@ -41193,6 +41130,7 @@ current plan's prefix (R7-M* during R7).
   - **A called Function Item that left its body is a located limit (PLAN G2954).** Its signature is its declaration's and names regions of a body that is neither the caller's nor around it. `BindValueCall` notes them
     (`itemRegions`); `JudgeItemRows` records `Unsupported_Kd` beside the calls that brought a region which a body's row names at its use. A call with no such row, and an Item left idle, stay accepted.
     Temporary: it goes when an Item's Type lists the Origins around its declaration, as a Closure's does (R4-M159; design section 3).
+    Removed by R7-M763: since R7-M758 an Item's signature names no region of a body around it.
   - **Rejected:** the test of the body's state (`Classified`) in the writer: it also silences a row that is formed once every body is bound (`ValidateOriginRelations`, a local's clause), without a reason in the rule.
     A price for the valid programs whose returned Function value writes the region of a `let` (24 of a family of 127 valid ones, everyday forms among them), refused until PLAN G1100: the reasons of O-400 (b) and
     O-661 (C) do not hold at this fit. The Item's limit at the call without the row test: refuses six programs that dev accepts. The limit at the row writer: hides a broken contract of another origin (PLAN G2944).
@@ -42900,6 +42838,22 @@ current plan's prefix (R7-M* during R7).
     Origin, never the header's own first one.
   - **Supersedes** the inference of a hidden Origin as the longest that its relations allow, for a header that restates a contract.
   - **Rejected:** a search of the original for a like projection anywhere; judging a Type argument where it is first bound, before the original is selected, so that its clauses are no premise.
+- **R7-M758 A named nested function names no Origin of a local or of a Closure around it** (Back, 2026-12-28; Q-1705; the owner's Q49 (d) and Q50 (c); Major, an acceptance mover; SPEC 15.3.4, 15.6, 23.1.2; `artifacts/units/simplify-nested/design.md`)
+  - **Rule.** Of the names around it, such a function uses in an Origin, in its signature, defaults, Constraints and body alike, only those that a named callable signature or a Type declares. It names no outer local and no Name that a local's annotation declares, no `for` or Pattern binding, and no parameter, header Name or written entry of a Closure, whatever Origin stands behind the name. A top-level binding is a local around a document-local function. Constructors, accessors, operators and `drop` are named callables. A Closure names all of these as before.
+  - **One place.** `OriginTargetOf` (`Binding.Origins.Annotations.cs`), the one lookup of an Origin name, answers `OriginTargetKind.Barred` and ends there: it takes no candidate of the same Name further out, and it demands nothing. An entry is read from the written list; what an omitted list captures is no name there. So the answer does not depend on what is bound or formed already. `Barred` comes before `Duplicate`: one name has one code in header and body, and a conflict around the function keeps its own record at the declaration.
+  - **Record.** `InvalidOriginBinding_Kd` at each written name (`r`, `c.at`), with the declaration that the name finds as the related place (`ReportBarredOrigin`). It is a Language error and has no Advice.
+  - **A failed input.** A written Origin in a named function rests on the failed Type of the value that it names, as in a Constraint, a local and a literal: `FailedTypeSource` has no condition on the position any more. Both its callers name the source that the record rests on (`Consulted`; PLAN G2190), so an Origin that names a capture rests on it too. Thirteen known programs lose one dependent `InvalidOriginBinding_Kd` each. All were refused and stay refused, and the record of the failed Type stands (`artifacts/units/simplify-nested/eleven.md`).
+  - **Why.** A signature is read without inferring a statement. Before, a header or a Constraint could demand a local, whose initializer could call that function: a dependency between headers and bodies that needed a second binding of the header, two halves of each Constraint step, an early environment of a Closure, and located limits for valid programs. **One way is left, a length** (`[Cfg.n of i32]`, where `Cfg` is a group and an outer local, reads both; SPEC 9.6): it binds that local with the header, and an Origin's name in the local's annotation then asks for a local before it. For this way alone stay `WrittenLocal`, `StillInferred`, the limit of a clause whose pass has not begun (`UnreachedClause`, `UnboundClause`) and `BindVariable`'s answer at an environment that is not ready (PLAN G3869, G2497, G3687).
+  - **Removes.** The second binding of a header (`HeaderTyped` and its callers); the halves of a Constraint step (`EntersBody` and its walk), so a rank's Constraints bind in one pass; a Closure's environment demanded by a header (`EnvironmentPending`, `OriginTarget.Forms`); the position condition of `FailedTypeSource`.
+  - **Checked.** Every piece that went was put back as a probe that throws: none of 16,323 programs reaches one, 29 of 473 do with the rule off (`artifacts/units/simplify-nested/sweep.md`). An earlier removal rested on "no header asks for a local first", which the length refutes.
+  - **Supersedes** R7-M365 as a whole, and in part BU-258, BU-264, BU-265, R7-M456, R7-M525 and R7-M546 (the lines there). The owner's G230H-7 (the cycle through a header) and O-1088 (A) (the located limit) have no case left. The four programs of O-1301 stay refused, now by the language.
+  - **Price** (the owner's O-1308). A valid program that names a local in a nested function falls. Ways out: the function's own Origin or an Origin of the function around it, a Closure (`let h = func (v: ref{r}/i32) ..`), or no entry in the braces.
+  - **Rejected.** The rule for the signature alone: one rule for the whole function is shorter. Going on to a candidate further out: under the list `[p@ref]` the entry hides the outer parameter `p`, and two INVALID programs were accepted. Reading what an omitted list captures: the answer would depend on whether the environment is formed. A check in each reader of the lookup.
+  - **Not covered.** A slot named through a Name of a failed Type (`v.at`, PLAN G2183), the header of an override without an original (PLAN G3870), and the code that serves only a length asking for a local ahead of its statement (PLAN G3869).
+- **R7-M763 The path regions of a merged `let` region and the limit of a called Function Item leave, since no program reaches them** (2026-12-28; Back, Binding; Minor, behavior unchanged; Q-1714; page `artifacts/units/simplify-nested/step2.md`, reader `rs/review-step2.md`) SPEC 15.3.4. Supersedes R7-M215; amends R7-M598 (its last limit) and BU-273 (its Removal).
+  - **Why no program reaches them.** Both read a region of a body from outside that body and with no Closure between: R7-M215 for a named nested function's signature, R7-M598 for the signature of an Item that left its body. Since R7-M758 a named function's signature names no Origin of a local around it.
+  - **What goes.** `Binding.LocalRegions.Paths.cs` (`PathRegion`, `pathSlots` and their walk), `itemRegions` and `JudgeItemRows`. `UnmergedSelection`, the owner's O-534 (a) interim limit for a name in a Closure, stays; it stands beside `MarkMerged` in `Binding.LocalRegions.Types.cs`.
+  - **Rejected.** To keep either as an assertion: the rule that bars the name (`OriginTargetOf`) is the one owner of the fact, and a second test of it would be a second copy.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
