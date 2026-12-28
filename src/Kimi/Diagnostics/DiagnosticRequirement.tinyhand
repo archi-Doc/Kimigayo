@@ -438,7 +438,7 @@
 // Signatures, Specializations; FailDuplicate records them), a Semantics parameter's name (Indexing), a nested container's
 // name and a value member's name over an inherited member (MemberLookup), a repeated special receiver (Structs'
 // IndexSpecialReceiver), `Kimi` and a module's conflicting names (Modules), a capture list's repeat (CaptureDiagnostics), an Origin
-// set's or annotation's repeat (OriginDeclarations, Origins.Annotations, AssociatedOrigins) and Origins.Schemas' three (a container
+// declaration's or annotation's repeat (OriginDeclarations, Origins.Annotations, AssociatedOrigins) and Origins.Schemas' three (a container
 // fragment's incompatible header, an Origin name repeating an enclosing abstract Origin, a repeated Origin name).
   + Name="Binding.Duplicate"
     Description="the declaration is unique in its scope"

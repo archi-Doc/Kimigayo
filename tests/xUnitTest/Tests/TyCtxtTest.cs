@@ -1366,7 +1366,7 @@ public sealed partial class TyCtxtTest
     private static string Shown(BoundType? type) => type switch
     {
         null => "-",
-        { RawOrigin: { } raw } => $"{Binding.DiagnosticTypeName(type)} during {raw.Kind}",
+        { RawOrigin: { } raw } => $"raw{{{raw.Kind}}}{Binding.DiagnosticTypeName(type)["raw".Length..]}",
         _ => Binding.DiagnosticTypeName(type),
     };
 

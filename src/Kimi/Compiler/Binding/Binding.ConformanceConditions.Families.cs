@@ -6,7 +6,7 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
-// What a conformance uses as evidence for its Contract's clauses and its Type's specifications, for a family's binding and clauses, `associate El(step) is K`, and for the
+// What a conformance uses as evidence for its Contract's clauses and its Type's specifications, for a family's binding and clauses, `associate El{origin step} is K`, and for the
 // Constraints and conditions of its implementations, beside its other bindings' (SPEC 8.5.4, 8.6.1; PLAN G2242 part (3), G2676, G3021, G3161).
 // - Responsibility: each such part is read at the conformance's clause, for the rows without a family's Origin, which are the conformance's (its
 //   column: "the others belong to the conformance"); and a family's at its specification too, for the rows that name its Origins, which that

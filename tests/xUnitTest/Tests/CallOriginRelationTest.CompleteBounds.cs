@@ -655,7 +655,7 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
-    // SPEC 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"), 15.3.6, 15.6.5: y is a region of t once its declaration ends, and the value that the
+    // SPEC 15.4.4 ("an Origin that it omits ... is a region of the local"), 15.3.6, 15.6.5: y is a region of t once its declaration ends, and the value that the
     // call fixed before that end names that region: a Closure reads it as x, which outlives z. `x outlives z` and `a outlives z` are what it owes. Label of let, blind: .90 (f-1225dy); the others' are the author's.
     [Theory]
     [InlineData("let", "    let t = " + PicksBoxed + ReadsAtZ)]

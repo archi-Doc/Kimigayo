@@ -1,5 +1,7 @@
 # Origin Brace Notation — Specification Draft and Implementation Plan (EN, r4)
 
+**取り込み済み** (closed 2026-12-28; dispositions in `docs/archive/INTEGRATED.md`).
+
 **Status.** Approved by the owner, who ordered the work started on 2026-12-26 (§2 #35). Class: Major (SPEC revision). Written on dev `cd6bcd1430` (2026-12-24, window W-656); its texts were checked again on 2026-12-26 on dev `d940abf9f4` (W-689) with W-690's documents. r1 (2026-11-29, Japanese) and r2 (2026-12-12, base `c69d9e4fe`) are earlier versions. The owner answered Q1 to Q4 and Q6 on 2026-12-25, each as recommended (§2 #30 to #34), and Q5 on 2026-12-26 (#35). Line numbers and counts are those of the base unless a place says otherwise; OB-G1 renews them.
 
 **Revision r4** (2026-12-26). Two independent reviewers read r3 against dev `d940abf9f4` (W-689) and W-690's documents; both accept it with exact changes, which are applied: later answers of the owner (O-1232, O-1260, O-1263, O-1267), new passages of the SPEC, C# files among the generated ones, C# code among the overrides, the cut-over with the branches in progress (OB-T12, OB-D3), and the start (Q5).

@@ -724,7 +724,7 @@ public class ConditionalConformanceBindingTest
             "struct D {origin x, origin y} : Base{a: x, b: y}\n" + premise;
         Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
         Assert.Equal("1*UnprovenOriginRelation_Kd", DiagnosticCorpus.RecordProfile(
-            source + "func use(x: ref/i32, y: ref/i32)\n    let d: Option<D{x: origin zX, y: origin zY}> = .None\n        origin zX == x\n        origin zY == y\n"));
+            source + "func use(x: ref/i32, y: ref/i32)\n    let d: Option<D{x: x, y: y}> = .None\n"));
     }
 
     // SPEC 8.8.2, 11.9.2 (PLAN G801; the Middle's MR7: g-copy-v, g-copy-i): a generic caller of a Copy-bridge conformance proves its
@@ -1266,7 +1266,6 @@ public class ConditionalConformanceBindingTest
     [InlineData("<t/W>", "t/W", "    t is owner or ref\n", "2*UnprovenOriginRelation_Kd")]
     public void AResultsOwnerCaseCopyIsOwedByItsCallers(string parameters, string argument, string clause, string records)
     {
-        const string Slots = "        origin rA == q\n        origin rZ == x\n        origin rH == m\n";
         Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             CopyTypes + "struct S<u/V> {origin a, origin z, origin h}\n    u is owner or ref\n    public let y: Option<Wc<u{h}/Q<P<ref{a}/i32>{z}>>>\n    public let w: Option<u/V>\n" +
             "    public let ra: ref{a}/i32\n    public let rz: ref{z}/i32\n    public let rh: ref{h}/i32\n" +
@@ -1274,7 +1273,7 @@ public class ConditionalConformanceBindingTest
             "func f<t/W>(d: ref{origin q}/i32, e: ref{origin x}/i32, s: ref{origin m}/i32) -> S<t/W>{a: q, z: x, h: m}\n    t is owner or ref\n    origin q outlives m\n    origin x outlives m\n" +
             "    return S<t/W>.init(d, e, s)\n" +
             $"func go{parameters}(d: ref{{origin q}}/i32, e: ref{{origin x}}/i32, s: ref{{origin m}}/i32) -> i32\n{clause}    origin q outlives m\n    origin x outlives m\n" +
-            $"    let k: S<{argument}>{{a: origin rA, z: origin rZ, h: origin rH}} = f<{argument}>(d, e, s)\n{Slots}    return 1\n"));
+            $"    let k: S<{argument}>{{a: q, z: x, h: m}} = f<{argument}>(d, e, s)\n    return 1\n"));
     }
 
     // An implementation whose binder mixes states it in its owner case, which a requirement of `ref` never asks (IncompatibleContractImplementation_Kd before).

@@ -122,7 +122,7 @@ public sealed partial class TyCtxtTest
         (BoundType Instance, int Part, int[] Positions)[] rows =
             [(p[3], 0, []), (p[4], 0, [0]), (p[5], 0, []), (p[5], 0, [0]), (p[5], 1, []), (p[5], 1, [1]), (p[11], 0, []), (p[12], 0, [])];
         Assert.Equal(
-            ["raw/u8 during Holder", "raw/u8 during Holder", "(raw/u8, isize)", "raw/u8 during Holder", "[2 of raw/u8]", "raw/u8 during Holder", "(T, i32)", "[2 of T]"],
+            ["raw{Holder}/u8", "raw{Holder}/u8", "(raw/u8, isize)", "raw{Holder}/u8", "[2 of raw/u8]", "raw{Holder}/u8", "(T, i32)", "[2 of T]"],
             rows.Select(x => Shown(HeldWritten(types, x.Instance, x.Part, x.Positions))));
         var c = MirBuildTest.Compile(TypeDagScalingTest.ProjectionChain("(ref{static}/i32, i32)", 8));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
