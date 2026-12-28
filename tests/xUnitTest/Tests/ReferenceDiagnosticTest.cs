@@ -219,10 +219,10 @@ public class ReferenceDiagnosticTest
         Assert.Empty(DiagnosticCorpus.Check(Head + "    public func make(value: ref{a}/i32) -> Holder{origin a2}\n        origin a2 == a\n        return Holder.init(value)\n" + Tail).Diagnostics);
     }
 
-    // SPEC 15.3.1, 15.3.2 (R7-E5 b2-set; PLAN G1375): a signature's second set of one name relates the first, which it repeats; the first
+    // SPEC 15.3.1, 15.3.2 (R7-E5 b2-set; PLAN G1375): a signature's second declared Origin of one name relates the first, which it repeats; the first
     // relates the container's slot it reuses.
     [Fact]
-    public void ARepeatedSetRelatesTheSetItRepeats()
+    public void ARepeatedOriginRelatesTheOneItRepeats()
     {
         const string Source = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n" +
             "    public func pair(x: ref/Holder{origin a}, y: ref/Holder{origin a}) -> i32 => 0\n\nlet n = 3\nrequire n == 3 else => $abort(\"n\")";
@@ -335,21 +335,21 @@ public class ReferenceDiagnosticTest
     [InlineData(Holder + "func run(h: ref/Holder{origin x}, g: ref/Holder{origin y}) -> i32\n    let k: ref/Holder{origin y} = h\n        origin y == x\n    return k.peek()\nlet n = 3\nlet h = Holder.init(n@ref)\nrequire run(h@ref, h@ref) == 3 else => $abort(\"run\")", "y} = h")]
     [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{origin x} = h\n    let j: ref{x}/i32 = k.item\n    return j@follow\n" + RunTail, "x} = h")]
     [InlineData(Holder + "struct Box {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func make(value: ref{a}/i32) -> Holder{origin a}\n        origin a == a\n        return Holder.init(value)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "a}\n        origin a ==")]
-    public void ARepeatedSetRestsItsUsesOnTheDuplicate(string source, string set)
+    public void ARepeatedOriginRestsItsUsesOnTheDuplicate(string source, string set)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.DuplicateBinding_Kd), new SourceSpan(source.IndexOf(set, StringComparison.Ordinal), 1)), (error.Code, error.Span!.Value));
     }
 
     // SPEC 23.1.2: a problem that does not rest on the repeated name stays visible beside the repeat, as in the program without the repeat: a
-    // relation that a clause and the initializer give whatever the name is, an unresolved Origin name, a slot name the set's Type does not declare,
+    // relation that a clause and the initializer give whatever the name is, an unresolved Origin name, a slot name the declared Type does not have,
     // and an independent Type mismatch.
     [Theory]
     [InlineData("origin x == static\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "h\n        origin x")]
     [InlineData("origin x == nosuch\n", nameof(DiagnosticCode.MissingOriginBinding_Kd), "nosuch")]
     [InlineData("origin h.b == static\n", nameof(DiagnosticCode.InvalidOriginBinding_Kd), "b == static")]
     [InlineData("origin x == x\n    let m: bool = 3\n", nameof(DiagnosticCode.TypeMismatch_Kd), "3\n    return")]
-    public void ARepeatedSetKeepsIndependentProblems(string clause, string code, string at)
+    public void ARepeatedOriginKeepsIndependentProblems(string clause, string code, string at)
     {
         var source = Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{origin x} = h\n        " + clause + "    return k.peek()\n" + RunTail;
         var output = DiagnosticCorpus.Check(source).Diagnostics;

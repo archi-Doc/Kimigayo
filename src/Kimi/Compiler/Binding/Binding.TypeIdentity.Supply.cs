@@ -93,7 +93,7 @@ public sealed partial class Binding
     //   whichever partner each has.
     // - Where the two tables make the same of the stated Types, the supply, which lies between them, does too: nothing is missing. Else the
     //   shallowest subjects joined are read, and it is asked again; the second table's joins are never in the answer.
-    // - A fact of a family's pattern (`T.X(o) is C`) holds at every application (SPEC 8.5.3; PLAN G3417). It is said at every Origin that an
+    // - A fact of a family's pattern (`T.X{o} is C`) holds at every application (SPEC 8.5.3; PLAN G3417). It is said at every Origin that an
     //   application in the table names, and at `static`, which stands for all others: what holds through one of those holds through it. So no
     //   application has to be matched with a pattern, and nothing is said of the pattern itself.
     // - It ends: a supply is finite and is read whole at the latest; one that is too wide meets the budget.

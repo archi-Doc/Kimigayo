@@ -65,7 +65,7 @@ public partial class LocalRegionInferenceTest
 
     private const string QNamesY = "let k = func [t] () -> Option<ref{y}/i32> => t.q";
 
-    private const string QDuringY = "    " + QNamesY + "\n";
+    private const string QNamesYLine = "    " + QNamesY + "\n";
 
     // `zk` gives its slot `own2` the lower bound `hb` or `h.b` through the `let`'s region, which RS-F3's letlayer-inf-v and letmeet-inf-v relate.
     private const string LetOfVarLayer = ContraSlot + "func f(x: ref/i32, hz: C, h: ref{origin hb}/ref{origin ha}/i32, t: ref/i32) -> i32\n    origin x outlives hz.s\n    origin hb outlives t\n    origin hz.s outlives hb\n" +
@@ -137,10 +137,10 @@ public partial class LocalRegionInferenceTest
 
         // SPEC 15.3.6 ("What a bound gives"), 15.6.5 (PLAN G2973): an open slot beside a fixed one. t.a has no candidate and gives t.b nothing, so t.b is y,
         // which the Closure reads, whatever forms t.a's bound (open-named, open-named-call; blind V .90) and once y bounds it too (open-set, blind V .93).
-        { "open-named", OpenSlots + NamesY + "    let s = D.init(p: .None, q: .Some(y))\n    var t = s\n" + QDuringY + "    return k()\n", string.Empty, string.Empty },
-        { "open-named-call", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    return k()\n", string.Empty, string.Empty },
-        { "open-set", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    t.p = .Some(y)\n    return k()\n", string.Empty, string.Empty },
-        { "open-let", OpenSlots + NamesY + "    let t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    return k()\n", string.Empty, string.Empty },
+        { "open-named", OpenSlots + NamesY + "    let s = D.init(p: .None, q: .Some(y))\n    var t = s\n" + QNamesYLine + "    return k()\n", string.Empty, string.Empty },
+        { "open-named-call", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QNamesYLine + "    return k()\n", string.Empty, string.Empty },
+        { "open-set", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QNamesYLine + "    t.p = .Some(y)\n    return k()\n", string.Empty, string.Empty },
+        { "open-let", OpenSlots + NamesY + "    let t = D.init(p: .None, q: .Some(y))\n" + QNamesYLine + "    return k()\n", string.Empty, string.Empty },
         { "open-omitted", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n    let k = func [t] () => t.q\n    return k()\n", string.Empty, string.Empty },
         { "open-body", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n    return t.q\n", string.Empty, string.Empty },
     };

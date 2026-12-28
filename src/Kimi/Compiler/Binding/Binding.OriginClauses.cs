@@ -209,7 +209,7 @@ public sealed partial class Binding
     // whatever its syntax, adds nothing, nor does an `outlives` row over a projection's owned atom, or a meet of such atoms and Origins,
     // that the formation's leaf implies (SPEC 15.2.3's forward implication through held projection rows, PartsOutlive), so the
     // publication's repetition ends once a pass adds no new relation: a projection that grows through an occurrence of the Type in its own
-    // storage (`S<T.(N).Next>`, `S<T.(N).Next(a)>`) adds no row its subject's row implies.
+    // storage (`S<T.(N).Next>`, `S<T.(N).Next{a}>`) adds no row its subject's row implies.
     private bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row, BindingSymbol? layer)
         => HoldsEqual(rows, longer, shorter, row.Equality, new(row.Cases.Fixed), row.Domain, layer) || (!row.Equality &&
             (longer.Kind == OriginKind.Intersection || longer.Projection is not null) && new FormationLeaf(this, rows, row.Use).Holds(longer, shorter, row.Cases.Fixed));
