@@ -398,7 +398,7 @@ public partial class CallOriginRelationTest
     }
 
     // SPEC 8.3.2, 8.6.1, 10.7, 15.6.4 step 1 (the owner's O-1285): a call opens an Origin of its receiver's Type where what it proves of the opened Type is proven for any choice of it (Binding.UnprovenRegions).
-    // callable: a clause holds by a Callable, whose Origin part Final judges: the result at c is above every choice, the input at c below none. inner: the clause stands in a part of the operand alone (inner-i: no choice makes both one well-formed Type, a limit that names no relation). copy: a
+    // callable: a clause holds by a Callable, whose Origin part Final judges: the result at c is above every choice, the input at c below none. inner: the clause stands in a part of the operand alone (inner-i: no choice makes both one well-formed Type). copy: a
     // capability holds by the Callable. listed: beside a comparison, which keeps its own Origins alone. or: under a connective. when, block: a premise of the operator's conformance, of the method's block. part: no
     // path compares U. compared: a comparison names the argument's own Origin, so no choice of it is proven, by an operator as by a method. two: two arguments at one shortened Type, in both orders. owned: no Origin but static. premise: the caller's own premise proves the clause, at the receiver's Origins alone.
     // premises: an Origin inside a premise's identity. Each on a cold and on a warm pass.
@@ -407,7 +407,7 @@ public partial class CallOriginRelationTest
     [InlineData("callable-same-v", "(v: ref/(Vk<Ca<FN, OA, RA>>), k: Ca<FN, RA, RA>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "")]
     [InlineData("callable-i", "(v: ref/(Vk<Ca<FN, OA, RA>>), k: Ca<FN, OC, RA>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "UnprovenConstraint_Kd: return CALL")]
     [InlineData("inner-v", "(v: ref/(Wk<Vk<Ca<FN, OA, RA>>>), k: Vk<Ca<FN, RA, OC>>) -> i32\n    a outlives c", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "")]
-    [InlineData("inner-i", "(v: ref/(Wk<Vk<Ca<FN, OA, RA>>>), k: Vk<Ca<((RC) -> RC), OC, RC>>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "Unsupported_Kd: return CALL")]
+    [InlineData("inner-i", "(v: ref/(Wk<Vk<Ca<FN, OA, RA>>>), k: Vk<Ca<((RC) -> RC), OC, RC>>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "UnprovenOriginRelation_Kd: return CALL")]
     [InlineData("copy-v", "(v: ref/(Vc<Cc<FN, OA, RA>>), k: Cc<FN, RA, OC>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "")]
     [InlineData("copy-i", "(v: ref/(Vc<Cc<FN, OA, RA>>), k: Cc<FN, OC, RA>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "UnprovenConstraint_Kd: return CALL")]
     [InlineData("listed-v", "(v: ref/(Vk<Cb<FN, OA, RA, It{a}, RA>>), k: Cb<FN, RA, OC, It{a}, RA>) -> i32", "v + (k@move, 2)|v.added((k@move, 2)@ref)", "")]
@@ -455,6 +455,44 @@ public partial class CallOriginRelationTest
             var bound = c.Bind().IsComplete;
             c.Binding.CheckStartup(OutputKind.Application);
             Assert.True((c.Analyze().IsVerified && bound) == (records.Length == 0), $"{form}: {call}, the warm pass: {MinimalEmissionTest.Describe(c)}");
+        }
+    }
+
+    // SPEC 8.8.2, 8.9.2, 10.8, 15.6.1 (DECISIONS R7-M390): the relations that proving a path's `when` condition or an alternative of an `or` needs bound no region of the call; it owes them against the solution, each way's, unless a
+    // way that is Proven needs nothing. So a `var`, whose regions the body decides, proves the receiver's clause at the receiver's Origins (needed), and one that also holds a value at an unrelated Origin does not, but where another way
+    // is free. `~` is the Origin of the second value. The clause stands on the receiver's Type, for an operator and a method, on the method and on a function; with no path (alternative, own) no conformance publishes a condition.
+    [Theory]
+    [InlineData("one way", "needed", "K is Gives", "Gives when F is Callable<(X) -> i32>", "FN, ~, It")]
+    [InlineData("a way that fails after it", "needed", "K is Gives", "Ga when F is Callable<(X) -> i32>|Gb when T is Nope", "FN, ~, It")]
+    [InlineData("a way that fails before it", "needed", "K is Gives", "Ga when T is Nope|Gb when F is Callable<(X) -> i32>", "FN, ~, It")]
+    [InlineData("a free way after it", "free", "K is Gives", "Ga when F is Callable<(X) -> i32>|Gb when T is Mark", "FN, ~, It")]
+    [InlineData("a free way before it", "free", "K is Gives", "Ga when T is Mark|Gb when F is Callable<(X) -> i32>", "FN, ~, It")]
+    [InlineData("two Callables", "needed", "K is Gives", "Ga when F is Callable<(X) -> i32>|Gb when T is Callable<(X) -> i32>", "FN, ~, FN")]
+    [InlineData("a result at static", "needed", "K is Gives", "Gives when F is Callable<(X) -> T>", "((RA) -> ref{static}/i32), ~, RA")]
+    [InlineData("alternative, by a path", "needed", "K is Gives or Nope", "Gives when F is Callable<(X) -> i32>", "FN, ~, It")]
+    [InlineData("alternative, own", "needed", "F is Callable<(X) -> i32> or Nope", "", "FN, ~, It")]
+    public void ACallOwesTheCallableThatAWayOfItsReceiverNeeds(string form, string expected, string clause, string paths, string arguments)
+    {
+        var stage = string.Concat(paths.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(static x => $"    Self is {x}\n"));
+        var types = "contract Mark\ncontract Nope\ncontract Gives\ncontract Ga: Gives\ncontract Gb: Gives\nstruct It\n    Self is Mark\n    public let n: i32\n" +
+            $"struct W<F, X, T>\n{stage}    public let f: F\n    public let x: X\n    public let t: T\n";
+        const string Fields = "    public let k: K\n    public let f: F\n    public let x: X\n";
+        const string Taken = "(self: ref/Self, k: K, f: F, x: X) -> i32";
+        foreach (var (at, declared, call) in new[]
+        {
+            ("the operator", $"struct V<K, F, X>\n    {clause}\n    Self is Addable<((K, F, X), i32)>\n    associate Output is i32\n{Fields}    public func added(self: ref/Self, right: ref/((K, F, X), i32)) -> i32 => right.1\n", "v + ((k@move, g@move, x), 2)"),
+            ("the Type", $"struct V<K, F, X>\n    {clause}\n{Fields}    public func mk{Taken} => 1\n", "v.mk(k@move, g@move, x)"),
+            ("the method", $"struct V<K, F, X>\n{Fields}    public func mk{Taken}\n        {clause}\n        return 1\n", "v.mk(k@move, g@move, x)"),
+            ("a function", $"struct V<K, F, X>\n{Fields}func mk<K, F, X>(k: K, f: F, x: X) -> i32\n    {clause}\n    return 1\n", "mk(k@move, g@move, x)"),
+        })
+        {
+            foreach (var other in new[] { false, true })
+            {
+                var stated = (string origin) => $"W<{arguments.Replace("FN", "((RA) -> i32)", StringComparison.Ordinal).Replace("RA", "ref{a}/i32", StringComparison.Ordinal).Replace("~", $"ref{{{origin}}}/i32", StringComparison.Ordinal)}>";
+                var inputs = $"v: ref/(V<{stated("a")}, ((ref{{a}}/i32) -> i32), ref{{a}}/i32>), k0: {stated("a")}, k1: {stated("c")}, g: ((ref{{a}}/i32) -> i32), x0: ref{{a}}/i32, x1: ref{{c}}/i32";
+                var use = $"func f({Introduced(inputs, "a", "c")}) -> i32\n    var k = k0@move\n    var x = x0\n{(other ? "    k = k1@move\n    x = x1\n" : string.Empty)}    return {call}\n";
+                CompilationTestHelper.AssertRecordsAtLines($"{form}, {at}, {(other ? "two values" : "one value")}", types + declared + use + Main, other && expected == "needed" ? $"UnprovenOriginRelation_Kd: return {call}" : string.Empty);
+            }
         }
     }
 

@@ -33,7 +33,7 @@ public sealed partial class Binding
     private readonly List<BindingObligation> comparisonRows = new();
 
     // SPEC 15.6.1 ("one of that body's relations and is judged with them"): each relation over a region that a Callable condition of a use left as a row
-    // of its body (OweCallable), with the key of that row. Its one reader is the clause's proof, which forms no row (LeftToBody).
+    // of its body (CallableRows), with the key of that row. Its one reader is the clause's proof, which forms no row (LeftToBody).
     private readonly Dictionary<(ExecutableBody Body, BoundOrigin Longer, BoundOrigin Shorter, RegionCases Cases), ObligationKey> callableRows = new();
 
     // The one version of the Origin state that premise environments are built from: Origin declarations' formation and replacements,

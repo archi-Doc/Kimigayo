@@ -592,7 +592,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     internal bool OfSignature { get; init; }
 
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
-    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, OweCallable), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
+    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, CallableRows), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }
 }
 
@@ -1019,5 +1019,8 @@ public sealed partial class Binding
     {
         // Whether the row is a condition of a conformance whose path was open where the use owed it (AddEvidenceRows).
         internal bool OnOpenPath { get; init; }
+
+        // Whether the row is one that a Callable condition leaves to the body (Binding.CallableRows; BindingObligation.Compared): what makes a way available, and none that the way leaves (AddWays).
+        internal bool Compared { get; init; }
     }
 }
