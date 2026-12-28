@@ -31,26 +31,29 @@ public partial class TypeDagScalingTest
     // O-639 (e) A1e (design §5, C4; valid by SPEC 8.6.2, 8.5.5): eligibility entries by the heirs' name closures. A chain of N heirs
     // whose last base names a hole (N entries, each an SCC of its own: N + 1 states) and AD-D's chain of N holes in a pass with one entry
     // (each Cover its one hub: N + 2) are linear. A cyclic chain of N heirs (elig-held's shape: one SCC, its Reads through its hub, 2N
-    // edges) is one Reach, so a held state is keyed by its whole hold (R7-C4): its entries' request reads each entry at the empty hold,
-    // and each evaluation holds the heirs above it in the chain of sources, N(N + 1)/2 states, plus E's one. InferenceStateLimit bounds
-    // them (SPEC 8.3.3 Limits; 362 heirs reach it (the Fact below); DECISIONS R7-M271, PLAN G1908).
+    // edges) is one Reach, so a held state is keyed by its whole hold (R7-C4): E's value reads each entry once under it, N Unknown states and
+    // its own; then the first entry's request reads each entry at its longest hold, N Proven states, each the answer at every smaller hold
+    // (Lemma M, ProvenAtLarger): 2N + 1, also past the 361 heirs of the bound below. A Proven comparison stands though the header of B's `get`
+    // is open (PLAN G3554), but where `get` writes a clause (`clause`: `T is One<E.(Kind).Tag>`, whose proof reads the value): its entries stay
+    // Unknown until the header closes, so each hold evaluates them again, N(N + 1)/2 states, E's one, and one more for each heir (A4-2 below).
+    // InferenceStateLimit bounds these (SPEC 8.3.3 Limits; 362 heirs reach it (the Fact below); DECISIONS R7-M271, PLAN G1908).
     // An heir naming a hole only through its Contract's parent's Type argument (d2) gets its entries: 7 states, 3 when the parent's
     // arguments are not walked. One naming it only in its Contract's formation Type (C2), or in the clauses of the struct enclosing its
     // group (C3), gets its entry: 2 states each, 1 when that part is not walked.
     // O-639 (e) A4-2 (U-SPEC r2.1's heir model; DECISIONS R7-M275; OE-376 item 3): a design consequence: the route reads the gate's
     // eligibility (SPEC 8.2.3 (4)) under the binding's hold (R7-M271 HeldFact), one more held state per heir whose eligibility it reads:
-    // the cyclic chain is N(N + 1)/2 + 1 + N (the limit still first reached at 362 heirs), d2's row 9, C2's and C3's rows 3 each.
+    // the cyclic chain with the clause is N(N + 1)/2 + 1 + N (the limit still first reached at 362 heirs), d2's row 9, C2's and C3's rows 3 each.
     // PLAN G3554: d2 with N heirs below Da is (N * N + 11N + 12) / 2 states, 12 at N = 1 for 9 before: the judge of an heir's `is G<E>` now proves
     // G's premise `E is Kind` by E's check, which reads Da.(C).X and so asks Da's and Db's `is C`, whose parent is G again. Five states are new, `Da is C`
     // under {Da G, Db G}, `Db is C` under {Da G, Da C, Db G}, `Da is G` under {Da C}, `Db is G` under {Da G, Da C} and {Da C, Db C}, and two are not
     // evaluated, `Db is G` and `Db is C` under nothing: a state Proven at a hold answers every smaller hold of the same values (Lemma M), so from 5
-    // heirs on there are fewer than the (N + 2)^2 of before (111 for 144 at 10, 621 for 1,024 at 30). The cyclic chain's states are Unknown: PLAN G1908.
+    // heirs on there are fewer than the (N + 2)^2 of before (111 for 144 at 10, 621 for 1,024 at 30). The states of the cyclic chain with the clause are Unknown: PLAN G1908.
     // O-639 (e) AD (design §7, OE-27 item 5): an identity-premise chain (inf-id's head on every definition; valid by SPEC 8.5.5 (10c),
     // 8.2.3, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each, whose two evidence Types are
     // one only in the definition's head: the row asserts the states, linear in N, and no record (no head image is pending, OE-254 item 2).
     // A chain of values with a premise at each link (`G<C(i+1).(CC).X>.(CC).X` with `T is Copy`; valid by SPEC 8.5.5, every X i32) of 30 and
     // 60 is 32 and 62 one-binding components in order, G's own among them, one held state each.
-    // The states and the verdict are one in every order; the sizes that show the growth alone (8, 60, 361) stay in the written one for their time.
+    // The states and the verdict are one in every order; the sizes that show the growth alone (8, 60, 361, 362) stay in the written one for their time.
     [Theory]
     [InlineData("ring", 4, 364)]
     [InlineData("ring", 6, 4122)]
@@ -68,9 +71,13 @@ public partial class TypeDagScalingTest
     [InlineData("premise-read chain", 60, 61)]
     [InlineData("heir chain", 30, 31)]
     [InlineData("heir chain", 60, 61)]
-    [InlineData("cyclic heir chain", 30, 496)]
-    [InlineData("cyclic heir chain", 60, 1891)]
-    [InlineData("cyclic heir chain", 361, 65703)]
+    [InlineData("cyclic heir chain", 30, 61)]
+    [InlineData("cyclic heir chain", 60, 121)]
+    [InlineData("cyclic heir chain", 361, 723)]
+    [InlineData("cyclic heir chain", 362, 725)]
+    [InlineData("cyclic heir chain, clause", 30, 496)]
+    [InlineData("cyclic heir chain, clause", 60, 1891)]
+    [InlineData("cyclic heir chain, clause", 361, 65703)]
     [InlineData("hole chain over one heir", 30, 32)]
     [InlineData("hole chain over one heir", 60, 62)]
     [InlineData("heir through a parent's argument", 1, 12)]
@@ -208,12 +215,12 @@ public partial class TypeDagScalingTest
         Assert.Equal(expected, CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(program)).Select(static x => (x.Code, x.Span.Start)).Order());
     }
 
-    // O-639 (e) A1e (S5; SPEC 8.3.3 Limits): a cyclic chain of 362 heirs passes OQ2's items in its entries' request (361 stay within, the
-    // row above): one Resource record, at D0's inherited path (its base clause), the least limited entry by full name.
+    // O-639 (e) A1e (S5; SPEC 8.3.3 Limits): a cyclic chain of 362 heirs whose `get` writes a clause passes OQ2's items in its entries' request (361
+    // stay within, the row above): one Resource record, at D0's inherited path (its base clause), the least limited entry by full name.
     [Fact]
     public void ACyclicHeirChainPastTheBoundIsOneResourceRecordAtItsLeastHeir()
     {
-        var program = Verification.AssociatedInferenceWorkloads.HeirChain(362, true);
+        var program = Verification.AssociatedInferenceWorkloads.HeirChainWithClause(362);
         var limit = Assert.Single(CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(program)));
         var at = program.IndexOf("open struct D0 : D1\n", StringComparison.Ordinal) + "open struct D0 : ".Length;
         Assert.Equal((nameof(Kimi.DiagnosticCode.AnalysisLimit_Kd), at), (limit.Code, limit.Span.Start));
@@ -259,6 +266,7 @@ public partial class TypeDagScalingTest
         "premise-read chain" => Verification.AssociatedInferenceWorkloads.PremiseReadChain(size),
         "heir chain" => Verification.AssociatedInferenceWorkloads.HeirChain(size, false),
         "cyclic heir chain" => Verification.AssociatedInferenceWorkloads.HeirChain(size, true),
+        "cyclic heir chain, clause" => Verification.AssociatedInferenceWorkloads.HeirChainWithClause(size),
         "hole chain over one heir" => Verification.AssociatedInferenceWorkloads.HoleChainOverOneHeir(size),
         "heir through a parent's argument" => Verification.AssociatedInferenceWorkloads.HeirThroughParentArgument(size),
         "heir through a formation Type" => Verification.AssociatedInferenceWorkloads.HeirThroughFormationType(),
