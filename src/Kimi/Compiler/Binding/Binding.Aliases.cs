@@ -166,27 +166,34 @@ public sealed partial class Binding
     private bool Binds(in AliasImport import)
         => import.Declaration is { } alias && this.AliasTarget(alias)?.Schema is { } schema && (schema.GenericSlots.Count > 0 || schema.Origins.Count > 0);
 
-    // SPEC 9.5.1, 9.7.1: the environment of an imported use, formed: every import that gave its declaration is asked (AliasImport.Others), so
-    // the circle of any one's formation is found here. Null with the use's record: an alias that gives no Type, on which the use rests or
-    // whose own formation it closes, or two environments that differ (`differ`).
+    // SPEC 9.5.1, 9.7.1: the environment of an imported use, formed. Null with the use's record: two environments that differ (`differ`), or an
+    // alias that gives no Type, on which the use rests or whose own formation it closes.
     private BoundType? ImportEnvironment(Koto use, in AliasImport import, BindingRequirement differ)
+        => this.CommonEnvironment(import, out var failed) is { } environment ? environment
+            : failed is null ? this.RecordPending(use, differ, [])
+            : this.aliasTargets[failed].Formation == DeclState.Running ? this.Record(use, BindingRequirement.Cycle, []) : this.CompleteDependent(use, failed);
+
+    // The one environment that every import of a use gives (AliasImport.Others), each formed, so the circle of any one's formation is found here.
+    // Null where two differ, whatever their order, else with the first alias that gives no Type (`failed`).
+    private BoundType? CommonEnvironment(in AliasImport import, out AliasKoto? failed)
     {
         BoundType? environment = null;
+        failed = null;
         for (var (alias, others) = (import.Declaration!, import.Others); ; (alias, others) = (others.Alias, others.Next))
         {
             if (this.AliasType(alias) is not { } type)
             {
-                return this.aliasTargets[alias].Formation == DeclState.Running ? this.Record(use, BindingRequirement.Cycle, []) : this.CompleteDependent(use, alias);
+                failed ??= alias;
             }
-
-            if (!ReferenceEquals(environment ??= type, type))
+            else if (!ReferenceEquals(environment ??= type, type))
             {
-                return this.RecordPending(use, differ, []);
+                failed = null;
+                return null;
             }
 
             if (others is null)
             {
-                return environment;
+                return failed is null ? environment : null;
             }
         }
     }

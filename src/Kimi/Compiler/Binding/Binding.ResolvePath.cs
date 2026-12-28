@@ -585,6 +585,11 @@ public sealed partial class Binding
                     : value == LeftValueKind.StageFailure ? LeftReading.ValueFailure : LeftReading.Value
             : typed ? (value == LeftValueKind.Possible ? LeftReading.Unsupported : this.PickReading(member, qualifierPath, valuePath, name, scope))
             : LeftReading.Value;
+        if (reading is LeftReading.Ambiguous or LeftReading.Unsupported)
+        {
+            reading = this.SolePath(member.Left, scope, reading);
+        }
+
         if (reading == LeftReading.ValueFailure)
         {
             this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
@@ -609,6 +614,29 @@ public sealed partial class Binding
 
         qualifierPath = this.PublishLookup(member.Left, qualifierPath, mark);
         return reading;
+    }
+
+    // SPEC 9.6, 9.5.1: the reading where both paths of a left succeed by their names (`both`): the imports of its first Name that give environments
+    // that differ are an ambiguity inside their namespace, which fails that path alone. Where both paths fail so, the Type path's record stands.
+    private LeftReading SolePath(Koto left, BindingScope scope, LeftReading both)
+    {
+        while ((left is GenericsKoto applied ? applied.Identifier : UseNode(left)) is MemberAccessKoto member)
+        {
+            left = member.Left;
+        }
+
+        return this.ImportsDiffer(left, scope, LookupRole.Value) ? LeftReading.Type
+            : this.ImportsDiffer(left, scope, LookupRole.Qualifier) ? LeftReading.Value : both;
+    }
+
+    // Whether the imports that give a Name in a role's namespace give environments that differ. It publishes and records nothing of the use.
+    private bool ImportsDiffer(Koto name, BindingScope scope, LookupRole role)
+    {
+        var mark = this.nameSteps.Count;
+        _ = this.ResolvePath(name, scope, role, OmittedBeforeMember);
+        var import = this.nameSteps.Count == mark ? default : this.nameSteps[mark].Import;
+        this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
+        return import.Others is not null && this.CommonEnvironment(import, out var failed) is null && failed is null;
     }
 
     // Whether a Type walk the value reading replaces publishes its outcome (SPEC 9.6: a failed path's failure is no error): only an

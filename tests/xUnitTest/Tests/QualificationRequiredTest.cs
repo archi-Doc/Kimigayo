@@ -11,6 +11,16 @@ namespace XunitTest;
 
 public class QualificationRequiredTest
 {
+    private const string ReceiverV = "struct V\n    public init() => ()\n    public func x(self: ref/Self) -> i32 => 2\n";
+
+    private const string OpenedToken = "struct Family<T>\n    public group H\n        public group Token\n            public func x() -> i32 => 1\n";
+
+    private const string OpenedValue = "struct Family<T>\n    public group H\n        public let Token: V = V.init()\n";
+
+    private const string LocalToken = "func f() -> i32\n    let Token = V.init()\n    return Token.x()\n";
+
+    private const string LocalSub = "struct W\n    public let Sub: V = V.init()\n    public init() => ()\nfunc f() -> i32\n    let Token = W.init()\n    return Token.Sub.x()\n";
+
     [Theory]
     [InlineData("group Outer\n    func marker() -> i32 => 1\n    open struct Base\n        public func marker() -> i32 => 25\n    struct Derived: Base\n        func read() -> i32 => marker()", "marker", "Self.")]
     [InlineData("open struct Base\n    protected var count: i32 = 1\nstruct Derived: Base\n    func read(self: ref/Self) -> i32 => count", "count", "self.")]
@@ -321,6 +331,31 @@ public class QualificationRequiredTest
         var c = CompilationTestHelper.Parse(source);
         Assert.Equal(records.Length == 0, c.Bind().IsComplete);
         Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+    }
+
+    // SPEC 9.6, 9.5.1, 18.2.2 (DECISIONS R7-M159, R7-M759): a Name that two opening aliases give with different arguments is ambiguous in its
+    // namespace, which fails that path alone: the other namespace's path is taken, whichever it is, also where the Name opens a longer left.
+    // One alias leaves both paths standing; no path left keeps the record of the failed one (a value from two such aliases is PLAN G3520's limit).
+    [Theory]
+    [InlineData("i32 string", OpenedToken + LocalToken, "")]
+    [InlineData("i32", OpenedToken + LocalToken, "AmbiguousBinding_Kd Token.x")]
+    [InlineData("i32 string", OpenedToken + "func f() -> i32 => Token.x()\n", "AmbiguousBinding_Kd Token")]
+    [InlineData("i32 string i32", OpenedToken + LocalToken, "")]
+    [InlineData("i32 string", OpenedValue + "group Token\n    public func x() -> i32 => 1\nfunc f() -> i32 => Token.x()\n", "")]
+    [InlineData("i32", OpenedValue + "group Token\n    public func x() -> i32 => 1\nfunc f() -> i32 => Token.x()\n", "AmbiguousBinding_Kd Token.x")]
+    [InlineData("i32 string", OpenedValue + "group Token\n    public func y() -> i32 => 1\nfunc f() -> i32 => Token.x()\n", "Unsupported_Kd Token")]
+    [InlineData("i32 string", OpenedValue + "        public group Token\n            public func x() -> i32 => 1\nfunc f() -> i32 => Token.x()\n", "AmbiguousBinding_Kd Token")]
+    [InlineData("i32 string", OpenedToken + "            public group Sub\n                public func x() -> i32 => 1\n" + LocalSub, "")]
+    [InlineData("i32", OpenedToken + "            public group Sub\n                public func x() -> i32 => 1\n" + LocalSub, "Unsupported_Kd Token.Sub")]
+    public void AnAmbiguityInsideOneNamespaceFailsThatPathAlone(string arguments, string declarations, string records)
+    {
+        string[] aliases = [.. arguments.Split(' ').Select(static x => $"alias Family<{x}>.H\n")];
+        foreach (var opened in new[] { string.Concat(aliases), string.Concat(aliases.Reverse()) })
+        {
+            var c = CompilationTestHelper.Parse(opened + ReceiverV + declarations);
+            Assert.Equal(records.Length == 0, c.Bind().IsComplete);
+            Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+        }
     }
 
     // T5 (PLAN G1557; fail-before: NoApplicableOverload_Kd T.k()): H's `k` is a Type function, so the value path `T: ref/H` fails at it
