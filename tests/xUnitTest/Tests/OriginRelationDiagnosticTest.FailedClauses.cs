@@ -22,7 +22,7 @@ public partial class OriginRelationDiagnosticTest
     private const string GenericV = "struct V<T> {origin source}\n    public let value: ref{source}/T\n" +
         "    public init(value: ref{source}/T) => self.value = value\n";
 
-    private const string PickResting = "func pick(x: V) -> V{origin r}\n    origin r == zz\n    return x@move\n";
+    private const string PickResting = "func pick(x: V) -> V{origin r}\n    origin r outlives zz\n    return x@move\n";
 
     // SPEC 23.1.2, 15.6.5 (R7-O2 A4-L, the Middle's Q-C): the whole located record list, beside OriginRecords' filter, of a local
     // whose own Tuple puts its omitted slot below a (bu68_r6c: I), of the same program without the annotation (bu68_un: I) and as a `var`
@@ -41,25 +41,25 @@ public partial class OriginRelationDiagnosticTest
     {
         // A result slot: callers that return the result through an equality and borrow out of it.
         {
-            SlotV + "func pick(x: V) -> V{origin r}\n    origin r == zz\n    return x@move\n" +
+            SlotV + "func pick(x: V) -> V{origin r}\n    origin r outlives zz\n    return x@move\n" +
             "func pass(y: V) -> V{y.source}\n    return pick(y@move)\n" +
             "func borrowIt(y: V) -> ref{y.source}/i32\n    let z = pick(y@move)\n    return z.value\n",
-            "r == zz", "r outlives x.source\n    origin x.source outlives r"
+            "r outlives zz", "r outlives x.source\n    origin x.source outlives r"
         },
 
         // A call argument: the callee's result has the argument's Origin.
         {
             SlotV + PickResting + "func idr(v: ref/i32) -> ref{v}/i32 => v\n" +
             "func argBorrow(y: V) -> ref{y.source}/i32\n    let z = pick(y@move)\n    return idr(z.value)\n",
-            "r == zz", "r outlives x.source\n    origin x.source outlives r"
+            "r outlives zz", "r outlives x.source\n    origin x.source outlives r"
         },
 
         // A parameter slot between two bound clauses.
         {
-            SlotV + "func ch(x: ref/i32, y: ref/i32, v: V{origin p}) -> ref{x}/i32\n    origin p == zz\n" +
+            SlotV + "func ch(x: ref/i32, y: ref/i32, v: V{origin p}) -> ref{x}/i32\n    origin p outlives zz\n" +
             "    origin y outlives p\n    origin p outlives x\n    return y\n" +
             "func chUse(a: ref/i32) -> ref{a}/i32 => ch(a, a, V.init(a))\n",
-            "    origin p == zz\n", string.Empty
+            "    origin p outlives zz\n", string.Empty
         },
 
         // One slot of a Tuple result, a clause that ends in `and`.
@@ -139,7 +139,7 @@ public partial class OriginRelationDiagnosticTest
         // A conformance: the implementation's own clause fails (it ends in `and`, an unavailable operand), or the requirement's does
         // (the Origin solve of the comparison, SolveComparison).
         { PickContract("r outlives x.source\n        origin x.source outlives r", "r outlives x.source and"), "r outlives x.source and", "r outlives x.source\n        origin x.source outlives r", nameof(DiagnosticCode.MissingSyntax_Kd) },
-        { PickContract("r outlives x.source\n        origin x.source outlives r", "r == x.sourc"), "r == x.sourc\n", "r outlives x.source\n        origin x.source outlives r\n", nameof(DiagnosticCode.InvalidOriginBinding_Kd) },
+        { PickContract("r outlives x.source\n        origin x.source outlives r", "r outlives x.sourc"), "r outlives x.sourc\n", "r outlives x.source\n        origin x.source outlives r\n", nameof(DiagnosticCode.InvalidOriginBinding_Kd) },
         { PickContract("r outlives x.source and", "r outlives x.source\n        origin x.source outlives r"), "r outlives x.source and", "r outlives x.source\n        origin x.source outlives r", nameof(DiagnosticCode.MissingSyntax_Kd) },
 
         // A generic implementation's failed clause, called generically and directly.
@@ -193,7 +193,7 @@ public partial class OriginRelationDiagnosticTest
     {
         var records = OriginRecords(SlotV + PickResting + body + Main);
         Assert.NotEmpty(records);
-        Assert.Equal(OriginRecords(SlotV + PickResting.Replace("r == zz", "r outlives x.source\n    origin x.source outlives r", StringComparison.Ordinal) + body + Main), records);
+        Assert.Equal(OriginRecords(SlotV + PickResting.Replace("r outlives zz", "r outlives x.source\n    origin x.source outlives r", StringComparison.Ordinal) + body + Main), records);
     }
 
     private static string PickContract(string required, string implemented)

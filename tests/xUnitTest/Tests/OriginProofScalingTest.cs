@@ -2302,7 +2302,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         source.AppendJoin(string.Empty, Enumerable.Range(1, binders).Select(static i => $"p{i}: ref{{b}}/T{i}, ")).Append("mk: () -> Option<(C{x}, ");
         source.AppendJoin(", ", Enumerable.Range(1, binders).Select(static i => $"ref{{x}}/s{i}{{b}}/T{i}")).Append(", ref{a}/ref{x}/i32)>) -> Option<C{origin x}>\n");
         source.AppendJoin(string.Empty, Enumerable.Range(1, binders).Select(static i => $"        s{i} is owner or ref\n        T{i} is Copy\n"));
-        source.Append("        origin x == zz\npublic func main() => ()\n");
+        source.Append("        origin x outlives zz\npublic func main() => ()\n");
         var c = Compilation.CreateForTest();
         Assert.True(c.Prepare(TargetProfile.Windows.Target));
         c.Kotonoha.AddSource(new SourceDocument("chains.kimi", source.ToString()));

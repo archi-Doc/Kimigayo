@@ -113,7 +113,7 @@ public sealed partial class OriginRowsTest
     [InlineData(MeetTrans, "mt", "t@uniq", "Inferred")]
     [InlineData("func needsStatic(x: ref{static}/i32) -> i32 => x@follow\nfunc caller() -> i32\n    let local = 3\n    return needsStatic(local@ref)\n", "caller", "local@ref", "Fixed")]
     [InlineData(FailedLine, "f", "local@ref", "Dependent")]
-    [InlineData(FailedHead + "w == zz" + FailedTail, "f", "local@ref", "Fixed")]
+    [InlineData(FailedHead + "w outlives zz" + FailedTail, "f", "local@ref", "Fixed")]
     [InlineData(LocalOmission, "f", "x", "Inferred")]
     public void TheShorterEndOfARowTakesItsClass(string source, string body, string site, string kind)
     {

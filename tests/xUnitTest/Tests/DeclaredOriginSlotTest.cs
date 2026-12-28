@@ -117,12 +117,12 @@ public class DeclaredOriginSlotTest
     // SPEC 15.3.2: after a slot is renamed, each projection of the old name is one record at the slot name, and the mismatch of
     // identically spelled Types that follows from it is not reported as an independent problem. The failed clause fails only itself
     // (SPEC 15.3.3, 23.1.2; H11b-0 B1), so `forward`'s body is checked: `return value`'s transfer, which the repaired twin
-    // (`other.buffer == value.buffer`) reports too, is independent, and so is the relation of `value` to the declared result Origin, which
+    // (`other.buffer outlives value.buffer`) reports too, is independent, and so is the relation of `value` to the declared result Origin, which
     // the caller chooses (SPEC 15.3.4).
     [Fact]
     public void AProjectionOfAnAbsentSlotIsReportedOncePerProjection()
     {
-        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc forward<T>(value: Renamed<T>, other: Renamed<T>) -> Renamed<T>{origin result}\n    origin other.source == value.source\n    return value\n" + Main;
+        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc forward<T>(value: Renamed<T>, other: Renamed<T>) -> Renamed<T>{origin result}\n    origin other.source outlives value.source\n    return value\n" + Main;
         var records = DiagnosticCorpus.Check(source).Diagnostics;
         var errors = records.Where(static x => x.Code == nameof(DiagnosticCode.InvalidOriginBinding_Kd)).ToArray();
         Assert.Equal(
@@ -145,7 +145,7 @@ public class DeclaredOriginSlotTest
     [Fact]
     public void AnIndependentMismatchBesideAnAbsentSlotIsReported()
     {
-        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc wrong<T>(value: Renamed<T>) -> Renamed<T>{origin result}\n    origin result == value.sorce\n    return 1\n" + Main;
+        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc wrong<T>(value: Renamed<T>) -> Renamed<T>{origin result}\n    origin result outlives value.sorce\n    return 1\n" + Main;
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal([nameof(DiagnosticCode.InvalidOriginBinding_Kd), nameof(DiagnosticCode.TypeMismatch_Kd)], errors.Select(static x => x.Code).ToArray());
     }

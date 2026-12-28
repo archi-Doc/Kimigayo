@@ -693,7 +693,7 @@ public partial class PropertyBindingTest
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData(WrongGetter + "public func main() -> ()\n    var h = HW.init(x: 3)\n    h.x += 4\n    h.x += 1\n    let v: bool = h.x\n    return\n")]
-    [InlineData("struct S {origin q, origin p}\n    public let a: ref{q}/i32\n    public let b: ref{p}/i32\n    public computed x: (ref{q}/i32, ref{q}/i32)\n        get(self: ref{origin a}/Self) -> (ref{p}/i32, ref{origin r}/i32)\n            origin r == nosuch\n            return $abort(\"no\")\npublic func main() => ()\n")]
+    [InlineData("struct S {origin q, origin p}\n    public let a: ref{q}/i32\n    public let b: ref{p}/i32\n    public computed x: (ref{q}/i32, ref{q}/i32)\n        get(self: ref{origin a}/Self) -> (ref{p}/i32, ref{origin r}/i32)\n            origin r outlives nosuch\n            return $abort(\"no\")\npublic func main() => ()\n")]
     public void UsesOfAWronglyTypedAccessorRebindWithoutAllocating(string program)
     {
         var c = MinimalEmissionTest.Analyze(program);
