@@ -106,7 +106,8 @@ public sealed class FailedDeclarationUseTest
     // that Type's record stands alone, in a named function too: a parameter's Type naming itself (selfpar), a sibling parameter whose Type
     // failed (parf, a method's; its projection `x.s`), a nested header's clause naming such a parameter (clsf) and, in a body, a Type
     // argument in a `return` that names a failed local (bexpr). A local's annotation does not see the local itself (selfloc; SPEC 15.3.4),
-    // and a name of the failed Type's own set keeps its record (`v.at`).
+    // and a name of the failed Type's own set keeps its record (`v.at`). A Closure's parameter whose Type only the expected Function Type gives
+    // (SPEC 7.7.1) has not failed: a Closure in its body names its Origin (par-inf-v), which is not that of another input (par-inf-i).
     [Theory]
     [InlineData("func k(n: ref{n}/i32) -> i32 => 0\n", "CyclicBinding_Kd@1:11")]
     [InlineData("func k(x: Nosuch, n: ref{x}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11")]
@@ -116,6 +117,8 @@ public sealed class FailedDeclarationUseTest
     [InlineData("func id<T>(x: T) -> T => x@move\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    return id<ref{r}/i32>(n)@follow\n", "UnresolvedBinding_Kd@4:13")]
     [InlineData("func k(x: Nosuch, n: ref{x.s}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11")]
     [InlineData("func f(y: ref/i32, x: Missing{origin v}) -> i32\n    origin v.at == y\n    return 0\n", "UnresolvedBinding_Kd@1:23 | InvalidOriginBinding_Kd@2:12")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        let h = func [] (v: ref{x}/i32) -> i32 => v@follow\n        return h(x)\n    return c(p)\n", "")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        let h = func [] (v: ref/i32) -> ref{x}/i32 => v\n        return h(x)@follow\n    return c(p)\n", "UnprovenOriginRelation_Kd@3:55")]
     public void ANamedFunctionsOriginRestsOnTheFailedTypeItReads(string declarations, string sites)
         => Assert.Equal(sites, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations));
 
