@@ -979,6 +979,11 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q54 Q-1704 lands with a smaller depth for one chain** (2026-12-28, the owner in K's dialog, 13:05, O-1313, verbatim: 「O-1313 進めてください」). Where each struct's base reads a length whose constant is read
   through the next struct's base, dev checks about 6,600 steps and the unit about 5,000 before the compiler's stack overflows; programs between the two fall for now. The limit of both compilers is one row,
   PLAN G3863, repaired later. Rejected: a repair in the unit (50 to 70 lines, a second walk over the same names, in a unit that simplifies).
+- **Q55 Q-1703 goes on after its third refusal, with one repair** (2026-12-28, the owner in K's dialog, about 14:12, O-1314, verbatim: 「Q-1703 進めてください」). The unit rewrites names when a function's header
+  closes, and one place closes the header of a nested function in its middle, so a VALID program that dev accepts was refused (`artifacts/units/simp/q1703/rv/p4/bi-two-i32-v`). The repair: a header closes at
+  one place, its end; whoever needs its row before gets an open one, and every other caller asserts that it has closed. Before a reader looks again, the marker for replaced names still held runs over all
+  programs of the four reviews and is empty. A fourth refusal holds the unit until all others have landed, and the rule itself goes back to the owner. Rejected: nested clauses bind after the headers around them
+  (it moves the binding order of every program with nested functions).
 
 ## Code rules (2026-10-12)
 
