@@ -670,7 +670,7 @@ public partial class OriginRedesignTest
     [InlineData("struct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is K<Cur{origin h}> when T is Marker", "DuplicateBinding_Kd 3:26")]
     [InlineData("enum Q<T> {origin h}\n    One(ref{h}/i32)\n    Self is Marker when T is Marker\n        origin h outlives h", "MisplacedSyntax_Kd 4:9")]
     [InlineData("struct W {origin w}\n    Self is K<Cur{origin p}>\n    public let v: ref{w}/i32", "")]
-    [InlineData("struct W {origin w}\n    Self is K<Cur{origin p}>\n    origin p == w\n    public let v: ref{p}/i32", "")]
+    [InlineData("struct W {origin w}\n    Self is K<Cur{origin p}>\n    origin p outlives w\n    origin w outlives p\n    public let v: ref{p}/i32", "")]
     public void AConformanceClauseDeclaresItsOrigins(string source, string records) => Assert.Equal(records, Placed(source));
 
     // SPEC 15.3.2, 15.3.4: storage and every other Constraint of the Type hold it only where a relation makes it a public Origin: a hidden one is an error at the
@@ -681,7 +681,7 @@ public partial class OriginRedesignTest
     [InlineData("enum Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is Callable<(ref{p}/i32) -> i32>\n    One(ref{h}/i32)", "InvalidOriginBinding_Kd 3:24")]
     [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{p}>\n    origin p outlives h\n    public let r: ref{h}/i32", "InvalidOriginBinding_Kd 3:16")]
     [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{p and h}>\n    public let r: ref{h}/i32", "InvalidOriginBinding_Kd 3:16")]
-    [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{p}>\n    origin p == h\n    public let r: ref{h}/i32", "")]
+    [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{p}>\n    origin p outlives h\n    origin h outlives p\n    public let r: ref{h}/i32", "")]
     [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    T is K<Cur{h}>\n    public let r: ref{h}/i32", "")]
     [InlineData("struct Q<T> {origin h}\n    Self is K<Cur{origin p}>\n    public let r: ref{p}/i32", "InvalidOriginBinding_Kd 3:23")]
     [InlineData("struct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is K<Cur{origin p}> when T is K<Cur{p}>", "")]

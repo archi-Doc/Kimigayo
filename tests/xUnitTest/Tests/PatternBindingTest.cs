@@ -537,7 +537,7 @@ public class PatternBindingTest
     [Fact]
     public void StoredReferenceBindingsRetainOriginsAndOwnedAccess()
     {
-        var c = Parse("enum View {origin a}\n    Some(ref{a}/i32)\nfunc f(x: View)\n    origin x.a == static\n    match x@move\n        .Some(let r) => ()");
+        var c = Parse("enum View {origin a}\n    Some(ref{a}/i32)\nfunc f(x: View)\n    origin x.a outlives static\n    origin static outlives x.a\n    match x@move\n        .Some(let r) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var binding = Assert.Single(Plan(c).Positions, p => p.Kind == BoundPatternKind.Binding);
         Assert.Equal(PatternAccessMode.Owned, binding.AccessMode);

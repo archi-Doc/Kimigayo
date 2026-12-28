@@ -113,7 +113,7 @@ public class OriginSyntaxRevisionTest
     [Fact]
     public void SpecializationInheritsTheOriginalResultOrigin()
     {
-        var c = MinimalEmissionTest.Analyze(View + "group G\n    func identity<T>(value: View<T>) -> View<T>{origin result}\n        origin result == value.source\n        return value@move\n    specialize func identity<i32>(value: View<i32>) -> View<i32> => value@move");
+        var c = MinimalEmissionTest.Analyze(View + "group G\n    func identity<T>(value: View<T>) -> View<T>{origin result}\n        origin result outlives value.source\n        origin value.source outlives result\n        return value@move\n    specialize func identity<i32>(value: View<i32>) -> View<i32> => value@move");
         Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
         var functions = ParseTestHelper.GetChildren(c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "G")).OfType<FunctionKoto>().ToArray();
         Assert.Equal(Origins(functions[0].Parameters[0].Type.TypeOf()!).Select(x => x.Slot), Origins(functions[1].Parameters[0].Type.TypeOf()!).Select(x => x.Slot));

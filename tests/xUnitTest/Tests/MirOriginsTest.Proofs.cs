@@ -86,7 +86,7 @@ public sealed partial class MirOriginsTest
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    origin a outlives b\n    link(p, q)\n")]
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    link(p, q)\n", "p: a > b")]
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    origin b outlives a\n    link(p, q)\n", "p: a > b")]
-    [InlineData(Link + "    origin u == w\n" + LinkReturnAndCaller + "    origin a outlives b\n    link(p, q)\n", "q: b > a", "p: b > a")]
+    [InlineData(Link + "    origin u outlives w\n    origin w outlives u\n" + LinkReturnAndCaller + "    origin a outlives b\n    link(p, q)\n", "q: b > a", "p: b > a")]
     [InlineData(Link + "    origin w outlives u\n" + LinkReturnAndCaller + "    link(p, q)\n", "q: b > a")]
     [InlineData("func run<m/T>(value: m{origin c}/ref{origin b}/i32) -> m{c}/ref{origin a}/i32\n    m is owner or uniq\n    origin a outlives b\n" + ReturnMove, "value@move: b > a")]
     [InlineData("struct Box<E>\n    public let item: E\nfunc pick<m/T>(b: ref{origin c}/Box<m{origin a}/T>, x: ref{a}/i32) -> ref{c}/i32\n" +

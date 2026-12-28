@@ -494,7 +494,7 @@ public partial class AssociatedInferenceTest
 
     [Theory]
     [InlineData("ref/i32", "")]
-    [InlineData("ref{origin a}/i32", "        origin a == static\n")]
+    [InlineData("ref{origin a}/i32", "        origin a outlives static\n        origin static outlives a\n")]
     public void PartialResultsCompleteIndependentOriginsWithTheOrdinaryHeader(string result, string clause)
     {
         var c = Bound("contract C\n    associate Item\n    associate Other\n    func read() -> (Self.Item, Self.Other)\n    func other() -> Self.Other\nstruct S\n    Self is C\n    public func read() -> (" + result + ", Self.Other)\n" + clause + "        $abort(\"unused\")\n    public func other() -> i32 => 1");

@@ -27,9 +27,9 @@ public class SpecReviewTest
     }
 
     [Theory]
-    [InlineData("func make(a: ref/A, b: ref/B)\n    -> Pair<A, B>{\n        result,}\n    origin result.left == a\n    origin result.right == b\n    return a")]
-    [InlineData("func make(a: ref/A, b: ref/B)\n    -> Pair<A, B>{\n        result\n    }\n    origin result.left == a\n    return a")]
-    [InlineData("func make(a: ref/A)\n    -> View<A>{\n        result}\n    origin result.source == a\n    return .Some(a)\nlet next = 1")]
+    [InlineData("func make(a: ref/A, b: ref/B)\n    -> Pair<A, B>{\n        result,}\n    origin result.left outlives a\n    origin a outlives result.left\n    origin result.right outlives b\n    origin b outlives result.right\n    return a")]
+    [InlineData("func make(a: ref/A, b: ref/B)\n    -> Pair<A, B>{\n        result\n    }\n    origin result.left outlives a\n    origin a outlives result.left\n    return a")]
+    [InlineData("func make(a: ref/A)\n    -> View<A>{\n        result}\n    origin result.source outlives a\n    origin a outlives result.source\n    return .Some(a)\nlet next = 1")]
     [InlineData("func f()\n    -> i32\n    return 1\nlet next = 2")]
     public void ArrowHeaderContinuationNestsDelimitersFromItsOwnLine(string source)
     {

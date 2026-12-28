@@ -38,7 +38,7 @@ public sealed partial class InstanceCollectorTest
     [InlineData("both", Select + SelectUse + "    return t.get()\n" + SelectEqual + SelectStatic, "")]
     [InlineData("both-late", Select + SelectUse + "    return t.get()\n" + SelectStatic + SelectEqual, "")]
     [InlineData("local", Select + SelectUse + "    let i: Option<T.(Sel<ref{k}/i32>).Item> = .Some(t.item())\n    return 1\n" + SelectEqual, "")]
-    [InlineData("stored", Select + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: Option<D.(Sel<ref{a}/i32>).Item>\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32)\n        self.p = .None\n        self.v = v\nfunc hold(x: User{origin q}) -> i32\n    origin q == static\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
+    [InlineData("stored", Select + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: Option<D.(Sel<ref{a}/i32>).Item>\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32)\n        self.p = .None\n        self.v = v\nfunc hold(x: User{origin q}) -> i32\n    origin q outlives static\n    origin static outlives q\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
     [InlineData("region", Select + SelectRegion + "func at(o: uniq/ref{origin b}/i32, e: ref/E{b}) -> i32\n    let n = o@follow\n    return reg(o, .None, e, n)\n", "")]
     [InlineData("region-i", Select + SelectRegion + "func at(o: uniq/ref{origin b}/i32, e: ref/E{origin c}) -> i32\n    let n = o@follow\n    return reg(o, .None, e, n)\n", "UnprovenConstraint_Kd: return reg(o, .None, e, n)")]
     [InlineData("visit", Select + SelectVisit + "func at(e: ref/E{origin b}, n: ref{b}/i32) -> i32 => visit(e, n, (func (x) => x@follow))\n", "")]

@@ -45,7 +45,7 @@ public partial class AssociatedOriginDomainTest
     [InlineData("origin left outlives right", true)]
     [InlineData("origin static outlives left", true)]
     [InlineData("origin right outlives left", false)]
-    [InlineData("origin left == right", false)]
+    [InlineData("origin left outlives right\n        origin right outlives left", false)]
     public void ImplementationConditionsMustFollowFromTheRequirement(string relation, bool valid)
     {
         var source = "contract C\n    associate Item{origin a, origin b}\n        origin a outlives b\nstruct S\n    Self is C\n    associate C.Item{origin left, origin right} is ref{right}/i32\n        " + relation;
