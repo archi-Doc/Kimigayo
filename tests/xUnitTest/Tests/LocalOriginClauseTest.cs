@@ -32,12 +32,13 @@ public partial class LocalOriginClauseTest
     // A Type with one slot its Field reads (also LocalRegionInferenceTest's rb_let rows).
     internal const string Holder = "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n\n";
 
+    // Two Origins equal by two relations: in a local's own Tuple it fixes the slot that it names (SPEC 15.3.6); a later local fixes nothing (15.4.4).
+    internal const string Eql = "struct Eql {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n";
+
     private const string Main = "public func main() => ()\n";
 
-    // Types without a Field: each occurrence owes its clause, a relation of the Origins it names, and holds no value (SPEC 15.3.3, 15.6.1).
+    // A Type without a Field: each occurrence owes its clause, a relation of the Origins it names, and holds no value (SPEC 15.3.3, 15.6.1).
     private const string Over = "struct Over {origin a, origin b}\n    origin a outlives b\n";
-
-    private const string Eql = "struct Eql {origin a, origin b}\n    origin a == b\n";
 
     private const string AliasOuter = "alias H => (Outer<i32>{static}.Helpers)\n" +
         "struct Outer<T> {origin source}\n    public group Helpers\n        public func keep(value: ref{source}/i32) -> ref{source}/i32 => value\n";
@@ -226,7 +227,7 @@ public partial class LocalOriginClauseTest
     // Borrow that supplied the slot and relating the Type's clause; its twin (R6-check H5, H0b §5.4, R4-M108, H3b T50) went with Binding's
     // record.
     [Fact]
-    public void ABodyLocalBorrowsClauseIsOneRecordAtTheInitializer()
+    public void ABodyLocalBorrowsClauseIsOneRecordAtTheTypeThatRequiresIt()
     {
         var source = Over + Holder + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: H{origin x} = H.init(local@ref)\n    let o: Option<Over{a: x, b: a}> = .None\n    return h.item@follow\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
@@ -271,11 +272,11 @@ public partial class LocalOriginClauseTest
 
     // An `==` clause with neither direction proven is an `==` declared relation, at a local and in an anonymous function.
     [Theory]
-    [InlineData(Eql + "func f(a: ref/i32, b: ref/i32) -> i32\n    let x: Option<Eql{a: a, b: b}> = .None\n    return 0\n" + Main)]
-    [InlineData(Eql + "public func main()\n    let one = 1\n    let g = func (a: ref/i32, b: ref/i32) -> i32\n        let x: Option<Eql{a: a, b: b}> = .None\n        return 0\n    Console.writeLine(\"\\(g(one@ref, one@ref))\")\n")]
+    [InlineData(Equal + "func f(a: ref/i32, b: ref/i32) -> i32\n    let x: Option<Eq{a: a, b: b}> = .None\n    return 0\n" + Main)]
+    [InlineData(Equal + "public func main()\n    let one = 1\n    let g = func (a: ref/i32, b: ref/i32) -> i32\n        let x: Option<Eq{a: a, b: b}> = .None\n        return 0\n    Console.writeLine(\"\\(g(one@ref, one@ref))\")\n")]
     public void ADeclaredEqualityRequiresAnEqualityPremise(string source)
     {
-        AssertDeclared(source, "Option<Eql{a: a, b: b}>", "requires a == b, which is not proven", "origin a == b");
+        AssertDeclared(source, "Option<Eq{a: a, b: b}>", "requires a == b, which is not proven", "origin a == b");
     }
 
     // SPEC 15.3.6, 15.4.4: the Milestone 13 and 29 shapes, a slot written equal to its initializer's or proven by a premise, a covariant
@@ -303,7 +304,7 @@ public partial class LocalOriginClauseTest
     [InlineData(Ordered + "func f() -> i32\n    let g = func (a: ref{static}/i32, b: ref/i32) -> i32\n        let s: Option<S{a: a, b: b}> = .None\n        return 0\n    return 0\n")]
     [InlineData(Ordered + "func outer(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let g = func [p, q] () -> i32\n        let s: Option<S{a: p, b: q}> = .None\n        return 0\n    return g()\n")]
     // The `==` premise applied to an occurrence's `==` clause.
-    [InlineData(Eql + "func f(a: ref/i32, b: ref/i32) -> i32\n    origin a == b\n    let x: Option<Eql{a: a, b: b}> = .None\n    return 0\n")]
+    [InlineData(Equal + "func f(a: ref/i32, b: ref/i32) -> i32\n    origin a == b\n    let x: Option<Eq{a: a, b: b}> = .None\n    return 0\n")]
     public void AProvenLocalRelationIsAccepted(string body)
     {
         var output = DiagnosticCorpus.Check(body + Main);
@@ -361,7 +362,7 @@ public partial class LocalOriginClauseTest
     // `outlives` relation, relating the `==` clause (R6-check H5, DECISIONS R5-M185; H3b T47: it was `q == p`). Also where a slot is the
     // region b, `var` or `let` (SPEC 15.6.5, the owner's O-1042 (A)): the published clause fails at its use, whatever value b takes (the
     // Middle's rule 12-21; pub/rr inf-var-i, inf-let-i). Where the relations of two later Types (Eql) alone give the slot wA two values, p
-    // and q, the one that names p records alone, relating its own clause, in either order, and S's adds none (pub/rr two-inf-i,
+    // and q, the one that names p records alone, relating its own `a outlives b`, in either order, and S's adds none (pub/rr two-inf-i,
     // two-inf-rev-i). Origins that the premises prove equal in every case are one (SPEC 15.2.2, 15.6.1; PLAN G2857: as a meet's operands, as
     // a `let` region's value): the published clause fails once at its use; equal in one case only (the last row), they are two.
     [Theory]
@@ -377,10 +378,10 @@ public partial class LocalOriginClauseTest
     public void ATypesEqualityClauseIsJudgedAtTheOccurrence(string body, string at, string shorter)
     {
         var source = Ordered.Replace("origin a outlives b", "origin a == b", StringComparison.Ordinal) + body + Main;
-        var error = AssertDeclared(source, at, $"requires q outlives {shorter}, which is not proven", "origin a == b");
+        var clause = at.Contains("Eql", StringComparison.Ordinal) ? "origin a outlives b" : "origin a == b"; // Eql's or S's, each written once.
+        var error = AssertDeclared(source, at, $"requires q outlives {shorter}, which is not proven", clause);
         Assert.Equal(source.IndexOf(at, StringComparison.Ordinal), error.Span!.Value.Start);
-        var owner = source.IndexOf(at.Contains("Eql", StringComparison.Ordinal) ? "struct Eql" : "struct S", StringComparison.Ordinal);
-        Assert.Equal(source.IndexOf("origin a == b", owner, StringComparison.Ordinal), error.Related![0].Span!.Value.Start);
+        Assert.Equal(source.IndexOf(clause, StringComparison.Ordinal), error.Related![0].Span!.Value.Start);
     }
 
     // tcsf: SPEC 15.3.6 with 15.3.3 and 15.6.1 (R7-O2 A4-L, the Middle's Q-A): the local's Type's own clause is a bound of its omitted
