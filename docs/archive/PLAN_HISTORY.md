@@ -1475,3 +1475,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3169** (Front; class 3) by Q-1705 (W-704): its four programs state a relation to a `var` of the body around and are INVALID now.
   - **G3223** and **G3259** (Front; a dependent record): the one case of G2183, which keeps it.
   - **G3814** (Front; class 4) into G3687, which keeps the length's case of it.
+  - **G2954** (Back; class 3; a called Function Item that left the body whose region its signature names) by Q-1714 (W-705): the program is INVALID since R7-M758 (SPEC 15.3.4), and its limit left with R7-M763.
