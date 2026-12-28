@@ -678,7 +678,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.Binder, solution.OriginInference);
+                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.Binder, solution.OriginInference, call: null);
                 }
 
                 this.SupplyInput(HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, source, solution.Binder, solution.OriginInference); // The value holds it.
@@ -1030,7 +1030,7 @@ public sealed partial class Binding
             // so neither its limits nor its fit are judged (rule W). Otherwise a payload's located limits (JudgeSelectedInput) are recorded
             // beside it and its fit is judged.
             var adapts = this.AdaptInput(source, FixedPattern.Open(type), actual, scope, null, null, out var adaptedType, out var quality, out var kind, deferAcquisition: true);
-            if (adapts && this.acquisitionFailure is { } refused && this.FitsStructuralPartAt(adaptedType, type, source))
+            if (adapts && this.acquisitionFailure is { } refused && this.FitsStructuralPartAt(adaptedType, type, source, scope))
             {
                 this.FailAcquisition(use, refused.Kind, source, refused.Object);
                 return false;
@@ -1042,7 +1042,7 @@ public sealed partial class Binding
             }
 
             var fits = adapts && this.FitsValueAt(adaptedType, type, source, out failure);
-            var acquisition = this.acquisitionFailure is { } deferred && (fits || this.FitsStructuralPartAt(adaptedType, type, source))
+            var acquisition = this.acquisitionFailure is { } deferred && (fits || this.FitsStructuralPartAt(adaptedType, type, source, scope))
                 ? deferred : default(AcquisitionFailure?);
             if (acquisition is { } failed)
             {

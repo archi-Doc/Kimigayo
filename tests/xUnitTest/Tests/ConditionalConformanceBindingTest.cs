@@ -1875,7 +1875,7 @@ public class ConditionalConformanceBindingTest
     }
 
     // PLAN G2658: a question asks each of n conformances whether it names the reference a bounded number of times: proven by the last alone, refuted by
-    // each, and undecided.
+    // each, and undecided. The selected candidate asks twice, in the selection, which reads no Origin, and at the Origins of its use (SPEC 10.1, the owner's O-1228 (A)): 72 for eight.
     [Theory]
     [InlineData("i32", "i32", "is")]
     [InlineData("bool", "i32", "is not")]
@@ -1883,7 +1883,7 @@ public class ConditionalConformanceBindingTest
     public void AQuestionAsksEachConformanceABoundedNumberOfTimes(string condition, string argument, string relation)
     {
         var (eight, sixteen, thirtyTwo) = (Work(8), Work(16), Work(32));
-        Assert.InRange(eight, 8, 64);
+        Assert.InRange(eight, 8, 72);
         Assert.InRange(sixteen, 0, (2 * eight) + 8);
         Assert.InRange(thirtyTwo, 0, (2 * sixteen) + 8);
 

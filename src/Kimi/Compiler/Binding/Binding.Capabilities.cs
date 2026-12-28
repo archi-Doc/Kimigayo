@@ -849,7 +849,13 @@ public sealed partial class Binding
             return this.SummaryCapability(work, (DeclarationContainerKoto)work.Type.Symbol!.Declaration);
         }
 
-        if (this.JudgedForm(work.Type, work.Row) is not { } form)
+        if (work.Row.StaticOrigins && work.Scope.ReadsNoOrigin && work.Type is { Kind: BoundTypeKind.FunctionItem, Components.Count: > 0, Symbol: { Declaration: FunctionKoto { IsRequirement: false } } symbol } &&
+            this.DeclarationProves(this.FunctionItemType(symbol, []), work, symbol.Declaration))
+        {
+            return ConstraintProof.Proven; // The signature is, whatever the arguments.
+        }
+
+        if (this.JudgedForm(work.Type, work.Row, work.Scope.ReadsNoOrigin ? BoundOrigin.Closed : BoundOrigin.Static) is not { } form)
         {
             var limit = this.ReadVerdict(ConstraintProof.Unknown, work.Site ??= new(this.neededSites) { Use = work.Type.Symbol!.Declaration }, null);
             this.ScopeReads.Origin = work.Part(work.Type.Components.Count, limit, null, this.ScopeReads.Origin, null);
@@ -1001,6 +1007,8 @@ public sealed partial class Binding
             negative |= cases == ConstraintProof.Refuted;
         }
 
-        return positive && negative ? ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+        // SPEC 10.1: evidence for and against in a selection's view may be of two Types, so it leaves the answer Unknown; what one Type's premises contradict, the
+        // proposition's own proof reads (ProveProposition) and the selected candidate owes.
+        return positive && negative ? work.Scope.ReadsNoOrigin ? ConstraintProof.Unknown : ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
     }
 }

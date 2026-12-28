@@ -10,18 +10,15 @@ namespace Kimi.Compiler;
 // on a failed part (an Error's cause, or the failed operand context of a subject no work judged) is derived from it (SPEC 23.1.2,
 // DECISIONS BU-75), else the record explains the member of the subject's OwnedOrigins through which a non-static Origin enters (RecordOwned's
 // facts), chosen where the erasure decides (OwnedMember), at the converted value (DECISIONS BU-107). A
-// call's applicability reads the same fact for its erased arguments at every argument position, a Tuple or array literal's elements
-// included (ErasedArgumentsEnvironment, SPEC 10.1 step 5, 10.5.1). Limit (SPEC 10.5.1's last paragraph): a join ranks as one value and records no positions (SPEC 10.4 step
-// 1), so step 5 sees none of its parts' erasures; each part's erasure is judged after selection, at its value.
+// selection never asks it (SPEC 10.1): a call's erased argument is judged here once the call is selected, as every other conversion is.
 // Input: the erasure's Owned proof with its rest (the subject's work, whose parts the capability engine records at every path,
 // CapabilityWork.Part; R4-M161), each leaf Origin judged by the relation judge at the use (JudgeOriginRelation with `static` as the
 // shorter end, SPEC 15.6.5); the call's retention for the result's independence of the receiver (ReceiverIndependence); the erasure's
 // outcome for the converted Closure or Function Item and the required Function Type (ErasureOf), the use.
-// Output: the explaining member and the Owned fact (Refuted, Final); the Owned record through the constraint family's recorder
+// Output: the explaining member and the Owned fact (Refuted); the Owned record through the constraint family's recorder
 // (RecordOwned: the kept `S is Owned`, the member row, the Origin relation the erasure judged, a
 // captured binding's Borrow), or false when the erasure failed another part; a derived use, settled in Binding.Check's Final prologue
-// (SettleDerivedUses); a candidate's erased arguments' environment verdict, with a ComponentSite at each limited argument
-// (LimitErasedArgument, BU-22's L). The record must not prove Owned again, select a conversion or form text (the adapter's,
+// (SettleDerivedUses). The record must not prove Owned again, select a conversion or form text (the adapter's,
 // ReportOwnedConversion). The walk that explains a failed proof (RefutedLeaf) holds its depth on its own frames, never the host's stack
 // (DECISIONS BU-135).
 public sealed partial class Binding
@@ -238,105 +235,9 @@ public sealed partial class Binding
     // The part walks' frames (RefutedLeaf), each a work entered and its next part, kept across walks so a warm rebind allocates nothing.
     private readonly ScratchBuffers<(CapabilityWork Work, int Next)> ownedFrames = new();
 
-    // SPEC 7.7.4's second bullet, 10.1 step 5, 10.5.1, 15.6.1: the erased arguments' environment conditions at applicability, at every
-    // argument position: each argument, then the element positions each fit recorded (Positions: each element of a Tuple or array literal
-    // argument, recursively, is an argument at its position), then the known result its erasure admits at a fixed expected Type (SPEC
-    // 10.3: Owned Constraints still take part; ResultErasure), each verdict computed once (ErasedArgumentEnvironment): a refuted one makes
-    // the candidate inapplicable whatever another's limit says; else a limited one is the located limit at its source
-    // (LimitErasedArgument); else every verdict is judged after selection, an Unknown an obligation. A join records no positions
-    // (FitComposite), so none of its parts' erasures is read here (SPEC 10.5.1's last paragraph): the limit the file header names.
-    private ConstraintProof ErasedArgumentsEnvironment(ReadOnlySpan<BoundArgumentOperation> arguments, in BoundArgumentOperation result)
-    {
-        var positions = CollectionsMarshal.AsSpan(this.positionOperations);
-        var count = arguments.Length + 1;
-        foreach (ref readonly var argument in arguments)
-        {
-            count += positions[argument.Positions].Length;
-        }
-
-        var operations = this.argumentOperationScratch.Rent(count); // The arguments, each one's element positions, then the result's.
-        var limits = this.flagScratch.Rent(count); // Whether each position's verdict is the limit.
-        try
-        {
-            arguments.CopyTo(operations);
-            count = arguments.Length;
-            foreach (ref readonly var argument in arguments)
-            {
-                var elements = positions[argument.Positions];
-                elements.CopyTo(operations.AsSpan(count));
-                count += elements.Length;
-            }
-
-            operations[count++] = result;
-            var limited = false;
-            for (var i = 0; i < count; i++)
-            {
-                var verdict = this.ErasedArgumentEnvironment(operations[i]);
-                if (verdict == ConstraintProof.Refuted)
-                {
-                    return ConstraintProof.Refuted;
-                }
-
-                limits[i] = verdict == ConstraintProof.Error;
-                limited |= limits[i];
-            }
-
-            for (var i = 0; limited && i < count; i++)
-            {
-                if (limits[i])
-                {
-                    this.LimitErasedArgument(operations[i].Source!);
-                }
-            }
-
-            return limited ? ConstraintProof.Error : ConstraintProof.Proven;
-        }
-        finally
-        {
-            this.flagScratch.Return(limits, clearArray: true);
-            this.argumentOperationScratch.Return(operations, clearArray: true);
-        }
-    }
-
-    // An argument's environment condition, the erasure row's verdict at applicability and the one fact the record reads too
-    // (ErasesToFunction): its complete Owned fact (ProveErasedOwned, OwnedMember) and its result's independence of the receiver
-    // (ReceiverIndependence). Refuted: the engine's own Refuted (a decided leaf: raw storage's TryLeafCapability row, a summary excluding
-    // Owned), a refuted leaf or a dependence; Error: a part decided only once the body is bound (Final) or a retention past its limits;
-    // else Proven, its verdict judged after selection. An argument that is no Closure's or Function Item's erasure is Proven.
-    private ConstraintProof ErasedArgumentEnvironment(in BoundArgumentOperation operation)
-    {
-        if (operation is not { Adaptation: ArgumentAdaptation.Erasure, Source: { } source, SourceType: { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } actual })
-        {
-            return ConstraintProof.Proven;
-        }
-
-        var held = this.failedCause;
-        var proof = this.ProveErasedOwned(actual, source, this.formingBody, out var owned);
-        this.failedCause = held;
-        var independence = this.ReceiverIndependence(actual);
-        return proof == ConstraintProof.Refuted || (proof == ConstraintProof.Unknown && owned.Refuted) || independence == ConstraintProof.Refuted ? ConstraintProof.Refuted
-            : (proof == ConstraintProof.Unknown && owned.Final) || independence == ConstraintProof.Error ? ConstraintProof.Error
-            : ConstraintProof.Proven;
-    }
-
-    // The located limit at a limited erased argument (BU-22's L): a site of its own at `source`, each such argument its own (SPEC
-    // 23.1.2); the call rests on the first.
-    private void LimitErasedArgument(Koto source)
-    {
-        var site = new ComponentSite(this.neededSites) { Use = source };
-        if (this.failedCause is null)
-        {
-            this.failedCause = site;
-        }
-        else
-        {
-            site.Rest();
-        }
-    }
-
     // SPEC 7.7.4, 15.2.3: the erasure's one Owned proof (ErasesToFunction), of its subject (ErasureSubject), the channel cleared before it;
     // an Error's cause is held for the conversion's record (FailOwnedConversion), never rested here, and a failure names its member
-    // (OwnedMember), its record facts judged in `body`: the forming body at the literal and at applicability, the obligation's at Final.
+    // (OwnedMember), its record facts judged in `body`: the forming body at the literal, the obligation's at Final.
     private ConstraintProof ProveErasedOwned(BoundType actual, Koto node, ExecutableBody body, out OwnedFact owned)
     {
         this.failedCause = null;
@@ -347,48 +248,45 @@ public sealed partial class Binding
 
     // SPEC 15.2.3, 15.6.5 (BU's n6; G379 R4, R5): the Owned engine's complete fact over the subject's parts that are not Proven, at any
     // depth (a part with a Type through its own work's parts, OwnedWork; every engine path records its parts, CapabilityWork.Part), each
-    // leaf Origin classified at `use` (RefutedStatic): Refuted when one is; else Final when one is decided only once the body is bound,
-    // or when no part is known: no work judged the subject, or its work was forgotten (its evaluation's answer depends on an open
-    // obligation, ForgetDependentCapabilities; rulings-g 3). The member it names is the first member with a refuted leaf, with that leaf, else the
+    // leaf Origin classified at `use` (RefutedStatic): Refuted when one is. The member it names is the first member with a refuted leaf, with that leaf, else the
     // first member with its first Origin. -1 when no part failed; -2 when no work judged the subject. A part's Origin is read once, at the
     // erasure's use, where it is taken from its part (SuppliedAtUse: a `let` region of the use's own body is its value, PLAN G492-a (ii)),
     // before the receiver resolution, as a record's Supplier is.
     private OwnedFact OwnedMember(ICheckCause? cause, in OwnedRest rest, Koto use, ExecutableBody body)
     {
-        var first = new OwnedFact(cause, rest.Work is null ? -2 : -1, null, false, false);
+        var first = new OwnedFact(cause, rest.Work is null ? -2 : -1, null, false);
         var refuted = first;
-        var final = rest.Work is null or { Depends: true };
         var parts = rest.Work?.Parts;
         this.ownedWalk.Clear();
         for (var p = 0; parts is not null && p < parts.Count; p++)
         {
             var (member, written, _, _) = parts[p];
             var origin = written is null ? null : this.SuppliedAtUse(written, use, RegionCases.Every);
-            var leaf = this.RefutedLeaf(parts[p], origin, rest.Scope, use, body, ref final);
+            var leaf = this.RefutedLeaf(parts[p], origin, rest.Scope, use, body);
             if (first.Member < 0 || member < first.Member)
             {
-                first = new(cause, member, origin, false, false);
+                first = new(cause, member, origin, false);
             }
 
             if (leaf is not null && (refuted.Member < 0 || member < refuted.Member))
             {
-                refuted = new(cause, member, leaf, true, false);
+                refuted = new(cause, member, leaf, true);
             }
         }
 
-        return (refuted.Member >= 0 ? refuted : first) with { Final = final };
+        return refuted.Member >= 0 ? refuted : first;
     }
 
     // The first leaf Origin refuted under a part that is not Proven (`part`, whose Origin arrives read at the use as `origin`): an Origin
     // part is its leaf; a part with a Type, each part of its work, at any depth; a Type without a work (a leaf the engine decided, or a
-    // limit) and a limit part keep the engine's verdict. `final` collects a leaf decided only once the body is bound.
+    // limit) and a limit part keep the engine's verdict.
     // The walk's depth is its own frames', never the host's stack (DECISIONS BU-135; R7-D3 C), with a recursive walk's visits, order and
     // reads: one rule enters `part` and each part of an entered work; a work not Proven is entered once per walk (ownedWalk.Add, on
     // entering: a recursive Type's cycle adds no leaf, SPEC 15.3.5) as a frame, the work and its next part, which reads the work's Parts
     // and their Count again at each step; each part with an Origin is read at the use before it is entered (SuppliedAtUse, as OwnedMember
     // reads a subject's part), a part with a Type included. Depth-first, parts in member order, ending at the first refuted leaf. The
     // frames are Binding's scratch (ownedFrames), rented per walk and returned at its end.
-    private BoundOrigin? RefutedLeaf(in CapabilityPart part, BoundOrigin? origin, BindingScope scope, Koto use, ExecutableBody body, ref bool final)
+    private BoundOrigin? RefutedLeaf(in CapabilityPart part, BoundOrigin? origin, BindingScope scope, Koto use, ExecutableBody body)
     {
         var frames = this.ownedFrames.Rent(16);
         var depth = 0;
@@ -399,7 +297,7 @@ public sealed partial class Binding
             {
                 if (type is null)
                 {
-                    if (origin is not null && this.RefutedStatic(origin, use, body, ref final))
+                    if (origin is not null && this.RefutedStatic(origin, use, body))
                     {
                         return origin;
                     }
@@ -445,32 +343,8 @@ public sealed partial class Binding
     // SPEC 15.6.5: whether a leaf Origin cannot outlive `static`, read from the relation's judge in `body` at `use` (the forming body, or
     // an Owned obligation's at Final, JudgeErasedOwned)
     // (JudgeOriginRelation with `static` as the shorter end: the Origin at the use, a local region through its recorded sources,
-    // JudgeLocalRegion, an atom by JudgeOriginAtoms); a Refuted verdict is final (a recorded bound is never removed). A leaf with a local
-    // region the forming body judges whose bounds are not complete (RegionBounded) that is not refuted is decided only once the body is
-    // bound (`final`: its later bounds may refute it); any other leaf keeps the engine's verdict.
-    private bool RefutedStatic(BoundOrigin origin, Koto use, ExecutableBody body, ref bool final)
-    {
-        if (this.JudgeOriginRelation(origin, BoundOrigin.Static, use, body) == OriginJudgment.Refuted)
-        {
-            return true;
-        }
-
-        final |= this.formingBody.IsBody && this.RegionLeaf(this.OriginAtUse(origin, use, RegionCases.Every), this.formingBody);
-        return false;
-    }
-
-    // Whether an Origin, or an operand of its meet, is a local region `body` judges (RegionIn) whose bounds are not complete yet
-    // (RegionBounded): the region of the erasure's Final class (RefutedStatic).
-    private bool RegionLeaf(BoundOrigin origin, ExecutableBody body)
-    {
-        for (var i = 0; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
-        {
-            if (this.RegionLeaf(origin.Operands[i], body))
-            {
-                return true;
-            }
-        }
-
-        return RegionIn(origin, body) && !this.RegionBounded(origin);
-    }
+    // JudgeLocalRegion, an atom by JudgeOriginAtoms); a Refuted verdict is final (a recorded bound is never removed);
+    // any other leaf keeps the engine's verdict.
+    private bool RefutedStatic(BoundOrigin origin, Koto use, ExecutableBody body)
+        => this.JudgeOriginRelation(origin, BoundOrigin.Static, use, body) == OriginJudgment.Refuted;
 }

@@ -79,7 +79,7 @@ public sealed partial class Binding
                 scope.Constraints is { } environment && environment.IsFailed(fact) ? environment.FailedPremise : null;
 
     // With `skipUnresolved`, a clause whose judgment needs an unbound slot, and that is not otherwise refuted, is not judged (SPEC 10.8):
-    // it contributes Proven, so only the clauses that can be judged decide. `only`: the one clause that is asked, where each has a substitution of its own (ApartArgumentProof).
+    // it contributes Proven, so only the clauses that can be judged decide. `only`: the one clause that is asked (ProveCallOriginClauses).
     private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, bool incomplete = false, bool skipUnresolved = false, int? only = null)
     {
         var binder = substitution.Binder;
@@ -177,11 +177,7 @@ public sealed partial class Binding
         this.ScopeReads.Unknown = null; // The clause's own, taken below.
         var limit = this.ScopeReads.Limit;
         this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
-        var unbounded = this.readsUnboundedRegion;
-        this.readsUnboundedRegion = false; // The clause's own, taken below (ClauseFact.SoFar).
         var proof = this.FailedClauseRead(clause, written) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
-        var soFar = this.readsUnboundedRegion;
-        this.readsUnboundedRegion |= unbounded;
         var conformance = this.ScopeReads.Conformance;
         this.ScopeReads.Conformance = null;
         if (waits && proof == ConstraintProof.Unknown)
@@ -196,7 +192,7 @@ public sealed partial class Binding
         this.ScopeReads.Unknown = unknown is null || (unknown.OnLimit && own is { OnLimit: false }) ? own : unknown;
         var outcome = written.HasUnresolved && proof == ConstraintProof.Proven ? ConstraintProof.Unknown : proof;
         var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-        return new(clause, substituted, outcome, onLimit) { Compared = own is { OnLimit: true }, Conformance = conformance, SoFar = soFar };
+        return new(clause, substituted, outcome, onLimit) { Compared = own is { OnLimit: true }, Conformance = conformance };
     }
 
     // What a clause list says of a clause that is not bound. A condition of a conditional declaration is not bound yet, since that
@@ -217,28 +213,5 @@ public sealed partial class Binding
         }
 
         return ConstraintProof.Error;
-    }
-
-    // SPEC 10.5, 8.3: whether a clause that no unbound slot leaves unresolved is Unknown. Such a proof waits on no argument, so it proves
-    // neither applicability nor negation even while a waiting argument is still open. One over a Type with a region that has no value yet is none of these:
-    // that argument may bound the region (15.3.6), and the selected call's obligation asks it again (10.1 step 5).
-    private bool ResolvedClauseUnknown(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site)
-    {
-        for (var i = 0; i < clauses.Count; i++)
-        {
-            if (clauses[i] is not IsKoto clause || HirTables.Constraint(clause) is not { HasUnresolved: false } bound)
-            {
-                continue;
-            }
-
-            if (this.ContractConstraint(this.SubstituteConstraint(bound, substitution, true), scope, null) is { HasUnresolved: false } asked && this.ProveConstraint(asked, scope, site) == ConstraintProof.Unknown && !Waits(asked))
-            {
-                return true;
-            }
-        }
-
-        return false;
-
-        bool Waits(BoundConstraint? of) => of is not null && ((of.Subject is { } subject && this.HasLocalRegion(this.RegionValuesAt(subject, JudgedAt(scope)))) || Waits(of.Left) || Waits(of.Right));
     }
 }
