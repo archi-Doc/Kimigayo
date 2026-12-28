@@ -100,7 +100,7 @@ public sealed partial class Binding
                 result.Several = true;
             }
 
-            result.Witness = same ? result.Witness.MergeWitness(import) : import;
+            result.Witness = same ? this.MergeWitness(result.Witness, import) : import;
             result.Kept = candidate;
         }
     }

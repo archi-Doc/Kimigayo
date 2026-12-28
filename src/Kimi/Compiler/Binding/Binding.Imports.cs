@@ -175,7 +175,7 @@ public sealed partial class Binding
 
         if (!ambiguous && this.Binds(alias))
         {
-            stage = stage with { Import = stage.Import.Declaration is null ? alias : stage.Import.MergeWitness(alias) };
+            stage = stage with { Import = stage.Import.Declaration is null ? alias : this.MergeWitness(stage.Import, alias) };
         }
     }
 

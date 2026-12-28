@@ -24,13 +24,9 @@ public sealed partial class Binding
     // A pass-local selected import: the alias, whose target is found, and the Origin that its target writes. Its environment (SPEC 9.7.1,
     // 18.2.1; F's ruling N1-5 (2)) is the alias's formed Type where that binds Type or Origin arguments, its outer chain's included (Binds);
     // a target that binds none carries no environment, so two opened targets binding nothing never differ, and no use records one.
-    // Imports of one declaration merge, each kept (Others), the first actual witness first; ResetAliases clears every consumer before the
+    // Imports of one declaration merge (MergeWitness), the first actual witness first; ResetAliases clears every consumer before the
     // next pass or source invalidation. Normalized Type identity carries no syntax.
-    internal readonly record struct AliasImport(AliasKoto? Declaration, Koto? WrittenOrigin, ImportWitness? Others = null)
-    {
-        // The caller has kept the same declaration; whether the environments agree is asked where the use is formed (ImportEnvironment).
-        internal AliasImport MergeWitness(AliasImport other) => this with { WrittenOrigin = this.WrittenOrigin ?? other.WrittenOrigin, Others = new(other.Declaration!, this.Others) };
-    }
+    internal readonly record struct AliasImport(AliasKoto? Declaration, Koto? WrittenOrigin, ImportWitness? Others = null);
 
     // One more import that gave a use's declaration in its stage (SPEC 9.5.1).
     internal sealed record ImportWitness(AliasKoto Alias, ImportWitness? Next);
@@ -77,7 +73,7 @@ public sealed partial class Binding
             {
                 if (this.namedAliases.TryGetValue((document, alias.Name), out var first))
                 {
-                    this.namedAliases[(document, alias.Name)] = first.MergeWitness(import);
+                    this.namedAliases[(document, alias.Name)] = this.MergeWitness(first, import);
                 }
                 else
                 {
@@ -164,6 +160,11 @@ public sealed partial class Binding
     }
 
     private BindingScope? AliasScope(AliasKoto alias) => this.AliasTarget(alias) is { } target ? this.scopes[target.Declaration] : null;
+
+    // Two imports of one declaration. The later one is kept where the target binds arguments, so that their environments are compared where the
+    // use is formed (ImportEnvironment); targets that bind none give one environment.
+    private AliasImport MergeWitness(in AliasImport first, in AliasImport other)
+        => this.Binds(first) ? first with { WrittenOrigin = first.WrittenOrigin ?? other.WrittenOrigin, Others = new(other.Declaration!, first.Others) } : first;
 
     // Whether an import's target binds Type or Origin arguments, by its declaration alone.
     private bool Binds(in AliasImport import)
