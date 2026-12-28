@@ -1,6 +1,6 @@
 # Plans being implemented
 
-The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) landed with W-700 and is closed. The simplification of SPEC (DECISIONS Q48, Q49, Q51) is complete with W-708, so the three plans go on (DECISIONS Q56), with one line of repair beside them in each session. Their branches (Q-1666, Q-1694c, Q-1695), and those of Q-1585, Q-1589, Q-1631 and Q-1633, are written in the old notation; the tool on the branch `tool/ob-day6` converts each when its work goes on.
+The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) landed with W-700 and is closed. The simplification of SPEC (DECISIONS Q48, Q49, Q51) is complete with W-708, so the three plans go on (DECISIONS Q56), with two lines of repair beside them in each session until the three have landed, then one (DECISIONS Q62); until then their runs go first on the machine (DECISIONS Q63). Their branches (Q-1666, Q-1694c, Q-1695), and those of Q-1585, Q-1589, Q-1631 and Q-1633, are written in the old notation; the tool on the branch `tool/b-rel` converts each when its work goes on.
 
 Updated: 2026-12-28 (W-708). None of the three plans is complete.
 
@@ -8,7 +8,7 @@ Updated: 2026-12-28 (W-708). None of the three plans is complete.
 | --- | --- | --- | --- |
 | 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Q-1666, then the last check and measurement |
 | 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | Q-1694c, one item that is met only in part, and Q-1717 |
-| 3 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Front | Q-1695, then the plan can close |
+| 3 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Back | Q-1695, then the plan can close |
 
 ## 1. G170 PlanB
 

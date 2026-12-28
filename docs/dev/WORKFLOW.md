@@ -214,6 +214,11 @@ step 1) left without a decision; other findings become open issues. The reviewer
 for a blocking finding, the cause it traces it to (the decision and the input on which it goes wrong), so no other agent traces it
 again; it writes no fix, so it never becomes an author of the design or the implementation.
 
+- **The check by rewriting** (DECISIONS Q63), before every review of a change that can move a verdict. The author runs the unit's own
+  programs, each rewritten without a change of meaning (a name for a Type, a way through a projection, two arguments or the declarations
+  in the other order), on the base and on the change: `artifacts/units/m-tools/rewrite_check.py`. A rewritten program that answers
+  otherwise than its original on the change, and not so on the base, is mended or stands with its reason on the page for the reviewer.
+  A spelling with which a review refuses a unit becomes a rule of the tool, and its program a seed that every later unit runs.
 - **Rule R and RegionSolution (DECISIONS Q34, until RegionSolution has landed):** only a failing build or test blocks their landing; every other finding of this section is a PLAN row by name.
 - A finding that is not blocking (a note or a condition) gets no repeated review when the implementer applies it only to
   comments, names or document wording, in the unit's last commit, and lists it there. Such a fix re-runs only the test classes
@@ -274,7 +279,10 @@ blocking findings above stand:
 ### Repeated reviews
 
 - The implementer and the reviewer continue as the same agents across reviews; the reviewer of a design review also reviews the
-  implementation.
+  implementation. Where that reviewer cannot go on, the new one starts from its last page and the diff, never from zero.
+- **The difference alone** (DECISIONS Q63): from the second review on nothing outside the list below is read or attacked again. The first
+  review, the check by rewriting and the joint test answer for the rest. A fault met outside the difference is reported by name; it
+  blocks only where the base does not have it, else it is an open issue.
 - Each repeated review identifies the reviewed version (a commit or a diff snapshot) and its diff from the previous one, and checks:
   1. the previous findings are resolved;
   2. the diff;
