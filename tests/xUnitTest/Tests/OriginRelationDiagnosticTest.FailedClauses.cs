@@ -98,9 +98,9 @@ public partial class OriginRelationDiagnosticTest
     // passes no Loan (15.6.5), so nothing conflicts at `l`'s end.
     [Theory]
     [InlineData(PairLocal + "        origin zz outlives xT\n    return p.q\n", "MissingOriginBinding_Kd 10:16; UnsatisfiedOriginRelation_Kd 11:12")]
-    [InlineData(PairLocal + "        origin a outlives xT\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 11:12")]
+    [InlineData(PairLocal + "    let e0: Option<ref{xT}/ref{a}/i32> = .None\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 11:12")]
     [InlineData(Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    let p = P.init(a, l@ref)\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 10:12")]
-    [InlineData(Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    var p: P{s: origin xS, t: origin xT} = P.init(a, l@ref)\n        origin a outlives xT\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 11:12")]
+    [InlineData(Pair + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    var p: P{s: origin xS, t: origin xT} = P.init(a, l@ref)\n    let e0: Option<ref{xT}/ref{a}/i32> = .None\n    return p.q\n", "UnsatisfiedOriginRelation_Kd 11:12")]
     public void ALocalsBorrowThroughItsSlotHasItsWholeRecordList(string source, string records)
         => Assert.Equal(records, string.Join("; ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
@@ -148,21 +148,21 @@ public partial class OriginRelationDiagnosticTest
             "origin r = x.source", "origin r == x.source"
         },
 
-        // A Field's set slot: the constructor and a member.
+        // An Origin that a conformance clause declares, at a Field's slot: the constructor and a member.
         {
-            SlotV + "struct S {origin a}\n    public let item: V{a}\n        origin a = a\n" +
-            "    public init(item: V{a}) => self.item = item@move\n" +
+            "contract K<X>\n" + SlotV + "struct S {origin a}\n    Self is K<V{origin r}>\n    origin r = a\n    public let item: V{r}\n" +
+            "    public init(item: V{r}) => self.item = item@move\n" +
             "    public func peek(self: ref/Self) -> ref{a}/i32 => self.item.value\n" +
             "func useS(r: ref/i32) -> ref{r}/i32\n    let s = S.init(V.init(r))\n    return s.peek()\n",
-            "origin a = a", "origin a == a"
+            "origin r = a", "origin r == a"
         },
 
-        // A Case payload's set slot: a construction and a match.
+        // The same at a Case payload's slot: a construction and a match.
         {
-            SlotV + "enum Box {origin s}\n    Value(V{s})\n        origin s = s\n    Empty\n" +
+            "contract K<X>\n" + SlotV + "enum Box {origin s}\n    Self is K<V{origin r}>\n    origin r = s\n    Value(V{r})\n    Empty\n" +
             "func unbox(x: ref/i32) -> ref{x}/i32\n    let b: Box = .Value(V.init(x))\n    match b\n" +
             "        .Value(let w) => return w.value\n        .Empty => return x\n",
-            "origin s = s", "origin s == s"
+            "origin r = s", "origin r == s"
         },
 
         // A virtual method's result slot: the override's body, whose contract is the original's.
