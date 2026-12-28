@@ -477,7 +477,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4: whether `origin`, or an operand of it, is a variable that a local's declaration still infers while `use` stands outside that
-    // local: in another local, which its initializer demanded by a call of a function whose header has a length that reads that one ahead (SPEC 9.6).
+    // local: in another local, which its initializer demanded by a use of a function whose header has a length that reads that one ahead (SPEC 9.6).
     // Only the inferring local's Type gets its solution (InferLocalOrigins), so the name has no Origin yet: a located limit. A slot that rests on a
     // failed part names no Origin at all.
     private bool StillInferred(BoundOrigin origin, Koto use)
