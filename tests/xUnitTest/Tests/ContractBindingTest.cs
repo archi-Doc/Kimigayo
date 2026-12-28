@@ -363,7 +363,7 @@ public class ContractBindingTest
         Assert.True(c.Bind().IsComplete == valid, Describe(c));
     }
 
-    // SPEC F.5, 8.5.2 (G683, WrittenReference): a projection's `.(C).` holds one group around a NamedReference; `((C))` names no Contract
+    // SPEC F.5, 8.5.2 (G683, WrittenReference): a projection's `.(C).` holds one group around a ContainerPath; `((C))` names no Contract
     // in a signature, a function's Constraint region or a Contract's Constraint.
     [Theory]
     [InlineData("func one<T>(source: ref/T) -> T.(C).Item\n    T is C\n    return source.get()", true)]
@@ -376,7 +376,7 @@ public class ContractBindingTest
         Assert.True(c.Bind().IsComplete == valid, Describe(c));
     }
 
-    // SPEC F.6.2 (PB3, F's ruling 16): a grouped Contract holds a ContractReference, a NamedReference, so a group inside it, `((C))`, in an
+    // SPEC F.6.2 (PB3, F's ruling 16): a grouped Contract holds a ContractReference, a ContainerPath, so a group inside it, `((C))`, in an
     // associate selector or a `.(C).` suffix is Parsing's record at the inner group (ContractReference); Binding rejected it on base.
     [Theory]
     [InlineData("contract C\n    associate Item\ncontract D: C\n    associate ((C)).Item is i32")]
@@ -997,7 +997,7 @@ public class ContractBindingTest
 
     // SPEC 8.6.3, 15.3.7, 15.6.1: implementation matching is a whole-contract comparison, so its proofs assume the own well-formedness of
     // the requirement as substituted: under `Self` = `View{source}`, `self: ref/Self` gives `source outlives self`, so a result or getter
-    // during `source` gives at least the required guarantee, as Slice's `index` does (SPEC 4.7.1). The premise relates `source` to `self`
+    // at `{source}` gives at least the required guarantee, as Slice's `index` does (SPEC 4.7.1). The premise relates `source` to `self`
     // alone: never to `static`, to another input or to a requirement without a receiver, and never the reverse.
     [Theory]
     [InlineData("contract L\n    func lend(self: ref/Self) -> ref{self}/i32\n" + ViewIsL + "    public func lend(self: ref/Self) -> ref{self.source}/i32 => self.data", "")]
@@ -1457,8 +1457,8 @@ public class ContractBindingTest
         }
     }
 
-    // The same rule for a stored Field, for a projection, and for a condition whose Type names an Origin: `x: T` takes `ref/i32 during a`, so an
-    // implementation's `during b` needs `a outlives b`.
+    // The same rule for a stored Field, for a projection, and for a condition whose Type names an Origin: `x: T` takes `ref{a}/i32`, so an
+    // implementation's `{b}` needs `a outlives b`.
     [Theory]
     [InlineData("contract K<X>\n    property p: X\n        get() -> X\n        set(value: X) -> ()\nstruct G<T>\n    T is Copy\n    public var p: T\n    Self is K<i32> when T is @@\n    public init(p: T) => self.p = p\n", "i32", "i64", "IncompatibleContractImplementation_Kd")]
     [InlineData("contract I\n    associate Item\ncontract K<X>\n    func r(self: ref/Self, x: X) -> i32\nstruct G<T>\n    T is I\n    Self is K<i32> when T.Item is @@\n    public func r(self: ref/Self, x: T.Item) -> i32 => 1\n", "i32", "i64", "MissingContractImplementation_Kd")]

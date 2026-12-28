@@ -115,7 +115,7 @@ public partial class CallOriginRelationTest
 
     private const string ClauseAlone = "struct D {origin p, origin a}\n    public let x: ref{p}/i32\n    public let call: Option<(ref{a}/i32) -> i32>\nfunc g(d: ref/D{p: origin sP, a: origin sA}) -> Option<ref{sA}/i32>\n    origin sP outlives sA\n    return .None\n";
 
-    // The result's b.s has a lower end alone, a finite or fixed Origin (low), the meet of a waiting argument (LowOfE), or one of some cases (LowOfCase).
+    // The result's b has a lower end alone, a finite or fixed Origin (low), the meet of a waiting argument (LowOfE), or one of some cases (LowOfCase).
     private const string ReadsR = "    let k0: Option<ref{r.s}/i32> = .None\n    let m0: Option<ref{w}/i32> = k0\n    return 0\n";
 
     private const string LowOfK = Takes + "func low(v: ref{origin k}/i32) -> C{origin b}\n    origin b outlives k\n    return C.init()\n";
@@ -540,9 +540,9 @@ public partial class CallOriginRelationTest
     }
 
     // SPEC 15.3.6 ("read as the value the call fixed, also where that value is only what it is read as without a candidate"), 15.6.5 (PLAN G3167): x0's one bound is
-    // q.s, the region of a `let` local without a candidate, so h.s is q.s and what a Closure takes at h.s and gives at q.s keeps y: a captured slot, a struct, a `var`, a
+    // q, the region of a `let` local without a candidate, so h is q and what a Closure takes at h and gives at q keeps y: a captured slot, a struct, a `var`, a
     // Closure in the Closure; raw: so is the region of a `let` over a raw Place's shared borrow. Each is refused where the value leaves and valid with `origin y outlives z`; the capture rows were accepted, but for `clause`, and a Closure's
-    // own input at h.s was refused also with that relation.
+    // own input at h was refused also with that relation.
     [Theory]
     [InlineData("clause", WaitsOneClause, WaitsCapture, "return d()")]
     [InlineData("clauses", WaitsClauses, WaitsCapture, "return d()")]
@@ -562,8 +562,8 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", head.Replace("#", "    origin y outlives z\n", StringComparison.Ordinal) + body + Main, string.Empty);
     }
 
-    // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"), 8.15.2 (PLAN G3167): x0's one bound is q.s, the region of a
-    // `let` local that has `a` where s is a borrow and no candidate where it is `owner`; h.s is q.s in each case, so wy at h.s needs `y outlives a` for the one and, as d() gives
+    // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"), 8.15.2 (PLAN G3167): x0's one bound is q, the region of a
+    // `let` local that has `a` where s is a borrow and no candidate where it is `owner`; h is q in each case, so wy at h needs `y outlives a` for the one and, as d() gives
     // it at z, `y outlives z` for the other. Each row gives one of the two, was accepted, and is valid with both.
     [Theory]
     [InlineData("ref-slot", WaitsCaseSlot, "z", "let g: Option<ref{h}/i32> = .Some(wy)")]
@@ -577,8 +577,8 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", WaitsCase.Replace("#", "    origin y outlives a\n    origin y outlives z\n", StringComparison.Ordinal) + tail, string.Empty);
     }
 
-    // SPEC 15.6.5 ("read as the value the call fixed"), 8.15.2: x0 is bounded by q.s and by z, and q.s has entries of their own cases: where s is a borrow a region without a
-    // candidate, where t is one o, neither in the last case (two-form); a where s is a borrow, e0's region where it is not (form-mix). What h.s holds leaves at z in each of
+    // SPEC 15.6.5 ("read as the value the call fixed"), 8.15.2: x0 is bounded by q and by z, and q has entries of their own cases: where s is a borrow a region without a
+    // candidate, where t is one o, neither in the last case (two-form); a where s is a borrow, e0's region where it is not (form-mix). What h holds leaves at z in each of
     // them, so it needs that relation of o, of a. The rows guard the walk of a call's sources; labels: the author's.
     [Theory]
     [InlineData("two-form", "s/T, t/U>(v: Option<s{origin a0}/T>, vo: t{a0}/U", "    s is owner or ref\n    t is owner or ref\n", "s/T, t/U>(wo: t{origin o}/i32", "o", "    let e0: Option<s/i32> = .None\n    let b: Option<D{origin q}> = mk(e0@move, wo@move)\n")]
@@ -596,7 +596,7 @@ public partial class CallOriginRelationTest
 
     // SPEC 15.3.6, 8.15.2, 15.6.4 step 3: a call's region takes its candidate in each case from that case's bounds, and from the side its positions choose there.
     [Theory]
-    // "an invariant one uses its upper bounds for the covariant candidate, else its lower bounds for the contravariant candidate": where s is an owner, e gives x0 nothing and it is c.s, by hc.
+    // "an invariant one uses its upper bounds for the covariant candidate, else its lower bounds for the contravariant candidate": where s is an owner, e gives x0 nothing and it is c, by hc.
     // Labels, blind: .88 / .93, .85 / .78, .86 / .82 (1225-m-rc, -rv).
     [InlineData("low-v", Waits + PickMixed + LowCaller, "    origin y outlives c\n", "")]
     [InlineData("low-i", Waits + PickMixed + LowCaller, "", "UnprovenOriginRelation_Kd: let g: Option<ref{t}/i32> = .Some(wy)")]
@@ -604,17 +604,17 @@ public partial class CallOriginRelationTest
     [InlineData("next-i", Waits + PickNewest + NoneAtQ + "    let t = pick(wa@move, e, hc@move)\n" + ReadNewest, "", "UnprovenOriginRelation_Kd: let u: Option<ref{r}/i32> = .Some(best)")]
     [InlineData("closure-v", Waits + Takes + "func pick<s2/U>(wa: s2{origin x0}/U, we: Option<ref{x0}/i32>) -> ref{x0}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + FirstOfTwo + "    let t = pick(wa2@move, n)\n" + GivesAtT, "", "")]
     [InlineData("closure-i", Waits + PickMixed + FirstOfTwo + "    let t = pick(wa2@move, n, hc@move)\n" + GivesAtT, "", "UnprovenOriginRelation_Kd: let g = func [n] () -> Option<ref{t}/i32> => n")]
-    // "a relation of its result's destination or of a later use giving them none": v's `t outlives c.s` is no bound of x0, which has none where s is an owner. Labels, blind: .85, .86 (1225-m-rc).
+    // "a relation of its result's destination or of a later use giving them none": v's `t outlives c` is no bound of x0, which has none where s is an owner. Labels, blind: .85, .86 (1225-m-rc).
     [InlineData("later-v", Waits + PickNewest + NoneAtQ + "    let m: C{origin n} = C.init()\n    let t = pick(wa@move, e, m@move)\n    let v: Option<ref{c}/i32> = .Some(t)\n" + ReadNewest, "", "")]
     [InlineData("later-stated-v", Waits + PickNewest + NoneAtQ + "    let m: C{origin n} = C.init()\n    let t = pick(wa@move, e, m@move)\n    let v: Option<ref{c}/i32> = .Some(t)\n" + ReadNewest, "    origin c outlives r\n", "")]
-    // "using only bounds of that row's kind": s.a stands at a contravariant position alone, and `p outlives a`, D's own or a clause of g, is an upper bound: it gives nothing, and s.a is e.a, or has no candidate.
+    // "using only bounds of that row's kind": s stands at a contravariant position alone, and `p outlives a`, D's own or a clause of g, is an upper bound: it gives nothing, and s is the argument's a (eA, kA), or has no candidate.
     // Labels, blind: .90 / .83 (f-1225do), .85, .88 / .90 (f-1225dp).
     [InlineData("premise-v", "struct D {origin p, origin a}\n    origin p outlives a\n    public let x: ref{p}/i32\n    public let call: Option<(ref{a}/i32) -> i32>\nfunc g(d: ref/D{a: origin s}) -> Option<ref{s}/i32> => .None\nfunc f(d: D{p: origin eP, a: origin eA}) -> i32\n#    let t = g(d@ref)\n    let u: Option<ref{eP}/i32> = t\n    return 0\n", "    origin eA outlives eP\n", "")]
     [InlineData("premise-i", "struct D {origin p, origin a}\n    origin p outlives a\n    public let x: ref{p}/i32\n    public let call: Option<(ref{a}/i32) -> i32>\nfunc g(d: ref/D{a: origin s}) -> Option<ref{s}/i32> => .None\nfunc f(d: D{p: origin eP, a: origin eA}) -> i32\n#    let t = g(d@ref)\n    let u: Option<ref{eP}/i32> = t\n    return 0\n", "    origin eP outlives eA\n", "UnprovenOriginRelation_Kd: let u: Option<ref{eP}/i32> = t")]
     [InlineData("clause-v", ClauseAlone + "func mk(x: ref{origin p}/i32) -> D{p: origin r}\n    origin p outlives r\n    return $abort(\"no\")\nfunc f(x: ref{origin p}/i32) -> i32\n    let d = mk(x)\n    let t = g(d@ref)\n    let u: Option<ref{p}/i32> = t\n    return 0\n", "", "")]
     [InlineData("clause-read-v", ClauseAlone + "func f(x: ref{origin p}/i32, d: D{p: origin kP, a: origin kA}) -> i32\n    origin kP outlives kA\n#    let t = g(d@ref)\n    let c = func [t@move] () -> Option<ref{p}/i32> => t@move\n    return 0\n", "    origin kA outlives p\n", "")]
     [InlineData("clause-read-i", ClauseAlone + "func f(x: ref{origin p}/i32, d: D{p: origin kP, a: origin kA}) -> i32\n    origin kP outlives kA\n#    let t = g(d@ref)\n    let c = func [t@move] () -> Option<ref{p}/i32> => t@move\n    return 0\n", "", "UnprovenOriginRelation_Kd: let c = func [t@move] () -> Option<ref{p}/i32> => t@move")]
-    // "a variable at no covariant or contravariant position takes the covariant candidate, else the contravariant candidate": the result alone names b.s, whose lower bound is a fixed Origin, a waiting argument's
+    // "a variable at no covariant or contravariant position takes the covariant candidate, else the contravariant candidate": the result alone names b, whose lower bound is a fixed Origin, a waiting argument's
     // region, that through another of the result's, or one of some cases; result-above has an upper bound in one case; result-none has two lower bounds without an order and no candidate.
     // Labels, blind: .75, .78, .87, .82, .88 / .86, .90, .86 / .77, .86 / .77, .84, .87 (1225-m-qo, -qv, f-1225dp, -dr).
     [InlineData("result-i", LowOfK + "func f(w: ref/i32, x: ref/i32) -> i32\n    let r = low(x)\n" + ReadsR, "", "UnprovenOriginRelation_Kd: let m0: Option<ref{w}/i32> = k0")]
@@ -630,14 +630,14 @@ public partial class CallOriginRelationTest
     [InlineData("result-cases-i", Takes + "func low<s2/U>(v: s2{origin k}/U, u: ref{k}/i32) -> C{origin b}\n    s2 is owner or ref\n    origin b outlives k\n    return C.init()\n" + LowOfTwo, "", "UnprovenOriginRelation_Kd: let m0: Option<ref{w}/i32> = k0")]
     [InlineData("result-above-v", Takes + "func low<s2/U>(v: s2{origin k}/U, u: ref{origin j}/i32) -> C{origin b}\n    s2 is owner or ref\n    origin k outlives b\n    origin b outlives j\n    return C.init()\n" + LowOfTwo, "    origin x outlives y\n    origin x outlives w\n    origin y outlives w\n", "")]
     [InlineData("result-none-v", Takes + "func pick2(a: C{origin m}, b: C{m}) -> C{m} => $abort(\"no\")\nfunc fits(c: ref/C{origin k}, w: ref{k}/i32) -> i32 => 0\nfunc f(a: C{origin p}, b: C{origin q}, w: ref{origin w0}/i32) -> i32\n    origin w0 outlives p\n    origin w0 outlives q\n    let r = pick2(a@move, b@move)\n    let n = fits(r@ref, w)\n    return 0\n", "", "")]
-    // "every fixed Origin ... that the body's relations lead to from it through the inner nodes of a chain": m0 leads through x0 and a0 to c.s. Labels, blind: .82 / .77 (1225-m-rv).
+    // "every fixed Origin ... that the body's relations lead to from it through the inner nodes of a chain": m0 leads through x0 and a0 to c. Labels, blind: .82 / .77 (1225-m-rv).
     [InlineData("inner-v", RingLow + "func f(hc: C{origin c}, wb: ref{origin b}/i32, wo: ref{origin o}/i32, wy: ref{origin y}/i32) -> i32\n    origin y outlives c\n    origin b outlives c\n    let t = ring(hc@move, wb)\n    let u = two(t, wo)\n    let g: Option<ref{u}/i32> = .Some(wy)\n    return 0\n", "", "")]
     [InlineData("inner-i", RingLow + "func f(hc: C{origin c}, wb: ref{origin b}/i32, wo: ref{origin o}/i32, k: Option<ref{origin r}/i32>) -> i32\n    origin b outlives c\n    origin o outlives r\n    let t = ring(hc@move, wb)\n    let u = two(t, wo)\n    let g: Option<ref{r}/i32> = .Some(u)\n    return 0\n", "", "UnprovenOriginRelation_Kd: let g: Option<ref{r}/i32> = .Some(u)")]
     public void ACallsRegionTakesTheSideOfItsPositionsInEachCase(string form, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
 
     // SPEC 15.3.6, 8.15.2: where the pair is no borrow, x0 stands at an invariant place and its one upper bound is the region of the `var` b0, which later statements bound: the call fixes no value
-    // there, and what reads t in that case reads x0's bounds. So a later source of b0 needs to outlive c.s (later-source), and t reaches r through c.s alone (no-source: x0 is c.s, solved at the
+    // there, and what reads t in that case reads x0's bounds. So a later source of b0 needs to outlive c (later-source), and t reaches r through c alone (no-source: x0 is c, solved at the
     // body's end over what the call recorded, which r is not among).
     [Theory]
     [InlineData("later-source-v", "wq: ref{origin q}/V, ", "    origin c outlives r\n    origin q outlives c\n", "    b0 = .Some(wq)\n", "")]
@@ -655,7 +655,7 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
-    // SPEC 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"), 15.3.6, 15.6.5: y is a region of t once its declaration ends, and the value that the
+    // SPEC 15.4.4 ("an Origin that it omits ... is a region of the local"), 15.3.6, 15.6.5: y is a region of t once its declaration ends, and the value that the
     // call fixed before that end names that region: a Closure reads it as x, which outlives z. `x outlives z` and `a outlives z` are what it owes. Label of let, blind: .90 (f-1225dy); the others' are the author's.
     [Theory]
     [InlineData("let", "    let t = " + PicksBoxed + ReadsAtZ)]
@@ -735,8 +735,8 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, Program + body, "UnprovenOriginRelation_Kd: let k = func [t] () -> ref{z}/i32 => t");
     }
 
-    // SPEC 8.15.2 ("Cases are never merged"), 15.3.6, 15.6.4 step 3: y.s, both's h.s and b1 are one by both's clauses; where s is a borrow that is a, where it is an owner it has no candidate. So y.s
-    // reads the call's region in the one case and the call's region names y.s in the other: neither value is read in a case where the other's names it back, nor names its own region.
+    // SPEC 8.15.2 ("Cases are never merged"), 15.3.6, 15.6.4 step 3: y, both's h and b1 are one by both's clauses; where s is a borrow that is a, where it is an owner it has no candidate. So y
+    // reads the call's region in the one case and the call's region names y in the other: neither value is read in a case where the other's names it back, nor names its own region.
     // read-i and unread-v omit the Origins, which are the local's regions then (15.4.4), one by both's clauses; read-v and later-i name y, which hy fixes before the call.
     // Labels, blind: .87, .95, .93, .88 (b1225eg); that of before-i is the author's.
     [Theory]
@@ -748,9 +748,9 @@ public partial class CallOriginRelationTest
     public void TwoRegionsThatNameEachOtherInDifferentCasesAreReadInEach(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, OneByClauses + body + "    return 0\n" + Main, records);
 
-    // The same with a pair binder for each call: y.s is a and the inner call's region where s alone is a borrow, b and the outer one's where r alone is. Each call's region has a value in one of the two
-    // alone, a single entry, and names y.s there: read in the case of the other it is itself. three-*: whether what a region gives is settled asks every case at once.
-    // within-*: a call's region names y.s, whose value names that region in the same case: its value leaves itself out. Labels: the author's.
+    // The same with a pair binder for each call: y is a and the inner call's region where s alone is a borrow, b and the outer one's where r alone is. Each call's region has a value in one of the two
+    // alone, a single entry, and names y there: read in the case of the other it is itself. three-*: whether what a region gives is settled asks every case at once.
+    // within-*: a call's region names y, whose value names that region in the same case: its value leaves itself out. Labels: the author's.
     // two-i and within-i omit the Origins, which are the local's regions then (15.4.4), one by the callee's clauses; the others name them at locals that are fixed before the call.
     [Theory]
     [InlineData("two-v", "    origin a outlives b\n", NamesAcross, "y", "")]
@@ -781,7 +781,7 @@ public partial class CallOriginRelationTest
     }
 
     // SPEC 15.3.6 ("Where none gives anything, the row decides"), 15.4.4, 15.6.5: lc's slot compares what vc's later line gives, so it is closed at the body's end, and only that close
-    // gives pk's x0 its one bound with a value, c.s (PLAN G3240). Solved before it alone, the call had no value: `c.s outlives r` was never asked, and a Closure read none.
+    // gives pk's x0 its one bound with a value, c (PLAN G3240). Solved before it alone, the call had no value: `c outlives r` was never asked, and a Closure read none.
     // Labels: blind ones for returned and captured (artifacts/units/g3240/design.md), the author's for the others.
     [Theory]
     [InlineData("returned-v", "    origin c outlives r\n", "    return pk(.None, lc@move)\n", "")]
@@ -800,8 +800,8 @@ public partial class CallOriginRelationTest
     }
 
     // SPEC 15.3.6 ("an invariant one uses its upper bounds"; "it gives neither itself nor its candidate"), 15.6.4, 8.15.2 (PLAN G3240): the first call's region has one bound that gives, b2's
-    // region above it, so at the body's end it is that region, an inner node, and the second call reaches c.s alone. Left open, it stood in l4 as `(b2.s and x0)`, and the second call
-    // had the value `(c.s and b2.s)`: `c.s outlives r2` was asked (each -v refused). Labels: blind for let-v (artifacts/units/repairs/nocand/design-review.md), the reader's for the others.
+    // region above it, so at the body's end it is that region, an inner node, and the second call reaches c alone. Left open, it stood in l4 as `(b2.s and x0)`, and the second call
+    // had the value `(c and b2.s)`: `c outlives r2` was asked (each -v refused). Labels: blind for let-v (artifacts/units/repairs/nocand/design-review.md), the reader's for the others.
     [Theory]
     [InlineData("direct-v", "    origin c outlives r\n", "    let t = pk(.None, pkk(b2, .Some(hc@move)))\n", "")]
     [InlineData("direct-i", "", "    let t = pk(.None, pkk(b2, .Some(hc@move)))\n", "UnprovenOriginRelation_Kd: return t")]
@@ -820,8 +820,8 @@ public partial class CallOriginRelationTest
     }
 
     // SPEC 15.3.6 ("A lower bound proven to outlive every other lower bound"; "Lower bounds in an executable body"), 15.6.4 (PLAN G3240): the regions of the first two calls have b2's
-    // region for their value, an inner node, and pk's x0 reaches through it both c.s and c2.s. unordered-v: neither is proven to outlive the other, so x0 has no candidate, and no chain that
-    // ends at r starts at a fixed Origin; dev W-690 refuses it, by `c2.s outlives r` among others. first-i, second-i: with either order x0 is the longer one, which must
+    // region for their value, an inner node, and pk's x0 reaches through it both c and c2. unordered-v: neither is proven to outlive the other, so x0 has no candidate, and no chain that
+    // ends at r starts at a fixed Origin; dev W-690 refuses it, by `c2 outlives r` among others. first-i, second-i: with either order x0 is the longer one, which must
     // outlive r. Labels: blind for unordered-v (artifacts/units/m-blind-1225-m-ww), the coordinator's for the others.
     [Theory]
     [InlineData("unordered-v", "", "")]
@@ -839,8 +839,8 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, source, records);
     }
 
-    // SPEC 15.3.6, 15.4.4, 15.6.5, 8.15.2 (PLAN G3240): l4's call waits for b2 where s is owner, and l2's close has that call's region and c2.s as its lower bounds. The close comes first
-    // and reads through the region to vc's c.s, so m is the stronger of c.s and c2.s; solved first, the call was b2's region there, which gives the close no order, and m was c2.s (ordered-v
+    // SPEC 15.3.6, 15.4.4, 15.6.5, 8.15.2 (PLAN G3240): l4's call waits for b2 where s is owner, and l2's close has that call's region and c2 as its lower bounds. The close comes first
+    // and reads through the region to vc's c, so m is the stronger of c and c2; solved first, the call was b2's region there, which gives the close no order, and m was c2 (ordered-v
     // refused). free-i: neither outlives the other, so m has no candidate and a Closure proves nothing of it. Labels: the reviewer's (artifacts/units/g3240/review.md).
     [Theory]
     [InlineData("ordered-v", "    origin c outlives c2\n    origin c outlives r\n", "    return t\n", "")]

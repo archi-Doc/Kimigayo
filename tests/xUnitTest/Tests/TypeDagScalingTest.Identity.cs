@@ -172,7 +172,7 @@ public partial class TypeDagScalingTest
     }
 
     // PLAN G2790 A (F3, the memo rule): a table whose judgments read a `let` value of a body still being bound is not kept, so it is
-    // rebuilt at each request while the body binds: n calls `keep<P.(K).X(r{i}.p)>(w{i}, d{i}.v)`, each reading its own `let` value, cost
+    // rebuilt at each request while the body binds: n calls `keep<P.(K).X{r{i}}>(w{i}, d{i}.v)`, each reading its own `let` value, cost
     // the reads times the view's premise nodes, as the provisional path above: linear in the uses, and in the premises their own clauses'
     // reads times their nodes.
     [Theory]
@@ -249,7 +249,7 @@ public partial class TypeDagScalingTest
     }
 
     // PLAN G1985 (DECISIONS R7-M306): retention asks each of f's n inputs against slot's Type in one view, whose n + 1 identities are a chain
-    // of nested Types over `ref/i32 during o`. The classes with the Origins set aside are built once for the view's table (OriginsAside), so
+    // of nested Types over `ref{o}/i32`. The classes with the Origins set aside are built once for the view's table (OriginsAside), so
     // the nodes added are linear in n (58 at 8, 106 at 16).
     [Fact]
     public void TheOriginsAsideClassesAreBuiltOncePerTable()

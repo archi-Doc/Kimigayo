@@ -116,7 +116,7 @@ public sealed partial class TyCtxtTest
     // Holders whose declarations write an Origin-less raw layer at some depth below them (raw-c C1d: unmarked): in a Field, a Tuple, a
     // Type argument of a Field (Holder2, HoldOpt, HoldEnum, HoldTW, HFA, HOW, Hold2), a base clause (DerS, D2, D3 through B3's), beside a
     // supplied argument (M), in a nested holder (H3), a pair slot's argument (HPSo) and its application `s/U` (HPU), a
-    // Case payload's Tuple (EP) and a `during self` pointee (SB, HB2); then the twins whose layers a Type argument supplies.
+    // Case payload's Tuple (EP) and a `{own}` pointee (SB, HB2); then the twins whose layers a Type argument supplies.
     private const string DeclaredSource = "struct Wrap<E>\n    var value: E\nstruct Outer<P>\n    var w: Wrap<P>\nstruct RawBuf\n    var data: raw/u8\n" +
         "struct HoldTuple\n    var t: (raw/u8, i32)\nstruct Holder2\n    var b: Wrap<raw/u8>\nstruct HoldOpt\n    var o: Option<raw/u8>\n" +
         "open struct B1<P>\n    var v: P\nopen struct B2<Q> : B1<Q>\n    var m: i32\nopen struct B3<Q> : B1<Wrap<raw/u8>>\n    var q: Q\n" +
@@ -499,7 +499,7 @@ public sealed partial class TyCtxtTest
 
     // SPEC 8.9.2, 8.2.3 (DECISIONS BU-50, revised by bu55): a projection that two proven conformance paths of its subject bind names their
     // common Type. OwningIterator, BorrowingIterator and a user Wrapper conform to LendingIterator directly, binding
-    // `I.(LendingIterator).LentItem(step)`, and through `Self is Iterator when I is Iterator`, whose Iterator binds `LentItem(step) is Item`,
+    // `I.(LendingIterator).LentItem{step}`, and through `Self is Iterator when I is Iterator`, whose Iterator binds `LentItem{_} is Item`,
     // so `I.Item`: both are i32 under Counter, as W<Src>'s Item through HasItem and HasMore is, and V<Src>'s through two conditional
     // paths that spell one binding (SPEC 8.9.2 as revised; the other spelling is invalid, TypeIdentityTest's a1a-vs row), the nested
     // W<W<Src>>'s and the inherited W<DerS>'s. So the instance a call of `step` makes
@@ -1366,7 +1366,7 @@ public sealed partial class TyCtxtTest
     private static string Shown(BoundType? type) => type switch
     {
         null => "-",
-        { RawOrigin: { } raw } => $"{Binding.DiagnosticTypeName(type)} during {raw.Kind}",
+        { RawOrigin: { } raw } => $"raw{{{raw.Kind}}}{Binding.DiagnosticTypeName(type)["raw".Length..]}",
         _ => Binding.DiagnosticTypeName(type),
     };
 

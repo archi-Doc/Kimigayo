@@ -27,7 +27,7 @@ public partial class PropertyBindingTest
     [InlineData(PayloadE + "struct S\n    public var e: E{static} = label w: do\n        let y: i32 = 7\n        exit to w if y == 7 => E.B else => .B\n    public init() => ()\n" + MainUnit, "")] // b-init-do-v
     public void AWrittenStoredTypeTakesItsInitializersRegions(string source, string records) => AssertRecordsAt(source, records);
 
-    // SPEC 11.6, 15.6 (the route attacker's programs of c1b-3 commit L): a Field of a written Type `E during r` read through the instance
+    // SPEC 11.6, 15.6 (the route attacker's programs of c1b-3 commit L): a Field of a written Type `E{r}` read through the instance
     // keeps the Loan that a write stored in it: the write of its source before the read is invalid, after it valid.
     [Theory]
     [InlineData(PayloadE + "struct S {origin r}\n    public var e: E{r} = E.B\nfunc consume<T>(value: T) => ()\nfunc inspect<T>(value: ref/T) => ()\nfunc peek(s: ref/S) -> i32\n    match s.e\n        .A(let r) => return r@follow@follow\n        .B => return 0\npublic func main()\n    var s = S.init()\n    var xs: Array<i32> = [7, 7, 7, 7, 7, 7, 7, 7]\n    s.e = E.A(xs[0]@ref)\n    consume(xs@move)\n    let ys: Array<i32> = [91, 91, 91, 91, 91, 91, 91, 91]\n    Console.writeLine(\"\\(peek(s@ref))\")\n    inspect(ys)\n", "ComparisonLoanConflict_Kd 16:13")] // c-ann-var-local-i

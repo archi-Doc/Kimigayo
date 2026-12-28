@@ -20,9 +20,8 @@ public partial class OriginRelationDiagnosticTest
 
     private const string Holder = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n";
 
-    // Host {a, b} formed at input Origins a0 and b0 that nothing relates (UseOf's form, as a constant for InlineData).
-    private const string UseHostAB = "func use(pa: ref{origin a0}/i32, pb: ref{origin b0}/i32) -> i32\n    let h: Option<Host{a: origin zA, b: origin zB}> = .None\n        origin zA == a0\n" +
-        "        origin zB == b0\n    return 0\n";
+    // Host {origin a, origin b} formed at input Origins a0 and b0 that nothing relates (a constant, for InlineData).
+    private const string UseHostAB = "func use(pa: ref{origin a0}/i32, pb: ref{origin b0}/i32) -> i32\n    let h: Option<Host{a: a0, b: b0}> = .None\n    return 0\n";
 
     private const string Bad = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    let r = local@ref\n    return r\n";
 
@@ -50,7 +49,7 @@ public partial class OriginRelationDiagnosticTest
 
     private const string G1379Sink = "struct Sink<T>\n    let f: (T) -> i32\n\n";
 
-    // An element `v` that fits `ref/i32 during r` only if q outlives r, which nothing proves; and an argument position of an array literal
+    // An element `v` that fits `ref{r}/i32` only if q outlives r, which nothing proves; and an argument position of an array literal
     // nested in an array literal.
     private const string G1379Weak = "func k(q: ref/i32, r: ref/i32, v: ref{q}/i32)";
 
@@ -176,7 +175,7 @@ public partial class OriginRelationDiagnosticTest
 
     // SPEC 23.1 (PLAN G239): an Open stand-in is an unnamed Origin that occurs at its node, so it is shown as omitted by that node's text,
     // never by its kind (Inference): a `let` v's region, which constant()'s leaves with no candidate (PLAN G1974), the value call outer(p)'s result region, and the per-call stand-ins of
-    // the function reference bounded and of an anonymous function argument. A result expectation or an argument written `during static`
+    // the function reference bounded and of an anonymous function argument. A result expectation or an argument written `{static}`
     // gives constant()'s `s` the contravariant candidate static (SPEC 15.3.6), so those calls are valid. A captured `let` whose region has
     // no candidate is shown as its source, a `var` by its name. Each omitted end is related at the one node that shows it (DIAGNOSTICS,
     // Origin relations); an Owned record also relates the capture that supplies the value, alone where the end is at the primary (outer(p)).
@@ -597,7 +596,7 @@ public partial class OriginRelationDiagnosticTest
     // rf-fi-v (PLAN G2426): such a root is formed once, by its header; formed again after PublishFormations, its inner layer would give the
     // row `e outlives c`, which the publication no longer reads. The limit stays its one record, and an invalid use of S rests on it.
     [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    origin a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\n", "Unsupported_Kd Option<ref{c}/(Host<ref{e}/i32>{b}.Item)>")]
-    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    origin a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\nfunc g(p: ref{origin e0}/i32, r: ref{origin c0}/i32) -> i32\n    let w: Option<S{b: origin zB, e: origin zE, c: origin zC}> = .None\n        origin zB == static\n        origin zE == e0\n        origin zC == c0\n    return 0\n", "Unsupported_Kd Option<ref{c}/(Host<ref{e}/i32>{b}.Item)>")]
+    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    origin a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\nfunc g(p: ref{origin e0}/i32, r: ref{origin c0}/i32) -> i32\n    let w: Option<S{b: static, e: e0, c: c0}> = .None\n    return 0\n", "Unsupported_Kd Option<ref{c}/(Host<ref{e}/i32>{b}.Item)>")]
     // rf-fam-v (PLAN G2426): the root's limit rests on its part that failed, as its header read it (SPEC 23.1.2).
     [InlineData("contract Lend\n    associate LentItem{origin step} for uniq{step}/Self\nstruct Host<T> {origin a}\n    origin a outlives static\n    Self is Lend\n    associate Lend.LentItem{_} is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<Host<ref{e}/i32>{b}.LentItem{c}>\n", "InvalidOriginBinding_Kd Host<ref{e}/i32>{b}.LentItem{c}")]
     // A3: a Closure's nested result one level deeper, its body's (A5).
@@ -680,7 +679,7 @@ public partial class OriginRelationDiagnosticTest
         // X3: an inherited slot, formed by a member of Host (Inner is not public).
         { "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public init() => ()\n    struct Inner\n        public var item: Hold{a}\n            get\n            set\n        public init(item: Hold{a}) => self.item = item@move\n", "    public func use(q: ref/i32) -> i32\n        let u: Option<Host{q}.Inner> = .None\n        return 0\n", Unproven + "Option<Host{q}.Inner>: requires q outlives static, which is not proven / relation origin s outlives static" },
         // X4: a premise of another slot, which the use proves.
-        { "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a, origin b}\n    origin b outlives static\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\n", "func use(q: ref/i32) -> i32\n    let u: Option<Host{a: origin zA, b: origin zB}> = .None\n        origin zA == q\n        origin zB == static\n    return 0\n", Unproven + "Option<Host{a: origin zA, b: origin zB}>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a, origin b}\n    origin b outlives static\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\n", "func use(q: ref/i32) -> i32\n    let u: Option<Host{a: q, b: static}> = .None\n    return 0\n", Unproven + "Option<Host{a: q, b: static}>: requires q outlives static, which is not proven / relation origin s outlives static" },
         // H20: Hold declared after Host.
         { "struct Host {origin a}\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation origin s outlives static" },
         // A1b: an enum Case's projection with no premise.
@@ -724,7 +723,7 @@ public partial class OriginRelationDiagnosticTest
             UseOf("Holder", "ab", string.Empty),
             Unproven + "Option<Holder{a: origin zA, b: origin zB}>: requires a0 outlives b0, which is not proven / relation objref{b}/Base<ref{a}/i32>"
         },
-        // The pair's omitted Origin, a declaration parameter: published, proven where View<ref/i32 during t0> is formed.
+        // The pair's omitted Origin, a declaration parameter: published, proven where View<ref{t0}/i32> is formed.
         {
             "public struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\nstruct View<s/T> {origin a}\n    s is ref\n    public let b: ref{a}/Box<s/T>\n",
             "func use(pt: ref{origin t0}/i32, pa: ref{origin a0}/i32) -> i32\n    let h: Option<View<ref{t0}/i32>{a0}> = .None\n    return 0\n",
@@ -841,7 +840,7 @@ public partial class OriginRelationDiagnosticTest
     // SPEC 23.1.2 (DECISIONS BU-26): a declaration's failed relation is an independent record beside a body's failed fit, and a declared
     // relation whose end its declaration left unbound rests on that end's MissingOriginBinding_Kd alone. The body's fit is A5's one record
     // at `r` (R7-O1 H; its twin at `return r`, R6-check H5, R4-M108, H3b T50, went with Binding's record there). Pair's Field relation is
-    // its published formation (O-757 (A); o757 ruling 9.1), so the failed relation is its use's, at `Option<Pair{z}>`.
+    // its published formation (O-757 (A); o757 ruling 9.1), so the failure is its use's, at `Option<Pair{a: origin zA, b: origin zB}>`.
     [Fact]
     public void ADeclarationsRelationStaysIndependentOfOtherRecords()
     {
@@ -861,11 +860,11 @@ public partial class OriginRelationDiagnosticTest
     // conformance's Type (Binding.ConstraintValidation). A base's clause is judged once, at the clause, for every derived Type (SPEC 15.3.3).
     // A Field's relation is its Type's published formation (O-757 (A); o757 ruling 9.1), so the first two rows' record is at Host's use. A
     // conformance argument's is its conformance's column (O-833 (A), O-820 (B'); SPEC 8.6.1), owed only at a use, which no failed path
-    // has: the last row has none (formerly at `Keep<Hold during a>`, a record SPEC does not give), so it no longer covers this rule for an
+    // has: the last row has none (formerly at `Keep<Hold{a}>`, a record SPEC does not give), so it no longer covers this rule for an
     // invalid conformance's Type and stays only as the witness of that counted loss (DECISIONS Q13).
     [Theory]
-    [InlineData("struct Host {origin a, origin b}\n    public var item: (Missing, ref{b}/ref{a}/i32)\n        get\n        set => storage = value\n    public init() => ()\n" + UseHostAB, "MissingSyntax_Kd UninitializedPlace_Kd UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{a: origin zA, b: origin zB}>")]
-    [InlineData("contract Keep : Missing\n    func size(self: ref/Self) -> i32\nstruct Host {origin a, origin b}\n    Self is Keep\n    public let item: ref{b}/ref{a}/i32\n    public init(item: ref{b}/ref{a}/i32) => self.item = item\n" + UseHostAB, "UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{a: origin zA, b: origin zB}>")]
+    [InlineData("struct Host {origin a, origin b}\n    public var item: (Missing, ref{b}/ref{a}/i32)\n        get\n        set => storage = value\n    public init() => ()\n" + UseHostAB, "MissingSyntax_Kd UninitializedPlace_Kd UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{a: a0, b: b0}>")]
+    [InlineData("contract Keep : Missing\n    func size(self: ref/Self) -> i32\nstruct Host {origin a, origin b}\n    Self is Keep\n    public let item: ref{b}/ref{a}/i32\n    public init(item: ref{b}/ref{a}/i32) => self.item = item\n" + UseHostAB, "UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{a: a0, b: b0}>")]
     [InlineData("open struct B {origin a, origin b}\n    public let x: ref{a}/i32\n        origin a outlives b\n    public init(x: ref{a}/i32) => self.x = x\nstruct D {origin c, origin d} : B{a: c, b: d}\n    public init(x: ref{c}/i32) : base(x) => ()\n", "UnprovenOriginRelation_Kd", "origin a outlives b")]
     [InlineData("contract Keep<T>\n    func get(self: ref/Self) -> Missing\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Keep<Hold{a}>\n    public init() => ()\n", "MissingContractImplementation_Kd UnresolvedBinding_Kd", "")]
     public void ADeclarationsRelationIsOneRecordBesideACopiedFailure(string body, string codes, string occurrence)
@@ -917,7 +916,7 @@ public partial class OriginRelationDiagnosticTest
     }
 
     // SPEC 7.7.1, 15.6.1: an anonymous function has no origin clauses, so only an Origin written on its input bounds that input. The
-    // capture's slot is written `during x` (PLAN G492-a (ii)): unwritten it is the `let` local's own region and `start = n` is Unknown
+    // capture's slot is written `{x}` (PLAN G492-a (ii)): unwritten it is the `let` local's own region and `start = n` is Unknown
     // beside this record (InputDependentValueCallTest.AFixedInputIsNoPerCallInput's SwapOmitted rows).
     [Fact]
     public void AnAnonymousInputIsBoundByItsWrittenOrigin()
@@ -986,7 +985,7 @@ public partial class OriginRelationDiagnosticTest
         Assert.Equal(result, JsonSerializer.Deserialize(json, DiagnosticJsonContext.Default.DiagnosticResult));
     }
 
-    // A use that forms `type` during an input Origin q that nothing relates.
+    // A use that forms `type` at an input Origin q that nothing relates.
     private static string UseAtQ(string type) => $"func use(q: ref/i32) -> i32\n    let u: Option<{type}{{q}}> = .None\n    return 0\n";
 
     // A use that forms `type` with each slot of `slots` bound to an input Origin of its own (`a` to a0), under `premises`.

@@ -71,7 +71,7 @@ public class ExpressionPrecedenceTest
     [InlineData("holder@uniq.items.append(1)", "((holder@uniq).items).append(1)")]
 
     // SPEC F.9.4: a group or a fixed array after "@" is a DelimitedTarget, so its "." is the adapted value's PostfixSuffix (F.9.1), on a
-    // chain line too (F.4.6); a BoundContainerQualifier is no target, and a projection target is grouped (F.5's notes).
+    // chain line too (F.4.6); a projection target is grouped (F.5's notes).
     [InlineData("pair@(i32, u8).0", "(pair@(i32, u8)).0")]
     [InlineData("pair@(i32, u8)\n    .0", "(pair@(i32, u8)).0")]
     [InlineData("pair@ref/(i32, u8).0", "(pair@ref/(i32, u8)).0")]
@@ -341,7 +341,7 @@ public class ExpressionPrecedenceTest
         }
     }
 
-    // SPEC F.9.4: "wrap" TypeArguments and "bits" TypeArguments end the target, so a "?" or a binding set after it is no part of it and
+    // SPEC F.9.4: "wrap" TypeArguments and "bits" TypeArguments end the target, so a "?" or Origin braces after it are no part of it and
     // the statement ends there: one record at that token in selected and excluded syntax.
     [Theory]
     [InlineData("x@wrap<u8>?", "?")]
@@ -423,7 +423,7 @@ public class ExpressionPrecedenceTest
     [InlineData("g(x@wrap<u8> < y, 1)")]
     [InlineData("g(x@wrap < y, 1)")]
 
-    // SPEC 13.5.1, F.5: another PathQualifier is grouped as a target, a plain path and a binding set are no qualifier, and a Type nested
+    // SPEC 13.5.1, F.5: another PathQualifier is grouped as a target, a plain path and Origin braces are no qualifier, and a Type nested
     // in the target's Core (a Type argument, an Optional's payload, a Tuple or fixed array element, a Function Type's part) keeps the form.
     [InlineData("x@((i32, u8).(C).Item)")]
     [InlineData("x@(((i32) -> i32).(C).Item)")]

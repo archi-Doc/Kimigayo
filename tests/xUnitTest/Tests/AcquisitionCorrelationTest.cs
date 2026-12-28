@@ -353,11 +353,11 @@ public class AcquisitionCorrelationTest
     public void APlaceBelowAStructureIsEvidenceBesideAWaitingSource(string use, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Structures + Make + $"func k(c: bool, d: bool, x: i32, z: i64, n: ref/i32) -> ()\n    {use}"));
 
-    // SPEC 4.3.1, 10.5.1 ¶2, 14.9.2 step 2 (PLAN G858's call form, G2551): at a slot, a literal beside reference parts makes their meet
-    // the read Type they reach, as `let a = [n, 1]` is `Array<i32>`: `consume([n, 1])` binds `T = i32`, in a literal and in a selection,
-    // and the expected `Option<ref/i32>` then does not fit, nor does another argument's `ref/i32`; beside `consume(value: Array<ref/i32
-    // during a>)` the call is ambiguous at 10.4 step 1, as G858's row states. A slot the candidate fixes, by an explicit Type argument or
-    // the receiver's, keeps its Type and each element is fitted to it (10.8, 10.5.1 ¶2).
+    // SPEC 4.3.1, 10.5.1 ¶2, 14.9.2 step 2 (PLAN G858's call form, G2551): at a slot, a literal beside reference parts makes their meet the
+    // read Type they reach, as `let a = [n, 1]` is `Array<i32>`: `consume([n, 1])` binds `T = i32`, in a literal and in a selection, and
+    // the expected `Option<ref/i32>` then does not fit, nor does another argument's `ref/i32`; beside `consume(value: Array<ref{origin
+    // a}/i32>)` the call is ambiguous at 10.4 step 1, as G858's row states. A slot the candidate fixes, by an explicit Type argument or the
+    // receiver's, keeps its Type and each element is fitted to it (10.8, 10.5.1 ¶2).
     [Theory]
     [InlineData("let r: Option<i32> = f([n, 1], 0)", "clean")]
     [InlineData("let r: Option<i32> = f(if c => [n] else => [1], 0)", "clean")]

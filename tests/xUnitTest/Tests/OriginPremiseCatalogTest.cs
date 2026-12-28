@@ -19,7 +19,7 @@ public partial class OriginPremiseCatalogTest
 
     private const string Nested = "contract C\n    associate Item{origin a, origin b} is ref{b}/ref{a}/i32\nstruct S\n    Self is C\n";
 
-    // View<s/T> {a} formed at the pair layer ref/i32 during t0 and during a0, input Origins that nothing relates.
+    // View<s/T> {origin a} formed as View<ref{t0}/i32>{a0}, at input Origins that nothing relates.
     private const string UseView = "func use(pt: ref{origin t0}/i32, pa: ref{origin a0}/i32) -> i32\n    let h: Option<View<ref{t0}/i32>{a0}> = .None\n    return 0\n";
 
     private const string Box = "public struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\n";
@@ -56,11 +56,11 @@ public partial class OriginPremiseCatalogTest
     private const string Two = "struct Two {origin a, origin b}\n    origin b outlives a\n    public let both: ref{a}/ref{b}/i64\n" +
         "    public init(both: ref{a}/ref{b}/i64) => self.both = both\n";
 
-    // Box2<S{a, b}> is well formed where S{a, b} is K, whose binding needs `a outlives b`.
+    // Box2<S{a: a, b: b}> is well formed where S{a: a, b: b} is K, whose binding needs `a outlives b`.
     private const string Evident = "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +
         "struct Box2<T>\n    T is K\n    public let v: Option<T>\n";
 
-    private const string Formed = "    let t: Option<Box2<S{a: origin uA, b: origin uB}>> = .None\n        origin uA == p\n        origin uB == q\n    return 0\n";
+    private const string Formed = "    let t: Option<Box2<S{a: p, b: q}>> = .None\n    return 0\n";
 
     public static TheoryData<string, string, string> Rows => new()
     {
@@ -147,7 +147,7 @@ public partial class OriginPremiseCatalogTest
     // of a nested signature or body. A nested function's or anonymous function's inputs, or a comparison's required signature, may name
     // `z` (`Projection[x]`), but `p outlives z` stays outer's obligation, so `p outlives q` is Unknown there; in an anonymous function's
     // body, `x` and `z` are fixed Origins (SPEC 15.6.5, 15.8.2), so `x outlives z` is Unknown too. A required signature's own input
-    // (`ref/(ref/i64 during x) during z`) still gives its condition. A meet whose operand names `z` does not make a comparison's relation
+    // (`ref{z}/ref{x}/i64`) still gives its condition. A meet whose operand names `z` does not make a comparison's relation
     // between fixed Origins a body's: `(p and z) outlives q` needs `p outlives q` (SPEC 15.3.6, 15.6.1), also where 15.3.6 solves it,
     // as `g5`'s `a := (p and z)` whose well-formedness needs `a outlives q` (r5, the inferred form of r1; SPEC 15.2.2 absorbs no meet
     // by a body relation). For `p outlives w`, `w = y@ref`, the values give `p outlives q`, Unknown, while the comparison reads w's slot as
@@ -199,7 +199,7 @@ public partial class OriginPremiseCatalogTest
     }
 
     // SPEC 15.6.1, 15.6.5 (the owner's 「(b)にする」, PLAN G491, G492): a comparison in the body that declares the locals judges a
-    // relation that requires an Origin to outlive one of their borrows as that body's, as the local fit `let w: ref/i64 during z = x`
+    // relation that requires an Origin to outlive one of their borrows as that body's, as the local fit `let w: ref{z}/i64 = x`
     // is: R5 proves `x outlives z`, at a function's, a nested function's own and the top level's locals, and a meet operand by operand
     // (SPEC 15.3.6: `p outlives z` proves `p outlives (q and z)`).
     [Theory]
@@ -226,7 +226,7 @@ public partial class OriginPremiseCatalogTest
     [InlineData(Box + "func f<s/T>(b: ref{origin c}/Box<s{origin a}/T>, x: ref{a}/i32) -> ref{c}/i32\n    s is ref\n    return x\n", 0)]
     [InlineData(Box + "func f<s/T>(b: ref{origin c}/Box<s{origin a}/T>, x: ref{a}/i32) -> ref{c}/i32\n    s is owner\n    return x\nfunc g(b: ref/Box<i32>) -> i32\n    var m: i32 = 5\n    let h = f<i32>\n    return h(b, m@ref)@follow\n", 1)]
     [InlineData("func f<s/T, t/U>(x: s{origin a}/t{origin b}/U, m: s/T) -> i32\n    s is owner or ref\n    t is owner or ref\n    let y: s{a}/t{b}/U = x@move\n    return 1\n", 0)]
-    // ps196: also the owned-atom record of `s/(t/U during b)` (o757 ruling 9.2, group B, counted; SPEC 15.2.3, PLAN G2134).
+    // ps196: also the owned-atom record of `s/t{b}/U` (o757 ruling 9.2, group B, counted; SPEC 15.2.3, PLAN G2134).
     [InlineData("func f<s/T, t/U>(x: t{origin b}/U, m: s{origin a}/T) -> i32\n    s is owner or ref\n    t is owner or ref\n    let y: Option<s{a}/t{b}/U> = .None\n    return 1\n", 2)]
     [InlineData("func shorten<s/T>(x: ref{origin b}/s{origin a}/T, y: s{a}/T) -> s{b}/T\n    s is owner or ref\n    T is Copy\n    return y\n", 0)]
     [InlineData(Box + "func f<s/T>(b: ref{origin c}/Box<s{origin a}/ref{origin q}/i32>, w: s/T) -> ref{c}/i32\n    s is owner or ref\n    return b.item@follow\n", 0)]
@@ -277,21 +277,21 @@ public partial class OriginPremiseCatalogTest
     [InlineData(Box + Pick, null)]
     // Since H5 the Problems that Check reads also hold A5's records (`analysis`, each code and subject, exactly). Here, since PLAN G1115,
     // y's layer's premise over the pair's solution (its Origin the meet of m@ref's and `s`) bounds the call's `c` (SPEC 15.6.4 step 3,
-    // 15.3.6), so the call's result carries m@ref's borrow to the result `during t`: A5's record of the Refuted relation at the returned
+    // 15.3.6), so the call's result carries m@ref's borrow to the result `{t}`: A5's record of the Refuted relation at the returned
     // value (SPEC 15.6.5; R7-O1 H: Binding's twin at the `return` is gone), and the storage end's ComparisonLoanConflict_Kd at `m`
     // derived from it under rule W (F-H-9's class: listed, not published as an Error). It was the premise's failure at `q` with the
     // conflict derived from that one (a dependent record, DECISIONS Q13).
     [InlineData(Box + Pick + "func g(q: ref{origin t}/Box<ref{origin s}/i32>) -> ref{t}/i32\n    let m: i32 = 5\n    return f(m@ref, q)\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "UnsatisfiedOriginRelation_Kd f(m@ref, q) | ComparisonLoanConflict_Kd let m: i32 = 5")]
     [InlineData(Box + Leak, null)]
     // O-761 (a) (SPEC 15.6.4 step 3, 15.3.6): the call's `p` has two upper bounds, `q` and the result premise `M outlives p'` of
-    // `ref/Box<ref/i32 during M> during p'`; its solution is their meet `q and M`, which proves that premise, so `g` is valid. The
-    // obligation of each use stays observable at `h`, which returns `pair.1` (`during q and M`) as `during q` (SPEC 15.6.5): A5's
+    // `ref{p'}/Box<ref{M}/i32>`; its solution is their meet `q and M`, which proves that premise, so `g` is valid. The
+    // obligation of each use stays observable at `h`, which returns `pair.1` (`{q and M}`) as `{q}` (SPEC 15.6.5): A5's
     // record at the returned value, and the storage end's ComparisonLoanConflict_Kd at `m` derived from it.
     [InlineData(Box + Leak + "func g(q: ref/i32) -> i32\n    let m: i32 = 5\n    let pair = leak(q, m@ref)\n    return 0\n", null)]
     [InlineData(Box + Leak + "func h(q: ref/i32) -> ref{q}/i32\n    let m: i32 = 5\n    let pair = leak(q, m@ref)\n    return pair.1\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "UnsatisfiedOriginRelation_Kd pair.1 | ComparisonLoanConflict_Kd let m: i32 = 5")]
     [InlineData(Box + "struct View<s/T> {origin a}\n    s is owner\n    public let b: ref{a}/Box<s/T>\n", null)]
     // A Field's relation is View's published formation (O-757 (A); o757 ruling 9.1, design §5): the declaration is valid, and the relation
-    // of `o` is proven where View<ref/i32 during t0> is formed during a0 (the borrow case s = ref), one record there.
+    // of `o` is proven where View<ref{t0}/i32>{a0} is formed (the borrow case s = ref), one record there.
     [InlineData(Box + "struct View<s/T> {origin a}\n    s is ref\n    public let b: ref{a}/Box<s/T>\n", null)]
     [InlineData(Box + "struct View<s/T> {origin a}\n    s is owner or ref\n    public let b: ref{a}/Box<s/T>\n", null)]
     [InlineData(Box + "struct View<s/T> {origin a}\n    s is ref\n    public let b: ref{a}/Box<s/T>\n" + UseView, nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
@@ -339,7 +339,7 @@ public partial class OriginPremiseCatalogTest
         Assert.Empty(Check(local.Replace("    let h0", "    origin a outlives b\n    let h0", StringComparison.Ordinal)).Codes);
     }
 
-    // SPEC 15.6.1, 15.8.2 (DECISIONS R4-M152, PLAN G270): R2 holds a Closure body's receiver input `R/Env during ρ` well formed, so
+    // SPEC 15.6.1, 15.8.2 (DECISIONS R4-M152, PLAN G270): R2 holds a Closure body's receiver input `R{ρ}/Env` well formed, so
     // under a borrowed receiver each Origin stored in an environment binding outlives ρ in the body (its oracle entails `p outlives ρ`,
     // which `fu(a@uniq)` needs); under `owner/Self` the input is `Env` by value, with no ρ to outlive.
     [Fact]
@@ -376,7 +376,7 @@ public partial class OriginPremiseCatalogTest
         Assert.All(rows, static x => Assert.True(x.Shorter!.Binder is VariableKoto, $"{x.Longer} outlives {x.Shorter}"));
     }
 
-    // A program's one Closure body and its receiver input's Type as its contract states it (`R/Env during ρ`, or `Env` under owner/Self;
+    // A program's one Closure body and its receiver input's Type as its contract states it (`R{ρ}/Env`, or `Env` under owner/Self;
     // the MIR body's receiver local, without ρ, gives Env).
     private static (Compilation Compilation, ExecutableBody Body, BoundType Receiver) ClosureReceiver(string source)
     {

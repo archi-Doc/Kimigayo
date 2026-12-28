@@ -231,7 +231,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
 
     // SPEC 8.5.1 (O-639 (e) U3): a path stores a specified binding as written, a Type of its head scope: the clause's own Type. Sd's
     // `A.(K).Y` and Sc's `Src.(K).Y` (i32 in Sc's conformance scope) stay projections, and the library's OwningIterator stores its
-    // out-of-block specification of LentItem on its Iterator path too, where Iterator's `LentItem(step) is Item` is an obligation.
+    // out-of-block specification of LentItem on its Iterator path too, where Iterator's `LentItem{_} is Item` is an obligation.
     [Fact]
     public void APathStoresItsSpecifiedBindingsAsWritten()
     {
