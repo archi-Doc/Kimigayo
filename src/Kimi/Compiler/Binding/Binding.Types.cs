@@ -254,7 +254,7 @@ public sealed partial class Binding
             type = this.CompleteOrigins(type, annotated, syntax, scope, context);
             if (type is null && this.withheldTypes != waiting)
             {
-                return structure; // An Origin that it omits (InputLoan) or names (NamedInput) is a withheld input's: so is this node.
+                return structure; // An Origin that it omits (InputLoan) or names (FindOriginCandidate) is a withheld input's: so is this node.
             }
 
             if (OverHeight(type))

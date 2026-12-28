@@ -704,7 +704,7 @@ public sealed partial class Binding
             }
 
             // The result is formed where it is written (FormNestedResult); the inputs add no obligation here (R4-M137).
-            var result = this.FormNestedResult(this.BindType(function.ReturnType, scope, new(TypePosition.Result, function)), function.ReturnType);
+            var result = this.FormNestedResult(this.BindType(function.ReturnType, scope, new(TypePosition.Result, function, Inputs: parameters)), function.ReturnType);
             if (result is null)
             {
                 return null;
