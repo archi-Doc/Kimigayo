@@ -171,8 +171,8 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
 
     // SPEC 15.3.4, 23.1.2: a name that a signature declares at a slot or in its result rests on a failed clause that names it, as the place does where
     // its Origin is omitted (the third row beside the second), so its uses record nothing. An input's own borrow does not rest, nor does a name that an
-    // equality fixes to one, or to an Origin that an input states and no failed clause writes; what no failed clause names is judged. In the last rows the
-    // clause writes the input's name, the equality gives a meet, and it joins two names of the result: they rest.
+    // equality fixes to one, to a meet of the inputs' Origins, or to an Origin that an input states and no failed clause writes; what no failed clause
+    // names is judged. In two of the last rows the names rest: the failed clause writes the input's name, and the equality joins two names of the result.
     [Theory]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(v: V) -> V{origin r}\n    r outlives v.zz\n    return v@move", "InvalidOriginBinding_Kd 4:18 zz, the Origin header")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(a: V{origin p}, b: ref/i32) -> ref{b}/i32\n    p outlives zz\n    return a.r", "MissingOriginBinding_Kd 4:16 zz")]
