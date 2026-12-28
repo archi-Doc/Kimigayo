@@ -90,7 +90,6 @@ public enum DiagnosticCode
     InvalidTry_Kd,
     BorrowOriginSemantics_Kd,
     DuplicateBorrowOrigin_Kd,
-    OriginRelationOperator_Kd,
     AttachedOriginRelation_Kd,
     CallableOriginList_Kd,
     OriginBracesTarget_Kd,
