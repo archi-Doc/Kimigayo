@@ -1009,6 +1009,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **Reason.** `MirEffects` asks about Types composed from its callees' effects, which stand nowhere in the caller. To publish them, Binding would compose the effects too, a second owner of that rule, with more rows than today's proofs.
   - Built with that plan's units, in step 1 of Q57; nothing begins before.
 - **Q61 The second part of Q-1694c is built now** (2026-12-28, the owner in K's dialog, 22:01, verbatim 「Q-1694c（計画書 G172、Middle）の後半も始めてください。」). Adds Q-1717 (PLAN G3554 (b) and (d), class 3) to the plan G172 of Q56, though the plan's own items do not ask for it; the order of the rest stays.
+- **Q62 A second line of repair in each session until the three plans have landed** (2026-12-28, the owner in K's dialog, 22:06, verbatim 「エージェント枠に余裕があるので、各セッションでもう1ラインずつ、不具合（class 1, 漏れ）修正を始めてください。ただし、計画書３件（G170, G172, Expected Types）が完了したら、元の1ラインずつに戻してください。」). Amends Q56's one line. The second lines begin with PLAN G3740 (Front, Q-1718), the leak unit Q-1600, Q-1621 and Q-1629 (Middle) and Q-1633 (Back). When the last of the three plans lands, no unit begins on them any more, and one that is not at its reader yet is put down at a clean commit.
 
 ## Code rules (2026-10-12)
 
