@@ -75,7 +75,6 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: V<i32>{origin x}) => ()")]
     [InlineData("func f(callback: (ref{fresh}/i32) -> ()) => ()")]
     [InlineData("func f(x: ref/i32)\n    var pending: V<i32>{origin p}\n    let bound: Option<ref{x}/ref{p}/i32> = .None")]
-    [InlineData("struct Wrong {origin a, origin b}\n    let item: V<i32>{a}\n        origin a outlives b")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32, z: ref{origin c}/i32) -> ref{b}/i32\n    origin a outlives b and c\n    return x")]
     [InlineData("func f(x: ref/i32)\n    let a: V<i32>{origin v} = $abort(\"a\")\n    let b: V<i32>{origin v} = $abort(\"b\")")]
     [InlineData("struct Marker {origin a}\nfunc shorten(x: Marker) -> Marker{origin r}\n    origin x.a outlives r\n    return x")]
