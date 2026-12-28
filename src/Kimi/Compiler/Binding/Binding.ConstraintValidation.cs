@@ -118,10 +118,11 @@ public sealed partial class Binding
 
     private static Koto? ProjectionDeclarationOwner(Koto use)
     {
-        if (((Koto?)FunctionSignatureOwner(use) ?? PropertySignatureOwner(use)) is { } signature)
+        if ((FunctionSignatureOwner(use) ?? SpecializedBy(use) ?? PropertySignatureOwner(use)) is { } signature)
         {
-            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: what it writes is proven
-            // from the original's contract (CheckProjectionInputs). No other function of a document's scope or a body is (PLAN G3020).
+            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: what it writes, a specialization's Type
+            // arguments included, is proven from the original's contract (CheckProjectionInputs). No other function of a document's scope or a body is
+            // (PLAN G3020).
             return signature is FunctionKoto { InheritsContract: false } function && !HasApiSignature(function) ? null : signature;
         }
 
@@ -567,7 +568,7 @@ public sealed partial class Binding
 
         // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
         var subject = this.CompletedSubject(use.Use, use.Type);
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(FunctionSignatureOwner(use.Use))), this.ProveConformance(subject, use.Contract, scope, site), true);
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), this.ProveConformance(subject, use.Contract, scope, site), true);
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)
