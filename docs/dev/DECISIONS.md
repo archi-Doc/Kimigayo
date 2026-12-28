@@ -4616,7 +4616,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     n2-combo (two contracts' repairs together) publish an extra dependent report, never hiding an error. The declaration judge reads R1
     only: no declaration row reaching a failed Type's premises was found, so that read stays the fit query's.
   - Records: Unproven like their twins at a-base-method, a-base-method-dep, a-fn-clause, a-fn-out-indep, r-dir-left, r-m-unnameable,
-    r-m-whole, r-nest-unnameable, n2-indep, m2-indep, g-guessed-method and c-store-failed (`ClosureEnvironmentOriginTest`'s
+    r-m-whole, r-nest-unnameable, n2-indep, m2-indep, g-broken-method and c-store-failed (`ClosureEnvironmentOriginTest`'s
     FailedClauseStore gains UnprovenOriginRelation_Kd `p`); derived like their repairs: r-fn-other, t2-same, t2-static, as-fail,
     t2-cross.
   - Rejected: one walk over enclosing declarations only (a contract reaching the use through a Type's premises); a repair ranging over
