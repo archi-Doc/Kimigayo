@@ -258,22 +258,22 @@ public sealed partial class Binding
     }
 
     // R7-C3 (C7): a capability work is keyed by the subject its judge judged (CapabilityKey): the proposition in its form in the view
-    // (ProveProposition's normalization, J1), its subject read as its class's Member (RequestCapability). A reader of the work the judge
+    // (ProveProposition's normalization, J1), its subject the one that the judge asks with. A reader of the work the judge
     // formed for a proposition it asked reads that key, never the proposition as written (rv.tp3-u: an anonymous function's header
     // under `U is W` forms the erasure subject). `slot` is the request's (CapabilityKey).
     private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot, bool Signature) JudgedCapabilityKey(BoundConstraint asked, BindingScope scope, BorrowPattern slot)
     {
         var judged = this.NormalizeProofConstraint(asked, scope, out _);
-        return this.CapabilityKey(this.MemberOf(judged.Subject!, scope, out _, out _), judged.Contract!, scope, derivation: false, slot);
+        return this.CapabilityKey(judged.Subject!, judged.Contract!, scope, derivation: false, slot);
     }
 
-    // The one key of capability works: the judged subject (its class's Member) and the intrinsic Contract in the view, and `slot`, the
+    // The one key of capability works: the judged subject (JudgedSubject) and the intrinsic Contract in the view, and `slot`, the
     // Condition of the slot the subject's own Origin stands at (SPEC 8.1.2, 8.15.2): for Owned, a pair layer's borrow case judged by
     // SymbolicCapability, whose Origin is Owned where its value is `static` in the cases that have the slot; None, every case, otherwise. The
     // same Type at another slot is another question. `signature`: the subject stands in a callable's call signature, where an unresolved
     // projection has one more proof (SPEC 15.2.3; RequestCapability).
-    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot, bool Signature) CapabilityKey(BoundType member, BindingSymbol intrinsic, BindingScope scope, bool derivation, BorrowPattern slot, bool signature = false)
-        => (this.Proposition(member, intrinsic), scope, derivation, slot, signature);
+    private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot, bool Signature) CapabilityKey(BoundType type, BindingSymbol intrinsic, BindingScope scope, bool derivation, BorrowPattern slot, bool signature = false)
+        => (this.Proposition(this.JudgedSubject(type, scope), intrinsic), scope, derivation, slot, signature);
 
     // A capability request from `site` (QuerySite; PLAN G651 a1): the outermost request drains the engine (a judgment's, or a
     // proposition's atom inside its proof, JudgeConstraintAtom: QuerySite.Nested), a request inside a work's evaluation is the work's
@@ -286,7 +286,7 @@ public sealed partial class Binding
             return contexts.Invalid ? ConstraintProof.Error : ConstraintProof.Unknown;
         }
 
-        type = this.MemberOf(type, scope, out _, out _); // R7-C2c2 c2-4 (design R1.1): the capability judge's subject is its class's Member
+        type = this.MemberOf(type, scope, out _, out _); // R7-C2c2 c2-4 (design R1.1): the structure judged is its class's Member's, each part in turn
 
         var leaf = ConstraintProof.Unknown;
         var ruled = !derivation && (this.capabilitiesReady || this.running) && this.TryLeafCapability(type, intrinsic.Intrinsic, out leaf);
@@ -693,13 +693,13 @@ public sealed partial class Binding
         => this.WithPremises(this.CapabilityByStructure(work), work.Type, work.Intrinsic, work.Scope, work.Derivation);
 
     // SPEC 8.2.3, 8.3.2 (R7-C2c2 c2-4; PLAN G3285): the one place where the capability judge asks the premises' rows: `proof`, what the structure
-    // of `type` gives, joined with what the rows of its identity class (ClassKey) state. Each answer passes here once: one that needs no work
+    // of `type` gives, joined with what the rows about the judged subject (JudgedSubject) state. Each answer passes here once: one that needs no work
     // (RequestCapability) and each work's (ComputeCapability), whose answer its readers in the judgment graph take from the work. It asks in every
     // view, as ProveConformance does: not every request has passed Supply (a component summary's argument has not), and no verdict changes with
     // what stands beside the premise. A derivation asks none: it proves what the storage gives (SPEC 3.5.2, 15.3.5), and a premise about the
     // whole Type says nothing of its parts.
     private ConstraintProof WithPremises(ConstraintProof proof, BoundType type, BindingSymbol intrinsic, BindingScope scope, bool derivation = false)
-        => PremiseJoin(!derivation && proof != ConstraintProof.Error && this.PremiseRefines(type, intrinsic, scope), proof);
+        => PremiseJoin(!derivation && proof != ConstraintProof.Error && this.PremiseRefines(this.JudgedSubject(type, scope), intrinsic, scope), proof);
 
     private ConstraintProof CapabilityByStructure(CapabilityWork work)
     {

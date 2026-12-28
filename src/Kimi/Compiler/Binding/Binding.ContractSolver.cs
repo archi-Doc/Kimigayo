@@ -110,7 +110,7 @@
 //   O-639 (e) A3; an unfinished or refused instance, a held agreement or a row's unread witness is its `pending`, the row's through
 //   BuiltinBinding's `pending`, met as Provisional),
 //   AssociatedInPath and OperandContexts (pure reads).
-// - PremiseRefines' answer, and the judges' MemberOf reads (ProveConformance, RequestCapability, JudgeConstraintAtom; a read may rest
+// - PremiseRefines' answer, and the judges' reads of their subject (JudgedSubject, JudgeConstraintAtom's MemberOf; a read may rest
 //   on a Provisional identity table, W6, W7), reach their callers unthreaded, as Complete; PremiseRefines' walk's Completion decides
 //   only what is kept here. No judgment answer carries Completion (R7-C2e2 e2-3b): the kept judgment answers are the capability
 //   results, which live one epoch (BU-59's staging judges a work that read a Pending state again next round), and the paths' verdicts

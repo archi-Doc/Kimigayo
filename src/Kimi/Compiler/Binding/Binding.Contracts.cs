@@ -584,13 +584,12 @@ public sealed partial class Binding
     }
 
     // The intake of `type is contract` in `scope`, the proof's (ProveConformance) and its evidence's (Binding.ConformanceConditions): the
-    // subject is its class's Member (R7-C2c2 c2-4, design R1.1). R7-C2c2 c2-4b (design R4.12b, J1): the Contract judge's own entry is J1's
-    // intake too, since its direct callers bypass ProveProposition: the subject in its class's form in the judging view (SPEC 8.2.3,
-    // 8.3.1), and the demanded reference read by NormalizeProofConstraint's Contract arm (R7-C2c2 c2-5c: completed, then formed, as every
-    // Type of a Contract proof); the Completion unthreaded (ClassForm's contract).
+    // subject is the judges' one (JudgedSubject). R7-C2c2 c2-4b (design R4.12b, J1): the Contract judge's own entry is J1's intake too, since
+    // its direct callers bypass ProveProposition: the demanded reference is read by NormalizeProofConstraint's Contract arm (R7-C2c2 c2-5c:
+    // completed, then formed, as every Type of a Contract proof); the Completion unthreaded (ClassForm's contract).
     private void ConformanceInput(ref BoundType type, ref BindingSymbol contract, BindingScope scope)
     {
-        type = this.ClassForm(this.MemberOf(type, scope, out _, out _), scope, out _);
+        type = this.JudgedSubject(type, scope);
         contract = HasArguments(contract) ? this.NormalizedContract(contract, scope, out _) : contract;
     }
 
