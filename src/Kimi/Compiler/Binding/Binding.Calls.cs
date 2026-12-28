@@ -9,12 +9,22 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly ScratchBuffers<BoundDefaultArgument> defaultArgumentScratch = new();
+    private readonly List<CallPlan> owedSelections = []; // The pass's plans that hold a selection alone (CallPlan.FormsNoResult), marked until the next pass (ResetSyntheticCalls).
 
     // The plan of a named callee's call (CallPlan.Set below) of the current pass (IsCurrent); null before selection and for a value call.
     internal CallPlan? CallOf(InvocationKoto call) => this.IsCurrent(call) && HirTables.CallStorage(call) is { Kind: not CalleeKind.Value } plan ? plan : null;
 
+    // SPEC 10.1, 23.1.2: what the pass selected for a named callee's call: its plan, or, where a part failed after the selection, so that the call
+    // forms no result, the selection alone (OweClauses). Final asks the call's clauses of it; every other reader asks for the plan.
+    private CallPlan? SelectionOf(InvocationKoto call) => HirTables.CallStorage(call) is { FormsNoResult: true } selection ? selection : this.CallOf(call);
+
     private BoundType? BindCall(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
+        if (HirTables.CallStorage(call) is { } earlier)
+        {
+            earlier.FormsNoResult = false; // Bound again (a Case's payload, SPEC 10.5.1): what this selection finds, also none, decides what the call owes.
+        }
+
         var enclosingAcquisition = this.acquisitionFailure;
         try
         {
@@ -414,6 +424,14 @@ public sealed partial class Binding
         var call = evaluation.Call;
         var symbol = evaluation.Evaluated[winner].Symbol!;
         var selected = (FunctionKoto)symbol.Declaration;
+        LeaveView(ref evaluation.Evaluated[winner], ref evaluation.Frames[winner], evaluation.Scope);
+        var again = this.SolutionAgain(evaluation, winner);
+        if (!this.CheckDefaulted(ref evaluation, winner, again, evaluation.OperationsOf(winner)))
+        {
+            return false;
+        }
+
+        _ = this.WriteDeclaringType(ref evaluation.Evaluated[winner], selected, again.DeclaringType, evaluation.Frames[winner], evaluation.OperationsOf(winner));
         var selectedType = evaluation.Evaluated[winner].DeclaringType;
         if (!this.SolveSelected(ref evaluation, winner, selectedType))
         {
@@ -470,6 +488,7 @@ public sealed partial class Binding
             // SPEC 10.8: a completed waiting part fills no outer slot, so the solution is selection's; no judgment reads a failed part's
             // Type, since a part without an AdaptedType is not fitted (JudgeCallFit) and a failed one rests (PartFailed).
             this.JudgeSelected(call, evaluation, winner, selectedType, waitingOperations, out defaults);
+            this.OweClauses(evaluation, winner, selectedType);
             this.CompleteUntyped(call);
             return false;
         }
@@ -604,6 +623,7 @@ public sealed partial class Binding
         var formed = this.JudgeSelected(call, evaluation, winner, selectedType, selectedOperations, out defaults);
         if (!completed)
         {
+            this.OweClauses(evaluation, winner, selectedType);
             return this.CompleteUntyped(call);
         }
 
@@ -628,11 +648,19 @@ public sealed partial class Binding
 
         var result = instance.HasAbstractPart ? this.CallableContractType(instance, evaluation.Scope) : instance;
         this.RequireResultPremises(selected, instance, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
+        var rests = evaluation.RestsOf(winner);
+        if (rests is (var provider, var reference))
+        {
+            this.BoundOwnSlots(provider, reference, evaluation.Scope, call);
+        }
+
+        var occurrence = selected.IsConstructor ? null : evaluation.Self ?? selectedType;
+        this.BoundOccurrence(occurrence, evaluation.Scope, call);
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
+        this.OweOccurrence(occurrence, call);
         this.OweMemberEvidence(symbol, solution.Pairs, selectedType, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
-        this.OweRefutations(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), winner, evaluation.Operations, evaluation.OperationStride);
-        if (evaluation.RestsOf(winner) is (var self, var contract))
+        if (rests is (var self, var contract))
         {
             this.OweEvidence(self, contract, evaluation.Scope, call);
         }
@@ -693,6 +721,26 @@ public sealed partial class Binding
         }
 
         return Complete(call, result);
+    }
+
+    // SPEC 10.1, 23.1.2: a call whose part failed after the selection forms no result, but it owes its clauses as any selected call does: its
+    // selection is kept for Final (SelectionOf). A slot that only the failed part would fill has no value there (CheckCallObligation).
+    private void OweClauses(in CallEvaluation evaluation, int winner, BoundType? declaringType)
+    {
+        ref var row = ref evaluation.Evaluated[winner];
+        var selected = (FunctionKoto)row.Symbol!.Declaration;
+        var (frame, own) = (evaluation.Frames[winner], selected.GenericArguments.Count);
+        var origins = evaluation.OriginsOf(winner);
+        var selection = HirTables.CallStorage(evaluation.Call);
+        if (selection is null)
+        {
+            HirTables.WriteCallStorage(evaluation.Call, selection = new());
+        }
+
+        selection.Set(this, row.Symbol, BoundType.Never, evaluation.Target.Receiver, evaluation.MappingOf(winner), frame.Types[..own], evaluation.Self, declaringType, origins[..Math.Min(origins.Length, selected.Origins.Count)], operations: evaluation.OperationsOf(winner)[..PartCount(evaluation.Call)], lengthArguments: frame.Lengths[..own]);
+        selection.PremiseReadsMark = row.PremiseReadsMark;
+        selection.FormsNoResult = true;
+        this.owedSelections.Add(selection);
     }
 
     // SPEC 10.4, 23.1.2: the Ambiguous outcome of a call's selection. At a classified position a nested call waits (DeferNestedCall);

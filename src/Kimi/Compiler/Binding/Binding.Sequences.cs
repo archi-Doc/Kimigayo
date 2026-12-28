@@ -286,7 +286,10 @@ public sealed partial class Binding
 
         item = option.Components[0];
         this.userIterations.Add((source, subject, iterator, entry));
-        this.OweEvidence(subject, entry, scope, HirTables.EntryCall(source)!); // SPEC 8.6.1, 14.6.2: the loop uses both conformances, at the calls they authorize.
+        // SPEC 8.6.1, 14.6.2: the loop uses both conformances, at the calls they authorize: the entry's at the Type whose Origins its call opened (OpenOccurrence).
+        var call = HirTables.EntryCall(source)!;
+        var opened = this.types.SubstOf(this.CallOf(call)!)?.Declaring;
+        this.OweEvidence(opened is not null && ReferenceEquals(opened.Symbol, subject.Symbol) && this.HasOpenOriginOf(opened, call) ? opened : subject, entry, scope, call);
         this.OweEvidence(iterator, this.Library.LendingIterator, scope, HirTables.Iteration(source)!.Next);
         return true;
     }
@@ -306,7 +309,7 @@ public sealed partial class Binding
             HirTables.WriteEntryCall(source, entryCall = EntryCallee(source, operand, new InvocationKoto(source, [])));
         }
 
-        var call = this.BindSelectedRequirement(source, entryCall, [], subject, entry, entry.Contract!.OwnRequirement()!, operand, scope);
+        var call = this.BindSelectedRequirement(source, entryCall, [], subject, entry, null, entry.Contract!.OwnRequirement()!, operand, scope);
         HirTables.WriteEntryCall(source, call);
         return this.RecordedFailure(call) == BindingRequirement.None && this.CallOf(call) is { } plan ? plan.ReturnType : null;
     }

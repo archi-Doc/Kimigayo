@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -31,6 +32,9 @@ public sealed partial class Binding
 
     // DECISIONS BU-240 (G812 ruling 158): the one walk that unmarks a completed split part's published Types (CompleteOnSplit), kept.
     private OpenMarkRemover? openMarkRemover;
+
+    // The one walk that gathers the causes of a split call's limit (EndOnSplit), kept.
+    private CallCauses? callCauses;
 
     // SPEC 8.2, 8.4: a Type as a scope's premises make it, its associated projections normalized and in its identity class's form (ClassForm).
     internal BoundType CallableContractType(BoundType type, BindingScope scope) => this.ClassForm(this.ContractType(type, scope), scope, out _);
@@ -91,7 +95,7 @@ public sealed partial class Binding
 
                 if (index == count)
                 {
-                    evaluated[count] = this.ValueCallRow(call, signature);
+                    evaluated[count] = this.ValueCallRow(call, signature) with { Scope = scope.SelectionView };
                     candidates[count++] = new(receiver, row);
                 }
                 else if (receiver != candidates[index].Receiver && WeakestReceiver(candidates[index].Receiver, receiver) == receiver)
@@ -145,7 +149,7 @@ public sealed partial class Binding
                 var applicable = 0;
                 for (var i = 0; i < count; i++)
                 {
-                    var state = evaluated[i].ArgumentMap.Valid ? this.ProbeValueCall(call, scope, evaluated[i].Signature.FunctionType!, expected, operations.AsSpan(i * stride, stride)) : CandidateApplicability.Inapplicable;
+                    var state = evaluated[i].ArgumentMap.Valid ? this.ProbeValueCall(call, evaluated[i].Scope!, evaluated[i].Signature.FunctionType!, expected, operations.AsSpan(i * stride, stride)) : CandidateApplicability.Inapplicable;
                     evaluated[i].CheckedFailure = this.TakeTrialChecked(call); // SPEC 10.5.1: the row's reason (R2.4).
                     evaluated[i].State = state;
                     if (state is CandidateApplicability.Applicable or CandidateApplicability.Waiting)
@@ -212,7 +216,7 @@ public sealed partial class Binding
     //   completed the same way at the canonical case's open formed parameter (CompletePartOnSplit, OpenForm), where every check that
     //   reads a position a split binding decides rests;
     // - the call then fails by itself on a misfit, or where it fails in every combination with no part failing so; else it rests on
-    //   a failed part (rule W), else on the split (one located Unsupported_Kd, O-332 (a)).
+    //   a failed part (rule W), else on the split (one located Unsupported_Kd, O-332 (a); EndOnSplit).
     private BoundType? BindValueCallOnSplit(InvocationKoto call, BindingScope scope, BoundType callee, BoundType? expected, int mark)
     {
         if (call.Method is GenericsKoto || this.CalledThrough(callee, scope) is not { Kind: BoundTypeKind.FunctionItem, Symbol.Declaration: FunctionKoto } item)
@@ -269,8 +273,7 @@ public sealed partial class Binding
             }
 
             return own || (!rests && !found) ? this.Record(call, BindingRequirement.NoApplicableCandidate, [])
-                : failed is not null ? this.CompleteDependent(call, failed)
-                : this.RecordPending(call, BindingRequirement.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
+                : this.EndOnSplit(call, failed);
         }
         finally
         {
@@ -278,6 +281,19 @@ public sealed partial class Binding
             this.splitParts.RemoveRange(parts, this.splitParts.Count - parts);
             this.splitFailure = enclosing;
         }
+    }
+
+    // DECISIONS BU-240 (rule W, SPEC 23.1.2): how a split call that does not fail by itself ends: resting on `failed`, the part that failed, else at
+    // its one located limit. What a part owes (SPEC 10.1) is judged at Final (RequireCallVerdicts), and the limit reads each part, so it names the calls
+    // of its parts as its causes (Cause): it is derived where one of them fails.
+    private BoundType? EndOnSplit(InvocationKoto call, Koto? failed)
+    {
+        if (failed is not null && this.FailureReported(failed))
+        {
+            return this.CompleteDependent(call, failed);
+        }
+
+        return (this.callCauses ??= new(this)).Record(call);
     }
 
     // G812 rulings 132, 136, 143: a part of a value call on the split that fails in no case, completed by the unsplit completion
@@ -312,6 +328,39 @@ public sealed partial class Binding
         finally
         {
             this.EndSite(outer);
+        }
+    }
+
+    // The split call's limit (EndOnSplit): the calls of its parts are its causes, and its failed input.
+    private sealed class CallCauses(Binding binding) : KotoVisitor
+    {
+        private readonly List<ProblemFact> causes = [];
+
+        public BoundType? Record(InvocationKoto call)
+        {
+            for (var i = 0; i < PartCount(call); i++)
+            {
+                this.Visit(PartAt(call, i).Node!);
+            }
+
+            if (binding.FailedInput(binding.FirstFailedPart(call)) is { } input)
+            {
+                this.causes.Add(input);
+            }
+
+            var ended = binding.RecordPending(call, BindingRequirement.Unsupported, CollectionsMarshal.AsSpan(this.causes));
+            this.causes.Clear();
+            return ended;
+        }
+
+        public override void Visit(Koto node)
+        {
+            if (node is InvocationKoto)
+            {
+                this.causes.Add(binding.Cause(node));
+            }
+
+            node.VisitChildren(this);
         }
     }
 
@@ -419,7 +468,7 @@ public sealed partial class Binding
         bool fails;
         if (i == PartCount(call))
         {
-            fails = expected is not null && this.ItemPart(item.Symbol.Type, item, function, scope) is { } formed && !this.AdmitsAt(formed, expected, call);
+            fails = expected is not null && this.ItemPart(item.Symbol.Type, item, function, scope) is { } formed && !this.AdmitsAt(formed, expected, call, scope);
         }
         else if (call.GetArgumentLabel(i) is not null)
         {
@@ -515,6 +564,8 @@ public sealed partial class Binding
         return new(null, CandidateApplicability.Inapplicable, null, 0, ArgumentMap: MapValueCallArguments(call, signature)) { Signature = new(signature) };
     }
 
+    // One premise candidate's trial in its row's scope, the view of the call's (SPEC 10.1 "Selection reads no Origin"); the selected signature is
+    // bound in the call's own (BindValueCall).
     private CandidateApplicability ProbeValueCall(InvocationKoto call, BindingScope scope, BoundType signature, BoundType? expected, Span<BoundArgumentOperation> operations)
     {
         if (this.MeasureCallInference)
@@ -537,7 +588,7 @@ public sealed partial class Binding
         }
 
         var result = signature.Components[1];
-        return expected is not null && !this.AdmitsAt(result, expected, call) ? CandidateApplicability.Inapplicable : CandidateApplicability.Applicable;
+        return expected is not null && !this.AdmitsAt(result, expected, call, scope) ? CandidateApplicability.Inapplicable : CandidateApplicability.Applicable;
     }
 
     // SPEC 8.10, 10.1, 10.4, 23.3: a failed Callable value call's record, after the subject's facts its caller wrote: per premise candidate

@@ -288,8 +288,9 @@ public partial class KimiLibraryShapeTest
         var (target, row) = c.Library.Layer.Part.Regions.First(static x => x.Value.Parents.Count != 0);
         var source = c.Library.Layer.Part.Regions.Keys.First(x => !ReferenceEquals(x, target) && !row.Parents.Exists(p => ReferenceEquals(p.Origin, x)));
         var record = typeof(Binding).GetMethod("RecordRegionBound", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Cases.Fixed, default(ExecutableBody), row.Parents[0].Own]);
-        Refused(() => record.Invoke(c.Binding, [source, target, node, default(BorrowPattern), default(ExecutableBody), false]));
+        var body = new ExecutableBody(null, 0); // The program's top-level statements: only an executable body bounds a region (PLAN G2309).
+        _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Cases.Fixed, body, row.Parents[0].Own]);
+        Refused(() => record.Invoke(c.Binding, [source, target, node, default(BorrowPattern), body, false]));
         Assert.DoesNotContain(row.Parents, p => ReferenceEquals(p.Origin, source));
 
         // A new solution: RecordOpening on a library row and one of its parents, so its bound is an identical re-record and only the
@@ -303,14 +304,17 @@ public partial class KimiLibraryShapeTest
         var solved = new Binding.LocalRegion { Version = Binding.FrozenRegion };
         regions.Add(solution, solved);
         var opening = typeof(Binding).GetMethod("RecordOpening", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var enter = typeof(Binding).GetMethod("EnterBody", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var outside = enter.Invoke(c.Binding, [body]); // A call opens in the body that it stands in.
         Refused(() => opening.Invoke(c.Binding, [region, bound, node]));
+        _ = enter.Invoke(c.Binding, [outside]);
         Assert.Null(solved.Solved);
         Assert.True(regions.Remove(solution));
 
         // A row of frozen library atoms only: a bound on a library atom that has no row makes none, in either part.
         var atom = LibraryLayer.Families().Where(static x => x.Name == "OriginAtoms")
             .SelectMany(x => LibraryLayer.RowObjects(x.GetValue(HirTables.In(table).Families)!, c.Binding)).OfType<BoundOrigin>().First(x => x.Binder is not null && !regions.ContainsKey(x));
-        Refused(() => record.Invoke(c.Binding, [source, atom, node, default(BorrowPattern), default(ExecutableBody), false]));
+        Refused(() => record.Invoke(c.Binding, [source, atom, node, default(BorrowPattern), body, false]));
         var program = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.False(regions.ContainsKey(atom) || program.Regions.ContainsKey(atom));
 

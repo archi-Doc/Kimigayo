@@ -184,26 +184,24 @@ public partial class CallOriginRelationTest
     public void AnEqualityClassHasOneCandidateInEachCase(string form, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
 
-    // SPEC 15.3.6, 10.8, 8.3 (the owner's O-1183 (B)): Origins that equalities bind to one variable and that are not all proven equal give it no value while a
-    // Constraint is judged, whatever their order: `T is not Owned` is Unknown and the call ambiguous. One that a later line may still change, a `var` local's, takes
-    // no part and leaves the call as it was, so that no other valid program is refused: var-pq and var-qp keep their two answers. So does one without a candidate
-    // (none), and case, where v holds o where s is ref alone. swap: a call that needs no value stays as it is.
-    // type, one: nor does a Constraint read the value of the first partner (red before it: type-pq, one-pq), also where two lines make two variables one.
+    // SPEC 10.1, 15.3.6, 10.8, 8.3 (the owner's O-1183 (B), O-1228 (A), O-1242 (A)): Origins that equalities bind to one variable decide no selection, whatever their order and whether they
+    // are proven equal or not: `T is not Owned` stands and the call is ambiguous (param-*), also over a `var` local's region, whatever a later line does to it (var-*), one without a
+    // candidate (none) and case, where v holds o where s is ref alone. swap: a call that needs no value stays as it is.
+    // type, one: `T is not U` over Types that differ in Origins alone is refuted, so the other function is selected, also where two lines make two variables one.
     // item-member: no Type of the trial reads the value either (PLAN G3388); the selected call's result does (dev de47aa4aa: InternalInvariant_Kd beside the record).
-    // The rule's own labels (the owner's answer); red before it: param-pq.
     [Theory]
     [InlineData("param-pq", "a: Inv<ref{origin p}/i32>, b: Inv<ref{origin q}/i32>", "    return f(a@move, b@move)\n", "AmbiguousBinding_Kd: return f(a@move, b@move)")]
     [InlineData("param-qp", "a: Inv<ref{origin q}/i32>, b: Inv<ref{origin p}/i32>", "    return f(a@move, b@move)\n", "AmbiguousBinding_Kd: return f(a@move, b@move)")]
-    [InlineData("param-equal", "a: Inv<ref{origin p}/i32>, b: Inv<ref{static}/i32>", "    return f(a@move, b@move)\n", "")]
-    [InlineData("none", "a: Inv<ref{origin p}/i32>", "    let b = Inv<ref/i32>.init()\n    return f(a@move, b@move)\n", "")]
-    [InlineData("var-pq", "x: ref{origin p}/i32, y: ref/i32", "    var a = x\n    var b = y\n    return g(a@uniq, b@uniq)\n", "")]
+    [InlineData("param-equal", "a: Inv<ref{origin p}/i32>, b: Inv<ref{static}/i32>", "    return f(a@move, b@move)\n", "AmbiguousBinding_Kd: return f(a@move, b@move)")]
+    [InlineData("none", "a: Inv<ref{origin p}/i32>", "    let b = Inv<ref/i32>.init()\n    return f(a@move, b@move)\n", "AmbiguousBinding_Kd: return f(a@move, b@move)")]
+    [InlineData("var-pq", "x: ref{origin p}/i32, y: ref/i32", "    var a = x\n    var b = y\n    return g(a@uniq, b@uniq)\n", "AmbiguousBinding_Kd: return g(a@uniq, b@uniq)")]
     [InlineData("var-qp", "x: ref/i32, y: ref{origin p}/i32", "    var a = x\n    var b = y\n    return g(a@uniq, b@uniq)\n", "AmbiguousBinding_Kd: return g(a@uniq, b@uniq)")]
-    [InlineData("var-later", "x: ref{origin p}/i32, y: ref/i32", "    var a = x\n    var b = y\n    let r = g(a@uniq, b@uniq)\n    b = x\n    return r\n", "")]
-    [InlineData("var-equal", "x: ref{origin p}/i32, y: ref{static}/i32", "    var a = x\n    var b = y\n    return g(a@uniq, b@uniq)\n", "")]
+    [InlineData("var-later", "x: ref{origin p}/i32, y: ref/i32", "    var a = x\n    var b = y\n    let r = g(a@uniq, b@uniq)\n    b = x\n    return r\n", "AmbiguousBinding_Kd: let r = g(a@uniq, b@uniq)")]
+    [InlineData("var-equal", "x: ref{origin p}/i32, y: ref{static}/i32", "    var a = x\n    var b = y\n    return g(a@uniq, b@uniq)\n", "AmbiguousBinding_Kd: return g(a@uniq, b@uniq)")]
     [InlineData("swap", "x: ref{origin p}/i32, y: ref/i32", "    var a = x\n    var b = y\n    return swap(a@uniq, b@uniq)\n", "")]
-    [InlineData("type-pq", "a: Inv<ref{origin p}/i32>, b: Inv<ref{origin q}/i32>, e: ref{p}/i32", "    return k(a@move, b@move, e@ref)\nfunc k<C>(a: Inv<ref{origin x}/i32>, b: Inv<ref{x}/i32>, t: ref/C) -> i32\n    C is not (ref{x}/i32)\n    return 0\nfunc k<D, U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>, t: ref/D) -> i32 => 1\n", "AmbiguousBinding_Kd: return k(a@move, b@move, e@ref)")]
-    [InlineData("type-qp", "a: Inv<ref{origin q}/i32>, b: Inv<ref{origin p}/i32>, e: ref{p}/i32", "    return k(a@move, b@move, e@ref)\nfunc k<C>(a: Inv<ref{origin x}/i32>, b: Inv<ref{x}/i32>, t: ref/C) -> i32\n    C is not (ref{x}/i32)\n    return 0\nfunc k<D, U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>, t: ref/D) -> i32 => 1\n", "AmbiguousBinding_Kd: return k(a@move, b@move, e@ref)")]
-    [InlineData("one-pq", "a: Inv<ref{origin p}/i32>, b: Inv<ref{origin q}/i32>, e: ref{p}/i32", "    return k(a@move, b@move, e@ref)\nfunc k<C>(a: Inv<ref{origin x}/i32>, b: Inv<ref{origin y}/i32>, t: ref/C) -> i32\n    C is not (ref{x}/i32)\n    x outlives y\n    y outlives x\n    return 0\nfunc k<D, U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>, t: ref/D) -> i32 => 1\n", "AmbiguousBinding_Kd: return k(a@move, b@move, e@ref)")]
+    [InlineData("type-pq", "a: Inv<ref{origin p}/i32>, b: Inv<ref{origin q}/i32>, e: ref{p}/i32", "    return k(a@move, b@move, e@ref)\nfunc k<C>(a: Inv<ref{origin x}/i32>, b: Inv<ref{x}/i32>, t: ref/C) -> i32\n    C is not (ref{x}/i32)\n    return 0\nfunc k<D, U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>, t: ref/D) -> i32 => 1\n", "")]
+    [InlineData("type-qp", "a: Inv<ref{origin q}/i32>, b: Inv<ref{origin p}/i32>, e: ref{p}/i32", "    return k(a@move, b@move, e@ref)\nfunc k<C>(a: Inv<ref{origin x}/i32>, b: Inv<ref{x}/i32>, t: ref/C) -> i32\n    C is not (ref{x}/i32)\n    return 0\nfunc k<D, U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>, t: ref/D) -> i32 => 1\n", "")]
+    [InlineData("one-pq", "a: Inv<ref{origin p}/i32>, b: Inv<ref{origin q}/i32>, e: ref{p}/i32", "    return k(a@move, b@move, e@ref)\nfunc k<C>(a: Inv<ref{origin x}/i32>, b: Inv<ref{origin y}/i32>, t: ref/C) -> i32\n    C is not (ref{x}/i32)\n    x outlives y\n    y outlives x\n    return 0\nfunc k<D, U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>, t: ref/D) -> i32 => 1\n", "")]
     [InlineData("item-member", "a: Inv<ref{origin p}/i32>, b: Inv<ref{origin q}/i32>", "    return k(a@move, b@move, M<ref{p}/i32>.init()@ref).v\ncontract K<T>\n    associate Item\nstruct N\n    public let v: i32\n    public init() => self.v = 1\nstruct M<T>\n    Self is K<T>\n    associate Item is N\n    public init() => ()\nfunc k<C>(a: Inv<ref{origin x}/i32>, b: Inv<ref{x}/i32>, t: ref/C) -> C.Item\n    C is K<ref{x}/i32>\n    return $abort(\"no\")\n", "UnprovenOriginRelation_Kd: return k(a@move, b@move, M<ref{p}/i32>.init()@ref).v")]
     [InlineData("case", "x: ref{origin p}/i32", "    return 0\nfunc h<T>(a: Inv<T>, b: Inv<T>) -> i32\n    T is not Owned\n    return 0\nfunc h<U, V>(a: Inv<U>, b: Inv<V>) -> i32 => 1\nfunc wrap<T>(x: T) -> Inv<T> => Inv<T>.init()\nfunc cased<s/W>(x: s{origin o}/W, y: Inv<s{static}/W>) -> i32\n    s is owner or ref\n    W is Owned\n    var v = x@move\n    let k = wrap(v@move)\n    return h(k@move, y@move)\n", "AmbiguousBinding_Kd: return h(k@move, y@move)")]
     public void AVariableThatSeveralOriginsFixHasNoValueWhileAConstraintIsJudged(string form, string inputs, string body, string records)
@@ -215,17 +213,70 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
     }
 
-    // SPEC 15.3.6 ("What a bound gives", "The proven equality"), 10.8: a meet gives the meet of what its operands give, a `var` local's region its candidate so far, so
-    // the two arguments bind T to one Origin and `T is not Owned` is refuted, whichever comes first; `m` is a `let` whose value is the meet (v and p), `n` (w and p),
-    // `o` (v and w). ends: v ends below static after the call, and the dropped candidate is asked again.
-    // Labels, blind: .84, .85, .84, .82, .80 (b1225b; ends: the rule's own); red where a meet with a region counts as fixed: each, AmbiguousBinding_Kd.
+    // SPEC 10.1, 15.3.6, 10.8 (PLAN G3564, G3335; the owner's O-1228 (A), O-1242 (A)): where equalities bind T to several `var` regions of the body, no region is read until a candidate is
+    // selected: `T is not Owned` stands and the call is ambiguous, whichever region comes first, whether they end at `static` (`#` is s) or not (q, `#1` is q1), and whatever a later line
+    // does (late). meet, meets: a meet that names a region beside one, and two. fixed, fixed-last: a fixed Origin beside a meet of regions; fixed-meet: beside a region and a meet that
+    // holds q1. callable: one of them is a Function Type's input. The rule's own labels; an answer for each order where the first partner's value is read.
     [Theory]
-    [InlineData("let", "Inv<ref{m}/i32>.init()", "Inv<ref{static}/i32>.init()", "y", "")]
-    [InlineData("region", "Inv<ref{o}/i32>.init()", "Inv<ref{v}/i32>.init()", "y", "")]
-    [InlineData("two", "Inv<ref{m}/i32>.init()", "Inv<ref{n}/i32>.init()", "y", "")]
-    [InlineData("written", "Inv<ref{v and p}/i32>.init()", "Inv<ref{static}/i32>.init()", "y", "")]
-    [InlineData("wrapped", "wrap(m)", "Inv<ref{static}/i32>.init()", "y", "")]
-    [InlineData("ends", "Inv<ref{m}/i32>.init()", "Inv<ref{static}/i32>.init()", "z", "UnprovenConstraint_Kd: let r = f(k@move, l@move)")]
+    [InlineData("uniq", "g({0}@uniq, {1}@uniq)", "#", "#")]
+    [InlineData("three", "f(Inv<ref{{v}}/i32>.init(), Inv<ref{{{0}}}/i32>.init(), Inv<ref{{{1}}}/i32>.init())", "#", "#")]
+    [InlineData("late", "f(Inv<ref{{{0}}}/i32>.init(), Inv<ref{{{1}}}/i32>.init())", "s", "#")]
+    [InlineData("meet", "f(Inv<ref{{{0}}}/i32>.init(), Inv<ref{{{1} and #1}}/i32>.init())", "s", "s")]
+    [InlineData("meets", "f(Inv<ref{{v and w}}/i32>.init(), Inv<ref{{{0} and #1}}/i32>.init())", "s", "s")]
+    [InlineData("fixed", "f(Inv<ref{{#1}}/i32>.init(), Inv<ref{{{0} and {1}}}/i32>.init())", "s", "s")]
+    [InlineData("fixed-last", "f(Inv<ref{{{0} and {1}}}/i32>.init(), Inv<ref{{#1}}/i32>.init())", "s", "s")]
+    [InlineData("fixed-meet", "f(Inv<ref{{static}}/i32>.init(), Inv<ref{{{0}}}/i32>.init(), Inv<ref{{{1} and #1}}/i32>.init())", "s", "s")]
+    [InlineData("callable", "h(func [] (x: uniq/ref{{{0}}}/i32) -> i32 => 0, {1}@uniq)", "#", "#")]
+    public void AConstraintReadsNoRegionThatEqualitiesBindToOneVariable(string form, string use, string source, string later)
+    {
+        foreach (var (first, second) in ((string, string)[])[("v", "w"), ("w", "v")])
+        {
+            foreach (var end in (string[])["q", "s"])
+            {
+                var call = End(string.Format(System.Globalization.CultureInfo.InvariantCulture, use, first, second));
+                var program = "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\n" +
+                    "func f<T>(a: Inv<T>, b: Inv<T>) -> i32\n    T is not Owned\n    return 0\nfunc f<U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>) -> i32 => 1\n" +
+                    "func f<T>(a: Inv<T>, b: Inv<T>, c: Inv<T>) -> i32\n    T is not Owned\n    return 0\nfunc f<U, V, W>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>, c: Inv<ref{origin z}/W>) -> i32 => 1\n" +
+                    "func g<T>(a: uniq/T, b: uniq/T) -> i32\n    T is not Owned\n    return 0\nfunc g<U, V>(a: uniq/ref{origin x}/U, b: uniq/ref{origin y}/V) -> i32 => 1\n" +
+                    "func h<T>(a: (uniq/T) -> i32, b: uniq/T) -> i32\n    T is not Owned\n    return 0\nfunc h<F, V>(a: F, b: uniq/ref{origin y}/V) -> i32 => 1\n" +
+                    $"func host(s: ref{{static}}/i32, q: ref{{origin q1}}/i32) -> i32\n    var v = s\n    var w = {End(source)}\n    let r = {call}\n    v = s\n    w = {End(later)}\n    return r\n";
+                CompilationTestHelper.AssertRecordsAtLines($"{form} {first}{second} {end}", program + Main, $"AmbiguousBinding_Kd: let r = {call}");
+
+                string End(string text) => text.Replace("#1", end == "s" ? "static" : "q1", StringComparison.Ordinal).Replace("#", end, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    // SPEC 10.1, 8.2.3 (PLAN G3564; the owner's O-1228 (A)): such a variable, a slot's (slot) or the callee's own Origin x (own), is one Type with each of the regions that bind it, so the
+    // `not` over it and a slot at v is refuted and the second function is selected: whichever comes first, wherever v and w end (s, q) and whether a later line ends them (late).
+    [Theory]
+    [InlineData("slot", "func f<T, U>(a: Inv<T>, b: Inv<T>, c: Inv<U>) -> i32\n    T is not U\n    return 0\n")]
+    [InlineData("own", "func f<U>(a: Inv<ref{origin x}/i32>, b: Inv<ref{x}/i32>, c: Inv<U>) -> i32\n    U is not (ref{x}/i32)\n    return 0\n")]
+    public void AVariableThatSeveralRegionsBindIsOneTypeWithEachOfThem(string form, string callee)
+    {
+        foreach (var (first, second) in ((string, string)[])[("v", "w"), ("w", "v")])
+        {
+            foreach (var (v, w, late) in from v in "sq" from w in "sq" from late in (bool[])[false, true] select (v, w, late))
+            {
+                var program = "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\n" + callee +
+                    "func f<A, B, C>(a: Inv<ref{origin oa}/A>, b: Inv<ref{origin ob}/B>, c: Inv<ref{origin oc}/C>) -> i32 => 1\n" +
+                    $"func host(s: ref{{static}}/i32, q: ref{{origin q1}}/i32) -> i32\n    var v = {(late ? 's' : v)}\n    var w = {(late ? 's' : w)}\n" +
+                    $"    let r = f(Inv<ref{{{first}}}/i32>.init(), Inv<ref{{{second}}}/i32>.init(), Inv<ref{{v}}/i32>.init())\n    v = {v}\n    w = {w}\n    return r\n";
+                CompilationTestHelper.AssertRecordsAtLines($"{form} {first}{second} {v}{w} {late}", program + Main, string.Empty);
+            }
+        }
+    }
+
+    // SPEC 10.1, 15.3.6 ("What a bound gives"), 10.8 (the owner's O-1242 (A)): the meet of what its operands give, a `var` local's region its candidate so far, is no evidence for a
+    // selection: `T is not Owned` stands whichever argument comes first and whatever a later line does (ends), so the call is ambiguous; `m` is a `let` whose value is the
+    // meet (v and p), `n` (w and p), `o` (v and w).
+    [Theory]
+    [InlineData("let", "Inv<ref{m}/i32>.init()", "Inv<ref{static}/i32>.init()", "y", "AmbiguousBinding_Kd: let r = f(k@move, l@move)")]
+    [InlineData("region", "Inv<ref{o}/i32>.init()", "Inv<ref{v}/i32>.init()", "y", "AmbiguousBinding_Kd: let r = f(k@move, l@move)")]
+    [InlineData("two", "Inv<ref{m}/i32>.init()", "Inv<ref{n}/i32>.init()", "y", "AmbiguousBinding_Kd: let r = f(k@move, l@move)")]
+    [InlineData("written", "Inv<ref{v and p}/i32>.init()", "Inv<ref{static}/i32>.init()", "y", "AmbiguousBinding_Kd: let r = f(k@move, l@move)")]
+    [InlineData("wrapped", "wrap(m)", "Inv<ref{static}/i32>.init()", "y", "AmbiguousBinding_Kd: let r = f(k@move, l@move)")]
+    [InlineData("ends", "Inv<ref{m}/i32>.init()", "Inv<ref{static}/i32>.init()", "z", "AmbiguousBinding_Kd: let r = f(k@move, l@move)")]
     public void AMeetFixesAVariableAtWhatItsOperandsGive(string form, string one, string other, string last, string records)
     {
         foreach (var (first, second) in ((string, string)[])[(one, other), (other, one)])
@@ -263,7 +314,8 @@ public partial class CallOriginRelationTest
     // region of the call). A deferred slot's atom reads as `static` (deferred), so beside q1 it is a second value (deferred-q). No part either: an Origin that a
     // local's initializer still infers (15.4.4; omitted), a Borrow through a capture before the Closure is classified (15.6.5; captured: q1 once the call consumes
     // it) and a raw Borrow's anchor, which the body's relations order (raw). A Borrow's own Origin is fixed (borrow), as p1 and q1 are (omitted-pq), and its meet
-    // with q1 is it (borrow-met: q1 outlives it without a premise, 15.6.5).
+    // with q1 is it (borrow-met: q1 outlives it without a premise, 15.6.5). Where such a second value stands (deferred-q, omitted-pq, borrow) the `not` over Types that differ in
+    // Origins alone is refuted all the same, and the other function is selected (SPEC 10.1; the owner's O-1228 (A); ambiguous before).
     // Labels: deferred, blind .79; borrow-met, blind .82; omitted, blind .78 to .80; the rest the reviews' and the rule's own. Red while such a partner counted: each
     // but deferred-q, omitted-pq and borrow.
     [Theory]
@@ -271,18 +323,19 @@ public partial class CallOriginRelationTest
     [InlineData("end-lk", "    var v = s\n    let r = f(Inv<ref{q1}/i32>.init(), Inv<ref{v}/i32>.init(), Inv<ref{q1}/i32>.init())\n    v = q\n    return r\n", "")]
     [InlineData("loop", "    var v = s\n    while c\n        let r = f(Inv<ref{q1}/i32>.init(), Inv<ref{v}/i32>.init(), Inv<ref{q1}/i32>.init())\n        v = q\n    return 0\n", "")]
     [InlineData("uniq", "    var v = s\n    var w = q\n    let r = g(w@uniq, v@uniq, Inv<ref{w}/i32>.init())\n    v = w\n    return r\n", "")]
+    [InlineData("uniq-vw", "    var v = s\n    var w = q\n    let r = g(v@uniq, w@uniq, Inv<ref{w}/i32>.init())\n    v = w\n    return r\n", "")]
     [InlineData("closure", "    var v = s\n    let call = func [] () -> i32 => f(Inv<ref{q1}/i32>.init(), Inv<ref{v}/i32>.init(), Inv<ref{q1}/i32>.init())\n    v = q\n    return call()\n", "")]
     [InlineData("deferred", "    var v = s\n    let d: (Option<ref{v}/i32>) -> EI<i32> = func [] (x: Option<ref{v}/i32>) -> EI<i32>{static} => EI<i32>.init()\n    let r = e(own(), d(.None), own())\n    v = s\n    return r\n", "")]
-    [InlineData("deferred-q", "    var v = s\n    let d: (Option<ref{v}/i32>) -> EI<i32> = func [] (x: Option<ref{v}/i32>) -> EI<i32>{static} => EI<i32>.init()\n    let r = e(y@move, d(.None), z@move)\n    v = s\n    return r\n", "AmbiguousBinding_Kd: let r = e(y@move, d(.None), z@move)")]
+    [InlineData("deferred-q", "    var v = s\n    let d: (Option<ref{v}/i32>) -> EI<i32> = func [] (x: Option<ref{v}/i32>) -> EI<i32>{static} => EI<i32>.init()\n    let r = e(y@move, d(.None), z@move)\n    v = s\n    return r\n", "")]
     [InlineData("function", "    var x = p\n    let w = q\n    let h: (ref{w}/i32) -> ref{w}/i32 = idr\n    let t: ref{x}/i32 = call(h@move, x)\n    return 0\n", "")]
     [InlineData("omitted", "    let r = f(Inv<ref{q1}/i32>.init(), Inv<ref/i32>.init(), Inv<ref{q1}/i32>.init())\n    return r\n", "")]
     [InlineData("omitted-nested", "    let r = same(f(Inv<ref{q1}/i32>.init(), Inv<ref/i32>.init(), Inv<ref{q1}/i32>.init()))\n    return r\n", "")]
     [InlineData("omitted-call", "    let r = f(Inv<ref{q1}/i32>.init(), mk<ref/i32>(), Inv<ref{q1}/i32>.init())\n    return r\n", "")]
     [InlineData("omitted-annotation", "    let r: Inv<ref/i32> = ask(func (x) => f(Inv<ref{q1}/i32>.init(), x@move, Inv<ref{q1}/i32>.init()))\n    return 0\n", "")]
-    [InlineData("omitted-pq", "    let r = f(Inv<ref{p1}/i32>.init(), Inv<ref{q1}/i32>.init(), Inv<ref/i32>.init())\n    return r\n", "AmbiguousBinding_Kd: let r = f(Inv<ref{p1}/i32>.init(), Inv<ref{q1}/i32>.init(), Inv<ref/i32>.init())")]
+    [InlineData("omitted-pq", "    let r = f(Inv<ref{p1}/i32>.init(), Inv<ref{q1}/i32>.init(), Inv<ref/i32>.init())\n    return r\n", "")]
     [InlineData("captured", "    let m = Inv<i32>.init()\n    let r = func [u, m@move] () -> i32\n        _ = m@move\n        return f(Inv<ref{q1}/i32>.init(), wrap(u@follow@ref), Inv<ref{q1}/i32>.init())\n    return (r@move)()\n", "")]
     [InlineData("raw", "    var r = 0\n    unsafe\n        r = f(Inv<ref{q1}/i32>.init(), wrap((*o)@ref), Inv<ref{q1}/i32>.init())\n    return r\n", "")]
-    [InlineData("borrow", "    let n = 1\n    let r = f(Inv<ref{q1}/i32>.init(), wrap(n@ref), Inv<ref{q1}/i32>.init())\n    return r\n", "AmbiguousBinding_Kd: let r = f(Inv<ref{q1}/i32>.init(), wrap(n@ref), Inv<ref{q1}/i32>.init())")]
+    [InlineData("borrow", "    let n = 1\n    let r = f(Inv<ref{q1}/i32>.init(), wrap(n@ref), Inv<ref{q1}/i32>.init())\n    return r\n", "")]
     [InlineData("borrow-met", "    let n = 1\n    let b = n@ref\n    let e = if c => b else => q\n    let r = f(wrap(b), wrap(e), wrap(b))\n    return r\n", "")]
     public void APartnerThatALaterLineMayChangeTakesNoPart(string form, string body, string records)
     {

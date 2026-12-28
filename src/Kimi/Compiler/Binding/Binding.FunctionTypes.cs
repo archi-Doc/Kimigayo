@@ -16,10 +16,9 @@ namespace Kimi.Compiler;
 // - Inputs: the Types compared, the use whose premises the comparison reads, the Type relation (Binding.TypeRelations) and, for a
 //   Closure's erasure, its call's retention (TyCtxt.Retains).
 // - Outputs: the verdicts.
-// - Invariants: an erasure's Shared receiver (SharedReceiver), the structural part of its signature and its environment
-//   (ErasedArgumentsEnvironment: an Owned part the engine or the forming body refutes, or a result that depends on its receiver,
-//   ReceiverIndependence) decide applicability, and a part decided only once the body is bound (Final) or a retention past its limits is
-//   the located limit there; its Origin part and its other Owned verdicts are judged after selection.
+// - Invariants: an erasure's Shared receiver (SharedReceiver), the structural part of its signature and a result that depends on its
+//   receiver (ReceiverIndependence) decide applicability; its Origin part, its Owned part and a retention past its limits are judged
+//   after selection, by the conversion (SPEC 10.1).
 // - Prohibitions: the Type relation's walk stays in Binding.TypeRelations.Walk.cs; these judgments call its entries.
 public sealed partial class Binding
 {
@@ -351,8 +350,7 @@ public sealed partial class Binding
     // receiver: its call's retention (TyCtxt.Retains, the one source) has the result retain the receiver, input 0, by its own value. A
     // Function Item has no receiver input (TyCtxt.HasReceiverInput). Proven when independent, Refuted when it depends; a retention past its limits decides nothing
     // (Error): the Limit, and Deep where its receiver row lacks Value (Deep's rows are a lower bound, so a present Value row is decided
-    // and refutes, while its absence proves nothing). Error is the located limit, at applicability (ErasedArgumentsEnvironment) and at
-    // the erasure's value (ErasesToFunction) alike.
+    // and refutes, while its absence proves nothing). Error is the located limit, at the erasure's value (ErasesToFunction).
     private ConstraintProof ReceiverIndependence(BoundType actual)
     {
         if (!this.types.HasReceiverInput(actual))
@@ -417,17 +415,18 @@ public sealed partial class Binding
     // which every fit before selection reads (a candidate trial, a checked part's query, FitPerCall, a join source's late Type:
     // LateAdaptation, ArgFlow ruling 184): the structural part of the
     // callable's signature's compatibility (FitsStructuralPartAt, every pre-selection fit's one entry), a Closure's with its Shared
-    // receiver (SharedReceiver, a fact of its bound body), a Function Item's alike. Its Origin and Loan contract is the conversion's
-    // alone (ErasesToFunction, ErasureFits), judged after selection at the argument, where a failure never selects another candidate; a
-    // Closure's Owned environment is a Constraint of the candidate (ErasedArgumentsEnvironment). An Item whose signature formed a Type no
+    // receiver (SharedReceiver, a fact of its bound body) and a result that does not depend on it (ReceiverIndependence; past its limits
+    // the conversion records it), a Function Item's alike. Its Origin and Loan contract and its Owned environment are the conversion's
+    // alone (ErasesToFunction, ErasureFits), judged after selection at the argument, where a failure never selects another candidate. An Item whose signature formed a Type no
     // binding represents rests on its split as ItemSignatureFits does (DECISIONS BU-240, temporary, PLAN G886).
-    private bool ErasureSignatureFits(BoundType actual, BoundType expected, Koto use)
+    private bool ErasureSignatureFits(BoundType actual, BoundType expected, Koto use, BindingScope scope)
     {
         if (expected.Kind != BoundTypeKind.Function || actual.Kind != BoundTypeKind.FunctionItem)
         {
             return expected.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Closure && SharedReceiver(actual) &&
                 this.ClosureSignature(actual) is { } closureSignature &&
-                this.FitsStructuralPartAt(closureSignature, this.CompatibleSignature(closureSignature, expected), use);
+                this.FitsStructuralPartAt(closureSignature, this.CompatibleSignature(closureSignature, expected), use, scope) &&
+                this.ReceiverIndependence(actual) != ConstraintProof.Refuted;
         }
 
         var mark = this.unformedWrites;
@@ -435,11 +434,11 @@ public sealed partial class Binding
         if (this.FunctionItemSignature(actual) is { } itemSignature)
         {
             this.EnterSplitPart(); // The signature's inputs and result are parts of their own, each forming its own Type again.
-            return this.FitsStructuralPartAt(itemSignature, this.CompatibleSignature(itemSignature, expected), use);
+            return this.FitsStructuralPartAt(itemSignature, this.CompatibleSignature(itemSignature, expected), use, scope);
         }
 
         return this.UnformedSince(mark) && this.RestsOnSplitCases(
-            mark, (actual, expected, use), static (binding, check) => !binding.ErasureSignatureFits(check.actual, check.expected, check.use));
+            mark, (actual, expected, use, scope), static (binding, check) => !binding.ErasureSignatureFits(check.actual, check.expected, check.use, check.scope));
     }
 
     // SPEC 7.7.4, 10.7: whether a Function Item's signature fits the required contract. DECISIONS BU-240 with rule W (BU-79; C-359 C1, C2;
@@ -626,7 +625,7 @@ public sealed partial class Binding
                 => declared is null ? null : closure is not null ? this.ContractType(declared, this.ConstraintScope(use)) : Bound(declared);
 
             BoundType? Bound(BoundType type)
-                => item is null ? this.ReferencePart(type, function, container, frame, use)
+                => item is null ? this.ReferencePart(type, function, container, frame, this.ConstraintScope(use))
                     : this.ItemType(type, item, function) is { } bound ? this.ContractType(bound, this.ConstraintScope(use)) : null;
 
             // SPEC 15.3.7, 8.1.2 (PLAN G457 (R2)): the declared part under the solution, its slots and call Origins in one pass, so an Origin that a Type argument

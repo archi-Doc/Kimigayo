@@ -107,7 +107,7 @@ public sealed partial class Binding
             {
                 this.CompleteDependent(node, invalidTarget);
             }
-            else if (node is InvocationKoto invocation && this.CallOf(invocation) is { } call)
+            else if (node is InvocationKoto invocation && this.SelectionOf(invocation) is { } call)
             {
                 // A call's verdict at its use (VerdictUse); a synthesized call rests on its failed consumer, failed before or by this verdict.
                 // DECISIONS BU-240 (G812 ruling 159): an obligation whose premise was Unknown at a split's mark rests (CallPlan.PremiseReadsMark).
@@ -206,13 +206,16 @@ public sealed partial class Binding
     // SPEC 10.1, 23.1.2 (PLAN G651 a2, B4): the selected call's two verdicts at its use: the obligation's record first, outside any frame
     // (an independent refutation is its own record); then the call's own Types in the use's frame, so what their formation read, a failed
     // declaration a Type names, is that record's prerequisite and a read resting on a limit or a recovery derives; a use the obligation
-    // failed keeps that record (the recorder's range rule).
+    // failed keeps that record (the recorder's range rule). A call that forms no result (OweClauses) has the first alone.
     private void RequireCallVerdicts(Koto node, CallPlan call, BindingMode mode)
     {
         var use = this.VerdictUse(node);
         var target = this.Library.PresentedTarget(call.Target);
         this.RequireClauses(use, this.CheckCallObligation(node, call, this.ConstraintScope(node), use), mode, target);
-        this.RequireCallTypes(node, call, mode, call.Target);
+        if (!call.FormsNoResult)
+        {
+            this.RequireCallTypes(node, call, mode, call.Target);
+        }
     }
 
     // SPEC 15.3.7, 15.6.4 step 3: a Function Item's value call: the Constraints that name a call Origin, which its reference left open, for this call's solution.

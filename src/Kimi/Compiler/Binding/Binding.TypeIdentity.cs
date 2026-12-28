@@ -168,6 +168,12 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 10.1: what an identity in `scope` compares of an Origin before any relation is asked: itself; in a selection's view one and the
+    // same for each that no Function Type quantifies. The one member that says which Origins are one there: OriginsAgree and the classes'
+    // congruence ask it.
+    private static BoundOrigin? OriginKey(BoundOrigin? origin, BindingScope scope)
+        => scope.ReadsNoOrigin && origin is { IsPerCall: false } ? BoundOrigin.Static : origin;
+
     // The one keep rule of what was formed under `serial` (R7-M20): kept while the scope's view is the one the serial names (-1 names
     // none). Its readers: a table built for a reading, kept only when Final and the serial is unchanged across its build (C-b, R3.1); a
     // filing, by the serial it is kept for (IdentityClosure, ForgetUnkeptClosures).
@@ -987,7 +993,7 @@ public sealed partial class Binding
     private bool ClassesProven(BoundType a, BoundType b, BindingScope scope, IdentityClasses classes, out IdentityClasses? read)
     {
         read = null;
-        if (classes.Same(a, b, out _, out var rests))
+        if (classes.Same(a, b, leaves: false, out _, out var rests))
         {
             return true;
         }
@@ -1450,7 +1456,12 @@ public sealed partial class Binding
     private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, IdentityClasses classes, ref bool provisional)
     {
         var (scope, valued) = (classes.Scope!, false);
-        if (a is not null && b is not null && !ReferenceEquals(a, b))
+        if (ReferenceEquals(OriginKey(a, scope), OriginKey(b, scope)))
+        {
+            return true;
+        }
+
+        if (a is not null && b is not null)
         {
             var body = ScopeBody(scope);
             (a, b) = (this.IdentityEnd(a, scope.Owner, body, ref valued), this.IdentityEnd(b, scope.Owner, body, ref valued));
