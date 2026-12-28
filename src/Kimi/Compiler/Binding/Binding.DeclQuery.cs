@@ -64,9 +64,9 @@ namespace Kimi.Compiler;
 //   Clauses (Binding.OriginDeclarations.Stated's StateClauses; PLAN G2869): output a named function's or an accessor's
 //   OriginDeclaration.Relations, complete (its conformances' conditions once the pass publishes them: StateConditions, PublishEvidence),
 //   demanded by every read of a callee's clauses, by a local that a declaration demands early (of the signatures around it), at its
-//   statement and in declaration order. Re-entry, and Not ready (a Constraint not bound yet, the header Running, in a body an input or the
-//   result without a Type, which each demand binds again: HeaderTyped): not Done, which gives a reader none (StatedClauses) and a use that
-//   owes them its located limit (OwedClauses). Error none. Frozen: never asked (complete with the library pass).
+//   statement and in declaration order. Re-entry, and Not ready (a Constraint not bound yet, the header Running): not Done, which gives a
+//   reader none (StatedClauses) and a use that owes them its located limit (OwedClauses). Error none. Frozen: never asked (complete with
+//   the library pass).
 //   Variable (Binding.Variables' BindVariableCore; R7-D2 d4): output a variable's binding: its Type on its symbol, with its initializer and its
 //   parts. Demanded by its statement or its container's walk (BindNodeCore), by a length that names it (EvaluateLength) and, for a local that
 //   the pass has not bound yet, by a use or an Origin name (QueryValueType) or a capture (Capture). Re-entry: CyclicBinding_Kd at the
@@ -195,7 +195,7 @@ public sealed partial class Binding
     // Whether a query has no answer in the pass yet, not started or still being computed, read after a demand of it (StateClauses).
     private bool QueryOpen(BindingSymbol symbol, DeclQueryKind kind) => this.QueryState(symbol, kind) is DeclState.NotStarted or DeclState.Running;
 
-    // Whether a query has not started this pass, read by a lookup that demands nothing (EnvironmentPending: OriginTargetOf's, PLAN G2497).
+    // Whether a query has not started this pass, read by what demands nothing.
     private bool QueryNotStarted(BindingSymbol symbol, DeclQueryKind kind) => this.QueryState(symbol, kind) == DeclState.NotStarted;
 
     // The library's symbols whose query states the freeze keeps (FreezeLibrary, in the library pass): every library symbol the layer

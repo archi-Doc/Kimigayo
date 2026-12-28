@@ -11,7 +11,7 @@
 //   frame it forms the node in, FormedTypeRows), and the decision-time rule's scope (BindNode's end asks FailedWrittenType for a use
 //   bound in a body only, E3e).
 // - The rule for a local (SPEC 15.3.4, 15.3.6; DECISIONS R8-M56): its declaration, its Type's Origin declaration and its initializer are
-//   formed in its declaring body whoever demands them (FormingBodyOf: a use, a capture or a nested header binding them first), so every
+//   formed in its declaring body whoever demands them (FormingBodyOf: a use or a capture binding them first), so every
 //   atom, row and region they form is that body's. DeclaringBody is total for a local: the index walk enters every body Binding forms
 //   locals in with the value Binding enters it with (a function's or a module's top-level statements', a default template, an accessor
 //   body, a Property's initializer), and a local with none is an InternalInvariant.
