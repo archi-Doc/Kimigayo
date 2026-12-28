@@ -3768,7 +3768,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             Assert.Equal(0, AllocationMeasurement.Measure(() => compilations[0].Binding.Bind(BindingMode.Final)));
         }
 
-        // SPEC 15.3.4: a function whose Constraints declare n Origins that a clause each fixes and its body names, and one Origin that n clauses and a body
+        // SPEC 15.3.4: a function whose n Constraints and body name n Origins of its signature, and one that n Constraints and the body
         // name. A first Bind's allocation grows linearly in n, and a warm rebind allocates nothing.
         [Theory]
         [InlineData(false)]
@@ -3781,8 +3781,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             {
                 string Lines(Func<int, string> line) => string.Concat(Enumerable.Range(0, sizes[i]).Select(line));
                 var c = compilations[i] = CompilationTestHelper.Parse(one
-                    ? $"func f<T{Lines(static x => $", T{x}")}>(y: ref/i32) -> i32\n    origin k == y\n    T is ref{{origin k}}/i32\n{Lines(static x => $"    T{x} is ref{{k}}/i32\n")}{Lines(static x => $"    let z{x}: ref{{k}}/i32 = y\n")}    return 0\n"
-                    : $"func f<T{Lines(static x => $", T{x}")}>(y: ref/i32) -> i32\n{Lines(static x => $"    origin k{x} == y\n    T{x} is ref{{origin k{x}}}/i32\n")}{Lines(static x => $"    let z{x}: ref{{k{x}}}/i32 = y\n")}    return 0\n");
+                    ? $"func f<T{Lines(static x => $", T{x}")}>(y: ref{{origin k}}/i32) -> i32\n    T is ref{{k}}/i32\n{Lines(static x => $"    T{x} is ref{{k}}/i32\n")}{Lines(static x => $"    let z{x}: ref{{k}}/i32 = y\n")}    return 0\n"
+                    : $"func f<T{Lines(static x => $", T{x}")}>(y: i32{Lines(static x => $", y{x}: ref{{origin k{x}}}/i32")}) -> i32\n{Lines(static x => $"    T{x} is ref{{k{x}}}/i32\n")}{Lines(static x => $"    let z{x}: ref{{k{x}}}/i32 = y{x}\n")}    return 0\n");
                 return () => c.Bind();
             });
             Assert.All(compilations, static c => Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c)));
