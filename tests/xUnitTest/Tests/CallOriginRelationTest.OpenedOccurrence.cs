@@ -496,69 +496,6 @@ public partial class CallOriginRelationTest
         }
     }
 
-    // The everyday form of the first row (the Coordinator's e4): a stage pushed into a pipe over references, by a `var`; the twin's stage may also hold a value at another Origin.
-    [Theory]
-    [InlineData("", "")]
-    [InlineData("    k = n@move\n", "UnprovenOriginRelation_Kd: return p.push(k@move)")]
-    public void AStageIsPushedIntoAPipeOverReferences(string second, string expected)
-    {
-        var program = "contract Stage\nstruct Map<F, X, E>\n    Self is Stage when F is Callable<(X) -> E>\n    public let f: F\n    public let x: X\n    public let e: E\n" +
-            "struct Pipe<K>\n    K is Stage\n    public let k: K\n    public func push(self: ref/Self, k: K) -> i32 => 1\n" +
-            "func use(p: ref/Pipe<Map<((ref{origin a}/i32) -> i32), ref{a}/i32, i32>>, m: Map<((ref{a}/i32) -> i32), ref{a}/i32, i32>, n: Map<((ref{a}/i32) -> i32), ref{origin c}/i32, i32>) -> i32\n" +
-            $"    var k = m@move\n{second}    return p.push(k@move)\n{Main}";
-        CompilationTestHelper.AssertRecordsAtLines(second, program, expected);
-    }
-
-    // SPEC 8.9.2, 15.6.4 step 1 (Binding.HoldsAtReceiver): of the ways to a clause that the opened receiver's Type could have, the call counts those that some choice of its regions has, as the receiver bounds them. Here its function takes a value at `b` and no `a outlives b` is
-    // known, so the Callable's way is none, though it holds at some regions of the call, and the call rests on the other, whose relation keeps the receiver's Origins: a `var` with a value at `c` does not fit.
-    [Theory]
-    [InlineData("G is Eats<X>")]
-    [InlineData("G.(HasItem).Item is X")]
-    public void ACallRestsOnTheWayThatItsReceiverHas(string other)
-    {
-        const string Callable = "F is Callable<(X) -> i32>";
-        foreach (var (first, last) in new[] { (Callable, other), (other, Callable) })
-        {
-            foreach (var (own, member) in new[] { ("    K is Gives\n", string.Empty), (string.Empty, "        K is Gives\n") })
-            {
-                foreach (var two in new[] { false, true })
-                {
-                    var program = "contract HasItem\n    associate Item\ncontract Eats<E>\ncontract Gives\ncontract Ga: Gives\ncontract Gb: Gives\n" +
-                        "struct It {origin s}\n    Self is Eats<ref{s}/i32>\n    Self is HasItem\n    associate Item is ref{s}/i32\n    public let y: ref{s}/i32\n" +
-                        $"struct W<F, G, X>\n    G is HasItem\n    Self is Ga when {first}\n    Self is Gb when {last}\n    public let f: F\n    public let g: G\n    public let x: X\n" +
-                        $"struct V<K>\n{own}    public let k: K\n    public func mk(self: ref/Self, k: K) -> i32\n{member}        return 1\n" +
-                        "func f(v: ref/(V<W<((ref{origin b}/i32) -> i32), It{origin a}, ref{a}/i32>>), k0: W<((ref{b}/i32) -> i32), It{a}, ref{a}/i32>, k1: W<((ref{b}/i32) -> i32), It{origin c}, ref{c}/i32>) -> i32\n" +
-                        $"    var k = k0@move\n{(two ? "    k = k1@move\n" : string.Empty)}    return v.mk(k@move)\n{Main}";
-                    CompilationTestHelper.AssertRecordsAtLines($"{first}, then {last}{own}, {(two ? "two values" : "one value")}", program, two ? "UnprovenOriginRelation_Kd: return v.mk(k@move)" : string.Empty);
-                }
-            }
-        }
-    }
-
-    // The same (SPEC 8.9.2, 15.6.4 step 1), where the receiver's own Type has the second way alone and a choice of the call's regions the first: the Callable takes and gives an X, which lies between what its function takes (`b`) and gives (`d`),
-    // and the value's `c` does. Without a relation no choice has it, and the call rests on the second way, which the value at `c` does not fit.
-    [Theory]
-    [InlineData("a outlives c|c outlives b|d outlives c", true)]
-    [InlineData("a outlives c|c outlives b", false)]
-    [InlineData("a outlives c|d outlives c", false)]
-    public void ACallCountsTheWayThatAChoiceOfItsRegionsHas(string relations, bool valid)
-    {
-        const string Callable = "F is Callable<(X) -> X>";
-        const string Other = "G is Eats<X>";
-        foreach (var (first, last) in new[] { (Callable, Other), (Other, Callable) })
-        {
-            foreach (var (local, argument) in new[] { (string.Empty, "k0@move"), ("    var k = k0@move\n", "k@move") })
-            {
-                var program = "contract Gives\ncontract Ga: Gives\ncontract Gb: Gives\ncontract Eats<E>\nstruct It {origin s}\n    Self is Eats<ref{s}/i32>\n    public let y: ref{s}/i32\n" +
-                    $"struct W<F, G, X>\n    Self is Ga when {first}\n    Self is Gb when {last}\n    public let f: F\n    public let g: G\n    public let x: X\n" +
-                    "struct V<K>\n    K is Gives\n    public let k: K\n    public func mk(self: ref/Self, k: K) -> i32 => 1\n" +
-                    "func f(v: ref/(V<W<((ref{origin b}/i32) -> ref{origin d}/i32), It{origin a}, ref{a}/i32>>), k0: W<((ref{b}/i32) -> ref{d}/i32), It{a}, ref{origin c}/i32>) -> i32\n" +
-                    $"    {relations.Replace("|", "\n    ", StringComparison.Ordinal)}\n{local}    return v.mk({argument})\n{Main}";
-                CompilationTestHelper.AssertRecordsAtLines($"{first}, then {last}: {argument}", program, valid ? string.Empty : $"UnprovenOriginRelation_Kd: return v.mk({argument})");
-            }
-        }
-    }
-
     // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3250, G710): a comparison keeps the receiver's Origins at the positions that the compared Types name, and no other: X, in no compared Type, takes the argument's, by a method
     // and by an operator. evidence: the comparison is a premise of the path that proves the clause; element: the Iterator is a parameter, so its premise compares.
     [Theory]

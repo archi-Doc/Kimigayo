@@ -22,8 +22,8 @@ public sealed partial class Binding
     private readonly record struct RequestProof(ConstraintProof Proof, BoundConformancePath? Evidence, ProofReads Reads, bool Body, bool Unbounded, bool Unready, bool Unkeyed, bool Given);
 
     // What such a proof may rest on beside its proposition and its scope: the scope's premises (Serial), the hold of the open request (-1 outside one), the states of the Origins and of the region graph, by which
-    // a premise environment is versioned too (BeginRequest), the kind of read (FormationRead), and the question that it is a part of: whether a Type's given conditions are read, a conformance checked (PathsProof), a closure's receiver permitted, an opened receiver asked for, by which call and beside its own Origins (openedOrigins), and in which body.
-    private readonly record struct ProofState(int Serial, int Hold, int Origins, int Regions, bool Formation, bool Given, bool Checked, bool Permitted, SourceRef Opening, bool Opened, ExecutableBody Body);
+    // a premise environment is versioned too (BeginRequest), the kind of read (FormationRead), and the question that it is a part of: whether a Type's given conditions are read, a conformance checked (PathsProof), a closure's receiver permitted, an opened receiver asked for, and in which body.
+    private readonly record struct ProofState(int Serial, int Hold, int Origins, int Regions, bool Formation, bool Given, bool Checked, bool Permitted, SourceRef Opening, ExecutableBody Body);
 
     // SPEC 8.3.3 Recursion (R7-C2e2 e2-3b): the obligations being proven, each open at its depth (the number open when it opened; they
     // nest, every open and close a try/finally pair): a nominal `T is C` while ResolveConformance proves it, keyed by the obligation,
@@ -225,7 +225,7 @@ public sealed partial class Binding
     private ConstraintProof ProofInRequest(BoundType type, BindingSymbol contract, BoundConformance? selected, int candidates, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
         var (hold, asking) = (this.InferenceRequestOpen ? this.inferenceOpen.Hold : -1, this.openingCall is { } call ? SourceRef.Of(call) : default);
-        var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, this.openedOrigins.Count != 0, this.formingBody);
+        var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, this.formingBody);
         var key = (type, contract, scope, state);
         this.BeginProof(site);
         if (!this.requestProofs.TryGetValue(key, out var known))
