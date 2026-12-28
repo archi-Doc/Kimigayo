@@ -186,7 +186,7 @@ public partial class LocalRegionInferenceTest
 
     // A warm rebind of unannotated `let`s whose initializers infer Origins with relations in their Types, bounded by each other and named by several
     // written Types, allocates nothing: the regions, their rows and the close's members are reused.
-    // Not covered: `Option<Over{a: c, b: x}>` in d's Type, an own relation beside a bound of x, allocates a list per rebind (`artifacts/units/simp/rows/s2b/alloc.md`).
+    // Not covered: `Option<Over{a: c, b: x}>` in d's Type, an own relation beside a bound of x, allocates a list per rebind (PLAN G3860).
     [Fact]
     [Trait("Purpose", "Allocation")]
     public void AWarmRebindOfAnInitializersRegionsDoesNotAllocate()
