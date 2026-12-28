@@ -566,9 +566,9 @@ public sealed partial class Binding
 
     // SPEC 23.1.2: whether a Type forms over an entry of it that failed, so that what does not read the entry is still judged: where it is bound once and not
     // compared whole. That is a stored Type (a Field's, a payload's, a base), a specification's right-hand side, an alias's target and a literal's header; and
-    // a header that is bound first to find its original, whose search reads no Origin (SPEC 8.13.1, 6.4.2). Elsewhere a named header and a local that is
-    // demanded ahead of its statement are bound again there only where their Type did not form (HeaderTyped, BindVariable), and an accessor, an effect
-    // selector and a conformance compare the whole Type.
+    // a header that is bound first to find its original, whose search reads no Origin (SPEC 8.13.1, 6.4.2). Elsewhere a local that is demanded ahead of
+    // its statement is bound again there only where its Type did not form (BindVariable), and a named header, an accessor, an effect selector and a
+    // conformance compare the whole Type.
     private bool FormsOverFailure(Koto entry, BindingScope scope) => OriginOwner(entry) switch
     {
         FunctionKoto { IsAnonymous: false } => this.AwaitingHeader(scope) is { } header && InInheritedContract(entry, (FunctionKoto)header.Owner),

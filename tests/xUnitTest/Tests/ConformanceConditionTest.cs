@@ -916,11 +916,11 @@ public class ConformanceConditionTest
     // `g2242/c2/hold/item5`): a call owes the evidence of its callee's Constraints under the call's one substitution, the one its proof
     // read, the callee's Origins included, so a Contract reference whose argument names the callee's Origin (`T is K<ref{b}/i32>`)
     // selects the conformance and owes its condition at the call: through a function, a method, a parent Contract, a generic method's
-    // reference, a Closure's body, a nested argument, a per-call input, two references, a call that a local function's header demands in
-    // the declaration phase (dem-i) and a parameter's default value (def-i) (refused at the call; fixb-nat-n, fixw-nat-n, r-meth-n,
-    // r-par-n, tw-gm-i, tw-clo-i, tw-nest-i, tw-pc2-i, dem-i and def-i read a dead local on 6df707004). Valid: the caller proves it.
-    // def-i has a second record, of the Loan that its failed relation passes (PLAN G3200; the text has the relation alone, SPEC 15.6.5): what
-    // a default's copy moves, its caller judges, which does not ask the relations of the template.
+    // reference, a Closure's body, a nested argument, a per-call input, two references and a parameter's default value (def-i)
+    // (refused at the call; fixb-nat-n, fixw-nat-n, r-meth-n, r-par-n, tw-gm-i, tw-clo-i, tw-nest-i, tw-pc2-i and def-i read a dead
+    // local on 6df707004). Valid: the caller proves it. def-i has a second record, of the Loan that its failed relation passes (PLAN
+    // G3200; the text has the relation alone, SPEC 15.6.5): what a default's copy moves, its caller judges, which does not ask the
+    // relations of the template.
     [Theory]
     [InlineData("fixb-nat-n", Ws + KeepS + Gk + "func k(p: ref/i32, s: ref/S{p}) -> ref{static}/i32\n    return g(s, p)\n" + Mk, "UnprovenOriginRelation_Kd g(s, p)")]
     [InlineData("fixw-nat-n", Ws + "contract K<E>\n    associate Item is Option<W<E>>\n    func keep(self: ref/Self, e: E) -> ref{static}/i32\nstruct S {origin a}\n    Self is K<ref{a}/i32>\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public func keep(self: ref/Self, e: ref{static}/i32) -> ref{static}/i32 => e\n" + Gk + "func k(p: ref/i32, s: ref/S{p}) -> ref{static}/i32\n    return g(s, p)\n" + Mk, "UnprovenOriginRelation_Kd g(s, p)")]
@@ -944,9 +944,7 @@ public class ConformanceConditionTest
     [InlineData("tw-two-v", Ws + KeepS + "func g2<T, U>(t: ref/T, u: ref/U, q: ref{origin b}/i32, r: ref{origin c}/i32) -> ref{static}/i32\n    T is K<ref{b}/i32>\n    U is K<ref{c}/i32>\n    return u.keep(r)\nfunc k(p: ref{static}/i32, w: ref{static}/i32, s: ref/S{p}, s2: ref/S{w}) -> ref{static}/i32\n    return g2(s, s2, p, w)\n", "")]
     [InlineData("fixw-use-v", Ws + "contract K<E>\n    associate Item is Option<W<E>>\n    func num(self: ref/Self) -> i32\nstruct S {origin a}\n    Self is K<ref{a}/i32>\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public func num(self: ref/Self) -> i32 => 0\nfunc g<T>(t: ref/T, q: ref{origin b}/i32) -> i32\n    T is K<ref{b}/i32>\n    return t.num()\nfunc k(p: ref/i32, s: ref/S{p}) -> i32\n    origin p outlives static\n    return g(s, p)\n", "")]
     [InlineData("fixrw-use-v", Ws + "contract K\n    associate Item\ncontract J<E>: K\n    Self.(K).Item is Option<W<E>>\n    func num(self: ref/Self) -> i32\nstruct S {origin a}\n    Self is J<ref{a}/i32>\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public func num(self: ref/Self) -> i32 => 0\nfunc g<T>(t: ref/T, q: ref{origin b}/i32) -> i32\n    T is J<ref{b}/i32>\n    return t.num()\nfunc k(p: ref/i32, s: ref/S{p}) -> i32\n    origin p outlives static\n    return g(s, p)\n", "")]
-    [InlineData("dem-i", Ws + KeepS + Gk + "func mk() -> ref{static}/i32\n    let short: Array<i32> = [7, 7, 7, 7]\n    let s = S.init(short[0]@ref)\n    let v = g(s@ref, s.x)\n    func inner(y: Option<ref{v}/i32>) -> i32 => 0\n    return v\n", "UnsatisfiedOriginRelation_Kd g(s@ref, s.x)")]
     [InlineData("def-i", Ws + KeepS + Gk + "func h(s: ref/S, v: ref{static}/i32 = g(s, s.x)) -> ref{static}/i32\n    return v\nfunc mk() -> ref{static}/i32\n    let short: Array<i32> = [7, 7, 7, 7]\n    let s = S.init(short[0]@ref)\n    return h(s@ref)\n", "ComparisonLoanConflict_Kd let short: Array<i32> = [7, 7, 7, 7]; UnprovenOriginRelation_Kd g(s, s.x)")]
-    [InlineData("dem-v", Ws + KeepS + Gk + "func mk(p: ref{static}/i32) -> ref{static}/i32\n    let s = S.init(p)\n    let v = g(s@ref, s.x)\n    func inner(y: Option<ref{v}/i32>) -> i32 => 0\n    return v\n", "")]
     [InlineData("def-v", Ws + KeepS + Gk + "func h(s: ref/S{origin t}, v: ref{static}/i32 = g(s, s.x)) -> ref{static}/i32\n    origin t outlives static\n    return v\n", "")]
     public void AUseOwesTheConditionsItsProofSelected(string form, string declarations, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, declarations, records, null);

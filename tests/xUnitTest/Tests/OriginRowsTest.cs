@@ -50,18 +50,6 @@ public sealed partial class OriginRowsTest
     private const string Getter = "struct Wrap {origin s}\n    public let values: Slice<i32>{s}\n    public init(values: Slice<i32>{s}) => self.values = values\n" +
         "    public computed first: i32\n        get() -> i32\n            var sum = 0\n            for v in self.values\n                sum = sum + v@follow\n            return sum\n";
 
-    // An enclosing body's local whose value Origin a named nested signature names (BU-56's unannotated class; DECISIONS BU-89).
-    private const string Local = "func leak(a: ref/i32) -> i32\n    var arr: Array<ref/i32> = []\n    arr.append(a)\n    let r = arr[0]\n";
-
-    // The same in a Closure body, and a root function naming a document-local.
-    private const string ClosureBodyLocal = "func leak(a: ref/i32) -> i32\n    var arr: Array<ref/i32> = []\n    arr.append(a)\n    let c = func [arr@ref] () -> i32\n" +
-        "        let r2 = arr[0]\n        func put(slot: uniq/Array<ref{r2}/i32>, v: ref{r2}/i32) => slot@follow.append(v)\n        return 0\n" +
-        "    _ = c()\n    return 0\n";
-
-    private const string DocumentLocal = "var arr: Array<ref/i32> = []\nlet z: i32 = 0\narr.append(z@ref)\nlet r = arr[0]\n" +
-        "func put(slot: uniq/Array<ref{r}/i32>, v: ref{r}/i32) => slot@follow.append(v)\nvar other: Array<ref/i32> = []\nother.append(z@ref)\n" +
-        "put(other@uniq, r)\n";
-
     private const string AtU = "    let u = two(t, wo)\n    let g: Option<ref{u}/i32> = .Some(wy)\n    return 0\n";
 
     // m0 of ring has the lower end x0 alone, so t gives u nothing and is read as what the call recorded.
@@ -135,8 +123,8 @@ public sealed partial class OriginRowsTest
     // Type, a requirement's or an override's signature) are formed with no body and consumed by Binding's declaration judge, so no row whose
     // Use lies in a declaration part remains, and none is in a slice. The second form is PLAN G214's: its header and getter result assume
     // the getter's result well formed (SPEC 11.4, 11.5, 15.6.1), so it is complete; the first, a Field's nested borrow, is no result.
-    // BU-89 (SPEC 15.3.4): a named nested or root function's row naming an enclosing body's Origin, a fixed Origin of it, is the judge's
-    // too: an input's (also in a Closure body or naming a document-local) and a nested Function Type's result its inputs entail are its
+    // BU-89 (SPEC 15.3.4): a named nested function's row naming an enclosing function's Origin, a fixed Origin of it, is the judge's
+    // too: an input's (also in a Closure body) and a nested Function Type's result its inputs entail are its
     // premises, and one they do not entail is Binding's record (dev left each row to the view's InternalInvariant_Kd finding, PLAN G409).
     [Theory]
     // O-757 C1 (o757 ruling 9.1, group A; O-757 (A), SPEC 15.3.2, 15.3.3): Pair's Field condition `b outlives a` is its published
@@ -145,11 +133,10 @@ public sealed partial class OriginRowsTest
     [InlineData("struct Pair {origin a, origin b}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    public computed y: Option<ref{a}/ref{b}/i32>\n        get() -> Option<ref{a}/ref{b}/i32> => Option.None\n", true)]
     [InlineData("contract C\n    func f(x: ref{origin a}/ref{origin b}/i32) -> i32\n", true)]
     [InlineData("open struct Base\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref{origin a}/ref{origin b}/i32) -> i32 => 0\nstruct Derived : Base\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref{a}/ref{b}/i32) -> i32 => 1\n", true)]
-    [InlineData(Local + "    func put(slot: uniq/Array<ref{r}/i32>) -> i32 => 0\n    return 0\n", true)]
-    [InlineData(Local + "    func k(cb: (ref/ref{r}/i32) -> Option<ref/ref{r}/i32>) -> i32 => 0\n    return 0\n", true)]
-    [InlineData(Local + "    func k(cb: (ref/i32) -> Option<ref/ref{r}/i32>) -> i32 => 0\n    return 0\n", false)]
-    [InlineData(ClosureBodyLocal, true)]
-    [InlineData(DocumentLocal, true)]
+    [InlineData("func leak(a: ref/i32) -> i32\n    func put(slot: uniq/Array<ref{a}/i32>) -> i32 => 0\n    return 0\n", true)]
+    [InlineData("func leak(a: ref/i32) -> i32\n    func k(cb: (ref/ref{a}/i32) -> Option<ref/ref{a}/i32>) -> i32 => 0\n    return 0\n", true)]
+    [InlineData("func leak(a: ref/i32) -> i32\n    func k(cb: (ref/i32) -> Option<ref/ref{a}/i32>) -> i32 => 0\n    return 0\n", false)]
+    [InlineData("func leak(a: ref/i32) -> i32\n    let c = func [] () -> i32\n        func put(slot: uniq/Array<ref{a}/i32>, v: ref{a}/i32) => slot@follow.append(v)\n        return 0\n    _ = c()\n    return 0\n", true)]
     public void ADeclarationsRowsAreConsumedByBinding(string source, bool complete)
     {
         var c = MirBuildTest.Compile(source + Main);

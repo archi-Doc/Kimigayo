@@ -163,7 +163,7 @@ public class DeclaredOriginSlotTest
     [InlineData(SlotW + "func f(a: ref/i32, w: ref/W)\n    origin (w.zz) outlives a\n    ()", "InvalidOriginBinding_Kd: zz")]
     [InlineData(
         SlotW + "func leak(a: ref/i32) -> i32\n    var arr: Array<ref/i32> = []\n    arr.append(a)\n    var w: W{origin x} = W.init(items: arr@move)\n" +
-            "    func put(slot: uniq/Array<ref{x}/i32>, v: ref/i32) => slot@follow.append(v)\n    return 0",
+            "    let put = func [] (slot: uniq/Array<ref{x}/i32>, v: ref/i32) => slot@follow.append(v)\n    return 0",
         "UnprovenOriginRelation_Kd: v")]
     [InlineData(SlotW + "func f(n: i32, w: ref/W, b: ref{n and w.zz}/i32) => ()", "InvalidOriginBinding_Kd: n", "InvalidOriginBinding_Kd: zz")]
     [InlineData(Item + "func f(x: ref{origin source}/i32) -> S.Item{(missing)} => 42", "MissingOriginBinding_Kd: missing")]

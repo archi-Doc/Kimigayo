@@ -358,15 +358,12 @@ public class CaptureDiagnosticTest
     // SPEC 7.7.2, 9.3, 23.1.2 (DECISIONS R7-M150, BU-265): every entry of a written list is judged at its own node and the body is bound
     // whatever an entry's verdict: a failed entry's record beside a body local's own (t13); an entry over a failed source rests on it,
     // and so do the body's value uses of it (n1); an inner literal under an enclosing literal whose entry failed judges its own entries
-    // and binds its body (n2-i, n2-ii). A source pending at an early demand (a nested header naming the entry, over a `for` or a
-    // Pattern binding) leaves the list unformed with nothing recorded, and the literal's own binding forms it (t12h, p-pending-pattern-h).
+    // and binds its body (n2-i, n2-ii).
     [Theory]
     [InlineData("func f() -> i32\n    let g = func [nope] () -> i32\n        let y = missing3\n        return 1\n    return g()\n", "InvalidCaptureBinding_Kd nope | UnresolvedBinding_Kd missing3")]
     [InlineData("func f() -> i32\n    let a = missing\n    let g = func [a] () -> i32\n        let y = a + 1\n        return y\n    return g()\n", "UnresolvedBinding_Kd missing")]
     [InlineData("func f() -> i32\n    let b: i32 = 2\n    let g = func [nope, b] () -> i32\n        let h = func [nope2, b] () -> i32 => b + missing5\n        return h()\n    return g()\n", "InvalidCaptureBinding_Kd nope | InvalidCaptureBinding_Kd nope2 | UnresolvedBinding_Kd missing5")]
     [InlineData("func f() -> i32\n    let b: i32 = 2\n    let g = func [nope, b] () -> i32\n        let h = func [b] () -> i32 => b + missing6\n        return h()\n    return g()\n", "InvalidCaptureBinding_Kd nope | UnresolvedBinding_Kd missing6")]
-    [InlineData("func f() -> i32\n    let xs: Array<i32> = [1, 2]\n    var total: i32 = 0\n    for item in xs\n        let k = item\n        let c = func [k] () -> i32\n            func h(v: ref{k}/i32) -> i32 => v@follow\n            return h(k)\n        total = total + c()\n    return total\n", "")]
-    [InlineData("func f() -> i32\n    let t = (1, 2)\n    match t\n        (let a, _)\n            let k = a\n            let c = func [k] () -> i32\n                func h(v: ref{k}/i32) -> i32 => v@follow\n                return h(k)\n            return c()\n    return 0\n", "")]
     public void EveryEntryIsJudgedAndTheBodyIsBound(string source, string records)
         => Assert.Equal(records, Records(source + Main));
 

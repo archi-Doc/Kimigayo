@@ -148,16 +148,16 @@ public partial class AssociatedOriginBindingTest
     public void ARawLayersOriginFailsApartFromItsOperand(string type, string records)
         => Assert.Equal(records, Unplaced($"struct H {{origin o}}\n    public let v: {type}\n    public let w: ref{{o}}/i32\n"));
 
-    // SPEC 23.1.2 (PLAN G2183): an Origin that reads an input whose Type failed, the input's own included, is refused at each name that does.
-    // A Type that exists has those records (`Cursor{x.at}`), so one that does not exist has them beside its own.
+    // SPEC 23.1.2 (PLAN G2183): an Origin that reads an input whose Type failed, the input's own included, is dependent on that Type, so
+    // the records of the failed Types stand alone, whether the Type that the Origin is written for exists or not.
     [Theory]
-    [InlineData("x: Cursor{x.at}", "CyclicBinding_Kd InvalidOriginBinding_Kd")]
-    [InlineData("x: Nosuch{x.at}", "CyclicBinding_Kd InvalidOriginBinding_Kd UnresolvedBinding_Kd")]
-    [InlineData("x: Nosuch{y.at}, y: Cursor{x.at}", "CyclicBinding_Kd CyclicBinding_Kd InvalidOriginBinding_Kd InvalidOriginBinding_Kd UnresolvedBinding_Kd")]
-    [InlineData("x: Cursor{y.at}, y: Nosuch2", "InvalidOriginBinding_Kd UnresolvedBinding_Kd")]
-    [InlineData("x: Nosuch{y.at}, y: Nosuch2", "InvalidOriginBinding_Kd UnresolvedBinding_Kd UnresolvedBinding_Kd")]
-    [InlineData("y: Nosuch2, x: Nosuch{y.at}", "InvalidOriginBinding_Kd UnresolvedBinding_Kd UnresolvedBinding_Kd")]
-    public void AnOriginOfAFailedTypeIsJudged(string inputs, string codes)
+    [InlineData("x: Cursor{x.at}", "CyclicBinding_Kd")]
+    [InlineData("x: Nosuch{x.at}", "CyclicBinding_Kd UnresolvedBinding_Kd")]
+    [InlineData("x: Nosuch{y.at}, y: Cursor{x.at}", "CyclicBinding_Kd CyclicBinding_Kd UnresolvedBinding_Kd")]
+    [InlineData("x: Cursor{y.at}, y: Nosuch2", "UnresolvedBinding_Kd")]
+    [InlineData("x: Nosuch{y.at}, y: Nosuch2", "UnresolvedBinding_Kd UnresolvedBinding_Kd")]
+    [InlineData("y: Nosuch2, x: Nosuch{y.at}", "UnresolvedBinding_Kd UnresolvedBinding_Kd")]
+    public void AnOriginOfAFailedTypeRestsOnItsRecord(string inputs, string codes)
         => Assert.Equal(codes, Codes(Families + $"func f({inputs}) -> i32 => 0\n"));
 
     [Theory]

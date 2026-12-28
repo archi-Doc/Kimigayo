@@ -275,13 +275,13 @@ public class BaseInputFormationBindingTest
     }
 
     // PLAN G2426 (M's C-4; SPEC 15.3.2): j4's first Bind runs its declarations twice (LearnBases), and the completed run
-    // publishes the formations before every body as one run does: e1-i's local, which a nested header demands, owes Zs's formation
-    // (UnprovenOriginRelation_Kd at its annotation, the check's own record; dev accepted it).
+    // publishes the formations before every body as one run does: f's local owes Zs's formation (UnprovenOriginRelation_Kd at its
+    // annotation, the check's own record).
     [Fact]
     public void ADeclarationRerunPublishesTheFormationsBeforeTheBodies()
     {
-        Assert.Equal(2, Runs(J4 + "\n" + EarlyLocal));
-        var records = DiagnosticCorpus.LocatedRecords(J4 + "\n" + EarlyLocal + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)));
+        Assert.Equal(2, Runs(J4 + "\n" + OwingLocal));
+        var records = DiagnosticCorpus.LocatedRecords(J4 + "\n" + OwingLocal + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)));
         Assert.Equal(["UnprovenOriginRelation_Kd 20:12"], records);
     }
 
@@ -371,8 +371,8 @@ public class BaseInputFormationBindingTest
     // R7-N2d: j4, whose first Bind runs its declarations twice.
     internal const string J4 = "contract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Middle\nopen struct Middle\n    public func m(self) -> i32 => 1\n    protected func pm(self) -> i32 => 1\n    protected struct N\n        public init() => ()\n    public init() => ()\ncontract K<T>\nstruct D: Source.(HasBase).Parent\n    Self is K<D.N>\n    public init(): base() => ()";
 
-    private const string EarlyLocal = "struct Zs<T> {origin s}\n    public let d: ref{static}/T\n    public let v: ref{s}/i32\nfunc f(o: ref/i32) -> i32\n" +
-        "    var w: Option<Zs<ref{o}/i32>{origin k}> = .None\n    func inner(y: Option<ref{k}/i32>) -> i32 => 0\n    return 0";
+    private const string OwingLocal = "struct Zs<T> {origin s}\n    public let d: ref{static}/T\n    public let v: ref{s}/i32\nfunc f(o: ref/i32) -> i32\n" +
+        "    var w: Option<Zs<ref{o}/i32>{origin k}> = .None\n    return 0";
 
     private const string Rx4Contracts = "contract K<T>\ncontract HasBase\n    associate Parent\n";
 

@@ -125,7 +125,7 @@ public partial class LocalOriginClauseTest
     private const string LetLow = "struct Hook {origin input}\n    public let call: Option<(ref{input}/i32) -> i32>\n    public init() => self.call = .None\n" +
         "func make(t: ref{origin a}/i32) -> Hook{origin k}\n    origin k outlives a\n    return Hook.init()\nfunc pick(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    origin y outlives x\n";
 
-    private const string LetLowEnd = "    func inner(w: ref{i}/i32) -> ref{x}/i32 => w\n    return inner(y)\n";
+    private const string LetLowEnd = "    let inner = func [] (w: ref{i}/i32) -> ref{x}/i32 => w\n    return inner(y)\n";
 
     public static TheoryData<string, string, string> ConstructionRows => new()
     {
@@ -379,7 +379,7 @@ public partial class LocalOriginClauseTest
 
         // A `let` region with a fixed lower bound and no candidate outlives that bound in a nested body (the owner's O-1135 (A)); not one that a later statement gives it.
         { "low-let-v", LetLow + "    let h: Hook{origin i} = make(x)\n" + LetLowEnd, string.Empty },
-        { "low-late-i", LetLow + "    let h: Hook{origin i} = Hook.init()\n    let g: Hook{x} = h@move\n" + LetLowEnd, Unproven + "func inner(w: ref{i}/i32) -> ref{x}/i32 => w" },
+        { "low-late-i", LetLow + "    let h: Hook{origin i} = Hook.init()\n    let g: Hook{x} = h@move\n" + LetLowEnd, Unproven + "let inner = func [] (w: ref{i}/i32) -> ref{x}/i32 => w" },
     };
 
     [Theory]

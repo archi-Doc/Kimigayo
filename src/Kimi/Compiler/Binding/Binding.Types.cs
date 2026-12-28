@@ -196,8 +196,8 @@ public sealed partial class Binding
         }
 
         // A Type expression is checked like an expression: the components that failed are its prerequisites. A Type a local owns is
-        // formed in the local's declaring body whoever demands it, a nested header bound with no body included (FormingBodyOf; SPEC
-        // 15.3.4, DECISIONS R8-M56; PLAN G1369): the atoms, rows and regions of its Origin declaration are that body's.
+        // formed in the local's declaring body whoever demands it (FormingBodyOf; SPEC 15.3.4, DECISIONS R8-M56; PLAN G1369):
+        // the atoms, rows and regions of its Origin declaration are that body's.
         var frame = this.BeginSite(syntax);
         var parts = this.formingParts;
         this.formingParts = this.withheldTypes;

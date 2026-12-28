@@ -13,8 +13,6 @@ public partial class LocalOriginClauseTest
 {
     private const string Slot = "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
 
-    private const string LayerBox = "struct P<F> {origin s}\n    public let f: Option<F>\n    public let v: Option<ref{s}/i32>\n";
-
     // The frame of the programs whose g returns kk `{static}` by a relation that d's result alone would state, x's value being `static`: {0} declares
     // x and d.
     private const string Returns = "func f(k: ref/i32, kk: ref{origin k0}/i32) -> ref{static}/i32\n    origin k0 outlives k\n    let make = func [] (m: ref/i32)\n{0}" +
@@ -88,16 +86,13 @@ public partial class LocalOriginClauseTest
         { "b-near-both-v", Slot + "func f(z: ref/i32, m: ref/i32, kk: ref{origin k0}/i32, p: ref{m}/ref{k0}/i32) -> i32\n    var h: Option<D{origin x}> = .None\n    let e: Option<ref{m}/ref{x}/i32> = .None\n    let d = func [] (w: ref{m}/ref{k0}/i32) -> Option<ref{x}/ref{k0}/i32> => .None\n    let c = func [h@move] (q: ref{k0}/i32) -> ref{x}/i32 => q\n    return 0\n", string.Empty },
         { "b-near-sig-i", Slot + "func f(z: ref/i32, m: ref/i32, kk: ref{origin k0}/i32) -> i32\n    var h: Option<D{origin x}> = .None\n    let e: Option<ref{m}/ref{x}/i32> = .None\n    let d = func [] (w: ref{m}/ref{k0}/i32) -> Option<ref{x}/ref{k0}/i32> => .None\n    let c = func [h@move] (q: ref{k0}/i32) -> ref{x}/i32 => q\n    return 0\n", "UnprovenOriginRelation_Kd: let e: Option<ref{m}/ref{x}/i32> = .None" },
 
-        // Each executable body decides its own at its end: a static Property's initializer, a Field's, a parameter's default, and two functions whose
-        // nested headers name a local, so that its Type's rows wait before any body is bound.
+        // Each executable body decides its own at its end: a static Property's initializer, a Field's, and a parameter's default.
         { "b-prop-v", "group G\n    public let n: i32 = label m: do\n        let a: i32 = 1\n        let b = a@ref\n        var cc = b\n        let d = func [] (w: ref{static}/ref{b}/i32) -> Option<ref{cc}/ref{b}/i32> => .None\n        exit to m 0\n", string.Empty },
         { "b-prop-i", "group G\n    public let n: i32 = label m: do\n        let a: i32 = 1\n        let b = a@ref\n        var cc = b\n        let d = func [] (w: ref{static}/ref{b}/i32) -> Option<ref{cc}/ref{b}/i32> => .None\n        let e: Option<ref{static}/ref{cc}/i32> = .None\n        exit to m 0\n", "UnsatisfiedOriginRelation_Kd: let e: Option<ref{static}/ref{cc}/i32> = .None" },
         { "b-field-v", Slot + "struct H<T> {origin b}\n    public let y: ref{b}/i32\n    public let n: i32 = label m: do\n        let h: Option<D{origin x}> = .None\n        let m1: Option<ref{b}/ref{x}/i32> = .None\n        let d = func [] (w: ref{b}/T) -> Option<ref{x}/T> => .None\n        exit to m 0\n    public init(y: ref{b}/i32) => self.y = y\n", "UnprovenOriginRelation_Kd: let m1: Option<ref{b}/ref{x}/i32> = .None" },
         { "b-field-i", Slot + "struct H<T> {origin b}\n    public let y: ref{b}/i32\n    public let n: i32 = label m: do\n        let h: Option<D{origin x}> = .None\n        let m1: Option<ref{b}/ref{x}/i32> = .None\n        let d = func [] (w: ref/T) -> Option<ref{x}/T> => .None\n        exit to m 0\n    public init(y: ref{b}/i32) => self.y = y\n", "UnprovenOriginRelation_Kd: let m1: Option<ref{b}/ref{x}/i32> = .None" },
         { "b-dflt-v", "func h<T>(\n    z: ref/i32,\n    k: i32 = label m: do\n        var r = z\n        let e: Option<ref{z}/ref{r}/i32> = .None\n        let d = func [] (w: ref{z}/T) -> Option<ref{r}/T> => .None\n        exit to m 0\n) -> i32 => k\n", string.Empty },
         { "b-dflt-i", "func h<T>(\n    z: ref/i32,\n    k: i32 = label m: do\n        var r = z\n        let e: Option<ref{z}/ref{r}/i32> = .None\n        let d = func [] (w: ref/T) -> Option<ref{r}/T> => .None\n        exit to m 0\n) -> i32 => k\n", "UnprovenOriginRelation_Kd: let e: Option<ref{z}/ref{r}/i32> = .None" },
-        { "b-hdr-v", LayerBox + "func t<T>(z: ref/i32) -> ref{z}/i32\n    var r = z\n    let c: Option<P<(ref{z}/T) -> Option<ref{r}/T>>{origin x}> = .None\n    func h(q: ref{x}/i32) -> i32 => 0\n    return r\nfunc u<T>(z: ref/i32) -> ref{z}/i32\n    var r = z\n    let c: Option<P<(ref{z}/T) -> Option<ref{r}/T>>{origin x}> = .None\n    func h(q: ref{x}/i32) -> i32 => 0\n    return r\n", string.Empty },
-        { "b-hdr2-i", LayerBox + "func t<T>(z: ref/i32) -> ref{z}/i32\n    var r = z\n    let c: Option<P<(ref/T) -> Option<ref{r}/T>>{origin x}> = .None\n    func h(q: ref{x}/i32) -> i32 => 0\n    return r\nfunc u<T>(z: ref/i32) -> ref{z}/i32\n    var r = z\n    let c: Option<P<(ref{z}/T) -> Option<ref{r}/T>>{origin x}> = .None\n    func h(q: ref{x}/i32) -> i32 => 0\n    return r\n", "UnprovenOriginRelation_Kd: return r" },
 
         // SPEC 15.6.5: a nested body reads the region as its value, so an input that proves the relation at an end alone leaves the row to the body: in nd-cap z
         // is r's value and m its end, in late, turn, call and low the input names the one or the other. In deep the result is a signature in a result, and in
