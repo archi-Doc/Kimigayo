@@ -370,10 +370,10 @@ public partial class OriginProofScalingTest
             var body = program switch
             {
                 "lower-partner-v" => c + "func f<s/T>(a: ref/i32, b: ref/i32, z: ref/i32) -> i32\n    s is owner or ref\n    origin b outlives a\n" +
-                    "    var x1: Option<C{origin x}> = .None\n        origin x outlives a\n" + lower +
+                    "    var x1: Option<C{origin x}> = .None\n    let a0: Option<ref{a}/ref{x}/i32> = .None\n" + lower +
                     "    var wz: ref/i32 = z\n    let az: Option<ref{wz}/ref{x}/i32> = .None\n    return 0\n",
-                "let-pub-v" => c + "func f<s/T>(a: ref/i32, b: ref/i32) -> i32\n    s is owner or ref\n    origin a outlives b\n" +
-                    "    let x1: Option<C{origin x}> = .None\n        origin x outlives a\n" + lower + "    return 0\n",
+                "let-pub-v" => c + "func f<s/T>(a: ref/i32, b: ref/i32, h: C{a}) -> i32\n    s is owner or ref\n    origin a outlives b\n" +
+                    "    let x1: Option<C{origin x}> = .Some(h@move)\n" + lower + "    return 0\n",
                 "let-var-v" => c + "func f<s/T>(y: ref/i32, z: ref/i32) -> i32\n    s is owner or ref\n    origin z outlives y\n    let ml: Option<C{origin l}> = .None\n" +
                     "    var mv: Option<C{origin v}> = .None\n    var mq: Option<C{origin q}> = .None\n    var mx: Option<C{origin x}> = .None\n" +
                     "    let e1: Option<ref{y}/ref{v}/i32> = .None\n    let e2: Option<ref{v and x}/ref{q}/i32> = .None\n" +
@@ -452,7 +452,7 @@ public partial class OriginProofScalingTest
                     "        .None => $abort(\"no\")\nfunc f<s/T>(w: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    var v = w\n" +
                     "    let b1: Option<s{v}/ref{u2}/i32> = .None\n    let t = g6(.Some(v))\n    return 0\n",
                 "q14-pos-v" => "func f<s/T>(q: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives t0\n" +
-                    "    var b: (Option<D{origin y}>, Option<(s{y}/i32) -> i32>) = (.None, .None)\n        origin y outlives q\n        origin q outlives y\n" +
+                    "    var b: (Option<D{origin y}>, Option<(s{y}/i32) -> i32>) = (.None, .None)\n    let q0: Option<ref{q}/ref{y}/i32> = .None\n    let y0: Option<ref{y}/ref{q}/i32> = .None\n" +
                     "    let d = func [b@move] (z: ref{y}/i32) -> ref{t0}/i32 => z\n    return 0\n",
                 _ => "func same(x: Option<Option<D{origin q}>>) -> Option<D{q}> => .None\nfunc f<s/T>(a: ref/i32, t0: ref/i32) -> i32\n    s is owner or ref\n" +
                     "    origin a outlives t0\n    var h: Option<D{origin x}> = .None\n    let k: Option<s{x}/ref{a}/i32> = .None\n" +
