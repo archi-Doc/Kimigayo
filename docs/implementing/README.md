@@ -1,8 +1,8 @@
 # Plans being implemented
 
-The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) landed with W-700 and is closed. Only the simplification of SPEC (DECISIONS Q48, Q49) is worked on now; the three plans begin when its last unit has landed (DECISIONS Q56). Their branches (Q-1666, Q-1694c, Q-1695), and those of Q-1585, Q-1589, Q-1631 and Q-1633, are written in the old notation; the tool on the branch `tool/ob-day6` converts each when its work goes on.
+The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) landed with W-700 and is closed. The simplification of SPEC (DECISIONS Q48, Q49, Q51) is complete with W-708, so the three plans go on (DECISIONS Q56), with one line of repair beside them in each session. Their branches (Q-1666, Q-1694c, Q-1695), and those of Q-1585, Q-1589, Q-1631 and Q-1633, are written in the old notation; the tool on the branch `tool/ob-day6` converts each when its work goes on.
 
-Updated: 2026-12-28 (W-706). None of the three plans is complete.
+Updated: 2026-12-28 (W-708). None of the three plans is complete.
 
 | Order | Plan | Session | What is left |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ Updated: 2026-12-28 (W-706). None of the three plans is complete.
 
 **Left**
 
-- **Q-1695 (PLAN G3702):** at an `objref/U` argument, a branch without a source of known Type, and a call whose Type only the branches decide. It is built, but the whole test run showed that it refuses a valid program. The cause is known; the repair waits behind the simplification. The plan closes after it.
+- **Q-1695 (PLAN G3702):** at an `objref/U` argument, a branch without a source of known Type, and a call whose Type only the branches decide. It is built, but the whole test run showed that it refuses a valid program. The cause is known, and its repair is next. The plan closes after it.
 
 **Done**
 
