@@ -407,7 +407,7 @@ public sealed partial class Binding
         => this.RestedFit(node, expected, failure) is { } rest ? this.RestValue(at, rest) : this.RecordMismatch(node, at, actual, expected, failure);
 
     // SPEC 8.3.3 Limits, 23.1.2: where a fit over a rested side lands, read by every route that judges one (FailMismatch, the selected
-    // call's part, CompleteSelected): the value that failed rests on the limit's record, and so does every value it delivers, which MIR's
+    // call's part, RestedPart): the value that failed rests on the limit's record, and so does every value it delivers, which MIR's
     // delivery reads; the outer first, so an inner value's rest stops below it. It reads value flow, the operands whose value the node
     // yields: DeliveredOperand's (contextual typing, a form passing its position's Type to its operand), the operand of an @move or
     // @copy, which yields its operand's value but takes no Type from its position (SPEC 12.3.1, 13.5.2; BU-9) and so is not
@@ -439,11 +439,11 @@ public sealed partial class Binding
 
     // SPEC 8.3.3 Limits, 23.1.2 (R1 at the value; the owner's O-690 (a); R9 per part, OE-414): the one rule of a failed fit over a limited
     // input. In a body, a failed fit whose failing part is a rested side read that side's record, so it rests on it and records nothing:
-    // its walk held a rested side and failed nowhere else (`failure` none, RelationWalk.Held; also a fit no part of which failed on its
-    // own, the selection's Unknown part), or the part a description fails at, the expected Type itself, is rested in the body's view
+    // its walk held a rested side and failed nowhere else (`failure` none, RelationWalk.Held; also a value never fitted, whose
+    // written Type is at its limit: BindExpected), or the part a description fails at, the expected Type itself, is rested in the body's view
     // (BodyForm). A walk never fails at a rested side (HeldPair holds it), so a part that failed on its own keeps its record. The record is
-    // the expected's rest (RestOf). Read by every fit's record writer: FailMismatch, the selected call's Unknown part and a try's error fit
-    // (CheckErrorFit, whose rest is beside the try, as its record would be).
+    // the expected's rest (RestOf). Read by every fit's record writer: FailMismatch, BindExpected and a try's error
+    // fit (CheckErrorFit, whose rest is beside the try, as its record would be). A call's own parameter is RestedParameter's.
     private Koto? RestedFit(Koto node, BoundType expected, in ComparisonFailure failure)
     {
         var formed = this.formingBody.IsBody ? this.BodyForm(expected, this.ConstraintScope(node)) : null;

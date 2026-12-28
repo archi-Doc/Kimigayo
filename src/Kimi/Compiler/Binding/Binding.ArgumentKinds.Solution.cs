@@ -358,8 +358,13 @@ public sealed partial class Binding
             var asked = binding.aloneTypes.Count;
             for (var i = 0; i < this.Mapping.Length; i++)
             {
+                if (binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } pattern)
+                {
+                    continue; // No evidence, as in every trial (ParameterOf).
+                }
+
                 var start = binding.OpenPosition(PartAt(this.Call, i));
-                this.AskAlone(start, binding.ParameterOf(this.Signature, this.Mapping[i])!, asked);
+                this.AskAlone(start, pattern, asked);
                 binding.ClosePosition(start);
             }
 
@@ -368,8 +373,8 @@ public sealed partial class Binding
             {
                 for (var i = asked; i < binding.aloneTypes.Count; i++)
                 {
-                    var (pattern, alone) = binding.aloneTypes[i];
-                    if (this.FrameType(pattern) is null && !binding.Infer(pattern, alone, this.Solve, this.Frame, lengths: true))
+                    var (asks, alone) = binding.aloneTypes[i];
+                    if (this.FrameType(asks) is null && !binding.Infer(asks, alone, this.Solve, this.Frame, lengths: true))
                     {
                         return null;
                     }

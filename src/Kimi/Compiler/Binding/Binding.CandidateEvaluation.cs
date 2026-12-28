@@ -256,6 +256,11 @@ public sealed partial class Binding
                     return false;
                 }
 
+                if (!operation.Made)
+                {
+                    continue; // The part stands at a parameter that rests or forms no Type (RestedPart, UnformedPart): it has no slot to compare.
+                }
+
                 var function = (FunctionKoto)candidates[candidate].Symbol!.Declaration;
                 var pattern = this.ParameterOf(candidates[candidate].Signature, operation.ParameterIndex)!;
                 SemanticsKind? mode = pattern.SafeReferent is not null ? pattern.Semantics : null;

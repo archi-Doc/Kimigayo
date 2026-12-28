@@ -550,6 +550,51 @@ public partial class AssociatedInferenceTest
         CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [written]", LimitHead + $"    associate C.X is {value}\n" + LimitTail.Replace("VALUE", value) + program + "public func main() => ()\n", written);
     }
 
+    // SPEC 8.3.3 Limits, 23.1.2, DECISIONS Q13 (PLAN G3725): a call at a parameter whose value rests on the limit has the records it has with
+    // the value written, i32, and the limit's, at a circle through Contracts and at a condition's; where the value binds nothing, that is all there is.
+    [Theory]
+    // A Function Item or a Closure at a Function Type is walked by its signature (SPEC 10.2, 7.7.4), and one that misfits on its own still refuses the candidate.
+    [InlineData("item", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32 => h(g2)\n", "")]
+    [InlineData("closure", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32\n    let c = func (w: i32) => 0\n    return h(c)\n", "")]
+    [InlineData("item-arity", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32 => h(g3)\n", "NoApplicableOverload_Kd: func r() -> i32 => h(g3)")]
+    [InlineData("item-result", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32 => h(g4)\n", "NoApplicableOverload_Kd: func r() -> i32 => h(g4)")]
+    [InlineData("closure-arity", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32\n    let c = func (v: i32, w: i32) => 0\n    return h(c)\n", "NoApplicableOverload_Kd: return h(c)")]
+    [InlineData("item-method", "struct O\n    public let u: i32 = 0\n    public func h(self: ref/Self, v: (VALUE) -> i32) -> i32 => 0\nfunc r(o: ref/O) -> i32 => o.h(g2)\n", "")]
+    [InlineData("item-constructor", "struct O\n    public init(v: (VALUE) -> i32) => ()\nfunc r() -> O => O.init(g2)\n", "")]
+    [InlineData("item-named", "func h(v: (VALUE) -> i32) -> i32 => 0\nfunc r() -> i32 => h(v: g2)\n", "")]
+    // An ambiguous call rests where fewer than two of its candidates stand without the limit (SPEC 10.4); two that do stay ambiguous.
+    [InlineData("overload-ref", "func h(v: ref/VALUE) -> i32 => 0\nfunc h(v: ref/string) -> i32 => 0\nfunc r(a: ref/string) -> i32 => h(a)\n", "")]
+    [InlineData("overload-option", "func h(v: Option<VALUE>) -> i32 => 0\nfunc h(v: Option<string>) -> i32 => 0\nfunc r(a: Option<string>) -> i32 => h(a@move)\n", "")]
+    [InlineData("overload-two", "func h(v: ref/VALUE) -> i32 => 0\nfunc h(v: ref/string, a: i32 = 0) -> i32 => 0\nfunc h(v: ref/string, b: bool = false) -> i32 => 0\nfunc r(a: ref/string) -> i32 => h(a)\n", "AmbiguousBinding_Kd: func r(a: ref/string) -> i32 => h(a)")]
+    // The parameter is read as the call forms it (RestedParameter), in a given part and in a used default: it names the callee's T, inferred or the receiver's, or Self.
+    [InlineData("given-inferred", "func h<T>(t: ref/T, v: D<T>.(C).X) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p, 0)\n", "")]
+    [InlineData("default-inferred", "func h<T>(t: ref/T, v: D<T>.(C).X = 0) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p)\n", "")]
+    [InlineData("option-inferred", "func h<T>(t: ref/T, v: Option<D<T>.(C).X>) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p, .None)\n", "")]
+    [InlineData("item-inferred", "func h<T>(t: ref/T, v: (D<T>.(C).X) -> i32) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p, g2)\n", "")]
+    [InlineData("item-inferred-arity", "func h<T>(t: ref/T, v: (D<T>.(C).X) -> i32) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p, g3)\n", "NoApplicableOverload_Kd: func r(p: ref/B) -> i32 => h(p, g3)")]
+    [InlineData("default-receiver", "struct P<T>\n    T is B\n    public let u: i32 = 0\n    public func h(self: ref/Self, v: D<T>.(C).X = 0) -> i32 => 0\nfunc r(p: ref/P<B>) -> i32 => p.h()\n", "")]
+    [InlineData("default-abstract", "struct P<T>\n    T is B\n    public let u: i32 = 0\n    public func h(self: ref/Self, v: D<T>.(C).X = 0) -> i32 => 0\nfunc r<U>(p: ref/P<U>) -> i32\n    U is B\n    return p.h()\n", "")]
+    [InlineData("default-length", "func h<length N, T>(t: ref/T, n: ref/[N of i32], v: [N of D<T>.(C).X] = [N of 0]) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B, n: ref/[2 of i32]) -> i32 => h(p, n)\n", "")]
+    // A winner that rests is not solved further: no slot takes a default and no part that waits is completed (each a CheckFaulted_Kd before).
+    [InlineData("slot-literal", "func h<T>(t: T, v: D<B>.(C).X) -> i32 => 0\nfunc r() -> i32 => h(0, 0)\n", "")]
+    [InlineData("slot-inside", "func h<T>(v: (D<B>.(C).X, T)) -> i32 => 0\nfunc r() -> i32 => h((0, 0))\n", "")]
+    [InlineData("slot-result", "func h<T>(f: (D<B>.(C).X) -> T) -> i32 => 0\nfunc r() -> i32 => h(g2)\n", "")]
+    [InlineData("slot-length", "func h<length N>(v: [N of D<B>.(C).X]) -> i32 => 0\nfunc r(a: [2 of i32]) -> i32 => h(a)\n", "")]
+    [InlineData("slot-nested", "func k<U>(u: U) -> i32 => 0\nfunc h<T>(t: T, v: D<B>.(C).X) -> i32 => 0\nfunc r() -> i32 => k(h(0, 0))\n", "")]
+    [InlineData("slot-own", "func h<T>(v: (T, D<T>.(C).X)) -> i32\n    T is B\n    return 0\nfunc r(b: B) -> i32 => h((b@move, 0))\n", "")]
+    [InlineData("slot-callable", "func h<F>(v: (D<B>.(C).X) -> i32, f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc h<F>(v: (D<B>.(C).X) -> i32, f: F, a: i32 = 0) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc r() -> i32 => h(func (w: i32) => 0, func (w: i32) => 0)\n", "")]
+    [InlineData("slot-misfit", "func h<T>(t: T, v: D<B>.(C).X) -> Option<T> => .None\nfunc r() -> i32 => h(0, 0)\n", "NoApplicableOverload_Kd: func r() -> i32 => h(0, 0)")]
+    public void ACallAtAParameterAtTheLimitAddsNoRecord(string form, string program, string records)
+    {
+        const string Items = "func g2(v: i32) -> i32 => 0\nfunc g3(v: i32, w: i32) -> i32 => 0\nfunc g4(v: i32) -> string => $abort(\"x\")\n";
+        var call = Items + program + "public func main() => ()\n";
+        var limited = records.Length == 0 ? "Unsupported_Kd: Self is C" : records + " | Unsupported_Kd: Self is C";
+        CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [circle]", CircleInput + call.Replace("VALUE", LimitX), limited);
+        CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [limit]", LimitHead + LimitTail.Replace("VALUE", "i32") + call.Replace("VALUE", LimitX), limited);
+        CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [written]", LimitHead + "    associate C.X is i32\n" + LimitTail.Replace("VALUE", "i32") + call.Replace("VALUE", LimitX), records);
+        CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [failed]", LimitHead + "    associate C.X is Nope\n" + LimitTail.Replace("VALUE", "i32") + call.Replace("VALUE", LimitX), "UnresolvedBinding_Kd: associate C.X is Nope");
+    }
+
     // m-nope-own in two documents (SPEC 8.3.3 Finality): the document read first decides nothing.
     [Theory]
     [InlineData(false)]

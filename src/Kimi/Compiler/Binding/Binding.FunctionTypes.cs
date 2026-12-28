@@ -421,13 +421,17 @@ public sealed partial class Binding
     // alone (ErasesToFunction, ErasureFits), judged after selection at the argument, where a failure never selects another candidate; a
     // Closure's Owned environment is a Constraint of the candidate (ErasedArgumentsEnvironment). An Item whose signature formed a Type no
     // binding represents rests on its split as ItemSignatureFits does (DECISIONS BU-240, temporary, PLAN G886).
-    private bool ErasureSignatureFits(BoundType actual, BoundType expected, Koto use)
+    private bool ErasureSignatureFits(BoundType actual, BoundType expected, Koto use) => this.ErasureSignatureFits(actual, expected, use, out _);
+
+    // The same fit with its signature's failure, which FitProof reads: none where only a rested part held it, Shape where no walk decided.
+    private bool ErasureSignatureFits(BoundType actual, BoundType expected, Koto use, out ComparisonFailure failure)
     {
+        failure = ComparisonFailure.Shape;
         if (expected.Kind != BoundTypeKind.Function || actual.Kind != BoundTypeKind.FunctionItem)
         {
             return expected.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Closure && SharedReceiver(actual) &&
                 this.ClosureSignature(actual) is { } closureSignature &&
-                this.FitsStructuralPartAt(closureSignature, this.CompatibleSignature(closureSignature, expected), use);
+                this.FitsStructuralPartAt(closureSignature, this.CompatibleSignature(closureSignature, expected), use, out failure, out _);
         }
 
         var mark = this.unformedWrites;
@@ -435,7 +439,7 @@ public sealed partial class Binding
         if (this.FunctionItemSignature(actual) is { } itemSignature)
         {
             this.EnterSplitPart(); // The signature's inputs and result are parts of their own, each forming its own Type again.
-            return this.FitsStructuralPartAt(itemSignature, this.CompatibleSignature(itemSignature, expected), use);
+            return this.FitsStructuralPartAt(itemSignature, this.CompatibleSignature(itemSignature, expected), use, out failure, out _);
         }
 
         return this.UnformedSince(mark) && this.RestsOnSplitCases(

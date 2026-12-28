@@ -298,7 +298,7 @@ public sealed partial class Binding
     // signature's (FnSig.Parameter; a function view's Input at the same position), or null while it holds a pending projection (the probe is memoized), where the
     // parameter's node shows its rested form (RestedForm); a node withheld only for a part (Withheld) keeps its formed value here. A trial reads null
     // as no evidence (it fits every argument, as a failed input does: BU-79, G206), a declaration-side check (a signature's formation, a reference's fit, the
-    // Origin inheritance and requirements, the elision Note) as no fact, and a default rests on the written Type (BindExpected, DefaultLimit). No parameter
+    // Origin inheritance and requirements, the elision Note) as no fact, and a default rests on the written Type (BindExpected), a call on it as the call forms it (RestedParameter). No parameter
     // Type is published before the probe's gate opens: BindDeclarations' header loop runs after PrepareCases (Binding.cs).
     private BoundType? ParameterOf(in FnSig signature, int index)
         => signature.Parameter(index) is { } input && !this.HoldsPendingProjection(input) ? input : null;
