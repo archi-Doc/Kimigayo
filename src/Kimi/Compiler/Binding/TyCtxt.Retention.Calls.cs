@@ -430,6 +430,41 @@ internal sealed partial class TyCtxt
         }
     }
 
+    // The Function parts of a Type that stand in the signature of no other, each once: Handed's steps, but into no Function. It ends where the Type has no part past HandedBound (HandedCallables).
+    internal List<BoundType> OuterFunctions(BoundType type)
+    {
+        var (found, met) = (new List<BoundType>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        Walk(this.HandedCallables(type, out _).IsEmpty ? null : type);
+        return found;
+
+        void Walk(BoundType? part)
+        {
+            if (part is null || !met.Add(part))
+            {
+                return;
+            }
+
+            if (part.Kind == BoundTypeKind.Function)
+            {
+                found.Add(part);
+                return;
+            }
+
+            this.HandedStep(part, out var target, out var parts, out var stored, out var parent);
+            Walk(target);
+            Walk(parent);
+            for (var i = 0; i < parts?.Components.Count; i++)
+            {
+                Walk(parts.Components[i]);
+            }
+
+            for (var i = 0; i < stored.Length; i++)
+            {
+                Walk(stored[i]);
+            }
+        }
+    }
+
     // The subjects of the last list's walks (retentionSubjects: HandedSignatures', InstanceParts'), which the contract computed over the
     // list begins with (Binding.Retains, RetainsErased).
     internal ReadOnlySpan<(BoundType? Type, PairCase[] Cases)> HandedSubjects => CollectionsMarshal.AsSpan(this.retentionSubjects);
@@ -1189,41 +1224,6 @@ internal sealed partial class TyCtxt
         }
 
         this.Handed(parent, depth + 1);
-    }
-
-    // The Function parts of a Type that stand in the signature of no other, each once: Handed's steps, but into no Function. It ends where the Type has no part past HandedBound (HandedCallables).
-    internal List<BoundType> OuterFunctions(BoundType type)
-    {
-        var (found, met) = (new List<BoundType>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
-        Walk(this.HandedCallables(type, out _).IsEmpty ? null : type);
-        return found;
-
-        void Walk(BoundType? part)
-        {
-            if (part is null || !met.Add(part))
-            {
-                return;
-            }
-
-            if (part.Kind == BoundTypeKind.Function)
-            {
-                found.Add(part);
-                return;
-            }
-
-            this.HandedStep(part, out var target, out var parts, out var stored, out var parent);
-            Walk(target);
-            Walk(parent);
-            for (var i = 0; i < parts?.Components.Count; i++)
-            {
-                Walk(parts.Components[i]);
-            }
-
-            for (var i = 0; i < stored.Length; i++)
-            {
-                Walk(stored[i]);
-            }
-        }
     }
 
     // Whether a declared Type's Constraints, or those of what it is nested in, state a callable of its arguments (AddStated).
