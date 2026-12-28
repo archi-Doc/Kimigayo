@@ -94,6 +94,29 @@ public class BaseInputFormationBindingTest
         }));
     }
 
+    // SPEC 6.2.2, 9.5: a base is a directly declared Type that the names of the clause's path, each with its arity, alone find: no inherited
+    // member; the first name without a derivation, so a protected or private declaration behind an alias is skipped; a later name whatever
+    // its access, whose failure is one record at the barred component. An argument is no part of the path: it takes a projection, and its
+    // names search the bases of the enclosing structs, never the clause's own.
+    [Theory]
+    [InlineData("arity", "open struct Pair<A>\n    public open struct One\nopen struct Pair<A, B>\n    public open struct Two\nstruct D: Pair<i32>.One\nstruct E: Pair<i32, i32>.Two\n", "")]
+    [InlineData("arity-i", "open struct Pair<A, B>\nstruct D: Pair<i32>\n", "InvalidTypeFormation_Kd: struct D: Pair<i32>")]
+    [InlineData("inherited-i", "open struct Frame\n    public open struct Part\n        public open struct Knob\nopen struct Window : Frame\nstruct Lost : Window.Part.Knob\n", "InvalidTypeFormation_Kd: struct Lost : Window.Part.Knob")]
+    [InlineData("missing-i", "open struct Frame\nopen struct Window : Frame\nstruct Lost : Window.Part\n", "UnresolvedBinding_Kd: struct Lost : Window.Part")]
+    [InlineData("projection-in-argument", "contract Shape\n    associate Outline\nopen struct Frame\n    public open struct Part\nopen struct Window : Frame\nstruct Square\n    Self is Shape\n    associate Outline is Frame\nopen struct Shell<T>\nstruct Inset : Frame.Part\nstruct Boxed : Shell<Square.(Shape).Outline>\n", "")]
+    [InlineData("barred-i", "open struct Q : R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct U : Q.N\n        public init() => ()\n        func g(self) -> i32 => self.far()\n", "InaccessibleBinding_Kd: struct U : Q.N")]
+    [InlineData("barred", "open struct Q : R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct U : R.N\n        public init() => ()\n        func g(self) -> i32 => self.far()\n", "")]
+    [InlineData("barred-before-last-i", "open struct Q : R\n    protected open struct N\n        public open struct K\n            public init() => ()\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public open struct K\n            public func far(self) -> i32 => 2\n            public init() => ()\n        public init() => ()\n    public init() => ()\n    struct U : Q.N.K\n        public init() => ()\n        func g(self) -> i32 => self.far()\n", "InaccessibleBinding_Kd: struct U : Q.N.K")]
+    [InlineData("protected-skipped", "alias Q\nalias G\npublic open struct Q\n    protected open struct Node\npublic group G\n    public open struct Node\nstruct D : Node\n", "")]
+    [InlineData("protected-of-heir-i", "alias Q\npublic open struct Q\n    protected open struct Node\nopen struct H : Q\n    protected struct D : Node\n", "UnresolvedBinding_Kd: protected struct D : Node")]
+    [InlineData("protected-own-i", "alias Q\npublic open struct Q\n    protected open struct Node : Q\nstruct D : Node\n", "UnresolvedBinding_Kd: struct D : Node")]
+    [InlineData("private-skipped", "alias Q\nalias P\ngroup Q\n    open struct N\ngroup P\n    public open struct N\nstruct D : N\n", "")]
+    [InlineData("argument-inherited-i", "alias P\nopen struct Q\n    public struct N\ngroup P\n    public struct N\nopen struct Shell<T>\nstruct O : Q\n    struct D : Shell<N>\n", "QualificationRequired_Kd: struct D : Shell<N>")]
+    [InlineData("cycle-in-argument-i", "contract C\n    associate Item\nopen struct Shell<T>\nopen struct A : Shell<B.(C).Item>\n    Self is C\n    associate Item is i32\nopen struct B : A\n", "CyclicBinding_Kd: open struct A : Shell<B.(C).Item>")]
+    [InlineData("unknown-i", "contract K<T>\nstruct D: Nope\n    Self is K<D.N>\n", "UnresolvedBinding_Kd: struct D: Nope")]
+    public void ABaseIsFoundByTheNamesOfItsClause(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(form, program + "public func main() => ()\n", records);
+
     // SPEC 9.5: a clause bound inside another struct's clause: a Name in U's, W, stops at the W that D inherits from Q, whose clause
     // reads D.U.X; without that member it is the outer W. The declarations in the reverse order have the same records.
     [Theory]
