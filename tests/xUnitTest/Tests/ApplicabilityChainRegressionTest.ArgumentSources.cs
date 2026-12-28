@@ -85,6 +85,12 @@ public partial class ApplicabilityChainRegressionTest
         "func keep2<T>(x: ref{origin e}/T, y: ref{e}/T) -> ref{e}/T => y\nfunc same<T>(v: T) -> T => v@move\nfunc lent<T>(v: T) -> ref{static}/T => $abort(\"lent\")\n" +
         "func pick<T>(a: T, b: T) -> T => a@move\nfunc f(c: bool, d: bool, r: ref/i32) -> i32\n";
 
+    private const string SlotBounds = "struct Reader<T>\n    let call: (T) -> i32\nstruct Cell<T>\n    let both: (T) -> T\nfunc exact<T>(x: Option<Cell<T>>) -> Reader<T> => $abort(\"no\")\nfunc same<T>(v: T) -> T => v@move\nfunc byv<T>(x: T) -> i32 => 0\nfunc fst<T>(a: T, b: T) -> T => a@move\n" +
+        "func referents<T>(a: ref/T, b: ref/T) -> Array<T> => []\nfunc reader<T>(x: Option<T>) -> Reader<T> => $abort(\"no\")\nfunc value<T>(x: Option<T>) -> Option<T> => $abort(\"no\")\n" +
+        "func both<T>(x: Option<T>) -> (Reader<T>, Option<T>) => $abort(\"no\")\nfunc beside<T>(x: Option<T>, o: ref{origin q}/i32) -> (Reader<T>, ref{q}/i32) => $abort(\"no\")\n" +
+        "func takeBoth(v: (Reader<ref{origin e}/i32>, Option<ref{e}/i32>), y: ref{e}/i32) -> i32 => 0\n" +
+        "func take(r: Reader<ref{origin e}/i32>, y: ref{e}/i32) -> i32 => 0\nfunc takeValue(v: Option<ref{origin e}/i32>, y: ref{e}/i32) -> i32 => 0\nfunc f(c: bool, r: ref/i32, w: ref/i32, n: ref/i32, h: Cell<ref{origin p}/i32>, i: Cell<ref{n}/i32>) -> i32\n";
+
     private const string ReferenceCases = "func identity<T>(value: T) -> T => value@move\nfunc kr1(x: ref/Option<i64>) -> i32 => 0\nfunc kb1(x: ref/i64) -> i32 => 0\nfunc w(n: ref/i64, m: i64) -> i32\n";
 
     private const string ExpectedReferents = "struct Box<T>\n    public let value: T\n    public init(value: T) => self.value = value@move\nfunc wrap<T>(value: T) -> Box<T> => Box.init(value@move)\nfunc inspectBox(box: ref/Box<i64>) -> () => ()\nfunc w() -> i32\n";
@@ -1472,4 +1478,35 @@ public partial class ApplicabilityChainRegressionTest
         CompilationTestHelper.AssertRecordsAtLines(form, WaitingBeside + $"    return look({call})\n()", string.Empty);
         CompilationTestHelper.AssertRecordsAtLines(form, WaitingBeside + $"    let z = {call}\n    return look(z)\n()", temporary ? $"ComparisonLoanConflict_Kd: let z = {call}" : string.Empty);
     }
+
+    // SPEC 10.8 Solving, 15.3.6, 3.6 (PLAN G3958): the typed part of a literal bounds the slot that takes the literal whole, as a typed argument
+    // does, so the slot's Origin stays open for the bound of the part that waits: the borrow of that part's temporary, which ends with its statement.
+    [Theory]
+    [InlineData("array", "fst([r], [same(1)])")]
+    [InlineData("selection", "fst(if c => [r] else => [w], [same(1)])")]
+    [InlineData("waiting-first", "fst([same(1)], [r])")]
+    [InlineData("one-literal", "same([r, same(1)])")]
+    [InlineData("tuple-at-a-reference", "referents((r, 1), (same(1), 2))")]
+    [InlineData("nested-call", "fst(fst([r], [same(1)]), [w])")]
+    public void ALiteralsTypedPartBoundsItsSlotFromAbove(string form, string call)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, SlotBounds + $"    return byv({call})\n()", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form, SlotBounds + $"    let z = {call}\n    return byv(z@move)\n()", $"ComparisonLoanConflict_Kd: let z = {call}");
+    }
+
+    // SPEC 10.8, 15.3.6 ("a result reverses the bound"; PLAN G3958, G1862): the expected result alone gives the slot its Type; where the declared
+    // result names it only contravariantly, that Type is an upper bound that meets the waiting argument's. Named covariantly too, the slot keeps the
+    // expected Type, which the waiting argument must outlive, in a call that itself waits the enclosing call's own region.
+    [Theory]
+    [InlineData("upper", "let a: Reader<ref{n}/i32> = reader(.Some(w))", "")]
+    [InlineData("lower", "let a: Option<ref{n}/i32> = value(.Some(w))", "UnprovenOriginRelation_Kd: let a: Option<ref{n}/i32> = value(.Some(w))")]
+    [InlineData("upper-beside-an-origin", "let a: (Reader<ref{n}/i32>, ref{n}/i32) = beside(.Some(w), n)", "")]
+    [InlineData("upper-and-lower", "let a: (Reader<ref{n}/i32>, Option<ref{n}/i32>) = both(.Some(w))", "UnprovenOriginRelation_Kd: let a: (Reader<ref{n}/i32>, Option<ref{n}/i32>) = both(.Some(w))")]
+    [InlineData("upper-and-fixed", "let a: Reader<ref{n}/i32> = exact(.Some(i@move))", "")]
+    [InlineData("upper-and-fixed-elsewhere", "let a: Reader<ref{n}/i32> = exact(.Some(h@move))", "UnprovenOriginRelation_Kd: let a: Reader<ref{n}/i32> = exact(.Some(h@move))")]
+    [InlineData("upper-nested", "let a = take(reader(.Some(w)), n)", "")]
+    [InlineData("upper-and-lower-nested", "let a = takeBoth(both(.Some(w)), n)", "")]
+    [InlineData("lower-nested", "let a = takeValue(value(.Some(w)), n)", "")]
+    public void AnExpectedResultBoundsASlotFromAboveWhereEveryPositionIsContravariant(string form, string statement, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, SlotBounds + $"    {statement}\n    return 0\n()", records);
 }

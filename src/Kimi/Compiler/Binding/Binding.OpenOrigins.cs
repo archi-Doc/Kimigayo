@@ -59,10 +59,6 @@ public sealed partial class Binding
     // position (PlaceCommonType), below every key of a signature's Origin.
     private const int PlaceEvidenceKey = int.MinValue;
 
-    // J2: the polarity of a walk that names every callee variable a Type holds, whatever its position's polarity: a position without
-    // evidence's and a Constraint's (CollectPositionNames), beside 1, -1 and 0.
-    private const int EveryPosition = 2;
-
     // One open region per (node, key): a call's own regions (OpenUnsolvedOrigins, SlotRegion, SlotVariable with the evidence variables,
     // CallResultRegion), an annotated outer region (AnnotatedOuterRegion) and a waited part's regions (PartRegion).
     private readonly OpenOriginRows openOrigins;
@@ -165,9 +161,9 @@ public sealed partial class Binding
         return !HoldsOrigin(source, region);
     }
 
-    // J2: the polarity of Origin argument `index` of `type` at `polarity` (SlotComponentPolarity's), by its variance.
+    // J2: the polarity of Origin argument `index` of `type` at `polarity`, by its variance.
     private static int OriginArgumentPolarity(BoundType type, int index, int polarity, Binding binding)
-        => polarity == EveryPosition ? EveryPosition : ComposePolarity(polarity, binding.OriginArgumentVariance(type, index));
+        => ComposePolarity(polarity, binding.OriginArgumentVariance(type, index));
 
     // The polarity of a position of `variance` at `polarity` (1, -1 or 0), the one composition of an Origin solve's walks.
     private static int ComposePolarity(int polarity, OriginVariance variance)
@@ -634,7 +630,7 @@ public sealed partial class Binding
     private BoundOrigin SlotRegion(Koto call, int slot, int ordinal) => this.OpenOrigin(call, SlotRegionKey - (((slot & 0x3FFF) << 14) | (ordinal & 0x3FFF)));
 
     // J2 (SlotSolution.OpenWaited): a Type slot's solution with each Origin E at a covariant position (`polarity` 1 at the root;
-    // SlotComponentPolarity) that its evidence supplied written as SPEC 15.3.6's covariant candidate, the meet `(E and region)` of the
+    // ComponentPolarity) that its evidence supplied written as SPEC 15.3.6's covariant candidate, the meet `(E and region)` of the
     // evidence's bound and the call's region for that position (SlotRegion), which stands for the bounds the waiting part gives after
     // selection; in pre-order (a Type's own Origin, its Origin arguments, then each component's), so every run of the candidate opens
     // the same regions, and E is kept beside its region in the candidate's openings (`opened`, OriginInference.Open). The meet is
@@ -668,7 +664,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.OpenSlotOrigins(parts.Types[i], call, slot, this.SlotComponentPolarity(type, i, polarity), ref ordinal, opened);
+                components[i] = this.OpenSlotOrigins(parts.Types[i], call, slot, this.ComponentPolarity(type, i, polarity, default), ref ordinal, opened);
                 changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
@@ -683,13 +679,6 @@ public sealed partial class Binding
 
     // An opened slot Origin: the evidence's bound, kept in the candidate's openings, met with its region.
     private BoundOrigin OpenSlotOrigin(BoundOrigin bound, BoundOrigin region, OriginInference opened) => this.Meet(opened.Open(region, bound), region);
-
-    // J2: the polarity of component `index` of `type` at `polarity` (1 covariant, -1 contravariant, 0 invariant), as an Origin solve
-    // collects it (ComponentPolarity), a Function Type's interior included: there a callee variable's polarity is the direction of the
-    // bound its position gives (SPEC 15.3.6, 10.8), the composition the solve's walk reads (CollectOriginInference); EveryPosition stays.
-    // Shared by the solution's walk (OpenSlotOrigins) and the positions' (CollectPositionNames).
-    private int SlotComponentPolarity(BoundType type, int index, int polarity)
-        => polarity == EveryPosition ? EveryPosition : this.ComponentPolarity(type, index, polarity, default);
 
     // G1128: the call's `index`-th slot variable (IsSlotVariable).
     private BoundOrigin SlotVariable(Koto call, int index) => this.OpenOrigin(call, SlotVariableKey - index);
