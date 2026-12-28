@@ -444,7 +444,7 @@ let wide: ref/i64 = if ready => identity(1) else => identity(2)   // One tempora
 
 ## 3.7. Origins and Loans
 
-An Origin denotes a region ([§15.2.1](15-ownership-and-lifetime-analysis.md#1521-origin-expressions)); a Loan records which Place is borrowed and how ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). `origin a outlives b` relates their regions ([§15.2.2](15-ownership-and-lifetime-analysis.md#1522-ordering-and-intersection)). Origins are written in signatures and Type declarations and inferred for locals; omission follows [§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision).
+An Origin denotes a region ([§15.2.1](15-ownership-and-lifetime-analysis.md#1521-origin-expressions)); a Loan records which Place is borrowed and how ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). `a outlives b` relates their regions ([§15.2.2](15-ownership-and-lifetime-analysis.md#1522-ordering-and-intersection)). Origins are written in signatures and Type declarations and inferred for locals; omission follows [§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision).
 
 ```kimi
 func first(items: ref/Array<i32>) -> ref{items}/i32
@@ -463,7 +463,7 @@ Other relations and operations are owned elsewhere: callable compatibility and r
 
 ```kimi
 func pick(long: ref/i32, short: ref/i32) -> ref{short}/i32
-    origin long outlives short
+    long outlives short
     return long                          // OK: ref{long}/i32 <: ref{short}/i32.
 
 func f(handler: (i32) -> Never) -> ()

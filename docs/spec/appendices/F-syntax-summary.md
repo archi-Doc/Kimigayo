@@ -142,8 +142,8 @@ This table is exhaustive.
 | `associate` `when` `specialize` | In associated-Type declarations and specifications, in a ConditionalConformance, and immediately before `func`. |
 | `Callable` | At the start of a RequirementAtom or ConformanceAtom when followed by `<`. |
 | `effect` `confined` | `effect` when it starts an item and is followed on the same line by `confined`, or, in a Contract item, by a ContractSelector; `confined` only after `effect`. Effect items are valid in a requirement's Constraint region, a Contract `EffectSpecification`, a Callable effect list and the leading region of an original virtual function body ([§8.11.1](../08-generics-constraints-and-contracts.md#8111-declarations)). |
-| `outlives` `static` | `outlives` inside an OriginRelation; `static` as an OriginAtom. |
-| `origin` | When it starts an item in a position that admits an OriginRelation: an attached clause list; a struct or enum body (ContainerItem, EnumItem); a requirement Constraint region; or the leading region of a function, constructor or accessor body ([§7.5](../07-functions-and-callable-values.md#75-function-constraints)). There the item is always an OriginRelation, including `origin (...) outlives ...`. It also begins an OriginDeclaration inside an OriginHeader, OriginBraces or SpecificationParameterList ([§F.8](#f8-origins)). |
+| `outlives` `static` | `outlives` between the OriginExpression with which an item begins and a token that begins an OriginAtom (a Name, `static` or `(`): there the item is an OriginRelation. `static` as an OriginAtom. |
+| `origin` | At the start of an OriginDeclaration inside an OriginHeader, OriginBraces or SpecificationParameterList ([§F.8](#f8-origins)). |
 | `own` | The only entry of OriginBraces on a raw layer, the owning mark ([§5.7](../05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)). Inside any other OriginBraces it is an error; elsewhere it is a Name. |
 | `owner` `ref` `uniq` `obj` `rc` `arc` `objref` `objuniq` `raw` | In Semantics positions: Types, requirements, CallableReceiver, Capture operations and adaptation targets. Elsewhere they are Names, such as a Field `raw`. |
 | `value` `valueborrow` `object` `objectborrow` `borrow` `owning` `reference` | As a SemanticsCategory in a requirement. |
@@ -154,14 +154,14 @@ This table is exhaustive.
 
 `open` and `task` are ordinary Names outside these contexts: in `file.open(task; path)`, `open` is a member Name and `task;` is the task argument.
 
-A body's leading region is defined in [§7.5](../07-functions-and-callable-values.md#75-function-constraints). To start a body with an expression that calls a function named `origin`, group it, as in `(origin(b) == a)`.
+A body's leading region is defined in [§7.5](../07-functions-and-callable-values.md#75-function-constraints).
 
 ```kimi
 func pick(a: ref/i32, b: ref/i32) -> ref{a}/i32
-    origin(b) outlives a    // An Origin relation: it starts an item in the leading region
-    // origin(b) == a       // Error: an Origin relation too, and it has no `==`
-    return a
+    b outlives a            // An Origin relation: `outlives` follows the Origin that begins the item
+    return b
 
+let outlives = 1            // An ordinary Name
 let effect = 1              // An ordinary Name: no bound word follows
 ```
 
@@ -260,7 +260,7 @@ func run(ready: bool, waiting: bool, valid: bool)
 
 ### F.4.6. Attached lists and leading-dot lines
 
-Whether an optional attached list (Origin clauses, stored-Property accessors, a Callable effect list) starts is decided by the first token of the next effective line one level deeper: the list starts only when that token can begin one of its items (`origin`; an access word, `get` or `set`; `effect`). A line starting with `.` never starts such a list.
+Whether an optional attached list (Origin clauses, stored-Property accessors, a Callable effect list) starts is decided by the first token of the next effective line one level deeper: the list starts only when that token can begin one of its items (a Name, `static` or `(`; an access word, `get` or `set`; `effect`). A line starting with `.` never starts such a list.
 
 A leading `.` at a match-arm position starts a Case Pattern, and at the first item of a new executable body it may start an InferredCaseExpression; neither continues the header. Otherwise, a line starting with a single `.` exactly one level deeper than the item it follows continues that expression as a member chain, and later chain lines use the same level. Range tokens are not single dots. These decisions use neither expected Types nor name lookup.
 
@@ -550,7 +550,7 @@ OriginItem        := OriginDeclaration | OriginExpression | "own"
 OriginDeclaration := "origin" Name
 OriginExpression  := OriginAtom ("and" OriginAtom)*
 OriginAtom        := Name ("." Name)? | "static" | "(" OriginExpression ")"
-OriginRelation    := "origin" OriginExpression "outlives" OriginExpression
+OriginRelation    := OriginExpression "outlives" OriginExpression
 OriginClauses     := IndentedList<OriginRelation>
 ```
 
@@ -564,7 +564,7 @@ struct View<T> {origin source}
     let items: ref{source}/Array<T>
 
 func pick<T>(a: ref/T, b: ref/T) -> ref{a}/T
-    origin b outlives a
+    b outlives a
     T is Copy                  // Still in the leading region
     return a
 ```

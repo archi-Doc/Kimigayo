@@ -213,8 +213,8 @@ r@follow += 1                 // r's Loan is live above.
 func takeR2(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()
 
 func equalPointee(b: ref/i32, k: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{k}/i32>)
-    origin k outlives b
-    origin b outlives k
+    k outlives b
+    b outlives k
     takeR2(b, c, p@raw/(ref/Option<ref{b}/i32>))   // Error: k and b are equal, so the pointee Types are the same and the conversion is a Copy keeping b, not c.
 ```
 
