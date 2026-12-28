@@ -16,7 +16,7 @@ public class BaseInputFormationBindingTest
     [InlineData(true)]
     public void NormalizedBaseCannotHideInvalidQualifier(bool reverseOrder)
     {
-        const string middle = "open struct Middle: Source<string>.(Origin).Item\n";
+        const string middle = "open struct Generic<T>\nopen struct Middle: Generic<Source<string>.(Origin).Item>\n";
         const string child = "struct S: Middle\n    Self is C\n";
         var c = MinimalEmissionTest.Analyze(Prefix + "contract C\n" + (reverseOrder ? child + middle : middle + child));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
@@ -47,8 +47,8 @@ public class BaseInputFormationBindingTest
     }
 
     [Theory]
-    [InlineData("struct S: Source<i32>.(Origin).Item\n    Self is C")]
-    [InlineData("struct S<U>: Source<U>.(Origin).Item\n    U is i32\n    Self is C")]
+    [InlineData("open struct Generic<T>\nstruct S: Generic<Source<i32>.(Origin).Item>\n    Self is C")]
+    [InlineData("open struct Generic<T>\nstruct S<U>: Generic<Source<U>.(Origin).Item>\n    U is i32\n    Self is C")]
     public void ValidBaseInputsUseDeclarationEvidence(string declaration)
     {
         var c = MinimalEmissionTest.Analyze(Prefix + "contract C\n" + declaration);
@@ -62,7 +62,7 @@ public class BaseInputFormationBindingTest
     [Fact]
     public void ReplacingBaseQualifierRestoresSameCertificate()
     {
-        const string source = Prefix + "contract C\nstruct S: Source<i32>.(Origin).Item\n    Self is C";
+        const string source = Prefix + "contract C\nopen struct Generic<T>\nstruct S: Generic<Source<i32>.(Origin).Item>\n    Self is C";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete);
         var definition = Definition(c);
@@ -84,7 +84,7 @@ public class BaseInputFormationBindingTest
     [Fact]
     public void WarmBaseInputChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze(Prefix + "contract C\nstruct S: Source<i32>.(Origin).Item\n    Self is C");
+        var c = MinimalEmissionTest.Analyze(Prefix + "contract C\nopen struct Generic<T>\nstruct S: Generic<Source<i32>.(Origin).Item>\n    Self is C");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
@@ -244,12 +244,12 @@ public class BaseInputFormationBindingTest
         static string Indent(int level) => new(' ', level * 4);
     }
 
-    // SPEC 9.4.2 (R7-N2d): T derives from Q through its projected base, so Q's own protected N is reached, not R's private one, which was
-    // selected before: in T's own Constraint (rx1) and in a struct nested in T (rx1b).
+    // SPEC 9.4.2, 9.6: T derives from Q, so Q's own protected N is reached, not R's private one: in T's own Constraint (rx1) and in a
+    // struct nested in T (rx1b).
     [Theory]
-    [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q: R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct T: Source.(HasBase).Parent\n        Self is K<Q.N>\n        public init(): base() => ()", "T")]
-    [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q: R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct T: Source.(HasBase).Parent\n        public init(): base() => ()\n        struct U\n            Self is K<Q.N>", "U")]
-    public void AConstraintThroughAProjectedBaseSelectsTheNearDeclaration(string source, string owner)
+    [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q: R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct T: Q\n        Self is K<Q.N>\n        public init(): base() => ()", "T")]
+    [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q: R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct T: Q\n        public init(): base() => ()\n        struct U\n            Self is K<Q.N>", "U")]
+    public void AConstraintInADerivedStructSelectsTheNearDeclaration(string source, string owner)
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
