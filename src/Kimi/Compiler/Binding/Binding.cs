@@ -329,7 +329,7 @@ public sealed partial class Binding
         this.VerifyConformances();
         this.VerifyEarlyProjections();
         this.SettleVirtualOverridePremises(); // R7-C2c2 c2-4: a refuted inherited condition fails the override (SPEC 6.4.3).
-        this.SettlePremiseFailures(mode, DeclarationRank, DeclarationRank);
+        _ = this.SettlePremiseFailures(mode, DeclarationRank, DeclarationRank);
         this.CompleteImplicitConstructors();
         this.PublishConformanceConditions(); // SPEC 8.6.1: over formed bindings and premises, before any body's use (PLAN G2242).
         this.PrepareSpecializations(DeclarationRank, DeclarationRank); // SPEC 8.13.2: each inherits its original's clauses, which are complete from here on.
@@ -346,26 +346,29 @@ public sealed partial class Binding
     // statement reads. The root functions are complete before any nested one, as every other declaration is: a local that a nested one
     // demands may read a parameter of a function around it or call a root function, in any order of declaration (PLAN G2437), and its
     // header reads the names that a root specialization around it inherits (SPEC 8.13.2). So each rank takes every step before the next;
-    // ValidateLibraryImports' walk meets a root function's attribute. The steps up to the callable effects judge the rank's own functions, which are
-    // laterHeaders', so a rank without one takes none of them. The settle is every rank's: it also fails the premises, of whatever rank, over a
-    // conformance that PublishConformanceConditions refused.
+    // ValidateLibraryImports' walk meets a root function's attribute. The steps behind a rank's headers judge the rank's own functions, which are
+    // laterHeaders', but the settle also fails the premises, of whatever rank, over a conformance that PublishConformanceConditions refused, and the cut
+    // before it drops the filings that an earlier failure left stale. So a rank without a function takes no step only where the settle before it, behind
+    // the publication, failed nothing and nothing moved since.
     // A header's supply writes its own scope, and so does an effect selector's (PrepareCallableEffects), so the identity filings made
     // under an earlier serial are cut where these writers end, before SettlePremiseFailures reads them, as the capability phase's first
     // publication cuts the Container ranks' (E27-BOUND (P), G2588).
     private void BindDocumentLocalDeclarations(BindingMode mode)
     {
+        var settled = false;
         for (var rank = RootRank; rank <= BodyRank; rank++)
         {
             this.BindBodyFunctionConstraints(rank);
-            if (this.BindLaterHeaders(rank))
+            if (!this.BindLaterHeaders(rank) && settled && this.environmentsJudged == this.invalidations)
             {
-                this.ValidateSignatures(rank, rank);
-                this.ValidateContractDeclarations(rank, rank);
-                this.PrepareCallableEffects(rank, rank);
+                continue;
             }
 
+            this.ValidateSignatures(rank, rank);
+            this.ValidateContractDeclarations(rank, rank);
+            this.PrepareCallableEffects(rank, rank);
             this.ForgetUnkeptClosures(); // E27-BOUND (P): the writers above moved their scopes' views (G2588)
-            this.SettlePremiseFailures(mode, rank, rank);
+            settled = !this.SettlePremiseFailures(mode, rank, rank);
             this.PrepareSpecializations(rank, rank);
             this.CompleteDuplicateGroups(rank, rank);
         }

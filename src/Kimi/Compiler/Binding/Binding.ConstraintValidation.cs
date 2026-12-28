@@ -231,16 +231,20 @@ public sealed partial class Binding
     // (ValidateDeclarationProjectionInputs, which names it). The scopes of the declarations of the ranks lowest to highest (InRanks): their
     // first walk judges each whatever the change signal, which the latest walk, of other ranks, may have set. The document-local ranks'
     // fixpoint follows the bodies they demand (BindDocumentLocalDeclarations, PLAN G2588): a demanded body's read of such a premise before
-    // it is the remaining exception to "before the bodies", as before.
-    private void SettlePremiseFailures(BindingMode mode, int lowest, int highest)
+    // it is the remaining exception to "before the bodies", as before. True when a round failed something.
+    private bool SettlePremiseFailures(BindingMode mode, int lowest, int highest)
     {
         this.environmentsJudged = -1;
+        var any = false;
         var failed = this.ValidateConstraintEnvironments(mode, lowest, highest);
         while (mode == BindingMode.Final && (this.FailPremiseInputs() | failed))
         {
+            any = true;
             this.ClearCapabilityResults();
             failed = this.ValidateConstraintEnvironments(mode, lowest, highest);
         }
+
+        return any;
     }
 
     // The running pass's environments, its own modules' scopes (In, PLAN G949 S1-r2), judged before the bodies and again after them only
