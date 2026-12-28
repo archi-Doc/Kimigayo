@@ -42889,6 +42889,47 @@ current plan's prefix (R7-M* during R7).
   - **Why no program reaches them.** Both read a region of a body from outside that body and with no Closure between: R7-M215 for a named nested function's signature, R7-M598 for the signature of an Item that left its body. Since R7-M758 a named function's signature names no Origin of a local around it.
   - **What goes.** `Binding.LocalRegions.Paths.cs` (`PathRegion`, `pathSlots` and their walk), `itemRegions` and `JudgeItemRows`. `UnmergedSelection`, the owner's O-534 (a) interim limit for a name in a Closure, stays; it stands beside `MarkMerged` in `Binding.LocalRegions.Types.cs`.
   - **Rejected.** To keep either as an assertion: the rule that bars the name (`OriginTargetOf`) is the one owner of the fact, and a second test of it would be a second copy.
+- **R7-M764 No `origin` line writes `==`; Origins that outlive each other are one, and a header puts one value for each such set into what it bound** (Q-1703, W-708; Front, 2026-12-28; Q48 (5),
+  Q49 (b), Q55; the owner's O-1308, 12-28 09:03, and O-1314; Parser, Binding; PLAN G2623 closes; an acceptance mover) SPEC 8.13.2, 15.2.2, 15.3.3, 15.3.6, 15.4.1, 15.6.1, F.3.2.
+  - **Rule.** `a outlives b` and `b outlives a` together state an equality, also through others, through `static` and in any order. Where a declaration's lines make an Origin that it declares equal to
+    another, its Types, Constraints and Contract references hold ONE value for the set: a fixed one if there is one, else the first that the signature declares.
+  - **Owner.** `CloseEqualitySets` finds the sets once, when the declaration closes; `RewriteDeclaredTypes` is the one step that puts the values in. Three sentences bind it. (1) A declaration rewrites at its
+    own close everything that it bound before it (nodes outside its body, the columns without a node, the facts of its Constraints), by its own replacements and by those of every declaration around it.
+    (2) A projection filed before a close is completed by the same rules where it is read (`CompletedSubject`, `CompletedContract`). (3) A function's declaration closes at ONE place, the end of
+    `BindFunctionHeader`; whoever needs its row before gets an open one (`Filed`), and every other caller asserts that it is closed. A reader of ANOTHER declaration asks for its header first (an
+    override's header layer).
+  - **Order.** The omitted slots of the inputs, then the lines, then the result (15.4.3): a line may name what an input left out.
+  - **Why not at the readers.** The first trial compared sets at each use: every reader of an Origin needed the comparison, and two reviews found readers without it (an accessor's omitted receiver, a
+    Constraint of a function nested two deep). A marker over everything reachable after the Final bind, on 71,255 programs and the texts of the area's 39 test classes, finds a replaced Origin in interning
+    tables, memos and scratch alone.
+  - **Not yet.** What the Types of a signature publish closes no set of its Origins, as before this unit (SPEC 8.13.2, 15.6.1): Q-1716, PLAN G3904 on. A first form that asked whether the signature declares
+    an Origin was refused: it judged one contract by its spelling (`V{origin p}` against `x: V` with `{x.s}`).
+  - **Moves.** Refused now, VALID and accepted before: `==` alone; way out: one name in both places, or the two lines. Accepted now, VALID and refused before: two lines where only `==` was read (a getter's
+    result, a required getter, a conformance clause's Origin in a Field, a restated header that writes the original's other name). Refused now, INVALID and accepted before: an overload whose negative
+    Constraint reads two equal Origins as different; `given-both-i`. Records: an equality that is not proven at a later use is TWO records, one for each direction, where `==` gave one (SPEC 23.1.2: two
+    conditions). In 65,804 programs of the area, by text: 7 INVALID fall, 371 VALID open, 2,127 accepted
+    ones write `==`. One more falls, INVALID by the sentence that SPEC 15.6.1 got with this unit: `st/ks24-two` (two lines make `b` static, and a Closure whose slot `r` is
+    open meets `(ref{b}/i32) -> i32`: `b` gives `r` no bound, as `static` written there gives none). Asked, O-1317; the owner agreed on 12-28 (DECISIONS Q58); way out: `static` in the braces. By the
+    same sentence fall three more forms, each refused before with `static` written: the same inside a Closure's body, an input Type with an invariant slot (`I{b}` against `I{r}`), and an open slot of the Function Type's own
+    result (`k-owner/ks24/rv/old`: `clob-i`, `inv-v`, `decl-i`). With ONE line all stay accepted (PLAN G3841).
+  - **Rejected.** A second spelling of the equality beside the lines (Q48); the comparison at the readers; a close of the header wherever a projection asks for the row (review 4: the answer hung on which
+    projection stood first).
+- **R7-M765 A relation of Origins is written `a outlives b`, without `origin`; the item is known by its own tokens** (Q-1713, W-708; Back, 2026-12-28; Q51, the owner's O-1309; Parser, Binding; an acceptance mover) SPEC 7.5,
+  15.3.3, F.3.2, F.8. Page `artifacts/units/simplify-relation/page.md`, readers `build/review.md` and (the Middle's, of the join). Replaces in part R7-M754 (the spelling of a clause) and R7-M761 (the word in "an `origin` line").
+  - **Rule (R1).** An item is an Origin clause where an OriginExpression, `outlives` and a token that begins an Origin (a Name, `static`, `(`) follow each other, in every list of items that admits one. `origin` only declares, in
+    braces. No VALID program changes its meaning: no other item has a Name behind an operand and an Origin behind that Name.
+  - **Owner.** `Parser.IsOriginRelationStart`, one scan of the expression (`SkipOriginExpression`), without a lookup of names. It replaces the word, a second scan of a group, and the two guesses at a missing or misspelt operator: a clause
+    that is read has its word, so it is never a recovery, and Binding no longer asks whether it is one.
+  - **A broken clause (R2).** In the leading region of a body, an item that was read as an OriginExpression AND NOTHING ELSE, with a Name directly behind it, is one: its `ExpectedSyntax_Kd` stands, an Error stands for the item, and the
+    region goes on, so the clauses behind it keep their place. One fact decides: the parse ended where the scan of R1 ends. Every other item is a statement, which keeps its tree and its records (SPEC 23.1.2) and ends the region.
+  - **A call of a function named `origin`** in a leading region is a call again without a rule of its own (F.3.2 loses its paragraph): `origin(b) == a` is a comparison.
+  - **`OriginRelationOperator_Kd` leaves:** nothing writes it. What a line with another sign reports in the leading region of a body, and at each its `UnprovenOriginRelation_Kd` where a use needs the relation (`join/op.tsv`):
+    `origin a == b` and `origin a = b`: `ExpectedSyntax_Kd` at `a`, a broken clause (R2), so a clause behind it stands. `a == b`: `DiscardedValue_Kd`, a comparison; `a = b`: `InvalidAssignment_Kd` and the assignment's own
+    `UnprovenOriginRelation_Kd`; both are statements that end the region, so a clause behind them is one `MisplacedSyntax_Kd`. In a struct each of the four is one `ExpectedSyntax_Kd` at its first token.
+  - **Moves.** Refused now, accepted before: the old spelling, whose way out is to drop the word. Newly accepted: none but `origin a` alone where `a` is a VALID item, which is another program than before. In the new spelling no VALID
+    program of 119,931 falls and no INVALID one opens (the Middle, join 63e915b0b6 against dev 5b22f1ecc). Of 87 broken clauses there 80 answer as dev answers the same text; the other 7 have clauses that dev cannot read.
+  - **Rejected.** To discard every item of the leading region that has a Name behind it (the first form of R2): an `if`/`else`, a call with a Closure's body or an assignment holds independent errors on other lines, and 14 programs of the
+    reader lost them. A record or a fix-it for the old spelling: the general record says what is wrong, "Expected line end", and a second path would be a rule for one form. Other spellings of the relation or of the declaration: Q51.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
