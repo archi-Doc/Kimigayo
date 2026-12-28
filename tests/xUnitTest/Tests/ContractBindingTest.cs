@@ -1478,7 +1478,7 @@ public class ContractBindingTest
     [InlineData("func f(self: ref/Self) -> (Option<ref{{{1}}}/ref{{{0}}}/i32>, ref{{a}}/i32)", "public func f(self: ref/Self) -> (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32) => (.None, self.x)")]
     [InlineData("func f<M>(self: ref/Self, m: M) -> ref{{a}}/i32\n    M is Mark<ref{{{1}}}/ref{{{0}}}/i32>", "public func f<M>(self: ref/Self, m: M) -> ref{{a}}/i32 => self.x")]
     [InlineData("func f(self: ref/Self) -> ref{{a}}/i32\n    origin {0} outlives {1}", "public func f(self: ref/Self) -> ref{{a}}/i32 => self.x")]
-    [InlineData("func f(self: ref/Self, w: ref{{origin o}}/i32) -> ref{{a}}/i32\n    origin o == {0}\n    origin o outlives {1}", "public func f(self: ref/Self, w: ref{{origin o}}/i32) -> ref{{a}}/i32 => self.x")]
+    [InlineData("func f(self: ref/Self, w: ref{{origin o}}/i32) -> ref{{a}}/i32\n    origin o outlives {0}\n    origin {0} outlives o\n    origin o outlives {1}", "public func f(self: ref/Self, w: ref{{origin o}}/i32) -> ref{{a}}/i32 => self.x")]
     [InlineData("func f<X>(self: ref/Self, w: Option<X.(KV).View{{{0}, {1}}}>) -> ref{{a}}/i32\n    X is KV", "public func f<X>(self: ref/Self, w: Option<X.(KV).View{{{1}, {0}}}>) -> ref{{a}}/i32\n    X is KV\n    return self.x")]
     [InlineData("property p: (Option<ref{{{1}}}/ref{{{0}}}/i32>, ref{{a}}/i32) has get", "public computed p: (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32)\n    get() -> (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32) => (.None, self.x)")]
     [InlineData("property p: (Option<ref{{{1}}}/ref{{{0}}}/i32>, ref{{a}}/i32) has get", "public let p: (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32) = (.None, $abort(\"p\"))")]

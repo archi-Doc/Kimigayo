@@ -308,7 +308,7 @@ public partial class OriginRelationDiagnosticTest
     // g11 a dependent PrerequisiteUnavailable_Kd beside its two). A stated Origin of the expected element Type stays fixed (B's ruling 1):
     // g5's one record is b's, as its assignment twin g5t's, and a stated Dictionary value Type's alike (l_dict_stated: b's one record, the
     // literal's dependent one gone; B's ruling 10). Valid twins: equal inner Origins (g3, g3u), a covariant inner `ref` (g4), a
-    // premise (g7) or a cycle (k1, k1u; dev: InternalInvariant_Kd) proving `p == q`, and equal Types (c1s, p1s); the cycle at a join is
+    // cycle of premises (k1, k1u; dev: InternalInvariant_Kd) proving `p == q`, and equal Types (c1s, p1s); the cycle at a join is
     // PLAN G394's (its root IsSubtype reads no premise). A contravariant position whose Origins differ (c1, c1c, and c1v) takes a region
     // of the place, which both bound from below (SPEC 15.3.6: with no candidate it is a local region; APlacesRegionHasItsVerdict); a stated one stays (c_stated).
     // An unformed pair layer (p1) is its formation record alone, as the fit's FitOuterOrigins decides (dev: InternalInvariant_Kd beside).
@@ -328,7 +328,6 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("g4", "func f(a: ref{origin r}/ref{origin p}/i32, b: ref{r}/ref{origin q}/i32) -> i32\n    let arr: Array<ref/ref/i32> = [a, b]\n    return 0\n", "")]
     [InlineData("g5", G1379Pq + "    let arr: Array<uniq{r}/ref{p}/i32> = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:51")]
     [InlineData("g5t", G1379Pq + "    var w: uniq{r}/ref{p}/i32 = a@move\n    w = b@move\n    return 0\n", "UnprovenOriginRelation@3:9")]
-    [InlineData("g7", G1379Pq + "    origin p outlives q\n    origin q outlives p\n    let arr: Array<uniq/ref/i32> = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("g10", G1379Pq + "    let arr: [_ of _] = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:26 UnprovenOriginRelation@2:34")]
     [InlineData("g11", G1379Pq + "    let d: Dictionary<i32, uniq/ref/i32> = [1: a@move, 2: b@move]\n    return 0\n", "UnprovenOriginRelation@2:48 UnprovenOriginRelation@2:59")]
     [InlineData("l_dict_stated", G1379Pq + "    let d: Dictionary<i32, uniq{r}/ref{p}/i32> = [1: a@move, 2: b@move]\n    return 0\n", "UnprovenOriginRelation@2:65")]

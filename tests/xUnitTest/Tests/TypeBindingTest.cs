@@ -209,7 +209,7 @@ public partial class TypeBindingTest
     public static TheoryData<string, string, string> ObjectTargetRows => new()
     {
         { "objLetBad2", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x outlives w", StringComparison.Ordinal), "UnprovenOriginRelation_Kd h@move" },
-        { "objLetEqOk", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x == w", StringComparison.Ordinal), string.Empty },
+        { "objLetEqOk", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x outlives w\n    origin w outlives x", StringComparison.Ordinal), string.Empty },
         { "objLetSwapBad", ObjectTargetLet.Replace("{premise}", "x outlives w", StringComparison.Ordinal) + ObjectTargetRh, "UnprovenOriginRelation_Kd h@move" },
         {
             "objRetBad",

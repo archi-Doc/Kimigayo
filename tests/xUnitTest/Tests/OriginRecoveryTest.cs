@@ -84,7 +84,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    origin a = b\n    return x")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    origin a outlives b and\n    return x")]
     [InlineData("func f(x: [2 of i32]{origin a}) => ()\nlet values = [1, 2]\nf(values)")]
     public void UsesOfAnInvalidOriginContractRestOnItsCause(string source)
     {
@@ -92,7 +92,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
         c.Binding.ReportDiagnostics();
         var errors = c.Diagnostics.Finalize(rejected: true).Diagnostics;
         output.WriteLine(string.Join("\n", errors.Select(static x => x.Code + " " + x.Span + " " + x.Message)));
-        Assert.Equal([source.Contains("    origin ", StringComparison.Ordinal) ? "OriginRelationOperator_Kd" : "OriginBracesTarget_Kd", "TypeMismatch_Kd"], errors.Select(static x => x.Code));
+        Assert.Equal([source.Contains("    origin ", StringComparison.Ordinal) ? "MissingSyntax_Kd" : "OriginBracesTarget_Kd", "TypeMismatch_Kd"], errors.Select(static x => x.Code));
     }
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G530): a function reference whose structure fits and whose comparison names no fact read
@@ -100,14 +100,14 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     // an assignment; a structure that differs, or an Origin misfit of the contract that no repair of the clause removes (a result or a
     // parameter against `static`), stays its own record, and under a valid clause the reference converts.
     [Theory]
-    [InlineData(PairG + "a = b" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "OriginRelationOperator_Kd")]
+    [InlineData(PairG + "a outlives b and" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "MissingSyntax_Kd")]
     [InlineData(PairG + "a == c" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "MissingOriginBinding_Kd")]
-    [InlineData(PairG + "a = b" + ZeroBody, "let t: ((ref/i32, ref/i32) -> i32, i32) = (g, 1)", "OriginRelationOperator_Kd")]
-    [InlineData(PairG + "a = b" + ZeroBody, "let c = true\n    let f: (ref/i32, ref/i32) -> i32 = if c => g else => g", "OriginRelationOperator_Kd")]
-    [InlineData(PairG + "a = b" + ZeroBody, "var f: (ref/i32, ref/i32) -> i32 = g\n    f = g", "OriginRelationOperator_Kd")]
-    [InlineData(PairG + "a = b" + ZeroBody, "let f: (ref/i64, ref/i32) -> i32 = g", "OriginRelationOperator_Kd TypeMismatch_Kd")]
-    [InlineData("func g(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32\n    origin a = b\n    return x", "let f: (ref/i32, ref/i32) -> ref{static}/i32 = g", "OriginRelationOperator_Kd UnprovenOriginContract_Kd")]
-    [InlineData("func g(x: ref{static}/i32, y: ref{origin b}/i32) -> i32\n    origin b = static" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "OriginRelationOperator_Kd UnprovenOriginContract_Kd")]
+    [InlineData(PairG + "a outlives b and" + ZeroBody, "let t: ((ref/i32, ref/i32) -> i32, i32) = (g, 1)", "MissingSyntax_Kd")]
+    [InlineData(PairG + "a outlives b and" + ZeroBody, "let c = true\n    let f: (ref/i32, ref/i32) -> i32 = if c => g else => g", "MissingSyntax_Kd")]
+    [InlineData(PairG + "a outlives b and" + ZeroBody, "var f: (ref/i32, ref/i32) -> i32 = g\n    f = g", "MissingSyntax_Kd")]
+    [InlineData(PairG + "a outlives b and" + ZeroBody, "let f: (ref/i64, ref/i32) -> i32 = g", "MissingSyntax_Kd TypeMismatch_Kd")]
+    [InlineData("func g(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32\n    origin a outlives b and\n    return x", "let f: (ref/i32, ref/i32) -> ref{static}/i32 = g", "MissingSyntax_Kd UnprovenOriginContract_Kd")]
+    [InlineData("func g(x: ref{static}/i32, y: ref{origin b}/i32) -> i32\n    origin b outlives static and" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "MissingSyntax_Kd UnprovenOriginContract_Kd")]
     [InlineData(PairG + "a outlives b\n    origin b outlives a" + ZeroBody, "let f: (ref/i32, ref/i32) -> i32 = g", "")]
     public void AFunctionReferenceOverAnInvalidOriginContractRestsOnItsCause(string declaration, string use, string codes)
     {
@@ -120,15 +120,15 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
 
     // SPEC 23.1.2, 15.3.3 (R7-E1d, DIAGNOSTICS rule 4): a failed clause fails no other part of its owner, so the resting InvalidOrigin it
     // writes into the owner yields, with the clause's edge, to the owner's own later failure, reported as it is without the clause (the
-    // rows with `==` show it for the receiver and the conformance): a receiver (direct, so the recovery clause's edge is gone), the first of
+    // rows with a valid clause show it for the receiver and the conformance): a receiver (direct, so the recovery clause's edge is gone), the first of
     // two (receiver, then shapes). A conformance Use is no owner of the clause and keeps its record.
     [Theory]
-    [InlineData(Receiver + "= b\n        return 0", "InvalidTypeFormation_Kd OriginRelationOperator_Kd")]
+    [InlineData(Receiver + "outlives b and\n        return 0", "InvalidTypeFormation_Kd MissingSyntax_Kd")]
     [InlineData(Receiver + "outlives b\n        origin b outlives a\n        return 0", "InvalidTypeFormation_Kd")]
     [InlineData(
-        Receiver + "= b\n        return 0\n    public func f(self: uniq/Self, x: i32) -> i32\n        return 0",
-        "InvalidTypeFormation_Kd OriginRelationOperator_Kd ParameterShapeMismatch_Kd")]
-    [InlineData(Conformance + "        origin a = b\n" + Unsafe, "IncompatibleContractImplementation_Kd OriginRelationOperator_Kd")]
+        Receiver + "outlives b and\n        return 0\n    public func f(self: uniq/Self, x: i32) -> i32\n        return 0",
+        "InvalidTypeFormation_Kd MissingSyntax_Kd ParameterShapeMismatch_Kd")]
+    [InlineData(Conformance + "        origin a outlives b and\n" + Unsafe, "IncompatibleContractImplementation_Kd MissingSyntax_Kd")]
     [InlineData(Conformance + Unsafe, "IncompatibleContractImplementation_Kd")]
     public void AnOwnersOwnFailureTakesTheSlotOfItsClausesRestingFailure(string source, string codes)
     {
@@ -212,7 +212,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     {
         const string Source = """
             func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{static}/i32
-                origin a = b
+                origin a outlives b and
                 let local = 1
                 return local@ref
             let wrong: i32 = true
@@ -220,7 +220,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
         var c = MinimalEmissionTest.Analyze(Source);
         c.Binding.ReportDiagnostics();
         c.ReportAnalysis();
-        Assert.Equal(["OriginRelationOperator_Kd", "UnsatisfiedOriginRelation_Kd", "TypeMismatch_Kd"], c.Diagnostics.Finalize(rejected: true).Diagnostics.Select(static x => x.Code));
+        Assert.Equal(["MissingSyntax_Kd", "UnsatisfiedOriginRelation_Kd", "TypeMismatch_Kd"], c.Diagnostics.Finalize(rejected: true).Diagnostics.Select(static x => x.Code));
     }
 
     [Fact]

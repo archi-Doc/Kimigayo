@@ -334,7 +334,7 @@ public class ReferenceDiagnosticTest
     [Theory]
     [InlineData(Holder + "func run(h: ref/Holder{origin x}, g: ref/Holder{origin y}) -> i32\n    let k: (ref/Holder{origin y}, Option<ref{y}/ref{x}/i32>) = (h, .None)\n    return k.0.peek()\nlet n = 3\nlet h = Holder.init(n@ref)\nrequire run(h@ref, h@ref) == 3 else => $abort(\"run\")", "y}, Option")]
     [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{origin x} = h\n    let j: ref{x}/i32 = k.item\n    return j@follow\n" + RunTail, "x} = h")]
-    [InlineData(Holder + "struct Box {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func make(value: ref{a}/i32) -> Holder{origin a}\n        origin a outlives a\n        origin a outlives a\n        return Holder.init(value)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "a}\n        origin a outlives")]
+    [InlineData(Holder + "struct Box {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func make(value: ref{a}/i32) -> Holder{origin a}\n        origin a outlives a\n        return Holder.init(value)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "a}\n        origin a outlives")]
     public void ARepeatedOriginRestsItsUsesOnTheDuplicate(string source, string set)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);

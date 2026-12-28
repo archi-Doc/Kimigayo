@@ -61,8 +61,8 @@ public class FixedOriginRetentionTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(false, "origin z == x", false)]
-    [InlineData(true, "origin z == x", true)]
+    [InlineData(false, "origin z outlives x\n    origin x outlives z", false)]
+    [InlineData(true, "origin z outlives x\n    origin x outlives z", true)]
     [InlineData(false, "origin z outlives x\n    origin x outlives z", true)]
     [InlineData(true, "origin z outlives x\n    origin x outlives z", false)]
     [InlineData(false, "origin z outlives x", false)]

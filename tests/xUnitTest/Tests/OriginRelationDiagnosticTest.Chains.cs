@@ -55,21 +55,21 @@ public partial class OriginRelationDiagnosticTest
         // it. With x == a the twin owes the same relation, at the row that asks it.
         {
             Cell + "func f(pa: ref{origin a}/i32, pb: ref{origin b}/i32, mk: () -> Option<(" + Chain + ")>) -> Option<C{origin x}>\n    origin x == zz\n    return .None\n",
-            [Unproven + "ref{a}/C{x}"], "x == zz", "x == a", [Unproven + "ref{x}/ref{b}/i32"]
+            [Unproven + "ref{a}/C{x}"], "x == zz", "x outlives a\n    origin a outlives x", [Unproven + "ref{x}/ref{b}/i32"]
         },
         {
             Cell + "func f(pa: ref{origin a}/i32, pb: ref{origin b}/i32, pc: ref{origin c}/i32, mk: () -> Option<(" + Chain + ", ref{x}/ref{c}/i32)>) -> Option<C{origin x}>\n" +
             "    origin x == zz\n    return .None\n",
-            [Unproven + "ref{a}/C{x}", Unproven + "ref{a}/C{x}"], "x == zz", "x == a", [Unproven + "ref{x}/ref{b}/i32", Unproven + "ref{x}/ref{c}/i32"]
+            [Unproven + "ref{a}/C{x}", Unproven + "ref{a}/C{x}"], "x == zz", "x outlives a\n    origin a outlives x", [Unproven + "ref{x}/ref{b}/i32", Unproven + "ref{x}/ref{c}/i32"]
         },
         {
             Cell + "func f(pa: ref{origin a}/i32, pc: ref{origin c}/i32, mk: () -> Option<(" + Hops + ")>) -> Option<(C{origin x}, C{origin y})>\n" +
-            "    origin x == zz\n    origin y == a\n    return .None\n",
-            [Unproven + "ref{y}/ref{x}/i32"], "x == zz", "x == a", [Unproven + "ref{x}/ref{c}/i32"]
+            "    origin x == zz\n    origin y outlives a\n    origin a outlives y\n    return .None\n",
+            [Unproven + "ref{y}/ref{x}/i32"], "x == zz", "x outlives a\n    origin a outlives x", [Unproven + "ref{x}/ref{c}/i32"]
         },
         {
             Cell + "func f(pa: ref{origin a}/i32, pb: ref{origin b}/i32, mk: () -> Option<(" + Chain + ")>) -> Option<C{origin x}>\n" +
-            "    origin b outlives a\n    origin x == zz\n    return .None\n", [], "x == zz", "x == a", []
+            "    origin b outlives a\n    origin x == zz\n    return .None\n", [], "x == zz", "x outlives a\n    origin a outlives x", []
         },
 
         // A failed clause over an Origin that a conformance clause of D declares: b >= a holds whatever x is, so it is reported at its last edge. A failed Field Type
@@ -190,9 +190,9 @@ public partial class OriginRelationDiagnosticTest
     [Fact]
     public void AChainRecordNamesTheRelationThatFails()
     {
-        var declaration = Cell + "struct D {origin a, origin b, origin x, origin y}\n    origin b outlives a\n    origin x == zz\n    origin y == a\n    public let f: (" + Cycle + ")\n";
+        var declaration = Cell + "struct D {origin a, origin b, origin x, origin y}\n    origin b outlives a\n    origin x == zz\n    origin y outlives a\n    origin a outlives y\n    public let f: (" + Cycle + ")\n";
         Assert.DoesNotContain(DiagnosticCorpus.Check(declaration + Main).Diagnostics, static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd));
-        var source = declaration.Replace("x == zz", "x == a", StringComparison.Ordinal) + UseOf("D", "ab", "    origin b0 outlives a0\n") + Main;
+        var source = declaration.Replace("x == zz", "x outlives a\n    origin a outlives x", StringComparison.Ordinal) + UseOf("D", "ab", "    origin b0 outlives a0\n") + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(
             (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<D{a: a0, b: b0}>", "requires a0 outlives b0, which is not proven", "ref{b}/ref{y}/i32"),

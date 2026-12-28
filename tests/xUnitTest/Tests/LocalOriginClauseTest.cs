@@ -352,8 +352,8 @@ public partial class LocalOriginClauseTest
         Assert.Equal(source.IndexOf("origin a outlives b", StringComparison.Ordinal), error.Related![0].Span!.Value.Start);
     }
 
-    // An `==` clause of the Type is judged at the occurrence; with its forward direction proven, A5's record is the failing direction's
-    // `outlives` relation, relating the `==` clause (R6-check H5, DECISIONS R5-M185; H3b T47: it was `q == p`). Also where a slot is the
+    // The Type's two clauses that make its Origins equal are judged at the occurrence; with `a outlives b` proven, A5's record is the other's
+    // relation, relating that clause (R6-check H5, DECISIONS R5-M185; H3b T47: it was `q == p`). Also where a slot is the
     // region b, `var` or `let` (SPEC 15.6.5, the owner's O-1042 (A)): the published clause fails at its use, whatever value b takes (the
     // Middle's rule 12-21; pub/rr inf-var-i, inf-let-i). Where the relations of two later Types (Eql) alone give the slot wA two values, p
     // and q, the one that names p records alone, relating its own `a outlives b`, in either order, and S's adds none (pub/rr two-inf-i,
@@ -371,11 +371,12 @@ public partial class LocalOriginClauseTest
     [InlineData(EqlType + "func f<s/T>(p: ref/i32, q: ref/i32, m: Option<s{p}/ref{q}/i32>) -> i32\n    s is owner or ref\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: p}> = .None\n    let k: Option<Eql{a: wA, b: q}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p")]
     public void ATypesEqualityClauseIsJudgedAtTheOccurrence(string body, string at, string shorter)
     {
-        var source = Ordered.Replace("origin a outlives b", "origin a == b", StringComparison.Ordinal) + body + Main;
-        var clause = at.Contains("Eql", StringComparison.Ordinal) ? "origin a outlives b" : "origin a == b"; // Eql's or S's, each written once.
+        var source = Ordered.Replace("origin a outlives b", "origin a outlives b\n    origin b outlives a", StringComparison.Ordinal) + body + Main;
+        var (clause, start) = at.Contains("Eql", StringComparison.Ordinal) ? ("origin a outlives b", source.LastIndexOf("origin a outlives b", StringComparison.Ordinal))
+            : ("origin b outlives a", source.IndexOf("origin b outlives a", StringComparison.Ordinal)); // Eql's, which stands behind S, or S's.
         var error = AssertDeclared(source, at, $"requires q outlives {shorter}, which is not proven", clause);
         Assert.Equal(source.IndexOf(at, StringComparison.Ordinal), error.Span!.Value.Start);
-        Assert.Equal(source.IndexOf(clause, StringComparison.Ordinal), error.Related![0].Span!.Value.Start);
+        Assert.Equal(start, error.Related![0].Span!.Value.Start);
     }
 
     // tcsf: SPEC 15.3.6 with 15.3.3 and 15.6.1 (R7-O2 A4-L, the Middle's Q-A): the local's Type's own clause is a bound of its omitted

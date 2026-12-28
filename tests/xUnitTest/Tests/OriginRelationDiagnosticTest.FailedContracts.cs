@@ -156,7 +156,7 @@ public partial class OriginRelationDiagnosticTest
         },
         // g-guessed-method
         {
-            "struct D {origin a}\n    origin a = static\n    public let r: ref{a}/i32\n" +
+            "struct D {origin a}\n    origin a outlives static and\n    public let r: ref{a}/i32\n" +
             "    public init(r: ref{a}/i32) => self.r = r\n" +
             "    public func m(self: ref/Self, l: ref/i32) -> ref{a}/i32 => l\n",
             ["UnprovenOriginRelation_Kd l"],
@@ -294,14 +294,14 @@ public partial class OriginRelationDiagnosticTest
         {
             "struct C {origin s}\n    public let r: ref{s}/i32\n" +
             "    public init(r: ref{s}/i32) => self.r = r\n" +
-            "func g(a: ref/i32, b: ref/i32, l: ref/i32) -> ref{a}/i32\n    origin b = a\n    return l\n",
+            "func g(a: ref/i32, b: ref/i32, l: ref/i32) -> ref{a}/i32\n    origin b outlives a and\n    return l\n",
             ["UnprovenOriginRelation_Kd l"],
             null,
             []
         },
         // g-guessed-method-dep
         {
-            "struct D {origin a, origin b}\n    origin b = a\n    public let r: ref{a}/i32\n" +
+            "struct D {origin a, origin b}\n    origin b outlives a and\n    public let r: ref{a}/i32\n" +
             "    public init(r: ref{a}/i32) => self.r = r\n" +
             "    public func m(self: ref/Self, l: ref{b}/i32) -> ref{a}/i32 => l\n",
             ["UnprovenOriginRelation_Kd l"],

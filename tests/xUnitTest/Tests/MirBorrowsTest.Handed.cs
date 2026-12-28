@@ -575,7 +575,7 @@ public sealed partial class MirBorrowsTest
     // `g3471/gives/rv3/p/nb5-v`): what stands at the one reaches the other either way, also through a third argument (`tri-uniq-i`). Without `relation` nothing relates them.
     [Theory]
     [InlineData("struct S<T, U>\n    U is T\n    Self is P<T, U>", "\n    U is T", "S<ref{origin a}/i32, ref{a}/i32>", "origin a outlives a", "P<X, Y>")]
-    [InlineData("struct S {origin o, origin q}\n    origin o == q\n    Self is P<ref{o}/i32, ref{q}/i32>", "\n    origin o == q", "S{o: origin a, q: a}", "origin a outlives a", "P<X, Y>")]
+    [InlineData("struct S {origin o, origin q}\n    origin o outlives q\n    origin q outlives o\n    Self is P<ref{o}/i32, ref{q}/i32>", "\n    origin o outlives q\n    origin q outlives o", "S{o: origin a, q: a}", "origin a outlives a", "P<X, Y>")]
     [InlineData("contract Source\n    associate Item\nstruct Walk {origin k}\n    Self is Source\n    associate Item is ref{k}/i32\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    I.Item is T\n    Self is P<T, I.Item>", "\n    I.Item is T", "S<Walk{origin a}, ref{a}/i32>", "origin a outlives a", "P<X, Y>")]
     [InlineData("contract Source\n    associate Item\nstruct Walk {origin k}\n    Self is Source\n    associate Item is ref{k}/i32\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    Self is P<T, I.Item> when I.Item is T", " when I.Item is T", "S<Walk{origin a}, ref{a}/i32>", "origin a outlives a", "P<X, Y>")]
     [InlineData("struct S {origin o}\n    origin o outlives static\n    Self is P<ref{static}/i32, ref{o}/i32>", "\n    origin o outlives static", "S{origin a}", "origin a outlives static", "P<X, Y>")]

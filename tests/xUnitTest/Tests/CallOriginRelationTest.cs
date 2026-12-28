@@ -1599,7 +1599,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         string Source(string clause) => program.Replace("%", clause) + Main;
         var source = Source(string.Empty);
         Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "null")], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source(indent + "origin c == d\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source(indent + "origin c outlives d\n" + indent + "origin d outlives c\n")).Diagnostics);
     }
 
     // SPEC 15.3.7, 15.6.4 step 3 (PLAN G2094): w at `null` needs `a outlives b`, unproven (one record); g's result premise for
