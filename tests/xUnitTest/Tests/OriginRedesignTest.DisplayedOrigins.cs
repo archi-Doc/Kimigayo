@@ -47,7 +47,6 @@ public partial class OriginRedesignTest
     }
 
     // SPEC 5.7: an owning raw layer shows its mark. A constructor's receiver is `self`, and an inferred region its place: no name.
-    // SPEC 15.3.4: an Origin that a Constraint declares shows its name.
     [Theory]
     [InlineData("struct B {origin b}\n    let data: raw{own}/ref{b}/u8", "data", "raw{own}/ref{b}/u8")]
     [InlineData("func f(x: ref/i32) -> i32\n    let v = S.init(x)\n    return v.v@follow", "v", "S{<inference origin at 5:5>}")]
