@@ -936,15 +936,12 @@ public sealed partial class Binding
 
             if (layer is { Kind: BoundTypeKind.Parameter })
             {
-                // SPEC 10.8: a literal at the original whose target is fixed fits that target and binds the binder to owner: the pair is the target.
-                if (!binding.Infer(layer, target!, this.Solve, this.Frame, lengths: true, relateLater: true))
-                {
-                    return false;
-                }
-
-                fixedType = this.FrameType(pattern);
+                // SPEC 10.8: a literal at the original whose target is fixed has that target there as an open one has its default (InferOwnType):
+                // the pair is the layer that the binder's sources form, an owner one where none has fixed it.
+                return this.InferAdapted(pattern, target!, literal);
             }
-            else if (layer is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector } && IsExactSource(layer, this.SlotOwner, this.Frame) &&
+
+            if (layer is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector } && IsExactSource(layer, this.SlotOwner, this.Frame) &&
                 FrameSlot(this.SlotOwner, selector.Root) is >= 0 and var slot && Selector(this.Frame, slot) is null)
             {
                 _ = binding.IsSource(this.Frame, slot, target!, layer.Components[0]); // No source to compare with: it fixes the binder.
