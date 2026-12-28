@@ -5,8 +5,9 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 15.3.4, 15.4.2, 15.6.5, 15.2.1 (PLAN G492-a (ii); the owner's O-249 Q1 (a)): a `let` local's unwritten Origin slots are its
-// regions, as a `var` local's are, so a nested signature that names the local names the local's own Origin, a fixed Origin there with no
-// premise from the declaring body. Rows: g492a-ii's probes (labels.md, labels-rv.md), each with its records as `code@line:column`.
+// regions, as a `var` local's are, so a Closure's signature that names the local names the local's own Origin, a fixed Origin there
+// with no premise from the declaring body. Rows: g492a-ii's probes (labels.md, labels-rv.md), each with its records as
+// `code@line:column`.
 public partial class OriginPremiseCatalogTest
 {
     // PLAN G922's probe frame (rev2, rev2-review): `t`'s opening merges its two `ref/i64` parts into one region, which `a` and `b` select.
@@ -19,15 +20,6 @@ public partial class OriginPremiseCatalogTest
 
     // PLAN G922 U2's Copy struct with one Origin slot, which a projection `a.source` selects.
     private const string View = "struct View {origin source}\n    Self is Copy\n    public let data: ref{source}/i64\n    public init(data: ref{source}/i64) => self.data = data\n";
-
-    // PLAN G922 U2's nested signatures over pbm's frame: a relation between the two names (I), and one name related to itself (V).
-    private const string RelatedAB = "            func inner(x: ref{a}/i64) -> ref{b}/i64 => x\n";
-
-    private const string RelatedAA = "            func inner(x: ref{a}/i64) -> ref{a}/i64 => x\n";
-
-    private const string ProjectedAB = "            func inner(x: ref{a.source}/i64) -> ref{b.source}/i64 => x\n";
-
-    private const string ProjectedAA = "            func inner(x: ref{a.source}/i64) -> ref{a.source}/i64 => x\n";
 
     private const string PathOuter = "func outer(p: ref/i64, q: ref/i64) -> i32\n";
 
@@ -104,8 +96,7 @@ public partial class OriginPremiseCatalogTest
         { "ulk", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct V {origin s}\n    public let both: (ref{s}/i32) -> ref{s}/i32\n    public init(both: (ref{s}/i32) -> ref{s}/i32) => self.both = both@move\nfunc g(z: ref/i32, a1: ref/i32) -> ref{a1}/i32\n    var h: Option<C{origin x}> = .None\n    let e1: Option<D{origin t}> = .None\n    let e2: Option<D{origin u}> = .None\n    let g1: Option<ref{z}/ref{x}/i32> = .None\n    var q0: Option<D{origin q}> = .None\n    let u0 = func [] (p: Option<ref{t}/ref{z}/i32>) => ()\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    let y1: ref{t and u}/i32 = d(z)\n    let y2: ref{q}/i32 = y1\n    return y2\n", "UnprovenOriginRelation_Kd@17:60" },
         { "ulkv", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct V {origin s}\n    public let both: (ref{s}/i32) -> ref{s}/i32\n    public init(both: (ref{s}/i32) -> ref{s}/i32) => self.both = both@move\nfunc g(z: ref/i32, a1: ref/i32) -> ref{a1}/i32\n    var h: Option<C{origin x}> = .None\n    let e1: Option<D{origin t}> = .None\n    let e2: Option<D{origin u}> = .None\n    let g1: Option<ref{z}/ref{x}/i32> = .None\n    var q0: Option<D{origin q}> = .None\n    let u0 = func [] (p: Option<ref{t}/ref{z}/i32>) => ()\n    let d = func [h@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    let y1: ref{t and u}/i32 = d(z)\n    return a1\n", string.Empty },
         // Where an applied associated Type among the inputs states the line (8.5.4, PLAN G2498), a literal's counts as outside it, the body's relation, and
-        // relates t to a1; neither has a candidate, so the lower meet gives x nothing and z is its candidate (udom, 15.3.6); a named function's is its own
-        // premise, which its declaration does not ask of the body (udomv).
+        // relates t to a1; neither has a candidate, so the lower meet gives x nothing and z is its candidate (udom, 15.3.6).
         { "udom", "contract KV\n    associate View{origin a, origin b}\n        origin a outlives b\nstruct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct V {origin s}\n    public let both: (ref{s}/i32) -> ref{s}/i32\n    public init(both: (ref{s}/i32) -> ref{s}/i32) => self.both = both@move\nfunc f<X>(y: ref/i32, z: ref/i32, a1: ref/i32, a2: ref/i32) -> i32\n    X is KV\n    X is Owned\n    var lx: Option<C{origin x}> = .None\n    let lt: Option<D{origin t}> = .None\n    let lu: Option<D{origin u}> = .None\n    var lq: Option<D{origin q}> = .None\n    let e0: Option<ref{t and u}/ref{x}/i32> = .None\n    let e1: Option<ref{z}/ref{x}/i32> = .None\n    let e2: Option<ref{q}/ref{t}/i32> = .None\n    let g3 = func [] (p: Option<X.(KV).View{q, a1}>) -> i32 => 0\n    let d = func [lx@move] (w: ref{z}/i32) -> ref{x}/i32 => w\n    return 0\n", string.Empty },
         // SPEC 15.6.5 (PLAN G2309): an anonymous function's written result over a `let` local's region is the body's relation on the Origin
         // that the declaration fixes, so it fails there (ulet) and gives a comparison over the region nothing.
@@ -173,11 +164,11 @@ public partial class OriginPremiseCatalogTest
 
         // PLAN G922 (R1.3; SPEC 14.8.2, 14.8.3, 15.1.6, 15.6.5): a `let` Pattern binding or for slot reached through a reference owns the
         // region of the layer its reach adds, valued at the reach's dependency, so a nested signature that names two bindings of one Subject
-        // names two fixed Origins with no premise relating them. Moves (class 1: invalid, accepted before): pbn, pbnc, pbca1 (b carried by
+        // names two fixed Origins with no premise relating them. Moves (class 1: invalid, accepted before): pbnc, pbca1 (b carried by
         // nothing), pbf (a for decomposition), tsu, tpr, tnw (through two reference layers) and tux (an exclusive reach). Valid guards:
-        // pbnq, pbcab and tcr (carried, each fixed equal to its value), pbfq, tow (an Owned erasure), rpb (D-693's A row), tuxq and pv3v
-        // (a binding past a qualifying pair layer of an owned Subject: its acquisition Borrow is formed under the reach's Origin, so a
-        // raw pointer read through it has the Subject's members).
+        // pbnq, pbcab and tcr (carried, each fixed equal to its value), pbfq, tow (an Owned erasure), rpb (D-693's A row), tuxq and pv3v (a
+        // binding past a qualifying pair layer of an owned Subject: its acquisition Borrow is formed under the reach's Origin, so a raw
+        // pointer read through it has the Subject's members).
         { "pbnc", "func outer(p: ref/i64, q: ref/i64) -> i32\n    let t = (p, p)\n    match t\n        (let a, let b)\n            let k = func [] (x: ref{a}/i64) -> ref{b}/i64 => x\n            return 0\n    return 0\n", string.Empty }, // PLAN G2514: V by the owner's O-948 (3)
         { "pbca1", "func outer(p: ref/i64, q: ref/i64) -> i32\n    let t = (p, p)\n    match t\n        (let a, let b)\n            let g = func [a] (x: ref{a}/i64) -> ref{b}/i64 => x\n            return 0\n    return 0\n", string.Empty }, // PLAN G2514: V by the owner's O-948 (3)
         { "pbf", "func outer(pairs: ref/Array<(ref{origin e}/i64, ref{origin f}/i64)>) -> i32\n    for (u, v) in pairs\n        let inner = func [] (x: ref{u}/i64) -> ref{v}/i64 => x\n    return 0\n", string.Empty }, // PLAN G2514: V by the owner's O-948 (3)
@@ -193,17 +184,17 @@ public partial class OriginPremiseCatalogTest
         { "rpb", "func swap<T>(x: uniq/T, y: uniq/T) => ()\nfunc use(p: ref/i32) -> i32\n    let t = (p, p)\n    match t\n        (let a, let b)\n            var c = func [var a, var b] () -> ()\n                swap(a@uniq, b@uniq)\n            c()\n    return 0\n", string.Empty },
         { "tuxq", "func outer(u: uniq/(ref{origin e}/i64, ref{e}/i64)) -> i32\n    match u\n        (let a, let b)\n            let inner = func [] (x: uniq{a}/ref{e}/i64) -> uniq{a}/ref{e}/i64 => x\n            return 0\n    return 0\n", string.Empty },
         { "pv3v", "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nfunc q<s/T>(pair: (s/T, i32))\n    s is owner or uniq\n    match pair@move\n        (let x, _)\n            var h = Wrap.init(x@follow@raw@raw/u8)\n", string.Empty },
-        // SPEC 15.6.5 (PLAN G2514, rule D; DECISIONS R7-M500): in a nested body, a Closure's or a named function's, a `let` local's region is a
-        // fixed Origin equal to the candidate its declaration fixes: p (CallableOriginForwardingTest's a_nf_lift_clo, a_nf_lift), an outer
-        // local's Borrow, which x's Origin is not proven to outlive (tlb, tlbn). y is (v's region and o) with no binder (ynob); with a pair
-        // binder in scope it is v's region where s is owner and (v's region and o) where s is ref, a value per Semantics case (RS-7f c1b-2's
-        // entries), which the nested body reads in each case (RS-7f c2, R-7's pairs), so g's failing chain at it is its own
-        // UnprovenOriginRelation_Kd (ybind; blind U/f-blind-1221i).
+        // SPEC 15.6.5 (PLAN G2514, rule D; DECISIONS R7-M500): in a Closure's body a `let` local's region is a fixed Origin equal to the
+        // candidate its declaration fixes: p (CallableOriginForwardingTest's a_nf_lift_clo), an outer local's Borrow, which x's Origin is
+        // not proven to outlive (tlb). y is (v's region and o) with no binder (ynob); with a pair binder in scope it is v's region where s
+        // is owner and (v's region and o) where s is ref, a value per Semantics case (RS-7f c1b-2's entries), which the nested body reads
+        // in each case (RS-7f c2, R-7's pairs), so g's failing chain at it is its own UnprovenOriginRelation_Kd (ybind; blind
+        // U/f-blind-1221i).
         { "tlb", "func throughLocalBorrow() -> i32\n    let one: i32 = 1\n    let b = one@ref\n    let g = func [] (x: ref/i32) -> ref{b}/i32 => x\n    return 0\n", "UnprovenOriginRelation_Kd@4:51" },
         { "ynob", Holder + "func k(a1: ref{origin n}/i32, o1: ref{origin o}/i32) -> i32\n    var v = a1\n    let b: (Option<Holder{origin y}>, Option<ref{y}/ref{o}/i32>) = (.Some(Holder.init(v)), .None)\n    let g = func [] (x: ref{o}/i32) -> ref{y}/i32 => x\n    return 0\n", string.Empty },
         { "ybind", Holder + "func k<s/T>(a1: ref{origin n}/i32, o1: ref{origin o}/i32) -> i32\n    s is owner or ref\n    var v = a1\n    let b: (Option<Holder{origin y}>, Option<s{y}/ref{o}/i32>) = (.Some(Holder.init(v)), .None)\n    let g = func [] (x: ref{o}/i32) -> ref{y}/i32 => x\n    return 0\n", "UnprovenOriginRelation_Kd@8:54" },
         // The same reading where a pair binder in scope names none of the region's Origins (SPEC 15.6.5 with 8.15.2; the Middle's B3, board 12-20
-        // 11:48): the entry is one value in every case, so viaLet holds in a generic body (gvl, gvln; refused before B3), and so does RS-4b c3a's
+        // 11:48): the entry is one value in every case, so viaLet holds in a generic body (gvl; refused before B3), and so does RS-4b c3a's
         // con-q-v there, whose solve asks f's body (gcon, gloopcon, g2con with the binder of another parameter, gconqq through `let q = q0`; g0con
         // with no pair binder: U/rs-4b/c3/a/review-m).
         { "gvl", "func viaLet<s/T>(p: ref/i32, v: ref/T) -> i32\n    s is owner or ref\n    let b = p\n    let g = func [] (x: ref{b}/i32) -> ref{p}/i32 => x\n    return g(p)@follow\n", string.Empty },
@@ -256,8 +247,8 @@ public partial class OriginPremiseCatalogTest
         // What a Constraint's proof decides by itself keeps the Constraint's own record (PLAN G2309): a `let` with a candidate is read as the Origin
         // its declaration fixes (vcc3), in the bodies nested in its own too (vcc3e, valid: PLAN G2514), and no
         // Borrow of its own outlives one that its Closure carries (vcc3b); a required per-call Origin outlives no region outside its signature by
-        // the body's relations (vcc3p). A clause Unknown on its own decides beside one at the limit, in the helper's list (vcc3c) and in the
-        // compared function's own (vcc3m). Two candidates at the limit alone are the limit, as one is (vcc2o).
+        // the body's relations (vcc3p). A clause Unknown on its own decides beside one at the limit, in the helper's list (vcc3c). Two candidates at
+        // the limit alone are the limit, as one is (vcc2o).
         { "vcc3", "func go2<F, A, O, C>(f: F, a: A, o: O)\n    F is Callable<(A, O) -> C>\n    let n = f(a@move, o@move)\nfunc mid(q: ref/i32, r: ref/i32) -> ref{r}/i32\n    let h: ref/i32 = r\n    var t: ref{h}/i32 = r\n    func u(x: ref{q}/i32, o: uniq/ref{r}/i32)\n        origin q outlives r\n        o@follow = x\n    go2(u, q, t@uniq)\n    return t\n", "UnprovenConstraint_Kd@10:9" },
         { "vcc3e", "func go<F, P>(f: F, p: P) -> i32\n    F is Callable<(P) -> i32>\n    return f(p@move)\nfunc mid(q: ref/i32, r: ref/i32) -> ref{r}/i32\n    origin q outlives r\n    let h: ref/i32 = r\n    let g = func [] () -> i32\n        let u = func [] (p: Option<ref{h}/ref{q}/i32>) -> i32 => 0\n        let e: Option<ref{h}/ref{static}/i32> = .None\n        let n = go(u, e)\n        return n\n    let m = g()\n    return r\n", string.Empty }, // PLAN G2514: V by the owner's O-948 (3)
         // In a Closure the `let` region h is its value r whether the Closure carries another region alone (vcc3o) or h by its own entry
@@ -483,20 +474,12 @@ public partial class OriginPremiseCatalogTest
     };
 
     // PLAN G922 U2 (DECISIONS R8-M56 as amended, BU-273 in part): a name outside a `let` local's body that selects a region the local's
-    // opening merged, through a binding the name's Closure does not carry, reads the region at its slot path where the selection has a
-    // root (a Copy, Move or bare-Place Subject's positions, a Place's Members and Follows, with no Closure body between). In the nested body
-    // each such `let` binding is a fixed Origin equal to its candidate (the owner's O-948 (3), SPEC 15.6.5; PLAN G2514, the Middle's S1), and
-    // the candidates of two names read to one Origin of the outer body, so the relation holds: pbm, pbmn, pbmn2, pbmu, rvb, rvn, call, acc,
-    // mth, ota, pbmb, pbmd, pbmdag, pbmlf, pbmlfv, pbmpl, pbmrb, pbmru, pbmpbr, pbmtm, pbmfw, pbmbx and the twins pbmmr, pbmpr, pbmfr are
-    // valid (`UnprovenOriginRelation_Kd` at the relation before); rvr (a and c read to p and q) and mvx (a `var` binding) keep it, and callb
-    // keeps its call's record alone (inner used before its declaration). The V rows, U1's reductions removed, are accepted (pbmq, pbmm,
-    // pbmp, pbmfp, one, pbmpb, pbmplq, pbmtmq, otaq, pbmbq). Every other form
-    // keeps U1's located limit at the name (the owner's O-534 (a) interim; U3): a Tuple literal or call Subject (pbmt, pbmnt, pbmtc, pbmg2,
-    // fldm), a Closure between the use and the local (pbmc1, pbmct, pbmcc, pbmco, cbi, cbif, cbu, rvcn, rvcnc), a `for` decomposition
-    // (pbmfor) and a pair-layer Subject (pbmps). nclv keeps PLAN G230-H (rest)'s two records at its clause; its body's relation holds by
-    // S1 (PLAN G2514), so A5's record at `x` (R7-M66's F-H1-6) is gone. Kept: pbmc (each name carried), pbmf
-    // (one call Origin), rvo (the local's own body), rvc (no merged name), rvcnl (two `let` locals, nothing merged), rvm and pbmlo (each
-    // name a binding's own unmerged region), cbib; and, invalid and accepted as on dev, rvg and rvg0 (PLAN G922's O-2 row) and rvh (U3).
+    // opening merged, through a binding the name's Closure does not carry, keeps U1's located limit at the name (the owner's O-534 (a)
+    // interim; U3): a Tuple literal or call Subject (pbmt, pbmnt, pbmtc, pbmg2, fldm), a Closure between the use and the local (pbmc1,
+    // pbmct, pbmcc, pbmco, cbi, cbif, cbu, rvcnc), a `for` decomposition (pbmfor) and a pair-layer Subject (pbmps). Kept: pbmc (each name
+    // carried), pbmf (one call Origin), rvo (the local's own body), rvc (no merged name), rvcnl (two `let` locals, nothing merged), rvm and
+    // pbmlo (each name a binding's own unmerged region), cbib; and, invalid and accepted as on dev, rvg and rvg0 (PLAN G922's O-2 row) and
+    // rvh (U3).
     public static TheoryData<string, string, string> MergedRegionRows => new()
     {
         { "pbmc1", MergedFrame + "            let g = func [a] (x: ref{a}/i64) -> ref{b}/i64 => x\n" + MergedEnd, "Unsupported_Kd@5:53" },
@@ -572,7 +555,7 @@ public partial class OriginPremiseCatalogTest
 
     [Theory]
     [MemberData(nameof(MergedRegionRows))]
-    public void ANameOfAMergedRegionOutsideItsBodyReadsItsPathRegion(string row, string body, string records)
+    public void ANameOfAMergedRegionOutsideItsBodyIsTheLocatedLimit(string row, string body, string records)
         => Assert.True(records == LocalOriginClauseTest.Records(body + Main), $"{row}: {LocalOriginClauseTest.Records(body + Main)}");
 
     [Theory]

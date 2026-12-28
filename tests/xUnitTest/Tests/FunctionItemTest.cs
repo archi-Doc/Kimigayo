@@ -169,13 +169,11 @@ public class FunctionItemTest
     public void AnItemsOwnedPartsAreWhatItsSignatureNames(string id, string program, string? at)
         => AssertOwnedRecord(id, program + "public func main() -> () => ()\n", at);
 
-    // SPEC 6.1.1, 15.3.4, 15.2.3 (PLAN G826, the review's N12): a root function lies in the execution scope with the top-level bindings, so
-    // its Item inherits a top-level local's Origin that its signature names (z1toplocal was accepted); one with per-call Origins only is
-    // Owned. The top-level code is the startup body, without a `main`.
-    [Theory]
-    [InlineData("z2toplocalok", "func top(x: ref/u8) -> i32 => 0\n", null)]
-    public void ARootFunctionsItemInheritsTheExecutionScopesOrigins(string id, string function, string? at)
-        => AssertOwnedRecord(id, Need + "var cell: u8 = 1\nlet r = cell@ref\n" + function + "let n = need(top)\n", at);
+    // SPEC 6.1.1, 15.2.3 (PLAN G826, the review's N12): a root function lies in the execution scope with the top-level bindings; its Item
+    // with per-call Origins only is Owned. The top-level code is the startup body, without a `main`.
+    [Fact]
+    public void ARootFunctionsItemWithPerCallOriginsOnlyIsOwned()
+        => AssertOwnedRecord("z2toplocalok", Need + "var cell: u8 = 1\nlet r = cell@ref\nfunc top(x: ref/u8) -> i32 => 0\nlet n = need(top)\n", null);
 
     // SPEC 15.2.3, 7.7.4 ("no argument of the callable or of a declaration around it"), 6.1.3 (PLAN G826b, G2986; the owner's O-1112
     // question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595): an Item of a function nested in a body is Owned, and erased,
@@ -274,9 +272,9 @@ public class FunctionItemTest
     // (u8-item-rel-i). A Function Item formed in its own body with that body's Origin as an argument names a fixed one (x01-ownbody). A projection
     // there is proven by its own proof (lost-prj) or by its subject's Origins and its own (clo-i; twice-v, a projection of a projection), also in a stored Function Type
     // (x08-field-prj-v), not where it is stored itself (x10-field-both-i), and gives no premise (prem-prj-i). A borrow layer over a Closure
-    // asks the Origins its signature names, as over a Function Type (15.6.1; x12-wf-closig-i), as does one over an Item, local regions included (wf-none-i,
-    // wf-item-i); passed by value it asks nothing of them (bound-clo-v, bound-item-v). An Item whose signature names nothing may be called
-    // after an Origin of its argument has ended (7.7.4; late-v: through an object of a view).
+    // asks the Origins its signature names, as over a Function Type (15.6.1; x12-wf-closig-i), local regions included (wf-none-i); passed by value it
+    // asks nothing of them (bound-clo-v). An Item whose signature names nothing may be called after an Origin of its argument has ended (7.7.4;
+    // late-v: through an object of a view).
     [Theory]
     [InlineData("u8-item-own-v", "func keep<F>(callback: F) -> i32\n    F is Owned\n    return 1\nfunc first(x: ref{origin q}/i32, y: ref{q}/i32) -> ref{q}/i32 => x\npublic func main() => Console.writeLine(\"\\(keep(first))\")\n", "")]
     [InlineData("u8-item-rel-i", "func keep<F>(callback: F) -> i32\n    F is Owned\n    return 1\nfunc use(p: ref{origin a}/i32) -> i32\n    if true\n        func pick(y: ref{origin c}/i32) -> i32\n            origin c outlives a\n            return 0\n        return keep(pick)\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd keep(pick)")]

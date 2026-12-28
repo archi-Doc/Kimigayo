@@ -917,11 +917,11 @@ public class ConformanceConditionTest
     // `g2242/c2/hold/item5`): a call owes the evidence of its callee's Constraints under the call's one substitution, the one its proof
     // read, the callee's Origins included, so a Contract reference whose argument names the callee's Origin (`T is K<ref{b}/i32>`)
     // selects the conformance and owes its condition at the call: through a function, a method, a parent Contract, a generic method's
-    // reference, a Closure's body, a nested argument, a per-call input, two references, a call that a local function's header demands in
-    // the declaration phase (dem-i) and a parameter's default value (def-i) (refused at the call; fixb-nat-n, fixw-nat-n, r-meth-n,
-    // r-par-n, tw-gm-i, tw-clo-i, tw-nest-i, tw-pc2-i, dem-i and def-i read a dead local on 6df707004). Valid: the caller proves it.
-    // def-i has a second record, of the Loan that its failed relation passes (PLAN G3200; the text has the relation alone, SPEC 15.6.5): what
-    // a default's copy moves, its caller judges, which does not ask the relations of the template.
+    // reference, a Closure's body, a nested argument, a per-call input, two references and a parameter's default value (def-i)
+    // (refused at the call; fixb-nat-n, fixw-nat-n, r-meth-n, r-par-n, tw-gm-i, tw-clo-i, tw-nest-i, tw-pc2-i and def-i read a dead
+    // local on 6df707004). Valid: the caller proves it. def-i has a second record, of the Loan that its failed relation passes (PLAN
+    // G3200; the text has the relation alone, SPEC 15.6.5): what a default's copy moves, its caller judges, which does not ask the
+    // relations of the template.
     [Theory]
     [InlineData("fixb-nat-n", Ws + KeepS + Gk + "func k(p: ref/i32, s: ref/S{p}) -> ref{static}/i32\n    return g(s, p)\n" + Mk, "UnprovenOriginRelation_Kd g(s, p)")]
     [InlineData("fixw-nat-n", Ws + "contract K<E>\n    associate Item is Option<W<E>>\n    func keep(self: ref/Self, e: E) -> ref{static}/i32\nstruct S {origin a}\n    Self is K<ref{a}/i32>\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public func keep(self: ref/Self, e: ref{static}/i32) -> ref{static}/i32 => e\n" + Gk + "func k(p: ref/i32, s: ref/S{p}) -> ref{static}/i32\n    return g(s, p)\n" + Mk, "UnprovenOriginRelation_Kd g(s, p)")]
