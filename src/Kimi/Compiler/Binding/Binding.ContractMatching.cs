@@ -919,11 +919,19 @@ public sealed partial class Binding
     private (ConstraintProof Proof, IsKoto? Bound) CompatibleRequirement(BoundConformancePath conformance, FunctionKoto requirement, FunctionKoto implementation, BoundType self, BindingScope scope, MemberSelection selection)
     {
         // As a Property's (VerifyPropertyRequirement): a header that waited for a value while it was bound or identified completes here.
+        // What a header read is no cause of this verdict.
+        var (error, failed) = (this.ScopeReads.Error, this.failedCause);
         this.BindHeader(HirTables.Symbol(requirement)!);
         this.BindHeader(HirTables.Symbol(implementation)!);
-        if (this.SuppliesNoEvidence(new(requirement), new(implementation)) || ((implementation.Modifier & ModifierKind.Unsafe) != 0 && (requirement.Modifier & ModifierKind.Unsafe) == 0) || !this.ConformanceAccessible(conformance, implementation))
+        (this.ScopeReads.Error, this.failedCause) = (error, failed);
+        if (((implementation.Modifier & ModifierKind.Unsafe) != 0 && (requirement.Modifier & ModifierKind.Unsafe) == 0) || !this.ConformanceAccessible(conformance, implementation))
         {
-            return (ConstraintProof.Error, null);
+            return (ConstraintProof.Refuted, null); // SPEC 8.6.3: the implementation's own fault, whatever a value is that its header names.
+        }
+
+        if (this.SuppliesNoEvidence(new(requirement), new(implementation)))
+        {
+            return (ConstraintProof.Error, null); // It rests on the failed declaration (ReadFailedDeclaration).
         }
 
         var identity = new BoundRequirement(HirTables.Symbol(requirement)!, conformance.Contract);

@@ -992,9 +992,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.3 rule 4, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. An Unknown that rests on a capability
-    // asked before any answers (unreadyReads; PLAN G1994) is no verdict: the row has no atom, and JudgeHeaderDefaults judges it. A Proven or Unknown whose
-    // reading met ValueIn's deferral fact (a local region of a body being bound, or a deferred slot's atom not yet completed) while a body
-    // is bound is no verdict: the slot's provisional Origin takes its own pending atom (Provisional), the input joins the slot's row and the slot's obligation (one per slot and body, Discharge ResultDefault) has JudgeObligations judge
+    // asked before any answers (unreadyReads; PLAN G1994) is no verdict: the row has no atom, and JudgeHeaderDefaults judges it. A Proven
+    // or Unknown whose reading met ValueIn's deferral fact (a local region of a body being bound, or a deferred slot's atom not yet
+    // completed) while a body is bound is no verdict: the slot's provisional Origin takes its own pending atom (Provisional), the input
+    // joins the slot's row and the slot's obligation (one per slot and body, Discharge ResultDefault) has JudgeObligations judge
     // the row at Final, in a candidate trial as at a commitment. Each resolution of the slot clears the row where it starts, so the
     // row is the slot's last resolution's: a commitment after trials replaces theirs, and a literal a trial reads and nothing commits keeps
     // the trial's. This rests on one order, which call selection keeps: within a pass no resolution of a slot follows its literal's
