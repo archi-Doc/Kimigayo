@@ -983,6 +983,11 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   one place, its end; whoever needs its row before gets an open one, and every other caller asserts that it has closed. Before a reader looks again, the marker for replaced names still held runs over all
   programs of the four reviews and is empty. A fourth refusal holds the unit until all others have landed, and the rule itself goes back to the owner. Rejected: nested clauses bind after the headers around them
   (it moves the binding order of every program with nested functions).
+- **Q56 After the simplification: the three plans of `docs/implementing`, and one line of repair for class 1 and leaks in each session** (2026-12-28, the owner in K's dialog, 16:50, verbatim
+  「SPEC 簡略化が完了したら、計画書３件を着手してください。「3. その後」は、まだ開始しないでください」 and 「SPEC簡略化が完了したら、不具合修正（class 1、漏れ）を再開してください。不具合修正は、それぞれのセッションで1ライン割り当ててください。」).
+  - **When:** the last unit of the simplification has landed (Q-1703 and Q-1713). Nothing of it begins before; until then Q49 stands.
+  - **Then** Q42 holds again: the plans first, in the order of their page; in each session one line, a design seat and an implementer's seat, for class 1 and leaks, the parked units first.
+  - **Not begun:** the `@` operations (Q53), the plan Published Copy Verdicts, and the open proposals. Their order is the owner's to give.
 
 ## Code rules (2026-10-12)
 
