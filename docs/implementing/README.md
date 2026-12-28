@@ -48,7 +48,7 @@ The last check (2026-12-29, `artifacts/units/k-owner/w709/g172-last/check.md`) f
 
 - Principles A and B and the SPEC text (DECISIONS BU-224, BU-244, BU-252 to BU-254).
 - Q-1602, Q-1603 and Q-1604 (W-687); ranges such as `w..10` through a branch (O-1256 (A), W-689); Q-1673 (W-690, DECISIONS R7-M733 to R7-M735); Q-1684 (W-693, DECISIONS R7-M737); Q-1693 (W-695, DECISIONS R7-M746).
-- The check of every item; what it found last was Q-1695 (W-709, DECISIONS R7-M748). Its limits are PLAN G3925 to G3929.
+- The check of every item; what it found last was Q-1695 (W-709, DECISIONS R7-M748). Its limits are PLAN G3925 to G3927 and G3952 to G3955; Q-1721 (W-711) closed two.
 
 ## Rules
 
