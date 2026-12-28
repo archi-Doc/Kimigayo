@@ -248,7 +248,7 @@ public sealed class MirFlowsTest
     [Fact]
     public void AFieldsUnboundOriginStandsForNoPosition()
     {
-        var c = MirBuildTest.Compile("struct C {origin s}\n    public let r: ref{s}/i32\nstruct D<F> {origin s}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin x == zz\n    public let h: C{x}\n" + Main);
+        var c = MirBuildTest.Compile("struct C {origin s}\n    public let r: ref{s}/i32\nstruct D {origin s}\n    public let h: C{zz}\n" + Main);
         Assert.False(c.Binding.Result.IsComplete);
         var type = c.Binding.SelfType(c.Kotonoha.RootKoto.NestedContainers.Single(static x => x.Name == "D").SymbolOf()!);
         var map = c.Types.StoredPositions(type, Binding.OwnPart.Field, 0, AdtDef.FieldType(c.Types, type, 0)!, []);
