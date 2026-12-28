@@ -433,13 +433,13 @@ public class RuntimeTypeTest
     }
 
     // Raw C C1b-2b (SPEC 5.7, S1-h44; record selection): each alias's `raw{static}/i32` is its layer's InvalidOriginBinding_Kd,
-    // and the test's InvalidTypeFormation_Kd rests on it; a named alias whose target failed leaves `H` unresolved (a record resting on
-    // the failed alias, reported and counted: DECISIONS Q13).
+    // and the test's InvalidTypeFormation_Kd rests on it. A named alias's target is found by its names (DECISIONS R7-M759), so `H.Inner` rests
+    // on the alias's record as well: rule W, by which DECISIONS Q13 counts the former `UnresolvedBinding_Kd: H` as no independent record.
     [Theory]
-    [InlineData("alias H => Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | UnresolvedBinding_Kd: H")]
+    [InlineData("alias H => Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32")]
     [InlineData("alias Box<raw{static}/i32>.Helpers", "Slot<Inner>", "InvalidOriginBinding_Kd: raw{static}/i32")]
     [InlineData("alias Box<raw{static}/i32>.Helpers\nalias Box<raw{static}/i32>.Helpers", "Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | InvalidOriginBinding_Kd: raw{static}/i32")]
-    [InlineData("alias H => Box<raw{static}/i32>.Helpers\nalias H => Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | InvalidOriginBinding_Kd: raw{static}/i32 | UnresolvedBinding_Kd: H")]
+    [InlineData("alias H => Box<raw{static}/i32>.Helpers\nalias H => Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | InvalidOriginBinding_Kd: raw{static}/i32")]
     public void NamedNestedAndMergedAliasTargetsKeepTheSelectedWitness(string aliases, string target, string records)
     {
         var c = CompilationTestHelper.ParseSuccess($"{aliases}\nstruct Box<T>\n    public group Helpers\n        public struct Inner\nstruct Slot<T>\nstruct Animal\nfunc f(x: objref/Animal) -> bool => x is not {target}");
