@@ -631,6 +631,20 @@ public partial class AssociatedInferenceTest
     public void ADefaultIsTheOneThatTheValueOfAnInputGivesInEveryOrder(string form, string required, string written, string more, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(form, DefaultFrame.Replace("REQUIRED", required).Replace("WRITTEN", written) + more + CircleMain, records);
 
+    // PLAN G3554 (SPEC 15.4.3, 8.5.5): a default hangs on the value that an input holds only where that input may lend: `Option<Self.Y>` lends nothing, whatever
+    // Y is, so `ref/i32` is `ref{static}/i32` and X's evidence at once. `v: Self.Y` may be a borrow, so its result is no evidence yet, and X has no other
+    // (due is AssociatedTypeInferenceFailed_Kd, asserted under rule W (2)).
+    [Theory]
+    [InlineData("other-head", "Option<Self.Y>", "", "", "")]
+    [InlineData("other-head-two", "Option<Self.Y>", "    func e() -> Self.X\n", "    public func e() -> ref{static}/i32 => $abort(\"x\")\n", "")]
+    [InlineData("other-head-two-i", "Option<Self.Y>", "    func e() -> Self.X\n", "    public func e() -> i32 => 0\n", "AssociatedTypeInferenceFailed_Kd: Self is C2")]
+    [InlineData("value-itself-i", "Self.Y", "", "", "UnprovenConstraint_Kd: Self is C2")]
+    public void ADefaultWaitsOnlyForAnInputThatMayLendInEveryOrder(string form, string input, string required, string written, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(
+            form,
+            $"contract C\n    associate X\n    associate Y\ncontract C2: C\n    func y() -> Self.Y\n    func b(v: {input}) -> Self.X\n{required}struct D\n    Self is C2\n    public func y() -> i32 => 0\n    public func b(v: {input}) -> ref/i32 => $abort(\"x\")\n{written}" + CircleMain,
+            records);
+
     // PLAN G3554 (SPEC 8.3.3 Limits, 23.1.2): D's X is at the implementation's limit (its condition is a nominal capability), so each reader of
     // `D<B>.(C).X` rests on that one record and adds none: a value fit in a body, a Property's Field, requirement and accessors, an associated
     // specification, a base's argument and a base that is the value itself, beside whose clause a second record stays (InvalidTypeFormation_Kd,
