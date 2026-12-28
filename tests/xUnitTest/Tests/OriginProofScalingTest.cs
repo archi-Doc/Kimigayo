@@ -587,7 +587,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G2483, G2514 (SPEC 15.3.6: "an equality that follows from ... the Origin conditions that the declared Types ... publish ..., taken together";
     // 15.2.2; the owner's O-1042 (A)): a `let` and a `var` of a Type of n slots, each published to outlive the next (chain), in `ring` the last the first,
-    // which makes the n one, in `eq` each equal to the next with the `var`'s last fixed to p by a Type of its annotation, and in `meet` the ring fixed so to
+    // which makes the n one, in `eq` each outlived by the next too, so equal to it, with the `var`'s last fixed to p by a Type of its annotation, and in `meet` the ring fixed so to
     // (p and q) (the meet's laws), the fixed slot read in a nested signature: the clauses are read once for the Type, not once per slot,
     // and closed in one pass (CloseEqualities; a second round for the meet), so the arcs read and the steps are linear in n. Each size is valid; the time
     // is printed.
@@ -600,7 +600,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         int[] sizes = [25, 50, 100, 200];
         var rows = sizes.Select(n => Measured(LocalOriginClauseTest.EqlType + $"struct L {{{string.Join(", ", Enumerable.Range(0, n).Select(static k => $"origin a{k}"))}}}\n" +
-            string.Concat(Enumerable.Range(1, n - 1).Select(i => $"    origin a{i - 1} {(form == "eq" ? "==" : "outlives")} a{i}\n")) +
+            string.Concat(Enumerable.Range(1, n - 1).Select(i => $"    origin a{i - 1} outlives a{i}\n" + (form == "eq" ? $"    origin a{i} outlives a{i - 1}\n" : string.Empty))) +
             (form is "ring" or "meet" ? $"    origin a{n - 1} outlives a0\n" : string.Empty) +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"    public let p{i}: Option<ref{{a{i}}}/i32>\n")) +
             $"func f(p: ref/i32, q: ref/i32) -> i32\n    let k: Option<L{{{Slots("y", n)}}}> = .None\n    var j: {Slot(form, n)}" +

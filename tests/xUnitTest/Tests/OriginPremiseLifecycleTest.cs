@@ -36,8 +36,7 @@ public class OriginPremiseLifecycleTest
             ref reader,
             default,
             new CodeBlockKoto(replacement.CodeContext),
-            new CodeBlockKoto(replacement.CodeContext),
-            equality: true);
+            new CodeBlockKoto(replacement.CodeContext));
         ParseTestHelper.Detach(replacement, placeholder);
         for (var i = 0; i < 3; i++)
         {

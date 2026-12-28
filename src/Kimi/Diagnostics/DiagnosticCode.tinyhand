@@ -27,7 +27,7 @@
 
   + Name="OriginRelationOperator_Kd"
     Category="Language"
-    Message="An Origin relation requires '==' or 'outlives' between its operands"
+    Message="An Origin relation requires 'outlives' between its operands"
     Label="expected an Origin relation operator here"
 
   + Name="AttachedOriginRelation_Kd"

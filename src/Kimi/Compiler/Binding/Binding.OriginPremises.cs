@@ -746,7 +746,7 @@ public sealed partial class Binding
         }
     }
 
-    // An Origin resolved at the environment's use: I5 resolves `==` substitutions before proof (CollectOriginResolvers' declarations). It
+    // An Origin resolved at the environment's use: I5 resolves the substitutions of equal Origins before proof (CollectOriginResolvers' declarations). It
     // is a premise endpoint's first step (PremiseNode) and the whole reading of a row's stored end, which the row's producer read
     // (AddBodyRelations).
     private BoundOrigin ResolvedAtUse(OriginPremiseEnvironment environment, BoundOrigin origin)

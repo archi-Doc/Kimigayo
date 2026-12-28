@@ -37,7 +37,7 @@ public static partial class Parser
         var left = ParseOriginExpression(ref reader);
         reader.Advance(); // `outlives` (IsOriginRelationStart).
         var right = ParseOriginExpression(ref reader);
-        var relation = new OriginRelationKoto(ref reader, SourceSpan.FromBounds(left.Span.Start, Math.Max(left.Span.End, right.Span.End)), left, right, equality: false);
+        var relation = new OriginRelationKoto(ref reader, SourceSpan.FromBounds(left.Span.Start, Math.Max(left.Span.End, right.Span.End)), left, right);
         reader.ExpectLineEnd();
         return relation;
     }

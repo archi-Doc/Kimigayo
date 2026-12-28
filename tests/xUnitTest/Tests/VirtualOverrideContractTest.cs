@@ -107,7 +107,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [Theory]
     [InlineData("origin a outlives b")]
     [InlineData("origin a == b")]
-    [InlineData("origin a == static")]
+    [InlineData("origin a outlives static")]
     public void AnImplementationCannotProveAnAddedRelationUsingItself(string clause)
     {
         var c = MinimalEmissionTest.Analyze("open struct Base\n    public virtual func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> i32 => 1\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> i32\n        " + clause + "\n        return 2\n()");

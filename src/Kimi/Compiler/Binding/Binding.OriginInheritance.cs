@@ -504,9 +504,9 @@ public sealed partial class Binding
                     this.FailOriginClause(this.OriginDeclarationFor(function), clause, a, b);
                     failed ??= clause;
                 }
-                else if (!this.ClaimHolds(a, b, function) || (clause.IsEquality && !this.ClaimHolds(b, a, function)))
+                else if (!this.ClaimHolds(a, b, function))
                 {
-                    incompatible ??= new(clause, new(ComparisonFailureKind.Clause), a, b, clause.IsEquality, Required: definition);
+                    incompatible ??= new(clause, new(ComparisonFailureKind.Clause), a, b, Equality: false, Required: definition);
                     valid = false;
                 }
             }

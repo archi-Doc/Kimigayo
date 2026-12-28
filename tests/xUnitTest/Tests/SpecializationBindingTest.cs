@@ -523,8 +523,7 @@ public partial class SpecializationBindingTest
     // SPEC 8.13.2: "Origin relations are never written under a specialization": the clause belongs to no declaration (F.6.3).
     [Theory]
     [InlineData("origin a outlives b")]
-    [InlineData("origin a == b")]
-    [InlineData("origin a == static")]
+    [InlineData("origin a outlives static")]
     public void AFullSpecializationCannotAddAnOriginPrecondition(string clause)
     {
         var c = MinimalEmissionTest.Analyze("func choose<T>(a: ref/T, b: ref/T) -> i32 => 1\nspecialize func choose<i32>(a: ref/i32, b: ref/i32) -> i32\n    " + clause + "\n    return 2\n()");
