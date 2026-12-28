@@ -241,8 +241,11 @@ public sealed partial class Binding
     // has Origin arguments, which its declaration's and containers' clauses relate, or its clauses read its Type arguments
     // (ReadsTypeArguments).
     private bool StatesClauses(BoundType type)
-        => type.OriginArguments.Count == (type.Symbol?.Schema?.Origins.Count ?? type.OriginArguments.Count) && !type.OriginArguments.Contains(null!) &&
-            (OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 || this.ReadsTypeArguments(type));
+        => StatesOriginArguments(type) && (OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 || this.ReadsTypeArguments(type));
+
+    // Whether each Origin argument of `type` itself is formed.
+    private static bool StatesOriginArguments(BoundType type)
+        => type.OriginArguments.Count == (type.Symbol?.Schema?.Origins.Count ?? type.OriginArguments.Count) && !type.OriginArguments.Contains(null!);
 
     // Whether `type`'s clauses (NextClause) read its Type arguments: its declaration publishes a formation, which its Type arguments alone
     // may instantiate (O-757 (A): `Z<ref{o}/i32>`). Its declared relations and its containers' clauses read its Origin arguments alone.

@@ -367,6 +367,13 @@ public sealed partial class Binding
 
                     if (this.SpecificationPart(conformance, identity) is { } part)
                     {
+                        if (this.WrittenBinding(conformance, identity) is { } waiting && this.PendingAssociatedType(waiting) && this.AwaitsValue(waiting))
+                        {
+                            // SPEC 8.5.5: the clause names a value that is undecided or at a limit, which is no failure of the clause: the Type is the one it writes.
+                            conformance.AssociatedStorage[identity] = waiting;
+                            continue;
+                        }
+
                         // SPEC 23.1.2: an identity whose explicit specification did not bind is never inferred; its absence rests on
                         // that specification, while every other missing identity still reports.
                         specification ??= (part, identity.Symbol.Declaration);
@@ -562,7 +569,18 @@ public sealed partial class Binding
 
                 var selected = match.Member!;
                 var selection = match.Selection;
+                var (error, failed) = (this.ScopeReads.Error, this.failedCause);
+                (this.ScopeReads.Error, this.failedCause) = (null, null); // This requirement's own.
                 var (compatibility, bound) = this.CompatibleRequirement(conformance, function, (FunctionKoto)selected.Declaration, self, scope, selection);
+                var limiting = compatibility == ConstraintProof.Error && (this.ScopeReads.Error ?? this.failedCause) is { Use: { } cause } &&
+                    this.RestHolding(cause, static (binding, node) => binding.LimitRecord(node)) is not null;
+                (this.ScopeReads.Error, this.failedCause) = (error ?? this.ScopeReads.Error, failed ?? this.failedCause);
+                if (limiting)
+                {
+                    proof = Part(proof, compatibility); // SPEC 8.3.3 Limits, 23.1.2: what failed rests on a value at a limit, whose record is the only one.
+                    continue;
+                }
+
                 if (compatibility is ConstraintProof.Error or ConstraintProof.Refuted)
                 {
                     // SPEC 8.11.4: an implementation's bounded Callable clause the requirement's premises do not declare (Related, role 0)
