@@ -1481,3 +1481,9 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3720** (Front; class 1 by O-808 (a)) by Q-1701 (W-706) for a Constraint's Origin; a conformance clause's is G3745.
   - **G3766** (Front; class 1 by O-808 (a)) by Q-1701 (W-706): no clause quantifies the Origin that the two nested functions shared.
   - **G3395** (Front; class 1 in name, no memory read wrongly; begun by the owner's word of 12-28 15:11) by Q-1715 (W-706): the evidence of an override's entry is carried on by a conversion and an immutable alias alone, never by a call.
+  - **G3309** (Middle; class 1 by O-808 (a)) by Q-1704 (W-707, DECISIONS R7-M759): every alias that gives a use's declaration is formed and compared, so the one that rests on itself is found.
+  - **G3312** (Middle; a VALID program at a limit) by Q-1704 (W-707): its base is a projection, an error by SPEC 6.2.2 (Q49 (c)).
+  - **G3315** (Middle; class 1, dev's own) by Q-1704 (W-707): the circle needs a base written as a projection, an error by SPEC 6.2.2 (Q49 (c)).
+  - **G3323** (Middle; a VALID program refused) by Q-1704 (W-707): a Name in a base clause is found without any base layer.
+  - **G3793** (Middle; class 1 by O-808 (a), dev's own) by Q-1704 (W-707): its two bases are projections, errors by SPEC 6.2.2 (Q49 (c)).
+  - **G3786** (Middle; class 3, VALID programs refused) by Q-1704 (W-707): an alias is found by names and formed on demand, so a length of its target reads a constant by the rules of the constant's own place; its eleven programs are accepted.
