@@ -287,6 +287,8 @@ public partial class AssociatedInferenceTest
 
     private const string CircleMain = "public func main() => ()\n";
 
+    private const string DefaultFrame = "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\n    REQUIRED\nstruct D\n    Self is C2\n    public func b(self: ref/Self) -> i32 => 0\n    WRITTEN\n";
+
     // m-nope-own's parts (PLAN G3496): A's `associate IO.I is Nope` binds nothing, and D reads it beside a Constraint that C does not state.
     private const string NopeHead = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b<U>(self: ref/Self, u: ref/U) -> i32\ncontract IO\n    associate O is C\n    associate I\n    func i(self: ref/Self) -> Self.I\n";
 
@@ -484,6 +486,8 @@ public partial class AssociatedInferenceTest
     // PLAN G3725 (SPEC 8.5.5, 8.3.3 Finality, 23.1.2): B's conformance to K and D's X hang on each other. X is settled before a body, a base's
     // instance or a constructor's selection reads it, so its readers add no record, with B before D too; what is wrong whatever X is
     // keeps its own: a part of another shape leaves X without evidence (circle-shape), a shorter loan does not (circle-loan).
+    // PLAN G3554 (SPEC 15.4.3): a default that is read once X is known keeps no evidence from X: `b` itself takes `(ref/X) -> ref/i32` (own-input-*),
+    // or gives X beside a loan that its receiver gives, whatever `v: ref/X` is (own-result).
     [InlineData("G3725", "circle-body", CircleInput + "func r(v: " + LimitX + ") -> i32 => v\n" + CircleMain, "Unsupported_Kd: Self is C")]
     [InlineData("G3725", "circle-method", CircleInput + "struct V\n    public func m(self: ref/Self, v: " + LimitX + ") -> i32 => v\n" + CircleMain, "Unsupported_Kd: Self is C")]
     [InlineData("G3725", "circle-accessor", CircleInput + "struct V\n    public computed p: " + LimitX + "\n        get() -> i32 => 0\n" + CircleMain, "Unsupported_Kd: Self is C")]
@@ -496,8 +500,37 @@ public partial class AssociatedInferenceTest
     [InlineData("G3725", "circle-shape", CircleHead + "struct B\n    Self is K\n    public func p(self: ref/Self) -> uniq/" + LimitX + " => $abort(\"x\")\ncontract K\n    func p(self: ref/Self) -> ref/" + LimitX + "\n" + CircleMain, "IncompatibleContractImplementation_Kd: Self is K | AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is C2 when T is K")]
     [InlineData("G3725", "circle-inherited", CircleHead + "contract K\n    associate V\n    func k(self: ref/Self) -> Self.V\nopen struct Bs<A>\n    public func k(self: ref/Self) -> A => $abort(\"x\")\nstruct B: Bs<" + LimitX + ">\n    Self is K\n    associate K.V is i32\n" + CircleMain, "Unsupported_Kd: Self is C")]
     [InlineData("guard", "circle-specified-i", CircleHead + "contract K\n    associate V is C2\nstruct B\n    Self is K\n    associate K.V is D<B>\n" + CircleMain, "Unsupported_Kd: Self is C | UnprovenConstraint_Kd: Self is K")]
+    [InlineData("G3554", "own-input", "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self, f: (ref/Self.X) -> ref/i32) -> Self.X\nstruct D\n    Self is C2\n    public func b(self: ref/Self, f: (ref/Self.X) -> ref/i32) -> i32 => $abort(\"x\")\npublic func main() => ()\n", "")]
+    [InlineData("G3554", "own-input-use", "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self, f: (ref/Self.X) -> ref/i32) -> Self.X\nstruct D\n    Self is C2\n    public func b(self: ref/Self, f: (ref/Self.X) -> ref/i32) -> i32\n        let n: i32 = 1\n        let r: ref/i32 = f(n@ref)\n        return r@follow\npublic func main() => ()\n", "")]
+    [InlineData("G3554", "own-input-i", "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self, f: (ref/Self.X) -> ref/i32) -> Self.X\nstruct D\n    Self is C2\n    public func b(self: ref/Self, f: (ref/Self.X) -> ref/i32) -> i32\n        let n: i32 = 1\n        let r: ref{static}/i32 = f(n@ref)\n        return r@follow\npublic func main() => ()\n", "UnsatisfiedOriginRelation_Kd: let r: ref{static}/i32 = f(n@ref)")]
+    [InlineData("G3554", "own-result", "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self, v: ref/Self.X) -> (Self.X, ref/i32)\nstruct D\n    Self is C2\n    public func b(self: ref/Self, v: ref/Self.X) -> (i32, ref/i32) => $abort(\"x\")\npublic func main() => ()\n", "")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [{unit}]", program, records);
+
+    // PLAN G3554 (SPEC 15.4.3, 8.5.5): the default of a result is the one that the value of an input gives, though D's X, which the input holds, is
+    // inferred: of a function, of a Function Type written as an input, a result or a Property, for each layer and slot, a named input's too. A
+    // borrowed receiver lends alone, whatever the other inputs hold, and an input that failed lends nothing.
+    [Theory]
+    [InlineData("loan", "func c(v: ref/Self.X) -> ref/i32", "public func c(v: ref/Self.X) -> ref/i32 => v", "", "")]
+    [InlineData("loan-i", "func c(v: ref/Self.X) -> ref{static}/i32", "public func c(v: ref/Self.X) -> ref/i32 => $abort(\"x\")", "", "IncompatibleContractImplementation_Kd: Self is C2")]
+    [InlineData("exclusive", "func c(v: uniq/Self.X) -> uniq/i32", "public func c(v: uniq/Self.X) -> uniq/i32 => $abort(\"x\")", "", "")]
+    [InlineData("two-inputs-i", "func c(v: ref/Self.X, w: ref/i32) -> ref{w}/i32", "public func c(v: ref/Self.X, w: ref/i32) -> ref/i32 => w", "", "IncompatibleContractImplementation_Kd: Self is C2")]
+    [InlineData("named", "func c(v: ref/Self.X) -> ref{v}/i32", "public func c(v: ref/Self.X) -> ref/i32 => v", "", "")]
+    [InlineData("receiver", "func c(self: ref/Self, v: ref/Self.X) -> ref/i32", "public func c(self: ref/Self, v: ref/Self.X) -> ref{self}/i32 => $abort(\"x\")", "", "")]
+    [InlineData("receiver-i", "func c(self: ref/Self, v: ref/Self.X) -> ref/i32", "public func c(self: ref/Self, v: ref/Self.X) -> ref/i32 => v", "", "UnprovenOriginRelation_Kd: public func c(self: ref/Self, v: ref/Self.X) -> ref/i32 => v")]
+    [InlineData("failed-input-i", "func c(v: ref/Nope) -> ref/i32", "public func c(v: ref/Nope) -> ref/i32 => $abort(\"x\")", "", "UnresolvedBinding_Kd: func c(v: ref/Nope) -> ref/i32 | UnresolvedBinding_Kd: public func c(v: ref/Nope) -> ref/i32 => $abort(\"x\")")]
+    [InlineData("function-input", "func c(self: ref/Self, f: (ref/Self.X) -> ref/i32) -> i32", "public func c(self: ref/Self, f: (ref/Self.X) -> ref/i32) -> i32\n        let n: i32 = 1\n        let r: ref/i32 = f(n@ref)\n        return r@follow", "", "")]
+    [InlineData("function-input-i", "func c(self: ref/Self, f: (ref/Self.X) -> ref/i32) -> i32", "public func c(self: ref/Self, f: (ref/Self.X) -> ref/i32) -> i32\n        let n: i32 = 1\n        let r: ref{static}/i32 = f(n@ref)\n        return r@follow", "", "UnsatisfiedOriginRelation_Kd: let r: ref{static}/i32 = f(n@ref)")]
+    [InlineData("function-result-i", "func c(self: ref/Self) -> (ref/Self.X) -> ref{static}/i32", "public func c(self: ref/Self) -> (ref/Self.X) -> ref/i32 => $abort(\"x\")", "", "IncompatibleContractImplementation_Kd: Self is C2")]
+    [InlineData("clause", "func c(self: ref/Self, z: ref{origin q}/i32, w: ref{origin p}/i32) -> (ref/Self.X) -> ref/i32\n        q outlives p", "public func c(self: ref/Self, z: ref{origin q}/i32, w: ref{origin p}/i32) -> (ref/Self.X) -> ref/i32\n        q outlives p\n        return $abort(\"x\")", "", "")]
+    [InlineData("clause-i", "func c(self: ref/Self, z: ref{origin q}/i32, w: ref{origin p}/i32) -> (ref/Self.X) -> ref{static}/i32\n        q outlives p", "public func c(self: ref/Self, z: ref{origin q}/i32, w: ref{origin p}/i32) -> (ref/Self.X) -> ref/i32\n        q outlives p\n        return $abort(\"x\")", "", "IncompatibleContractImplementation_Kd: Self is C2")]
+    [InlineData("slot", "func c(self: ref/Self, f: (ref/Self.X) -> G) -> i32", "public func c(self: ref/Self, f: (ref/Self.X) -> G) -> i32 => 0", "struct G {origin a}\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n", "")]
+    [InlineData("tuple", "func c(self: ref/Self, f: (ref/Self.X) -> (ref/i32, i32)) -> i32", "public func c(self: ref/Self, f: (ref/Self.X) -> (ref/i32, i32)) -> i32 => 0", "", "")]
+    [InlineData("nested", "func c(self: ref/Self, f: (ref/i32) -> (ref/Self.X) -> ref/i32) -> i32", "public func c(self: ref/Self, f: (ref/i32) -> (ref/Self.X) -> ref/i32) -> i32 => 0", "", "")]
+    [InlineData("property", "property p: ref/((ref/Self.X) -> ref/i32) has get", "public let p: (ref/Self.X) -> ref/i32\n    public init(p: (ref/Self.X) -> ref/i32) => self.p = p@move\n    public func u(self: ref/Self) -> i32\n        let n: i32 = 1\n        let r: ref/i32 = self.p(n@ref)\n        return r@follow", "", "")]
+    [InlineData("property-i", "property p: ref/((ref/Self.X) -> ref/i32) has get", "public let p: (ref/Self.X) -> ref/i32\n    public init(p: (ref/Self.X) -> ref/i32) => self.p = p@move\n    public func u(self: ref/Self) -> i32\n        let n: i32 = 1\n        let r: ref{static}/i32 = self.p(n@ref)\n        return r@follow", "", "UnsatisfiedOriginRelation_Kd: let r: ref{static}/i32 = self.p(n@ref)")]
+    public void ADefaultIsTheOneThatTheValueOfAnInputGivesInEveryOrder(string form, string required, string written, string more, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(form, DefaultFrame.Replace("REQUIRED", required).Replace("WRITTEN", written) + more + CircleMain, records);
 
     // PLAN G3554 (SPEC 8.3.3 Limits, 23.1.2): D's X is at the implementation's limit (its condition is a nominal capability), so each reader of
     // `D<B>.(C).X` rests on that one record and adds none: a value fit in a body, a Property's Field, requirement and accessors, an associated

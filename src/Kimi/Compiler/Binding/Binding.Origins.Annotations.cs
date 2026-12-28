@@ -742,8 +742,38 @@ public sealed partial class Binding
         bool Sees(Koto local) => !ReferenceEquals(local, owner) ? local.Span.End <= use.Span.Start : local is not VariableKoto { InitializerKoto: { } initializer } || !IsWithin(use, initializer);
     }
 
+    // SPEC 15.4.3 rule 1: the outer Origin of `owner`'s borrowed receiver, which alone lends to its result, whatever the other inputs borrow.
+    private BoundOrigin? ReceiverLoan(Koto owner)
+        => HirTables.Symbol(owner) is { ReceiverIndex: >= 0 and var receiver } && this.BoundInputType(owner, receiver) is { Origin: { } lent } self && IsBorrow(self.Semantics) ? lent : null;
+
+    // SPEC 15.4.3, 8.5.5: whether the default of `owner`'s result is read later: it is the one that the values of the inferred bindings in its inputs
+    // give, and one of these inputs is withheld for such a value. A failed input is not: it lends nothing, now and later.
+    private bool DefaultWithheld(Koto owner)
+    {
+        if (this.ReceiverLoan(owner) is not null)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < InputCount(owner); i++)
+        {
+            if (InputType(owner, i) is { } input && Withheld(input))
+            {
+                this.withheldTypes++;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
     {
+        if (context.Position == TypePosition.Result && this.DefaultWithheld(context.Owner))
+        {
+            return null; // Before a pending slot is filed: the declaration may close while its result waits (BindFunctionHeader).
+        }
+
         if (this.PendingOrigin(use, scope, context, exclusive, aggregateSlot, borrowCondition) is { } pending)
         {
             return pending;
@@ -821,9 +851,8 @@ public sealed partial class Binding
                 this.deferredDefaults[use] = null; // This resolution is the slot's last so far (ProveDefaultOwned).
             }
 
-            // SPEC 15.4.3 rule 1: a borrowed receiver's outer Origin alone, for every layer and slot, whatever the other inputs borrow (an
-            // accessor's result has no other input: rule 2 gives the same).
-            if (HirTables.Symbol(context.Owner) is { ReceiverIndex: >= 0 and var receiver } && this.BoundInputType(context.Owner, receiver) is { Origin: { } lent } self && IsBorrow(self.Semantics))
+            // Rule 1's Origin is every layer's and slot's (an accessor's result has no other input: rule 2 gives the same).
+            if (this.ReceiverLoan(context.Owner) is { } lent)
             {
                 return lent;
             }

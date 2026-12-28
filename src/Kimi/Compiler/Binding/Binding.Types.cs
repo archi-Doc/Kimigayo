@@ -88,6 +88,10 @@ public sealed partial class Binding
     // a pending projection in its Type or a part withheld while it was formed): the one test of a withheld node for readers outside Types.
     private static bool Withheld(Koto? syntax, BoundType? formed) => syntax is not null && formed is not null && HirTables.TypeOf(syntax) is null;
 
+    // The same for a reader that has no `formed`, of a node that BindType has formed: its held returns alone leave a node as they found it. Every
+    // other end writes its state: a Type (Complete), and a failure or a rest on one (CompleteUntyped, Record, CompleteDependent).
+    private static bool Withheld(Koto syntax) => HirTables.TypeOf(syntax) is null && HirTables.State(syntax) == BindingState.Unvisited;
+
     // SPEC 8.2.1, 8.2.3 (PLAN G202, G327): a subject, a Constraint's or a projection's receiver, names its Type. A pair target's bare name
     // there is the abstract Type itself, no standalone value-Type use (SPEC 8.1.1), so it adds no role obligation; any other subject, a
     // pair target written with Type arguments included (SPEC 8.1.3; C6B-F7), is bound as written.
@@ -250,7 +254,13 @@ public sealed partial class Binding
             }
 
             var annotated = syntax as TypeSemanticsKoto;
+            var (structure, waiting) = (type, this.withheldTypes);
             type = this.CompleteOrigins(type, annotated, syntax, scope, context);
+            if (type is null && this.withheldTypes != waiting)
+            {
+                return structure; // An Origin that it omits (DefaultWithheld) or names (NamedInput) is a withheld input's: so is this node.
+            }
+
             if (OverHeight(type))
             {
                 RestPendingOn(originDeclaration, syntax);
