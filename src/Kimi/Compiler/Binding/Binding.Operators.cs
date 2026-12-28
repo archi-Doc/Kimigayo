@@ -153,7 +153,7 @@ public sealed partial class Binding
         if (Parser.IsComparison(kind))
         {
             HirTables.WriteComparisonActive(binary, active: false);
-            return this.BindBuiltin(binary, scope, null);
+            return this.BindBuiltin(binary, scope, null, null);
         }
 
         var assignment = kind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals;
@@ -163,7 +163,7 @@ public sealed partial class Binding
             HirTables.WriteHolderWrite(binary, false); // SPEC 5.7: each binding writes the fact, false until its judgment (JudgeHolderWrite).
         }
 
-        if (this.TryArithmetic(binary, scope, out var arithmeticResult, out var independent))
+        if (this.TryArithmetic(binary, scope, out var arithmeticResult, out var independent, out var rests))
         {
             return assignment ? this.CompleteRoutedUpdate(binary, arithmeticResult, scope) : arithmeticResult;
         }
@@ -178,7 +178,7 @@ public sealed partial class Binding
         // SPEC 12.3: a literal-only operation takes the expected Type whole, below; so do `and` and `or`, whose operands take bool.
         if (!assignment && kind is not (KotoKind.And or KotoKind.Or) && !IsUnfittedLiteral(binary))
         {
-            return this.BindBuiltin(binary, scope, expected);
+            return this.BindBuiltin(binary, scope, expected, rests);
         }
 
         var operation = OperatorKind(binary);
@@ -242,7 +242,7 @@ public sealed partial class Binding
             decision = this.OperatorApplicabilityOf(binary, left, right, scope);
         }
 
-        var result = decision.Failure != BindingRequirement.None ? this.FailOperator(binary, binary, decision)
+        var result = decision.Failure != BindingRequirement.None ? this.FailOperator(binary, binary, this.RestingOn(rests, decision))
             : left is null || right is null ? this.CompleteUntyped(binary, binary.Left, binary.Right) : this.CompleteBinary(binary, left, right, scope, decision);
         // An admitted typed target's failure recorded since its destination check is its value's fit, and an update completed without a
         // Type or failure rests on an operand (Undecided): a reference binding's mode record returns above.
@@ -251,9 +251,9 @@ public sealed partial class Binding
     }
 
     // SPEC 13.3.1, 13.4: an operation on the built-in route, over the operands BindOperands binds; one that waits is completed without a Type.
-    private BoundType? BindBuiltin(BinaryKoto binary, BindingScope scope, BoundType? expected)
+    private BoundType? BindBuiltin(BinaryKoto binary, BindingScope scope, BoundType? expected, ICheckCause? rests)
         => !this.BindOperands(binary, binary.Left, binary.Right, scope, expected, out var left, out var right, out var decision) ? this.CompleteUntyped(binary, binary.Left, binary.Right)
-            : decision.Failure != BindingRequirement.None ? this.FailOperator(binary, binary, decision)
+            : decision.Failure != BindingRequirement.None ? this.FailOperator(binary, binary, this.RestingOn(rests, decision))
             : left is null || right is null ? this.CompleteUntyped(binary, binary.Left, binary.Right) : this.CompleteBinary(binary, left, right, scope, decision);
 
     // SPEC 15.1.6, 13.7.1, 13.3.4: the operand a compound assignment's or update's route reads. An update of a reference binding, whose mode

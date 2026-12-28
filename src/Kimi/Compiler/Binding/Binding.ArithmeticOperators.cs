@@ -25,10 +25,11 @@ public sealed partial class Binding
         => this.Library.GetSymbol(id) is { } contract && this.PremiseRefinesDeclaration(type, contract.Declaration, scope);
 
     // Asks each operand once (BindOperand). Candidate trials inspect only their structure or literal syntax. The right operand's own Type
-    // leaves as `right` (none for one that waits, or another operator) for an update's built-in decision (BindBinary).
-    private bool TryArithmetic(BinaryKoto binary, BindingScope scope, out BoundType? result, out BoundType? right)
+    // leaves as `right` (none for one that waits, or another operator) for an update's built-in decision (BindBinary), and
+    // the refused premise that the pair's missing evidence rests on (ApplicablePremises, RestingOn).
+    private bool TryArithmetic(BinaryKoto binary, BindingScope scope, out BoundType? result, out BoundType? right, out ICheckCause? rests)
     {
-        result = right = null;
+        (result, right, rests) = (null, null, null);
         var compound = binary.Akind is >= KotoKind.PlusEquals and <= KotoKind.PercentEquals;
         var operation = compound ? KotoHelper.CompoundOperation(binary.Akind) : binary.Akind;
         if (operation is not (KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent) || IsUnfittedLiteral(binary))
@@ -53,7 +54,7 @@ public sealed partial class Binding
         // Without either a waiting operand that is not literal-only counts with the Type it takes alone (BindAlone) where that is a user
         // provider or a raw pointer, or where the other operand selects: a user provider, or one with evidence. Any other waits for the
         // built-in route.
-        var evidence = leftCore is null ? 0 : this.ApplicablePremises(leftCore, binary.Right, rightCore, ArithmeticContract(operation), scope, binary);
+        var evidence = leftCore is null ? 0 : this.ApplicablePremises(leftCore, binary.Right, rightCore, ArithmeticContract(operation), scope, binary, ref rests);
         if (evidence == 0 && left is null && this.TakesProvider(binary.Left, scope))
         {
             left = this.BindAlone(binary, binary.Left, scope);
@@ -65,11 +66,11 @@ public sealed partial class Binding
         {
             right = this.BindAlone(binary, binary.Right, scope);
             rightCore = right is null ? null : this.OperandTerminal(binary.Right, right);
-            evidence = evidence == 0 || right is null ? evidence : this.ApplicablePremises(leftCore!, binary.Right, rightCore, ArithmeticContract(operation), scope, binary);
+            evidence = evidence == 0 || right is null ? evidence : this.ApplicablePremises(leftCore!, binary.Right, rightCore, ArithmeticContract(operation), scope, binary, ref rests);
         }
 
         if (left is null && rightCore is not null && !IsUnfittedLiteral(binary.Left) &&
-            (UserArithmeticProvider(rightCore) || this.ApplicablePremises(rightCore, binary.Left, null, ArithmeticContract(operation, true), scope, binary) > 0))
+            (UserArithmeticProvider(rightCore) || this.ApplicablePremises(rightCore, binary.Left, null, ArithmeticContract(operation, true), scope, binary, ref rests) > 0))
         {
             left = this.BindAlone(binary, binary.Left, scope);
             leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
@@ -84,7 +85,7 @@ public sealed partial class Binding
             // that may take a Contract route by its own Type (ordinary, or built-in numeric: the table's left column) keeps only the string
             // restriction. Any other left takes no row by its Type, so its verdict stands: a Left premise naming it is the right's evidence.
             var decision = ordinary || numeric ? ArithmeticPairApplicability(left, leftCore, right, rightCore)
-                : this.OperatorApplicabilityOf(binary, left, right, scope);
+                : this.RestingOn(rests, this.OperatorApplicabilityOf(binary, left, right, scope));
             result = decision.Failure == BindingRequirement.None ? this.CompleteUntyped(binary, binary.Left, binary.Right)
                 : this.FailOperator(binary, binary, decision);
             return true;
@@ -95,7 +96,7 @@ public sealed partial class Binding
         // Contract route is the built-in table's (BindBinary).
         var reverse = !ordinary && rightCore is not null && (leftCore is not null || NumericLiteralDefault(binary.Left) is not null) &&
             (((leftCore is null || numeric) && UserArithmeticProvider(rightCore)) ||
-                this.ApplicablePremises(rightCore, binary.Left, leftCore, ArithmeticContract(operation, true), scope, binary) > 0);
+                this.ApplicablePremises(rightCore, binary.Left, leftCore, ArithmeticContract(operation, true), scope, binary, ref rests) > 0);
         if (!ordinary && !reverse)
         {
             return false;
@@ -143,11 +144,18 @@ public sealed partial class Binding
     private bool NumericOperand(Koto? literal, BoundType? terminal, BindingScope scope, QuerySite site)
         => literal is not null ? NumericLiteralDefault(literal) is not null : terminal is not null && this.BuiltinNumeric(terminal, scope, site);
 
+    // SPEC 13.3.4, 23.1.2: the built-in table's verdict of a pair without evidence: what it leaves open rests on the refused premise that would be
+    // evidence (`rests`, ApplicablePremises); what it decides stands.
+    private OperatorApplicability RestingOn(ICheckCause? rests, OperatorApplicability decision)
+        => decision.Proof == ConstraintProof.Unknown && this.JoinOrSettle(ConstraintProof.Unknown, rests, null) == ConstraintProof.Error
+            ? decision with { Failure = BindingRequirement.InvalidConstraint, Proof = ConstraintProof.Error, Cause = this.TakeFailedCause().Use } : decision;
+
     // SPEC 13.3.4: directly applicable evidence for the pair, none, one or more (2): the available premise rows of `self` for the
     // operation's Contract `id` (PremiseRows, the rows SelectArithmetic selects among) whose counterpart the other operand can be
     // (FitsArithmeticCounterpart).
-    // A premise for another counterpart fixes nothing: the other operand's provider or the built-in table decides.
-    private int ApplicablePremises(BoundType self, Koto other, BoundType? counterpart, KimiDeclarationId id, BindingScope scope, QuerySite site)
+    // A premise for another counterpart fixes nothing: the other operand's provider or the built-in table decides. None rests on a
+    // refused premise that would be one (`rests`; Stands).
+    private int ApplicablePremises(BoundType self, Koto other, BoundType? counterpart, KimiDeclarationId id, BindingScope scope, QuerySite site, ref ICheckCause? rests)
     {
         var start = this.premiseRows.Count;
         this.PremiseRows(self, scope, this.premiseRows);
@@ -155,11 +163,12 @@ public sealed partial class Binding
         var applicable = 0;
         for (var i = start; applicable < 2 && i < this.premiseRows.Count; i++)
         {
-            if (this.premiseRows[i] is { Alias: false, Available: true, Symbol: { } contract } && !ReferenceEquals(contract, first) &&
-                ArithmeticContractSyntax.Identity(contract) == id &&
-                this.FitsArithmeticCounterpart(self, contract.Type!.Components[0], other, counterpart, scope, site))
+            var row = this.premiseRows[i];
+            var applies = row is { Alias: false, Symbol: { } contract } && !ReferenceEquals(contract, first) && ArithmeticContractSyntax.Identity(contract) == id &&
+                this.FitsArithmeticCounterpart(self, contract.Type!.Components[0], other, counterpart, scope, site);
+            if (this.Stands(row, applies, ref rests))
             {
-                first = contract;
+                first = row.Symbol;
                 applicable++;
             }
         }

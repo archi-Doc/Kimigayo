@@ -150,11 +150,8 @@ public class LateConstraintEnvironmentBindingTest
     // once there, never at uses (a call, a requirement); a conformance's otherwise-Proven verdict is unverified and keeps dev's record at
     // the conformance (a kept dependent, DECISIONS Q13; ruling 294). A conformance's own failure keeps its record (s.c: Target is not
     // Copy; u.k: `U is i32` is not proven from `U is E`); u.k.mv is its control with Marker valid.
-    // R7-C2c2 c2-5b2 (F's CC-27 (3), DECISIONS Q13, a named move at the same site, four records before and after): u.k's comparison now
-    // reads E's row `E is Marker` through the identity, Marker's failure (reported) writes the limit and the open answer rests, an Error
-    // ContractMatching reports as IncompatibleContractImplementation_Kd (dependent; UnprovenConstraint_Kd before; PLAN's open issue).
-    // R7-C5 r3 (DECISIONS Q13, BU-22): the comparison's limit read (AvailableConstraintFact) joins the verification's scope, whose close
-    // rests the Unknown on the premise: the record stays at `Self is Put<E>` and its code is record selection (InvalidConstraint_Kd).
+    // u.k's comparison reads E's row `E is Marker` through the identity. Marker, whose failure is reported, would not have given `U is i32`,
+    // so the open answer rests on nothing and has its own record, as in the control (PLAN G3285).
     // uk-sig's signature is refuted with no premise read, so its record is independent and keeps its code.
     [Theory]
     [InlineData("p1.call", Marker + "group G\n    func take<T>()\n        T is Copy\n        ()\n    func caller<T>(value: T)\n        T is Marker\n        take<T>()\n", "UnsatisfiedConstraint_Kd string is Copy")]
@@ -163,7 +160,7 @@ public class LateConstraintEnvironmentBindingTest
     [InlineData("p1.cond", "public contract C\n" + Marker + "struct W<T>\n    Self is C when T is Marker\n", "UnsatisfiedConstraint_Kd string is Copy")]
     [InlineData("p1.struct", "public contract C\n" + Marker + "public struct Target<T>\n    T is Marker\n    Self is C\n", "UnsatisfiedConstraint_Kd string is Copy")]
     [InlineData("s.c", "public contract C: Copy\n" + Marker + "public struct Target<T>\n    T is Marker\n    Self is C\n    public var s: string = \"\"\n", "UnsatisfiedConstraint_Kd string is Copy | UnsatisfiedConstraint_Kd Self is C")]
-    [InlineData("u.k", Marker + Puts, "UnsatisfiedConstraint_Kd string is Copy")]
+    [InlineData("u.k", Marker + Puts, "UnsatisfiedConstraint_Kd string is Copy | UnprovenConstraint_Kd Self is Put<E>")]
     [InlineData("u.k.mv", "public contract Marker: Copy\n    string is not Copy\n" + Puts, "UnprovenConstraint_Kd Self is Put<E>")]
     [InlineData("uk-sig", Marker + Sizes, "UnsatisfiedConstraint_Kd string is Copy | IncompatibleContractImplementation_Kd Self is Size<E>")]
     public void AnInvalidContractIsItsUsersDeclarationsPremiseErrorOnce(string id, string declarations, string records)

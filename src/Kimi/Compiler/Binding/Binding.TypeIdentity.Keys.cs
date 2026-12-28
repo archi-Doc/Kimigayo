@@ -8,8 +8,8 @@ namespace Kimi.Compiler;
 // Binding.TypeIdentity's class keys and forms (the entry file states the component's contract; R7-C2c2 c2-1, c2-4b): ClassKey, a
 // Type's key in a view's identity table, which ContractSolver's premise supply and the edges of the Origin premises (AddKeyPremises) read;
 // Order, the total structural order whose least parameter or projection is a class's key (IdentityClasses.Representative), and the one
-// spelling of equal Function Types that no class holds (FunctionOf); MemberOf, an atom judge's subject; and ClassForm, a Type's one form
-// in a view (its contract below). The table keeps each key and form until its next Open.
+// spelling of equal Function Types that no class holds (FunctionOf); MemberOf, a class's constructor member; ClassForm, a Type's one form
+// in a view (its contract below); and JudgedSubject, the judges' subject, of the two. The table keeps each key and form until its next Open.
 public sealed partial class Binding
 {
     // R7-C2c2: a total structural order on Types that never reads premise order (ClassKey's least member): projection depth, kind,
@@ -94,7 +94,7 @@ public sealed partial class Binding
     // premise, else the Type, with the table's Completion (Complete without an identity premise; a re-entered build, which answers no
     // table, Provisional). A Member whose operand contexts are unresolved (a concrete prerequisite still pending) stands for nothing
     // yet: the Type itself is judged, Unknown as before (UnresolvedCapabilityProofBindingTest's pending `Target`). ContractTypeCore's
-    // (E) arm meets the Completion (W4); the judges (ProveConformance, RequestCapability, JudgeConstraintAtom's other arms) read it
+    // (E) arm meets the Completion (W4); the judges (JudgedSubject, JudgeConstraintAtom's other arms) read it
     // unthreaded, as PremiseRefines' (ContractSolver's header), until PLAN G3284 carries Completion through the judgments' answers.
     // `table`: the table the Member was read in (O-639 (e) A1c), so non-null wherever the Member differs from `type`: ContractTypeCore's
     // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity.
@@ -135,8 +135,8 @@ public sealed partial class Binding
     //   keeps nothing.
     // - Readers (closed; ArchitectureRulesTest "Readers of a class's form"): the one intake of each judgment SPEC states over identical
     //   Types. J1, a proposition's identity (8.3.1): NormalizedForm (NormalizeProofConstraint's subject, required Type, Contract
-    //   reference) and the Contract judge's entry ProveConformance (subject after MemberOf, Contract reference). J3, the Type relation at a use: the relation
-    //   walk's root with a use (RelationWalk.Fits), CallableContractType (a call's signature), and a failed fit's record (RecordMismatch: its
+    //   reference) and the entries of the Contract and the capability judge (JudgedSubject; ConformanceInput's Contract reference). J3,
+    //   the Type relation at a use: the relation walk's root with a use (RelationWalk.Fits), CallableContractType (a call's signature), and a failed fit's record (RecordMismatch: its
     //   structure gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
     //   BindVariableCore, a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
@@ -182,7 +182,7 @@ public sealed partial class Binding
     //   Types, so two sides meet exactly when the view identifies them; (3) a form identifies nothing the view's classes do not: forming
     //   a Contract reference's arguments relates no Types (8.2.3: Contract arguments never decompose), and an erroneous or incomplete
     //   class leaves its Types as written; (4) termination (R4.1, below) and W7. NormalizeProofConstraint meets the Completion (W1);
-    //   ProveConformance, the walk's root, J4, CallableContractType and (ii) discard it, as MemberOf's readers do, until PLAN G3284
+    //   JudgedSubject, the walk's root, J4, CallableContractType and (ii) discard it, as MemberOf's readers do, until PLAN G3284
     //   carries Completion through the judgments' answers.
     // - Prohibitions: no form in a producer whose result another view reads (ContractTypeCore and ContractType*, StoredType and
     //   SelectedBindings, ResolveAssociated's stored binding but Exposure's inferred one, BindFunctionParts' declared signature,
@@ -196,6 +196,11 @@ public sealed partial class Binding
         completion = Completion.Complete;
         return type.HasAbstractPart && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion) : type;
     }
+
+    // SPEC 8.2.3, 8.3.1: the subject that a judgment of `type is C` asks with in its view `scope`: the Type's class's Member (MemberOf) in the class's
+    // form (ClassForm), as the view reads a premise (Reading), since a Member's own parts may still name their classes otherwise. The one subject
+    // of the Contract judge (ConformanceInput), of the capability judge's rows (WithPremises) and of its works' key (CapabilityKey).
+    private BoundType JudgedSubject(BoundType type, BindingScope scope) => this.ClassForm(this.MemberOf(type, scope, out _, out _), scope, out _);
 
     // ClassForm past its inlined domain test (F's C2 ruling 317 (3)): a Type with an abstract part in a view with an identity premise,
     // in the view's classes.

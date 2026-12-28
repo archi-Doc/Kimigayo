@@ -39,12 +39,17 @@ public class NormalizedConstraintProofBindingTest
     // inside another (in); a premise that its Type refutes (contra, flag), or that another premise does (both, sum: SPEC 13.3.4). self: what
     // a premise states of the whole struct is no evidence for its Field's Copy (SPEC 3.5.2). argument, whole: a premise as it is written, so that
     // only what stands beside it differs, asked where no Supply is: of the Type argument of a question (SPEC 15.2.3) and of the declaration's own
-    // checked `Self is Owned`, which holds for every binding that its Constraints admit (SPEC 8.7.1).
+    // checked `Self is Owned`, which holds for every binding that its Constraints admit (SPEC 8.7.1). inside: the identity stands in the premise's
+    // projected Type, so the view reads the premise at another Type of one class than the question names (SPEC 8.2.3); each Type of it asks. The
+    // -none twins state it of `(X, i64)`, of another capability and of another parameter. nested: the projected Type holds a projection of the
+    // identity's parameter, by which the class's constructor member still names its part, and the -none twins hold another parameter.
+    // rests: beside a refused premise an unproven question has its own record (SPEC 23.1.2), but where that premise would have given it (-would).
     public static TheoryData<string, string, string, string> PremisesAreReadInTheirView()
     {
         const string Common = "contract Mk\ncontract Flag\ncontract Q\n    associate Z\nstruct W<U>\n    public var u: U\n    public init(u: U) => self.u = u@move\n" +
             "struct Need<T>\n    T is Copy\n    public var n: i32\nstruct NeedOwned<T>\n    T is Owned\n    public var n: i32\n" +
             "contract Owns<A>\n    A is Owned\ncontract Copies<A>\n    A is Copy\n";
+        const string Asks = "contract Origin\nstruct Src\n    public var n: i32\nfunc asks<A>(x: ref/A) -> ()\n    A is ";
         const string Clause = "contract K\n    associate Y\n    S<Self.(K).Y>.(Q).Z is Copy\n";
         const string Own = "    public func m(self: ref/Self) -> i32 => 0\n";
         const string Field = "    public var n: i32\n";
@@ -72,6 +77,28 @@ public class NormalizedConstraintProofBindingTest
             Struct("whole", "U", "T", $"T is Owns<D<T{parameter}>>", "    Self is Owned\n    public var t: T\n");
             Struct("whole-none", "U", "T, U", "T is Owns<U>", "    Self is Owned\n    public var t: T\n", Unproven + "Self is Owned");
             Struct("whole-copy", "U", "T", $"T is Copies<D<T{parameter}>>", "    Self is Copy\n    public var t: T\n", Unproven + "Self is Copy | ...");
+            foreach (var (row, premises, own) in new[] { ("copy", "T is Copies<D<T, U@>>", true), ("flag", "S<D<T, U@>>.(Q).Z is Flag", true), ("would", "S<D<T, U@>>.(Q).Z is Holds", false) })
+            {
+                var (refused, records) = ($"    {premises.Replace("@", parameter, StringComparison.Ordinal)}\n", $"{Error}T, U{parameter}>{(own ? $" | {Unproven}Self is Owned" : string.Empty)}");
+                Add($"rests-{row}", "U", $"contract Holds: Owned\nstruct D<T, U{parameter}>\n{refused}{premise}    Self is Owned\n    public var u: U\n", records);
+                Add($"rests-{row}-last", "U", $"contract Holds: Owned\nstruct D<T, U{parameter}>\n{premise}    Self is Owned\n{refused}    public var u: U\n", records);
+            }
+
+            foreach (var (row, asked, bad, use, own) in new[]
+            {
+                ("call", "Copy", "Bad\n    Src is Origin\n", "asks(x)", true),
+                ("call-would", "Copy", "Bad: Copy\n    Src is Origin\n", "asks(x)", false),
+                ("leaf", "not ObjectPayload", "Bad\n    Src is Origin\n", "asks(x)", true),
+                ("leaf-would", "not ObjectPayload", "Bad\n    Src is Origin\n    Self is not ObjectPayload\n", "asks(x)", false),
+                ("sum", "Copy", "Bad\n    Src is Origin\n", "let r = x@follow + 1", true),
+                ("sum-would", "Copy", "Bad: Addable<i32>\n    Src is Origin\n", "let r = x@follow + 1", false),
+                ("turned", "Copy", "Bad: Addable<i32>\n    Src is Origin\n", "let r = 1 + x@follow", true),
+                ("turned-would", "Copy", "Bad: LeftAddable<i32>\n    Src is Origin\n", "let r = 1 + x@follow", false),
+            })
+            {
+                Add($"rests-{row}", "U", $"{Asks}{asked}\n    ()\ncontract {bad}func f<T{parameter}>(x: ref/T) -> ()\n    T is Bad\n{premise}    {use}\n    ()\n", $"UnsatisfiedConstraint_Kd: Src is Origin{(own ? $" | {Unproven}{use}" : string.Empty)}");
+            }
+
             Add("con", "Option<U>", $"{Clause}func g<T{parameter}>(x: ref/Need<Option<T.(K).Y>>) -> ()\n    T is K\n{premise}    ()\n");
             Add("body", "Option<U>", $"{Clause}func two<T{parameter}>(t: ref/T, v: Option<T.(K).Y>) -> (Option<T.(K).Y>, Option<T.(K).Y>)\n    T is K\n{premise}    return (v, v)\n");
 
@@ -85,6 +112,54 @@ public class NormalizedConstraintProofBindingTest
                 => rows.Add(row + other, $"{Common}struct S<U>\n    Self is Q\n    associate Q.Z is {type}\n", use, records);
         }
 
+        const string Pair = "struct Pair<A, B>\n    Self is Mk when A is Mk\n    Self is Flag when A is Mk\n    public var n: i32\n";
+        const string Inside = Common + "struct S<U>\n    Self is Q\n    associate Q.Z is U\n" + Pair;
+        foreach (var contract in new[] { "Owned", "Copy", "Transferable", "Flag" })
+        {
+            var declarations = $"{Inside}contract Has<A>\n    A is {contract}\nstruct Asks<T>\n    T is {contract}\n    public var n: i32\n";
+            foreach (var other in new[] { "i32", contract == "Copy" ? "Option<i32>" : "W<i32>", "J" })
+            {
+                foreach (var (form, premise) in new[] { ("argument", "T is Has<S<{0}>.(Q).Z>"), ("subject", $"S<{{0}}>.(Q).Z is {contract}") })
+                {
+                    Inner("inside", "V", string.Empty);
+                    Inner("inside-none", "i64", $"{Unproven}public var v: Asks<{Of("V")}> | {Unproven}public var c: Asks<{Of(other)}>");
+
+                    void Inner(string row, string at, string records)
+                    {
+                        var (stated, identity) = ($"    {string.Format(premise, Of(at))}\n", $"    V is {other}\n");
+                        foreach (var (order, clauses) in new[] { ("after", stated + identity), ("before", identity + stated) })
+                        {
+                            rows.Add($"{row}-{form}-{contract}-{other}-{order}", declarations, $"struct D<T, X, V, J>\n{clauses}    public var v: Asks<{Of("V")}>\n    public var c: Asks<{Of(other)}>\n", records);
+                        }
+                    }
+                }
+            }
+
+            var nested = $"{Common}{Pair}struct S<U>\n    Self is Q\n    associate Q.Z is {Around("U")}\nstruct Asks<T>\n    T is {contract}\n    public var n: i32\n";
+            foreach (var (row, at, identity) in new[] { ("later", "J", "J is V"), ("later-other", "J", "V is J"), ("least", "V", "J is V"), ("least-other", "V", "V is J"), ("none", "X", "J is V") })
+            {
+                var records = row == "none" ? $"{Unproven}public var v: Asks<{Around(Around("V"))}> | {Unproven}public var j: Asks<{Around(Around("J"))}>" : string.Empty;
+                var (stated, same) = ($"    S<S<{at}>.(Q).Z>.(Q).Z is {contract}\n", $"    {identity}\n");
+                foreach (var (order, clauses) in new[] { ("after", stated + same), ("before", same + stated) })
+                {
+                    rows.Add($"nested-{row}-{contract}-{order}", nested, $"struct D<X, V, J>\n{clauses}    public var v: Asks<{Around(Around("V"))}>\n    public var j: Asks<{Around(Around("J"))}>\n{Own}", records);
+                }
+            }
+
+            string Around(string part) => contract == "Flag" ? $"Pair<{part}, i32>" : $"Option<{part}>";
+            string Of(string second) => contract == "Flag" ? $"Pair<X, {second}>" : $"(X, {second})";
+        }
+
+        const string Function = "func takes<U>() -> ()\n    U is Copy\n    ()\nfunc f<T, X, Y, V>(t: ref/T, n: ref/Need<(X, V)>) -> ()\n    T is Copies<S<(X, V)>.(Q).Z>\n    V is Option<i32>\n";
+        rows.Add("inside-function", Inside, Function + "    takes<(X, Option<i32>)>()\n", string.Empty);
+        rows.Add("inside-function-none", Inside, Function + "    takes<(Y, V)>()\n", Unproven + "takes<(Y, V)>()");
+        const string Twice = Common + "struct S<U>\n    Self is Q\n    associate Q.Z is Option<U>\n";
+        foreach (var (row, at, record) in new[] { ("nested-use", "V", string.Empty), ("nested-use-none", "X", "TransferRequired_Kd: return a@follow") })
+        {
+            rows.Add(row, Twice, $"struct D<X, V, J>\n    S<S<{at}>.(Q).Z>.(Q).Z is Copy\n    V is J\n    public func m(self: ref/Self, a: ref/Option<Option<J>>) -> Option<Option<J>>\n        return a@follow\n", record);
+        }
+
+        rows.Add("inside-other-none", Inside, "struct D<T, X, V>\n    T is Owns<S<(X, V)>.(Q).Z>\n    V is i32\n    public var v: Need<(X, V)>\n", Unproven + "public var v: Need<(X, V)>");
         return rows;
     }
 
